@@ -25,7 +25,7 @@ import 'package:citizen_testing/database.dart';
 
 // 验证治理分组排序持久化、公民导航惰性装配及首帧结构。
 
-// 治理 tab 视图(ADR-028 P2)测试 —— 替代旧 governance_list_page_test。
+// 治理 tab 视图(机构界面整合)测试 —— 替代旧 governance_list_page_test。
 // 机构改由统一目录按机构码加载(注入 seeded fake 仓库),分组/折叠/拖拽 UI 保持。
 
 class _GuestUserContext implements CurrentUserContext {

@@ -31,7 +31,11 @@ const ReplySchema = CollectionSchema(
       name: r'page_data',
       type: IsarType.string,
     ),
-    r'pending': PropertySchema(id: 2, name: r'pending', type: IsarType.string),
+    r'pending_data': PropertySchema(
+      id: 2,
+      name: r'pending_data',
+      type: IsarType.string,
+    ),
     r'post_id': PropertySchema(id: 3, name: r'post_id', type: IsarType.string),
   },
 
@@ -802,7 +806,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
   QueryBuilder<Reply, Reply, QAfterFilterCondition> pendingDataIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        const FilterCondition.isNull(property: r'pending'),
+        const FilterCondition.isNull(property: r'pending_data'),
       );
     });
   }
@@ -810,7 +814,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
   QueryBuilder<Reply, Reply, QAfterFilterCondition> pendingDataIsNotNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        const FilterCondition.isNotNull(property: r'pending'),
+        const FilterCondition.isNotNull(property: r'pending_data'),
       );
     });
   }
@@ -822,7 +826,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.equalTo(
-          property: r'pending',
+          property: r'pending_data',
           value: value,
           caseSensitive: caseSensitive,
         ),
@@ -839,7 +843,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
       return query.addFilterCondition(
         FilterCondition.greaterThan(
           include: include,
-          property: r'pending',
+          property: r'pending_data',
           value: value,
           caseSensitive: caseSensitive,
         ),
@@ -856,7 +860,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
       return query.addFilterCondition(
         FilterCondition.lessThan(
           include: include,
-          property: r'pending',
+          property: r'pending_data',
           value: value,
           caseSensitive: caseSensitive,
         ),
@@ -874,7 +878,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.between(
-          property: r'pending',
+          property: r'pending_data',
           lower: lower,
           includeLower: includeLower,
           upper: upper,
@@ -892,7 +896,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.startsWith(
-          property: r'pending',
+          property: r'pending_data',
           value: value,
           caseSensitive: caseSensitive,
         ),
@@ -907,7 +911,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.endsWith(
-          property: r'pending',
+          property: r'pending_data',
           value: value,
           caseSensitive: caseSensitive,
         ),
@@ -922,7 +926,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.contains(
-          property: r'pending',
+          property: r'pending_data',
           value: value,
           caseSensitive: caseSensitive,
         ),
@@ -937,7 +941,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.matches(
-          property: r'pending',
+          property: r'pending_data',
           wildcard: pattern,
           caseSensitive: caseSensitive,
         ),
@@ -948,7 +952,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
   QueryBuilder<Reply, Reply, QAfterFilterCondition> pendingDataIsEmpty() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'pending', value: ''),
+        FilterCondition.equalTo(property: r'pending_data', value: ''),
       );
     });
   }
@@ -956,7 +960,7 @@ extension ReplyQueryFilter on QueryBuilder<Reply, Reply, QFilterCondition> {
   QueryBuilder<Reply, Reply, QAfterFilterCondition> pendingDataIsNotEmpty() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
-        FilterCondition.greaterThan(property: r'pending', value: ''),
+        FilterCondition.greaterThan(property: r'pending_data', value: ''),
       );
     });
   }
@@ -1139,13 +1143,13 @@ extension ReplyQuerySortBy on QueryBuilder<Reply, Reply, QSortBy> {
 
   QueryBuilder<Reply, Reply, QAfterSortBy> sortByPendingData() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'pending', Sort.asc);
+      return query.addSortBy(r'pending_data', Sort.asc);
     });
   }
 
   QueryBuilder<Reply, Reply, QAfterSortBy> sortByPendingDataDesc() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'pending', Sort.desc);
+      return query.addSortBy(r'pending_data', Sort.desc);
     });
   }
 
@@ -1201,13 +1205,13 @@ extension ReplyQuerySortThenBy on QueryBuilder<Reply, Reply, QSortThenBy> {
 
   QueryBuilder<Reply, Reply, QAfterSortBy> thenByPendingData() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'pending', Sort.asc);
+      return query.addSortBy(r'pending_data', Sort.asc);
     });
   }
 
   QueryBuilder<Reply, Reply, QAfterSortBy> thenByPendingDataDesc() {
     return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'pending', Sort.desc);
+      return query.addSortBy(r'pending_data', Sort.desc);
     });
   }
 
@@ -1245,7 +1249,7 @@ extension ReplyQueryWhereDistinct on QueryBuilder<Reply, Reply, QDistinct> {
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'pending', caseSensitive: caseSensitive);
+      return query.addDistinctBy(r'pending_data', caseSensitive: caseSensitive);
     });
   }
 
@@ -1279,7 +1283,7 @@ extension ReplyQueryProperty on QueryBuilder<Reply, Reply, QQueryProperty> {
 
   QueryBuilder<Reply, String?, QQueryOperations> pendingDataProperty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'pending');
+      return query.addPropertyName(r'pending_data');
     });
   }
 
@@ -1306,8 +1310,12 @@ const EraseSchema = CollectionSchema(
       name: r'cid_number',
       type: IsarType.string,
     ),
-    r'post_id': PropertySchema(id: 1, name: r'post_id', type: IsarType.string),
-    r'state': PropertySchema(id: 2, name: r'state', type: IsarType.string),
+    r'job_state': PropertySchema(
+      id: 1,
+      name: r'job_state',
+      type: IsarType.string,
+    ),
+    r'post_id': PropertySchema(id: 2, name: r'post_id', type: IsarType.string),
   },
 
   estimateSize: _eraseEstimateSize,
@@ -1351,8 +1359,8 @@ int _eraseEstimateSize(
 ) {
   var bytesCount = offsets.last;
   bytesCount += 3 + object.cidNumber.length * 3;
-  bytesCount += 3 + object.postId.length * 3;
   bytesCount += 3 + object.jobState.length * 3;
+  bytesCount += 3 + object.postId.length * 3;
   return bytesCount;
 }
 
@@ -1363,8 +1371,8 @@ void _eraseSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.cidNumber);
-  writer.writeString(offsets[1], object.postId);
-  writer.writeString(offsets[2], object.jobState);
+  writer.writeString(offsets[1], object.jobState);
+  writer.writeString(offsets[2], object.postId);
 }
 
 Erase _eraseDeserialize(
@@ -1376,8 +1384,8 @@ Erase _eraseDeserialize(
   final object = Erase();
   object.cidNumber = reader.readString(offsets[0]);
   object.rowId = id;
-  object.postId = reader.readString(offsets[1]);
-  object.jobState = reader.readString(offsets[2]);
+  object.jobState = reader.readString(offsets[1]);
+  object.postId = reader.readString(offsets[2]);
   return object;
 }
 
@@ -1918,6 +1926,152 @@ extension EraseQueryFilter on QueryBuilder<Erase, Erase, QFilterCondition> {
     });
   }
 
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'job_state',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'job_state',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'job_state', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'job_state', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Erase, Erase, QAfterFilterCondition> postIdEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -2063,152 +2217,6 @@ extension EraseQueryFilter on QueryBuilder<Erase, Erase, QFilterCondition> {
       );
     });
   }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateEqualTo(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateGreaterThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateLessThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateBetween(
-    String lower,
-    String upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'state',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.startsWith(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.endsWith(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateContains(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.contains(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateMatches(
-    String pattern, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.matches(
-          property: r'state',
-          wildcard: pattern,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateIsEmpty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'state', value: ''),
-      );
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterFilterCondition> jobStateIsNotEmpty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(property: r'state', value: ''),
-      );
-    });
-  }
 }
 
 extension EraseQueryObject on QueryBuilder<Erase, Erase, QFilterCondition> {}
@@ -2228,6 +2236,18 @@ extension EraseQuerySortBy on QueryBuilder<Erase, Erase, QSortBy> {
     });
   }
 
+  QueryBuilder<Erase, Erase, QAfterSortBy> sortByJobState() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> sortByJobStateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.desc);
+    });
+  }
+
   QueryBuilder<Erase, Erase, QAfterSortBy> sortByPostId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_id', Sort.asc);
@@ -2237,18 +2257,6 @@ extension EraseQuerySortBy on QueryBuilder<Erase, Erase, QSortBy> {
   QueryBuilder<Erase, Erase, QAfterSortBy> sortByPostIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterSortBy> sortByJobState() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterSortBy> sortByJobStateDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.desc);
     });
   }
 }
@@ -2278,6 +2286,18 @@ extension EraseQuerySortThenBy on QueryBuilder<Erase, Erase, QSortThenBy> {
     });
   }
 
+  QueryBuilder<Erase, Erase, QAfterSortBy> thenByJobState() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> thenByJobStateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.desc);
+    });
+  }
+
   QueryBuilder<Erase, Erase, QAfterSortBy> thenByPostId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_id', Sort.asc);
@@ -2287,18 +2307,6 @@ extension EraseQuerySortThenBy on QueryBuilder<Erase, Erase, QSortThenBy> {
   QueryBuilder<Erase, Erase, QAfterSortBy> thenByPostIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterSortBy> thenByJobState() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QAfterSortBy> thenByJobStateDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.desc);
     });
   }
 }
@@ -2312,19 +2320,19 @@ extension EraseQueryWhereDistinct on QueryBuilder<Erase, Erase, QDistinct> {
     });
   }
 
+  QueryBuilder<Erase, Erase, QDistinct> distinctByJobState({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'job_state', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Erase, Erase, QDistinct> distinctByPostId({
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'post_id', caseSensitive: caseSensitive);
-    });
-  }
-
-  QueryBuilder<Erase, Erase, QDistinct> distinctByJobState({
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'state', caseSensitive: caseSensitive);
     });
   }
 }
@@ -2342,15 +2350,15 @@ extension EraseQueryProperty on QueryBuilder<Erase, Erase, QQueryProperty> {
     });
   }
 
-  QueryBuilder<Erase, String, QQueryOperations> postIdProperty() {
+  QueryBuilder<Erase, String, QQueryOperations> jobStateProperty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'post_id');
+      return query.addPropertyName(r'job_state');
     });
   }
 
-  QueryBuilder<Erase, String, QQueryOperations> jobStateProperty() {
+  QueryBuilder<Erase, String, QQueryOperations> postIdProperty() {
     return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'state');
+      return query.addPropertyName(r'post_id');
     });
   }
 }
@@ -2397,27 +2405,31 @@ const PostSchema = CollectionSchema(
       type: IsarType.string,
     ),
     r'post_id': PropertySchema(id: 6, name: r'post_id', type: IsarType.string),
-    r'post_type': PropertySchema(
+    r'post_state': PropertySchema(
       id: 7,
+      name: r'post_state',
+      type: IsarType.string,
+    ),
+    r'post_type': PropertySchema(
+      id: 8,
       name: r'post_type',
       type: IsarType.string,
     ),
     r'post_visibility': PropertySchema(
-      id: 8,
+      id: 9,
       name: r'post_visibility',
       type: IsarType.string,
     ),
     r'published_at': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'published_at',
       type: IsarType.long,
     ),
     r'receipt_id': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'receipt_id',
       type: IsarType.string,
     ),
-    r'state': PropertySchema(id: 11, name: r'state', type: IsarType.string),
   },
 
   estimateSize: _postEstimateSize,
@@ -2487,10 +2499,10 @@ int _postEstimateSize(
   bytesCount += 3 + object.manifestBytes.length;
   bytesCount += 3 + object.postCategory.length * 3;
   bytesCount += 3 + object.postId.length * 3;
+  bytesCount += 3 + object.postState.length * 3;
   bytesCount += 3 + object.postType.length * 3;
   bytesCount += 3 + object.postVisibility.length * 3;
   bytesCount += 3 + object.receiptId.length * 3;
-  bytesCount += 3 + object.postState.length * 3;
   return bytesCount;
 }
 
@@ -2507,11 +2519,11 @@ void _postSerialize(
   writer.writeByteList(offsets[4], object.manifestBytes);
   writer.writeString(offsets[5], object.postCategory);
   writer.writeString(offsets[6], object.postId);
-  writer.writeString(offsets[7], object.postType);
-  writer.writeString(offsets[8], object.postVisibility);
-  writer.writeLong(offsets[9], object.publishedAt);
-  writer.writeString(offsets[10], object.receiptId);
-  writer.writeString(offsets[11], object.postState);
+  writer.writeString(offsets[7], object.postState);
+  writer.writeString(offsets[8], object.postType);
+  writer.writeString(offsets[9], object.postVisibility);
+  writer.writeLong(offsets[10], object.publishedAt);
+  writer.writeString(offsets[11], object.receiptId);
 }
 
 Post _postDeserialize(
@@ -2529,11 +2541,11 @@ Post _postDeserialize(
   object.manifestBytes = reader.readByteList(offsets[4]) ?? [];
   object.postCategory = reader.readString(offsets[5]);
   object.postId = reader.readString(offsets[6]);
-  object.postType = reader.readString(offsets[7]);
-  object.postVisibility = reader.readString(offsets[8]);
-  object.publishedAt = reader.readLong(offsets[9]);
-  object.receiptId = reader.readString(offsets[10]);
-  object.postState = reader.readString(offsets[11]);
+  object.postState = reader.readString(offsets[7]);
+  object.postType = reader.readString(offsets[8]);
+  object.postVisibility = reader.readString(offsets[9]);
+  object.publishedAt = reader.readLong(offsets[10]);
+  object.receiptId = reader.readString(offsets[11]);
   return object;
 }
 
@@ -2563,9 +2575,9 @@ P _postDeserializeProp<P>(
     case 8:
       return (reader.readString(offset)) as P;
     case 9:
-      return (reader.readLong(offset)) as P;
-    case 10:
       return (reader.readString(offset)) as P;
+    case 10:
+      return (reader.readLong(offset)) as P;
     case 11:
       return (reader.readString(offset)) as P;
     default:
@@ -3912,6 +3924,152 @@ extension PostQueryFilter on QueryBuilder<Post, Post, QFilterCondition> {
     });
   }
 
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'post_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'post_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'post_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'post_state',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'post_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'post_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'post_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'post_state',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'post_state', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> postStateIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'post_state', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Post, Post, QAfterFilterCondition> postTypeEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -4408,152 +4566,6 @@ extension PostQueryFilter on QueryBuilder<Post, Post, QFilterCondition> {
       );
     });
   }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateEqualTo(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateGreaterThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateLessThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateBetween(
-    String lower,
-    String upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'state',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.startsWith(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.endsWith(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateContains(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.contains(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateMatches(
-    String pattern, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.matches(
-          property: r'state',
-          wildcard: pattern,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateIsEmpty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'state', value: ''),
-      );
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterFilterCondition> postStateIsNotEmpty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(property: r'state', value: ''),
-      );
-    });
-  }
 }
 
 extension PostQueryObject on QueryBuilder<Post, Post, QFilterCondition> {}
@@ -4633,6 +4645,18 @@ extension PostQuerySortBy on QueryBuilder<Post, Post, QSortBy> {
     });
   }
 
+  QueryBuilder<Post, Post, QAfterSortBy> sortByPostState() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'post_state', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> sortByPostStateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'post_state', Sort.desc);
+    });
+  }
+
   QueryBuilder<Post, Post, QAfterSortBy> sortByPostType() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_type', Sort.asc);
@@ -4678,18 +4702,6 @@ extension PostQuerySortBy on QueryBuilder<Post, Post, QSortBy> {
   QueryBuilder<Post, Post, QAfterSortBy> sortByReceiptIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'receipt_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterSortBy> sortByPostState() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterSortBy> sortByPostStateDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.desc);
     });
   }
 }
@@ -4779,6 +4791,18 @@ extension PostQuerySortThenBy on QueryBuilder<Post, Post, QSortThenBy> {
     });
   }
 
+  QueryBuilder<Post, Post, QAfterSortBy> thenByPostState() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'post_state', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> thenByPostStateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'post_state', Sort.desc);
+    });
+  }
+
   QueryBuilder<Post, Post, QAfterSortBy> thenByPostType() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_type', Sort.asc);
@@ -4824,18 +4848,6 @@ extension PostQuerySortThenBy on QueryBuilder<Post, Post, QSortThenBy> {
   QueryBuilder<Post, Post, QAfterSortBy> thenByReceiptIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'receipt_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterSortBy> thenByPostState() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Post, Post, QAfterSortBy> thenByPostStateDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.desc);
     });
   }
 }
@@ -4896,6 +4908,14 @@ extension PostQueryWhereDistinct on QueryBuilder<Post, Post, QDistinct> {
     });
   }
 
+  QueryBuilder<Post, Post, QDistinct> distinctByPostState({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'post_state', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Post, Post, QDistinct> distinctByPostType({
     bool caseSensitive = true,
   }) {
@@ -4926,14 +4946,6 @@ extension PostQueryWhereDistinct on QueryBuilder<Post, Post, QDistinct> {
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'receipt_id', caseSensitive: caseSensitive);
-    });
-  }
-
-  QueryBuilder<Post, Post, QDistinct> distinctByPostState({
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'state', caseSensitive: caseSensitive);
     });
   }
 }
@@ -4987,6 +4999,12 @@ extension PostQueryProperty on QueryBuilder<Post, Post, QQueryProperty> {
     });
   }
 
+  QueryBuilder<Post, String, QQueryOperations> postStateProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'post_state');
+    });
+  }
+
   QueryBuilder<Post, String, QQueryOperations> postTypeProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'post_type');
@@ -5008,12 +5026,6 @@ extension PostQueryProperty on QueryBuilder<Post, Post, QQueryProperty> {
   QueryBuilder<Post, String, QQueryOperations> receiptIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'receipt_id');
-    });
-  }
-
-  QueryBuilder<Post, String, QQueryOperations> postStateProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'state');
     });
   }
 }
@@ -14356,43 +14368,47 @@ const PublishSchema = CollectionSchema(
       name: r'draft_id',
       type: IsarType.string,
     ),
-    r'manifest_bytes': PropertySchema(
+    r'job_state': PropertySchema(
       id: 6,
+      name: r'job_state',
+      type: IsarType.string,
+    ),
+    r'manifest_bytes': PropertySchema(
+      id: 7,
       name: r'manifest_bytes',
       type: IsarType.byteList,
     ),
     r'post_category': PropertySchema(
-      id: 7,
+      id: 8,
       name: r'post_category',
       type: IsarType.string,
     ),
-    r'post_id': PropertySchema(id: 8, name: r'post_id', type: IsarType.string),
+    r'post_id': PropertySchema(id: 9, name: r'post_id', type: IsarType.string),
     r'post_type': PropertySchema(
-      id: 9,
+      id: 10,
       name: r'post_type',
       type: IsarType.string,
     ),
     r'post_visibility': PropertySchema(
-      id: 10,
+      id: 11,
       name: r'post_visibility',
       type: IsarType.string,
     ),
     r'published_at': PropertySchema(
-      id: 11,
+      id: 12,
       name: r'published_at',
       type: IsarType.long,
     ),
     r'receipt_id': PropertySchema(
-      id: 12,
+      id: 13,
       name: r'receipt_id',
       type: IsarType.string,
     ),
     r'replace_id': PropertySchema(
-      id: 13,
+      id: 14,
       name: r'replace_id',
       type: IsarType.string,
     ),
-    r'state': PropertySchema(id: 14, name: r'state', type: IsarType.string),
     r'tx_hash': PropertySchema(id: 15, name: r'tx_hash', type: IsarType.string),
     r'upload_id': PropertySchema(
       id: 16,
@@ -14451,6 +14467,7 @@ int _publishEstimateSize(
   bytesCount += 3 + object.cidNumber.length * 3;
   bytesCount += 3 + object.contentHash.length * 3;
   bytesCount += 3 + object.draftId.length * 3;
+  bytesCount += 3 + object.jobState.length * 3;
   bytesCount += 3 + object.manifestBytes.length;
   {
     final value = object.postCategory;
@@ -14468,7 +14485,6 @@ int _publishEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
-  bytesCount += 3 + object.jobState.length * 3;
   {
     final value = object.txHash;
     if (value != null) {
@@ -14491,15 +14507,15 @@ void _publishSerialize(
   writer.writeString(offsets[3], object.cidNumber);
   writer.writeString(offsets[4], object.contentHash);
   writer.writeString(offsets[5], object.draftId);
-  writer.writeByteList(offsets[6], object.manifestBytes);
-  writer.writeString(offsets[7], object.postCategory);
-  writer.writeString(offsets[8], object.postId);
-  writer.writeString(offsets[9], object.postType);
-  writer.writeString(offsets[10], object.postVisibility);
-  writer.writeLong(offsets[11], object.publishedAt);
-  writer.writeString(offsets[12], object.receiptId);
-  writer.writeString(offsets[13], object.replaceId);
-  writer.writeString(offsets[14], object.jobState);
+  writer.writeString(offsets[6], object.jobState);
+  writer.writeByteList(offsets[7], object.manifestBytes);
+  writer.writeString(offsets[8], object.postCategory);
+  writer.writeString(offsets[9], object.postId);
+  writer.writeString(offsets[10], object.postType);
+  writer.writeString(offsets[11], object.postVisibility);
+  writer.writeLong(offsets[12], object.publishedAt);
+  writer.writeString(offsets[13], object.receiptId);
+  writer.writeString(offsets[14], object.replaceId);
   writer.writeString(offsets[15], object.txHash);
   writer.writeString(offsets[16], object.uploadId);
 }
@@ -14518,15 +14534,15 @@ Publish _publishDeserialize(
   object.contentHash = reader.readString(offsets[4]);
   object.draftId = reader.readString(offsets[5]);
   object.rowId = id;
-  object.manifestBytes = reader.readByteList(offsets[6]) ?? [];
-  object.postCategory = reader.readStringOrNull(offsets[7]);
-  object.postId = reader.readString(offsets[8]);
-  object.postType = reader.readString(offsets[9]);
-  object.postVisibility = reader.readString(offsets[10]);
-  object.publishedAt = reader.readLongOrNull(offsets[11]);
-  object.receiptId = reader.readString(offsets[12]);
-  object.replaceId = reader.readStringOrNull(offsets[13]);
-  object.jobState = reader.readString(offsets[14]);
+  object.jobState = reader.readString(offsets[6]);
+  object.manifestBytes = reader.readByteList(offsets[7]) ?? [];
+  object.postCategory = reader.readStringOrNull(offsets[8]);
+  object.postId = reader.readString(offsets[9]);
+  object.postType = reader.readString(offsets[10]);
+  object.postVisibility = reader.readString(offsets[11]);
+  object.publishedAt = reader.readLongOrNull(offsets[12]);
+  object.receiptId = reader.readString(offsets[13]);
+  object.replaceId = reader.readStringOrNull(offsets[14]);
   object.txHash = reader.readStringOrNull(offsets[15]);
   object.uploadId = reader.readString(offsets[16]);
   return object;
@@ -14552,23 +14568,23 @@ P _publishDeserializeProp<P>(
     case 5:
       return (reader.readString(offset)) as P;
     case 6:
-      return (reader.readByteList(offset) ?? []) as P;
-    case 7:
-      return (reader.readStringOrNull(offset)) as P;
-    case 8:
       return (reader.readString(offset)) as P;
+    case 7:
+      return (reader.readByteList(offset) ?? []) as P;
+    case 8:
+      return (reader.readStringOrNull(offset)) as P;
     case 9:
       return (reader.readString(offset)) as P;
     case 10:
       return (reader.readString(offset)) as P;
     case 11:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 12:
-      return (reader.readString(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 13:
-      return (reader.readStringOrNull(offset)) as P;
-    case 14:
       return (reader.readString(offset)) as P;
+    case 14:
+      return (reader.readStringOrNull(offset)) as P;
     case 15:
       return (reader.readStringOrNull(offset)) as P;
     case 16:
@@ -15773,6 +15789,152 @@ extension PublishQueryFilter
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'job_state',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'job_state',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'job_state',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'job_state', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'job_state', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterFilterCondition>
   manifestBytesElementEqualTo(int value) {
     return QueryBuilder.apply(this, (query) {
@@ -16866,152 +17028,6 @@ extension PublishQueryFilter
     });
   }
 
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateEqualTo(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateGreaterThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateLessThan(
-    String value, {
-    bool include = false,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateBetween(
-    String lower,
-    String upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'state',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateStartsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.startsWith(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateEndsWith(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.endsWith(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateContains(
-    String value, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.contains(
-          property: r'state',
-          value: value,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateMatches(
-    String pattern, {
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.matches(
-          property: r'state',
-          wildcard: pattern,
-          caseSensitive: caseSensitive,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateIsEmpty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'state', value: ''),
-      );
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterFilterCondition> jobStateIsNotEmpty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(property: r'state', value: ''),
-      );
-    });
-  }
-
   QueryBuilder<Publish, Publish, QAfterFilterCondition> txHashIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -17400,6 +17416,18 @@ extension PublishQuerySortBy on QueryBuilder<Publish, Publish, QSortBy> {
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByJobState() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByJobStateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.desc);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterSortBy> sortByPostCategory() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_category', Sort.asc);
@@ -17481,18 +17509,6 @@ extension PublishQuerySortBy on QueryBuilder<Publish, Publish, QSortBy> {
   QueryBuilder<Publish, Publish, QAfterSortBy> sortByReplaceIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'replace_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterSortBy> sortByJobState() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterSortBy> sortByJobStateDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.desc);
     });
   }
 
@@ -17607,6 +17623,18 @@ extension PublishQuerySortThenBy
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByJobState() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByJobStateDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'job_state', Sort.desc);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterSortBy> thenByPostCategory() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'post_category', Sort.asc);
@@ -17691,18 +17719,6 @@ extension PublishQuerySortThenBy
     });
   }
 
-  QueryBuilder<Publish, Publish, QAfterSortBy> thenByJobState() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.asc);
-    });
-  }
-
-  QueryBuilder<Publish, Publish, QAfterSortBy> thenByJobStateDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'state', Sort.desc);
-    });
-  }
-
   QueryBuilder<Publish, Publish, QAfterSortBy> thenByTxHash() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'tx_hash', Sort.asc);
@@ -17776,6 +17792,14 @@ extension PublishQueryWhereDistinct
     });
   }
 
+  QueryBuilder<Publish, Publish, QDistinct> distinctByJobState({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'job_state', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QDistinct> distinctByManifestBytes() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'manifest_bytes');
@@ -17842,14 +17866,6 @@ extension PublishQueryWhereDistinct
     });
   }
 
-  QueryBuilder<Publish, Publish, QDistinct> distinctByJobState({
-    bool caseSensitive = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'state', caseSensitive: caseSensitive);
-    });
-  }
-
   QueryBuilder<Publish, Publish, QDistinct> distinctByTxHash({
     bool caseSensitive = true,
   }) {
@@ -17911,6 +17927,12 @@ extension PublishQueryProperty
     });
   }
 
+  QueryBuilder<Publish, String, QQueryOperations> jobStateProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'job_state');
+    });
+  }
+
   QueryBuilder<Publish, List<int>, QQueryOperations> manifestBytesProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'manifest_bytes');
@@ -17956,12 +17978,6 @@ extension PublishQueryProperty
   QueryBuilder<Publish, String?, QQueryOperations> replaceIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'replace_id');
-    });
-  }
-
-  QueryBuilder<Publish, String, QQueryOperations> jobStateProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'state');
     });
   }
 

@@ -78,10 +78,10 @@ void main() {
     await store.writePrices(prices(103), () => false);
     expect(await store.readPrices(f.hash(0)), isNull);
     await UserIsar.instance.writeTxn((db) async {
-      await db.collection<ChainState>().putByKey(
+      await db.collection<ChainState>().putByStateKey(
         ChainState()
-          ..key = 'prices:${f.hash(0)}'
-          ..data = '{"schema":0}',
+          ..stateKey = 'prices:${f.hash(0)}'
+          ..stateData = '{"schema":0}',
       );
     });
     expect(await store.readPrices(f.hash(0)), isNull);
@@ -93,10 +93,10 @@ void main() {
     await store.write(f.snapshot(f.block(103), owner), () => false);
     expect(await store.read(f.hash(0), owner), isNull);
     await UserIsar.instance.writeTxn((db) async {
-      await db.collection<ChainState>().putByKey(
+      await db.collection<ChainState>().putByStateKey(
         ChainState()
-          ..key = '${f.hash(0)}:$owner'
-          ..data = '{"membergate":{"active":true},"member_at":1}',
+          ..stateKey = '${f.hash(0)}:$owner'
+          ..stateData = '{"membergate":{"active":true},"member_at":1}',
       );
     });
     expect(await store.read(f.hash(0), owner), isNull);

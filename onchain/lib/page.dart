@@ -5,20 +5,32 @@ import 'package:citizen_widgets/balance.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
-import 'package:citizen_onchain/service.dart' show OnchainPaymentDraft, OnchainPaymentErrorCode, OnchainPaymentException, OnchainPaymentStep, OnchainRecipient, PaymentAccountSelection, onchainPaymentFailureText;
+import 'package:citizen_onchain/service.dart'
+    show
+        OnchainPaymentDraft,
+        OnchainPaymentErrorCode,
+        OnchainPaymentException,
+        OnchainPaymentStep,
+        OnchainRecipient,
+        PaymentAccountSelection,
+        onchainPaymentFailureText,
+        OnchainPaymentService;
 import 'package:citizen_personal/accounts.dart';
-import 'package:citizen_onchain/service.dart' show OnchainPaymentService;
+
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
-import 'package:citizen_wallet/history/service.dart' show WalletTransactionHistoryService;
-import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
+import 'package:citizen_wallet/history/service.dart'
+    show WalletTransactionHistoryService, TxAutoRefreshMixin;
+
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_scanner/scan.dart';
@@ -74,8 +86,9 @@ class TransactionTabPage extends StatelessWidget {
   }
 }
 
-typedef OnchainPaymentExtraEntriesBuilder =
-    List<Widget> Function(BuildContext context);
+typedef OnchainPaymentExtraEntriesBuilder = List<Widget> Function(
+  BuildContext context,
+);
 
 /// 交易表单四个输入框(收款地址 / 金额 / 币种 / 备注)共用的装饰。
 ///
@@ -155,8 +168,10 @@ InputDecoration transactionFieldDecoration({
 typedef OnchainWalletPicker = Future<PaymentAccountSelection?> Function();
 typedef OnchainCurrentWalletLoader =
     Future<CitizenWalletStateAccount?> Function();
-typedef OnchainLocalRecordsLoader =
-    Future<List<wallet_store.Entry>> Function(String accountId, {int limit});
+typedef OnchainLocalRecordsLoader = Future<List<wallet_store.Entry>> Function(
+  String accountId, {
+  int limit,
+});
 typedef OnchainContactPageBuilder = Widget Function(ContactPickMode mode);
 
 class OnchainPaymentPage extends StatelessWidget {
@@ -584,9 +599,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final blockedReason = _submitBlockedReason;
     if (blockedReason != null) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(blockedReason)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(blockedReason)));
       }
       return;
     }
@@ -594,9 +608,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       return;
     }
     if (_currentWallet == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先创建或导入钱包')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先创建或导入钱包')));
       await _openWalletTab();
       return;
     }
@@ -607,18 +620,16 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final amountRaw = _amountController.text.trim();
     if ((requestedCid == null && requestedAddress.isEmpty) ||
         amountRaw.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先选择收款人或填写收款地址，再填写金额')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先选择收款人或填写收款地址，再填写金额')));
       return;
     }
     final amountFen = parseFen(amountRaw);
     if (amountFen == null ||
         amountFen <= BigInt.zero ||
         amountFen.bitLength > 128) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('金额格式不正确')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('金额格式不正确')));
       return;
     }
     final remark = _remarkController.text;
@@ -657,9 +668,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('余额校验失败，请刷新后重试')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('余额校验失败，请刷新后重试')));
       }
       return;
     } finally {
@@ -682,16 +692,14 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
     } on FormatException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
       }
       return;
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('无法确认收款人当前账户，请重试')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法确认收款人当前账户，请重试')));
       }
       return;
     } finally {
@@ -772,9 +780,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     if (confirmed != true) return;
     if (!mounted) return;
     if (_currentWallet?.accountId != balanceAccountId) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('付款账户已变化，请重新确认')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('付款账户已变化，请重新确认')));
       return;
     }
 
@@ -791,9 +798,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       );
       if (feedback == null) return false;
       if (feedback.succeeded) _clearTransferForm();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(feedback.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(feedback.message)));
       return true;
     }
 
@@ -858,16 +864,14 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } on OnchainPaymentException catch (e) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } on CitizenSdkException catch (e) {
       // 诊断仅含固定步骤和SDK枚举；不得记录错误描述、账户或交易载荷。
       final method = switch (e.method) {
@@ -894,9 +898,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       AppLog.d('[链上交易] 未分类异常类型: ${e.runtimeType}');
       if (_currentWallet?.accountId != balanceAccountId) return;
       if (showReconciled()) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('交易异常，请稍后重试')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('交易异常，请稍后重试')));
     } finally {
       if (mounted) {
         setState(() {
@@ -1107,16 +1110,15 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                     fontSize: AppLayout.scaledValue(14),
                   ),
                   decoration:
-                      transactionFieldDecoration(
-                        hintText: '输入备注收1.00元备注手续费。',
-                      ).copyWith(
-                        contentPadding: const EdgeInsets.fromLTRB(
-                          14,
-                          14,
-                          14,
-                          32,
-                        ),
-                      ),
+                      transactionFieldDecoration(hintText: '输入备注收1.00元备注手续费。')
+                          .copyWith(
+                            contentPadding: const EdgeInsets.fromLTRB(
+                              14,
+                              14,
+                              14,
+                              32,
+                            ),
+                          ),
                 ),
                 Positioned(
                   right: AppLayout.scaledValue(12),

@@ -1,47 +1,72 @@
 // 验证资料惰性读取和CID关注归属。
 
-import 'package:citizen_citizen/public/store.dart' show IsarPublicInstitutionStore;
+import 'package:citizen_citizen/public/store.dart'
+    show IsarPublicInstitutionStore;
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfileApi;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfileApi,
+        CitizenProfile,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
 import 'dart:convert';
 import 'dart:async';
+
 import 'package:citizen_testing/membership.dart';
 import 'package:citizen_testing/chat/authentication.dart';
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
+import 'package:citizen_user/identity/state.dart'
+    show
+        FinalizedIdentity,
+        FinalizedIdentityResolver,
+        CidBusinessDecision,
+        CidBusinessGate,
+        CidBusinessStatus,
+        IdentityBadgeSnapshot,
+        IdentityBadgeSnapshotStore,
+        MyIdService;
 import 'package:citizen_user/membership/page.dart' show MembershipPage;
+
 import 'dart:typed_data';
+
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
+
 import 'dart:io';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/identity/state.dart' show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_testing/chain.dart' as light;
 import 'package:citizen_user/creator/page.dart' show CreatorPage;
-import 'package:citizen_user/creator/service.dart' show CreatorPageData, CreatorService;
-import 'package:citizen_user/creator/service.dart' show CreatorOverview;
-import 'package:citizen_user/identity/state.dart' show IdentityBadgeSnapshot, IdentityBadgeSnapshotStore;
-import 'package:citizen_user/membership/service.dart' show MembershipRevision;
-import 'package:citizen_user/membership/service.dart' show SubscriptionService;
+import 'package:citizen_user/creator/service.dart'
+    show CreatorPageData, CreatorService, CreatorOverview;
+
+import 'package:citizen_user/membership/service.dart'
+    show MembershipRevision, SubscriptionService;
+
 import 'package:citizenapp/user.dart';
-import 'package:citizen_user/profile/page.dart' show UserQrPage;
-import 'package:citizen_user/profile/page.dart' show UserProfilePage;
-import 'package:citizen_user/identity/session.dart' show SquareSessionResolution;
-import 'package:citizen_user/profile/data.dart' show CitizenProfile;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileMediaCache, CitizenProfileMediaSnapshot;
-import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareResourceAuthorization, SquareSession;
-import 'package:citizen_user/context.dart' show IdentityBinding;
+import 'package:citizen_user/profile/page.dart'
+    show UserQrPage, UserProfilePage, ProfileAvatar;
+
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionResolution;
+
+import 'package:citizen_user/api.dart'
+    show SquareApiClient, SquareResourceAuthorization, SquareSession;
+
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/identity/badge.dart' show IdentityBadge;
-import 'package:citizen_user/identity/state.dart' show MyIdService;
-import 'package:citizen_user/identity/registration.dart' show RegisterIdentitySheet;
+
+import 'package:citizen_user/identity/registration.dart'
+    show RegisterIdentitySheet;
 import 'package:flutter/material.dart';
 import 'package:citizen_testing/profile.dart' hide sampleProfile;
 import 'package:citizen_testing/profile.dart' as fixtures;

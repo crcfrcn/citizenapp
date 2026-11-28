@@ -6,7 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 以真实Core会话提供测试装配，只替换明确的业务及系统资源边界。

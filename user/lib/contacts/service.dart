@@ -3,14 +3,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' as store;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareApiStage, SquareSession;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/api.dart'
+    show SquareApiClient, SquareApiException, SquareApiStage, SquareSession;
 import 'package:citizen_system/security/access.dart';
 import 'package:lpinyin/lpinyin.dart';
 
@@ -138,10 +141,6 @@ class UserContactService {
     '同步失败，点击重试',
     errorCode: 'contact_version_conflict',
   );
-  static const _legacy = SquareApiException(
-    '同步失败，点击重试',
-    errorCode: 'contact_legacy_confirmation_required',
-  );
   static const _terminalDelete = {
     'contact_delete_signature_invalid',
     'contact_delete_batch_conflict',
@@ -266,7 +265,6 @@ class UserContactService {
           .where()
           .ownerCidNumberEqualToAnyCidNumber(owner.cidNumber)
           .filter()
-          .deletedIsNotNull()
           .group(
             (q) => q
                 .pendingActionEqualTo('put')
@@ -283,11 +281,11 @@ class UserContactService {
     cidNumber: row.cidNumber,
     contactRemark: row.contactRemark,
     changeVersion: row.changeVersion,
-    deleted: row.deleted == true,
+    deleted: row.deleted,
   );
   Future<List<UserContact>> _contacts(_Owner owner) async {
     final result = (await _rows(owner))
-        .where((r) => !_authorizedDelete(r) && r.deleted != true)
+        .where((r) => !_authorizedDelete(r) && !r.deleted)
         .map(_view)
         .toList();
     result.sort(
@@ -332,18 +330,8 @@ class UserContactService {
     final rows = await _rows(await _owner());
     if (syncState.value.retryByPull ||
         syncState.value.errorCode == 'contact_version_conflict' ||
-        syncState.value.errorCode == 'contact_legacy_confirmation_required' ||
         _terminalDelete.contains(syncState.value.errorCode)) {
       return syncState.value;
-    }
-    if (rows.any(
-      (r) => r.deleted == null || r.pendingAction == 'unsigned_delete',
-    )) {
-      return const ContactSyncState(
-        phase: ContactSyncPhase.failed,
-        message: '同步失败，点击重试',
-        errorCode: 'contact_legacy_confirmation_required',
-      );
     }
     if (rows.any((r) => r.pendingAction.isNotEmpty)) {
       if ([
@@ -472,7 +460,8 @@ class UserContactService {
           .findAll(),
     );
     for (final batch in batches) {
-      final signed = (jsonDecode(batch.data) as Map).cast<String, dynamic>();
+      final signed = (jsonDecode(batch.signedData) as Map)
+          .cast<String, dynamic>();
       final expected = <String, int>{
         for (final raw in (signed['intent'] as Map)['contacts'] as List)
           (raw as Map)['cid_number'] as String: raw['change_version'] as int,
@@ -630,9 +619,8 @@ class UserContactService {
         await collection.put(saved);
       });
     }
-    if ((await _pending(
-      owner,
-    )).any((r) => r.pendingAction == 'put' && r.deleteBatch.isEmpty)) {
+    if ((await _pending(owner))
+        .any((r) => r.pendingAction == 'put' && r.deleteBatch.isEmpty)) {
       final more = await _flush(owner);
       failure ??= more;
     }
@@ -647,11 +635,6 @@ class UserContactService {
     bool restored = false,
   }) async {
     final rows = await _rows(owner);
-    if (rows.any(
-      (r) => r.deleted == null || r.pendingAction == 'unsigned_delete',
-    )) {
-      failure ??= _legacy;
-    }
     _state(
       failure != null
           ? ContactSyncPhase.failed
@@ -669,12 +652,6 @@ class UserContactService {
     try {
       final owner = await _owner();
       if (!_canSend(owner)) return;
-      if ((await _rows(
-        owner,
-      )).any((r) => r.deleted == null && r.pendingAction != 'legacy_put')) {
-        await sync();
-        return;
-      }
       if (_backupFlight != null && _backupOwner == owner) {
         return await _backupFlight!;
       }
@@ -730,7 +707,7 @@ class UserContactService {
         owner.cidNumber,
         cid,
       );
-      if (prior != null && !_authorizedDelete(prior) && prior.deleted != true) {
+      if (prior != null && !_authorizedDelete(prior) && !prior.deleted) {
         return ContactImportResult(contact: _view(prior), created: false);
       }
       final row =
@@ -759,17 +736,14 @@ class UserContactService {
     await _write(owner, (db) async {
       final rows = db.collection<store.Contact>();
       final row = await rows.getByOwnerCidNumberCidNumber(owner.cidNumber, cid);
-      if (row == null || _authorizedDelete(row) || row.deleted == true) {
+      if (row == null || _authorizedDelete(row) || row.deleted) {
         throw StateError('未找到联系人');
       }
-      if (row.contactRemark == remark && row.pendingAction != 'legacy_put') {
+      if (row.contactRemark == remark) {
         return;
       }
       changed = true;
       row.contactRemark = remark;
-      if (row.deleted != null || row.pendingAction == 'legacy_put') {
-        row.deleted = false;
-      }
       row.pendingAction = 'put';
       await rows.put(row);
     });
@@ -796,28 +770,11 @@ class UserContactService {
       if (ids.length > 128 || ids.contains(owner.cidNumber)) {
         throw const FormatException('删除名单无效');
       }
-      var existing = {for (final r in await _rows(owner)) r.cidNumber: r};
-      if (ids.any(
-        (cid) =>
-            existing[cid]?.deleted == null &&
-            existing[cid] != null &&
-            existing[cid]!.pendingAction != 'legacy_put',
-      )) {
-        await sync();
-        existing = {for (final r in await _rows(owner)) r.cidNumber: r};
-        if (ids.any(
-          (cid) =>
-              existing[cid] != null &&
-              existing[cid]!.deleted == null &&
-              existing[cid]!.pendingAction != 'legacy_put',
-        )) {
-          throw const AccountSecurityException('通讯录会话不可用');
-        }
-      }
+      final existing = {for (final r in await _rows(owner)) r.cidNumber: r};
       final targets = [
         for (final cid in ids)
           if (existing[cid] != null &&
-              existing[cid]!.deleted != true &&
+              !existing[cid]!.deleted &&
               !_authorizedDelete(existing[cid]!))
             existing[cid]!,
       ];
@@ -872,7 +829,7 @@ class UserContactService {
           store.ContactDeleteBatch()
             ..ownerCid = owner.cidNumber
             ..batchId = batchId
-            ..data = jsonEncode(signed),
+            ..signedData = jsonEncode(signed),
         );
         for (final row in targets) {
           row.pendingAction = 'delete';
@@ -899,35 +856,9 @@ class UserContactService {
         .ownerCidNumberEqualToAnyCidNumber(owner.cidNumber)
         .findAll();
     final existing = {for (final row in old) row.cidNumber: row};
-    for (final row in old.where((r) => r.deleted == null)) {
-      final cloud = incoming[row.cidNumber];
-      if (row.pendingAction == 'delete' ||
-          row.pendingAction == 'unsigned_delete') {
-        if (cloud?.deleted == true) {
-          _cloud(row, cloud!);
-        } else {
-          row.changeVersion = cloud?.changeVersion ?? 0;
-          row.deleted = false;
-          row.pendingAction = 'unsigned_delete';
-          failure ??= _legacy;
-        }
-      } else if (cloud != null &&
-          (row.pendingAction.isEmpty ||
-              !cloud.deleted && row.contactRemark == cloud.contactRemark)) {
-        _cloud(row, cloud);
-      } else {
-        row.changeVersion = cloud?.changeVersion ?? 0;
-        row.pendingAction = 'legacy_put';
-        // 保留旧库未备份内容；已有保存动作才能确认这条基线。
-        failure ??= _legacy;
-      }
-      await collection.put(row);
-    }
     for (final contact in incoming.values) {
       final prior = existing[contact.cidNumber];
-      if (prior != null &&
-          (prior.deleted == null ||
-              contact.changeVersion <= prior.changeVersion)) {
+      if (prior != null && contact.changeVersion <= prior.changeVersion) {
         continue;
       }
       final row =
@@ -1000,20 +931,10 @@ class UserContactService {
           if (!_canSend(owner)) return _contacts(owner);
           var readingCloud = false;
           try {
-            SquareApiException? failure;
-            if ((await _rows(owner)).any((r) => r.deleted == null)) {
-              readingCloud = true;
-              final incoming = await _download(owner);
-              failure = await _replace(owner, incoming);
-              readingCloud = false;
-              final sent = await _flush(owner);
-              failure ??= sent;
-            } else {
-              failure = await _flush(owner);
-              readingCloud = true;
-              final merged = await _replace(owner, await _download(owner));
-              failure ??= merged;
-            }
+            SquareApiException? failure = await _flush(owner);
+            readingCloud = true;
+            final merged = await _replace(owner, await _download(owner));
+            failure ??= merged;
             await _finish(owner, failure, restored: true);
           } on Object catch (error) {
             await _failed(owner, error, retryByPull: readingCloud);

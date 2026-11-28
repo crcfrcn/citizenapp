@@ -19,8 +19,7 @@ import 'package:citizen_user/api.dart'
         SquarePublicationConfirmer,
         SquareSession;
 import 'package:citizen_user/identity/state.dart'
-    show FinalizedIdentityResolver;
-import 'package:citizen_user/identity/state.dart' show SquareIdentityState;
+    show FinalizedIdentityResolver, SquareIdentityState;
 
 // 协调身份验真、媒体上传、链确认和本地收尾及发布恢复。
 

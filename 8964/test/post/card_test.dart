@@ -13,10 +13,11 @@ import 'package:citizen_square/post/models.dart';
 import 'package:citizen_storage/social.dart' as social_store show Chunk;
 import 'package:citizen_storage/social.dart';
 import 'package:citizen_testing/database.dart';
-import 'package:citizen_testing/platform.dart';
+import 'package:citizen_testing/fixture.dart';
 import 'package:citizen_testing/profile.dart' as profile_fixtures;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileCache;
-import 'package:citizen_user/profile/data.dart' show CitizenRemoteImage;
+import 'package:citizen_user/profile/data.dart'
+    show CitizenProfileCache, CitizenRemoteImage;
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -403,7 +404,7 @@ void _registerSquareFeedCards() {
     final platform = Platform.environment['PLATFORM'];
     if (platform != 'android') {
       expect(
-        File('ios/source/Info.plist').readAsStringSync(),
+        platformInput('ios/source/Info.plist'),
         isNot(contains('NSExceptionAllowsInsecureHTTPLoads')),
       );
     }

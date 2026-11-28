@@ -2,10 +2,26 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_citizen/institution/data.dart' show CloseProposalInfo, InstitutionChangeInfo, InstitutionDetailRow, InstitutionProposalInfo;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionCodeLabel;
-import 'package:citizen_citizen/institution/data.dart' show AuthorizationSubject, BusinessActionId, InstitutionAssignment, InstitutionAssignmentSource, InstitutionRole, InstitutionRoleStatus, RoleBusinessPermission, RolePermissionOperation, RoleSubject, VotePlan, VotingEngineKind;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        CloseProposalInfo,
+        InstitutionChangeInfo,
+        InstitutionDetailRow,
+        InstitutionProposalInfo,
+        InstitutionCodeLabel,
+        AuthorizationSubject,
+        BusinessActionId,
+        InstitutionAssignment,
+        InstitutionAssignmentSource,
+        InstitutionRole,
+        InstitutionRoleStatus,
+        RoleBusinessPermission,
+        RolePermissionOperation,
+        RoleSubject,
+        VotePlan,
+        VotingEngineKind;
 
 // 严格解码机构管理冻结载荷；底层SCALE读取复用SDK，不从当前任职倒推提案内容。
 

@@ -1,13 +1,15 @@
 // 验证目录资源加载。
 
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/public/loader.dart' show AdminDivisionBundleLoader;
+import 'package:citizen_citizen/public/loader.dart'
+    show AdminDivisionBundleLoader, PublicInstitutionBundleLoader;
 import 'package:citizen_testing/institution/store.dart';
+
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:citizen_citizen/public/loader.dart' show PublicInstitutionBundleLoader;
+
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
 
 void main() {

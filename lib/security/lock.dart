@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
 import 'package:flutter/foundation.dart';
@@ -17,7 +18,7 @@ import 'package:citizen_user/profile/data.dart' show CitizenProfileMediaCache;
 import 'package:citizen_storage/social.dart';
 import 'package:chat/chat.dart';
 import 'package:citizen_storage/user.dart';
-import 'package:citizen_storage/user.dart' hide Group;
+
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_system/security/storage.dart';
 
@@ -560,14 +561,10 @@ class AppLockService {
       failures.add('ProtectedRecords：硬件密钥未全部确认删除，已安全保留重试索引');
     }
     if (walletSecretsDeleted) {
-      await _attemptWipe(
-        'UserIsar',
-        () {
-          ClearingBalances.instance.invalidateAll();
-          return UserIsar.instance.closeAndDeleteFromDisk();
-        },
-        failures,
-      );
+      await _attemptWipe('UserIsar', () {
+        ClearingBalances.instance.invalidateAll();
+        return UserIsar.instance.closeAndDeleteFromDisk();
+      }, failures);
     } else {
       failures.add('UserIsar：硬件密钥未全部确认删除，已安全保留重试索引');
     }

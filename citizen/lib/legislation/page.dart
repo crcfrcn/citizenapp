@@ -14,7 +14,7 @@ import 'package:citizen_citizen/legislation/api.dart' show LegislationApi;
 
 // 展示宪法和国家、省市立法机构目录及法律阅读入口。
 
-/// 立法 tab 视图(ADR-028 P3-1)。
+/// 立法 tab 视图(机构界面整合)。
 ///
 /// 固定顶部 5 卡(公民宪法整行 + 国家立法院/国家教委会 + 国家众议会/国家参议会)
 /// +「省市立法机构」标签(不滚);下方省竖导航(去关注组)+ 选中省的 省立法院/省参议会/
@@ -479,7 +479,7 @@ class _LegislationTabState extends State<LegislationTab> {
 
 // 按机构层级和地区查询法律列表，并复用已读版本进入阅读器。
 
-/// 某立法机构的法律列表(ADR-028 P3-1)——`list_laws(tier, region)`。
+/// 某立法机构的法律列表(机构界面整合)——`list_laws(tier, region)`。
 ///
 /// 由立法机构详情页「法律原文」入口进入;tier/region 由机构派生。
 /// 列表项标题取公民端默认阅读版本(同一 api 实例缓存,点进阅读器复用不重拉)。

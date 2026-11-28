@@ -9,8 +9,9 @@ import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/push.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_user/api.dart' show SquareApiClient, SquareSession;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/context.dart' show IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/notifications.dart'
     show NotificationListSnapshot, Notifications;

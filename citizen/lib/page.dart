@@ -1,15 +1,18 @@
 // 公民Tab及跨功能导航接口。
 
 import 'package:flutter/material.dart';
-import 'package:citizen_citizen/governance/page.dart' show ElectionTab;
-import 'package:citizen_citizen/governance/page.dart' show GovernanceTab;
+import 'package:citizen_citizen/governance/page.dart'
+    show ElectionTab, GovernanceTab;
+
 import 'package:citizen_citizen/legislation/page.dart' show LegislationTab;
 import 'package:citizen_citizen/public/page.dart' show PublicTab;
 import 'package:citizen_citizen/proposal/page.dart' show ProposalTab;
 import 'package:citizen_system/theme.dart';
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:typed_data';
+
 import 'institution/data.dart' show InstitutionInfo;
 import 'proposal/data.dart' show ProposalContext;
 
@@ -116,9 +119,9 @@ class _CitizenTabPageState extends State<CitizenTabPage> {
       case 0: // 提案:全局治理提案流。
         return widget.proposalContent ??
             ProposalTab(onPendingVoteCountChanged: _onPendingVoteCountChanged);
-      case 1: // 立法(P3 接法律浏览)
+      case 1: // 立法：法律浏览
         return const LegislationTab();
-      case 2: // 选举(P8 接选举活动视图)
+      case 2: // 选举：选举活动视图
         return const ElectionTab();
       case 3: // 治理:国家储委会/省储委会/省储行(统一目录按机构码过滤)
         return const GovernanceTab();

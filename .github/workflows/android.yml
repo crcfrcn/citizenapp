@@ -1,9 +1,14 @@
 # 组织Android版本、回归、编译及正式交付，并维护所属运行记录。
 
 name: 公民·Android
-run-name: 公民·Android·${{ github.run_number }}
+run-name: 公民·Android·v${{ inputs.version }}
 'on':
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 本次交付版本，必须与产品计算结果一致
+        required: true
+        type: string
 concurrency:
   group: citizenapp-android
   cancel-in-progress: false
@@ -18,7 +23,7 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
 jobs:
   version:
-    name: 公民·Android·版本
+    name: 公民·Android·v${{ inputs.version }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -38,12 +43,13 @@ jobs:
         name: 计算本Run版本
         env:
           GH_TOKEN: ${{ github.token }}
+          CITIZENAPP_REQUESTED_VERSION: ${{ inputs.version }}
         run: node .github/release.mjs version android
 
   compile:
     needs: version
     if: github.ref == 'refs/heads/main' && github.repository == 'crcfrcn/citizenapp'
-    name: 公民·Android·v${{ needs.version.outputs.version }}
+    name: 公民·Android·v${{ inputs.version }}
     runs-on: xcode-27
     timeout-minutes: 360
     env:
@@ -242,7 +248,7 @@ jobs:
         if: always()
         run: node .github/release.mjs cleanup-work android
   cleanup:
-    name: 公民·Android·收尾
+    name: 公民·Android·v${{ inputs.version }}
     needs: [version, compile]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04

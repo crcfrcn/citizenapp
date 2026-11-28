@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_offchain/rpc.dart' show OffchainClearingBankRpc;
 import 'package:citizen_offchain/payment.dart' show OffchainClearingPayPage;
@@ -160,7 +160,7 @@ void _registerPayment() {
 /// **锁定的不变量(CID 主键)**:
 /// - `NodePaymentIntent` 变长 SCALE 布局:bank 字段为 CID = `Compact(len)||bytes`
 ///   (与 runtime `InstitutionCidNumber = BoundedVec<u8>` 逐字节等价)
-/// - 签名经统一原语 `signingMessage(OP_SIGN_L3_PAY=0x15, ...)`(ADR-026)
+/// - 签名经统一原语 `signingMessage(OP_SIGN_L3_PAY=0x15, ...)`(签名域协议)
 /// - `signingHash()` = `blake2b_256(GMB(3B) || 0x15 || scaleEncode())`
 
 void _registerIntent() {

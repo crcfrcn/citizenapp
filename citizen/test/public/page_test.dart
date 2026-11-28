@@ -1,13 +1,17 @@
 // 验证公共目录页面。
 
 import 'package:citizen_storage/user.dart' as app_store show Entity;
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/public/page.dart' show CityInstitutionListPage;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
+import 'package:citizen_citizen/public/page.dart'
+    show CityInstitutionListPage, PublicTab;
+import 'package:citizen_citizen/public/service.dart'
+    show PublicInstitutionRepository;
 import 'package:citizen_testing/institution/store.dart';
-import 'package:citizen_citizen/public/page.dart' show PublicTab;
+
 import 'package:citizen_testing/institution/navigation.dart';
 
 void main() {
@@ -56,9 +60,9 @@ void _registerCity() {
 
 // 验证省市和关注导航及行政字典迟到后的名称更新。
 
-// 卡B 公权机构导航 widget 测试。
+// 公权机构导航 widget 测试。
 //
-// ADR-021:机构只存 code(中枢省=ZS,链上常量派生);省名走链上常量、市名走字典。
+// 行政区目录:机构只存 code(中枢省=ZS,链上常量派生);省名走链上常量、市名走字典。
 
 Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 

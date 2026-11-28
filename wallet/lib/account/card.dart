@@ -6,13 +6,18 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_wallet/history/item.dart' show LocalTxRecordTile;
-import 'package:citizen_wallet/view.dart' show WalletNavigation;
-import 'package:citizen_wallet/view.dart' show WalletOnchainBalanceCard;
+import 'package:citizen_wallet/view.dart'
+    show WalletNavigation, WalletOnchainBalanceCard;
+
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_offchain/rpc.dart' show ClearingBalance, ClearingBalances;
+import 'package:citizen_offchain/rpc.dart'
+    show ClearingBalance, ClearingBalances;
+
 import 'dart:async';
+
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:citizen_offchain/bank.dart' show ClearingBankBinding, ClearingBankDirectory;
+import 'package:citizen_offchain/bank.dart'
+    show ClearingBankBinding, ClearingBankDirectory;
 import 'package:citizen_scanner/display.dart' show AppQrImage;
 
 // 展示冷热钱包身份、地址、账户码及最近交易记录。
@@ -217,15 +222,13 @@ class _WalletIdentityCardState extends State<WalletIdentityCard> {
                 await Clipboard.setData(ClipboardData(text: value));
                 if (dialogContext.mounted) Navigator.of(dialogContext).pop();
                 if (mounted) {
-                  ScaffoldMessenger.of(
-                    this.context,
-                  ).showSnackBar(const SnackBar(content: Text('地址已复制')));
+                  ScaffoldMessenger.of(this.context)
+                      .showSnackBar(const SnackBar(content: Text('地址已复制')));
                 }
               } catch (_) {
                 if (mounted) {
-                  ScaffoldMessenger.of(
-                    this.context,
-                  ).showSnackBar(const SnackBar(content: Text('复制失败，请重试')));
+                  ScaffoldMessenger.of(this.context)
+                      .showSnackBar(const SnackBar(content: Text('复制失败，请重试')));
                 }
               } finally {
                 copying = false;
@@ -285,9 +288,8 @@ class _WalletIdentityCardState extends State<WalletIdentityCard> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('地址读取失败，请稍后重试')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('地址读取失败，请稍后重试')));
       }
     } finally {
       _copyDialogOpen = false;
@@ -896,7 +898,6 @@ Future<void> showWalletQrDialog(
               child: AppQrImage(
                 key: const ValueKey('wallet-account-qr'),
                 data: qrData,
-                color: AppTheme.primaryDark,
                 size: AppLayout.scaled(dialogContext, 240),
               ),
             ),

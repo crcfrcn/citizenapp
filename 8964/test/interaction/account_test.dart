@@ -20,9 +20,12 @@ import 'package:citizen_user/context.dart' show IdentityBinding;
 import 'package:citizen_user/identity/session.dart'
     show MlsAuthenticationException;
 import 'package:citizen_user/profile/data.dart'
-    show CitizenProfileCache, CitizenProfileMediaCache;
-import 'package:citizen_user/profile/data.dart'
-    show SquareAccountDeletionService, SquareAccountLocalCleanupException;
+    show
+        CitizenProfileCache,
+        CitizenProfileMediaCache,
+        SquareAccountDeletionService,
+        SquareAccountLocalCleanupException;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

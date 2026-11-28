@@ -98,6 +98,7 @@ class _QrScanPageState extends State<QrScanPage> {
   final _failureMessenger = GlobalKey<ScaffoldMessengerState>();
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _failureNotice;
   CitizenQrCapture? _capture;
+  CitizenSdk? _scanSdk;
   CitizenSdk get _qr => widget.qr ?? context.read<CitizenSdk>();
   CitizenQrScanPurpose get _capturePurpose =>
       widget.mode == QrScanMode.coldAccountImport
@@ -117,6 +118,44 @@ class _QrScanPageState extends State<QrScanPage> {
         if (mounted) unawaited(_handleResult(_parseInitialCode(code)));
       });
     }
+  }
+
+  // 图库使用SDK默认收帧上下文；窗口开启/关闭均清理，避免把上一窗口残片带入下一次。
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sdk = _qr;
+    if (!identical(sdk, _scanSdk)) {
+      _scanSdk = sdk;
+      unawaited(_resetImageFrames(sdk));
+    }
+  }
+
+  Future<void> _resetImageFrames(CitizenSdk sdk) async {
+    try {
+      await sdk.resetQrScan();
+    } on CitizenSdkException catch (error) {
+      // 未启用QR模块时不可能存在接收缓存；关闭中的实例由SDK销毁统一清理。
+      if (error.code != CitizenSdkErrorCode.cancelled &&
+          error.code != CitizenSdkErrorCode.unsupported) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            library: 'citizenapp QR image lifecycle',
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _closing = true;
+    // 本页私有ScaffoldMessenger子树已自行销毁；不能再反调其已释放的动画控制器。
+    _failureNotice = null;
+    final sdk = _scanSdk;
+    if (sdk != null) unawaited(_resetImageFrames(sdk));
+    super.dispose();
   }
 
   /// 从相册选取图片识别二维码

@@ -7,30 +7,49 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizen_testing/chat/authentication.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:citizen_user/context.dart' show IdentityBinding;
+
+import 'package:citizen_user/context.dart'
+    show IdentityBinding, CurrentUser, CurrentUserContext;
 import 'package:citizen_testing/database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentity, FinalizedIdentityResolver, CidBusinessGate;
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileCard;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileApi;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileCache, CitizenProfileLoadResult, CitizenProfileLoadStatus, CitizenProfileMediaCache, CitizenProfileMediaSnapshot, CitizenProfileRevisionEvent;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileCard,
+        CitizenProfileApi,
+        CitizenProfileCache,
+        CitizenProfileLoadResult,
+        CitizenProfileLoadStatus,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot,
+        CitizenProfileRevisionEvent;
+
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizenapp/main.dart' show AppShell;
 import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareResourceAuthorization, SquareSession;
+import 'package:citizen_user/api.dart'
+    show
+        SquareApiClient,
+        SquareApiException,
+        SquareResourceAuthorization,
+        SquareSession;
 import 'package:chat/chat.dart';
-import 'package:citizen_user/identity/state.dart' show CidBusinessGate;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
+
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
-import 'package:citizen_user/contacts/service.dart' show UserContact, UserContactService;
+import 'package:citizen_user/contacts/service.dart'
+    show UserContact, UserContactService;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_system/theme.dart';
 
@@ -381,8 +400,7 @@ void main() {
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
           ),
         ),
       ),
@@ -471,8 +489,7 @@ void main() {
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: '',
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
           ),
         ),
       ),
@@ -505,8 +522,7 @@ void main() {
           body: ChatTab(
             store: _FakeChatStore(),
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
             selectedTab: selectedTab,
             tabIndex: 2,
@@ -1148,8 +1164,7 @@ void main() {
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
           ),
         ),
       ),
@@ -1201,8 +1216,7 @@ void main() {
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             profileApi: _FakeProfileApi(_peerProfile),
             profileCache: const _MemoryProfileCache(_peerProfile),
             profileMediaCache: _MemoryProfileMediaCache(
@@ -1263,8 +1277,7 @@ void main() {
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1334,10 +1347,8 @@ void main() {
           bindingToken: const ChatBindingFenceToken(
             ownerUserId: _ownerUserId,
             bindingRevision: 1,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
-            bindingScope:
-                '0x4242424242424242424242424242424242424242424242424242424242424242',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            bindingScope: '0x4242424242424242424242424242424242424242424242424242424242424242',
             generation: 1,
           ),
         );
@@ -1350,8 +1361,7 @@ void main() {
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1418,10 +1428,8 @@ void main() {
           bindingToken: const ChatBindingFenceToken(
             ownerUserId: _ownerUserId,
             bindingRevision: 1,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
-            bindingScope:
-                '0x4242424242424242424242424242424242424242424242424242424242424242',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            bindingScope: '0x4242424242424242424242424242424242424242424242424242424242424242',
             generation: 1,
           ),
         );
@@ -1434,8 +1442,7 @@ void main() {
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1589,8 +1596,7 @@ void main() {
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1628,8 +1634,7 @@ void main() {
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1694,8 +1699,7 @@ void main() {
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1742,8 +1746,7 @@ void main() {
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId:
-                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),

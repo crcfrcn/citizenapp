@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/theme.dart';
 import 'package:flutter/widgets.dart';
 
 /// 公民App原扫码页面的显示组件与错误文案；设备资源与协议实现只属于SDK。
@@ -31,6 +32,7 @@ class ScannerView extends StatefulWidget {
 
 class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   CitizenQrCapture? _capture;
+  int _progress = 0;
   Future<void>? _opening;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   int _generation = 0;
@@ -69,6 +71,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
           return;
         }
         _capture = capture;
+        _progress = 0;
         _subscriptions.add(
           capture.results.listen((result) {
             if (mounted && generation == _generation) {
@@ -86,6 +89,13 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
           capture.previewChanges.listen((_) {
             if (mounted && generation == _generation) setState(() {});
           }, onError: (Object error) => _failure(error, generation)),
+        );
+        _subscriptions.add(
+          capture.progressChanges.listen((value) {
+            if (mounted && generation == _generation) {
+              setState(() => _progress = value);
+            }
+          }),
         );
         widget.onCapture?.call(capture);
         if (WidgetsBinding.instance.lifecycleState != null &&
@@ -189,20 +199,51 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     final capture = _capture;
     if (capture == null) return const SizedBox.expand();
     final preview = capture.preview;
-    return ClipRect(
-      child: SizedBox.expand(
-        child: FittedBox(
-          fit: BoxFit.cover,
-          child: RotatedBox(
-            quarterTurns: preview.rotationDegrees ~/ 90,
-            child: SizedBox(
-              width: preview.width.toDouble(),
-              height: preview.height.toDouble(),
-              child: Texture(textureId: capture.textureId),
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ClipRect(
+                child: SizedBox.expand(
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    child: RotatedBox(
+                      quarterTurns: preview.rotationDegrees ~/ 90,
+                      child: SizedBox(
+                        width: preview.width.toDouble(),
+                        height: preview.height.toDouble(),
+                        child: Texture(textureId: capture.textureId),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // 识别进度独立放在摄像画面外的底部，不遮挡二维码。
+        ColoredBox(
+          color: const Color(0xff000000),
+          child: SizedBox(
+            height: 32,
+            child: Center(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _progress > 0 && _progress < 100 ? '正在接收二维码 $_progress%' : '',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textTertiary,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

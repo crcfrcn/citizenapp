@@ -1,15 +1,30 @@
 // 验证提案持久化。
 
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_citizen/institution/data.dart' show kNrc;
-import 'package:citizen_citizen/proposal/store.dart' show LocalProposalSummary, ProposalLocalStore;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalDisplayMeta, ProposalMeta, ProposalWithDetail;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        kNrc,
+        InstitutionChangeInfo,
+        InstitutionDetailRow,
+        InstitutionProposalInfo;
+import 'package:citizen_citizen/proposal/store.dart'
+    show
+        LocalProposalSummary,
+        ProposalLocalStore,
+        ProposalDetailLocalStore,
+        ProposalDetailSnapshot;
+import 'package:citizen_citizen/proposal/data.dart'
+    show
+        EligibleVoterTicket,
+        ProposalDisplayMeta,
+        ProposalMeta,
+        ProposalWithDetail;
 import 'package:citizen_testing/database.dart';
+
 import 'dart:convert';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionChangeInfo, InstitutionDetailRow, InstitutionProposalInfo;
-import 'package:citizen_citizen/proposal/store.dart' show ProposalDetailLocalStore, ProposalDetailSnapshot;
 
 void main() {
   group('proposal_local_store_test', _registerLocal);
@@ -54,15 +69,22 @@ void _registerLocal() {
     final store = ProposalLocalStore.instance;
     final key = ProposalLocalStore.feedKey('chain', null);
     CitizenBlockRef at(int height) => CitizenBlockRef(
-      hash: 'block-$height', number: BigInt.from(height),
+      hash: 'block-$height',
+      number: BigInt.from(height),
       finality: CitizenBlockFinality.finalized,
     );
-    LocalProposalSummary item(int id, int status) => LocalProposalSummary.fromProposal(
-      ProposalWithDetail(meta: ProposalMeta(
-        proposalId: BigInt.from(id), kind: 0, stage: 0, status: status,
-      )),
-      detailPending: status == 3,
-    );
+    LocalProposalSummary item(int id, int status) =>
+        LocalProposalSummary.fromProposal(
+          ProposalWithDetail(
+            meta: ProposalMeta(
+              proposalId: BigInt.from(id),
+              kind: 0,
+              stage: 0,
+              status: status,
+            ),
+          ),
+          detailPending: status == 3,
+        );
     final terminal = item(1, 3);
     final fresh = item(2, 0);
     await store.saveFeed(key: key, block: at(1), summaries: [terminal]);
@@ -71,7 +93,12 @@ void _registerLocal() {
     final stored = await store.readSummariesForIds([terminal.proposalId]);
     expect(stored.single.status, 3);
     expect(stored.single.detailPending, true);
-    await store.saveFeed(key: key, block: at(2), summaries: [fresh], added: [fresh.proposalId]);
+    await store.saveFeed(
+      key: key,
+      block: at(2),
+      summaries: [fresh],
+      added: [fresh.proposalId],
+    );
     await store.removeConfirmed({terminal.proposalId});
     await store.saveFeed(key: key, block: at(3), summaries: [terminal]);
     final index = (await store.readFeed(key))!;

@@ -4,32 +4,47 @@ import 'package:citizen_system/format.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile;
-import 'package:citizen_user/profile/data.dart' show ProfilePresentation;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileApi;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileCache, CitizenProfileMediaCache, CitizenProfileMediaSnapshot;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        ProfilePresentation,
+        CitizenProfileApi,
+        CitizenProfileCache,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/profile/page.dart' show UserQrPage;
-import 'package:citizen_user/profile/page.dart' show UserProfilePage;
-import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
-import 'package:citizen_user/api.dart' show DmPolicy, ProfileVisibility, SquareApiClient, SquareApiException, SquareSession;
+import 'package:citizen_user/profile/page.dart'
+    show UserQrPage, UserProfilePage, ProfileAvatar;
+
+import 'package:citizen_user/api.dart'
+    show
+        DmPolicy,
+        ProfileVisibility,
+        SquareApiClient,
+        SquareApiException,
+        SquareSession;
 import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver;
-import 'package:citizen_user/identity/state.dart' show IdentityBadgeSnapshotStore;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentityResolver, IdentityBadgeSnapshotStore, MyIdService;
+
 import 'package:citizen_user/creator/page.dart' show CreatorPage;
 import 'package:citizen_user/creator/service.dart' show CreatorService;
 import 'package:citizen_user/membership/page.dart' show MembershipPage;
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:citizen_user/identity/page.dart' show MyIdPage;
-import 'package:citizen_user/identity/state.dart' show MyIdService;
-import 'package:citizen_user/identity/registration.dart' show startCidRegistrationFlow;
+
+import 'package:citizen_user/identity/registration.dart'
+    show startCidRegistrationFlow;
 import 'package:citizen_storage/user.dart';
 import 'package:citizenapp/security/lock.dart';
 import 'package:citizenapp/security/pin.dart';
@@ -280,9 +295,8 @@ class _ProfilePageState extends State<MyTab> {
       session = await _sessionProvider.ensureSession();
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
       }
       return;
     }
@@ -296,9 +310,8 @@ class _ProfilePageState extends State<MyTab> {
       await _loadPublicProfile(session, generation);
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
       }
       return;
     }
@@ -325,9 +338,8 @@ class _ProfilePageState extends State<MyTab> {
     setState(() => _publicProfile = result.profile);
     await _loadPublicProfileMedia(result.profile, generation: generation);
     if (mounted && generation == _loadGeneration && result.hasWarning) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(result.refreshMessage!)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.refreshMessage!)));
     }
   }
 
@@ -371,9 +383,8 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   Future<void> _openContacts() async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const ContactBookPage()));
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => const ContactBookPage()));
     await _loadState();
   }
 
@@ -383,9 +394,8 @@ class _ProfilePageState extends State<MyTab> {
   _resolveOwnedIdentity() async {
     final address = _communicationAccountId;
     if (address.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先在「我的 → 我的钱包」添加钱包账户')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先在「我的 → 我的钱包」添加钱包账户')));
       return null;
     }
     try {
@@ -419,9 +429,8 @@ class _ProfilePageState extends State<MyTab> {
       return (accountId: identity.accountId, cidNumber: cidNumber);
     } catch (_) {
       if (!mounted) return null;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('本地用户资料读取失败，请重试')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('本地用户资料读取失败，请重试')));
       return null;
     }
   }
@@ -1103,7 +1112,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _loading = true;
   SquareApiClient? _ownedPrivacyApi;
   SquareApiClient get _privacyApi =>
-      widget.privacyApi ?? context.read<SquareApiClient?>() ??
+      widget.privacyApi ??
+      context.read<SquareApiClient?>() ??
       (_ownedPrivacyApi ??= SquareApiClient());
   Listenable? _privacyRevision;
   bool _privacyInitialized = false;
@@ -1127,7 +1137,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<SquareSession> _privacySession({bool refresh = false}) async {
-    final users = widget.privacyUserContext ?? context.read<CurrentUserContext>();
+    final users =
+        widget.privacyUserContext ?? context.read<CurrentUserContext>();
     final sessions =
         widget.privacySessionProvider ?? context.read<SquareSessionProvider>();
     final user = await users.resolve();
@@ -1271,25 +1282,27 @@ class _SettingsPageState extends State<SettingsPage> {
     DmPolicy? dmPolicy,
     ProfileVisibility? profileVisibility,
   }) {
-    final pending = _privacyWrites.then((_) async {
-      if (!mounted || generation != _privacyGeneration) return;
-      final session = await _privacySession();
-      if (!mounted || generation != _privacyGeneration) return;
-      final currentOwner = (
-        cid: session.cidNumber,
-        account: session.accountId,
-        revision: session.bindRev,
-      );
-      if (owner != null && owner != currentOwner) return;
-      await _privacyApi.savePrivacy(
-        session,
-        dmPolicy: dmPolicy,
-        profileVisibility: profileVisibility,
-      );
-      // 服务端回执不覆盖之后的选择；身份变更由代次隔离。
-    }).catchError((Object _) {
-      // 保留当前选择，不增加失败提示。
-    });
+    final pending = _privacyWrites
+        .then((_) async {
+          if (!mounted || generation != _privacyGeneration) return;
+          final session = await _privacySession();
+          if (!mounted || generation != _privacyGeneration) return;
+          final currentOwner = (
+            cid: session.cidNumber,
+            account: session.accountId,
+            revision: session.bindRev,
+          );
+          if (owner != null && owner != currentOwner) return;
+          await _privacyApi.savePrivacy(
+            session,
+            dmPolicy: dmPolicy,
+            profileVisibility: profileVisibility,
+          );
+          // 服务端回执不覆盖之后的选择；身份变更由代次隔离。
+        })
+        .catchError((Object _) {
+          // 保留当前选择，不增加失败提示。
+        });
     _privacyWrites = pending;
     return pending;
   }
@@ -1298,16 +1311,19 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       await _privacySession();
       if (!mounted) return;
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => _BlockedUsersPage(
-          api: _privacyApi, resolveSession: _privacySession, revision: _privacyRevision,
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => _BlockedUsersPage(
+            api: _privacyApi,
+            resolveSession: _privacySession,
+            revision: _privacyRevision,
+          ),
         ),
-      ));
+      );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('黑名单读取失败，请重试')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('黑名单读取失败，请重试')));
       }
     }
   }
@@ -1370,10 +1386,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      _dmPolicy.label,
-                      style: _settingValueStyle,
-                    ),
+                    Text(_dmPolicy.label, style: _settingValueStyle),
                     const Icon(Icons.chevron_right),
                   ],
                 ),
@@ -1387,10 +1400,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      _profileVisibility.label,
-                      style: _settingValueStyle,
-                    ),
+                    Text(_profileVisibility.label, style: _settingValueStyle),
                     const Icon(Icons.chevron_right),
                   ],
                 ),
@@ -1454,9 +1464,8 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() => _openChatOnLaunch = value);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('首页设置保存失败，请重试')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('首页设置保存失败，请重试')));
     } finally {
       if (mounted) setState(() => _savingHomeTab = false);
     }
@@ -1488,9 +1497,8 @@ class _SettingsPageState extends State<SettingsPage> {
         if (!authenticated) return;
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('身份验证失败：$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('身份验证失败：$e')));
         return;
       }
     }
@@ -1550,16 +1558,14 @@ class _SettingsPageState extends State<SettingsPage> {
     final error = _updateController.state.errorMessage;
     if (!started) {
       if (error != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error)));
       }
       return;
     }
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('已打开应用商店，请在商店中更新')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已打开应用商店，请在商店中更新')));
   }
 
   @override
@@ -1899,7 +1905,11 @@ class _SettingsPageState extends State<SettingsPage> {
 }
 
 class _BlockedUsersPage extends StatefulWidget {
-  const _BlockedUsersPage({required this.api, required this.resolveSession, this.revision});
+  const _BlockedUsersPage({
+    required this.api,
+    required this.resolveSession,
+    this.revision,
+  });
   final SquareApiClient api;
   final Future<SquareSession> Function({bool refresh}) resolveSession;
   final Listenable? revision;
@@ -1962,8 +1972,14 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
       builder: (dialog) => AlertDialog(
         title: const Text('解除拉黑'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.of(dialog).pop(true), child: const Text('解除拉黑')),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('解除拉黑'),
+          ),
         ],
       ),
     );
@@ -1975,9 +1991,8 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
       return mounted && !_changed;
     } on Object {
       if (mounted && !_changed) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('解除拉黑失败，请重试')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('解除拉黑失败，请重试')));
       }
       return false;
     }
@@ -1991,7 +2006,9 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
       body: _changed
           ? const Center(child: Text('身份已切换，请返回'))
           : _failed
-          ? Center(child: TextButton(onPressed: _load, child: const Text('读取失败，重试')))
+          ? Center(
+              child: TextButton(onPressed: _load, child: const Text('读取失败，重试')),
+            )
           : users == null
           ? const Center(child: CircularProgressIndicator())
           : users.isEmpty
@@ -2007,7 +2024,10 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
                     color: AppTheme.danger,
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: const Text('解除拉黑', style: TextStyle(color: Colors.white)),
+                    child: const Text(
+                      '解除拉黑',
+                      style: TextStyle(color: Colors.white),
+                    ),
                   ),
                   confirmDismiss: (_) => _unblock(cid),
                   onDismissed: (_) => setState(() => _users?.remove(cid)),

@@ -3,11 +3,21 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:citizenapp/user.dart';
-import 'package:citizen_user/api.dart' show DmPolicy, PrivacySettings, ProfileVisibility, SquareApiClient, SquareApiException, SquareSession;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/context.dart' show IdentityBinding;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/api.dart'
+    show
+        DmPolicy,
+        PrivacySettings,
+        ProfileVisibility,
+        SquareApiClient,
+        SquareApiException,
+        SquareSession;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_testing/database.dart';
@@ -54,22 +64,20 @@ class _Sessions extends Fake implements SquareSessionProvider {
   final _Identity identity;
   int refreshes = 0;
   @override
-  Future<SquareSessionResolution> resolveSession({
-    bool refresh = false,
-  }) async {
+  Future<SquareSessionResolution> resolveSession({bool refresh = false}) async {
     if (refresh) refreshes++;
     return SquareSessionResolution(
-    SquareSessionStatus.ready,
-    session: SquareSession(
-      deviceId: testMlsDeviceId,
-      sessionToken: 'synthetic-$refreshes',
-      cidNumber: identity.cid,
-      accountId: testMlsAccountId,
-      bindRev: 1,
-      expiresAt: 9999999999999,
-      authenticateRequest: fakeMlsRequestHeaders,
-    ),
-  );
+      SquareSessionStatus.ready,
+      session: SquareSession(
+        deviceId: testMlsDeviceId,
+        sessionToken: 'synthetic-$refreshes',
+        cidNumber: identity.cid,
+        accountId: testMlsAccountId,
+        bindRev: 1,
+        expiresAt: 9999999999999,
+        authenticateRequest: fakeMlsRequestHeaders,
+      ),
+    );
   }
 }
 
@@ -88,7 +96,10 @@ class _Api extends SquareApiClient {
   Completer<Set<String>>? blockPending;
 
   @override
-  Future<Set<String>> blockedUsers(SquareSession session, {bool refresh = false}) async {
+  Future<Set<String>> blockedUsers(
+    SquareSession session, {
+    bool refresh = false,
+  }) async {
     blockSessions.add(session.sessionToken);
     if (blockErrors.isNotEmpty) throw blockErrors.removeAt(0);
     if (blockPending != null) return blockPending!.future;
@@ -96,7 +107,11 @@ class _Api extends SquareApiClient {
   }
 
   @override
-  Future<void> setBlocked(SquareSession session, String peer, bool value) async {
+  Future<void> setBlocked(
+    SquareSession session,
+    String peer,
+    bool value,
+  ) async {
     blockWrites.add((peer, value));
     if (value) {
       blocked.add(peer);
@@ -272,9 +287,12 @@ void _registerPrivacy() {
     await open(tester, api, _Identity());
     await choose(tester, 'dm-policy-setting', '禁止私信');
     await choose(tester, 'profile-visibility-setting', '仅自己可见');
-    api.readPending!.complete(const PrivacySettings(
-      dmPolicy: DmPolicy.all, profileVisibility: ProfileVisibility.public,
-    ));
+    api.readPending!.complete(
+      const PrivacySettings(
+        dmPolicy: DmPolicy.all,
+        profileVisibility: ProfileVisibility.public,
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('禁止私信'), findsOneWidget);
     expect(find.text('仅自己可见'), findsOneWidget);
@@ -320,8 +338,10 @@ void _registerPrivacy() {
     final entry = tile('blocked-users-setting');
     await Scrollable.ensureVisible(tester.element(entry));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(entry).dy,
-        lessThan(tester.getTopLeft(tile('dm-policy-setting')).dy));
+    expect(
+      tester.getTopLeft(entry).dy,
+      lessThan(tester.getTopLeft(tile('dm-policy-setting')).dy),
+    );
     await tester.tap(entry);
     await tester.pumpAndSettle();
     await tester.drag(find.byKey(const ValueKey(peer)), const Offset(-600, 0));
@@ -334,11 +354,16 @@ void _registerPrivacy() {
   });
 
   testWidgets('黑名单503保留失败，用户重试恢复且不刷新会话', (tester) async {
-    final identity = _Identity(), api = _Api()
-      ..blockErrors.add(const SquareApiException('fixture', statusCode: 503));
+    final identity = _Identity(),
+        api = _Api()
+          ..blockErrors.add(
+            const SquareApiException('fixture', statusCode: 503),
+          );
     final sessions = _Sessions(identity);
     await open(tester, api, identity, sessions: sessions);
-    await Scrollable.ensureVisible(tester.element(tile('blocked-users-setting')));
+    await Scrollable.ensureVisible(
+      tester.element(tile('blocked-users-setting')),
+    );
     await tester.tap(tile('blocked-users-setting'));
     await tester.pumpAndSettle();
     expect(find.text('读取失败，重试'), findsOneWidget);
@@ -355,10 +380,16 @@ void _registerPrivacy() {
     testWidgets('黑名单401最多刷新一次，重复拒绝=$repeat', (tester) async {
       final identity = _Identity(), api = _Api();
       api.blockErrors.add(const SquareApiException('fixture', statusCode: 401));
-      if (repeat) api.blockErrors.add(const SquareApiException('fixture', statusCode: 401));
+      if (repeat) {
+        api.blockErrors.add(
+          const SquareApiException('fixture', statusCode: 401),
+        );
+      }
       final sessions = _Sessions(identity);
       await open(tester, api, identity, sessions: sessions);
-      await Scrollable.ensureVisible(tester.element(tile('blocked-users-setting')));
+      await Scrollable.ensureVisible(
+        tester.element(tile('blocked-users-setting')),
+      );
       await tester.tap(tile('blocked-users-setting'));
       await tester.pumpAndSettle();
       expect(sessions.refreshes, 1);
@@ -367,11 +398,14 @@ void _registerPrivacy() {
     });
   }
   testWidgets('黑名单身份切换后丢弃在途旧名单', (tester) async {
-    final identity = _Identity(), api = _Api()..blockPending = Completer<Set<String>>();
+    final identity = _Identity(),
+        api = _Api()..blockPending = Completer<Set<String>>();
     final revision = ValueNotifier<int>(0);
     addTearDown(revision.dispose);
     await open(tester, api, identity, revision: revision);
-    await Scrollable.ensureVisible(tester.element(tile('blocked-users-setting')));
+    await Scrollable.ensureVisible(
+      tester.element(tile('blocked-users-setting')),
+    );
     await tester.tap(tile('blocked-users-setting'));
     await tester.pump();
     revision.value++;
@@ -382,21 +416,36 @@ void _registerPrivacy() {
   });
   test('黑名单完整翻页后合并，损坏回执失败而非空名单', () async {
     final session = (await _Sessions(_Identity()).resolveSession()).session!;
-    const first = 'CN100-CTZN2-100000001-2026', last = 'CN200-CTZN2-100000002-2026';
+    const first = 'CN100-CTZN2-100000001-2026',
+        last = 'CN200-CTZN2-100000002-2026';
     final cursors = <String?>[];
     var invalid = false;
-    final api = SquareApiClient(baseUrl: 'https://square.test/api', httpClient: MockClient((request) async {
-      cursors.add(request.url.queryParameters['cursor']);
-      return http.Response(jsonEncode(invalid ? {'is_ok':true,'items':null} : {
-        'is_ok':true, 'items':[cursors.length == 1 ? first : last],
-        'next_cursor':cursors.length == 1 ? first : null,
-      }), 200);
-    }));
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api',
+      httpClient: MockClient((request) async {
+        cursors.add(request.url.queryParameters['cursor']);
+        return http.Response(
+          jsonEncode(
+            invalid
+                ? {'is_ok': true, 'items': null}
+                : {
+                    'is_ok': true,
+                    'items': [cursors.length == 1 ? first : last],
+                    'next_cursor': cursors.length == 1 ? first : null,
+                  },
+          ),
+          200,
+        );
+      }),
+    );
     addTearDown(api.close);
     expect(await api.blockedUsers(session, refresh: true), {first, last});
     expect(cursors, [null, first]);
     invalid = true;
-    await expectLater(api.blockedUsers(session, refresh: true), throwsA(isA<SquareApiException>()));
+    await expectLater(
+      api.blockedUsers(session, refresh: true),
+      throwsA(isA<SquareApiException>()),
+    );
     expect(api.isBlocked(session.cidNumber, first), isTrue);
   });
   test('名单读一次，拉黑与解除只提交空正文并更新本机名单', () async {
@@ -410,14 +459,16 @@ void _registerPrivacy() {
         calls.add(request.method);
         expect(request.body, isEmpty);
         if (request.method == 'GET') {
-          return http.Response(jsonEncode({
-            'is_ok': true, 'items': [], 'next_cursor': null,
-          }), 200);
+          return http.Response(
+            jsonEncode({'is_ok': true, 'items': [], 'next_cursor': null}),
+            200,
+          );
         }
         expect(request.url.path, '/api/8964/blocks/$peer');
-        return http.Response(jsonEncode({
-          'is_ok': true, 'blocked': request.method == 'PUT',
-        }), 200);
+        return http.Response(
+          jsonEncode({'is_ok': true, 'blocked': request.method == 'PUT'}),
+          200,
+        );
       }),
     );
     addTearDown(api.close);

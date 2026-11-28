@@ -277,6 +277,7 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
           Center(
             child: AppQrImage(
               data: widget.requestData,
+              signing: true,
               qr: widget.qr,
               size: AppLayout.scaled(context, 240),
               errorStateBuilder: (cxt, err) {

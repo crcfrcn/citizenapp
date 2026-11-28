@@ -2,14 +2,16 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteQueryService;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
+import 'package:citizen_citizen/proposal/vote.dart'
+    show InternalVoteQueryService, InternalVoteService;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
 import 'package:polkadart/polkadart.dart' show Hasher;
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteService;
 
 void main() {
   group('internal_vote_query_service_test', _registerQuery);
@@ -110,7 +112,12 @@ void _registerQuery() {
       getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
       getStorage: chain.getStorage,
       getStorageBatch: chain.getStorageBatch,
-    ).fetchInstitutionTicketVote(BigInt.from(7), '机构', '岗位', 'CN220-CTZN2-198805200-2026');
+    ).fetchInstitutionTicketVote(
+      BigInt.from(7),
+      '机构',
+      '岗位',
+      'CN220-CTZN2-198805200-2026',
+    );
     const personCid = 'CN220-CTZN2-198805200-2026';
     final suffix = [
       2,
@@ -165,7 +172,10 @@ void _registerQuery() {
             getStorageBatch: reads0.getStorageBatch,
           );
         })();
-    await expectLater(query.fetchAdminVote(BigInt.from(7), '01'), throwsFormatException);
+    await expectLater(
+      query.fetchAdminVote(BigInt.from(7), '01'),
+      throwsFormatException,
+    );
     await expectLater(
       InternalVoteQueryService(
         getFinalizedHead: chain.getFinalizedHead,
@@ -593,11 +603,17 @@ void _registerService() {
   });
 }
 
-Future<Uint8List> _buildCall(String pallet, String method, Object fields) async {
-  final runtime = await CitizenSdkTestFixture.runtimeContext(CitizenBlockRef(
-    hash: '0x${'11' * 32}',
-    number: BigInt.one,
-    finality: CitizenBlockFinality.finalized,
-  ));
+Future<Uint8List> _buildCall(
+  String pallet,
+  String method,
+  Object fields,
+) async {
+  final runtime = await CitizenSdkTestFixture.runtimeContext(
+    CitizenBlockRef(
+      hash: '0x${'11' * 32}',
+      number: BigInt.one,
+      finality: CitizenBlockFinality.finalized,
+    ),
+  );
   return runtime.encodeCall(pallet, method, fields);
 }

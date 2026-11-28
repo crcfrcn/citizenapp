@@ -2,16 +2,24 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_citizen/public/service.dart' show CidDirectoryLookup;
+import 'package:citizen_citizen/public/service.dart'
+    show CidDirectoryLookup, PublicInstitutionRepository;
 import 'package:citizen_testing/institution/navigation.dart';
+
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_citizen/governance/page.dart' show GovernanceInstitutionOrder, GovernanceInstitutionOrderStore, GovernanceTab;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
+
+import 'package:citizen_citizen/governance/page.dart'
+    show
+        GovernanceInstitutionOrder,
+        GovernanceInstitutionOrderStore,
+        GovernanceTab;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
 import 'package:citizen_citizen/legislation/page.dart' show LegislationTab;
-import 'package:citizen_citizen/public/loader.dart' show AdminDivisionBundleLoader;
-import 'package:citizen_citizen/public/loader.dart' show PublicInstitutionBundleLoader;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
+import 'package:citizen_citizen/public/loader.dart'
+    show AdminDivisionBundleLoader, PublicInstitutionBundleLoader;
+
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/institution/store.dart';
 import 'package:flutter/material.dart';

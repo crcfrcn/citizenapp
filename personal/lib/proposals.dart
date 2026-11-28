@@ -1,20 +1,30 @@
 // 个人提案入口、详情、投票、上下文和历史聚合。
 
-import 'package:citizen_citizen/proposal/data.dart' show ProposalKind;
-import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
-import 'package:citizen_multisig/data.dart' show TransferProposalInfo;
+import 'package:citizen_citizen/proposal/data.dart'
+    show ProposalKind, ProposalRole, EligibleVoterTicket;
+import 'package:citizen_multisig/data.dart'
+    show MultisigTransferBalanceGuard, TransferProposalInfo;
+
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_citizen/proposal/store.dart' show ProposalDetailLocalStore, ProposalDetailSnapshot;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalLimitService;
+import 'package:citizen_citizen/proposal/store.dart'
+    show ProposalDetailLocalStore, ProposalDetailSnapshot;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalLimitService, proposalReadStage, readProposalBlock;
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteService;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalRole;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket;
-import 'package:citizen_citizen/proposal/service.dart' show proposalReadStage, readProposalBlock;
-import 'package:citizen_citizen/proposal/vote.dart' show ProposalAdminVoteList, ProposalCardHeader, ProposalStatusBadge, ProposalVoteActions, ProposalVoteProgress;
+
+import 'package:citizen_citizen/proposal/vote.dart'
+    show
+        InternalVoteService,
+        ProposalAdminVoteList,
+        ProposalCardHeader,
+        ProposalStatusBadge,
+        ProposalVoteActions,
+        ProposalVoteProgress;
+
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_storage/user.dart' as wallet_store;
 import 'package:citizen_storage/user.dart' hide Group;
@@ -26,6 +36,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:isar_community/isar.dart';
 import 'package:provider/provider.dart';
+
 import 'accounts.dart';
 import 'members.dart';
 import 'chain.dart';
@@ -1579,9 +1590,8 @@ class _PersonalProposalDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {
@@ -2544,9 +2554,8 @@ class _PersonalTransferDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {
@@ -3171,9 +3180,8 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
     final blockedReason = _proposalBlockedReason;
     if (blockedReason != null) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(blockedReason)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(blockedReason)));
       }
       return;
     }
@@ -3215,15 +3223,13 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
           Navigator.of(context).pop(true);
         }
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('${name ?? "该"}功能开发中')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('${name ?? "该"}功能开发中')));
       }
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('公民链状态暂时不可用')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('公民链状态暂时不可用')));
     }
   }
 

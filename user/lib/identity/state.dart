@@ -1,27 +1,37 @@
 // 读取、验证和缓存CID身份事实及业务门禁。
 
 import 'package:citizen_system/security/access.dart';
-import 'package:citizen_user/identity/registration.dart' show FinalizedRegistration, RegistrationBeforeBroadcastException, generateCitizenCid;
+import 'package:citizen_user/identity/registration.dart'
+    show
+        FinalizedRegistration,
+        RegistrationBeforeBroadcastException,
+        generateCitizenCid;
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_user/api.dart' show SquareApiClient;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_citizen/public/store.dart' show AdminDivisionStore;
-import 'package:citizen_citizen/public/data.dart' show formatAreaPath;
-import 'package:citizen_citizen/public/store.dart' show IsarAdminDivisionStore;
-import 'package:citizen_citizen/public/data.dart' show provinceDisplayNameByCode;
-import 'package:citizen_user/identity/transaction.dart' show CitizenIdentityTransaction;
+import 'package:citizen_citizen/public/store.dart'
+    show AdminDivisionStore, IsarAdminDivisionStore;
+import 'package:citizen_citizen/public/data.dart'
+    show formatAreaPath, provinceDisplayNameByCode;
+
+import 'package:citizen_user/identity/transaction.dart'
+    show CitizenIdentityTransaction;
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:citizen_storage/user.dart' as user_store show Identity;
 import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/user.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfileCache, ProfilePresentation;
+import 'package:citizen_user/profile/data.dart'
+    show CitizenProfileCache, ProfilePresentation;
 
 // 读取并持久展示身份页事实，协调当前CID绑定及身份变更操作。
 
@@ -1479,12 +1489,14 @@ class FinalizedIdentityResolver {
            getWalletState ??
            wallet?.getWalletState ??
            (() => throw StateError('未配置getWalletState'));
-  final CitizenSdkOperation<CitizenWalletState> Function() _finalizedWalletState;
+  final CitizenSdkOperation<CitizenWalletState> Function()
+  _finalizedWalletState;
 
   final CitizenIdentityChainReader _finalizedChainReader;
   final ChainDataService? _chainData;
   final ValueListenable<int>? _identityRevision;
-  final _finalizedInflight = <(String, BigInt, int), Future<FinalizedIdentity?>>{};
+  final _finalizedInflight =
+      <(String, BigInt, int), Future<FinalizedIdentity?>>{};
   int _generation = 0;
   (String, BigInt, int)? _context;
 
@@ -1515,7 +1527,9 @@ class FinalizedIdentityResolver {
     try {
       return await future;
     } finally {
-      if (identical(_finalizedInflight[key], future)) _finalizedInflight.remove(key);
+      if (identical(_finalizedInflight[key], future)) {
+        _finalizedInflight.remove(key);
+      }
     }
   }
 

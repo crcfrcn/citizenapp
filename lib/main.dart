@@ -6,16 +6,24 @@ import 'package:citizen_chain/service.dart';
 import 'package:citizen_user/contacts/service.dart' show UserContactService;
 import 'package:citizen_topup/api.dart';
 import 'package:citizen_topup/web.dart';
+
 import 'navigation.dart';
+
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
-import 'package:citizen_citizen/page.dart' show GovernanceNavigation;
-import 'package:citizen_user/context.dart' show UserNavigation;
+import 'package:citizen_citizen/page.dart'
+    show GovernanceNavigation, CitizenTabPage;
+import 'package:citizen_user/context.dart'
+    show UserNavigation, CurrentUserContext, IdentityBinding;
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
+
 import 'dart:convert';
+
 import 'package:citizen_user/notifications.dart' show Notifications;
+
 import 'dart:async';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
@@ -25,28 +33,35 @@ import 'package:local_auth/local_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:chat/chat.dart' as chat;
 import 'package:citizen_square/feed/page.dart';
-import 'package:citizen_citizen/page.dart' show CitizenTabPage;
+
 import 'package:chat/chat.dart';
 import 'package:citizenapp/security/lock.dart';
 import 'package:citizenapp/security/pin.dart';
 import 'package:citizen_system/security/storage.dart';
-import 'package:citizen_wallet/history/service.dart' show WalletTransactionHistoryService;
+import 'package:citizen_wallet/history/service.dart'
+    show WalletTransactionHistoryService;
 import 'package:citizenapp/user.dart';
-import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver;
-import 'package:citizen_user/identity/state.dart' show CidBusinessGate;
-import 'package:citizen_user/identity/state.dart' show MyIdService, MyIdStatus;
+
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentityResolver, CidBusinessGate, MyIdService, MyIdStatus;
+
 import 'package:citizen_storage/user.dart';
 import 'package:citizenapp/security/permission.dart';
 import 'package:citizen_system/update/view.dart';
-import 'package:citizen_user/identity/session.dart' show MlsDeviceRegistrar;
-import 'package:citizen_user/identity/session.dart' show MlsAuthentication, MlsAuthenticationException;
+import 'package:citizen_user/identity/session.dart'
+    show
+        MlsDeviceRegistrar,
+        MlsAuthentication,
+        MlsAuthenticationException,
+        SquareSessionProvider;
+
 import 'package:citizen_user/api.dart' show SquareApiClient;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
+
 import 'package:citizen_system/push.dart';
-import 'package:citizen_user/identity/registration.dart' show RegistrationCoordinator;
+import 'package:citizen_user/identity/registration.dart'
+    show RegistrationCoordinator;
 import 'package:citizen_scanner/sign.dart';
-import 'package:citizen_user/context.dart' show IdentityBinding;
+
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_wallet/gate.dart' show WalletGate;
 import 'package:citizen_system/theme.dart';

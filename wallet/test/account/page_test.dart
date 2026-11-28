@@ -1,30 +1,53 @@
 // 验证多账户、入口选择及列表。
 
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_system/security/access.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizen_storage/user.dart';
-import 'package:citizen_storage/user.dart' hide Group;
+
 import 'package:citizen_wallet/account/manage.dart' show AccountDetailPage;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/identity/state.dart'
+    show
+        FinalizedIdentity,
+        FinalizedIdentityResolver,
+        IdentityBadgeSnapshotStore;
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_user/identity/state.dart' show IdentityBadgeSnapshotStore;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/context.dart' show IdentityBinding;
+
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/shimmer.dart';
-import 'package:citizen_wallet/account/page.dart' show ImportColdWalletPage, WalletAccountTile, WalletActions, WalletDetailPage, WalletEmptyChoices, WalletEntryChooserSheet, WalletListTile, WalletSnapshot, WalletTab;
-import 'package:citizen_onchain/service.dart' show OnchainPaymentService;
-import 'package:citizen_onchain/service.dart' show OnchainPaymentDraft, OnchainPaymentErrorCode, OnchainPaymentException, PaymentAccountSelection;
+import 'package:citizen_wallet/account/page.dart'
+    show
+        ImportColdWalletPage,
+        WalletAccountTile,
+        WalletActions,
+        WalletDetailPage,
+        WalletEmptyChoices,
+        WalletEntryChooserSheet,
+        WalletListTile,
+        WalletSnapshot,
+        WalletTab;
+import 'package:citizen_onchain/service.dart'
+    show
+        OnchainPaymentService,
+        OnchainPaymentDraft,
+        OnchainPaymentErrorCode,
+        OnchainPaymentException,
+        PaymentAccountSelection;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -1012,8 +1035,7 @@ void suite23() {
       await tester.runAsync(
         () => _sdk
             .importWallet(
-              mnemonic:
-                  'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+              mnemonic: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
             )
             .result,
       );
@@ -1572,9 +1594,8 @@ void suite23() {
         );
       })();
       expect(
-        (await payments.getCurrentWallet(
-          accountId: returned!.accountId,
-        ))!.accountId,
+        (await payments.getCurrentWallet(accountId: returned!.accountId))!
+            .accountId,
         selected.accountId,
       );
     });
@@ -2740,9 +2761,8 @@ void suite24() {
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(scenario.$2)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scenario.$2)),
             child: child!,
           ),
           home: Builder(

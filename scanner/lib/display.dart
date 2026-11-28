@@ -184,19 +184,19 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
   }
 }
 
-/// 只显示SDK生成的像素；沿用原方形码、尺寸、颜色和10px内边距，不在App编码QR。
+/// 展示SDK公共传输核心生成的二维码；完整静区、主题绿和连续播放统一由核心配置。
 class AppQrImage extends StatefulWidget {
   const AppQrImage({
     super.key,
     required this.data,
     required this.size,
-    this.color = Colors.black,
     this.errorStateBuilder,
     this.qr,
+    this.signing = false,
   });
+  final bool signing;
   final String data;
   final double size;
-  final Color color;
   final Widget Function(BuildContext, Object?)? errorStateBuilder;
   final CitizenSdk? qr;
   @override
@@ -207,11 +207,23 @@ class _AppQrImageState extends State<AppQrImage> {
   ui.Image? _image;
   Object? _error;
   CitizenSdk? _qr;
-  int _generation = 0;
-
+  CitizenQrTransport? _transport;
+  CitizenQrProfile? _profile;
+  Timer? _timer;
+  final List<String> _history = [];
+  int _index = 0, _generation = 0;
+  bool _animated = false,
+      _paused = false,
+      _rendering = false,
+      _reduceMotion = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced != _reduceMotion) {
+      _reduceMotion = reduced;
+      _paused = reduced;
+    }
     final qr = widget.qr ?? context.read<CitizenSdk>();
     if (!identical(qr, _qr)) {
       _qr = qr;
@@ -222,7 +234,7 @@ class _AppQrImageState extends State<AppQrImage> {
   @override
   void didUpdateWidget(covariant AppQrImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.data != widget.data || !identical(oldWidget.qr, widget.qr)) {
+    if (oldWidget.data != widget.data || oldWidget.signing != widget.signing || !identical(oldWidget.qr, widget.qr)) {
       _qr = widget.qr ?? context.read<CitizenSdk>();
       unawaited(_load(_qr!));
     }
@@ -230,14 +242,61 @@ class _AppQrImageState extends State<AppQrImage> {
 
   Future<void> _load(CitizenSdk qr) async {
     final generation = ++_generation;
+    _timer?.cancel();
+    _transport?.close();
+    _history.clear();
     _image?.dispose();
     _image = null;
+    _index = 0;
+    _paused = _reduceMotion;
     _error = null;
+    _rendering = false;
     try {
-      final pixels = await qr.encodeQr(widget.data, scale: 1);
+      _profile = qr.qrProfile;
+      late final String first;
+      if (widget.signing) {
+        _transport = qr.qrEncoder(widget.data);
+        final frame = _transport!.next(); first = frame.text; _animated = frame.animated;
+      } else { first = widget.data; _animated = false; }
+      _history.add(first);
+      await _render(first, generation);
+      if (!mounted || generation != _generation) return;
+      if (_animated) {
+        _timer = Timer.periodic(
+          Duration(milliseconds: _profile!.intervalMs),
+          (_) {
+            if (!_paused && !_rendering) unawaited(_next());
+          },
+        );
+      }
+    } catch (error) {
+      if (mounted && generation == _generation) setState(() => _error = error);
+    }
+  }
+
+  Future<void> _next() async {
+    if (_rendering) return;
+    try {
+      if (_index + 1 < _history.length) {
+        _index++;
+      } else {
+        _history.add(_transport!.next().text);
+        if (_history.length > 64) _history.removeAt(0);
+        _index = _history.length - 1;
+      }
+      await _render(_history[_index], _generation);
+    } catch (error) {
+      _timer?.cancel();
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  Future<void> _render(String data, int generation) async {
+    _rendering = true;
+    try {
+      final pixels = await _qr!.encodeQr(data, scale: 1);
       if (!mounted || generation != _generation) return;
       if (pixels.width <= 8 ||
-          pixels.height <= 8 ||
           pixels.width != pixels.height ||
           pixels.luminance.length != pixels.width * pixels.height) {
         throw const CitizenSdkException(
@@ -245,10 +304,14 @@ class _AppQrImageState extends State<AppQrImage> {
           message: '二维码图像尺寸无效',
         );
       }
-      // 灰度只转换成显示透明度；模块选择、纠错、掩码与协议均已由SDK完成。
-      final rgba = Uint8List(pixels.width * pixels.height * 4);
+      final color = Color(_profile!.foreground),
+          rgba = Uint8List(pixels.width * pixels.height * 4);
       for (var i = 0; i < pixels.luminance.length; i++) {
-        rgba[i * 4 + 3] = 255 - pixels.luminance[i];
+        final dark = pixels.luminance[i] < 128;
+        rgba[i * 4] = dark ? ((color.toARGB32() >> 16) & 255) : 255;
+        rgba[i * 4 + 1] = dark ? ((color.toARGB32() >> 8) & 255) : 255;
+        rgba[i * 4 + 2] = dark ? (color.toARGB32() & 255) : 255;
+        rgba[i * 4 + 3] = 255;
       }
       final decoded = Completer<ui.Image>();
       ui.decodeImageFromPixels(
@@ -263,57 +326,119 @@ class _AppQrImageState extends State<AppQrImage> {
         image.dispose();
         return;
       }
-      setState(() => _image = image);
-    } catch (error) {
-      if (mounted && generation == _generation) setState(() => _error = error);
+      final previous = _image;
+      setState(() {
+        _image = image;
+        _error = null;
+      });
+      previous?.dispose();
+    } finally {
+      if (generation == _generation) _rendering = false;
     }
   }
 
   @override
   void dispose() {
     ++_generation;
+    _timer?.cancel();
+    _transport?.close();
     _image?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_error != null && widget.errorStateBuilder != null) {
-      return widget.errorStateBuilder!(context, _error);
+    if (_error != null) {
+      return widget.errorStateBuilder?.call(context, _error) ??
+          const Text('二维码渲染失败');
     }
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: _image == null
-            ? const SizedBox.expand()
-            : CustomPaint(painter: _SdkQrPixels(_image!, widget.color)),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desired = _animated && widget.size < 320 ? 320.0 : widget.size;
+        final available =
+            constraints.maxWidth.isFinite && constraints.maxWidth < desired
+            ? constraints.maxWidth
+            : desired;
+        final ratio = MediaQuery.devicePixelRatioOf(context),
+            modules = _image?.width ?? 1;
+        final size = _image == null
+            ? available
+            : (available * ratio / modules).floorToDouble() * modules / ratio;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: available,
+              height: available,
+              child: ColoredBox(
+                color: Colors.white,
+                child: Center(
+                  child: SizedBox(
+                    width: size,
+                    height: size,
+                    child: _image == null
+                        ? const SizedBox.expand()
+                        : CustomPaint(painter: _SdkQrPixels(_image!)),
+                  ),
+                ),
+              ),
+            ),
+            if (_animated) ...[
+              const Text('请持续扫码，接收端会显示进度'),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _index == 0 || _rendering
+                        ? null
+                        : () {
+                            _paused = true;
+                            _index--;
+                            unawaited(_render(_history[_index], _generation));
+                          },
+                    child: const Text('上一帧'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _paused = !_paused),
+                    child: Text(_paused ? '继续' : '暂停'),
+                  ),
+                  TextButton(
+                    onPressed: _rendering
+                        ? null
+                        : () {
+                            _paused = true;
+                            unawaited(_next());
+                          },
+                    child: const Text('下一帧'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
 
 class _SdkQrPixels extends CustomPainter {
-  const _SdkQrPixels(this.image, this.color);
+  const _SdkQrPixels(this.image);
   final ui.Image image;
-  final Color color;
   @override
   void paint(Canvas canvas, Size size) {
-    // SDK scale=1图像包含标准4模块静区；原控件的10px内边距保留在外层。
+    // 保留SDK完整四模块静区，不裁掉边缘；按物理像素整数倍呈现。
     canvas.drawImageRect(
       image,
-      Rect.fromLTWH(4, 4, image.width - 8.0, image.height - 8.0),
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
       Offset.zero & size,
-      Paint()
-        ..filterQuality = FilterQuality.none
-        ..colorFilter = ColorFilter.mode(color, BlendMode.srcIn),
+      Paint()..filterQuality = FilterQuality.none,
     );
   }
 
   @override
   bool shouldRepaint(covariant _SdkQrPixels oldDelegate) =>
-      oldDelegate.image != image || oldDelegate.color != color;
+      oldDelegate.image != image;
 }
 
 // 展示账户动作的统一签名响应二维码供发起方扫回。
@@ -361,6 +486,7 @@ class QrSignResponsePage extends StatelessWidget {
               Center(
                 child: AppQrImage(
                   data: responseData,
+                  signing: true,
                   size: AppLayout.scaled(context, 240),
                   errorStateBuilder: (context, error) {
                     return Container(

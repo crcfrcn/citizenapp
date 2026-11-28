@@ -1,6 +1,7 @@
 // 广场内容、草稿及待处理事实存储。
 
 import 'dart:async';
+
 import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/core.dart';
 part 'social.g.dart';
@@ -20,7 +21,7 @@ class Reply {
   late String postId;
   @Name('page_data')
   late String pageData;
-  @Name('pending')
+  @Name('pending_data')
   String? pendingData;
 }
 
@@ -35,7 +36,7 @@ class Erase {
   late String cidNumber;
   @Name('post_id')
   late String postId;
-  @Name('state')
+  @Name('job_state')
   late String jobState;
 }
 
@@ -79,7 +80,7 @@ class Post {
   @Index()
   late int publishedAt;
 
-  @Name('state')
+  @Name('post_state')
   late String postState;
 }
 
@@ -278,7 +279,7 @@ class Publish {
   late String uploadId;
   @Name('manifest_bytes')
   late List<byte> manifestBytes;
-  @Name('state')
+  @Name('job_state')
   late String jobState;
   @Name('replace_id')
   String? replaceId;
@@ -466,9 +467,8 @@ class SocialIsar {
       return opened;
     }
     try {
-      final deleted = await _deleteInstance(
-        opened,
-      ).timeout(_forcedDeleteTimeout);
+      final deleted = await _deleteInstance(opened)
+          .timeout(_forcedDeleteTimeout);
       if (!deleted) throw StateError('Social 数据库仍被其它实例持有，未实际删除。');
       throw const _SocialOpeningCancelled();
     } catch (error) {
@@ -598,9 +598,8 @@ class SocialIsar {
       if (!candidate.isOpen) continue;
       deleteWasAttempted = true;
       try {
-        final deleted = await _deleteInstance(
-          candidate,
-        ).timeout(_forcedDeleteTimeout);
+        final deleted = await _deleteInstance(candidate)
+            .timeout(_forcedDeleteTimeout);
         if (!deleted) failures.add('Social 数据库仍被其它实例持有，未实际删除。');
       } catch (error) {
         failures.add('强制删除 Social 数据库失败：$error');

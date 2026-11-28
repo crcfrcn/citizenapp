@@ -1,17 +1,19 @@
 // 原目录资源加载流程。
 
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show FlutterError;
-import 'package:flutter/services.dart' show AssetBundle, rootBundle;
-import 'package:citizen_citizen/public/data.dart' show AdminDivisionDto;
-import 'package:citizen_citizen/public/store.dart' show AdminDivisionStore;
-import 'package:citizen_citizen/public/store.dart' show DataVersionKv;
-import 'package:citizen_storage/user.dart' as app_store show Entity;
+
 import 'package:flutter/foundation.dart';
-import 'package:citizen_citizen/public/store.dart' show IsarAdminDivisionStore;
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_citizen/public/store.dart' show PublicInstitutionStore;
-import 'package:citizen_citizen/public/data.dart' show publicProvinceItems;
+import 'package:flutter/services.dart' show AssetBundle, rootBundle;
+import 'package:citizen_citizen/public/data.dart'
+    show AdminDivisionDto, PublicInstitutionDto, publicProvinceItems;
+import 'package:citizen_citizen/public/store.dart'
+    show
+        AdminDivisionStore,
+        DataVersionKv,
+        IsarAdminDivisionStore,
+        PublicInstitutionStore;
+
+import 'package:citizen_storage/user.dart' as app_store show Entity;
 
 // 按版本和省级分片增量导入随包行政区字典。
 
@@ -194,7 +196,7 @@ class _ProvinceShards {
 
 // 按最终链快照版本增量导入机构分片，成功后更新同步游标。
 
-// 公权机构创世快照包载入 —— 链上快照驱动 reconcile(ADR-018 §九 混合模式 ①)。
+// 公权机构创世快照包载入 —— 链上快照驱动 reconcile(批量读取与快照 混合模式 ①)。
 //
 // 发布期从链上创世状态导出的全量快照打进 assets;客户端把它当本地缓存,
 // 公权机构唯一真源仍是链上状态。快照根或省级版本变了就增量刷新——
@@ -225,7 +227,7 @@ class PublicInstitutionBundleLoader {
   final PublicInstitutionStore store;
   final AssetBundle bundle;
 
-  /// 行政区字典载入器(ADR-021):机构名字唯一真源,机构 reconcile 前先同步。
+  /// 行政区字典载入器(行政区目录):机构名字唯一真源,机构 reconcile 前先同步。
   final AdminDivisionBundleLoader divisionLoader;
 
   /// 版本游标存储(与 schemaVersion 解耦,独立管数据新鲜度)。

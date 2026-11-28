@@ -1,30 +1,53 @@
 // 原提案列表页面。
 
 import 'package:citizen_citizen/page.dart' show GovernanceNavigation;
+
 import 'dart:async';
 import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/log.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/data.dart' show institutionAccountIdRows;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/proposal/detail.dart' show MultisigProposalDetailPage;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        Institution,
+        institutionAccountIdRows,
+        InstitutionAccounts,
+        InstitutionInfo;
+
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository, InstitutionChainService;
+import 'package:citizen_citizen/proposal/detail.dart'
+    show MultisigProposalDetailPage;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/card.dart';
 import 'package:citizen_widgets/shimmer.dart';
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalContext, ProposalContextResolver;
-import 'package:citizen_citizen/proposal/store.dart' show ProposalDetailLocalStore, ProposalDetailSnapshot;
-import 'package:citizen_citizen/proposal/store.dart' show LocalProposalSummary, ProposalLocalStore;
-import 'package:citizen_citizen/runtime/detail.dart' show RuntimeUpgradeDetailPage;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalMeta, ProposalWithDetail;
+
+import 'package:citizen_citizen/proposal/data.dart'
+    show
+        ProposalContext,
+        ProposalContextResolver,
+        EligibleVoterTicket,
+        ProposalMeta,
+        ProposalWithDetail;
+import 'package:citizen_citizen/proposal/store.dart'
+    show
+        ProposalDetailLocalStore,
+        ProposalDetailSnapshot,
+        LocalProposalSummary,
+        ProposalLocalStore;
+
+import 'package:citizen_citizen/runtime/detail.dart'
+    show RuntimeUpgradeDetailPage;
+
 import 'package:citizen_citizen/proposal/vote.dart' show ProposalCardHeader;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAccounts, InstitutionInfo;
-import 'package:citizen_multisig/proposal.dart' show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
+
+import 'package:citizen_multisig/proposal.dart'
+    show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
 
 // 合并默认及关注机构的本地提案列表，按真实范围和编号展示。
 

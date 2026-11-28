@@ -1,17 +1,30 @@
 // 验证机构模型、角色及编解码。
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/proposal/data.dart' show ProposalCapabilityRegistry, ProposalKind, ProposalSubject;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAccounts, InstitutionInfo, OrgType;
+import 'package:citizen_citizen/proposal/data.dart'
+    show ProposalCapabilityRegistry, ProposalKind, ProposalSubject;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        InstitutionAccounts,
+        InstitutionInfo,
+        OrgType,
+        InstitutionAssignment,
+        InstitutionAssignmentSource,
+        RolePermissionOperation,
+        VotingEngineKind,
+        CloseProposalInfo,
+        InstitutionProposalInfo;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAssignment, InstitutionAssignmentSource, RolePermissionOperation, VotingEngineKind;
-import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStorageCodec;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_citizen/institution/data.dart' show CloseProposalInfo, InstitutionProposalInfo;
+
+import 'package:citizen_citizen/institution/codec.dart'
+    show InstitutionRoleStorageCodec, InstitutionProposalCodec;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionChainService;
+
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_citizen/institution/codec.dart' show InstitutionProposalCodec;
 
 void main() {
   group('institution_info_test', _registerInfo);
@@ -89,9 +102,9 @@ void _registerInfo() {
     }
 
     Set<ProposalKind> kinds(ProposalSubject subject) {
-      return ProposalCapabilityRegistry.capabilitiesForSubject(
-        subject,
-      ).map((capability) => capability.kind).toSet();
+      return ProposalCapabilityRegistry.capabilitiesForSubject(subject)
+          .map((capability) => capability.kind)
+          .toSet();
     }
 
     test('NRC exposes governance-only proposal capabilities', () {
@@ -175,7 +188,7 @@ void _registerRoles() {
       throw StateError('岗位金标检查缺少准确 CITIZENCHAIN_ROOT');
     }
     final file = File(
-      '$root/runtime/primitives/tests/fixtures/role_permission.json',
+      '$root/runtime/primitives/tests/fixtures/permission.json',
     );
     return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   }
@@ -518,13 +531,10 @@ Uint8List raw(Map<String, dynamic> row) {
 }
 
 void _registerProposal() {
-  final source =
-      jsonDecode(
-            File(
-              'citizen/test/institution/institution_proposals.json',
-            ).readAsStringSync(),
-          )
-          as Map<String, dynamic>;
+  final source = jsonDecode(
+    File('citizen/test/institution/institution_proposals.json')
+        .readAsStringSync(),
+  ) as Map<String, dynamic>;
   final cases = (source['cases'] as List).cast<Map<String, dynamic>>();
   test('八个公私权管理载荷完整解码，保留原始内容及缓存回读', () {
     expect(cases, hasLength(8));

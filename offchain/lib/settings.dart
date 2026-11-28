@@ -7,10 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_offchain/chain.dart' show OnchainClearingBankChain;
-import 'package:citizen_offchain/bank.dart' show ClearingBankBindingSnapshot, ClearingBankPrefs;
+import 'package:citizen_offchain/bank.dart'
+    show
+        ClearingBankBindingSnapshot,
+        ClearingBankPrefs,
+        ClearingBankCandidate,
+        ClearingBankDirectory;
 import 'package:citizen_system/theme.dart';
+
 import 'dart:async';
-import 'package:citizen_offchain/bank.dart' show ClearingBankCandidate, ClearingBankDirectory;
 
 // 展示并确认按机构CID绑定或切换清算行。
 
@@ -110,11 +115,13 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
     try {
       final publicKeyBytes = citizenAccountIdBytes(widget.accountId);
 
-      final fees = await (widget.readFees?.call() ??
-          context.read<CitizenSdk>().getFeeSnapshot());
+      final fees =
+          await (widget.readFees?.call() ??
+              context.read<CitizenSdk>().getFeeSnapshot());
       if (!mounted) return;
       setState(() => _feeFen = fees.feeFen);
-      final chain = widget.chain ??
+      final chain =
+          widget.chain ??
           OnchainClearingBankChain(transactions: context.read<CitizenSdk>());
       final result = widget.switchMode
           ? await chain.switchBank(
@@ -176,14 +183,11 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
       Navigator.pop(context, true);
     } on AccountSecurityException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${widget.switchMode ? '切换' : '绑定'}失败：$e')),
       );
     } finally {
@@ -469,7 +473,9 @@ class _ClearingBankSettingsPageState extends State<ClearingBankSettingsPage> {
     return ListTile(
       leading: const Icon(Icons.verified_outlined, color: Colors.green),
       title: Text(title),
-      subtitle: Text('${formatIdentityCidText(item.cidNumber)}\n${endpoint.wssUrl}'),
+      subtitle: Text(
+        '${formatIdentityCidText(item.cidNumber)}\n${endpoint.wssUrl}',
+      ),
       isThreeLine: true,
       trailing: FilledButton(
         onPressed: ready && !isCurrent ? () => _openBind(item) : null,

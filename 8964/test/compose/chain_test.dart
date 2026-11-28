@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_square/compose/chain.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:citizen_testing/sdk.dart';

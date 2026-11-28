@@ -24,9 +24,8 @@ import 'package:citizen_user/identity/badge.dart'
 import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution;
 import 'package:citizen_user/identity/state.dart'
-    show IdentityBadgeSnapshotStore;
-import 'package:citizen_user/identity/state.dart'
-    show SquareIdentityService, SquareIdentityState;
+    show IdentityBadgeSnapshotStore, SquareIdentityService, SquareIdentityState;
+
 import 'package:citizen_user/membership/service.dart' show MembershipRevision;
 import 'package:citizen_user/notifications.dart'
     show NotificationScope, Notifications;

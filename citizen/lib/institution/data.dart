@@ -1,21 +1,35 @@
 // 机构、账户、角色及治理目录模型。
 
-library ;
+library;
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' as app_store show Entity;
+
 import 'dart:typed_data';
-import 'package:citizen_citizen/data.dart' show deriveInstitutionAccountIdByName, deriveInstitutionFeeAccountId, deriveInstitutionMainAccountId;
+
+import 'package:citizen_citizen/data.dart'
+    show
+        deriveInstitutionAccountIdByName,
+        deriveInstitutionFeeAccountId,
+        deriveInstitutionMainAccountId,
+        kReservedNameFee,
+        kReservedNameHe,
+        kReservedNameMain,
+        kReservedNameSafetyFund,
+        kReservedNameStake;
 import 'package:citizen_citizen/proposal/data.dart' show ProposalDisplayMeta;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_multisig/proposal.dart' show MultisigTransferProposalFeed;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionChainService;
+import 'package:citizen_multisig/proposal.dart'
+    show MultisigTransferProposalFeed;
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_citizen/data.dart' show kReservedNameFee, kReservedNameHe, kReservedNameMain, kReservedNameSafetyFund, kReservedNameStake;
+
 import 'dart:convert';
 part 'registry.generated.dart';
 
 // 统一表示按CID分类的机构资料及固定治理账户。
 
-// 统一机构实体(ADR-028 决策 2)——合并公权 `entity` 与治理
+// 统一机构实体(机构界面整合)——合并公权 `entity` 与治理
 // `InstitutionInfo` 两套并行模型为一套。
 //
 //
@@ -62,7 +76,7 @@ class Institution {
 
   final String status;
 
-  /// 所属省/市/镇 code(行政区唯一真源键;名字由字典 join,见 ADR-021)。
+  /// 所属省/市/镇 code(行政区唯一真源键;名字由字典 join,见 行政区目录)。
   final String provinceCode;
   final String cityCode;
   final String townCode;
@@ -240,7 +254,7 @@ class InstitutionAccounts {
     this.stakeAccountId,
   });
 
-  /// 主账户 AccountId（ADR-040 规范形式：小写 `0x` + 64 位十六进制）。
+  /// 主账户 AccountId（规范形式：小写 `0x` + 64 位十六进制）。
   final String mainAccountId;
 
   /// 费用账户 AccountId hex；所有机构强制存在。
@@ -564,14 +578,14 @@ enum InstitutionTabGroup {
   /// 立法机构:立法律条文(国家/省立法院含参众议会、市立法会、国家公民教育委员会)。
   legislation,
 
-  /// 治理机构:区块链/货币治理(国家储委会/省储委会/省储行)。≠ 宪法「自治政府」(ADR-028 决策 9)。
+  /// 治理机构:区块链/货币治理(国家储委会/省储委会/省储行)。≠ 宪法「自治政府」(机构界面整合)。
   governance,
 
   /// 其它公权机构(行政/司法/监察/公安…),只在公权 tab 出现。
   other,
 }
 
-/// 立法 tab 机构码集合(ADR-028 决策 3):国家/省立法院(含参众议会)、市立法会、
+/// 立法 tab 机构码集合(机构界面整合):国家/省立法院(含参众议会)、市立法会、
 /// 国家公民教育委员会(起草教育类法案,宪法第十/四十四条 → 立法职能)。
 const Set<String> kLegislationCodes = <String>{
   'NLG', // 国家立法院

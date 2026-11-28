@@ -1,15 +1,16 @@
 // 验证创建与导入钱包，保留各来源测试生命周期。
 
 import 'dart:async';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_wallet/onboarding/page.dart' show CreateWalletOnboardingPage;
+import 'package:citizen_wallet/onboarding/page.dart'
+    show CreateWalletOnboardingPage, ImportWalletPage;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_wallet/onboarding/page.dart' show ImportWalletPage;
 
 // 验证创建与导入钱包。
 

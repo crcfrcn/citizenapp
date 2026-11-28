@@ -1,8 +1,11 @@
 // 聊天记录、队列及设备路由存储。
 
 import 'dart:async';
+
 import 'package:isar_community/isar.dart';
+
 import 'core.dart';
+
 import 'package:citizen_system/security/storage.dart';
 part 'chat.g.dart';
 
@@ -45,11 +48,11 @@ class ChatConversationEntity {
   late String peerUserId;
 
   /// 私聊标题；群名只归group记录。
-  @Name('title')
+  @Name('conversation_title')
   String? title;
 
   /// 系统保护数据库内的会话摘要，不另设应用加密密钥。
-  @Name('summary')
+  @Name('message_summary')
   late String lastMessageSummary;
 
   @Index()
@@ -64,7 +67,7 @@ class ChatConversationEntity {
   bool isPinned = false;
 
   /// 会话类型:null/"dm"=私聊,"group"=私密小群。免每次 join 群表判定。
-  @Name('kind')
+  @Name('conversation_kind')
   String? conversationKind;
 }
 
@@ -96,13 +99,13 @@ class ChatMessageEntity {
   @Name('conversation_id')
   late String conversationId;
 
-  @Name('direction')
+  @Name('message_direction')
   late String direction;
   @Name('sender_id')
   late String senderUserId;
   @Name('recipient_id')
   late String recipientUserId;
-  @Name('kind')
+  @Name('message_kind')
   late String messageKind;
   @Name('delivery_state')
   late String deliveryState;
@@ -579,9 +582,8 @@ class ChatIsar {
     }
 
     try {
-      final deleted = await _deleteInstance(
-        opened,
-      ).timeout(_forcedDeleteTimeout);
+      final deleted = await _deleteInstance(opened)
+          .timeout(_forcedDeleteTimeout);
       if (!deleted) {
         throw StateError('Chat 数据库仍被其它实例持有，未实际关闭并删除。');
       }
@@ -751,9 +753,8 @@ class ChatIsar {
       }
       deleteWasAttempted = true;
       try {
-        final deleted = await _deleteInstance(
-          candidate,
-        ).timeout(_forcedDeleteTimeout);
+        final deleted = await _deleteInstance(candidate)
+            .timeout(_forcedDeleteTimeout);
         if (!deleted) {
           failures.add('Chat 数据库仍被其它实例持有，未实际关闭并删除。');
         }

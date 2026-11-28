@@ -5,7 +5,9 @@ import 'package:citizen_topup/store.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
@@ -18,17 +20,24 @@ import 'package:citizen_widgets/shimmer.dart';
 import 'package:citizen_onchain/service.dart' show PaymentAccountSelection;
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/identity/state.dart' show MyIdService;
+import 'package:citizen_user/identity/state.dart'
+    show MyIdService, FinalizedIdentityResolver;
 import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:chat/chat.dart' show ChatRuntime, ChatBinding;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_wallet/account/manage.dart' show AccountDetailPage, WalletPrivateDisplay;
-import 'package:citizen_wallet/onboarding/flow.dart' show walletLocalStoreErrorMessage, walletOperationErrorMessage;
-import 'package:citizen_wallet/account/manage.dart' show AddAccountMode, showAddAccountSheet;
-import 'package:citizen_wallet/account/card.dart' show WalletActionCardState;
-import 'package:citizen_wallet/account/card.dart' show WalletDetailBody;
+import 'package:citizen_wallet/account/manage.dart'
+    show
+        AccountDetailPage,
+        WalletPrivateDisplay,
+        AddAccountMode,
+        showAddAccountSheet;
+import 'package:citizen_wallet/onboarding/flow.dart'
+    show walletLocalStoreErrorMessage, walletOperationErrorMessage;
+
+import 'package:citizen_wallet/account/card.dart'
+    show WalletActionCardState, WalletDetailBody;
 
 // 读取SDK真实目录，展示并管理钱包账户及名称、默认选择和入口。
 
@@ -470,9 +479,8 @@ class _WalletTabState extends State<WalletTab> {
       }
     }
     if (mounted) {
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -497,9 +505,8 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(_errorMessage(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_errorMessage(error))));
     } finally {
       if (mounted) {
         setState(() {
@@ -659,9 +666,8 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('重命名失败：$e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('重命名失败：$e')));
     }
   }
 
@@ -710,16 +716,14 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('已验证为热钱包')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已验证为热钱包')));
     } catch (error) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('热钱包验证失败：$error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('热钱包验证失败：$error')));
     } finally {
       if (mounted) {
         setState(() => _mutationInProgress = false);
@@ -763,9 +767,8 @@ class _WalletTabState extends State<WalletTab> {
       return;
     }
     final message = error == null ? '待清理缓存已全部处理' : '部分后续清理仍未完成：$error';
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _renameAccount(CitizenWalletStateAccount account) async {
@@ -1067,9 +1070,8 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted || error.code == CitizenSdkErrorCode.cancelled) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('导入冷钱包失败：${error.message}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('导入冷钱包失败：${error.message}')));
     }
   }
 
@@ -1111,9 +1113,8 @@ class _WalletTabState extends State<WalletTab> {
         await _reload();
       }
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(_errorMessage(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_errorMessage(error))));
       }
     } finally {
       if (mounted) {
@@ -2306,9 +2307,8 @@ class _WalletDetailPageState extends State<WalletDetailPage>
         );
       case 'clearing_bank':
         // 清算行设置尚未上线，冷热钱包统一只显示占位提示。
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
       case 'seed':
         await revealPrivateKey(widget.wallet.accountId, wallet: true);
     }

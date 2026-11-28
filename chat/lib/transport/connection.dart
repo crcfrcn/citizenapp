@@ -10,7 +10,6 @@ import 'package:chat/models.dart';
 import 'package:chat/transport/attachment.dart';
 import 'package:citizen_network/frame.dart' as frame_protocol;
 import 'package:citizen_network/frame.dart' show ResourceUsage, ChatFrame;
-import 'package:citizen_network/message.dart' as attachment_protocol;
 import 'package:citizen_network/message.dart' as message_protocol;
 import 'package:citizen_user/api.dart'
     show SquarePreflightException, SquareResourceLease, SquareSession;
@@ -1170,7 +1169,7 @@ final class ChatConnection implements ChatServiceTransport {
       throw const ChatConnectionException('attachment_hash_mismatch');
     }
 
-    final chunks = <attachment_protocol.AttachmentChunk>[];
+    final chunks = <message_protocol.AttachmentChunk>[];
     final file = await cipherFile.open();
     try {
       var offset = 0;
@@ -1185,7 +1184,7 @@ final class ChatConnection implements ChatServiceTransport {
           throw const ChatConnectionException('attachment_size_invalid');
         }
         chunks.add(
-          attachment_protocol.AttachmentChunk()
+          message_protocol.AttachmentChunk()
             ..chunkIndex = index
             ..cipherByteSize = fixnum.Int64(size)
             ..cipherSha256 = crypto.sha256.convert(bytes).toString(),
@@ -1197,7 +1196,7 @@ final class ChatConnection implements ChatServiceTransport {
       await file.close();
     }
 
-    final metadata = attachment_protocol.AttachmentMetadata()
+    final metadata = message_protocol.AttachmentMetadata()
       ..attachmentId = attachmentId
       ..senderUserId = identity.userId
       ..recipientUserIds.addAll(recipientUserIds.toSet())

@@ -1,13 +1,31 @@
 // 验证账户派生及金标。
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/data.dart' show deriveAccountId, deriveInstitutionAccountIdByName, deriveInstitutionClearingAccountId, deriveInstitutionCustomAccountId, deriveInstitutionFeeAccountId, deriveInstitutionMainAccountId, kOpHe, kOpSafetyFund, kOpStake;
+import 'package:citizen_citizen/data.dart'
+    show
+        deriveAccountId,
+        deriveInstitutionAccountIdByName,
+        deriveInstitutionClearingAccountId,
+        deriveInstitutionCustomAccountId,
+        deriveInstitutionFeeAccountId,
+        deriveInstitutionMainAccountId,
+        kOpHe,
+        kOpSafetyFund,
+        kOpStake,
+        isForbiddenAccountName,
+        kReservedAccountNames,
+        kReservedNameFcsf,
+        kReservedNameFee,
+        kReservedNameHe,
+        kReservedNameMain,
+        kReservedNameSafetyFund;
 import 'package:polkadart/polkadart.dart' show Hasher;
-import 'package:citizen_citizen/data.dart' show isForbiddenAccountName, kReservedAccountNames, kReservedNameFcsf, kReservedNameFee, kReservedNameHe, kReservedNameMain, kReservedNameSafetyFund;
 
 void main() {
   group('account_derivation_golden_test', _registerGolden);
@@ -28,7 +46,7 @@ void _registerGolden() {
 
   group('账户派生金标向量(链端 ↔ Dart 逐字节对齐)', () {
     test('fixture 域常量与本端 _domain 一致', () {
-      // 域已改名 GMB(ADR-024 Tier 3),fixture 与 _domain 同步为 GMB。
+      // 域已改名 GMB(账户派生域),fixture 与 _domain 同步为 GMB。
       expect(root['domain'], 'GMB');
       expect(ss58, citizenSs58Prefix);
     });
@@ -51,6 +69,14 @@ void _registerGolden() {
 Uint8List _deriveForVector(Map<String, dynamic> v) {
   final kind = v['kind'] as String;
   switch (kind) {
+    case 'Personal':
+      return deriveAccountId(
+        opTag: 0x06, // 链端 AccountKind::Personal，输入为创建账户32字节和账户名称。
+        payload: [
+          ...citizenAccountIdBytes(v['creator_account_id'] as String),
+          ...utf8.encode(v['account_name'] as String),
+        ],
+      );
     case 'InstitutionMain':
       return deriveInstitutionMainAccountId(v['cid_number'] as String);
     case 'InstitutionFee':

@@ -738,7 +738,7 @@ class _MembershipViewData {
   final bool pricesReady;
 }
 
-/// 单张会员档卡（ADR-037）：一张卡 = 一个订阅档（自由/民主/薪火）。档色顶带 + 大字档名
+/// 单张会员档卡（会员独立边界）：一张卡 = 一个订阅档（自由/民主/薪火）。档色顶带 + 大字档名
 /// + 会员权益（完整聊天矩阵 / 公文 / 文章 / 视频）+ 公民币月价 + 订阅按钮。无任何身份字段。
 class _MembershipTierCard extends StatelessWidget {
   const _MembershipTierCard({
@@ -1331,7 +1331,7 @@ class _PageDots extends StatelessWidget {
   }
 }
 
-/// 订阅起止横幅（ADR-037）：展示当前有效会员的档位、续费态与订阅起止日期。
+/// 订阅起止横幅（会员独立边界）：展示当前有效会员的档位、续费态与订阅起止日期。
 /// 会员操作（订阅 / 取消）已在 App 内卡片按钮完成，横幅只读展示。
 /// 首载失败横幅:与 [_ActiveMembershipBanner] 同款卡式,不遮挡三张静态卡。
 class _LoadFailureBanner extends StatelessWidget {

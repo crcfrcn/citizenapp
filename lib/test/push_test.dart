@@ -6,17 +6,20 @@ import 'dart:convert';
 import 'package:chat/push.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citizen_testing/platform.dart';
+import 'package:citizen_testing/fixture.dart';
 
 // 验证充值与聊天推送分派、初始事件消费及平台公开配置隔离。
 
 // 两端源码声明由产品宿主入口交付；所选平台生成物仍通过platformInput核对。
-String _source(String name) {
+String _source(String name, {String? input}) {
   final root = Platform.environment['CITIZENAPP_SOURCE_ROOT'];
   if (root == null || !Directory(root).isAbsolute) {
     throw StateError('宿主测试须交付产品源码根CITIZENAPP_SOURCE_ROOT');
   }
-  return File('$root/$name').readAsStringSync();
+  final text = File('$root/$name').readAsStringSync();
+  if (input == null) return text;
+  final configuration = jsonDecode(text) as Map<String, dynamic>;
+  return (configuration['files'] as Map<String, dynamic>)[input] as String;
 }
 
 void main() {
@@ -151,7 +154,7 @@ void main() {
   });
 
   test('CitizenApp 双端只展示并清理固定聊天通知', () {
-    final android = _source('android/app/MainActivity.kt');
+    final android = _source('android/main.kt');
     final appPush = File('system/lib/push.dart')
         .readAsStringSync();
 
@@ -160,7 +163,7 @@ void main() {
     expect(appPush, contains('setForegroundNotificationPresentationOptions'));
     expect(android, contains('clearChatNotifications(conversationId)'));
     expect(
-      _source('ios/source/AppDelegate.swift'),
+      _source('ios/app.swift'),
       contains('clearDeliveredChatNotifications'),
     );
   });
@@ -184,8 +187,8 @@ void main() {
   if (Platform.environment['PLATFORM'] != 'android') {
     test('iOS APNs 环境以 provisioning profile 和 App Store 收据为真源', () {
       final entitlements = platformInput('ios/Runner/Runner.entitlements');
-      final infoPlist = _source('ios/source/Info.plist');
-      final appDelegate = _source('ios/source/AppDelegate.swift');
+      final infoPlist = _source('ios/inputs.json', input: 'source/Info.plist');
+      final appDelegate = _source('ios/app.swift');
 
       expect(entitlements, contains('<string>\$(APS_ENVIRONMENT)</string>'));
       expect(infoPlist, isNot(contains('\$(APS_ENVIRONMENT)')));
@@ -197,7 +200,7 @@ void main() {
     });
 
     test('iOS 正式包固定声明当前出口合规豁免结论', () {
-      final infoPlist = _source('ios/source/Info.plist');
+      final infoPlist = _source('ios/inputs.json', input: 'source/Info.plist');
 
       // 当前销售范围排除法国，App Store Connect 已判定标准加密无须上传文稿。
       expect(infoPlist, contains('<key>ITSAppUsesNonExemptEncryption</key>'));
@@ -217,10 +220,10 @@ void main() {
         .map((value) => (value as Map)['name'])
         .toSet();
     expect(names, contains('chat'));
-    final storage = _source('ios/chat/ChatStorageChannel.swift');
-    final app = _source('ios/source/AppDelegate.swift');
+    final storage = _source('ios/chat.swift');
+    final app = _source('ios/app.swift');
     expect(
-      _source('android/app/AndroidManifest.xml'),
+      _source('android/inputs.json', input: 'app/AndroidManifest.xml'),
       contains('android:allowBackup="false"'),
     );
     expect(

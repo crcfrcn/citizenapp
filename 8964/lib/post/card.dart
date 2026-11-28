@@ -4,12 +4,13 @@ import 'package:citizen_square/interaction/actions.dart';
 import 'package:citizen_square/media/view.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile;
 import 'package:citizen_user/profile/data.dart'
     show
+        CitizenProfile,
         CitizenProfileCache,
         CitizenProfileMediaCache,
         CitizenProfileMediaSnapshot;
+
 import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
 import 'package:flutter/material.dart';
 

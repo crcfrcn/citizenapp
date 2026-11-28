@@ -29,24 +29,30 @@ import 'package:citizen_user/api.dart'
         SquareApiStage,
         SquareFeedSource,
         SquareSession;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/context.dart' show IdentityBinding;
-import 'package:citizen_user/identity/badge.dart' show CitizenServiceGate;
-import 'package:citizen_user/identity/badge.dart' show IdentityBadge;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+
+import 'package:citizen_user/identity/badge.dart'
+    show CitizenServiceGate, IdentityBadge;
+
 import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/identity/state.dart'
-    show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
-import 'package:citizen_user/identity/state.dart'
-    show IdentityBadgeSnapshot, IdentityBadgeSnapshotStore;
-import 'package:citizen_user/identity/state.dart'
-    show SquareIdentityService, SquareIdentityState;
+    show
+        CidBusinessDecision,
+        CidBusinessGate,
+        CidBusinessStatus,
+        IdentityBadgeSnapshot,
+        IdentityBadgeSnapshotStore,
+        SquareIdentityService,
+        SquareIdentityState;
+
 import 'package:citizen_user/membership/service.dart'
-    show MembershipBusinessGate;
-import 'package:citizen_user/membership/service.dart' show MembershipRevision;
-import 'package:citizen_user/profile/data.dart' show CitizenProfile;
+    show MembershipBusinessGate, MembershipRevision;
+
 import 'package:citizen_user/profile/data.dart'
-    show CitizenProfileMediaCache, CitizenProfileMediaSnapshot;
+    show CitizenProfile, CitizenProfileMediaCache, CitizenProfileMediaSnapshot;
+
 import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';

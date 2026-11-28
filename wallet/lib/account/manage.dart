@@ -3,7 +3,9 @@
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
@@ -11,11 +13,12 @@ import 'package:citizen_system/security/access.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_wallet/account/card.dart' show WalletActionCard, WalletActionCardState;
-import 'package:citizen_wallet/account/card.dart' show WalletDetailBody;
+import 'package:citizen_wallet/account/card.dart'
+    show WalletActionCard, WalletActionCardState, WalletDetailBody;
+
 import 'package:flutter/services.dart';
-import 'package:citizen_wallet/onboarding/input.dart' show WalletPasswordField, validateWalletPasswordInput;
-import 'package:citizen_wallet/onboarding/input.dart' show Bip39InputField;
+import 'package:citizen_wallet/onboarding/input.dart'
+    show WalletPasswordField, validateWalletPasswordInput, Bip39InputField;
 
 // 展示账户详情并通过SDK受控资源查看和清理私钥。
 
@@ -166,14 +169,12 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
           e.code == CitizenSdkErrorCode.cancelled) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('验证失败：${e.message}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('验证失败：${e.message}')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('验证失败：$e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('验证失败：$e')));
     } finally {
       _dismissPrivateDisplay();
       key = null;
@@ -314,9 +315,8 @@ class _AccountDetailPageState extends State<AccountDetailPage>
 
   /// 清算行设置尚未上线；入口保留产品位置，但不得进入未完成页面。
   void _showClearingBankUnavailable() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
   }
 
   Future<void> _onMenuAction(String action) async {

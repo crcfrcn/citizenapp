@@ -18,8 +18,8 @@ import 'package:citizen_testing/database.dart';
 import 'package:citizen_user/api.dart'
     show SquareApiException, SquarePublicationConfirmer, SquareSession;
 import 'package:citizen_user/identity/state.dart'
-    show FinalizedIdentity, FinalizedIdentityResolver;
-import 'package:citizen_user/identity/state.dart' show SquareIdentityState;
+    show FinalizedIdentity, FinalizedIdentityResolver, SquareIdentityState;
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 

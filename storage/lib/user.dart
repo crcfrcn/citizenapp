@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:isar_community/isar.dart';
 import 'package:citizen_sdk/citizen_sdk.dart' show citizenSs58FromAccountId;
 import 'package:citizen_system/security/storage.dart';
@@ -139,11 +140,11 @@ class Edit {
   @Name('cid_number')
   @Index(unique: true)
   late String cidNumber;
-  @Name('state')
+  @Name('job_state')
   late String jobState;
-  @Name('request')
+  @Name('request_data')
   late String requestData;
-  @Name('response')
+  @Name('response_data')
   String? responseData;
   @Name('content_hash')
   late String contentHash;
@@ -164,7 +165,7 @@ class Profile {
   @Index(unique: true, replace: true)
   late String cidNumber;
 
-  @Name('data')
+  @Name('profile_data')
   late String profileData;
 }
 
@@ -214,7 +215,7 @@ class Identity {
   String? accountId;
 
   /// 无账户时只保存徽章级别；完整身份保存原布局，JSON null表示已验真未注册。
-  @Name('data')
+  @Name('identity_data')
   String? identityData;
 
   @Name('updated_at')
@@ -234,27 +235,30 @@ class Contact {
   late String cidNumber;
   @Name('contact_remark')
   String contactRemark = '';
-  @Name('pending')
+  @Name('pending_action')
   String pendingAction = '';
   @Name('change_version')
   int changeVersion = 0;
 
-  /// null 只识别尚未升级的旧行，首次读取后统一为 false。
-  @Name('deleted')
-  bool? deleted;
+  /// 云端删除事实；待发删除由签名批次与 pendingAction 记录。
+  @Name('is_deleted')
+  bool deleted = false;
   @Name('delete_batch')
   String deleteBatch = '';
 }
 
 /// 同批钱包授权只保存一份，与联系人待删状态在一个事务提交。
-@Name('contact_delete')
+@Name('deletion')
 @collection
 class ContactDeleteBatch {
   Id id = Isar.autoIncrement;
   @Index(composite: [CompositeIndex('batchId')], unique: true, replace: true)
+  @Name('owner_cid')
   late String ownerCid;
+  @Name('batch_id')
   late String batchId;
-  late String data;
+  @Name('signed_data')
+  late String signedData;
 }
 
 /// 当前CID的通知展示缓存；不承载会话凭据，不作为会员执行许可。
@@ -266,9 +270,9 @@ class Notice {
   @Name('cid_number')
   @Index(unique: true, replace: true)
   late String cidNumber;
-  @Name('data')
+  @Name('state_data')
   late String stateData;
-  @Name('pending')
+  @Name('pending_data')
   String? pendingData;
   @Name('list_data')
   String? listData;
@@ -291,7 +295,7 @@ class Setting {
   List<String> councilOrder = const [];
   @Name('bank_order')
   List<String> bankOrder = const [];
-  @Name('square_tab_order')
+  @Name('tab_order')
   List<String> squareTabOrder = const [];
 }
 
@@ -320,7 +324,7 @@ class Balance {
   @Index(unique: true, replace: true)
   late String accountId;
 
-  @Name('data')
+  @Name('body_data')
   late String bodyData;
 }
 
@@ -335,11 +339,11 @@ class Group {
   @Index(unique: true, replace: true)
   late String accountId;
 
-  @Name('state')
+  @Name('group_state')
   String? groupState;
   @Name('synced_at')
   int? syncedAt;
-  @Name('data')
+  @Name('detail_data')
   String? detailData;
 }
 
@@ -361,17 +365,14 @@ class Summary {
   @Name('id')
   Id rowId = Isar.autoIncrement;
 
+  /// 提案 ID 的唯一无损十进制存储值。
   @Name('proposal_id')
-  int? legacyProposalId;
-
-  /// 提案 ID 的无损十进制值；旧整数列仅供首次打开时回填。
-  @Name('proposal_id_text')
   @Index()
   String? proposalIdText;
 
   @ignore
   BigInt get proposalId =>
-      BigInt.parse(proposalIdText ?? legacyProposalId!.toString());
+      BigInt.parse(proposalIdText ?? (throw StateError('缺少提案 ID')));
   set proposalId(BigInt value) {
     if (value.isNegative || value.bitLength > 128) {
       throw ArgumentError('提案 ID 超出 u128');
@@ -379,7 +380,7 @@ class Summary {
     proposalIdText = value.toString();
   }
 
-  @Name('data')
+  @Name('body_data')
   late String bodyData;
 }
 
@@ -395,8 +396,6 @@ class ProposalList {
   late String cidNumber;
 
   @Name('proposal_ids')
-  List<int> legacyProposalIds = [];
-  @Name('proposal_id_texts')
   List<String> proposalIdTexts = [];
 
   @ignore
@@ -426,20 +425,18 @@ class Proposal {
   @Name('id')
   Id rowId = Isar.autoIncrement;
 
-  @Name('kind')
+  @Name('proposal_kind')
   @Index()
   late String proposalKind;
-  @Name('proposal_id')
-  int? legacyProposalId;
 
-  /// 提案 ID 的无损十进制值；旧整数列仅供首次打开时回填。
-  @Name('proposal_id_text')
+  /// 提案 ID 的唯一无损十进制存储值。
+  @Name('proposal_id')
   @Index()
   String? proposalIdText;
 
   @ignore
   BigInt get proposalId =>
-      BigInt.parse(proposalIdText ?? legacyProposalId!.toString());
+      BigInt.parse(proposalIdText ?? (throw StateError('缺少提案 ID')));
   set proposalId(BigInt value) {
     if (value.isNegative || value.bitLength > 128) {
       throw ArgumentError('提案 ID 超出 u128');
@@ -447,7 +444,7 @@ class Proposal {
     proposalIdText = value.toString();
   }
 
-  @Name('data')
+  @Name('body_data')
   late String bodyData;
 }
 
@@ -475,9 +472,9 @@ class Member {
   @Name('cid_number')
   @Index(composite: [CompositeIndex('stateKind')], unique: true, replace: true)
   late String cidNumber;
-  @Name('kind')
+  @Name('state_kind')
   late String stateKind;
-  @Name('data')
+  @Name('body_data')
   late String bodyData;
 
   static Future<String?> readState(String cidNumber, String stateKind) =>
@@ -580,7 +577,7 @@ class Creator {
   @Name('cid_number')
   @Index(unique: true, replace: true)
   late String cidNumber;
-  @Name('data')
+  @Name('body_data')
   late String bodyData;
 }
 
@@ -642,17 +639,15 @@ class Action {
   late String accountId;
 
   /// 链上提案 ID。
-  @Name('proposal_id')
-  int? legacyProposalId;
 
-  /// 提案 ID 的无损十进制值；旧整数列仅供首次打开时回填。
-  @Name('proposal_id_text')
+  /// 提案 ID 的唯一无损十进制存储值。
+  @Name('proposal_id')
   @Index()
   String? proposalIdText;
 
   @ignore
   BigInt get proposalId =>
-      BigInt.parse(proposalIdText ?? legacyProposalId!.toString());
+      BigInt.parse(proposalIdText ?? (throw StateError('缺少提案 ID')));
   set proposalId(BigInt value) {
     if (value.isNegative || value.bitLength > 128) {
       throw ArgumentError('提案 ID 超出 u128');
@@ -661,12 +656,12 @@ class Action {
   }
 
   /// 提案动作:'create' / 'transfer' / 'close'。
-  @Name('kind')
+  @Name('action_kind')
   @Index()
   late String actionKind;
 
   /// 提案状态最新快照:'voting' / 'passed' / 'rejected' / 'executed' / 'execution_failed'。
-  @Name('state')
+  @Name('proposal_state')
   @Index()
   late String proposalState;
 
@@ -688,7 +683,7 @@ class Action {
   int? finalAt;
 
   /// 业务快照(JSON 字符串):转账金额 / 关闭 beneficiary / 创建账户名等,便于扩展。
-  @Name('data')
+  @Name('snapshot_data')
   String? snapshotData;
 }
 
@@ -712,7 +707,7 @@ class WalletCursor {
   @Name('start_block')
   late int startBlock;
 
-  /// 事件处理版本；旧数据为0，升级时只回退原时间范围内的扫描进度。
+  /// 事件解析版本；解析规则更新时只重新扫描原时间范围。
   @Name('event_version')
   int eventVersion;
 
@@ -749,7 +744,7 @@ class Entry {
   late String accountId;
 
   /// 业务类型：transfer / fee / reward / interest / issuance / burn / multisig_transfer / topup。
-  @Name('kind')
+  @Name('entry_kind')
   late String entryKind;
 
   /// 该钱包实际余额变化（分），带正负号；正数=增加，负数=减少。
@@ -781,9 +776,9 @@ class Entry {
   @Name('tx_note')
   String? txNote;
 
-  /// 状态(ADR-017)：pending=已提交 / finalized=已确认 / failed=失败；
+  /// 状态(最终确认块读取)：pending=已提交 / finalized=已确认 / failed=失败；
   /// inBlock 为交易提交 watch 的临时进度态(豁免区)，非 finalized 流水终态。
-  @Name('state')
+  @Name('entry_state')
   late String entryState;
 
   /// 记录来源：local_submit / chain_event / resync。
@@ -1288,9 +1283,8 @@ class UserIsar {
     }
 
     try {
-      final deleted = await _deleteInstance(
-        opened,
-      ).timeout(_forcedDeleteTimeout);
+      final deleted = await _deleteInstance(opened)
+          .timeout(_forcedDeleteTimeout);
       if (!deleted) {
         throw StateError('统一用户数据库仍被其它实例持有，未实际关闭并删除。');
       }
@@ -1355,7 +1349,7 @@ class UserIsar {
     // 同名实例已经打开时直接复用；目标 schema 不做运行时兼容或业务 KV 扫描。
     final existing = Isar.getInstance('citizenapp_user');
     if (existing != null && existing.isOpen) {
-      return _prepareOpened(existing);
+      return _protectOpened(existing);
     }
 
     return _openDatabaseFile();
@@ -1378,61 +1372,14 @@ class UserIsar {
       relaxedDurability: false,
     );
     try {
-      return await _prepareOpened(opened);
+      return await _protectOpened(opened);
     } catch (_) {
       await opened.close();
       rethrow;
     }
   }
 
-  Future<Isar> _prepareOpened(Isar isar) async {
-    await isar.writeTxn(() async {
-      for (final row
-          in await isar
-              .collection<Summary>()
-              .filter()
-              .proposalIdTextIsNull()
-              .findAll()) {
-        if (row.legacyProposalId != null) {
-          row.proposalIdText = row.legacyProposalId.toString();
-          await isar.collection<Summary>().put(row);
-        }
-      }
-      for (final row
-          in await isar
-              .collection<Proposal>()
-              .filter()
-              .proposalIdTextIsNull()
-              .findAll()) {
-        if (row.legacyProposalId != null) {
-          row.proposalIdText = row.legacyProposalId.toString();
-          await isar.collection<Proposal>().put(row);
-        }
-      }
-      for (final row
-          in await isar
-              .collection<Action>()
-              .filter()
-              .proposalIdTextIsNull()
-              .findAll()) {
-        if (row.legacyProposalId != null) {
-          row.proposalIdText = row.legacyProposalId.toString();
-          await isar.collection<Action>().put(row);
-        }
-      }
-      for (final row
-          in await isar.collection<ProposalList>().where().findAll()) {
-        if (row.legacyProposalIds.isNotEmpty) {
-          if (row.proposalIdTexts.isEmpty) {
-            row.proposalIdTexts = row.legacyProposalIds
-                .map((id) => id.toString())
-                .toList();
-          }
-          row.legacyProposalIds = [];
-          await isar.collection<ProposalList>().put(row);
-        }
-      }
-    });
+  Future<Isar> _protectOpened(Isar isar) async {
     if (!IsarCoreBootstrap.isFlutterTest) {
       await SystemProtectedStorage.protectUserDatabase(
         await IsarCoreBootstrap.resolveDirectory(),
@@ -1531,9 +1478,8 @@ class UserIsar {
       }
       deleteWasAttempted = true;
       try {
-        final deleted = await _deleteInstance(
-          candidate,
-        ).timeout(_forcedDeleteTimeout);
+        final deleted = await _deleteInstance(candidate)
+            .timeout(_forcedDeleteTimeout);
         if (!deleted) {
           failures.add('统一用户数据库仍被其它实例持有，未实际关闭并删除。');
         }
@@ -1607,10 +1553,12 @@ class UserIsar {
 
 /// 轻节点业务读模型；键包含创世链与默认账户，正文携带最终区块锚。
 @collection
-@Name('chain_state')
+@Name('chain')
 class ChainState {
   Id id = Isar.autoIncrement;
   @Index(unique: true, replace: true)
-  late String key;
-  late String data;
+  @Name('state_key')
+  late String stateKey;
+  @Name('state_data')
+  late String stateData;
 }

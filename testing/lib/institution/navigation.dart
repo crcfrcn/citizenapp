@@ -1,10 +1,12 @@
 // 装配机构及行政区内存目录，支持导航和字典延迟就绪测试。
 
-import 'package:citizen_citizen/public/loader.dart' show AdminDivisionBundleLoader;
-import 'package:citizen_citizen/public/data.dart' show AdminDivisionDto;
-import 'package:citizen_citizen/public/loader.dart' show PublicInstitutionBundleLoader;
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
+import 'package:citizen_citizen/public/loader.dart'
+    show AdminDivisionBundleLoader, PublicInstitutionBundleLoader;
+import 'package:citizen_citizen/public/data.dart'
+    show AdminDivisionDto, PublicInstitutionDto;
+
+import 'package:citizen_citizen/public/service.dart'
+    show PublicInstitutionRepository;
 import 'package:citizen_testing/institution/store.dart';
 import 'package:flutter/services.dart';
 
@@ -18,7 +20,7 @@ class _EmptyBundle extends AssetBundle {
       throw Exception('no bundle');
 }
 
-/// 构造机构 seed DTO。行政区只带 code(ADR-021);[cityName] 仅供 harness 同步
+/// 构造机构 seed DTO。行政区只带 code(行政区目录);[cityName] 仅供 harness 同步
 /// seed 字典(市名 join),不进机构记录。
 PublicInstitutionDto seedDto(
   String cid, {
@@ -104,8 +106,7 @@ Future<PublicInstitutionRepository> buildSeededRepo({
 
 /// 测试用 repo:行政区字典「延迟就绪」——`ensureSynced` 等 [gate] 打开后才把市名
 /// seed 进字典 store(模拟首装时 4.2 万条字典还在灌库)。用于回归「灌库未完成→市名
-/// 回退 code(001),同步完成后必须清脏缓存回刷成市名」的时序(见任务卡
-/// 20260623-citizenapp-public-city-001-timing-fix)。
+/// 回退 code(001),同步完成后必须清脏缓存回刷成市名」的时序。
 class LateDictRepo extends PublicInstitutionRepository {
   LateDictRepo({
     required super.store,

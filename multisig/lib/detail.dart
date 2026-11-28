@@ -1,23 +1,38 @@
 // 转账提案详情页面。
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalContext;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket;
-import 'package:citizen_citizen/proposal/service.dart' show proposalReadStage, readProposalBlock;
-import 'package:citizen_citizen/proposal/store.dart' show ProposalDetailLocalStore, ProposalDetailSnapshot;
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteService;
-import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
-import 'package:citizen_multisig/data.dart' show SafetyFundProposalInfo, SweepProposalInfo, TransferProposalInfo;
+import 'package:citizen_citizen/proposal/data.dart'
+    show ProposalContext, EligibleVoterTicket;
+
+import 'package:citizen_citizen/proposal/service.dart'
+    show proposalReadStage, readProposalBlock;
+import 'package:citizen_citizen/proposal/store.dart'
+    show ProposalDetailLocalStore, ProposalDetailSnapshot;
+import 'package:citizen_citizen/proposal/vote.dart'
+    show
+        InternalVoteService,
+        ProposalAdminVoteList,
+        ProposalStatusBadge,
+        ProposalVoteActions,
+        ProposalVoteProgress;
+import 'package:citizen_multisig/data.dart'
+    show
+        MultisigTransferBalanceGuard,
+        SafetyFundProposalInfo,
+        SweepProposalInfo,
+        TransferProposalInfo;
+
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_scanner/sign.dart';
-import 'package:citizen_citizen/proposal/vote.dart' show ProposalAdminVoteList, ProposalStatusBadge, ProposalVoteActions, ProposalVoteProgress;
 
 // 展示转账、安全基金或归集提案详情，协调就绪、刷新和投票。
 
@@ -825,9 +840,8 @@ class _MultisigTransferDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {

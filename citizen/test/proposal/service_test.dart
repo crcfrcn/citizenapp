@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'dart:convert';
 import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
@@ -218,7 +218,7 @@ void main() {
     final fixture =
         jsonDecode(
               File(
-                '${Platform.environment['CITIZENCHAIN_ROOT']}/runtime/primitives/tests/fixtures/role_permission.json',
+                '${Platform.environment['CITIZENCHAIN_ROOT']}/runtime/primitives/tests/fixtures/permission.json',
               ).readAsStringSync(),
             )
             as Map<String, dynamic>;

@@ -2,14 +2,30 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/legislation/data.dart' show LawRegion, LawStatus, LawTier, VoteType;
-import 'package:citizen_citizen/legislation/data.dart' show decodeImmutableManifest, decodeLaw, decodeLawIds, decodeLawVersion, decodeLawVersionLabel, decodeOptionBytes, encodeLawRegion;
-import 'package:citizen_citizen/legislation/service.dart' show LegislationVoteQueryService;
+import 'package:citizen_citizen/legislation/data.dart'
+    show
+        LawRegion,
+        LawStatus,
+        LawTier,
+        VoteType,
+        decodeImmutableManifest,
+        decodeLaw,
+        decodeLawIds,
+        decodeLawVersion,
+        decodeLawVersionLabel,
+        decodeOptionBytes,
+        encodeLawRegion;
+
+import 'package:citizen_citizen/legislation/service.dart'
+    show LegislationVoteQueryService;
 import 'package:flutter/material.dart';
 import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/legislation/page.dart' show LegislationTab, sortProvinceLegislationRows;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
+import 'package:citizen_citizen/legislation/page.dart'
+    show LegislationTab, sortProvinceLegislationRows;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/institution/navigation.dart';
 

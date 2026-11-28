@@ -1,28 +1,52 @@
 // 验证机构详情。
 
 import 'dart:async';
+
 import 'package:citizen_testing/database.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionChangeInfo, InstitutionDetailRow;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAccounts, InstitutionInfo, OrgType;
-import 'package:citizen_citizen/proposal/detail.dart' show MultisigProposalDetailPage;
-import 'package:citizen_citizen/proposal/store.dart' show ProposalDetailLocalStore, ProposalDetailSnapshot;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        InstitutionChangeInfo,
+        InstitutionDetailRow,
+        InstitutionAccounts,
+        InstitutionInfo,
+        OrgType,
+        Institution,
+        InstitutionChainState,
+        InstitutionProposalSummary,
+        InstitutionAssignment,
+        InstitutionAssignmentSource,
+        InstitutionIdentity,
+        InstitutionPersonView,
+        InstitutionRole,
+        InstitutionRoleStatus,
+        InstitutionRoster;
+
+import 'package:citizen_citizen/proposal/detail.dart'
+    show MultisigProposalDetailPage;
+import 'package:citizen_citizen/proposal/store.dart'
+    show ProposalDetailLocalStore, ProposalDetailSnapshot;
 import 'package:citizen_citizen/proposal/data.dart' show ProposalContext;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' as app_store show Entity;
-import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/page.dart' show InstitutionAccountsPage;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionChainState, InstitutionProposalSummary;
-import 'package:citizen_citizen/institution/page.dart' show InstitutionDetailPage;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/institution/page.dart' show InstitutionAssignmentCard;
-import 'package:citizen_citizen/institution/page.dart' show InstitutionAssignmentsPage;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAssignment, InstitutionAssignmentSource, InstitutionIdentity, InstitutionPersonView, InstitutionRole, InstitutionRoleStatus, InstitutionRoster;
+
+import 'package:citizen_citizen/institution/page.dart'
+    show
+        InstitutionAccountsPage,
+        InstitutionDetailPage,
+        InstitutionAssignmentCard,
+        InstitutionAssignmentsPage;
+
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
+
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_citizen/public/page.dart' show PublicInstitutionAssignmentsPage;
-import 'package:citizen_citizen/proposal/vote.dart' show ProposalCardHeader, ProposalVoteActions;
+import 'package:citizen_citizen/public/page.dart'
+    show PublicInstitutionAssignmentsPage;
+import 'package:citizen_citizen/proposal/vote.dart'
+    show ProposalCardHeader, ProposalVoteActions;
 import 'package:citizen_citizen/data.dart' show kReservedNameFcsf;
 import 'package:citizen_testing/institution/navigation.dart';
 

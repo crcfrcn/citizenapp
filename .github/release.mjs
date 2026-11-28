@@ -239,24 +239,6 @@ function prepare(platform,environment) {
     envLine(environment,'ESBUILD_BIN',join(work,'tools/node_modules/.bin/esbuild'));
 }
 
-export function prepareIsar(environment) {
-    const config=pathToFileURL(join(environment.WORK,'project/.dart_tool/package_config.json'));
-    const entry=json(config).packages.find(item=>item.name==='isar_community_flutter_libs');
-    check(entry,'原锁缺少Isar');
-    const library=join(environment.WORK,'libisar.dylib');
-    copyFileSync(join(fileURLToPath(new URL(entry.rootUri,config)),'macos/libisar.dylib'),library);
-    envLine(environment,'ISAR_CORE_LIB_PATH',library);
-}
-
-function testInputs(environment) {
-    prepareIsar(environment);
-    const chain=join(environment.WORK,'chain');
-    run('git',['clone','--filter=blob:none','--sparse','--depth=1','https://github.com/crcfrcn/citizenchain.git',chain],environment);
-    run('git',['-C',chain,'sparse-checkout','set','runtime/primitives/tests/fixtures'],environment);
-    writeFileSync(join(environment.WORK,'chain-source-sha'),execFileSync('git',['-C',chain,'rev-parse','HEAD'],{env:environment}));
-    envLine(environment,'CITIZENCHAIN_ROOT',chain);
-}
-
 function manifest(platform,environment) {
     const work=environment.WORK, directory=join(work,'artifact'), title=prefix(platform)+environment.CITIZENAPP_VERSION;
     const identity={};
@@ -304,10 +286,18 @@ async function main([step,platform],environment) {
     check(Object.hasOwn(platforms,platform),'未知公民发布平台：'+(platform||''));
     environment={...environment,PLATFORM:platform};
     switch(step){
-        case 'version': appendFileSync(environment.GITHUB_OUTPUT,'version='+await readVersion(platform,environment)+'\n'); break;
+        case 'version': {
+            const version=await readVersion(platform,environment);
+            check(version===environment.CITIZENAPP_REQUESTED_VERSION,'交付版本输入与计算结果不一致');
+            appendFileSync(environment.GITHUB_OUTPUT,'version='+version+'\n'); break;
+        }
         case 'prepare': prepare(platform,environment); break;
         case 'assemble': await (await import('../scripts/build.mjs')).assembleProject(environment); break;
-        case 'test-inputs': testInputs(environment); break;
+        case 'test-inputs': {
+            const prepared=await (await import('../scripts/build.mjs')).prepareTestInputs(environment);
+            for(const key of ['WORK','PLATFORM','ISAR_CORE_LIB_PATH','CITIZENCHAIN_ROOT'])envLine(environment,key,prepared[key]);
+            break;
+        }
         case 'test': run(process.execPath,['lib/test/run.mjs'],{...environment,CITIZENAPP_TEST_ROOT:join(environment.WORK,'project')}); break;
         case 'compile': run(process.execPath,['scripts/build.mjs',platform],environment); break;
         case 'manifest': manifest(platform,environment); break;

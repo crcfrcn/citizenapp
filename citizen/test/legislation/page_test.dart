@@ -1,16 +1,29 @@
 // 验证原首帧行为。
 
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/legislation/data.dart' show ImmutableManifest, Law, LawChapter, LawRegion, LawStatus, LawTier, LawVersion, LawVersionLabel;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
+import 'package:citizen_citizen/legislation/data.dart'
+    show
+        ImmutableManifest,
+        Law,
+        LawChapter,
+        LawRegion,
+        LawStatus,
+        LawTier,
+        LawVersion,
+        LawVersionLabel;
 import 'package:citizen_citizen/legislation/api.dart' show LegislationApi;
-import 'package:citizen_citizen/legislation/page.dart' show LawListPage;
+import 'package:citizen_citizen/legislation/page.dart'
+    show LawListPage, LegislationTab;
 import 'package:citizen_citizen/legislation/reader.dart' show LawReaderPage;
-import 'package:citizen_citizen/legislation/page.dart' show LegislationTab;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
+
+import 'package:citizen_citizen/public/service.dart'
+    show PublicInstitutionRepository;
 import 'package:citizen_testing/institution/navigation.dart';
 
 // 验证法律生效正文、历史版选择和链失败后的首帧及重试。

@@ -2,13 +2,21 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:polkadart/polkadart.dart' show Hasher;
 import 'package:substrate_metadata/substrate_metadata.dart' as metadata;
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_onchain/service.dart' show OnchainPaymentDraft, OnchainPaymentException, OnchainPaymentStep, OnchainRecipient, onchainPaymentFailureText;
-import 'package:citizen_onchain/service.dart' show OnchainPaymentService;
+import 'package:citizen_onchain/service.dart'
+    show
+        OnchainPaymentDraft,
+        OnchainPaymentException,
+        OnchainPaymentStep,
+        OnchainRecipient,
+        onchainPaymentFailureText,
+        OnchainPaymentService;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
@@ -28,8 +36,9 @@ class _Reader extends CitizenIdentityChainReader {
   int reads = 0;
   @override
   Future<CitizenBindingChainSnapshot?> readBindingByCidNumber(
-    String cid, {CitizenBlockRef? at}
-  ) async {
+    String cid, {
+    CitizenBlockRef? at,
+  }) async {
     expect(cid, _cid);
     reads++;
     return binding;
@@ -38,9 +47,14 @@ class _Reader extends CitizenIdentityChainReader {
 
 void _registerService() {
   test('备注上限读取请求块中的 Runtime 常量，缺失时拒绝', () async {
-    final service = _ethereumService(metadataBytes: _mappingMetadata(remarkLimit: 6));
+    final service = _ethereumService(
+      metadataBytes: _mappingMetadata(remarkLimit: 6),
+    );
     expect(await service.readRemarkLimit(_block), 6);
-    await expectLater(_ethereumService().readRemarkLimit(_block), throwsA(isA<CitizenSdkException>()));
+    await expectLater(
+      _ethereumService().readRemarkLimit(_block),
+      throwsA(isA<CitizenSdkException>()),
+    );
   });
 
   OnchainPaymentService service(_Reader reader) => (() {
@@ -84,6 +98,7 @@ void _registerService() {
             .prepareTransfer(_draft(address, remark: '测试'));
         return captured;
       }
+
       expect(await encode(recipient.address), await encode(native.address));
     }
   });
@@ -94,7 +109,17 @@ void _registerService() {
     await _transferService(onCall: (value) => call = value).prepareTransfer(
       _draft(citizenSs58FromAccountIdBytes(destination), remark: 'ab'),
     );
-    expect(call, [4, 0, ...destination, 0x34, 0x12, ...List.filled(14, 0), 8, 0x61, 0x62]);
+    expect(call, [
+      4,
+      0,
+      ...destination,
+      0x34,
+      0x12,
+      ...List.filled(14, 0),
+      8,
+      0x61,
+      0x62,
+    ]);
   });
 
   test('非法金额、地址和超长 UTF-8 备注在 SDK 准备前拒绝', () async {
@@ -105,7 +130,10 @@ void _registerService() {
       _draft('invalid'),
       _draft(valid, remark: '测' * 34),
     ]) {
-      await expectLater(service.prepareTransfer(draft), throwsA(isA<OnchainPaymentException>()));
+      await expectLater(
+        service.prepareTransfer(draft),
+        throwsA(isA<OnchainPaymentException>()),
+      );
     }
   });
 
@@ -113,10 +141,14 @@ void _registerService() {
     final released = <String>[];
     final service = _transferService(
       preparedSpec: 2,
-      onCancel: (id) async { released.add(id); },
+      onCancel: (id) async {
+        released.add(id);
+      },
     );
     await expectLater(
-      service.prepareTransfer(_draft(citizenSs58FromAccountId('0x${'11' * 32}'))),
+      service.prepareTransfer(
+        _draft(citizenSs58FromAccountId('0x${'11' * 32}')),
+      ),
       throwsA(isA<OnchainPaymentException>()),
     );
     expect(released, ['prepared']);
@@ -124,10 +156,26 @@ void _registerService() {
 
   test('交易失败文案只使用真实步骤和一次原因', () {
     for (final (step, code, message) in [
-      (OnchainPaymentStep.preparation, CitizenSdkErrorCode.decode, '交易准备失败：链上数据解析异常'),
-      (OnchainPaymentStep.execution, CitizenSdkErrorCode.network, '交易执行失败：区块链暂不可用'),
-      (OnchainPaymentStep.externalSignature, CitizenSdkErrorCode.cancelled, '交易签名失败：操作已取消'),
-      (OnchainPaymentStep.preparation, CitizenSdkErrorCode.internal, '交易准备失败：请稍后重试'),
+      (
+        OnchainPaymentStep.preparation,
+        CitizenSdkErrorCode.decode,
+        '交易准备失败：链上数据解析异常',
+      ),
+      (
+        OnchainPaymentStep.execution,
+        CitizenSdkErrorCode.network,
+        '交易执行失败：区块链暂不可用',
+      ),
+      (
+        OnchainPaymentStep.externalSignature,
+        CitizenSdkErrorCode.cancelled,
+        '交易签名失败：操作已取消',
+      ),
+      (
+        OnchainPaymentStep.preparation,
+        CitizenSdkErrorCode.internal,
+        '交易准备失败：请稍后重试',
+      ),
     ]) {
       expect(onchainPaymentFailureText(step, code), message);
     }
@@ -161,9 +209,8 @@ void _registerService() {
   });
   test('历史映射回填期间缺映射不能降级到另一个账户', () async {
     await expectLater(
-      _ethereumService(
-        migrationPending: true,
-      ).resolveRecipient(address: _ethereum),
+      _ethereumService(migrationPending: true)
+          .resolveRecipient(address: _ethereum),
       throwsStateError,
     );
     final mapped = Uint8List.fromList(List.filled(32, 0xaa));
@@ -299,17 +346,22 @@ void _registerService() {
 
 const _ethereum = '0x6D66a0cB155051055F3FB3Cc73d9230D3Fb4D5B5';
 final _best = CitizenBlockRef(
-  hash: '0x${'22' * 32}', number: BigInt.one, finality: CitizenBlockFinality.best,
+  hash: '0x${'22' * 32}',
+  number: BigInt.one,
+  finality: CitizenBlockFinality.best,
 );
 
-OnchainPaymentDraft _draft(String address, {BigInt? amount, String remark = ''}) =>
-    OnchainPaymentDraft(
-      sourceAccountId: testCitizenAccountId,
-      toAddress: address,
-      amountFen: amount ?? BigInt.from(0x1234),
-      symbol: 'GMB',
-      remark: remark,
-    );
+OnchainPaymentDraft _draft(
+  String address, {
+  BigInt? amount,
+  String remark = '',
+}) => OnchainPaymentDraft(
+  sourceAccountId: testCitizenAccountId,
+  toAddress: address,
+  amountFen: amount ?? BigInt.from(0x1234),
+  symbol: 'GMB',
+  remark: remark,
+);
 
 OnchainPaymentService _transferService({
   void Function(Uint8List)? onCall,
@@ -322,9 +374,13 @@ OnchainPaymentService _transferService({
   prepareTransaction: (source, call) async {
     onCall?.call(call);
     return CitizenPreparedTransaction(
-      preparationId: 'prepared', sourceAccountId: source,
-      callDataHash: CitizenScale.blake2b256(call), bestBlock: _best,
-      runtimeSpecNumber: preparedSpec, transactionFormatNumber: 4, nonce: BigInt.zero,
+      preparationId: 'prepared',
+      sourceAccountId: source,
+      callDataHash: CitizenScale.blake2b256(call),
+      bestBlock: _best,
+      runtimeSpecNumber: preparedSpec,
+      transactionFormatNumber: 4,
+      nonce: BigInt.zero,
     );
   },
   cancelPreparedTransaction: onCancel,
@@ -356,21 +412,27 @@ Uint8List _mappingMetadata({
       metadata.PortableType(
         id: 1,
         type: metadata.TypeMetadata(
-          path: [], params: [], docs: [],
+          path: [],
+          params: [],
+          docs: [],
           typeDef: const metadata.TypeDefPrimitive(metadata.Primitive.U8),
         ),
       ),
       metadata.PortableType(
         id: 2,
         type: metadata.TypeMetadata(
-          path: [], params: [], docs: [],
+          path: [],
+          params: [],
+          docs: [],
           typeDef: const metadata.TypeDefArray(length: 20, type: 1),
         ),
       ),
       metadata.PortableType(
         id: 3,
         type: metadata.TypeMetadata(
-          path: [], params: [], docs: [],
+          path: [],
+          params: [],
+          docs: [],
           typeDef: const metadata.TypeDefPrimitive(metadata.Primitive.U32),
         ),
       ),
@@ -410,8 +472,9 @@ Uint8List _mappingMetadata({
             metadata.PalletConstantMetadata(
               name: 'MaxTransferRemarkLen',
               type: 3,
-              value: (ByteData(4)..setUint32(0, remarkLimit, Endian.little))
-                  .buffer.asUint8List(),
+              value: (ByteData(
+                4,
+              )..setUint32(0, remarkLimit, Endian.little)).buffer.asUint8List(),
               docs: [],
             ),
           ],
@@ -518,7 +581,8 @@ void _registerFee() {
     );
     expect(
       MultisigTransferBalanceGuard.institutionFeeAccountRequiredFen(
-        fees, fees.feeFen + fees.FLAT_FEE,
+        fees,
+        fees.feeFen + fees.FLAT_FEE,
       ),
       BigInt.from(323),
     );

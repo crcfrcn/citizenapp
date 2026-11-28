@@ -6,10 +6,17 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_wallet/account/page.dart' show ImportColdWalletPage;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_wallet/onboarding/flow.dart' show runCreateWalletFlow, walletOperationErrorMessage;
-import 'package:citizen_wallet/onboarding/input.dart' show WalletPasswordField, confirmWalletPasswordUse, validateWalletPasswordInput;
+import 'package:citizen_wallet/onboarding/flow.dart'
+    show runCreateWalletFlow, walletOperationErrorMessage;
+import 'package:citizen_wallet/onboarding/input.dart'
+    show
+        WalletPasswordField,
+        confirmWalletPasswordUse,
+        validateWalletPasswordInput,
+        Bip39InputField;
+
 import 'dart:async';
-import 'package:citizen_wallet/onboarding/input.dart' show Bip39InputField;
+
 import 'package:citizen_system/security/access.dart';
 
 // 提供首次钱包词数选择、创建及冷账户导入入口并等待备份完成。
@@ -57,7 +64,8 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
   bool _createInFlight = false;
   int _wordCount = 12;
   String? _createError;
-  final TextEditingController _createPasswordController = TextEditingController();
+  final TextEditingController _createPasswordController =
+      TextEditingController();
 
   @override
   void initState() {
@@ -567,7 +575,8 @@ class ImportWalletPage extends StatefulWidget {
 
 class _ImportWalletPageState extends State<ImportWalletPage> {
   final TextEditingController _mnemonicController = TextEditingController();
-  final TextEditingController _importPasswordController = TextEditingController();
+  final TextEditingController _importPasswordController =
+      TextEditingController();
   bool _isImporting = false;
   String? _importError;
   CitizenSdkOperation<CitizenWalletProfile>? _operation;

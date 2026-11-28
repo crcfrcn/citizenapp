@@ -2,19 +2,28 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citizen_offchain/bank.dart' show ClearingBankBindingSnapshot, ClearingBankPrefs;
+import 'package:citizen_offchain/bank.dart'
+    show
+        ClearingBankBindingSnapshot,
+        ClearingBankPrefs,
+        ClearingBankBinding,
+        ClearingBankCandidate,
+        ClearingBankDirectory,
+        ClearingBankNodeEndpoint;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_offchain/chain.dart' show OnchainClearingBankChain;
-import 'package:citizen_offchain/settings.dart' show BindClearingBankPage;
+import 'package:citizen_offchain/settings.dart'
+    show BindClearingBankPage, ClearingBankSettingsPage;
 import 'package:citizen_offchain/balance.dart' show DepositPage;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:citizen_offchain/settings.dart' show ClearingBankSettingsPage;
-import 'package:citizen_offchain/bank.dart' show ClearingBankBinding, ClearingBankCandidate, ClearingBankDirectory, ClearingBankNodeEndpoint;
+
 import 'package:citizen_testing/sdk.dart';
 
 void main() {
@@ -286,7 +295,9 @@ void _registerSettings() {
     final key = runtime.storageKey('Offchain', 'UserBank', [
       citizenAccountIdBytes(accountId),
     ]);
-    final other = citizenAccountIdFromBytes(Uint8List.fromList(List.filled(32, 1)));
+    final other = citizenAccountIdFromBytes(
+      Uint8List.fromList(List.filled(32, 1)),
+    );
     final otherKey = runtime.storageKey('Offchain', 'UserBank', [
       citizenAccountIdBytes(other),
     ]);
@@ -317,7 +328,10 @@ void _registerSettings() {
     expect(await directory.fetchUserBankCid(other), isNull);
     expect(key, isNot(otherKey));
     final before = (heads, reads);
-    await expectLater(directory.fetchUserBankCid('invalid'), throwsFormatException);
+    await expectLater(
+      directory.fetchUserBankCid('invalid'),
+      throwsFormatException,
+    );
     expect((heads, reads), before);
     for (final malformed in [
       <int>[],
@@ -341,18 +355,29 @@ void _registerSettings() {
     final nodeKey = runtime.storageKey('Offchain', 'ClearingBankNodes', [
       Uint8List.fromList(utf8.encode(_bankB)),
     ]);
-    List<int> text(String value) => [utf8.encode(value).length << 2, ...utf8.encode(value)];
+    List<int> text(String value) => [
+      utf8.encode(value).length << 2,
+      ...utf8.encode(value),
+    ];
     var reads = 0;
     var heads = 0;
     var bound = true;
     Uint8List? node = Uint8List.fromList([
       ...text('peer'),
       ...text('new.example'),
-      187, 1, 1, 0, 0, 0,
+      187,
+      1,
+      1,
+      0,
+      0,
+      0,
       ...List.filled(32, 3),
     ]);
     final directory = ClearingBankDirectory(
-      getFinalizedHead: () async { heads++; return block; },
+      getFinalizedHead: () async {
+        heads++;
+        return block;
+      },
       getRuntimeContext: (at) async {
         expect(at, same(block));
         return runtime;
@@ -372,7 +397,10 @@ void _registerSettings() {
     expect(verified?.endpoint.wssUrl, 'wss://new.example:443');
     expect(verified?.title, _bankB);
     expect((heads, reads), (1, 2));
-    for (final invalid in [null, Uint8List.fromList([4, 0xff])]) {
+    for (final invalid in [
+      null,
+      Uint8List.fromList([4, 0xff]),
+    ]) {
       node = invalid;
       await expectLater(directory.fetchUserBank(accountId), throwsStateError);
     }
@@ -481,7 +509,8 @@ void _registerSettings() {
     expect(find.text('确认切换'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is SelectableText && widget.data == 'GD001-SCB01-000000002',
+        (widget) =>
+            widget is SelectableText && widget.data == 'GD001-SCB01-000000002',
       ),
       findsOneWidget,
     );
@@ -549,11 +578,15 @@ void _registerSettings() {
   testWidgets('充值确认前发现目标变化，先更新展示且不请求签名', (tester) async {
     final directory = _SettingsDirectory()..boundCid = _bankB;
     final bank = directory.banks.first;
-    await tester.pumpWidget(MaterialApp(home: DepositPage(
-      accountId: accountId,
-      directory: directory,
-      bank: (endpoint: bank.endpoint, title: bank.displayTitle),
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DepositPage(
+          accountId: accountId,
+          directory: directory,
+          bank: (endpoint: bank.endpoint, title: bank.displayTitle),
+        ),
+      ),
+    );
     await tester.enterText(find.byType(TextField), '1.00');
     await tester.tap(find.text('确认充值'));
     await tester.pumpAndSettle();
@@ -561,7 +594,11 @@ void _registerSettings() {
     expect(find.text('清算行已变化，请重新确认'), findsOneWidget);
   });
 
-  for (final (mode, account) in [(0, accountId), (1, '0x${'01' * 32}'), (2, accountId)]) {
+  for (final (mode, account) in [
+    (0, accountId),
+    (1, '0x${'01' * 32}'),
+    (2, accountId),
+  ]) {
     testWidgets('绑定确认分开处理交易和缓存结果 $mode', (tester) async {
       final bank = _SettingsDirectory().banks[mode == 0 ? 0 : 1];
       final signer = citizenAccountIdBytes(account);
@@ -587,23 +624,24 @@ void _registerSettings() {
             nonce: BigInt.zero,
           );
         },
-        executePreparedTransaction: (_) async => CitizenTransactionExecutionCompleted(
-          executionId: 'test-execution',
-          sourceAccountId: signer,
-          callDataHash: Uint8List(32),
-          transactionHash: txid,
-          resolution: CitizenTransactionResolution.finalizedSuccess,
-          execution: CitizenExecution(
-            status: CitizenExecutionStatus.success,
-            block: block,
-            extrinsicIndex: 2,
-            dispatchVariant: null,
-            palletIndex: null,
-            errorIndex: null,
-          ),
-          poolRejectionReason: null,
-          replacementHash: null,
-        ),
+        executePreparedTransaction: (_) async =>
+            CitizenTransactionExecutionCompleted(
+              executionId: 'test-execution',
+              sourceAccountId: signer,
+              callDataHash: Uint8List(32),
+              transactionHash: txid,
+              resolution: CitizenTransactionResolution.finalizedSuccess,
+              execution: CitizenExecution(
+                status: CitizenExecutionStatus.success,
+                block: block,
+                extrinsicIndex: 2,
+                dispatchVariant: null,
+                palletIndex: null,
+                errorIndex: null,
+              ),
+              poolRejectionReason: null,
+              replacementHash: null,
+            ),
       );
       var cacheWrites = 0;
       ClearingBankPrefs.debugSetForTest = (prefs, key, value) async {
@@ -614,26 +652,39 @@ void _registerSettings() {
         return prefs.setString(key, value);
       };
       bool? result;
-      await tester.pumpWidget(MaterialApp(home: Scaffold(
-        body: Builder(builder: (context) => TextButton(
-          onPressed: () async {
-            result = await Navigator.push<bool>(context, MaterialPageRoute(
-              builder: (_) => BindClearingBankPage(
-                accountId: account,
-                bank: bank,
-                switchMode: mode != 0,
-                chain: chain,
-                readFees: () async => CitizenFeeSnapshot(
-                  bestBlock: best, feeRateParts: 0, minimumFeeFen: BigInt.zero,
-                  existentialDepositFen: BigInt.zero, FLAT_FEE: BigInt.zero,
-                  feeFen: BigInt.zero, minimumSelfPayFen: BigInt.zero,
-                ),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BindClearingBankPage(
+                        accountId: account,
+                        bank: bank,
+                        switchMode: mode != 0,
+                        chain: chain,
+                        readFees: () async => CitizenFeeSnapshot(
+                          bestBlock: best,
+                          feeRateParts: 0,
+                          minimumFeeFen: BigInt.zero,
+                          existentialDepositFen: BigInt.zero,
+                          FLAT_FEE: BigInt.zero,
+                          feeFen: BigInt.zero,
+                          minimumSelfPayFen: BigInt.zero,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('打开确认页'),
               ),
-            ));
-          },
-          child: const Text('打开确认页'),
-        )),
-      )));
+            ),
+          ),
+        ),
+      );
       await tester.tap(find.text('打开确认页'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(mode == 0 ? '确认绑定' : '确认切换'));
@@ -641,11 +692,13 @@ void _registerSettings() {
       expect(cacheWrites, 1);
       expect(result, true);
       expect(find.textContaining('已确认，交易 0xababab'), findsOneWidget);
-      expect(find.textContaining('本地缓存未更新'), mode == 0 ? findsNothing : findsOneWidget);
+      expect(
+        find.textContaining('本地缓存未更新'),
+        mode == 0 ? findsNothing : findsOneWidget,
+      );
       expect(find.textContaining('失败'), findsNothing);
     });
   }
-
 }
 
 CitizenBlockRef _block(CitizenBlockFinality finality) => CitizenBlockRef(

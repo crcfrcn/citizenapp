@@ -1,7 +1,9 @@
 // 验证三库结构、事务及生命周期隔离。
 
 import 'package:isar_community/isar.dart';
+
 import 'dart:io';
+
 import 'package:citizen_storage/chat.dart';
 import 'package:citizen_storage/core.dart';
 import 'package:citizen_storage/social.dart';
@@ -10,9 +12,11 @@ import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Scan;
 import 'package:citizen_storage/social.dart' as social_store show PostCursor;
+
 import 'dart:async';
+
 import 'package:chat/chat.dart';
-import 'package:citizen_storage/user.dart' hide Group;
+
 import 'package:citizen_storage/user.dart' as user;
 import 'package:citizen_storage/social.dart' as social;
 
@@ -46,9 +50,8 @@ void _registerChat() {
     expect(records.single.ownerUserId, 'synthetic-owner');
     expect(records.single.generation, 7);
     expect(
-      File(
-        '${IsarCoreBootstrap.debugTestDirectoryOverride}/chat.isar',
-      ).existsSync(),
+      File('${IsarCoreBootstrap.debugTestDirectoryOverride}/chat.isar')
+          .existsSync(),
       isTrue,
     );
   });
@@ -120,9 +123,8 @@ void _registerSocial() {
 
       final walletValue = await UserIsar.instance
           .read<String?>((isar) async {
-            return (await isar.collection<wallet_store.Scan>().get(
-              0,
-            ))?.walletHash;
+            return (await isar.collection<wallet_store.Scan>().get(0))
+                ?.walletHash;
           })
           .timeout(const Duration(seconds: 1));
       final chatValue = await ChatIsar.instance
@@ -235,6 +237,108 @@ void _registerSocial() {
 
 const _timeout = Duration(seconds: 2);
 
+const _chatColumns = <String, Set<String>>{
+  'conversation': {
+    'id',
+    'owner_id',
+    'bind_rev',
+    'account_id',
+    'conversation_id',
+    'peer_id',
+    'conversation_title',
+    'message_summary',
+    'updated_at',
+    'unread_count',
+    'is_pinned',
+    'conversation_kind',
+  },
+  'message': {
+    'id',
+    'owner_id',
+    'bind_rev',
+    'account_id',
+    'message_id',
+    'conversation_id',
+    'message_direction',
+    'sender_id',
+    'recipient_id',
+    'message_kind',
+    'delivery_state',
+    'payload_json',
+    'search_tokens',
+    'message_bytes',
+    'created_at',
+  },
+  'outbound': {
+    'id',
+    'owner_id',
+    'message_id',
+    'conversation_id',
+    'recipient_id',
+    'message_bytes',
+    'updated_at',
+  },
+  'media': {
+    'id',
+    'owner_id',
+    'attachment_id',
+    'recipient_id',
+    'conversation_id',
+    'file_name',
+    'content_type',
+    'byte_size',
+    'created_at',
+  },
+  'inbound': {
+    'id',
+    'owner_id',
+    'message_id',
+    'conversation_id',
+    'message_bytes',
+    'created_at',
+  },
+  'route': {
+    'id',
+    'owner_id',
+    'peer_id',
+    'route_name',
+    'device_id',
+    'safety_number',
+    'nearby_hint',
+    'route_note',
+    'created_at',
+    'updated_at',
+  },
+  'group': {
+    'id',
+    'owner_id',
+    'group_id',
+    'group_name',
+    'creator_id',
+    'group_epoch',
+    'has_left',
+  },
+  'member': {'id', 'owner_id', 'group_id', 'member_id', 'member_role'},
+  'commit': {
+    'id',
+    'owner_id',
+    'message_id',
+    'group_id',
+    'message_epoch',
+    'message_bytes',
+    'created_at',
+  },
+  'fence': {
+    'id',
+    'owner_id',
+    'bind_rev',
+    'account_id',
+    'bind_scope',
+    'fence_rev',
+    'fence_state',
+  },
+};
+
 const _userColumns = <String, Set<String>>{
   'region': {'id', 'province_code', 'city_code', 'town_code', 'region_name'},
   'entity': {
@@ -262,14 +366,14 @@ const _userColumns = <String, Set<String>>{
   'edit': {
     'id',
     'cid_number',
-    'state',
-    'request',
-    'response',
+    'job_state',
+    'request_data',
+    'response_data',
     'content_hash',
     'avatar_bytes',
     'banner_bytes',
   },
-  'profile': {'id', 'cid_number', 'data'},
+  'profile': {'id', 'cid_number', 'profile_data'},
   'media': {
     'id',
     'cid_number',
@@ -279,45 +383,45 @@ const _userColumns = <String, Set<String>>{
     'body_hash',
     'media_bytes',
   },
-  'identity': {'id', 'cid_number', 'account_id', 'data', 'updated_at'},
+  'identity': {'id', 'cid_number', 'account_id', 'identity_data', 'updated_at'},
   'contact': {
     'id',
     'owner_cid',
     'cid_number',
     'contact_remark',
-    'pending',
+    'pending_action',
     'change_version',
-    'deleted',
+    'is_deleted',
     'delete_batch',
   },
-  'contact_delete': {'id', 'ownerCid', 'batchId', 'data'},
-  'notice': {'id', 'cid_number', 'data', 'pending', 'list_data'},
+  'deletion': {'id', 'owner_cid', 'batch_id', 'signed_data'},
+  'chain': {'id', 'state_key', 'state_data'},
+  'notice': {'id', 'cid_number', 'state_data', 'pending_data', 'list_data'},
   'setting': {
     'id',
     'guide_seen',
     'chat_home',
     'council_order',
     'bank_order',
-    'square_tab_order',
+    'tab_order',
   },
   'follow': {'id', 'cid_number', 'peer_cid'},
-  'balance': {'id', 'account_id', 'data'},
-  'group': {'id', 'account_id', 'state', 'synced_at', 'data'},
+  'balance': {'id', 'account_id', 'body_data'},
+  'group': {'id', 'account_id', 'group_state', 'synced_at', 'detail_data'},
   'scan': {'id', 'wallet_hash'},
-  'summary': {'id', 'proposal_id', 'proposal_id_text', 'data'},
+  'summary': {'id', 'proposal_id', 'body_data'},
   'list': {
     'id',
     'cid_number',
     'finalized_hash',
     'finalized_height',
     'proposal_ids',
-    'proposal_id_texts',
     'synced_at',
   },
-  'proposal': {'id', 'kind', 'proposal_id', 'data', 'proposal_id_text'},
+  'proposal': {'id', 'proposal_kind', 'proposal_id', 'body_data'},
   'law': {'id', 'state_key', 'state_hex'},
-  'member': {'id', 'cid_number', 'kind', 'data'},
-  'creator': {'id', 'cid_number', 'data'},
+  'member': {'id', 'cid_number', 'state_kind', 'body_data'},
+  'creator': {'id', 'cid_number', 'body_data'},
   'account': {
     'id',
     'account_id',
@@ -331,14 +435,13 @@ const _userColumns = <String, Set<String>>{
     'id',
     'account_id',
     'proposal_id',
-    'kind',
-    'state',
+    'action_kind',
+    'proposal_state',
     'yes_count',
     'no_count',
     'created_at',
     'final_at',
-    'data',
-    'proposal_id_text',
+    'snapshot_data',
   },
   'cursor': {
     'id',
@@ -355,14 +458,14 @@ const _userColumns = <String, Set<String>>{
     'order_id',
     'order_data',
     'account_id',
-    'kind',
+    'entry_kind',
     'amount_delta',
     'transfer_amount',
     'fee_amount',
     'from_address',
     'to_address',
     'tx_note',
-    'state',
+    'entry_state',
     'entry_source',
     'tx_hash',
     'execution_id',
@@ -377,8 +480,8 @@ const _userColumns = <String, Set<String>>{
   },
 };
 const _socialColumns = <String, Set<String>>{
-  'reply': {'id', 'cid_number', 'post_id', 'page_data', 'pending'},
-  'erase': {'id', 'cid_number', 'post_id', 'state'},
+  'reply': {'id', 'cid_number', 'post_id', 'page_data', 'pending_data'},
+  'erase': {'id', 'cid_number', 'post_id', 'job_state'},
   'post': {
     'id',
     'post_id',
@@ -392,7 +495,7 @@ const _socialColumns = <String, Set<String>>{
     'receipt_id',
     'chain_block',
     'published_at',
-    'state',
+    'post_state',
   },
   'draft': {
     'id',
@@ -454,7 +557,7 @@ const _socialColumns = <String, Set<String>>{
     'receipt_id',
     'upload_id',
     'manifest_bytes',
-    'state',
+    'job_state',
     'replace_id',
     'block_hash',
     'tx_hash',
@@ -467,7 +570,20 @@ const _socialColumns = <String, Set<String>>{
 void _registerIsolation() {
   useIsolatedIsar();
 
-  test('统一用户库与广场库使用精确物理表列合同', () {
+  test('三库使用精确物理表列合同', () {
+    expect(user.Contact().deleted, isFalse);
+    const chatSchemas = <CollectionSchema<dynamic>>[
+      ChatConversationEntitySchema,
+      ChatMessageEntitySchema,
+      ChatOutboundQueueEntitySchema,
+      ChatOutgoingMediaEntitySchema,
+      ChatPendingInboundEntitySchema,
+      ChatRouteCacheEntitySchema,
+      ChatGroupEntitySchema,
+      ChatGroupMemberEntitySchema,
+      ChatGroupPendingCommitEntitySchema,
+      ChatBindingFenceEntitySchema,
+    ];
     const userSchemas = <CollectionSchema<dynamic>>[
       user.RegionSchema,
       user.EntitySchema,
@@ -480,6 +596,7 @@ void _registerIsolation() {
       user.IdentitySchema,
       user.ContactSchema,
       user.ContactDeleteBatchSchema,
+      user.ChainStateSchema,
       user.NoticeSchema,
       user.SettingSchema,
       user.FollowSchema,
@@ -510,6 +627,7 @@ void _registerIsolation() {
       social.PublishSchema,
     ];
     for (final pair in [
+      (chatSchemas, _chatColumns),
       (userSchemas, _userColumns),
       (socialSchemas, _socialColumns),
     ]) {
@@ -524,7 +642,7 @@ void _registerIsolation() {
     }
   });
 
-  test('三个 Isar 文件交错并发打开，统一用户库包含全部 27 张表', () async {
+  test('三个 Isar 文件交错并发打开，统一用户库包含全部 28 张表', () async {
     final opened = await Future.wait([
       user.UserIsar.instance.db(),
       social.SocialIsar.instance.db(),
@@ -550,6 +668,7 @@ void _registerIsolation() {
       db.identitys,
       db.contacts,
       db.contactDeleteBatchs,
+      db.chainStates,
       db.notices,
       db.settings,
       db.follows,
@@ -578,7 +697,8 @@ void _registerIsolation() {
       'media',
       'identity',
       'contact',
-      'contact_delete',
+      'deletion',
+      'chain',
       'notice',
       'setting',
       'follow',
@@ -596,7 +716,7 @@ void _registerIsolation() {
       'cursor',
       'entry',
     });
-    expect(collections, hasLength(27));
+    expect(collections, hasLength(28));
     expect(
       collections.map((collection) => collection.name),
       isNot(contains('admin')),
@@ -634,9 +754,8 @@ void _registerIsolation() {
     await Future.wait([first, second]).timeout(_timeout);
     final data = await user.UserIsar.instance.read(
       (db) async => (
-        profile: (await db.profiles.getByCidNumber(
-          'synthetic-owner',
-        ))?.profileData,
+        profile: (await db.profiles.getByCidNumber('synthetic-owner'))
+            ?.profileData,
         wallet: (await db.scans.get(0))?.walletHash,
       ),
     );

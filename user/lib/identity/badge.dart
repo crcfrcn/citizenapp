@@ -12,7 +12,7 @@ import 'package:citizen_user/identity/registration.dart' show startCidRegistrati
 /// 公民徽章样式：无有效会员时展示身份档，有有效会员时展示会员档位。
 ///
 /// 身份档配色：访客金 / 投票蓝 / 竞选红，中心为小人；会员档位配色：自由金 / 民主蓝 /
-/// 薪火红，中心为白色对勾。徽章只负责展示，身份和会员的业务资格仍按 ADR-037 独立校验。
+/// 薪火红，中心为白色对勾。徽章只负责展示，身份和会员的业务资格仍按会员独立边界 独立校验。
 class IdentityBadgeStyle {
   const IdentityBadgeStyle({
     required this.color,

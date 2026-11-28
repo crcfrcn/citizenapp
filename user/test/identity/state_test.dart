@@ -11,7 +11,7 @@ import 'package:citizen_chain/service.dart';
 import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/identity/badge.dart' show CitizenServiceGate;
 import 'package:citizen_network/auth.dart' show bytesToHex, hexToBytes;
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_storage/user.dart' as user_store show Identity;
 import 'package:isar_community/isar.dart' hide byte;

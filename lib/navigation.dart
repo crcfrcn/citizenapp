@@ -8,26 +8,40 @@ import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
 import 'package:citizen_wallet/account/page.dart' show WalletTab;
 import 'package:citizen_onchain/page.dart' show TransactionNavigation;
-import 'package:citizen_wallet/history/page.dart' show LocalTxRecordDetailPage, TransactionHistoryPage;
+import 'package:citizen_wallet/history/page.dart'
+    show LocalTxRecordDetailPage, TransactionHistoryPage;
 import 'package:citizen_topup/page.dart';
 import 'package:citizen_offchain/balance.dart' show PettyWalletPage;
 import 'package:citizen_multisig/page.dart' show MultisigTransferPage;
 import 'package:citizen_multisig/sweep.dart' show SweepToMainPage;
 import 'package:citizen_multisig/fund.dart' show SafetyFundTransferPage;
-import 'package:citizen_citizen/page.dart' show GovernanceNavigation, InstitutionPayment;
-import 'package:citizen_citizen/proposal/detail.dart' show MultisigProposalDetailPage;
+import 'package:citizen_citizen/page.dart'
+    show GovernanceNavigation, InstitutionPayment;
+import 'package:citizen_citizen/proposal/detail.dart'
+    show MultisigProposalDetailPage;
 import 'package:citizen_user/identity/page.dart' show MyIdPage;
 import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/security/access.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:chat/chat.dart';
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_scanner/display.dart';
-import 'package:citizen_user/profile/action.dart' show SquareActionSignException, SquareActionSignPrep, SquareActionSignService;
-import 'package:citizen_user/identity/signing.dart' show CitizenIdentitySignException, CitizenIdentitySignService;
-import 'package:citizen_user/identity/signing.dart' show CitizenOccupySignException, CitizenOccupySignService;
+import 'package:citizen_user/profile/action.dart'
+    show
+        SquareActionSignException,
+        SquareActionSignPrep,
+        SquareActionSignService;
+import 'package:citizen_user/identity/signing.dart'
+    show
+        CitizenIdentitySignException,
+        CitizenIdentitySignService,
+        CitizenOccupySignException,
+        CitizenOccupySignService;
+
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show IdentityBinding;
@@ -277,7 +291,12 @@ Future<void> _handleCitizenIdentitySignRequest(
       builder: (dialogContext) => AlertDialog(
         title: Text(identityCidUiText(prep.actionLabel)),
         content: Text(
-          fields.map((field) => '${identityCidUiText(field.$1)}：${identityCidReviewText(field.$1, field.$2)}').join('\n'),
+          fields
+              .map(
+                (field) =>
+                    '${identityCidUiText(field.$1)}：${identityCidReviewText(field.$1, field.$2)}',
+              )
+              .join('\n'),
         ),
         actions: [
           TextButton(
@@ -499,7 +518,10 @@ Future<bool?> _showActionConfirm(
   SquareActionSignPrep prep,
 ) {
   final fieldLines = prep.decoded.reviewFields!
-      .map((field) => '${identityCidUiText(field.label)}：${identityCidFieldText(field.key, field.value)}')
+      .map(
+        (field) =>
+            '${identityCidUiText(field.label)}：${identityCidFieldText(field.key, field.value)}',
+      )
       .join('\n');
   return showDialog<bool>(
     context: context,

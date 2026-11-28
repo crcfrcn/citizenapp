@@ -81,7 +81,7 @@ class CitizenProfile {
   final String cidLevel;
 
   /// 已购买的会员档位（公开）：freedom/democracy/spark/null（未购买）。
-  /// ADR-037 规定与链上身份档彻底解耦；有效会员徽章按本字段分色并显示对勾。
+  /// 会员独立边界 规定与链上身份档彻底解耦；有效会员徽章按本字段分色并显示对勾。
   final String? memberLevel;
 
   /// 会员是否当前有效。

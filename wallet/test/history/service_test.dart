@@ -1,19 +1,23 @@
 // 验证历史读取与自动刷新。
 
 import 'dart:async';
+
 import 'package:citizen_storage/user.dart' as store show WalletCursor;
+
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_wallet/history/store.dart' show LocalTxAccountChangeSubscription, LocalTxStore;
-import 'package:citizen_wallet/history/service.dart' show WalletTransactionHistoryService;
+import 'package:citizen_wallet/history/store.dart'
+    show LocalTxAccountChangeSubscription, LocalTxStore;
+import 'package:citizen_wallet/history/service.dart'
+    show WalletTransactionHistoryService, TxAutoRefreshMixin;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_storage/user.dart' hide Group;
-import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 
 void main() {
   group('wallet_transaction_history_service_test', suite32);
@@ -1059,17 +1063,27 @@ void suite33() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      CitizenTransactionHistoryRecord record(CitizenTransactionHistoryStatus status) =>
-          CitizenTransactionHistoryRecord(
-            executionId: 'execution-refresh', sourceAccountId: fromAccountId,
-            callDataHash: '0x${'11' * 32}', transactionHash: '0xfeed',
-            status: status,
-            block: status == CitizenTransactionHistoryStatus.pending ? null :
-                CitizenBlockRef(hash: '0x22', number: BigInt.from(9),
-                    finality: CitizenBlockFinality.finalized),
-            execution: null, replacementHash: null, createdAtMillis: BigInt.one,
-            updatedAtMillis: BigInt.from(2), poolRejectionReason: null,
-          );
+      CitizenTransactionHistoryRecord record(
+        CitizenTransactionHistoryStatus status,
+      ) => CitizenTransactionHistoryRecord(
+        executionId: 'execution-refresh',
+        sourceAccountId: fromAccountId,
+        callDataHash: '0x${'11' * 32}',
+        transactionHash: '0xfeed',
+        status: status,
+        block: status == CitizenTransactionHistoryStatus.pending
+            ? null
+            : CitizenBlockRef(
+                hash: '0x22',
+                number: BigInt.from(9),
+                finality: CitizenBlockFinality.finalized,
+              ),
+        execution: null,
+        replacementHash: null,
+        createdAtMillis: BigInt.one,
+        updatedAtMillis: BigInt.from(2),
+        poolRejectionReason: null,
+      );
       await LocalTxStore.applyExecution(
         record(CitizenTransactionHistoryStatus.pending),
         amountFen: BigInt.from(100),

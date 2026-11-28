@@ -1,15 +1,25 @@
 // 原立法投票页面。
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_citizen/proposal/vote.dart' show ProposalStatusBadge, ProposalVoteActions;
-import 'package:citizen_citizen/legislation/service.dart' show LegProposalState, LegProposalStatus, LegRepresentativeMeta, LegStage, LegislationMeta, LegislationVoteQueryService;
-import 'package:citizen_citizen/legislation/service.dart' show LegislationVoteService;
+import 'package:citizen_citizen/proposal/vote.dart'
+    show ProposalStatusBadge, ProposalVoteActions;
+import 'package:citizen_citizen/legislation/service.dart'
+    show
+        LegProposalState,
+        LegProposalStatus,
+        LegRepresentativeMeta,
+        LegStage,
+        LegislationMeta,
+        LegislationVoteQueryService,
+        LegislationVoteService;
 
 // 按当前立法阶段提供代表表决、签署、会签或护宪终审。
 
@@ -109,7 +119,9 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
           representativeMeta != null) {
         final body = representativeMeta.bodies[representativeMeta.currentBody];
         for (final w in widget.adminWallets) {
-          final personCid = await _query.fetchPersonCid(_requireAccountId(w.accountId));
+          final personCid = await _query.fetchPersonCid(
+            _requireAccountId(w.accountId),
+          );
           if (personCid == null) continue;
           personCids[w.accountId] = personCid;
           final voted = await _query.fetchRepresentativeVote(
@@ -176,15 +188,13 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('提交成功')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('提交成功')));
       await _load(showSpinner: false);
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('提交失败：$e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('提交失败：$e')));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -211,7 +221,8 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
     switch (stage) {
       case LegStage.representative:
         final meta = _representativeMeta;
-        final personCid = _personCids[citizenAccountIdFromBytes(publicKeyBytes)];
+        final personCid =
+            _personCids[citizenAccountIdFromBytes(publicKeyBytes)];
         if (meta == null || personCid == null) {
           return Future<void>.error(StateError('代表机构表决元数据不存在'));
         }

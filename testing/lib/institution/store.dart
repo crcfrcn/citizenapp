@@ -1,13 +1,11 @@
 // 以内存实现行政区、机构及版本游标测试仓库。
 
-import 'package:citizen_citizen/public/data.dart' show AdminDivisionDto;
-import 'package:citizen_citizen/public/store.dart' show AdminDivisionStore;
-import 'package:citizen_citizen/public/store.dart' show DataVersionKv;
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_citizen/public/store.dart' show PublicInstitutionStore;
-import 'package:citizen_storage/user.dart'
-    as app_store
-    show Entity, Region;
+import 'package:citizen_citizen/public/data.dart'
+    show AdminDivisionDto, PublicInstitutionDto;
+import 'package:citizen_citizen/public/store.dart'
+    show AdminDivisionStore, DataVersionKv, PublicInstitutionStore;
+
+import 'package:citizen_storage/user.dart' as app_store show Entity, Region;
 
 // 以内存自然三元组实现行政区测试仓库。
 

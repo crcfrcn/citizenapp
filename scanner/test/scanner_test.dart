@@ -148,6 +148,30 @@ Future<void> _until(WidgetTester tester, bool Function() done) async {
 
 void _registerPreview() {
   final core = TestCitizenSdkHarness(physicalUi: true);
+  testWidgets('分片进度在摄像画面外的底部说明行，不覆盖纹理', (tester) async {
+    await tester.pumpWidget(_view(core.sdk));
+    await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);
+    core.fixture.emit('qrCaptureProgress', ['camera', 37]);
+    await _until(tester, () => find.text('正在接收二维码 37%').evaluate().isNotEmpty);
+    final viewport = tester.renderObject<RenderBox>(
+      find
+          .descendant(
+            of: find.byType(ScannerView),
+            matching: find.byType(ClipRect),
+          )
+          .first,
+    );
+    final caption = tester.renderObject<RenderBox>(find.text('正在接收二维码 37%'));
+    expect(
+      caption.localToGlobal(Offset.zero).dy,
+      greaterThanOrEqualTo(
+        viewport.localToGlobal(Offset(0, viewport.size.height)).dy,
+      ),
+    );
+    expect(tester.widget<Text>(find.text('正在接收二维码 37%')).style?.fontSize, 13);
+    await tester.pumpWidget(const SizedBox());
+    await _until(tester, () => core.fixture.nativeResources.isEmpty);
+  });
   testWidgets('预览只应用SDK剩余角度并保留纹理比例，方向事件更新同一资源', (tester) async {
     await tester.pumpWidget(_view(core.sdk));
     await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);

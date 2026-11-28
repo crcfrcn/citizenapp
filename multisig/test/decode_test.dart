@@ -1,34 +1,61 @@
 // 验证提案解码及边界。
 
-import 'package:citizen_citizen/runtime/detail.dart' show RuntimeUpgradeDetailPage;
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_citizen/runtime/detail.dart'
+    show RuntimeUpgradeDetailPage;
+import 'package:citizen_sdk/test/fixture.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_citizen/proposal/page.dart' show ProposalTab;
-import 'package:citizen_citizen/proposal/vote.dart' show ProposalAdminVoteList, ProposalVoteActions;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalContext, ProposalContextResolver, ProposalRole;
-import 'package:citizen_citizen/proposal/store.dart' show LocalProposalSummary, ProposalLocalIndex, ProposalLocalStore;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
-import 'package:citizen_multisig/proposal.dart' show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
+import 'package:citizen_citizen/proposal/vote.dart'
+    show ProposalAdminVoteList, ProposalVoteActions;
+import 'package:citizen_citizen/proposal/data.dart'
+    show
+        ProposalContext,
+        ProposalContextResolver,
+        ProposalRole,
+        EligibleVoterTicket,
+        ProposalDisplayMeta,
+        ProposalMeta,
+        ProposalWithDetail,
+        RuntimeUpgradeProposalInfo;
+import 'package:citizen_citizen/proposal/store.dart'
+    show
+        LocalProposalSummary,
+        ProposalLocalIndex,
+        ProposalLocalStore,
+        ProposalDetailLocalStore,
+        ProposalDetailSnapshot;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionChainService, InstitutionRepository;
+
+import 'package:citizen_citizen/public/service.dart'
+    show PublicInstitutionRepository;
+import 'package:citizen_multisig/proposal.dart'
+    show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_testing/institution/navigation.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAccounts, InstitutionInfo, OrgType;
-import 'package:citizen_citizen/institution/data.dart' show kNrc;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalDisplayMeta, ProposalMeta, ProposalWithDetail, RuntimeUpgradeProposalInfo;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService, proposalReadStage, waitForProposalRead;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalCache;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionAccounts, InstitutionInfo, OrgType, kNrc;
+
+import 'package:citizen_citizen/proposal/service.dart'
+    show
+        ProposalQueryService,
+        proposalReadStage,
+        waitForProposalRead,
+        ProposalCache;
+
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_multisig/detail.dart' show MultisigTransferDetailPage;
 import 'package:citizen_multisig/data.dart' show TransferProposalInfo;
-import 'package:citizen_citizen/proposal/store.dart' show ProposalDetailLocalStore, ProposalDetailSnapshot;
+
 import 'package:citizen_testing/sdk.dart';
 
 // 验证多签详情解码、就绪及重试，并覆盖分页和投票时序。

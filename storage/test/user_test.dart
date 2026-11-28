@@ -1,57 +1,33 @@
 // 验证用户库关闭、重开及恢复。
 
 import 'dart:convert';
+
 import 'package:citizen_storage/core.dart';
 import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/user.dart' as app_store;
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证旧数据库结构的真实重开、游标和提案历史保留。
-
-// 仅本测试固定旧schema元数据，使用Isar提供的schema构造API。
-// ignore_for_file: invalid_use_of_protected_member
+// 验证当前数据库结构重开、游标和提案历史保留。
 
 void main() {
   useIsolatedIsar();
 
-  test('无事件版本的旧游标物理库重开后默认0且原进度完整保留', () async {
-    final definition =
-        jsonDecode(jsonEncode(app_store.WalletCursorSchema.toJson()))
-            as Map<String, dynamic>;
-    definition['id'] = app_store.WalletCursorSchema.id.toString();
-    definition['idName'] = app_store.WalletCursorSchema.idName;
-    definition['version'] = app_store.WalletCursorSchema.version;
-    for (final index in definition['indexes'] as List) {
-      index['id'] = app_store.WalletCursorSchema.indexes[index['name']]!.id
-          .toString();
-    }
-    final properties = (definition['properties'] as List)
-        .where((dynamic p) => p['name'] != 'event_version')
-        .toList();
-    for (var i = 0; i < properties.length; i++) {
-      properties[i]['id'] = i;
-    }
-    definition['properties'] = properties;
-    final legacy = _oldProposalSchema<app_store.WalletCursor>(definition);
-    final old = Isar.openSync(
-      [legacy],
-      name: 'citizenapp_user',
-      directory: await IsarCoreBootstrap.resolveDirectory(),
-    );
-    await old.writeTxn(() async {
-      await old.collection<app_store.WalletCursor>().importJson([
-        {
-          'id': 1,
-          'account_id': '0x${'aa' * 32}',
-          'created_at': 4000,
-          'genesis_hash': 'genesis',
-          'start_block': 4,
-          'cursor_block': 99,
-        },
-      ]);
+  test('当前游标格式关闭重开后原进度完整保留', () async {
+    final opened = await app_store.UserIsar.instance.db();
+    await opened.writeTxn(() async {
+      await opened.collection<app_store.WalletCursor>().put(
+        app_store.WalletCursor()
+          ..rowId = 1
+          ..accountId = '0x${'aa' * 32}'
+          ..createdAt = 4000
+          ..genesisHash = 'genesis'
+          ..startBlock = 4
+          ..cursorBlock = 99
+          ..eventVersion = 0,
+      );
     });
-    await old.close();
+    await opened.close();
     final reopened = await app_store.UserIsar.instance.db();
     final saved = await reopened.collection<app_store.WalletCursor>().get(1);
     expect(saved!.eventVersion, 0);
@@ -128,77 +104,41 @@ void main() {
     );
   });
 
-  test('真实旧schema的四类提案历史迁移后完整保留且可重复打开', () async {
+  test('当前四类提案格式关闭重开后完整保留且可重复打开', () async {
     final store = app_store.UserIsar.instance;
-    // 固定自提案ID扩宽前的生成定义：原集合ID、字段和原索引，不从新schema裁剪。
-    final definitions =
-        (jsonDecode(r'''[
-  {
-    "model": "Summary",
-    "name": "summary",
-    "id": "7630605597744450915",
-    "version": "3.3.2",
-    "idName": "id",
-    "properties": [{"id":0,"name":"data","type":"String"},{"id":1,"name":"proposal_id","type":"Long"}],
-    "indexes": [{"id":"-1697214643687574663","name":"proposal_id","unique":true,"replace":true,"properties":[{"name":"proposal_id","type":"Value","caseSensitive":false}]}]
-  },
-  {
-    "model": "ProposalList",
-    "name": "list",
-    "id": "-5742266293228518431",
-    "version": "3.3.2",
-    "idName": "id",
-    "properties": [{"id":0,"name":"cid_number","type":"String"},{"id":1,"name":"proposal_ids","type":"LongList"},{"id":2,"name":"synced_at","type":"Long"}],
-    "indexes": [{"id":"5073804840546792610","name":"cid_number","unique":true,"replace":true,"properties":[{"name":"cid_number","type":"Hash","caseSensitive":true}]}]
-  },
-  {
-    "model": "Proposal",
-    "name": "proposal",
-    "id": "7845892132956556269",
-    "version": "3.3.2",
-    "idName": "id",
-    "properties": [{"id":0,"name":"data","type":"String"},{"id":1,"name":"kind","type":"String"},{"id":2,"name":"proposal_id","type":"Long"}],
-    "indexes": [{"id":"-1114706425788016234","name":"kind_proposal_id","unique":true,"replace":true,"properties":[{"name":"kind","type":"Hash","caseSensitive":true},{"name":"proposal_id","type":"Value","caseSensitive":false}]}]
-  },
-  {
-    "model": "Action",
-    "name": "action",
-    "id": "-2948318935682215514",
-    "version": "3.3.2",
-    "idName": "id",
-    "properties": [{"id":0,"name":"account_id","type":"String"},{"id":1,"name":"created_at","type":"Long"},{"id":2,"name":"data","type":"String"},{"id":3,"name":"final_at","type":"Long"},{"id":4,"name":"kind","type":"String"},{"id":5,"name":"no_count","type":"Long"},{"id":6,"name":"proposal_id","type":"Long"},{"id":7,"name":"state","type":"String"},{"id":8,"name":"yes_count","type":"Long"}],
-    "indexes": [{"id":"35444471039370691","name":"account_id_proposal_id","unique":true,"replace":true,"properties":[{"name":"account_id","type":"Hash","caseSensitive":true},{"name":"proposal_id","type":"Value","caseSensitive":false}]},{"id":"1484550194077596484","name":"kind","unique":false,"replace":false,"properties":[{"name":"kind","type":"Hash","caseSensitive":true}]},{"id":"7917036384617311412","name":"state","unique":false,"replace":false,"properties":[{"name":"state","type":"Hash","caseSensitive":true}]},{"id":"6296488693525790031","name":"created_at","unique":false,"replace":false,"properties":[{"name":"created_at","type":"Value","caseSensitive":false}]}]
-  }
-]''')
-                as List)
-            .cast<Map<String, dynamic>>();
-    final oldSchemas = <CollectionSchema<dynamic>>[
-      _oldProposalSchema<app_store.Summary>(definitions[0]),
-      _oldProposalSchema<app_store.ProposalList>(definitions[1]),
-      _oldProposalSchema<app_store.Proposal>(definitions[2]),
-      _oldProposalSchema<app_store.Action>(definitions[3]),
+    final schemas = <CollectionSchema<dynamic>>[
+      app_store.SummarySchema,
+      app_store.ProposalListSchema,
+      app_store.ProposalSchema,
+      app_store.ActionSchema,
       app_store.VersionSchema,
       app_store.BalanceSchema,
     ];
-    expect(oldSchemas.take(4).map((schema) => schema.name), [
+    expect(schemas.take(4).map((schema) => schema.name), [
       'summary',
       'list',
       'proposal',
       'action',
     ]);
-    expect(oldSchemas[0].id, app_store.SummarySchema.id);
-    expect(oldSchemas[1].id, app_store.ProposalListSchema.id);
-    expect(oldSchemas[2].id, app_store.ProposalSchema.id);
-    expect(oldSchemas[3].id, app_store.ActionSchema.id);
-    for (final schema in oldSchemas.take(4)) {
+    expect(schemas[0].id, 7630605597744450915);
+    expect(schemas[1].id, -5742266293228518431);
+    expect(schemas[2].id, 7845892132956556269);
+    expect(schemas[3].id, -2948318935682215514);
+    for (final schema in schemas.take(4)) {
       expect(
         schema.properties.keys.any((name) => name.contains('proposal_id_text')),
         false,
       );
+      expect(
+        schema
+            .properties[schema.name == 'list' ? 'proposal_ids' : 'proposal_id']!
+            .type,
+        schema.name == 'list' ? IsarType.stringList : IsarType.string,
+      );
     }
-    expect(oldSchemas[0].indexes['proposal_id']!.unique, true);
-    expect(oldSchemas[2].indexes['kind_proposal_id']!.unique, true);
-    expect(oldSchemas[3].indexes['account_id_proposal_id']!.unique, true);
+    expect(schemas[0].indexes['proposal_id']!.unique, false);
+    expect(schemas[2].indexes['proposal_id']!.unique, false);
+    expect(schemas[3].indexes['proposal_id']!.unique, false);
     final accountA = '0x${'11' * 32}', accountB = '0x${'22' * 32}';
     final summaryBody = jsonEncode({
       'kind': 0,
@@ -216,78 +156,93 @@ void main() {
       'detail': {'remark': '原详情'},
     });
     final actionBody = jsonEncode({'remark': '原业务快照', 'amount_fen': '100'});
-    // 先直接打开真正的旧schema，只用原始JSON导入，绝不调用新实体的序列化回调。
-    final old = Isar.openSync(
-      oldSchemas,
+    // 直接使用当前官方生成schema，断言正文、主键、列表、票数及进度完整重开。
+    final current = Isar.openSync(
+      schemas,
       name: 'citizenapp_user',
       directory: await IsarCoreBootstrap.resolveDirectory(),
       relaxedDurability: false,
     );
-    await old.writeTxn(() async {
-      await old.collection<app_store.Summary>().importJson([
-        {'id': 101, 'proposal_id': 0, 'data': summaryBody},
-        {'id': 102, 'proposal_id': 7, 'data': summaryBody},
+    await current.writeTxn(() async {
+      await current.collection<app_store.Summary>().importJson([
+        {'id': 101, 'proposal_id': '0', 'body_data': summaryBody},
+        {'id': 102, 'proposal_id': '7', 'body_data': summaryBody},
       ]);
-      await old.collection<app_store.ProposalList>().importJson([
+      await current.collection<app_store.ProposalList>().importJson([
         {
           'id': 201,
           'cid_number': 'LN001-NRC0G-944805165-2026',
-          'proposal_ids': [0, 7],
+          'proposal_ids': ['0', '7'],
           'synced_at': 123,
         },
         {
           'id': 202,
           'cid_number': '另一机构',
-          'proposal_ids': [7, 42],
+          'proposal_ids': ['7', '42'],
           'synced_at': 456,
         },
       ]);
-      await old.collection<app_store.Proposal>().importJson([
-        {'id': 301, 'kind': 'transfer', 'proposal_id': 7, 'data': detailBody},
-        {'id': 302, 'kind': 'upgrade', 'proposal_id': 7, 'data': detailBody},
-        {'id': 303, 'kind': 'transfer', 'proposal_id': 0, 'data': detailBody},
+      await current.collection<app_store.Proposal>().importJson([
+        {
+          'id': 301,
+          'proposal_kind': 'transfer',
+          'proposal_id': '7',
+          'body_data': detailBody,
+        },
+        {
+          'id': 302,
+          'proposal_kind': 'upgrade',
+          'proposal_id': '7',
+          'body_data': detailBody,
+        },
+        {
+          'id': 303,
+          'proposal_kind': 'transfer',
+          'proposal_id': '0',
+          'body_data': detailBody,
+        },
       ]);
-      await old.collection<app_store.Action>().importJson([
+      await current.collection<app_store.Action>().importJson([
         {
           'id': 401,
           'account_id': accountA,
-          'proposal_id': 7,
-          'kind': 'transfer',
-          'state': 'executed',
+          'proposal_id': '7',
+          'action_kind': 'transfer',
+          'proposal_state': 'executed',
           'yes_count': 13,
           'no_count': 2,
           'created_at': 1000,
           'final_at': 1010,
-          'data': actionBody,
+          'snapshot_data': actionBody,
         },
         {
           'id': 402,
           'account_id': accountB,
-          'proposal_id': 7,
-          'kind': 'create',
-          'state': 'voting',
+          'proposal_id': '7',
+          'action_kind': 'create',
+          'proposal_state': 'voting',
           'yes_count': 1,
           'no_count': 0,
           'created_at': 2000,
           'final_at': null,
-          'data': actionBody,
+          'snapshot_data': actionBody,
         },
       ]);
-      await old.versions.put(
+      await current.versions.put(
         app_store.Version()
           ..rowId = 501
           ..dataKind = 'public_institution'
           ..globalVersion = 'unrelated-original'
           ..provinceData = '{}',
       );
-      await old.balances.put(
+      await current.balances.put(
         app_store.Balance()
           ..rowId = 601
           ..accountId = accountA
           ..bodyData = '{"chain":{"free_fen":"100"}}',
       );
     });
-    await old.close();
+    await current.close();
     for (var round = 0; round < 3; round++) {
       final reopened = await store.db();
       final summaries = await reopened
@@ -436,48 +391,4 @@ void main() {
       [BigInt.zero, BigInt.from(7), huge],
     );
   });
-}
-
-// 旧schema只用于原始JSON导入；这些回调明确禁止误用当前实体去读写旧布局。
-CollectionSchema<T> _oldProposalSchema<T>(Map<String, dynamic> definition) {
-  return CollectionSchema<T>(
-    id: int.parse(definition['id'] as String),
-    name: definition['name'] as String,
-    properties: {
-      for (final property in definition['properties'] as List)
-        property['name'] as String: PropertySchema(
-          id: property['id'] as int,
-          name: property['name'] as String,
-          type: IsarType.values.singleWhere(
-            (type) => type.schemaName == property['type'],
-          ),
-        ),
-    },
-    indexes: {
-      for (final index in definition['indexes'] as List)
-        index['name'] as String: IndexSchema(
-          id: int.parse(index['id'] as String),
-          name: index['name'] as String,
-          unique: index['unique'] as bool,
-          replace: index['replace'] as bool,
-          properties: [
-            for (final property in index['properties'] as List)
-              IndexPropertySchema.fromJson(
-                Map<String, dynamic>.from(property as Map),
-              ),
-          ],
-        ),
-    },
-    estimateSize: (_, _, _) => throw StateError('旧schema仅允许原始JSON导入'),
-    serialize: (_, _, _, _) => throw StateError('旧schema仅允许原始JSON导入'),
-    deserialize: (_, _, _, _) => throw StateError('旧schema仅允许原始JSON导入'),
-    deserializeProp: (_, _, _, _) => throw StateError('旧schema仅允许原始JSON导入'),
-    idName: definition['idName'] as String,
-    links: {},
-    embeddedSchemas: {},
-    getId: (_) => throw StateError('旧schema仅允许原始JSON导入'),
-    getLinks: (_) => [],
-    attach: (_, _, _) {},
-    version: definition['version'] as String,
-  );
 }

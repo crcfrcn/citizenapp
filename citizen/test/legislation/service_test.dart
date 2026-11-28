@@ -1,15 +1,20 @@
 // 验证立法投票服务。
 
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_citizen/legislation/service.dart' show LegislationVoteQueryService;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
+import 'package:citizen_citizen/legislation/service.dart'
+    show LegislationVoteQueryService, LegislationVoteService;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
+
 import 'dart:convert';
+
 import 'package:polkadart/polkadart.dart' show Hasher;
-import 'package:citizen_citizen/legislation/service.dart' show LegislationVoteService;
+
 import '../proposal/service_test.dart' show eventBytes;
 
 void main() {
@@ -60,7 +65,10 @@ void _registerQuery() {
         );
     expect(await query.fetchRepresentativeMeta(BigInt.from(7)), null);
     expect(await query.fetchLegislationMeta(BigInt.from(7)), null);
-    expect(await query.fetchRepresentativeTally(BigInt.from(7), 0), (yes: 0, no: 0));
+    expect(await query.fetchRepresentativeTally(BigInt.from(7), 0), (
+      yes: 0,
+      no: 0,
+    ));
     expect(await query.fetchReferendumTally(BigInt.from(7)), (yes: 0, no: 0));
     expect(await query.fetchOverrideSigns(BigInt.from(7)), isEmpty);
     expect(chain.heads, 0);
@@ -86,7 +94,10 @@ void _registerQuery() {
         query.fetchRepresentativeMeta(BigInt.from(7)),
         throwsFormatException,
       );
-      await expectLater(query.fetchLegislationMeta(BigInt.from(7)), throwsFormatException);
+      await expectLater(
+        query.fetchLegislationMeta(BigInt.from(7)),
+        throwsFormatException,
+      );
     });
   }
   test('签署严格校验bool、数量、重复账户、截断和尾随字节', () async {
@@ -108,8 +119,14 @@ void _registerQuery() {
           getStorageBatch: reads0.getStorageBatch,
         );
       })();
-      await expectLater(query.fetchOverrideSigns(BigInt.from(7)), throwsFormatException);
-      await expectLater(query.fetchGuardSigns(BigInt.from(7)), throwsFormatException);
+      await expectLater(
+        query.fetchOverrideSigns(BigInt.from(7)),
+        throwsFormatException,
+      );
+      await expectLater(
+        query.fetchGuardSigns(BigInt.from(7)),
+        throwsFormatException,
+      );
     }
   });
   test('账本准确保留反对方向，损坏计票与票据失败关闭', () async {
@@ -123,15 +140,27 @@ void _registerQuery() {
       getRuntimeContext: chain.getRuntimeContext,
       getStorageBatch: chain.getStorageBatch,
     );
-    expect((await query.fetchOverrideSigns(BigInt.from(7))).single.approve, false);
+    expect(
+      (await query.fetchOverrideSigns(BigInt.from(7))).single.approve,
+      false,
+    );
     chain.value = Uint8List.fromList([2]);
     await expectLater(
       query.fetchRepresentativeTally(BigInt.from(7), 0),
       throwsFormatException,
     );
-    await expectLater(query.fetchReferendumTally(BigInt.from(7)), throwsFormatException);
     await expectLater(
-      query.fetchRepresentativeVote(BigInt.from(7), 0, 'CID', 'ROLE', 'CN220-CTZN2-198805200-2026'),
+      query.fetchReferendumTally(BigInt.from(7)),
+      throwsFormatException,
+    );
+    await expectLater(
+      query.fetchRepresentativeVote(
+        BigInt.from(7),
+        0,
+        'CID',
+        'ROLE',
+        'CN220-CTZN2-198805200-2026',
+      ),
       throwsFormatException,
     );
   });
@@ -251,12 +280,17 @@ class Chain extends TestChainReads {
       CitizenSdkTestFixture.runtimeContext(ref);
 }
 
-Future<Uint8List> _buildCall(String pallet, String method, Object fields) async =>
-    (await CitizenSdkTestFixture.runtimeContext(CitizenBlockRef(
-      hash: '0x${'11' * 32}',
-      number: BigInt.one,
-      finality: CitizenBlockFinality.finalized,
-    ))).encodeCall(pallet, method, fields);
+Future<Uint8List> _buildCall(
+  String pallet,
+  String method,
+  Object fields,
+) async => (await CitizenSdkTestFixture.runtimeContext(
+  CitizenBlockRef(
+    hash: '0x${'11' * 32}',
+    number: BigInt.one,
+    finality: CitizenBlockFinality.finalized,
+  ),
+)).encodeCall(pallet, method, fields);
 
 Future<Object> submit(
   LegislationVoteService service,
@@ -405,7 +439,7 @@ void _registerService() {
         })().castRepresentativeVote(
           proposalId: BigInt.from(7),
           voterRoleCode: 'DIRECTOR',
-      personCid: 'CN220-CTZN2-198805200-2026',
+          personCid: 'CN220-CTZN2-198805200-2026',
           approve: true,
           signerPublicKey: signer,
           externalSigning: (_) async => null,

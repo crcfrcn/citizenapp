@@ -1,19 +1,27 @@
 // 验证启动及SDK生命周期。
 
 import 'package:chat/chat.dart' as chat;
+
 import 'dart:io';
 import 'dart:async';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizenapp/main.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/identity/state.dart' show MyIdService, MyIdState, MyIdTier;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver;
-import 'package:citizen_user/identity/state.dart' show CidBusinessGate;
+import 'package:citizen_user/identity/state.dart'
+    show
+        MyIdService,
+        MyIdState,
+        MyIdTier,
+        FinalizedIdentityResolver,
+        CidBusinessGate;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/api.dart' show SquareApiClient;
 import 'package:citizen_system/push.dart';
-import 'package:citizen_wallet/history/service.dart' show WalletTransactionHistoryService;
+import 'package:citizen_wallet/history/service.dart'
+    show WalletTransactionHistoryService;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:citizen_testing/sdk.dart';
@@ -81,13 +89,22 @@ void main() {
     }
   }
 
-  Future<void> drain(WidgetTester tester, Future<void> task, String name) async {
+  Future<void> drain(
+    WidgetTester tester,
+    Future<void> task,
+    String name,
+  ) async {
     var done = false;
     Object? failure;
-    unawaited(task.then<void>((_) => done = true, onError: (Object error) {
-      failure = error;
-      done = true;
-    }));
+    unawaited(
+      task.then<void>(
+        (_) => done = true,
+        onError: (Object error) {
+          failure = error;
+          done = true;
+        },
+      ),
+    );
     await pumpUntil(tester, () => done);
     expect(done, isTrue, reason: '$name 未完成');
     expect(failure, isNull, reason: name);
@@ -117,7 +134,10 @@ void main() {
       );
       final sdk = core!.sdk;
       var wallet = (await tester.runAsync(
-        () => sdk.importColdAccount(testCitizenAccountId).result.timeout(nativeTimeout),
+        () => sdk
+            .importColdAccount(testCitizenAccountId)
+            .result
+            .timeout(nativeTimeout),
       ))!;
       final current = _Current();
       final calls = <String>[];
@@ -199,11 +219,14 @@ void main() {
       // 用操作回执推进目录修订，避免夹具与 Widget 在两个时钟中等待同一次目录读。
       for (final name in ['first', 'second']) {
         wallet = (await tester.runAsync(
-          () => sdk.renameWallet(
-            expectedRevision: wallet.revision,
-            walletIndex: wallet.accounts.first.walletIndex,
-            name: name,
-          ).result.timeout(nativeTimeout),
+          () => sdk
+              .renameWallet(
+                expectedRevision: wallet.revision,
+                walletIndex: wallet.accounts.first.walletIndex,
+                name: name,
+              )
+              .result
+              .timeout(nativeTimeout),
         ))!;
         await tester.pump();
       }
@@ -224,7 +247,10 @@ void main() {
 
         await tester.runAsync(() => sdk.close().timeout(nativeTimeout));
       } else {
-        await pumpUntil(tester, () => sdk.lifecycle == CitizenSdkLifecycle.disposed);
+        await pumpUntil(
+          tester,
+          () => sdk.lifecycle == CitizenSdkLifecycle.disposed,
+        );
         expect(calls.indexOf('stop'), lessThan(calls.indexOf('close')));
         expect(sdk.lifecycle, CitizenSdkLifecycle.disposed);
       }
@@ -243,7 +269,9 @@ void main() {
       // 历史租约与监听在测试时钟中排空，文件 I/O 在真实异步区完成。
       await drain(tester, history.stop(), '历史服务');
       await drain(tester, events.close(), '历史事件流');
-      await tester.runAsync(() => records!.delete(recursive: true).timeout(nativeTimeout));
+      await tester.runAsync(
+        () => records!.delete(recursive: true).timeout(nativeTimeout),
+      );
     });
   }
 

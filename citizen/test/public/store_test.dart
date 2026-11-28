@@ -1,12 +1,15 @@
 // 验证行政区存储。
 
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/public/loader.dart' show AdminDivisionBundleLoader;
-import 'package:citizen_citizen/public/data.dart' show AdminDivisionDto;
-import 'package:citizen_citizen/public/data.dart' show formatAreaPath;
+import 'package:citizen_citizen/public/loader.dart'
+    show AdminDivisionBundleLoader;
+import 'package:citizen_citizen/public/data.dart'
+    show AdminDivisionDto, formatAreaPath;
+
 import 'package:citizen_citizen/public/store.dart' show IsarAdminDivisionStore;
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_testing/database.dart';

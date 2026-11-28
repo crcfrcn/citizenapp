@@ -3,6 +3,7 @@
 import 'dart:typed_data';
 
 import 'package:citizen_scanner/sign.dart';
+import 'package:citizen_scanner/display.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/sdk.dart';
@@ -47,6 +48,38 @@ CitizenQrDocument _request({int? expiresAt}) => CitizenQrDocument(
 
 void main() {
   final core = TestCitizenSdkHarness();
+  testWidgets('真实UR播放器每800毫秒原子换图，支持暂停、单帧和关闭', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppQrImage(
+      data: List.filled(400, 'public-signing-message').join(),
+      signing: true, qr: core.sdk, size: 320,
+    ))));
+    Future<void> flushImage() async {
+      for (var attempt = 0; attempt < 10; attempt++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
+        await tester.pump();
+      }
+    }
+    CustomPainter painter() => tester.widget<CustomPaint>(find.descendant(
+      of: find.byType(AppQrImage), matching: find.byType(CustomPaint),
+    ).first).painter!;
+    await flushImage();
+    expect(find.text('暂停'), findsOneWidget);
+    final first = painter();
+    await tester.pump(const Duration(milliseconds: 799));
+    expect(painter().shouldRepaint(first), isFalse);
+    await tester.pump(const Duration(milliseconds: 1));
+    await flushImage();
+    final second = painter();
+    expect(second.shouldRepaint(first), isTrue);
+    await tester.tap(find.text('暂停')); await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(painter().shouldRepaint(second), isFalse);
+    await tester.tap(find.text('下一帧')); await flushImage();
+    expect(painter().shouldRepaint(second), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(tester.takeException(), isNull);
+  });
   late CitizenQrScanResult response;
   setUp(() async {
     final encoded = await core.sdk.encodeDocument(
@@ -105,8 +138,16 @@ void main() {
 
   testWidgets('扫码页面显示SDK的300秒设备时间会话', (tester) async {
     final validator = _Validation();
+    final before = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     await open(tester, validator, completed: (_) {});
-    expect(find.textContaining('300'), findsWidgets);
+    final after = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final request = tester.widget<QrSignSessionPage>(find.byType(QrSignSessionPage)).request;
+    // 真实设备时钟可能在路由动画期间跨秒；仍严格核对300秒期限及实际剩余时间。
+    expect(request.expiresAt, inInclusiveRange(before + 300, after + 300));
+    final label = tester.widget<Text>(find.textContaining('签名请求有效期剩余：')).data!;
+    final remaining = int.parse(RegExp(r'：(\d+)s$').firstMatch(label)!.group(1)!);
+    expect(remaining, lessThanOrEqualTo(300));
+    expect(remaining, inInclusiveRange(request.expiresAt! - after, request.expiresAt! - before));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

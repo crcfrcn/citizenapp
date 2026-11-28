@@ -35,21 +35,23 @@ import 'package:citizen_user/contacts/page.dart'
 import 'package:citizen_user/contacts/service.dart'
     show UserContact, UserContactService;
 import 'package:citizen_user/context.dart'
-    show ContactPickMode, DirectChatOpener;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
+    show ContactPickMode, DirectChatOpener, CurrentUser, CurrentUserContext;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/membership/service.dart' show MembershipRevision;
-import 'package:citizen_user/profile/data.dart' show CitizenProfile;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileApi;
 import 'package:citizen_user/profile/data.dart'
     show
+        CitizenProfile,
+        CitizenProfileApi,
         CitizenProfileCache,
         CitizenProfileMediaCache,
         CitizenProfileMediaSnapshot,
-        CitizenProfileRevisionEvent;
-import 'package:citizen_user/profile/data.dart' show ProfilePresentation;
-import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
-import 'package:citizen_user/profile/page.dart' show UserProfilePage;
+        CitizenProfileRevisionEvent,
+        ProfilePresentation;
+
+import 'package:citizen_user/profile/page.dart'
+    show ProfileAvatar, UserProfilePage;
+
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_wallet/account/card.dart' show showWalletQrDialog;
 import 'package:flutter/foundation.dart';

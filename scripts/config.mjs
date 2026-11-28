@@ -76,7 +76,7 @@ export function describeAction({flow,platform,inputs={}}){
   if(typeof work!=='string'||!work.startsWith('/'))throw Error('须交付独占绝对WORK');
   if(!environment||typeof environment!=='object'||Array.isArray(environment)||Object.values(environment).some(value=>typeof value!=='string'))throw Error('测试环境必须为显式字符串输入');
   return {command:process.execPath,args:[fileURLToPath(new URL('../lib/test/run.mjs',import.meta.url)),...testArguments(platform,selection)],
-   cwd:fileURLToPath(new URL('../',import.meta.url)),env:{...environment,WORK:work}};
+   cwd:fileURLToPath(new URL('../',import.meta.url)),env:{...environment,WORK:work,PLATFORM:platform}};
  }
  const workflow=workflows[platform];
  if(flow==='release'&&workflow)return {repository:"crcfrcn/citizenapp",workflow,ref:'main',inputs};
@@ -110,7 +110,7 @@ export const testSuites=Object.freeze({
  }),
  android:Object.freeze({
   native:Object.freeze([
-   ...androidCase('ChatStorageInstrumentedTest',['chatDirectoryProtectionPreservesBytesAndPermissions','chatDirectoryProtectionRejectsLinks']),
+   ...androidCase('ChatStorageInstrumentedTest',['chatDirectoryProtectionPreservesBytesAndPermissions','chatDirectoryProtectionRejectsLinks','mediaFileNamePreservesAsciiAndUnicodeBoundaries','mediaFileNameUsesUtf8ByteLimit','mediaExtensionRejectsInvalidAndLongSuffixes']),
    ...androidCase('MlsTransportSecurityInstrumentedTest',['applicationPolicyRejectsCleartextForPublicAndLocalHosts']),
    ...androidCase('RegistrationRecordSecurityInstrumentedTest',['nativeRecordWhitelistSeparatesMainAndAuxiliaryFiles','productionCasRejectsStaleWritesLinksAndTraversal']),
    ...androidCase('SquareMediaChannelInstrumentedTest',['rangeSourceBoundsEveryReadAndStopsAfterClose','rangeSourceRejectsShortBlocksAndHonorsSeek','requestAcceptsOnlyThePublishedCodecEnvelope','capabilitiesAlwaysReportBothFailClosedFlags','fastStartMovesMoovAndPatchesChunkOffset']),
@@ -144,4 +144,10 @@ export function testArguments(platform,inputs={}){
   args.push('--'+key,inputs[key]);
  }
  return args;
+}
+
+// 产品只声明版本输入；版本计算和正式交付仍归所属发布实现。
+export function describeInputs({flow,platform}){
+ if(flow!=='release'||!workflows[platform])return [];
+ return [{name:'version',title:'交付版本',type:'string',required:true,pattern:'^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$'}];
 }

@@ -3,8 +3,14 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:citizen_citizen/asset.dart' show OnchainAssetActions;
-import 'package:citizen_citizen/asset.dart' show OnchainAssetClass, OnchainAssetScaleCodec, OnchainAssetStateKind;
+
+import 'package:citizen_citizen/asset.dart'
+    show
+        OnchainAssetActions,
+        OnchainAssetClass,
+        OnchainAssetScaleCodec,
+        OnchainAssetStateKind;
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,8 +32,7 @@ Future<Map<String, dynamic>> readAssetVectors() async {
   final owner =
       packages.singleWhere((row) => row['name'] == 'citizen_citizen') as Map;
   final root = config.uri.resolve(owner['rootUri'] as String);
-  final fixture = Uri.directory(root.toFilePath())
-      .resolve('test/asset.json');
+  final fixture = Uri.directory(root.toFilePath()).resolve('test/asset.json');
   return jsonDecode(await File.fromUri(fixture).readAsString())
       as Map<String, dynamic>;
 }
@@ -39,7 +44,8 @@ Uint8List scaleBytes(String hex) => Uint8List.fromList([
 
 Future<void> main() async {
   final vectors = await readAssetVectors();
-  for (final row in (vectors['id_vectors'] as List).cast<Map<String, dynamic>>()) {
+  for (final row
+      in (vectors['id_vectors'] as List).cast<Map<String, dynamic>>()) {
     final id = BigInt.from(row['asset_id'] as int);
     final encoded = scaleBytes(row['scale_hex'] as String);
     test('资产编号保持 u32 金标：$id', () {

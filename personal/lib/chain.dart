@@ -1,19 +1,24 @@
 // 个人链调用、存储编解码、扫描发现和地址派生。
 
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteQueryService;
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteService;
+import 'package:citizen_citizen/proposal/vote.dart'
+    show InternalVoteQueryService, InternalVoteService;
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:citizen_citizen/data.dart' show deriveAccountId;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalMeta;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
+import 'package:citizen_citizen/proposal/data.dart'
+    show EligibleVoterTicket, ProposalMeta;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
 import 'package:citizen_storage/user.dart' as wallet_store;
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/log.dart';
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
+
 import 'accounts.dart';
 import 'members.dart';
 import 'proposals.dart';
@@ -436,7 +441,7 @@ class PersonalManageService {
   /// 批量反查多个个人多签账户的发起人 / 账户名(`PersonalAccounts` 精确整键)。
   ///
   /// 返回以入参地址原样为键的 map;未注册或解码失败的地址值为 null。
-  /// 个人多签发现的唯一反查入口(ADR-018 R2:多 key 一律批量,杜绝循环内逐条)。
+  /// 个人多签发现的唯一反查入口(批量读取与快照:多 key 一律批量,杜绝循环内逐条)。
   Future<Map<String, ({String creatorAccountId, String accountName})?>>
   fetchPersonalMetasBatch(
     Iterable<String> personalAccountIdList, {
@@ -993,7 +998,7 @@ class PersonalManageStorageCodec {
 
 // 从管理员反向索引发现本机相关个人多签并更新本地记录。
 
-// 个人多签反向索引发现:后处理(ADR-018 §九)。
+// 个人多签反向索引发现:后处理(批量读取与快照)。
 //
 // 从 AdminAccounts 单次扫描结果(PersonalScanService)里筛出个人多签
 // (kind=Personal,且管理员含本地钱包),反查发起人 / 账户名后 upsert

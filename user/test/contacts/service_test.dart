@@ -1,21 +1,34 @@
 // 验证联系人排序、同步及身份隔离。
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/contacts/service.dart' show ContactImportResult, ContactSyncPhase, UserContactService, addUserQrContact, compareContactKeys, validateContactRemark;
+import 'package:citizen_user/contacts/service.dart'
+    show
+        ContactImportResult,
+        ContactSyncPhase,
+        UserContactService,
+        addUserQrContact,
+        compareContactKeys,
+        validateContactRemark;
 import 'package:citizen_storage/core.dart';
+
 import 'dart:convert';
+
 import 'package:citizen_testing/sdk.dart';
+
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' as store;
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareSession;
+import 'package:citizen_user/api.dart'
+    show SquareApiClient, SquareApiException, SquareSession;
 
 void main() {
   group('contact_sort_test', suite121);
@@ -307,8 +320,7 @@ void suite122() {
     sdk = opened.sdk;
     await sdk
         .importWallet(
-          mnemonic:
-              "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+          mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
         )
         .result;
     ownerAccount =
@@ -704,7 +716,7 @@ void suite122() {
     expect(api.puts, 2);
     expect((await row()).changeVersion, 2);
   });
-  test('旧库读取不写回，未备份备注建立基线后仍需原保存动作确认', () async {
+  test('当前待发备注直接备份，唯一版本不建立额外基线', () async {
     final s = service(automatic: false);
     await store.UserIsar.instance.writeTxn(
       (db) => db.collection<store.Contact>().put(
@@ -718,51 +730,51 @@ void suite122() {
     );
     api.records['CID-2'] = {
       'cid_number': 'CID-2',
-      'contact_remark': '旧备注',
-      'change_version': 1,
+      'contact_remark': '原备注',
+      'change_version': 8,
       'deleted': false,
     };
     await s.getContacts();
     expect((await row()).changeVersion, 8);
-    expect((await row()).deleted, isNull);
+    expect((await row()).deleted, isFalse);
     await s.sync();
     expect((await row()).contactRemark, '未备份');
-    expect((await row()).pendingAction, 'legacy_put');
-    expect((await row()).changeVersion, 1);
-    expect(api.puts, 0);
+    expect((await row()).pendingAction, isEmpty);
+    expect((await row()).changeVersion, 9);
+    expect(api.puts, 1);
     await s.renameContact('CID-2', '未备份');
     await s.flushPending();
     expect(api.records['CID-2']!['contact_remark'], '未备份');
-    expect((await row()).changeVersion, 2);
+    expect((await row()).changeVersion, 9);
+    expect(api.puts, 1);
   });
-  test('旧库下载失败原内容计数和待发状态均不变', () async {
+  test('当前资料下载失败，内容计数和已同步状态均不变', () async {
     final s = service(automatic: false);
     await store.UserIsar.instance.writeTxn(
       (db) => db.collection<store.Contact>().put(
         store.Contact()
           ..ownerCidNumber = owner
           ..cidNumber = 'CID-2'
-          ..contactRemark = '未备份'
-          ..changeVersion = 8
-          ..pendingAction = 'put',
+          ..contactRemark = '本机资料'
+          ..changeVersion = 8,
       ),
     );
     api.listFailure = const SocketException('synthetic');
     await s.sync();
-    expect((await row()).contactRemark, '未备份');
+    expect((await row()).contactRemark, '本机资料');
     expect((await row()).changeVersion, 8);
-    expect((await row()).deleted, isNull);
-    expect((await row()).pendingAction, 'put');
+    expect((await row()).deleted, isFalse);
+    expect((await row()).pendingAction, isEmpty);
     expect(api.puts, 0);
   });
-  test('迁移下载期间新编辑使用事务内最新行，不被旧快照覆盖', () async {
+  test('下载期间新编辑使用事务内最新行，不被低版本云端覆盖', () async {
     final s = service(automatic: false);
     await store.UserIsar.instance.writeTxn(
       (db) => db.collection<store.Contact>().put(
         store.Contact()
           ..ownerCidNumber = owner
           ..cidNumber = 'CID-2'
-          ..contactRemark = '旧本机'
+          ..contactRemark = '原本机'
           ..changeVersion = 8,
       ),
     );
@@ -779,10 +791,11 @@ void suite122() {
     api.listGate!.complete();
     await syncing;
     expect((await row()).contactRemark, '新编辑');
-    expect((await row()).pendingAction, 'legacy_put');
+    expect((await row()).pendingAction, 'put');
+    expect((await row()).changeVersion, 8);
     expect(api.puts, 0);
   });
-  test('旧无签名删除只恢复基线，原删除入口整批签一次', () async {
+  test('缺少批次授权的待删不自动发送，原删除入口整批签一次', () async {
     final s = service(automatic: false);
     await store.UserIsar.instance.writeTxn(
       (db) => db.collection<store.Contact>().put(
@@ -790,7 +803,7 @@ void suite122() {
           ..ownerCidNumber = owner
           ..cidNumber = 'CID-2'
           ..contactRemark = '同事'
-          ..changeVersion = 8
+          ..changeVersion = 1
           ..pendingAction = 'delete',
       ),
     );
@@ -803,6 +816,8 @@ void suite122() {
     await s.sync();
     expect(signatures, 0);
     expect(api.deletes, 0);
+    expect((await row()).pendingAction, 'delete');
+    expect((await row()).deleteBatch, isEmpty);
     expect(await s.getContacts(), hasLength(1));
     await s.deleteContact('CID-2', signer: sign);
     await s.flushPending();

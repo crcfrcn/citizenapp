@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_testing/platform.dart';
+import 'package:citizen_testing/fixture.dart';
 
 // 验证系统名称本地化、竖屏、视觉倍率和统一入口布局。
 
@@ -58,10 +58,10 @@ void main() {
 
   if (platform != 'android') {
     test('iOS 产品名称及系统弹窗本地化完整进入 Runner 资源配置', () {
-      final infoPlist = File('ios/source/Info.plist').readAsStringSync();
-      final project = File('ios/project/Runner.pbxproj').readAsStringSync();
+      final infoPlist = platformInput('ios/source/Info.plist');
+      final project = File('ios/project.pbxproj').readAsStringSync();
       final catalog = jsonDecode(
-        File('ios/source/InfoPlist.xcstrings').readAsStringSync(),
+        platformInput('ios/source/InfoPlist.xcstrings'),
       ) as Map<String, dynamic>;
       final strings = catalog['strings'] as Map<String, dynamic>;
       Map<String, String> language(String name) => strings.map(
@@ -96,7 +96,7 @@ void main() {
 
   if (platform != 'ios') {
     test('Android 系统权限弹窗应用名保留默认中文与英文限定资源', () {
-      final manifest = File('android/app/AndroidManifest.xml').readAsStringSync();
+      final manifest = platformInput('android/app/AndroidManifest.xml');
       final androidChinese = platformInput(
         'android/app/src/main/res/values/strings.xml',
       );
@@ -124,10 +124,10 @@ void main() {
     });
 
     test('Android MainActivity 固定竖屏，不跟随系统自动旋转', () {
-      final manifest = File('android/app/AndroidManifest.xml').readAsStringSync();
-      final androidBuild = File('android/app/build.gradle.kts')
+      final manifest = platformInput('android/app/AndroidManifest.xml');
+      final androidBuild = File('android/app.gradle.kts')
           .readAsStringSync();
-      final androidEntry = File('android/app/MainActivity.kt').readAsStringSync();
+      final androidEntry = File('android/main.kt').readAsStringSync();
 
       expect(manifest, contains('android:name=".MainActivity"'));
       expect(manifest, contains('android:screenOrientation="portrait"'));

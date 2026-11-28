@@ -3,10 +3,16 @@
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart' show CitizenSdk, isCitizenAccountId, scaleTokenUnits;
+
+import 'package:citizen_sdk/citizen_sdk.dart'
+    show
+        CitizenSdk,
+        isCitizenAccountId,
+        scaleTokenUnits,
+        encodeErc20Transfer,
+        verifyErc20Transfer;
 import 'package:crypto/crypto.dart';
 import 'package:citizen_network/http.dart';
-import 'package:citizen_sdk/citizen_sdk.dart' show encodeErc20Transfer, verifyErc20Transfer;
 
 // 定义固定充值币轨、整数报价、配置指纹及签后订单模型。
 

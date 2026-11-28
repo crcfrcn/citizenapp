@@ -1,24 +1,39 @@
 // 验证身份卡片与操作卡片。
 
 import 'dart:async';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_scanner/display.dart' show AppQrImage;
-import 'package:citizen_wallet/account/card.dart' show WalletDetailBody, WalletIdentityCard;
-import 'package:citizen_wallet/account/card.dart' show buildWalletAccountQrData;
+import 'package:citizen_wallet/account/card.dart'
+    show
+        WalletDetailBody,
+        WalletIdentityCard,
+        buildWalletAccountQrData,
+        WalletActionCard,
+        WalletActionCardState;
+
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/sdk.dart';
+
 import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citizen_wallet/account/card.dart' show WalletActionCard, WalletActionCardState;
+
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
-import 'package:citizen_offchain/bank.dart' show ClearingBankBinding, ClearingBankDirectory, ClearingBankNodeEndpoint;
-import 'package:citizen_offchain/bank.dart' show ClearingBankBindingSnapshot, ClearingBankPrefs;
+import 'package:citizen_offchain/bank.dart'
+    show
+        ClearingBankBinding,
+        ClearingBankDirectory,
+        ClearingBankNodeEndpoint,
+        ClearingBankBindingSnapshot,
+        ClearingBankPrefs;
+
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
 import 'package:citizen_offchain/balance.dart' show WithdrawPage;
 import 'package:citizen_storage/user.dart';

@@ -1,19 +1,23 @@
 // 治理与选举入口。
 
 import 'package:citizen_storage/user.dart' as user_store show Setting;
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/data.dart' show kGovernanceCodes;
-import 'package:citizen_citizen/institution/page.dart' show InstitutionDetailPage;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/institution/data.dart' show OrgType;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_citizen/institution/data.dart' show institutionIdentityOf;
+import 'package:citizen_citizen/institution/data.dart'
+    show Institution, kGovernanceCodes, OrgType, institutionIdentityOf;
+
+import 'package:citizen_citizen/institution/page.dart'
+    show InstitutionDetailPage;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository, InstitutionChainService;
+
 import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_citizen/governance/reader.dart' show CitizenWhitepaperPage;
+import 'package:citizen_citizen/governance/reader.dart'
+    show CitizenWhitepaperPage;
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/card.dart';
@@ -134,7 +138,7 @@ class GovernanceInstitutionOrderStore {
   }
 }
 
-/// 治理 tab 视图(ADR-028 P2)：从统一目录按机构码过滤治理类机构(国家储委会/省储委会/
+/// 治理 tab 视图(机构界面整合)：从统一目录按机构码过滤治理类机构(国家储委会/省储委会/
 /// 省储行),分类展示 + 拖拽排序;详情入口走统一机构详情页。替代旧 GovernanceListPage
 /// 静态烘焙注册表「列表」承载。
 ///
@@ -326,9 +330,8 @@ class _GovernanceTabState extends State<GovernanceTab> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('保存治理机构顺序失败：$e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('保存治理机构顺序失败：$e')));
     }
   }
 
@@ -960,26 +963,35 @@ class ElectionTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding:
-            EdgeInsets.symmetric(horizontal: AppLayout.scaled(context, 32)),
+        padding: EdgeInsets.symmetric(
+          horizontal: AppLayout.scaled(context, 32),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.how_to_vote_outlined,
-                size: AppLayout.scaled(context, 48),
-                color: AppTheme.textTertiary),
+            Icon(
+              Icons.how_to_vote_outlined,
+              size: AppLayout.scaled(context, 48),
+              color: AppTheme.textTertiary,
+            ),
             SizedBox(height: AppLayout.scaled(context, 14)),
-            Text('选举',
-                style: TextStyle(
-                    fontSize: AppLayout.scaled(context, 17),
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textSecondary)),
+            Text(
+              '选举',
+              style: TextStyle(
+                fontSize: AppLayout.scaled(context, 17),
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textSecondary,
+              ),
+            ),
             SizedBox(height: AppLayout.scaled(context, 8)),
-            Text('具体公权选举业务模块尚未接入，当前不开放选举入口',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: AppLayout.scaled(context, 13),
-                    color: AppTheme.textTertiary)),
+            Text(
+              '具体公权选举业务模块尚未接入，当前不开放选举入口',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppLayout.scaled(context, 13),
+                color: AppTheme.textTertiary,
+              ),
+            ),
           ],
         ),
       ),

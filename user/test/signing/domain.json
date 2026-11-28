@@ -1,6 +1,14 @@
 {
-  "_comment": "ADR-026 签名协议金标向量 (canonical, Rust 权威源). 完整覆盖真源全部 op_tag；message_hex 逐字节取自 runtime/primitives/tests/fixtures/signing_domain_vectors.json，与冷钱包/链端一致。 【镜像】真源在 citizenchain/runtime/primitives/tests/fixtures/signing_domain_vectors.json，本文件是供本端金标测试独立回归的副本。不得在此自造向量或单方面改值；需要新向量请先在真源登记。CI 由 .github/scripts/gmb-repository/ci-repository.mjs golden-vectors 强制完整比对。",
+  "_comment": "跨端金标唯一真源。有效签名域由现行 SIGN_OP_TAGS 定义；已撤销域单列为拒绝及摘要原语覆盖，不重新登记。签名域由 primitives/tests/sign_golden.rs 验证，二进制载荷及Runtime调用由 runtime/tests/golden.rs 通过真实类型生成和验证。App与钱包副本必须同名且内容完整一致；所属产品原测试入口直接检查，缺失或漂移立即失败。",
   "domain": "GMB",
+  "rejected_vectors": [
+    {
+      "message_hex": "13377a0b08652a43a2bd6485de40e741baf59e75bec33ce6c97aa6d97c6e803a",
+      "name": "OP_SIGN_INSTITUTION_WALLET",
+      "op_tag": "0x25",
+      "scale_payload_hex": "696e737469747574696f6e2d77616c6c6574"
+    }
+  ],
   "vectors": [
     {
       "message_hex": "19e050b3476dfd7db0aae9d527e205da44b8f9d00e5ddf4f81f4830ab0c00568",
@@ -13,6 +21,12 @@
       "name": "cid_rebind",
       "op_tag": "0x11",
       "scale_payload_hex": "0011223344556677"
+    },
+    {
+      "message_hex": "6611a18d502a601be15c46ae57d88d364901d4f8836dca6912c21e6234614a3e",
+      "name": "cid_occupy",
+      "op_tag": "0x12",
+      "scale_payload_hex": "8899aabbccddeeff"
     },
     {
       "message_hex": "d33919e352038d7bd62172b0530362fb6ef0da3990e27b56ea9325195fc6b1a6",
@@ -63,20 +77,14 @@
       "scale_payload_hex": "6772616e6470612d6b65792d6368616e6765"
     },
     {
-      "message_hex": "6611a18d502a601be15c46ae57d88d364901d4f8836dca6912c21e6234614a3e",
-      "name": "OP_SIGN_CID_OCCUPY",
-      "op_tag": "0x12",
-      "scale_payload_hex": "8899aabbccddeeff"
-    },
-    {
       "message_hex": "c8d1bf2d1f5a3c4e36aaa7d40eecaede9831639ce042f070ec0c27dd5342fc0c",
-      "name": "OP_SIGN_CID_ADMIN_REBIND",
+      "name": "cid_registrar_rebind",
       "op_tag": "0x1f",
       "scale_payload_hex": "c0ffee00c0ffee11"
     },
     {
       "message_hex": "466ec54a3b9e92db537733a0ee4c386c8968d8b4d54ac7ae2b18bdb192028c6b",
-      "name": "OP_SIGN_ONCHINA_ADMIN",
+      "name": "OP_SIGN_ONCHINA_CONFIRM",
       "op_tag": "0x20",
       "scale_payload_hex": "0102030405060708"
     },
@@ -97,12 +105,6 @@
       "name": "OP_SIGN_PUBLISH",
       "op_tag": "0x24",
       "scale_payload_hex": "7075626c697368"
-    },
-    {
-      "message_hex": "13377a0b08652a43a2bd6485de40e741baf59e75bec33ce6c97aa6d97c6e803a",
-      "name": "OP_SIGN_INSTITUTION_WALLET",
-      "op_tag": "0x25",
-      "scale_payload_hex": "696e737469747574696f6e2d77616c6c6574"
     }
   ]
 }

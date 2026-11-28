@@ -10,9 +10,13 @@ import 'package:citizen_square/post/sync.dart';
 import 'package:citizen_storage/social.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:citizen_testing/database.dart';
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareSession;
 import 'package:citizen_user/api.dart'
-    show SquareApiException, SquarePostDeletionService, SquareSession;
+    show
+        SquareApiClient,
+        SquareSession,
+        SquareApiException,
+        SquarePostDeletionService;
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

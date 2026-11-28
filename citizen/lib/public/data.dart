@@ -1,7 +1,7 @@
 // 行政区、机构目录及地区展示模型。
 
-import 'package:citizen_storage/user.dart' as app_store show Region;
-import 'package:citizen_storage/user.dart' as app_store show Entity;
+import 'package:citizen_storage/user.dart' as app_store show Region, Entity;
+
 import 'package:citizen_citizen/institution/data.dart' show kPrcs;
 import 'package:citizen_citizen/public/store.dart' show AdminDivisionStore;
 
@@ -84,7 +84,7 @@ class PublicInstitutionDto {
   final String? shortName;
   final String cidState;
 
-  /// 所属省 code(行政区唯一真源键;名字由字典 join,见 ADR-021)。
+  /// 所属省 code(行政区唯一真源键;名字由字典 join,见 行政区目录)。
   final String provinceCode;
 
   /// 所属市 code(名字走字典 join)。
@@ -113,7 +113,7 @@ class PublicInstitutionDto {
       shortName: json['cid_short_name'] as String?,
       cidState: json['status'] as String? ?? 'ACTIVE',
       // 行政区只吃 code(province_code/city_code/town_code);无名字 fallback
-      // (ADR-021 死规则:名字唯一来自字典,不留旧方案)。
+      // (行政区目录 死规则:名字唯一来自字典,不留旧方案)。
       provinceCode: json['province_code'] as String? ?? '',
       cityCode: json['city_code'] as String? ?? '',
       townCode: json['town_code'] as String? ?? '',
@@ -240,7 +240,7 @@ String provinceDisplayName(String fullProvince) => fullProvince.endsWith('省')
 
 /// 把 (province_code, city_code, town_code) 拼成「省名·市名·镇名」显示路径。
 ///
-/// 规则(ADR-021):
+/// 规则(行政区目录):
 /// - 有 town:显「省名·市名·镇名」。
 /// - 空 town:只显「省名·市名」,**不拼空段、不显 null**。
 /// - 字典缺失:回退显 code 本身(绝不崩、绝不空)。

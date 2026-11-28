@@ -201,7 +201,7 @@ class PalletRegistry {
   static const int jointVotePallet = 21;
   static const int jointVoteCastAdminCall = 0;
 
-  // ---- OnchainIssue (23) · 链上发行代币(Plain FT, ADR-011) ----
+  // ---- OnchainIssue (23) · 链上发行代币(Plain FT, 链上资产发行) ----
   // call_index 5..=9 / 15+ 留洞不复用(永久 ABI)。
   static const int onchainIssuePallet = 23;
   static const int proposeIssueCall = 0;

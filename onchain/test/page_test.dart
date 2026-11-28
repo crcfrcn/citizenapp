@@ -2,24 +2,37 @@
 
 import 'package:citizen_user/context.dart' show ContactPickMode;
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
+
 import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
-import 'package:citizen_wallet/history/service.dart' show WalletTransactionHistoryService;
-import 'package:citizen_onchain/service.dart' show OnchainPaymentDraft, OnchainPaymentStep, OnchainRecipient, PaymentAccountSelection;
-import 'package:citizen_onchain/service.dart' show OnchainPaymentService;
+import 'package:citizen_wallet/history/service.dart'
+    show WalletTransactionHistoryService;
+import 'package:citizen_onchain/service.dart'
+    show
+        OnchainPaymentDraft,
+        OnchainPaymentStep,
+        OnchainRecipient,
+        PaymentAccountSelection,
+        OnchainPaymentService;
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_onchain/page.dart' show OnchainPaymentPanel, TransactionTabPage, onchainTransactionFeedback;
+import 'package:citizen_onchain/page.dart'
+    show
+        OnchainPaymentPanel,
+        TransactionTabPage,
+        onchainTransactionFeedback,
+        transactionFieldDecoration;
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_scanner/scan.dart';
-import 'package:citizen_onchain/page.dart' show transactionFieldDecoration;
 
 void main() {
   group('transaction_tab_page_test', _registerPage);

@@ -1,10 +1,15 @@
 // 验证目录模型及省份数据。
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
+import 'package:citizen_citizen/public/data.dart'
+    show
+        PublicInstitutionDto,
+        provinceDisplayNameByCode,
+        provinceFullNameByCode,
+        publicProvinceNamesSet;
+
 import 'dart:convert';
 import 'dart:io';
-import 'package:citizen_citizen/public/data.dart' show provinceDisplayNameByCode, provinceFullNameByCode, publicProvinceNamesSet;
 
 void main() {
   group('public_institution_dto_test', _registerDto);

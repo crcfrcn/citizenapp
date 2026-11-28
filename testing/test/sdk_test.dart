@@ -1,11 +1,19 @@
-// 验证多个真实SDK共享物理通道及未声明业务调用立即失败。
+// 验证真实SDK资源共享、未声明调用拒绝及原生库加载。
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/chat/native.dart';
+
+void main() {
+  group('transport', _registerTransport);
+  group('native', _registerNative);
+}
+
+// 验证多个真实SDK共享物理通道及未声明业务调用立即失败。
 
 // 公共夹具只交付明确业务函数；协议能力来自本轮真实Core。
-void main() {
+void _registerTransport() {
   final core = TestCitizenSdkHarness();
   test('同例多个真实会话不替换仍在使用的物理通道', () async {
     final extra = await openTestSdk();
@@ -42,5 +50,14 @@ void main() {
     expect(core.fixture.calls.where((m) => m != 'diagnose'), ['open']);
     final text = await core.sdk.encodeAccountId(testCitizenAccountId);
     expect((await core.sdk.parseQr(text)).accountId, testCitizenAccountId);
+  });
+}
+
+// 验证加载本轮原生库及成功检查结果复用。
+
+void _registerNative() {
+  test('原生检查真实加载本轮库，重复检查复用成功结果', () {
+    requireMlsTestLibrary();
+    requireMlsTestLibrary();
   });
 }

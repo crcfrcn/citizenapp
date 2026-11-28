@@ -4,34 +4,57 @@ import 'package:citizen_system/format.dart';
 import 'package:citizen_widgets/balance.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAccountRow, institutionAccountIdRows;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionChainState, InstitutionProposalSummary, LiveInstitutionChainState;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionClassification;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/public/page.dart' show PublicInstitutionAssignmentsPage;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        Institution,
+        InstitutionAccountRow,
+        institutionAccountIdRows,
+        InstitutionChainState,
+        InstitutionProposalSummary,
+        LiveInstitutionChainState,
+        InstitutionClassification,
+        InstitutionAssignmentSourceLabel,
+        InstitutionIdentity,
+        InstitutionPersonView,
+        InstitutionRole,
+        InstitutionAccounts,
+        InstitutionInfo;
+
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository, InstitutionChainService;
+import 'package:citizen_citizen/public/page.dart'
+    show PublicInstitutionAssignmentsPage;
 import 'package:citizen_citizen/legislation/data.dart' show LawRegion, LawTier;
 import 'package:citizen_citizen/legislation/page.dart' show LawListPage;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
+
 import 'package:citizen_citizen/proposal/entry.dart' show ProposalEntryPage;
-import 'package:citizen_citizen/runtime/detail.dart' show RuntimeUpgradeDetailPage;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAssignmentSourceLabel, InstitutionIdentity, InstitutionPersonView, InstitutionRole;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAccounts, InstitutionInfo;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalContext, ProposalContextResolver, ProposalRole;
-import 'package:citizen_citizen/proposal/store.dart' show LocalProposalSummary, ProposalLocalStore;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalWithDetail;
+import 'package:citizen_citizen/runtime/detail.dart'
+    show RuntimeUpgradeDetailPage;
+
+import 'package:citizen_citizen/proposal/data.dart'
+    show
+        ProposalContext,
+        ProposalContextResolver,
+        ProposalRole,
+        ProposalWithDetail;
+import 'package:citizen_citizen/proposal/store.dart'
+    show LocalProposalSummary, ProposalLocalStore;
+
 import 'package:citizen_citizen/proposal/vote.dart' show ProposalCardHeader;
 import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_multisig/proposal.dart' show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
+import 'package:citizen_multisig/proposal.dart'
+    show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_scanner/sign.dart';
 
 // 组合机构资料、账户、管理员、提案和关注等统一详情。
 
-/// 统一机构详情页(ADR-028 决策 2/6)——替代公权 `PublicInstitutionDetailPage`
+/// 统一机构详情页(机构界面整合)——替代公权 `PublicInstitutionDetailPage`
 /// 与治理 `InstitutionDetailPage` 两套。
 ///
 /// 公共壳(信息卡/账户/管理员/提案列表/关注)对全部机构统一;按机构类型
@@ -474,7 +497,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
               label: '所属地',
               value: _areaPath,
             ),
-            // 非法人加显「所属上级法人全称」(ADR-028 决策 6)。
+            // 非法人加显「所属上级法人全称」(机构界面整合)。
             if (inst.isUnincorporated) ...[
               Divider(height: AppLayout.scaledValue(18)),
               _infoTile(
@@ -521,7 +544,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // ──── 法律原文入口(仅立法机构,ADR-028 P3-1)────
+  // ──── 法律原文入口(仅立法机构,机构界面整合)────
 
   /// 法律列表范围使用原省码和省内市号；非立法机构不提供入口。
   ({LawTier tier, LawRegion region})? _lawTarget(Institution inst) {
@@ -1023,10 +1046,10 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
 
 // 展示机构全部账户并通过SDK可见性订阅读取余额。
 
-/// 统一机构「全部账户」页(ADR-028 决策 2)——替代公权/治理两套账户页。
+/// 统一机构「全部账户」页(机构界面整合)——替代公权/治理两套账户页。
 ///
 /// 账户行由 [institutionAccountIdRows] 统一构造(固定治理档用 china 固定
-/// 账户、普通机构本地派生);余额由 SDK 统一订阅服务批量读取(ADR-018 R2 精确整键批量)。
+/// 账户、普通机构本地派生);余额由 SDK 统一订阅服务批量读取(批量读取与快照 精确整键批量)。
 class InstitutionAccountsPage extends StatefulWidget {
   const InstitutionAccountsPage({super.key, required this.institution});
 

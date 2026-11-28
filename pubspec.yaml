@@ -47,7 +47,7 @@ dependencies:
   flutter:
     sdk: flutter
   # 钱包、签名、唯一 QR_V1、轻节点、链读取、交易与 execution history
-  # 统一由固定Git提交的 CitizenSDK 提供；CitizenApp 只保留产品 UI 和业务语义。
+  # 由CitizenSDK提供；本机使用当前主工作区，自动化固定成功完整Release的源码和产物。
   citizen_sdk:
     git:
       url: https://github.com/crcfrcn/citizensdk.git

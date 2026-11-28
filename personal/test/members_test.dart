@@ -9,7 +9,7 @@ import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/members.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/platform/fixture.dart';
+import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -19,9 +19,8 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/context.dart' show CurrentUserContext;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/identity/state.dart'
-    show FinalizedIdentityResolver;
-import 'package:citizen_user/identity/state.dart'
-    show SquareIdentityService, SquareIdentityState;
+    show FinalizedIdentityResolver, SquareIdentityService, SquareIdentityState;
+
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:citizen_user/profile/data.dart'
     show CitizenProfileCache, CitizenProfileMediaCache;

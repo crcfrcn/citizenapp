@@ -1,15 +1,30 @@
 // 原立法服务接口。
 
 import 'package:citizen_storage/user.dart' as wallet_store show LawSnapshot;
+
 import 'dart:typed_data';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_citizen/legislation/data.dart' show ImmutableManifest, Law, LawRegion, LawTier, LawVersion, LawVersionLabel;
-import 'package:citizen_citizen/legislation/data.dart' show decodeImmutableManifest, decodeLaw, decodeLawIds, decodeLawVersion, decodeLawVersionLabel, encodeLawRegion;
+import 'package:citizen_citizen/legislation/data.dart'
+    show
+        ImmutableManifest,
+        Law,
+        LawRegion,
+        LawTier,
+        LawVersion,
+        LawVersionLabel,
+        decodeImmutableManifest,
+        decodeLaw,
+        decodeLawIds,
+        decodeLawVersion,
+        decodeLawVersionLabel,
+        encodeLawRegion;
+
 import 'package:citizen_storage/user.dart' hide Group;
 
 // 通过SDK读取最终链法律、版本及不可修改条款清单。
 
-// LegislationApi 客户端(ADR-028 P3)——读链上法律 + 宪法不可修改条款 manifest。
+// LegislationApi 客户端(机构界面整合)——读链上法律 + 宪法不可修改条款 manifest。
 //
 // `list_laws` 走 runtime API(state_call);`law/law_version` 与
 // `ConstitutionImmutableManifest` 走 finalized storage 精确 key 读取。全部经
@@ -37,7 +52,9 @@ class LegislationApi {
            chain?.callRuntimeApi ??
            ((CitizenBlockRef block, String method, Uint8List arguments) =>
                throw StateError('未配置callRuntimeApi')),
-       _getRuntimeContext = getRuntimeContext ?? chain?.getRuntimeContext ??
+       _getRuntimeContext =
+           getRuntimeContext ??
+           chain?.getRuntimeContext ??
            ((block) => throw StateError('未配置getRuntimeContext')),
        _getStorage =
            getStorage ??
@@ -45,7 +62,8 @@ class LegislationApi {
            ((CitizenBlockRef block, Uint8List key) =>
                throw StateError('未配置getStorage'));
   final Future<CitizenBlockRef> Function() _getFinalizedHead;
-  final Future<CitizenRuntimeContext> Function(CitizenBlockRef) _getRuntimeContext;
+  final Future<CitizenRuntimeContext> Function(CitizenBlockRef)
+  _getRuntimeContext;
   final Future<Uint8List> Function(
     CitizenBlockRef block,
     String method,
@@ -180,10 +198,16 @@ class LegislationApi {
     }
   }
 
-  Future<Uint8List?> _readStorage(String item, [List<Object> keys = const []]) async {
+  Future<Uint8List?> _readStorage(
+    String item, [
+    List<Object> keys = const [],
+  ]) async {
     final finalized = await _getFinalizedHead();
     final runtime = await _getRuntimeContext(finalized);
-    return _getStorage(finalized, runtime.storageKey('Legislation', item, keys));
+    return _getStorage(
+      finalized,
+      runtime.storageKey('Legislation', item, keys),
+    );
   }
 
   String _hex(Uint8List b) =>

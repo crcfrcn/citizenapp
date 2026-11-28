@@ -314,7 +314,7 @@ class RuntimeUpgradeService {
   /// 跨提案批量查询联合投票：输入 `{proposal_id: (机构 CID, [account_id])}`，
   /// 一次链查返回 `{proposal_id: {account_id: vote?}}`。
   ///
-  /// (ADR-018 R2):与内部投票同理,广场上多个联合投票提案合并成单次
+  /// (批量读取与快照):与内部投票同理,广场上多个联合投票提案合并成单次
   /// 分块读取,避免每提案一次 RPC。
   Future<Map<BigInt, Map<String, bool?>>> fetchJointTicketVotesForProposals(
     Map<

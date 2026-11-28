@@ -15,7 +15,7 @@ void main() {
 
 // 原二进制前缀及载荷金标仍逐字节比较；实际编码只调用SDK Core。
 
-const _fixturePath = 'user/test/signing/binary_prefix_domain_vectors.json';
+const _fixturePath = 'user/test/signing/binary.json';
 
 void suite111() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,8 +36,8 @@ void suite111() {
       expect(kBinaryPrefixLen, 4);
     });
 
-    test('binaryDomainPrefix(0x18) == ACTIVATE_ADMIN fixture prefix', () async {
-      final v = byName['ACTIVATE_ADMIN']!;
+    test('binaryDomainPrefix(0x18) == ROLE_ACCESS fixture prefix', () async {
+      final v = byName['ROLE_ACCESS']!;
       expect(kOpSignRoleAccess, 0x18);
       expect(
         _hexLower(
@@ -49,8 +49,8 @@ void suite111() {
       );
     });
 
-    test('binaryDomainPrefix(0x19) == DECRYPT fixture prefix', () async {
-      final v = byName['DECRYPT']!;
+    test('binaryDomainPrefix(0x19) == CLEARING_DECRYPT fixture prefix', () async {
+      final v = byName['CLEARING_DECRYPT']!;
       expect(kOpSignClearingDecrypt, 0x19);
       expect(
         _hexLower(
@@ -62,8 +62,8 @@ void suite111() {
       );
     });
 
-    test('ACTIVATE_ADMIN payload 逐字节 == fixture == Rust', () async {
-      final v = byName['ACTIVATE_ADMIN']!;
+    test('ROLE_ACCESS payload 逐字节 == fixture == Rust', () async {
+      final v = byName['ROLE_ACCESS']!;
       final inputs = v['sample_inputs'] as Map<String, dynamic>;
       final payload = (await CitizenSdk.encodePayload(
         CitizenSigningPayload.roleAccess(
@@ -73,7 +73,7 @@ void suite111() {
           ),
           kind: inputs['kind'] as int,
           signerPublicKey: _hexToBytes(
-            inputs['signer_public_key_hex'] as String,
+            inputs['pubkey_hex'] as String,
           ),
           timestamp: BigInt.from(inputs['timestamp'] as int),
           nonce: _hexToBytes(inputs['nonce_hex'] as String),
@@ -83,14 +83,14 @@ void suite111() {
       expect(_hexLower(payload), (v['payload_hex'] as String).toLowerCase());
     });
 
-    test('DECRYPT challenge 逐字节 == fixture == Rust', () async {
-      final v = byName['DECRYPT']!;
+    test('CLEARING_DECRYPT challenge 逐字节 == fixture == Rust', () async {
+      final v = byName['CLEARING_DECRYPT']!;
       final inputs = v['sample_inputs'] as Map<String, dynamic>;
       final payload = (await CitizenSdk.encodePayload(
         CitizenSigningPayload.clearingDecrypt(
           cidNumber: inputs['cid_number'] as String,
           signerPublicKey: _hexToBytes(
-            inputs['signer_public_key_hex'] as String,
+            inputs['pubkey_hex'] as String,
           ),
           timestamp: BigInt.from(inputs['timestamp'] as int),
           nonce: _hexToBytes(inputs['nonce_hex'] as String),
@@ -131,7 +131,7 @@ void suite115() {
     throw StateError('SCALE 金标检查缺少准确 CITIZENCHAIN_ROOT');
   }
   final file = File(
-    '$root/runtime/primitives/tests/fixtures/scale_codec_vectors.json',
+    '$root/runtime/primitives/tests/fixtures/scale.json',
   );
   final canonical = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   final compactVectors = (canonical['compact_u32'] as List)
@@ -232,7 +232,7 @@ void suite115() {
 
 // 原签名域金标逐字节比较SDK Core真实结果；不保留App哈希镜像或预填答案。
 
-const _goldenFixturePath = 'user/test/signing/signing_domain_vectors.json';
+const _goldenFixturePath = 'user/test/signing/domain.json';
 
 void suite116() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -243,12 +243,21 @@ void suite116() {
   }
 
   final root = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  final vectors = (root['vectors'] as List).cast<Map<String, dynamic>>();
+  final registered = (root['vectors'] as List).cast<Map<String, dynamic>>();
+  final rejected = (root['rejected_vectors'] as List).cast<Map<String, dynamic>>();
+  final vectors = [...registered, ...rejected];
 
   group('签名消息金标向量(链端 primitives::sign ↔ Dart 逐字节对齐)', () {
     test('fixture 域常量为 GMB,与 Dart kGmbSignDomain 一致', () async {
       expect(root['domain'], 'GMB');
       expect(kGmbSignDomain, equals(const [0x47, 0x4D, 0x42]));
+    });
+
+    test('现行域闭集与已撤销域分别登记，不以旧域补足有效覆盖', () {
+      expect(registered, hasLength(16));
+      expect(registered.map((row) => row['op_tag']).toSet(), hasLength(16));
+      expect(registered.any((row) => row['op_tag'] == '0x25'), isFalse);
+      expect(rejected.map((row) => row['op_tag']), ['0x25']);
     });
 
     for (final v in vectors) {

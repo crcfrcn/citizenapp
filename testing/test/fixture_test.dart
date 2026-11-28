@@ -1,12 +1,21 @@
-// 验证不同Pub URI和启动目录定位同一所属夹具。
+// 验证通用夹具定位、平台路径边界及真实数据库的用例隔离。
 
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/fixture.dart';
+import 'package:citizen_storage/chat.dart';
+import 'package:citizen_testing/database.dart';
 
 void main() {
+  group('fixture', _registerFixture);
+  group('platform', _registerPlatform);
+  group('database', _registerDatabase);
+}
+
+// 验证不同Pub URI和启动目录定位同一所属夹具。
+
+void _registerFixture() {
   test('包配置相对/绝对URI及不同启动目录定位同一所属夹具', () {
     final work = Directory.systemTemp.createTempSync('citizen-fixture-');
     addTearDown(() => work.deleteSync(recursive: true));
@@ -59,5 +68,46 @@ void main() {
       () => fixtureFile('owner', 'vector.json', from: work),
       throwsStateError,
     );
+  });
+}
+
+// 验证平台路径边界及缺失原件不返回伪造空文本。
+
+void _registerPlatform() {
+  test('平台夹具拒绝跨目录和非平台路径', () {
+    for (final path in [
+      'ios/../outside',
+      'android/./file',
+      'lib/main.dart',
+      'ios//file',
+    ]) {
+      expect(() => platformInput(path), throwsArgumentError, reason: path);
+    }
+  });
+  test('缺失平台原件不能伪造为空文本', () {
+    expect(() => platformInput('ios/no-such-platform-input'), throwsStateError);
+  });
+}
+
+// 验证真实Isar测试夹具的持久数据在各用例间隔离。
+
+void _registerDatabase() {
+  useIsolatedChatIsar();
+  test('隔离夹具使用真实库保存本测试的数据', () async {
+    final database = await ChatIsar.instance.db();
+    final route = ChatRouteCacheEntity()
+      ..ownerUserId = 'fixture-owner'
+      ..peerUserId = 'fixture-peer'
+      ..routeDisplayName = 'fixture'
+      ..deviceId = 'fixture-device'
+      ..safetyNumber = 'fixture'
+      ..createdAtMillis = 1
+      ..updatedAtMillis = 1;
+    await database.writeTxn(() => database.chatRouteCacheEntitys.put(route));
+    expect(await database.chatRouteCacheEntitys.count(), 1);
+  });
+  test('下个测试实际读取不到前个测试的持久数据', () async {
+    final database = await ChatIsar.instance.db();
+    expect(await database.chatRouteCacheEntitys.count(), 0);
   });
 }

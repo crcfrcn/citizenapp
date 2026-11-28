@@ -1,15 +1,25 @@
 // 提案模型、上下文及能力目录。
 
 import 'dart:typed_data';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAssignment, InstitutionIdentity;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, OrgType;
-import 'package:citizen_citizen/institution/data.dart' show findInstitutionByCidNumber;
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteQueryService;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
-import 'package:citizen_citizen/runtime/service.dart' show RuntimeUpgradeService;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionCodeLabel;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionChainService;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        InstitutionAssignment,
+        InstitutionIdentity,
+        InstitutionInfo,
+        OrgType,
+        findInstitutionByCidNumber,
+        InstitutionCodeLabel;
+
+import 'package:citizen_citizen/proposal/vote.dart'
+    show InternalVoteQueryService;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
+import 'package:citizen_citizen/runtime/service.dart'
+    show RuntimeUpgradeService;
 
 // 定义提案主键与展示号、元数据、冻结票据和业务详情。
 
@@ -253,7 +263,7 @@ class VoteChecker {
 
   /// 跨提案批量计算"哪些提案存在本机未投票的管理员钱包"。
   ///
-  /// (ADR-018 R2):列表页原来按提案逐个查投票(P 个提案 = P 次往返);
+  /// (批量读取与快照):列表页原来按提案逐个查投票(P 个提案 = P 次往返);
   /// 这里把同类提案(内部/联合)的投票 key 各自一次性拼齐批量读取,P 次往返
   /// 降为最多 2 次。只统计 status==0(投票中)且本机有管理员钱包的提案。
   Future<Set<BigInt>> proposalsNeedingVote(
@@ -534,8 +544,7 @@ class ProposalCapabilityRegistry {
       kind: ProposalKind.grandpaKey,
       enabled: true,
       pallet: 'GrandpaKey',
-      call:
-          'schedule_grandpa_key_rotation/propose_emergency_grandpa_key_recovery',
+      call: 'schedule_grandpa_key_rotation/propose_emergency_grandpa_key_recovery',
       voteEngine: 'Normal=None;Emergency=InternalVote',
       allows: (subject) => _jointGovernanceCodes.contains(subject.orgCode),
     ),

@@ -2,21 +2,27 @@
 
 import 'package:citizen_storage/user.dart' as app_store show Entity;
 import 'package:provider/provider.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:citizen_citizen/institution/page.dart' show InstitutionDetailPage;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
-import 'package:citizen_citizen/public/data.dart' show PublicProvinceItem, provinceFullNameByCode, publicProvinceItems;
+import 'package:citizen_citizen/institution/page.dart'
+    show InstitutionDetailPage, InstitutionAssignmentsPage;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
+import 'package:citizen_citizen/public/service.dart'
+    show PublicInstitutionRepository;
+import 'package:citizen_citizen/public/data.dart'
+    show PublicProvinceItem, provinceFullNameByCode, publicProvinceItems;
 import 'package:citizen_user/context.dart' show CurrentUserContext;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/format.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionIdentity, InstitutionPersonView, InstitutionRole;
-import 'package:citizen_citizen/institution/page.dart' show InstitutionAssignmentsPage;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionIdentity, InstitutionPersonView, InstitutionRole;
 
 // 展示关注及省市公权目录，连接城市列表和机构详情。
 
-/// 公民-公权 tab:公权机构目录浏览 + 订阅(ADR-018 §九 卡B)。
+/// 公民-公权 tab:公权机构目录浏览 + 订阅(批量读取与快照)。
 ///
 /// 左侧导航——「关注」**钉顶固定不滚**,下方 43 省可上下滚动;展示去"省"
 /// (匹配仍用全名)。右侧按选中项展示:关注=我订阅的机构(跨省扁平);某省=该省市列表
@@ -39,7 +45,7 @@ const String _kFollowGroup = '关注';
 
 /// 市列表行 view-model:city_code(查询/导航键)+ 预 join 的市名(显示)。
 ///
-/// (ADR-021):机构只存 code,市名查字典 join。**不在 widget build 里
+/// (行政区目录):机构只存 code,市名查字典 join。**不在 widget build 里
 /// await**——在 state 层预 join 成此 view-model,UI 直接读 [name]。
 class _CityVm {
   const _CityVm({required this.code, required this.name});
@@ -51,7 +57,7 @@ class _PublicPageState extends State<PublicTab> {
   late final PublicInstitutionRepository _repo =
       widget.repository ?? PublicInstitutionRepository();
 
-  /// 统一详情页入口仓库门面(包装目录仓库;ADR-028 决策 2)。
+  /// 统一详情页入口仓库门面(包装目录仓库;机构界面整合)。
   late final InstitutionRepository _institutionRepo = InstitutionRepository(
     directory: _repo,
   );
@@ -93,7 +99,7 @@ class _PublicPageState extends State<PublicTab> {
     // 后台版本驱动增量同步数据包 + 行政区字典(包版本变了就增量刷新,非阻塞)。
     // 关键:同步是后台任务,但**完成后必须回刷当前视图**——首装时 4.2 万条行政区
     // 字典还在灌 Isar,市名会暂时回退 code(001),字典就绪后须清脏缓存重新 join,
-    // 否则永远停在 001(根因见任务卡 20260623-citizenapp-public-city-001-timing-fix)。
+    // 否则永远停在001；字典同步完成后需要刷新市名。
     unawaited(_syncThenRefresh());
     String? cidNumber;
     try {
@@ -185,11 +191,11 @@ class _PublicPageState extends State<PublicTab> {
   Future<List<_CityVm>> _loadCityVms(String provinceCode) async {
     final codes = await _repo.listCities(provinceCode);
     if (codes.isEmpty) return const [];
-    // 一次取全省市名映射,避免逐市查字典的 N+1(ADR-018 R2)。
+    // 一次取全省市名映射,避免逐市查字典的 N+1(批量读取与快照)。
     final nameMap = await _repo.cityNameMap(provinceCode);
     return codes
         .map((code) {
-          // 字典名缺失(null)或为空串都回退 code,绝不渲染留白(ADR-021 字典 join)。
+          // 字典名缺失(null)或为空串都回退 code,绝不渲染留白(行政区目录 字典 join)。
           final joined = nameMap[code];
           return _CityVm(
             code: code,
@@ -556,9 +562,9 @@ class _InstitutionTile extends StatelessWidget {
 
 // 展示指定城市的本地公权机构并进入统一详情。
 
-/// 某市公权机构列表(ADR-018 §九 卡B)。
+/// 某市公权机构列表(批量读取与快照)。
 ///
-/// 读本地 repo,展示该市全部公权机构简要信息;点进详情页(卡C)。
+/// 读本地 repo,展示该市全部公权机构简要信息;点进统一详情页。
 class CityInstitutionListPage extends StatefulWidget {
   const CityInstitutionListPage({
     super.key,

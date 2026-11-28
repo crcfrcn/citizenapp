@@ -179,7 +179,7 @@ class SquareResourceAuthorization {
   final int? cleanupAfter;
 }
 
-/// 会员订阅态（ADR-037：与身份彻底解耦）。只描述付费订阅本身，不含任何链上身份信息；
+/// 会员订阅态（会员独立边界：与身份彻底解耦）。只描述付费订阅本身，不含任何链上身份信息；
 /// 身份展示由身份页（myid）单独负责。
 class SquareMembershipState {
   const SquareMembershipState({
@@ -245,7 +245,7 @@ class SquareMembershipPlan {
   final String memberLevel;
   final String displayName;
 
-  /// 聊天文件大小上限（字节，会员权益之一，ADR-037）：自由 10MiB / 民主 100MiB / 薪火 5GiB。
+  /// 聊天文件大小上限（字节，会员权益之一，会员独立边界）：自由 10MiB / 民主 100MiB / 薪火 5GiB。
   final int fileLimit;
   final SquareChatQuota chat;
   final SquareDocumentQuota document;

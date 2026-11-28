@@ -1,20 +1,40 @@
 // 多签转账读取、编解码和操作服务。
 
 import 'dart:convert';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:citizen_system/log.dart';
-import 'package:citizen_citizen/institution/data.dart' as institution_models show CloseProposalInfo;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionCodeLabel;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, OrgType;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalCache;
-import 'package:citizen_citizen/runtime/service.dart' show RuntimeUpgradeService;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalDisplayMeta, ProposalMeta, ProposalWithDetail, RuntimeUpgradeProposalInfo;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
-import 'package:citizen_multisig/data.dart' show MultisigTransferCache;
-import 'package:citizen_multisig/data.dart' show MultisigTransferProposalDetailKeys, SafetyFundProposalInfo, SweepProposalInfo, TransferProposalInfo;
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteQueryService;
+import 'package:citizen_citizen/institution/data.dart'
+    as institution_models
+    show CloseProposalInfo;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionChainService;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionCodeLabel, InstitutionInfo, OrgType;
+
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalCache, ProposalQueryService;
+import 'package:citizen_citizen/runtime/service.dart'
+    show RuntimeUpgradeService;
+import 'package:citizen_citizen/proposal/data.dart'
+    show
+        EligibleVoterTicket,
+        ProposalDisplayMeta,
+        ProposalMeta,
+        ProposalWithDetail,
+        RuntimeUpgradeProposalInfo;
+
+import 'package:citizen_multisig/data.dart'
+    show
+        MultisigTransferCache,
+        MultisigTransferProposalDetailKeys,
+        SafetyFundProposalInfo,
+        SweepProposalInfo,
+        TransferProposalInfo;
+
+import 'package:citizen_citizen/proposal/vote.dart'
+    show InternalVoteQueryService;
 
 // 按实际岗位准备并执行多签转账，查询和核对链上业务事件。
 
@@ -849,7 +869,7 @@ class MultisigTransferService {
     return results;
   }
 
-  /// ADR-018 统一提案查询:按年取当前年全部提案一次。
+  /// 批量读取与快照 统一提案查询:按年取当前年全部提案一次。
   ///
   /// `ProposalsByYear[year]` 是短 key 索引,轻节点可正常前缀扫描;
   /// 链端对每个提案无条件写入该索引、终态清理时移除,所以按年取得到的就是
@@ -947,7 +967,7 @@ class MultisigTransferService {
     return ids;
   }
 
-  /// 查询对指定机构用户可见的提案事件(ADR-018:按年取 + 客户端过滤)。
+  /// 查询对指定机构用户可见的提案事件(批量读取与快照:按年取 + 客户端过滤)。
   Future<List<ProposalWithDetail>> fetchInstitutionVisibleProposals(
     InstitutionInfo institution,
   ) async {
@@ -1264,12 +1284,9 @@ class MultisigTransferService {
     BigInt proposalId, {
     CitizenRuntimeContext? atRuntime,
   }) async {
-    final raw = await _fetchStorage(
-      'Multisig',
-      'SafetyFundProposalActions',
-      [proposalId],
-      atRuntime: atRuntime,
-    );
+    final raw = await _fetchStorage('Multisig', 'SafetyFundProposalActions', [
+      proposalId,
+    ], atRuntime: atRuntime);
     // SafetyFundAction: actor CID + institution_account_id + beneficiary + amount + remark + proposer。
     if (raw == null || raw.length < 1 + 32 + 32 + 16 + 1 + 32) {
       return null;
@@ -1317,12 +1334,9 @@ class MultisigTransferService {
     BigInt proposalId, {
     CitizenRuntimeContext? atRuntime,
   }) async {
-    final raw = await _fetchStorage(
-      'Multisig',
-      'SweepProposalActions',
-      [proposalId],
-      atRuntime: atRuntime,
-    );
+    final raw = await _fetchStorage('Multisig', 'SweepProposalActions', [
+      proposalId,
+    ], atRuntime: atRuntime);
     // SweepAction: actor CID + institution_account_id + amount + proposer。
     if (raw == null || raw.length < 1 + 32 + 16 + 32) return null;
     try {
@@ -1466,8 +1480,7 @@ class MultisigTransferService {
     final events = await _proposalQuery.fetchExecutionEvents(execution);
     final found = events
         .where(
-          (event) =>
-              event.pallet == 'Multisig' && event.name == eventLabel,
+          (event) => event.pallet == 'Multisig' && event.name == eventLabel,
         )
         .toList();
     if (found.length != 1 || !matches(found.single)) {

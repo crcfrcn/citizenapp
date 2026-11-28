@@ -2,13 +2,20 @@
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
-import 'package:citizen_multisig/data.dart' show MultisigTransferCache;
-import 'package:citizen_multisig/detail.dart' show MultisigTransferDetailPage, MultisigTransferKind;
-import 'package:citizen_multisig/data.dart' show MultisigTransferProposalDetailKeys, SafetyFundProposalInfo, SweepProposalInfo, TransferProposalInfo;
+import 'package:citizen_multisig/data.dart'
+    show
+        MultisigTransferCache,
+        MultisigTransferProposalDetailKeys,
+        SafetyFundProposalInfo,
+        SweepProposalInfo,
+        TransferProposalInfo;
+import 'package:citizen_multisig/detail.dart'
+    show MultisigTransferDetailPage, MultisigTransferKind;
+
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalContext;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalWithDetail;
+import 'package:citizen_citizen/proposal/data.dart'
+    show ProposalContext, ProposalWithDetail;
 
 // 向提案列表提供多签业务标题、摘要、详情导航及缓存操作。
 
@@ -184,14 +191,14 @@ class MultisigTransferProposalFeed {
 
   static const Duration _proposalCacheTtl = Duration(seconds: 20);
 
-  // ADR-018 统一提案查询:当前年全部提案的进程内共享缓存。公民-提案 / 机构详情 /
+  // 批量读取与快照 统一提案查询:当前年全部提案的进程内共享缓存。公民-提案 / 机构详情 /
   // 个人多签同一刷新周期共用同一份,把"每页各自查链"降为"全应用取一次"。
   static _TimedValue<List<ProposalWithDetail>>? _yearProposalsCache;
   static Future<List<ProposalWithDetail>>? _yearProposalsInFlight;
 
   final MultisigTransferService _service;
 
-  /// ADR-018 统一提案查询入口:当前年全部提案,进程内共享缓存(TTL 20s)。
+  /// 批量读取与快照 统一提案查询入口:当前年全部提案,进程内共享缓存(TTL 20s)。
   /// 公民-提案 / 机构详情 / 个人多签同周期复用同一份,避免各页面重复查链。
   Future<List<ProposalWithDetail>> currentYearProposals({
     bool forceRefresh = false,
@@ -228,7 +235,10 @@ class MultisigTransferProposalFeed {
   Future<List<ProposalWithDetail>> bootstrapAt(
     CitizenBlockRef block, {
     void Function(BigInt)? onDetailFailure,
-  }) => _service.fetchCurrentYearProposals(at: block, onDetailFailure: onDetailFailure);
+  }) => _service.fetchCurrentYearProposals(
+    at: block,
+    onDetailFailure: onDetailFailure,
+  );
 
   Future<List<ProposalWithDetail>> proposalsAt(
     CitizenBlockRef block,

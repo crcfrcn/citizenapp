@@ -2,18 +2,34 @@
 
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/services.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, OrgType, formatProposalId;
-import 'package:citizen_citizen/institution/data.dart' show jointVotePassThreshold, jointVoteTotal;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalContext;
-import 'package:citizen_citizen/proposal/store.dart' show ProposalDetailLocalStore, ProposalDetailSnapshot;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
-import 'package:citizen_citizen/runtime/service.dart' show RuntimeUpgradeService;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalMeta, RuntimeUpgradeProposalInfo;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        InstitutionInfo,
+        OrgType,
+        formatProposalId,
+        jointVotePassThreshold,
+        jointVoteTotal;
+
+import 'package:citizen_citizen/proposal/data.dart'
+    show
+        ProposalContext,
+        EligibleVoterTicket,
+        ProposalMeta,
+        RuntimeUpgradeProposalInfo;
+import 'package:citizen_citizen/proposal/store.dart'
+    show ProposalDetailLocalStore, ProposalDetailSnapshot;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
+import 'package:citizen_citizen/runtime/service.dart'
+    show RuntimeUpgradeService;
+
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_citizen/proposal/vote.dart' show ProposalStatusBadge;
 
@@ -718,9 +734,8 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       await _submitJointVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {

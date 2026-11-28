@@ -1,9 +1,14 @@
 # 协调iOS版本、验收、编译和正式产物交付及本平台历史清理。
 
 name: 公民·iOS
-run-name: 公民·iOS·${{ github.run_number }}
+run-name: 公民·iOS·v${{ inputs.version }}
 'on':
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 本次交付版本，必须与产品计算结果一致
+        required: true
+        type: string
 concurrency:
   group: citizenapp-ios
   cancel-in-progress: false
@@ -18,7 +23,7 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
 jobs:
   version:
-    name: 公民·iOS·版本
+    name: 公民·iOS·v${{ inputs.version }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -38,12 +43,13 @@ jobs:
         name: 计算本Run版本
         env:
           GH_TOKEN: ${{ github.token }}
+          CITIZENAPP_REQUESTED_VERSION: ${{ inputs.version }}
         run: node .github/release.mjs version ios
 
   compile:
     needs: version
     if: github.ref == 'refs/heads/main' && github.repository == 'crcfrcn/citizenapp'
-    name: 公民·iOS·v${{ needs.version.outputs.version }}
+    name: 公民·iOS·v${{ inputs.version }}
     runs-on: xcode-27
     timeout-minutes: 360
     env:
@@ -246,7 +252,7 @@ jobs:
         if: always()
         run: node .github/release.mjs cleanup-work ios
   cleanup:
-    name: 公民·iOS·收尾
+    name: 公民·iOS·v${{ inputs.version }}
     needs: [version, compile]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04

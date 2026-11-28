@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:citizen_network/content.dart' as protocol;
-import 'package:citizen_network/content.dart' as wire;
 import 'package:fixnum/fixnum.dart';
 import 'package:protobuf/protobuf.dart';
 
@@ -93,14 +92,14 @@ final class BasicContentCodec {
   static Uint8List encode(BasicContent content) {
     _validate(content);
     final payload = switch (content.kind) {
-      BasicContentKind.text => wire.BasicPayload(
-        text: wire.TextContent(value: content.value),
+      BasicContentKind.text => protocol.BasicPayload(
+        text: protocol.TextContent(value: content.value),
       ),
-      BasicContentKind.emoji => wire.BasicPayload(
-        emoji: wire.EmojiContent(value: content.value),
+      BasicContentKind.emoji => protocol.BasicPayload(
+        emoji: protocol.EmojiContent(value: content.value),
       ),
-      BasicContentKind.sticker => wire.BasicPayload(
-        sticker: wire.StickerContent(
+      BasicContentKind.sticker => protocol.BasicPayload(
+        sticker: protocol.StickerContent(
           packId: content.packId,
           stickerId: content.stickerId,
         ),
@@ -117,9 +116,9 @@ final class BasicContentCodec {
     if (bytes.isEmpty || bytes.length > maxPayloadBytes) {
       throw const FormatException('第一类消息载荷大小不合法');
     }
-    late final wire.BasicPayload payload;
+    late final protocol.BasicPayload payload;
     try {
-      payload = wire.BasicPayload.fromBuffer(bytes);
+      payload = protocol.BasicPayload.fromBuffer(bytes);
     } on Object {
       throw const FormatException('第一类消息不是合法 protobuf');
     }
@@ -127,10 +126,10 @@ final class BasicContentCodec {
       throw const FormatException('第一类消息包含未知字段');
     }
     final content = switch (payload.whichContent()) {
-      wire.BasicPayload_Content.text => _decodeText(payload.text),
-      wire.BasicPayload_Content.emoji => _decodeEmoji(payload.emoji),
-      wire.BasicPayload_Content.sticker => _decodeSticker(payload.sticker),
-      wire.BasicPayload_Content.notSet => throw const FormatException(
+      protocol.BasicPayload_Content.text => _decodeText(payload.text),
+      protocol.BasicPayload_Content.emoji => _decodeEmoji(payload.emoji),
+      protocol.BasicPayload_Content.sticker => _decodeSticker(payload.sticker),
+      protocol.BasicPayload_Content.notSet => throw const FormatException(
         '第一类消息内容类型缺失',
       ),
     };
@@ -138,17 +137,17 @@ final class BasicContentCodec {
     return content;
   }
 
-  static BasicContent _decodeText(wire.TextContent value) {
+  static BasicContent _decodeText(protocol.TextContent value) {
     _rejectUnknown(value);
     return BasicContent.text(value.value);
   }
 
-  static BasicContent _decodeEmoji(wire.EmojiContent value) {
+  static BasicContent _decodeEmoji(protocol.EmojiContent value) {
     _rejectUnknown(value);
     return BasicContent.emoji(value.value);
   }
 
-  static BasicContent _decodeSticker(wire.StickerContent value) {
+  static BasicContent _decodeSticker(protocol.StickerContent value) {
     _rejectUnknown(value);
     return BasicContent.sticker(
       packId: value.packId,

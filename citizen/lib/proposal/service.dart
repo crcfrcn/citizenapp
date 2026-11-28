@@ -3,17 +3,30 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/log.dart';
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionCodeLabel;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, OrgType;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalMeta, RuntimeUpgradeProposalInfo;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionIdentity, VotePlan;
-import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStorageCodec;
-import 'package:citizen_citizen/proposal/vote.dart' show InternalVoteQueryService;
-import 'package:citizen_citizen/runtime/service.dart' show RuntimeUpgradeService;
-import 'package:citizen_citizen/legislation/service.dart' show LegislationVoteQueryService;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionChainService;
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        InstitutionCodeLabel,
+        InstitutionInfo,
+        OrgType,
+        InstitutionIdentity,
+        VotePlan;
+
+import 'package:citizen_citizen/proposal/data.dart'
+    show EligibleVoterTicket, ProposalMeta, RuntimeUpgradeProposalInfo;
+
+import 'package:citizen_citizen/institution/codec.dart'
+    show InstitutionRoleStorageCodec;
+import 'package:citizen_citizen/proposal/vote.dart'
+    show InternalVoteQueryService;
+import 'package:citizen_citizen/runtime/service.dart'
+    show RuntimeUpgradeService;
+import 'package:citizen_citizen/legislation/service.dart'
+    show LegislationVoteQueryService;
 
 // 通过SDK查询提案、索引和计票，区分缺失损坏并等待真实就绪。
 
@@ -914,7 +927,7 @@ class ProposalQueryService {
 /// 本类型只保留入口页面使用的限制语义。
 class ProposalLimitService {
   ProposalLimitService({required CitizenSdk chain})
-      : _queryService = ProposalQueryService(chain: chain);
+    : _queryService = ProposalQueryService(chain: chain);
 
   final ProposalQueryService _queryService;
 

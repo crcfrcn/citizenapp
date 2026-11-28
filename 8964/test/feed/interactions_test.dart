@@ -15,8 +15,9 @@ import 'package:citizen_storage/social.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_user/api.dart' show SquareApiClient, SquareSession;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/context.dart' show IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/identity/state.dart'
     show SquareIdentityService, SquareIdentityState;
@@ -639,7 +640,9 @@ void main() {
   testWidgets('当前会话分页使用新游标，重新进入从首屏校验', (tester) async {
     await seedList(tester, next: 'opaque.cursor');
     api.onNotifications = (session, cursor, through) async {
-      if (cursor == null) return {...api.page(), 'next_cursor': 'opaque.cursor'};
+      if (cursor == null) {
+        return {...api.page(), 'next_cursor': 'opaque.cursor'};
+      }
       expect(cursor, 'opaque.cursor');
       expect(through, isNull);
       return {

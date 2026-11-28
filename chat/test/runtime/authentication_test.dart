@@ -16,8 +16,9 @@ import 'package:citizen_user/api.dart'
         SquareApiClient,
         SquareApiException,
         SquareSession;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/context.dart' show IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:crypto/crypto.dart';

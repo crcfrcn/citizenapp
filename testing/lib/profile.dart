@@ -9,10 +9,11 @@ import 'package:citizen_user/api.dart' show SquareApiException, SquareSession;
 import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/profile/data.dart'
-    show CitizenProfile, CitizenProfileCard, SquareFollowEntry;
-import 'package:citizen_user/profile/data.dart' show CitizenProfileApi;
-import 'package:citizen_user/profile/data.dart'
     show
+        CitizenProfile,
+        CitizenProfileCard,
+        SquareFollowEntry,
+        CitizenProfileApi,
         CitizenProfileCache,
         CitizenProfileLoadResult,
         CitizenProfileLoadStatus;

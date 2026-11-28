@@ -3,10 +3,22 @@
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_topup/page.dart';
 import 'package:citizen_topup/store.dart';
-import 'item.dart' show businessTypeLabel, formatMillisFull, hasVerifiedDelta, recordDeltaLabel, sourceLabel, statusColor, statusLabel;
-import 'item.dart' show LocalTxRecordTile;
+
+import 'item.dart'
+    show
+        businessTypeLabel,
+        formatMillisFull,
+        hasVerifiedDelta,
+        recordDeltaLabel,
+        sourceLabel,
+        statusColor,
+        statusLabel,
+        LocalTxRecordTile;
+
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
@@ -371,9 +383,8 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     } on Object {
       if (mounted) {
         setState(() => _deleting = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('本地记录删除失败，请重试')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('本地记录删除失败，请重试')));
       }
     }
   }
@@ -385,9 +396,8 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
 
   void _copy(BuildContext context, String text) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('已复制')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已复制')));
   }
 
   Widget _buildRow(
@@ -516,14 +526,14 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
                 _buildRow(
                   context,
                   label: '余额变化',
-                  value:
-                      delta == null ? '待链上核实' : '$delta 元',
+                  value: delta == null ? '待链上核实' : '$delta 元',
                 ),
                 if (record.transferAmount != null)
                   _buildRow(
                     context,
                     label: hasVerifiedDelta(record) ? '转账金额' : '申请转账金额',
-                    value: '${formatFen(BigInt.parse(record.transferAmount!).abs())} 元',
+                    value:
+                        '${formatFen(BigInt.parse(record.transferAmount!).abs())} 元',
                   ),
                 if (record.feeAmount != null)
                   _buildRow(
@@ -533,7 +543,8 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
                             record.entrySource == 'local_submit'
                         ? '预估手续费'
                         : '真实手续费',
-                    value: '${formatFen(BigInt.parse(record.feeAmount!).abs())} 元',
+                    value:
+                        '${formatFen(BigInt.parse(record.feeAmount!).abs())} 元',
                   ),
                 if (record.entryKind == 'reward')
                   _buildRow(context, label: '来源', value: '链上发行'),

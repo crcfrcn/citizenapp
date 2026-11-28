@@ -1,13 +1,17 @@
 // 公共机构查询及CID目录查找。
 
 import 'package:citizen_storage/user.dart' as app_store show Entity;
-import 'package:citizen_citizen/public/store.dart' show AdminDivisionStore;
-import 'package:citizen_citizen/public/data.dart' show formatAreaPath;
-import 'package:citizen_citizen/public/store.dart' show IsarAdminDivisionStore;
-import 'package:citizen_citizen/public/store.dart' show IsarPublicInstitutionStore;
-import 'package:citizen_citizen/public/loader.dart' show PublicInstitutionBundleLoader;
-import 'package:citizen_citizen/public/store.dart' show PublicInstitutionStore;
-import 'package:citizen_citizen/public/data.dart' show provinceDisplayNameByCode, provinceFullNameByCode;
+import 'package:citizen_citizen/public/store.dart'
+    show
+        AdminDivisionStore,
+        IsarAdminDivisionStore,
+        IsarPublicInstitutionStore,
+        PublicInstitutionStore;
+import 'package:citizen_citizen/public/data.dart'
+    show formatAreaPath, provinceDisplayNameByCode, provinceFullNameByCode;
+
+import 'package:citizen_citizen/public/loader.dart'
+    show PublicInstitutionBundleLoader;
 
 // 提供本地优先的公权机构查询，并合并随包快照后台导入。
 
@@ -46,7 +50,7 @@ class PublicInstitutionRepository {
 
   final PublicInstitutionStore store;
 
-  /// 行政区字典(ADR-021 行政区唯一真源):机构显示名按 code join 此字典。
+  /// 行政区字典(行政区目录 行政区唯一真源):机构显示名按 code join 此字典。
   final AdminDivisionStore divisionStore;
   late final PublicInstitutionBundleLoader loader;
 
@@ -64,18 +68,18 @@ class PublicInstitutionRepository {
   Future<app_store.Entity?> getByCid(String cidNumber) =>
       store.getByCid(cidNumber);
 
-  /// 按机构码集合取全部机构(治理/立法 tab 过滤入口,ADR-028 P2)。
+  /// 按机构码集合取全部机构(治理/立法 tab 过滤入口,机构界面整合)。
   Future<List<app_store.Entity>> listByInstitutionCodes(
     Set<String> institutionCodes,
   ) => store.listByInstitutionCodes(institutionCodes);
 
-  /// 某省内按机构码集合取机构(立法 tab 省导航,ADR-028 P3)。
+  /// 某省内按机构码集合取机构(立法 tab 省导航,机构界面整合)。
   Future<List<app_store.Entity>> listByProvinceAndCodes(
     String provinceCode,
     Set<String> institutionCodes,
   ) => store.listByProvinceAndCodes(provinceCode, institutionCodes);
 
-  // ── 行政区字典 join(ADR-021;UI 显示名唯一来自字典/链上常量省名)──
+  // ── 行政区字典 join(行政区目录;UI 显示名唯一来自字典/链上常量省名)──
 
   /// 某市 code → 市名(查字典;未命中回退 code 本身,绝不崩)。
   Future<String> cityName(String provinceCode, String cityCode) {
@@ -87,7 +91,7 @@ class PublicInstitutionRepository {
 
   /// 某省所有市的 `code → 市名` 映射(**一次查询**,供市列表批量 join)。
   ///
-  /// (ADR-018 R2 禁 N+1):市列表渲染必须用本方法一次取全省市名,
+  /// (批量读取与快照 禁 N+1):市列表渲染必须用本方法一次取全省市名,
   /// **禁止**对每个市逐个调 [cityName](那是 N+1,省份市多时会转圈)。
   Future<Map<String, String>> cityNameMap(String provinceCode) async {
     final divisions = await divisionStore.cities(provinceCode);
@@ -192,7 +196,7 @@ class CidDirectoryLookup {
     }
     final entity = await _repo.getByCid(cidNumber);
     if (entity == null) return null;
-    // 机构只存 code(ADR-021);省名走链上常量、市名查字典 join。
+    // 机构只存 code(行政区目录);省名走链上常量、市名查字典 join。
     return CidDirectoryInfo(
       provinceName: provinceFullNameByCode(entity.provinceCode),
       cityName: await _repo.cityName(entity.provinceCode, entity.cityCode),

@@ -1,14 +1,16 @@
 // 目录仓库、版本及Isar实现。
 
-import 'package:citizen_storage/user.dart' as app_store show Region;
-import 'package:citizen_citizen/public/data.dart' show AdminDivisionDto;
+import 'package:citizen_storage/user.dart'
+    as app_store
+    show Region, Version, Catalog, Entity, Province;
+import 'package:citizen_citizen/public/data.dart'
+    show AdminDivisionDto, PublicInstitutionDto;
 
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_storage/user.dart' as app_store show Version;
 import 'dart:convert';
+
 import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/user.dart';
-import 'package:citizen_storage/user.dart' as app_store show Catalog, Entity, Province;
+
 import 'package:citizen_storage/user.dart' as user_store show Follow;
 
 // 定义本地行政区查询和按原始主键增量删除接口。
@@ -31,7 +33,7 @@ abstract interface class AdminDivisionStore {
 
 // 定义公权目录及分片同步的本地存储接口。
 
-// 公权机构快照缓存本地存储抽象(ADR-018 §九)。
+// 公权机构快照缓存本地存储抽象(批量读取与快照)。
 //
 // 抽象出存储接口,使同步/载入服务的逻辑可用内存 fake 单测,
 // 不依赖 Isar 真库;生产实现见 isar_public_institution_store.dart。
@@ -49,7 +51,7 @@ abstract interface class PublicInstitutionStore {
 
   /// 某省全部市 code(按 city_code 去重,顺序稳定)。
   ///
-  /// (ADR-021):镇 code 全国不唯一,但市 code 在省内唯一;按 code 去重,
+  /// (行政区目录):镇 code 全国不唯一,但市 code 在省内唯一;按 code 去重,
   /// 名字由调用方查字典 join。
   Future<List<String>> listCities(String provinceCode);
 
@@ -64,7 +66,7 @@ abstract interface class PublicInstitutionStore {
 
   /// 按机构码集合取全部机构(跨省扁平;org_code 索引 anyOf 查,非全表扫)。
   ///
-  /// (ADR-028 P2):五子 tab 的治理/立法等机构视图按 institution_code
+  /// (机构界面整合):五子 tab 的治理/立法等机构视图按 institution_code
   /// 过滤统一目录的入口。
   Future<List<app_store.Entity>> listByInstitutionCodes(
     Set<String> institutionCodes,
@@ -72,7 +74,7 @@ abstract interface class PublicInstitutionStore {
 
   /// 某省内按机构码集合取机构(province_code 索引 + org_code anyOf)。
   ///
-  /// (ADR-028 P3):立法 tab 省导航选某省后,取该省 省立法院/省议会 +
+  /// (机构界面整合):立法 tab 省导航选某省后,取该省 省立法院/省议会 +
   /// 全部市的市立法会。
   Future<List<app_store.Entity>> listByProvinceAndCodes(
     String provinceCode,
@@ -344,7 +346,7 @@ class IsarAdminDivisionStore implements AdminDivisionStore {
 
 // 在统一用户库读写公权目录、省份顺序及关注和同步状态。
 
-// 公权机构目录本地存储 —— Isar 实现(ADR-018 §九)。
+// 公权机构目录本地存储 —— Isar 实现(批量读取与快照)。
 //
 // 省份顺序、目录、同步状态与关注关系共用UserIsar；一次读取在同一回调中完成。
 
@@ -467,7 +469,7 @@ class IsarPublicInstitutionStore implements PublicInstitutionStore {
   ) async {
     if (institutionCodes.isEmpty) return const [];
     return _read((isar) async {
-      // org_code 已建索引(ADR-028 P2);anyOf 走索引匹配,非全表扫。
+      // org_code 已建索引(机构界面整合);anyOf 走索引匹配,非全表扫。
       return isar
           .collection<app_store.Entity>()
           .filter()
@@ -483,7 +485,7 @@ class IsarPublicInstitutionStore implements PublicInstitutionStore {
   ) async {
     if (institutionCodes.isEmpty) return const [];
     return _read((isar) async {
-      // province_code + org_code 均有索引;省内按码 anyOf,高效(ADR-028 P3)。
+      // province_code + org_code 均有索引;省内按码 anyOf,高效(机构界面整合)。
       return isar
           .collection<app_store.Entity>()
           .filter()

@@ -1,21 +1,36 @@
 // 机构链状态读取及仓库接口。
 
 import 'package:citizen_sdk/citizen_sdk.dart';
+
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionProposalInfo;
-import 'package:citizen_citizen/institution/codec.dart' show InstitutionProposalCodec;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionCodeLabel;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAssignment, InstitutionIdentity, InstitutionPersonView, InstitutionRole, InstitutionRoleStatus, InstitutionRoster;
-import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStorageCodec;
+
+import 'package:citizen_citizen/institution/data.dart'
+    show
+        InstitutionProposalInfo,
+        InstitutionCodeLabel,
+        InstitutionAssignment,
+        InstitutionIdentity,
+        InstitutionPersonView,
+        InstitutionRole,
+        InstitutionRoleStatus,
+        InstitutionRoster,
+        Institution,
+        kFixedGovernanceInstitutions,
+        kNrc,
+        kPrcs,
+        kProvincialBanks,
+        InstitutionInfo;
+import 'package:citizen_citizen/institution/codec.dart'
+    show InstitutionProposalCodec, InstitutionRoleStorageCodec;
+
 import 'package:citizen_storage/user.dart' as app_store show Entity;
-import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/public/data.dart' show formatAreaPath;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
-import 'package:citizen_citizen/public/data.dart' show provinceFullNameByCode;
-import 'package:citizen_citizen/institution/data.dart' show kFixedGovernanceInstitutions, kNrc, kPrcs, kProvincialBanks;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
+
+import 'package:citizen_citizen/public/data.dart'
+    show formatAreaPath, provinceFullNameByCode;
+import 'package:citizen_citizen/public/service.dart'
+    show PublicInstitutionRepository;
 
 // 按最终块读取机构人员任职及当前身份绑定，解码机构管理提案。
 
@@ -292,7 +307,9 @@ class InstitutionChainService {
       final profile = raw == null
           ? null
           : runtime.decodeStorage('Identity', 'CandidateIdentityByCid', raw);
-      if (profile != null && profile is! Map<String, dynamic>) throw const FormatException('人员姓名资料无效');
+      if (profile != null && profile is! Map<String, dynamic>) {
+        throw const FormatException('人员姓名资料无效');
+      }
       // SDK元数据解码保留BoundedVec的单字段包装，整数按十进制字符串交付。
       String name(String field) {
         dynamic value = (profile as Map<String, dynamic>?)?[field];
@@ -304,7 +321,9 @@ class InstitutionChainService {
         final bytes = <int>[];
         for (final item in value) {
           final byte = item is String ? int.tryParse(item) : null;
-          if (byte == null || byte < 0 || byte > 255) throw const FormatException('人员姓名字节无效');
+          if (byte == null || byte < 0 || byte > 255) {
+            throw const FormatException('人员姓名字节无效');
+          }
           bytes.add(byte);
         }
         return utf8.decode(bytes);
@@ -436,7 +455,7 @@ class InstitutionChainService {
 
 // 从本地最终链目录构造统一机构，并附加创世固定账户。
 
-// 统一机构仓库门面(ADR-028 决策 2)——finalized 链快照 + Isar 产出统一 [Institution];
+// 统一机构仓库门面(机构界面整合)——finalized 链快照 + Isar 产出统一 [Institution];
 // 为创世治理机构附 china 固定账户。
 //
 //
@@ -488,13 +507,13 @@ class InstitutionRepository {
     return rows.map(_toInstitution).toList(growable: false);
   }
 
-  /// 按机构码集合取统一机构列表(治理/立法 tab 视图过滤入口,ADR-028 P2)。
+  /// 按机构码集合取统一机构列表(治理/立法 tab 视图过滤入口,机构界面整合)。
   Future<List<Institution>> listByCodes(Set<String> institutionCodes) async {
     final rows = await directory.listByInstitutionCodes(institutionCodes);
     return rows.map(_toInstitution).toList(growable: false);
   }
 
-  /// 某省内按机构码集合取统一机构列表(立法 tab 省导航,ADR-028 P3)。
+  /// 某省内按机构码集合取统一机构列表(立法 tab 省导航,机构界面整合)。
   Future<List<Institution>> listByProvinceAndCodes(
     String provinceCode,
     Set<String> institutionCodes,
@@ -520,7 +539,7 @@ class InstitutionRepository {
   Future<void> unsubscribe(String cidNumber, String peerCid) =>
       directory.unsubscribe(cidNumber, peerCid);
 
-  /// 机构所属地显示路径(详情页 所属地行;省名带"省"全名 + 字典市/镇名,ADR-021)。
+  /// 机构所属地显示路径(详情页 所属地行;省名带"省"全名 + 字典市/镇名,行政区目录)。
   Future<String> institutionAreaPath(Institution inst) {
     return formatAreaPath(
       directory.divisionStore,
