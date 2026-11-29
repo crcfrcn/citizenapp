@@ -40,7 +40,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
-          import {readVersion} from './scripts/config.mjs';
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync} from 'node:fs';
+          // 仅由 GitHub Actions 的版本任务调用；控制台派发时不查询或计算版本。
+          async function readVersion(platform,environment=process.env,{
+           read=path=>JSON.parse(execFileSync('gh',['api','repos/'+environment.GITHUB_REPOSITORY+'/'+path],{env:environment,encoding:'utf8',maxBuffer:16*1024*1024})),
+           readInitial=()=>readFileSync('pubspec.yaml','utf8')
+          }={}){
+           if(!['android','ios'].includes(platform))throw Error('未知公民发布平台');
+           const tagPrefix='公民·'+(platform==='ios'?'iOS':'Android')+'·v';
+           const valid=value=>typeof value==='string'&&/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u.test(value)
+            &&value.split('.').every(part=>BigInt(part)<2n**64n);
+           const releases=[];
+           for(let page=1;;page++){
+            const rows=await read('releases?per_page=100&page='+page);
+            if(!Array.isArray(rows))throw Error('公民正式Release列表无效');
+            releases.push(...rows);
+            if(rows.length<100)break;
+           }
+           const [previous]=releases.filter(row=>row.draft===false&&row.prerelease===false
+            &&typeof row.tag_name==='string'&&row.tag_name.startsWith(tagPrefix))
+            .sort((a,b)=>String(b.published_at).localeCompare(String(a.published_at))||b.id-a.id);
+           if(previous){
+            const version=previous.tag_name.slice(tagPrefix.length);
+            if(!valid(version))throw Error('公民正式版本记录无效');
+            const parts=version.split('.');
+            parts[2]=String(BigInt(parts[2])+1n);
+            const next=parts.join('.');
+            if(!valid(next))throw Error('公民本轮版本无效');
+            return next;
+           }
+           const initial=/^version:\s*([^+\s]+)(?:\+(\d+))?/mu.exec(readInitial())?.[1];
+           if(!valid(initial))throw Error('公民本轮版本无效');
+           return initial;
+          }
           console.log('version='+await readVersion(process.env.PLATFORM));
           NODE
 
@@ -88,15 +121,38 @@ jobs:
           restore-keys: |
             citizenapp-android-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock', 'android/app/build.gradle.kts') }}-
       - name: 准备官方工具和本轮目录
-        run: node scripts/build.mjs workflow prepare android
+        run: |
+          set -euo pipefail
+          work="$GITHUB_WORKSPACE/target/build/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$GITHUB_WORKSPACE/target/build" "$(dirname "$FLUTTER_ROOT")"
+          if [ -e "$work/build-active.json" ]; then echo "编译进程退出未确认，保留现场" >&2; exit 1; fi
+          mkdir -p "$work"
+          printf 'WORK=%s\n' "$work" >> "$GITHUB_ENV"
+
+          node --input-type=module -e 'import {prepareFlutter} from "./lib/test/run.mjs";await prepareFlutter(process.env.PLATFORM,process.env,{cache:process.env.FLUTTER_ROOT,candidates:[process.env.FLUTTER_ROOT]});'
+          printf '%s\n' "$FLUTTER_ROOT/bin" >> "$GITHUB_PATH"
+
+          rustup toolchain install 1.97.1 --profile minimal
+          sdk="$HOME/Library/Android/sdk"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$manager"
+          printf 'ANDROID_HOME=%s\n' "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$sdk/cmake/3.31.6/bin" >> "$GITHUB_PATH"
+          rustup target add --toolchain 1.97.1 aarch64-linux-android
+          "$manager" "--sdk_root=$sdk" 'cmake;3.31.6' 'platforms;android-34' 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          printf 'ANDROID_NDK_HOME=%s\nANDROID_NDK_ROOT=%s\n' "$sdk/ndk/28.2.13676358" "$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          printf '%s\n' "$sdk/cmdline-tools/latest/bin" "$sdk/platform-tools" >> "$GITHUB_PATH"
+          esbuild="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.env.GITHUB_WORKSPACE+"/topup/web/package.json")).citizenapp.tools.esbuild')"
+          npm install --prefix "$work/tools" --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
+          printf 'ESBUILD_BIN=%s\n' "$work/tools/node_modules/.bin/esbuild" >> "$GITHUB_ENV"
       - name: 按本产品原锁装配普通工程
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/build.mjs workflow assemble android
+        run: node --input-type=module -e 'import {assembleProject} from "./lib/test/run.mjs";await assembleProject(process.env);'
       - name: 准备原生测试输入
-        run: node scripts/build.mjs workflow test-inputs android
+        run: node --input-type=module -e 'import {prepareTests} from "./lib/test/run.mjs";prepareTests(process.env.WORK+"/project");'
       - name: AI代码回归、严格分析及完整Flutter测试
-        run: node scripts/build.mjs workflow test android
+        run: node lib/test/run.mjs
       - name: 准备本轮Android签名输入
         env:
           APP_KEY: ${{ secrets.APP_KEY }}
@@ -131,7 +187,7 @@ jobs:
           JS
       - name: 编译正式APK和AAB
         id: build
-        run: node scripts/build.mjs workflow compile android
+        run: node --input-type=module -e 'import {build} from "./lib/test/run.mjs";await build(process.env.PLATFORM);'
       - name: 核对Android正式包
         run: |
           set -euo pipefail
@@ -155,9 +211,25 @@ jobs:
           node --input-type=module <<'JS'
           import {execFileSync} from 'node:child_process';
           import {mkdirSync} from 'node:fs';
-          import {pathToFileURL} from 'node:url';
+          import {lstatSync, readFileSync} from 'node:fs';
           const work = process.env.WORK, title = '公民·Android·v' + process.env.CITIZENAPP_VERSION;
-          const chat = await import(pathToFileURL(process.env.GITHUB_WORKSPACE + '/scripts/build.mjs'));
+          const header = readFileSync('chat/mls/mls.h', 'utf8');
+          const expected = [...header.matchAll(/\b(mls_[a-z_]+)\s*\(/gu)].map(match => match[1]);
+          if (expected.length !== 10) throw Error('OpenMLS公开头的符号集合不完整');
+          function verifyMls(file) {
+              if (!lstatSync(file).isFile()) throw Error('OpenMLS产物缺失');
+              assertSymbols(file);
+          }
+          function checkSymbols(symbols) {
+              const names = new Set(symbols.trim().split(/\s+/u));
+              for (const name of expected) {
+                  if (!names.has(name) && !names.has('_' + name)) throw Error('OpenMLS缺少FFI符号：' + name);
+              }
+          }
+          function assertSymbols(file) {
+              const nm = process.env.ANDROID_NDK_HOME + '/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-nm';
+              checkSymbols(execFileSync(nm, ['-D', '--defined-only', file], {encoding: 'utf8'}));
+          }
           for (const suffix of ['apk', 'aab']) {
               const file = work + '/artifact/' + title + '.' + suffix;
               const names = execFileSync('unzip', ['-Z1', file], {encoding: 'utf8'}).trim().split('\n');
@@ -169,11 +241,46 @@ jobs:
               const output = work + '/verify-' + suffix;
               mkdirSync(output);
               execFileSync('unzip', ['-q', file, prefix + 'arm64-v8a/libmls.so', '-d', output]);
-              await chat.verifyMls(output + '/' + prefix + 'arm64-v8a/libmls.so', 'android');
+              verifyMls(output + '/' + prefix + 'arm64-v8a/libmls.so');
           }
           JS
       - name: 生成本轮正式附件说明
-        run: node scripts/build.mjs workflow manifest android
+        run: |
+          node --input-type=module <<'APP_PROOF'
+          import {execFileSync} from 'node:child_process';
+          import {mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const platforms = {ios:{label:'iOS', attachments:2}, android:{label:'Android', attachments:3}};
+          const prefix = platform => '公民·'+platforms[platform].label+'·v';
+          const check = (condition,message) => { if (!condition) throw Error(message); };
+          const json = file => JSON.parse(readFileSync(file,'utf8'));
+          const writeJson = (file,value) => writeFileSync(file,JSON.stringify(value,null,2)+'\n');
+          function manifest(platform,environment) {
+              const work=environment.WORK, directory=join(work,'artifact'), title=prefix(platform)+environment.CITIZENAPP_VERSION;
+              const identity={};
+              if(platform==='android'){
+                  identity.package_name=execFileSync('apkanalyzer',['manifest','application-id',join(directory,title+'.apk')],
+                      {encoding:'utf8',env:environment}).trim();
+                  check(identity.package_name==='com.crcfrcn.citizenapp','APK应用标识不匹配');
+              }
+              const asset=name=>{
+                  const file=join(directory,name);
+                  return {name,size:statSync(file).size,sha256:execFileSync('shasum',['-a','256',file],{encoding:'utf8',env:environment}).split(' ')[0]};
+              };
+              const proof={
+                  schema:1,product_id:'citizenapp',platform,...identity,
+                  version:environment.CITIZENAPP_VERSION,version_code:Number(environment.GITHUB_RUN_NUMBER),
+                  source_sha:environment.GITHUB_SHA,run_id:Number(environment.GITHUB_RUN_ID),run_attempt:Number(environment.GITHUB_RUN_ATTEMPT),
+                  chain_test_sha:readFileSync(join(work,'chain-source-sha'),'utf8').trim(),
+                  sdk_sources:json(join(work,'sdk-sources.json')),assets:readdirSync(directory).sort().map(asset)
+              };
+              const name=title+'.json';
+              writeJson(join(directory,name),proof);
+              proof.assets.push(asset(name));
+              writeJson(join(work,'proof.json'),proof);
+          }
+          manifest(process.env.PLATFORM,process.env);
+          APP_PROOF
       - name: 公民·Android·v${{ needs.version.outputs.version }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -181,11 +288,6 @@ jobs:
           path: ${{ env.WORK }}/artifact
           if-no-files-found: error
           compression-level: 0
-      - name: 创建正式Tag和Release并逐件回读
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/build.mjs workflow release android
-      # Google官方认证仅生成短期令牌，不写凭据文件，不进入正式附件。
       - name: 取得Google Play上传授权
         id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
@@ -228,6 +330,88 @@ jobs:
           draft=$(jq -ce --arg code "$GITHUB_RUN_NUMBER" '{track:"production",releases:((.releases//[])+[{status:"draft",versionCodes:[$code]}])}' <<< "$current")
           play "写入生产草稿" -X PUT -H "Content-Type: application/json" --data "$draft" "$track" | jq -e --arg code "$GITHUB_RUN_NUMBER" '.track=="production" and any(.releases[]; .status=="draft" and any(.versionCodes[]; .==$code))' >/dev/null
           play "提交 edit" -X POST "$base$edits/$edit:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW" | jq -e --arg edit "$edit" '.id==$edit' >/dev/null
+      - name: 创建正式Tag和Release并逐件回读
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'APP_DELIVERY'
+          import {execFileSync} from 'node:child_process';
+          import {mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const platforms = {ios:{label:'iOS', attachments:2}, android:{label:'Android', attachments:3}};
+          const prefix = platform => '公民·'+platforms[platform].label+'·v';
+          const check = (condition,message) => { if (!condition) throw Error(message); };
+          const repository = (environment,path,repo=environment.GITHUB_REPOSITORY) => 'repos/' + repo + '/' + path;
+          const number = value => Number.isSafeInteger(value) && value > 0;
+          const gh = (environment,args,execute=execFileSync) => execute('gh',args,{env:environment,encoding:'utf8',maxBuffer:16*1024*1024});
+          const api = (environment,path,repo,execute) =>
+              JSON.parse(gh(environment,['api',repository(environment,path,repo)],execute));
+          const pages = (environment,path,key) => JSON.parse(gh(environment,['api','--paginate','--slurp',repository(environment,path)]))
+              .flatMap(page=>key ? page[key] : page);
+          const remove = (environment,path) => gh(environment,['api','--method','DELETE',repository(environment,path)]);
+          const tagPath = tag => 'git/ref/tags/' + encodeURIComponent(tag);
+          const isCommit = (tag,sha) => tag.object?.type==='commit' && tag.object.sha===sha;
+          function releaseDownloadArgs({tag,repo,assets,label,output,uploaded=false}) {
+              const matches=(assets??[]).filter(asset=>asset.label===label && (!uploaded || asset.state==='uploaded'));
+              check(matches.length===1,'正式Release附件缺失或重复：'+label);
+              return ['release','download',tag,'--repo',repo,'--pattern',matches[0].name,'--output',output];
+          }
+          function release(platform,environment) {
+              const {WORK:work,GITHUB_SHA:sha,GITHUB_RUN_ID:runID,GITHUB_REPOSITORY:repo,CITIZENAPP_VERSION:version}=environment;
+              const name=prefix(platform)+version, tag=tagPath(name);
+              const matches=pages(environment,'releases?per_page=100').filter(item=>item.tag_name===name);
+              check(matches.length<=1,'同名Release重复');
+              if(matches.length){
+                  const proof=JSON.parse(matches[0].body);
+                  check(proof.product_id==='citizenapp' && proof.platform===platform && proof.version===version,'旧Release归属不符');
+                  const run=api(environment,'actions/runs/'+proof.run_id+'/attempts/'+proof.run_attempt);
+                  check(run.status==='completed' && run.conclusion!=='success' && run.head_sha===proof.source_sha
+                      && run.path==='.github/workflows/'+platform+'.yml','旧Release的Run归属或终态不符');
+                  check(isCommit(api(environment,tag),proof.source_sha),'旧Tag归属不符');
+                  gh(environment,['release','delete',name,'--repo',repo,'--yes','--cleanup-tag']);
+              }
+              // 未登记的同名Tag不覆盖，失败仅撤销本轮创建的对象。
+              let created=false;
+              try {
+                  const tagReceipt=gh(environment,['api','-X','POST',repository(environment,'git/refs'),'-f','ref=refs/tags/'+name,'-f','sha='+sha]);
+                  created=true;
+                  writeFileSync(join(work,'tag.json'),tagReceipt);
+                  const directory=join(work,'artifact'), files=readdirSync(directory).sort();
+                  gh(environment,['release','create',name,...files.map(file=>join(directory,file)+'#'+file),'--repo',repo,
+                      '--verify-tag','--target',sha,'--title',name,'--notes-file',join(work,'proof.json'),'--draft']);
+                  const receipt=gh(environment,['release','view',name,'--repo',repo,'--json','assets']);
+                  writeFileSync(join(work,'assets.json'),receipt);
+                  const {assets}=JSON.parse(receipt), readback=join(work,'readback');
+                  mkdirSync(readback);
+                  for(const file of files){
+                      gh(environment,releaseDownloadArgs({tag:name,repo,assets,label:file,output:join(readback,file)}));
+                      execFileSync('cmp',[join(directory,file),join(readback,file)],{env:environment});
+                  }
+                  gh(environment,['release','edit',name,'--repo',repo,'--draft=false','--prerelease=false','--latest=false']);
+                  const final=api(environment,'releases/tags/'+encodeURIComponent(name));
+                  check(final.draft===false && final.prerelease===false && final.published_at!=null && final.name===name
+                      && final.tag_name===name && final.target_commitish===sha && final.assets.length===platforms[platform].attachments,'正式Release回读不符');
+                  check(isCommit(api(environment,tag),sha),'正式Tag回读不符');
+              } catch (error) {
+                  try {
+                      const owned=pages(environment,'releases?per_page=100').filter(item=>{
+                          if(item.tag_name!==name || item.target_commitish!==sha)return false;
+                          try { return JSON.parse(item.body)?.run_id===Number(runID); } catch { return false; }
+                      });
+                      if(owned.length===1 && number(owned[0].id)) remove(environment,'releases/'+owned[0].id);
+                  } catch { console.error('本次Release查询或撤销未完成'); }
+                  if(created){
+                      try {
+                          check(isCommit(api(environment,tag),sha),'本次Tag归属未确认');
+                          remove(environment,tag.replace('git/ref/','git/refs/'));
+                      } catch { console.error('本次Tag归属或撤销状态未确认'); }
+                  }
+                  throw error;
+              }
+          }
+          release(process.env.PLATFORM,process.env);
+          APP_DELIVERY
+      # Google官方认证仅生成短期令牌，不写凭据文件，不进入正式附件。
       - name: 保存官方增量缓存
         if: always()
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809
@@ -243,7 +427,31 @@ jobs:
           key: citizenapp-android-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock', 'android/app/build.gradle.kts') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: 清理本轮普通现场和签名输入
         if: always()
-        run: node scripts/build.mjs workflow cleanup-work android
+        run: |
+          node --input-type=module <<'CLEANUP_WORK'
+          import {execFileSync} from 'node:child_process';
+          import {existsSync,readFileSync,realpathSync,rmSync} from 'node:fs';
+          import {basename,dirname,join} from 'node:path';
+          // 清理仅限本轮 Runner 现场及该现场登记的签名资源。
+          function cleanupWork(environment=process.env){
+           const {WORK:work,GITHUB_WORKSPACE:root,GITHUB_RUN_ID:id,GITHUB_RUN_ATTEMPT:attempt}=environment;
+           if(!work)return;
+           if(!root||!/^\d+$/u.test(id??'')||!/^\d+$/u.test(attempt??'')||work!==join(root,'target/build',id+'-'+attempt))throw Error('编译现场路径不符');
+           if(!existsSync(work))return;
+           if(realpathSync(work)!==realpathSync(root)+work.slice(root.length)||existsSync(join(work,'build-active.json')))throw Error('编译进程退出或现场归属未确认，保留现场');
+           const signing=join(work,'signing'), keychains=join(signing,'keychains'), keychain=join(signing,'release.keychain-db'), profile=join(signing,'installed-profile');
+           const run=(command,args)=>execFileSync(command,args,{env:environment,stdio:'inherit'});
+           if(existsSync(keychains))run('python3',['-c','import pathlib, shlex, subprocess, sys\npaths = shlex.split(pathlib.Path(sys.argv[1]).read_text())\nsubprocess.run(["security", "list-keychains", "-d", "user", "-s", *paths], check=True)',keychains]);
+           if(existsSync(keychain))run('security',['delete-keychain',keychain]);
+           if(existsSync(profile)){
+            const installed=readFileSync(profile,'utf8');
+            if(!environment.HOME||dirname(installed)!==join(environment.HOME,'Library/MobileDevice/Provisioning Profiles')||!/^[0-9a-f-]{36}\.mobileprovision$/iu.test(basename(installed)))throw Error('签名描述文件路径无效');
+            rmSync(installed,{force:true});
+           }
+           rmSync(work,{recursive:true});
+          }
+          cleanupWork();
+          CLEANUP_WORK
   cleanup:
     name: 公民·Android·收尾
     needs: [version, compile]
@@ -265,4 +473,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.version.result == 'success' && needs.compile.result == 'success' && 'success' || 'failure' }}
-        run: node scripts/build.mjs workflow cleanup android
+        run: node --input-type=module -e 'import {cleanup} from "./lib/test/run.mjs";await cleanup(process.env.PLATFORM,process.env);'
