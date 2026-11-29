@@ -19,7 +19,7 @@ dependencies:
     git:
       url: https://github.com/crcfrcn/citizensdk.git
       path: .
-      ref: main
+      ref: e8815d929a2c897481710d1c9563db8cae6fdc5a
   citizen_square: any
   citizen_storage: any
   citizen_system: any

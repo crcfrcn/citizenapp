@@ -52,7 +52,7 @@ dependencies:
     git:
       url: https://github.com/crcfrcn/citizensdk.git
       path: .
-      ref: main
+      ref: e8815d929a2c897481710d1c9563db8cae6fdc5a
   http: 1.6.0
   shared_preferences: ^2.5.5
   # 业务事件按原始 metadata 的字段名、类型和显式索引解码；沿用锁定原件版本。
