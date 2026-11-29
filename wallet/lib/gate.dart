@@ -1,14 +1,18 @@
 // 钱包可用性检查与进入引导。
 
-import 'package:citizen_wallet/view.dart' show WalletNavigation;
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_wallet/onboarding/flow.dart' show walletLocalStoreErrorMessage;
-import 'package:citizen_wallet/onboarding/page.dart' show CreateWalletOnboardingPage;
+import 'package:citizen_wallet/account/page.dart' show WalletTab;
+import 'package:citizen_wallet/onboarding/flow.dart'
+    show walletLocalStoreErrorMessage;
+import 'package:citizen_wallet/onboarding/page.dart'
+    show CreateWalletOnboardingPage;
+import 'package:citizen_wallet/view.dart' show WalletNavigation;
 
 // 根据SDK真实目录决定初始化、就绪或恢复界面，等待原备份流程结束。
 
@@ -36,9 +40,7 @@ class WalletGate extends StatefulWidget {
   /// 只读诊断边界，与钱包读取、初始化及修复分离。
   final Future<List<CitizenSdkDiagnostic>> Function()? diagnosticsLoader;
 
-  /// 首次初始化(本次会话从 onboarding 新建/导入钱包)后的一次性引导,测试注入用;默认把
-  /// 用户带到身份页 [MyIdPage] 去注册身份(决策③:不改动主界面 5-tab 结构,返回即回落)。
-  /// **冷启动即有钱包的老用户不经此路径**,不打扰。
+  /// 测试可替换首次初始化后的一次性导航。热钱包打开「我的钱包」，冷钱包沿用身份引导。
   final void Function(BuildContext context)? onInitialized;
 
   /// 只限制一次本地钱包事实读取的等待时间；超时继续 fail-closed 并显示重试，
@@ -210,7 +212,19 @@ class _WalletGateState extends State<WalletGate> {
       setState(() => _status = _GateStatus.ready);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        (widget.onInitialized ?? _introduceIdentity)(context);
+        final onInitialized = widget.onInitialized;
+        if (onInitialized != null) {
+          onInitialized(context);
+          return;
+        }
+        final hasHotWallet = state.hotProfile != null;
+        Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => hasHotWallet
+                ? const WalletTab()
+                : context.read<WalletNavigation>().identity(),
+          ),
+        );
       });
     } catch (error) {
       if (mounted) _showFailure(error);
@@ -251,15 +265,6 @@ class _WalletGateState extends State<WalletGate> {
           padding: const EdgeInsets.all(20),
           child: SelectableText([?failure, details].join('\n')),
         ),
-      ),
-    );
-  }
-
-  /// 默认初始化引导:一次性 push 身份页(返回即回落主界面,不改动 5-tab 结构)。
-  void _introduceIdentity(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => context.read<WalletNavigation>().identity(),
       ),
     );
   }

@@ -1,13 +1,16 @@
 // 验证钱包入口检查。
 
 import 'dart:async';
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
+import 'package:citizen_wallet/account/page.dart' show WalletTab;
 import 'package:citizen_wallet/gate.dart' show WalletGate;
-import 'package:citizen_wallet/onboarding/page.dart' show CreateWalletOnboardingPage;
+import 'package:citizen_wallet/onboarding/page.dart'
+    show CreateWalletOnboardingPage;
 import 'package:citizen_testing/sdk.dart';
 
 // 验证钱包门禁错误、诊断和重试，确保SDK事件不越过备份完成。
@@ -29,9 +32,11 @@ void main() {
     Future<CitizenWalletState> Function()? loader, {
     Duration timeout = const Duration(seconds: 5),
     VoidCallback? introduced,
+    NavigatorObserver? observer,
   }) => Provider<CitizenSdk>.value(
     value: core.sdk,
     child: MaterialApp(
+      navigatorObservers: [if (observer != null) observer],
       home: WalletGate(
         walletStateLoader: loader,
         walletOperation: readOperation,
@@ -40,7 +45,7 @@ void main() {
           return (diagnostics ?? core.sdk.readDiagnostics)();
         },
         loadTimeout: timeout,
-        onInitialized: (_) => introduced?.call(),
+        onInitialized: introduced == null ? null : (_) => introduced(),
         child: const Scaffold(body: Text('main-shell')),
       ),
     ),
@@ -279,6 +284,36 @@ void main() {
     expect(core.fixture.calls, isNot(contains('initializeWallet')));
   });
 
+  testWidgets('首次热钱包初始化后只打开一次我的钱包', (tester) async {
+    var state = _state([]);
+    final observer = _InitializationObserver();
+    await tester.pumpWidget(gate(() async => state, observer: observer));
+    await tester.pumpAndSettle();
+    expect(observer.pushed, hasLength(1));
+    final onboarding = tester.widget<CreateWalletOnboardingPage>(
+      find.byType(CreateWalletOnboardingPage),
+    );
+
+    state = testCitizenWalletState();
+    onboarding.onCreated();
+    await tester.idle();
+    await tester.pump();
+    expect(observer.pushed, hasLength(2));
+    final route = observer.pushed.last as MaterialPageRoute<void>;
+    final navigator = observer.navigator!;
+    final page = route.builder(navigator.context);
+    expect(
+      page,
+      isA<WalletTab>().having((p) => p.selectForTrade, '交易钱包选择', false),
+    );
+
+    navigator.removeRoute(route);
+    await tester.pumpAndSettle();
+    expect(observer.pushed, hasLength(2));
+    expect(find.byType(CreateWalletOnboardingPage), findsNothing);
+    expect(find.text('main-shell'), findsOneWidget);
+  });
+
   testWidgets('热账户或冷账户任一存在都放行，不触发初始化', (tester) async {
     for (final mode in CitizenWalletSignMode.values) {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -407,6 +442,15 @@ void main() {
     expect(reads, 2);
     expect(find.text('main-shell'), findsOneWidget);
   });
+}
+
+class _InitializationObserver extends NavigatorObserver {
+  final pushed = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route);
+  }
 }
 
 CitizenWalletState _state(List<CitizenWalletStateAccount> accounts) =>
