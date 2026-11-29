@@ -47,8 +47,9 @@ String platformInput(String destination) {
       parts.any((part) => part.isEmpty || part == '..' || part == '.')) {
     throw ArgumentError.value(destination, 'destination', '平台输入路径无效');
   }
-  // 保留现有调用方的资源名称，读取Android实际的标准限定目录。
+  // 使用Runner的实际资源位置及Android的标准限定目录。
   final path = destination
+      .replaceFirst(RegExp(r'^ios/source/Info\.plist$'), 'ios/Runner/Info.plist')
       .replaceFirst('/res/values-en_', '/res/values-en/')
       .replaceFirst('/res/values-night_', '/res/values-night/');
   final file = File(path);
