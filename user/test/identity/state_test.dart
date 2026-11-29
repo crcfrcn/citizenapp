@@ -1956,14 +1956,7 @@ void suite85() {
     );
     const mnemonic =
         'bottom drive obey lake curtain smoke basket hold race lonely fit walk';
-    await hot.sdk.importWallet(mnemonic: mnemonic).result;
-    final profile = await hot.sdk
-        .addAccounts(
-          mnemonic: mnemonic,
-          derivation: CitizenAccountDerivation.sr25519,
-          indices: [1, 2],
-        )
-        .result;
+    final profile = await hot.sdk.importWallet(mnemonic: mnemonic).result;
     final old = profile.accounts.firstWhere((a) => a.index == 1).accountId;
     final target = profile.accounts.firstWhere((a) => a.index == 2).accountId;
     final wallet = _FakeWalletManager(
