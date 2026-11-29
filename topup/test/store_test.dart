@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:polkadart_keyring/polkadart_keyring.dart';
+import 'package:citizen_testing/reference_keyring.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' as storage;
 import 'package:flutter_test/flutter_test.dart';
@@ -191,7 +191,7 @@ void main() {
   };
   Future<TopupReceipt> sealed(TopupRecord paid, {String state = 'paid'}) async {
     // 官方公开开发向量；不连接网络，不使用任何环境签名账户。
-    final pair = await Keyring().fromUri('//Alice');
+    final pair = await ReferenceKeyring().fromUri('//Alice');
     String hex(List<int> bytes) =>
         '0x${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
     final key = hex(pair.publicKey.bytes),
@@ -458,7 +458,7 @@ void main() {
       package: config.packageById('pkg_10'),
       network: TopupNetwork.base,
     );
-    final pair = await Keyring().fromUri('//Alice');
+    final pair = await ReferenceKeyring().fromUri('//Alice');
     final account = citizenAccountIdFromBytes(pair.publicKey.bytes);
     final draft = TopupDraft.create(selection, account);
     expect(draft.signText.split('\n').length, 14);

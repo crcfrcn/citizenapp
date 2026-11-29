@@ -28,7 +28,7 @@ dependencies:
   provider: ^6.1.5+1
 
 dev_dependencies:
+  polkadart: 0.7.3
   citizen_testing: any
   flutter_test:
     sdk: flutter
-  polkadart: 0.7.3

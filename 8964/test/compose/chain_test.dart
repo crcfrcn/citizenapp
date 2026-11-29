@@ -11,7 +11,7 @@ import 'package:citizen_square/compose/chain.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:polkadart/scale_codec.dart' show CompactBigIntCodec;
+import 'package:polkadart_scale_codec/polkadart_scale_codec.dart' show CompactBigIntCodec;
 
 // 验证发布调用编码、当前签名关联及永久CID身份资格。
 
