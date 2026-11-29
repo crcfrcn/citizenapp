@@ -298,7 +298,7 @@ class PersonalManageService {
   }) async {
     final call = await _buildCall('Personal', 'propose_close', [
       citizenAccountIdBytes(accountId),
-      citizenAccountIdBytesFromSs58(beneficiaryAddress),
+      citizenAccountIdBytesFromCc58(beneficiaryAddress),
     ]);
     final result = await _execute(
       callData: call,
@@ -322,7 +322,7 @@ class PersonalManageService {
         ) ||
         !listEquals(
           event.fieldBytes('beneficiary_account_id'),
-          citizenAccountIdBytesFromSs58(beneficiaryAddress),
+          citizenAccountIdBytesFromCc58(beneficiaryAddress),
         ) ||
         !listEquals(event.fieldBytes('proposer_account_id'), signerPublicKey)) {
       throw StateError('注销提案事件与本次账户、受益账户或签名钱包不一致');
@@ -660,7 +660,7 @@ class PersonalManageService {
     offset += 32;
 
     final proposerBytes = data.sublist(offset, offset + 32);
-    final proposerSs58 = citizenSs58FromAccountIdBytes(proposerBytes);
+    final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
     offset += 32;
 
     final amountFen = _readU128Le(data.sublist(offset, offset + 16));
@@ -671,7 +671,7 @@ class PersonalManageService {
     return CreateProposalInfo(
       proposalId: proposalId,
       accountId: accountId,
-      proposerSs58Address: proposerSs58,
+      proposerCc58Address: proposerCc58,
       amountFen: amountFen,
       feeAmount: feeAmount,
     );
@@ -687,17 +687,17 @@ class PersonalManageService {
     offset += 32;
 
     final beneficiaryBytes = data.sublist(offset, offset + 32);
-    final beneficiarySs58 = citizenSs58FromAccountIdBytes(beneficiaryBytes);
+    final beneficiaryCc58 = citizenCc58FromAccountIdBytes(beneficiaryBytes);
     offset += 32;
 
     final proposerBytes = data.sublist(offset, offset + 32);
-    final proposerSs58 = citizenSs58FromAccountIdBytes(proposerBytes);
+    final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
 
     return CloseProposalInfo(
       proposalId: proposalId,
       accountId: accountId,
-      beneficiarySs58Address: beneficiarySs58,
-      proposerSs58Address: proposerSs58,
+      beneficiaryCc58Address: beneficiaryCc58,
+      proposerCc58Address: proposerCc58,
     );
   }
 

@@ -23,7 +23,7 @@ class CreatorTestUser extends Fake implements CurrentUserContext {
   Future<CurrentUser?> resolve() async => CurrentUser(
     account: CitizenWalletStateAccount(
       accountId: ownerAccountId,
-      ss58Address: citizenSs58FromAccountId(ownerAccountId),
+      cc58Address: citizenCc58FromAccountId(ownerAccountId),
       name: '测试',
       walletIndex: 0,
       accountIndex: 0,

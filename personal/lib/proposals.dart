@@ -833,7 +833,7 @@ class CreateProposalInfo {
   const CreateProposalInfo({
     required this.proposalId,
     required this.accountId,
-    required this.proposerSs58Address,
+    required this.proposerCc58Address,
     required this.amountFen,
     required this.feeAmount,
     this.status,
@@ -844,8 +844,8 @@ class CreateProposalInfo {
   /// 个人多签账户 ID（小写 `0x` + 64 位 hex）。
   final String accountId;
 
-  /// 发起人 SS58 地址。
-  final String proposerSs58Address;
+  /// 发起人 CC58 地址。
+  final String proposerCc58Address;
 
   /// 初始资金（分）。
   final BigInt amountFen;
@@ -860,7 +860,7 @@ class CreateProposalInfo {
     return CreateProposalInfo(
       proposalId: proposalId,
       accountId: accountId,
-      proposerSs58Address: proposerSs58Address,
+      proposerCc58Address: proposerCc58Address,
       amountFen: amountFen,
       feeAmount: feeAmount,
       status: newStatus,
@@ -877,8 +877,8 @@ class CloseProposalInfo {
   const CloseProposalInfo({
     required this.proposalId,
     required this.accountId,
-    required this.beneficiarySs58Address,
-    required this.proposerSs58Address,
+    required this.beneficiaryCc58Address,
+    required this.proposerCc58Address,
     this.status,
   });
 
@@ -887,11 +887,11 @@ class CloseProposalInfo {
   /// 个人多签账户 ID（小写 `0x` + 64 位 hex）。
   final String accountId;
 
-  /// 受益人 SS58 地址。
-  final String beneficiarySs58Address;
+  /// 受益人 CC58 地址。
+  final String beneficiaryCc58Address;
 
-  /// 发起人 SS58 地址。
-  final String proposerSs58Address;
+  /// 发起人 CC58 地址。
+  final String proposerCc58Address;
 
   /// 0=voting, 1=passed, 2=rejected, null=unknown。
   final int? status;
@@ -900,8 +900,8 @@ class CloseProposalInfo {
     return CloseProposalInfo(
       proposalId: proposalId,
       accountId: accountId,
-      beneficiarySs58Address: beneficiarySs58Address,
-      proposerSs58Address: proposerSs58Address,
+      beneficiaryCc58Address: beneficiaryCc58Address,
+      proposerCc58Address: proposerCc58Address,
       status: newStatus,
     );
   }
@@ -1290,7 +1290,7 @@ class _PersonalProposalDetailPageState
     return {
       'kind': 'create',
       'account_id': info.accountId,
-      'proposer_ss58_address': info.proposerSs58Address,
+      'proposer_cc58_address': info.proposerCc58Address,
       'amount_fen': info.amountFen.toString(),
       'fee_fen': info.feeAmount.toString(),
       'status': info.status,
@@ -1301,8 +1301,8 @@ class _PersonalProposalDetailPageState
     return {
       'kind': 'close',
       'account_id': info.accountId,
-      'beneficiary_ss58_address': info.beneficiarySs58Address,
-      'proposer_ss58_address': info.proposerSs58Address,
+      'beneficiary_cc58_address': info.beneficiaryCc58Address,
+      'proposer_cc58_address': info.proposerCc58Address,
       'status': info.status,
     };
   }
@@ -1319,7 +1319,7 @@ class _PersonalProposalDetailPageState
     return CreateProposalInfo(
       proposalId: snapshot.proposalId,
       accountId: accountId,
-      proposerSs58Address: detail['proposer_ss58_address']?.toString() ?? '',
+      proposerCc58Address: detail['proposer_cc58_address']?.toString() ?? '',
       amountFen: amountFen,
       feeAmount: feeAmount,
       status: snapshot.status,
@@ -1334,9 +1334,9 @@ class _PersonalProposalDetailPageState
     return CloseProposalInfo(
       proposalId: snapshot.proposalId,
       accountId: accountId,
-      beneficiarySs58Address:
-          detail['beneficiary_ss58_address']?.toString() ?? '',
-      proposerSs58Address: detail['proposer_ss58_address']?.toString() ?? '',
+      beneficiaryCc58Address:
+          detail['beneficiary_cc58_address']?.toString() ?? '',
+      proposerCc58Address: detail['proposer_cc58_address']?.toString() ?? '',
       status: snapshot.status,
     );
   }
@@ -1414,7 +1414,7 @@ class _PersonalProposalDetailPageState
       return;
     }
     AppLog.d(
-      '[VoteDetail] 选中钱包 ${wallet.ss58Address} accountId=${wallet.accountId} isHot=${wallet.signMode == CitizenWalletSignMode.hot}',
+      '[VoteDetail] 选中钱包 ${wallet.cc58Address} accountId=${wallet.accountId} isHot=${wallet.signMode == CitizenWalletSignMode.hot}',
     );
 
     setState(() => _submitting = true);
@@ -1557,7 +1557,7 @@ class _PersonalProposalDetailPageState
                           DropdownMenuItem(
                             value: wallet.walletIndex,
                             child: Text(
-                              wallet.ss58Address,
+                              wallet.cc58Address,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -1792,13 +1792,13 @@ class _PersonalProposalDetailPageState
 
   List<Widget> _buildCreateInfoRows() {
     final info = _createInfo!;
-    final accountSs58 = citizenSs58FromAccountId(info.accountId);
+    final accountCc58 = citizenCc58FromAccountId(info.accountId);
     return [
       _buildInfoRow(
         '多签账户',
-        _truncateAddress(accountSs58),
+        _truncateAddress(accountCc58),
         onCopy: () {
-          Clipboard.setData(ClipboardData(text: accountSs58));
+          Clipboard.setData(ClipboardData(text: accountCc58));
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('地址已复制'),
@@ -1808,7 +1808,7 @@ class _PersonalProposalDetailPageState
         },
       ),
       Divider(height: AppLayout.scaledValue(20)),
-      _buildInfoRow('发起人', _truncateAddress(info.proposerSs58Address)),
+      _buildInfoRow('发起人', _truncateAddress(info.proposerCc58Address)),
       Divider(height: AppLayout.scaledValue(20)),
       _buildInfoRow('初始资金', '${formatFen(info.amountFen)} 元'),
       Divider(height: AppLayout.scaledValue(20)),
@@ -1818,13 +1818,13 @@ class _PersonalProposalDetailPageState
 
   List<Widget> _buildCloseInfoRows() {
     final info = _closeInfo!;
-    final accountSs58 = citizenSs58FromAccountId(info.accountId);
+    final accountCc58 = citizenCc58FromAccountId(info.accountId);
     return [
       _buildInfoRow(
         '多签账户',
-        _truncateAddress(accountSs58),
+        _truncateAddress(accountCc58),
         onCopy: () {
-          Clipboard.setData(ClipboardData(text: accountSs58));
+          Clipboard.setData(ClipboardData(text: accountCc58));
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('地址已复制'),
@@ -1836,9 +1836,9 @@ class _PersonalProposalDetailPageState
       Divider(height: AppLayout.scaledValue(20)),
       _buildInfoRow(
         '受益人',
-        _truncateAddress(info.beneficiarySs58Address),
+        _truncateAddress(info.beneficiaryCc58Address),
         onCopy: () {
-          Clipboard.setData(ClipboardData(text: info.beneficiarySs58Address));
+          Clipboard.setData(ClipboardData(text: info.beneficiaryCc58Address));
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('地址已复制'),
@@ -1848,7 +1848,7 @@ class _PersonalProposalDetailPageState
         },
       ),
       Divider(height: AppLayout.scaledValue(20)),
-      _buildInfoRow('发起人', _truncateAddress(info.proposerSs58Address)),
+      _buildInfoRow('发起人', _truncateAddress(info.proposerCc58Address)),
     ];
   }
 
@@ -2310,7 +2310,7 @@ class _PersonalTransferDetailPageState
     return null;
   }
 
-  // ──── SS58 编码工具 ────
+  // ──── CC58 编码工具 ────
 
   String _truncateAddress(String address) {
     if (address.length <= 14) return address;
@@ -2521,7 +2521,7 @@ class _PersonalTransferDetailPageState
                           DropdownMenuItem(
                             value: wallet.walletIndex,
                             child: Text(
-                              wallet.ss58Address,
+                              wallet.cc58Address,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -2682,7 +2682,7 @@ class _PersonalTransferDetailPageState
             voterTickets: _voterTickets,
             adminVotes: _adminVotes,
             pendingPublicKeys: const {},
-            proposerSs58: _proposerSs58,
+            proposerCc58: _proposerCc58,
           ),
         ],
       ),
@@ -2725,7 +2725,7 @@ class _PersonalTransferDetailPageState
   // ──── 提案信息卡片 ────
 
   /// 提案创建者公钥。
-  String? get _proposerSs58 => _transferInfo?.proposer;
+  String? get _proposerCc58 => _transferInfo?.proposer;
 
   Widget _buildProposalInfoCard() {
     return Card(

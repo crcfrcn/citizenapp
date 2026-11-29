@@ -437,7 +437,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   // ── ① 机构信息卡(全称/身份CID号/主账户/余额/法代/所属地;非法人 +所属上级法人) ──
 
   Widget _infoCard(Institution inst) {
-    final mainSs58 = _accounts.isNotEmpty
+    final mainCc58 = _accounts.isNotEmpty
         ? _accounts.first.accountAddress
         : '—';
     return Container(
@@ -469,7 +469,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
             _infoTile(
               icon: Icons.account_balance_wallet_outlined,
               label: '主账户',
-              value: mainSs58,
+              value: mainCc58,
             ),
             Divider(height: AppLayout.scaledValue(18)),
             _infoTile(
@@ -1329,7 +1329,7 @@ class InstitutionAssignmentCard extends StatelessWidget {
               '绑定账户：',
               current?.accountId == null
                   ? '暂无'
-                  : citizenSs58FromAccountId(current!.accountId!),
+                  : citizenCc58FromAccountId(current!.accountId!),
             ),
           ],
         ),

@@ -213,7 +213,7 @@ CitizenWalletStateAccount _account(
   walletIndex: 0,
   accountIndex: mode == CitizenWalletSignMode.hot ? 0 : null,
   accountId: accountId,
-  ss58Address: '${mode.name}-ss58',
+  cc58Address: '${mode.name}-cc58',
   name: mode.name,
   createdAtMillis: BigInt.zero,
   isDefault: true,

@@ -274,12 +274,12 @@ class MultisigTransferService {
     final normalizedRoleCode = actorCidNumber == null
         ? null
         : _requireProposerRoleCode(proposerRoleCode);
-    final beneficiaryPublicKey = _ss58AddressToAccountId(
+    final beneficiaryPublicKey = _cc58AddressToAccountId(
       beneficiaryAddress,
       '收款地址',
     );
     // InstitutionInfo.mainAccountId 是 App 内部 AccountId hex，
-    // 不能按 SS58/Base58 解码，否则 hex 中的 0 会被当成非法 Base58 字符。
+    // 不能按 CC58/Base58 解码，否则 hex 中的 0 会被当成非法 Base58 字符。
     final fromPublicKey = _parseAccountId(fundingAccountId, '转出主账户');
     final callData = await _buildProposeTransferCall(
       actorCidNumber: actorCidNumber,
@@ -338,7 +338,7 @@ class MultisigTransferService {
     final safetyFundAccountIdBytes = Uint8List.fromList(
       citizenAccountIdBytes(safetyFundAccountId),
     );
-    final beneficiaryPublicKey = _ss58AddressToAccountId(
+    final beneficiaryPublicKey = _cc58AddressToAccountId(
       beneficiaryAddress,
       '收款地址',
     );
@@ -1178,17 +1178,17 @@ class MultisigTransferService {
       // proposer: AccountId32 (32 bytes)
       final proposerBytes = data.sublist(offset, offset + 32);
 
-      final beneficiarySs58 = citizenSs58FromAccountIdBytes(beneficiaryBytes);
-      final proposerSs58 = citizenSs58FromAccountIdBytes(proposerBytes);
+      final beneficiaryCc58 = citizenCc58FromAccountIdBytes(beneficiaryBytes);
+      final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
 
       return TransferProposalInfo(
         proposalId: proposalId,
         actorCidNumber: actorCidNumber,
         fundingAccountId: Uint8List.fromList(fundingAccountId),
-        beneficiary: beneficiarySs58,
+        beneficiary: beneficiaryCc58,
         amountFen: amountBig,
         remark: remark,
-        proposer: proposerSs58,
+        proposer: proposerCc58,
       );
     } catch (e) {
       // 字段级解码失败同样要留痕，与上层"提案不存在"区分开。
@@ -1241,7 +1241,7 @@ class MultisigTransferService {
         actorCidNumber == null ? null : _roleBytes(proposerRoleCode),
       ),
       citizenAccountIdBytes(fundingAccountId),
-      _ss58AddressToAccountId(beneficiaryAddress, '收款地址'),
+      _cc58AddressToAccountId(beneficiaryAddress, '收款地址'),
       _amount(amountFen),
       Uint8List.fromList(utf8.encode(remark)),
     ]);
@@ -1270,7 +1270,7 @@ class MultisigTransferService {
     _cidBytes(actorCidNumber),
     _roleBytes(proposerRoleCode),
     citizenAccountIdBytes(institutionAccountId),
-    _ss58AddressToAccountId(beneficiaryAddress, '收款地址'),
+    _cc58AddressToAccountId(beneficiaryAddress, '收款地址'),
     _amount(amountFen),
     Uint8List.fromList(utf8.encode(remark)),
   ]);
@@ -1317,10 +1317,10 @@ class MultisigTransferService {
         proposalId: proposalId,
         actorCidNumber: actorCid.$1,
         institutionAccountId: institutionAccountId,
-        beneficiary: citizenSs58FromAccountIdBytes(beneficiaryBytes),
+        beneficiary: citizenCc58FromAccountIdBytes(beneficiaryBytes),
         amountFen: amountBig,
         remark: remark,
-        proposer: citizenSs58FromAccountIdBytes(proposerBytes),
+        proposer: citizenCc58FromAccountIdBytes(proposerBytes),
       );
     } catch (e) {
       // SCALE 解码失败必须留痕，与"确实不是安全基金提案"区分开。
@@ -1361,7 +1361,7 @@ class MultisigTransferService {
         actorCidNumber: actorCid.$1,
         institutionAccountId: institutionAccountId,
         amountFen: amountBig,
-        proposer: citizenSs58FromAccountIdBytes(proposerBytes),
+        proposer: citizenCc58FromAccountIdBytes(proposerBytes),
       );
     } catch (e) {
       // SCALE 解码失败必须留痕，与"确实不是手续费划转提案"区分开。
@@ -1541,11 +1541,11 @@ class MultisigTransferService {
     }
   }
 
-  Uint8List _ss58AddressToAccountId(String address, String fieldName) {
+  Uint8List _cc58AddressToAccountId(String address, String fieldName) {
     try {
-      return citizenAccountIdBytesFromSs58(address);
+      return citizenAccountIdBytesFromCc58(address);
     } catch (_) {
-      throw FormatException('$fieldName必须是SS58地址');
+      throw FormatException('$fieldName必须是CC58地址');
     }
   }
 }

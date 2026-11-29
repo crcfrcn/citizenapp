@@ -45,7 +45,7 @@ class _Identity extends Fake implements CurrentUserContext {
       walletIndex: 0,
       accountIndex: 0,
       accountId: testMlsAccountId,
-      ss58Address: 'synthetic',
+      cc58Address: 'synthetic',
       name: '测试',
       createdAtMillis: BigInt.zero,
       isDefault: true,

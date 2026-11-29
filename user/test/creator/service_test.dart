@@ -126,7 +126,7 @@ void suite70() {
   });
 }
 
-const _signerSs58Address = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+const _signerCc58Address = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 const _accountId =
     '0x0000000000000000000000000000000000000000000000000000000000000000';
 const _creatorCid = 'CN220-CTZN2-198805200-2026';
@@ -159,7 +159,7 @@ class _FakeIdentityCache implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
     accountId: _accountId,
-    accountAddress: _signerSs58Address,
+    accountAddress: _signerCc58Address,
     snapshot: CitizenIdentityChainSnapshot(
       cidNumber: _creatorCid,
       accountId: Uint8List(32),
@@ -187,7 +187,7 @@ class _FakeWallet extends TestWalletReads {
               walletIndex: 1,
               accountIndex: 0,
               name: 'creator',
-              ss58Address: _signerSs58Address,
+              cc58Address: _signerCc58Address,
               accountId: _accountId,
               createdAtMillis: BigInt.zero,
               isDefault: true,
@@ -732,7 +732,7 @@ class _UnregisteredResolver extends Fake implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
     accountId: account.accountId,
-    accountAddress: account.ss58Address,
+    accountAddress: account.cc58Address,
     snapshot: null,
   );
 

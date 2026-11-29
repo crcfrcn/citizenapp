@@ -103,7 +103,7 @@ class Current implements CurrentUserContext {
       walletIndex: 0,
       accountIndex: 0,
       accountId: ownerAccount,
-      ss58Address: citizenSs58FromAccountId(ownerAccount),
+      cc58Address: citizenCc58FromAccountId(ownerAccount),
       name: '测试',
       createdAtMillis: BigInt.one,
       isDefault: true,

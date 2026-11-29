@@ -107,7 +107,7 @@ final _registeredWallet = CitizenWalletStateAccount(
   walletIndex: 1,
   accountIndex: 0,
   name: '测试钱包',
-  ss58Address: 'citizen_test_account_id',
+  cc58Address: 'citizen_test_account_id',
   accountId:
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   createdAtMillis: BigInt.one,
@@ -366,7 +366,7 @@ class _UnregisteredIdentityCache implements CurrentUserContext {
       accountIndex: 0,
       accountId:
           '0x1111111111111111111111111111111111111111111111111111111111111111',
-      ss58Address: 'ss58-demo',
+      cc58Address: 'cc58-demo',
       name: '默认账户',
       createdAtMillis: BigInt.one,
       isDefault: true,

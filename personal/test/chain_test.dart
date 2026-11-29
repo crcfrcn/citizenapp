@@ -1229,7 +1229,7 @@ void _registerLifecycleConfirmation() {
       ));
       final result = fixture.service().submitProposeClosePersonal(
         accountId: fixture.account,
-        beneficiaryAddress: citizenSs58FromAccountId(fixture.beneficiary),
+        beneficiaryAddress: citizenCc58FromAccountId(fixture.beneficiary),
         signerPublicKey: source,
         externalSigning: (_) async => null,
       );

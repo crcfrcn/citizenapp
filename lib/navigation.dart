@@ -360,10 +360,10 @@ Future<void> _handleOccupySignRequest(
       ('创世哈希', prep.genesisHash),
       ('身份CID号', prep.cidNumber),
       if (prep.currentAccountId != null)
-        ('当前绑定账户', citizenSs58FromAccountId(prep.currentAccountId!)),
+        ('当前绑定账户', citizenCc58FromAccountId(prep.currentAccountId!)),
       ('预期绑定版本', prep.expectedBindingRevision.toString()),
       ('过期时间（Unix 秒）', prep.expiresAt.toString()),
-      (prep.isOccupy ? '绑定账户' : '新绑定账户', prep.account.ss58Address),
+      (prep.isOccupy ? '绑定账户' : '新绑定账户', prep.account.cc58Address),
     ];
     final reviewText = reviewEntries
         .map((entry) => '${identityCidUiText(entry.$1)}：${entry.$2}')
@@ -503,7 +503,7 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
           for (final account in accounts)
             ListTile(
               title: Text(account.name),
-              subtitle: Text(_shortAddress(account.ss58Address)),
+              subtitle: Text(_shortAddress(account.cc58Address)),
               onTap: () => Navigator.of(sheetContext).pop(account),
             ),
           SizedBox(height: AppLayout.scaled(context, 8)),
@@ -528,7 +528,7 @@ Future<bool?> _showActionConfirm(
     builder: (dialogContext) => AlertDialog(
       title: const Text('确认签名'),
       content: Text(
-        '账户：${_shortAddress(prep.account.ss58Address)}\n'
+        '账户：${_shortAddress(prep.account.cc58Address)}\n'
         '动作：${identityCidUiText(prep.actionLabel)}\n'
         '$fieldLines\n\n'
         '确认后将用本机钱包对此操作签名。',

@@ -139,7 +139,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     if (wallet == null || name.isEmpty) return null;
 
     try {
-      return citizenSs58FromAccountIdBytes(
+      return citizenCc58FromAccountIdBytes(
         derivePersonalAccountId(
           creatorAccount: citizenAccountIdBytes(wallet.accountId),
           accountName: name,
@@ -546,7 +546,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
           SizedBox(height: AppLayout.scaled(context, 8)),
           ..._admins.asMap().entries.map((entry) {
             final admin = entry.value;
-            final ss58 = citizenSs58FromAccountId(admin.accountId);
+            final cc58 = citizenCc58FromAccountId(admin.accountId);
             final isCreator = admin.accountId == _creatorAccountId;
             return ListTile(
               dense: true,
@@ -567,7 +567,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                 children: [
                   Flexible(
                     child: Text(
-                      _truncateAddress(ss58),
+                      _truncateAddress(cc58),
                       style: TextStyle(fontSize: AppLayout.scaled(context, 13)),
                     ),
                   ),
@@ -654,7 +654,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                     (w) => DropdownMenuItem(
                       value: w,
                       child: Text(
-                        '${w.name} (${_truncateAddress(w.ss58Address)})',
+                        '${w.name} (${_truncateAddress(w.cc58Address)})',
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 13),
                         ),
@@ -877,13 +877,13 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
   String? _chainProgressError;
 
   late CitizenWalletStateAccount _selectedWallet;
-  late String _accountSs58;
+  late String _accountCc58;
 
   @override
   void initState() {
     super.initState();
     _selectedWallet = widget.adminWallets.first;
-    _accountSs58 = citizenSs58FromAccountId(widget.account.accountId);
+    _accountCc58 = citizenCc58FromAccountId(widget.account.accountId);
   }
 
   @override
@@ -917,14 +917,14 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
       return false;
     }
     try {
-      citizenAccountIdBytesFromSs58(address);
+      citizenAccountIdBytesFromCc58(address);
     } catch (_) {
       setState(() => _addressError = '地址格式无效');
       return false;
     }
 
     // 受益人不能是多签账户本身
-    if (address == _accountSs58) {
+    if (address == _accountCc58) {
       setState(() => _addressError = '受益人不能与个人多签账户相同');
       return false;
     }
@@ -1092,7 +1092,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
                   ),
                 ),
                 child: Text(
-                  _accountSs58,
+                  _accountCc58,
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 13),
                     fontFamily: 'monospace',
@@ -1168,7 +1168,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
                     return DropdownMenuItem(
                       value: w,
                       child: Text(
-                        '${w.name} (${_truncateAddress(w.ss58Address)})',
+                        '${w.name} (${_truncateAddress(w.cc58Address)})',
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 13),
                         ),

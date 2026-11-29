@@ -182,13 +182,13 @@ late Future<CitizenWalletState> Function() _snapshotLoader;
 CitizenWalletStateAccount _makeAccount({
   int index = 1,
   String name = '账户1',
-  String ss58 = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT',
+  String cc58 = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT',
 }) => CitizenWalletStateAccount(
   signMode: CitizenWalletSignMode.hot,
   walletIndex: 0,
   accountIndex: index,
   accountId: '0x${index.toRadixString(16).padLeft(64, '0')}',
-  ss58Address: ss58,
+  cc58Address: cc58,
   name: name,
   createdAtMillis: BigInt.zero,
   isDefault: false,
@@ -205,7 +205,7 @@ CitizenWalletStateAccount _makeColdWallet({
     walletIndex: walletIndex,
     accountIndex: null,
     accountId: id,
-    ss58Address: citizenSs58FromAccountId(id),
+    cc58Address: citizenCc58FromAccountId(id),
     name: name,
     createdAtMillis: BigInt.zero,
     isDefault: isDefault,
@@ -425,7 +425,7 @@ void suite23() {
           walletIndex: master.walletIndex,
           accountIndex: master.accountIndex,
           accountId: master.accountId,
-          ss58Address: master.ss58Address,
+          cc58Address: master.cc58Address,
           name: master.name,
           createdAtMillis: master.createdAtMillis,
           isDefault: false,
@@ -693,7 +693,7 @@ void suite23() {
 
     FinalizedIdentity identity(Uint8List? bytes) => FinalizedIdentity(
       accountId: account.accountId,
-      accountAddress: account.ss58Address,
+      accountAddress: account.cc58Address,
       snapshot: CitizenIdentityChainSnapshot(
         cidNumber: 'GD-CTZN1-8F3A2B',
         accountId: Uint8List.fromList(List.filled(32, 1)),
@@ -904,7 +904,7 @@ void suite23() {
     });
   }
 
-  for (final variant in ['AccountId', 'SS58', '无效输入']) {
+  for (final variant in ['AccountId', 'CC58', '无效输入']) {
     testWidgets('冷导入手填 $variant 由真实 SDK 处理', (tester) async {
       _disposeWidgetBeforeStores(tester);
       final before = (await tester.runAsync(
@@ -913,7 +913,7 @@ void suite23() {
       final wallet = _makeColdWallet();
       final input = switch (variant) {
         'AccountId' => wallet.accountId,
-        'SS58' => wallet.ss58Address,
+        'CC58' => wallet.cc58Address,
         _ => '0x12',
       };
       bool? result;
@@ -1169,7 +1169,7 @@ void suite23() {
     );
     await tester.pump();
     expect(find.text('账户详情'), findsOneWidget);
-    expect(find.text(account.ss58Address), findsOneWidget);
+    expect(find.text(account.cc58Address), findsOneWidget);
     expect(find.byKey(const ValueKey('wallet-detail-header')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('wallet-identity-qr-button')),
@@ -1384,7 +1384,7 @@ void suite23() {
       walletIndex: 0,
       walletName: '原异常钱包',
       accountId: id,
-      ss58Address: citizenSs58FromAccountId(id),
+      cc58Address: citizenCc58FromAccountId(id),
       diagnosticReason: CitizenWalletDiagnosticReason.invalidSignMode,
       signMode: null,
       cleanupTargets: CitizenWalletCleanupTargets(
@@ -1444,7 +1444,7 @@ void suite23() {
           walletIndex: 0,
           walletName: '异常热钱包',
           accountId: id,
-          ss58Address: null,
+          cc58Address: null,
           diagnosticReason: CitizenWalletDiagnosticReason.invalidStructure,
           signMode: CitizenWalletSignMode.hot,
           cleanupTargets: CitizenWalletCleanupTargets(
@@ -1617,7 +1617,7 @@ void suite23() {
       final result = service.prepareTransfer(
         OnchainPaymentDraft(
           sourceAccountId: childId,
-          toAddress: _makeColdWallet(walletIndex: 3).ss58Address,
+          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
           amountFen: BigInt.from(100),
           symbol: 'GMB',
           remark: '',
@@ -1655,7 +1655,7 @@ void suite23() {
       payments.prepareTransfer(
         OnchainPaymentDraft(
           sourceAccountId: _coldWalletSnapshot().accounts.single.accountId,
-          toAddress: _makeColdWallet(walletIndex: 3).ss58Address,
+          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
           amountFen: BigInt.from(100),
           symbol: 'GMB',
           remark: '',
@@ -1686,7 +1686,7 @@ void suite23() {
       payments.prepareTransfer(
         OnchainPaymentDraft(
           sourceAccountId: _coldWalletSnapshot().accounts.single.accountId,
-          toAddress: _makeColdWallet(walletIndex: 3).ss58Address,
+          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
           amountFen: -BigInt.one,
           symbol: 'GMB',
           remark: '',
@@ -1705,7 +1705,7 @@ void suite23() {
       payments.prepareTransfer(
         OnchainPaymentDraft(
           sourceAccountId: _coldWalletSnapshot().accounts.single.accountId,
-          toAddress: _makeColdWallet(walletIndex: 3).ss58Address,
+          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
           amountFen: BigInt.one << 128,
           symbol: 'GMB',
           remark: '',
@@ -2188,7 +2188,7 @@ void suite23() {
       expect(icon.icon, Icons.account_balance_wallet_rounded);
       expect(icon.color, AppTheme.danger);
       expect(find.text('1.00'), findsOneWidget);
-      expect(find.text(account.ss58Address), findsNothing);
+      expect(find.text(account.cc58Address), findsNothing);
       expect(find.textContaining('......'), findsNothing);
       _scenario.balancesAction = (ids) => [
         for (final id in ids)
@@ -2639,13 +2639,13 @@ CitizenWalletState _copyState(
 );
 CitizenWalletState _withHotChild(String id, String name) {
   final s = testCitizenWalletState(), p = s.hotProfile!;
-  final address = citizenSs58FromAccountId(id);
+  final address = citizenCc58FromAccountId(id);
   final child = CitizenWalletStateAccount(
     signMode: CitizenWalletSignMode.hot,
     walletIndex: 0,
     accountIndex: 1,
     accountId: id,
-    ss58Address: address,
+    cc58Address: address,
     name: name,
     createdAtMillis: BigInt.one,
     isDefault: false,
@@ -2662,7 +2662,7 @@ CitizenWalletState _withHotChild(String id, String name) {
       CitizenAccount(
         index: 1,
         accountId: id,
-        ss58Address: address,
+        cc58Address: address,
         name: name,
         createdAtMillis: BigInt.one,
         isActive: false,
@@ -2696,7 +2696,7 @@ CitizenWalletState _renameState(
                 CitizenAccount(
                   index: a.index,
                   accountId: a.accountId,
-                  ss58Address: a.ss58Address,
+                  cc58Address: a.cc58Address,
                   name: a.accountId == id ? name : a.name,
                   createdAtMillis: a.createdAtMillis,
                   isActive: a.isActive,
@@ -2710,7 +2710,7 @@ CitizenWalletState _renameState(
           walletIndex: a.walletIndex,
           accountIndex: a.accountIndex,
           accountId: a.accountId,
-          ss58Address: a.ss58Address,
+          cc58Address: a.cc58Address,
           name: a.accountId == id ? name : a.name,
           createdAtMillis: a.createdAtMillis,
           isDefault: a.isDefault,
@@ -2847,7 +2847,7 @@ void suite25() {
       walletIndex: index,
       accountIndex: mode == CitizenWalletSignMode.hot ? index : null,
       accountId: accountId,
-      ss58Address: citizenSs58FromAccountId(accountId),
+      cc58Address: citizenCc58FromAccountId(accountId),
       name: name,
       createdAtMillis: BigInt.zero,
       isDefault: isDefault,
@@ -2910,7 +2910,7 @@ void suite25() {
         walletIndex: 0,
         walletName: '原异常钱包',
         accountId: account().accountId,
-        ss58Address: null,
+        cc58Address: null,
         diagnosticReason: CitizenWalletDiagnosticReason.invalidStructure,
         signMode: mode,
         cleanupTargets: null,

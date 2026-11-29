@@ -971,7 +971,7 @@ class RebindAccountSheet extends StatelessWidget {
                       EdgeInsets.only(bottom: AppLayout.scaled(context, 10)),
                   child: _AccountOption(
                     account: account,
-                    shortAddress: _rebindShortAddress(account.ss58Address),
+                    shortAddress: _rebindShortAddress(account.cc58Address),
                     onTap: () => Navigator.of(context).pop(account.accountId),
                   ),
                 ),

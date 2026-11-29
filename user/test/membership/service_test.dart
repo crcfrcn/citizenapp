@@ -128,7 +128,7 @@ class _ChangedIdentity extends Fake implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
     accountId: f.account(1),
-    accountAddress: citizenSs58FromAccountId(f.account(1)),
+    accountAddress: citizenCc58FromAccountId(f.account(1)),
     snapshot: CitizenIdentityChainSnapshot(
       cidNumber: f.cidB,
       accountId: citizenAccountIdBytes(f.account(1)),

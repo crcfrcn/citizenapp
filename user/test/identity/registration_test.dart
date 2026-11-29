@@ -114,7 +114,7 @@ class _RegisteredCache implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
     accountId: _accountId,
-    accountAddress: 'ss58-demo',
+    accountAddress: 'cc58-demo',
     snapshot: CitizenIdentityChainSnapshot(
       cidNumber: 'CN220-CTZN2-100000001-2026',
       accountId: Uint8List.fromList(List.filled(32, 0x11)),
@@ -132,7 +132,7 @@ class _UnregisteredCache implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => const FinalizedIdentity(
     accountId: _accountId,
-    accountAddress: 'ss58-demo',
+    accountAddress: 'cc58-demo',
     snapshot: null,
   );
 
@@ -168,7 +168,7 @@ class _FlowService implements MyIdService {
           walletIndex: 0,
           accountIndex: 0,
           accountId: _accountId,
-          ss58Address: 'ss58-demo',
+          cc58Address: 'cc58-demo',
           name: '账户0',
           createdAtMillis: BigInt.zero,
           isDefault: true,
@@ -465,7 +465,7 @@ CitizenWalletStateAccount _account({int index = 0, String? id}) =>
       walletIndex: 0,
       accountIndex: index,
       accountId: id ?? '0x${index.toRadixString(16).padLeft(64, '0')}',
-      ss58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
+      cc58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
       name: '账户$index',
       createdAtMillis: BigInt.zero,
       isDefault: index == 0,

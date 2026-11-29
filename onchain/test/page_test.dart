@@ -188,7 +188,7 @@ CitizenWalletStateAccount _wallet({
     walletIndex: index,
     accountIndex: index,
     name: name,
-    ss58Address: address,
+    cc58Address: address,
     accountId: accountId,
     createdAtMillis: BigInt.from(index),
     isDefault: true,
@@ -302,7 +302,7 @@ void _registerPage() {
       final core = await openTestSdk();
       var reads = 0, watches = 0;
       final service = _FeedbackService(
-        citizenSs58FromAccountId(_walletBAccountId),
+        citizenCc58FromAccountId(_walletBAccountId),
       );
       final history = WalletTransactionHistoryService(
         events: const Stream.empty(),
@@ -348,7 +348,7 @@ void _registerPage() {
               currentWalletLoader: () async => _wallet(
                 index: 0,
                 name: '测试钱包',
-                address: citizenSs58FromAccountId(_walletAAccountId),
+                address: citizenCc58FromAccountId(_walletAAccountId),
                 accountId: _walletAAccountId,
               ),
               balanceLoader: (_) async => BigInt.from(10000),
@@ -379,7 +379,7 @@ void _registerPage() {
       final fields = find.byType(TextField);
       await tester.enterText(
         fields.at(0),
-        citizenSs58FromAccountId(_walletBAccountId),
+        citizenCc58FromAccountId(_walletBAccountId),
       );
       await tester.enterText(fields.at(1), '1');
       await tester.ensureVisible(find.text('签名交易'));
@@ -546,7 +546,7 @@ void _registerPage() {
       find.byWidgetPredicate(
         (w) =>
             w is TextField &&
-            w.decoration?.hintText == '请输入 公民链SS58地址 或 以太坊0x地址',
+            w.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
       ),
       address,
     );
@@ -845,7 +845,7 @@ void _registerPage() {
     expect(service.preparations, 0);
     final field = find.byWidgetPredicate(
       (w) =>
-          w is TextField && w.decoration?.hintText == '请输入 公民链SS58地址 或 以太坊0x地址',
+          w is TextField && w.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
     );
     expect(tester.widget<TextField>(field).controller!.text, address);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -895,7 +895,7 @@ void _registerPage() {
       final field = find.byWidgetPredicate(
         (w) =>
             w is TextField &&
-            w.decoration?.hintText == '请输入 公民链SS58地址 或 以太坊0x地址',
+            w.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
       );
       await select(cid);
       expect(reads, 1);
@@ -1173,7 +1173,7 @@ void _registerPage() {
       find.byWidgetPredicate(
         (widget) =>
             widget is TextField &&
-            widget.decoration?.hintText == '请输入 公民链SS58地址 或 以太坊0x地址',
+            widget.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
       ),
     );
     expect(addressField.controller?.text, recipient);

@@ -71,15 +71,15 @@ void _registerService() {
     final mapped = Uint8List.fromList(List.filled(32, 0xbb));
     final recipient = await _ethereumService(mapped: mapped)
         .resolveRecipient(address: _ethereum);
-    expect(recipient.address, citizenSs58FromAccountIdBytes(mapped));
+    expect(recipient.address, citizenCc58FromAccountIdBytes(mapped));
     expect(recipient.blockHash, _block.hash);
   });
-  test('无映射时补EE，0x与对应SS58生成完全相同的原交易调用', () async {
+  test('无映射时补EE，0x与对应CC58生成完全相同的原交易调用', () async {
     final expected = Uint8List.fromList([
       ..._ethereumBytes,
       ...List.filled(12, 0xee),
     ]);
-    final ss58 = citizenSs58FromAccountIdBytes(expected);
+    final cc58 = citizenCc58FromAccountIdBytes(expected);
     for (final address in [
       _ethereum,
       _ethereum.toLowerCase(),
@@ -88,9 +88,9 @@ void _registerService() {
       final recipient = await _ethereumService().resolveRecipient(
         address: ' $address ',
       );
-      expect(recipient.address, ss58);
+      expect(recipient.address, cc58);
       final native = await OnchainPaymentService().resolveRecipient(
-        address: ss58,
+        address: cc58,
       );
       Future<Uint8List> encode(String address) async {
         late Uint8List captured;
@@ -107,7 +107,7 @@ void _registerService() {
     late Uint8List call;
     final destination = Uint8List.fromList(List<int>.filled(32, 0x11));
     await _transferService(onCall: (value) => call = value).prepareTransfer(
-      _draft(citizenSs58FromAccountIdBytes(destination), remark: 'ab'),
+      _draft(citizenCc58FromAccountIdBytes(destination), remark: 'ab'),
     );
     expect(call, [
       4,
@@ -123,7 +123,7 @@ void _registerService() {
   });
 
   test('非法金额、地址和超长 UTF-8 备注在 SDK 准备前拒绝', () async {
-    final valid = citizenSs58FromAccountId('0x${'11' * 32}');
+    final valid = citizenCc58FromAccountId('0x${'11' * 32}');
     final service = _transferService(onCall: (_) => fail('非法草稿不得准备'));
     for (final draft in [
       _draft(valid, amount: BigInt.zero),
@@ -147,7 +147,7 @@ void _registerService() {
     );
     await expectLater(
       service.prepareTransfer(
-        _draft(citizenSs58FromAccountId('0x${'11' * 32}')),
+        _draft(citizenCc58FromAccountId('0x${'11' * 32}')),
       ),
       throwsA(isA<OnchainPaymentException>()),
     );
@@ -194,12 +194,12 @@ void _registerService() {
       );
     }
   });
-  test('SS58校验前缀、校验和和账户长度，无需读取链', () async {
+  test('CC58校验前缀、校验和和账户长度，无需读取链', () async {
     final account = Uint8List.fromList(List.filled(32, 0xbb));
     for (final address in [
       '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
       'invalid',
-      '${citizenSs58FromAccountIdBytes(account)}1',
+      '${citizenCc58FromAccountIdBytes(account)}1',
     ]) {
       await expectLater(
         OnchainPaymentService().resolveRecipient(address: address),
@@ -218,7 +218,7 @@ void _registerService() {
       mapped: mapped,
       migrationPending: true,
     ).resolveRecipient(address: _ethereum);
-    expect(recipient.address, citizenSs58FromAccountIdBytes(mapped));
+    expect(recipient.address, citizenCc58FromAccountIdBytes(mapped));
   });
 
   test('映射读取失败原样抛出，坏长度不降级补EE', () async {
@@ -293,11 +293,11 @@ void _registerService() {
     );
     final reader = _Reader(binding);
     final target = await service(reader).resolveRecipient(
-      address: citizenSs58FromAccountId('0x${'bb' * 32}'),
+      address: citizenCc58FromAccountId('0x${'bb' * 32}'),
       cidNumber: _cid,
     );
     expect(reader.reads, 1);
-    expect(target.address, citizenSs58FromAccountId(binding.accountIdText));
+    expect(target.address, citizenCc58FromAccountId(binding.accountIdText));
     expect(target.cidNumber, _cid);
     expect(target.bindRev, 2);
     expect(target.blockHash, binding.block!.hash);
@@ -306,7 +306,7 @@ void _registerService() {
     final reader = _Reader(null);
     await expectLater(
       service(reader).resolveRecipient(
-        address: citizenSs58FromAccountId('0x${'bb' * 32}'),
+        address: citizenCc58FromAccountId('0x${'bb' * 32}'),
         cidNumber: _cid,
       ),
       throwsStateError,
@@ -315,7 +315,7 @@ void _registerService() {
   });
   test('直接账户转账不解析CID', () async {
     final reader = _Reader(null);
-    final address = citizenSs58FromAccountId('0x${'bb' * 32}');
+    final address = citizenCc58FromAccountId('0x${'bb' * 32}');
     expect(
       (await service(reader).resolveRecipient(address: address)).address,
       address,

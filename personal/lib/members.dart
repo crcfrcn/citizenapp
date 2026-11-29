@@ -405,7 +405,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
         children: List.generate(widget.admins.length, (index) {
           final admin = widget.admins[index];
           final accountId = admin.accountId;
-          final ss58 = _accountIdToSs58(accountId);
+          final cc58 = _accountIdToCc58(accountId);
           final isCreator =
               widget.creatorAccount != null &&
               widget.creatorAccount!.toLowerCase() == accountId;
@@ -428,7 +428,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
                 ),
                 title: Text('${admin.familyName}${admin.givenName}'),
                 subtitle: Text(
-                  isCreator ? '$ss58\n创建者' : ss58,
+                  isCreator ? '$cc58\n创建者' : cc58,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(11),
                     fontFamily: 'monospace',
@@ -474,9 +474,9 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
   }
 
   /// 截断 SDK 返回的公民链地址，适配当前列表行宽。
-  String _accountIdToSs58(String accountId) {
+  String _accountIdToCc58(String accountId) {
     try {
-      final address = citizenSs58FromAccountId(accountId);
+      final address = citizenCc58FromAccountId(accountId);
       if (address.length <= 24) return address;
       return '${address.substring(0, 12)}…${address.substring(address.length - 8)}';
     } on FormatException {
@@ -922,7 +922,7 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
             children: [
               Text('${index + 1}'),
               SizedBox(width: AppLayout.scaledValue(8)),
-              Expanded(child: Text(citizenSs58FromAccountId(admin.accountId))),
+              Expanded(child: Text(citizenCc58FromAccountId(admin.accountId))),
               IconButton(
                 padding: EdgeInsets.zero,
                 tooltip: '移除',
@@ -1071,7 +1071,7 @@ class PersonalMembersDiffCard extends StatelessWidget {
             dense: true,
             title: Text('${admin.familyName}${admin.givenName}'),
             subtitle: Text(
-              '${citizenSs58FromAccountId(admin.accountId)}\n'
+              '${citizenCc58FromAccountId(admin.accountId)}\n'
               '余额：${(balances[admin.accountId] == null ? '--' : formatFen(balances[admin.accountId]!))} 元',
             ),
           ),

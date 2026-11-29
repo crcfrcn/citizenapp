@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 final class _Socket implements ChatSocket {
   final controller = StreamController<Object?>();
   final sent = <ChatFrame>[];
+  final closed = Completer<void>();
   void Function(ChatFrame)? respond;
   int closes = 0;
   bool failClose = false;
@@ -40,6 +41,7 @@ final class _Socket implements ChatSocket {
     closes++;
     if (failClose) throw StateError('synthetic close failure');
     if (!controller.isClosed) unawaited(controller.close());
+    if (!closed.isCompleted) closed.complete();
   }
 }
 
@@ -317,6 +319,8 @@ void _registerChatConnectionLifecycle() {
     );
     await http.enteredGet.future;
     await pending;
+    // HTTPS 取消和 WSS 关闭分别由到期定时器驱动，等待实际关闭后核对次数。
+    await socket.closed.future.timeout(const Duration(seconds: 2));
     http.response.complete(
       ChatHttpResponse(
         statusCode: 200,

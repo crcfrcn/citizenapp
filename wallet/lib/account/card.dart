@@ -97,7 +97,7 @@ class WalletDetailBody extends StatelessWidget {
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => context.read<WalletNavigation>().history(
-                accountAddress: account.ss58Address,
+                accountAddress: account.cc58Address,
                 accountId: account.accountId,
               ),
             ),
@@ -198,7 +198,7 @@ class _WalletIdentityCardState extends State<WalletIdentityCard> {
     _copyDialogOpen = true;
     try {
       final accountId = widget.wallet.accountId;
-      final ss58Address = widget.wallet.ss58Address;
+      final cc58Address = widget.wallet.cc58Address;
       final ethereum = citizenEvmAddressFromAccountId(accountId);
       final loader =
           widget.evmAddressLoader ??
@@ -245,8 +245,8 @@ class _WalletIdentityCardState extends State<WalletIdentityCard> {
                   children: [
                     const Text('公民链地址'),
                     Text(
-                      ss58Address,
-                      key: const ValueKey('wallet-copy-ss58-address'),
+                      cc58Address,
+                      key: const ValueKey('wallet-copy-cc58-address'),
                     ),
                     const SizedBox(height: 16),
                     const Text('以太坊地址'),
@@ -270,8 +270,8 @@ class _WalletIdentityCardState extends State<WalletIdentityCard> {
               ),
               actions: [
                 TextButton(
-                  key: const ValueKey('wallet-copy-ss58-button'),
-                  onPressed: () => copy(ss58Address),
+                  key: const ValueKey('wallet-copy-cc58-button'),
+                  onPressed: () => copy(cc58Address),
                   child: const Text('公民链地址'),
                 ),
                 TextButton(
@@ -302,7 +302,7 @@ class _WalletIdentityCardState extends State<WalletIdentityCard> {
     double availableWidth,
     TextStyle style,
   ) {
-    final address = widget.wallet.ss58Address;
+    final address = widget.wallet.cc58Address;
     const copySlotWidth = 36.0;
 
     bool fits(String text, double width) {
@@ -833,7 +833,7 @@ class _BalanceAction extends StatelessWidget {
 
 /// 构造固定账户码（`QR_V1 k=5 account_id_code`）。
 ///
-/// 本机账户名称和 SS58 地址只用于弹窗展示，绝不进入二维码载荷；账户授权与关系主键
+/// 本机账户名称和 CC58 地址只用于弹窗展示，绝不进入二维码载荷；账户授权与关系主键
 /// 始终是规范 `account_id`。
 @visibleForTesting
 Future<String> buildWalletAccountQrData(CitizenSdk qr, String accountId) =>
@@ -850,7 +850,7 @@ Future<void> showWalletQrDialog(
 }) async {
   final String accountAddress;
   try {
-    accountAddress = citizenSs58FromAccountId(accountId);
+    accountAddress = citizenCc58FromAccountId(accountId);
   } on FormatException {
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('账户标识无效，无法生成二维码')));

@@ -64,7 +64,7 @@ class _User implements CurrentUserContext {
     return CurrentUser(
       account: CitizenWalletStateAccount(
         accountId: '0x${'11' * 32}',
-        ss58Address: 'synthetic',
+        cc58Address: 'synthetic',
         name: '评论测试',
         walletIndex: 0,
         accountIndex: 0,

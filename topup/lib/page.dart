@@ -492,7 +492,7 @@ class TopupDetails extends StatelessWidget {
         row(
           context,
           label: '目标账户',
-          value: citizenSs58FromAccountId(payment.accountId),
+          value: citizenCc58FromAccountId(payment.accountId),
           copyable: true,
         ),
         row(

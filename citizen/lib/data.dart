@@ -42,7 +42,7 @@ Uint8List deriveAccountId({required int opTag, required List<int> payload}) {
   final input = <int>[
     ...utf8.encode(_domain),
     opTag & 0xFF,
-    ...CitizenScale.unsigned(BigInt.from(citizenSs58Prefix), 2),
+    ...CitizenScale.unsigned(BigInt.from(citizenCc58Prefix), 2),
     ...payload,
   ];
   return CitizenScale.blake2b256(input);

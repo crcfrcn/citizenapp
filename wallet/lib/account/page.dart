@@ -428,10 +428,10 @@ class _WalletTabState extends State<WalletTab> {
         return;
       }
       setState(() {
-        // 身份服务返回SS58展示地址；经SDK解码后再与目录AccountId比较。
+        // 身份服务返回CC58展示地址；经SDK解码后再与目录AccountId比较。
         final address = identity.votingAccountId;
         _identityAccountId = identity.isCitizen && address != null
-            ? citizenAccountIdFromBytes(citizenAccountIdBytesFromSs58(address))
+            ? citizenAccountIdFromBytes(citizenAccountIdBytesFromCc58(address))
             : null;
       });
     } catch (error) {
@@ -1773,7 +1773,7 @@ class WalletListTile extends StatelessWidget {
   /// 账户级统一顺序第一项；它等于本机当前默认用户。
   final bool isDefault;
 
-  /// account_id、SS58 或签名模式损坏：不显示余额，改显警示，点击进入严格重标确认。
+  /// account_id、CC58 或签名模式损坏：不显示余额，改显警示，点击进入严格重标确认。
   final bool isBroken;
 
   /// 删除/默认账户变更期间禁用菜单，禁止第二条写路径并发启动。
@@ -2470,7 +2470,7 @@ class _ImportColdWalletPageState extends State<ImportColdWalletPage> {
 
   @override
   Widget build(BuildContext context) {
-    const prompt = '请输入 AccountId 或公民链 SS58 地址';
+    const prompt = '请输入 AccountId 或公民链 CC58 地址';
     return Scaffold(
       appBar: AppBar(
         title: const Text('导入冷钱包'),

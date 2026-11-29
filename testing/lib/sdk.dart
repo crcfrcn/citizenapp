@@ -268,7 +268,7 @@ CitizenWalletProfile testCitizenWalletProfile() => CitizenWalletProfile(
     CitizenAccount(
       index: 0,
       accountId: testCitizenAccountId,
-      ss58Address: citizenSs58FromAccountId(testCitizenAccountId),
+      cc58Address: citizenCc58FromAccountId(testCitizenAccountId),
       name: '钱包0',
       createdAtMillis: BigInt.one,
       isActive: true,
@@ -285,7 +285,7 @@ CitizenWalletState testCitizenWalletState() => CitizenWalletState(
       walletIndex: 0,
       accountIndex: 0,
       accountId: testCitizenAccountId,
-      ss58Address: citizenSs58FromAccountId(testCitizenAccountId),
+      cc58Address: citizenCc58FromAccountId(testCitizenAccountId),
       name: '钱包0',
       createdAtMillis: BigInt.one,
       isDefault: true,

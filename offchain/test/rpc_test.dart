@@ -70,7 +70,7 @@ void main() {
       final other = Rpc(44);
       final ok = Rpc(
         '300',
-        onCall: (args) => expect(args, [citizenSs58FromAccountId(id)]),
+        onCall: (args) => expect(args, [citizenCc58FromAccountId(id)]),
       );
       var primary = ok;
       final balances = ClearingBalances(

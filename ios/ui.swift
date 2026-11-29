@@ -529,7 +529,7 @@ final class RunnerUITests: XCTestCase {
       for _ in 0..<3 where !cold.isHittable { app.swipeUp() }
       XCTAssertTrue(cold.isHittable && cold.isEnabled)
       cold.tap()
-      let predicate = NSPredicate(format: "label CONTAINS %@", "请输入 AccountId 或公民链 SS58 地址")
+      let predicate = NSPredicate(format: "label CONTAINS %@", "请输入 AccountId 或公民链 CC58 地址")
       let multiline = app.textViews.matching(predicate).firstMatch
       let singleline = app.textFields.matching(predicate).firstMatch
       let field = multiline.waitForExistence(timeout: 3) ? multiline : singleline
@@ -623,7 +623,7 @@ final class RunnerUITests: XCTestCase {
     for _ in 0..<3 where !cold.isHittable { app.swipeUp() }
     XCTAssertTrue(cold.waitForExistence(timeout: 10))
     cold.tap()
-    let predicate = NSPredicate(format: "label CONTAINS %@", "请输入 AccountId 或公民链 SS58 地址")
+    let predicate = NSPredicate(format: "label CONTAINS %@", "请输入 AccountId 或公民链 CC58 地址")
     let multiline = app.textViews.matching(predicate).firstMatch
     let field = multiline.waitForExistence(timeout: 3) ? multiline : app.textFields.matching(predicate).firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 10))

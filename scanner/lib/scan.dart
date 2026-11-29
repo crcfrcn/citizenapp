@@ -247,7 +247,7 @@ class _QrScanPageState extends State<QrScanPage> {
           QrScanMode.transfer || QrScanMode.dispatch,
           CitizenQrKind.accountId || CitizenQrKind.userContact,
         ):
-          _popPage(QrScanTransferResult(toAddress: result!.ss58Address!));
+          _popPage(QrScanTransferResult(toAddress: result!.cc58Address!));
         case (
           QrScanMode.transfer || QrScanMode.dispatch,
           CitizenQrKind.userTransfer,
@@ -338,7 +338,7 @@ class _QrScanPageState extends State<QrScanPage> {
     final body = result.document;
     _popPage(
       QrScanTransferResult(
-        toAddress: result.ss58Address!,
+        toAddress: result.cc58Address!,
         amount: body.amount!.isEmpty ? null : body.amount,
         symbol: body.symbol!.isEmpty ? null : body.symbol,
         memo: body.memo!.isEmpty ? null : body.memo,
@@ -693,7 +693,7 @@ class _ScanCornerPainter extends CustomPainter {
 class AddressScanButton extends StatelessWidget {
   const AddressScanButton({super.key, required this.onAddressScanned});
 
-  /// 扫到地址后回传 SS58。
+  /// 扫到地址后回传 CC58。
   ///
   /// 只回传、不代写调用方的 controller：各页提交按钮可用态、错误文案清除等副作用
   /// 只有调用方自己清楚，代写会悄悄吃掉它们的 `setState`。

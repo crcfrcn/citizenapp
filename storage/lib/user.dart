@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:isar_community/isar.dart';
-import 'package:citizen_sdk/citizen_sdk.dart' show citizenSs58FromAccountId;
+import 'package:citizen_sdk/citizen_sdk.dart' show citizenCc58FromAccountId;
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_storage/core.dart';
 part 'user.g.dart';
@@ -763,7 +763,7 @@ class Entry {
 
   /// 对方地址由真实收发双方和所属账户确定；净额含手续费，不能用正负号猜测。
   @ignore
-  String? get peerAddress => fromAddress == citizenSs58FromAccountId(accountId)
+  String? get peerAddress => fromAddress == citizenCc58FromAccountId(accountId)
       ? toAddress
       : fromAddress;
 

@@ -41,7 +41,7 @@ class User implements CurrentUserContext {
   Future<CurrentUser?> resolve() async => CurrentUser(
     account: CitizenWalletStateAccount(
       accountId: fixtureAccountId,
-      ss58Address: 'synthetic',
+      cc58Address: 'synthetic',
       name: '测试',
       walletIndex: 0,
       accountIndex: 0,

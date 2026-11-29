@@ -116,7 +116,7 @@ class RuntimeUpgradeProposalInfo {
 
   final BigInt proposalId;
   final String actorCidNumber;
-  final String proposer; // SS58 (ss58Format 走 citizenSs58Prefix 单源)
+  final String proposer; // CC58 (cc58Format 走 citizenCc58Prefix 单源)
   final String reason; // UTF-8 decoded
   final String codeHashHex; // 32-byte hash as hex
   final String expectedPowParamsHashHex;

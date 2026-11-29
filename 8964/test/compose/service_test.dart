@@ -605,7 +605,7 @@ SquareIdentityState _identity({required String? cidNumber}) {
     displayName: '公开昵称',
     cidNumber: cidNumber,
     walletIndex: 1,
-    accountAddress: 'citizen_test_signer_ss58_address',
+    accountAddress: 'citizen_test_signer_cc58_address',
     signMode: CitizenWalletSignMode.hot,
   );
 }
@@ -940,7 +940,7 @@ class _PublishIdentityResolver implements FinalizedIdentityResolver {
     return FinalizedIdentity(
       accountId:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      accountAddress: 'citizen_test_signer_ss58_address',
+      accountAddress: 'citizen_test_signer_cc58_address',
       snapshot: registered
           ? CitizenIdentityChainSnapshot(
               cidNumber: 'CN001-CTZN-000000001-2026',

@@ -30,10 +30,10 @@ class TransferProposalInfo {
   final BigInt proposalId;
   final String? actorCidNumber;
   final Uint8List fundingAccountId;
-  final String beneficiary; // SS58
+  final String beneficiary; // CC58
   final BigInt amountFen;
   final String remark;
-  final String proposer; // SS58
+  final String proposer; // CC58
 
   /// 0=voting, 1=passed, 2=rejected, null=unknown
   final int? status;
@@ -68,10 +68,10 @@ class SafetyFundProposalInfo {
   final BigInt proposalId;
   final String actorCidNumber;
   final Uint8List institutionAccountId;
-  final String beneficiary; // SS58
+  final String beneficiary; // CC58
   final BigInt amountFen;
   final String remark;
-  final String proposer; // SS58
+  final String proposer; // CC58
   final int? status;
 }
 
@@ -90,7 +90,7 @@ class SweepProposalInfo {
   final String actorCidNumber;
   final Uint8List institutionAccountId;
   final BigInt amountFen;
-  final String proposer; // SS58
+  final String proposer; // CC58
   final int? status;
 }
 

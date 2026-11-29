@@ -76,7 +76,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
   CitizenChainSyncStatus? _chainProgress;
   String? _chainProgressError;
 
-  late final String _fromSs58;
+  late final String _fromCc58;
   late CitizenWalletStateAccount _selectedWallet;
 
   @override
@@ -88,7 +88,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
           ? ''
           : defaultInstitutionProposerRoleCode(widget.institution!),
     );
-    _fromSs58 = citizenSs58FromAccountId(widget.fundingAccountId);
+    _fromCc58 = citizenCc58FromAccountId(widget.fundingAccountId);
     _amountController.addListener(_onAmountChanged);
   }
 
@@ -138,12 +138,12 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       return false;
     }
     try {
-      citizenAccountIdBytesFromSs58(address);
+      citizenAccountIdBytesFromCc58(address);
     } on FormatException {
       setState(() => _addressError = '地址格式无效');
       return false;
     }
-    if (address == _fromSs58) {
+    if (address == _fromCc58) {
       setState(() => _addressError = '收款地址不能与机构地址相同');
       return false;
     }
@@ -403,7 +403,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               // ──── 转出地址（只读） ────
               _buildLabel('转出地址'),
               SizedBox(height: AppLayout.scaled(context, 6)),
-              _buildReadOnlyField(_fromSs58),
+              _buildReadOnlyField(_fromCc58),
               SizedBox(height: AppLayout.scaled(context, 16)),
 
               // ──── 收款地址 ────
@@ -412,7 +412,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               TextField(
                 controller: _beneficiaryController,
                 decoration: InputDecoration(
-                  hintText: '输入 SS58 格式地址',
+                  hintText: '输入 CC58 格式地址',
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -641,7 +641,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
             SizedBox(width: AppLayout.scaledValue(8)),
             Expanded(
               child: Text(
-                _truncateAddress(wallets.first.ss58Address),
+                _truncateAddress(wallets.first.cc58Address),
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(13),
                   fontFamily: 'monospace',
@@ -680,7 +680,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                   SizedBox(width: AppLayout.scaledValue(6)),
                   Expanded(
                     child: Text(
-                      _truncateAddress(w.ss58Address),
+                      _truncateAddress(w.cc58Address),
                       style: TextStyle(
                         fontSize: AppLayout.scaledValue(13),
                         fontFamily: 'monospace',

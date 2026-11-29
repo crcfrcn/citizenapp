@@ -467,13 +467,13 @@ class RuntimeUpgradeService {
       // 协议升级摘要不保存业务状态，避免与投票引擎终态脱节。
       if (offset != data.length) return null;
 
-      final proposerSs58 = citizenSs58FromAccountIdBytes(proposerBytes);
+      final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
       final codeHashHex = _hexEncode(Uint8List.fromList(codeHashBytes));
 
       return RuntimeUpgradeProposalInfo(
         proposalId: proposalId,
         actorCidNumber: actorCidNumber,
-        proposer: proposerSs58,
+        proposer: proposerCc58,
         reason: reason,
         codeHashHex: codeHashHex,
         expectedPowParamsHashHex: _hexEncode(

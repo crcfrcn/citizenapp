@@ -81,7 +81,7 @@ class MyIdState {
   /// 公民档护照状态；已知访客为 null，缺快照为 unknown，读取失败为 queryFailed。
   final MyIdStatus? status;
 
-  /// CID 当前绑定账户的 SS58 展示地址；未注册时为 null。
+  /// CID 当前绑定账户的 CC58 展示地址；未注册时为 null。
   final String? votingAccountId;
   final String? cidNumber;
 
@@ -308,7 +308,7 @@ class MyIdService {
     }
     final saved = await _badgeSnapshotStore.readForAccountId(account.accountId);
     if (saved?.verified == true) {
-      return _stateForSnapshot(account.ss58Address, saved!.identity);
+      return _stateForSnapshot(account.cc58Address, saved!.identity);
     }
     // 既有本地绑定本身已持久保存CID；缺少完整卡片时仍能显示公民号，绝不自动联网。
     final current = await _currentUserContext.resolve();
@@ -329,7 +329,7 @@ class MyIdService {
         'voting' => MyIdTier.voting,
         _ => MyIdTier.visitor,
       },
-      votingAccountId: account.ss58Address,
+      votingAccountId: account.cc58Address,
       cidNumber: cid,
     );
   }
@@ -907,7 +907,7 @@ class MyIdService {
         ? await _identityResolver.resolve()
         : FinalizedIdentity(
             accountId: accountId,
-            accountAddress: account.ss58Address,
+            accountAddress: account.cc58Address,
             snapshot: await _chainReader.readByAccountId(accountId),
           );
     final snapshot = resolved?.snapshot;
@@ -953,7 +953,7 @@ class MyIdService {
     final binding = await _bindingForFinalizedIdentity(
       FinalizedIdentity(
         accountId: accountId,
-        accountAddress: account.ss58Address,
+        accountAddress: account.cc58Address,
         snapshot: snapshot,
       ),
     );
@@ -1561,7 +1561,7 @@ class FinalizedIdentityResolver {
     }
     final result = FinalizedIdentity(
       accountId: account.accountId,
-      accountAddress: account.ss58Address,
+      accountAddress: account.cc58Address,
       snapshot: snapshot,
       walletRevision: key.$2,
       identityRevision: key.$3,
@@ -1908,7 +1908,7 @@ class SquareIdentityService {
     if (defaultAccount == null) return const SquareIdentityState(accountId: '');
     final current = await _stateUserContext.resolve();
     final identityAccountId = defaultAccount.accountId;
-    final identitySs58 = defaultAccount.ss58Address;
+    final identityCc58 = defaultAccount.cc58Address;
     final snapshotStore = badgeSnapshotStore ?? IdentityBadgeSnapshotStore();
     final saved = await snapshotStore.readForAccountId(identityAccountId);
     String? cidNumber = saved?.verified == true
@@ -1941,7 +1941,7 @@ class SquareIdentityService {
       displayName: displayName,
       cidNumber: cidNumber,
       walletIndex: defaultAccount.walletIndex,
-      accountAddress: identitySs58,
+      accountAddress: identityCc58,
       signMode: defaultAccount.signMode,
       cidLevel: cidLevel,
     );

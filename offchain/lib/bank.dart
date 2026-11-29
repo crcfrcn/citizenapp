@@ -308,7 +308,7 @@ class ClearingBankDirectory {
     offset += 2;
     final registeredAt = CitizenScale.readUnsigned(raw, offset, 4).toInt();
     offset += 4;
-    final registeredBy = citizenSs58FromAccountIdBytes(
+    final registeredBy = citizenCc58FromAccountIdBytes(
       raw.sublist(offset, offset + 32),
     );
     return ClearingBankNodeEndpoint(

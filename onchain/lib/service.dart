@@ -193,7 +193,7 @@ class OnchainPaymentService {
   final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
   _getStorage;
 
-  /// 直接地址统一解析为公民链SS58；联系人在签名前核对CID当前有效绑定。
+  /// 直接地址统一解析为公民链CC58；联系人在签名前核对CID当前有效绑定。
   Future<OnchainRecipient> resolveRecipient({
     required String address,
     String? cidNumber,
@@ -202,9 +202,9 @@ class OnchainPaymentService {
       final text = address.trim();
       if (text.startsWith('0x')) return _resolveEthereumRecipient(text);
       try {
-        citizenAccountIdBytesFromSs58(text);
+        citizenAccountIdBytesFromCc58(text);
       } on FormatException {
-        throw const FormatException('公民链SS58地址无效');
+        throw const FormatException('公民链CC58地址无效');
       }
       return OnchainRecipient(address: text);
     }
@@ -218,7 +218,7 @@ class OnchainPaymentService {
       throw StateError('收款人CID当前没有有效钱包绑定');
     }
     return OnchainRecipient(
-      address: citizenSs58FromAccountId(binding.accountIdText),
+      address: citizenCc58FromAccountId(binding.accountIdText),
       cidNumber: cidNumber,
       bindRev: binding.bindRev,
       blockHash: binding.block!.hash,
@@ -229,7 +229,7 @@ class OnchainPaymentService {
     final account = await resolveCitizenEvmAddress(
       address, _getFinalizedHead, _getRuntimeContext, _getStorage,
     );
-    return OnchainRecipient(address: account.ss58Address, blockHash: account.block.hash);
+    return OnchainRecipient(address: account.cc58Address, blockHash: account.block.hash);
   }
 
   /// 首次按默认账户初始化表单；选定后只核对该精确账户，缺失绝不回退账户0。
@@ -290,7 +290,7 @@ class OnchainPaymentService {
     late final Uint8List callData;
     try {
       callData = runtime.encodeCall('Onchain', 'transfer_with_remark', [
-        citizenAccountIdBytesFromSs58(toAddress),
+        citizenAccountIdBytesFromCc58(toAddress),
         draft.amountFen,
         remark,
       ]);

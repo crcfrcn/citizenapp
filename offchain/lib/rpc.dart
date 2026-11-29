@@ -259,7 +259,7 @@ final class ClearingBalance extends ChangeNotifier {
             : await store.readClearingBalance(_accountId, _wssUrl);
         _requireValid();
         if (_forceRefresh || fen == null) {
-          fen = await rpc.queryBalance(citizenSs58FromAccountId(_accountId));
+          fen = await rpc.queryBalance(citizenCc58FromAccountId(_accountId));
           _requireValid();
           await store.writeClearingBalance(_accountId, _wssUrl, fen);
         }

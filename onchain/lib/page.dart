@@ -248,7 +248,7 @@ class OnchainPaymentPanel extends StatefulWidget {
 
 class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     with TxAutoRefreshMixin<OnchainPaymentPanel> {
-  /// 链的 SS58 地址前缀。
+  /// 链的 CC58 地址前缀。
 
   OnchainPaymentService? _paymentService;
   AccountSecurityService? _accountSecurity;
@@ -829,7 +829,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         sdk: sdk,
         prepared: prepared,
         amountFen: amountFen,
-        fromAddress: wallet.ss58Address,
+        fromAddress: wallet.cc58Address,
         toAddress: toAddress,
         remark: remark,
         onRecord: (record) => observedRecord = record,
@@ -1012,7 +1012,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               ),
               decoration:
                   transactionFieldDecoration(
-                    hintText: '请输入 公民链SS58地址 或 以太坊0x地址',
+                    hintText: '请输入 公民链CC58地址 或 以太坊0x地址',
                     suffixIcon: AddressScanButton(
                       onAddressScanned: (accountAddress) => setState(() {
                         _toController.text = accountAddress;
@@ -1184,7 +1184,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                           Navigator.of(context).push(
                             MaterialPageRoute(
                               builder: (_) => TransactionHistoryPage(
-                                accountAddress: _currentWallet!.ss58Address,
+                                accountAddress: _currentWallet!.cc58Address,
                                 accountId: _currentWallet!.accountId,
                               ),
                             ),

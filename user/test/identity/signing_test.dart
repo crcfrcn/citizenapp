@@ -132,7 +132,7 @@ void suite112() {
       walletIndex: 0,
       accountIndex: 0,
       accountId: '0x${'11' * 32}',
-      ss58Address: 'w5CitizenAccount',
+      cc58Address: 'w5CitizenAccount',
       name: '账户0',
       createdAtMillis: BigInt.zero,
       isDefault: true,
@@ -212,7 +212,7 @@ void suite112() {
       walletIndex: 0,
       accountIndex: 5,
       accountId: '0x${'11' * 32}',
-      ss58Address: 'w5CitizenAccount',
+      cc58Address: 'w5CitizenAccount',
       name: '账户5',
       createdAtMillis: BigInt.zero,
       isDefault: true,
@@ -251,7 +251,7 @@ CitizenWalletStateAccount _account({int index = 0, int accountByte = 0xab}) =>
       walletIndex: 0,
       accountIndex: index,
       accountId: '0x${_hexByte(accountByte) * 32}',
-      ss58Address: 'w5FhTestAddress',
+      cc58Address: 'w5FhTestAddress',
       name: '账户$index',
       createdAtMillis: BigInt.zero,
       isDefault: index == 0,
@@ -706,7 +706,7 @@ void suite94() {
       expect(decoded.accountId, '0x${'aa' * 32}');
       expect(
         decoded.accountAddress,
-        citizenSs58FromAccountIdBytes(List.filled(32, 0xaa)),
+        citizenCc58FromAccountIdBytes(List.filled(32, 0xaa)),
       );
       expect(decoded.statusNormal, isTrue);
       expect(decoded.provinceCode, '11');

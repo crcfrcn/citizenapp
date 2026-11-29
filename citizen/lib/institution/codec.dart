@@ -43,8 +43,8 @@ class InstitutionProposalCodec {
       if (action == 2) {
         final cid = read.text(32);
         final account = citizenAccountIdFromBytes(read.take(32)).substring(2);
-        final beneficiary = citizenSs58FromAccountIdBytes(read.take(32));
-        final proposer = citizenSs58FromAccountIdBytes(read.take(32));
+        final beneficiary = citizenCc58FromAccountIdBytes(read.take(32));
+        final proposer = citizenCc58FromAccountIdBytes(read.take(32));
         read.finish();
         return CloseProposalInfo(
           proposalId: id,
@@ -119,7 +119,7 @@ class InstitutionProposalCodec {
           rows.add(
             InstitutionDetailRow(
               '新增账户：$name',
-              citizenSs58FromAccountIdBytes(bytes),
+              citizenCc58FromAccountIdBytes(bytes),
               copyable: true,
             ),
           );
@@ -127,7 +127,7 @@ class InstitutionProposalCodec {
         rows.add(
           InstitutionDetailRow(
             '发起账户',
-            citizenSs58FromAccountIdBytes(read.take(32)),
+            citizenCc58FromAccountIdBytes(read.take(32)),
             copyable: true,
           ),
         );

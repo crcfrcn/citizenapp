@@ -51,7 +51,7 @@ class OffchainClearingPayPage extends StatefulWidget {
   /// 付款方当前钱包(仅支持热钱包)。
   final CitizenWalletStateAccount wallet;
 
-  /// 商户 QR `UserTransferBody.account_address` 收款方 SS58 展示地址。
+  /// 商户 QR `UserTransferBody.account_address` 收款方 CC58 展示地址。
   final String toAddress;
 
   /// 商户 QR `UserTransferBody.bank` 收款方清算行 `cid_number`。
@@ -121,7 +121,7 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
     final chain = context.read<CitizenSdk>();
     try {
       // 1. 付款方绑定的清算行
-      final payerBank = await _nodeRpc.queryUserBank(widget.wallet.ss58Address);
+      final payerBank = await _nodeRpc.queryUserBank(widget.wallet.cc58Address);
       if (payerBank == null || payerBank.isEmpty) {
         _setError('您尚未绑定清算行,请先返回"选择/绑定清算行"完成绑定');
         return;
@@ -196,8 +196,8 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
     setState(() => _state = _PageState.submitting);
     try {
       final payer = citizenAccountIdBytes(widget.wallet.accountId);
-      final recipient = citizenAccountIdBytesFromSs58(widget.toAddress.trim());
-      final nonce = await _nodeRpc.queryNextNonce(widget.wallet.ss58Address);
+      final recipient = citizenAccountIdBytesFromCc58(widget.toAddress.trim());
+      final nonce = await _nodeRpc.queryNextNonce(widget.wallet.cc58Address);
       final payerBankCidBytes = Uint8List.fromList(utf8.encode(_payerBankCid!));
       final recipientBankCidBytes = Uint8List.fromList(
         utf8.encode(_recipientBankCid!),

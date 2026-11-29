@@ -120,7 +120,7 @@ void suite117() {
 
 const _accountId =
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
-const _signerSs58Address = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
+const _signerCc58Address = '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY';
 final Uint8List _pubBytes = Uint8List.fromList(
   List.generate(32, (i) => (i + 7) & 0xff),
 );
@@ -167,7 +167,7 @@ CitizenWalletStateAccount _account({required String accountId, int index = 3}) {
     signMode: CitizenWalletSignMode.hot,
     walletIndex: 0,
     accountIndex: index,
-    ss58Address: _signerSs58Address,
+    cc58Address: _signerCc58Address,
     accountId: accountId,
     name: '账户$index',
     createdAtMillis: BigInt.zero,

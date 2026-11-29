@@ -38,7 +38,7 @@ final _ownerAccount = CitizenWalletStateAccount(
   walletIndex: 1,
   accountIndex: 0,
   accountId: _accountId,
-  ss58Address: 'ss58-owner',
+  cc58Address: 'cc58-owner',
   name: '默认账户',
   createdAtMillis: BigInt.one,
   isDefault: true,
@@ -985,7 +985,7 @@ void main() {
     expect(find.text('备注：张三'), findsOneWidget);
     expect(find.text('身份CID号：CN220-CTZN2-100000001'), findsOneWidget);
     expect(find.text('身份CID号：$_contactCidNumber'), findsNothing);
-    expect(find.textContaining('SS58：'), findsNothing);
+    expect(find.textContaining('CC58：'), findsNothing);
     expect(find.text('建设一个可信、自由的社会'), findsNothing);
     expect(
       find.byKey(const ValueKey('contact-card-$_contactCidNumber')),
@@ -1109,7 +1109,7 @@ void main() {
       _contactCidNumber,
     ).fallbackName;
     expect(find.text(fallback), findsOneWidget);
-    expect(find.textContaining('SS58：'), findsNothing);
+    expect(find.textContaining('CC58：'), findsNothing);
   });
 
   testWidgets('普通点击进入唯一 UserProfilePage', (tester) async {

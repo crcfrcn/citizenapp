@@ -14,7 +14,7 @@ import 'package:saver_gallery/saver_gallery.dart';
 
 // 绘制SDK二维码图像及用户、账户和收款码共用展示外壳。
 
-/// 展示型二维码的共用外壳：标题、顶部大字、完整二维码、SS58 地址和底部说明。
+/// 展示型二维码的共用外壳：标题、顶部大字、完整二维码、CC58 地址和底部说明。
 ///
 /// 三种展示型码(用户码 / 账户码 / 收款码)共用同一套外观,只有载荷与文案不同。
 /// 本组件不构造任何载荷,由调用方传入已序列化好的 [qrData],避免在展示层混入
@@ -38,7 +38,7 @@ class QrDisplayScaffold extends StatefulWidget {
   /// 已序列化的 QR_V1 载荷。
   final String qrData;
 
-  /// 展示态 SS58 地址(可复制);account_id 才是授权真源。
+  /// 展示态 CC58 地址(可复制);account_id 才是授权真源。
   final String accountAddress;
 
   /// 底部说明,必须如实覆盖该码的全部合法扫码场景。
@@ -55,7 +55,7 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
   void _copyAddress() {
     Clipboard.setData(ClipboardData(text: widget.accountAddress));
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('SS58 地址已复制')));
+        .showSnackBar(const SnackBar(content: Text('CC58 地址已复制')));
   }
 
   Future<void> _saveQr() async {

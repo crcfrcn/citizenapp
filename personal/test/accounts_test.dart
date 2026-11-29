@@ -156,7 +156,7 @@ void _registerRevokeInterface() {
                 walletIndex: index,
                 accountIndex: 0,
                 accountId: walletIds[index],
-                ss58Address: citizenSs58FromAccountId(walletIds[index]),
+                cc58Address: citizenCc58FromAccountId(walletIds[index]),
                 name: '成员$index',
                 createdAtMillis: BigInt.one,
                 isDefault: index == 0,

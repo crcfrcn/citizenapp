@@ -1142,7 +1142,7 @@ void suite105() {
     ).fallbackName;
     expect(find.text(fallback), findsWidgets);
     expect(find.text('身份CID号：$_profileCidNumber'), findsOneWidget);
-    expect(find.textContaining('SS58：'), findsNothing);
+    expect(find.textContaining('CC58：'), findsNothing);
     expect(find.text(kOwner), findsNothing);
     expect(find.textContaining('8 互关'), findsOneWidget);
     expect(find.textContaining('2 关注'), findsOneWidget);
@@ -1176,7 +1176,7 @@ void suite105() {
     expect((spans.last as TextSpan).style?.fontSize, 11);
     expect((spans.last as TextSpan).style?.fontWeight, FontWeight.w400);
     expect((spans.last as TextSpan).style?.color, AppTheme.textTertiary);
-    expect(find.byTooltip('复制 SS58 地址'), findsNothing);
+    expect(find.byTooltip('复制 CC58 地址'), findsNothing);
     expect(find.byIcon(Icons.copy), findsNothing);
   });
 
@@ -1215,9 +1215,9 @@ void suite105() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('SS58：'), findsNothing);
+    expect(find.textContaining('CC58：'), findsNothing);
     expect(find.text('身份CID号：$_profileCidNumber'), findsOneWidget);
-    expect(find.byTooltip('复制 SS58 地址'), findsNothing);
+    expect(find.byTooltip('复制 CC58 地址'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -2610,11 +2610,11 @@ void suite106() {
 /// 用户码展示页（`k=3 user_contact`，固定码，多入口复用同一页）。
 ///
 /// 验证点：
-/// - 页面渲染公开昵称、完整 SS58 地址、复制图标和顶部下载图标
+/// - 页面渲染公开昵称、完整 CC58 地址、复制图标和顶部下载图标
 /// - 复制点击不抛异常（Clipboard 在 test 环境由 services binding 静默接管）
 /// - 下载点击进入保存流程不抛异常（单测环境 SaverGallery 无 native 实现，
 ///   走 `_saveQr` 的 catch 兜底；不用 pumpAndSettle，保存中的进度圈永不 settle）
-/// - 用户码输入只传CID和account_id，昵称和SS58不进SDK编码输入
+/// - 用户码输入只传CID和account_id，昵称和CC58不进SDK编码输入
 /// - 本页只出用户码：不存在任何「该出哪种码」的运行时分流（账户维度走账户码页）
 void suite110() {
   const accountId =
@@ -2622,7 +2622,7 @@ void suite110() {
   const cidNumber = 'CN001-CTZN-000000001-2026';
   const displayName = '晨光寻路者';
   const qrData = '{"b":{"c":"$cidNumber","n":"$accountId"},"k":3,"p":"QR_V1"}';
-  final accountAddress = citizenSs58FromAccountId(accountId);
+  final accountAddress = citizenCc58FromAccountId(accountId);
 
   Future<void> openPage(WidgetTester tester, {bool isSelf = false}) async {
     final core = await openTestSdk();

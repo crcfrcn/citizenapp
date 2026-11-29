@@ -82,13 +82,13 @@ void _registerPayment() {
   setUp(() {
     signFails = false;
   }); // SDK纯编码仍走真实Core，不在App复制签名或SCALE算法。
-  final address = citizenSs58FromAccountIdBytes(List.filled(32, 2));
+  final address = citizenCc58FromAccountIdBytes(List.filled(32, 2));
   final wallet = CitizenWalletStateAccount(
     signMode: CitizenWalletSignMode.hot,
     walletIndex: 0,
     accountIndex: 0,
     name: '合成账户',
-    ss58Address: address,
+    cc58Address: address,
     accountId: '0x${'01' * 32}',
     createdAtMillis: BigInt.zero,
     isDefault: true,

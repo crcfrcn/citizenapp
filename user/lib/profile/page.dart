@@ -2566,8 +2566,8 @@ class UserQrPage extends StatelessWidget {
   /// 本人用户码显式标记“我的”；他人页面不得冒充本人。
   final bool isSelf;
 
-  /// 展示态 SS58 地址(account_id 为授权真源,ss58 仅用于展示与二维码载荷)。
-  String get _ss58Address => citizenSs58FromAccountId(accountId);
+  /// 展示态 CC58 地址(account_id 为授权真源,cc58 仅用于展示与二维码载荷)。
+  String get _cc58Address => citizenCc58FromAccountId(accountId);
 
   @override
   Widget build(BuildContext context) {
@@ -2575,7 +2575,7 @@ class UserQrPage extends StatelessWidget {
       title: isSelf ? '我的用户码' : '用户码',
       headline: displayName,
       qrData: qrData,
-      accountAddress: _ss58Address,
+      accountAddress: _cc58Address,
       footerText: '扫描此二维码可加为联系人，或向其转账',
     );
   }

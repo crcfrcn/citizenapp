@@ -522,7 +522,7 @@ class _MultisigProposalDetailPageState
       return;
     }
     AppLog.d(
-      '[VoteDetail] 选中钱包 ${wallet.ss58Address} accountId=${wallet.accountId} isHot=${wallet.signMode == CitizenWalletSignMode.hot}',
+      '[VoteDetail] 选中钱包 ${wallet.cc58Address} accountId=${wallet.accountId} isHot=${wallet.signMode == CitizenWalletSignMode.hot}',
     );
 
     setState(() => _submitting = true);
@@ -664,7 +664,7 @@ class _MultisigProposalDetailPageState
                           DropdownMenuItem(
                             value: wallet.walletIndex,
                             child: Text(
-                              wallet.ss58Address,
+                              wallet.cc58Address,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

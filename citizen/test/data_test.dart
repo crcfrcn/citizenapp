@@ -41,14 +41,14 @@ void _registerGolden() {
   if (!file.existsSync()) throw StateError('账户派生金标缺失：$_fixturePath');
 
   final root = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  final int ss58 = root['ss58_format'] as int;
+  final int cc58 = root['cc58_format'] as int;
   final vectors = (root['vectors'] as List).cast<Map<String, dynamic>>();
 
   group('账户派生金标向量(链端 ↔ Dart 逐字节对齐)', () {
     test('fixture 域常量与本端 _domain 一致', () {
       // 域已改名 GMB(账户派生域),fixture 与 _domain 同步为 GMB。
       expect(root['domain'], 'GMB');
-      expect(ss58, citizenSs58Prefix);
+      expect(cc58, citizenCc58Prefix);
     });
 
     for (final v in vectors) {

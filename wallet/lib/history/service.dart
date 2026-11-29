@@ -405,7 +405,7 @@ final class WalletTransactionHistoryService {
       final addresses = <String, String>{
         for (final c in participants)
           if (time >= c.createdAt)
-            c.accountId: accounts[c.accountId]!.ss58Address,
+            c.accountId: accounts[c.accountId]!.cc58Address,
       };
       final records = await _readRecords(block, time, addresses);
       if (!_current(epoch)) return false;
@@ -500,8 +500,8 @@ final class WalletTransactionHistoryService {
       final from = transfer.fromAccountId;
       final to = transfer.toAccountId;
       final index = transfer.extrinsicIndex;
-      final fromAddress = citizenSs58FromAccountId(from);
-      final toAddress = citizenSs58FromAccountId(to);
+      final fromAddress = citizenCc58FromAccountId(from);
+      final toAddress = citizenCc58FromAccountId(to);
       for (final accountId in {from, to}) {
         if (!addresses.containsKey(accountId)) continue;
         final fee = index != null && attached.add((index, accountId))

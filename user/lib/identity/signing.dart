@@ -320,7 +320,7 @@ class CitizenOccupySignService {
 
 // 完整解码身份确认授权字节及版本和期限，供签名前独立审阅。
 
-/// CitizenSdk SS58 前缀。
+/// CitizenSdk CC58 前缀。
 
 enum CitizenIdentityConsentLevel { voting, candidate }
 
@@ -393,7 +393,7 @@ class VotingIdentityConsentPayload {
   /// 0x 小写 hex,32 字节公民钱包公钥。
   final String accountId;
 
-  /// SS58(prefix 走 citizenSs58Prefix 单源)展示地址。
+  /// CC58(prefix 走 citizenCc58Prefix 单源)展示地址。
   final String accountAddress;
 
   /// YYYYMMDD 整数。
@@ -589,7 +589,7 @@ class VotingIdentityConsentPayload {
         cidLevel: CitizenIdentityConsentLevel.voting,
         cidNumber: cidNumber,
         accountId: citizenAccountIdFromBytes(walletBytes),
-        accountAddress: citizenSs58FromAccountIdBytes(walletBytes),
+        accountAddress: citizenCc58FromAccountIdBytes(walletBytes),
         validFrom: validFrom,
         validUntil: validUntil,
         statusNormal: status == 0,

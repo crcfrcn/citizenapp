@@ -701,7 +701,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                           DropdownMenuItem(
                             value: wallet.walletIndex,
                             child: Text(
-                              wallet.ss58Address,
+                              wallet.cc58Address,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -1210,11 +1210,11 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       return ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(
-          _truncateWalletAddress(wallet.ss58Address),
+          _truncateWalletAddress(wallet.cc58Address),
           style: TextStyle(fontSize: AppLayout.scaledValue(13)),
         ),
         subtitle: Text(
-          citizenSs58FromAccountId(wallet.accountId),
+          citizenCc58FromAccountId(wallet.accountId),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -1248,7 +1248,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      _truncateWalletAddress(wallet.ss58Address),
+                      _truncateWalletAddress(wallet.cc58Address),
                       style: TextStyle(fontSize: AppLayout.scaledValue(13)),
                       overflow: TextOverflow.ellipsis,
                     ),

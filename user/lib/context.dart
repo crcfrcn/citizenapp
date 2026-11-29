@@ -24,7 +24,7 @@ final class CurrentUser {
   final bool verifiedUnregistered;
 
   String get accountId => account.accountId;
-  String get accountAddress => account.ss58Address;
+  String get accountAddress => account.cc58Address;
   String get cidNumber => binding?.cidNumber ?? '';
   int get bindRev => binding?.bindRev ?? 0;
   bool get isRegistered => binding != null;

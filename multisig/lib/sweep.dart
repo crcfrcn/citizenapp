@@ -50,8 +50,8 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
 
   late final String _feeAccountId;
   late final String _mainAccountId;
-  late final String _fromSs58;
-  late final String _toSs58;
+  late final String _fromCc58;
+  late final String _toCc58;
   late CitizenWalletStateAccount _selectedWallet;
 
   @override
@@ -67,8 +67,8 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
     }
     _feeAccountId = feeHex;
     _mainAccountId = widget.institution.mainAccountId;
-    _fromSs58 = citizenSs58FromAccountId(_feeAccountId);
-    _toSs58 = citizenSs58FromAccountId(_mainAccountId);
+    _fromCc58 = citizenCc58FromAccountId(_feeAccountId);
+    _toCc58 = citizenCc58FromAccountId(_mainAccountId);
     _amountController.addListener(_onAmountChanged);
   }
 
@@ -287,11 +287,11 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
               SizedBox(height: AppLayout.scaled(context, 16)),
               _buildLabel('转出账户（费用账户）'),
               SizedBox(height: AppLayout.scaled(context, 6)),
-              _buildReadOnlyField(_fromSs58),
+              _buildReadOnlyField(_fromCc58),
               SizedBox(height: AppLayout.scaled(context, 16)),
               _buildLabel('划入账户（本机构主账户）'),
               SizedBox(height: AppLayout.scaled(context, 6)),
-              _buildReadOnlyField(_toSs58),
+              _buildReadOnlyField(_toCc58),
               SizedBox(height: AppLayout.scaled(context, 16)),
               _buildLabel('划转金额（元）'),
               SizedBox(height: AppLayout.scaled(context, 6)),
@@ -434,7 +434,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
             SizedBox(width: AppLayout.scaledValue(8)),
             Expanded(
               child: Text(
-                _truncateAddress(wallets.first.ss58Address),
+                _truncateAddress(wallets.first.cc58Address),
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(13),
                   fontFamily: 'monospace',
@@ -472,7 +472,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
                   SizedBox(width: AppLayout.scaledValue(6)),
                   Expanded(
                     child: Text(
-                      _truncateAddress(w.ss58Address),
+                      _truncateAddress(w.cc58Address),
                       style: TextStyle(
                         fontSize: AppLayout.scaledValue(13),
                         fontFamily: 'monospace',

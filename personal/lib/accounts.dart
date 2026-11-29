@@ -567,11 +567,11 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
   }
 
   Widget _buildCard(wallet_store.Account item) {
-    final ss58 = _accountAddressLabel(item.accountId);
+    final cc58 = _accountAddressLabel(item.accountId);
     final localStatus = _statuses[_requireAccountId(item.accountId)];
     final isClosed = localStatus == PersonalMultisigLocalState.statusClosed;
     final subtitleParts = <String>[
-      _truncateAddress(ss58),
+      _truncateAddress(cc58),
       if (item.isFound) '我作为 ${item.adminAccounts.length} 位管理员之一参与',
     ];
     return Card(
@@ -697,7 +697,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
 
   String _accountAddressLabel(String hex) {
     try {
-      return citizenSs58FromAccountId(hex);
+      return citizenCc58FromAccountId(hex);
     } on FormatException {
       return '地址无效';
     }
@@ -1327,7 +1327,7 @@ class _PersonalManageAccountInfoPageState
   }
 
   Widget _buildContent() {
-    final accountSs58 = citizenSs58FromAccountId(widget.account.accountId);
+    final accountCc58 = citizenCc58FromAccountId(widget.account.accountId);
     final info = _accountInfo;
     final statusLabel = _isClosed
         ? '已注销'
@@ -1373,9 +1373,9 @@ class _PersonalManageAccountInfoPageState
                   Divider(height: AppLayout.scaledValue(20)),
                   _buildInfoRow(
                     '多签账户',
-                    accountSs58,
+                    accountCc58,
                     onCopy: () {
-                      Clipboard.setData(ClipboardData(text: accountSs58));
+                      Clipboard.setData(ClipboardData(text: accountCc58));
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text('地址已复制'),

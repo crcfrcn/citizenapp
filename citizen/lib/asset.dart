@@ -70,11 +70,11 @@ class OnchainAssetProposalEntity {
     required this.proposalId,
     required this.action,
     required this.assetId,
-    required this.proposerSs58,
+    required this.proposerCc58,
     required this.createdAtBlock,
     required this.createdAtMs,
     this.amount,
-    this.counterpartySs58,
+    this.counterpartyCc58,
     this.reasonHashHex,
     this.status = 'Voting',
   });
@@ -88,15 +88,15 @@ class OnchainAssetProposalEntity {
   /// 资产编号；发行提案尚无编号时为空，不能由本地候选记录推定已分配。
   int? assetId;
 
-  final String proposerSs58;
+  final String proposerCc58;
   final int createdAtBlock;
   final int createdAtMs;
 
   /// mint / burn / transfer / confiscate / forceTransfer 时的金额(raw,含 decimals)。
   BigInt? amount;
 
-  /// transfer / forceTransfer 的对方 SS58。
-  String? counterpartySs58;
+  /// transfer / forceTransfer 的对方 CC58。
+  String? counterpartyCc58;
 
   /// 监管 5 动作的 reason_hash(链下文书 sha256)hex 字符串。
   String? reasonHashHex;
@@ -299,12 +299,12 @@ class _ScaleReader {
 
 /// 资产查询接口声明；当前没有实现或页面接线，不返回合成资产或余额。
 abstract class OnchainAssetQuery {
-  /// 列出指定持币人(SS58)持有的所有资产与当前余额关联元数据。
-  Future<List<OnchainAssetMeta>> listAssetsHeldBy(String ss58);
+  /// 列出指定持币人(CC58)持有的所有资产与当前余额关联元数据。
+  Future<List<OnchainAssetMeta>> listAssetsHeldBy(String cc58);
 
   /// 按 asset_id 读取并严格解码 OnchainIssue.AssetMetas元数据。
   Future<OnchainAssetMeta?> readAssetById(int assetId);
 
   /// 读取特定持币人在某资产下的 raw 余额。
-  Future<BigInt> readBalance({required int assetId, required String ss58});
+  Future<BigInt> readBalance({required int assetId, required String cc58});
 }

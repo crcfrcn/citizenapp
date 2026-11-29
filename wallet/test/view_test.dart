@@ -292,7 +292,7 @@ void main() {
     accountIndex: 0,
     accountId:
         '0x9c0c5bc3b65f2b1aeecec2a0e70e6f0ef3f2dc8d59c12a9fa79ca88e3f2c82a3',
-    ss58Address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
+    cc58Address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
     name: '测试钱包',
     createdAtMillis: BigInt.zero,
     isDefault: true,
@@ -412,7 +412,7 @@ void main() {
       walletIndex: wallet.walletIndex,
       accountIndex: 1,
       accountId: '0x${'bc' * 32}',
-      ss58Address: wallet.ss58Address,
+      cc58Address: wallet.cc58Address,
       name: '另一个测试账户',
       createdAtMillis: BigInt.zero,
       isDefault: false,

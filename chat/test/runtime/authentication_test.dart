@@ -340,7 +340,7 @@ class _Current implements CurrentUserContext {
       walletIndex: 0,
       accountIndex: 0,
       accountId: testMlsAccountId,
-      ss58Address: 'synthetic-public-address',
+      cc58Address: 'synthetic-public-address',
       name: 'A',
       createdAtMillis: BigInt.one,
       isDefault: true,

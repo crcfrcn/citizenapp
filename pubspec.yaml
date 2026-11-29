@@ -59,8 +59,8 @@ dependencies:
   # 业务事件按原始 metadata 的字段名、类型和显式索引解码；沿用锁定原件版本。
   substrate_metadata: 1.6.0
   polkadart_scale_codec: 1.6.0
-  # 0.7.1 与本产品使用的 polkadart 0.7.x 共同依赖 ss58 1.x；0.7.2 已切到
-  # ss58 2.x，会造成解依赖冲突。两款移动产品统一锁定同一兼容版本。
+  # 0.7.1 与本产品使用的 polkadart 0.7.x 共同依赖 cc58 1.x；0.7.2 已切到
+  # cc58 2.x，会造成解依赖冲突。两款移动产品统一锁定同一兼容版本。
   polkadart_keyring: 0.7.1
   # QR协议、图像编码/识别及采集只由CitizenSDK提供，App仅绘制原界面。
   flutter_svg: ^2.3.0
@@ -82,7 +82,7 @@ dependencies:
   path_provider: ^2.1.6
   saver_gallery: 5.1.0
   # CitizenApp 不实现 sr25519；钱包签名与验签全部由 CitizenSDK 提供。
-  # polkadart_keyring 仅用于 App 现有 SS58 地址编解码，禁止用它另造签名实现。
+  # polkadart_keyring 仅用于 App 现有 CC58 地址编解码，禁止用它另造签名实现。
   path: ^1.9.1
   flutter_chat_ui: ^2.11.1
   flutter_chat_core: ^2.9.0

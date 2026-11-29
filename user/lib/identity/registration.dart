@@ -792,7 +792,7 @@ class _AccountRadio extends StatelessWidget {
   final VoidCallback onTap;
 
   String get _shortAddress {
-    final value = account.ss58Address;
+    final value = account.cc58Address;
     if (value.length <= 18) return value;
     return '${value.substring(0, 8)}…${value.substring(value.length - 8)}';
   }

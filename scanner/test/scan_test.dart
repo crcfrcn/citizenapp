@@ -330,7 +330,7 @@ Future<void> scannerUntil(WidgetTester tester, bool Function() done) async {
 /// 全仓「扫码填地址」唯一组件的契约测试。
 ///
 /// 三处调用方(链上支付、多签转账、安全基金转账)都只经此组件扫码,所以这里钉住的
-/// 是全仓行为:只进 [QrScanMode.transfer](绝不进签名分支)、只回传 SS58、空结果不回调。
+/// 是全仓行为:只进 [QrScanMode.transfer](绝不进签名分支)、只回传 CC58、空结果不回调。
 void _registerAddress() {
   final core = TestCitizenSdkHarness(physicalUi: true);
   late CitizenSdk sdk;
@@ -369,7 +369,7 @@ void _registerAddress() {
     expect(page.customTitle, '扫码填入收款地址');
   });
 
-  testWidgets('扫码页回传收款码结果时只把 SS58 交给调用方', (tester) async {
+  testWidgets('扫码页回传收款码结果时只把 CC58 交给调用方', (tester) async {
     final navigatorKey = GlobalKey<NavigatorState>();
     final scanned = <String>[];
     await tester.pumpWidget(

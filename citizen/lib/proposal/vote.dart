@@ -167,7 +167,7 @@ class ProposalAdminVoteList extends StatelessWidget {
     required this.adminVotes,
     required this.pendingPublicKeys,
     this.voterTickets = const [],
-    this.proposerSs58,
+    this.proposerCc58,
   });
 
   /// 合格选民公钥列表（小写 hex，不含 0x）。
@@ -182,8 +182,8 @@ class ProposalAdminVoteList extends StatelessWidget {
   /// 已提交但尚未上链确认的选民公钥集合。
   final Set<String> pendingPublicKeys;
 
-  /// 发起人的 SS58 地址（可选，用于显示"发起人"徽章）。
-  final String? proposerSs58;
+  /// 发起人的 CC58 地址（可选，用于显示"发起人"徽章）。
+  final String? proposerCc58;
 
   @override
   Widget build(BuildContext context) {
@@ -222,10 +222,10 @@ class ProposalAdminVoteList extends StatelessWidget {
                     : ticket.voterAccountId;
                 final ticketKey = ticket?.ticketKey ?? accountId!;
                 final vote = adminVotes[ticketKey];
-                final ss58 = accountId == null
+                final cc58 = accountId == null
                     ? null
-                    : citizenSs58FromAccountId(accountId);
-                final isProposer = proposerSs58 != null && proposerSs58 == ss58;
+                    : citizenCc58FromAccountId(accountId);
+                final isProposer = proposerCc58 != null && proposerCc58 == cc58;
 
                 return ListTile(
                   dense: true,
@@ -248,7 +248,7 @@ class ProposalAdminVoteList extends StatelessWidget {
                       Flexible(
                         child: Text(
                           ticket?.personCid ??
-                              (ss58 == null ? '未绑定钱包' : _truncateAddress(ss58)),
+                              (cc58 == null ? '未绑定钱包' : _truncateAddress(cc58)),
                           maxLines: 1,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 13),
@@ -293,10 +293,10 @@ class ProposalAdminVoteList extends StatelessWidget {
                   ),
                   subtitle: ticket?.isInstitution == true
                       ? Text(
-                          ss58 == null
+                          cc58 == null
                               ? '当前无有效钱包绑定，不能签名'
-                              : _truncateAddress(ss58),
-                          maxLines: ss58 == null ? 2 : 1,
+                              : _truncateAddress(cc58),
+                          maxLines: cc58 == null ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                         )
                       : null,
@@ -490,7 +490,7 @@ class ProposalVoteActions extends StatelessWidget {
                             SizedBox(width: AppLayout.scaled(context, 6)),
                             Expanded(
                               child: Text(
-                                _truncateWalletAddress(w.ss58Address),
+                                _truncateWalletAddress(w.cc58Address),
                                 style: TextStyle(
                                   fontSize: AppLayout.scaled(context, 13),
                                   fontFamily: 'monospace',

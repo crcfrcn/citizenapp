@@ -56,7 +56,7 @@ void suite26() {
     walletIndex: 0,
     accountIndex: 0,
     name: '账户名称与钱包名不同',
-    ss58Address: 'w5FSaGABE2SVAogLtyW4ZSuVnXQRURpNyyrRtTcQKSui6EH6m',
+    cc58Address: 'w5FSaGABE2SVAogLtyW4ZSuVnXQRURpNyyrRtTcQKSui6EH6m',
     accountId:
         '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     createdAtMillis: BigInt.zero,
@@ -130,15 +130,15 @@ void suite26() {
       find.byKey(const ValueKey('wallet-address-copy-dialog')),
       findsOneWidget,
     );
-    expect(find.text(wallet.ss58Address), findsOneWidget);
+    expect(find.text(wallet.cc58Address), findsOneWidget);
     expect(
       find.text(citizenEvmAddressFromAccountId(wallet.accountId)),
       findsOneWidget,
     );
     expect(copied, isNull);
-    await tester.tap(find.byKey(const ValueKey('wallet-copy-ss58-button')));
+    await tester.tap(find.byKey(const ValueKey('wallet-copy-cc58-button')));
     await tester.pumpAndSettle();
-    expect(copied, wallet.ss58Address);
+    expect(copied, wallet.cc58Address);
     expect(
       find.byKey(const ValueKey('wallet-address-copy-dialog')),
       findsNothing,
@@ -178,7 +178,7 @@ void suite26() {
     expect(
       tester
           .widget<TextButton>(
-            find.byKey(const ValueKey('wallet-copy-ss58-button')),
+            find.byKey(const ValueKey('wallet-copy-cc58-button')),
           )
           .onPressed,
       isNotNull,
@@ -227,11 +227,11 @@ void suite26() {
     final secondLine = tester.widget<Text>(
       find.byKey(const ValueKey('wallet-identity-address-line-2')),
     );
-    expect('${firstLine.data}${secondLine.data}', wallet.ss58Address);
+    expect('${firstLine.data}${secondLine.data}', wallet.cc58Address);
     expect(secondLine.data, isNotEmpty);
     // 测试字体下第一行可容纳 20 个字符；锁定“排满第一行后再换行”，
     // 防止恢复为优先塞满第二行而导致第一行过短的旧拆分逻辑。
-    expect(firstLine.data, wallet.ss58Address.substring(0, 20));
+    expect(firstLine.data, wallet.cc58Address.substring(0, 20));
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
     expect(find.byIcon(Icons.copy_outlined), findsOneWidget);
     expect(find.byIcon(Icons.qr_code_rounded), findsOneWidget);
@@ -334,7 +334,7 @@ void suite26() {
     expect(find.byType(Dialog), findsNothing);
   });
 
-  test('二维码载荷固定为k5且不携带本机名称和SS58', () async {
+  test('二维码载荷固定为k5且不携带本机名称和CC58', () async {
     final raw = await buildWalletAccountQrData(sdk, wallet.accountId);
     final parsed = await sdk.parseForPurpose(
       raw,
@@ -345,7 +345,7 @@ void suite26() {
     expect(parsed.document.expiresAt, isNull);
     expect(parsed.accountId, wallet.accountId);
     expect(raw, isNot(contains('我的钱包')));
-    expect(raw, isNot(contains('ss58_address')));
+    expect(raw, isNot(contains('cc58_address')));
   });
 
   testWidgets('详情名称只读，点击不会显示输入框或编辑铅笔', (tester) async {
@@ -637,7 +637,7 @@ void suite27() {
       walletIndex: 0,
       accountIndex: 0,
       accountId: accountId,
-      ss58Address: address,
+      cc58Address: address,
       name: '测试账户',
       createdAtMillis: BigInt.zero,
       isDefault: true,

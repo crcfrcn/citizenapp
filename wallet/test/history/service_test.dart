@@ -806,7 +806,7 @@ final class _HistoryWallet extends TestWalletReads {
                 walletIndex: 0,
                 accountIndex: null,
                 accountId: _accountId,
-                ss58Address: 'synthetic-wallet',
+                cc58Address: 'synthetic-wallet',
                 name: '测试钱包',
                 createdAtMillis: BigInt.from(createdAt!),
                 isDefault: true,

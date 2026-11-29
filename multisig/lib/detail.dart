@@ -582,7 +582,7 @@ class _MultisigTransferDetailPageState
     return null;
   }
 
-  // ──── SS58 编码工具 ────
+  // ──── CC58 编码工具 ────
 
   String _truncateAddress(String address) {
     if (address.length <= 14) return address;
@@ -807,7 +807,7 @@ class _MultisigTransferDetailPageState
                           DropdownMenuItem(
                             value: wallet.walletIndex,
                             child: Text(
-                              wallet.ss58Address,
+                              wallet.cc58Address,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -968,7 +968,7 @@ class _MultisigTransferDetailPageState
             voterTickets: _voterTickets,
             adminVotes: _adminVotes,
             pendingPublicKeys: const {},
-            proposerSs58: _proposerSs58,
+            proposerCc58: _proposerCc58,
           ),
         ],
       ),
@@ -1011,7 +1011,7 @@ class _MultisigTransferDetailPageState
   // ──── 提案信息卡片 ────
 
   /// 提案创建者公钥。
-  String? get _proposerSs58 {
+  String? get _proposerCc58 {
     switch (widget.kind) {
       case MultisigTransferKind.transfer:
         return _transferInfo?.proposer;

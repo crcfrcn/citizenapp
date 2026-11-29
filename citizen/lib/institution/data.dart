@@ -525,10 +525,10 @@ class CloseProposalInfo implements InstitutionProposalInfo {
   /// 销户提案的公开结果及快照使用 64 位小写十六进制正文。
   final String institutionAccountId;
 
-  /// 受益人 SS58 地址。
+  /// 受益人 CC58 地址。
   final String beneficiary;
 
-  /// 发起人 SS58 地址。
+  /// 发起人 CC58 地址。
   final String proposer;
 
   /// 0=voting, 1=passed, 2=rejected, null=unknown。
@@ -540,7 +540,7 @@ class CloseProposalInfo implements InstitutionProposalInfo {
   List<InstitutionDetailRow> get rows => [
     InstitutionDetailRow(
       '机构账户',
-      citizenSs58FromAccountIdBytes(institutionBytes),
+      citizenCc58FromAccountIdBytes(institutionBytes),
       copyable: true,
     ),
     InstitutionDetailRow('受益账户', beneficiary, copyable: true),
@@ -959,7 +959,7 @@ InstitutionIdentity institutionIdentityOf(Institution institution) {
 
 // 组合机构制度账户和命名账户的统一展示行。
 
-/// 单个机构账户行（标签 + AccountId + SS58 + 可选余额）。
+/// 单个机构账户行（标签 + AccountId + CC58 + 可选余额）。
 class InstitutionAccountRow {
   const InstitutionAccountRow({
     required this.label,
@@ -1000,7 +1000,7 @@ List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
     InstitutionAccountRow(
       label: kReservedNameMain,
       accountId: citizenAccountIdFromBytes(main),
-      accountAddress: citizenSs58FromAccountIdBytes(main),
+      accountAddress: citizenCc58FromAccountIdBytes(main),
     ),
   );
   final feeId = deriveInstitutionFeeAccountId(inst.cidNumber);
@@ -1008,7 +1008,7 @@ List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
     InstitutionAccountRow(
       label: kReservedNameFee,
       accountId: citizenAccountIdFromBytes(feeId),
-      accountAddress: citizenSs58FromAccountIdBytes(feeId),
+      accountAddress: citizenCc58FromAccountIdBytes(feeId),
     ),
   );
   for (final name in inst.accountNames) {
@@ -1020,7 +1020,7 @@ List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
       InstitutionAccountRow(
         label: name,
         accountId: citizenAccountIdFromBytes(id),
-        accountAddress: citizenSs58FromAccountIdBytes(id),
+        accountAddress: citizenCc58FromAccountIdBytes(id),
       ),
     );
   }
@@ -1031,7 +1031,7 @@ InstitutionAccountRow _rowFromAccountId(String label, String accountId) {
   return InstitutionAccountRow(
     label: label,
     accountId: accountId,
-    accountAddress: citizenSs58FromAccountId(accountId),
+    accountAddress: citizenCc58FromAccountId(accountId),
   );
 }
 

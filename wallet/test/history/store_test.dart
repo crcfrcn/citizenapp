@@ -82,8 +82,8 @@ void main() {
   });
 
   test('对方地址取真实收发双方，净余额因费用为负也不改变收款方向', () {
-    final owner = citizenSs58FromAccountId(fromAccountId);
-    final peer = citizenSs58FromAccountId('0x${'bb' * 32}');
+    final owner = citizenCc58FromAccountId(fromAccountId);
+    final peer = citizenCc58FromAccountId('0x${'bb' * 32}');
     final incoming = wallet_store.Entry()
       ..accountId = fromAccountId
       ..fromAddress = peer

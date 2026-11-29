@@ -2322,7 +2322,7 @@ class _LocalChatIdentity implements CurrentUserContext {
       walletIndex: 0,
       accountIndex: 0,
       accountId: testMlsAccountId,
-      ss58Address: 'synthetic',
+      cc58Address: 'synthetic',
       name: '测试账户',
       createdAtMillis: BigInt.zero,
       isDefault: true,

@@ -50,7 +50,7 @@ CitizenWalletStateAccount account(String id) => CitizenWalletStateAccount(
   walletIndex: 0,
   accountIndex: 0,
   accountId: id,
-  ss58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
+  cc58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
   name: '当前账户',
   createdAtMillis: BigInt.zero,
   isDefault: true,
@@ -306,7 +306,7 @@ void suite75() {
     resolver.pending!.complete(
       FinalizedIdentity(
         accountId: accountId,
-        accountAddress: account(accountId).ss58Address,
+        accountAddress: account(accountId).cc58Address,
         snapshot: null,
       ),
     );
@@ -334,7 +334,7 @@ void suite75() {
     resolver.pending!.complete(
       FinalizedIdentity(
         accountId: accountId,
-        accountAddress: account(accountId).ss58Address,
+        accountAddress: account(accountId).cc58Address,
         snapshot: null,
       ),
     );
@@ -362,7 +362,7 @@ void suite75() {
     resolver.pending!.complete(
       FinalizedIdentity(
         accountId: accountId,
-        accountAddress: account(accountId).ss58Address,
+        accountAddress: account(accountId).cc58Address,
         snapshot: null,
       ),
     );
@@ -376,7 +376,7 @@ void suite75() {
     final resolver = _Resolver(
       FinalizedIdentity(
         accountId: accountId,
-        accountAddress: account(accountId).ss58Address,
+        accountAddress: account(accountId).cc58Address,
         snapshot: null,
       ),
     );
@@ -400,7 +400,7 @@ void suite75() {
     final resolver = _Resolver(
       FinalizedIdentity(
         accountId: accountId,
-        accountAddress: account(accountId).ss58Address,
+        accountAddress: account(accountId).cc58Address,
         snapshot: snapshot(),
       ),
     );
@@ -431,7 +431,7 @@ void suite75() {
     final resolver = _Resolver(
       FinalizedIdentity(
         accountId: accountId,
-        accountAddress: account(accountId).ss58Address,
+        accountAddress: account(accountId).cc58Address,
         snapshot: snapshot(),
       ),
     )..fails = true;
@@ -488,7 +488,7 @@ final _genesisDefaultAccount = CitizenWalletStateAccount(
   walletIndex: 1,
   accountIndex: 0,
   name: '钱包1',
-  ss58Address: 'ss58-genesis',
+  cc58Address: 'cc58-genesis',
   accountId: _genesisAccountId,
   createdAtMillis: BigInt.zero,
   isDefault: true,
@@ -499,7 +499,7 @@ final _default0 = CitizenWalletStateAccount(
   walletIndex: 1,
   accountIndex: 0,
   name: '账户0',
-  ss58Address: 'ss58-0',
+  cc58Address: 'cc58-0',
   accountId: _account0,
   createdAtMillis: BigInt.zero,
   isDefault: true,
@@ -510,7 +510,7 @@ final _default5 = CitizenWalletStateAccount(
   walletIndex: 2,
   accountIndex: null,
   name: '冷账户5',
-  ss58Address: 'ss58-5',
+  cc58Address: 'cc58-5',
   accountId: _account5,
   createdAtMillis: BigInt.zero,
   isDefault: true,
@@ -1119,7 +1119,7 @@ void suite80() {
 
 const _validAccountId =
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
-final _validAddress = citizenSs58FromAccountId(_validAccountId);
+final _validAddress = citizenCc58FromAccountId(_validAccountId);
 
 CitizenWalletStateAccount _testAccount({
   required String accountId,
@@ -1131,7 +1131,7 @@ CitizenWalletStateAccount _testAccount({
   walletIndex: 1,
   accountIndex: accountIndex,
   accountId: accountId,
-  ss58Address: accountAddress,
+  cc58Address: accountAddress,
   name: name,
   createdAtMillis: BigInt.zero,
   isDefault: accountIndex == 0,
@@ -1575,7 +1575,7 @@ void suite85() {
     final nextId = '0x${'22' * 32}';
     wallet._wallet = _testAccount(
       accountId: nextId,
-      accountAddress: citizenSs58FromAccountId(nextId),
+      accountAddress: citizenCc58FromAccountId(nextId),
       accountIndex: 0,
       name: '新账户',
     );
@@ -1585,7 +1585,7 @@ void suite85() {
     final current = await service.refreshState();
     expect(current.status, isNot(MyIdStatus.queryFailed));
     expect(wallet.activeBinding!.accountId, nextId);
-    expect(current.votingAccountId, citizenSs58FromAccountId(nextId));
+    expect(current.votingAccountId, citizenCc58FromAccountId(nextId));
     expect(current.cidNumber, _registeredIdentity(nextId).snapshot!.cidNumber);
   });
 
@@ -1962,14 +1962,14 @@ void suite85() {
     final wallet = _FakeWalletManager(
       _testAccount(
         accountId: old,
-        accountAddress: citizenSs58FromAccountId(old),
+        accountAddress: citizenCc58FromAccountId(old),
         accountIndex: 0,
         name: '原账户',
       ),
       accounts: [
         _testAccount(
           accountId: target,
-          accountAddress: citizenSs58FromAccountId(target),
+          accountAddress: citizenCc58FromAccountId(target),
           accountIndex: 2,
           name: '目标账户',
         ),
@@ -2047,7 +2047,7 @@ void suite85() {
     final newAccount = _testAccount(
       accountIndex: 5,
       accountId: '0x${'11' * 32}',
-      accountAddress: 'new-ss58',
+      accountAddress: 'new-cc58',
       name: '账户5',
     );
     final fakeRpc = _FakeIdentityTransaction();
@@ -2113,7 +2113,7 @@ void suite85() {
   test('链上换绑完成但SDK未切默认时，不激活展示或报告完整成功', () async {
     final target = _testAccount(
       accountId: '0x${'11' * 32}',
-      accountAddress: 'new-ss58',
+      accountAddress: 'new-cc58',
       accountIndex: 5,
       name: '目标账户',
     );
@@ -2148,7 +2148,7 @@ void suite85() {
     final newAccount = _testAccount(
       accountIndex: 5,
       accountId: '0x${'11' * 32}',
-      accountAddress: 'new-ss58',
+      accountAddress: 'new-cc58',
       name: '账户5',
     );
     final fakeWallet = _FakeWalletManager(_aliceWallet, accounts: [newAccount]);
@@ -2184,7 +2184,7 @@ void suite85() {
     final newAccount = _testAccount(
       accountIndex: 5,
       accountId: '0x${'11' * 32}',
-      accountAddress: 'new-ss58',
+      accountAddress: 'new-cc58',
       name: '账户5',
     );
     final fakeWallet = _FakeWalletManager(_aliceWallet, accounts: [newAccount]);
@@ -2253,7 +2253,7 @@ void suite85() {
     final other = _testAccount(
       accountIndex: 1,
       accountId: '0x${'22' * 32}',
-      accountAddress: 'other-ss58',
+      accountAddress: 'other-cc58',
       name: '账户1',
     );
     final service = testService(
@@ -2621,7 +2621,7 @@ FinalizedIdentity _registeredIdentity(
   int bindRev = 1,
 }) => FinalizedIdentity(
   accountId: accountId,
-  accountAddress: citizenSs58FromAccountId(accountId),
+  accountAddress: citizenCc58FromAccountId(accountId),
   snapshot: CitizenIdentityChainSnapshot(
     cidNumber: cidNumber,
     accountId: Uint8List.fromList(

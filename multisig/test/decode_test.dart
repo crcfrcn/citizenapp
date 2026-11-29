@@ -1009,9 +1009,9 @@ void main() {
           voterRoleName: '委员',
         ),
     ];
-    final ss58 = citizenSs58FromAccountId(account);
+    final cc58 = citizenCc58FromAccountId(account);
     final address =
-        '${ss58.substring(0, 6)}...${ss58.substring(ss58.length - 6)}';
+        '${cc58.substring(0, 6)}...${cc58.substring(cc58.length - 6)}';
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -1020,7 +1020,7 @@ void main() {
             voterTickets: tickets,
             adminVotes: {tickets.first.ticketKey: true},
             pendingPublicKeys: {tickets.last.ticketKey},
-            proposerSs58: ss58,
+            proposerCc58: cc58,
           ),
         ),
       ),
@@ -1623,7 +1623,7 @@ void main() {
     expect(decoded.fundingAccountId, institutionAccountId);
     expect(decoded.amountFen, BigInt.from(10000000)); // 100,000.00 元
     expect(decoded.remark, '转账测试');
-    expect(decoded.beneficiary, citizenSs58FromAccountIdBytes(beneficiary));
+    expect(decoded.beneficiary, citizenCc58FromAccountIdBytes(beneficiary));
   });
 
   test('机构 propose_transfer 当前 SCALE payload 的空备注必须可解码', () {
@@ -1703,7 +1703,7 @@ void main() {
     expect(decoded!.actorCidNumber, actorCidNumber);
     expect(decoded.institutionAccountId, institutionAccountId);
     expect(decoded.amountFen, BigInt.from(500));
-    expect(decoded.proposer, citizenSs58FromAccountIdBytes(proposer));
+    expect(decoded.proposer, citizenCc58FromAccountIdBytes(proposer));
 
     final trailing = Uint8List.fromList([...raw, 0]);
     expect(
@@ -1768,7 +1768,7 @@ void main() {
     expect(decoded!.actorCidNumber, actorCidNumber);
     expect(decoded.institutionAccountId, institutionAccountId);
     expect(decoded.amountFen, BigInt.from(800));
-    expect(decoded.proposer, citizenSs58FromAccountIdBytes(proposer));
+    expect(decoded.proposer, citizenCc58FromAccountIdBytes(proposer));
 
     final trailing = Uint8List.fromList([...raw, 0]);
     expect(

@@ -118,7 +118,7 @@ Future<Object> submit(MultisigTransferService service, {String remark = ''}) =>
       actorCidNumber: null,
       orgCode: 'PMUL',
       proposerRoleCode: null,
-      beneficiaryAddress: citizenSs58FromAccountId('0x${'02' * 32}'),
+      beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
       amountFen: BigInt.from(100),
       remark: remark,
       signerPublicKey: signer,
@@ -206,7 +206,7 @@ void main() {
     Future<Object> run(String? role) => service.submitProposeTransfer(
       institution: institution,
       proposerRoleCode: role,
-      beneficiaryAddress: citizenSs58FromAccountId('0x${'02' * 32}'),
+      beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
       amountFen: BigInt.from(100),
       remark: '',
       signerPublicKey: signer,
@@ -287,7 +287,7 @@ void main() {
               ? await service.submitProposeSafetyFund(
                   institution: institution,
                   proposerRoleCode: 'DIRECTOR',
-                  beneficiaryAddress: citizenSs58FromAccountId(
+                  beneficiaryAddress: citizenCc58FromAccountId(
                     '0x${'02' * 32}',
                   ),
                   amountFen: BigInt.from(100),
@@ -341,7 +341,7 @@ void main() {
           actorCidNumber: null,
           orgCode: 'PMUL',
           proposerRoleCode: null,
-          beneficiaryAddress: citizenSs58FromAccountId('0x${'02' * 32}'),
+          beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
           amountFen: BigInt.from(100),
           remark: '',
           signerPublicKey: signer,
@@ -458,7 +458,7 @@ void main() {
             actorCidNumber: null,
             orgCode: 'PMUL',
             proposerRoleCode: null,
-            beneficiaryAddress: citizenSs58FromAccountId('0x${'02' * 32}'),
+            beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
             amountFen: BigInt.from(100),
             remark: '',
             signerPublicKey: signer,

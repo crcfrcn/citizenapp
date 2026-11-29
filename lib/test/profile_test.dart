@@ -149,7 +149,7 @@ final _testWallet = CitizenWalletStateAccount(
   signMode: CitizenWalletSignMode.hot,
   walletIndex: 1,
   accountIndex: 0,
-  ss58Address: 'wallet_profile_test',
+  cc58Address: 'wallet_profile_test',
   accountId:
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   name: '测试钱包',
@@ -167,7 +167,7 @@ class _CachedIdentityCache implements CurrentUserContext {
       accountIndex: 0,
       accountId:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      ss58Address: 'wallet_profile_test',
+      cc58Address: 'wallet_profile_test',
       name: '默认账户',
       createdAtMillis: BigInt.one,
       isDefault: true,
@@ -435,7 +435,7 @@ void _registerProfile() {
     resolver.pending.complete(
       FinalizedIdentity(
         accountId: _testWallet.accountId,
-        accountAddress: _testWallet.ss58Address,
+        accountAddress: _testWallet.cc58Address,
         snapshot: null,
       ),
     );

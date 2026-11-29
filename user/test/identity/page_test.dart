@@ -918,7 +918,7 @@ class _UnregisteredIdentity implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
     accountId: registrationContext().accountId,
-    accountAddress: 'ss58-demo',
+    accountAddress: 'cc58-demo',
     snapshot: null,
   );
 
@@ -957,7 +957,7 @@ class _RegisterFlowService extends _FakeMyIdService {
           walletIndex: 0,
           accountIndex: 0,
           accountId: registrationContext().accountId,
-          ss58Address: 'ss58-demo',
+          cc58Address: 'cc58-demo',
           name: '账户0',
           createdAtMillis: BigInt.zero,
           isDefault: true,
@@ -1080,7 +1080,7 @@ class _PageCurrentUser implements CurrentUserContext {
       walletIndex: 0,
       accountIndex: 0,
       accountId: selectedAccountId,
-      ss58Address: 'synthetic',
+      cc58Address: 'synthetic',
       name: '测试账户',
       createdAtMillis: BigInt.zero,
       isDefault: true,
@@ -1104,7 +1104,7 @@ class _RebindPageService extends _FakeMyIdService {
       walletIndex: 2,
       accountIndex: 0,
       accountId: '0x${'22' * 32}',
-      ss58Address: 'target-ss58',
+      cc58Address: 'target-cc58',
       name: '目标冷账户',
       createdAtMillis: BigInt.zero,
       isDefault: false,
@@ -1135,7 +1135,7 @@ CitizenWalletStateAccount _account({
     walletIndex: 0,
     accountIndex: index,
     accountId: accountId,
-    ss58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
+    cc58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
     name: name,
     createdAtMillis: BigInt.zero,
     isDefault: index == 0,
