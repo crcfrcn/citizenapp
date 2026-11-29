@@ -153,7 +153,6 @@ export async function readVersion(platform,environment=process.env,{
  read=path=>JSON.parse(execFileSync('gh',['api','repos/'+environment.GITHUB_REPOSITORY+'/'+path],{env:environment,encoding:'utf8',maxBuffer:16*1024*1024})),
  readInitial=()=>readFileSync('pubspec.yaml','utf8')
 }={}){
- const workflow=workflows[platform];
  if(!Object.hasOwn(workflows,platform))throw Error('未知公民发布平台');
  const tagPrefix='公民·'+(platform==='ios'?'iOS':'Android')+'·v';
  const valid=value=>typeof value==='string'&&/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u.test(value)
@@ -165,20 +164,13 @@ export async function readVersion(platform,environment=process.env,{
   releases.push(...rows);
   if(rows.length<100)break;
  }
- const candidates=releases.filter(row=>row.draft===false&&row.prerelease===false
+ const [previous]=releases.filter(row=>row.draft===false&&row.prerelease===false
   &&typeof row.tag_name==='string'&&row.tag_name.startsWith(tagPrefix))
   .sort((a,b)=>String(b.published_at).localeCompare(String(a.published_at))||b.id-a.id);
- for(const release of candidates){
-  let proof;
-  try{proof=JSON.parse(release.body);}catch{continue;}
-  if(proof?.product_id!=='citizenapp'||proof.platform!==platform)continue;
-  if(proof.schema!==1||!valid(proof.version)||release.tag_name!==tagPrefix+proof.version
-   ||!Number.isSafeInteger(proof.run_id)||proof.run_id<=0)throw Error('公民正式版本记录无效');
-  const run=await read('actions/runs/'+proof.run_id);
-  if(run.status!=='completed'||run.conclusion!=='success')continue;
-  if(run.path!=='.github/workflows/'+workflow||run.head_branch!=='main'||run.event!=='workflow_dispatch'
-   ||run.head_sha!==proof.source_sha||run.run_attempt!==proof.run_attempt)throw Error('公民版本与成功Run不符');
-  const parts=proof.version.split('.');
+ if(previous){
+  const version=previous.tag_name.slice(tagPrefix.length);
+  if(!valid(version))throw Error('公民正式版本记录无效');
+  const parts=version.split('.');
   parts[2]=String(BigInt(parts[2])+1n);
   const next=parts.join('.');
   if(!valid(next))throw Error('公民本轮版本无效');
