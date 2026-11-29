@@ -355,31 +355,150 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         // 只根据完整逻辑视口注入动态 UI 主题；不覆盖 MediaQuery。
         builder: (context, child) => Theme(
           data: AppTheme.lightThemeFor(context),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              child!,
-              Positioned(
-                left: 0,
-                bottom: 0,
-                width: 1,
-                height: 1,
-                child: ListenableBuilder(
-                  listenable: _topupWallet,
-                  builder: (context, _) => _topupWallet.started
-                      ? ExcludeSemantics(
-                          child: IgnorePointer(
-                            child: TopupWebviewPage(session: _topupWallet),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
+          child: _LaunchFade(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child!,
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  width: 1,
+                  height: 1,
+                  child: ListenableBuilder(
+                    listenable: _topupWallet,
+                    builder: (context, _) => _topupWallet.started
+                        ? ExcludeSemantics(
+                            child: IgnorePointer(
+                              child: TopupWebviewPage(session: _topupWallet),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         home: const _AppLockGate(),
       ),
+    );
+  }
+}
+
+/// 在原生启动页交接后，仅在本次 App 启动期间淡出一次。
+class _LaunchFade extends StatefulWidget {
+  const _LaunchFade({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_LaunchFade> createState() => _LaunchFadeState();
+}
+
+class _LaunchFadeState extends State<_LaunchFade> {
+  bool _scheduled = false;
+  bool _fading = false;
+  bool _finished = false;
+  bool _firstFrameDeferred = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final binding = WidgetsBinding.instance;
+    if (!_scheduled &&
+        !_firstFrameDeferred &&
+        !binding.firstFrameRasterized &&
+        Theme.of(context).platform == TargetPlatform.android) {
+      // Android 的首帧必须包含已解码的 Logo，再把系统启动层交给 Flutter。
+      binding.deferFirstFrame();
+      _firstFrameDeferred = true;
+    }
+  }
+
+  bool _releaseFirstFrame() {
+    if (!_firstFrameDeferred) return false;
+    _firstFrameDeferred = false;
+    WidgetsBinding.instance.allowFirstFrame();
+    return true;
+  }
+
+  @override
+  void dispose() {
+    _releaseFirstFrame();
+    super.dispose();
+  }
+
+  Future<void> _fadeAfterAndroidHandoff() async {
+    try {
+      await const MethodChannel('citizenapp/launch')
+          .invokeMethod<void>('awaitHandoff');
+    } on MissingPluginException {
+      // 没有 Android 宿主时继续正常完成淡出。
+    } on PlatformException {
+      // 交接通道不可用时，首帧已释放，启动层仍须退出。
+    }
+    if (!mounted) return;
+    setState(() => _fading = true);
+  }
+
+  void _afterFrame({required bool hasLogo}) {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_releaseFirstFrame() && hasLogo) {
+        unawaited(_fadeAfterAndroidHandoff());
+        return;
+      }
+      setState(() {
+        _fading = hasLogo;
+        _finished = !hasLogo;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final android = Theme.of(context).platform == TargetPlatform.android;
+    final dark =
+        android && MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    const size = 288.0;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 保留页面状态和初始化流程，淡出完成后才绘制并允许交互。
+        Offstage(
+          offstage: !_finished,
+          child: ExcludeFocus(excluding: !_finished, child: widget.child),
+        ),
+        if (!_finished)
+          ColoredBox(
+            color: dark ? Colors.black : Colors.white,
+            child: Center(
+              child: AnimatedOpacity(
+                opacity: _fading ? 0 : 1,
+                duration: const Duration(milliseconds: 800),
+                onEnd: () => setState(() => _finished = true),
+                child: Image.asset(
+                  'packages/citizen_assets/logo/launch480.png',
+                  width: size,
+                  height: size,
+                  frameBuilder: (_, child, frame, synchronous) {
+                    if (synchronous || frame != null) {
+                      _afterFrame(hasLogo: true);
+                    }
+                    return child;
+                  },
+                  errorBuilder: (_, _, _) {
+                    _afterFrame(hasLogo: false);
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

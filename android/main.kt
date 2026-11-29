@@ -20,6 +20,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -31,6 +32,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.EventChannel
 import java.io.File
@@ -46,12 +48,48 @@ class MainActivity : FlutterFragmentActivity() {
     private var squareMediaChannel: SquareMediaChannel? = null
     private val notificationPermissionRequestCode = 170517
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
+    private var launchPending = true
+    private var launchChannel: MethodChannel? = null
+    private var launchWaiter: MethodChannel.Result? = null
+    private val finishLaunchWithoutSplash = Runnable { finishLaunchHandoff() }
+    private val launchDisplayListener = object : FlutterUiDisplayListener {
+        override fun onFlutterUiDisplayed() {
+            if (!launchPending) return
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                finishLaunchHandoff()
+            } else {
+                // 没有系统启动层时不会回调退场；只在首帧已显示后限时释放等待。
+                window.decorView.postDelayed(finishLaunchWithoutSplash, 300)
+            }
+        }
+
+        override fun onFlutterUiNoLongerDisplayed() = Unit
+    }
 
     companion object {
         // 与 Cloudflare Worker FCM payload 的 android.notification.channel_id 一致。
         private const val SQUARE_POST_CHANNEL_ID = "square_posts"
         private const val CHAT_NOTIFICATION_CHANNEL_ID = "chat_messages"
         private const val CHAT_NOTIFICATION_METHOD_CHANNEL = "citizenapp/chat_notifications"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { view ->
+                view.remove()
+                finishLaunchHandoff()
+            }
+        }
+    }
+
+    private fun finishLaunchHandoff() {
+        if (!launchPending) return
+        launchPending = false
+        window.decorView.removeCallbacks(finishLaunchWithoutSplash)
+        val waiter = launchWaiter
+        launchWaiter = null
+        waiter?.success(null)
     }
 
     /**
@@ -110,6 +148,17 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.renderer.addIsDisplayingFlutterUiListener(launchDisplayListener)
+        launchChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "citizenapp/launch").apply {
+            setMethodCallHandler { call, result ->
+                when {
+                    call.method != "awaitHandoff" -> result.notImplemented()
+                    !launchPending -> result.success(null)
+                    launchWaiter == null -> launchWaiter = result
+                    else -> result.error("launch_pending", "启动交接已有等待者", null)
+                }
+            }
+        }
         chatMediaChannel = ChatMediaChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         chatStorageChannel = ChatStorageChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         // 钱包SDK仅保存授权会话；密文在应用私有区，AES密钥只留Android Keystore。
@@ -346,6 +395,14 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        flutterEngine.renderer.removeIsDisplayingFlutterUiListener(launchDisplayListener)
+        launchChannel?.setMethodCallHandler(null)
+        launchChannel = null
+        finishLaunchHandoff()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
