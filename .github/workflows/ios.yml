@@ -1,14 +1,9 @@
 # 协调iOS版本、验收、编译和正式产物交付及本平台历史清理。
 
 name: 公民·iOS
-run-name: 公民·iOS·v${{ inputs.version }}
+run-name: 公民·iOS·${{ github.run_number }}
 'on':
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 本次交付版本，必须与产品计算结果一致
-        required: true
-        type: string
+  workflow_dispatch: {}
 concurrency:
   group: citizenapp-ios
   cancel-in-progress: false
@@ -23,7 +18,7 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
 jobs:
   version:
-    name: 公民·iOS·v${{ inputs.version }}
+    name: 公民·iOS·版本
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -43,13 +38,16 @@ jobs:
         name: 计算本Run版本
         env:
           GH_TOKEN: ${{ github.token }}
-          CITIZENAPP_REQUESTED_VERSION: ${{ inputs.version }}
-        run: node .github/release.mjs version ios
+        run: |
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
+          import {readVersion} from './scripts/config.mjs';
+          console.log('version='+await readVersion(process.env.PLATFORM));
+          NODE
 
   compile:
     needs: version
     if: github.ref == 'refs/heads/main' && github.repository == 'crcfrcn/citizenapp'
-    name: 公民·iOS·v${{ inputs.version }}
+    name: 公民·iOS·v${{ needs.version.outputs.version }}
     runs-on: xcode-27
     timeout-minutes: 360
     env:
@@ -90,15 +88,15 @@ jobs:
           restore-keys: |
             citizenapp-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock', 'android/app/build.gradle.kts') }}-
       - name: 准备官方工具和本轮目录
-        run: node .github/release.mjs prepare ios
+        run: node scripts/build.mjs workflow prepare ios
       - name: 按本产品原锁装配普通工程
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/release.mjs assemble ios
+        run: node scripts/build.mjs workflow assemble ios
       - name: 准备原生测试输入
-        run: node .github/release.mjs test-inputs ios
+        run: node scripts/build.mjs workflow test-inputs ios
       - name: AI代码回归、严格分析及完整Flutter测试
-        run: node .github/release.mjs test ios
+        run: node scripts/build.mjs workflow test ios
       - name: 准备本轮Apple签名输入
         env:
           IOS_KEY: ${{ secrets.IOS_KEY }}
@@ -180,7 +178,7 @@ jobs:
           grep -Fq "$(cat "$WORK/signing/certificate")" "$WORK/signing/identities"
       - name: 编译并导出正式IPA
         id: build
-        run: node .github/release.mjs compile ios
+        run: node scripts/build.mjs workflow compile ios
       - name: 核对iOS正式包
         run: |
           set -euo pipefail
@@ -204,7 +202,7 @@ jobs:
           await chat.verifyMls(work + '/verify/Payload/' + apps[0] + '/Frameworks/MLS.framework/MLS', 'ios');
           JS
       - name: 生成本轮正式附件说明
-        run: node .github/release.mjs manifest ios
+        run: node scripts/build.mjs workflow manifest ios
       - name: 公民·iOS·v${{ needs.version.outputs.version }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -215,7 +213,7 @@ jobs:
       - name: 创建正式Tag和Release并逐件回读
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/release.mjs release ios
+        run: node scripts/build.mjs workflow release ios
       - name: 上传正式IPA到App Store Connect
         timeout-minutes: 30
         env:
@@ -250,9 +248,9 @@ jobs:
           key: citizenapp-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'ios/Podfile.lock', 'android/app/build.gradle.kts') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: 清理本轮普通现场和签名输入
         if: always()
-        run: node .github/release.mjs cleanup-work ios
+        run: node scripts/build.mjs workflow cleanup-work ios
   cleanup:
-    name: 公民·iOS·v${{ inputs.version }}
+    name: 公民·iOS·收尾
     needs: [version, compile]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
@@ -272,4 +270,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.version.result == 'success' && needs.compile.result == 'success' && 'success' || 'failure' }}
-        run: node .github/release.mjs cleanup ios
+        run: node scripts/build.mjs workflow cleanup ios
