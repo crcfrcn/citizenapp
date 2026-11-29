@@ -36,7 +36,7 @@ void main() {
   }) => Provider<CitizenSdk>.value(
     value: core.sdk,
     child: MaterialApp(
-      navigatorObservers: [if (observer != null) observer],
+      navigatorObservers: [?observer],
       home: WalletGate(
         walletStateLoader: loader,
         walletOperation: readOperation,
