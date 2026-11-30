@@ -1,4 +1,4 @@
-// 严格编解码聊天基础内容与MLS媒体描述。
+// 严格编解码聊天基础内容与MLS媒体描述。 / Strictly code and decode the basic content of the chat and MLS media description.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -7,12 +7,12 @@ import 'package:citizen_network/content.dart' as protocol;
 import 'package:fixnum/fixnum.dart';
 import 'package:protobuf/protobuf.dart';
 
-// 严格编解码私聊和群聊共用的基础文本、表情及贴纸内容。
+// 严格编解码私聊和群聊共用的基础文本、表情及贴纸内容。 / Strictly code and decode the basic text, expression and sticker content shared by private chat and group chat.
 
-/// 第一类消息的闭集，媒体、通话和扩展消息不得进入该结构。
+/// 第一类消息的闭集，媒体、通话和扩展消息不得进入该结构。 / The closed set of the first type of message, media, calls and extended messages are not allowed to enter the structure.
 enum BasicContentKind { text, emoji, sticker }
 
-/// 私聊和群聊共用的第一类消息内容模型。
+/// 私聊和群聊共用的第一类消息内容模型。 / The first type of message content model shared by private chat and group chat.
 final class BasicContent {
   const BasicContent._({
     required this.kind,
@@ -27,7 +27,7 @@ final class BasicContent {
   factory BasicContent.emoji(String value) =>
       BasicContent._(kind: BasicContentKind.emoji, value: value);
 
-  /// 输入框中的纯 emoji 自动进入 emoji 分支，其余内容进入文本分支。
+  /// 输入框中的纯 emoji 自动进入 emoji 分支，其余内容进入文本分支。 / The pure emoji in the input box automatically enters the emoji branch, and the rest of the content enters the text branch.
   factory BasicContent.textInput(String value) =>
       isEmojiOnly(value) ? BasicContent.emoji(value) : BasicContent.text(value);
 
@@ -80,7 +80,7 @@ final class BasicContent {
   }
 }
 
-/// 第一类消息唯一 protobuf 编解码器，所有非法结构均失败关闭。
+/// 第一类消息唯一 protobuf 编解码器，所有非法结构均失败关闭。 / The first type of message is the only protobuf codec, and all illegal structures fail to shut down.
 final class BasicContentCodec {
   BasicContentCodec._();
 
@@ -186,7 +186,7 @@ final class BasicContentCodec {
   }
 }
 
-/// 已完成端到端解密与严格协议校验的私聊第一类消息。
+/// 已完成端到端解密与严格协议校验的私聊第一类消息。 / The first type of private chat message with end-to-end decryption and strict protocol verification has been completed.
 final class DirectMessageInbound {
   const DirectMessageInbound({
     required this.conversationId,
@@ -197,12 +197,12 @@ final class DirectMessageInbound {
   final BasicContent content;
 }
 
-// 严格编解码MLS媒体附件描述并校验文件组和实际收件设备。
+// 严格编解码MLS媒体附件描述并校验文件组和实际收件设备。 / Strictly code and decode the description of MLS media attachments and verify the file group and the actual receiving device.
 
 enum MediaContentKind { image, video, file, audio }
 
-/// 普通MLS消息内的唯一附件描述；文件组与实际设备叶子均须严格核验。
-/// App保留选择、压缩和展示策略，聊天包拥有 MLS 线格式及体积界限。
+/// 普通MLS消息内的唯一附件描述；文件组与实际设备叶子均须严格核验。 / The only attachment description in the ordinary MLS message; both the file group and the actual equipment leaf must be strictly verified.
+/// App保留选择、压缩和展示策略，聊天包拥有 MLS 线格式及体积界限。 / The app retains selection, compression and display strategies, and the chat package has MLS line format and volume boundaries.
 final class MediaContent {
   factory MediaContent({
     required MediaContentKind kind,
@@ -495,7 +495,7 @@ final class MediaContentCodec {
   }
 }
 
-/// 已完成端到端解密与严格协议校验的私聊第二类媒体消息。
+/// 已完成端到端解密与严格协议校验的私聊第二类媒体消息。 / The second type of private chat media message has been completed with end-to-end decryption and strict protocol verification.
 final class DirectAttachmentInbound {
   const DirectAttachmentInbound({
     required this.conversationId,

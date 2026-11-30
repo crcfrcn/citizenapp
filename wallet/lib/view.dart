@@ -1,4 +1,4 @@
-// 通用导航契约及链上余额卡片。
+// 通用导航契约及链上余额卡片。 / General navigation contract and on-chain balance card.
 
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_widgets/balance.dart';
@@ -8,9 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
 
-// 定义钱包发出的跨业务页面和弹窗导航意图。
+// 定义钱包发出的跨业务页面和弹窗导航意图。 / Define the cross-business page and pop-up navigation intention sent by the wallet.
 
-// 钱包只发出页面/弹窗意图；跨包入口由根App装配，充值返回本次到账结果。
+// 钱包只发出页面/弹窗意图；跨包入口由根App装配，充值返回本次到账结果。 / The wallet only sends the page/pop-up window intention; the cross-package entrance is assembled by the root App, and the recharge returns the result of this arrival.
 final class WalletNavigation {
   const WalletNavigation({
     required this.history,
@@ -35,15 +35,15 @@ final class WalletNavigation {
   final Widget Function({required wallet_store.Entry record}) recordDetail;
 }
 
-// 展示可见账户在SDK验证最终块上的精确链上总余额。
+// 展示可见账户在SDK验证最终块上的精确链上总余额。 / Display the exact total balance on the chain of the visible account on the final block of SDK verification.
 
-/// 钱包详情页主视觉中的链上余额区。
+/// 钱包详情页主视觉中的链上余额区。 / The on-chain balance area in the main visual of the wallet details page.
 ///
-/// - SDK读取已验证finalized块，字段为totalFen（free + reserved），换算成元展示。
-/// - 页面可见性由 ChainBalanceScope 登记，更新由 SDK 最终区块统一驱动。
-/// - 与 [WalletIdentityCard] 共用外层纯色面板，单位只在金额行展示一次。
-/// - 加载态:金额位显示「— 元」占位。
-/// - 错误态:金额位显示「查询失败,点击刷新」,点击触发 [refresh()]。
+/// - SDK读取已验证finalized块，字段为totalFen（free + reserved），换算成元展示。 / - SDK reads the verified finalized block, the field is totalFen (free + reserved), and the conversion is displayed into elements.
+/// - 页面可见性由 ChainBalanceScope 登记，更新由 SDK 最终区块统一驱动。 / - Page visibility is registered by ChainBalanceScope, and updates are uniformly driven by the final block of SDK.
+/// - 与 [WalletIdentityCard] 共用外层纯色面板，单位只在金额行展示一次。 / - Share the outer solid color panel with [WalletIdentityCard], and the unit is only displayed once in the amount line.
+/// - 加载态:金额位显示「— 元」占位。 / - Loading status: the amount bit shows "- yuan" occupied.
+/// - 错误态:金额位显示「查询失败,点击刷新」,点击触发 [refresh()]。 / - Error state: The amount bit shows "query failed, click refresh", click to trigger [refresh()].
 class WalletOnchainBalanceCard extends StatefulWidget {
   const WalletOnchainBalanceCard({
     super.key,
@@ -53,7 +53,7 @@ class WalletOnchainBalanceCard extends StatefulWidget {
 
   final CitizenWalletStateAccount wallet;
 
-  /// Widget 测试可注入；正式页面始终从 CitizenSDK finalized 余额接口读取。
+  /// Widget 测试可注入；正式页面始终从 CitizenSDK finalized 余额接口读取。 / Widget test can be injected; the official page is always read from the CitizenSDK finalized balance interface.
   final Future<CitizenAccountBalance> Function(String accountId)? balanceLoader;
 
   @override
@@ -61,7 +61,7 @@ class WalletOnchainBalanceCard extends StatefulWidget {
       WalletOnchainBalanceCardState();
 }
 
-/// 状态只绑定 SDK 唯一余额，不向父页面暴露独立刷新命令。
+/// 状态只绑定 SDK 唯一余额，不向父页面暴露独立刷新命令。 / The status only binds the unique balance of the SDK, and does not expose the independent refresh command to the parent page.
 class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
   late CitizenBalanceState<CitizenAccountBalance> _balance;
 
@@ -138,9 +138,9 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
     );
   }
 
-  /// 金额区:根据状态切换占位 / 错误提示 / 正常金额。
+  /// 金额区:根据状态切换占位 / 错误提示 / 正常金额。 / Amount area: switch the place / error prompt / normal amount according to the status.
   Widget _buildAmountSection() {
-    // 错误态:点击再次触发刷新。
+    // 错误态:点击再次触发刷新。 / Error state: Click to trigger the refresh again.
     if (_balance.hasError && _balance.value == null) {
       return Material(
         color: Colors.transparent,
@@ -164,7 +164,7 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
         ),
       );
     }
-    // 加载态 / 初始态：金额与单位分开排版，确保单位仅出现一次。
+    // 加载态 / 初始态：金额与单位分开排版，确保单位仅出现一次。 / Loading state / initial state: the amount is typeset separately from the unit to ensure that the unit only appears once.
     if (_balance.value == null) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -190,8 +190,8 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
         ],
       );
     }
-    // 正常态：保留系统设置后的实际字号；大额或大字体超出卡片时横向查看，
-    // 不使用 FittedBox 把用户主动放大的文字重新缩小。
+    // 正常态：保留系统设置后的实际字号；大额或大字体超出卡片时横向查看， / Normal state: keep the actual font size set by the system; view horizontally when the large amount or large font exceeds the card,
+    // 不使用 FittedBox 把用户主动放大的文字重新缩小。 / Do not use FittedBox to re-shrink the text that the user actively enlarges.
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(

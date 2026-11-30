@@ -1,4 +1,4 @@
-// 原白皮书阅读页面。
+// 原白皮书阅读页面。 / Read the page of the original white paper.
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -7,15 +7,15 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:citizen_system/theme.dart';
 
-// 读取随包白皮书和原图，提供离线目录及章节跳转。
+// 读取随包白皮书和原图，提供离线目录及章节跳转。 / Read the package white paper and original drawings, and provide offline catalogs and chapter jumps.
 
-/// 构建时从CitizenChainWhitepaper.md及原始SVG生成，随App内置，不访问官网。
+/// 构建时从CitizenChainWhitepaper.md及原始SVG生成，随App内置，不访问官网。 / When building, it is generated from CitizenChainWhitepaper.md and the original SVG, built-in with the App, and does not visit the official website.
 const String citizenWhitepaperAsset =
     'packages/citizen_assets/documents/whitepaper.md';
 
 Future<String>? _document;
 
-// 一次进程复用成功正文；加载失败不缓存，页面重试仍读同一包内资源。
+// 一次进程复用成功正文；加载失败不缓存，页面重试仍读同一包内资源。 / Reuse successfully loaded content for the lifetime of the process. Do not cache load failures; page retries still read the same bundled resource.
 Future<String> _readWhitepaper() async {
   final pending = _document ??= rootBundle
       .loadString(citizenWhitepaperAsset)
@@ -28,7 +28,7 @@ Future<String> _readWhitepaper() async {
   }
 }
 
-// 目录直达链接和正文标题使用相同锚点规则，保持离线跳转一致。
+// 目录直达链接和正文标题使用相同锚点规则，保持离线跳转一致。 / The directory direct link and the body title use the same anchor point rule to keep the offline jump consistent.
 String _headingId(String text) => text
     .split(RegExp(r'<br\s*/?>', caseSensitive: false))
     .first
@@ -36,7 +36,7 @@ String _headingId(String text) => text
     .replaceAll(RegExp(r'[^a-zA-Z0-9\u3400-\u9fff_-]'), '')
     .toLowerCase();
 
-// 保留原文中英标题；中文锚点与原文目录一致。
+// 保留原文中英标题；中文锚点与原文目录一致。 / Keep the original Chinese and English titles; the Chinese anchor points are consistent with the original table of contents.
 class _WhitepaperHeading extends md.HeaderSyntax {
   const _WhitepaperHeading();
 
@@ -48,7 +48,7 @@ class _WhitepaperHeading extends md.HeaderSyntax {
   }
 }
 
-// 原文为对齐而围栏包裹的标准Markdown表格仍按表格展示，真正代码保持原样。
+// 原文为对齐而围栏包裹的标准Markdown表格仍按表格展示，真正代码保持原样。 / The standard Markdown table, which is originally aligned and fenced, is still displayed according to the table, and the real code remains as it is.
 class _WhitepaperCodeBlock extends md.FencedCodeBlockSyntax {
   const _WhitepaperCodeBlock();
 
@@ -69,7 +69,7 @@ class _WhitepaperCodeBlock extends md.FencedCodeBlockSyntax {
 @visibleForTesting
 String citizenWhitepaperHtml(String markdown) {
   if (markdown.trim().isEmpty) throw const FormatException('白皮书正文为空');
-  // 原文没有下级链接的折叠项改为正文锚点，不改动同源白皮书。
+  // 原文没有下级链接的折叠项改为正文锚点，不改动同源白皮书。 / The folding item without sub-links in the original text should be changed to the body anchor point, and the white paper of the same source will not be changed.
   final document = markdown.replaceAllMapped(
     RegExp(r'<details>\s*<summary>([^<]+)</summary>\s*</details>'),
     (match) {
@@ -105,7 +105,7 @@ details{margin:8px 0}summary{cursor:pointer;font-weight:600}details a{display:bl
 </style></head><body><article id="whitepaper-top">$body</article><a class="whitepaper-to-top" href="#whitepaper-top" aria-label="回到顶部" title="回到顶部">↑</a></body></html>''';
 }
 
-/// 只允许离线文档及其页内锚点导航，正文链接不打开在线页面。
+/// 只允许离线文档及其页内锚点导航，正文链接不打开在线页面。 / Only offline documents and their in-page anchor navigation are allowed, and the body link does not open the online page.
 @visibleForTesting
 bool isCitizenWhitepaperNavigationAllowed(String rawUrl) {
   final uri = Uri.tryParse(rawUrl);
@@ -150,7 +150,7 @@ class _CitizenWhitepaperPageState extends State<CitizenWhitepaperPage> {
             setState(() => _loadingProgress = 100);
           },
           onWebResourceError: (error) {
-            // iframe/图片等子资源错误不得覆盖已成功显示的主文档。
+            // iframe/图片等子资源错误不得覆盖已成功显示的主文档。 / Sub-resource errors such as iframe/pictures must not override the main document that has been successfully displayed.
             if (error.isForMainFrame != true || !mounted) return;
             setState(() => _loadError = '白皮书加载失败，请重试');
           },

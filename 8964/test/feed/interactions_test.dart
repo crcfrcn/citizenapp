@@ -1,4 +1,4 @@
-// 验证分类互动按需读取、三级已读范围及拉黑和路由恢复。
+// 验证分类互动按需读取、三级已读范围及拉黑和路由恢复。 / Verify the on-demand reading of classification interaction, three-level read range and blackout and routing recovery.
 
 import 'dart:async';
 import 'dart:convert';
@@ -27,7 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-// 验证分类互动按需读取、三级已读范围及拉黑和路由恢复。
+// 验证分类互动按需读取、三级已读范围及拉黑和路由恢复。 / Verify the on-demand reading of classification interaction, three-level read range and blackout and routing recovery.
 
 const cid = 'CN220-CTZN2-100000077-2026';
 const peerCid = 'CN220-CTZN2-100000078-2026';
@@ -447,7 +447,7 @@ void main() {
         for (var index = 1; index <= page; index++) 'article-article-$index',
       ]);
     }
-    // 通知变化仍更新当前分类已经展示的互动，不涉及被分类过滤的公文。
+    // 通知变化仍更新当前分类已经展示的互动，不涉及被分类过滤的公文。 / Notification changes still update the interactions that have been displayed in the current classification, and do not involve the official documents filtered by the classification.
     api.revision++;
     await driveIo(tester, Notifications.instance.accept(api.state));
     await drain(tester);

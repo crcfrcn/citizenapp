@@ -1,4 +1,4 @@
-// 验证CID查找及目录就绪。
+// 验证CID查找及目录就绪。 / Verify that CID search and directory are ready.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
@@ -30,7 +30,7 @@ void main() {
   group('directory_readiness_test', _registerReady);
 }
 
-// 验证按CID反查机构省市和代表人及缺失结果。
+// 验证按CID反查机构省市和代表人及缺失结果。 / Verify the provinces, cities and representatives of the counter-checking institutions according to CID and the missing results.
 
 void _registerLookup() {
   const cid = 'GD001-GCB08-067440774-2026';
@@ -101,7 +101,7 @@ void _registerLookup() {
   });
 }
 
-// 验证目录导入并发合并、后台完成就地呈现和失败重试。
+// 验证目录导入并发合并、后台完成就地呈现和失败重试。 / Verify coalescing concurrent directory imports, updating the current view after background completion, and retrying failures.
 
 const _institutionDir = 'packages/citizen_assets/institutions';
 
@@ -246,7 +246,7 @@ void _registerReady() {
     testWidgets('$label 在后台导入完成后显示机构，无需重新进入页面', (tester) async {
       final bundle = _HeldBundle();
       final directory = _directory(bundle);
-      // 提案页已启动导入，切到另一个页面时复用同一任务。
+      // 提案页已启动导入，切到另一个页面时复用同一任务。 / The proposal page has been imported, and the same task is reused when it is cut to another page.
       final proposalSync = directory.ensureSynced();
       await tester.pumpWidget(
         MaterialApp(home: Scaffold(body: page(directory))),

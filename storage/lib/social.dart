@@ -1,4 +1,4 @@
-// 广场内容、草稿及待处理事实存储。
+// 广场内容、草稿及待处理事实存储。 / Square content, draft and pending fact storage.
 
 import 'dart:async';
 
@@ -6,9 +6,9 @@ import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/core.dart';
 part 'social.g.dart';
 
-// 持久化广场帖子副本、草稿、评论及待重试和删除事实。
+// 持久化广场帖子副本、草稿、评论及待重试和删除事实。 / Persistent square post copies, drafts, comments and retry and delete facts.
 
-/// 按浏览者CID和帖子保存已读取评论与待重试操作；公开内容不写入聊天历史。
+/// 按浏览者CID和帖子保存已读取评论与待重试操作；公开内容不写入聊天历史。 / Store read comments and pending retry operations by viewer CID and post; never write public content into chat history.
 @Name('reply')
 @collection
 class Reply {
@@ -25,7 +25,7 @@ class Reply {
   String? pendingData;
 }
 
-/// 用户明确删除的持久事实；确认后保留以阻止迟到同步复活帖子。
+/// 用户明确删除的持久事实；确认后保留以阻止迟到同步复活帖子。 / The persistent fact that the user clearly deletes; keep it after confirmation to prevent late synchronous resurrection posts.
 @Name('erase')
 @collection
 class Erase {
@@ -40,10 +40,10 @@ class Erase {
   late String jobState;
 }
 
-/// 本人已发布广场内容的设备本地副本。
+/// 本人已发布广场内容的设备本地副本。 / I have released a local copy of the equipment of the content of the square.
 ///
-/// [cidNumber] 是内容归属真源，[accountId] 只记录发布时的链上签名账户事实。
-/// 正文与媒体声明只保存已经由内容哈希确认的原始 manifest 字节。
+/// [cidNumber] 是内容归属真源，[accountId] 只记录发布时的链上签名账户事实。 / [cidNumber] is the content belonging to the true source, and [accountId] only records the fact of the on-chain signature account at the time of publication.
+/// 正文与媒体声明只保存已经由内容哈希确认的原始 manifest 字节。 / Text and media statements only save the original manifest bytes that have been confirmed by the content hash.
 @Name('post')
 @collection
 class Post {
@@ -84,11 +84,11 @@ class Post {
   late String postState;
 }
 
-/// 广场发帖草稿。
+/// 广场发帖草稿。 / Post the draft in the square.
 ///
-/// 草稿属于 Social 域，不得借用 UserIsar 或通用数据库。媒体与文章块使用规范 JSON 保存
-/// 是因为它们本身是有序嵌套结构；主键、类型、正文和时间均为显式字段，禁止再把整条
-/// 草稿塞进通用 KV。
+/// 草稿属于 Social 域，不得借用 UserIsar 或通用数据库。媒体与文章块使用规范 JSON 保存 / The draft belongs to the Social domain and must not borrow UserIsar or the general database. Media and article block usage specification JSON save
+/// 是因为它们本身是有序嵌套结构；主键、类型、正文和时间均为显式字段，禁止再把整条 / Because they themselves are ordered nested structures; the primary key, type, body and time are all explicit fields, and it is forbidden to put the whole
+/// 草稿塞进通用 KV。 / The draft is stuffed into the general KV.
 @Name('draft')
 @collection
 class Draft {
@@ -120,9 +120,9 @@ class Draft {
   late int updatedAt;
 }
 
-/// 本人广场副本的远端同步检查点。
+/// 本人广场副本的远端同步检查点。 / The remote synchronous checkpoint of the copy of my square.
 ///
-/// 它只记录一次完整回灌结束时的远端事实，不保存设备当前时间。
+/// 它只记录一次完整回灌结束时的远端事实，不保存设备当前时间。 / It only records the far-end facts at the end of a complete backfill and does not save the current time of the device.
 @Name('cursor')
 @collection
 class PostCursor {
@@ -139,10 +139,10 @@ class PostCursor {
   late int publishedAt;
 }
 
-/// 用户明确删除草稿或发布成功后留下的文件清理事实。
+/// 用户明确删除草稿或发布成功后留下的文件清理事实。 / The user clearly deletes the draft or the file left after successful publication to clean up the facts.
 ///
-/// 数据库事务先删除草稿并写入本行，事务外再删除媒体目录；文件系统失败时保留本行，
-/// 后续显式重试仍能精确定位。禁止持久化应用容器绝对路径。
+/// 数据库事务先删除草稿并写入本行，事务外再删除媒体目录；文件系统失败时保留本行， / The database transaction first deletes the draft and writes it to this line, and then deletes the media directory outside the transaction; keep this line when the file system fails,
+/// 后续显式重试仍能精确定位。禁止持久化应用容器绝对路径。 / The subsequent explicit retry can still be accurately located. It is forbidden to persist the absolute path of the application container.
 @Name('cleanup')
 @collection
 class Cleanup {
@@ -165,10 +165,10 @@ class Cleanup {
   String? lastError;
 }
 
-/// 广场媒体描述；实际内容位于分块集合，不在列表查询中加载。
+/// 广场媒体描述；实际内容位于分块集合，不在列表查询中加载。 / Square media description; the actual content is located in the block collection and is not loaded in the list query.
 ///
-/// 同一媒体标识可以属于不同 CID。isComplete 只由完整长度和 SHA-256 校验推进，
-/// 不代表上传状态；未完成记录允许显式续写，不允许展示或绑定内容。
+/// 同一媒体标识可以属于不同 CID。isComplete 只由完整长度和 SHA-256 校验推进， / The same media identification can belong to different CIDs. isComplete is only promoted by full length and SHA-256 verification,
+/// 不代表上传状态；未完成记录允许显式续写，不允许展示或绑定内容。 / It does not represent the upload status; unfinished records are allowed to be explicitly continued, and the display or binding content is not allowed.
 @Name('media')
 @collection
 class Media {
@@ -191,10 +191,10 @@ class Media {
   bool isComplete = false;
 }
 
-/// 一个媒体字节块，最多 1 MiB；part_index 从零开始。
+/// 一个媒体字节块，最多 1 MiB；part_index 从零开始。 / A media byte block, up to 1 MiB; part_index starts from scratch.
 ///
-/// 唯一索引禁止不同用户或不同块互相覆盖。末块长度由媒体描述确定；分块哈希
-/// 用于范围读取校验，不能替代媒体完成前的整体哈希校验。
+/// 唯一索引禁止不同用户或不同块互相覆盖。末块长度由媒体描述确定；分块哈希 / The unique index prohibits different users or different blocks from overwriting each other. The length of the last block is determined by the media description; block hash
+/// 用于范围读取校验，不能替代媒体完成前的整体哈希校验。 / It is used for range reading verification and cannot replace the overall hash verification before the media is completed.
 @Name('chunk')
 @collection
 class Chunk {
@@ -218,10 +218,10 @@ class Chunk {
   late String partHash;
 }
 
-/// 草稿或帖子内的媒体槽位；主图、缩略图、视频封面分别关联。
+/// 草稿或帖子内的媒体槽位；主图、缩略图、视频封面分别关联。 / The media slot in the draft or post; the main picture, thumbnail and video cover are linked separately.
 ///
-/// 槽位由CID、内容类型、内容标识、媒体序号及用途的自然字段唯一确定。
-/// 删除槽位不删除媒体；仅无引用的媒体才允许显式删除。
+/// 槽位由CID、内容类型、内容标识、媒体序号及用途的自然字段唯一确定。 / The slot is uniquely determined by the natural fields of CID, content type, content identification, media serial number and purpose.
+/// 删除槽位不删除媒体；仅无引用的媒体才允许显式删除。 / Deleting slots does not delete media; only media without references are allowed to be explicitly deleted.
 @Name('link')
 @collection
 class MediaLink {
@@ -249,8 +249,8 @@ class MediaLink {
   late String mediaRole;
 }
 
-/// 一次发布的持久恢复事实，不保存会话凭据；交易提交后禁止重新发起同一草稿。
-/// 远端确认后与帖子、媒体关联及草稿删除在同一事务中收尾。
+/// 一次发布的持久恢复事实，不保存会话凭据；交易提交后禁止重新发起同一草稿。 / The persistent recovery fact of a single release does not save the session credentials; it is forbidden to re-initiate the same draft after the transaction is submitted.
+/// 远端确认后与帖子、媒体关联及草稿删除在同一事务中收尾。 / After remote confirmation, complete the post, media references, and draft deletion within the same transaction.
 @Name('publish')
 @collection
 class Publish {
@@ -303,11 +303,11 @@ class _SocialOpeningCancelled implements Exception {
   final Object? cleanupError;
 }
 
-/// 广场域独立数据库。
+/// 广场域独立数据库。 / Square domain independent database.
 ///
-/// SocialIsar 拥有自己的数据库文件、schema、串行队列和关闭终态。广场操作挂起时不得
-/// 占用 App、钱包、聊天或用户数据库的队列。回调内只允许访问 SocialIsar；网络、平台、
-/// 文件和跨域读取必须在回调外完成。
+/// SocialIsar 拥有自己的数据库文件、schema、串行队列和关闭终态。广场操作挂起时不得 / SocialIsar owns its database file, schema, serial queue, and terminal closed state. While a Square operation is suspended, do not
+/// 占用 App、钱包、聊天或用户数据库的队列。回调内只允许访问 SocialIsar；网络、平台、 / Queues that occupy the app, wallet, chat or user database. Only access to SocialIsar is allowed in the callback; network, platform,
+/// 文件和跨域读取必须在回调外完成。 / File and cross-domain reading must be completed outside the callback.
 class SocialIsar {
   SocialIsar._();
 
@@ -339,7 +339,7 @@ class SocialIsar {
     Duration(milliseconds: 5000),
   ];
 
-  /// Social 域的唯一 schema 清单。
+  /// Social 域的唯一 schema 清单。 / The unique schema list of the Social domain.
   static const List<CollectionSchema<dynamic>> _schemas =
       <CollectionSchema<dynamic>>[
         PostSchema,
@@ -517,15 +517,15 @@ class SocialIsar {
       return existing;
     }
 
-    // Isar 3.3.2 异步开库共用 FFI 输出指针；同步取得本域句柄后继续独立读写。
+    // Isar 3.3.2 异步开库共用 FFI 输出指针；同步取得本域句柄后继续独立读写。 / Isar 3.3.2 Asynchronous library shares the FFI output pointer; continue to read and write independently after obtaining the domain handle synchronously.
     return Isar.openSync(
       _schemas,
       name: 'citizenapp_social',
       directory: await IsarCoreBootstrap.resolveDirectory(),
-      // 媒体完整标记只能在持久提交后返回；不能用异步落盘承诺允许清理原内容。
+      // 媒体完整标记只能在持久提交后返回；不能用异步落盘承诺允许清理原内容。 / Media complete tags can only be returned after persistent submission; they cannot be allowed to clean up the original content with asynchronous disk drop promises.
       relaxedDurability: false,
-      // 媒体分块仍共享一个广场库；容量达到上限时明确失败，禁止淘汰用户内容。
-      // 两端统一4GiB映射上限，容纳既有3GB单视频；真机验证映射与容量边界。
+      // 媒体分块仍共享一个广场库；容量达到上限时明确失败，禁止淘汰用户内容。 / Media blocks still share a square library; when the capacity reaches the upper limit, it clearly fails, and it is forbidden to eliminate user content.
+      // 两端统一4GiB映射上限，容纳既有3GB单视频；真机验证映射与容量边界。 / The upper limit of 4GiB mapping is unified at both ends, which accommodates the existing 3GB single video; the real machine verifies the mapping and capacity boundary.
       maxSizeMiB: 4096,
     );
   }
@@ -543,7 +543,7 @@ class SocialIsar {
     _lifecycle = _SocialIsarLifecycle.active;
   }
 
-  /// 既有 AppLock 显式擦除入口调用；普通启动和读取绝不调用本方法。
+  /// 既有 AppLock 显式擦除入口调用；普通启动和读取绝不调用本方法。 / The existing AppLock explicitly erases the entrance call; this method is never called for ordinary startup and reading.
   Future<void> closeAndDeleteFromDisk() {
     final inFlight = _closing;
     if (_lifecycle == _SocialIsarLifecycle.closing && inFlight != null) {
@@ -569,7 +569,7 @@ class SocialIsar {
     try {
       await tailAtClose.timeout(_gracefulDrainTimeout);
     } on TimeoutException {
-      // 永久等待的 Social 操作不能阻止显式安全擦除继续关闭本数据库。
+      // 永久等待的 Social 操作不能阻止显式安全擦除继续关闭本数据库。 / The Social operation that is waiting forever cannot prevent the explicit security erasure from continuing to close the database.
     } catch (error) {
       failures.add('等待 Social 操作队列失败：$error');
     }

@@ -1,4 +1,4 @@
-// 验证推送接口与归属合同。
+// 验证推送接口与归属合同。 / Verify the push interface and the attribution contract.
 
 import 'package:citizen_system/push.dart';
 import 'dart:io';
@@ -8,9 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizen_testing/fixture.dart';
 
-// 验证充值与聊天推送分派、初始事件消费及平台公开配置隔离。
+// 验证充值与聊天推送分派、初始事件消费及平台公开配置隔离。 / Verify the recharge and chat push distribution, initial event consumption and platform public configuration isolation.
 
-// 两端源码声明由产品宿主入口交付；所选平台生成物仍通过platformInput核对。
+// 两端源码声明由产品宿主入口交付；所选平台生成物仍通过platformInput核对。 / The source code declaration at both ends is delivered by the product host entrance; the selected platform product is still checked by platformInput.
 String _source(String name, {String? input}) {
   final root = Platform.environment['CITIZENAPP_SOURCE_ROOT'];
   if (root == null || !Directory(root).isAbsolute) {
@@ -202,7 +202,7 @@ void main() {
     test('iOS 正式包固定声明当前出口合规豁免结论', () {
       final infoPlist = _source('ios/inputs.json', input: 'source/Info.plist');
 
-      // 当前销售范围排除法国，App Store Connect 已判定标准加密无须上传文稿。
+      // 当前销售范围排除法国，App Store Connect 已判定标准加密无须上传文稿。 / The current sales scope excludes France, and App Store Connect has determined that there is no need to upload documents with standard encryption.
       expect(infoPlist, contains('<key>ITSAppUsesNonExemptEncryption</key>'));
       expect(
         infoPlist,

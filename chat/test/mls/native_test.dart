@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:convert';
 import 'dart:ffi';
@@ -10,7 +10,7 @@ import 'package:chat/mls/store.dart';
 import 'package:citizen_testing/chat/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证MLS发送和接收中断后从原生持久状态恢复相同结果。
+// 验证MLS发送和接收中断后从原生持久状态恢复相同结果。 / Verify that MLS recovers the same result from the native persistent state after the transmission and reception interruption.
 
 void _registerNativeSession() {
   requireMlsTestLibrary();
@@ -39,7 +39,7 @@ void _registerNativeSession() {
     );
     await a.finishCommit('add', accepted: true);
     await b.withMessage('welcome', () => b.groupProcess(added.welcome!));
-    // 群已建立后签认证证明，快照逐字不变；随后继续真实MLS发送和重启恢复。
+    // 群已建立后签认证证明，快照逐字不变；随后继续真实MLS发送和重启恢复。 / The group has established a post-sign authentication certificate, and the snapshot remains unchanged word by word; then continue to send real MLS and restart recovery.
     final snapshot = File('${aStore.path}/state.bin');
     final beforeAuthentication = await snapshot.readAsBytes();
     final authentication = await aStore.signAuthentication(
@@ -105,7 +105,7 @@ void _registerNativeSession() {
   });
 }
 
-// 通过真实FFI验证MLS身份复用、认证证明及损坏状态拒绝。
+// 通过真实FFI验证MLS身份复用、认证证明及损坏状态拒绝。 / Through real FFI verification of MLS identity reuse, authentication certificate and damage status rejection.
 
 MlsAuthenticationRequest _authenticationRequest() => MlsAuthenticationRequest(
   tokenPurpose: 'device',
@@ -430,7 +430,7 @@ void _registerNative() {
   });
 }
 
-// 核对本轮真实动态库导出全部声明聊天C接口。
+// 核对本轮真实动态库导出全部声明聊天C接口。 / Check that this round of real dynamic library exports all declaration chat C interfaces.
 
 void _registerSymbol() {
   test('本轮独立动态库真实导出头文件中的全部聊天FFI接口', () {

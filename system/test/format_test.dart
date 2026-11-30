@@ -1,4 +1,4 @@
-// 验证金额和CID输入展示。
+// 验证金额和CID输入展示。 / Verify the amount and CID input display.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +11,7 @@ void main() {
   group('identity_cid_selectable_text_test', _registerSelection);
 }
 
-// 验证金额千分位编辑、光标和非法小数输入保留。
+// 验证金额千分位编辑、光标和非法小数输入保留。 / Verify the amount of thousand-digit editing, cursor and illegal decimal input retention.
 
 void _registerAmount() {
   group('ThousandSeparatorFormatter', () {
@@ -60,7 +60,7 @@ void _registerAmount() {
   });
 }
 
-// 验证CID显示缩写、标签规范及完整与部分选区复制。
+// 验证CID显示缩写、标签规范及完整与部分选区复制。 / Verify that CID shows abbreviations, label specifications and complete and partial selection copies.
 
 void _registerCid() {
   const full = 'GZ018-CREGM-159197206-2026';
@@ -112,7 +112,7 @@ void _registerCid() {
   );
 }
 
-// 验证可选择CID通过键盘和工具栏复制完整原值。
+// 验证可选择CID通过键盘和工具栏复制完整原值。 / Verify that CID can be selected to copy the complete original value through the keyboard and toolbar.
 
 void _registerSelection() {
   testWidgets(

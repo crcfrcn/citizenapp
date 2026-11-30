@@ -1,4 +1,4 @@
-// 展示原通知分组、角标及刷新流程。
+// 展示原通知分组、角标及刷新流程。 / Show the original notification grouping, badges and refresh process.
 
 import 'dart:async';
 
@@ -9,7 +9,7 @@ import 'package:citizen_user/notifications.dart'
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
-// 展示广场通知，协调分页、当前身份缓存和独立已读范围。
+// 展示广场通知，协调分页、当前身份缓存和独立已读范围。 / Display Square notification, coordinate paging, current identity cache and independent read range.
 
 class SquareNotificationsPage extends StatefulWidget {
   const SquareNotificationsPage({
@@ -100,7 +100,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
     final entered = _visible && !_wasVisible;
     _wasVisible = _visible;
     if (entered) {
-      // 通知序列只反映通知写入，关系变化不会推进该序列。
+      // 通知序列只反映通知写入，关系变化不会推进该序列。 / The notification sequence only reflects the write of notifications, and changes in relationships will not advance the sequence.
       _dirty = true;
       _forceRefresh = true;
       if (_rows.isNotEmpty) setState(() => _rows.clear());

@@ -1,4 +1,4 @@
-// 验证各类消息的真实状态、媒体路径及占位模型转换。
+// 验证各类消息的真实状态、媒体路径及占位模型转换。 / Verify the real state, media path and place-occupying model conversion of various messages.
 
 import 'package:chat/chat.dart';
 import 'package:citizen_network/message.dart' as pb;
@@ -6,7 +6,7 @@ import 'package:citizen_testing/chat/runtime.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证各类消息的真实状态、媒体路径及占位模型转换。
+// 验证各类消息的真实状态、媒体路径及占位模型转换。 / Verify the real state, media path and place-occupying model conversion of various messages.
 
 const _aliceUserId = 'CN220-CTZN2-100000001-2026';
 const _bobUserId = 'CN220-CTZN2-100000002-2026';
@@ -136,7 +136,7 @@ void main() {
       expect(msg.height, 600);
       expect(msg.blurhash, 'L6');
       expect(msg.metadata?['message_kind'], 'image');
-      expect(msg.metadata?['file_name'], 'p.jpg'); // 全屏查看/存相册用
+      expect(msg.metadata?['file_name'], 'p.jpg'); // 全屏查看/存相册用 / Full-screen viewing/for saving albums
       expect(msg.metadata?['attachment_control_plaintext'], payload);
     },
   );
@@ -225,8 +225,8 @@ void main() {
       expect(msg.size, 8192);
       expect(msg.source, '/cache/clip.mp4');
       expect(msg.metadata?['message_kind'], 'video');
-      // _buildVideoMessage 读这些键:blurhash 出封面占位、file_name 供播放页存相册、
-      // 控制载荷供另存。
+      // _buildVideoMessage 读这些键:blurhash 出封面占位、file_name 供播放页存相册、 / _buildVideoMessage Read these keys: blurhash out the cover place, file_name for playback page storage album,
+      // 控制载荷供另存。 / Control the load for storage.
       expect(msg.metadata?['blurhash'], 'L6Pj0');
       expect(msg.metadata?['file_name'], 'clip.mp4');
       expect(msg.metadata?['attachment_control_plaintext'], payload);
@@ -326,8 +326,8 @@ void main() {
       ),
       currentUserId: _aliceUserId,
     ) as CustomMessage;
-    // 贴纸走 Message.custom,由 chat_page 的 customMessageBuilder 按 id 渲染;
-    // id 只经 metadata 携带,不占正文文本。
+    // 贴纸走 Message.custom,由 chat_page 的 customMessageBuilder 按 id 渲染; / The sticker goes to Message.custom, which is rendered by customMessageBuilder of chat_page by id;
+    // id 只经 metadata 携带,不占正文文本。 / Id is only carried by metadata and does not occupy the body text.
     expect(msg.metadata?['pack_id'], 'fluent3d');
     expect(msg.metadata?['sticker_id'], 'grinning_face');
   });
@@ -373,7 +373,7 @@ void main() {
     ) as TextMessage;
     expect(msg.metadata?['oversized'], isTrue);
     expect(msg.text, contains('已拒收'));
-    // 拒收媒体不解析路径,不诱导用户去拉取。
+    // 拒收媒体不解析路径,不诱导用户去拉取。 / Refusing to receive the media does not parse the path and does not induce users to pull it.
     expect(resolverCalled, isFalse);
   });
 

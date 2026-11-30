@@ -1,4 +1,4 @@
-// 验证版本解析和商店查询。
+// 验证版本解析和商店查询。 / Verify version resolution and store query.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:convert';
@@ -13,7 +13,7 @@ void main() {
   group('update_service_test', _registerService);
 }
 
-// 验证版本展示、数值比较及非法商店版本拒绝。
+// 验证版本展示、数值比较及非法商店版本拒绝。 / Verification version display, numerical comparison and illegal store version rejection.
 
 void _registerManifest() {
   test('显示设备原生版本，不把构建号拼成另一版号', () {
@@ -47,7 +47,7 @@ void _registerManifest() {
   }
 }
 
-// 验证Google Play及Apple商店更新查询和失败边界。
+// 验证Google Play及Apple商店更新查询和失败边界。 / Verify the query and failure boundary of Google Play and Apple Store update.
 
 const android = AppVersionInfo(
   packageName: 'com.crcfrcn.citizenapp',

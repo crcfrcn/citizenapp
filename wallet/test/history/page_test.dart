@@ -1,4 +1,4 @@
-// 验证交易记录页面。
+// 验证交易记录页面。 / Verify the transaction record page.
 
 import 'dart:async';
 import 'dart:io';
@@ -13,7 +13,7 @@ import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_wallet/history/page.dart' show LocalTxRecordDetailPage, TransactionHistoryPage;
 import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 
-// 验证本机流水分页、账户切换、充值回执及零远端读取。
+// 验证本机流水分页、账户切换、充值回执及零远端读取。 / Verify the local flow paging, account switching, top-up receipt and zero remote reading.
 
 wallet_store.Entry _record({String status = LocalTxStore.statusFinalized}) {
   return wallet_store.Entry()

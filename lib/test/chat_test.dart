@@ -1,4 +1,4 @@
-// 验证聊天Tab及既有交互。
+// 验证聊天Tab及既有交互。 / Verify the chat Tab and the existing interaction.
 
 import 'package:citizen_testing/membership.dart';
 import 'package:flutter/services.dart';
@@ -53,7 +53,7 @@ import 'package:citizen_user/contacts/service.dart'
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_system/theme.dart';
 
-// 验证聊天自动准备、会话与附件许可隔离及错误可重试界面。
+// 验证聊天自动准备、会话与附件许可隔离及错误可重试界面。 / Verify the chat automatic preparation, session and attachment license isolation and error retry interface.
 
 const _ownerUserId = 'CN220-CTZN2-100000001-2026';
 const _peerUserId = 'CN220-CTZN2-100000002-2026';
@@ -88,7 +88,7 @@ const _peerProfile = CitizenProfile(
 
 void main() {
   setUp(() {
-    // 公民会话与附件会员许可分别提供，普通贴纸不以会员额度证明身份。
+    // 公民会话与附件会员许可分别提供，普通贴纸不以会员额度证明身份。 / The citizen session and the attached member license are provided separately, and ordinary stickers are not certified by the membership quota.
     SubscriptionService.rememberCitizenSession(
       SquareSession(
         deviceId: testMlsDeviceId,
@@ -179,7 +179,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  /// 菜单开合有动画，测试使用固定步长推进到真实可交互状态。
+  /// 菜单开合有动画，测试使用固定步长推进到真实可交互状态。 / There is animation when the menu opens and closes, and the test uses a fixed step length to advance to a real interactive state.
   Future<void> openMenu(WidgetTester tester) async {
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pump();
@@ -468,7 +468,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    // 身份尚不可用时不显示提示；所属账户隔离与原请求短路仍保留。
+    // 身份尚不可用时不显示提示；所属账户隔离与原请求短路仍保留。 / No prompt is displayed when the identity is not available; the quarantine between the account and the original request is still short-circuited.
     expect(find.textContaining('身份信息暂不可用，请在身份页刷新后重试'), findsNothing);
     expect(find.text('尚未注册'), findsNothing);
     expect(sessions.calls, 0);
@@ -497,12 +497,12 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // 聊天列表不展示身份引导，缺失身份仍不能读取加密记录。
+    // 聊天列表不展示身份引导，缺失身份仍不能读取加密记录。 / The chat list does not show the identity guide, and the missing identity still cannot read the encrypted record.
     expect(find.text('尚未注册'), findsNothing);
     expect(find.text('注册'), findsNothing);
     expect(find.textContaining('尚未激活'), findsNothing);
-    // 短路铁证:加密会话存储一次都不读——其密钥绑定解析对未注册身份必抛
-    // AccountSecurityException，读了就会以错误横幅盖住引导。
+    // 短路铁证:加密会话存储一次都不读——其密钥绑定解析对未注册身份必抛 / Short-circuit iron certificate: the encrypted session storage is not read once - its key binding resolution must be thrown away for unregistered identities
+    // AccountSecurityException，读了就会以错误横幅盖住引导。 / AccountSecurityException, after reading, the guide will be covered with an error banner.
     expect(store.readPreviewCount, 0);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -538,7 +538,7 @@ void main() {
     expect(runtime.syncCount, 0);
     expect(runtime.realtimeStartCount, 1);
 
-    // 一次pause/resume只重订阅一次；同一resume burst不得重复登记。
+    // 一次pause/resume只重订阅一次；同一resume burst不得重复登记。 / A pause/resume can only be resubscribed once; the same resume burst cannot be registered repeatedly.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -707,7 +707,7 @@ void main() {
       revision: 10001,
     );
     await settleLocal(tester);
-    // 缓存事件和图像解码是异步过程；按可观察结果有界等待，不依赖固定八帧。
+    // 缓存事件和图像解码是异步过程；按可观察结果有界等待，不依赖固定八帧。 / Caching events and image decoding are asynchronous processes; wait with boundaries according to the observable results, without relying on fixed eight frames.
     for (
       var i = 0;
       i < 30 && avatar('own-avatar').imagePath != updated.path;
@@ -732,7 +732,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await settleLocal(tester);
-    // 原消息列表的首次滚动包含250ms延迟，卸载后推进它完成自身收尾。
+    // 原消息列表的首次滚动包含250ms延迟，卸载后推进它完成自身收尾。 / The original message list's initial scroll has a 250ms delay; after unmounting, advance it so its own cleanup can finish.
     await tester.pump(const Duration(seconds: 1));
   });
 
@@ -1285,12 +1285,12 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
 
-    // 点会话进入 SDK 完整会话页。
+    // 点会话进入 SDK 完整会话页。 / Click the session to enter the full session page of SDK.
     await tester.tap(find.text('Bob'));
-    await tester.pump(const Duration(milliseconds: 400)); // 路由转场
+    await tester.pump(const Duration(milliseconds: 400)); // 路由转场 / Route transfer
     await tester.pump(const Duration(milliseconds: 100));
 
-    // 点贴纸开关 → 面板 → 选 grinning_face。
+    // 点贴纸开关 → 面板 → 选 grinning_face。 / Click Sticker Switch → Panel → Select grinning_face.
     await tester.tap(find.byKey(const ValueKey('chat-expression-toggle')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('chat-expression-sticker')));
@@ -1298,7 +1298,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sticker-grinning_face')));
     await tester.pump(const Duration(milliseconds: 100));
 
-    // 委托四参逐字正确(named 参数不会换位,守的是漏接/错映射的回归)。
+    // 委托四参逐字正确(named 参数不会换位,守的是漏接/错映射的回归)。 / The four parameters are entrusted to be correct word by word (the named parameter will not change the position, and the regression testing of missing connection/mismapping is kept).
     expect(runtime.sentStickers.single, [
       _peerUserId,
       _directConversationId,
@@ -1832,7 +1832,7 @@ void main() {
     await pumpTab(tester);
     await openMenu(tester);
 
-    // 扫一扫必须与「交易 → 扫一扫」同一份 scan-line.svg。
+    // 扫一扫必须与「交易 → 扫一扫」同一份 scan-line.svg。 / Scan must be the same as "Transaction → Scan" scan-line.svg.
     final svg = tester.widgetList<SvgPicture>(find.byType(SvgPicture));
     expect(
       svg.any((item) {
@@ -1843,10 +1843,10 @@ void main() {
       isTrue,
       reason: '扫一扫应使用 assets/icons/scan-line.svg 扫码图标',
     );
-    // 防回归：不得再用 Material 的二维码图标顶替扫码图标。
+    // 防回归：不得再用 Material 的二维码图标顶替扫码图标。 / Anti-regressive testing: Do not use the QR code icon of Material to replace the scanning icon.
     expect(find.byIcon(Icons.qr_code_scanner_rounded), findsNothing);
     expect(find.byIcon(Icons.qr_code_rounded), findsNothing);
-    // 发起聊天与底部导航「聊天」tab 同一个图标。
+    // 发起聊天与底部导航「聊天」tab 同一个图标。 / Initiate a chat with the same icon as the "Chat" tab at the bottom of the navigation.
     expect(find.byIcon(Icons.textsms_outlined), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1940,7 +1940,7 @@ class _FakeChatStore extends ChatStore {
     required String currentAccountId,
     required String conversationId,
   }) async {
-    // 测试替身必须走当前聊天窗口读取契约，同时保留子类对本地读取的可控Future。
+    // 测试替身必须走当前聊天窗口读取契约，同时保留子类对本地读取的可控Future。 / The test double must read the contract through the current chat window, while keeping the controllable Future of the subclass for local reading.
     final messages = await readMessages(
       ownerUserId: ownerUserId,
       currentAccountId: currentAccountId,
@@ -2084,7 +2084,7 @@ class _RestoredChatMedia extends CitizenProfileMediaCache {
   }
 }
 
-/// 只替换公开资料读取，进入页限速、身份校验仍运行真实refreshOnEntry。
+/// 只替换公开资料读取，进入页限速、身份校验仍运行真实refreshOnEntry。 / Only replace public data reading, enter the page speed limit, identity verification still runs real refreshOnEntry.
 class _ChatEntryProfileApi extends CitizenProfileApi {
   _ChatEntryProfileApi({required this.onRead});
   final Future<CitizenProfile> Function(String cid) onRead;
@@ -2212,7 +2212,7 @@ class _FakeRuntime extends ChatRuntime {
       [];
   Future<void> Function()? realtimeNotice;
   Future<void> Function(bool ready)? realtimeConnectionChanged;
-  // 记录贴纸发送接线的四参,验证 chat_tab 委托到 runtime.sendSticker 无换位/漏接。
+  // 记录贴纸发送接线的四参,验证 chat_tab 委托到 runtime.sendSticker 无换位/漏接。 / Record the four parameters of the sticker sending wiring, and verify that chat_tab is entrusted to runtime.sendSticker without swap/leakage.
   final List<List<String>> sentStickers = <List<String>>[];
 
   @override
@@ -2353,7 +2353,7 @@ class _NoChatChainRecovery implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 真实默认HTTP客户端的网络边界；构造服务本身不计请求，任何发送都立即失败并计数。
+/// 真实默认HTTP客户端的网络边界；构造服务本身不计请求，任何发送都立即失败并计数。 / The real default network boundary of the HTTP client; the construction service itself does not count the request, and any transmission will fail and count immediately.
 class _ChatNetworkCounter implements HttpClient {
   int requests = 0;
   @override

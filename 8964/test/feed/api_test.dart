@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'dart:convert';
 import 'dart:io';
@@ -18,7 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-// 验证公民圈、通知、讨论串和点赞使用准确接口及当前会话证明。
+// 验证公民圈、通知、讨论串和点赞使用准确接口及当前会话证明。 / Verify the use of accurate interfaces and current session certificates for citizens' circles, notifications, discussion strings and likes.
 
 void _registerSquareCircleApi() {
   test('公民圈请求专用接口并使用当前身份会话', () async {
@@ -124,10 +124,10 @@ void _registerSquareCircleApi() {
   });
 }
 
-// 验证信息流和全文解析、严格媒体合同及单文件上传重试。
+// 验证信息流和全文解析、严格媒体合同及单文件上传重试。 / Verify the information flow and full-text analysis, strict media contracts and single file upload and retry.
 
-// 受保护请求统一在本地预检后使用当前会话的设备请求签名器，
-// 缺失即抛「设备请求签名器缺失」。测试用固定假签名占位；MockClient 不校验签名头。
+// 受保护请求统一在本地预检后使用当前会话的设备请求签名器， / The protected request uses the device request signer of the current session after the local pre-check.
+// 缺失即抛「设备请求签名器缺失」。测试用固定假签名占位；MockClient 不校验签名头。 / If it is missing, you will throw away "The device request signer is missing". Test uses a fixed fake signature to occupy the place; MockClient does not proofread the signature verification name.
 SquareSession _session() => const SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'sqs_test',
@@ -200,7 +200,7 @@ void _registerSquareFeedService() {
     expect(posts.posts.first.postCategory, SquarePostCategory.campaign);
     expect(posts.posts.first.text, '竞选公文摘要');
     expect(posts.posts.first.author.cidNumber, 'CN001-CTZN-000000001-2026');
-    // 真数据：作者展示名与头像键随 feed 回传并解析。
+    // 真数据：作者展示名与头像键随 feed 回传并解析。 / True data: The author's display name and avatar key are returned and parsed with the feed.
     expect(posts.posts.first.author.displayName, '林正华');
     expect(
       posts.posts.first.author.avatarKey,
@@ -220,7 +220,7 @@ void _registerSquareFeedService() {
       'https://media.crcfrcn.com/square/cid/posts/sqp_001/media/0/thumbnail.webp',
     );
     expect(posts.posts.first.mediaItems.single.byteSize, 1024);
-    // 横竖屏所需宽高解析：高>宽 → 竖屏。
+    // 横竖屏所需宽高解析：高>宽 → 竖屏。 / Analysis of the width and height required for horizontal and vertical screens: height > width → vertical screen.
     expect(posts.posts.first.mediaItems.single.isPortrait, isTrue);
   });
 

@@ -1,4 +1,4 @@
-// 手续费归集页面。
+// 手续费归集页面。 / Collection page of handling fees.
 
 import 'package:citizen_widgets/balance.dart';
 import 'package:citizen_system/security/access.dart';
@@ -13,12 +13,12 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_system/format.dart';
 
-// 准备机构费用账户向固定主账户归集的治理提案。
+// 准备机构费用账户向固定主账户归集的治理提案。 / The governance proposal of the preparation agency fee account to the fixed main account.
 
-/// 治理机构手续费划转提案创建页面。
+/// 治理机构手续费划转提案创建页面。 / The governance agency's handling fee transfer proposal creation page.
 ///
-/// source 锁定为机构 `feeAccountId`,destination 固定为机构 `mainAccountId`,
-/// 链端调用 `propose_sweep_to_main (call_index=2)`,无 beneficiary/remark 入参。
+/// source 锁定为机构 `feeAccountId`,destination 固定为机构 `mainAccountId`, / Source pinned as institution `feeAccountId`, destination is fixed as institution `mainAccountId`,
+/// 链端调用 `propose_sweep_to_main (call_index=2)`,无 beneficiary/remark 入参。 / The chain call `propose_sweep_to_main (call_index=2)`, without beneficiary/remark input.
 class SweepToMainPage extends StatefulWidget {
   const SweepToMainPage({
     super.key,
@@ -79,7 +79,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
     super.dispose();
   }
 
-  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。
+  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。 / The page enters to read the wallet persistent balance, and the pre-transaction verification is forcibly refreshed by the existing balance guard.
   CitizenBalanceState<CitizenAccountBalance> get _balance =>
       context.read<CitizenSdk>().balances.accountState(_feeAccountId);
   BigInt? get _availableBalance => _balance.value?.freeFen;
@@ -105,7 +105,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
         setState(() => _estimatedFee = fees.feeFen);
       }
     } catch (_) {
-      // 提交时会重取报价并提示错误。
+      // 提交时会重取报价并提示错误。 / When submitting, the quotation will be retrieved and prompted with an error.
     }
   }
 
@@ -163,8 +163,8 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
       final signerPublicKey = citizenAccountIdBytes(wallet.accountId);
 
       final service = MultisigTransferService(chain: sdk, transactions: sdk);
-      // 提案类交易等真正入块并核对事件后才返回，proposal_id 来自
-      // 链上 SweepToMainProposed 事件，是业务成功的唯一凭据。
+      // 提案类交易等真正入块并核对事件后才返回，proposal_id 来自 / Proposal transactions and other real blocks and check the events before returning, proposal_id comes from
+      // 链上 SweepToMainProposed 事件，是业务成功的唯一凭据。 / The SweepToMainProposed event on the chain is the only credentials for business success.
       final result = await service.submitProposeSweep(
         institution: widget.institution,
         proposerRoleCode: proposerRoleCode,

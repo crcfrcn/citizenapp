@@ -1,4 +1,4 @@
-// 验证同步调度、会员价格缓存、并发、过期及生命周期。
+// 验证同步调度、会员价格缓存、并发、过期及生命周期。 / Verify synchronization scheduling, membership-price caching, concurrency, expiration, and lifecycle behavior.
 
 import 'dart:async';
 import 'package:citizen_chain/service.dart';
@@ -11,7 +11,7 @@ void main() {
   group('会员价格缓存', _priceTests);
 }
 
-// 验证共享同步、账户代次、后台暂停及失败保留和重试。
+// 验证共享同步、账户代次、后台暂停及失败保留和重试。 / Verify shared synchronization, account generation, background suspension and failed retention and retry.
 
 void _syncTests() {
   late StreamController<CitizenSdkEvent> events;
@@ -95,7 +95,7 @@ void _syncTests() {
     events.add(const CitizenSdkWalletChanged(sequence: 2));
     expect(service.snapshot, isNull);
     await f.flush();
-    expect(service.snapshot!.accountId, owner); // 新账户不等待旧账户的请求。
+    expect(service.snapshot!.accountId, owner); // 新账户不等待旧账户的请求。 / The new account does not wait for the request of the old account.
     pending.complete(f.snapshot(head, f.account(1)));
     await f.flush();
     expect(service.snapshot!.accountId, owner);
@@ -291,7 +291,7 @@ void _syncTests() {
   });
 }
 
-// 验证会员价格缓存、并发合并、过期及交易前强制核价。
+// 验证会员价格缓存、并发合并、过期及交易前强制核价。 / Verify membership-price caching, coalescing concurrent requests, expiration, and mandatory price verification before a transaction.
 
 void _priceTests() {
   late f.Reader reader;

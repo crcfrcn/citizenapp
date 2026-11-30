@@ -1,4 +1,4 @@
-// 验证钱包入口检查。
+// 验证钱包入口检查。 / Verify the wallet entrance check.
 
 import 'dart:async';
 
@@ -13,7 +13,7 @@ import 'package:citizen_wallet/onboarding/page.dart'
     show CreateWalletOnboardingPage;
 import 'package:citizen_testing/sdk.dart';
 
-// 验证钱包门禁错误、诊断和重试，确保SDK事件不越过备份完成。
+// 验证钱包门禁错误、诊断和重试，确保SDK事件不越过备份完成。 / Verify wallet-gate errors, diagnostics, and retries, ensuring SDK events cannot bypass backup completion.
 
 void main() {
   final core = TestCitizenSdkHarness(
@@ -243,7 +243,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // 原页面使用惰性ListView，先按真实滚动行为使底部按钮进入构建范围。
+    // 原页面使用惰性ListView，先按真实滚动行为使底部按钮进入构建范围。 / The original page uses lazy ListView, and first press the real scrolling behavior to make the bottom button enter the build range.
     await tester.scrollUntilVisible(
       find.widgetWithText(FilledButton, '创建钱包'),
       250,

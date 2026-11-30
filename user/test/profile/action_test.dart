@@ -1,4 +1,4 @@
-// 验证资料账户动作载荷、审阅及签名边界。
+// 验证资料账户动作载荷、审阅及签名边界。 / Verify the action load, review and signature boundaries of the information account.
 
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +12,7 @@ void main() {
   group('square_action_sign_service_test', suite118);
 }
 
-// 验证会员动作载荷逐字节解码及未知、截断和尾随拒绝。
+// 验证会员动作载荷逐字节解码及未知、截断和尾随拒绝。 / Verify the byte-by-byte decoding and unknown, truncation and tailing rejection of the member's action load.
 
 Future<String> _payloadHex({
   required String action,
@@ -108,15 +108,15 @@ void suite117() {
       challengeId: 'sqa_abc',
       expiresAt: 1,
     );
-    expect(decodeSquareActionPayload('${hex}ff'), isNull); // 多一字节
+    expect(decodeSquareActionPayload('${hex}ff'), isNull); // 多一字节 / One more byte
     expect(
       decodeSquareActionPayload(hex.substring(0, hex.length - 4)),
       isNull,
-    ); // 缺尾
+    ); // 缺尾 / Missing tail
   });
 }
 
-// 验证账户动作按二维码定位本机钱包并构造绑定请求的签名响应。
+// 验证账户动作按二维码定位本机钱包并构造绑定请求的签名响应。 / Verify the account action to locate the local wallet according to the QR code and construct the signature response of the binding request.
 
 const _accountId =
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
@@ -194,7 +194,7 @@ class _FakeWallet extends TestWalletReads {
       );
 }
 
-// 仅提供业务所假定的外部签名结果，协议编码与解析仍经真实Core。
+// 仅提供业务所假定的外部签名结果，协议编码与解析仍经真实Core。 / Only provide the external signature results assumed by the business, and the protocol coding and parsing are still through the real Core.
 class _FakeSigning {
   Uint8List signature = Uint8List(64)..fillRange(0, 64, 0x5a);
   Uint8List? signedPayload;
@@ -339,7 +339,7 @@ void suite118() {
       payloadSigner: (signing).sign,
     );
 
-    // 用 QR 指定的 account_id 对 signing_message(0x1D, payload) 签名。
+    // 用 QR 指定的 account_id 对 signing_message(0x1D, payload) 签名。 / Sign the signing_message(0x1D, payload) with the account_id specified by QR.
     expect(signing.signedAccountId, '0x$_pubHex');
     final expected = await CitizenSdk.encodePayload(
       CitizenSigningPayload.message(
@@ -349,7 +349,7 @@ void suite118() {
     );
     expect(signing.signedPayload, expected);
 
-    // 响应由同一SDK解码；保留签名、请求标识及有效期绑定断言。
+    // 响应由同一SDK解码；保留签名、请求标识及有效期绑定断言。 / The response is decoded by the same SDK; retain the signature, request identification and validity binding assertions.
     final response = await encoding.sdk.parseQr(responseData);
     expect(response.kind, CitizenQrKind.signResponse);
     expect(response.signature, hasLength(64));

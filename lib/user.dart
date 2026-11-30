@@ -1,4 +1,4 @@
-// 我的页面、设置及账号交互。
+// 我的页面、设置及账号交互。 / My page, settings and account interaction.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_chain/service.dart';
@@ -56,7 +56,7 @@ import 'package:citizen_system/security/access.dart';
 import 'package:citizen_system/update/view.dart';
 import 'package:citizen_wallet/account/page.dart' show WalletTab;
 
-// 展示我的资料和设置，管理隐私、黑名单、首页偏好及账户相关导航。
+// 展示我的资料和设置，管理隐私、黑名单、首页偏好及账户相关导航。 / Display my profile and settings, manage privacy, blacklist, homepage preferences and account-related navigation.
 
 class MyTab extends StatefulWidget {
   const MyTab({
@@ -106,28 +106,28 @@ class _ProfilePageState extends State<MyTab> {
   CitizenProfileMediaSnapshot _publicProfileMedia =
       const CitizenProfileMediaSnapshot();
 
-  /// 云端业务资源预检与交易确认。
+  /// 云端业务资源预检与交易确认。 / Pre-inspection of cloud business resources and transaction confirmation.
   late final SubscriptionService _subscriptionService;
   late final CurrentUserContext _currentUserContext;
   AccountSecurityService? _accountSecurity;
   bool _dependenciesReady = false;
 
-  /// _loadState 世代号：本地钱包、资料和徽章快照并发重载时，旧结果
-  /// 不得覆盖新默认钱包。
+  /// _loadState 世代号：本地钱包、资料和徽章快照并发重载时，旧结果 / The _loadState generation: when local wallet, profile, and badge snapshots reload concurrently, old results
+  /// 不得覆盖新默认钱包。 / The new default wallet must not be overwritten.
   int _loadGeneration = 0;
   bool _openingIdentityRegistration = false;
 
-  /// 身份账户 ID 来自当前默认账户的本机绑定；普通“我的”页面不读取链。
+  /// 身份账户 ID 来自当前默认账户的本机绑定；普通“我的”页面不读取链。 / The identity account ID comes from the local binding of the current default account; the ordinary "My" page does not read the chain.
   String _identityAccountId = '';
 
-  /// 当前身份永久 CID；徽章、公开资料和业务数据都以它作为归属主键。
+  /// 当前身份永久 CID；徽章、公开资料和业务数据都以它作为归属主键。 / The current identity is permanent CID; badges, public information and business data all take it as the primary key.
   String _identityCidNumber = '';
 
-  /// 用户身份账户 ID（展示口径）= 当前身份账户（CID 绑定账户，非恒账户0）。
+  /// 用户身份账户 ID（展示口径）= 当前身份账户（CID 绑定账户，非恒账户0）。 / User identity account ID (display caliber) = current identity account (CID binding account, non-permanent account 0).
   String get _communicationAccountId => _identityAccountId;
 
-  /// 公开昵称唯一真源是 CID 资料的 display_name；资料尚未缓存时稳定兜底。
-  /// 本机 walletName 只用于钱包列表，绝不进入此展示链路。
+  /// 公开昵称唯一真源是 CID 资料的 display_name；资料尚未缓存时稳定兜底。 / The sole source of truth for the public nickname is display_name in the CID profile; use a stable fallback while the profile is not cached.
+  /// 本机 walletName 只用于钱包列表，绝不进入此展示链路。 / This walletName is only used for the wallet list, and never enter this display link.
   String get _nickname => ProfilePresentation.forIdentityKey(
     _publicProfile?.cidNumber ?? _communicationAccountId,
   ).resolveDisplayName(publicName: _publicProfile?.displayName);
@@ -187,7 +187,7 @@ class _ProfilePageState extends State<MyTab> {
           identityResolver: context.read<FinalizedIdentityResolver>(),
           api: widget.squareApi ?? SquareApiClient(),
         );
-    // 本页常驻 IndexedStack；SDK 账户目录或 finalized CID 绑定变化后重读身份。
+    // 本页常驻 IndexedStack；SDK 账户目录或 finalized CID 绑定变化后重读身份。 / This page resides in IndexedStack; re-read the identity after the SDK account directory or finalized CID binding changes.
     _accountSecurity = accountSecurity;
     accountSecurity.revision.addListener(_onWalletsChanged);
     _dependenciesReady = true;
@@ -204,8 +204,8 @@ class _ProfilePageState extends State<MyTab> {
     super.dispose();
   }
 
-  /// 编辑资料成功后缓存会先于路由返回提交。MyTab 常驻 IndexedStack，按 CID 定向
-  /// 重读即可原地更新头像、背景和昵称，不等待页面重建或再次请求 Worker。
+  /// 编辑资料成功后缓存会先于路由返回提交。MyTab 常驻 IndexedStack，按 CID 定向 / After the editing data is successful, the cache will return the submission before the route. MyTab resides in IndexedStack, oriented by CID
+  /// 重读即可原地更新头像、背景和昵称，不等待页面重建或再次请求 Worker。 / Reread to update the avatar, background and nickname in place without waiting for the page to rebuild or request Worker again.
   void _onPublicProfileChanged() {
     final event = CitizenProfileCache.revision.value;
     if (!mounted || event == null || event.cidNumber != _identityCidNumber) {
@@ -215,8 +215,8 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   Future<void> _onWalletsChanged() async {
-    // revision 同时覆盖钱包列表与 finalized CID 绑定。注册前后默认账户可能完全相同，
-    // 不能只比钱包 account_id；必须重读并比较 cid_number + 身份账户。
+    // revision 同时覆盖钱包列表与 finalized CID 绑定。注册前后默认账户可能完全相同， / Revision also overwrites the wallet list and finalized CID binding. The default account before and after registration may be exactly the same.
+    // 不能只比钱包 account_id；必须重读并比较 cid_number + 身份账户。 / You can't just compare wallet account_id; you must reread and compare cid_number + identity account.
     final wallet =
         (await (widget.walletStateReader?.call() ?? _wallet.getWalletState())
                 .result)
@@ -243,7 +243,7 @@ class _ProfilePageState extends State<MyTab> {
         (await (widget.walletStateReader?.call() ?? _wallet.getWalletState())
                 .result)
             .defaultAccount;
-    // CID 是快照归属主键；当前绑定账户只负责链读和签名。
+    // CID 是快照归属主键；当前绑定账户只负责链读和签名。 / CID is the primary key of snapshot ownership; the current binding account is only responsible for chain reading and signing.
     final identity = await _currentUserContext.resolve();
     final identityAccountId =
         identity?.accountId ?? defaultWallet?.accountId ?? '';
@@ -281,7 +281,7 @@ class _ProfilePageState extends State<MyTab> {
         _publicProfileMedia = const CitizenProfileMediaSnapshot();
       }
     });
-    // 昵称、头像和背景继续从本机业务资料缓存读取。
+    // 昵称、头像和背景继续从本机业务资料缓存读取。 / Nicknames, avatars and backgrounds continue to be read from the local business data cache.
     if (refreshRemote) {
       await _refreshRemoteState(generation);
     } else if (identityCidNumber.isNotEmpty) {
@@ -317,7 +317,7 @@ class _ProfilePageState extends State<MyTab> {
     }
   }
 
-  /// 仅用户下拉刷新时读取远端；统一接收结果保留较新的本机资料并如实提示保存状态。
+  /// 仅用户下拉刷新时读取远端；统一接收结果保留较新的本机资料并如实提示保存状态。 / Only the user pulls down to read the remote end when refreshing; the unified reception results retain the newer local data and truthfully prompt the saving status.
   Future<void> _loadPublicProfile(SquareSession session, int generation) async {
     final result = await _profileApi.refreshProfile(
       session.cidNumber,
@@ -351,7 +351,7 @@ class _ProfilePageState extends State<MyTab> {
     try {
       profile = await _profileCache.read(cidNumber);
     } catch (_) {
-      // 本地读取失败保留当前显示，不能以隐式联网掩盖数据库错误。
+      // 本地读取失败保留当前显示，不能以隐式联网掩盖数据库错误。 / Local reading failure retains the current display, and database errors cannot be covered up by implicit networking.
       return;
     }
     if (profile == null ||
@@ -378,7 +378,7 @@ class _ProfilePageState extends State<MyTab> {
         setState(() => _publicProfileMedia = local);
       }
     } catch (_) {
-      /* 读取失败保留既有显示，不发起下载。 */
+      /* 读取失败保留既有显示，不发起下载。 / If the reading fails, the existing display will be kept and the download will not be initiated. */
     }
   }
 
@@ -388,8 +388,8 @@ class _ProfilePageState extends State<MyTab> {
     await _loadState();
   }
 
-  /// 展示入口只读取当前账户的本地身份；此结果不用于写操作授权。
-  /// 与页头一致，优先采用该账户已验真的持久快照，再读取本地绑定。
+  /// 展示入口只读取当前账户的本地身份；此结果不用于写操作授权。 / The display entrance only reads the local identity of the current account; this result is not used for writing operation authorization.
+  /// 与页头一致，优先采用该账户已验真的持久快照，再读取本地绑定。 / Consistent with the header of the page, give priority to the verified persistent snapshot of the account, and then read the local binding.
   Future<({String accountId, String cidNumber})?>
   _resolveOwnedIdentity() async {
     final address = _communicationAccountId;
@@ -500,7 +500,7 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   void _openCreator() {
-    // 创作者页通过当前用户单源核对账户绑定，再复用共享链缓存。
+    // 创作者页通过当前用户单源核对账户绑定，再复用共享链缓存。 / The creator page checks the account binding through the current user's single source, and then reuses the shared chain cache.
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CreatorPage(
@@ -522,8 +522,8 @@ class _ProfilePageState extends State<MyTab> {
             imageUrl: null,
 
             userImageSet: _publicProfile?.avatarKey?.trim().isNotEmpty == true,
-            // 与用户主页统一为 80 逻辑像素；主页的 4px 边框会让默认徽章视觉上多
-            // 外露约 4px，“我的”无边框，因此在这里补偿同等右下外溢距离。
+            // 与用户主页统一为 80 逻辑像素；主页的 4px 边框会让默认徽章视觉上多 / Unified with the user's homepage to 80 logical pixels; the 4px border of the homepage will make the default badge visually more
+            // 外露约 4px，“我的”无边框，因此在这里补偿同等右下外溢距离。 / The exposure is about 4px, "my" is borderless, so it compensates for the same lower-right overflow distance here.
             size: 80,
             badgeOverflow: 6,
             seed: _identityCidNumber.isEmpty
@@ -745,7 +745,7 @@ class _ProfilePageState extends State<MyTab> {
         color: Colors.white,
         fontSize: AppLayout.scaled(context, 20),
         fontWeight: FontWeight.w700,
-        // 显式锁定页面原有 1.4 行高，使定位测量和 Scaffold 内真实 Text 完全一致。
+        // 显式锁定页面原有 1.4 行高，使定位测量和 Scaffold 内真实 Text 完全一致。 / The explicit pinned page is originally 1.4 lines high, so that the positioning measurement and the real Text in Scaffold are exactly the same.
         height: AppLayout.bodyLineHeight,
         shadows: [
           Shadow(
@@ -764,8 +764,8 @@ class _ProfilePageState extends State<MyTab> {
     )..layout();
     final userCodeButtonSize = AppLayout.scaled(context, 44);
     final userCodeIconSize = AppLayout.scaled(context, 22);
-    // 可见图标位于点击区正中；按标题实际行高计算按钮顶部，使二维码顶部
-    // 始终落在“我的”文字底部之后，系统文字倍率变化时也不重新重叠。
+    // 可见图标位于点击区正中；按标题实际行高计算按钮顶部，使二维码顶部 / The visible icon is located in the middle of the click area; calculate the actual line height of the button according to the title, so that the top of the QR code
+    // 始终落在“我的”文字底部之后，系统文字倍率变化时也不重新重叠。 / After it always falls at the bottom of the "My" text, it does not overlap again when the system text magnification changes.
     final userCodeButtonTop =
         topPadding +
         AppLayout.scaled(context, 10) +
@@ -803,8 +803,8 @@ class _ProfilePageState extends State<MyTab> {
                             : _identityCidNumber,
                       ),
                     ),
-                    // 用户可选任意明暗的背景图；状态栏区域固定叠加暗色渐隐，保证白色
-                    // 时间、信号和电池图标不会落在浅色天空或高光区域后失去对比度。
+                    // 用户可选任意明暗的背景图；状态栏区域固定叠加暗色渐隐，保证白色 / Users can choose any bright and dark background map; the status bar area is fixedly superimposed on the dark color to ensure white.
+                    // 时间、信号和电池图标不会落在浅色天空或高光区域后失去对比度。 / The time, signal and battery icons will not lose contrast after falling on the light sky or highlight area.
                     Positioned(
                       top: 0,
                       left: 0,
@@ -830,8 +830,8 @@ class _ProfilePageState extends State<MyTab> {
                       child: Center(child: Text('我的', style: myTitleStyle)),
                     ),
                     Positioned(
-                      // 整个点击区随可见二维码下移；不能只挪图标造成点击位置错位。
-                      // 右边距使其中心与下方资料卡右箭头严格垂直对齐。
+                      // 整个点击区随可见二维码下移；不能只挪图标造成点击位置错位。 / The whole click area moves down with the visible QR code; you can't just move the icon to cause the click position to be misaligned.
+                      // 右边距使其中心与下方资料卡右箭头严格垂直对齐。 / The right distance makes its center strictly vertically aligned with the right arrow of the data card below.
                       top: userCodeButtonTop,
                       right: AppLayout.scaled(context, 24),
                       child: SizedBox(
@@ -1084,7 +1084,7 @@ class SettingsPage extends StatefulWidget {
     this.privacyRevision,
   });
 
-  /// 测试只替换 UserIsar 读写；产品运行始终使用 UserIsar 唯一真源。
+  /// 测试只替换 UserIsar 读写；产品运行始终使用 UserIsar 唯一真源。 / The test only replaces UserIsar reading and writing; product operation always uses the only true source of UserIsar.
   @visibleForTesting
   final Future<bool> Function()? homeTabPreferenceReader;
 
@@ -1188,7 +1188,7 @@ class _SettingsPageState extends State<SettingsPage> {
         );
       });
     } on Object {
-      // 读取失败不打断设置，也不覆盖用户已选的值。
+      // 读取失败不打断设置，也不覆盖用户已选的值。 / If the reading fails, it will not interrupt the setting or overwrite the value selected by the user.
     }
   }
 
@@ -1275,7 +1275,7 @@ class _SettingsPageState extends State<SettingsPage> {
     await _savePrivacy(generation, owner, profileVisibility: selected);
   }
 
-  // 选择立即反映在本页；后台依次保存，失败不提示或回滚后续选择。
+  // 选择立即反映在本页；后台依次保存，失败不提示或回滚后续选择。 / The selection will be reflected on this page immediately; the background will be saved in order, and the failure will not prompt or roll back the subsequent selection.
   Future<void> _savePrivacy(
     int generation,
     ({String cid, String account, int revision})? owner, {
@@ -1298,10 +1298,10 @@ class _SettingsPageState extends State<SettingsPage> {
             dmPolicy: dmPolicy,
             profileVisibility: profileVisibility,
           );
-          // 服务端回执不覆盖之后的选择；身份变更由代次隔离。
+          // 服务端回执不覆盖之后的选择；身份变更由代次隔离。 / The server receipt does not cover the subsequent selection; the identity change is isolated by the next generation.
         })
         .catchError((Object _) {
-          // 保留当前选择，不增加失败提示。
+          // 保留当前选择，不增加失败提示。 / Keep the current selection and do not add failure prompts.
         });
     _privacyWrites = pending;
     return pending;
@@ -1436,7 +1436,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _loadSettings() async {
-    // 四项读取先同时启动，新增首页偏好不能延长原有三项安全设置的串行等待。
+    // 四项读取先同时启动，新增首页偏好不能延长原有三项安全设置的串行等待。 / The four readings are started at the same time, and the new homepage preferences cannot extend the serial waiting of the original three security settings.
     final values = await Future.wait<Object?>([
       SystemProtectedRecordStore.lock.read(_deviceLockKey),
       AppLockService.isPinSet(),
@@ -1513,7 +1513,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _togglePinLock(bool value) async {
     if (value) {
-      // 开启：进入设置 PIN 页面
+      // 开启：进入设置 PIN 页面 / Open: Enter the setting PIN page
       final result = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder: (_) => const PinInputPage(mode: PinInputMode.setup),
@@ -1526,7 +1526,7 @@ class _SettingsPageState extends State<SettingsPage> {
         });
       }
     } else {
-      // 关闭：进入验证 PIN 页面（验证通过后删除）
+      // 关闭：进入验证 PIN 页面（验证通过后删除） / Close: Enter the verification PIN page (delete after the verification is passed)
       final result = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder: (_) => const PinInputPage(mode: PinInputMode.remove),
@@ -1579,7 +1579,7 @@ class _SettingsPageState extends State<SettingsPage> {
           : ListView(
               padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
               children: [
-                // 安全区标题
+                // 安全区标题 / Title of the safe zone
                 Padding(
                   padding: EdgeInsets.only(
                     left: AppLayout.scaled(context, 4),
@@ -1651,7 +1651,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 SizedBox(height: AppLayout.scaled(context, 28)),
                 _buildHomeTabTile(),
                 SizedBox(height: AppLayout.scaled(context, 28)),
-                // 关于区标题
+                // 关于区标题 / About the district title
                 Padding(
                   padding: EdgeInsets.only(
                     left: AppLayout.scaled(context, 4),
@@ -1820,18 +1820,18 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 首页偏好是一行展示设置：标题、当前首页和与安全设置同款的 Switch 同行显示。
+  /// 首页偏好是一行展示设置：标题、当前首页和与安全设置同款的 Switch 同行显示。 / Home preference is a line display setting: title, current home page and Switch peer display with the same security settings.
   Widget _buildHomeTabTile() {
     return Container(
       key: const ValueKey('home-tab-setting-tile'),
-      // 与“我的”主页的“设置”入口复用同一高度令牌，禁止两处随屏幕缩放后分叉。
+      // 与“我的”主页的“设置”入口复用同一高度令牌，禁止两处随屏幕缩放后分叉。 / Reuse the same height token as the "Settings" entrance of the "My" homepage, and prohibit the two forks after scaling with the screen.
       height: AppLayout.serviceEntryHeight(context),
       decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: AppLayout.scaledValue(16),
-          // Switch 保持与安全设置同款视觉和触控区；少量上下留白只负责内部居中，
-          // 卡片最终行高统一由 serviceEntryHeight 控制。
+          // Switch 保持与安全设置同款视觉和触控区；少量上下留白只负责内部居中， / Switch maintains the same visual and touch area as the security settings; a small amount of upper and lower white is only responsible for the internal chering,
+          // 卡片最终行高统一由 serviceEntryHeight 控制。 / The final line height of the card is unified by serviceEntryHeight.
           vertical: AppLayout.scaledValue(4),
         ),
         child: Row(
@@ -1954,7 +1954,7 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
         rows = await widget.api.blockedUsers(session, refresh: true);
       } on SquareApiException catch (error) {
         if (error.statusCode != 401) rethrow;
-        // 仅明确401刷新一次；503和普通失败保留原重试入口，不反复握手。
+        // 仅明确401刷新一次；503和普通失败保留原重试入口，不反复握手。 / Refresh once only after an explicit 401; preserve the existing retry entry point for 503 and ordinary failures, without repeated handshakes.
         session = await widget.resolveSession(refresh: true);
         if (!mounted || _changed) return;
         rows = await widget.api.blockedUsers(session, refresh: true);

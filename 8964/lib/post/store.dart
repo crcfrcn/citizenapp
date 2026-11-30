@@ -1,4 +1,4 @@
-// 保存已发布原始Manifest与媒体关联，并校验转换本地只读展示。
+// 保存已发布原始Manifest与媒体关联，并校验转换本地只读展示。 / Save the published original manifest and media association, and check and convert the local read-only display.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -15,12 +15,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:isar_community/isar.dart';
 
-// 保存已发布帖子的原始Manifest及媒体关联，维护删除事实和同步检查点。
+// 保存已发布帖子的原始Manifest及媒体关联，维护删除事实和同步检查点。 / Save the original Manifest and media association of published posts, and maintain deleted facts and synchronize checkpoints.
 
-/// 本人已发布广场内容的只读值对象。
+/// 本人已发布广场内容的只读值对象。 / I have published the read-only value object of the square content.
 ///
-/// 正文、标题、文章块和媒体声明的唯一内容真源是 [manifestBytes]；调用方若需展示，
-/// 必须从这份已经通过哈希校验的原始 manifest 解析，不能另存一套本地正文字段。
+/// 正文、标题、文章块和媒体声明的唯一内容真源是 [manifestBytes]；调用方若需展示， / The only source of the content of the body, title, article block and media statement is [manifestBytes]; if the caller needs to display,
+/// 必须从这份已经通过哈希校验的原始 manifest 解析，不能另存一套本地正文字段。 / It must be parsed from the original manifest that has passed the hash check, and a set of local body fields cannot be saved.
 class SquareLocalPost {
   SquareLocalPost({
     required this.postId,
@@ -51,9 +51,9 @@ class SquareLocalPost {
   final String postState;
 }
 
-/// Worker 本人副本接口的一页结果。
+/// Worker 本人副本接口的一页结果。 / Worker's one-page result of my copy interface.
 ///
-/// [nextCursor] 是 Worker 签发的稳定分页游标，客户端只原样回传，不解析或自行构造。
+/// [nextCursor] 是 Worker 签发的稳定分页游标，客户端只原样回传，不解析或自行构造。 / [nextCursor] is a stable paging cursor issued by Worker. The client only returns as it is, not parsing or constructing by itself.
 class SquareLocalPostPage {
   const SquareLocalPostPage({required this.items, required this.nextCursor});
 
@@ -61,10 +61,10 @@ class SquareLocalPostPage {
   final String? nextCursor;
 }
 
-/// 已完成一次完整回灌时记录的远端最新发布事实。
+/// 已完成一次完整回灌时记录的远端最新发布事实。 / The latest fact of the remote release recorded when a complete backfill has been completed.
 ///
-/// 它只用于缩短后续增量扫描，不是本地内容真源，也不含设备时间。远端为空时
-/// [postId] 为 null、[publishedAt] 为 0。
+/// 它只用于缩短后续增量扫描，不是本地内容真源，也不含设备时间。远端为空时 / It is only used to shorten the subsequent incremental scanning. It is not the real source of local content, and it does not include device time. When the far end is empty
+/// [postId] 为 null、[publishedAt] 为 0。 / [postId] is null, [publishedAt] is 0.
 class SquarePostSyncCheckpoint {
   const SquarePostSyncCheckpoint({
     required this.postId,
@@ -75,17 +75,17 @@ class SquarePostSyncCheckpoint {
   final int publishedAt;
 }
 
-/// 发布链路写入本人副本所需的最小边界，便于隔离测试失败与重试语义。
+/// 发布链路写入本人副本所需的最小边界，便于隔离测试失败与重试语义。 / The minimum boundary required to publish the link to write to my copy is convenient to isolate test failure and retry semantics.
 abstract class SquareLocalPostWriter {
   Future<void> save(SquareLocalPost post, {String? draftId});
 }
 
-/// 单帖删除所需的最小本地边界。
+/// 单帖删除所需的最小本地边界。 / The minimum local boundary required for single post deletion.
 abstract class SquareLocalPostDeletionStore {
   Future<bool> delete({required String cidNumber, required String postId});
 }
 
-/// 注销时按永久 CID 删除全部本人副本和同步检查点的最小边界。
+/// 注销时按永久 CID 删除全部本人副本和同步检查点的最小边界。 / When logging out, delete all copies of yourself and the minimum boundary of the synchronous checkpoint according to the permanent CID.
 abstract class SquareLocalPostBulkDeletionStore {
   Future<int> deleteAllByCid(String cidNumber);
 }
@@ -99,11 +99,11 @@ class SquarePostStoreException implements Exception {
   String toString() => message;
 }
 
-/// 本人广场内容的本地持久化边界。
+/// 本人广场内容的本地持久化边界。 / The local lasting boundary of the content of my square.
 ///
-/// 这里同时承担写入前完整性闸门：只有 Worker 已确认的 `published` 内容可以入库，
-/// 且原始 manifest 的 SHA-256、CID 和发布类型必须与外层已确认字段一致。
-/// 任何不一致都在进入 Isar 写事务前失败，绝不覆盖已有正确副本。
+/// 这里同时承担写入前完整性闸门：只有 Worker 已确认的 `published` 内容可以入库， / At the same time, it undertakes the pre-write integrity gate: only the `published` content confirmed by Worker can be warehoused,
+/// 且原始 manifest 的 SHA-256、CID 和发布类型必须与外层已确认字段一致。 / And the SHA-256, CID and release type of the original manifest must be consistent with the outer confirmed fields.
+/// 任何不一致都在进入 Isar 写事务前失败，绝不覆盖已有正确副本。 / Fail on any inconsistency before entering the Isar write transaction; never overwrite an existing correct local copy.
 class SquarePostStore
     implements
         SquareLocalPostWriter,
@@ -111,7 +111,7 @@ class SquarePostStore
         SquareLocalPostBulkDeletionStore {
   const SquarePostStore();
 
-  /// 事务提交后按CID通知页面重读；不由通知触发远端同步。
+  /// 事务提交后按CID通知页面重读；不由通知触发远端同步。 / After the transaction commits, notify pages for that CID to reread local data; the notification must not trigger remote synchronization.
   static final revision = ValueNotifier<({String cidNumber, int revision})?>(
     null,
   );
@@ -122,9 +122,9 @@ class SquarePostStore
   static const String publishedState = 'published';
   static const String manifestSchema = 'citizenapp.square.post';
 
-  /// 保存或幂等覆盖一条本人已发布内容。
+  /// 保存或幂等覆盖一条本人已发布内容。 / Save or idempotently replace one item of the current user's published content.
   ///
-  /// [created_at] 必须来自 Worker `square_posts.created_at`，本方法不读取设备时间。
+  /// [created_at] 必须来自 Worker `square_posts.created_at`，本方法不读取设备时间。 / [Created_at] must come from Worker `square_posts.created_at`. This method does not read the device time.
   @override
   Future<void> save(SquareLocalPost post, {String? draftId}) async {
     if (draftId == null) {
@@ -164,7 +164,7 @@ class SquarePostStore
         refs,
       );
       await _putPost(db, normalized);
-      // 修改产生新帖；本地收尾与旧帖删除意图同事务，退出后仍能显式恢复。
+      // 修改产生新帖；本地收尾与旧帖删除意图同事务，退出后仍能显式恢复。 / Editing creates a new post. Local completion and the intent to delete the old post are committed in the same transaction, so explicit recovery remains possible after exiting.
       final replaced = pending.replaceId;
       if (replaced != null &&
           replaced.isNotEmpty &&
@@ -237,7 +237,7 @@ class SquarePostStore
     });
   }
 
-  /// 先提交发布意图与媒体引用，再允许上传/交易；阶段只前进、不推断交易失败。
+  /// 先提交发布意图与媒体引用，再允许上传/交易；阶段只前进、不推断交易失败。 / Submit the publication intention and media citation first, and then allow uploading/transaction; only move forward in the stage, do not infer the transaction failure.
   Future<void> savePublication(
     social_store.Publish row, {
     List<SquareMediaReference>? references,
@@ -273,7 +273,7 @@ class SquarePostStore
       } else if (next > 1 || references == null) {
         throw const SquarePostStoreException('发布恢复记录缺少准备阶段');
       } else {
-        // 调用方传来的数据库行号不能覆盖其它 CID 的记录。
+        // 调用方传来的数据库行号不能覆盖其它 CID 的记录。 / The database row number sent by the caller cannot overwrite the records of other CIDs.
         row.rowId = Isar.autoIncrement;
       }
       if (references != null) {
@@ -333,7 +333,7 @@ class SquarePostStore
     }
   }
 
-  /// 只在尚未提交或服务端/SDK已明确确认失败的当前动作中释放准备记录。
+  /// 只在尚未提交或服务端/SDK已明确确认失败的当前动作中释放准备记录。 / Release the preparation record only in the current action that has not been submitted or the server/SDK has clearly confirmed the failure.
   Future<void> discardPublication(
     String cid,
     String draftId,
@@ -428,7 +428,7 @@ class SquarePostStore
   }
 
   static Future<void> _putPost(Isar db, SquareLocalPost post) async {
-    // 用户已发起删除的内容不得被较早发出的同步请求重新写回。
+    // 用户已发起删除的内容不得被较早发出的同步请求重新写回。 / The content that the user has initiated to delete shall not be rewritten by the earlier synchronization request.
     if (await db.collection<social_store.Erase>().getByCidNumberPostId(
           post.cidNumber,
           post.postId,
@@ -457,10 +457,10 @@ class SquarePostStore
     await db.collection<social_store.Post>().put(entity);
   }
 
-  /// 原子保存一整页 Worker 回灌结果。
+  /// 原子保存一整页 Worker 回灌结果。 / Atomically save an entire page of results restored from the Worker.
   ///
-  /// 所有条目会先在事务外完成完整性校验；任一条不合法或同页 post_id 重复时整页拒绝，
-  /// 保证同步中断后最多留下完整页，不会留下半页空洞。
+  /// 所有条目会先在事务外完成完整性校验；任一条不合法或同页 post_id 重复时整页拒绝， / Validate every item for integrity outside the transaction first. Reject the entire page if any item is invalid or if a post_id occurs twice in that page,
+  /// 保证同步中断后最多留下完整页，不会留下半页空洞。 / Ensure that the whole page will be left at most after the synchronous interruption, and half a page will not be left blank.
   Future<void> saveAll(List<SquareLocalPost> posts) async {
     if (posts.isEmpty) return;
     final normalizedPosts = posts.map(validate).toList(growable: false);
@@ -481,7 +481,7 @@ class SquarePostStore
     }
   }
 
-  /// 同步页的正文与已验证媒体关联一起提交；下载和SHA校验在事务外完成。
+  /// 同步页的正文与已验证媒体关联一起提交；下载和SHA校验在事务外完成。 / Commit the synchronized page's content and its verified media references together; downloads and SHA verification occur outside the transaction.
   Future<void> saveSyncedPage(
     List<SquareLocalPost> posts,
     Map<String, List<SquareMediaReference>> references,
@@ -540,7 +540,7 @@ class SquarePostStore
     );
   }
 
-  /// 删除意图先落盘；confirmed永久保留，既用于本地失败重试，也阻止旧同步复活。
+  /// 删除意图先落盘；confirmed永久保留，既用于本地失败重试，也阻止旧同步复活。 / Persist the deletion intent first. Retain confirmed records permanently, both to support retries after local failures and to prevent old synchronization results from resurrecting deleted content.
   Future<void> recordDeletion(
     String cid,
     String postId, {
@@ -591,7 +591,7 @@ class SquarePostStore
     });
   }
 
-  /// 读取已完成回灌检查点；损坏值 fail-closed，禁止把错误标记当作同步完成。
+  /// 读取已完成回灌检查点；损坏值 fail-closed，禁止把错误标记当作同步完成。 / Read the completed backfill checkpoint; the damaged value is fail-closed, and it is forbidden to treat the error mark as synchronous completion.
   Future<SquarePostSyncCheckpoint?> readSyncCheckpoint(String cidNumber) async {
     _validateCidNumber(cidNumber);
     return SocialIsar.instance.read((isar) async {
@@ -611,7 +611,7 @@ class SquarePostStore
     });
   }
 
-  /// 仅在所有目标页成功落盘后更新检查点，不写设备时间。
+  /// 仅在所有目标页成功落盘后更新检查点，不写设备时间。 / Only update the checkpoints after the successful landing of all target pages, and do not write the device time.
   Future<void> writeSyncCheckpoint({
     required String cidNumber,
     required SquarePostSyncCheckpoint checkpoint,
@@ -657,9 +657,9 @@ class SquarePostStore
     });
   }
 
-  /// 按 Worker 时间倒序、post_id 倒序返回指定 CID 的全部本人副本。
+  /// 按 Worker 时间倒序、post_id 倒序返回指定 CID 的全部本人副本。 / Return all copies of the specified CID in reverse order of Worker time and post_id.
   ///
-  /// 排序不用设备时间；post_id 是同毫秒发布时的稳定次级排序键。
+  /// 排序不用设备时间；post_id 是同毫秒发布时的稳定次级排序键。 / Sorting does not use device time; post_id is a stable secondary sorting key when released in milliseconds.
   Future<List<SquareLocalPost>> listByCid(String cidNumber) async {
     _validateCidNumber(cidNumber);
     return SocialIsar.instance.read((isar) async {
@@ -677,7 +677,7 @@ class SquarePostStore
     });
   }
 
-  /// 仅在帖子确属指定 CID 时删除，禁止只凭全局 post_id 越过归属边界。
+  /// 仅在帖子确属指定 CID 时删除，禁止只凭全局 post_id 越过归属边界。 / It is only deleted when the post is indeed a specified CID, and it is forbidden to cross the attribution boundary only by global post_id.
   @override
   Future<bool> delete({
     required String cidNumber,
@@ -706,7 +706,7 @@ class SquarePostStore
     return removed;
   }
 
-  /// 用户注销的本地清理入口；服务端硬删除成功后按永久 CID 一次删净。
+  /// 用户注销的本地清理入口；服务端硬删除成功后按永久 CID 一次删净。 / The local cleaning entrance of the user's logout; after the server's hard deletion is successful, press the permanent CID to delete it at once.
   @override
   Future<int> deleteAllByCid(String cidNumber) async {
     _validateCidNumber(cidNumber);
@@ -844,14 +844,14 @@ class SquarePostStore
       publishedAt: entity.publishedAt,
       postState: entity.postState,
     );
-    // 磁盘行也必须重新过完整性闸门；损坏数据不得以空白正文等方式静默降级。
+    // 磁盘行也必须重新过完整性闸门；损坏数据不得以空白正文等方式静默降级。 / The disk line must also go through the integrity gate again; damaged data must not be silently downgraded in blank text and other ways.
     return validate(post);
   }
 
-  /// `post_id` 对应链上不可变发布事实；重复同步只允许逐字段完全相同。
+  /// `post_id` 对应链上不可变发布事实；重复同步只允许逐字段完全相同。 / `post_id` corresponds to the immutable publication of facts on the chain; repeated synchronization only allows exactly the same field by field.
   ///
-  /// 这既阻止另一 CID 复用同一编号覆盖本人内容，也禁止把“编辑”误实现为原地改正文；
-  /// 广场编辑必须发布新 post_id，再按已确认删除流程清理旧帖。
+  /// 这既阻止另一 CID 复用同一编号覆盖本人内容，也禁止把“编辑”误实现为原地改正文； / This not only prevents another CID from reusing the same number to overwrite my own content, but also prohibits "editing" from being mistaken into an in-place correction text;
+  /// 广场编辑必须发布新 post_id，再按已确认删除流程清理旧帖。 / The square editor must publish a new post_id, and then clean up the old posts according to the confirmed deletion process.
   static void _assertSamePublishedFact(
     social_store.Post existing,
     SquareLocalPost incoming,
@@ -881,8 +881,8 @@ class SquarePostStore
 
   static void _validateCidNumber(String cidNumber) {
     final bytes = utf8.encode(cidNumber);
-    // CID 号码格式真源在 OnChina/链上；App 这里只复用跨端载荷的 1..32 UTF-8
-    // 字节边界，不维护第二份号码正则。
+    // CID 号码格式真源在 OnChina/链上；App 这里只复用跨端载荷的 1..32 UTF-8 / The original source of the CID number format is on OnChina/chain; the App only reuses the cross-end load of 1..32 UTF-8
+    // 字节边界，不维护第二份号码正则。 / Byte boundary, do not maintain the second number regular rule.
     if (cidNumber.trim() != cidNumber || bytes.isEmpty || bytes.length > 32) {
       throw const SquarePostStoreException('cid_number 格式不合法');
     }
@@ -895,7 +895,7 @@ class SquarePostStore
   }
 }
 
-// 将已通过哈希校验的本地Manifest转换为只读帖子和媒体引用。
+// 将已通过哈希校验的本地Manifest转换为只读帖子和媒体引用。 / Convert the local manifest that has passed the hash check into read-only posts and media citations.
 
 class SquareLocalPostPresenterException implements Exception {
   const SquareLocalPostPresenterException(this.message);
@@ -906,19 +906,19 @@ class SquareLocalPostPresenterException implements Exception {
   String toString() => message;
 }
 
-/// 本人本地发布副本的展示结果。
+/// 本人本地发布副本的展示结果。 / The display results of my local release copy.
 ///
-/// 媒体按CID/帖子/槽位交给数据库读取组件；缺失不能推断为远端删除。
+/// 媒体按CID/帖子/槽位交给数据库读取组件；缺失不能推断为远端删除。 / The media is handed over to the database to read the component by CID/post/slot; the omission cannot be inferred to be remote deletion.
 class SquareLocalPostPresentation {
   const SquareLocalPostPresentation({required this.post});
 
   final SquarePost post;
 }
 
-/// 把通过 [SquarePostStore] 完整性闸门的原始 manifest 转成广场只读展示模型。
+/// 把通过 [SquarePostStore] 完整性闸门的原始 manifest 转成广场只读展示模型。 / Convert the original manifest through the [SquarePostStore] integrity gate into a square read-only display model.
 ///
-/// 本转换仍会复核 SHA-256 和关键外层字段，防止调用方绕过 Store 直接构造损坏值。
-/// 转换只解析声明，实际字节由媒体组件查询；不生成远端地址。
+/// 本转换仍会复核 SHA-256 和关键外层字段，防止调用方绕过 Store 直接构造损坏值。 / This conversion will still review SHA-256 and key outer fields to prevent the caller from bypassing the Store and directly constructing the damaged value.
+/// 转换只解析声明，实际字节由媒体组件查询；不生成远端地址。 / The conversion only parses the declaration, and the actual byte is queried by the media component; the remote address is not generated.
 class SquareLocalPostPresenter {
   const SquareLocalPostPresenter();
 
@@ -975,8 +975,8 @@ class SquareLocalPostPresenter {
         (title is! String || title.trim().isEmpty)) {
       throw const SquareLocalPostPresenterException('本地文章标题不能为空');
     }
-    // 规范 manifest 必须声明首项图片；否则该文章
-    // 不具备首图真源，不能作为正常文章进入本人内容列表。
+    // 规范 manifest 必须声明首项图片；否则该文章 / The specification manifest must declare the first picture; otherwise, the article
+    // 不具备首图真源，不能作为正常文章进入本人内容列表。 / Without the original source of the first picture, it cannot be entered into my content list as a normal article.
     if (postType == SquarePostType.article &&
         (mediaItems.isEmpty ||
             mediaItems.first is! Map ||

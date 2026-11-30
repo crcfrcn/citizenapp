@@ -1,4 +1,4 @@
-// 个人多签accounts功能回归，保留迁入用例和断言。
+// 个人多签accounts功能回归，保留迁入用例和断言。 / Personal multi-sign accounts function regression testing, keep moving into use cases and assertions.
 
 import 'package:citizen_personal/storage.dart';
 import 'package:citizen_storage/user.dart';
@@ -19,10 +19,10 @@ import 'package:citizen_personal/proposals.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 原用例所属：personal/test/personal_account_entry_test.dart
-// 验证多签入口标题、箭头及整卡点击范围。
+// 原用例所属：personal/test/personal_account_entry_test.dart / Original use case: personal/test/personal_account_entry_test.dart
+// 验证多签入口标题、箭头及整卡点击范围。 / Verify the click range of the multi-sign entrance title, arrow and whole card.
 
-/// 交易页顶部唯一入口卡片。扫一扫已收进收款地址框,这里不得再出现扫码入口。
+/// 交易页顶部唯一入口卡片。扫一扫已收进收款地址框,这里不得再出现扫码入口。 / The only entrance card at the top of the trading page. Scan the collection address box, and there must be no more scanning entrance here.
 void _registerPersonalaccountentry() {
   testWidgets('渲染多签账户标题与右向 chevron', (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -37,7 +37,7 @@ void _registerPersonalaccountentry() {
     expect(find.text('扫一扫'), findsNothing);
 
     final chevron = tester.widget<Icon>(find.byIcon(Icons.chevron_right));
-    // 与链上交易状态行右侧同一颗:线性 chevron,22,不设颜色。
+    // 与链上交易状态行右侧同一颗:线性 chevron,22,不设颜色。 / The same as the one on the right side of the trading status line on the chain: linear chevron, 22, no color.
     expect(chevron.size, 22);
     expect(chevron.color, isNull);
   });
@@ -50,7 +50,7 @@ void _registerPersonalaccountentry() {
       ),
     );
 
-    // 点标题与点箭头都应命中同一个点击区(箭头只作指示,不单独包 InkWell)。
+    // 点标题与点箭头都应命中同一个点击区(箭头只作指示,不单独包 InkWell)。 / The point title and the point arrow should hit the same click area (the arrow only indicates, not InkWell separately).
     await tester.tap(find.text('多签账户'));
     await tester.tap(find.byIcon(Icons.chevron_right));
     await tester.pumpAndSettle();

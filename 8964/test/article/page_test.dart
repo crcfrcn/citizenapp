@@ -1,4 +1,4 @@
-// 验证文章帖子详情的权限、身份撤销、刷新和本人离线读取。
+// 验证文章帖子详情的权限、身份撤销、刷新和本人离线读取。 / Verify the permissions, identity revocation, refresh and offline reading of the details of the article post.
 
 import 'dart:async';
 import 'dart:convert';
@@ -25,9 +25,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
-// 验证文章帖子详情的权限、身份撤销、刷新和本人离线读取。
+// 验证文章帖子详情的权限、身份撤销、刷新和本人离线读取。 / Verify the permissions, identity revocation, refresh and offline reading of the details of the article post.
 
-// 标题/正文实际出现才算加载完成；同时推进HTTP/SDK回包，不能用无限动画的settle判成功。
+// 标题/正文实际出现才算加载完成；同时推进HTTP/SDK回包，不能用无限动画的settle判成功。 / The actual appearance of the title/body is considered to be loaded; at the same time, HTTP/SDK return package is promoted, and the settlement of infinite animation cannot be used to judge success.
 Future<void> _pumpArticle(WidgetTester tester) async {
   for (
     var attempt = 0;
@@ -187,7 +187,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(api.calls, 0); // 通知预读绑定相同，不重复GET。
+        expect(api.calls, 0); // 通知预读绑定相同，不重复GET。 / The notification pre-read binding is the same, and the GET is not repeated.
         expect(
           find.textContaining('已经获准读取的受保护正文', findRichText: true),
           findsWidgets,
@@ -313,7 +313,7 @@ void main() {
 
   TestCitizenSdkHarness();
   useIsolatedIsar();
-  // Isar使用真实异步IO；在Widget虚拟时钟启动前打开数据库，避免把未完成的打开任务带入tearDown。
+  // Isar使用真实异步IO；在Widget虚拟时钟启动前打开数据库，避免把未完成的打开任务带入tearDown。 / Isar uses real asynchronous IO; opens the database before the Widget virtual clock starts to avoid bringing unfinished opening tasks into tearDown.
   setUp(() async {
     await UserIsar.instance.db();
     await SocialIsar.instance.db();
@@ -396,7 +396,7 @@ void main() {
       );
       expect(find.textContaining('只能读取当前用户的本地内容'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
-      // 无会话：普通阅读仍能完成；主动刷新失败应保留原正文。
+      // 无会话：普通阅读仍能完成；主动刷新失败应保留原正文。 / No session: Ordinary reading can still be completed; the original text should be retained if the active refresh fails.
       final session = FakeSessionProvider(
         null,
         citizenId: post.author.cidNumber,
@@ -433,7 +433,7 @@ void main() {
       );
       expect(requests, 0);
       if (type == 'article') {
-        // 正文先到达，封面读库仍可能在进行；等到缺图终态再刷新和销毁页面。
+        // 正文先到达，封面读库仍可能在进行；等到缺图终态再刷新和销毁页面。 / The text arrives first, and the cover reading library may still be in progress; wait until the missing picture is finally refreshed and destroy the page.
         for (
           var attempt = 0;
           attempt < 100 && find.text('本地尚未保存媒体').evaluate().isEmpty;

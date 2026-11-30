@@ -1,4 +1,4 @@
-// 协调聊天账户、实时连接、收发与独占资源生命周期。
+// 协调聊天账户、实时连接、收发与独占资源生命周期。 / Coordinate chat accounts, connect in real time, send and receive and monopolize resources lifecycle.
 
 import 'dart:async';
 import 'dart:convert';
@@ -36,18 +36,18 @@ import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// 协调聊天身份绑定、实时同步、可靠投递、附件及持久擦除生命周期。
+// 协调聊天身份绑定、实时同步、可靠投递、附件及持久擦除生命周期。 / Coordinate chat identity binding, real-time synchronization, reliable delivery, attachment and persistent erasure lifecycle.
 
 typedef MlsStateStoreFactory = Future<MlsStateStore> Function(String userId);
 
 enum ChatPersistentWipeState { none, pending, complete }
 
-/// 原附件受众失效是本次动作终态，不进入网络重试或重新加密。
+/// 原附件受众失效是本次动作终态，不进入网络重试或重新加密。 / Invalidation of the original attachment audience is a terminal outcome for this operation; do not retry over the network or encrypt it again.
 class _AttachmentAudienceChanged implements Exception {
   const _AttachmentAudienceChanged();
 }
 
-/// 公民聊天 使用的中性App账户快照。
+/// 公民聊天 使用的中性App账户快照。 / Snapshot of the neutral App account used in Citizen Chat.
 class ChatRuntimeAccount {
   const ChatRuntimeAccount({
     required this.hostIndex,
@@ -99,11 +99,11 @@ class _RetryableAsyncDisposer {
   }
 }
 
-/// 一次实时同步持有的全部可关闭资源。
+/// 一次实时同步持有的全部可关闭资源。 / All Shutdown Resources Held In One Real-Time Synchronization.
 ///
-/// 初始化尚未完成时收到 AppLock 擦除也必须等待初始化收口；后续才出现的 socket 或
-/// subscription 会被同一 disposer 接管。每个子资源独立记忆成功、独立重试失败，
-/// 避免某一 cancel 失败后重复打开或遗漏其它资源。
+/// 初始化尚未完成时收到 AppLock 擦除也必须等待初始化收口；后续才出现的 socket 或 / If you receive AppLock erasure when the initialization is not completed, you must also wait for the initialization to close; the socket that appears later or
+/// subscription 会被同一 disposer 接管。每个子资源独立记忆成功、独立重试失败， / The subscription will be taken over by the same disposer. Each sub-resource independently remembers success and retries failure independently.
+/// 避免某一 cancel 失败后重复打开或遗漏其它资源。 / Avoid opening or missing other resources repeatedly after a cancel fails.
 class _ChatRealtimeSession {
   _ChatRealtimeSession({this.accountId, this.ownerUserId});
 
@@ -162,7 +162,7 @@ class _ChatRealtimeSession {
     if (!_acceptingCallbacks) {
       return Future<void>.value();
     }
-    // MLS 验密按原顺序推进，ACK 和补拉的网络等待也跟踪到关闭，但不占用验密尾链。
+    // MLS 验密按原顺序推进，ACK 和补拉的网络等待也跟踪到关闭，但不占用验密尾链。 / MLS password verification is advanced in the original order, and the network waiting of ACK and supplementary pull is also tracked until it is closed, but does not occupy the secret verification tail chain.
     final running = ordered
         ? _callbackTail.then<void>((_) => operation())
         : Future<void>.sync(operation);
@@ -174,7 +174,7 @@ class _ChatRealtimeSession {
   }
 
   Future<void> dispose() {
-    // 必须在任何 await 前同步拒绝 transport/stream 新回调。
+    // 必须在任何 await 前同步拒绝 transport/stream 新回调。 / The transport/stream new callback must be rejected synchronously before any await.
     _acceptingCallbacks = false;
     return _disposer.dispose();
   }
@@ -233,8 +233,8 @@ class _ChatRealtimeListener {
   final Future<void> Function(bool ready)? onConnectionChanged;
 }
 
-/// 一个账户在当前 isolate 内唯一的前台实时通道。聊天 Tab、私聊页和群聊页只
-/// 增减监听者，不再各自创建 WebSocket；物理断线由本通道退避重连。
+/// 一个账户在当前 isolate 内唯一的前台实时通道。聊天 Tab、私聊页和群聊页只 / The only front-end real-time channel of an account in the current isolate. Chat Tab, private chat page and group chat page only
+/// 增减监听者，不再各自创建 WebSocket；物理断线由本通道退避重连。 / Increase or decrease the number of listeners, and no longer create WebSocket separately; physical disconnection will be reconnected by this channel.
 class _ChatRealtimeHub {
   _ChatRealtimeHub(this.account);
 
@@ -257,10 +257,10 @@ class _ChatRealtimePhysical {
   final ChatServiceTransport transport;
 }
 
-/// FlutterFire Android 后台消息运行在独立 Dart isolate，静态集合无法跨
-/// isolate 阻止擦除后晚写。因此用 Documents 根目录直属 marker + lease
-/// 双检协议协调：后台任务全程持有独占创建的 lease，擦除先落盘
-/// marker，再等待当前进程的全部 lease 消失。
+/// FlutterFire Android 后台消息运行在独立 Dart isolate，静态集合无法跨 / FlutterFire Android background messages run on independent Dart isolate, and static collections cannot cross
+/// isolate 阻止擦除后晚写。因此用 Documents 根目录直属 marker + lease / Isolate prevents writing late after erasing. Therefore, use Documents root directory directly under marker + lease
+/// 双检协议协调：后台任务全程持有独占创建的 lease，擦除先落盘 / Double inspection agreement coordination: the background task holds the lease created exclusively throughout the whole process, and erases the first to fall.
+/// marker，再等待当前进程的全部 lease 消失。 / Marker, and then wait for all the leases of the current process to disappear.
 class _ChatCrossIsolateCoordinator {
   static const String _pendingMarkerName = '.chat_data_wipe.pending';
   static const String _pendingMarkerPayload = 'pending\n';
@@ -381,7 +381,7 @@ class _ChatCrossIsolateCoordinator {
       try {
         await leaseFile.create(exclusive: true);
         await leaseFile.writeAsString(owner.encode(), flush: true);
-        // 二次检查封住“首检后、lease 创建前”的 startup/wipe 竞态窗口。
+        // 二次检查封住“首检后、lease 创建前”的 startup/wipe 竞态窗口。 / The second check closes the startup/wipe race between the initial check and lease creation.
         if (await _hasStartupBarrier(documentsRoot)) {
           await _deleteOwnedLeaseFile(leaseFile, owner);
           if (!DateTime.now().isBefore(deadline)) {
@@ -413,15 +413,15 @@ class _ChatCrossIsolateCoordinator {
       try {
         await marker.create(exclusive: true);
       } on FileSystemException {
-        // 另一个当前进程擦除调用可能已经创建，下面按真实类型验真。
+        // 另一个当前进程擦除调用可能已经创建，下面按真实类型验真。 / Another current process erase call may have been created. The following is verified by the real type.
       }
     }
     if (await FileSystemEntity.type(marker.path, followLinks: false) !=
         FileSystemEntityType.file) {
       throw StateError('本机数据擦除 pending marker 不是真实文件');
     }
-    // 文件存在就是 fail-closed pending 状态；固定载荷 + flush 让目录项
-    // 与 inode 在平台存储清理前尽快落盘，崩溃后仍可无鉴权恢复。
+    // 文件存在就是 fail-closed pending 状态；固定载荷 + flush 让目录项 / The existence of the file is the fail-closed pending state; the fixed load + flush makes the directory item
+    // 与 inode 在平台存储清理前尽快落盘，崩溃后仍可无鉴权恢复。 / With inode, it will be closed as soon as possible before the platform storage is cleaned up, and it can still be restored without authentication after the crash.
     final handle = await marker.open(mode: FileMode.write);
     try {
       await handle.writeString(_pendingMarkerPayload);
@@ -499,15 +499,15 @@ class _ChatCrossIsolateCoordinator {
           try {
             await entity.delete();
           } on FileSystemException {
-            // 并发 finally 已经删除即等价于 reset 成功。
+            // 并发 finally 已经删除即等价于 reset 成功。 / If a concurrent finally block has already deleted it, that is equivalent to a successful reset.
           }
         }
       }
     }
   }
 
-  /// 启动预检持有 Documents 直属 barrier：新后台任务在建 lease 前后双检，已有
-  /// 后台任务必须先收口；只有确认无生产者后才清上一进程 user ID artifact。
+  /// 启动预检持有 Documents 直属 barrier：新后台任务在建 lease 前后双检，已有 / Start the pre-inspection to hold Documents directly under the barrier: the new background task is under construction lease before and after double inspection, already
+  /// 后台任务必须先收口；只有确认无生产者后才清上一进程 user ID artifact。 / The background task must be closed first; only after confirming that there is no producer can the user ID artifact of the previous process be cleared.
   static Future<T> runStartupPreflight<T>(
     Directory documentsRoot,
     Future<T> Function() operation,
@@ -552,11 +552,11 @@ class _ChatCrossIsolateCoordinator {
         if (owner.processGeneration == _userMutationProcessGeneration) {
           throw StateError('Chat 启动预检发现当前进程仍持有 user ID lease');
         }
-        // 两端产品都没有承载 Chat writer 的第二 OS 进程：Android 未声明
-        // android:process，iOS 也没有运行本协调器的 App Extension。main 又在注册
-        // 后台入口和构造 ChatRuntime 前执行本预检，因此不同 PID，或 PID 被系统复用但
-        // generation 不同的合法 lease，只可能属于已经退出的上一应用进程。这里按 owner
-        // 二次验真后原子退役，不能复用运行态“30 秒判旧”规则把覆盖安装锁死在启动页。
+        // 两端产品都没有承载 Chat writer 的第二 OS 进程：Android 未声明 / Neither end of the product carries the second OS process of Chat writer: Android is not declared
+        // android:process，iOS 也没有运行本协调器的 App Extension。main 又在注册 / Android:process, iOS does not run the App Extension of this coordinator. Main is registering again
+        // 后台入口和构造 ChatRuntime 前执行本预检，因此不同 PID，或 PID 被系统复用但 / This pre-inspection is performed before the background entrance and construction of ChatRuntime, so different PIDs, or PIDs are reused by the system but
+        // generation 不同的合法 lease，只可能属于已经退出的上一应用进程。这里按 owner / Generation different legal leases can only belong to the previous application process that has been exited. Here by owner
+        // 二次验真后原子退役，不能复用运行态“30 秒判旧”规则把覆盖安装锁死在启动页。 / Verify it again before atomically retiring it. Do not reuse the runtime's 30-second stale rule, which could trap an installation over an existing version on the startup page.
         await _retireStartupOrphanUserMutationLease(File(entity.path), owner);
         continue;
       }
@@ -710,7 +710,7 @@ class _ChatCrossIsolateCoordinator {
     }
     final complete = _directFile(documentsRoot, _completeMarkerName);
     final pending = _directFile(documentsRoot, _pendingMarkerName);
-    // 先删 complete：中途崩溃会留 pending 并重试擦除，不会误放行。
+    // 先删 complete：中途崩溃会留 pending 并重试擦除，不会误放行。 / Delete complete first: a crash in between leaves pending and causes the wipe to be retried, rather than incorrectly allowing access.
     await complete.delete();
     if (await FileSystemEntity.type(pending.path, followLinks: false) !=
         FileSystemEntityType.file) {
@@ -776,7 +776,7 @@ class _ChatCrossIsolateCoordinator {
         if (type != FileSystemEntityType.file) {
           throw StateError('Chat 后台 lease 类型异常');
         }
-        // 活跃的其它 pid 后台动作只能等待/超时，绝不能因进程号不同直接偷锁。
+        // 活跃的其它 pid 后台动作只能等待/超时，绝不能因进程号不同直接偷锁。 / Other active pid background actions can only wait/time out, and must not be locked directly because of different process numbers.
         await _reapExpiredOwnedLease(
           File(entity.path),
           allowSameProcess: false,
@@ -786,7 +786,7 @@ class _ChatCrossIsolateCoordinator {
         try {
           await entity.delete();
         } on FileSystemException {
-          // 被并发清理时已不存在即可；仍存在时下次协议会继续清理。
+          // 被并发清理时已不存在即可；仍存在时下次协议会继续清理。 / It is sufficient that concurrent cleanup has already removed it; if it still exists, the next protocol run continues cleanup.
         }
       }
     }
@@ -901,14 +901,14 @@ class _ChatCrossIsolateCoordinator {
       return false;
     }
     final firstOwner = await _readUserLeaseOwner(leaseFile);
-    // native/OpenMLS 或大文件同步调用可能阻塞 owner isolate 的事件循环超过 stale
-    // 阈值。同一 pid 的任何 lease 都必须视为仍可能存活，运行中绝不偷锁；同 pid
-    // isolate 崩溃残留只在下一次 main 启动 preflight、确认旧动作不存在后清理。
+    // native/OpenMLS 或大文件同步调用可能阻塞 owner isolate 的事件循环超过 stale / native/OpenMLS or large file synchronous call may block owner isolate event loop more than stale
+    // 阈值。同一 pid 的任何 lease 都必须视为仍可能存活，运行中绝不偷锁；同 pid / Threshlem. Any lease of the same pid must be regarded as still possible to survive, and never steal lock during operation; the same pid
+    // isolate 崩溃残留只在下一次 main 启动 preflight、确认旧动作不存在后清理。 / The isolate crash residue is only cleaned up after the next main starts preflight and confirms that the old action does not exist.
     if (firstOwner?.processId == pid) {
       return false;
     }
 
-    // stale 判定后再跨过一个完整 heartbeat 周期复核，封住 owner 正在续租的竞态。
+    // stale 判定后再跨过一个完整 heartbeat 周期复核，封住 owner 正在续租的竞态。 / After deciding it is stale, wait another full heartbeat interval and check again to close the race with an owner renewing its lease.
     await Future<void>.delayed(
       _userMutationHeartbeatInterval + _leasePollInterval,
     );
@@ -969,8 +969,8 @@ class _ChatCrossIsolateCoordinator {
       throw StateError('Chat 启动预检拒绝退役当前进程 user ID lease');
     }
 
-    // rename 是退役的原子边界；若进程在 delete 前退出，下一次预检会按 .stale
-    // artifact 继续删除，不会把半清理文件重新解释为活跃 lease。
+    // rename 是退役的原子边界；若进程在 delete 前退出，下一次预检会按 .stale / rename is the atomic retirement boundary. If the process exits before delete, the next preflight handles it as .stale
+    // artifact 继续删除，不会把半清理文件重新解释为活跃 lease。 / If the artifact continues to be deleted, the semi-cleaned file will not be reinterpreted as an active lease.
     final stale = _directFile(
       leaseFile.parent,
       '${_basename(leaseFile.path)}.$pid.${_newNonce()}'
@@ -1173,7 +1173,7 @@ class _ChatUserMutationGate {
         try {
           await previous;
         } catch (_) {
-          // 前一操作失败不能毒化同一 user ID 的后续本地队列。
+          // 前一操作失败不能毒化同一 user ID 的后续本地队列。 / If the previous operation fails, the subsequent local queue of the same user ID cannot be poisoned.
         }
         completer.complete(await action());
       } catch (error, stackTrace) {
@@ -1214,10 +1214,10 @@ class _ChatUserLeaseScope {
   }
 }
 
-/// 把每一次 OpenMLS 状态读写都绑定到创建上下文时捕获的持久 fence。
+/// 把每一次 OpenMLS 状态读写都绑定到创建上下文时捕获的持久 fence。 / Bind every OpenMLS state read and write to the persistent fence captured when creating the context.
 ///
-/// Runtime 的上层流程仍会把“密码学状态推进 + Isar 最终 CAS”包在同一 user ID lease
-/// 内；本代理是最后一道边界，避免后来新增的直接 crypto 调用绕过跨 isolate 协调。
+/// Runtime 的上层流程仍会把“密码学状态推进 + Isar 最终 CAS”包在同一 user ID lease / The upper process of Runtime will still put the "cryptographic state advancement + Isar final CAS" package in the same user ID lease.
+/// 内；本代理是最后一道边界，避免后来新增的直接 crypto 调用绕过跨 isolate 协调。 / Inside; this agent is the last boundary, which avoids the later added direct crypto call bypassing cross-isolate coordination.
 class _ChatBindingFencedMlsCrypto
     implements MlsGroupCrypto, MlsPersistentCrypto, MlsCommitControl {
   const _ChatBindingFencedMlsCrypto({
@@ -1293,14 +1293,14 @@ class _ChatBindingFencedMlsCrypto
     String groupId,
     List<int> plaintext,
   ) => _run(() async {
-    // 正常聊天媒体控制的名册复核与密文生成在同一当前绑定短屏障内。
-    // 附件二进制块归独立组，不能把其头部当作普通聊天载荷解析。
+    // 正常聊天媒体控制的名册复核与密文生成在同一当前绑定短屏障内。 / The roster review and ciphertext of normal chat media control are generated within the same current binding short barrier.
+    // 附件二进制块归独立组，不能把其头部当作普通聊天载荷解析。 / The attached binary block belongs to an independent group, and its head cannot be parsed as an ordinary chat load.
     if (!groupId.startsWith('attachment:')) {
       ChatContent? content;
       try {
         content = ChatPayloadCodec.decode(utf8.decode(plaintext));
       } on FormatException {
-        // 非聊天载荷不进入媒体控制名册检查，协议处理仍由OpenMLS负责。
+        // 非聊天载荷不进入媒体控制名册检查，协议处理仍由OpenMLS负责。 / Non-chat loads do not enter the media control roster check, and OpenMLS is still responsible for the protocol processing.
       }
       if (content?.isMedia == true) {
         final id = Zone.current[_messageGuardZoneKey] as String?;
@@ -1419,12 +1419,12 @@ class ChatRuntimeAccountContext {
     _dispose,
   );
 
-  /// 当前绑定失效后关闭网络和MLS运行上下文，保留永久设备身份。
+  /// 当前绑定失效后关闭网络和MLS运行上下文，保留永久设备身份。 / After the current binding fails, turn off the network and MLS running context to retain the permanent device identity.
   Future<void> dispose() => _disposer.dispose();
 
   Future<void> _dispose() async {
-    // 先停止会产生新附件/网络回调的资源并等待其 tail，再释放MLS运行资源；禁止
-    // 正在执行的回调观察到已 dispose 的 crypto/stateStore。
+    // 先停止会产生新附件/网络回调的资源并等待其 tail，再释放MLS运行资源；禁止 / First stop the resources that generate new attachments/network callbacks and wait for their tail, and then release MLS running resources; prohibit
+    // 正在执行的回调观察到已 dispose 的 crypto/stateStore。 / The execution callback observes the crypto/stateStore that has been disposed.
     await transport.dispose();
     final currentCrypto = crypto;
     if (currentCrypto is _ChatBindingFencedMlsCrypto) {
@@ -1438,7 +1438,7 @@ class ChatRuntimeAccountContext {
       ChatDevice(userId: account.userId, deviceId: deviceId);
 }
 
-/// 前台常驻只持有账户、设备标识、会话与WSS传输，不打开ChatIsar或MLS。
+/// 前台常驻只持有账户、设备标识、会话与WSS传输，不打开ChatIsar或MLS。 / The front desk only holds the account, device identification, session and WSS transmission, and does not open ChatIsar or MLS.
 class _ChatSignalContext {
   const _ChatSignalContext({
     required this.account,
@@ -1451,11 +1451,11 @@ class _ChatSignalContext {
   final ChatServiceTransport transport;
 }
 
-/// App用户 Chat 运行态编排服务。
+/// App用户 Chat 运行态编排服务。 / App user Chat running state arrangement service.
 ///
-/// 页面层不直接操作 OpenMLS、聊天服务模块瞬时转发、近场通道和 Isar。
-/// 读取App账户事实，先离线准备聊天自有MLS身份，再建立聊天连接。
-/// 连接时请求App短期服务凭证，本地文件由聊天模块自己的系统保护存储承载。
+/// 页面层不直接操作 OpenMLS、聊天服务模块瞬时转发、近场通道和 Isar。 / The page layer does not directly operate OpenMLS, chat service module instantaneous forwarding, near-field channel and Isar.
+/// 读取App账户事实，先离线准备聊天自有MLS身份，再建立聊天连接。 / Read the facts of the App account, first prepare to chat offline and have your own MLS identity, and then establish a chat connection.
+/// 连接时请求App短期服务凭证，本地文件由聊天模块自己的系统保护存储承载。 / When connecting, request the App short-term service certificate, and the local file is carried by the chat module's own system protection storage.
 class ChatRuntime {
   ChatRuntime({
     this.accountSecurity,
@@ -1523,8 +1523,8 @@ class ChatRuntime {
   static const _kPushRegistrationPrefix = 'chat.push.registration';
   static const _pushEndpointTtl = Duration(days: 90);
   static const _pushEndpointRefreshSkewMillis = 24 * 60 * 60 * 1000;
-  // 单会话只执行五次有界低频重试；之后由现有 WSS 重连、系统唤醒、前台恢复
-  // 或下一条发送再次收敛，避免服务故障时无限请求App授权状态。
+  // 单会话只执行五次有界低频重试；之后由现有 WSS 重连、系统唤醒、前台恢复 / A single session only performs five bounded low-frequency retrys; after that, the existing WSS will be reconnected, the system will wake up, and the front-end will be restored.
+  // 或下一条发送再次收敛，避免服务故障时无限请求App授权状态。 / Or the next message will converge again to avoid unlimited request for App authorization status when the service fails.
   static const _outboundRetryDelays = <Duration>[
     Duration(seconds: 2),
     Duration(seconds: 5),
@@ -1533,7 +1533,7 @@ class ChatRuntime {
     Duration(seconds: 60),
   ];
 
-  /// 测试专用：并发提交实时 callback，验证内部仍按提交顺序串行完成。
+  /// 测试专用：并发提交实时 callback，验证内部仍按提交顺序串行完成。 / Test only: submit concurrent live callbacks and verify that they still complete serially in submission order.
   @visibleForTesting
   static Future<void> debugRunRealtimeCallbacksForTest(
     List<Future<void> Function()> callbacks,
@@ -1542,15 +1542,15 @@ class ChatRuntime {
     await Future.wait<void>(callbacks.map(session.runCallback));
   }
 
-  /// AppLock 擦除意图是进程级终态：一旦置位，现有和新建 ChatRuntime 都不得再建立
-  /// 网络、MLS 或文件上下文。正常恢复只能依赖进程重启，禁止在擦除后重新生成目录。
+  /// AppLock 擦除意图是进程级终态：一旦置位，现有和新建 ChatRuntime 都不得再建立 / The AppLock erasure intention is a process-level final state: once it is set, the existing and new ChatRuntimes must not be established again.
+  /// 网络、MLS 或文件上下文。正常恢复只能依赖进程重启，禁止在擦除后重新生成目录。 / Network, MLS or file context. Normal recovery can only rely on process restart, and it is forbidden to regenerate the directory after erasing.
   static bool _processWipeRequested = false;
   static Future<void>? _localFileWipeInFlight;
   static final List<WeakReference<ChatRuntime>> _liveInstances =
       <WeakReference<ChatRuntime>>[];
 
-  /// close 失败的 Runtime 必须被强引用到下一次 AppLock 重试；否则 UI 放弃最后一个
-  /// 引用后 GC 会让 WeakReference 消失，仍存活的 native/socket 生产者可能被漏关。
+  /// close 失败的 Runtime 必须被强引用到下一次 AppLock 重试；否则 UI 放弃最后一个 / The closed failed Runtime must be forcibly referenced to the next AppLock retry; otherwise, the UI will give up the last one.
+  /// 引用后 GC 会让 WeakReference 消失，仍存活的 native/socket 生产者可能被漏关。 / After reference, GC will make WeakReference disappear, and the surviving native/socket producer may be missed.
   static final Set<ChatRuntime> _instancesPendingClose = <ChatRuntime>{};
   static final Set<Future<void>> _processOperations = <Future<void>>{};
   static final _ChatUserMutationGate _sharedUserMutationGate =
@@ -1719,21 +1719,21 @@ class ChatRuntime {
   final _ChatUserMutationGate _inboundMessageGate = _ChatUserMutationGate();
   final Future<Directory> Function() _documentsDirectoryProvider;
 
-  /// 正在经 HTTPS 上传 encrypted object storage 密文的媒体 attachmentId（初始发送或补发中），用于去重：
-  /// 启动、恢复前台或推送触发的补发不得对在途媒体再整块重传。
-  // Chat 列表、会话页和后台同步可能各持有 ChatRuntime；附件网络状态必须进程
-  // 唯一，否则多个实例会同时为同一 attachmentId prepare/abort。
+  /// 正在经 HTTPS 上传 encrypted object storage 密文的媒体 attachmentId（初始发送或补发中），用于去重： / The media attachmentId (initially sent or reissued) of the encrypted object storage text is being uploaded through HTTPS, which is used to remove weighting:
+  /// 启动、恢复前台或推送触发的补发不得对在途媒体再整块重传。 / Start, restore the foreground or push-triggered reissue shall not be retransmitted to the media in transit.
+  // Chat 列表、会话页和后台同步可能各持有 ChatRuntime；附件网络状态必须进程 / Chat list, session page and background synchronization may each hold ChatRuntime; the attached network status must be processed
+  // 唯一，否则多个实例会同时为同一 attachmentId prepare/abort。 / Unique, otherwise multiple instances will be the same attachmentId prepare/abort at the same time.
   static final Set<String> _mediaBytesInFlight = {};
   static bool _mediaUploadBusy = false;
   static final Map<String, int> _mediaUploadFailures = <String, int>{};
   static final Map<String, DateTime> _mediaUploadRetryAt = <String, DateTime>{};
 
-  /// 正在下载的入站 encrypted object storage 密文附件。相同账户、会话和 attachmentId 共用一个 Future，
-  /// WSS、邮箱补拉、页面恢复和用户点击不得并发重复下载整块密文。
+  /// 正在下载的入站 encrypted object storage 密文附件。相同账户、会话和 attachmentId 共用一个 Future， / The inbound encrypted object storage password attachment is being downloaded. The same account, session and attachmentId share a Future,
+  /// WSS、邮箱补拉、页面恢复和用户点击不得并发重复下载整块密文。 / WSS delivery, mailbox catch-up, page restoration, and user actions must not concurrently download the same complete ciphertext chunk.
   final Map<String, Future<void>> _incomingAttachmentDownloads = {};
 
-  /// WSS 在线帧与连接后补拉可能命中同一密文；进程内先按既有 message_id 去重，
-  /// 本机处理成功后只重试云端 ACK，不得再次推进同一个 OpenMLS 控制消息。
+  /// WSS 在线帧与连接后补拉可能命中同一密文；进程内先按既有 message_id 去重， / WSS online frame and post-connection pull may hit the same cirictext; in the process, press the existing message_id to reweight first,
+  /// 本机处理成功后只重试云端 ACK，不得再次推进同一个 OpenMLS 控制消息。 / After local processing succeeds, retry only the cloud ACK; never advance the same OpenMLS control message again.
   final Set<String> _mailboxMessageReceipts = <String>{};
   final Map<String, Future<void>> _mailboxDrains = {};
   final Set<String> _mailboxDrainRequested = {};
@@ -1745,20 +1745,20 @@ class ChatRuntime {
   final Map<String, Timer> _outboundRetryTimers = <String, Timer>{};
   final Map<String, int> _outboundRetryAttempts = <String, int>{};
 
-  /// 同一账户/设备只允许一条初始化链。成功上下文复用到 session 临近过期；
-  /// 失败只释放命中的 future，不得误删后来创建的新初始化。
+  /// 同一账户/设备只允许一条初始化链。成功上下文复用到 session 临近过期； / Only one initialization chain is allowed for the same account/device. The context of success is reused to the session near expiration;
+  /// 失败只释放命中的 future，不得误删后来创建的新初始化。 / Failure only releases the hit future, and the new initialization created later should not be deleted by mistake.
   final Map<String, Future<ChatRuntimeAccountContext>> _readyFlights = {};
   final Map<String, ChatRuntimeAccountContext> _readyContexts = {};
   final Map<String, String> _accountContextKeys = {};
   final Map<String, int> _accountGenerations = {};
   final Set<String> _blockedAccountIds = <String>{};
-  // 初始化失败但关闭未成功的传输仍由 Runtime 持有，终态可继续重试回收。
+  // 初始化失败但关闭未成功的传输仍由 Runtime 持有，终态可继续重试回收。 / The transmission that failed to initialize but closed unsuccessfully is still held by Runtime, and the final state can continue to try to recover.
   final Set<ChatServiceTransport> _transportsPendingDisposal = {};
 
-  /// AppLock 在触碰任何业务存储前先落盘 pending marker。
+  /// AppLock 在触碰任何业务存储前先落盘 pending marker。 / AppLock drops the pending marker before touching any business storage.
   ///
-  /// 本 isolate 终态在返回 Future 前生效；marker 保留到全域成功后的
-  /// complete 状态，部分失败跨重启仍无鉴权继续擦除。
+  /// 本 isolate 终态在返回 Future 前生效；marker 保留到全域成功后的 / This isolate terminal state takes effect before returning to Future; the marker is retained after the success of the whole area
+  /// complete 状态，部分失败跨重启仍无鉴权继续擦除。 / In the complete state, some failed cross-restarts still have no authentication to continue to erase.
   static Future<void> beginPersistentAppDataWipe({
     Future<Directory> Function()? documentsDirectoryProvider,
   }) {
@@ -1774,12 +1774,12 @@ class ChatRuntime {
     return _ChatCrossIsolateCoordinator.readPersistentWipeState(root);
   }
 
-  /// main 在构造任何 ChatRuntime 或启动后台操作前调用一次。
+  /// main 在构造任何 ChatRuntime 或启动后台操作前调用一次。 / Main is called once before constructing any ChatRuntime or starting background operations.
   static Future<void> recoverStartupArtifacts({
     Future<Directory> Function()? documentsDirectoryProvider,
   }) async {
-    // 这是普通 Chat 文件维护，不是数据擦除门禁。首帧后等待正在运行的
-    // FCM/APNs 收件自然结束并重试，失败不得阻断 App应用 其它功能。
+    // 这是普通 Chat 文件维护，不是数据擦除门禁。首帧后等待正在运行的 / This is ordinary Chat file maintenance, not data erasure access control. After the first frame, wait for the running
+    // FCM/APNs 收件自然结束并重试，失败不得阻断 App应用 其它功能。 / Allow FCM/APNs receiving to end naturally and be retried; failure must not block other CitizenApp features.
     for (var attempt = 0; attempt < 3; attempt += 1) {
       try {
         await runStartupPreflight(
@@ -1796,8 +1796,8 @@ class ChatRuntime {
     }
   }
 
-  /// 持有当前进程 generation 的真实 user ID lease，验证启动预检不会误删活锁。
-  /// 仅供 Flutter 测试使用；生产启动仍只能从 [runStartupPreflight] 进入。
+  /// 持有当前进程 generation 的真实 user ID lease，验证启动预检不会误删活锁。 / Hold the real user ID lease of the current process generation, and verify that the activation of the pre-inspection will not delete the live lock by mistake.
+  /// 仅供 Flutter 测试使用；生产启动仍只能从 [runStartupPreflight] 进入。 / Only for Flutter test use; production startup can only be entered from [runStartupPreflight].
   @visibleForTesting
   static Future<T> debugRunUserMutationLeaseForTest<T>({
     required String userId,
@@ -1821,8 +1821,8 @@ class ChatRuntime {
     }
   }
 
-  /// AppLock 整段启动恢复都持有 startup barrier；不能只在 user ID artifact 清理时短持，
-  /// 否则 marker 读取/恢复 wipe 的间隙仍可能有后台 isolate 进入。
+  /// AppLock 整段启动恢复都持有 startup barrier；不能只在 user ID artifact 清理时短持， / The whole AppLock startup recovery has a startup barrier; it can't only be held short when cleaning up user ID artifact.
+  /// 否则 marker 读取/恢复 wipe 的间隙仍可能有后台 isolate 进入。 / Otherwise, the gap between marker reading/recovering wipe may still be isolated in the background.
   static Future<T> runStartupPreflight<T>({
     required Future<T> Function() operation,
     Future<Directory> Function()? documentsDirectoryProvider,
@@ -1831,8 +1831,8 @@ class ChatRuntime {
     return _ChatCrossIsolateCoordinator.runStartupPreflight(root, operation);
   }
 
-  /// 启动与退后台只按 Chat 文件域结构清除短命明文，不构造 Runtime、不读取默认账户、
-  /// App用户库 或任何密钥。每个物理 user ID 分区仍取得同一跨 isolate lease。
+  /// 启动与退后台只按 Chat 文件域结构清除短命明文，不构造 Runtime、不读取默认账户、 / Start and exit the background only clear the short-lived plaintext according to the Chat file domain structure, do not construct Runtime, do not read the default account,
+  /// App用户库 或任何密钥。每个物理 user ID 分区仍取得同一跨 isolate lease。 / App user library or any key. Each physical user ID partition still obtains the same cross-isolate lease.
   static Future<void> purgePlainAttachmentsWithoutAccount({
     Future<Directory> Function()? documentsDirectoryProvider,
   }) async {
@@ -1909,7 +1909,7 @@ class ChatRuntime {
     await _ChatCrossIsolateCoordinator.markWipeComplete(root);
   }
 
-  /// 只有新前台进程在启动预检确认 complete 后才能清理门闩。
+  /// 只有新前台进程在启动预检确认 complete 后才能清理门闩。 / Only the new front-end process can clean up the door latch after starting the pre-inspection confirmation.
   static Future<void> clearCompletedPersistentAppDataWipe({
     Future<Directory> Function()? documentsDirectoryProvider,
   }) async {
@@ -1926,10 +1926,10 @@ class ChatRuntime {
     );
   }
 
-  /// 让 AppLock 把整个 `${documentsRoot}/chat` 作为一个独立擦除域。
+  /// 让 AppLock 把整个 `${documentsRoot}/chat` 作为一个独立擦除域。 / Let AppLock use the entire `${documentsRoot}/chat` as an independent erase domain.
   ///
-  /// 终态在本方法返回 Future 前同步生效。先关闭已建立上下文并等待已有 ready flight
-  /// 收口，再删除唯一 Chat 根目录；任一步失败都上抛给 AppLock 聚合，绝不扩大删除目标。
+  /// 终态在本方法返回 Future 前同步生效。先关闭已建立上下文并等待已有 ready flight / The final state takes effect synchronously before this method returns to Future. Close the established context first and wait for the ready flight.
+  /// 收口，再删除唯一 Chat 根目录；任一步失败都上抛给 AppLock 聚合，绝不扩大删除目标。 / Close the mouth, and then delete the unique Chat root directory; any failure will be thrown to AppLock aggregation, and the deletion target will never be expanded.
   static Future<void> closeAndDeleteLocalFiles({
     Future<Directory> Function()? documentsDirectoryProvider,
   }) {
@@ -1984,7 +1984,7 @@ class ChatRuntime {
         _closeInstanceForWipe(instance, failures),
     ]);
 
-    // 任一运行态关闭失败时不得先删文件树；否则旧上下文可能续写并复活目录。
+    // 任一运行态关闭失败时不得先删文件树；否则旧上下文可能续写并复活目录。 / When any running state fails to close, the file tree should not be deleted first; otherwise, the old context may continue to write and revive the directory.
     if (failures.isEmpty && documentsRoot != null) {
       try {
         if (documentsRoot.path == documentsRoot.parent.path) {
@@ -2002,7 +2002,7 @@ class ChatRuntime {
           followLinks: false,
         );
         if (chatRootType == FileSystemEntityType.link) {
-          // 目录位被符号链接占用时只删除链接本身，禁止跟随到文档根目录之外。
+          // 目录位被符号链接占用时只删除链接本身，禁止跟随到文档根目录之外。 / When the directory bit is occupied by the symbolic link, only the link itself is deleted, and it is forbidden to follow outside the root directory of the document.
           await Link(chatRoot.path).delete();
         } else if (chatRootType != FileSystemEntityType.notFound) {
           await chatRoot.delete(recursive: true);
@@ -2037,7 +2037,7 @@ class ChatRuntime {
       await instance.close();
       _instancesPendingClose.remove(instance);
     } catch (error) {
-      // 保持强引用，下一次 AppLock 擦除必须继续关闭同一个失败实例。
+      // 保持强引用，下一次 AppLock 擦除必须继续关闭同一个失败实例。 / Keep the strong reference. The next AppLock erasure must continue to close the same failed instance.
       _instancesPendingClose.add(instance);
       failures.add('关闭 ChatRuntime：$error');
     }
@@ -2058,8 +2058,8 @@ class ChatRuntime {
         .length;
   }
 
-  /// Flutter 测试在同一进程内运行多条用例，只能显式模拟“进程重启”。旧 runtime
-  /// 实例仍保持终态，重置后只允许新实例参与下一条测试。
+  /// Flutter 测试在同一进程内运行多条用例，只能显式模拟“进程重启”。旧 runtime / Flutter test runs multiple use cases in the same process, and can only explicitly simulate "process restart". Old runtime
+  /// 实例仍保持终态，重置后只允许新实例参与下一条测试。 / The instance is still in the final state. After resetting, only new instances are allowed to participate in the next test.
   @visibleForTesting
   static Future<void> debugResetProcessWipeForTest({
     Future<Directory> Function()? documentsDirectoryProvider,
@@ -2072,7 +2072,7 @@ class ChatRuntime {
       try {
         await running;
       } catch (_) {
-        // 上一用例已经断言错误；这里只模拟新进程，不吞生产路径错误。
+        // 上一用例已经断言错误；这里只模拟新进程，不吞生产路径错误。 / The previous use case has assertions errors; here it only simulates the new process and does not swallow the production path error.
       }
     }
     _localFileWipeInFlight = null;
@@ -2105,15 +2105,15 @@ class ChatRuntime {
     if (checkLocalTerminal) {
       _ensureProcessActive();
     }
-    // operation 必须把业务错误内部收敛，只在所有 runtime/push 清理成功
-    // 后返回。任何 cleanup 异常均故意保留 lease，禁止 wipe 误报成功。
+    // operation 必须把业务错误内部收敛，只在所有 runtime/push 清理成功 / Operation must converge business errors internally and only clean up successfully in all runtime/push.
+    // 后返回。任何 cleanup 异常均故意保留 lease，禁止 wipe 误报成功。 / Then return. Any cleanup abnormality deliberately retains the lease, and the wipe false alarm is prohibited.
     final result = await operation();
     await lease.release();
     return result;
   }
 
-  /// 用同一 isolate 模拟 FlutterFire 独立 isolate，故敏感地绕过本 isolate
-  /// 的静态终态，只依赖 marker + lease 协议。
+  /// 用同一 isolate 模拟 FlutterFire 独立 isolate，故敏感地绕过本 isolate / Use the same isolate to simulate FlutterFire independent isolate, so it sensitively bypasses this isolate.
+  /// 的静态终态，只依赖 marker + lease 协议。 / The static terminal state only depends on the marker + lease agreement.
   @visibleForTesting
   static Future<T> debugRunBackgroundLeaseForTest<T>(
     Future<T> Function() operation, {
@@ -2138,8 +2138,8 @@ class ChatRuntime {
     }
   }
 
-  /// 网络回调和不直接改文件的 Chat 操作同样属于擦除前生产者；平台存储最终清理前
-  /// 必须等它们收口，防止 ready/push 操作在 clear 之后重新写入偏好值。
+  /// 网络回调和不直接改文件的 Chat 操作同样属于擦除前生产者；平台存储最终清理前 / Network callback and chat operations that do not directly change files also belong to the pre-producer of erasing; before the final cleaning of the platform storage
+  /// 必须等它们收口，防止 ready/push 操作在 clear 之后重新写入偏好值。 / You must wait for them to close the mouth to prevent the ready/push operation from rewriting the preference value after clear.
   Future<T> _runRuntimeOperation<T>(Future<T> Function() operation) {
     try {
       _ensureActive();
@@ -2172,7 +2172,7 @@ class ChatRuntime {
     _close,
   );
 
-  /// 关闭当前实例的运行资源，不设置进程级擦除状态，不删除本机消息或文件。
+  /// 关闭当前实例的运行资源，不设置进程级擦除状态，不删除本机消息或文件。 / Turn off the running resources of the current instance, do not set the process-level erasure status, and do not delete local messages or files.
   Future<void> _closeRuntime() {
     _closed = true;
     return _closeDisposer.dispose();
@@ -2205,7 +2205,7 @@ class ChatRuntime {
       try {
         await _closeRealtimeHub(hub);
       } catch (_) {
-        // 物理 session 仍在下方统一快照中，终态清理会再次收口并报告失败。
+        // 物理 session 仍在下方统一快照中，终态清理会再次收口并报告失败。 / The physical session is still in the unified snapshot below, and the final state cleanup will close again and report failure.
       }
     }
 
@@ -2231,8 +2231,8 @@ class ChatRuntime {
     _keyPackagePublications.clear();
 
     final failures = <String>[];
-    // 第一阶段只停止所有实时生产源。session 会同步拒绝新 callback，关闭
-    // socket/subscription，并等待已经登记的 callback；此时绝不 dispose crypto。
+    // 第一阶段只停止所有实时生产源。session 会同步拒绝新 callback，关闭 / In the first stage, only all real-time production sources will be stopped. Session will reject the new callback synchronously and close
+    // socket/subscription，并等待已经登记的 callback；此时绝不 dispose crypto。 / Socket/subscription, and wait for the registered callback; never dispose crypto at this time.
     await Future.wait<void>(<Future<void>>[
       for (final session in realtimeSessions)
         _captureCleanupFailure(
@@ -2242,8 +2242,8 @@ class ChatRuntime {
         ),
     ]);
 
-    // 第二阶段等待所有已登记 action/build 收口。终态已经同步置位，session 也已
-    // 拒绝新 callback，所以这份快照之后不会再合法产生新的业务生产者。
+    // 第二阶段等待所有已登记 action/build 收口。终态已经同步置位，session 也已 / The second stage is waiting for all registered action/build to close. The final state has been set synchronously, and the session has also been
+    // 拒绝新 callback，所以这份快照之后不会再合法产生新的业务生产者。 / Reject new callback, so this snapshot will not legally generate new business producers after that.
     final fileMutations = _fileMutations.toList(growable: false);
     final runtimeOperations = _runtimeOperations.toList(growable: false);
     final earlierDisposals = _contextDisposals.toList(growable: false);
@@ -2262,8 +2262,8 @@ class ChatRuntime {
         _captureCleanupFailure('等待此前 Chat 上下文关闭', () => disposal, failures),
     ]);
 
-    // 第三阶段才关闭 context：此时没有 action 会继续使用 MlsCrypto、
-    // 运行资源。flight 晚到 context 与此前失败的 pending 一并重试。
+    // 第三阶段才关闭 context：此时没有 action 会继续使用 MlsCrypto、 / Only in the third stage will the context be closed: at this time, if there is no action, MlsCrypto will continue to be used,
+    // 运行资源。flight 晚到 context 与此前失败的 pending 一并重试。 / Running resources. Flight late context retry with the previously failed pending.
     final contexts = <ChatRuntimeAccountContext>{
       ...initialContexts,
       ..._contextsPendingDisposal,
@@ -2302,8 +2302,8 @@ class ChatRuntime {
       final context = await flight;
       await _disposeContext(context);
     } catch (_) {
-      // 初始化自身失败时没有可复用上下文；若失败发生在 dispose，context 会留在
-      // _contextsPendingDisposal，并由调用方的第二轮快照显式重试和验真。
+      // 初始化自身失败时没有可复用上下文；若失败发生在 dispose，context 会留在 / There is no reusable context when the initialization itself fails; if the failure occurs in dispose, the context will remain
+      // _contextsPendingDisposal，并由调用方的第二轮快照显式重试和验真。 / _contextsPendingDisposal, and explicitly retry and verify by the second round of snapshots of the caller.
     }
   }
 
@@ -2328,10 +2328,10 @@ class ChatRuntime {
     _realtimeSessions.remove(session);
   }
 
-  /// 文件改写在调用者拿到 Future 前就登记，与 AppLock 终态之间不留窗口。
+  /// 文件改写在调用者拿到 Future 前就登记，与 AppLock 终态之间不留窗口。 / The file rewrite is registered before the caller gets the Future, and there is no window between it and the AppLock terminal state.
   ///
-  /// 已登记的改写可以收口，擦除会等它们结束后才删除 `Documents/chat`；
-  /// 终态置位后的新改写直接返回失败 Future，禁止复活目录。
+  /// 已登记的改写可以收口，擦除会等它们结束后才删除 `Documents/chat`； / The registered rewriting can be closed, and the erasure will wait until they are finished before deleting `Documents/chat`;
+  /// 终态置位后的新改写直接返回失败 Future，禁止复活目录。 / The new rewrite after the final state is set directly returned to the failed Future, and the resurrection directory is prohibited.
   Future<T> _runFileMutation<T>(Future<T> Function() operation) {
     try {
       _ensureActive();
@@ -2424,8 +2424,8 @@ class ChatRuntime {
       }
       final lease = await _ChatCrossIsolateCoordinator.acquireUserMutationLease(
         documentsRoot,
-        // 文件目录本身按 CID 的 UTF-8 十六进制分区；跨 isolate lease 必须使用同一物理分区键，
-        // 否则启动静态清扫无法从目录名恢复原 user ID，也无法与运行态互斥。
+        // 文件目录本身按 CID 的 UTF-8 十六进制分区；跨 isolate lease 必须使用同一物理分区键， / The file directory itself is partitioned according to the UTF-8 hexadecimal of CID; the same physical partition key must be used across isolate lease,
+        // 否则启动静态清扫无法从目录名恢复原 user ID，也无法与运行态互斥。 / Otherwise, the static cleaning cannot be restored from the directory name to the original user ID, nor can it be mutually exclusive to the running state.
         _ownerPath(userId),
       );
       final scope = _ChatUserLeaseScope(userId, bindingToken);
@@ -2437,9 +2437,9 @@ class ChatRuntime {
           operation,
           zoneValues: <Object, Object>{_userMutationZoneKey: scope},
         );
-        // 保持 fast path 到已登记 nested action 全部完成，避免 nested callback 后半段
-        // 再进入同 user ID wrapper 时排到 outer 后面自锁；集合排空后的同步 continuation
-        // 立即封口，后来才触发的旧 Zone 回调会重新取得正式 lease。
+        // 保持 fast path 到已登记 nested action 全部完成，避免 nested callback 后半段 / Keep the fast path to the registered nested action to avoid the second half of nested callback.
+        // 再进入同 user ID wrapper 时排到 outer 后面自锁；集合排空后的同步 continuation / When entering the same user ID wrapper, it is self-locked after the outer row; synchronous continuation after the collection is empty
+        // 立即封口，后来才触发的旧 Zone 回调会重新取得正式 lease。 / Immediately seal the mouth, and the old Zone callback triggered later will regain the official lease.
         await scope.drain();
         scope.stopAccepting();
         if (bindingToken != null && validateTokenAfter) {
@@ -2451,10 +2451,10 @@ class ChatRuntime {
         await lease.validateHealthy();
         return result;
       } finally {
-        // 异步回调会继承注册时 Zone；先让 scope 失效，避免 lease 释放后长寿命
-        // 回调继续命中嵌套 fast path 而永久绕过下一次跨 isolate 协调。
+        // 异步回调会继承注册时 Zone；先让 scope 失效，避免 lease 释放后长寿命 / Asynchronous callback will inherit the Zone at the time of registration; let the scope invalidate first to avoid a long life after the lease is released.
+        // 回调继续命中嵌套 fast path 而永久绕过下一次跨 isolate 协调。 / The callback continues to hit the nested fast path and permanently bypasses the next cross-isolate coordination.
         scope.stopAccepting();
-        // 释放失败必须上抛；遗留 lease 由下一进程启动 preflight 恢复。
+        // 释放失败必须上抛；遗留 lease 由下一进程启动 preflight 恢复。 / If the release fails, it must be thrown up; the legacy lease is restored by the next process to start preflight.
         await lease.release();
       }
     });
@@ -2495,8 +2495,8 @@ class ChatRuntime {
     );
   }
 
-  /// 发送只要求账户上下文在动作期间保持存活；MLS 与附件文件改写已经在各自
-  /// 边界取得 user ID lease。网络投递绝不能再被外层文件锁包住。
+  /// 发送只要求账户上下文在动作期间保持存活；MLS 与附件文件改写已经在各自 / Sending only requires the account context to survive during the operation; MLS and attached file rewriting are already in their respective
+  /// 边界取得 user ID lease。网络投递绝不能再被外层文件锁包住。 / Boundary to obtain user ID lease. Network delivery must no longer be locked by the outer file.
   Future<T> _runWithReadyContext<T>(
     Future<T> Function(ChatRuntimeAccountContext context) operation,
   ) {
@@ -2506,8 +2506,8 @@ class ChatRuntime {
     });
   }
 
-  /// 已可靠落盘的密文按“当前绑定 + 会话”保序后台投递。页面和 user ID 文件锁
-  /// 均不等待网络；失败时本地出站队列继续保留，交由既有重试链路收敛。
+  /// 已可靠落盘的密文按“当前绑定 + 会话”保序后台投递。页面和 user ID 文件锁 / The ciphertext that has been reliably dropped will be delivered to the background according to "Current Binding + Session". Page and user ID file lock
+  /// 均不等待网络；失败时本地出站队列继续保留，交由既有重试链路收敛。 / Do not wait for the network; in case of failure, the local outbound queue will continue to be retained and left to the existing retry link to converge.
   void _scheduleOutboundDelivery(
     ChatRuntimeAccountContext context,
     String conversationId,
@@ -2517,12 +2517,12 @@ class ChatRuntime {
     unawaited(
       _runRuntimeOperation(() => _outboundDeliveryGate.run(key, delivery))
           .catchError((Object _) {
-            // 静默后台投递失败不覆盖本地消息；队列事实仍在，下次重试继续发送。
+            // 静默后台投递失败不覆盖本地消息；队列事实仍在，下次重试继续发送。 / Silent background delivery failure does not cover the local message; the queue fact is still there, and try again next time to continue sending.
           }),
     );
   }
 
-  /// 仅用于验证 AppLock 与已在途文件改写的时序，生产代码不得调用。
+  /// 仅用于验证 AppLock 与已在途文件改写的时序，生产代码不得调用。 / It is only used to verify the timing of AppLock and the rewritten file in transit, and the production code must not be called.
   @visibleForTesting
   Future<T> debugRunFileMutationForTest<T>(Future<T> Function() operation) {
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -2531,7 +2531,7 @@ class ChatRuntime {
     return _runFileMutation(operation);
   }
 
-  /// 验证终态会拒绝新的实时回调，仅用于 Flutter 测试。
+  /// 验证终态会拒绝新的实时回调，仅用于 Flutter 测试。 / Verify that the end state will reject the new real-time callback and is only used for Flutter testing.
   @visibleForTesting
   Future<T> debugRunRuntimeOperationForTest<T>(Future<T> Function() operation) {
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -2540,7 +2540,7 @@ class ChatRuntime {
     return _runRuntimeOperation(operation);
   }
 
-  /// 模拟后台 handler 在释放 lease 前对已触发回调执行实例级 drain。
+  /// 模拟后台 handler 在释放 lease 前对已触发回调执行实例级 drain。 / Simulate the background handler to execute the instance-level drain on the triggered callback before releasing the lease.
   @visibleForTesting
   Future<void> debugDrainBackgroundRuntimeForTest() {
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -2551,7 +2551,7 @@ class ChatRuntime {
     return close();
   }
 
-  /// 注入一组完整实时资源，验证 socket 与两个订阅的可重试关闭。
+  /// 注入一组完整实时资源，验证 socket 与两个订阅的可重试关闭。 / Inject a complete set of real-time resources to verify the retry shutdown of socket and two subscriptions.
   @visibleForTesting
   Future<void> Function() debugRegisterRealtimeSessionForTest({
     required Future<void> Function() stopSocket,
@@ -2571,7 +2571,7 @@ class ChatRuntime {
     return () => _disposeRealtimeSession(session);
   }
 
-  /// 把可控关闭操作注入真实 runtime 擦除链，仅用于验证失败后重试。
+  /// 把可控关闭操作注入真实 runtime 擦除链，仅用于验证失败后重试。 / The controllable shutdown operation is injected into the real runtime erasure chain, and it is only used to retry after verification failure.
   @visibleForTesting
   void debugRegisterContextDisposerForTest(Future<void> Function() operation) {
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -2584,7 +2584,7 @@ class ChatRuntime {
     _debugContextDisposerForTest = _RetryableAsyncDisposer(operation);
   }
 
-  /// 注入一个尚未完成的 ready flight，验证账户失效后 AppLock 仍能追踪它。
+  /// 注入一个尚未完成的 ready flight，验证账户失效后 AppLock 仍能追踪它。 / Inject an unfinished ready flight, and AppLock can still track it after the verification account is invalid.
   @visibleForTesting
   void debugRegisterReadyFlightForTest(
     String accountId,
@@ -2626,7 +2626,7 @@ class ChatRuntime {
     );
   }
 
-  /// 页面成功展示当前会话后，经 finalized 绑定门禁清零当前设备的本地未读数。
+  /// 页面成功展示当前会话后，经 finalized 绑定门禁清零当前设备的本地未读数。 / After the page successfully displays the current session, the local unread number of the current device is cleared by finalized binding access control.
   Future<void> markConversationRead({
     required String conversationId,
     required int readThroughMillis,
@@ -2638,8 +2638,8 @@ class ChatRuntime {
         conversationId: conversationId,
         readThroughMillis: readThroughMillis,
       );
-      // 本机未读真源已经原子清零后，再按同一 conversation_id 清理系统通知。
-      // 原生通知清理失败不能撤销已读事实，也不能误清其它会话或广场通知。
+      // 本机未读真源已经原子清零后，再按同一 conversation_id 清理系统通知。 / After the local unread-count source of truth is atomically reset to zero, clear system notifications for the same conversation_id.
+      // 原生通知清理失败不能撤销已读事实，也不能误清其它会话或广场通知。 / If the native notification fails to clean up, you can't undo the read fact, and you can't mistakenly clear other sessions or square notifications.
       if (cleared) {
         await push
             .clearConversationNotifications(conversationId)
@@ -2658,10 +2658,10 @@ class ChatRuntime {
     return userId.isEmpty ? null : userId;
   }
 
-  /// 聊天完整页面只能复用当前运行实例的仓库，禁止自行创建第二个运行实例。
+  /// 聊天完整页面只能复用当前运行实例的仓库，禁止自行创建第二个运行实例。 / The full chat page can only reuse the repository of the current running instance, and it is forbidden to create a second running instance by yourself.
   ChatStore get chatStore => _store;
 
-  /// 读取App当前明确选择的聊天身份，不扫描其它账户或建立第二条身份真源。
+  /// 读取App当前明确选择的聊天身份，不扫描其它账户或建立第二条身份真源。 / Read the chat identity currently clearly selected by the App, and do not scan other accounts or establish a second identity source.
   Future<({String accountId, String userId})> readCurrentUser() {
     return _runRuntimeOperation(_readCurrentUser);
   }
@@ -2675,7 +2675,7 @@ class ChatRuntime {
     return (accountId: account.accountId, userId: account.userId);
   }
 
-  /// 系统保护的短命明文工作目录；最终缓存位于同CID附件目录。
+  /// 系统保护的短命明文工作目录；最终缓存位于同CID附件目录。 / The short-lived plaintext working directory protected by the system; the final cache is located in the same CID attachment directory.
   Future<Directory> _plainDirectoryForBinding(
     ChatBindingFenceToken bindingToken,
   ) async {
@@ -2687,7 +2687,7 @@ class ChatRuntime {
     );
   }
 
-  /// 系统保护附件缓存只归当前user_id；公开绑定围栏复核文件读写，不重加密。
+  /// 系统保护附件缓存只归当前user_id；公开绑定围栏复核文件读写，不重加密。 / The system protection attachment cache only belongs to the current user_id; open binding fence review file reading and writing, no re-encryption.
   Future<Directory> _attachmentDirectoryForToken(
     ChatBindingFenceToken bindingToken,
   ) {
@@ -2711,11 +2711,11 @@ class ChatRuntime {
     return Directory('${bindingDirectory.path}/attachments');
   }
 
-  /// 清空短命明文附件。
+  /// 清空短命明文附件。 / Empty the short-lived plaintext attachment.
   ///
-  /// 明文按「**只在前台存活**」管理：App 启动、退到后台、删会话/退出账户三处
-  /// 各 purge 一次。不做逐处所有权交接——UI 侧预览/播放/打开/转发路径太多，
-  /// 漏一处这份明文就永久留在盘上。
+  /// 明文按「**只在前台存活**」管理：App 启动、退到后台、删会话/退出账户三处 / According to the clear text, "**Only survive in the front desk**" management: App start, go back to the background, delete the session/log out of the account in three places
+  /// 各 purge 一次。不做逐处所有权交接——UI 侧预览/播放/打开/转发路径太多， / Purge each once. Do not transfer ownership at every call site: there are too many UI paths for previewing, playing, opening, and forwarding,
+  /// 漏一处这份明文就永久留在盘上。 / If you miss a place, this plain text will remain on the plate forever.
   Future<void> purgePlainAttachments() async {
     final account = await _readAccount();
     final bindingToken = await _convergeBindingFence(account);
@@ -2727,8 +2727,8 @@ class ChatRuntime {
     );
   }
 
-  /// finalized 后收口旧账户上下文，推进公开绑定代次并保留同CID历史。
-  /// MLS身份与状态不因账户换绑而重建，附件文件继续归同一CID。
+  /// finalized 后收口旧账户上下文，推进公开绑定代次并保留同CID历史。 / After finalized, close the context of the old account, promote the public binding generation and keep the same CID history.
+  /// MLS身份与状态不因账户换绑而重建，附件文件继续归同一CID。 / MLS identity and status are not rebuilt by account change, and the attached file continues to belong to the same CID.
   Future<void> convergeFinalizedBinding(ChatBinding current) async {
     current.validate();
     final accountIds = <String>{
@@ -2762,27 +2762,27 @@ class ChatRuntime {
     return Directory('${root.path}/chat/by_user/${_ownerPath(userId)}');
   }
 
-  /// 页面、轮询、WebSocket 和发送入口共享的唯一就绪入口。
+  /// 页面、轮询、WebSocket 和发送入口共享的唯一就绪入口。 / The only ready entrance for page, polling, WebSocket and sending entrance sharing.
   Future<void> ensureReady(String accountId) async {
     _ensureActive();
     final account = await _readAccount(expectedAccountId: accountId);
     await _readyContext(account);
   }
 
-  /// 默认账户切换或本机 Chat 数据清理时精确失效该账户上下文。
+  /// 默认账户切换或本机 Chat 数据清理时精确失效该账户上下文。 / When switching the default account or cleaning the local Chat data, the account context is precisely invalid.
   Future<void> invalidateAccount(String accountId) {
     _ensureActive();
     return _invalidateAccountContext(accountId, keepBlocked: false);
   }
 
-  /// finalized 接管路径必须等此前网络与 MLS 上下文全部关闭后再建立新上下文。
+  /// finalized 接管路径必须等此前网络与 MLS 上下文全部关闭后再建立新上下文。 / The finalized takeover path must wait for the previous network and MLS context to be closed before establishing a new context.
   Future<void> _invalidateAccountContext(
     String accountId, {
     bool keepBlocked = true,
   }) async {
     _ensureActive();
-    // 同步封住新 ready/realtime 入口，再开始任何 await；转换失败时保持 blocked，
-    // 只能由明确的 converge/commit/discard 成功路径重新放行。
+    // 同步封住新 ready/realtime 入口，再开始任何 await；转换失败时保持 blocked， / Simultaneously seal the new ready/realtime entrance, and then start any await; keep blocked when the conversion fails,
+    // 只能由明确的 converge/commit/discard 成功路径重新放行。 / It can only be re-released by the clear converge/commit/discard success path.
     _blockedAccountIds.add(accountId);
     _accountGenerations[accountId] = (_accountGenerations[accountId] ?? 0) + 1;
     _mailboxRetryTimers.remove(accountId)?.cancel();
@@ -2826,13 +2826,13 @@ class ChatRuntime {
         failures,
       );
     }
-    // 这里尚未持有 user ID lease，等待旧 build 完成不会与它自锁；generation 会让
-    // 完成结果在登记前自行 dispose，随后下面再复核 pending disposal。
+    // 这里尚未持有 user ID lease，等待旧 build 完成不会与它自锁；generation 会让 / There is no user ID lease here, and waiting for the old build to be completed will not lock itself with it; generation will let
+    // 完成结果在登记前自行 dispose，随后下面再复核 pending disposal。 / The completed result will be disposed by yourself before registration, and then review the pending disposal below.
     for (final entry in invalidatedFlights) {
       try {
         await entry.value;
       } catch (_) {
-        // 初始化自身失败没有可复用上下文；dispose 失败会留在 pending 集合并重试。
+        // 初始化自身失败没有可复用上下文；dispose 失败会留在 pending 集合并重试。 / There is no reuseable context for the failure of initialization itself; the failure of dispose will remain in the pending collection and try again.
       }
     }
     contexts.addAll(
@@ -2856,9 +2856,9 @@ class ChatRuntime {
         failures,
       );
     }
-    // barrier 已确认此前 flow/build/file action 全部离开；此时不持 user ID lease 关闭
-    // 网络与 OpenMLS 操作已经排空，避免“持 admin lease 等待一个正在等同一
-    // lease 的 tail”自锁。
+    // barrier 已确认此前 flow/build/file action 全部离开；此时不持 user ID lease 关闭 / Barrier has confirmed that all the previous flow/build/file action has left; at this time, it will be closed without user ID lease.
+    // 网络与 OpenMLS 操作已经排空，避免“持 admin lease 等待一个正在等同一 / Network and OpenMLS operations have already been drained, preventing the deadlock in which an admin lease is held while waiting for a tail that is waiting for the same
+    // lease 的 tail”自锁。 / lease to be released, causing a self-deadlock.
     for (final context in contexts) {
       await _captureCleanupFailure(
         '关闭账户 Chat 上下文',
@@ -2911,8 +2911,8 @@ class ChatRuntime {
     return const <ChatDeliveryResult>[];
   }
 
-  /// 用户点击发送后的第一持久边界。这里只依赖当前 finalized 账户和系统保护存储，
-  /// 不等待 Firebase、Worker 登录、系统唤醒端点、设备公开钥或 WebSocket。
+  /// 用户点击发送后的第一持久边界。这里只依赖当前 finalized 账户和系统保护存储， / The user clicks on the first persistent boundary after sending. It only relies on the current finalized account and system protection storage,
+  /// 不等待 Firebase、Worker 登录、系统唤醒端点、设备公开钥或 WebSocket。 / Do not wait for Firebase, Worker login, system wake endpoint, device public key or WebSocket.
   Future<String> _savePendingDirectPayload({
     required String peerUserId,
     required String conversationId,
@@ -2973,8 +2973,8 @@ class ChatRuntime {
     return localMessageId;
   }
 
-  /// 本地待发送行已经成立后，网络/MLS 转换在后台按账户+会话保序执行。失败不删除
-  /// 本地消息；实时重连、网络恢复或推送唤醒都会再次进入同一收敛入口。
+  /// 本地待发送行已经成立后，网络/MLS 转换在后台按账户+会话保序执行。失败不删除 / After the local pending line is established, the network/MLS conversion is executed in the background according to the account + session order. Failure will not be deleted.
+  /// 本地消息；实时重连、网络恢复或推送唤醒都会再次进入同一收敛入口。 / Local messages; real-time reconnection, network recovery or push wake-up will enter the same convergence entrance again.
   void _schedulePendingOutgoing({
     required ChatRuntimeAccount account,
     String? recipientUserId,
@@ -3003,7 +3003,7 @@ class ChatRuntime {
               return;
             }
             final hub = _realtimeHubs[account.accountId];
-            // 未就绪只等待同一Hub；不能由每个会话重新鉴权或重置网络退避。
+            // 未就绪只等待同一Hub；不能由每个会话重新鉴权或重置网络退避。 / Not ready, just wait for the same Hub; cannot be re-identified or reset by each session.
             if (hub == null || hub.stopPhysical != null) {
               _schedulePendingOutgoingRetry(
                 key: key,
@@ -3118,8 +3118,8 @@ class ChatRuntime {
         onLocalCommitted: onLocalCommitted,
         scheduleDelivery: false,
       );
-      // 本机消息和待上传密文均已持久成立；网络初始化、encrypted object storage multipart 与 MLS
-      // 控制消息统一交给后台保序队列，上传失败只保留这一条待重试消息。
+      // 本机消息和待上传密文均已持久成立；网络初始化、encrypted object storage multipart 与 MLS / Local messages and encrypted messages to be uploaded have been permanently established; network initialization, encrypted object storage multipart and MLS
+      // 控制消息统一交给后台保序队列，上传失败只保留这一条待重试消息。 / The control message is uniformly handed over to the background sequence queue. If the upload fails, only this message is kept for retry.
       _schedulePendingOutgoing(
         account: account,
         recipientUserId: peerUserId,
@@ -3141,7 +3141,7 @@ class ChatRuntime {
     }
   }
 
-  /// 按当前聊天设备叶子建立独立附件组；MLS状态和每块文件持久化分开取得短屏障。
+  /// 按当前聊天设备叶子建立独立附件组；MLS状态和每块文件持久化分开取得短屏障。 / Establish an independent attachment group according to the current chat device leaf; separate the MLS status and the persistence of each file to obtain a short barrier.
   Future<ChatContent> _prepareEncryptedMedia({
     required ChatBindingFenceToken bindingToken,
     required String conversationId,
@@ -3210,7 +3210,7 @@ class ChatRuntime {
       attachmentId,
     );
     try {
-      // 非UI首次发送同样在原绑定围栏内准备保护根；后续路径/符号链接校验仍由MLS执行。
+      // 非UI首次发送同样在原绑定围栏内准备保护根；后续路径/符号链接校验仍由MLS执行。 / The first non-UI transmission is also prepared to protect the root within the original binding fence; the subsequent path/symbol link verification is still performed by MLS.
       await _runBindingFileMutation(bindingToken, () async {
         final root = await _attachmentDirectoryForToken(bindingToken);
         await root.create(recursive: true);
@@ -3243,7 +3243,7 @@ class ChatRuntime {
           cipherSha256: d.cipherSha256,
         ),
       );
-      // 长处理结束后再核验；拒绝仍进入原MLS abort及临时文件清理分支。
+      // 长处理结束后再核验；拒绝仍进入原MLS abort及临时文件清理分支。 / After the long processing, it will be verified; if you refuse, you will still enter the original MLS abort and temporary document cleaning branch.
       if (!await _prepareAttachmentAuthorization(
         account,
         allowRefresh: true,
@@ -3255,8 +3255,8 @@ class ChatRuntime {
       _requireAttachmentSize(media.kind, media.byteSize);
       return content;
     } catch (error, stackTrace) {
-      // 名册或附件授权失效后，清理只复核当前绑定，不再要求失效的名册或会员。
-      // 身份失效则禁止旧令牌写入，准确协议状态仍受七天过期清理约束。
+      // 名册或附件授权失效后，清理只复核当前绑定，不再要求失效的名册或会员。 / After the authorization of the register or attachment is invalid, only the current binding will be reviewed, and the invalid list or membership will no longer be required.
+      // 身份失效则禁止旧令牌写入，准确协议状态仍受七天过期清理约束。 / If the identity is invalid, the old token is prohibited from being written, and the accurate agreement status is still subject to the seven-day expiration clearance.
       try {
         final cleanup = await _attachmentEngine(context);
         await cleanup.abort(MlsAttachment.groupId(self, attachmentId));
@@ -3297,7 +3297,7 @@ class ChatRuntime {
     },
   );
 
-  /// 上传后和发送控制前复核原聊天epoch/名册与当前设备资格，不扩大原附件收件集合。
+  /// 上传后和发送控制前复核原聊天epoch/名册与当前设备资格，不扩大原附件收件集合。 / After uploading and before sending control, review the original chat epoch/roster and the current device qualification, and do not expand the original attachment receiving collection.
   Future<void> _requireAttachmentAudience(
     ChatRuntimeAccountContext context,
     String conversationId,
@@ -3336,7 +3336,7 @@ class ChatRuntime {
     await _runBindingFileMutation(context.bindingToken, () async {});
   }
 
-  /// 当前绑定内只丢弃准确待发附件；远端清理不持有本机文件屏障。
+  /// 当前绑定内只丢弃准确待发附件；远端清理不持有本机文件屏障。 / Only the exact attachments to be sent are discarded in the current binding; remote cleaning does not hold the local file barrier.
   Future<void> _discardPendingAttachment(
     ChatRuntimeAccountContext context,
     ChatPendingOutgoingMessage pending,
@@ -3374,7 +3374,7 @@ class ChatRuntime {
     try {
       await context.transport.abortAttachment(id);
     } catch (_) {
-      // 本机已明确失败且不会重发；远端不透明对象继续受既有七天期限约束。
+      // 本机已明确失败且不会重发；远端不透明对象继续受既有七天期限约束。 / This machine has clearly failed and will not be resent; remote opaque objects continue to be bound by the existing seven-day period.
       debugPrint(
         '[ChatTrace] direction=attachment stage=cleanup code=attachment_cleanup_deferred',
       );
@@ -3399,7 +3399,7 @@ class ChatRuntime {
     '${(await _pendingAttachmentUploadFile(bindingToken, conversationId, attachmentId)).path}.uploaded',
   );
 
-  /// 发送内置贴纸只走与文字相同的 OpenMLS 密文邮箱，不建立 WebRTC 连接。
+  /// 发送内置贴纸只走与文字相同的 OpenMLS 密文邮箱，不建立 WebRTC 连接。 / Send built-in stickers only through the OpenMLS Cidtext mailbox with the same text, and do not establish a WebRTC connection.
   Future<List<ChatDeliveryResult>> sendSticker({
     required String peerUserId,
     required String conversationId,
@@ -3418,9 +3418,9 @@ class ChatRuntime {
     return const <ChatDeliveryResult>[];
   }
 
-  // ==== 私密小群 ====
+  // ==== 私密小群 ==== / ==== Private small group ====
 
-  /// 建群：选联系人 user ID，读取其群聊公开包批量加入，创建者为 admin。
+  /// 建群：选联系人 user ID，读取其群聊公开包批量加入，创建者为 admin。 / Build a group: Select the contact user ID and read its group chat public package to join in batches. The creator is admin.
   Future<ChatGroup> createGroup({
     required String name,
     List<String> inviteeUserIds = const [],
@@ -3438,7 +3438,7 @@ class ChatRuntime {
     });
   }
 
-  /// 加人(仅 admin)。
+  /// 加人(仅 admin)。 / Add people (admin only).
   Future<void> addGroupMembers({
     required String groupId,
     required List<String> inviteeUserIds,
@@ -3454,7 +3454,7 @@ class ChatRuntime {
     });
   }
 
-  /// 删人（仅 admin，按 user ID）。
+  /// 删人（仅 admin，按 user ID）。 / Delete people (only admin, by user ID).
   Future<void> removeGroupMembers({
     required String groupId,
     required List<String> targetUserIds,
@@ -3469,21 +3469,21 @@ class ChatRuntime {
     });
   }
 
-  /// 退群(本机标记已退,并发退群请求让 admin 重钥)。
+  /// 退群(本机标记已退,并发退群请求让 admin 重钥)。 / Leave the group: mark it left locally, while concurrent leave requests cause the administrator to rotate the keys.
   Future<void> leaveGroup(String groupId) {
     return _runWithReadyBinding((context) async {
       await _groupFlow(context).leaveGroup(groupId);
     });
   }
 
-  /// 改群名(仅 admin)。
+  /// 改群名(仅 admin)。 / Change the group name (admin only).
   Future<void> renameGroup({required String groupId, required String name}) {
     return _runWithReadyBinding((context) async {
       await _groupFlow(context).renameGroup(groupId, name);
     });
   }
 
-  /// 群发文本。
+  /// 群发文本。 / Send text in groups.
   Future<List<ChatDeliveryResult>> sendGroupText({
     required String groupId,
     required String text,
@@ -3501,7 +3501,7 @@ class ChatRuntime {
     });
   }
 
-  /// 群发内置贴纸(零字节,收端本地渲染)。
+  /// 群发内置贴纸(零字节,收端本地渲染)。 / Group sending built-in stickers (zero bytes, local rendering at the receiving end).
   Future<List<ChatDeliveryResult>> sendGroupSticker({
     required String groupId,
     required String packId,
@@ -3521,7 +3521,7 @@ class ChatRuntime {
     });
   }
 
-  /// 群附件与直聊统一先落本机待发消息，再后台上传一次并扇出控制消息。
+  /// 群附件与直聊统一先落本机待发消息，再后台上传一次并扇出控制消息。 / Group attachments and direct chat are unified. First, the local message to be sent, and then upload it in the background and fan out the control message.
   Future<List<ChatDeliveryResult>> sendGroupAttachment({
     required String groupId,
     required ChatMediaDraft media,
@@ -3577,7 +3577,7 @@ class ChatRuntime {
     }();
   }
 
-  /// 逐个读取被邀请 user ID 的 OpenMLS 群聊公开包；私聊绝不进入这里。
+  /// 逐个读取被邀请 user ID 的 OpenMLS 群聊公开包；私聊绝不进入这里。 / Read the OpenMLS group chat public package of the invited user ID one by one; private chat will never enter here.
   Future<List<MlsKeyPackage>> _fetchInviteeKeyPackages(
     ChatRuntimeAccountContext context,
     List<String> inviteeUserIds,
@@ -3644,8 +3644,8 @@ class ChatRuntime {
     );
   }
 
-  /// 批量解析媒体在本机缓存中的绝对路径。字节未到达时不入结果，由 UI 显示占位。
-  /// 同一页面批次共用当前公开绑定和文件操作代次。
+  /// 批量解析媒体在本机缓存中的绝对路径。字节未到达时不入结果，由 UI 显示占位。 / Batch parse the absolute path of the media in the local cache. When the byte does not arrive, it does not enter the result, and the place is displayed by the UI.
+  /// 同一页面批次共用当前公开绑定和文件操作代次。 / The same page batch shares the current public binding and file operation generation.
   Future<Map<String, String>> resolveCachedMediaPaths({
     required String conversationId,
     required List<ChatContent> contents,
@@ -3655,7 +3655,7 @@ class ChatRuntime {
     }
     try {
       final account = await _readAccount();
-      // 已有缓存只依赖本机绑定；离线冷启动也必须可展示。
+      // 已有缓存只依赖本机绑定；离线冷启动也必须可展示。 / Existing caches only rely on local binding; offline cold start must also be displayed.
       final bindingToken = await _store.captureBindingFenceToken(
         _bindingForAccount(account),
       );
@@ -3664,7 +3664,7 @@ class ChatRuntime {
         final plainDirectory = await _plainDirectoryForBinding(bindingToken);
 
         final paths = <String, String>{};
-        // 每项只读系统保护缓存，复核当前公开绑定和明文大小。
+        // 每项只读系统保护缓存，复核当前公开绑定和明文大小。 / Each read-only system protects the cache and reviews the current public binding and plaintext size.
         for (final content in contents) {
           final attachmentId = content.attachmentId ?? '';
           if (!content.isMedia || attachmentId.isEmpty) {
@@ -3685,12 +3685,12 @@ class ChatRuntime {
               paths[attachmentId] = path;
             }
           } catch (_) {
-            // 单个缓存损坏或仍未完整到达时跳过该项，不能拖累同批其它媒体。
+            // 单个缓存损坏或仍未完整到达时跳过该项，不能拖累同批其它媒体。 / Skip the item when a single cache is damaged or has not arrived completely, and do not drag down the same batch of other media.
           }
         }
         return Map<String, String>.unmodifiable(paths);
       });
-      // 控制消息已经是本机真值；缓存缺失的附件在独立任务中补取，不能挡住本次文字首屏。
+      // 控制消息已经是本机真值；缓存缺失的附件在独立任务中补取，不能挡住本次文字首屏。 / The control message is already the real value of the machine; the missing cached attachments are made up in the independent task, which cannot block the first screen of this text.
       for (final content in contents) {
         final attachmentId = content.attachmentId ?? '';
         if (content.isMedia &&
@@ -3755,9 +3755,9 @@ class ChatRuntime {
     );
   }
 
-  /// 服务端账户注销成功后，协调关闭该 user ID 的 Chat 上下文并清除全部本机 Chat 数据。
+  /// 服务端账户注销成功后，协调关闭该 user ID 的 Chat 上下文并清除全部本机 Chat 数据。 / After the server account is successfully logged out, coordinate to close the Chat context of the user ID and clear all the local Chat data.
   ///
-  /// service 只调用本运行态边界，禁止直接绕过上下文/文件收口去删 ChatStore。
+  /// service 只调用本运行态边界，禁止直接绕过上下文/文件收口去删 ChatStore。 / Service only calls the running state boundary, and it is forbidden to directly bypass the context/file closing to delete ChatStore.
   Future<void> clearAllForUserId({
     required String userId,
     required String accountId,
@@ -3839,20 +3839,20 @@ class ChatRuntime {
     if (await attachmentDir.exists()) {
       await attachmentDir.delete(recursive: true);
     }
-    // purge 点之三:删会话同时清掉可能已解密出来的短命明文。
+    // purge 点之三:删会话同时清掉可能已解密出来的短命明文。 / The third point of purge: delete the session and clear the short-lived plaintext that may have been decrypted at the same time.
     await AttachmentVault.purgePlainDirectory(
       await _plainDirectoryForBinding(bindingToken),
     );
   }
 
-  /// 重试设备本机队列中的消息与附件上传。
+  /// 重试设备本机队列中的消息与附件上传。 / Retry the upload of messages and attachments in the local queue of the device.
   ///
-  /// 媒体先完成私有 encrypted object storage 密文上传，再发送端到端加密控制消息；附件网络失败只保留
-  /// 当前本机 pending，不得越过同会话顺序或阻塞其它会话。
+  /// 媒体先完成私有 encrypted object storage 密文上传，再发送端到端加密控制消息；附件网络失败只保留 / The media first completes the private encrypted object storage ciphertext upload, and then sends the end-to-end encryption control message; the attachment network fails to keep only
+  /// 当前本机 pending，不得越过同会话顺序或阻塞其它会话。 / At present, the machine is pending, and must not cross the same session order or block other sessions.
   static bool _messageExpired(int created, int now) =>
       now - created >= chatMessageRetention.inMilliseconds;
 
-  /// 在本地有效围栏内先终结过期项；没有可发送内容不为补发建立网络。
+  /// 在本地有效围栏内先终结过期项；没有可发送内容不为补发建立网络。 / End the expired items within the local valid fence first; if there is no content that can be sent, the network will not be established for reissue.
   Future<bool> _prepareOutgoing(
     ChatRuntimeAccount account, {
     String? recipientUserId,
@@ -3887,7 +3887,7 @@ class ChatRuntime {
       try {
         message = EncryptedMessage.fromBuffer(item.messageBytes);
       } catch (_) {
-        /* 下方统一终结坏队列。 */
+        /* 下方统一终结坏队列。 / The following is the unified end of the bad queue. */
       }
       if (message == null ||
           _messageExpired(message.createdAtMillis.toInt(), now)) {
@@ -3930,7 +3930,7 @@ class ChatRuntime {
     if (existing != null) {
       return existing;
     }
-    // 无页面监听的一次发送仍复用同一Hub，完成后释放这次订阅租约。
+    // 无页面监听的一次发送仍复用同一Hub，完成后释放这次订阅租约。 / A transmission without page monitoring still reuses the same Hub, and release this subscription lease after completion.
     final temporary = hub.listeners.isEmpty
         ? _ChatRealtimeListener(
             onNotice: () async {},
@@ -3948,7 +3948,7 @@ class ChatRuntime {
               throw const ChatConnectionException('realtime_reconnecting');
             }
           }
-          // 一个账户只有一个真实出站编排，各会话的失败在转换内部隔离。
+          // 一个账户只有一个真实出站编排，各会话的失败在转换内部隔离。 / An account has only one real outbound arrangement, and the failure of each session is isolated in the conversion.
           return _flushOutgoing(await _readyContext(account));
         })().whenComplete(() async {
           if (identical(hub.outgoing, flight)) {
@@ -3988,7 +3988,7 @@ class ChatRuntime {
         final m = EncryptedMessage.fromBuffer(row.messageBytes);
         conversations[m.conversationId] = m.recipientUserId;
       } catch (_) {
-        /* 下轮本地准备统一终结。 */
+        /* 下轮本地准备统一终结。 / The next round is ready to end uniformly. */
       }
     }
     for (final row in conversations.entries) {
@@ -4017,15 +4017,15 @@ class ChatRuntime {
         return delivery.sent;
       });
 
-  /// 把本机系统保护存储中的待发送行按会话顺序转换为正式 MLS Message。
+  /// 把本机系统保护存储中的待发送行按会话顺序转换为正式 MLS Message。 / Convert the pending lines in the native system protection storage to the official MLS Message in the order of the session.
   ///
-  /// 直聊附件的 encrypted object storage 上传不是 MLS 操作，必须先移出会话门闩独立执行；否则一张
-  /// 上传缓慢的图片会把同会话后续文字、表情和贴纸全部堵在本机 pending。附件
-  /// 上传完成后重新进入本方法生成控制 Message，所有 MLS 状态改写仍只发生在
-  /// 会话门闩内。群聊保持严格顺序，不越过尚未上传的媒体。
+  /// 直聊附件的 encrypted object storage 上传不是 MLS 操作，必须先移出会话门闩独立执行；否则一张 / The encrypted object storage upload of the direct chat attachment is not an MLS operation, and must be moved out of the session latch for independent execution; otherwise, a
+  /// 上传缓慢的图片会把同会话后续文字、表情和贴纸全部堵在本机 pending。附件 / Uploading pictures slowly will block all the follow-up text, expressions and stickers of the same conversation in this machine pending. Attachment
+  /// 上传完成后重新进入本方法生成控制 Message，所有 MLS 状态改写仍只发生在 / After the upload is completed, re-enter this method to generate control Message, and all MLS state rewriting still only occurs in
+  /// 会话门闩内。群聊保持严格顺序，不越过尚未上传的媒体。 / Inside the conversation latch. Group chats maintain a strict order and do not cross the media that has not been uploaded.
   Future<bool> _flushPendingOutgoing(ChatRuntimeAccountContext context) async {
-    // FCM 后台 isolate 只补拉、验密、落库和通知；出站队列只属于前台主
-    // isolate。禁止推送唤醒后重复 prepare/abort 同一附件。
+    // FCM 后台 isolate 只补拉、验密、落库和通知；出站队列只属于前台主 / The FCM background isolate only catches up, verifies and decrypts, persists messages, and sends notifications; the outbound queue belongs exclusively to the foreground main
+    // isolate。禁止推送唤醒后重复 prepare/abort 同一附件。 / Isolate. It is forbidden to repeat the same prepare/abort attachment after waking up.
     if (_receiveOnly) {
       return false;
     }
@@ -4060,7 +4060,7 @@ class ChatRuntime {
           );
           if (!allowed) {
             retryNeeded = true;
-            // 未知/到期只暂缓；不新增刷新、退避或丢弃待发密文。
+            // 未知/到期只暂缓；不新增刷新、退避或丢弃待发密文。 / Unknown/expiration only suspended; no new refresh, retreat or discard pending cipertext.
             if (item.conversationId.startsWith('grp:')) {
               failedConversations.add(item.conversationId);
             }
@@ -4082,8 +4082,8 @@ class ChatRuntime {
           if (!await uploaded.exists()) {
             retryNeeded = true;
             _schedulePendingMediaUpload(context, item, content);
-            // 直聊 Application 也是 OpenMLS 密文；附件上传不持有 MLS 门闩，后续
-            // 消息可立即生成 Message，展示顺序仍由原始 createdAtMillis 恢复。
+            // 直聊 Application 也是 OpenMLS 密文；附件上传不持有 MLS 门闩，后续 / Direct chat Application is also an OpenMLS cidtext; attachment upload does not hold MLS latch, follow-up
+            // 消息可立即生成 Message，展示顺序仍由原始 createdAtMillis 恢复。 / Messages can be generated immediately, and the display order is still restored by the original createdAtMillis.
             continue;
           }
         }
@@ -4145,7 +4145,7 @@ class ChatRuntime {
         try {
           await uploaded.delete();
         } catch (_) {
-          // 过期状态已经落库；残留标记随会话本地清理收口。
+          // 过期状态已经落库；残留标记随会话本地清理收口。 / The expired state is already persisted; residual markers are removed by local conversation cleanup.
         }
       }
       try {
@@ -4153,13 +4153,13 @@ class ChatRuntime {
           await staged.delete();
         }
       } catch (_) {
-        // 过期状态已经落库；残留密文随会话本地清理收口。
+        // 过期状态已经落库；残留密文随会话本地清理收口。 / The expired state is already persisted; residual ciphertext is removed by local conversation cleanup.
       }
     });
   }
 
-  /// 在会话门闩之外上传一条直聊附件。相同 attachmentId 全进程只允许一个上传
-  /// Future；成功后重新调度原会话发送媒体控制消息，失败走既有有界退避。
+  /// 在会话门闩之外上传一条直聊附件。相同 attachmentId 全进程只允许一个上传 / Upload a direct chat attachment outside the conversation latch. The same attachmentId. Only one upload is allowed in the whole process.
+  /// Future；成功后重新调度原会话发送媒体控制消息，失败走既有有界退避。 / Future; After success, re-schedule the original session to send media control messages, and if it fails, there is a boundary to avoid.
   void _schedulePendingMediaUpload(
     ChatRuntimeAccountContext context,
     ChatPendingOutgoingMessage pending,
@@ -4207,8 +4207,8 @@ class ChatRuntime {
           _ => const Duration(minutes: 5),
         };
         _mediaUploadRetryAt[attachmentId] = DateTime.now().add(delay);
-        // 每条附件独立有界退避，禁止同一会话中的多条失败附件每两秒共同
-        // prepare/abort；普通文字、表情和贴纸不经过该等待。
+        // 每条附件独立有界退避，禁止同一会话中的多条失败附件每两秒共同 / Each attachment has an independent boundary, and multiple failed attachments in the same session are prohibited from being common every two seconds.
+        // prepare/abort；普通文字、表情和贴纸不经过该等待。 / Prepare/abort; ordinary text, emojis and stickers do not have to wait.
         unawaited(
           Future<void>.delayed(
             delay,
@@ -4219,8 +4219,8 @@ class ChatRuntime {
             ),
           ),
         );
-        // 当前失败附件进入退避后立即调度下一条；单并发只限制附件字节，
-        // 不限制普通消息，也不会让一条坏附件占住全队列。
+        // 当前失败附件进入退避后立即调度下一条；单并发只限制附件字节， / As soon as the failed attachment enters backoff, schedule the next one; the concurrency limit of one applies only to attachment bytes,
+        // 不限制普通消息，也不会让一条坏附件占住全队列。 / Don't limit ordinary messages, and don't let a bad attachment occupy the whole queue.
         _schedulePendingOutgoing(
           account: context.account,
           recipientUserId: pending.recipientUserId,
@@ -4230,7 +4230,7 @@ class ChatRuntime {
     );
   }
 
-  /// 对象授权取原附件成员，排除本设备；同CID其他设备仍需下载权限。
+  /// 对象授权取原附件成员，排除本设备；同CID其他设备仍需下载权限。 / The object authorizes the original accessory member and excludes this device; other devices with CID still need download permission.
   List<String> _attachmentRecipientUserIds(ChatContent content) =>
       userIdsFromMemberIdentities(
         content.attachmentMemberIdentities!.where(
@@ -4311,7 +4311,7 @@ class ChatRuntime {
         () => uploaded.writeAsString('uploaded', flush: true),
       );
     } catch (_) {
-      // 未知上传/完成结果保留原密文与同 ID 元数据，下次先核对幂等完成回执。
+      // 未知上传/完成结果保留原密文与同 ID 元数据，下次先核对幂等完成回执。 / If the upload or completion outcome is unknown, preserve the original ciphertext and metadata with the same ID; on the next attempt, first verify the idempotent completion receipt.
       rethrow;
     }
     try {
@@ -4320,7 +4320,7 @@ class ChatRuntime {
         () => staged.delete(),
       );
     } catch (_) {
-      // 上传标记已持久成立；原帧文件残留由准确会话清理。
+      // 上传标记已持久成立；原帧文件残留由准确会话清理。 / The upload mark has been permanently established; the original frame file residue is cleaned up by the accurate session.
     }
   }
 
@@ -4335,7 +4335,7 @@ class ChatRuntime {
     return id;
   }
 
-  /// 准备和确认不同阶段分别持久化。没有明确回执时复用原Commit和Welcome。
+  /// 准备和确认不同阶段分别持久化。没有明确回执时复用原Commit和Welcome。 / Preparation and confirmation of different stages are persistent. Reuse the original Commit and Welcome when there is no clear receipt.
   Future<GroupState> _ensureDirectGroup(
     ChatRuntimeAccountContext context,
     String conversationId,
@@ -4626,7 +4626,7 @@ class ChatRuntime {
           () => uploaded.writeAsString('uploaded', flush: true),
         );
       } catch (_) {
-        // 网络未知结果不 abort；受众变化由准确待发动作终结入口清理。
+        // 网络未知结果不 abort；受众变化由准确待发动作终结入口清理。 / The unknown result of the network does not abort; the audience changes are cleaned up by the accurate pending action at the end of the entrance.
         rethrow;
       }
       try {
@@ -4635,7 +4635,7 @@ class ChatRuntime {
           () => staged.delete(),
         );
       } catch (_) {
-        // 上传标记是远端成功真值，缓存清理留给会话删除统一收口。
+        // 上传标记是远端成功真值，缓存清理留给会话删除统一收口。 / The upload mark is the true value of remote success, and the cache cleaning is left to the session to delete the unified closing.
       }
     }
     if (!(await context.crypto.pendingMessageResults(pending.localMessageId))
@@ -4736,7 +4736,7 @@ class ChatRuntime {
     return (sent: sent, errorCode: errorCode);
   }
 
-  /// 接收端完成MLS及摘要核验后，把明文流式写入当前CID系统保护缓存。
+  /// 接收端完成MLS及摘要核验后，把明文流式写入当前CID系统保护缓存。 / After the receiving end completes MLS and summary verification, write the plaintext stream to the current CID system to protect the cache.
   Future<void> _saveReceivedAttachmentToCacheMutation({
     required ChatBindingFenceToken bindingToken,
     required String conversationId,
@@ -4783,7 +4783,7 @@ class ChatRuntime {
     );
   }
 
-  /// 收件订阅与补发共用同一账户/绑定Hub，不把旧代际连接交给新绑定。
+  /// 收件订阅与补发共用同一账户/绑定Hub，不把旧代际连接交给新绑定。 / The receiving subscription and the reissue share the same account/binding Hub, and do not hand over the old intergenerational connection to the new binding.
   Future<_ChatRealtimeHub> _realtimeHub(ChatRuntimeAccount account) async {
     final previous = _realtimeHubs[account.accountId];
     if (previous != null &&
@@ -4809,7 +4809,7 @@ class ChatRuntime {
   }) async {
     _ensureActive();
     final account = await _readAccount();
-    // App账户读取期间可能已经关闭实例，必须在登记 hub 前再次确认。
+    // App账户读取期间可能已经关闭实例，必须在登记 hub 前再次确认。 / The instance may have been closed during the reading of the App account, and it must be confirmed again before registering the hub.
     _ensureActive();
     if (_blockedAccountIds.contains(account.accountId)) {
       throw StateError('Chat 账户上下文正在失效，禁止启动实时会话');
@@ -4820,16 +4820,16 @@ class ChatRuntime {
       onConnectionChanged: onConnectionChanged,
     );
     hub.listeners.add(listener);
-    // 未开始握手不等于失败；已有连接可立即交付就绪，初次连接保持静默。
+    // 未开始握手不等于失败；已有连接可立即交付就绪，初次连接保持静默。 / Not starting a handshake does not mean failure; an existing connection can be delivered and ready immediately, and the initial connection remains silent.
     if (hub.stopPhysical != null) await onConnectionChanged?.call(true);
     try {
       if (!await _ensureRealtimeHubConnected(hub)) {
-        // 初次网络失败也保留前台订阅，由同一Hub退避重连；禁止依赖下一次页面进入。
+        // 初次网络失败也保留前台订阅，由同一Hub退避重连；禁止依赖下一次页面进入。 / The first network failure also retains the front-end subscription, and avoids reconnection from the same Hub; it is forbidden to rely on the next page to enter.
         _scheduleRealtimeHubReconnect(hub);
       }
     } catch (_) {
-      // 会话刷新、设备证明或连接初始化的瞬时失败也必须保留订阅；否则某一平台
-      // 首次启动失败后会在整个前台周期永久失去信令连接。
+      // 会话刷新、设备证明或连接初始化的瞬时失败也必须保留订阅；否则某一平台 / The instantaneous failure of session refresh, device proof or connection initialization must also retain the subscription; otherwise, a platform
+      // 首次启动失败后会在整个前台周期永久失去信令连接。 / After the first startup failure, the signaling connection will be permanently lost throughout the front-end cycle.
       _scheduleRealtimeHubReconnect(hub);
     }
     var active = true;
@@ -4845,7 +4845,7 @@ class ChatRuntime {
     };
   }
 
-  /// 系统推送只表示邮箱可能变化；补拉后统一重试本机可靠待发队列。
+  /// 系统推送只表示邮箱可能变化；补拉后统一重试本机可靠待发队列。 / The system push only indicates that the mailbox may change; after making up, retry the reliable queue of this machine to be sent.
   Future<void> handleWake() async {
     final account = await _readAccount();
     final context = await _readyContext(account);
@@ -4860,7 +4860,7 @@ class ChatRuntime {
     if (hub.stopPhysical != null) {
       return Future<bool>.value(true);
     }
-    // 页面进入与待发唤醒都在这里遵守账户退避，不能重开物理连接。
+    // 页面进入与待发唤醒都在这里遵守账户退避，不能重开物理连接。 / Entering the page and waking up are here to comply with the account withdrawal, and the physical connection cannot be re-opened.
     if (hub.reconnectTimer != null) {
       return Future<bool>.value(false);
     }
@@ -4878,7 +4878,7 @@ class ChatRuntime {
             return ready;
           },
           onError: (Object error, StackTrace stackTrace) async {
-            // 初始化及资源回收结束后通知真实失败，旧Hub不得影响新身份。
+            // 初始化及资源回收结束后通知真实失败，旧Hub不得影响新身份。 / After initialization and resource recovery, the real failure will be notified, and the old Hub shall not affect the new identity.
             if (!hub.closed &&
                 identical(_realtimeHubs[hub.account.accountId], hub)) {
               await _notifyConnection(hub, false);
@@ -4905,8 +4905,8 @@ class ChatRuntime {
       session: session,
       account: hub.account,
       onDisconnected: () async {
-        // 当前回调仍登记在 session 中，不能在这里同步 dispose 自己；放到下一个
-        // microtask 后，session callback 先正常退出，再关闭旧资源并开始退避重连。
+        // 当前回调仍登记在 session 中，不能在这里同步 dispose 自己；放到下一个 / The current transfer is still registered in the session, and you can't dispose yourself synchronously here; put it to the next one.
+        // microtask 后，session callback 先正常退出，再关闭旧资源并开始退避重连。 / After microtask, the session callback exits normally first, then closes the old resources and begins to avoid reconnection.
         scheduleMicrotask(() => unawaited(_handleRealtimeHubDisconnected(hub)));
       },
       onTransportChanged: (transport) => hub.transport = transport,
@@ -4937,13 +4937,13 @@ class ChatRuntime {
     return true;
   }
 
-  /// 数据通知只重读本地；不代表连接就绪，也不能再次发起网络补发。
+  /// 数据通知只重读本地；不代表连接就绪，也不能再次发起网络补发。 / Data notifications only reread locally; it does not mean that the connection is ready, and network reissue cannot be initiated again.
   Future<void> _notifyRealtimeHub(_ChatRealtimeHub hub) async {
     for (final listener in hub.listeners.toList(growable: false)) {
       try {
         await listener.onNotice();
       } catch (_) {
-        /* 已离页的订阅者不阻断其它页面。 */
+        /* 已离页的订阅者不阻断其它页面。 / Subscribers who have left the page will not block other pages. */
       }
     }
   }
@@ -4953,7 +4953,7 @@ class ChatRuntime {
       try {
         await listener.onConnectionChanged?.call(ready);
       } catch (_) {
-        /* 生命周期隔离。 */
+        /* 生命周期隔离。 / Lifecycle isolation. */
       }
     }
   }
@@ -4962,13 +4962,13 @@ class ChatRuntime {
     if (hub.closed || !identical(_realtimeHubs[hub.account.accountId], hub)) {
       return;
     }
-    // 极短连接可能在 `_connectRealtimeHub` 交接 stop closure 前就触发 onDone；
-    // 先等本次连接 Future 收口，避免漏关已经返回但尚未登记的物理 session。
+    // 极短连接可能在 `_connectRealtimeHub` 交接 stop closure 前就触发 onDone； / The extremely short connection may trigger onDone before the handover stop closure of `_connectRealtimeHub`;
+    // 先等本次连接 Future 收口，避免漏关已经返回但尚未登记的物理 session。 / First, wait for this connection Future to close the mouth to avoid missing the physical session that has been returned but has not been registered.
     if (hub.stopPhysical == null && hub.connecting != null) {
       try {
         await hub.connecting;
       } catch (_) {
-        // 清理失败不覆盖原始异常；所属状态仍由既有失败路径保留。
+        // 清理失败不覆盖原始异常；所属状态仍由既有失败路径保留。 / The cleanup failure does not overwrite the original exception; the status is still retained by the existing failure path.
       }
     }
     final stop = hub.stopPhysical;
@@ -4978,10 +4978,10 @@ class ChatRuntime {
       try {
         await stop();
       } catch (_) {
-        // 旧 socket 已经断开；清理失败由 Runtime 终态的 session 集合再次兜底。
+        // 旧 socket 已经断开；清理失败由 Runtime 终态的 session 集合再次兜底。 / The old socket is already disconnected; if cleanup fails, the Runtime's terminal session collection provides another cleanup safeguard.
       }
     }
-    // 刚断开先沿原退避重连，只有真实连接尝试失败才通知列表。
+    // 刚断开先沿原退避重连，只有真实连接尝试失败才通知列表。 / As soon as it is disconnected, avoid reconnecting along the original, and only the real connection attempt fails to notify the list.
     _scheduleRealtimeHubReconnect(hub);
   }
 
@@ -5025,7 +5025,7 @@ class ChatRuntime {
     try {
       await hub.connecting;
     } catch (_) {
-      // connect 自身失败时 `_startRealtimeSync` 已回收尚未交接的 session。
+      // connect 自身失败时 `_startRealtimeSync` 已回收尚未交接的 session。 / When connect itself fails, `_startRealtimeSync` has recovered the session that has not been handed over.
     }
     final stop = hub.stopPhysical;
     hub.stopPhysical = null;
@@ -5044,8 +5044,8 @@ class ChatRuntime {
     var handedOff = false;
     var stage = 'context';
     try {
-      // 接收消息依赖本机 Last Resort KeyPackage；新上下文登记一次，
-      // 每次物理重连前再幂等确认一次，避免服务端目录清理后首次消息互锁。
+      // 接收消息依赖本机 Last Resort KeyPackage；新上下文登记一次， / Receiving messages depends on the local Last Resort KeyPackage; the new context is registered once,
+      // 每次物理重连前再幂等确认一次，避免服务端目录清理后首次消息互锁。 / Perform an idempotent confirmation before each physical reconnection, preventing a first-message deadlock after the server directory has been cleaned.
       final ready = await _readyContext(account, republishKeyPackage: true);
       final signalContext = await _buildSignalContext(account);
       _ensureActive();
@@ -5073,7 +5073,7 @@ class ChatRuntime {
                 await signalContext.transport.acknowledgeMailbox(batch);
               }
             } catch (_) {
-              // 原密文仍由邮箱持有，重连或推送恢复时会从本机持久收据重新确认。
+              // 原密文仍由邮箱持有，重连或推送恢复时会从本机持久收据重新确认。 / The original cidtext is still held by the mailbox, and it will be reconfirmed from the persistent receipt of the local machine when reconnecting or pushing for recovery.
               pendingAck.clear();
             } finally {
               sendingAck = false;
@@ -5111,7 +5111,7 @@ class ChatRuntime {
               }
             });
           } catch (_) {
-            // socket 回调无上层 await 者；只记录安全阶段码，正文、user ID 与 SDP 均不入日志。
+            // socket 回调无上层 await 者；只记录安全阶段码，正文、user ID 与 SDP 均不入日志。 / Socket callback without upper-level await; only the security stage code is recorded, and the body, user ID and SDP are not logged.
             signalContext.transport.lastRealtimeDiagnosticCode =
                 'chat_signal_handle_failed';
           }
@@ -5127,19 +5127,19 @@ class ChatRuntime {
           try {
             await _runRuntimeOperation(callback);
           } catch (_) {
-            // 擦除终态后不再交付断开回调。
+            // 擦除终态后不再交付断开回调。 / After erasing the final state, it will no longer deliver the disconnect callback.
           }
         });
       }
 
-      // 注册长寿命 socket callback 时不能处于 user ID Zone；每次 callback 由 session
-      // registry 跟踪，并在其内部显式取得 binding lease。
+      // 注册长寿命 socket callback 时不能处于 user ID Zone；每次 callback 由 session / When registering a long-life socket callback, you can't be in the user ID Zone; each callback is by session
+      // registry 跟踪，并在其内部显式取得 binding lease。 / The registry tracks and explicitly obtains binding lease within it.
       stage = 'socket';
       final stopSocket = await signalContext.transport.connectRealtime(
         onEvent: handleEvent,
         onDisconnected: onDisconnected == null ? null : handleDisconnected,
       );
-      // disposer 必须在任何可能抛错的后验检查前同步接管新 socket。
+      // disposer 必须在任何可能抛错的后验检查前同步接管新 socket。 / The disposer must take over the new socket synchronously before any possible post-inspection.
       final signalTransport = signalContext.transport;
       ready._checkedDirectDevices.clear();
       session.attachSocket(stopSocket);
@@ -5157,7 +5157,7 @@ class ChatRuntime {
               acknowledgeLater: acknowledgeLater,
             );
           } catch (_) {
-            // 未 ACK 密文留在邮箱，下次唤醒或重连继续补拉。
+            // 未 ACK 密文留在邮箱，下次唤醒或重连继续补拉。 / If the secret text is not ACK, it will remain in the mailbox. Next time you wake up or reconnect, continue to pull it.
           }
         }, ordered: false);
       }
@@ -5174,7 +5174,7 @@ class ChatRuntime {
               ),
             );
           } catch (_) {
-            // 终态不得回写 Token，普通失败等下次 token 变化。
+            // 终态不得回写 Token，普通失败等下次 token 变化。 / The final state shall not be written back to Token, and the normal failure will wait for the next token change.
           }
         });
       }
@@ -5185,13 +5185,13 @@ class ChatRuntime {
         if (!startingMailbox) unawaited(refreshMailboxFromCallback());
       });
       session.attachWakeSubscription(pushSubscription.cancel);
-      // 已就绪连接先交接出站，初次补拉仍消费原唤醒并复用账户单飞。
+      // 已就绪连接先交接出站，初次补拉仍消费原唤醒并复用账户单飞。 / If the connection is ready, hand over and outbound first, and the first replenishment will still consume the original wake-up and reuse the account alone.
       unawaited(
         session.runCallback(() async {
           try {
             await push.takePendingWake();
           } catch (_) {
-            // 即使唤醒标记当前不可读，也仍可补收持久邮箱。
+            // 即使唤醒标记当前不可读，也仍可补收持久邮箱。 / Even if the wake-up mark is currently unreadable, the persistent mailbox can still be replenished.
           } finally {
             startingMailbox = false;
           }
@@ -5202,7 +5202,7 @@ class ChatRuntime {
         (_) => unawaited(refreshPushFromCallback()),
       );
       session.attachTokenSubscription(tokenSubscription.cancel);
-      // 真实物理连接交接完成后，由Hub唯一唤醒账户出站；不在初始化里重复补发。
+      // 真实物理连接交接完成后，由Hub唯一唤醒账户出站；不在初始化里重复补发。 / After the real physical connection handover is completed, the Hub is the only one to wake up the account out of the station; do not repeat the reissue in the initialization.
       _ensureActive();
       session.ensureOpen();
       handedOff = true;
@@ -5238,7 +5238,7 @@ class ChatRuntime {
     );
   }
 
-  /// 启动/WSS/chat_wake 共用账户级单飞，按下一游标收敛，短批仍可续页。
+  /// 启动/WSS/chat_wake 共用账户级单飞，按下一游标收敛，短批仍可续页。 / Start/WSS/chat_wake shared account-level single flight, press a cursor to converge, and the short batch can still be continued.
   Future<void> _drainMailbox(
     ChatRuntimeAccount account,
     ChatServiceTransport transport, {
@@ -5374,7 +5374,7 @@ class ChatRuntime {
             await _requireMailboxCurrent(account, generation, epoch);
             await _drainMailbox(account, transport, cursor: cursor);
           }).catchError((Object _) {
-            /* 保留云端密文，下一次外部唤醒重试。 */
+            /* 保留云端密文，下一次外部唤醒重试。 / Keep the cloud text and try again next time the external wake-up. */
           }),
         );
       },
@@ -5408,7 +5408,7 @@ class ChatRuntime {
     if (acknowledgedMessageIds.isNotEmpty && hub != null) {
       await _notifyRealtimeHub(hub);
     }
-    // 一批只发一次 ACK；单条失败不阻断同批其它密文，且失败条目不进入删除集合。
+    // 一批只发一次 ACK；单条失败不阻断同批其它密文，且失败条目不进入删除集合。 / A batch only sends ACK once; a single failure does not block other ciphertexts of the same batch, and the failed entry does not enter the deletion collection.
     await _requireMailboxCurrent(account, generation, epoch);
     if (acknowledgedMessageIds.isNotEmpty) {
       if (acknowledgeLater == null) {
@@ -5448,7 +5448,7 @@ class ChatRuntime {
       }
       try {
         final context = await _readyContext(account);
-        // 原生操作和 Isar 写入各自复核当前绑定，网络不能占用文件租约。
+        // 原生操作和 Isar 写入各自复核当前绑定，网络不能占用文件租约。 / Native operations and Isar write to review the current binding, and the network cannot occupy the file lease.
         final processed = await _processMailboxMessage(
           context,
           item.senderUserId,
@@ -5462,7 +5462,7 @@ class ChatRuntime {
         for (final id in accepted) {
           _mailboxMessageReceipts.add('${account.accountId}|$id');
         }
-        // 每批最多100条；4000条有界窗口覆盖 ACK 瞬时失败，不作为持久收据替代。
+        // 每批最多100条；4000条有界窗口覆盖 ACK 瞬时失败，不作为持久收据替代。 / Up to 100 per batch; 4000 bounded windows cover ACK instantaneous failure, which is not a substitute for persistent receipts.
         while (_mailboxMessageReceipts.length > 4000) {
           _mailboxMessageReceipts.remove(_mailboxMessageReceipts.first);
         }
@@ -5470,8 +5470,8 @@ class ChatRuntime {
         return accepted;
       } catch (error) {
         _mailboxMessageReceipts.remove(receiptKey);
-        // ACK 的唯一条件是密文已经成功验密并写入本机。格式、身份、OpenMLS、附件或
-        // ChatIsar 任一失败都保留服务端副本到后续重试/七天 TTL；禁止永久丢消息。
+        // ACK 的唯一条件是密文已经成功验密并写入本机。格式、身份、OpenMLS、附件或 / The only condition for ACK is that the cidtext has been successfully verified and written to the local machine. Format, identity, OpenMLS, attachment or
+        // ChatIsar 任一失败都保留服务端副本到后续重试/七天 TTL；禁止永久丢消息。 / On any ChatIsar failure, retain the server copy for a later retry or until its seven-day TTL expires; never permanently lose the message.
         final code = chatDiagnosticCode(error);
         if (transport.lastRealtimeDiagnosticCode != code) {
           final stage = error is MlsException
@@ -5485,8 +5485,8 @@ class ChatRuntime {
     });
   }
 
-  /// 新密文落盘后仅按发送方合并重试本机待发队列。普通消息不发送实时信令，
-  /// 该任务不阻塞邮箱 ACK，重复 Message 只确认删除云端副本。
+  /// 新密文落盘后仅按发送方合并重试本机待发队列。普通消息不发送实时信令， / After the new midtext is on the disk, only retry the pending queue of this machine according to the sender's merger. Ordinary messages do not send real-time signaling,
+  /// 该任务不阻塞邮箱 ACK，重复 Message 只确认删除云端副本。 / This task does not block the mailbox ACK, and the repeated Message only confirms the deletion of the cloud copy.
   void _scheduleOutgoingRetry(ChatRuntimeAccount account, String senderUserId) {
     if (senderUserId.isEmpty) {
       return;
@@ -5501,7 +5501,7 @@ class ChatRuntime {
             await retryOutgoing(recipientUserId: senderUserId);
           })
           .catchError((Object _) {
-            // 本机可靠队列保留到下一次推送、启动、恢复前台或发送调度。
+            // 本机可靠队列保留到下一次推送、启动、恢复前台或发送调度。 / The reliable queue of the machine is kept until the next push, start, restore the front-end or send scheduling.
           })
           .whenComplete(() {
             _outgoingRetryInFlight.remove(key);
@@ -5531,7 +5531,7 @@ class ChatRuntime {
         _accountGenerations[account.accountId] ?? 0,
       );
       if (republishKeyPackage) {
-        // 每次账户级 WSS 重连前幂等重发同一枚 Last Resort KeyPackage。
+        // 每次账户级 WSS 重连前幂等重发同一枚 Last Resort KeyPackage。 / Idempotently resend the same Last Resort KeyPackage before every account-level WSS reconnection.
         await _publishCurrentKeyPackage(cached, force: true);
       }
       return cached;
@@ -5594,8 +5594,8 @@ class ChatRuntime {
     ChatServiceTransport? transport;
     var keepStateStore = false;
     try {
-      // 只在本机身份及KeyPackage准备期间持绑定文件锁。App认证会回调同一实例
-      // 读取身份和签名；网络等待必须退出此锁，避免嵌套的空令牌与当前绑定冲突。
+      // 只在本机身份及KeyPackage准备期间持绑定文件锁。App认证会回调同一实例 / Only hold the binding file lock during the local identity and KeyPackage preparation. App authentication will call back the same instance.
+      // 读取身份和签名；网络等待必须退出此锁，避免嵌套的空令牌与当前绑定冲突。 / Read the identity and signature; the network wait must exit this lock to avoid the nested empty token conflicting with the current binding.
       final local = await _runBindingFileMutation(bindingToken, () async {
         await _requireCurrentAccount(account, generation);
         final store = await _stateStore(account.userId);
@@ -5628,7 +5628,7 @@ class ChatRuntime {
         prefs: prefs,
       );
       transport = service.transport;
-      // 锁外等待期间允许认证和其它本机操作进入；发布前仍须确认原绑定令牌有效。
+      // 锁外等待期间允许认证和其它本机操作进入；发布前仍须确认原绑定令牌有效。 / Authentication and other native operations are allowed to enter during the lockout waiting period; the original binding token must still be confirmed before release.
       await _runBindingFileMutation(bindingToken, () async {
         await _requireCurrentAccount(account, generation);
       });
@@ -5641,11 +5641,11 @@ class ChatRuntime {
         crypto: local.fencedCrypto,
         transport: transport,
       );
-      // 私聊与群聊共用该包；登记失败必须阻止上下文就绪。
+      // 私聊与群聊共用该包；登记失败必须阻止上下文就绪。 / Private chat and group chat share the package; registration failure must prevent the context from being ready.
       await _publishCurrentKeyPackage(context);
       await _runBindingFileMutation(bindingToken, () async {
         await _requireCurrentAccount(account, generation);
-        // 登记可能跨日；按实际包引用确认原提交，不能重新计算生成时的message_id。
+        // 登记可能跨日；按实际包引用确认原提交，不能重新计算生成时的message_id。 / Registration may be cross-day; confirm the original submission according to the actual package reference, and the message_id at the time of generation cannot be recalculated.
         for (final entry in await local.crypto.pendingMessageResults(null)) {
           final result = (entry['result'] as Map).cast<String, dynamic>();
           if (result['key_package_ref'] == local.keyPackage.keyPackageRef) {
@@ -5711,7 +5711,7 @@ class ChatRuntime {
         transport: transport,
       );
     } catch (_) {
-      // 推送端点暂时不可用不能破坏已经建立的端到端加密会话。
+      // 推送端点暂时不可用不能破坏已经建立的端到端加密会话。 / The push endpoint is temporarily unavailable and cannot destroy the established end-to-end encryption session.
     }
     return _ChatServiceContext(transport: transport);
   }
@@ -5739,15 +5739,15 @@ class ChatRuntime {
       try {
         pushToken = await _readPushToken();
       } catch (_) {
-        // 已有未临期推送端点时，平台暂时取不到 Token 不能让整个 Chat 上下文失效。
+        // 已有未临期推送端点时，平台暂时取不到 Token 不能让整个 Chat 上下文失效。 / When there is an pre-term push endpoint, the platform cannot get the Token for the time being and cannot invalidate the entire Chat context.
         return;
       }
-      // 本机缓存只能证明上一次输入相同，不能证明 聊天服务模块端点仍存在。
-      // Token 可读时继续幂等登记，修复服务端删除失效端点后的永久失联。
-      // Token 可读时始终继续幂等登记，不能用本机缓存推断服务端端点仍存在。
+      // 本机缓存只能证明上一次输入相同，不能证明 聊天服务模块端点仍存在。 / The cache of this machine can only prove that the last input is the same, but not that the end point of the chat service module still exists.
+      // Token 可读时继续幂等登记，修复服务端删除失效端点后的永久失联。 / When the token is available, continue idempotent registration to restore connectivity after the server removes an invalid endpoint.
+      // Token 可读时始终继续幂等登记，不能用本机缓存推断服务端端点仍存在。 / Whenever the token is available, always continue idempotent registration; a local cache cannot prove that the server endpoint still exists.
     }
-    // 首次登记仍必须取得真实平台 Token；失败交由本地待发送
-    // 队列保留消息并在下一次重连重试，禁止伪造占位 Token。
+    // 首次登记仍必须取得真实平台 Token；失败交由本地待发送 / The first registration must still obtain the real platform Token; failure is to be sent locally.
+    // 队列保留消息并在下一次重连重试，禁止伪造占位 Token。 / The queue keeps the message and retrys again next time. It is forbidden to forge a placeholder.
     pushToken ??= await _readPushToken();
 
     final expiresAt = DateTime.now().toUtc().add(_pushEndpointTtl);
@@ -5764,7 +5764,7 @@ class ChatRuntime {
     );
   }
 
-  /// 启动、恢复和 Token 更新共用一次有界重试；平台 Token 尚未就绪不能永久跳过登记。
+  /// 启动、恢复和 Token 更新共用一次有界重试；平台 Token 尚未就绪不能永久跳过登记。 / Startup, recovery and Token update share a bounded retry; the platform Token cannot be permanently skipped registration if it is not ready.
   Future<void> _ensurePushEndpointWithRetry({
     required ChatRuntimeAccount account,
     required ChatDevice identity,
@@ -5853,8 +5853,8 @@ class ChatRuntime {
       ownerUserId: context.account.userId,
       currentAccountId: context.account.accountId,
       mediaLimits: mediaLimits,
-      // 待加密行批量转换时先只完成本地正式队列，再由调用方统一扫描投递，
-      // 避免同一 Message 被后台执行器和当前重试循环同时提交。
+      // 待加密行批量转换时先只完成本地正式队列，再由调用方统一扫描投递， / When the encrypted line is converted in batches, only the local official queue is completed first, and then the caller will scan and deliver it uniformly.
+      // 避免同一 Message 被后台执行器和当前重试循环同时提交。 / Avoid the same Message being submitted by the background executor and the current retry loop at the same time.
       deliveryScheduler: scheduleDelivery
           ? (conversationId, delivery) =>
                 _scheduleOutboundDelivery(context, conversationId, delivery)
@@ -5889,7 +5889,7 @@ class ChatRuntime {
         conversationId,
         content,
       ).catchError((Object _) {
-        // 四次有界重试仍失败后保留本地控制消息；页面恢复或用户点击会再次补取。
+        // 四次有界重试仍失败后保留本地控制消息；页面恢复或用户点击会再次补取。 / Keep the local control message after four bounded retrys still fail; the page is restored or the user's click will be retrieved again.
       }),
     );
   }
@@ -5915,7 +5915,7 @@ class ChatRuntime {
             if (attempt > 0) {
               await Future<void>.delayed(_outboundRetryDelays[attempt - 1]);
             }
-            // 自动补取同样只用有效缓存；主动点击才允许刷新，ACK/受众与原重试保持。
+            // 自动补取同样只用有效缓存；主动点击才允许刷新，ACK/受众与原重试保持。 / Automatic replenishment also only uses valid cache; active clicks are allowed to refresh, and ACK/audience is maintained with the original retry.
             if (!await _prepareAttachmentAuthorization(
               context.account,
               allowRefresh: allowRefresh,
@@ -5958,7 +5958,7 @@ class ChatRuntime {
     return task;
   }
 
-  /// 下载的是不透明MLS帧文件；已消费块保留保护前缀，重试只能续用原结果。
+  /// 下载的是不透明MLS帧文件；已消费块保留保护前缀，重试只能续用原结果。 / The downloaded file contains opaque MLS frames; retain the protected prefix for consumed chunks, and allow retries to resume only the original result.
   Future<void> _cacheIncomingCloudAttachment(
     ChatRuntimeAccountContext context,
     String conversationId,
@@ -5975,7 +5975,7 @@ class ChatRuntime {
       attachmentId: attachmentId,
       fileName: content.fileName!,
     );
-    // 媒体控制消息落库前已经核验 MLS 发送者；CID 只用于定位附件原件。
+    // 媒体控制消息落库前已经核验 MLS 发送者；CID 只用于定位附件原件。 / The MLS sender has already been verified before the media control message is persisted; the CID is used only to locate the original attachment.
     final sender = content.senderIdentity!.split(':');
     if (sender.length != 2 || sender.any((part) => part.isEmpty)) {
       throw const ChatConnectionException('attachment_identity_invalid');
@@ -5988,7 +5988,7 @@ class ChatRuntime {
           await MlsAttachment.digest(file) != content.plainSha256) {
         throw StateError('附件最终缓存损坏，不能重新推进接收链');
       }
-      // 缓存提交后被中断时补终态；此动作幂等，不重新处理Welcome。
+      // 缓存提交后被中断时补终态；此动作幂等，不重新处理Welcome。 / Complete the terminal state after an interruption following the cache commit; this operation is idempotent and does not process Welcome again.
       await engine.finish(content.attachmentGroupId!);
       await context.transport.acknowledgeAttachment(ownerCid, attachmentId);
       return;
@@ -6035,7 +6035,7 @@ class ChatRuntime {
     await context.transport.acknowledgeAttachment(ownerCid, attachmentId);
   }
 
-  /// 聊天服务模块邮箱的唯一入站 Message 边界；服务端路由身份与密文内身份必须一致。
+  /// 聊天服务模块邮箱的唯一入站 Message 边界；服务端路由身份与密文内身份必须一致。 / The unique inbound Message boundary of the chat service module mailbox; the routing identity of the server must be consistent with the identity in the cidtext.
   Future<({List<String> ids, bool waitingForGroup})> _processMailboxMessage(
     ChatRuntimeAccountContext context,
     String senderUserId,
@@ -6061,7 +6061,7 @@ class ChatRuntime {
     }
     final accepted = <EncryptedMessage>[];
     var waiting = false;
-    // 每次都复核原生精确请求收据；仅存在同message_id的业务行不能授权ACK。
+    // 每次都复核原生精确请求收据；仅存在同message_id的业务行不能授权ACK。 / Review the native precise request receipt every time; only the business line with the same message_id cannot authorize ACK.
     if (message.conversationId.startsWith('grp:')) {
       accepted.addAll(
         await _groupFlow(context).processIncomingGroupMessage(messageBytes),
@@ -6072,7 +6072,7 @@ class ChatRuntime {
           .processIncomingMessageBytes(messageBytes);
       accepted.addAll(result.acceptedMessages);
       waiting = result.queuedPending;
-      // Welcome 成功持久确认也可 ACK 自身；缓冲的 out_of_order 不能 ACK。
+      // Welcome 成功持久确认也可 ACK 自身；缓冲的 out_of_order 不能 ACK。 / Welcome successful and persistent confirmation can also ACK itself; the buffered out_of_order cannot be ACKed.
       if (result.accepted &&
           !accepted.any((item) => item.messageId == message.messageId)) {
         accepted.add(message);
@@ -6084,7 +6084,7 @@ class ChatRuntime {
     );
   }
 
-  /// 当前设备只发布由本机 OpenMLS 状态持有私有材料的同一枚 Last Resort KeyPackage。
+  /// 当前设备只发布由本机 OpenMLS 状态持有私有材料的同一枚 Last Resort KeyPackage。 / At present, the device only publishes the same Last Resort KeyPackage with private materials held by the local OpenMLS status.
   Future<void> _publishCurrentKeyPackage(
     ChatRuntimeAccountContext context, {
     bool force = false,
@@ -6127,14 +6127,14 @@ class ChatRuntime {
     return MlsStateStore.prepare(userId);
   }
 
-  /// 离线自动准备同一MLS身份；不请求聊天网络、权益、钱包授权或设备登记。
+  /// 离线自动准备同一MLS身份；不请求聊天网络、权益、钱包授权或设备登记。 / Automatically prepare the same MLS identity offline; do not request chat network, rights and interests, wallet authorization or device registration.
   Future<ChatDevice> readLocalMlsIdentity() async {
     _ensureActive();
     final account = await _readAccount();
     final generation = _accountGenerations[account.accountId] ?? 0;
     Future<void> requireCurrent() async {
       try {
-        // 自动准备复用唯一账户/绑定/域/App/代次守卫。
+        // 自动准备复用唯一账户/绑定/域/App/代次守卫。 / Automatically prepare to reuse the unique account/binding/domain/App/secondary guard.
         await _requireCurrentAccount(account, generation);
       } on StateError {
         throw const MlsException(
@@ -6155,13 +6155,13 @@ class ChatRuntime {
         return identity;
       },
     );
-    // 文件屏障退出仍有异步边界，交付前再次核对账户和运行态。
+    // 文件屏障退出仍有异步边界，交付前再次核对账户和运行态。 / There is still an asynchronous boundary when exiting the file barrier. Check the account and operating status again before delivery.
     await requireCurrent();
     return identity;
   }
 
-  /// 通讯录复用同一已存在MLS身份，不启动聊天网络或请求会员权益。
-  /// 仅协议与业务落库持当前绑定短屏障，网络交换不持文件锁；晚回结果不得跨绑定。
+  /// 通讯录复用同一已存在MLS身份，不启动聊天网络或请求会员权益。 / The address book reuses the same existing MLS identity, and does not start the chat network or request membership rights and interests.
+  /// 仅协议与业务落库持当前绑定短屏障，网络交换不持文件锁；晚回结果不得跨绑定。 / Only protocol work and business-data persistence hold the short barrier for the current binding. Network exchanges hold no file lock, and late results must not cross bindings.
   Future<List<List<int>>> synchronizeContacts({
     required ContactMlsExchange exchange,
     required Future<List<List<int>>> Function() snapshots,
@@ -6171,7 +6171,7 @@ class ChatRuntime {
     final generation = _accountGenerations[account.accountId] ?? 0;
     final token = await _convergeBindingFence(account);
     Future<void> requireCurrent() async {
-      // 账户判定复用唯一守卫，网络与业务落库前后的检查时点保持。
+      // 账户判定复用唯一守卫，网络与业务落库前后的检查时点保持。 / Reuse the sole account guard, preserving the existing check points before and after network operations and business-data persistence.
       await _requireCurrentAccount(
         account,
         generation,
@@ -6226,10 +6226,10 @@ class ChatRuntime {
     }
   });
 
-  /// 认证账户事实只来自App；不请求钱包、权益或聊天连接。
+  /// 认证账户事实只来自App；不请求钱包、权益或聊天连接。 / Authentication account facts only come from the App; wallet, rights and interests or chat connections are not requested.
   ///
-  /// 与本机擦除共用用户文件屏障，签名前后复核App事实及账户失效代次；
-  /// 等待期间切换/换绑/关闭时丢弃证明，不自动补身份或回退旧设备签名。
+  /// 与本机擦除共用用户文件屏障，签名前后复核App事实及账户失效代次； / Erase the barrier of shared user files with this machine, and review the facts of the App and the number of account failures before and after signing;
+  /// 等待期间切换/换绑/关闭时丢弃证明，不自动补身份或回退旧设备签名。 / Discard the certificate when switching/rebinding/closing during the waiting period, and do not automatically make up the identity or return the old device signature.
   Future<MlsAuthenticationProof> createMlsAuthenticationProof(
     MlsAuthenticationRequest request,
   ) => _runRuntimeOperation(() async {
@@ -6237,7 +6237,7 @@ class ChatRuntime {
     final account = await _readAccountInternal();
     _ensureActive();
     final generation = _accountGenerations[account.accountId] ?? 0;
-    // 只复用判断实现，签名前后及文件屏障退出后的复核均保留。
+    // 只复用判断实现，签名前后及文件屏障退出后的复核均保留。 / Only reuse judgment implementation, and the review before and after signing and after exiting the file barrier are retained.
     Future<void> requireCurrentAccount() => _requireCurrentAccount(
       account,
       generation,
@@ -6265,7 +6265,7 @@ class ChatRuntime {
         return proof;
       },
     );
-    // 文件屏障退出仍有异步等待，必须在真正交付调用方前再次复核。
+    // 文件屏障退出仍有异步等待，必须在真正交付调用方前再次复核。 / The exit of the file barrier is still waiting asynchronously, and must be reviewed again before the actual delivery of the caller.
     await requireCurrentAccount();
     MlsAuthenticationRequest.validateExpiry(
       (proof.toJson()['expires_at']! as int),
@@ -6277,10 +6277,10 @@ class ChatRuntime {
   bool _running = false;
   bool _stopped = false;
 
-  /// 表示同步生命周期已启动，不表示网络始终在线；断网由原有运行时负责重连。
+  /// 表示同步生命周期已启动，不表示网络始终在线；断网由原有运行时负责重连。 / It means that the synchronous lifecycle has been started, which does not mean that the network is always online; the original running time is responsible for reconnection when the network is disconnected.
   bool get isRunning => _running && !_stopped;
 
-  /// 所有完整页面共用当前聊天 实例持有的密文仓库。
+  /// 所有完整页面共用当前聊天 实例持有的密文仓库。 / All complete pages share the ciptertext repository held by the current chat instance.
   ChatStore get store => chatStore;
 
   Future<void> start({
@@ -6322,7 +6322,7 @@ class ChatRuntime {
     _running = true;
   }
 
-  /// 停止是实例终态：先封住新操作，再收口初始化、实时资源和 MLS 上下文，不删除历史。
+  /// 停止是实例终态：先封住新操作，再收口初始化、实时资源和 MLS 上下文，不删除历史。 / Stop is the final state of the instance: first seal the new operation, and then close the initialization, real-time resources and MLS context, and do not delete the history.
   Future<void> stop() {
     onClosing?.call();
     _stopped = true;
@@ -6338,7 +6338,7 @@ class ChatRuntime {
       _closeRuntime(),
     ]).then<void>((_) {});
     _stopping = pending;
-    // 关闭失败仍允许重试清理，但绝不允许重启一个已停止的实例。
+    // 关闭失败仍允许重试清理，但绝不允许重启一个已停止的实例。 / A failed close may retry cleanup, but a stopped instance must never restart.
     pending.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {
@@ -6363,7 +6363,7 @@ String _newPendingMessageId(String conversationId, int millis) =>
     'pending:${_safePath(conversationId)}:$millis:${_newNonce()}';
 
 String _newPendingAttachmentId(String conversationId, int millis) =>
-    // 附件ID遵守原MLS及HTTP字符合同；会话隔离仍由存储和授权上下文承担。
+    // 附件ID遵守原MLS及HTTP字符合同；会话隔离仍由存储和授权上下文承担。 / The attachment ID complies with the original MLS and HTTP character contract; session isolation is still borne by the storage and authorization context.
     'attachment_${millis}_${_newNonce()}';
 
 String _newNonce() {
@@ -6400,4 +6400,4 @@ String _pushRegistrationCacheKey(
       '${_safePath(account.accountId)}.${_safePath(identity.deviceId)}';
 }
 
-/// 唯一公开生命周期入口；直接使用同一运行实例，不另建身份、权限或传输通道。
+/// 唯一公开生命周期入口；直接使用同一运行实例，不另建身份、权限或传输通道。 / The only public lifecycle entrance; use the same running instance directly without building another identity, permission or transmission channel.

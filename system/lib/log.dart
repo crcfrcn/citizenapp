@@ -1,4 +1,4 @@
-// 原日志记录、过滤和清理。
+// 原日志记录、过滤和清理。 / Original logging, filtering and cleaning.
 
 import 'dart:async';
 import 'dart:io';
@@ -7,20 +7,20 @@ import 'package:flutter/services.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:path_provider/path_provider.dart';
 
-// 统一应用日志，按编译开关输出闭集阶段和安全诊断。
+// 统一应用日志，按编译开关输出闭集阶段和安全诊断。 / Unify the application log and output the closed set stage and security diagnosis according to the compilation switch.
 
-/// 全端唯一日志门面。Release默认关闭自由文本日志及诊断文件。
-/// 闭集失败事件仅输出固定阶段、HTTP状态和错误类别，不接收业务正文。
-/// 只有编译期显式诊断开关可启用既有调试出口。
+/// 全端唯一日志门面。Release默认关闭自由文本日志及诊断文件。 / The only log facade of the whole end. Release turns off free text logs and diagnostic files by default.
+/// 闭集失败事件仅输出固定阶段、HTTP状态和错误类别，不接收业务正文。 / Closed set failure events only output fixed stages, HTTP status and error categories, and do not receive business text.
+/// 只有编译期显式诊断开关可启用既有调试出口。 / Only the explicit diagnostic switch during the compilation period can enable the existing debugging output.
 ///
-/// debug/profile既有自由文本出口仍走debugPrint及原诊断文件。
-/// 安全失败事件单独输出设备固定行，不依赖文件可读或调试包权限。
-/// 新增日志一律走 AppLog,禁止再直接调用 debugPrint。
+/// debug/profile既有自由文本出口仍走debugPrint及原诊断文件。 / Debug/profile has free text export and still goes to debugPrint and the original diagnostic file.
+/// 安全失败事件单独输出设备固定行，不依赖文件可读或调试包权限。 / The security failure event is output to the device's fixed line separately and does not depend on file readable or debugging package permissions.
+/// 新增日志一律走 AppLog,禁止再直接调用 debugPrint。 / All new logs go to AppLog, and it is forbidden to call debugPrint directly.
 class AppLog {
   const AppLog._();
 
-  // 生产包默认关闭自由文本日志；仅显式传入 dart-define 时临时启用。
-  // 该开关是编译期常量，不允许运行时远程开启，也不改变正式发布默认值。
+  // 生产包默认关闭自由文本日志；仅显式传入 dart-define 时临时启用。 / The production package turns off the free text log by default; it is only temporarily enabled when dart-define is explicitly passed.
+  // 该开关是编译期常量，不允许运行时远程开启，也不改变正式发布默认值。 / This switch is a compilation-time constant. It is not allowed to be turned on remotely at runtime, nor does it change the default value of the official release.
   static const bool _explicitDiagnostics = bool.fromEnvironment(
     'CITIZENAPP_DIAGNOSTICS',
     defaultValue: false,
@@ -30,11 +30,11 @@ class AppLog {
   static bool _diagResolved = false;
   static Future<void> _tail = Future<void>.value();
 
-  /// 供网络层决定是否执行只读诊断预检；正式 Release 默认恒为 false。
+  /// 供网络层决定是否执行只读诊断预检；正式 Release 默认恒为 false。 / For the network layer to decide whether to perform read-only diagnostic pre-test; the formal Release defaults to false.
   static bool get diagnosticsEnabled => !kReleaseMode || _explicitDiagnostics;
 
-  /// 钱包门禁失败只记录SDK枚举和精确命中的固定原因；未知文本绝不回显。
-  /// 同一安全行供设备日志及门禁诊断页使用，不读取或保存钱包记录。
+  /// 钱包门禁失败只记录SDK枚举和精确命中的固定原因；未知文本绝不回显。 / The failure of wallet access control only records the fixed reasons for SDK enumeration and precise hit; unknown text will never be echoed.
+  /// 同一安全行供设备日志及门禁诊断页使用，不读取或保存钱包记录。 / The same security line is used for the device log and access control diagnosis page, and the wallet records are not read or saved.
   static String walletFailure(Object error) {
     const reasons = <(CitizenSdkErrorCode, String), String>{
       (
@@ -132,13 +132,13 @@ class AppLog {
     try {
       debugPrintSynchronously(line);
     } on Object {
-      // 观察出口失败不能替换钱包读取错误，也不能改变原重试状态。
+      // 观察出口失败不能替换钱包读取错误，也不能改变原重试状态。 / A failure in the observation output must not replace a wallet-read error or change the original retry state.
     }
     return line;
   }
 
-  /// 正式包可用的安全失败事件；未知输入归other，不落自由文本诊断文件。
-  /// 白名单必须精确匹配，不能靠截断、前缀或异常toString清洗秘密。
+  /// 正式包可用的安全失败事件；未知输入归other，不落自由文本诊断文件。 / Security failure events available for the official package; unknown input belongs to other, and the free text diagnostic file is not lost.
+  /// 白名单必须精确匹配，不能靠截断、前缀或异常toString清洗秘密。 / The white list must be accurately matched, and the secret cannot be cleaned by truncated, prefix or abnormal toString.
   static void failure({
     required String stage,
     int? statusCode,
@@ -225,7 +225,7 @@ class AppLog {
       'type',
       'state',
       'platform',
-      // 只接受SDK公开枚举的固定名称，不输出message/method/session等动态字段。
+      // 只接受SDK公开枚举的固定名称，不输出message/method/session等动态字段。 / Only accept the fixed name of the SDK public enumeration, and do not output dynamic fields such as message/method/session.
       'sdk_invalidArgument',
       'sdk_invalidHandle',
       'sdk_invalidState',
@@ -251,7 +251,7 @@ class AppLog {
     };
     final safeStage = stages.contains(stage) ? stage : 'other';
     final safeCode = codes.contains(code) ? code : 'other';
-    // 操作只接受SDK公开固定名称，任意动态文本不能进入设备日志。
+    // 操作只接受SDK公开固定名称，任意动态文本不能进入设备日志。 / The operation only accepts the SDK public fixed name, and any dynamic text cannot enter the device log.
     const operations = {
       'unknown',
       'identity',
@@ -274,11 +274,11 @@ class AppLog {
         '${operation == null ? '' : ' op=$safeOperation'}',
       );
     } on Object {
-      // 诊断出口失败不能替换原业务异常或改变认证、付款结果。
+      // 诊断出口失败不能替换原业务异常或改变认证、付款结果。 / Diagnostic export failure cannot replace the original business abnormality or change the authentication and payment results.
     }
   }
 
-  /// HTTP仅输出固定类别、状态和单调计时；headers不是正文完成，取消不算成功。
+  /// HTTP仅输出固定类别、状态和单调计时；headers不是正文完成，取消不算成功。 / HTTP only outputs fixed categories, statuses and monotonous timing; headers is not completed in the body, and cancellation is not successful.
   static void http({
     required String stage,
     required int elapsedMicros,
@@ -323,11 +323,11 @@ class AppLog {
         'headers_us=$header total_us=${micros(elapsedMicros)} phase=$safePhase',
       );
     } on Object {
-      // 出口故障不得改变原HTTP结果、原异常或流的生命周期。
+      // 出口故障不得改变原HTTP结果、原异常或流的生命周期。 / Exit failure shall not change the original HTTP result, original anomaly or flow lifecycle.
     }
   }
 
-  /// 资料接收只报告闭集结果及版本，供真机核对保留/落盘事实。
+  /// 资料接收只报告闭集结果及版本，供真机核对保留/落盘事实。 / The data reception only reports the closed set results and versions for the real machine to check the retention/falling facts.
   static void profileLoadResult({
     required String state,
     int? localVersion,
@@ -350,11 +350,11 @@ class AppLog {
         'local_version=${version(localVersion)} remote_version=${version(remoteVersion)}',
       );
     } on Object {
-      // 观察出口不得改变资料选择或事务结果。
+      // 观察出口不得改变资料选择或事务结果。 / The observation exit shall not change the data selection or transaction results.
     }
   }
 
-  /// 身份同步只记录固定阶段、耗时及错误枚举，不含账户、CID或异常原文。
+  /// 身份同步只记录固定阶段、耗时及错误枚举，不含账户、CID或异常原文。 / Identity synchronization only records fixed stages, time consumption and error enumerations, excluding accounts, CID or abnormal original text.
   static void identitySync({
     required String stage,
     required Duration elapsed,
@@ -375,7 +375,7 @@ class AppLog {
     );
   }
 
-  /// 主页加载诊断只输出固定原因、资料版本和标准调用栈位置，不输出资料正文或凭据。
+  /// 主页加载诊断只输出固定原因、资料版本和标准调用栈位置，不输出资料正文或凭据。 / The home page loading diagnosis only outputs fixed reasons, data versions and standard call stack locations, and does not output data body or credentials.
   static void profileLoadFailure({
     required String stage,
     required Object error,
@@ -423,7 +423,7 @@ class AppLog {
         'type=$type reason=${reasons[message] ?? 'other'} '
         'local_version=${version(localVersion)} remote_version=${version(remoteVersion)}',
       );
-      // 只提取标准Dart包位置；未知栈文本不回显，避免自定义异常携带业务数据。
+      // 只提取标准Dart包位置；未知栈文本不回显，避免自定义异常携带业务数据。 / Only extract the standard Dart package position; unknown stack text is not displayed to avoid custom abnormal carrying business data.
       final location = RegExp(r'package:([A-Za-z0-9_./-]+):(\d+)(?::(\d+))?');
       final address = RegExp(
         r'^#\d+\s+abs\s+([0-9a-fA-F]+)\s+virt\s+([0-9a-fA-F]+)',
@@ -443,11 +443,11 @@ class AppLog {
         }
       }
     } on Object {
-      // 诊断失败不能替换原异常或改变页面状态。
+      // 诊断失败不能替换原异常或改变页面状态。 / Diagnostic failure cannot replace the original abnormality or change the page status.
     }
   }
 
-  /// 提案读取只报告固定阶段和类别；不得读取异常原文或改变调用方的异常。
+  /// 提案读取只报告固定阶段和类别；不得读取异常原文或改变调用方的异常。 / Proposal reading only reports fixed stages and categories; it is not allowed to read the abnormal original text or change the abnormality of the caller.
   static void proposalFailure({required String stage, required Object error}) {
     final code = switch (error) {
       CitizenSdkException() => 'sdk_${error.code.name}',
@@ -459,7 +459,7 @@ class AppLog {
     failure(stage: stage, code: code);
   }
 
-  /// 原提案首批/刷新仅输出闭集状态；不接收代次、身份、提案或异常内容。
+  /// 原提案首批/刷新仅输出闭集状态；不接收代次、身份、提案或异常内容。 / The first batch/refresh of the original proposal only outputs the closed set status; it does not receive the generation, identity, proposal or abnormal content.
   static void proposalRead({required String state}) {
     const states = {'waiting', 'started', 'empty', 'nonempty'};
     final safeState = states.contains(state) ? state : 'other';
@@ -468,13 +468,13 @@ class AppLog {
         '[CitizenRead] stage=proposal_first state=$safeState',
       );
     } on Object {
-      // 完成回执出口失败不得改变真实读取结果。
+      // 完成回执出口失败不得改变真实读取结果。 / Failure to complete the receipt export shall not change the real reading result.
     }
   }
 
-  /// 充值只接受精确字段和固定阶段；URI、会话及异常内容不能进入日志门面。
-  /// Release也可输出闭集行，不启用自由文本或诊断文件；出口失败不影响连接。
-  /// 付款只记录闭集阶段和错误类别，不输出钱包资料、交易或异常正文。
+  /// 充值只接受精确字段和固定阶段；URI、会话及异常内容不能进入日志门面。 / Recharge only accepts precise fields and fixed stages; URI, session and abnormal content cannot enter the log facade.
+  /// Release也可输出闭集行，不启用自由文本或诊断文件；出口失败不影响连接。 / Release can also output closed set lines without enabling free text or diagnostic files; export failure does not affect the connection.
+  /// 付款只记录闭集阶段和错误类别，不输出钱包资料、交易或异常正文。 / Payment only records the closed set stage and error category, and does not output wallet information, transactions or abnormal body.
   static bool topupFailure(
     Object? step,
     Object? error, {
@@ -521,12 +521,12 @@ class AppLog {
         '[CitizenTopup] stage=failure step=$step error=$error rpc=${rpcCode ?? 'none'} detail=${detail ?? 'none'}',
       );
     } on Object {
-      /* 日志故障不改变付款结果。 */
+      /* 日志故障不改变付款结果。 / Log failure does not change the payment result. */
     }
     return true;
   }
 
-  /// 只记录本地组件就绪阶段，不能接收文档地址、nonce或异常正文。
+  /// 只记录本地组件就绪阶段，不能接收文档地址、nonce或异常正文。 / Only record the local component readiness stage, and cannot receive document addresses, nonce or abnormal text.
   static bool topupReadiness(Object? state) {
     if (!const {
       'loading',
@@ -541,12 +541,12 @@ class AppLog {
     try {
       debugPrintSynchronously('[CitizenTopup] stage=document state=$state');
     } on Object {
-      /* 诊断不改变业务。 */
+      /* 诊断不改变业务。 / Diagnosis does not change the business. */
     }
     return true;
   }
 
-  /// 签名建单只记录固定阶段与SDK公开错误枚举，不接收签名、账户或异常正文。
+  /// 签名建单只记录固定阶段与SDK公开错误枚举，不接收签名、账户或异常正文。 / The signature order only records the list of fixed stages and SDK public errors, and does not receive signatures, accounts or abnormal text.
   static bool topupOrder(Object? state, {Object? sdkCode}) {
     if (!const {'signing', 'signed', 'saved', 'failed'}.contains(state) ||
         sdkCode != null && sdkCode is! CitizenSdkErrorCode) {
@@ -558,12 +558,12 @@ class AppLog {
         '[CitizenTopup] stage=order state=$state sdk=$code',
       );
     } on Object {
-      /* 诊断不改变业务。 */
+      /* 诊断不改变业务。 / Diagnosis does not change the business. */
     }
     return true;
   }
 
-  /// 仅表示固定SDK、桥接或系统阶段；不改变订单，不接收动态内容。
+  /// 仅表示固定SDK、桥接或系统阶段；不改变订单，不接收动态内容。 / It only indicates the fixed SDK, bridge or system stage; do not change the order and do not receive dynamic content.
   static bool topupPhase(Object? state) {
     if (!const {
       'connect_requested',
@@ -601,7 +601,7 @@ class AppLog {
     }
     try {
       if (Platform.isIOS) {
-        // iOS新版工具不再读取Flutter的旧syslog；只交付闭集阶段到原生OSLog。
+        // iOS新版工具不再读取Flutter的旧syslog；只交付闭集阶段到原生OSLog。 / The new version of the iOS tool no longer reads the old syslog of Flutter; only delivers the closed set stage to the native OSLog.
         unawaited(
           const MethodChannel(
             'citizenapp/metamask',
@@ -611,21 +611,21 @@ class AppLog {
         debugPrintSynchronously('[CitizenTopup] stage=payment state=$state');
       }
     } on Object {
-      /* 诊断不改变付款结果。 */
+      /* 诊断不改变付款结果。 / The diagnosis does not change the payment result. */
     }
     return true;
   }
 
-  /// 调试日志。签名与 debugPrint 兼容（String? + wrapWidth），既有调用点可原样迁移。
+  /// 调试日志。签名与 debugPrint 兼容（String? + wrapWidth），既有调用点可原样迁移。 / Debugging log. Signature is compatible with debugPrint (String? + wrapWidth), existing call points can be migrated as they are.
   static void d(String? message, {int? wrapWidth}) {
     if (!diagnosticsEnabled) return;
     debugPrint(message, wrapWidth: wrapWidth);
     if (message != null) _appendDiag(message);
   }
 
-  // 串行追加,避免并发写交错;首次解析目录失败(如单测无平台通道)后永久空操作。
+  // 串行追加,避免并发写交错;首次解析目录失败(如单测无平台通道)后永久空操作。 / Append serially to prevent interleaved concurrent writes; after the first directory-resolution failure, such as a unit test without platform channels, permanently become a no-op.
   static void _appendDiag(String message) {
-    // 单测无平台通道(path_provider 不可用),直接跳过文件写。
+    // 单测无平台通道(path_provider 不可用),直接跳过文件写。 / There is no platform channel for single test (path_provider is not available), and the file writing is directly skipped.
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     _tail = _tail.then((_) async {
       try {
@@ -641,7 +641,7 @@ class AppLog {
           mode: FileMode.append,
         );
       } on Object {
-        // 诊断日志失败绝不影响业务
+        // 诊断日志失败绝不影响业务 / The failure of the diagnostic log will never affect the business.
       }
     });
   }

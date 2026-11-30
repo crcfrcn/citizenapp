@@ -1,4 +1,4 @@
-// 公民Tab及跨功能导航接口。
+// 公民Tab及跨功能导航接口。 / Citizen Tab and cross-functional navigation interface.
 
 import 'package:flutter/material.dart';
 import 'package:citizen_citizen/governance/page.dart'
@@ -16,11 +16,11 @@ import 'dart:typed_data';
 import 'institution/data.dart' show InstitutionInfo;
 import 'proposal/data.dart' show ProposalContext;
 
-// 装配公民域二级导航，惰性创建并保留各业务页面状态。
+// 装配公民域二级导航，惰性创建并保留各业务页面状态。 / Assemble the second-level navigation of the citizen domain, and create and keep the status of each business page.
 
-/// 底部“公民”Tab 的总入口。
+/// 底部“公民”Tab 的总入口。 / The general entrance of the "Citizen" Tab at the bottom.
 ///
-/// 仅负责公民域二级导航分发；具体业务分别下沉到 all/legislation/election/governance/public。
+/// 仅负责公民域二级导航分发；具体业务分别下沉到 all/legislation/election/governance/public。 / Only responsible for the second-level navigation distribution of the citizen domain; the specific business sinks to all/legislation/election/governance/public respectively.
 class CitizenTabPage extends StatefulWidget {
   const CitizenTabPage({
     super.key,
@@ -37,9 +37,9 @@ class CitizenTabPage extends StatefulWidget {
 
 class _CitizenTabPageState extends State<CitizenTabPage> {
   int _selectedTab = 0;
-  // 首次进入才创建业务页；切换后保留列表、筛选与滚动状态。
+  // 首次进入才创建业务页；切换后保留列表、筛选与滚动状态。 / Create a business page when you enter for the first time; keep the list, filtering and scrolling status after switching.
   final Set<int> _visitedTabs = {0};
-  // 提案页回传待投票数，本页只负责同步展示，不复制投票资格或计票逻辑。
+  // 提案页回传待投票数，本页只负责同步展示，不复制投票资格或计票逻辑。 / The proposal page sends back the number of votes to be voted. This page is only responsible for synchronous display, and does not copy the voting qualifications or vote counting logic.
   int _pendingVoteCount = 0;
   static const List<String> _tabs = ['提案', '立法', '选举', '治理', '公权'];
 
@@ -116,16 +116,16 @@ class _CitizenTabPageState extends State<CitizenTabPage> {
 
   Widget _buildTabContent(int index) {
     switch (index) {
-      case 0: // 提案:全局治理提案流。
+      case 0: // 提案:全局治理提案流。 / Proposal: The flow of overall governance proposals.
         return widget.proposalContent ??
             ProposalTab(onPendingVoteCountChanged: _onPendingVoteCountChanged);
-      case 1: // 立法：法律浏览
+      case 1: // 立法：法律浏览 / Legislation: Legal Browsing
         return const LegislationTab();
-      case 2: // 选举：选举活动视图
+      case 2: // 选举：选举活动视图 / Election: Election Activity View
         return const ElectionTab();
-      case 3: // 治理:国家储委会/省储委会/省储行(统一目录按机构码过滤)
+      case 3: // 治理:国家储委会/省储委会/省储行(统一目录按机构码过滤) / Governance: National Reserve Bank/Provincial Reserve Bank/Provincial Reserve Bank (unified catalog filtered by institution code)
         return const GovernanceTab();
-      case 4: // 公权:全部机构地理浏览
+      case 4: // 公权:全部机构地理浏览 / Public Rights: Geographical Browse of All Institutions
         return const PublicTab();
       default:
         return const SizedBox.shrink();
@@ -139,7 +139,7 @@ class _CitizenTabPageState extends State<CitizenTabPage> {
   }
 }
 
-/// 公民域二级 tab 切换组件。
+/// 公民域二级 tab 切换组件。 / Civic domain second-level tab switching components.
 class _StyledTabs extends StatelessWidget {
   const _StyledTabs({
     required this.tabs,
@@ -154,7 +154,7 @@ class _StyledTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      // 删除重复页面标题后，二级导航顶边对齐原标题文字的起始位置。
+      // 删除重复页面标题后，二级导航顶边对齐原标题文字的起始位置。 / After deleting the duplicate page title, align the starting position of the original title text at the top of the secondary navigation.
       margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       padding: EdgeInsets.all(AppLayout.scaled(context, 4)),
       decoration: BoxDecoration(
@@ -211,11 +211,11 @@ class _StyledTabs extends StatelessWidget {
   }
 }
 
-// 定义治理提案进入交易页面所需的已校验导航参数。
+// 定义治理提案进入交易页面所需的已校验导航参数。 / Define the verified navigation parameters required for the governance proposal to enter the transaction page.
 
 enum InstitutionPayment { transfer, sweep, safety }
 
-// 治理提案只提供经原门禁核对的参数，根App负责接入对应交易页面。
+// 治理提案只提供经原门禁核对的参数，根App负责接入对应交易页面。 / The governance proposal only provides the parameters checked by the original access control, and the root App is responsible for accessing the corresponding transaction page.
 final class GovernanceNavigation {
   final bool Function(BigInt proposalId, Uint8List raw)? skipBusinessData;
   const GovernanceNavigation({

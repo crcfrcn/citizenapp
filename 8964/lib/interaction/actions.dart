@@ -1,4 +1,4 @@
-// 提交原帖子互动动作并展示对应操作组件。
+// 提交原帖子互动动作并展示对应操作组件。 / Submit the original post's interactive action and show the corresponding action component.
 
 import 'dart:async';
 
@@ -10,9 +10,9 @@ import 'package:citizen_user/notifications.dart'
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 按浏览者CID读写点赞、收藏等互动状态。
+// 按浏览者CID读写点赞、收藏等互动状态。 / Read, write, like, favorite and other interactive status according to the viewer's CID.
 
-/// 互动状态按浏览者CID归属，不写入帖子manifest或改变信息流顺序。
+/// 互动状态按浏览者CID归属，不写入帖子manifest或改变信息流顺序。 / Interaction status is assigned by the visitor CID, and does not be written into the post manifest or change the information flow order.
 class SquareInteractionService extends ChangeNotifier {
   static final instance = SquareInteractionService();
   final _states = <String, Map<String, dynamic>>{};
@@ -83,7 +83,7 @@ class SquareInteractionService extends ChangeNotifier {
       }
       notifyListeners();
     } on Object {
-      /* 互动失败不阻断正文；用户可通过原下拉刷新重试。 */
+      /* 互动失败不阻断正文；用户可通过原下拉刷新重试。 / The interaction failure does not block the text; users can refresh and try again through the original drop-down. */
     } finally {
       for (final c in work.values) {
         if (!c.isCompleted) c.complete();
@@ -182,9 +182,9 @@ class SquareInteractionService extends ChangeNotifier {
   }
 }
 
-// 呈现帖子点赞、评论和收藏的共用互动栏。
+// 呈现帖子点赞、评论和收藏的共用互动栏。 / Display a shared interaction column showing likes, comments and favorites on posts.
 
-/// 广场卡片底部互动栏（点赞 / 评论 / 收藏），图片/视频/文章卡共用同一版式。
+/// 广场卡片底部互动栏（点赞 / 评论 / 收藏），图片/视频/文章卡共用同一版式。 / The interactive bar at the bottom of the plaza card (like / comment / bookmark) shares the same layout for images/videos/article cards.
 class SquarePostActions extends StatefulWidget {
   const SquarePostActions({super.key, this.onComment, this.postId});
   final String? postId;
@@ -205,7 +205,7 @@ class _SquarePostActionsState extends State<SquarePostActions> {
       api = context.read<SquareApiClient>();
       sessions = context.read<SquareSessionProvider>();
     } on Object {
-      /* 测试/离线展示允许没有业务提供器。 */
+      /* 测试/离线展示允许没有业务提供器。 / Testing/offline display allows without a business provider. */
     }
     if (widget.postId != null && api != null && sessions != null) {
       unawaited(service.load(widget.postId!, api!, sessions!));

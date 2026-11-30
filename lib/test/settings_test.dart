@@ -1,4 +1,4 @@
-// 验证隐私及首页设置。
+// 验证隐私及首页设置。 / Verify privacy and home page settings.
 
 import 'dart:async';
 import 'dart:convert';
@@ -34,7 +34,7 @@ void main() {
   group('user_home_tab_setting_test', _registerHome);
 }
 
-// 验证主页私信隐私保存、身份切换隔离及黑名单解除。
+// 验证主页私信隐私保存、身份切换隔离及黑名单解除。 / Verify the privacy preservation of private messages on the homepage, identity switching isolation and blacklist removal.
 
 class _Identity extends Fake implements CurrentUserContext {
   String cid = testMlsCidNumber;
@@ -540,7 +540,7 @@ void _registerPrivacy() {
   });
 }
 
-// 验证首页偏好持久化、同款布局及保存失败保留原状态。
+// 验证首页偏好持久化、同款布局及保存失败保留原状态。 / Verify the persistence of the homepage preferences, the same layout and the failure of saving to keep the original state.
 
 void _registerHome() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -601,7 +601,7 @@ void _registerHome() {
   });
 
   testWidgets('首页设置位于安全和关于之间并同行显示广场与同款 Switch', (tester) async {
-    // 新增隐私分组后使用足够长的视口，继续同时核对三个分组的实际几何顺序。
+    // 新增隐私分组后使用足够长的视口，继续同时核对三个分组的实际几何顺序。 / After adding the privacy grouping, use a sufficiently long viewport to continue to check the actual geometric order of the three groups at the same time.
     tester.view.physicalSize = const Size(411, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -639,7 +639,7 @@ void _registerHome() {
       tester.getTopLeft(homeSetting).dy,
       lessThan(tester.getTopLeft(find.text('关于')).dy),
     );
-    // 首页设置与“我的”主页的“设置”入口共享唯一行高令牌，任何屏幕倍率都不得分叉。
+    // 首页设置与“我的”主页的“设置”入口共享唯一行高令牌，任何屏幕倍率都不得分叉。 / The home page settings share the only line-high token with the "Settings" entrance of the "My" homepage, and no screen magnification will be forked.
     final tileContext = tester.element(tileFinder);
     expect(
       tester.getSize(tileFinder).height,

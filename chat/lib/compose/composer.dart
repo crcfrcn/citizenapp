@@ -1,4 +1,4 @@
-// 处理聊天输入、录音及发送交互。
+// 处理聊天输入、录音及发送交互。 / Handle chat input, recording and sending interaction.
 
 import 'dart:async';
 
@@ -8,18 +8,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
 import 'package:provider/provider.dart';
 
-// 统一文本、语音、表情和功能输入，管理录音手势及面板布局。
+// 统一文本、语音、表情和功能输入，管理录音手势及面板布局。 / Unify text, voice, expression and function input, and manage recording gestures and panel layout.
 
 enum ChatInputMode { keyboard, voice }
 
 enum _VoiceDragTarget { none, cancel, send }
 
-/// 文本态与语音态共用的唯一输入控件高度，禁止两种模式各自漂移。
+/// 文本态与语音态共用的唯一输入控件高度，禁止两种模式各自漂移。 / The unique input control height shared by the text state and the voice state prohibits the two modes from drifting separately.
 const double _inputControlHeight = 42;
 const double _inputTextFontSize = 15;
 const double _inputTextLineHeight = 22;
 
-/// 聊天页唯一输入栏：语音/键盘、输入区、表情/贴纸、加号按固定顺序排列。
+/// 聊天页唯一输入栏：语音/键盘、输入区、表情/贴纸、加号按固定顺序排列。 / The unique input bar on the chat page: voice/keyboard, input area, emoji/sticker, plus sign are arranged in a fixed order.
 class ComposerBar extends StatefulWidget {
   const ComposerBar({
     super.key,
@@ -118,7 +118,7 @@ class _ComposerBarState extends State<ComposerBar> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 确认稿的唯一垂直顺序：输入栏在上，表达/功能面板在下。
+            // 确认稿的唯一垂直顺序：输入栏在上，表达/功能面板在下。 / The unique vertical order of the confirmation draft: the input column is at the top, and the expression/function panel is at the bottom.
             Padding(
               padding: EdgeInsets.fromLTRB(
                 AppLayout.scaled(context, 8),
@@ -127,7 +127,7 @@ class _ComposerBarState extends State<ComposerBar> {
                 AppLayout.scaled(context, 7) + (panelOpen ? 0 : safeBottom),
               ),
               child: Row(
-                // 按钮与可变高度输入区始终共用同一水平中心线。
+                // 按钮与可变高度输入区始终共用同一水平中心线。 / The button and the variable height input area always share the same horizontal center line.
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   _roundIconButton(
@@ -164,7 +164,7 @@ class _ComposerBarState extends State<ComposerBar> {
     );
   }
 
-  /// 文本/语音两态共用同一胶囊表面，表情入口固定在内部右侧。
+  /// 文本/语音两态共用同一胶囊表面，表情入口固定在内部右侧。 / The text/voice both states share the same capsule surface, and the expression entrance is fixed on the right side of the interior.
   Widget _buildInputArea(BuildContext context) {
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -174,7 +174,7 @@ class _ComposerBarState extends State<ComposerBar> {
         key: const ValueKey('chat-input-surface'),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerHigh,
-          // 输入区是紧凑圆角长方形，不使用胶囊形大圆角。
+          // 输入区是紧凑圆角长方形，不使用胶囊形大圆角。 / The input area is a compact rounded rectangle, and does not use capsule-shaped large rounded corners.
           borderRadius: BorderRadius.circular(AppLayout.scaled(context, 10)),
         ),
         child: Row(
@@ -202,7 +202,7 @@ class _ComposerBarState extends State<ComposerBar> {
   Widget _buildTextField(BuildContext context) {
     final lineHeight = AppLayout.scaled(context, _inputTextLineHeight);
     return ConstrainedBox(
-      // 单行文本态与语音态统一为 42px；多行内容仍可向上增长至 4 行。
+      // 单行文本态与语音态统一为 42px；多行内容仍可向上增长至 4 行。 / The single-line text state and the voice state are unified to 42px; the multi-line content can still be increased to 4 lines.
       constraints: BoxConstraints(
         minHeight: AppLayout.scaled(context, _inputControlHeight),
       ),
@@ -225,26 +225,26 @@ class _ComposerBarState extends State<ComposerBar> {
         cursorHeight: lineHeight,
         textInputAction: TextInputAction.send,
         onTap: widget.onTextInputTap,
-        // Flutter 对 send 的默认 onEditingComplete 会主动 unfocus。聊天必须
-        // 覆盖该默认行为，让用户发送后继续保持键盘和输入焦点。
+        // Flutter 对 send 的默认 onEditingComplete 会主动 unfocus。聊天必须 / Flutter's default onEditingComplete for send will actively unfocus. Chat must
+        // 覆盖该默认行为，让用户发送后继续保持键盘和输入焦点。 / Override the default behavior and let the user continue to focus on the keyboard and input after sending.
         onEditingComplete: () {},
         onSubmitted: _submit,
         decoration: InputDecoration(
           hintText: '输入消息',
           isDense: true,
           isCollapsed: true,
-          // 聊天输入栏必须覆盖全局表单 52px 最小高度，否则正式主题会把
-          // 42px 输入区重新撑高，并把按 42px 计算的文字/光标留在上半部。
+          // 聊天输入栏必须覆盖全局表单 52px 最小高度，否则正式主题会把 / The chat input bar must cover the minimum height of the global form 52px, otherwise the official theme will
+          // 42px 输入区重新撑高，并把按 42px 计算的文字/光标留在上半部。 / The 42px input area is held high again, and the text/cursor calculated by 42px is left in the upper half.
           constraints: BoxConstraints(
             minHeight: AppLayout.scaled(context, _inputControlHeight),
           ),
-          // 42px 输入区减去 22px 文字行，剩余空间上下各 10px；提示文字、
-          // 输入文字和光标因此共用输入区的真实几何中心线。
+          // 42px 输入区减去 22px 文字行，剩余空间上下各 10px；提示文字、 / 42px input area minus 22px text lines, the remaining space is 10px each; prompt text,
+          // 输入文字和光标因此共用输入区的真实几何中心线。 / Therefore, the input text and the cursor share the real geometric center line of the input area.
           contentPadding: EdgeInsets.symmetric(
             horizontal: AppLayout.scaled(context, 14),
             vertical: AppLayout.scaled(context, 10),
           ),
-          // 中间区域只由外层 chat-input-surface 绘制一层圆角长方形背景。
+          // 中间区域只由外层 chat-input-surface 绘制一层圆角长方形背景。 / In the middle area, only a rounded rectangular background is drawn from the outer chat-input-surface.
           filled: false,
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
@@ -275,7 +275,7 @@ class _ComposerBarState extends State<ComposerBar> {
         if (_voicePointer != event.pointer || _voiceStart == null) return;
         final target = _voiceTargetAt(event.position);
         _setVoiceDragTarget(target);
-        // 浮层尚未出现时保留原上滑 48px 取消兜底；浮层出现后只认真实目标。
+        // 浮层尚未出现时保留原上滑 48px 取消兜底；浮层出现后只认真实目标。 / Before the overlay appears, keep the existing 48px upward-swipe cancellation fallback; once it appears, use only the actual target.
         final cancel =
             target == _VoiceDragTarget.cancel ||
             (_voiceOverlayEntry == null &&
@@ -396,7 +396,7 @@ class _ComposerBarState extends State<ComposerBar> {
   Rect? _targetRect(GlobalKey key) {
     final box = key.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return null;
-    // 稍微扩展命中区域，手指遮挡目标时也能稳定选中。
+    // 稍微扩展命中区域，手指遮挡目标时也能稳定选中。 / Slightly expand the hit area, and it can also be selected stably when the finger covers the target.
     return (box.localToGlobal(Offset.zero) & box.size).inflate(
       AppLayout.scaled(context, 10),
     );
@@ -459,8 +459,8 @@ class _VoiceRecordingOverlay extends StatelessWidget {
           child: Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              // 浮层位于屏幕下半部，但与输入栏保留明确间隔；既不回到屏幕
-              // 正中，也不能贴住“按住 说话”按钮。
+              // 浮层位于屏幕下半部，但与输入栏保留明确间隔；既不回到屏幕 / The floating layer is located in the lower half of the screen, but it is clearly separated from the input bar; it does not return to the screen.
+              // 正中，也不能贴住“按住 说话”按钮。 / In the middle, you can't stick to the "Speak" button.
               padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 148)),
               child: Material(
                 key: const ValueKey('chat-voice-recording-overlay'),

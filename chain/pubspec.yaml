@@ -1,4 +1,4 @@
-# 声明包身份、工作区归属及现有依赖。
+# 声明包身份、工作区归属及现有依赖。 / Declare the identity of the package, the ownership of the work area and the existing dependencies.
 
 name: citizen_chain
 description: CitizenApp verified light-client business data and synchronization.

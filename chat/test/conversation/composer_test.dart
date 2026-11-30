@@ -1,11 +1,11 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'package:chat/compose/panel.dart';
 import 'package:chat/compose/sticker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证私聊功能动作及群聊转账和通话限制。
+// 验证私聊功能动作及群聊转账和通话限制。 / Verify the action of private chat function and group chat transfer and call restrictions.
 
 void _registerComposerActionPanel() {
   testWidgets('direct chat exposes seven actions', (tester) async {
@@ -40,7 +40,7 @@ void _registerComposerActionPanel() {
   });
 }
 
-// 验证贴纸分类呈现及包和贴纸标识回调。
+// 验证贴纸分类呈现及包和贴纸标识回调。 / Verify the classification presentation of stickers and the callback of package and sticker identification.
 
 void _registerStickerPanel() {
   testWidgets('点选贴纸回调 (packId, stickerId)', (tester) async {
@@ -58,9 +58,9 @@ void _registerStickerPanel() {
         ),
       ),
     );
-    await tester.pump(); // 不 settle:Image.asset 异步解码不阻塞交互
+    await tester.pump(); // 不 settle:Image.asset 异步解码不阻塞交互 / Not settle: Image.asset asynchronous decoding does not block interaction
 
-    // 首个分类(表情)默认展示,点第一个贴纸 grinning_face。
+    // 首个分类(表情)默认展示,点第一个贴纸 grinning_face。 / The first category (emoji) is displayed by default, and click the first sticker grinning_face.
     await tester.tap(find.byKey(const ValueKey('sticker-grinning_face')));
     await tester.pump();
 

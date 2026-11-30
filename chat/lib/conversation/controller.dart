@@ -1,4 +1,4 @@
-// 协调消息快照、会话列表及刷新动作。
+// 协调消息快照、会话列表及刷新动作。 / Coordinate message snapshots, session lists and refresh actions.
 
 import 'dart:async';
 
@@ -11,7 +11,7 @@ import 'package:chat/runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 
-// 管理会话本地快照、乐观消息、通知刷新和前后台生命周期。
+// 管理会话本地快照、乐观消息、通知刷新和前后台生命周期。 / Manage session local snapshots, optimistic messages, notification refreshes and front-end lifecycle.
 
 typedef ChatMessageSnapshot = ({
   List<ChatStoredMessage> messages,
@@ -41,10 +41,10 @@ typedef ChatResolveMediaPathsCallback = Future<Map<String, String>> Function(
 typedef ChatMarkReadCallback = Future<void> Function(int readThroughMillis);
 typedef ChatControllerPauseCallback = Future<void> Function();
 
-/// 单个会话的通用 UI 运行控制器。
+/// 单个会话的通用 UI 运行控制器。 / The general UI running controller for a single session.
 ///
-/// 控制器只管理本地消息快照、乐观气泡、WSS 通知、数据刷新和前后台生命周期。
-/// 完整会话页从同一 ChatRuntime 生成这些运行回调；产品App只提供展示、发送资格和产品动作。
+/// 控制器只管理本地消息快照、乐观气泡、WSS 通知、数据刷新和前后台生命周期。 / The controller only manages local message snapshots, optimistic bubbles, WSS notifications, data refresh and front-end lifecycle.
+/// 完整会话页从同一 ChatRuntime 生成这些运行回调；产品App只提供展示、发送资格和产品动作。 / The complete session page generates these run callbacks from the same ChatRuntime; the product app only provides display, sending qualifications and product actions.
 class ChatConversationController extends ChangeNotifier
     with WidgetsBindingObserver {
   ChatConversationController({
@@ -99,7 +99,7 @@ class ChatConversationController extends ChangeNotifier
   bool get attachmentBusy => _attachmentBusy;
   int get optimisticMessageCount => _optimisticMessages.length;
 
-  /// 启动一次控制器。重复调用不会重复注册生命周期或建立实时订阅。
+  /// 启动一次控制器。重复调用不会重复注册生命周期或建立实时订阅。 / Start the controller once. Repeated calls will not duplicate lifecycle registration or real-time subscriptions.
   void start() {
     if (_started || _disposed) {
       return;
@@ -135,7 +135,7 @@ class ChatConversationController extends ChangeNotifier
     );
   }
 
-  /// 主动暂停实时订阅；再次进入前台时由生命周期统一恢复。
+  /// 主动暂停实时订阅；再次进入前台时由生命周期统一恢复。 / Actively suspend real-time subscription; when entering the front desk again, it will be restored by lifecycle.
   void pause() {
     if (_disposed) {
       return;
@@ -160,7 +160,7 @@ class ChatConversationController extends ChangeNotifier
     unawaited(created.catchError((_) {}));
   }
 
-  /// 读取本地真值并原位刷新消息。网络通知只负责触发此方法。
+  /// 读取本地真值并原位刷新消息。网络通知只负责触发此方法。 / Read the local truth and refresh the message in place. Network notifications are only responsible for triggering this method.
   Future<void> reloadMessages() async {
     if (_disposed) {
       return;
@@ -217,7 +217,7 @@ class ChatConversationController extends ChangeNotifier
     try {
       await callback(readThroughMillis);
     } catch (_) {
-      // 已读写入失败时保留未读数；下次当前页快照刷新会自然重试。
+      // 已读写入失败时保留未读数；下次当前页快照刷新会自然重试。 / If the read and write fails, the unread number will be kept; the next time the current page snapshot is refreshed, it will retry naturally.
     }
     if (_disposed || generation != _messageReloadGeneration) {
       return;
@@ -273,7 +273,7 @@ class ChatConversationController extends ChangeNotifier
         animated: false,
       );
     } catch (_) {
-      // 媒体尚未到达时保留占位，不把附件缓存状态误报为正文读取失败。
+      // 媒体尚未到达时保留占位，不把附件缓存状态误报为正文读取失败。 / When the media has not arrived, it will retain the placehold, and the cache status of the attachment will not be misreported as a text reading failure.
     }
   }
 
@@ -310,14 +310,14 @@ class ChatConversationController extends ChangeNotifier
       _stopRealtime = stop;
       return stop != null;
     } catch (_) {
-      // 实时连接由Runtime静默恢复；连接状态只在聊天列表展示。
+      // 实时连接由Runtime静默恢复；连接状态只在聊天列表展示。 / The real-time connection is silently restored by Runtime; the connection status is only displayed in the chat list.
       return false;
     } finally {
       _realtimeConnecting = false;
     }
   }
 
-  /// 用户重试复用原会话发送入口；网络恢复仍由账户Hub单飞处理。
+  /// 用户重试复用原会话发送入口；网络恢复仍由账户Hub单飞处理。 / The user retrys to reuse the original session to send the entrance; the network recovery is still handled by the account Hub alone.
   Future<void> retry() async {
     await _syncAndReload(silent: false);
   }
@@ -604,9 +604,9 @@ typedef ChatConversationListRefreshCallback = Future<bool> Function(
   String scope,
 );
 
-/// 会话列表只协调生命周期、WSS订阅和本地刷新；恢复与补发由Runtime唯一处理。
+/// 会话列表只协调生命周期、WSS订阅和本地刷新；恢复与补发由Runtime唯一处理。 / The session list only coordinates lifecycle, WSS subscription and local refresh; recovery and reissue are only handled by Runtime.
 ///
-/// 控制器直接持有同一 ChatRuntime；产品列表只提供业务数据刷新，不接触具体实时连接入口。
+/// 控制器直接持有同一 ChatRuntime；产品列表只提供业务数据刷新，不接触具体实时连接入口。 / The controller directly holds the same ChatRuntime; the product list only provides business data refresh and does not touch the specific real-time connection entrance.
 class ChatConversationListController extends ChangeNotifier
     with WidgetsBindingObserver {
   ChatConversationListController({
@@ -630,7 +630,7 @@ class ChatConversationListController extends ChangeNotifier
   int _realtimeGeneration = 0;
   bool _realtimeFailed = false;
 
-  /// 初次握手和正常重连静默；实际尝试失败后只交付列表顶部的中性状态文字。
+  /// 初次握手和正常重连静默；实际尝试失败后只交付列表顶部的中性状态文字。 / The first handshake and normal reconnection are silent; after the actual attempt fails, only the neutral state text at the top of the list is delivered.
   String? get connectionLabel =>
       isActive && _scope != null && _realtimeFailed ? '连接中' : null;
 

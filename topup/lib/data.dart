@@ -1,4 +1,4 @@
-// 充值模型、报价、订单绑定及ERC20编解码。
+// 充值模型、报价、订单绑定及ERC20编解码。 / Top-up model, quotation, order binding and ERC20 coding and decoding.
 
 import 'dart:convert';
 import 'dart:math';
@@ -14,9 +14,9 @@ import 'package:citizen_sdk/citizen_sdk.dart'
 import 'package:crypto/crypto.dart';
 import 'package:citizen_network/http.dart';
 
-// 定义固定充值币轨、整数报价、配置指纹及签后订单模型。
+// 定义固定充值币轨、整数报价、配置指纹及签后订单模型。 / Define fixed top-up currency tracks, integer quotations, configuration fingerprints and post-signed order models.
 
-/// 精确主网标识；会话批准的链列表不等于钱包的本次付款网络。
+/// 精确主网标识；会话批准的链列表不等于钱包的本次付款网络。 / Accurate main network identification; the chain list approved by the session is not equal to the payment network of the wallet.
 enum TopupNetwork {
   ethereum('ethereum', 'eip155:1', 1),
   base('base', 'eip155:8453', 8453),
@@ -119,7 +119,7 @@ class TopupPackage {
   String amount(TopupRail rail) =>
       payments[rail.key] ?? (throw const FormatException('该报价不支持当前币轨'));
 
-  /// 输入接受整数公民币或.00写法；全程使用整数分和最小单位，不经过浮点数。
+  /// 输入接受整数公民币或.00写法；全程使用整数分和最小单位，不经过浮点数。 / Enter and accept integer citizen coins or .00 writing method; use integer fractions and minimum units throughout the whole process, without going through floating point numbers.
   factory TopupPackage.input(String input) {
     if (input.length > 24 ||
         !RegExp(r'^[1-9][0-9]*(?:\.00)?$').hasMatch(input)) {
@@ -224,7 +224,7 @@ class TopupConfig {
     return TopupConfig(ready: true, rails: List.unmodifiable(rails));
   }
 
-  /// 消费CitizenServe公开合同：固定12行UTF-8/LF，显示文字及JSON顺序不参与。
+  /// 消费CitizenServe公开合同：固定12行UTF-8/LF，显示文字及JSON顺序不参与。 / Consumption CitizenServe public contract: fixed 12 lines UTF-8/LF, display text and JSON order do not participate.
   String get fingerprint {
     final lines = [
       'CitizenServe Topup Config',
@@ -280,7 +280,7 @@ class TopupConfig {
   }
 }
 
-/// 一次点击固定币种、金额和主网；本地订单冻结本次选择，不恢复或重付旧单。
+/// 一次点击固定币种、金额和主网；本地订单冻结本次选择，不恢复或重付旧单。 / One click on the fixed currency, amount and main network; the local order freezes this selection, and the old order will not be restored or repaid.
 class TopupSelection {
   factory TopupSelection({
     required String token,
@@ -309,10 +309,10 @@ class TopupSelection {
   };
 }
 
-/// 充值固定使用MetaMask；标识只用于本地订单，图标不承担付款选择。
+/// 充值固定使用MetaMask；标识只用于本地订单，图标不承担付款选择。 / MetaMask is used for recharge; the logo is only used for local orders, and the icon does not bear the payment selection.
 abstract final class TopupWallet {
   static const id = 'metamask';
-  // MetaMask官方扩展app/images/logo/metamask-fox.svg，随包绘制，不请求远程图片。
+  // MetaMask官方扩展app/images/logo/metamask-fox.svg，随包绘制，不请求远程图片。 / MetaMask official extension app/images/logo/metamask-fox.svg, draw with the package, do not request remote pictures.
   static const logo = r'''<svg width="35" height="34" viewBox="0 0 35 34" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M32.7077 32.7522L25.1688 30.5174L19.4833 33.9008L15.5167 33.8991L9.82793 30.5174L2.29225 32.7522L0 25.0489L2.29225 16.4993L0 9.27094L2.29225 0.312256L14.0674 7.31554H20.9326L32.7077 0.312256L35 9.27094L32.7077 16.4993L35 25.0489L32.7077 32.7522Z" fill="#FF5C16"/>
 <path d="M2.29395 0.312256L14.0691 7.32047L13.6008 12.1301L2.29395 0.312256Z" fill="#FF5C16"/>
@@ -339,12 +339,12 @@ abstract final class TopupWallet {
 </svg>''';
 }
 
-/// 签名前只持有内存报价和随机恢复凭据，不是数据库订单。
+/// 签名前只持有内存报价和随机恢复凭据，不是数据库订单。 / Before signing, only memory quotations and random recovery credentials are held, not database orders.
 class TopupDraft {
   TopupDraft._(this.fields, this.recoveryToken);
   final Map<String, Object?> fields;
   final String recoveryToken;
-  static const action = 18; // qr-protocol registry/actions.yaml 的 topup 公共动作码。
+  static const action = 18; // qr-protocol registry/actions.yaml 的 topup 公共动作码。 / The topup public action code of qr-protocol registry/actions.yaml.
   factory TopupDraft.create(TopupSelection selection, String account) {
     final config = TopupConfig.local(),
         rail = config.rail(selection.token, selection.network),
@@ -516,7 +516,7 @@ class TopupPayment {
   }
 }
 
-/// 仅由原生付款网络核验返回；回跳、JS布尔值和交易哈希不能替代证据。
+/// 仅由原生付款网络核验返回；回跳、JS布尔值和交易哈希不能替代证据。 / Only the native payment network is verified and returned; bounce, JS Boolean value and transaction hash cannot replace evidence.
 class TopupProof {
   const TopupProof._(
     this.network,
@@ -621,9 +621,9 @@ void exactTopupFields(Map<String, dynamic> value, Set<String> expected) {
   }
 }
 
-/// 客户端公开节点只用于构造和广播U交易，不是服务端验款或NRC秘密端点。
+/// 客户端公开节点只用于构造和广播U交易，不是服务端验款或NRC秘密端点。 / The client public node is only used to construct and broadcast U transactions, not for server verification or NRC secret endpoints.
 abstract final class TopupRpcConfig {
-  // 与服务端相同的唯一公开入口；不读取环境变量、节点Key或自定义URL。
+  // 与服务端相同的唯一公开入口；不读取环境变量、节点Key或自定义URL。 / The same unique public entrance as the server; do not read environment variables, node Key or custom URL.
   static const ethereum = 'https://ethereum-rpc.publicnode.com';
   static const base = 'https://mainnet.base.org';
   static const bnb = 'https://bsc-dataseed.bnbchain.org';
@@ -649,7 +649,7 @@ abstract final class TopupRpcConfig {
 String topupOrigin(String origin) =>
     Uri.parse(CitizenServeApiConfig.normalize('$origin/api')).origin;
 
-/// 付款后的HTTPS受理快照；保存服务身份，不把未经签名验真的结果当到账。
+/// 付款后的HTTPS受理快照；保存服务身份，不把未经签名验真的结果当到账。 / HTTPS acceptance snapshot after payment; save the service identity, and do not treat the unsigned verification results as credited.
 class TopupReceipt {
   TopupReceipt._(this._data);
   final Map<String, dynamic> _data;
@@ -857,15 +857,15 @@ class TopupReceipt {
       : '发币请求已受理，等待完成结果';
 }
 
-/// 只能由现有SDK纯验签生成，不能由推送布尔值或外部JSON构造。
+/// 只能由现有SDK纯验签生成，不能由推送布尔值或外部JSON构造。 / It can only be generated by pure signature verification of the existing SDK, and cannot be constructed by push Boolean values or external JSON.
 class VerifiedTopupReceipt {
   const VerifiedTopupReceipt._(this.receipt);
   final TopupReceipt receipt;
 }
 
-// 冻结并编码ERC20付款及完整订单绑定，将SDK验真归入原单。
+// 冻结并编码ERC20付款及完整订单绑定，将SDK验真归入原单。 / Freeze and encode ERC20 payment and complete order binding, and classify the SDK authentication into the original order.
 
-/// 按原订单冻结合约、链号、零原生币金额和附有完整绑定的交易输入。
+/// 按原订单冻结合约、链号、零原生币金额和附有完整绑定的交易输入。 / According to the original order, freeze the contract, chain number, zero original coin amount and transaction input with complete binding.
 Map<String, Object> erc20Transaction(TopupPayment payment, String binding) => {
   'to': payment.asset,
   'value': '0x0',
@@ -877,7 +877,7 @@ Map<String, Object> erc20Transaction(TopupPayment payment, String binding) => {
   ),
 };
 
-/// 将 SDK 的单轮链上事实归入原订单，重试和发币由 App 调度。
+/// 将 SDK 的单轮链上事实归入原订单，重试和发币由 App 调度。 / The single-wheel chain facts of the SDK are classified into the original order, and the retry and currency issuance are scheduled by the App.
 Future<TopupProof> verifyErc20Payment(
   TopupPayment payment,
   String? payer,
@@ -916,7 +916,7 @@ Future<TopupProof> verifyErc20Payment(
   });
 }
 
-/// 订单绑定为恰好 32 字节的小写十六进制正文。
+/// 订单绑定为恰好 32 字节的小写十六进制正文。 / The order is bound to a case hexadecimal body of exactly 32 bytes.
 Uint8List _bindingBytes(String binding) {
   if (binding.length != 64 || !RegExp(r'^[0-9a-f]{64}$').hasMatch(binding)) {
     throw const FormatException('充值绑定无效');

@@ -1,4 +1,4 @@
-// 个人链调用、存储编解码、扫描发现和地址派生。
+// 个人链调用、存储编解码、扫描发现和地址派生。 / Personal chain call, storage coding and decoding, scanning discovery and address derivation.
 
 import 'package:citizen_citizen/proposal/vote.dart'
     show InternalVoteQueryService, InternalVoteService;
@@ -24,12 +24,12 @@ import 'members.dart';
 import 'proposals.dart';
 import 'storage.dart';
 
-// 准备个人多签创建和关闭，查询账户并严格解码业务提案。
+// 准备个人多签创建和关闭，查询账户并严格解码业务提案。 / Prepare to create and close multiple signatures, query the account and strictly decode the business proposal.
 
-/// Personal 链上交互服务。
+/// Personal 链上交互服务。 / Personal on-chain interactive service.
 ///
-/// 只负责个人多签的创建、关闭、查询和 Personal ProposalData 解码；
-/// 机构多签链访问由 `citizen/institution` 的 InstitutionChainService 处理。
+/// 只负责个人多签的创建、关闭、查询和 Personal ProposalData 解码； / Only responsible for the creation, closure, query and decoding of Personal ProposalData;
+/// 机构多签链访问由 `citizen/institution` 的 InstitutionChainService 处理。 / Institutional multi-signature chain access is handled by the InstitutionChainService of `citizen/institution`.
 class PersonalManageService {
   PersonalManageService({
     CitizenSdk? chain,
@@ -177,7 +177,7 @@ class PersonalManageService {
     0x74,
   ]; // "per-mgmt"
 
-  /// 提交 Personal::propose_create extrinsic（个人多签，无需 CID）。
+  /// 提交 Personal::propose_create extrinsic（个人多签，无需 CID）。 / Submit Personal::propose_create extrinsic (personal multi-sign, no CID required).
   Future<
     ({
       String txHash,
@@ -227,7 +227,7 @@ class PersonalManageService {
     );
   }
 
-  /// 构造个人多签创建 call_data。用于生产提交与测试逐字节对齐。
+  /// 构造个人多签创建 call_data。用于生产提交与测试逐字节对齐。 / Construct personal multi-sign to create call_data. It is used for production submission and test byte-by-byte alignment.
   @visibleForTesting
   static Future<Uint8List> buildProposeCreatePersonalCallData({
     required CitizenCallBuilder buildCall,
@@ -285,7 +285,7 @@ class PersonalManageService {
     }
   }
 
-  /// 提交 Personal::propose_close extrinsic。
+  /// 提交 Personal::propose_close extrinsic。 / Submit Personal::propose_close extrinsic.
   Future<({String txHash, int usedNonce, BigInt proposalId})>
   submitProposeClosePersonal({
     required String accountId,
@@ -338,7 +338,7 @@ class PersonalManageService {
     );
   }
 
-  /// 撤销候选只能取同一finalized块中冻结且尚未投票的钱包。
+  /// 撤销候选只能取同一finalized块中冻结且尚未投票的钱包。 / The cancellation candidate can only take the wallet that is frozen and has not been voted in the same finalized block.
   Future<List<String>> pendingCreateVoters(
     String accountId,
     BigInt proposalId,
@@ -353,7 +353,7 @@ class PersonalManageService {
     return members.where((id) => votes[id] == null).toList(growable: false);
   }
 
-  /// 使用同一公开投票服务完成热签或冷签；再次核验未投票资格，失败不重发。
+  /// 使用同一公开投票服务完成热签或冷签；再次核验未投票资格，失败不重发。 / Use the same public voting service to complete the hot visa or cold visa; check the non-voting qualification again, and the failure will not be resended.
   Future<bool> revokeCreate({
     required String accountId,
     required BigInt proposalId,
@@ -374,7 +374,7 @@ class PersonalManageService {
     return createRejectedAndCleared(accountId, proposalId);
   }
 
-  /// 只有确认为该账户的创建提案已否决且三项待建记录均消失，才允许清本机记录。
+  /// 只有确认为该账户的创建提案已否决且三项待建记录均消失，才允许清本机记录。 / Only when it is confirmed that the creation proposal for the account has been rejected and the three pending records have disappeared, can the local record be cleared.
   Future<bool> createRejectedAndCleared(
     String accountId,
     BigInt proposalId,
@@ -438,10 +438,10 @@ class PersonalManageService {
     return (query: query, meta: meta);
   }
 
-  /// 批量反查多个个人多签账户的发起人 / 账户名(`PersonalAccounts` 精确整键)。
+  /// 批量反查多个个人多签账户的发起人 / 账户名(`PersonalAccounts` 精确整键)。 / Batch reverse check the promoter/account name of multiple personal multi-signed accounts (`PersonalAccounts` precise key).
   ///
-  /// 返回以入参地址原样为键的 map;未注册或解码失败的地址值为 null。
-  /// 个人多签发现的唯一反查入口(批量读取与快照:多 key 一律批量,杜绝循环内逐条)。
+  /// 返回以入参地址原样为键的 map;未注册或解码失败的地址值为 null。 / Returns a map with the input address as the key; the address value that has not been registered or failed to decode is null.
+  /// 个人多签发现的唯一反查入口(批量读取与快照:多 key 一律批量,杜绝循环内逐条)。 / The only counter-check entrance for personal multi-signation found (batch reading and snapshot: multiple keys are all in batches, eliminating one by one in the loop).
   Future<Map<String, ({String creatorAccountId, String accountName})?>>
   fetchPersonalMetasBatch(
     Iterable<String> personalAccountIdList, {
@@ -484,7 +484,7 @@ class PersonalManageService {
     return result;
   }
 
-  /// 查询个人多签账户信息。
+  /// 查询个人多签账户信息。 / Inquire about personal multi-signing account information.
   Future<AccountInfo?> fetchPersonalAccount(String accountId) async {
     final runtime = await _getRuntimeContext(await _getFinalizedHead());
     final key = PersonalManageStorageCodec.personalAccountsKey(
@@ -516,10 +516,10 @@ class PersonalManageService {
     );
   }
 
-  /// 批量查询个人多签账户状态。
+  /// 批量查询个人多签账户状态。 / Check the status of personal multi-signing accounts in bulk.
   ///
-  /// 多签列表页不能对每个账户逐个调用 [fetchPersonalAccount]。
-  /// 这里按 storage 依赖分阶段批量读取：先读账户与管理员主体，再批量读动态阈值。
+  /// 多签列表页不能对每个账户逐个调用 [fetchPersonalAccount]。 / The multi-sign list page cannot call [fetchPersonalAccount] one by one for each account.
+  /// 这里按 storage 依赖分阶段批量读取：先读账户与管理员主体，再批量读动态阈值。 / Here, batch reading according to storage dependence: read the account and administrator body first, and then read the dynamic threshold in batches.
   Future<Map<String, AccountInfo?>> fetchPersonalAccountsBatch(
     Iterable<String> accountIdList, {
     int chunkSize = 100,
@@ -626,7 +626,7 @@ class PersonalManageService {
     return PersonalManageStorageCodec.decodeDynamicThreshold(data);
   }
 
-  /// 从 ProposalData 解码 Personal 创建或关闭提案。
+  /// 从 ProposalData 解码 Personal 创建或关闭提案。 / Create or close proposals from ProposalData decoding Personal.
   Object? decodePersonalProposalData(BigInt proposalId, Uint8List raw) {
     try {
       var offset = 0;
@@ -823,7 +823,7 @@ class PersonalManageService {
     return statusByte == 1 ? MultisigStatus.active : MultisigStatus.pending;
   }
 
-  /// 个人普通阈值允许1..=成员数，创建和注销仍由引擎要求全员。
+  /// 个人普通阈值允许1..=成员数，创建和注销仍由引擎要求全员。 / Personal ordinary threshold allows 1.. = Number of members, creation and cancellation are still required by the engine.
   static int minimumRegularThreshold(int adminsLen) {
     return 1;
   }
@@ -863,12 +863,12 @@ class PersonalManageService {
   }
 }
 
-// 解码个人多签生命周期、管理员及独立阈值快照。
+// 解码个人多签生命周期、管理员及独立阈值快照。 / Decode personal multi-sign lifecycle, administrator and independent threshold snapshots.
 
-/// 个人多签账户生命周期快照。
+/// 个人多签账户生命周期快照。 / Personal multi-sign account lifecycle snapshot.
 ///
-/// `Personal::PersonalAccounts` 只保存个人账户生命周期元数据；
-/// 管理员真源在 `Personal::AdminAccounts`，动态阈值真源在 `InternalVote`。
+/// `Personal::PersonalAccounts` 只保存个人账户生命周期元数据； / `Personal::PersonalAccounts` only saves personal account lifecycle metadata;
+/// 管理员真源在 `Personal::AdminAccounts`，动态阈值真源在 `InternalVote`。 / The administrator's true source is in `Personal::AdminAccounts`, and the dynamic threshold source is in `InternalVote`.
 class PersonalManageAccountSnapshot {
   const PersonalManageAccountSnapshot({
     required this.creatorAccount,
@@ -883,7 +883,7 @@ class PersonalManageAccountSnapshot {
   final int statusByte;
 }
 
-/// 管理员与阈值快照。
+/// 管理员与阈值快照。 / Administrator and threshold snapshot.
 class PersonalManageAdminSnapshot {
   const PersonalManageAdminSnapshot({
     required this.orgCode,
@@ -896,7 +896,7 @@ class PersonalManageAdminSnapshot {
   final List<PersonalMember> admins;
 }
 
-/// Personal 专属 storage codec。
+/// Personal 专属 storage codec。 / Personal exclusive storage codec.
 class PersonalManageStorageCodec {
   PersonalManageStorageCodec._();
 
@@ -996,15 +996,15 @@ class PersonalManageStorageCodec {
   }
 }
 
-// 从管理员反向索引发现本机相关个人多签并更新本地记录。
+// 从管理员反向索引发现本机相关个人多签并更新本地记录。 / From the administrator's reverse index, it is found that the relevant individuals of the machine have signed more than once and updated the local record.
 
-// 个人多签反向索引发现:后处理(批量读取与快照)。
+// 个人多签反向索引发现:后处理(批量读取与快照)。 / Personal multi-sign reverse index discovery: post-processing (batch reading and snapshot).
 //
-// 从 AdminAccounts 单次扫描结果(PersonalScanService)里筛出个人多签
-// (kind=Personal,且管理员含本地钱包),反查发起人 / 账户名后 upsert
-// `account`。机构账户登记与展示不走本服务。
+// 从 AdminAccounts 单次扫描结果(PersonalScanService)里筛出个人多签 / Filter out personal multiple signatures from the AdminAccounts single scan results (PersonalScanService)
+// (kind=Personal,且管理员含本地钱包),反查发起人 / 账户名后 upsert / (kind=Personal, and the administrator includes the local wallet), reverse check the promoter / account name after upsert
+// `account`。机构账户登记与展示不走本服务。 / `account`. The registration and display of institutional accounts do not go through this service.
 
-/// 个人多签后处理统计。
+/// 个人多签后处理统计。 / Personal multi-signature post-processing statistics.
 class PersonalManageDiscoveryStats {
   const PersonalManageDiscoveryStats({
     required this.subjectsScanned,
@@ -1038,7 +1038,7 @@ class PersonalManageDiscoveryService {
 
   final PersonalManageService _personalManage;
 
-  /// 处理一次共享扫描结果:筛出我的个人多签 → 批量反查发起人/账户名 → upsert Isar + 孤儿校验。
+  /// 处理一次共享扫描结果:筛出我的个人多签 → 批量反查发起人/账户名 → upsert Isar + 孤儿校验。 / Process a shared scan result: screen out my personal multiple signatures → batch reverse check the promoter/account name → upsert Isar + orphan verification.
   Future<PersonalManageDiscoveryStats> processScanned(
     PersonalScanResult scan, {
     required Set<String> myAccountIds,
@@ -1052,7 +1052,7 @@ class PersonalManageDiscoveryService {
       codeWhitelist: const {'PMUL'},
     );
 
-    // 批量反查发起人/账户名(PersonalAccounts 精确整键)。
+    // 批量反查发起人/账户名(PersonalAccounts 精确整键)。 / Batch check the promoter/account name (PersonalAccounts precise key).
     Map<String, ({String creatorAccountId, String accountName})?> metas;
     try {
       metas = await _personalManage.fetchPersonalMetasBatch(
@@ -1060,7 +1060,7 @@ class PersonalManageDiscoveryService {
       );
     } catch (e) {
       AppLog.d('[PersonalManageDiscovery] 批量反查个人多签元数据失败: $e');
-      // 反查整体失败时不做孤儿状态变更,避免把瞬时 RPC 失败误判为注销。
+      // 反查整体失败时不做孤儿状态变更,避免把瞬时 RPC 失败误判为注销。 / Do not change the orphan status when the overall failure is reversed, so as to avoid misjudging the instantaneous RPC failure as a logout.
       return PersonalManageDiscoveryStats(
         subjectsScanned: scan.totalKeys,
         matchedPersonals: mine.length,
@@ -1158,8 +1158,8 @@ class PersonalManageDiscoveryService {
           .findAll();
       for (final p in stalePersonals) {
         if (!scannedAccountIds.contains(_requireAccountId(p.accountId))) {
-          // 链上注销后仍保留本地账户入口，只把状态标成已注销；
-          // 用户在详情页点“删除”时才真正清空本机数据。
+          // 链上注销后仍保留本地账户入口，只把状态标成已注销； / After the on-chain cancellation, the local account entrance is still retained, and only the status is marked as canceled;
+          // 用户在详情页点“删除”时才真正清空本机数据。 / Users only empty the local data when they click "Delete" on the details page.
           await PersonalMultisigLocalState.putStatusInTxn(
             isar,
             p.accountId,
@@ -1180,9 +1180,9 @@ class PersonalManageDiscoveryService {
   }
 }
 
-// 按明确主体读取管理员名册及所属治理阈值并缓存结果。
+// 按明确主体读取管理员名册及所属治理阈值并缓存结果。 / Read the administrator roster and the governance threshold according to the clear subject and cache the results.
 
-/// 个人成员链读门面，按AccountId读取Personal成员表及InternalVote动态阈值。
+/// 个人成员链读门面，按AccountId读取Personal成员表及InternalVote动态阈值。 / Personal member chain reads the facade, and reads the Personal member table and InternalVote dynamic threshold according to AccountId.
 class PersonalMemberService {
   PersonalMemberService({
     CitizenSdk? chain,
@@ -1237,7 +1237,7 @@ class PersonalMemberService {
   ) async {
     final account = await _loadAccount(identity);
     if (account == null) return null;
-    // 完整权限仍要求同一 finalized 块的阈值读取成功，失败不把名册当权限快照。
+    // 完整权限仍要求同一 finalized 块的阈值读取成功，失败不把名册当权限快照。 / The complete permission still requires the threshold of the same finalized block to be read successfully, and the roster is not taken as a permission snapshot if it fails.
     final threshold = await _resolveThreshold(identity, account.runtime);
     account.state = account.state.copyWith(threshold: threshold ?? 0);
     account.thresholdLoaded = true;
@@ -1257,7 +1257,7 @@ class PersonalMemberService {
     late final Future<_AdminAccountCacheEntry?> pending;
     pending = _readAccount(identity)
         .then((account) {
-          // clearCache之后的迟到读取不重新填入已作废的缓存。
+          // clearCache之后的迟到读取不重新填入已作废的缓存。 / The late reading after clearCache will not be re-filled into the invalid cache.
           if (account != null && identical(_accountReads[key], pending)) {
             _cache[key] = account;
           }
@@ -1270,7 +1270,7 @@ class PersonalMemberService {
     return pending;
   }
 
-  /// 成员名册与完整状态共用唯一整键读取及公开解码。
+  /// 成员名册与完整状态共用唯一整键读取及公开解码。 / The member roster shares the unique whole key reading and public decoding with the complete state.
   Future<_AdminAccountCacheEntry?> _readAccount(
     PersonalMemberIdentity identity,
   ) async {
@@ -1290,7 +1290,7 @@ class PersonalMemberService {
     return _AdminAccountCacheEntry(decoded, runtime);
   }
 
-  /// 名册只消费人员；阈值失败不会丢弃同一缓存中已核实的人员集合。
+  /// 名册只消费人员；阈值失败不会丢弃同一缓存中已核实的人员集合。 / The roster only consumes personnel; if the threshold fails, the verified personnel collection in the same cache will not be discarded.
   Future<List<PersonalMember>> fetchAdmins(
     PersonalMemberIdentity identity,
   ) async => (await _loadAccount(identity))?.state.admins ?? const [];
@@ -1305,7 +1305,7 @@ class PersonalMemberService {
     if (!isCitizenAccountId(accountId)) {
       throw const FormatException('管理员账户标识无效');
     }
-    // 此入口仍是完整状态门禁，不能因只读名册解耦而跳过阈值故障。
+    // 此入口仍是完整状态门禁，不能因只读名册解耦而跳过阈值故障。 / This entrance is still a full-state access control, and the threshold failure cannot be skipped due to the decoupling of the read-only register.
     return ((await fetchByIdentity(identity))?.admins ??
             const <PersonalMember>[])
         .any((admin) => admin.accountId == accountId);
@@ -1368,12 +1368,12 @@ class _AdminAccountCacheEntry {
   bool isFresh(Duration ttl) => DateTime.now().difference(createdAt) < ttl;
 }
 
-// 解码管理员记录及账户资料，区分名册与独立阈值。
+// 解码管理员记录及账户资料，区分名册与独立阈值。 / Decode the administrator's records and account information to distinguish between rosters and independent thresholds.
 
 class PersonalMemberCodec {
   PersonalMemberCodec._();
 
-  /// 唯一的个人成员向量解码：钱包账户、姓、名；不读取机构成员布局。
+  /// 唯一的个人成员向量解码：钱包账户、姓、名；不读取机构成员布局。 / Only individual member vector decoding: wallet account, surname, first name; do not read the layout of institutional members.
   static (List<PersonalMember>, int)? decodeVector(Uint8List data, int offset) {
     try {
       final (count, size) = CitizenScale.readCompact(data, offset);
@@ -1431,7 +1431,7 @@ class PersonalMemberCodec {
     );
   }
 
-  /// 解码成员表的值；账户身份由实际存储键提供。
+  /// 解码成员表的值；账户身份由实际存储键提供。 / Decode the value of the member table; the account identity is provided by the actual storage key.
   static ({
     String orgCode,
     int kind,
@@ -1489,7 +1489,7 @@ class PersonalMemberCodec {
       CitizenScale.readUnsigned(data, offset, 4).toInt();
 }
 
-// 严格解码个人账户键对应的成员存储布局。
+// 严格解码个人账户键对应的成员存储布局。 / Strictly decode the member storage layout corresponding to the personal account key.
 
 class PersonalMemberStorageDecoded {
   const PersonalMemberStorageDecoded({
@@ -1518,7 +1518,7 @@ class PersonalMemberStorageCodec {
     return runtime.storageKey('Personal', 'AdminAccounts', [accountId]);
   }
 
-  /// [kind] 必须由扫描到的 pallet 名确定，不能再从机构 value 猜测。
+  /// [kind] 必须由扫描到的 pallet 名确定，不能再从机构 value 猜测。 / [Kind] must be determined by the scanned pallet name, and can no longer be guessed from the institutional value.
   static PersonalMemberStorageDecoded? tryDecode(
     Uint8List bytes, {
     required int kind,
@@ -1539,7 +1539,7 @@ class PersonalMemberStorageCodec {
     }
   }
 
-  /// Personal 的 key 仍是 32B personal_account。
+  /// Personal 的 key 仍是 32B personal_account。 / The key of Personal is still 32B personal_account.
   static Uint8List? extractPersonalAccountFromKey(Uint8List storageKey) {
     const expectedLength = 32 + 16 + 32;
     if (storageKey.length != expectedLength) return null;
@@ -1547,9 +1547,9 @@ class PersonalMemberStorageCodec {
   }
 }
 
-// 分页扫描并批读各类管理员名册，提取与本机账户相关的条目。
+// 分页扫描并批读各类管理员名册，提取与本机账户相关的条目。 / Paging and reading various administrator lists to extract items related to local accounts.
 
-/// 单条已解码的 AdminAccount 记录(地址 + 过滤所需字段)。
+/// 单条已解码的 AdminAccount 记录(地址 + 过滤所需字段)。 / A single decoded AdminAccount record (address + fields required for filtering).
 @immutable
 class PersonalScannedAccount {
   const PersonalScannedAccount({
@@ -1559,20 +1559,20 @@ class PersonalScannedAccount {
     required this.admins,
   });
 
-  /// 个人多签管理员表的唯一主键。
+  /// 个人多签管理员表的唯一主键。 / The only primary key of the personal multi-sign administrator table.
   final String accountId;
 
-  /// 个人多签业务分类码PMUL。
+  /// 个人多签业务分类码PMUL。 / Personal multi-sign business classification code PMUL.
   final String orgCode;
 
-  /// 个人多签记录分类，编码保持2。
+  /// 个人多签记录分类，编码保持2。 / Personal multi-sign record classification, and keep the code 2.
   final int kind;
 
-  /// 完整管理员人员集合；账户使用规范 AccountId，姓、名只用于展示。
+  /// 完整管理员人员集合；账户使用规范 AccountId，姓、名只用于展示。 / Complete collection of administrators; account usage specification AccountId, surname and first name are only for display.
   final List<PersonalMember> admins;
 }
 
-/// 一次全表扫描的结果。
+/// 一次全表扫描的结果。 / The result of a full table scan.
 @immutable
 class PersonalScanResult {
   const PersonalScanResult({
@@ -1581,13 +1581,13 @@ class PersonalScanResult {
     required this.partialFailure,
   });
 
-  /// 全部成功解码的条目(未过滤)。
+  /// 全部成功解码的条目(未过滤)。 / All successfully decoded entries (unfiltered).
   final List<PersonalScannedAccount> accounts;
 
-  /// 扫描到的 storage key 总数(含未能解码者),用于统计。
+  /// 扫描到的 storage key 总数(含未能解码者),用于统计。 / The total number of storage keys scanned (including those who failed to decode) is used for statistics.
   final int totalKeys;
 
-  /// 翻页或批量读取过程中出现过失败(结果可能不完整)。
+  /// 翻页或批量读取过程中出现过失败(结果可能不完整)。 / There has been a failure in the process of turning the page or batch reading (the result may be incomplete).
   final bool partialFailure;
 
   static const empty = PersonalScanResult(
@@ -1597,7 +1597,7 @@ class PersonalScanResult {
   );
 }
 
-/// 分类管理员 `AdminAccounts` 单次扫描服务。
+/// 分类管理员 `AdminAccounts` 单次扫描服务。 / Classification administrator `AdminAccounts` single scanning service.
 class PersonalScanService {
   PersonalScanService({
     CitizenSdk? chain,
@@ -1658,20 +1658,20 @@ class PersonalScanService {
   )
   _getStorageBatch;
 
-  /// 本次只允许扫描Personal的成员表。
+  /// 本次只允许扫描Personal的成员表。 / Only the member list of Personal is allowed to be scanned this time.
   final List<String> palletNames;
 
   static const Set<String> _allowedPalletNames = {'Personal'};
 
-  /// 翻页大小。
+  /// 翻页大小。 / Page-turning size.
   static const _pageSize = 256;
 
-  /// 单批 storage 读取上限(防 RPC 超时)。
+  /// 单批 storage 读取上限(防 RPC 超时)。 / Single batch storage read limit (anti-RPC timeout).
   static const _batchSize = 100;
 
-  /// 全表扫描 AdminAccounts,返回全部已解码条目。
+  /// 全表扫描 AdminAccounts,返回全部已解码条目。 / Scan the full table AdminAccounts to return all decoded entries.
   ///
-  /// [onProgress] 进度回调:(已扫描 key 数, 已知总数或 null, 已解码条目数)。
+  /// [onProgress] 进度回调:(已扫描 key 数, 已知总数或 null, 已解码条目数)。 / [onProgress] Progress callback: (number of scanned keys, known total number or null, number of decoded entries).
   Future<PersonalScanResult> scanAll({
     void Function(int scanned, int? total, int decoded)? onProgress,
   }) async {
@@ -1754,8 +1754,8 @@ class PersonalScanService {
     );
   }
 
-  /// 纯函数:从扫描结果里筛出"我的"账户(指定 kind,可选机构码白名单,
-  /// 且管理员集合含本地任一钱包账户 ID)。供个人多签发现复用,便于单测。
+  /// 纯函数:从扫描结果里筛出"我的"账户(指定 kind,可选机构码白名单, / Pure function: filter out "my" account from the scan results (specify kind, optional institution code whitelist,
+  /// 且管理员集合含本地任一钱包账户 ID)。供个人多签发现复用,便于单测。 / And the administrator collection includes any local wallet account ID). For individuals to sign more to find and reuse, which is convenient for single testing.
   static List<PersonalScannedAccount> filterMine(
     PersonalScanResult scan, {
     required Set<String> myAccountIds,
@@ -1774,7 +1774,7 @@ class PersonalScanService {
         .toList(growable: false);
   }
 
-  /// 每个短 prefix 同时携带 pallet 决定的主体类型，禁止再从 value 猜 kind。
+  /// 每个短 prefix 同时携带 pallet 决定的主体类型，禁止再从 value 猜 kind。 / Each short prefix carries the main type determined by pallet at the same time, and it is forbidden to guess kind from value.
   List<({Uint8List prefix, int kind})> _adminAccountsPrefixes(
     CitizenRuntimeContext runtime,
   ) {
@@ -1803,7 +1803,7 @@ class PersonalScanService {
   }
 }
 
-/// 个人主体、冻结成员及票据由本包组装；通用提案字段仍消费引擎公开查询。
+/// 个人主体、冻结成员及票据由本包组装；通用提案字段仍消费引擎公开查询。 / Individual subjects, frozen members and bills are assembled by this package; the general proposal field is still publicly queried by the consumption engine.
 class PersonalProposalQueryService extends ProposalQueryService {
   PersonalProposalQueryService({
     super.chain,
@@ -1893,7 +1893,7 @@ class PersonalProposalQueryService extends ProposalQueryService {
   }
 }
 
-/// 个人票据只以冻结钱包标识；批读和metadata存储编码使用引擎通用接口。
+/// 个人票据只以冻结钱包标识；批读和metadata存储编码使用引擎通用接口。 / Personal bills are only identified by frozen wallets; batch reading and metadata storage coding use the engine general interface.
 class PersonalVoteQueryService {
   PersonalVoteQueryService({
     CitizenSdk? chain,
@@ -1938,7 +1938,7 @@ class PersonalVoteQueryService {
   }
 }
 
-/// 个人派生op保持0x06，地址算法和字节不变。
+/// 个人派生op保持0x06，地址算法和字节不变。 / The personal derived op remains 0x06, and the address algorithm and byte remain unchanged.
 const int kOpPersonal = 0x06;
 Uint8List derivePersonalAccountId({
   required Uint8List creatorAccount,

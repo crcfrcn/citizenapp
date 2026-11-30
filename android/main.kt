@@ -1,4 +1,4 @@
-// 承载Android应用并桥接推送、权限、受保护记录及钱包回跳和后台擦除。
+// 承载Android应用并桥接推送、权限、受保护记录及钱包回跳和后台擦除。 / Carry Android applications and bridge push, permissions, protected records and wallet bounce and background erasure.
 
 package com.crcfrcn.citizenapp
 
@@ -58,7 +58,7 @@ class MainActivity : FlutterFragmentActivity() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 finishLaunchHandoff()
             } else {
-                // 没有系统启动层时不会回调退场；只在首帧已显示后限时释放等待。
+                // 没有系统启动层时不会回调退场；只在首帧已显示后限时释放等待。 / When there is no system startup layer, it will not call back and exit; only release and wait for a limited time after the first frame has been displayed.
                 window.decorView.postDelayed(finishLaunchWithoutSplash, 300)
             }
         }
@@ -67,7 +67,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
-        // 与 Cloudflare Worker FCM payload 的 android.notification.channel_id 一致。
+        // 与 Cloudflare Worker FCM payload 的 android.notification.channel_id 一致。 / Consistent with android.notification.channel_id of Cloudflare Worker FCM payload.
         private const val SQUARE_POST_CHANNEL_ID = "square_posts"
         private const val CHAT_NOTIFICATION_CHANNEL_ID = "chat_messages"
         private const val CHAT_NOTIFICATION_METHOD_CHANNEL = "citizenapp/chat_notifications"
@@ -93,8 +93,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     /**
-     * 已运行时的钱包回跳只把原 Activity 拉回前台。付款响应仍由 WebView 中的
-     * provider 经 Relay 收取，不把 citizenapp://topup 继续发送成 Flutter 路由。
+     * 已运行时的钱包回跳只把原 Activity 拉回前台。付款响应仍由 WebView 中的 / When running, the wallet bounces back and only pulls the original Activity back to the foreground. The payment response is still in WebView
+     * provider 经 Relay 收取，不把 citizenapp://topup 继续发送成 Flutter 路由。 / The provider is collected by Relay and does not continue to send citizenapp://topup as a Flutter route.
      */
     override fun onNewIntent(intent: Intent) {
         if (isTopupCallback(intent.data)) {
@@ -161,7 +161,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
         chatMediaChannel = ChatMediaChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         chatStorageChannel = ChatStorageChannel(this, flutterEngine.dartExecutor.binaryMessenger)
-        // 钱包SDK仅保存授权会话；密文在应用私有区，AES密钥只留Android Keystore。
+        // 钱包SDK仅保存授权会话；密文在应用私有区，AES密钥只留Android Keystore。 / The wallet SDK only saves the authorization session; the cryptic text is in the private area of the application, and the AES key is only left in Android Keystore.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "citizenapp/metamask")
             .setMethodCallHandler { call, result ->
                 try {
@@ -195,7 +195,7 @@ class MainActivity : FlutterFragmentActivity() {
 
         if (!flutterEngine.plugins.has(CitizenSdkPlugin::class.java)) flutterEngine.plugins.add(CitizenSdkPlugin())
 
-        // 只监听系统网络事件；没有周期探测或服务器请求。
+        // 只监听系统网络事件；没有周期探测或服务器请求。 / Only listen to system network events; no periodic detection or server request.
         val networkManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "citizenapp/network").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
@@ -272,8 +272,8 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "beginEmergencyWipe" -> {
-                        // 先把任务移出最近使用界面，但不 finish Activity，保留 Flutter
-                        // 引擎继续清除密钥与数据；进程若被系统终止则由 pending 门闩恢复。
+                        // 先把任务移出最近使用界面，但不 finish Activity，保留 Flutter / Move the task out of the recently used interface first, but do not finish Activity and keep Flutter.
+                        // 引擎继续清除密钥与数据；进程若被系统终止则由 pending 门闩恢复。 / The engine continues to clear the key and data; if the process is terminated by the system, it will be restored by the pending lat.
                         window.setFlags(
                             WindowManager.LayoutParams.FLAG_SECURE,
                             WindowManager.LayoutParams.FLAG_SECURE
@@ -282,7 +282,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "finishEmergencyWipe" -> {
-                        // 先回复 Dart，下一轮主线程消息再移除任务，避免通道响应被销毁截断。
+                        // 先回复 Dart，下一轮主线程消息再移除任务，避免通道响应被销毁截断。 / Reply to Dart first, and then remove the task in the next round of the main thread message to avoid the channel response being destroyed and truncated.
                         result.success(null)
                         window.decorView.post { finishAndRemoveTask() }
                     }
@@ -318,7 +318,7 @@ class MainActivity : FlutterFragmentActivity() {
                         "protectUserDatabase" -> {
                             val directory = call.argument<String>("directory") ?: throw IllegalArgumentException()
                             stage = "user_directory_path"
-                            // 输入和系统目录统一规范化，后续保护、遍历沿用同一个根。
+                            // 输入和系统目录统一规范化，后续保护、遍历沿用同一个根。 / The input and system directory are unified and standardized, and the follow-up protection and traversal follow the same root.
                             val root = filesDir.canonicalFile
                             require(File(directory).canonicalFile == root)
                             stage = "user_directory_protect"
@@ -341,7 +341,7 @@ class MainActivity : FlutterFragmentActivity() {
                         else -> result.notImplemented()
                     }
                 } catch (error: Exception) {
-                    // 正式包只记录固定阶段、异常类型和errno，禁止输出路径、参数或异常正文。
+                    // 正式包只记录固定阶段、异常类型和errno，禁止输出路径、参数或异常正文。 / The official package only records fixed stages, abnormal types and errno, and prohibits output paths, parameters or abnormal text.
                     val type = error.javaClass.simpleName
                     val errno = (error as? android.system.ErrnoException)?.errno
                     android.util.Log.e("CitizenAppStorage", "stage=$stage type=$type errno=${errno ?: 0}")
@@ -383,7 +383,7 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "openStore" -> {
                         try {
-                            // 只打开本应用的Google Play商品页，不交付APK或未知来源授权。
+                            // 只打开本应用的Google Play商品页，不交付APK或未知来源授权。 / Only open the Google Play product page of this application, and do not deliver APK or authorization from unknown sources.
                             startActivity(Intent(Intent.ACTION_VIEW,
                                 Uri.parse("https://play.google.com/store/apps/details?id=$packageName"))
                                 .setPackage("com.android.vending"))
@@ -422,8 +422,8 @@ class MainActivity : FlutterFragmentActivity() {
         super.onDestroy()
     }
 
-    /// 广场发帖通知渠道（Android 8+）：高优先级=横幅+系统提示音。FCM payload 的
-    /// channel_id='square_posts' 命中此渠道；不建则声音由系统默认渠道决定（可能无声）。
+    /// 广场发帖通知渠道（Android 8+）：高优先级=横幅+系统提示音。FCM payload 的 / Square posting notification channel (Android 8+): high priority = banner + system prompt. FCM payload's
+    /// channel_id='square_posts' 命中此渠道；不建则声音由系统默认渠道决定（可能无声）。 / channel_id='square_posts' hits this channel; if it is not built, the sound is determined by the system's default channel (may be silent).
     private fun ensureSquarePostNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
@@ -435,12 +435,12 @@ class MainActivity : FlutterFragmentActivity() {
         ).apply {
             description = "关注的人发布新动态/文章时通知"
             enableVibration(true)
-            // IMPORTANCE_HIGH 渠道默认带系统提示音，不覆盖 sound 即用默认铃声。
+            // IMPORTANCE_HIGH 渠道默认带系统提示音，不覆盖 sound 即用默认铃声。 / The IMPORTANCE_HIGH channel has a system prompt by default, and the default ringtone is used if the sound is not overwritten.
         }
         manager.createNotificationChannel(channel)
     }
 
-    /// 聊天消息独立使用高优先级渠道；用户可以在系统设置中单独关闭，App 不绕过该选择。
+    /// 聊天消息独立使用高优先级渠道；用户可以在系统设置中单独关闭，App 不绕过该选择。 / Chat messages use high-priority channels independently; users can turn them off separately in the system settings, and the App does not bypass this selection.
     private fun ensureChatNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
@@ -456,7 +456,7 @@ class MainActivity : FlutterFragmentActivity() {
         manager.createNotificationChannel(channel)
     }
 
-    /// FCM 前台消息不会自动弹出通知；这里只展示固定无正文文案，不接收聊天内容。
+    /// FCM 前台消息不会自动弹出通知；这里只展示固定无正文文案，不接收聊天内容。 / FCM front-end messages will not automatically pop up notifications; only fixed textless copy is displayed here, and chat content is not received.
     private fun showChatNotification(conversationId: String, envelopeId: String) {
         if (!isNotificationPermissionGranted()) return
         val tag = "$conversationId|$envelopeId"
@@ -480,8 +480,8 @@ class MainActivity : FlutterFragmentActivity() {
         NotificationManagerCompat.from(this).notify(tag, 1, notification)
     }
 
-    /// 只清除目标会话的聊天通知；tag 前缀使用既有 conversation_id，禁止 cancelAll
-    /// 误删其它聊天、广场或系统通知。
+    /// 只清除目标会话的聊天通知；tag 前缀使用既有 conversation_id，禁止 cancelAll / Only clear the chat notification of the target session; the tag prefix uses the existing conversation_id, and cancelAll is prohibited.
+    /// 误删其它聊天、广场或系统通知。 / Accidentaly delete other chats, squares or system notifications.
     private fun clearChatNotifications(conversationId: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
@@ -519,7 +519,7 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
 
-        // 通知权限只在用户确认首启说明后申请；拒绝不会阻塞 App 使用。
+        // 通知权限只在用户确认首启说明后申请；拒绝不会阻塞 App 使用。 / The notification permission is only applied after the user confirms the first opening instructions; refusal will not block the use of the App.
         pendingNotificationPermissionResult = result
         ActivityCompat.requestPermissions(
             this,
@@ -561,7 +561,7 @@ class MainActivity : FlutterFragmentActivity() {
         if (File("/data/adb/magisk").exists()) return true
         return false
     }
-    /** 平台给出的凭据加密根是唯一允许入口；不接受外部目录或设备保护存储。 */
+    /** 平台给出的凭据加密根是唯一允许入口；不接受外部目录或设备保护存储。 / The credentials encrypted root given by the platform is the only allowed entrance; external directories or device protection storage are not accepted. */
     private fun protectAppDirectory(directory: File): File {
         require(!isDeviceProtectedStorage) { "凭据加密存储不可用" }
         if (android.os.Build.VERSION.SDK_INT >= 24) {
@@ -581,7 +581,7 @@ class MainActivity : FlutterFragmentActivity() {
         return directory
     }
 
-    // 从实际句柄复核目录、属主及0700权限，保留拒绝链接和FIFO的同步修复。
+    // 从实际句柄复核目录、属主及0700权限，保留拒绝链接和FIFO的同步修复。 / Review the directory, the master and 0700 permissions from the actual handle, and keep the synchronous repair of the rejection link and FIFO.
     private fun syncProtectedDirectory(file: File) {
         val flags = android.system.OsConstants.O_RDONLY or
             android.system.OsConstants.O_NOFOLLOW or android.system.OsConstants.O_NONBLOCK
@@ -608,7 +608,7 @@ class MainActivity : FlutterFragmentActivity() {
         return root.path
     }
 
-    /** 原生比较与提交在同一文件锁内完成，拒绝其他isolate已经提交的旧快照。 */
+    /** 原生比较与提交在同一文件锁内完成，拒绝其他isolate已经提交的旧快照。 / The native comparison and submission are completed in the same file lock, and the old snapshots submitted by other isolates are rejected. */
     private fun compareProtectedRecord(call: io.flutter.plugin.common.MethodCall): Boolean {
         val args = call.arguments as? Map<*, *> ?: throw IllegalArgumentException("记录参数无效")
         require(args.keys == setOf("name", "expected", "next"))
@@ -643,7 +643,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    /** 旧材料只允许精确删除，不能生成、解封或转成新存储。 */
+    /** 旧材料只允许精确删除，不能生成、解封或转成新存储。 / Old materials are only allowed to be accurately deleted, and cannot be generated, unblocked or converted into new storage. */
     private fun eraseObsoleteDataMaterial() {
         val keys = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val pluginAliases = setOf(packageName + ".FlutterSecureStoragePluginKey",
@@ -663,13 +663,13 @@ class MainActivity : FlutterFragmentActivity() {
 
 }
 
-/** 主记录及辅助锁/残片的唯一白名单；原生检查仍逐项验证文件类型与路径。 */
+/** 主记录及辅助锁/残片的唯一白名单；原生检查仍逐项验证文件类型与路径。 / The unique white list of main records and auxiliary locks/remnants; native inspection still verifies the file type and path item by item. */
 internal fun isCitizenProtectedRecordName(name: String, auxiliary: Boolean = false): Boolean {
     val main = setOf("identity.json", "lock.json", "registration.json")
     return name in main || (auxiliary && main.any { name == "$it.lock" || name == "$it.part" })
 }
 
-/** 为用户已发起的 MWP 请求提供有限的前台执行时间，不持有支付资料。 */
+/** 为用户已发起的 MWP 请求提供有限的前台执行时间，不持有支付资料。 / Provide limited front-end execution time for MWP requests initiated by users without holding payment information. */
 class TopupHandshakeService : Service() {
     companion object {
         private const val CHANNEL = "topup_in_flight"
@@ -679,7 +679,7 @@ class TopupHandshakeService : Service() {
         private var running: TopupHandshakeService? = null
         private var starting = false
 
-        // Flutter 通道和 Service 生命周期均在主线程。只有 startForeground 成功后确认就绪。
+        // Flutter 通道和 Service 生命周期均在主线程。只有 startForeground 成功后确认就绪。 / Flutter channel and Service lifecycle are both in the main thread. Only startForeground is confirmed to be ready after success.
         fun hold(context: Context, orderId: String, result: MethodChannel.Result) {
             if (leases.containsKey(orderId)) {
                 result.success(running != null)

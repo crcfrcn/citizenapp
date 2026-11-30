@@ -1,4 +1,4 @@
-// 验证动态分类及关系列表。
+// 验证动态分类及关系列表。 / Verify the dynamic classification and relationship list.
 
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:citizen_storage/user.dart';
@@ -25,7 +25,7 @@ void main() {
   group('follows_list_page_test', suite99);
 }
 
-// 验证主页分类、作者分页、媒体呈现及会话故障准确区分。
+// 验证主页分类、作者分页、媒体呈现及会话故障准确区分。 / Verify the accurate distinction between homepage classification, author paging, media presentation and session failure.
 
 Widget _page(
   FakeProfileApi api, {
@@ -190,7 +190,7 @@ SquareLocalPost _localPost({
 void suite107() {
   TestWidgetsFlutterBinding.ensureInitialized();
   useIsolatedIsar();
-  // Isar使用真实异步IO；在Widget虚拟时钟启动前打开数据库，避免把未完成的打开任务带入tearDown。
+  // Isar使用真实异步IO；在Widget虚拟时钟启动前打开数据库，避免把未完成的打开任务带入tearDown。 / Isar uses real asynchronous IO; opens the database before the Widget virtual clock starts to avoid bringing unfinished opening tasks into tearDown.
   setUp(() async {
     await UserIsar.instance.db();
     await SocialIsar.instance.db();
@@ -407,7 +407,7 @@ void suite107() {
     expect(find.text('需要钱包账户才能浏览主页'), findsNothing);
   });
 
-  // 中文注释：本地钱包仍存在时，后端投影故障不能降级成“需要钱包账户”。
+  // 中文注释：本地钱包仍存在时，后端投影故障不能降级成“需要钱包账户”。 / Chinese note: When the local wallet still exists, the back-end projection failure cannot be downgraded to "wallet account required".
   testWidgets('身份投影不可用时主页不得误报需要钱包账户', (tester) async {
     final api = FakeProfileApi(sampleProfile(), throwOnAuthorPosts: true);
 
@@ -495,7 +495,7 @@ void suite107() {
   }
 }
 
-// 验证关系列表结构、互关查询及缺资料的稳定展示。
+// 验证关系列表结构、互关查询及缺资料的稳定展示。 / Verify the stable display of relationship list structure, mutual inquiry and missing information.
 
 class _PendingFollowsApi extends FakeProfileApi {
   _PendingFollowsApi() : super(sampleProfile());
@@ -574,12 +574,12 @@ void suite99() {
 
     expect(find.byType(ListTile), findsNWidgets(2));
     expect(find.text('关注'), findsOneWidget);
-    // 缺公开资料时按身份主键 cid_number 稳定派生默认昵称。
+    // 缺公开资料时按身份主键 cid_number 稳定派生默认昵称。 / When there is a lack of public information, press the identity primary key cid_number to stably derive the default nickname.
     expect(
       find.text(ProfilePresentation.forIdentityKey(cidA).fallbackName),
       findsOneWidget,
     );
-    // 副标题展示身份主键 cid_number（完整）。
+    // 副标题展示身份主键 cid_number（完整）。 / The subtitle shows the identity primary key cid_number (complete).
     expect(find.text(cidA), findsOneWidget);
     expect(find.text(cidB), findsOneWidget);
   });

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 定义随包MetaMask付款文档及桥接脚本入口。 -->
+<!-- 定义随包MetaMask付款文档及桥接脚本入口。 / Define the MetaMask payment document and bridge script entry with the package. -->
 
 <html lang="zh-CN" data-topup-document="{{TOPUP_NONCE}}">
 <head>
@@ -8,7 +8,7 @@
 <title>充值付款</title>
 </head>
 <body>
-<!-- SDK仅承载付款通信，不创建额外的钱包选择或连接页面。 -->
+<!-- SDK仅承载付款通信，不创建额外的钱包选择或连接页面。 / SDK only carries payment communication and does not create additional wallet selections or connection pages. -->
 <script nonce="{{TOPUP_NONCE}}" src="data:application/javascript;base64,{{TOPUP_SCRIPT}}"></script>
 <script nonce="{{TOPUP_NONCE}}">
 window.TopupBridge.postMessage(JSON.stringify({kind:'document_ready',nonce:document.documentElement.getAttribute('data-topup-document'),ready:typeof window.CitizenTopup?.start==='function'}));

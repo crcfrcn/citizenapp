@@ -1,4 +1,4 @@
-# 声明钱包包身份、工作区归属及现有依赖。
+# 声明钱包包身份、工作区归属及现有依赖。 / Declare the identity of the wallet package, the ownership of the work area and the existing dependencies.
 
 name: citizen_wallet
 description: 公民App钱包包：共用入口、账户、创建导入与交易记录。
@@ -8,7 +8,7 @@ resolution: workspace
 environment:
   sdk: ">=3.8.0 <4.0.0"
 
-# 本包公开接口的真实依赖；上游约束沿用产品原锁。
+# 本包公开接口的真实依赖；上游约束沿用产品原锁。 / The real dependence of the public interface of this package; the upstream constraint follows the original lockfile of the product.
 dependencies:
   citizen_chain: any
   citizen_user: any
@@ -31,7 +31,7 @@ dependencies:
   flutter_svg: ^2.3.0
   provider: ^6.1.5+1
 
-  # history迁入后的直接运行依赖；沿用原包约束。
+  # history迁入后的直接运行依赖；沿用原包约束。 / Direct operation dependency after history is moved in; follow the original package constraints.
   isar_community: ^3.3.2
 
   chat: any

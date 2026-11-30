@@ -1,4 +1,4 @@
-// 通过真实SDK验证业务二维码域、模板及请求响应绑定。
+// 通过真实SDK验证业务二维码域、模板及请求响应绑定。 / Verify the business QR code domain, template and request response binding through the real SDK.
 
 import 'dart:typed_data';
 
@@ -6,9 +6,9 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 通过真实SDK验证业务二维码域、模板和请求响应绑定。
+// 通过真实SDK验证业务二维码域、模板和请求响应绑定。 / Verify the business QR code domain, template and request response binding through the real SDK.
 
-// 原App协议实现已删除；这里通过SDK公开入口检验同一Core真实协议，不恢复App解析器。
+// 原App协议实现已删除；这里通过SDK公开入口检验同一Core真实协议，不恢复App解析器。 / The original App protocol implementation has been deleted; here, the same Core real protocol is checked through the SDK public entrance, and the App parser is not restored.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final encoding = TestCitizenSdkHarness();

@@ -1,4 +1,4 @@
-// 验证持久化、恢复及迟到结果隔离。
+// 验证持久化、恢复及迟到结果隔离。 / Verify persistence, recovery and late result isolation.
 
 import 'dart:convert';
 import 'dart:async';
@@ -17,9 +17,9 @@ import 'package:citizen_topup/store.dart';
 import 'package:citizen_topup/data.dart';
 import 'package:citizen_topup/api.dart';
 
-// 验证原订单签后落库、付款真实性、回执恢复及防重复和删除边界。
+// 验证原订单签后落库、付款真实性、回执恢复及防重复和删除边界。 / Verify persistence after signing the original order, payment authenticity, receipt recovery, duplicate prevention, and deletion boundaries.
 
-// 真实存储计数端口：签后建单与完整付款请求在同一次保存中提交。
+// 真实存储计数端口：签后建单与完整付款请求在同一次保存中提交。 / Real storage counting port: after signing, the order and the complete payment request are submitted in the same save.
 class SigningStore extends TopupStore {
   int saves = 0;
   @override
@@ -29,7 +29,7 @@ class SigningStore extends TopupStore {
   }
 }
 
-// 恢复读取失败不逃逸到根界面；下一次恢复必须能够重新读取。
+// 恢复读取失败不逃逸到根界面；下一次恢复必须能够重新读取。 / If the recovery reading fails, it will not escape to the root interface; the next recovery must be able to read again.
 class RestoringStore extends TopupStore {
   int reads = 0;
   @override
@@ -42,7 +42,7 @@ class RestoringStore extends TopupStore {
   }
 }
 
-// 显式测试端口只驱动App调度；EVM真实解析另由付款链夹具回归覆盖。
+// 显式测试端口只驱动App调度；EVM真实解析另由付款链夹具回归覆盖。 / The explicit test port only drives App scheduling; EVM real analysis is also covered by payment chain fixtures regression testing.
 class PaymentApi extends TopupApi {
   PaymentApi(this.verify, {required super.httpClient});
   final Future<TopupProof> Function(TopupRecord) verify;
@@ -190,7 +190,7 @@ void main() {
     'result_signature': null,
   };
   Future<TopupReceipt> sealed(TopupRecord paid, {String state = 'paid'}) async {
-    // 官方公开开发向量；不连接网络，不使用任何环境签名账户。
+    // 官方公开开发向量；不连接网络，不使用任何环境签名账户。 / Officially open to develop vectors; do not connect to the network and do not use any environment signature accounts.
     final pair = await ReferenceKeyring().fromUri('//Alice');
     String hex(List<int> bytes) =>
         '0x${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
@@ -555,7 +555,7 @@ void main() {
         checks++;
         expect(record.progress, TopupProgress.pending);
         expect(record.checkCount, checks);
-        now += 7000; // 每轮模拟真实查询耗时，退避不能少等这7秒。
+        now += 7000; // 每轮模拟真实查询耗时，退避不能少等这7秒。 / Each round of simulation real query takes time, and you can't wait less than 7 seconds for retreat.
         throw const FormatException('synthetic not finalized');
       },
       httpClient: MockClient((r) async {
@@ -657,7 +657,7 @@ void main() {
       expect(requests, 1);
       final paid = (await store.all()).single;
       expect(paid.progress, TopupProgress.paid);
-      // 付款次数在验真后结束，当前计数属于结果读取阶段。
+      // 付款次数在验真后结束，当前计数属于结果读取阶段。 / The number of payments ends after verification, and the current count is in the result reading stage.
       expect(paid.checkCount, 1);
       expect(paid.receipt, isNotNull);
       expect(

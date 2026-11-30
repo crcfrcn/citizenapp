@@ -1,4 +1,4 @@
-// 订阅同一SDK链状态，仅在交易页显示统一状态顶栏。
+// 订阅同一SDK链状态，仅在交易页显示统一状态顶栏。 / Subscribe to the same SDK chain status, and only display the top bar of the unified status on the transaction page.
 
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -8,12 +8,12 @@ import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 订阅同一SDK链状态，仅在交易页显示统一状态顶栏。
+// 订阅同一SDK链状态，仅在交易页显示统一状态顶栏。 / Subscribe to the same SDK chain status, and only display the top bar of the unified status on the transaction page.
 
-/// 公民链状态读取与交易顶栏唯一可见状态。
+/// 公民链状态读取与交易顶栏唯一可见状态。 / CitizenChain status reads the only visible status of the top bar of the transaction.
 ///
-/// 所有调用方订阅同一 SDK 会话状态；只有交易 Tab 设置
-/// [showInlineStatus] 后可见，其他页面只读取状态，不渲染连接状态 UI。
+/// 所有调用方订阅同一 SDK 会话状态；只有交易 Tab 设置 / All callers subscribe to the same SDK session status; only transaction Tab settings
+/// [showInlineStatus] 后可见，其他页面只读取状态，不渲染连接状态 UI。 / Visible only when showInlineStatus is enabled; other pages read state without rendering connection-status UI.
 class ChainProgressBanner extends StatefulWidget {
   const ChainProgressBanner({
     super.key,
@@ -28,14 +28,14 @@ class ChainProgressBanner extends StatefulWidget {
   final EdgeInsetsGeometry margin;
   final bool busy;
 
-  /// 是否在交易 Tab 顶栏显示唯一的全局链状态。
+  /// 是否在交易 Tab 顶栏显示唯一的全局链状态。 / Whether to display the unique global chain status in the top bar of the transaction tab.
   ///
-  /// 默认关闭；不可见调用方仍会读取链状态并回传给业务门禁。
+  /// 默认关闭；不可见调用方仍会读取链状态并回传给业务门禁。 / Closed by default; the invisible caller will still read the chain status and send it back to the business access control.
   final bool showInlineStatus;
   final ValueChanged<CitizenChainSyncStatus?>? onProgressChanged;
   final ValueChanged<String?>? onErrorChanged;
 
-  /// 专项测试注入；生产订阅 [CitizenSdk.watchSyncStatus]。
+  /// 专项测试注入；生产订阅 [CitizenSdk.watchSyncStatus]。 / Special test injection; production subscription [CitizenSdk.watchSyncStatus].
   final Stream<CitizenChainSyncStatus>? progress;
 
   @override
@@ -59,7 +59,7 @@ class _ChainProgressBannerState extends State<ChainProgressBanner>
       lowerBound: 0.35,
       upperBound: 1,
     );
-    // Widget test 中不启动无限动画，避免 pumpAndSettle 无法稳定；真机保持呼吸效果。
+    // Widget test 中不启动无限动画，避免 pumpAndSettle 无法稳定；真机保持呼吸效果。 / Infinite animation is not started in the Widget test to avoid pumpAndSettle being unstable; the real machine maintains the breathing effect.
     if (widget.showInlineStatus && !_isTestProcess) {
       _breathingController.repeat(reverse: true);
     }
@@ -215,7 +215,7 @@ class _ChainProgressBannerState extends State<ChainProgressBanner>
                 ),
               ),
             ),
-            // 两段之间的固定空隙以顶栏几何中心为中点，确保视觉轴线落在屏幕中央。
+            // 两段之间的固定空隙以顶栏几何中心为中点，确保视觉轴线落在屏幕中央。 / The fixed gap between the two segments takes the geometric center of the top bar as the midpoint to ensure that the visual axis falls in the center of the screen.
             SizedBox(
               key: const ValueKey<String>(
                 'transaction-chain-status-center-gap',
@@ -225,8 +225,8 @@ class _ChainProgressBannerState extends State<ChainProgressBanner>
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                // 状态栏保持中心轴线不变；极端大字体下截断视觉副本，完整信息仍由
-                // 外层 Semantics.label 提供，禁止反向缩小系统文字。
+                // 状态栏保持中心轴线不变；极端大字体下截断视觉副本，完整信息仍由 / The status bar keeps the central axis unchanged; the visual copy is truncated under the extremely large font, and the complete information is still
+                // 外层 Semantics.label 提供，禁止反向缩小系统文字。 / The outer layer is provided by Semantics.label, and it is forbidden to reverse shrink the system text.
                 child: Text(
                   detail,
                   maxLines: 1,

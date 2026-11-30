@@ -1,16 +1,16 @@
-// 定义文章块、图集和视频清单的原草稿模型。
+// 定义文章块、图集和视频清单的原草稿模型。 / Define the original draft model for article blocks, image sets, and video lists.
 
 import 'package:citizen_square/article/editor.dart';
 import 'package:citizen_square/post/models.dart';
 
-// 规范文章段落和关联媒体，校验并生成发布Manifest结构。
+// 规范文章段落和关联媒体，校验并生成发布Manifest结构。 / Standardize article paragraphs and associated media, validate and generate a publish Manifest structure.
 
 const int articleTitleMin = 10;
 const int articleTitleMax = 50;
 const int articleBodyMax = 30000;
 const int articleSectionTextMin = 10;
 
-/// 文章发布校验（纯函数，便于双端边界测试）。
+/// 文章发布校验（纯函数，便于双端边界测试）。 / Article release verification (pure function, convenient for two-sided boundary testing).
 String? articleValidationError({
   required String title,
   required bool hasCover,
@@ -45,7 +45,7 @@ final class ArticleDraftVideo extends ArticleDraftSectionMedia {
   final SquareLocalMediaDraft draft;
 }
 
-/// 一个文章段落始终包含富文本；媒体是该段落的可选附属内容。
+/// 一个文章段落始终包含富文本；媒体是该段落的可选附属内容。 / An article paragraph always contains rich text; media is optional supplementary content to the paragraph.
 final class ArticleDraftSection {
   ArticleDraftSection({required Object delta, this.media})
     : delta = List<Map<String, Object?>>.unmodifiable(
@@ -70,7 +70,7 @@ class ArticleManifestParts {
   final String text;
 }
 
-/// 拍平首图和段落单元；每个段落先写 text_delta，再写可选媒体引用。
+/// 拍平首图和段落单元；每个段落先写 text_delta，再写可选媒体引用。 / Flatten the first image and paragraph units; each paragraph should first write text_delta, then write optional media citations.
 ArticleManifestParts buildArticleManifest({
   required SquareLocalMediaDraft cover,
   required List<ArticleDraftSection> sections,

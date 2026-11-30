@@ -1,4 +1,4 @@
-// 协调发布预检、上传、链确认和本地原件回写。
+// 协调发布预检、上传、链确认和本地原件回写。 / Coordinate the release of pre-inspection, upload, chain confirmation and local original copy return.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -21,7 +21,7 @@ import 'package:citizen_user/api.dart'
 import 'package:citizen_user/identity/state.dart'
     show FinalizedIdentityResolver, SquareIdentityState;
 
-// 协调身份验真、媒体上传、链确认和本地收尾及发布恢复。
+// 协调身份验真、媒体上传、链确认和本地收尾及发布恢复。 / Coordinate identity verification, media uploads, chain confirmation, local completion, and publication recovery.
 
 class SquarePublishException implements Exception {
   const SquarePublishException(this.message);
@@ -44,14 +44,14 @@ class SquarePublishResult {
   final String txHash;
   final String blockHash;
 
-  /// 远端已发布、本地收尾或原帖删除仍待显式恢复时的成功告警。
+  /// 远端已发布、本地收尾或原帖删除仍待显式恢复时的成功告警。 / A success warning indicating that remote publication succeeded but local completion or deletion of the original post still requires explicit recovery.
   final String? completionWarning;
 }
 
 abstract class SquarePublishBalanceReader {
   Future<BigInt> fetchFreshFinalizedBalanceFen(String accountId);
 
-  /// 自付一笔最低链上交易所需的余额门槛(分),取自链上常量,App 侧无副本。
+  /// 自付一笔最低链上交易所需的余额门槛(分),取自链上常量,App 侧无副本。 / The minimum balance threshold (units) required for a one-time on-chain transaction is paid by the user, derived from on-chain constants, and there is no copy on the App side.
   Future<BigInt> fetchMinSelfPayBalanceFen();
 }
 
@@ -141,7 +141,7 @@ class SquarePublishService {
   final SquareLocalPostWriter _localPostWriter;
   static const _postStore = SquarePostStore();
 
-  /// 只取消尚未上传的本地媒体处理；链上或云端阶段不接受客户端取消。
+  /// 只取消尚未上传的本地媒体处理；链上或云端阶段不接受客户端取消。 / Only cancel the local media processing that has not been uploaded; client cancellation is not accepted at the chain or cloud stage.
   Future<void> cancelMediaProcessing() async {
     final uploader = _uploadService;
     if (uploader is SquareMediaProcessingController) {
@@ -180,7 +180,7 @@ class SquarePublishService {
         ? null
         : await _postStore.readPublication(cid, draftId);
     if (pending?.jobState == 'confirmed') {
-      // 远端成功事实已在本机：仅恢复本地事务，不再验真、上传或发起交易。
+      // 远端成功事实已在本机：仅恢复本地事务，不再验真、上传或发起交易。 / The remote success is already recorded locally: recover only the local transaction; do not verify identity again, upload again, or submit another transaction.
       final local = SquarePostStore.confirmedPublication(pending!);
       final warning = await _finishLocal(pending);
       return SquarePublishResult(
@@ -192,7 +192,7 @@ class SquarePublishService {
       );
     }
 
-    // 点击发布才验真一次；后续上传与签名只复用此结果和本机版本校验。
+    // 点击发布才验真一次；后续上传与签名只复用此结果和本机版本校验。 / Only one verification is done after clicking to publish; subsequent uploads and signatures can only reuse this result and verify the version of this machine.
     final verified = await _identityResolver.resolve();
     if (verified == null || verified.snapshot == null) {
       throw const SquarePublishException('请先注册公民号');
@@ -347,7 +347,7 @@ class SquarePublishService {
               Error.throwWithStackTrace(e, stack);
             },
           );
-      // 等在途上传退出。最终失败可先核验并清理，成功仍须完整上传。
+      // 等在途上传退出。最终失败可先核验并清理，成功仍须完整上传。 / Upload and exit in progress. If it fails at the end, you can verify and clean it up first, but if it succeeds, you still need to upload it completely.
       try {
         await Future.wait<Object>([chain, upload]);
       } on Object {
@@ -482,7 +482,7 @@ class SquarePublishService {
       return null;
     }
     try {
-      // 修改视为重新发布：新帖成功后再清旧帖，避免发布失败导致原内容丢失。
+      // 修改视为重新发布：新帖成功后再清旧帖，避免发布失败导致原内容丢失。 / Modifying is considered a repost: delete old posts after a new post is successfully published to avoid losing the original content due to a failed post.
       await _postDeletionCoordinator.delete(
         session: session,
         cidNumber: session.cidNumber,
@@ -496,11 +496,11 @@ class SquarePublishService {
     }
   }
 
-  /// 发布前余额闸。发布是自签自付的链上交易，余额不够连入池预检都过不了。
+  /// 发布前余额闸。发布是自签自付的链上交易，余额不够连入池预检都过不了。 / Balance gate before posting. Posting is a on-chain transaction that is self-signed and self-paid; if the balance is insufficient, you cannot even pass the pre-inspection of the pool.
   ///
-  /// 门槛 = 链上 `OnchainMinFee + ExistentialDeposit`，两个数**现取自链上 metadata**：
-  /// 交易费常量的真源恒为区块链常量库（`primitives::fee_policy`，经 runtime 转发），
-  /// App 侧一律不留副本。链读失败不吞，上抛由发布流程按失败处理。
+  /// 门槛 = 链上 `OnchainMinFee + ExistentialDeposit`，两个数**现取自链上 metadata**： / Threshold = On-chain `OnchainMinFee + ExistentialDeposit`, the two numbers are **currently taken from on-chain metadata**:
+  /// 交易费常量的真源恒为区块链常量库（`primitives::fee_policy`，经 runtime 转发）， / Transaction fees are the true source of constants in the blockchain constant library (`primitives::fee_policy`, forwarded by runtime),
+  /// App 侧一律不留副本。链读失败不吞，上抛由发布流程按失败处理。 / The app will never keep a copy on the side. If the chain read fails and it is not swallowed, the upload will be handled by the publishing process according to the failure.
   Future<void> _ensurePublishBalance(String accountId) async {
     final requiredFen = await _balanceReader.fetchMinSelfPayBalanceFen();
     final balanceFen = await _balanceReader.fetchFreshFinalizedBalanceFen(

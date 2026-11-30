@@ -1,4 +1,4 @@
-// 协调私聊加密内容、媒体及入站处理。
+// 协调私聊加密内容、媒体及入站处理。 / Coordinate private chat encrypted content, media and inbound processing.
 
 import 'dart:async';
 import 'dart:convert';
@@ -12,9 +12,9 @@ import 'package:chat/store.dart';
 import 'package:chat/transport/connection.dart';
 import 'package:citizen_network/message.dart';
 
-// 协调私聊MLS加解密、可靠队列、每设备投递及附件处理。
+// 协调私聊MLS加解密、可靠队列、每设备投递及附件处理。 / Coordinate private chat MLS plus decryption, reliable queue, delivery per device and attachment processing.
 
-/// 投递一个密文 Message。[recipientUserId] 是收件人唯一身份主键和路由键。
+/// 投递一个密文 Message。[recipientUserId] 是收件人唯一身份主键和路由键。 / Deliver a secret message. [ ReceiverUserId] is the recipient's unique identity primary key and routing key.
 
 typedef EncryptedMessageDeliverer = Future<ChatDeliveryResult> Function(
   EncryptedMessage message,
@@ -23,14 +23,14 @@ typedef EncryptedMessageDeliverer = Future<ChatDeliveryResult> Function(
   String recipientDeviceId,
 );
 
-/// 本地可靠队列落盘后，把网络投递交给按会话保序的后台执行器。调用方不得
-/// 在执行器内重新处理 MLS 或改写附件，只允许投递已持久化的密文消息并回写状态。
+/// 本地可靠队列落盘后，把网络投递交给按会话保序的后台执行器。调用方不得 / After the local reliable queue is settled, the network is delivered to the background actuator that is ordered by the session. The caller shall not
+/// 在执行器内重新处理 MLS 或改写附件，只允许投递已持久化的密文消息并回写状态。 / Reprocess MLS or rewrite attachments in the actuator, and only persistent ciric messages and write back are allowed.
 typedef EncryptedMessageDeliveryScheduler = void Function(
   String conversationId,
   Future<void> Function() delivery,
 );
 
-/// 媒体控制消息和发送方本地附件均已安全落盘，可以立即刷新本机聊天气泡。
+/// 媒体控制消息和发送方本地附件均已安全落盘，可以立即刷新本机聊天气泡。 / Media control messages and the sender's local attachments have been safely put on the disk, and the local chat bubble can be refreshed immediately.
 typedef ChatMediaLocalCommitNotifier = Future<void> Function();
 
 typedef ChatIncomingContentHandler = Future<void> Function(
@@ -49,9 +49,9 @@ final class _DirectWireTarget {
   final MlsMemberIdentity recipient;
 }
 
-/// 待发送的本机明文媒体(图片 / 视频 / 文件 / 语音)。
+/// 待发送的本机明文媒体(图片 / 视频 / 文件 / 语音)。 / The local plaintext media (pictures/videos/files/voice) to be sent.
 ///
-/// 承载**源文件路径**而非整块字节:发送走流式读盘,支持最大 5GB 且不 OOM。
+/// 承载**源文件路径**而非整块字节:发送走流式读盘,支持最大 5GB 且不 OOM。 / Carry **source file path** instead of a whole byte: send streaming disk reading, support up to 5GB and not OOM.
 class ChatMediaDraft {
   const ChatMediaDraft({
     required this.kind,
@@ -65,36 +65,36 @@ class ChatMediaDraft {
     this.blurhash,
   });
 
-  /// 媒体类型:image / video / file / audio。
+  /// 媒体类型:image / video / file / audio。 / Media type: image / video / file / audio.
   final ChatMessageKind kind;
 
-  /// 用户本机可见文件名。该字段只会进入 OpenMLS 明文，不写入 Worker 明文表。
+  /// 用户本机可见文件名。该字段只会进入 OpenMLS 明文，不写入 Worker 明文表。 / The file name can be seen by the user. This field will only enter OpenMLS intext, not in Worker intext.
   final String fileName;
 
-  /// 文件 MIME 类型。
+  /// 文件 MIME 类型。 / File MIME type.
   final String contentType;
 
-  /// 本机源文件路径。字节从此路径流式读取,不整块载入内存。
+  /// 本机源文件路径。字节从此路径流式读取,不整块载入内存。 / The path of the native source file. Bytes are streamed from this path and not loaded into memory.
   final String sourcePath;
 
-  /// 源文件字节数(= File(sourcePath).length())。
+  /// 源文件字节数(= File(sourcePath).length())。 / The number of bytes of the source file (= File(sourcePath).length()).
   final int byteSize;
 
-  /// image/video 像素宽高(可空;步骤2 采集时补齐)。
+  /// image/video 像素宽高(可空;步骤2 采集时补齐)。 / Image/video pixel width and height (can be empty; step 2 complete when collecting).
   final int? width;
   final int? height;
 
-  /// video/audio 时长毫秒(可空)。
+  /// video/audio 时长毫秒(可空)。 / Video/audio duration milliseconds (can be empty).
   final int? durationMs;
 
-  /// image/video 低清占位串(blurhash，可空;步骤2 生成)。
+  /// image/video 低清占位串(blurhash，可空;步骤2 生成)。 / Image/video low-definition placeor string (blurhash, can be empty; step 2 generated).
   final String? blurhash;
 }
 
-/// 已在本机缓存就绪的媒体句柄。
+/// 已在本机缓存就绪的媒体句柄。 / The media handle that has been cached on the machine is ready.
 ///
-/// 只返回路径与大小,**不返回整块字节**:5GB 媒体不允许载入内存,读取由调用方
-/// 按需流式进行。
+/// 只返回路径与大小,**不返回整块字节**:5GB 媒体不允许载入内存,读取由调用方 / Only return the path and size, **do not return the whole byte**: 5GB media is not allowed to load memory, read by the caller
+/// 按需流式进行。 / Stream on demand.
 class ChatDownloadedAttachment {
   const ChatDownloadedAttachment({
     required this.attachmentId,
@@ -104,23 +104,23 @@ class ChatDownloadedAttachment {
     required this.filePath,
   });
 
-  /// OpenMLS 附件控制消息中的附件 ID。
+  /// OpenMLS 附件控制消息中的附件 ID。 / The attachment ID in the OpenMLS attachment control message.
   final String attachmentId;
 
-  /// 用户可见文件名。
+  /// 用户可见文件名。 / The user can see the file name.
   final String fileName;
 
-  /// 文件 MIME 类型。
+  /// 文件 MIME 类型。 / File MIME type.
   final String contentType;
 
-  /// 明文字节数。
+  /// 明文字节数。 / The number of clear text sections.
   final int clearByteSize;
 
-  /// App 私有缓存中的保存路径。
+  /// App 私有缓存中的保存路径。 / The save path in the private cache of the App.
   final String filePath;
 }
 
-/// Chat 入站处理结果。
+/// Chat 入站处理结果。 / Chat inbound processing results.
 class ChatIncomingProcessResult {
   const ChatIncomingProcessResult({
     required this.messageId,
@@ -135,15 +135,15 @@ class ChatIncomingProcessResult {
   final bool queuedPending;
   final String? plaintext;
 
-  /// 本次处理及 Welcome、Commit 回放中已有精确确认的消息；运行态据此发送
-  /// 内部设备确认，不代表用户已读。
+  /// 本次处理及 Welcome、Commit 回放中已有精确确认的消息；运行态据此发送 / There has been a precise confirmation message in this processing and Welcome and Commit playback; the running state is sent accordingly.
+  /// 内部设备确认，不代表用户已读。 / Internal device confirmation does not mean that the user has read it.
   final List<EncryptedMessage> acceptedMessages;
 }
 
-/// 公民聊天 消息收发状态机。
+/// 公民聊天 消息收发状态机。 / Citizen chat message sending and receiving status machine.
 ///
-/// 本类是聊天收发编排层。它不实现密码学，只负责把 native OpenMLS、
-/// EncryptedMessage、本地 Isar 和正式 transport 串起来。
+/// 本类是聊天收发编排层。它不实现密码学，只负责把 native OpenMLS、 / This category is the arrangement layer of chat sending and receiving. It does not realize cryptography, but is only responsible for native OpenMLS,
+/// EncryptedMessage、本地 Isar 和正式 transport 串起来。 / EncryptedMessage, local Isar and official transport are strung together.
 class ChatFlow<TBindingToken> {
   const ChatFlow({
     required MlsGroupCrypto crypto,
@@ -173,7 +173,7 @@ class ChatFlow<TBindingToken> {
   final EncryptedMessageDeliveryScheduler? deliveryScheduler;
   final List<int> groupIdBytes;
 
-  /// 应用消息已经安全落库后的独立后置任务。附件下载失败不得撤销消息或阻塞邮箱 ACK。
+  /// 应用消息已经安全落库后的独立后置任务。附件下载失败不得撤销消息或阻塞邮箱 ACK。 / An independent follow-up task after the application message is safely persisted. Attachment download failures must not undo the message or block mailbox ACKs.
   final ChatIncomingContentHandler? afterIncomingStore;
   final ChatMediaLimits mediaLimits;
   final ChatTraceSink trace;
@@ -211,7 +211,7 @@ class ChatFlow<TBindingToken> {
     );
   }
 
-  /// 发送内置贴纸：只走控制消息(几十字节)，不经 WebRTC、不落缓存。
+  /// 发送内置贴纸：只走控制消息(几十字节)，不经 WebRTC、不落缓存。 / Send built-in stickers: only control messages (tens of bytes), without going through WebRTC, without cache.
   Future<List<ChatDeliveryResult>> sendSticker({
     required String conversationId,
     required String senderUserId,
@@ -248,7 +248,7 @@ class ChatFlow<TBindingToken> {
     );
   }
 
-  /// R2完成后发送唯一MLS附件描述；不携带应用密钥。
+  /// R2完成后发送唯一MLS附件描述；不携带应用密钥。 / After R2 is completed, send a unique MLS attachment description; do not bring the application key.
   Future<List<ChatDeliveryResult>> sendMediaControl({
     required String conversationId,
     required String senderUserId,
@@ -292,7 +292,7 @@ class ChatFlow<TBindingToken> {
     );
   }
 
-  /// 应用密文先写入消息表和设备队列，投递结果回写消息状态。
+  /// 应用密文先写入消息表和设备队列，投递结果回写消息状态。 / Apply the midtext to write to the message table and device queue first, and write the message status back to the delivery result.
   Future<List<ChatDeliveryResult>> _deliverOutbound({
     required List<_DirectWireTarget> outbound,
     required String conversationId,
@@ -310,14 +310,14 @@ class ChatFlow<TBindingToken> {
     var index = 0;
     for (final target in outbound) {
       final wireMessage = target.wire;
-      // 应用消息仍使用既有稳定编号；组握手由正式Commit入口单独投递。
+      // 应用消息仍使用既有稳定编号；组握手由正式Commit入口单独投递。 / The application message still uses the existing stable number; the group handshake is delivered separately by the official commit entrance.
       final messageIndex = pendingLocalMessageId == null ? index : 2;
-      // 每种内容均按精确设备区分可靠投递键，逻辑消息仍只保存一行。
+      // 每种内容均按精确设备区分可靠投递键，逻辑消息仍只保存一行。 / Each content is distinguished by the exact device and the reliable delivery key, and only one line of logical messages is still saved.
       final seed =
           '${pendingLocalMessageId ?? conversationId}:${target.recipient.wireValue}';
       final message = wireMessage.toEncryptedMessage(
-        // 本地待发送行用稳定 ID 与语义序号做 seed；初始化或网络失败后重试
-        // 仍得到同一 Message ID，Store/收端幂等去重。
+        // 本地待发送行用稳定 ID 与语义序号做 seed；初始化或网络失败后重试 / The local line to be sent uses the stable ID and semantic serial number as seed; try again after initialization or network failure
+        // 仍得到同一 Message ID，Store/收端幂等去重。 / The same Message ID is returned; the store and receiver deduplicate idempotently.
         messageId: _newMessageId(seed, nowMillis, messageIndex),
         senderUserId: senderUserId,
         recipientUserId: target.recipient.userId,
@@ -399,8 +399,8 @@ class ChatFlow<TBindingToken> {
       return results;
     }
 
-    // Runtime 页面链路在本地可靠落盘后立即返回；网络投递在独立后台队列中
-    // 按会话保序。低层测试未注入执行器时仍等待并返回真实投递结果。
+    // Runtime 页面链路在本地可靠落盘后立即返回；网络投递在独立后台队列中 / The Runtime page link returns immediately after the local reliable landing; the network delivery is in the independent background queue.
+    // 按会话保序。低层测试未注入执行器时仍等待并返回真实投递结果。 / Keep the order according to the conversation. When the low-level test is not injected into the actuator, it still waits and returns the real delivery result.
     final scheduler = deliveryScheduler;
     if (scheduler != null) {
       scheduler(conversationId, () async {
@@ -502,7 +502,7 @@ class ChatFlow<TBindingToken> {
       if (postStore != null) {
         unawaited(
           postStore.catchError((Object error) {
-            // 附件是消息落库后的独立资源；失败只保留附件待重试，不能反向毒化邮箱。
+            // 附件是消息落库后的独立资源；失败只保留附件待重试，不能反向毒化邮箱。 / Attachments are independent resources processed after message persistence. On failure, leave only the attachment pending for retry; never poison mailbox processing.
             trace(
               '[ChatTrace] attachment.receive_deferred_failed '
               'id=${message.messageId} code=${_safeTraceError(error)}',
@@ -522,8 +522,8 @@ class ChatFlow<TBindingToken> {
         acceptedMessages: <EncryptedMessage>[message],
       );
     } catch (error) {
-      // Welcome 尚未到达时保留同一 Message；其他解密、载荷或存储失败上抛，
-      // 让服务端邮箱继续保存密文，禁止错误 ACK。
+      // Welcome 尚未到达时保留同一 Message；其他解密、载荷或存储失败上抛， / Welcome keeps the same Message when it hasn't arrived; other decryption, load or storage failures are thrown up,
+      // 让服务端邮箱继续保存密文，禁止错误 ACK。 / Let the server mailbox continue to save the cidtext, and prohibit the error ACK.
       if (error is MlsException && error.code == MlsErrorCode.groupMissing) {
         await _store.savePendingInbound(
           bindingToken: _bindingToken,
@@ -565,9 +565,9 @@ class ChatFlow<TBindingToken> {
     );
   }
 
-  /// 私聊是仅含双方活跃设备的 MLS 群；新设备通过标准 Welcome 加入。
-  /// 文件控制只使用已固定的聊天组，不能为附件补新人或重新创建会话。
-  /// 使用唯一已确认 MLS 组生成应用密文；建组、Commit、Welcome 不走应用发件队列。
+  /// 私聊是仅含双方活跃设备的 MLS 群；新设备通过标准 Welcome 加入。 / Private chat is an MLS group that only includes active devices on both parties; new devices can join through the standard Welcome.
+  /// 文件控制只使用已固定的聊天组，不能为附件补新人或重新创建会话。 / File control only uses fixed chat groups, and cannot supplement new attachments or recreate sessions.
+  /// 使用唯一已确认 MLS 组生成应用密文；建组、Commit、Welcome 不走应用发件队列。 / Use the unique confirmed MLS group to generate application passwords; build groups, commit, welcome do not go through the application sending queue.
   Future<List<_DirectWireTarget>> _createApplicationOutbound({
     required String conversationId,
     required String senderDeviceId,
@@ -639,10 +639,10 @@ class ChatFlow<TBindingToken> {
     throw StateError('附件尚未完成设备间传输');
   }
 
-  /// 把一份本机文件导入 App 私有缓存(流式,零整块内存)。
+  /// 把一份本机文件导入 App 私有缓存(流式,零整块内存)。 / Import a native file into the App's private cache (streaming, zero whole memory).
   ///
-  /// 接收文件经MLS及完整性核验后流式收入系统保护缓存；moveSource只删除准确临时源。
-  /// 发送方保留用户源文件，两端共用唯一缓存路径。
+  /// 接收文件经MLS及完整性核验后流式收入系统保护缓存；moveSource只删除准确临时源。 / After receiving files through MLS and integrity verification, the streaming revenue system protects the cache; moveSource only deletes accurate temporary sources.
+  /// 发送方保留用户源文件，两端共用唯一缓存路径。 / The sender keeps the user's source file, and the two ends share a unique cache path.
   static Future<ChatDownloadedAttachment> importAttachmentFileToCache({
     required String conversationId,
     required String attachmentId,
@@ -660,7 +660,7 @@ class ChatFlow<TBindingToken> {
       attachmentId: attachmentId,
       fileName: fileName,
     );
-    // 已核验的明文流式写入系统保护缓存，不存在应用钥或再次加解密。
+    // 已核验的明文流式写入系统保护缓存，不存在应用钥或再次加解密。 / The verified plaintext stream writes to the system protection cache, and there is no application key or decryption again.
     final source = File(sourcePath);
     if (await source.length() != byteSize) throw StateError('附件缓存大小不一致');
     final cached = await AttachmentVault.cache(
@@ -677,10 +677,10 @@ class ChatFlow<TBindingToken> {
     );
   }
 
-  /// 门③:接收端把落盘的临时文件收入缓存前的**落盘二次门控**。
+  /// 门③:接收端把落盘的临时文件收入缓存前的**落盘二次门控**。 / Door 3: The receiving end caches the temporary documents of the disk into the **second gate control** of the disk.
   ///
-  /// 大小超出该 mime 上限 → 删临时、返回 null(不入缓存,纵深防御,即便传输层门②
-  /// 被绕过);否则把临时文件移入缓存并返回句柄。cacheDirectory 注入以便单测。
+  /// 大小超出该 mime 上限 → 删临时、返回 null(不入缓存,纵深防御,即便传输层门② / The size exceeds the upper limit of the mime → delete temporarily, return null (not into the cache, deep defense, even if the transmission layer gate 2
+  /// 被绕过);否则把临时文件移入缓存并返回句柄。cacheDirectory 注入以便单测。 / Bypassed); otherwise, move the temporary file into the cache and return the handle. cacheDirectory is injected for single testing.
   static Future<ChatDownloadedAttachment?> acceptReceivedMediaToCache({
     required String conversationId,
     required String attachmentId,
@@ -712,7 +712,7 @@ class ChatFlow<TBindingToken> {
     );
   }
 
-  /// 媒体在本机缓存中的确定路径(离线补发时按当前 Documents 目录重算)。
+  /// 媒体在本机缓存中的确定路径(离线补发时按当前 Documents 目录重算)。 / The determined path of the media in the local cache (recalculation according to the current Documents directory when reissued offline).
   static String attachmentCachePath({
     required Directory cacheDirectory,
     required String conversationId,
@@ -727,7 +727,7 @@ class ChatFlow<TBindingToken> {
     ).path;
   }
 
-  /// 系统保护缓存只读；明文长度不符明确失败，不重新推进MLS接收链。
+  /// 系统保护缓存只读；明文长度不符明确失败，不重新推进MLS接收链。 / System protection cache read-only; plaintext length does not match clear failure, do not re-promote the MLS receiving chain.
   static Future<ChatDownloadedAttachment?> readCachedAttachment({
     required String conversationId,
     required String attachmentId,
@@ -758,7 +758,7 @@ class ChatFlow<TBindingToken> {
   }
 }
 
-/// 只允许稳定服务端错误码进入诊断日志；其他异常仅记录类型，避免泄漏响应正文。
+/// 只允许稳定服务端错误码进入诊断日志；其他异常仅记录类型，避免泄漏响应正文。 / Only stable server error codes are allowed to enter the diagnostic log; other exceptions are only recorded types to avoid leaking the response body.
 String _safeTraceError(Object error) {
   final value = error.toString();
   return RegExp(r'^[a-z0-9_]{1,64}$').hasMatch(value)

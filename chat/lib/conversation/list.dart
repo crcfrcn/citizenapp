@@ -1,4 +1,4 @@
-// 展示会话列表、菜单与连接状态。
+// 展示会话列表、菜单与连接状态。 / Display the session list, menu and connection status.
 
 import 'dart:math' as math;
 
@@ -6,7 +6,7 @@ import 'package:citizen_system/theme.dart';
 
 import 'package:flutter/material.dart';
 
-// 呈现会话概览、搜索和滑动操作，协调菜单布局及防重复动作。
+// 呈现会话概览、搜索和滑动操作，协调菜单布局及防重复动作。 / Present session overview, search and sliding operations, and coordinate menu layout and anti-duplication actions.
 
 class ChatHeaderAction<T> {
   const ChatHeaderAction({
@@ -218,7 +218,7 @@ class _ConversationTileState extends State<_ConversationTile> {
   static const _duration = Duration(milliseconds: 180);
   ChatConversationListItem get item => widget.item;
 
-  /// 先收起卡片再执行动作，取消删除后恢复原位，并防止重复触发。
+  /// 先收起卡片再执行动作，取消删除后恢复原位，并防止重复触发。 / Puty the card first and then perform the action. After canceling the deletion, restore it to its original position and prevent repeated triggering.
   Future<void> _runAction(Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
@@ -245,7 +245,7 @@ class _ConversationTileState extends State<_ConversationTile> {
     double rightOverlap = 0,
   }) => SizedBox(
     width: width,
-    // 底色延伸到卡片圆角下方，由前景卡片遮盖形成同半径的互补圆弧。
+    // 底色延伸到卡片圆角下方，由前景卡片遮盖形成同半径的互补圆弧。 / The background color extends below the rounded corners of the card and is covered by the foreground card to form a complementary arc with the same radius.
     child: Stack(
       clipBehavior: Clip.none,
       children: [
@@ -615,7 +615,7 @@ class _ChatEntryMenu<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
-    // 按实际字形、文字倍率和图标测量，保留原基准最小宽度及屏幕边界。
+    // 按实际字形、文字倍率和图标测量，保留原基准最小宽度及屏幕边界。 / According to the actual glyph, text magnification and icon measurement, the original minimum width and screen boundary are retained.
     final labelStyle = Theme.of(context).textTheme.bodyMedium!
         .copyWith(color: Colors.white, fontSize: AppLayout.scaled(context, 15));
     final maximumWidth = math.max(0.0, screenWidth - _edgeGap * 2);
@@ -642,7 +642,7 @@ class _ChatEntryMenu<T> extends StatelessWidget {
       maximumWidth,
       math.max(_width, (contentInset + labelWidth).ceilToDouble()),
     );
-    // 正常行高仍为40基准像素；大字只补足文字空间，不裁切菜单文案。
+    // 正常行高仍为40基准像素；大字只补足文字空间，不裁切菜单文案。 / The normal line height is still 40 reference pixels; large characters only supplement the text space and do not crop the menu copy.
     final rowHeight = math.max(
       AppLayout.scaled(context, 40),
       labelHeight.ceilToDouble() + AppLayout.scaled(context, 8),
@@ -762,7 +762,7 @@ String chatConversationTime(DateTime value, {DateTime? now}) {
   return '${local.month}/${local.day}';
 }
 
-/// 仅聊天Tab头部在真实连接失败时挂载；离页或连接成功后销毁动画。
+/// 仅聊天Tab头部在真实连接失败时挂载；离页或连接成功后销毁动画。 / Only the chat Tab header is mounted when the real connection fails; the animation is destroyed after leaving the page or connecting successfully.
 class ChatConnectionIndicator extends StatefulWidget {
   const ChatConnectionIndicator({super.key});
   @override

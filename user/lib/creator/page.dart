@@ -1,4 +1,4 @@
-// 展示创作者管理页、概览、档位卡片及编辑弹窗。
+// 展示创作者管理页、概览、档位卡片及编辑弹窗。 / Display the creator's management page, overview, gear card and editing pop-up window.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_chain/service.dart';
@@ -18,9 +18,9 @@ import 'package:citizen_system/theme.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 
-// 展示当前创作者会员、档位及统计，并复用按身份隔离的链缓存。
+// 展示当前创作者会员、档位及统计，并复用按身份隔离的链缓存。 / Display the current creator members, files and statistics, and reuse the chain cache isolated by identity.
 
-/// 「我的 → 创作者」：会员、档位与统计分别就绪，共用按身份隔离的链缓存。
+/// 「我的 → 创作者」：会员、档位与统计分别就绪，共用按身份隔离的链缓存。 / "My → Creator": Members, files and statistics are ready respectively, and the chain cache isolated by identity is shared.
 class CreatorPage extends StatefulWidget {
   const CreatorPage({
     super.key,
@@ -134,7 +134,7 @@ class _CreatorPageState extends State<CreatorPage> {
   void _onMembershipChanged() {
     final event = MembershipRevision.instance.listenable.value;
     if (mounted && _businessReady && event?.cidNumber == _cidNumber) {
-      // 广播只重读统一缓存；最终区块同步负责推进会员事实。
+      // 广播只重读统一缓存；最终区块同步负责推进会员事实。 / The broadcast only re-reads the unified cache; the final block synchronization is responsible for promoting the member facts.
       _onChainData();
     }
   }
@@ -162,7 +162,7 @@ class _CreatorPageState extends State<CreatorPage> {
         ),
       );
     } on Object {
-      // 统计缓存故障不影响订阅和档位。
+      // 统计缓存故障不影响订阅和档位。 / Statistical cache failure does not affect subscriptions and gears.
     }
   }
 
@@ -633,7 +633,7 @@ class _CreatorPageState extends State<CreatorPage> {
         binding != _binding) {
       return;
     }
-    // 保存结果不另造会员或档位真源；由共享最终块缓存推进页面。
+    // 保存结果不另造会员或档位真源；由共享最终块缓存推进页面。 / Save the result without creating a separate member or gear source; the page is cached by the shared final block.
     await _prepareChain(generation);
   }
 
@@ -649,9 +649,9 @@ class _CreatorPageState extends State<CreatorPage> {
   }
 }
 
-// 展示创作者有效订阅人数及预计月收入和估算提示。
+// 展示创作者有效订阅人数及预计月收入和估算提示。 / Display the number of valid subscribers of the creator and the expected monthly income and estimated tips.
 
-/// 创作者概览卡：订阅人数 + 预计月收入（金色锚点）+ 预计提示。
+/// 创作者概览卡：订阅人数 + 预计月收入（金色锚点）+ 预计提示。 / Creator overview card: number of subscribers + expected monthly income (golden anchor) + expected tips.
 class CreatorOverviewCard extends StatelessWidget {
   const CreatorOverviewCard({
     super.key,
@@ -662,7 +662,7 @@ class CreatorOverviewCard extends StatelessWidget {
 
   final CreatorOverview overview;
 
-  /// false 表示尚未取得本地展示快照；只展示中性结构，不出现等待或同步文案。
+  /// false 表示尚未取得本地展示快照；只展示中性结构，不出现等待或同步文案。 / False means that the local display snapshot has not been obtained; only the neutral structure is displayed, and there is no waiting or synchronous copy.
   final bool resolved;
   final bool membershipActive;
 
@@ -791,9 +791,9 @@ class CreatorOverviewCard extends StatelessWidget {
   }
 }
 
-// 展示创作者单个档位、各周期开关和价格及编辑入口。
+// 展示创作者单个档位、各周期开关和价格及编辑入口。 / Display the creator's single gear, each cycle switch and price and editing entrance.
 
-/// 单个会员档卡：档名 + 月/季/年价格 pill（未开启周期灰显「未设」）+ 编辑入口。
+/// 单个会员档卡：档名 + 月/季/年价格 pill（未开启周期灰显「未设」）+ 编辑入口。 / Single member file card: file name + monthly/quarterly/annual price pill (unopened cycle gray display "not set") + editing entrance.
 class CreatorTierCard extends StatelessWidget {
   const CreatorTierCard({super.key, required this.tier, required this.onEdit});
 
@@ -883,12 +883,12 @@ class CreatorTierCard extends StatelessWidget {
   }
 }
 
-// 编辑档位名称和月季年价格，确认后一次覆盖提交方案。
+// 编辑档位名称和月季年价格，确认后一次覆盖提交方案。 / Edit the file name and the monthly and annual price, and submit the plan once after confirmation.
 
-/// 编辑/新增会员档底部弹窗。
+/// 编辑/新增会员档底部弹窗。 / Edit/add a pop-up window at the bottom of the member file.
 ///
-/// 档名（元展示）+ 月/季/年三周期（开关 + 元价输入，可只开部分）。保存=覆盖式写全部档位，
-/// 经 [CreatorService.saveTiers] 一次签名原子写入链上名称和价格。
+/// 档名（元展示）+ 月/季/年三周期（开关 + 元价输入，可只开部分）。保存=覆盖式写全部档位， / File name (yuan display) + monthly/season/annual three cycles (switch + yuan price input, only part can be opened). Save = overwrite all gears,
+/// 经 [CreatorService.saveTiers] 一次签名原子写入链上名称和价格。 / CreatorService.saveTiers writes on-chain names and prices atomically with a single signature.
 class CreatorPlanEditSheet extends StatefulWidget {
   const CreatorPlanEditSheet({
     super.key,
@@ -899,10 +899,10 @@ class CreatorPlanEditSheet extends StatefulWidget {
 
   final CreatorService service;
 
-  /// 当前全部档位（覆盖式保存需要）。
+  /// 当前全部档位（覆盖式保存需要）。 / All current gears (overlay saving needs).
   final List<CreatorTier> currentTiers;
 
-  /// 正在编辑的档位；null = 新增。
+  /// 正在编辑的档位；null = 新增。 / Gear being edited; null = added.
   final CreatorTier? editing;
 
   @override
@@ -1145,7 +1145,7 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
     await _commit(_mergeTiers(tier));
   }
 
-  /// 只有名称变化时走独立链上改名，不重写价格或改变订阅授权。
+  /// 只有名称变化时走独立链上改名，不重写价格或改变订阅授权。 / Only when the name changes, the name is changed on the independent chain, and the price is not rewritten or the subscription authorization is changed.
   Future<void> _commitTierName(CreatorTier tier) async {
     setState(() => _saving = true);
     try {
@@ -1190,7 +1190,7 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
     await _commit(remaining);
   }
 
-  /// 覆盖式保存全部档位（一次账户签名）。成功回传最新计划并关闭。
+  /// 覆盖式保存全部档位（一次账户签名）。成功回传最新计划并关闭。 / Overwrite and save all gears (one account signature). Successfully send back the latest plan and close it.
   Future<void> _commit(List<CreatorTier> tiers) async {
     setState(() => _saving = true);
     try {

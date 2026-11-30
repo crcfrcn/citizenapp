@@ -1,4 +1,4 @@
-// 验证当前用户、公开绑定及按CID持久归属。
+// 验证当前用户、公开绑定及按CID持久归属。 / Verify the current user, public binding and persistent attribution according to CID.
 
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService, PublicIdentityRecordStore, PublicIdentityStore;
@@ -22,7 +22,7 @@ void main() {
   group('user_service_test', suite123);
 }
 
-// 验证默认账户精确绑定、并发读取合并及失效后的迟到拒绝。
+// 验证默认账户精确绑定、并发读取合并及失效后的迟到拒绝。 / Verify exact binding of the default account, coalescing concurrent reads, and rejecting late results after invalidation.
 
 const _hotId =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -296,7 +296,7 @@ class _MemoryStore implements PublicIdentityRecordStore {
   }
 }
 
-// 验证公开绑定严格字段、跨实例CAS及修订不回退。
+// 验证公开绑定严格字段、跨实例CAS及修订不回退。 / Verify that the public binding of strict fields, cross-instance CAS and revision do not return.
 
 class _Records implements PublicIdentityRecordStore {
   final values = <String, String>{};
@@ -402,7 +402,7 @@ void suite82() {
   });
 }
 
-// 验证机构关注按永久CID持久化，换绑后保持同一分区。
+// 验证机构关注按永久CID持久化，换绑后保持同一分区。 / The verification agency pays attention to permanent CID persistence and maintain the same partition after changing the binding.
 
 const _ownerCidNumber = 'CN220-CTZN2-198805200-2026';
 void suite123() {

@@ -1,4 +1,4 @@
-// 验证扫码预览、设备错误、关闭排空及SDK资源隔离。
+// 验证扫码预览、设备错误、关闭排空及SDK资源隔离。 / Verify scanning preview, device error, turn off emptying and SDK resource isolation.
 
 import 'dart:async';
 
@@ -8,9 +8,9 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证迟到采集关闭、真实排空和更换SDK时的资源隔离。
+// 验证迟到采集关闭、真实排空和更换SDK时的资源隔离。 / Verify the resource isolation when late collection is closed, real emptying and replacing the SDK.
 
-// 使用真实SDK采集资源；只控制物理相机打开、排空及会话归属。
+// 使用真实SDK采集资源；只控制物理相机打开、排空及会话归属。 / Use real SDK to collect resources; only control the physical camera opening, emptying and session ownership.
 Widget _controllerView(
   CitizenSdk sdk, {
   ValueChanged<CitizenQrScanResult>? value,
@@ -120,7 +120,7 @@ void _registerController() {
   });
 }
 
-// 验证SDK纹理方向、结构化结果、错误及前后台和退出时序。
+// 验证SDK纹理方向、结构化结果、错误及前后台和退出时序。 / Verify the SDK texture direction, structured results, errors, front-end and exit timing.
 
 Widget _view(
   CitizenSdk sdk, {

@@ -1,4 +1,4 @@
-// 原目录资源加载流程。
+// 原目录资源加载流程。 / The process of loading resources in the original directory.
 
 import 'dart:convert';
 
@@ -15,7 +15,7 @@ import 'package:citizen_citizen/public/store.dart'
 
 import 'package:citizen_storage/user.dart' as app_store show Entity;
 
-// 按版本和省级分片增量导入随包行政区字典。
+// 按版本和省级分片增量导入随包行政区字典。 / Import the dictionary of the packaged administrative region according to the version and provincial fragment increments.
 
 class AdminDivisionBundleLoader {
   AdminDivisionBundleLoader({
@@ -28,22 +28,22 @@ class AdminDivisionBundleLoader {
   final AdminDivisionStore store;
   final AssetBundle bundle;
 
-  /// 版本游标存储(与 schemaVersion 解耦,独立管数据新鲜度)。
+  /// 版本游标存储(与 schemaVersion 解耦,独立管数据新鲜度)。 / Version cursor storage (decoupled from schemaVersion, independent control of data freshness).
   final DataVersionKv versionKv;
 
   static const String _dir = 'packages/citizen_assets/divisions';
   static const String _manifestPath = '$_dir/manifest.json';
   static const String _provincesPath = '$_dir/provinces.json';
 
-  /// 版本驱动增量 reconcile:包版本变了就增量刷新,变的换、删的清、没变的不动。
+  /// 版本驱动增量 reconcile:包版本变了就增量刷新,变的换、删的清、没变的不动。 / Version-driven incremental reconcile: when the package version changes, the increment is refreshed, the changed one is changed, the deleted one is clear, and the unchanged one is still.
   ///
-  /// 每次核对清单总数量；不完整时重新对账，完整时只处理版本变化或缺游标的省。
-  /// 没变的省连分片都不读。全局 version 只作最终完成标记,不能短路省级检查。
-  /// manifest 缺省级版本表时视为无效数据包,直接拒绝写库。
-  /// 返回是否发生了写入。
+  /// 每次核对清单总数量；不完整时重新对账，完整时只处理版本变化或缺游标的省。 / Check the total number of the list each time; if it is incomplete, it will be re-reconciliated. When it is complete, it will only deal with version changes or missing cursors.
+  /// 没变的省连分片都不读。全局 version 只作最终完成标记,不能短路省级检查。 / The province that hasn't changed doesn't even read the fragments. The global version is only used as a final completion mark, and cannot be short-circuited for provincial inspection.
+  /// manifest 缺省级版本表时视为无效数据包,直接拒绝写库。 / When the manifest is missing from the provincial version table, it is regarded as an invalid packet and directly refuses to write the library.
+  /// 返回是否发生了写入。 / Return whether a write has occurred.
   Future<bool> ensureSynced() => _sync();
 
-  /// 强制按清单对账；没有提供数据包时保留本地数据。
+  /// 强制按清单对账；没有提供数据包时保留本地数据。 / Compulsory reconciliation according to the list; keep the local data when the packet is not provided.
   Future<bool> loadFromBundle() => _sync(force: true);
 
   Future<bool> _sync({bool force = false}) async {
@@ -92,10 +92,10 @@ class AdminDivisionBundleLoader {
     return n;
   }
 
-  /// reconcile 单省:读该省分片 → 只 upsert 变化行 → 删包里已没有的废键。
+  /// reconcile 单省:读该省分片 → 只 upsert 变化行 → 删包里已没有的废键。 / Reconcile single province: read the division of the province → only upsert the change line → delete the useless keys that are no longer in the package.
   Future<bool> _reconcileProvince(AdminDivisionDto province) async {
     final provinceCode = province.provinceCode;
-    // 所有必需分片都读取并解析后，才允许对该省做增量写入或删除。
+    // 所有必需分片都读取并解析后，才允许对该省做增量写入或删除。 / After all the necessary fragments are read and parsed, incremental writing or deletion of the province is allowed.
     final shard = await _loadProvinceShards(provinceCode);
     final newDtos = [province, ...shard.cities, ...shard.towns];
     final newCodes = {
@@ -154,7 +154,7 @@ class AdminDivisionBundleLoader {
     return jsonDecode(manifestRaw) as Map<String, dynamic>;
   }
 
-  /// 解析当前 manifest `provinces:[{code,ver}]` → `{code: ver}`。
+  /// 解析当前 manifest `provinces:[{code,ver}]` → `{code: ver}`。 / Parse the current manifest `provinces:[{code,ver}]` → `{code: ver}`.
   static Map<String, String> _parseProvinceVersions(Object? raw) {
     if (raw is! List) throw const FormatException('行政区省级版本表不合法');
     final out = <String, String>{};
@@ -178,7 +178,7 @@ class AdminDivisionBundleLoader {
     try {
       return await bundle.loadString(path);
     } on FlutterError {
-      // 缺失或读取失败由调用方区分可选清单与必需分片；必需分片必须拒绝同步。
+      // 缺失或读取失败由调用方区分可选清单与必需分片；必需分片必须拒绝同步。 / Missing or reading failure is distinguished by the caller to distinguish between the optional list and the required fragment; the required fragment must refuse synchronization.
       return null;
     } on Exception {
       return null;
@@ -186,7 +186,7 @@ class AdminDivisionBundleLoader {
   }
 }
 
-/// 某省的市/镇分片解析结果(内部用)。
+/// 某省的市/镇分片解析结果(内部用)。 / Analysis results of city/town fragmentation in a province (for internal use).
 class _ProvinceShards {
   const _ProvinceShards({required this.cities, required this.towns});
 
@@ -194,19 +194,19 @@ class _ProvinceShards {
   final List<AdminDivisionDto> towns;
 }
 
-// 按最终链快照版本增量导入机构分片，成功后更新同步游标。
+// 按最终链快照版本增量导入机构分片，成功后更新同步游标。 / Import the institutional fragmentation according to the final chain snapshot version increment, and update the synchronization cursor after success.
 
-// 公权机构创世快照包载入 —— 链上快照驱动 reconcile(批量读取与快照 混合模式 ①)。
+// 公权机构创世快照包载入 —— 链上快照驱动 reconcile(批量读取与快照 混合模式 ①)。 / Public authority creation snapshot package loading - on-chain snapshot drive reconcile (batch reading and snapshot hybrid mode 1).
 //
-// 发布期从链上创世状态导出的全量快照打进 assets;客户端把它当本地缓存,
-// 公权机构唯一真源仍是链上状态。快照根或省级版本变了就增量刷新——
-// 变的换、删的清、没变的不动,零旧数据残留(只读派生数据,无用户数据)。
-// 数据包结构:
+// 发布期从链上创世状态导出的全量快照打进 assets;客户端把它当本地缓存, / During the release period, the full snapshot exported from the creation state on the chain is entered into assets; the client treats it as a local cache,
+// 公权机构唯一真源仍是链上状态。快照根或省级版本变了就增量刷新—— / The only true source of public power institutions is still the on-chain state. If the snapshot root or provincial version changes, it will be refreshed incrementally--
+// 变的换、删的清、没变的不动,零旧数据残留(只读派生数据,无用户数据)。 / Change, delete clear, unchanged, zero old data residue (read-only derived data, no user data).
+// 数据包结构: / Packet structure:
 //   assets/institutions/manifest.json =
 //     { chain_id, genesis_hash, snapshot_block_hash, state_root,
 //       public_institution_root, provinces:[{province_name,manifest_version,count,shard_hash}] }
-//   assets/institutions/<省名>.json    = { province_name, manifest_version, institutions:[...] }
-// provinces[].manifest_version = 该省机构目录版本,内容一变即变。
+//   assets/institutions/<省名>.json    = { province_name, manifest_version, institutions:[...] } / Assets/institutions/<provincial name>.json = { province_name, manifest_version, institutions:[...] }
+// provinces[].manifest_version = 该省机构目录版本,内容一变即变。 / Provinces[].manifest_version = The version of the provincial institutional directory, and the content changes as it changes.
 
 class PublicInstitutionBundleLoader {
   PublicInstitutionBundleLoader({
@@ -227,10 +227,10 @@ class PublicInstitutionBundleLoader {
   final PublicInstitutionStore store;
   final AssetBundle bundle;
 
-  /// 行政区字典载入器(行政区目录):机构名字唯一真源,机构 reconcile 前先同步。
+  /// 行政区字典载入器(行政区目录):机构名字唯一真源,机构 reconcile 前先同步。 / Administrative region dictionary loader (administrative region catalog): the only true source of the institution name, and the institution is synchronized before reconcile.
   final AdminDivisionBundleLoader divisionLoader;
 
-  /// 版本游标存储(与 schemaVersion 解耦,独立管数据新鲜度)。
+  /// 版本游标存储(与 schemaVersion 解耦,独立管数据新鲜度)。 / Version cursor storage (decoupled from schemaVersion, independent control of data freshness).
   final DataVersionKv versionKv;
 
   Future<bool>? _syncing;
@@ -238,13 +238,13 @@ class PublicInstitutionBundleLoader {
   static const String _dir = 'packages/citizen_assets/institutions';
   static const String _manifestPath = '$_dir/manifest.json';
 
-  /// 版本驱动增量 reconcile:包版本变了就增量刷新,变的换、删的清、没变的不动。
+  /// 版本驱动增量 reconcile:包版本变了就增量刷新,变的换、删的清、没变的不动。 / Version-driven incremental reconcile: when the package version changes, the increment is refreshed, the changed one is changed, the deleted one is clear, and the unchanged one is still.
   ///
-  /// 先 reconcile 行政区字典(机构 join 字典名),再 reconcile 机构。
-  /// 省级游标、成功记录及清单数量共同判断完成；全局版本不能短路省级检查。
-  /// 变了的省读取 `<省名>.json` 分片后做行级 diff:只 upsert 变化行、只删 absent cid。
-  /// manifest 缺省级版本表时视为无效数据包,直接拒绝写库。
-  /// 返回机构部分是否发生写入。
+  /// 先 reconcile 行政区字典(机构 join 字典名),再 reconcile 机构。 / First reconcile the administrative dictionary (institution join dictionary name), and then reconcile the institution.
+  /// 省级游标、成功记录及清单数量共同判断完成；全局版本不能短路省级检查。 / The provincial cursor, successful record and list number are jointly judged and completed; the global version cannot be short-circuited for provincial inspection.
+  /// 变了的省读取 `<省名>.json` 分片后做行级 diff:只 upsert 变化行、只删 absent cid。 / The changed province reads `<provincial name>.json` and makes a line-level diff after fragmentation: only upsert the changing line and only deletes the absent cid.
+  /// manifest 缺省级版本表时视为无效数据包,直接拒绝写库。 / When the manifest is missing from the provincial version table, it is regarded as an invalid packet and directly refuses to write the library.
+  /// 返回机构部分是否发生写入。 / Return whether the institutional part has been written.
   Future<bool> ensureSynced() {
     final syncing = _syncing;
     if (syncing != null) return syncing;
@@ -258,7 +258,7 @@ class PublicInstitutionBundleLoader {
 
   Future<bool> _ensureSynced() => _sync();
 
-  /// 强制对账当前数据包；没有提供数据包时不改变本地数据。
+  /// 强制对账当前数据包；没有提供数据包时不改变本地数据。 / Force reconciliation of current data packets; do not change local data when no data packets are provided.
   Future<bool> loadFromBundle() => _sync(force: true);
 
   Future<bool> _sync({bool force = false}) async {
@@ -283,7 +283,7 @@ class PublicInstitutionBundleLoader {
     }
     var changed = false;
     for (final p in provinces) {
-      // 旧实现可能只推进了KV游标；真实省级成功记录与计数也必须一致。
+      // 旧实现可能只推进了KV游标；真实省级成功记录与计数也必须一致。 / The old implementation may only promote the KV cursor; the real provincial success record and the count must also be consistent.
       final completed = await store.provinceVersion(p.provinceName);
       if (!force &&
           complete &&
@@ -303,7 +303,7 @@ class PublicInstitutionBundleLoader {
     return changed;
   }
 
-  /// reconcile 单省:读 `<省名>.json` 分片 → 只 upsert 变化行 → 删包里已没有的废 cid。
+  /// reconcile 单省:读 `<省名>.json` 分片 → 只 upsert 变化行 → 删包里已没有的废 cid。 / Reconcile single province: read `<savinity name>.json` fragment → only upsert the change line → delete the waste cid that is no longer in the package.
   Future<bool> _reconcileProvince(_ProvinceVer province) async {
     final provinceName = province.provinceName;
     final raw = await _tryLoadString('$_dir/$provinceName.json');
@@ -360,8 +360,8 @@ class PublicInstitutionBundleLoader {
     return jsonDecode(manifestRaw) as Map<String, dynamic>;
   }
 
-  /// 全局快照版本优先由链身份锚点 + 公权机构根哈希组成。
-  /// 这样 App 可以区分“同名 version 但实际链快照不同”的发布错误。
+  /// 全局快照版本优先由链身份锚点 + 公权机构根哈希组成。 / The global snapshot version is primarily composed of chain identity anchor point + public authority root hash.
+  /// 这样 App 可以区分“同名 version 但实际链快照不同”的发布错误。 / In this way, the App can distinguish the release error of "the same version but the actual chain snapshot is different".
   static String _snapshotVersion(Map<String, dynamic> manifest) {
     final genesisHash = manifest['genesis_hash']?.toString() ?? '';
     final snapshotBlockHash = manifest['snapshot_block_hash']?.toString() ?? '';
@@ -375,7 +375,7 @@ class PublicInstitutionBundleLoader {
     return manifest['version'] as String? ?? '0';
   }
 
-  /// 解析当前 manifest `provinces:[{province_name,manifest_version}]` → 有序列表。
+  /// 解析当前 manifest `provinces:[{province_name,manifest_version}]` → 有序列表。 / Parse the current manifest `provinces:[{province_name,manifest_version}]` → ordered list.
   static List<_ProvinceVer> _parseProvinceVersions(Object? raw) {
     if (raw is! List) throw const FormatException('机构清单省级版本表不合法');
     final out = <_ProvinceVer>[];
@@ -409,7 +409,7 @@ class PublicInstitutionBundleLoader {
     try {
       return await bundle.loadString(path);
     } on FlutterError {
-      // 资源不存在(数据包尚未生成)——返回 null 走空,不崩。
+      // 资源不存在(数据包尚未生成)——返回 null 走空,不崩。 / The resource does not exist (the packet has not been generated) - return null to empty and does not collapse.
       return null;
     } on Exception {
       return null;
@@ -448,7 +448,7 @@ class PublicInstitutionBundleLoader {
   }
 }
 
-/// manifest 省级版本条目(内部用):省名 + 内容 manifestVersion。
+/// manifest 省级版本条目(内部用):省名 + 内容 manifestVersion。 / Manifest provincial version entry (internal use): province name + content manifestVersion.
 class _ProvinceVer {
   const _ProvinceVer({
     required this.provinceName,

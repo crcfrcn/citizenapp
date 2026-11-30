@@ -1,4 +1,4 @@
-// 验证启动及SDK生命周期。
+// 验证启动及SDK生命周期。 / Verify the startup and SDK lifecycle.
 
 import 'package:chat/chat.dart' as chat;
 
@@ -28,7 +28,7 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证唯一SDK实例启动及根关闭的有序撤销、检查点和排空。
+// 验证唯一SDK实例启动及根关闭的有序撤销、检查点和排空。 / Verify the orderly undo, checkpoint and emptying of the unique SDK instance startup and root closure.
 
 class _Security extends Fake implements AccountSecurityService {
   @override
@@ -112,7 +112,7 @@ void main() {
 
   for (final stopFails in [false, true]) {
     testWidgets('根关闭遇监听异常仍尝试有序停止，停止失败不绕过checkpoint：$stopFails', (tester) async {
-      // 擦除门闩与记录目录是不同方法；PIN只读取本用例的真实空目录。
+      // 擦除门闩与记录目录是不同方法；PIN只读取本用例的真实空目录。 / The wipe latch and records directory use different methods; PIN handling reads only this test's actual empty directory.
       final records = await tester.runAsync(() async {
         final temporary = await Directory.systemTemp.createTemp(
           'bootstrap_records_',
@@ -216,7 +216,7 @@ void main() {
       );
       await pumpUntil(tester, () => publicSync.calls > 0);
       expect(publicSync.calls, 1);
-      // 用操作回执推进目录修订，避免夹具与 Widget 在两个时钟中等待同一次目录读。
+      // 用操作回执推进目录修订，避免夹具与 Widget 在两个时钟中等待同一次目录读。 / Use the operation receipt to promote the catalog revision to avoid fixtures and Widget waiting for the same directory reading in two clocks.
       for (final name in ['first', 'second']) {
         wallet = (await tester.runAsync(
           () => sdk
@@ -235,7 +235,7 @@ void main() {
       expect(publicSync.calls, 1, reason: '同一默认账户事件不得重复查询身份');
       expect(runtimeCreations, 0);
       await tester.pumpWidget(const SizedBox.shrink());
-      // 新身份监听与交易监听均真实撤销后才停SDK，虚拟帧不能代替原生I/O。
+      // 新身份监听与交易监听均真实撤销后才停SDK，虚拟帧不能代替原生I/O。 / The SDK will be stopped after the new identity monitoring and transaction monitoring are truly canceled, and the virtual frame cannot replace the native I/O.
       await pumpUntil(tester, () => calls.contains('stop'));
       expect(runtimeCreations, 0);
       expect(runtimeCloses, 1);
@@ -255,8 +255,8 @@ void main() {
         expect(sdk.lifecycle, CitizenSdkLifecycle.disposed);
       }
       gate.complete(null);
-      // 根关闭已断言完成；按SDK启动维护最多三次重试的既有上限排空虚拟定时器。
-      // 每轮让真实文件I/O完成，再推进虚拟时钟，不留异步维护到下一个用例。
+      // 根关闭已断言完成；按SDK启动维护最多三次重试的既有上限排空虚拟定时器。 / Root closure has been completed by assertions; start and maintain the existing upper limit emptying virtual timer that can be retried up to three times according to the SDK.
+      // 每轮让真实文件I/O完成，再推进虚拟时钟，不留异步维护到下一个用例。 / Complete the real file I/O in each round, and then promote the virtual clock, leaving no asynchronous maintenance to the next use case.
       for (var attempt = 0; attempt < 3; attempt++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -266,7 +266,7 @@ void main() {
       expect(tester.takeException(), isNull);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(storage, null);
-      // 历史租约与监听在测试时钟中排空，文件 I/O 在真实异步区完成。
+      // 历史租约与监听在测试时钟中排空，文件 I/O 在真实异步区完成。 / Historical lease and monitoring are emptied in the test clock, and file I/O is completed in the real asynchronous area.
       await drain(tester, history.stop(), '历史服务');
       await drain(tester, events.close(), '历史事件流');
       await tester.runAsync(
@@ -292,7 +292,7 @@ void main() {
     for (final path in removed) {
       expect(File(path).existsSync(), isFalse, reason: path);
     }
-    // 原App页面必须存在；只禁止旧钱包/金库/签名核心，不把UI恢复判成残留。
+    // 原App页面必须存在；只禁止旧钱包/金库/签名核心，不把UI恢复判成残留。 / The original App page must exist; only the old wallet/treasury/signature core is prohibited, and the UI recovery is not judged as a residue.
     for (final path in const [
       'wallet/lib/onboarding/flow.dart',
       'wallet/lib/onboarding/page.dart',

@@ -1,4 +1,4 @@
-// 编辑文章正文、封面和媒体，保留原发布收集流程。
+// 编辑文章正文、封面和媒体，保留原发布收集流程。 / Edit the article's main text, cover and media, while retaining the original publishing collection process.
 
 import 'dart:convert';
 import 'dart:io';
@@ -17,7 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:image_picker/image_picker.dart';
 
-// 编辑文章标题、首图及富文本段落的图集或视频。
+// 编辑文章标题、首图及富文本段落的图集或视频。 / Edit images or videos for article titles, thumbnails and rich text paragraphs.
 
 sealed class _EditSectionMedia {
   const _EditSectionMedia();
@@ -57,7 +57,7 @@ final class _EditSection {
   }
 }
 
-/// 文章编辑区：标题、首图和“富文本 + 可选媒体”的段落单元。
+/// 文章编辑区：标题、首图和“富文本 + 可选媒体”的段落单元。 / Article editing area: Title, first image and paragraph units for “Rich Text + Optional Media”.
 class SquareArticleComposeBody extends StatefulWidget {
   const SquareArticleComposeBody({
     super.key,
@@ -265,7 +265,7 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
     );
   }
 
-  /// 草稿只接受第 7 步唯一 `content_sections`，不恢复旧平铺块。
+  /// 草稿只接受第 7 步唯一 `content_sections`，不恢复旧平铺块。 / The draft only accepts the unique `content_sections` in step 7, and does not restore the old layout blocks.
   void restore(SquareComposeDraft draft) {
     if (draft.postType != SquarePostType.article) {
       throw const FormatException('文章草稿类型不合法');
@@ -398,7 +398,7 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
     });
   }
 
-  /// 轻点已有图集只替换该段图片，不新增段落、不改变文本；取消或失败保留原图集。
+  /// 轻点已有图集只替换该段图片，不新增段落、不改变文本；取消或失败保留原图集。 / Click on the existing collection to replace only the image in that section, without adding new sections or changing the text; cancel or fail to retain the original collection.
   Future<void> _replaceGallery(_EditSection section) async {
     try {
       final current = (section.media as _EditGallery).drafts;
@@ -569,8 +569,8 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// 只响应用户在图文框区域的拖动。连续上滑超过阈值收起标题、首图和分隔线，
-  /// 连续下滑超过阈值恢复；两个字数计数位于折叠区之外，始终保留。
+  /// 只响应用户在图文框区域的拖动。连续上滑超过阈值收起标题、首图和分隔线， / Only responds to user dragging in the text box area. When the continuous sliding exceeds the threshold, the title, first image and separator line will be hidden,
+  /// 连续下滑超过阈值恢复；两个字数计数位于折叠区之外，始终保留。 / Recovery after consecutive drops exceeding the threshold; the two-character count is always retained outside the fold area.
   bool _handleSectionScroll(ScrollNotification notification) {
     if (notification is ScrollStartNotification) {
       _trackingUpwardScroll = null;
@@ -594,7 +594,7 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
     }
     final delta = notification.scrollDelta ?? 0;
     if (delta == 0) return false;
-    // scrollDelta 为正表示手指上滑、正文向上推进。
+    // scrollDelta 为正表示手指上滑、正文向上推进。 / scrollDelta indicates that the finger is sliding up and the text is advancing upward.
     final upward = delta > 0;
     if (_trackingUpwardScroll != upward) {
       _trackingUpwardScroll = upward;
@@ -676,7 +676,7 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
                                 ),
                                 SizedBox(width: AppLayout.scaled(context, 8)),
                                 Padding(
-                                  // 与顶部“添加图文框”和正文媒体入口共享同一内容右边界。
+                                  // 与顶部“添加图文框”和正文媒体入口共享同一内容右边界。 / Share the same content right edge with the top "Add Text Box" and main text media entry.
                                   padding: EdgeInsets.only(
                                     top: AppLayout.scaled(context, 7),
                                   ),
@@ -690,7 +690,7 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
                             ),
                           ),
                           Padding(
-                            // 计数行左右各留 16；细线只留 8，因此两端分别超过计数文字。
+                            // 计数行左右各留 16；细线只留 8，因此两端分别超过计数文字。 / Leave 16 on each side of the counting row; leave only 8 on the fine line, so both ends exceed the counting characters.
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             child: Container(
                               key: const ValueKey('article-title-divider'),
@@ -759,8 +759,8 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
                           mediaAction: ComposeMediaAddButton(
                             key: ValueKey('article-insert-media-${section.id}'),
                             icon: Icons.add_photo_alternate_outlined,
-                            // 只缩小图形，保持按钮点击区不变；入口随段落框内边距
-                            // 一并向右下校准，避免侵占富文本输入区域。
+                            // 只缩小图形，保持按钮点击区不变；入口随段落框内边距 / Only reduce the size of the graphics, keeping the button click area unchanged; the entry point is adjusted to the margin inside the paragraph box.
+                            // 一并向右下校准，避免侵占富文本输入区域。 / Align simultaneously to the right and down to avoid encroaching on the rich text input area.
                             iconSize: 24,
                             tooltip: section.media == null
                                 ? '插入图片或视频'
@@ -838,7 +838,7 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
   }
 }
 
-/// 首图入口固定在标题右侧；选中后在同一位置显示缩略图和删除入口。
+/// 首图入口固定在标题右侧；选中后在同一位置显示缩略图和删除入口。 / The entry for the first image is fixed on the right side of the title; after being selected, the thumbnail and the delete entry are displayed in the same position.
 class _ArticleCoverAction extends StatelessWidget {
   const _ArticleCoverAction({
     required this.draft,
@@ -898,7 +898,7 @@ class _ArticleCoverAction extends StatelessWidget {
   }
 }
 
-/// 一个段落只绘制一条连接线，文本或媒体高度变化时由布局自动更新线长。
+/// 一个段落只绘制一条连接线，文本或媒体高度变化时由布局自动更新线长。 / A paragraph draws only one connecting line, and the line length is automatically updated by layout when the height of the text or media changes.
 class _ArticleSectionGroup extends StatelessWidget {
   const _ArticleSectionGroup({required this.connectorKey, required this.child});
 

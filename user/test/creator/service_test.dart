@@ -1,4 +1,4 @@
-// 验证创作者接口、链事实和档位方案。
+// 验证创作者接口、链事实和档位方案。 / Verify the creator's interface, chain facts and gear scheme.
 
 import 'package:citizen_testing/chat/authentication.dart';
 import 'dart:convert';
@@ -33,7 +33,7 @@ void main() {
   group('creator_plan_test', suite73);
 }
 
-// 验证创作者关系登记最小请求、严格列表及仅改名调用。
+// 验证创作者关系登记最小请求、严格列表及仅改名调用。 / Verify the minimum request for creator relationship registration, strict list and only name change call.
 
 void suite70() {
   useIsolatedIsar();
@@ -154,7 +154,7 @@ class _FakeSessionProvider implements SquareSessionProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 身份账户单源 fake：身份=账户0（与钱包/会话同账户），offline、不链读。
+/// 身份账户单源 fake：身份=账户0（与钱包/会话同账户），offline、不链读。 / Identity account single source fake: identity = account 0 (the same account as the wallet/session), offline, no chain reading.
 class _FakeIdentityCache implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
@@ -292,7 +292,7 @@ class _FakeSubscriptionChain extends SubscriptionChain {
   }
 }
 
-// 验证会员、档位及统计分别就绪和页面进出复用链缓存。
+// 验证会员、档位及统计分别就绪和页面进出复用链缓存。 / Verify that members, gears and statistics are ready and page entry and exit reuse chain cache respectively.
 
 class _Sessions extends Fake implements SquareSessionProvider {
   @override
@@ -685,7 +685,7 @@ void suite71() {
   });
 }
 
-// 验证创作者身份门禁、档位价格及未知状态不越权。
+// 验证创作者身份门禁、档位价格及未知状态不越权。 / Verify the creator's identity access control, gear price and unknown status without overpower.
 
 class _BusinessGate implements CidBusinessGate {
   _BusinessGate(this.result);
@@ -980,7 +980,7 @@ void suite73() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('暂时无法核实身份CID号'), findsOneWidget);
-    // 构造时原会员恢复可能核对一次身份，本次广播不得追加链或会话请求。
+    // 构造时原会员恢复可能核对一次身份，本次广播不得追加链或会话请求。 / At the time of construction, the original member may check the identity once, and no additional chain or session requests may be requested in this broadcast.
     final initialReads = resolver.calls, initialSessions = sessions.calls;
     gate.result = Future.value(
       const CidBusinessDecision(CidBusinessStatus.ready, cidNumber: cidNumber),
@@ -993,7 +993,7 @@ void suite73() {
       await tester.pump();
     }
     expect(find.textContaining('暂时无法核实身份CID号'), findsNothing);
-    // 新CID没有会员快照时保持未确认展示，不借旧入口状态伪造无会员结论。
+    // 新CID没有会员快照时保持未确认展示，不借旧入口状态伪造无会员结论。 / When the new CID does not have a member snapshot, it remains unconfirmed display, and does not use the old entrance status to forge the conclusion of no members.
     expect(find.byTooltip('刷新'), findsNothing);
     expect(
       tester

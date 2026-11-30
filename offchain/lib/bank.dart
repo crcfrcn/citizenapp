@@ -1,4 +1,4 @@
-// 清算行目录、绑定快照及本地缓存。
+// 清算行目录、绑定快照及本地缓存。 / Clearing line directory, binding snapshot and local cache.
 
 import 'dart:convert';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -8,11 +8,11 @@ import 'package:citizen_citizen/data.dart' show deriveInstitutionFeeAccountId, d
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// 从最终链状态读取清算行资格及安全WSS节点目录。
+// 从最终链状态读取清算行资格及安全WSS节点目录。 / Read the liquidation line qualification and security WSS node directory from the final chain status.
 
-/// 清算行节点链上声明。
+/// 清算行节点链上声明。 / Declaration on the node chain of the liquidation line.
 ///
-/// 该结构直接解码 finalized 链状态
+/// 该结构直接解码 finalized 链状态 / The structure directly decodes the finalized chain state.
 /// `Offchain::ClearingBankNodes[cid_number]`。
 class ClearingBankNodeEndpoint {
   const ClearingBankNodeEndpoint({
@@ -31,7 +31,7 @@ class ClearingBankNodeEndpoint {
   final int registeredAt;
   final String registeredBy;
 
-  /// 所有端点统一使用WSS，不按本机或局域网主机名降级。
+  /// 所有端点统一使用WSS，不按本机或局域网主机名降级。 / All endpoints use WSS uniformly and do not downgrade according to the local or LAN host name.
   String get wssUrl => 'wss://$rpcDomain:$rpcPort';
 
   bool sameTarget(ClearingBankNodeEndpoint other) =>
@@ -41,10 +41,10 @@ class ClearingBankNodeEndpoint {
       rpcPort == other.rpcPort;
 }
 
-/// 节点来自已验证区块。名称只供展示，不参与路由或授权。
+/// 节点来自已验证区块。名称只供展示，不参与路由或授权。 / The node comes from the verified block. The name is for display only, and does not participate in routing or authorization.
 typedef ClearingBankBinding = ({ClearingBankNodeEndpoint endpoint, String title});
 
-/// 链上清算行声明与 finalized 机构快照的组合结果。
+/// 链上清算行声明与 finalized 机构快照的组合结果。 / The combination result of the on-chain clearing line statement and the finalized institutional snapshot.
 class ClearingBankCandidate {
   const ClearingBankCandidate({
     required this.cidNumber,
@@ -67,7 +67,7 @@ class ClearingBankCandidate {
     return fullLabel.isEmpty ? cidNumber : fullLabel;
   }
 
-  /// 机构账户由链统一派生规则确定。
+  /// 机构账户由链统一派生规则确定。 / Institutional accounts are determined by chain unified derived rules.
   String get mainAccountId =>
       citizenAccountIdFromBytes(deriveInstitutionMainAccountId(cidNumber));
 
@@ -75,10 +75,10 @@ class ClearingBankCandidate {
       citizenAccountIdFromBytes(deriveInstitutionFeeAccountId(cidNumber));
 }
 
-/// CitizenApp 清算行目录服务。
+/// CitizenApp 清算行目录服务。 / CitizenApp clearing line directory service.
 ///
-/// 搜索、端点和用户绑定状态全部来自 finalized 链状态；机构目录只补充名称与行政区
-/// 展示，不参与清算行资格判断。关键操作每次重新读链，不保留长 TTL 权限缓存。
+/// 搜索、端点和用户绑定状态全部来自 finalized 链状态；机构目录只补充名称与行政区 / The search, endpoint and user binding status all come from the finalized chain status; the institutional directory only supplements the name and administrative region.
+/// 展示，不参与清算行资格判断。关键操作每次重新读链，不保留长 TTL 权限缓存。 / Display, do not participate in the qualification judgment of the liquidation bank. The key operation rereads the chain every time, and does not keep the long TTL permission cache.
 class ClearingBankDirectory {
   ClearingBankDirectory({
     CitizenSdk? chain,
@@ -194,7 +194,7 @@ class ClearingBankDirectory {
     );
   }
 
-  /// 精确读取付款方所选收款行的链上节点声明。
+  /// 精确读取付款方所选收款行的链上节点声明。 / Accurately read the on-chain node declaration of the recipient bank selected by the payer.
   Future<ClearingBankNodeEndpoint?> fetchEndpoint(String cidNumber) async {
     final finalized = await _getFinalizedHead();
     final runtime = await _getRuntimeContext(finalized);
@@ -214,7 +214,7 @@ class ClearingBankDirectory {
     return _decodeEndpoint(cidNumber, raw);
   }
 
-  /// 查询 finalized `UserBank[user]`，仅当链上无绑定时返回 null。
+  /// 查询 finalized `UserBank[user]`，仅当链上无绑定时返回 null。 / Query finalized `UserBank[user]`, and return null only when there is no binding on the chain.
   Future<String?> fetchUserBankCid(String accountId) async {
     final account = citizenAccountIdBytes(accountId);
     final finalized = await _getFinalizedHead();
@@ -222,7 +222,7 @@ class ClearingBankDirectory {
     return _readUserBankCid(finalized, runtime, account);
   }
 
-  /// 同块核对绑定和节点。无绑定返回 null，节点缺失或损坏按读取失败处理。
+  /// 同块核对绑定和节点。无绑定返回 null，节点缺失或损坏按读取失败处理。 / Check the binding and node in the same block. Unbound returns null, and the node is missing or damaged and treated as reading failure.
   Future<ClearingBankBinding?> fetchUserBank(String accountId) async {
     final account = citizenAccountIdBytes(accountId);
     final finalized = await _getFinalizedHead();
@@ -354,13 +354,13 @@ class ClearingBankDirectory {
   }
 }
 
-// 按账户保存清算行展示快照，实际绑定和操作仍由链上核验。
+// 按账户保存清算行展示快照，实际绑定和操作仍由链上核验。 / The snapshot of the clearing line is displayed according to the account, and the actual binding and operation are still verified on the chain.
 
-/// 当前钱包绑定清算行的本地快照。
+/// 当前钱包绑定清算行的本地快照。 / The local snapshot of the current wallet binding clearing line.
 ///
 ///
-/// - 链上权威仍然是 `UserBank[user]` 与 `ClearingBankNodes[cid_number]`。
-/// - 本地快照只供展示。当前绑定和操作端点均须查链。
+/// - 链上权威仍然是 `UserBank[user]` 与 `ClearingBankNodes[cid_number]`。 / - The on-chain authority is still `UserBank[user]` and `ClearingBankNodes[cid_number]`.
+/// - 本地快照只供展示。当前绑定和操作端点均须查链。 / - Local snapshots are for display only. The current binding and operation endpoints must check the chain.
 class ClearingBankBindingSnapshot {
   const ClearingBankBindingSnapshot({
     required this.cidNumber,
@@ -386,7 +386,7 @@ class ClearingBankBindingSnapshot {
   final int boundAtMs;
   final int lastVerifiedAtMs;
 
-  /// 本机、局域网与公网端点统一使用WSS，不按主机名降级。
+  /// 本机、局域网与公网端点统一使用WSS，不按主机名降级。 / The local machine, local area network and public network endpoints use WSS uniformly, and do not downgrade according to the host name.
   String get wssUrl => 'wss://$rpcDomain:$rpcPort';
 
   String get displayTitle {
@@ -425,11 +425,11 @@ class ClearingBankBindingSnapshot {
   }
 }
 
-/// 扫码支付 Step 3:**用户绑定清算行本地快照缓存**。
+/// 扫码支付 Step 3:**用户绑定清算行本地快照缓存**。 / Scan the code to pay Step 3: **User binds the local snapshot cache of the clearing line**.
 ///
-/// - 链上 `Offchain::UserBank[user]` 保存清算行机构 CID。
-/// - 本地快照补充名称、派生账户和节点端点，绑定和切换以 finalized 链状态为准。
-/// - 缓存按 `account_id` 隔离(单钱包多账户下,每个账户独立绑定清算行,互不干扰)。
+/// - 链上 `Offchain::UserBank[user]` 保存清算行机构 CID。 / - On-chain `Offchain::UserBank[user]` saves the clearing bank CID.
+/// - 本地快照补充名称、派生账户和节点端点，绑定和切换以 finalized 链状态为准。 / - Local snapshot supplementary name, derived account and node endpoint, binding and switching are subject to the finalized chain status.
+/// - 缓存按 `account_id` 隔离(单钱包多账户下,每个账户独立绑定清算行,互不干扰)。 / - The cache is isolated according to `account_id` (under multiple accounts in a single wallet, each account is independently bound to the clearing line and does not interfere with each other).
 class ClearingBankPrefs {
   ClearingBankPrefs._();
 
@@ -443,7 +443,7 @@ class ClearingBankPrefs {
   static Future<bool> Function(SharedPreferences prefs, String key, String value)?
   debugSetForTest;
 
-  /// 写入完整绑定快照。[accountId] 为该绑定账户的链账户主键(0x+64hex)。
+  /// 写入完整绑定快照。[accountId] 为该绑定账户的链账户主键(0x+64hex)。 / Write to the complete binding snapshot. [ accountId] is the main key of the chain account of the binding account (0x+64hex).
   static Future<void> saveSnapshot(
     String accountId,
     ClearingBankBindingSnapshot snapshot,
@@ -458,7 +458,7 @@ class ClearingBankPrefs {
     if (!saved) throw StateError('清算行缓存写入未提交');
   }
 
-  /// 读取完整绑定快照。[accountId] 为该账户的链账户主键(0x+64hex)。
+  /// 读取完整绑定快照。[accountId] 为该账户的链账户主键(0x+64hex)。 / Read the full binding snapshot. [ accountId] is the main key of the chain account (0x+64hex) of the account.
   static Future<ClearingBankBindingSnapshot?> loadSnapshot(
     String accountId,
   ) async {
@@ -481,7 +481,7 @@ class ClearingBankPrefs {
     }
   }
 
-  /// 清除本地快照，链上绑定状态独立存储。
+  /// 清除本地快照，链上绑定状态独立存储。 / Clear the local snapshot and store the binding status on the chain independently.
   static Future<void> clear(String accountId) async {
     final prefs = await SharedPreferences.getInstance();
     final key = '$_keyPrefix$accountId';
@@ -493,8 +493,8 @@ class ClearingBankPrefs {
     if (!removed) {
       throw StateError('清算行缓存删除未提交');
     }
-    // remove 返回 true 也不代表当前事实已不存在；并发写入或异常后端
-    // 可在回读前重建该键。只要值仍存在就必须抛错，上层 pending 不得 ack。
+    // remove 返回 true 也不代表当前事实已不存在；并发写入或异常后端 / Even remove returning true does not prove that the current record is absent; concurrent writes or a faulty backend
+    // 可在回读前重建该键。只要值仍存在就必须抛错，上层 pending 不得 ack。 / The key can be rebuilt before reading back. As long as the value still exists, the error must be thrown, and the upper layer pending must not be ack.
     if (prefs.containsKey(key)) {
       throw StateError('清算行缓存删除后回读仍存在');
     }

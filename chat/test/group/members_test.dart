@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:convert';
 
@@ -8,7 +8,7 @@ import 'package:chat/mls/protocol.dart';
 import 'package:citizen_network/message.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证群控制严格编解码，区分用户文本及非法或未知操作。
+// 验证群控制严格编解码，区分用户文本及非法或未知操作。 / Verify group control strict coding and decoding to distinguish between user text and illegal or unknown operations.
 
 void _registerControl() {
   test('rename 编解码保真', () {
@@ -53,7 +53,7 @@ void _registerControl() {
   });
 }
 
-// 验证群密文扇出、成员上限、管理员权限和epoch顺序。
+// 验证群密文扇出、成员上限、管理员权限和epoch顺序。 / Verify the group ciphertext fanout, member limit, administrator permissions and epoch order.
 
 void _registerPrimitives() {
   group('GroupMessageFanout', () {

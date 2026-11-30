@@ -1,15 +1,15 @@
-// 付款模型、错误解释及转账准备服务。
+// 付款模型、错误解释及转账准备服务。 / Payment model, error interpretation and transfer preparation service.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_chain/service.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
-// 定义转账步骤、账户选择、冻结收款目标及明确错误模型。
+// 定义转账步骤、账户选择、冻结收款目标及明确错误模型。 / Define the transfer steps, account selection, freeze collection targets and clarify the error model.
 
 enum OnchainPaymentErrorCode { walletMissing, invalidDraft }
 
-/// 页面只按已进入的真实交易步骤解释 SDK 错误，不把准备失败写成已发送失败。
+/// 页面只按已进入的真实交易步骤解释 SDK 错误，不把准备失败写成已发送失败。 / The page only explains the SDK error according to the real transaction steps that have been entered, and does not write the preparation failure as sent failure.
 enum OnchainPaymentStep { preparation, execution, externalSignature }
 
 String onchainPaymentFailureText(
@@ -49,7 +49,7 @@ class OnchainPaymentException implements Exception {
   }
 }
 
-/// 选择结果只属于当前表单；目录修订用于拒绝选择期间目录变化，不更改SDK默认账户。
+/// 选择结果只属于当前表单；目录修订用于拒绝选择期间目录变化，不更改SDK默认账户。 / The selection result only belongs to the current form; the directory revision is used to reject the directory change during the selection period and does not change the SDK default account.
 class PaymentAccountSelection {
   const PaymentAccountSelection({
     required this.accountId,
@@ -59,7 +59,7 @@ class PaymentAccountSelection {
   final BigInt revision;
 }
 
-/// 一次签名前确认的收款目标；地址、CID和绑定版本在该次确认后冻结。
+/// 一次签名前确认的收款目标；地址、CID和绑定版本在该次确认后冻结。 / The collection target confirmed before a signature; the address, CID and binding version are frozen after this confirmation.
 class OnchainRecipient {
   const OnchainRecipient({
     required this.address,
@@ -91,7 +91,7 @@ class OnchainPaymentDraft {
   final OnchainRecipient? recipient;
 }
 
-// 核对准确付款账户及收款绑定，按Runtime编码并交SDK执行转账。
+// 核对准确付款账户及收款绑定，按Runtime编码并交SDK执行转账。 / Check the accurate payment account and collection binding, code according to Runtime and submit the SDK to execute the transfer.
 
 class OnchainPaymentService {
   OnchainPaymentService({
@@ -193,7 +193,7 @@ class OnchainPaymentService {
   final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
   _getStorage;
 
-  /// 直接地址统一解析为公民链CC58；联系人在签名前核对CID当前有效绑定。
+  /// 直接地址统一解析为公民链CC58；联系人在签名前核对CID当前有效绑定。 / The direct address is unifiedly resolved as CitizenChain CC58; the contact person checks the current valid binding of CID before signing.
   Future<OnchainRecipient> resolveRecipient({
     required String address,
     String? cidNumber,
@@ -232,7 +232,7 @@ class OnchainPaymentService {
     return OnchainRecipient(address: account.cc58Address, blockHash: account.block.hash);
   }
 
-  /// 首次按默认账户初始化表单；选定后只核对该精确账户，缺失绝不回退账户0。
+  /// 首次按默认账户初始化表单；选定后只核对该精确账户，缺失绝不回退账户0。 / Initialize the form according to the default account for the first time; after selection, only check the exact account, and never return the account 0 if it is missing.
   Future<CitizenWalletStateAccount?> getCurrentWallet({
     String? accountId,
   }) async {
@@ -247,7 +247,7 @@ class OnchainPaymentService {
     );
   }
 
-  /// App 选择转账字段，SDK 使用同一份 Runtime metadata 编码。
+  /// App 选择转账字段，SDK 使用同一份 Runtime metadata 编码。 / The App selects the transfer field, and the SDK uses the same Runtime metadata encoding.
   Future<CitizenPreparedTransaction> prepareTransfer(
     OnchainPaymentDraft draft,
   ) async {
@@ -286,7 +286,7 @@ class OnchainPaymentService {
         '转账备注超过链上长度上限',
       );
     }
-    // 表单编码错误只属于准备前校验；SDK 的原始错误码和阶段必须原样交还页面。
+    // 表单编码错误只属于准备前校验；SDK 的原始错误码和阶段必须原样交还页面。 / Form coding errors are only pre-preparation verification; the original error code and stage of the SDK must be returned to the page as it is.
     late final Uint8List callData;
     try {
       callData = runtime.encodeCall('Onchain', 'transfer_with_remark', [

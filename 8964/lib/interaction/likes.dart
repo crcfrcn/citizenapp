@@ -1,4 +1,4 @@
-// 展示点赞条和列表，保留原身份与访问复核。
+// 展示点赞条和列表，保留原身份与访问复核。 / Display like bars and lists, retain original identity and access verification.
 
 import 'dart:async';
 
@@ -11,7 +11,7 @@ import 'package:citizen_user/profile/data.dart' show CitizenProfileApi;
 import 'package:citizen_user/profile/page.dart' show UserProfilePage;
 import 'package:flutter/material.dart';
 
-// 展示帖子点赞用户列表并连接主页入口。
+// 展示帖子点赞用户列表并连接主页入口。 / Display the list of users who like the post and connect to the homepage entrance.
 
 Widget squareLikerAvatar(
   Map<String, dynamic> row,
@@ -146,7 +146,7 @@ class _SquareLikesPageState extends State<SquareLikesPage> {
   );
 }
 
-// 展示帖子点赞头像及点赞列表入口。
+// 展示帖子点赞头像及点赞列表入口。 / Display the post's like avatar and like list entry.
 
 class SquareLikesStrip extends StatefulWidget {
   const SquareLikesStrip({

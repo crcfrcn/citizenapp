@@ -1,4 +1,4 @@
-// 原升级提案详情。
+// 原升级提案详情。 / Details of the original upgrade proposal.
 
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -33,12 +33,12 @@ import 'package:citizen_citizen/runtime/service.dart'
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_citizen/proposal/vote.dart' show ProposalStatusBadge;
 
-// 展示运行时升级详情，并按机构岗位资格提供联合投票。
+// 展示运行时升级详情，并按机构岗位资格提供联合投票。 / Display the details of the upgrade during operation, and provide joint voting according to the qualifications of institutional positions.
 
-/// 协议升级提案详情页。
+/// 协议升级提案详情页。 / The details page of the agreement upgrade proposal.
 ///
-/// 从全链提案页进入时为只读模式；
-/// 从机构详情页进入时，当前机构岗位有效选民可直接提交联合投票。
+/// 从全链提案页进入时为只读模式； / It is read-only mode when entering from the whole chain proposal page;
+/// 从机构详情页进入时，当前机构岗位有效选民可直接提交联合投票。 / When entering from the details page of the institution, valid voters in the current position of the institution can directly submit a joint vote.
 class RuntimeUpgradeDetailPage extends StatefulWidget {
   const RuntimeUpgradeDetailPage({
     super.key,
@@ -49,11 +49,11 @@ class RuntimeUpgradeDetailPage extends StatefulWidget {
 
   final BigInt proposalId;
 
-  /// 统一的提案上下文（包含机构信息和管理员钱包）。
+  /// 统一的提案上下文（包含机构信息和管理员钱包）。 / Unified proposal context (including institutional information and administrator wallet).
   final ProposalContext proposalContext;
   final Future<ProposalContext> Function()? resolveVoteContext;
 
-  /// 便捷访问。
+  /// 便捷访问。 / Convenient access.
   InstitutionInfo? get institution => proposalContext.institution;
   List<CitizenWalletStateAccount> get adminWallets =>
       proposalContext.adminWallets;
@@ -325,7 +325,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
             ),
           );
         } catch (_) {
-          // 详情快照写入失败不能影响链上最新结果展示。
+          // 详情快照写入失败不能影响链上最新结果展示。 / The failure to write the detailed snapshot cannot affect the display of the latest results on the chain.
         }
       }
       if (!mounted) {
@@ -669,7 +669,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
         if (!verified.isAdmin) throw StateError('当前钱包没有投票资格');
         _verifiedVoteContext = verified;
       }
-      // 缓存和入口上下文只用于展示；每次确认前重新核对冻结人员与当前绑定。
+      // 缓存和入口上下文只用于展示；每次确认前重新核对冻结人员与当前绑定。 / The cache and entrance context are only for display; recheck the frozen person with the current binding before each confirmation.
       await _load(showSpinner: false);
       if (!mounted) return;
       if (_error != null || !_canSubmitVote) {
@@ -747,7 +747,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
   }
 
   int? _resolvedStatusCode() {
-    // 协议升级真实状态只以投票引擎元数据为准。
+    // 协议升级真实状态只以投票引擎元数据为准。 / The real status of protocol upgrade is only subject to the voting engine metadata.
     return _meta?.status;
   }
 
@@ -1324,7 +1324,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
     );
   }
 
-  /// 联合公投阶段判断
+  /// 联合公投阶段判断 / Joint referendum stage judgment
   bool get _jointReferendumOpen =>
       (_meta?.status == 0) && (_meta?.stage == 2) && _resolvedStatusCode() == 0;
 
@@ -1336,11 +1336,11 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                 widget.institution != null))) {
       return _buildVoteButtons();
     }
-    // 联合公投阶段：所有用户显示投票按钮（链上公民身份校验后续完善）
+    // 联合公投阶段：所有用户显示投票按钮（链上公民身份校验后续完善） / Joint referendum stage: all users display the voting button (follow-up improvement of on-chain citizenship verification)
     if (_jointReferendumOpen) {
       return _buildJointReferendumButtons();
     }
-    // 非投票阶段但存在机构签名钱包上下文：显示禁用状态的投票按钮。
+    // 非投票阶段但存在机构签名钱包上下文：显示禁用状态的投票按钮。 / Non-voting stage but there is an institutional signature wallet context: the voting button that shows the disabled state.
     if (_isAdmin) {
       return _buildVoteButtons();
     }
@@ -1478,7 +1478,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
   }
 
   Future<void> _submitJointReferendumVote(bool approve) async {
-    // 联合公投提交依赖链上 cast_referendum extrinsic，入口未开放前只提示状态。
+    // 联合公投提交依赖链上 cast_referendum extrinsic，入口未开放前只提示状态。 / The joint referendum submission depends on the chain cast_referendum extrinsic, and only prompts the status before the entrance is opened.
     if (!mounted) {
       return;
     }

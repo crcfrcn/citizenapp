@@ -1,18 +1,18 @@
-// 同步联系人MLS身份及密钥包。
+// 同步联系人MLS身份及密钥包。 / Synchronize the contact MLS identity and key package.
 
 import 'dart:convert';
 
 import 'package:chat/mls/protocol.dart';
 
-// 以同CID真实MLS组同步通讯录，持久提交后可靠重放和确认。
+// 以同CID真实MLS组同步通讯录，持久提交后可靠重放和确认。 / Synchronize the address book with the CID real MLS group, and reliably replay and confirm after persistent submission.
 
 typedef ContactMlsExchange = Future<Map<String, dynamic>> Function(
   Map<String, Object?> request,
 );
 typedef ContactMlsApply = Future<void> Function(List<int> payload);
 
-/// 同 CID 的真实 OpenMLS 组。只接受已有持久 MLS 身份，不调用聊天权益或App供钥。
-/// 服务端预留公开操作，MLS 状态与操作结果原子提交，再传递和确认；网络失败只重放原结果。
+/// 同 CID 的真实 OpenMLS 组。只接受已有持久 MLS 身份，不调用聊天权益或App供钥。 / The real OpenMLS group with CID. Only accept persistent MLS identity, and do not call chat rights or App key supply.
+/// 服务端预留公开操作，MLS 状态与操作结果原子提交，再传递和确认；网络失败只重放原结果。 / Reserve the public operation on the server, commit the MLS state and operation result atomically, then deliver and acknowledge it; network failures replay only the original result.
 final class MlsContactSync {
   MlsContactSync({
     required this.identity,
@@ -41,7 +41,7 @@ final class MlsContactSync {
   }) async {
     final package = await crypto.createKeyPackage(identity, lastResort: true);
     await _request({'action': 'publish', 'key_package': package.keyPackageHex});
-    // 只确认本次成功公布的 KeyPackage 收据，避免无业务队列的协议结果积累。
+    // 只确认本次成功公布的 KeyPackage 收据，避免无业务队列的协议结果积累。 / Only confirm the KeyPackage receipt successfully published this time to avoid the accumulation of agreement results without business queues.
     for (final record in await crypto.pendingMessageResults(null)) {
       final request = (record['request'] as Map).cast<String, dynamic>();
       final result = (record['result'] as Map).cast<String, dynamic>();
@@ -140,7 +140,7 @@ final class MlsContactSync {
             );
             await requireCurrent();
           }
-          // 业务落库后才确认 MLS 收据；随后设备队列确认，任一崩溃可精确重放。
+          // 业务落库后才确认 MLS 收据；随后设备队列确认，任一崩溃可精确重放。 / Acknowledge the MLS receipt only after business data is persisted, then acknowledge the device queue; a crash at either stage permits exact replay.
           await crypto.acknowledgeMessage(nativeId);
           await _request({
             'action': 'ack',
@@ -184,7 +184,7 @@ final class MlsContactSync {
           } else if (!sentSnapshots) {
             final currentSnapshots = await snapshots();
             if (currentSnapshots.isEmpty) return completed;
-            // 每轮只预留一个 application；成功后从剩余快照继续，闭包由下方批次固定。
+            // 每轮只预留一个 application；成功后从剩余快照继续，闭包由下方批次固定。 / Only one application is reserved in each round; after success, continue from the remaining snapshots, and the closure is fixed by the following batch.
             for (final snapshot in currentSnapshots) {
               await requireCurrent();
               final latest = await _request({'action': 'state'});

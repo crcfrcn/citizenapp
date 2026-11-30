@@ -1,4 +1,4 @@
-# 声明通用系统包身份、工作区归属及现有依赖。
+# 声明通用系统包身份、工作区归属及现有依赖。 / Declare the identity of the general system package, the ownership of the work area and the existing dependencies.
 
 name: citizen_system
 description: 公民Appsystem包。
@@ -8,7 +8,7 @@ resolution: workspace
 environment:
   sdk: ">=3.8.0 <4.0.0"
 
-# 本包公开接口的真实依赖；上游约束沿用产品原锁。
+# 本包公开接口的真实依赖；上游约束沿用产品原锁。 / The real dependence of the public interface of this package; the upstream constraint follows the original lockfile of the product.
 dependencies:
   citizen_sdk:
     git:

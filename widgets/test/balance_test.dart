@@ -1,4 +1,4 @@
-// 验证隐藏或覆盖页面释放余额订阅，恢复后补齐状态。
+// 验证隐藏或覆盖页面释放余额订阅，恢复后补齐状态。 / Verify the hidden or overlay page to release the balance subscription, and make up for the status after recovery.
 
 import 'dart:ffi';
 import 'dart:io';
@@ -8,7 +8,7 @@ import 'package:citizen_widgets/balance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证隐藏页停止余额读取，返回后重新订阅并补齐状态。
+// 验证隐藏页停止余额读取，返回后重新订阅并补齐状态。 / Verify that the hidden page stops reading the balance, and re-subscribe and complete the status after returning.
 
 const account =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';

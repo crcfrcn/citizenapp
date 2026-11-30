@@ -1,4 +1,4 @@
-// 保留内容上传、处理状态与原收据确认流程。
+// 保留内容上传、处理状态与原收据确认流程。 / Upload the retained content, confirm the processing status and the original receipt confirmation process.
 
 import 'dart:convert';
 import 'dart:math';
@@ -18,7 +18,7 @@ import 'package:citizen_user/api.dart'
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:crypto/crypto.dart';
 
-// 以当前会话准备Manifest和媒体上传，处理授权、实际用量及文件重试。
+// 以当前会话准备Manifest和媒体上传，处理授权、实际用量及文件重试。 / Prepare Manifest and media upload with the current session, and process authorization, actual usage and file retry.
 
 class SquareUploadedContent {
   const SquareUploadedContent({
@@ -62,7 +62,7 @@ class SquarePreparedContent {
   }
 }
 
-/// 普通会话由唯一MLS会话服务提供，发布器不持有签名能力。
+/// 普通会话由唯一MLS会话服务提供，发布器不持有签名能力。 / Ordinary conversations are provided by the only MLS conversation service, and the publisher does not hold signing capability.
 typedef SquareSessionResolver = Future<SquareSession> Function(
   String accountId,
 );
@@ -98,7 +98,7 @@ abstract class SquareContentUploader {
   });
 }
 
-/// 只有真实手机端上传器实现本地媒体取消；测试替身不需要伪造原生通道。
+/// 只有真实手机端上传器实现本地媒体取消；测试替身不需要伪造原生通道。 / Only the real mobile phone uploader can achieve local media cancellation; the test double does not need to forge the native channel.
 abstract interface class SquareMediaProcessingController {
   Future<void> cancelMediaProcessing();
 }
@@ -140,8 +140,8 @@ class SquareUploadService
   }) async {
     onStage?.call(SquarePublishStage.signingIn);
     final session = await sessionForAccount(accountId);
-    // 发布读取 CitizenServe 的资源授权与实际用量。
-    // 与会员页/附件共用同一请求和结果；缺失或到期才读取，不每次强刷。
+    // 发布读取 CitizenServe 的资源授权与实际用量。 / Publish and read CitizenServe resource authorization and actual usage.
+    // 与会员页/附件共用同一请求和结果；缺失或到期才读取，不每次强刷。 / Share the same request and result with member page/attachments; read only when missing or expired, not forcibly refreshed every time.
     final membership = await _subscriptionService.authorizeResources(session);
     final plan = membership.plan;
     final usageState = membership.usageState;
@@ -194,7 +194,7 @@ class SquareUploadService
       final mediaHashes = <String>[];
       final derivativeHashes = <String>[];
       for (final draft in finalMediaDrafts) {
-        // 成品完整入库后才申请上传；数据库容量不足时不会发出媒体上传。
+        // 成品完整入库后才申请上传；数据库容量不足时不会发出媒体上传。 / Applications for uploading are only submitted after the complete inventory of the finished products is received; media uploads will not be issued when the database capacity is insufficient.
         final stored = await const SquareMediaStore().saveFile(
           cidNumber: session.cidNumber,
           path: draft.path,
@@ -235,7 +235,7 @@ class SquareUploadService
         'post_type': postType.workerValue,
         'post_title': trimmedTitle.isEmpty ? null : trimmedTitle,
         'text': text,
-        // 唯一原件布局把卡片字段和第一项媒体放在前面。
+        // 唯一原件布局把卡片字段和第一项媒体放在前面。 / The unique original layout puts the card field and the first media in front.
         'media_items': mediaManifests,
         'content_sections': contentSections == null || contentSections.isEmpty
             ? null
@@ -399,8 +399,8 @@ class SquareUploadService
   }
 }
 
-/// CitizenApp 发布前强校验；Cloudflare 仍在 prepare 和 complete 独立复核。
-/// 本函数只读 Worker 返回的当前套餐与用量快照，绝不代替服务端原子预留。
+/// CitizenApp 发布前强校验；Cloudflare 仍在 prepare 和 complete 独立复核。 / Strong pre-validation before CitizenApp release; Cloudflare is still independently reviewing prepare and complete.
+/// 本函数只读 Worker 返回的当前套餐与用量快照，绝不代替服务端原子预留。 / This function only reads the current plan and usage snapshot returned by the Worker; it never replaces the server's atomic reservation.
 String? validateSquarePostContent({
   required SquarePostType postType,
   required String? title,
@@ -543,7 +543,7 @@ String? _validateArticleContentSections(
   return null;
 }
 
-/// 客户端 Delta 白名单校验；拒绝未知属性、媒体嵌入和任意样式值。
+/// 客户端 Delta 白名单校验；拒绝未知属性、媒体嵌入和任意样式值。 / Delta client whitelist validation; rejects unknown attributes, media embedding and arbitrary style values.
 String? validateArticleTextDelta(Object? raw) {
   if (raw is! List || raw.isEmpty) return '文章段落富文本不合法';
   final text = StringBuffer();

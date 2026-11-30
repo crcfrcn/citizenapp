@@ -1,4 +1,4 @@
-// 验证CID生成、人验、注册流程及注册界面。
+// 验证CID生成、人验、注册流程及注册界面。 / Verify CID generation, human verification, registration process and registration interface.
 
 import 'package:citizen_user/identity/registration.dart' show FinalizedRegistration, RegisterChoice, RegisterIdentitySheet, RegistrationApi, RegistrationContext, RegistrationCoordinator, RegistrationException, RegistrationPage, RegistrationRecord, RegistrationStore, RegistrationSubmitOutcome, RegistrationVerification, ensureCidRegisteredOrPrompt, generateCitizenCid, kCidInstitutionCitizen, kCidInstitutionResident, showRegisterIdentitySheet, startCidRegistrationFlow;
 import 'package:flutter_test/flutter_test.dart';
@@ -30,10 +30,10 @@ void main() {
   group('registration_store_test', suite92);
 }
 
-// 以链端黄金向量验证人主体CID生成和年份范围。
+// 以链端黄金向量验证人主体CID生成和年份范围。 / Use the chain-end gold vector to verify the generation of the human body CID and the year range.
 
 void suite76() {
-  // model B dev //0 账户公钥(与链端 golden `public_key` 逐字节一致)。
+  // model B dev //0 账户公钥(与链端 golden `public_key` 逐字节一致)。 / Model B dev //0 account public key (consistent with the chain golden `public_key` by byte).
   const accountId =
       '0x2afba9278e30ccf6a6ceb3a8b6e336b70068f045c666f2e7f4f9cc5f47db8972';
 
@@ -53,7 +53,7 @@ void suite76() {
         institution: 'CTZN',
         year: 2026,
       );
-      // 总长 = R5(5)+'-'+seg2(5)+'-'+N9(9)+'-'+year(4) + 3 个连字符 = 26。
+      // 总长 = R5(5)+'-'+seg2(5)+'-'+N9(9)+'-'+year(4) + 3 个连字符 = 26。 / Total length = R5(5)+'-'+seg2(5)+'-'+N9(9)+'-'+year(4) + 3 hyphens = 26.
       expect(cid.length, 26);
       final segments = cid.split('-');
       expect(segments, hasLength(4));
@@ -73,10 +73,10 @@ void suite76() {
       expect(cid.startsWith('CN'), isTrue);
       final segments = cid.split('-');
       expect(segments, hasLength(4));
-      // segment2 = 'NATP' + 单个 digit(Profit 策略 ⇒ M1 是数字)。
+      // segment2 = 'NATP' + 单个 digit(Profit 策略 ⇒ M1 是数字)。 / Segment2 = 'NATP' + single digit (Profit strategy ⇒ M1 is a number).
       expect(segments[1].substring(0, 4), 'NATP');
       expect(RegExp(r'^[0-9]$').hasMatch(segments[1].substring(4)), isTrue);
-      // 整体格式 CN\d{3}-NATP\d-\d{9}-2026。
+      // 整体格式 CN\d{3}-NATP\d-\d{9}-2026。 / Overall format CN\d{3}-NATP\d-\d{9}-2026.
       expect(
         RegExp(r'^CN[0-9]{3}-NATP[0-9]-[0-9]{9}-2026$').hasMatch(cid),
         isTrue,
@@ -104,12 +104,12 @@ void suite76() {
   });
 }
 
-// 验证既有CID恢复、统一注册入口及明确取消和失败不重复授权。
+// 验证既有CID恢复、统一注册入口及明确取消和失败不重复授权。 / Verify the existing CID recovery, unified registration entrance, and clear cancellation and failure do not repeat authorization.
 
 const _accountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 
-/// 已注册:resolve 返回带链上闭环快照的身份。
+/// 已注册:resolve 返回带链上闭环快照的身份。 / Registered: resolve returns the identity of the closed-loop snapshot on the chain.
 class _RegisteredCache implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
@@ -127,7 +127,7 @@ class _RegisteredCache implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 未注册:resolve 命中缓存但快照为空(链读结论=全账户未占号,回退账户0)。
+/// 未注册:resolve 命中缓存但快照为空(链读结论=全账户未占号,回退账户0)。 / Unregistered: resolve hit the cache but the snapshot is empty (chain reading conclusion = the whole account is not occupied, roll back to account 0).
 class _UnregisteredCache implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => const FinalizedIdentity(
@@ -140,7 +140,7 @@ class _UnregisteredCache implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 链读失败:fail-closed,绝不冒充"未注册"。
+/// 链读失败:fail-closed,绝不冒充"未注册"。 / Chain reading failure: fail-closed, never pretend to be "unregistered".
 class _ThrowingCache implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => throw Exception('链读失败');
@@ -149,7 +149,7 @@ class _ThrowingCache implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 注册流程 fake:余额充足,占号直接成功。与 myid_page_test 同款口径。
+/// 注册流程 fake:余额充足,占号直接成功。与 myid_page_test 同款口径。 / Registration process fake: the balance is sufficient, and the account is directly successful. The same caliber as myid_page_test.
 class _FlowService implements MyIdService {
   _FlowService({this.guardFailure});
   final Object? guardFailure;
@@ -233,7 +233,7 @@ class _FlowService implements MyIdService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-// Widget测试替换编排边界，真实验证/保存/取消/恢复顺序另由coordinator测试覆盖。
+// Widget测试替换编排边界，真实验证/保存/取消/恢复顺序另由coordinator测试覆盖。 / Widget test replaces the arrangement boundary, and the real verification/save/cancel/restore order is overwritten by the coordinator test.
 class _FlowCoordinator extends RegistrationCoordinator {
   @override
   Future<FinalizedRegistration> run({
@@ -295,7 +295,7 @@ class _ReadySession implements SquareSessionProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 挂一个按钮驱动 [ensureCidRegisteredOrPrompt],把返回值收进 [results]。
+/// 挂一个按钮驱动 [ensureCidRegisteredOrPrompt],把返回值收进 [results]。 / Hang a button to drive [ensureCidRegisteredOrPrompt] and enter the return value into [results].
 Widget _harness(
   List<bool> results,
   MyIdService service,
@@ -407,8 +407,8 @@ void suite87() {
     await tester.pumpAndSettle();
 
     expect(service.registerCalls, 1);
-    // Widget 流程不抢在 finalized 闭环前失效缓存或广播；MyIdService 在完整闭环成立后
-    // 统一执行，相关“一次失效 + 一次 revision”由 myid_service_test 单独钉死。
+    // Widget 流程不抢在 finalized 闭环前失效缓存或广播；MyIdService 在完整闭环成立后 / The Widget process does not fail the cache or broadcast before the finalized closed loop; MyIdService is established after the complete closed loop is established.
+    // 统一执行，相关“一次失效 + 一次 revision”由 myid_service_test 单独钉死。 / Unified execution, the relevant "one failure + one revision" is nailed separately by myid_service_test.
     expect(find.textContaining('身份CID号 已注册'), findsOneWidget);
   });
 
@@ -457,7 +457,7 @@ void suite87() {
   });
 }
 
-// 验证主体账户选择、单次提交、失败留页及余额不足充值交互。
+// 验证主体账户选择、单次提交、失败留页及余额不足充值交互。 / Verify the main account selection, single submission, failed page retention and insufficient balance recharge interaction.
 
 CitizenWalletStateAccount _account({int index = 0, String? id}) =>
     CitizenWalletStateAccount(
@@ -473,7 +473,7 @@ CitizenWalletStateAccount _account({int index = 0, String? id}) =>
 
 void suite88() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  // 面板提交回调读取选择；成功后才关闭，失败会留在当前面板。
+  // 面板提交回调读取选择；成功后才关闭，失败会留在当前面板。 / The panel submits the callback to read the selection; it will be closed after success, and the failure will remain in the current panel.
   Future<void> openSheet(
     WidgetTester tester,
     void Function(RegisterChoice) sink, {
@@ -520,7 +520,7 @@ void suite88() {
 
     expect(find.text('公民'), findsOneWidget);
     expect(find.text('居民'), findsOneWidget);
-    // 单账户不露出绑定账户选择。
+    // 单账户不露出绑定账户选择。 / A single account does not reveal the binding account selection.
     expect(find.text('绑定钱包账户'), findsNothing);
 
     await tester.tap(find.text('确认注册'));
@@ -671,7 +671,7 @@ void suite88() {
   });
 }
 
-// 验证Siteverify精确字段、成功闭集及错误正文和超限拒绝。
+// 验证Siteverify精确字段、成功闭集及错误正文和超限拒绝。 / Verify the exact field of Siteverify, successful closed set and error body and over-limit rejection.
 
 RegistrationContext registrationContext() => RegistrationContext(
   accountId: '0x${'11' * 32}',
@@ -755,7 +755,7 @@ void suite89() {
   });
 }
 
-// 验证一次人验和原链交易，未知结果只恢复同一交易。
+// 验证一次人验和原链交易，未知结果只恢复同一交易。 / Verify a human verification and the original chain transaction, and the unknown result only restores the same transaction.
 
 class Api extends RegistrationApi {
   Api(this.events);
@@ -790,7 +790,7 @@ class MemoryStore extends RegistrationStore {
   }
 }
 
-/// Widget业务测试只替换人验页面交付，不跳过实际Siteverify编排。
+/// Widget业务测试只替换人验页面交付，不跳过实际Siteverify编排。 / Widget business test only replaces the delivery of the verification page and does not skip the actual Siteverify arrangement.
 class VerifiedCoordinator extends RegistrationCoordinator {
   VerifiedCoordinator({required super.api, required super.store});
   @override
@@ -995,7 +995,7 @@ void suite90() {
   });
 }
 
-// 验证核验页面只接纳本次UUID和令牌，拒绝伪成功及附加字段。
+// 验证核验页面只接纳本次UUID和令牌，拒绝伪成功及附加字段。 / The verification page only accepts this UUID and token, and rejects pseudo-success and additional fields.
 
 void suite91() {
   const id = '11111111-1111-4111-8111-111111111111';
@@ -1023,7 +1023,7 @@ void suite91() {
   });
 }
 
-// 验证注册事实原生CAS、重启持久化及跨链和记录闭集。
+// 验证注册事实原生CAS、重启持久化及跨链和记录闭集。 / Verify the registration fact native CAS, restart persistence and cross-chain and record closed set.
 
 void suite92() {
   late Directory root;

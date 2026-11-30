@@ -1,4 +1,4 @@
-// 清算行绑定与设置页面。
+// 清算行绑定与设置页面。 / Binding and setting page of the clearing line.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/security/access.dart';
@@ -17,12 +17,12 @@ import 'package:citizen_system/theme.dart';
 
 import 'dart:async';
 
-// 展示并确认按机构CID绑定或切换清算行。
+// 展示并确认按机构CID绑定或切换清算行。 / Display and confirm the binding or switching of the liquidation line according to the CID of the institution.
 
-/// 绑定**清算行**(L2)确认页。
+/// 绑定**清算行**(L2)确认页。 / Bind **clearing line**(L2) confirmation page.
 ///
-/// 设置页选择 finalized 目录中的机构，确认后以身份CID号 绑定或切换。
-/// 绑定即开户，无预存和业务开户费，签名者支付链上交易费。
+/// 设置页选择 finalized 目录中的机构，确认后以身份CID号 绑定或切换。 / On the setting page, select the institution in the finalized directory, and bind or switch with the identity CID number after confirmation.
+/// 绑定即开户，无预存和业务开户费，签名者支付链上交易费。 / Binding means opening an account. There is no pre-deposit and business account opening fee, and the signatory pays the on-chain transaction fee.
 class BindClearingBankPage extends StatefulWidget {
   const BindClearingBankPage({
     super.key,
@@ -33,7 +33,7 @@ class BindClearingBankPage extends StatefulWidget {
     this.readFees,
   });
 
-  /// L3 用户链账户主键(0x+64hex):按账户签名、构造 signerPublicKey、绑定缓存键。
+  /// L3 用户链账户主键(0x+64hex):按账户签名、构造 signerPublicKey、绑定缓存键。 / L3 User chain account primary key (0x+64hex): sign by account, construct signerPublicKey, bind cache key.
   final String accountId;
 
   final ClearingBankCandidate bank;
@@ -147,7 +147,7 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
               ),
             );
 
-      // 最终成功与本地展示缓存分别报告。返回后设置页仍重新读链。
+      // 最终成功与本地展示缓存分别报告。返回后设置页仍重新读链。 / The final success is reported separately from the local display cache. After returning, the setting page is still read again.
       var cacheFailed = false;
       try {
         final endpoint = bank.endpoint;
@@ -201,14 +201,14 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
   }
 }
 
-// 查询已绑定清算行及最终目录，提供搜索、绑定和切换界面。
+// 查询已绑定清算行及最终目录，提供搜索、绑定和切换界面。 / Query the bound clearing line and the final directory, and provide search, binding and switching interfaces.
 
-/// 「设置清算行」真实入口。
+/// 「设置清算行」真实入口。 / The real entrance of "Set up a clearing line".
 ///
 ///
-/// - finalized `ClearingBankNodes` 是清算行目录和资格的唯一来源，机构链快照只补名称。
-/// - 页面只缓存绑定快照,不把本地缓存当作权威状态;绑定、切换和支付仍以链上校验为准。
-/// - 一律按 `account_id` 键控,单钱包多账户下每个账户独立绑定清算行。
+/// - finalized `ClearingBankNodes` 是清算行目录和资格的唯一来源，机构链快照只补名称。 / - finalized `ClearingBankNodes` is the only source of clearing bank catalogs and qualifications, and the snapshot of the institutional chain only supplements the name.
+/// - 页面只缓存绑定快照,不把本地缓存当作权威状态;绑定、切换和支付仍以链上校验为准。 / - The page only caches the binding snapshot, and does not regard the local cache as the authoritative state; binding, switching and payment are still subject to on-chain verification.
+/// - 一律按 `account_id` 键控,单钱包多账户下每个账户独立绑定清算行。 / - All are controlled by `account_id`, and each account under multiple accounts in a single wallet binds the clearing line independently.
 class ClearingBankSettingsPage extends StatefulWidget {
   const ClearingBankSettingsPage({
     super.key,
@@ -216,7 +216,7 @@ class ClearingBankSettingsPage extends StatefulWidget {
     this.directory,
   });
 
-  /// 该账户链账户主键(0x+64hex):绑定缓存键、按账户签名。
+  /// 该账户链账户主键(0x+64hex):绑定缓存键、按账户签名。 / The primary key of the account chain (0x+64hex): bind the cache key and sign by account.
   final String accountId;
 
   final ClearingBankDirectory? directory;

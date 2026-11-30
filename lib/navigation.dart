@@ -1,4 +1,4 @@
-// 跨业务页面工厂及二维码业务分派。
+// 跨业务页面工厂及二维码业务分派。 / Cross-business page factory and QR code business distribution.
 
 import 'package:citizen_personal/chain.dart';
 import 'package:provider/provider.dart';
@@ -48,9 +48,9 @@ import 'package:citizen_user/context.dart' show IdentityBinding;
 import 'package:citizen_offchain/payment.dart' show proceedOffchainPayment;
 import 'package:citizen_system/theme.dart';
 
-// 提供跨业务页面工厂，保持导航装配集中于根应用。
+// 提供跨业务页面工厂，保持导航装配集中于根应用。 / Provide a cross-business page factory to keep the navigation assembly concentrated in the root application.
 
-// 全部工厂仅构造原有页面，不保留账户、余额或业务授权副本。
+// 全部工厂仅构造原有页面，不保留账户、余额或业务授权副本。 / All factories only construct the original page and do not keep copies of accounts, balances or business authorizations.
 final walletNavigation = WalletNavigation(
   history: ({required accountAddress, required accountId}) =>
       TransactionHistoryPage(
@@ -137,20 +137,20 @@ final personalNavigation = PersonalNavigation(
       ),
 );
 
-// 按二维码协议分派到身份、账户和支付等业务页面。
+// 按二维码协议分派到身份、账户和支付等业务页面。 / Assement to business pages such as identity, account and payment according to the QR code agreement.
 
-// 根App拥有扫码后的账户、身份及支付页面组合。
+// 根App拥有扫码后的账户、身份及支付页面组合。 / Root App has a combination of account, identity and payment page after scanning the code.
 class AppScanDispatch implements ScanDispatch {
   const AppScanDispatch();
 
-  /// 聊天 tab「扫一扫」统一入口：扫码 → 按协议分派。
+  /// 聊天 tab「扫一扫」统一入口：扫码 → 按协议分派。 / Chat tab "scan" unified entrance: scan the code → assign according to the protocol.
   ///
-  /// - 收款 / 链下支付码 → 现有链下支付流程（用 [paymentWallet]）。
-  /// - signRequest → 用 QR `u` 对应的本机 CitizenWalletStateAccount 签名，与付款钱包无关。
-  /// - 未来其它类型只需在此加分支。
+  /// - 收款 / 链下支付码 → 现有链下支付流程（用 [paymentWallet]）。 / - Collection / off-chain payment code → existing off-chain payment process (with [paymentWallet]).
+  /// - signRequest → 用 QR `u` 对应的本机 CitizenWalletStateAccount 签名，与付款钱包无关。 / - signRequest → Sign with the local CitizenWalletStateAccount corresponding to QR `u`, which has nothing to do with the payment wallet.
+  /// - 未来其它类型只需在此加分支。 / - In the future, other types only need to add branches here.
   ///
-  /// 交易页不再走本分发器：那里的扫码收进收款地址输入框（[AddressScanButton]），
-  /// 只填地址；签名请求（广场账户动作 / 公民身份 / 注册局占号换绑）统一由本入口承接。
+  /// 交易页不再走本分发器：那里的扫码收进收款地址输入框（[AddressScanButton]）， / The transaction page no longer goes to this distributor: scan the code there to receive the collection address input box ([AddressScanButton]),
+  /// 只填地址；签名请求（广场账户动作 / 公民身份 / 注册局占号换绑）统一由本入口承接。 / Only fill in the address; the signature request (square account operation / citizenship / registry account change) shall be undertaken by this entrance.
   @override
   Future<void> openScanDispatchFlow({
     required BuildContext context,
@@ -165,7 +165,7 @@ class AppScanDispatch implements ScanDispatch {
     if (scanned == null || !context.mounted) return;
 
     if (scanned is QrScanTransferResult) {
-      // 支付分支：此处才要求付款钱包（签名分支不需要）。
+      // 支付分支：此处才要求付款钱包（签名分支不需要）。 / Payment branch: The payment wallet is required here (the signature branch is not required).
       if (paymentWallet == null) {
         _snack(context, '请先选择付款钱包');
         return;
@@ -182,9 +182,9 @@ class AppScanDispatch implements ScanDispatch {
     }
   }
 
-  /// 我的钱包账户卡“扫码签名”：保留扫码页原 UI，只把业务边界收紧为签名请求。
+  /// 我的钱包账户卡“扫码签名”：保留扫码页原 UI，只把业务边界收紧为签名请求。 / My wallet account card "scan code signature": keep the original UI of the code scanning page, and only tighten the business boundary into a signature request.
   ///
-  /// 直接分派 SDK 识别的签名请求。
+  /// 直接分派 SDK 识别的签名请求。 / Directly assign signature requests identified by SDK.
   @override
   Future<void> openAccountScanSignFlow({
     required BuildContext context,
@@ -246,13 +246,13 @@ Future<void> _handleSquareActionSignRequest(
 
   final String responseData;
   try {
-    // 动钱动权 → 读硬件金库、弹一次生物识别。
+    // 动钱动权 → 读硬件金库、弹一次生物识别。 / Move money and move power → read the hardware vault and bounce biometric identification once.
     responseData = await service.sign(prep, sdk, context);
   } on AccountSecurityException catch (e) {
     if (context.mounted) _snack(context, e.message);
     return;
   } on Exception catch (e) {
-    // 兜底：任何签名异常都必须有反馈，永不静默。
+    // 兜底：任何签名异常都必须有反馈，永不静默。 / Safety net: always surface signature errors; never fail silently.
     if (context.mounted) _snack(context, '签名失败：$e');
     return;
   }
@@ -331,8 +331,8 @@ Future<void> _handleCitizenIdentitySignRequest(
   }
 }
 
-/// 注册局占号/换绑：请求 b.u 留空，完整授权模板内的账户槽必须为零；用户选择本机
-/// 热账户后，服务把账户原位填入并签名。确认页展示全部防重放字段，禁止盲签。
+/// 注册局占号/换绑：请求 b.u 留空，完整授权模板内的账户槽必须为零；用户选择本机 / Registration office account/change binding: request b.u to leave blank, the account slot in the complete authorization template must be zero; the user selects this machine
+/// 热账户后，服务把账户原位填入并签名。确认页展示全部防重放字段，禁止盲签。 / After the hot account, the service will fill in the account in place and sign it. The confirmation page displays all the anti-replay fields, and blind signature is prohibited.
 Future<void> _handleOccupySignRequest(
   BuildContext context,
   CitizenQrDocument request,
@@ -345,7 +345,7 @@ Future<void> _handleOccupySignRequest(
   final selected = requiredAccount ?? await _pickBindingAccount(context, sdk);
   if (selected == null || !context.mounted) return;
 
-  // 选择账户期间可能已过期，使用 SDK 给出的截止时间关闭原确认入口。
+  // 选择账户期间可能已过期，使用 SDK 给出的截止时间关闭原确认入口。 / The account selection period may have expired. Use the deadline given by the SDK to close the original confirmation entrance.
   final expiresAt = request.expiresAt;
   if (expiresAt == null ||
       expiresAt <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
@@ -402,7 +402,7 @@ Future<void> _handleOccupySignRequest(
         bindRev: prep.expectedBindingRevision.toInt() + 1,
         accountId: prep.account.accountId,
       );
-      // 钱包签署响应保持；随后只等待finalized公开绑定，不暂存或重加密私有数据。
+      // 钱包签署响应保持；随后只等待finalized公开绑定，不暂存或重加密私有数据。 / The wallet's signature response is maintained; then only wait for the finalized public binding, and the private data is not temporarily stored or re-encrypted.
       unawaited(
         _completeRegistryBinding(
           chain: chain,
@@ -466,14 +466,14 @@ Future<void> _completeRegistryBinding({
         return;
       }
     } catch (_) {
-      // 链暂不可用时继续等待；不猜测生效、不回退绑定或清除所属私有数据。
+      // 链暂不可用时继续等待；不猜测生效、不回退绑定或清除所属私有数据。 / Continue to wait when the chain is temporarily unavailable; do not guess to take effect, do not return the binding or clear the private data to which it belongs.
     }
     await Future<void>.delayed(const Duration(seconds: 5));
   }
 }
 
-/// 通用扫一扫遇到占号/换绑时，从唯一热钱包的全部账户中选一个；账户卡入口则直接
-/// 使用卡片账户，不进入本选择器。
+/// 通用扫一扫遇到占号/换绑时，从唯一热钱包的全部账户中选一个；账户卡入口则直接 / When you encounter a number/change the binding, choose one from all the accounts of the unique hot wallet; the account card entrance is directly
+/// 使用卡片账户，不进入本选择器。 / Use the card account and do not enter this selector.
 Future<CitizenWalletStateAccount?> _pickBindingAccount(
   BuildContext context,
   CitizenSdk wallet,

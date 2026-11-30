@@ -1,4 +1,4 @@
-// 验证通知缓存、分页、绑定切换及已读意图幂等持久化。
+// 验证通知缓存、分页、绑定切换及已读意图幂等持久化。 / Verify notification caching, pagination, binding changes, and idempotent persistence of mark-as-read intents.
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,7 +18,7 @@ import 'package:citizen_user/notifications.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证通知缓存、分页、绑定切换及已读意图幂等持久化。
+// 验证通知缓存、分页、绑定切换及已读意图幂等持久化。 / Verify notification caching, pagination, binding changes, and idempotent persistence of mark-as-read intents.
 
 const _cid = 'CN220-CTZN2-100000008-2026';
 

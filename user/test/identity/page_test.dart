@@ -1,4 +1,4 @@
-// 验证身份页、徽章及换绑弹窗。
+// 验证身份页、徽章及换绑弹窗。 / Verify the identity page, badge and change the binding pop-up window.
 
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -20,7 +20,7 @@ void main() {
   group('identity_badge_test', suite81);
 }
 
-// 验证三档身份卡、当前身份排序及刷新换绑的真实状态交付。
+// 验证三档身份卡、当前身份排序及刷新换绑的真实状态交付。 / Verify the real status of the three-speed identity card, the current identity sorting and the real status of the refresh and binding.
 
 const MyIdState _votingState = MyIdState(
   tier: MyIdTier.voting,
@@ -211,13 +211,13 @@ void suite84() {
       ),
       findsOneWidget,
     );
-    // 旧文案零残留
+    // 旧文案零残留 / Zero residue of old copywriting
     expect(find.text('匿名访客'), findsNothing);
     expect(find.text('注册身份·访客'), findsNothing);
     expect(find.text('公民 · 投票身份'), findsNothing);
     expect(find.text('公民 · 竞选身份'), findsNothing);
     expect(find.text('没有公民身份信息'), findsNothing);
-    // 访客卡改用“匿名”小标签替代整段空态
+    // 访客卡改用“匿名”小标签替代整段空态 / The visitor card replaces the whole empty state with the "anonymous" small label.
     expect(
       find.byKey(const ValueKey<String>('passport-anonymous-tag')),
       findsOneWidget,
@@ -260,7 +260,7 @@ void suite84() {
       cardTop(tester, MyIdTier.voting),
       lessThan(cardTop(tester, MyIdTier.candidate)),
     );
-    // 纯访客(无 CID)当前卡置顶但不挂「当前身份」徽章。
+    // 纯访客(无 CID)当前卡置顶但不挂「当前身份」徽章。 / Pure visitors (without CID) are currently pinned to the top but do not hang the "current identity" badge.
     expect(find.text('当前身份'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('current-identity-visitor')),
@@ -427,13 +427,13 @@ void suite84() {
     );
 
     expect(find.text('请先创建钱包'), findsNothing);
-    // 纯访客(无 CID)不挂「当前身份」徽章。
+    // 纯访客(无 CID)不挂「当前身份」徽章。 / Pure visitors (no CID) do not hang the "current identity" badge.
     expect(
       find.byKey(const ValueKey<String>('current-identity-visitor')),
       findsNothing,
     );
     expect(find.text('当前身份'), findsNothing);
-    // 空态文案已删，访客卡改以“匿名”小标签呈现
+    // 空态文案已删，访客卡改以“匿名”小标签呈现 / The blank copy has been deleted, and the visitor card is displayed with an "anonymous" small label.
     expect(find.text('没有公民身份信息'), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('passport-anonymous-tag')),
@@ -492,7 +492,7 @@ void suite84() {
     );
   });
 
-  // 余额用例通过合成人验结果与Siteverify边界进入真实编排，不保存人验状态。
+  // 余额用例通过合成人验结果与Siteverify边界进入真实编排，不保存人验状态。 / The balance use case enters the real arrangement through the synthetic verification results and the Siteverify boundary, and the verification status is not saved.
   Future<void> pumpRegistration(
     WidgetTester tester,
     _RegisterFlowService service, {
@@ -524,7 +524,7 @@ void suite84() {
   }
 
   testWidgets('余额不足 → 不提交注册，先引导去链上充值', (tester) async {
-    // 占号是自签自付的链上交易，余额不够连入池预检都过不了；先充值再注册。
+    // 占号是自签自付的链上交易，余额不够连入池预检都过不了；先充值再注册。 / The account number is a self-signed and self-paid on-chain transaction. If the balance is not enough, you can't even pass the pre-inspection of entering the pool; recharge first and then register.
     final service = _RegisterFlowService(balanceFen: 0);
     String? topupAccount;
     await pumpRegistration(tester, service, onTopup: (id) => topupAccount = id);
@@ -592,7 +592,7 @@ void suite84() {
     await pumpPage(tester, const MyIdState(tier: MyIdTier.visitor));
     expect(find.widgetWithText(TextButton, '注册'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '更换'), findsNothing);
-    // 访客卡内不含 CID 行(其余卡的字段名不算)。
+    // 访客卡内不含 CID 行(其余卡的字段名不算)。 / The CID line is not included in the visitor card (the field names of the rest of the cards are not included).
     expect(
       find.descendant(
         of: card(MyIdTier.visitor),
@@ -617,7 +617,7 @@ void suite84() {
     );
     expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '注册'), findsNothing);
-    // 匿名已注册(有 CID)访客卡挂「当前身份」徽章。
+    // 匿名已注册(有 CID)访客卡挂「当前身份」徽章。 / Anonymously registered (with CID) visitor card with "current identity" badge.
     expect(find.text('当前身份'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('current-identity-visitor')),
@@ -661,7 +661,7 @@ void suite84() {
       ),
       findsOneWidget,
     );
-    // 已注册公民显示公民标题，匿名标签与卡片颜色沿用。
+    // 已注册公民显示公民标题，匿名标签与卡片颜色沿用。 / Registered citizens display the citizen title, and the anonymous label and card color are used.
     expect(
       find.byKey(const ValueKey<String>('passport-anonymous-tag')),
       findsOneWidget,
@@ -913,7 +913,7 @@ void suite84() {
   });
 }
 
-/// 三个余额用例的链上前置事实明确为未注册，不绕过入口的身份核实。
+/// 三个余额用例的链上前置事实明确为未注册，不绕过入口的身份核实。 / The pre-chain facts of the three balance use cases are clearly unregistered, and the identity verification does not bypass the entrance.
 class _UnregisteredIdentity implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
@@ -926,12 +926,12 @@ class _UnregisteredIdentity implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 驱动注册前余额闸三分支的假 service：可配门槛、余额与链读失败。
+/// 驱动注册前余额闸三分支的假 service：可配门槛、余额与链读失败。 / The fake service of the three branches of the driver's balance gate before registration: can match the threshold, balance and chain reading failure.
 class _RegisterFlowService extends _FakeMyIdService {
   _RegisterFlowService({this.balanceFen = 0, this.affordabilityThrows = false})
     : super(const MyIdState(tier: MyIdTier.visitor));
 
-  /// 门槛固定 121 分(链上最低费 10 + ED 111);本用例只驱动余额侧三分支。
+  /// 门槛固定 121 分(链上最低费 10 + ED 111);本用例只驱动余额侧三分支。 / The threshold is fixed at 121 points (the minimum fee on the chain is 10 + ED 111); this use case only drives the three branches on the balance side.
   static const int requiredFen = 121;
 
   final int balanceFen;
@@ -943,7 +943,7 @@ class _RegisterFlowService extends _FakeMyIdService {
   Future<void> synchronizeIdentity(FinalizedIdentity identity) async {
     expect(identity.accountId, registrationContext().accountId);
     expect(identity.isRegistered, isFalse);
-    // 同步链身份不依赖保存过的人验状态。
+    // 同步链身份不依赖保存过的人验状态。 / The identity of the synchronization chain does not depend on the saved verification status.
   }
 
   @override
@@ -1070,7 +1070,7 @@ class _FakeMyIdService implements MyIdService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 页面只核对本机账户，快照广播不能吞掉同账户失败，也不能触发链解析。
+/// 页面只核对本机账户，快照广播不能吞掉同账户失败，也不能触发链解析。 / The page only checks the local account. The snapshot broadcast cannot swallow the same account failure, nor can it trigger chain parsing.
 class _PageCurrentUser implements CurrentUserContext {
   String selectedAccountId = '0x${'11' * 32}';
   @override
@@ -1092,7 +1092,7 @@ class _PageCurrentUser implements CurrentUserContext {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 原两次签名已由服务/SDK回归覆盖；页面只驱动同一次换绑和收尾。
+/// 原两次签名已由服务/SDK回归覆盖；页面只驱动同一次换绑和收尾。 / The two original signatures are already covered by service/SDK regressions; the page drives the same rebinding and completion flow only once.
 class _RebindPageService extends _FakeMyIdService {
   _RebindPageService(super.state);
   final finished = Completer<void>();
@@ -1122,7 +1122,7 @@ class _RebindPageService extends _FakeMyIdService {
   }
 }
 
-// 验证换绑目标空态和选中账户返回。
+// 验证换绑目标空态和选中账户返回。 / Verify the empty state of the target and the return of the selected account.
 
 CitizenWalletStateAccount _account({
   int index = 5,
@@ -1192,7 +1192,7 @@ void suite86() {
   });
 }
 
-// 验证身份与会员徽章配色、图形和非法档位回退。
+// 验证身份与会员徽章配色、图形和非法档位回退。 / Verify the identity and member badge color matching, graphics and illegal gear back.
 
 IdentityBadgeStyle _style(
   String? identity,

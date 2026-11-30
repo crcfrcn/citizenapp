@@ -1,4 +1,4 @@
-// 展示他人主页的创作者订阅交互。
+// 展示他人主页的创作者订阅交互。 / Creators who show other people's homepages subscribe to interaction.
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -11,12 +11,12 @@ import 'package:citizen_user/identity/registration.dart' show ensureCidRegistere
 import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver;
 import 'package:citizen_system/theme.dart';
 
-// 在他人主页展示创作者订阅、取消和换档交互。
+// 在他人主页展示创作者订阅、取消和换档交互。 / Show the creator's subscription, cancellation and file change interaction on other people's homepages.
 
-/// 广场他人主页的创作者订阅入口（订阅者侧）。
+/// 广场他人主页的创作者订阅入口（订阅者侧）。 / The creator's subscription entrance (subscriber side) of the homepage of others in the square.
 ///
-/// 有档才显示；订阅、取消、更换分别只提交一笔账户签名交易。档位、价格和当前订阅展示
-/// 统一由 citizen_chain 的最终块读模型提供。
+/// 有档才显示；订阅、取消、更换分别只提交一笔账户签名交易。档位、价格和当前订阅展示 / It is only displayed if there is a file; subscription, cancellation and replacement only submit one account signature transaction respectively. Gear, price and current subscription display
+/// 统一由 citizen_chain 的最终块读模型提供。 / Unifiedly provided by the final block reading model of citizen_chain.
 class CreatorSubscribeButton extends StatefulWidget {
   const CreatorSubscribeButton({
     super.key,
@@ -29,7 +29,7 @@ class CreatorSubscribeButton extends StatefulWidget {
 
   final String creatorCid;
 
-  /// false=置灰不可点（以他人视角看自己时，订阅自己无意义）。
+  /// false=置灰不可点（以他人视角看自己时，订阅自己无意义）。 / False = put the gray without pointing (when looking at yourself from the perspective of others, it is meaningless to subscribe to yourself).
   final bool enabled;
   final CreatorSubscribeService? _service;
   final SquareSessionProvider? _sessionProvider;
@@ -81,8 +81,8 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
     if (session == null ||
         (injectedService == null &&
             (sdk == null || identityResolver == null))) {
-      // 独立 Widget/预览没有完整产品依赖时只隐藏远端订阅入口；正式 App 根始终
-      // 提供三项依赖，钱包、链和交易仍只来自同一个 CitizenSDK 实例。
+      // 独立 Widget/预览没有完整产品依赖时只隐藏远端订阅入口；正式 App 根始终 / Independent Widget/Preview only hides the remote subscription entrance when there is no complete product dependency; the official App root is always
+      // 提供三项依赖，钱包、链和交易仍只来自同一个 CitizenSDK 实例。 / Three dependencies are provided. Wallet, chain and transaction still only come from the same CitizenSDK instance.
       _loading = false;
       _dependenciesReady = true;
       return;
@@ -170,7 +170,7 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
 
   @override
   Widget build(BuildContext context) {
-    // 服务端只有在创作者平台会员有效时才返回档位；无档或读取失败一律隐藏。
+    // 服务端只有在创作者平台会员有效时才返回档位；无档或读取失败一律隐藏。 / The server will only return to the gear when the member of the creator platform is valid; if there is no file or reading failure, it will be hidden.
     if (_loading || _plan == null || _plan!.tiers.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -179,8 +179,8 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
         !_busy &&
         (_chainData == null || !_chainData!.isStale);
     final subscribed = _subscription?.subState == 'active';
-    // 顶部操作栏只保留一个紧凑入口，并固定在通知图标左侧。是否已订阅只决定
-    // 点击后的操作面板，不能在主页头部展开成两个按钮或增加纵向高度。
+    // 顶部操作栏只保留一个紧凑入口，并固定在通知图标左侧。是否已订阅只决定 / The top operation bar retains only one compact entrance and is fixed on the left side of the notification icon. Whether you have subscribed or not depends on
+    // 点击后的操作面板，不能在主页头部展开成两个按钮或增加纵向高度。 / The operation panel after clicking cannot be expanded into two buttons or increase the vertical height at the head of the home page.
     return SizedBox(
       height: AppLayout.scaled(context, 34),
       child: OutlinedButton(
@@ -200,7 +200,7 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
     );
   }
 
-  /// 已订阅时把“更换会员档 / 取消订阅”收进二级操作面板，主页只显示单一订阅入口。
+  /// 已订阅时把“更换会员档 / 取消订阅”收进二级操作面板，主页只显示单一订阅入口。 / When subscribed, "Change membership file / unsubscribe" is entered into the secondary operation panel, and only a single subscription entrance is displayed on the homepage.
   Future<void> _openSubscribedActions() async {
     final action = await showModalBottomSheet<_SubscribedAction>(
       context: context,
@@ -242,8 +242,8 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
   }
 
   Future<void> _openPicker() async {
-    // 未注册 CID:先于选档返回所属页的统一注册引导，不由动作直接弹面板；
-    // 占号成功后订阅由用户重新发起。取消订阅无需此门(未注册者不可能有订阅)。
+    // 未注册 CID:先于选档返回所属页的统一注册引导，不由动作直接弹面板； / Unregistered CID: Return to the unified registration guidance of the page to which the file is selected before selecting the file, and directly pop the panel without action;
+    // 占号成功后订阅由用户重新发起。取消订阅无需此门(未注册者不可能有订阅)。 / After the account is successfully occupied, the subscription will be re-initiated by the user. This door is not required to unsubscribe (unregistered people can't have a subscription).
     if (!await ensureCidRegisteredOrPrompt(context)) {
       return;
     }
@@ -351,7 +351,7 @@ class _TierPeriodSelection {
 
 enum _SubscribedAction { changePlan, cancel }
 
-/// 选档 + 周期底部弹窗：列出每档可用的月/季/年选项，点选即返回。
+/// 选档 + 周期底部弹窗：列出每档可用的月/季/年选项，点选即返回。 / File selection + cycle bottom pop-up window: list the monthly/season/year options available for each file, and click to return.
 class _TierPeriodPicker extends StatelessWidget {
   const _TierPeriodPicker({required this.plan});
 

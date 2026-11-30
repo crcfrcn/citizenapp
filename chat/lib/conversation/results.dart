@@ -1,10 +1,10 @@
-// 展示聊天搜索分组、结果及提示。
+// 展示聊天搜索分组、结果及提示。 / Display chat search groups, results and tips.
 
 import 'package:citizen_system/theme.dart';
 
 import 'package:flutter/material.dart';
 
-// 按分区展示聊天搜索结果及提示。
+// 按分区展示聊天搜索结果及提示。 / Display chat search results and prompts by subdivision.
 
 class ChatSearchItem {
   const ChatSearchItem({

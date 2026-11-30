@@ -1,4 +1,4 @@
-// 转账提案详情页面。
+// 转账提案详情页面。 / Details page of the transfer proposal.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 
@@ -34,28 +34,28 @@ import 'package:citizen_multisig/data.dart'
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_scanner/sign.dart';
 
-// 展示转账、安全基金或归集提案详情，协调就绪、刷新和投票。
+// 展示转账、安全基金或归集提案详情，协调就绪、刷新和投票。 / Display the details of the transfer, safety fund or collection proposal, and coordinate readiness, refresh and voting.
 
-/// 详情页展示/投票的三种提案类型。
+/// 详情页展示/投票的三种提案类型。 / Three types of proposals displayed/voted on the details page.
 ///
-/// 决定：读哪个 storage map 与 QR 签名如何展示。
-/// 投票动作统一走 `InternalVote::cast`(20.0);`kind` 仅影响"创建提案"
-/// 路径与详情展示逻辑。
+/// 决定：读哪个 storage map 与 QR 签名如何展示。 / Decide: read which storage map and how to display the QR signature.
+/// 投票动作统一走 `InternalVote::cast`(20.0);`kind` 仅影响"创建提案" / The voting action is unified `InternalVote::cast`(20.0);`kind` only affects "create a proposal"
+/// 路径与详情展示逻辑。 / Path and detail display logic.
 enum MultisigTransferKind {
-  /// 机构转账提案（propose_transfer, pallet=17 call=0）。
+  /// 机构转账提案（propose_transfer, pallet=17 call=0）。 / Institutional transfer proposal (propose_transfer, pallet=17 call=0).
   transfer,
 
-  /// 安全基金转账提案（propose_safety_fund_transfer, pallet=17 call=1）。
+  /// 安全基金转账提案（propose_safety_fund_transfer, pallet=17 call=1）。 / Safety fund transfer proposal (propose_safety_fund_transfer, pallet=17 call=1).
   safetyFund,
 
-  /// 手续费划转提案（propose_sweep_to_main, pallet=17 call=2）。
+  /// 手续费划转提案（propose_sweep_to_main, pallet=17 call=2）。 / Transfer of handling fee proposal (propose_sweep_to_main, pallet=17 call=2).
   sweep,
 }
 
-/// 转账提案详情页：展示提案信息、投票进度、合格选民投票明细及投票操作。
+/// 转账提案详情页：展示提案信息、投票进度、合格选民投票明细及投票操作。 / Transfer proposal details page: shows proposal information, voting progress, voting details of qualified voters and voting operations.
 ///
-/// 通过 [kind] 区分三种转账类提案；不同 kind 读不同 storage、提交不同 extrinsic、
-/// QR 签名显示不同文案。
+/// 通过 [kind] 区分三种转账类提案；不同 kind 读不同 storage、提交不同 extrinsic、 / Distinguish between three types of transfer proposals through [kind]; different kind read different storage, submit different extrinsic,
+/// QR 签名显示不同文案。 / QR signature shows different copy.
 class MultisigTransferDetailPage extends StatefulWidget {
   const MultisigTransferDetailPage({
     super.key,
@@ -72,15 +72,15 @@ class MultisigTransferDetailPage extends StatefulWidget {
   final BigInt proposalId;
   final MultisigTransferKind kind;
 
-  /// 只读边界可注入测试；正式路径始终消费SDK与同块业务服务。
+  /// 只读边界可注入测试；正式路径始终消费SDK与同块业务服务。 / Read-only boundaries can be injected for testing; the official path always consumes SDK and the same-block business services.
   final Future<CitizenBlockRef?> Function(Future<void> cancelled)? readBlock;
   final MultisigTransferService Function(CitizenBlockRef block)? readService;
 
-  /// 统一的提案上下文。
+  /// 统一的提案上下文。 / Unified proposal context.
   final ProposalContext proposalContext;
   final Future<ProposalContext> Function()? resolveVoteContext;
 
-  /// 便捷访问。
+  /// 便捷访问。 / Convenient access.
   List<CitizenWalletStateAccount> get adminWallets =>
       proposalContext.adminWallets;
 
@@ -124,18 +124,18 @@ class _MultisigTransferDetailPageState
   String? _error;
   bool _submitting = false;
 
-  // 提案状态
+  // 提案状态 / Status of the proposal
   int? _status;
 
-  // 提案详情（从链上读取）— 按 kind 使用对应字段，其余字段为 null。
+  // 提案详情（从链上读取）— 按 kind 使用对应字段，其余字段为 null。 / Proposal details (read from the chain) - use the corresponding field by kind, and the rest of the fields are null.
   TransferProposalInfo? _transferInfo;
   SafetyFundProposalInfo? _safetyFundInfo;
   SweepProposalInfo? _sweepInfo;
   bool _remarkExpanded = false;
 
-  // ──── kind 相关常量 ────
+  // ──── kind 相关常量 ──── / ──── kind related constant ────
 
-  /// 本详情页绑定的提案类型标签（供本地详情快照区分 key）。
+  /// 本详情页绑定的提案类型标签（供本地详情快照区分 key）。 / The proposal type label bound on this detail page (for local detail snapshots to distinguish key).
   String get _proposalKind {
     switch (widget.kind) {
       case MultisigTransferKind.transfer:
@@ -147,7 +147,7 @@ class _MultisigTransferDetailPageState
     }
   }
 
-  /// 签名显示用的人类可读类型名。
+  /// 签名显示用的人类可读类型名。 / The human-readable type name used by the signature display.
   String get _kindLabel {
     switch (widget.kind) {
       case MultisigTransferKind.transfer:
@@ -159,18 +159,18 @@ class _MultisigTransferDetailPageState
     }
   }
 
-  // 投票计数
+  // 投票计数 / Vote count
   int _yesCount = 0;
   int _noCount = 0;
   int? _thresholdSnapshot;
 
-  // 提案创建时冻结的合格选民与投票记录。
+  // 提案创建时冻结的合格选民与投票记录。 / Qualified voters and voting records frozen when the proposal was created.
   List<String> _admins = const [];
-  // publicKey → true(赞成) / false(反对) / null(未投票)
+  // publicKey → true(赞成) / false(反对) / null(未投票) / publicKey → true (yes) / false (oppose) / null (not voted)
   Map<String, bool?> _adminVotes = {};
   List<EligibleVoterTicket> _voterTickets = const [];
 
-  // 当前用户已导入且属于合格选民快照的投票钱包。
+  // 当前用户已导入且属于合格选民快照的投票钱包。 / The voting wallet that the current user has imported and belongs to the snapshot of qualified voters.
   List<CitizenWalletStateAccount> _votableWallets = const [];
   CitizenWalletStateAccount? _selectedVoteWallet;
 
@@ -232,7 +232,7 @@ class _MultisigTransferDetailPageState
       localSnapshot = await _applyLocalSnapshot();
     }
     if (!_isCurrent(generation)) return;
-    // 本地快照仅展示；本轮票据和投票记录核验成功前不开放投票。
+    // 本地快照仅展示；本轮票据和投票记录核验成功前不开放投票。 / Local snapshots are only displayed; voting is not open before the verification of this round of tickets and voting records is successful.
 
     if (showSpinner && localSnapshot == null && !_hasDetails) {
       setState(() {
@@ -258,9 +258,9 @@ class _MultisigTransferDetailPageState
             chain: sdk,
             getFinalizedHead: () async => block,
           );
-      // 根据 kind 选择对应的详情查询方法。
-      // 不同 kind 写在不同的 storage map：
-      //   transfer   → VotingEngine.ProposalData（带 multisig tag）
+      // 根据 kind 选择对应的详情查询方法。 / Select the corresponding detail query method according to kind.
+      // 不同 kind 写在不同的 storage map： / Different kinds are written in different storage maps:
+      //   transfer   → VotingEngine.ProposalData（带 multisig tag） / Transfer → VotingEngine.ProposalData (with multisig tag)
       //   safetyFund → Multisig.SafetyFundProposalActions
       //   sweep      → Multisig.SweepProposalActions
       final detailFuture = widget.resolveVoteContext == null
@@ -281,10 +281,10 @@ class _MultisigTransferDetailPageState
               MultisigTransferKind.sweep => _sweepInfo,
             });
 
-      // 并行加载提案快照、提案状态、投票计数、提案详情。
-      // 多签转账投票资格和进度必须以提案创建时的快照为准，
-      // 机构路径不能使用当前 admins 或当前岗位任职，个人路径不能使用当前
-      // 管理员集合；否则任职或人员变化后旧提案会显示错误。
+      // 并行加载提案快照、提案状态、投票计数、提案详情。 / Load the proposal snapshot, proposal status, vote count and proposal details in parallel.
+      // 多签转账投票资格和进度必须以提案创建时的快照为准， / The qualification and progress of the multi-sign transfer voting must be subject to the snapshot at the time of proposal creation.
+      // 机构路径不能使用当前 admins 或当前岗位任职，个人路径不能使用当前 / The institutional path cannot use the current admins or the current position, and the personal path cannot use the current
+      // 管理员集合；否则任职或人员变化后旧提案会显示错误。 / Administrators gather; otherwise, the old proposal will show errors after the change of position or personnel.
       final results = await Future.wait([
         proposalReadStage(
           'proposal_snapshot',
@@ -319,13 +319,13 @@ class _MultisigTransferDetailPageState
       final status = results[2] as int?;
       final tally = results[3] as ({int yes, int no});
       final detail = results[4];
-      // 选民投票记录批量读取，避免逐个产生 RPC。
+      // 选民投票记录批量读取，避免逐个产生 RPC。 / Voter voting records are read in bulk to avoid generating RPC one by one.
       final votes = await proposalReadStage(
         'proposal_votes',
         () => reads.fetchTicketVotesBatch(widget.proposalId, voterTickets),
       );
 
-      // 筛选出至少仍有一张未投岗位票据的钱包。
+      // 筛选出至少仍有一张未投岗位票据的钱包。 / Screen out the wallet that still has at least one outstanding post ticket.
       final votable = <CitizenWalletStateAccount>[];
       for (final w in _voteWallets) {
         final accountId = _requireAccountId(w.accountId);
@@ -351,7 +351,7 @@ class _MultisigTransferDetailPageState
             ),
           );
         } catch (e) {
-          // 详情快照写入失败不能影响链上最新结果展示；仅留痕便于排查。
+          // 详情快照写入失败不能影响链上最新结果展示；仅留痕便于排查。 / The failure of writing detailed snapshots cannot affect the display of the latest results on the chain; only leave traces for easy troubleshooting.
           AppLog.d('[MultisigDetail] 详情快照写入失败: $e');
         }
       }
@@ -468,7 +468,7 @@ class _MultisigTransferDetailPageState
       noCount: tally.no,
       threshold: thresholdSnapshot,
       admins: admins.map(_requireAccountId).toList(growable: false),
-      // 票据键包含CID和岗位码，不是钱包地址，必须按原键保存。
+      // 票据键包含CID和岗位码，不是钱包地址，必须按原键保存。 / The bill key contains CID and job code. It is not the wallet address and must be saved by pressing the original key.
       adminVotes: Map.of(votes),
       pendingPublicKeys: const [],
       detail: _detailToJson(detail),
@@ -582,7 +582,7 @@ class _MultisigTransferDetailPageState
     return null;
   }
 
-  // ──── CC58 编码工具 ────
+  // ──── CC58 编码工具 ──── / ──── CC58 coding tool ────
 
   String _truncateAddress(String address) {
     if (address.length <= 14) return address;
@@ -596,12 +596,12 @@ class _MultisigTransferDetailPageState
     return accountId;
   }
 
-  // ──── 投票提交 ────
+  // ──── 投票提交 ──── / ──── Vote and submit ────
 
-  /// 当前用户是否是此机构的管理员（可能导入了多个管理员钱包）。
+  /// 当前用户是否是此机构的管理员（可能导入了多个管理员钱包）。 / Whether the current user is the administrator of this institution (multiple administrator wallets may have been imported).
   bool get _isCurrentUserAdmin => _proposalContext.isAdmin;
 
-  /// 是否还有可投票的钱包（未投票的管理员钱包）。
+  /// 是否还有可投票的钱包（未投票的管理员钱包）。 / Whether there are any wallets that can be voted on (administrator wallets that have not voted).
   bool get _canVote {
     if (!_ticketsReady) return false;
     if (_selectedVoteWallet == null) return false;
@@ -609,7 +609,7 @@ class _MultisigTransferDetailPageState
     return _votableWallets.isNotEmpty;
   }
 
-  /// 所有管理员钱包都已投过票或正在投票中。
+  /// 所有管理员钱包都已投过票或正在投票中。 / All administrator wallets have voted or are in the process of voting.
   bool get _allVoted {
     if (!_ticketsReady) return false;
     if (_voteWallets.isEmpty) return false;
@@ -697,8 +697,8 @@ class _MultisigTransferDetailPageState
         return;
       }
 
-      // 机构岗位快照选民和个人多签管理员都统一走 InternalVote::cast(20.0)。
-      // 业务 kind 仅用于 QR 展示的文案与 storage 读取。
+      // 机构岗位快照选民和个人多签管理员都统一走 InternalVote::cast(20.0)。 / Institutional post snapshot voters and individual multi-signing administrators go to InternalVote::cast(20.0) uniformly.
+      // 业务 kind 仅用于 QR 展示的文案与 storage 读取。 / Business kind is only used for QR display copywriting and storage reading.
       final result = await InternalVoteService(chain: sdk, transactions: sdk)
           .submit(
             proposalId: widget.proposalId,
@@ -852,7 +852,7 @@ class _MultisigTransferDetailPageState
       }
     }
   }
-  // ──── 构建 UI ────
+  // ──── 构建 UI ──── / ──── Build UI ────
 
   @override
   Widget build(BuildContext context) {
@@ -1008,9 +1008,9 @@ class _MultisigTransferDetailPageState
     );
   }
 
-  // ──── 提案信息卡片 ────
+  // ──── 提案信息卡片 ──── / ──── Proposal information card ────
 
-  /// 提案创建者公钥。
+  /// 提案创建者公钥。 / The creator of the proposal is public key.
   String? get _proposerCc58 {
     switch (widget.kind) {
       case MultisigTransferKind.transfer:
@@ -1051,7 +1051,7 @@ class _MultisigTransferDetailPageState
     );
   }
 
-  /// 按 kind 生成提案信息卡的内容行（含 Divider）。
+  /// 按 kind 生成提案信息卡的内容行（含 Divider）。 / Generate the content line of the proposal information card (including Divider) by kind.
   List<Widget> _buildInfoRowsByKind() {
     switch (widget.kind) {
       case MultisigTransferKind.transfer:
@@ -1063,7 +1063,7 @@ class _MultisigTransferDetailPageState
     }
   }
 
-  /// 普通机构转账：机构简称 + 金额 + 收款地址 + 备注。
+  /// 普通机构转账：机构简称 + 金额 + 收款地址 + 备注。 / Ordinary institutional transfer: abbreviation of the institution + amount + collection address + remarks.
   List<Widget> _buildTransferRows() {
     final info = _transferInfo;
     final rows = <Widget>[_buildInfoRow('机构简称', widget.institution.shortName)];
@@ -1086,7 +1086,7 @@ class _MultisigTransferDetailPageState
     return rows;
   }
 
-  /// 安全基金转账：金额 + 收款地址 + 备注（无机构维度，安全基金是全链级账户）。
+  /// 安全基金转账：金额 + 收款地址 + 备注（无机构维度，安全基金是全链级账户）。 / Safety fund transfer: amount + collection address + remarks (no institutional dimension, safety fund is a whole chain account).
   List<Widget> _buildSafetyFundRows() {
     final info = _safetyFundInfo;
     final rows = <Widget>[_buildInfoRow('付款账户', '安全基金账户')];
@@ -1109,7 +1109,7 @@ class _MultisigTransferDetailPageState
     return rows;
   }
 
-  /// 手续费划转：机构简称 + 划转金额 + 目标（机构主账户），无备注、无收款地址。
+  /// 手续费划转：机构简称 + 划转金额 + 目标（机构主账户），无备注、无收款地址。 / Transfer of handling fee: abbreviation of the institution + transfer amount + target (main account of the institution), no note, no collection address.
   List<Widget> _buildSweepRows() {
     final info = _sweepInfo;
     final rows = <Widget>[_buildInfoRow('机构简称', widget.institution.shortName)];

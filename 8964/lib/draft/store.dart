@@ -1,4 +1,4 @@
-// 保存和读取原草稿模型、媒体标识及持久状态。
+// 保存和读取原草稿模型、媒体标识及持久状态。 / Save and read the original draft model, media identifiers and persistence state.
 
 import 'dart:convert';
 
@@ -11,13 +11,13 @@ import 'package:citizen_storage/social.dart'
 import 'package:citizen_storage/social.dart';
 import 'package:isar_community/isar.dart';
 
-// 定义固定发布类型和可见范围的本地草稿及完整内容往返。
+// 定义固定发布类型和可见范围的本地草稿及完整内容往返。 / Define the local drafts and complete content exchange with fixed publishing types and visibility ranges.
 
-/// 广场草稿箱的一条草稿；发布类型在创建时固定为公文、文章或视频。
+/// 广场草稿箱的一条草稿；发布类型在创建时固定为公文、文章或视频。 / A draft in the Square Draftbox; the publication type is fixed as a document, article or video when created.
 ///
-/// 与发布 manifest 同构，便于恢复到发布页并直接发布：
-/// media 顺序 = [首图, ...正文媒体]（文章）/ 图集（公文）/ 单视频（视频）；
-/// contentSections 仅文章使用：每段保存 text_delta 与一个可选媒体引用。
+/// 与发布 manifest 同构，便于恢复到发布页并直接发布： / Compatible with the publish manifest, making it easy to revert to the publish page and publish directly:
+/// media 顺序 = [首图, ...正文媒体]（文章）/ 图集（公文）/ 单视频（视频）； / media sequence = [first picture, ...main text media] (article) / collection (official document) / single video (video);
+/// contentSections 仅文章使用：每段保存 text_delta 与一个可选媒体引用。 / contentSections is only used for articles: each paragraph saves text_delta with an optional media citation.
 class SquareComposeDraft {
   const SquareComposeDraft({
     required this.draftId,
@@ -33,7 +33,7 @@ class SquareComposeDraft {
 
   final String draftId;
 
-  /// 草稿永久属于 CID；发布时再读取该 CID 当前绑定账户完成签名与付款。
+  /// 草稿永久属于 CID；发布时再读取该 CID 当前绑定账户完成签名与付款。 / The draft is permanently owned by CID; read the CID's currently linked account when publishing to complete signing and payment.
   final String cidNumber;
   final SquarePostType postType;
   final SquarePostVisibility postVisibility;
@@ -50,7 +50,7 @@ class SquareComposeDraft {
 
   String get typeLabel => postType.label;
 
-  /// 卡片摘要：文章优先标题，否则正文。
+  /// 卡片摘要：文章优先标题，否则正文。 / Card summary: The article's priority title, otherwise the main text.
   String get summary {
     final trimmedTitle = title?.trim();
     if (isArticle && trimmedTitle != null && trimmedTitle.isNotEmpty) {
@@ -168,7 +168,7 @@ class SquareComposeDraft {
     };
     return SquareLocalMediaDraft(
       mediaKind: mediaKind,
-      // 持久草稿只引用已入库内容；路径仅在本次预览时再生。
+      // 持久草稿只引用已入库内容；路径仅在本次预览时再生。 / The permanent draft only references content that has been in stock; the path is only replayed during this preview.
       path: '',
       bodyHash: json['body_hash'] as String?,
       pixelWidth: json['pixel_width'] as int?,
@@ -188,15 +188,15 @@ class SquareComposeDraft {
   }
 }
 
-// 按CID保存和恢复广场草稿，协调媒体引用及待重试清理。
+// 按CID保存和恢复广场草稿，协调媒体引用及待重试清理。 / Save and restore the plaza draft by CID, coordinate media references and pending retry cleanup.
 
-/// 广场草稿箱存储契约（便于测试注入）。
+/// 广场草稿箱存储契约（便于测试注入）。 / Square Draft Storage Agreement (for easy testing injection).
 abstract class SquareComposeDraftRepository {
   Future<void> save(SquareComposeDraft draft);
   Future<List<SquareComposeDraft>> list(String cidNumber);
   Future<void> delete(String cidNumber, String draftId);
 
-  /// 真实本地仓库处理待重试文件事实；测试仓库可使用空实现。
+  /// 真实本地仓库处理待重试文件事实；测试仓库可使用空实现。 / Real local repository handles the fact of pending retry files; the test repository can use an empty implementation.
   Future<void> retryPendingFileCleanup({String? cidNumber}) async {}
 }
 
@@ -209,11 +209,11 @@ class SquareComposeDraftStoreException implements Exception {
   String toString() => message;
 }
 
-/// 广场草稿的 SocialIsar 类型化仓库。
+/// 广场草稿的 SocialIsar 类型化仓库。 / SocialIsar type-typed repository for the square draft.
 ///
-/// [list] 是严格纯读取：损坏行会 fail-closed 并原样保留，绝不在读取中修复、迁移、
-/// 删除数据库行或媒体。未发布草稿不按数量淘汰；用户明确删除时才写入文件清理事实，
-/// 再于事务外尝试删除媒体目录。
+/// [list] 是严格纯读取：损坏行会 fail-closed 并原样保留，绝不在读取中修复、迁移、 / [list] is strictly pure reading: damaged lines will fail-close and be retained in their original state, never repaired, migrated, or modified during reading.
+/// 删除数据库行或媒体。未发布草稿不按数量淘汰；用户明确删除时才写入文件清理事实， / Delete database rows or media. Unpublished drafts are not deleted based on quantity; only when users explicitly delete them are the deletion facts written into the file for cleanup,
+/// 再于事务外尝试删除媒体目录。 / Additionally, try to delete the media directory outside of business matters.
 class SquareComposeDraftStore implements SquareComposeDraftRepository {
   SquareComposeDraftStore._();
 
@@ -221,7 +221,7 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
 
   static const String _draftDirectoryCleanup = 'draft_directory';
 
-  /// 与发布成功收尾共用的文件清理事实；调用方已处于 Social 写事务。
+  /// 与发布成功收尾共用的文件清理事实；调用方已处于 Social 写事务。 / File-cleanup records shared with successful publication completion; the caller is already inside a Social write transaction.
   static Future<void> planCleanupInTransaction(
     Isar db,
     String cid,
@@ -301,7 +301,7 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
         prepared,
       );
 
-      // 重新保存同一 draft_id 即声明它仍是有效草稿，撤销尚未执行的旧清理事实。
+      // 重新保存同一 draft_id 即声明它仍是有效草稿，撤销尚未执行的旧清理事实。 / Saving the same draft_id again declares that it is still an effective draft and cancels the previously unexecuted old cleanup facts.
       final staleCleanup = await isar
           .collection<social_store.Cleanup>()
           .getByCidNumberDraftId(draft.cidNumber, draft.draftId);
@@ -327,7 +327,7 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
     await _runCleanupIds(cleanupIds);
   }
 
-  /// 当前草稿只从本地内容库生成临时处理文件，读取不回填或改写草稿记录。
+  /// 当前草稿只从本地内容库生成临时处理文件，读取不回填或改写草稿记录。 / The current draft only generates temporary processing files from the local content library, reading and not editing or updating the draft records.
   Future<SquareComposeDraft> restore(SquareComposeDraft draft) async {
     _validateIdentity(cidNumber: draft.cidNumber, draftId: draft.draftId);
     if (draft.media.any((item) => item.bodyHash == null)) {
@@ -398,10 +398,10 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
     await _runCleanupIds([cleanupId]);
   }
 
-  /// 重试此前由明确删除动作留下的文件清理事实。
+  /// 重试此前由明确删除动作留下的文件清理事实。 / Re-examine the facts of file cleanup left by the previous clear deletion action.
   ///
-  /// 本方法不会由 [list] 或普通启动隐式调用；调用方应在用户明确重试或同一删除流程中
-  /// 调用。全部计划都会尝试，最后聚合报告失败项。
+  /// 本方法不会由 [list] 或普通启动隐式调用；调用方应在用户明确重试或同一删除流程中 / This method will not be implicitly called by [list] or ordinary startup; the caller should retry explicitly by the user or within the same deletion process.
+  /// 调用。全部计划都会尝试，最后聚合报告失败项。 / Call. All planned tasks will be attempted, and the failed items in the final aggregation report will be reported.
   @override
   Future<void> retryPendingFileCleanup({String? cidNumber}) async {
     if (cidNumber != null) _validateIdentity(cidNumber: cidNumber);

@@ -1,4 +1,4 @@
-// 承载SDK扫码预览，统一设备错误并转发采集生命周期。
+// 承载SDK扫码预览，统一设备错误并转发采集生命周期。 / Carry SDK scanning preview, unify device errors and forward the collection of lifecycle.
 
 import 'dart:async';
 
@@ -6,12 +6,12 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/widgets.dart';
 
-/// 公民App原扫码页面的显示组件与错误文案；设备资源与协议实现只属于SDK。
+/// 公民App原扫码页面的显示组件与错误文案；设备资源与协议实现只属于SDK。 / The display components and error copy of the original scanning page of CitizenApp; device resources and protocol implementation only belong to SDK.
 
-// 承载SDK相机纹理，转发前后台并等待真实采集关闭。
+// 承载SDK相机纹理，转发前后台并等待真实采集关闭。 / Carry the SDK camera texture, forward the front and back and wait for the real collection to close.
 
-/// 原扫码页面的预览承载；相机、识别和权限完全由SDK资源提供。
-/// 这里只绘制Texture、转发前后台和页面资源关闭，不实现摄像或二维码解析。
+/// 原扫码页面的预览承载；相机、识别和权限完全由SDK资源提供。 / The preview of the original scanning page; the camera, identification and permissions are all provided by SDK resources.
+/// 这里只绘制Texture、转发前后台和页面资源关闭，不实现摄像或二维码解析。 / Here, only the texture is drawn, and the background and page resources are closed before forwarding, and the camera or QR code parsing is not realized.
 class ScannerView extends StatefulWidget {
   const ScannerView({
     super.key,
@@ -127,13 +127,13 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     final subscriptions = List<StreamSubscription<dynamic>>.of(_subscriptions);
     _subscriptions.clear();
     final capture = _capture;
-    // 同轮撤销监听与关闭真实采集均立即发起，并等待两者排空；不让流取消延后设备关闭。
+    // 同轮撤销监听与关闭真实采集均立即发起，并等待两者排空；不让流取消延后设备关闭。 / Immediately start both listener cancellation and actual capture shutdown in the same round, and await both to drain; stream cancellation must not delay device closure.
     await Future.wait<void>([
       for (final subscription in subscriptions) subscription.cancel(),
       if (capture != null) capture.close(),
     ]);
     if (capture != null) {
-      // close成功前不丢弃资源所有权；失败仍由SDK会话持有并报告。
+      // close成功前不丢弃资源所有权；失败仍由SDK会话持有并报告。 / Retain resource ownership until close succeeds; on failure, the SDK session still owns the resource and reports the error.
       if (identical(capture, _capture)) {
         _capture = null;
         if (mounted) setState(() {});
@@ -162,7 +162,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
           ? capture.resume()
           : capture.pause());
     } on Object catch (error) {
-      // 同一资源的旧暂停/恢复失败，也不能污染后续已发起的生命周期操作。
+      // 同一资源的旧暂停/恢复失败，也不能污染后续已发起的生命周期操作。 / The failure of the old suspension/recovery of the same resource cannot pollute the subsequent lifecycle operation that has been launched.
       if (operation == _lifecycle && identical(capture, _capture)) {
         _failure(error, generation);
       }
@@ -174,7 +174,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
     ++_generation;
     ++_lifecycle;
     WidgetsBinding.instance.removeObserver(this);
-    // Flutter dispose不能await；SDK仍拥有真实排空，绝不在此伪造资源已关闭。
+    // Flutter dispose不能await；SDK仍拥有真实排空，绝不在此伪造资源已关闭。 / Flutter dispose cannot wait; SDK still has real emptying, and never fake resources are closed here.
     final opening = _opening;
     unawaited(() async {
       try {
@@ -223,7 +223,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
             ],
           ),
         ),
-        // 识别进度独立放在摄像画面外的底部，不遮挡二维码。
+        // 识别进度独立放在摄像画面外的底部，不遮挡二维码。 / The identification progress is placed independently at the bottom outside the camera screen without covering the QR code.
         ColoredBox(
           color: const Color(0xff000000),
           child: SizedBox(
@@ -248,11 +248,11 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   }
 }
 
-// 将SDK采集失败投影为App扫码设备和生命周期错误。
+// 将SDK采集失败投影为App扫码设备和生命周期错误。 / Project the SDK acquisition failure as an App scanning device and lifecycle error.
 
-/// CitizenApp 扫码设备层错误分类。
+/// CitizenApp 扫码设备层错误分类。 / CitizenApp scan device layer error classification.
 ///
-/// 这里只描述设备和生命周期失败；“二维码码型不符合当前业务”属于产品页面职责。
+/// 这里只描述设备和生命周期失败；“二维码码型不符合当前业务”属于产品页面职责。 / Only the failure of the device and lifecycle is described here; "the QR code type does not meet the current business" is the responsibility of the product page.
 enum ScannerFailureKind {
   permissionDenied,
   cameraUnavailable,
@@ -261,7 +261,7 @@ enum ScannerFailureKind {
   operationFailed,
 }
 
-/// 统一扫码设备错误。
+/// 统一扫码设备错误。 / Unified scanning device error.
 class ScannerFailure implements Exception {
   const ScannerFailure({required this.kind, required this.message, this.cause});
 
@@ -273,7 +273,7 @@ class ScannerFailure implements Exception {
     Object error, {
     required String operation,
   }) {
-    // 只投影SDK稳定错误类别供原页面显示，不猜测平台错误字符串。
+    // 只投影SDK稳定错误类别供原页面显示，不猜测平台错误字符串。 / Only project the SDK stable error category for the original page display, and do not guess the platform error string.
     final kind = error is CitizenSdkException
         ? switch (error.code) {
             CitizenSdkErrorCode.permissionDenied =>

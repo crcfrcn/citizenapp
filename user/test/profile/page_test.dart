@@ -1,4 +1,4 @@
-// 验证主页、头像、菜单、用户码和刷新行为。
+// 验证主页、头像、菜单、用户码和刷新行为。 / Verify the homepage, avatar, menu, user code and refresh behavior.
 
 import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileApi, CitizenProfileCache, CitizenProfileLoadResult, CitizenProfileLoadStatus, CitizenProfileMediaCache, CitizenProfileMediaSnapshot, ProfileEntryRefreshResult, ProfilePresentation;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,10 +43,10 @@ void main() {
   group('identity_cid_display_test', suite100);
 }
 
-// 验证统一主页权限检查、明确拒绝提示及身份变化和读取故障处理。
+// 验证统一主页权限检查、明确拒绝提示及身份变化和读取故障处理。 / Verify the unified homepage permission check, clearly reject the prompt and identity change and read fault handling.
 
-/// 身份账户缓存 fake：resolve/account_id 返回 null，让 _resolveOwnAccount 回退成
-/// 「非本人」（行为与迁移前一致）；避免 instance 触发真链读/真 Isar。
+/// 身份账户缓存 fake：resolve/account_id 返回 null，让 _resolveOwnAccount 回退成 / Identity account cache fake: resolve/account_id returns null, so that _resolveOwnAccount returns to
+/// 「非本人」（行为与迁移前一致）；避免 instance 触发真链读/真 Isar。 / "Non-self" (behavior is consistent with before migration); avoid instance triggering real chain reading/true Isar.
 class _NullMembershipSnapshotService implements SubscriptionService {
   @override
   Future<void> requireProfileAccess(
@@ -119,7 +119,7 @@ class _DeniedMembership extends _NullMembershipSnapshotService {
   }
 }
 
-// 拒绝来自真实业务端口；普通页面不得先请求会员状态。
+// 拒绝来自真实业务端口；普通页面不得先请求会员状态。 / Reject from real business ports; ordinary pages are not allowed to request membership status first.
 class _ServerDeniedProfile extends FakeProfileApi {
   _ServerDeniedProfile() : super(sampleProfile());
   @override
@@ -894,7 +894,7 @@ void suite109() {
     expect(find.text('竞选{6}'), findsOneWidget);
     expect(find.text('视频{4}'), findsOneWidget);
     expect(find.text('文章{12}'), findsOneWidget);
-    // 当前资料页统一使用细体左箭头返回，测试与已确认的正式 UI 保持一致。
+    // 当前资料页统一使用细体左箭头返回，测试与已确认的正式 UI 保持一致。 / The current information page is returned with a fine left arrow, and the test is consistent with the confirmed official UI.
     expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     expect(find.byIcon(Icons.more_vert), findsOneWidget);
     expect(find.text('暂无公文内容，请在广场发布'), findsOneWidget);
@@ -907,7 +907,7 @@ void suite109() {
     expect(appBar.surfaceTintColor, Colors.transparent);
     expect(appBar.scrolledUnderElevation, 0);
     expect(appBar.forceMaterialTransparency, isFalse);
-    // 背景必须由折叠头部明确绘制，不能再把透明 Material 当作真实背景。
+    // 背景必须由折叠头部明确绘制，不能再把透明 Material 当作真实背景。 / The background must be clearly drawn by the folded head, and the transparent Material can no longer be regarded as the real background.
     expect(find.byType(FlexibleSpaceBar), findsNothing);
     final header = tester.widget<CollapsibleHeader>(
       find.byType(CollapsibleHeader),
@@ -986,14 +986,14 @@ void suite109() {
   });
 }
 
-// 验证主页资料、关系统计、徽章及大字体和窄屏布局。
+// 验证主页资料、关系统计、徽章及大字体和窄屏布局。 / Verify the homepage data, relationship statistics, badges and large fonts and narrow screen layout.
 
 late TestCitizenSdkHarness _sdkHarness;
 
 const String _profileCidNumber = 'CN001-CTZN-000000001-2026';
 
-/// 身份账户缓存 fake：resolve/account_id 返回 null，让 _resolveOwnAccount 回退成
-/// 「非本人」（行为与迁移前一致）；避免 instance 触发真链读/真 Isar。
+/// 身份账户缓存 fake：resolve/account_id 返回 null，让 _resolveOwnAccount 回退成 / Identity account cache fake: resolve/account_id returns null, so that _resolveOwnAccount returns to
+/// 「非本人」（行为与迁移前一致）；避免 instance 触发真链读/真 Isar。 / "Non-self" (behavior is consistent with before migration); avoid instance triggering real chain reading/true Isar.
 class _HeaderEmptyMembership implements SubscriptionService {
   @override
   Future<void> requireProfileAccess(
@@ -1065,7 +1065,7 @@ class _DeferredProfileApi extends FakeProfileApi {
   }
 }
 
-// 通过App公开资料接口交付确认结果，不替代SDK状态或本机身份资源。
+// 通过App公开资料接口交付确认结果，不替代SDK状态或本机身份资源。 / Delivery of confirmation results through the App public information interface does not replace the SDK status or local identity resources.
 class _FollowApi extends FakeProfileApi {
   _FollowApi(
     super.result,
@@ -1339,7 +1339,7 @@ void suite105() {
             tester.getRect(stats).top,
             greaterThanOrEqualTo(tester.getRect(bio).bottom),
           );
-          // 原合同按分类文字顶部计间距，bottom容器自身含顶部留白且有Sliver叠层。
+          // 原合同按分类文字顶部计间距，bottom容器自身含顶部留白且有Sliver叠层。 / The original contract is spaced according to the top of the classified text, and the bottom container itself contains white space at the top and has a Sliver layer.
           final categoryLabel = find.descendant(
             of: find.byType(ProfileCategoryTabs),
             matching: find.byKey(const ValueKey<String>('profile-tab-posts')),
@@ -1423,7 +1423,7 @@ void suite105() {
       required TargetPlatform platform,
       required EdgeInsets padding,
     }) async {
-      // 先卸载旧 State，避免相同路由类型复用上一轮 late final API，确保三种签名独立装配。
+      // 先卸载旧 State，避免相同路由类型复用上一轮 late final API，确保三种签名独立装配。 / Uninstall the old State first, avoid the same routing type reusing the previous round of late final API, and ensure that the three signatures are assembled independently.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
         _headerWrap(
@@ -1472,8 +1472,8 @@ void suite105() {
       expect(oneLine.statsTop, greaterThan(empty.statsTop));
       expect(wrappedBio.statsTop, greaterThan(oneLine.statsTop));
     }
-    // WidgetTest 无法准确还原 SliverAppBar.bottom 与 flexibleSpace 的真机叠层
-    // 坐标，因此在此锁定产品间距契约；真实视觉距离由双端页面验收覆盖。
+    // WidgetTest 无法准确还原 SliverAppBar.bottom 与 flexibleSpace 的真机叠层 / WidgetTest cannot accurately restore the real machine overlay of SliverAppBar.bottom and flexibleSpace
+    // 坐标，因此在此锁定产品间距契约；真实视觉距离由双端页面验收覆盖。 / Coordinates, so here pinned product spacing contract; the real visual distance is covered by the acceptance of the double-end page.
     expect(ProfileHeaderCard.statsToCategoryVisualGap, 15);
     expect(tester.takeException(), isNull);
   });
@@ -1494,7 +1494,7 @@ void suite105() {
               theme: AppTheme.lightTheme.copyWith(platform: platform),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context).copyWith(
-                  // 真机 iPhone 当前为 Extra Large，Flutter 引擎映射为 19/17。
+                  // 真机 iPhone 当前为 Extra Large，Flutter 引擎映射为 19/17。 / The real iPhone is currently Extra Large, and the Flutter engine is mapped to 19/17.
                   textScaler: platform == TargetPlatform.iOS
                       ? const TextScaler.linear(19 / 17)
                       : TextScaler.noScaling,
@@ -1578,8 +1578,8 @@ void suite105() {
       for (final stat in stats) {
         expect(stat, findsOneWidget);
       }
-      // 这里只锁定窄屏大字体时三项文字完整且无 RenderFlex 溢出；统计到分类的
-      // 15px 视觉间距由上面的精确几何测试分别覆盖 Android 与 iOS。
+      // 这里只锁定窄屏大字体时三项文字完整且无 RenderFlex 溢出；统计到分类的 / Here, only when pinned narrow-screen large fonts, the three texts are complete and there is no RenderFlex overflow; statistics to the classification
+      // 15px 视觉间距由上面的精确几何测试分别覆盖 Android 与 iOS。 / The 15px visual spacing is covered by the above precise geometry test for Android and iOS respectively.
       expect(tester.takeException(), isNull);
     });
   }
@@ -1592,12 +1592,12 @@ void suite105() {
       );
       await tester.pumpAndSettle();
 
-      // 本人可关注自己，通知和私信仍隐藏。
+      // 本人可关注自己，通知和私信仍隐藏。 / I can follow myself, and the notifications and private messages are still hidden.
       expect(find.byIcon(Icons.notifications_outlined), findsNothing);
       expect(find.byIcon(Icons.chat_bubble_outline), findsNothing);
       expect(find.byIcon(Icons.person_add_alt), findsOneWidget);
       expect(find.byIcon(Icons.how_to_reg), findsNothing);
-      // 认证以头像角的公民徽章呈现；无会员显示身份档，会员显示对应会员档位。
+      // 认证以头像角的公民徽章呈现；无会员显示身份档，会员显示对应会员档位。 / Authentication is presented with the citizen badge in the avatar corner; no member shows the identity file, and the member shows the corresponding member file.
       expect(find.byType(IdentityBadge), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.more_vert));
@@ -1616,7 +1616,7 @@ void suite105() {
     );
     await tester.pumpAndSettle();
 
-    // 看别人主页：通知(订阅)/聊天/关注 三个图标都在。
+    // 看别人主页：通知(订阅)/聊天/关注 三个图标都在。 / Look at other people's homepages: notification (subscription)/chat/follow. All three icons are there.
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
     expect(find.byIcon(Icons.chat_bubble_outline), findsOneWidget);
     expect(find.byIcon(Icons.person_add_alt), findsOneWidget);
@@ -1657,7 +1657,7 @@ void suite105() {
         ),
       ),
     );
-    // 先让真实缓存I/O完成并推进头像请求，再等待页面稳定；保留原30次有界等待。
+    // 先让真实缓存I/O完成并推进头像请求，再等待页面稳定；保留原30次有界等待。 / First, let the real cache I/O complete and promote the avatar request, and then wait for the page to stabilize; keep the original 30 bounded waits.
     for (var n = 0; n < 30 && requests.isEmpty; n++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -1746,7 +1746,7 @@ void suite105() {
   testWidgets('candidate identity + freedom membership -> gold, checked', (
     tester,
   ) async {
-    // 会员徽章按会员档位着色，不复用竞选身份的红色。
+    // 会员徽章按会员档位着色，不复用竞选身份的红色。 / The membership badge is colored according to the membership gear, and the red of the campaign status is not reused.
     await tester.pumpWidget(
       _headerWrap(
         isSelf: false,
@@ -1919,7 +1919,7 @@ void suite105() {
               citizenId: _profileCidNumber,
             ),
             subscriptionService: _HeaderEmptyMembership(),
-            // 本机已确认公民号相同，隐藏私信等本人操作。
+            // 本机已确认公民号相同，隐藏私信等本人操作。 / This machine has confirmed that the citizen number is the same, and I can hide the private message and other personal operations.
             onOpenDirectChat: (context, {required peerUserId, required title}) {
               peer = peerUserId;
               return Future<void>.value();
@@ -1942,7 +1942,7 @@ void suite105() {
     await tester.pumpWidget(_headerWrap(isSelf: false, api: api));
     await tester.pumpAndSettle();
 
-    // 未关注时铃铛为空心；点它提示先关注（通知归属挂在关注关系上），不发通知请求。
+    // 未关注时铃铛为空心；点它提示先关注（通知归属挂在关注关系上），不发通知请求。 / When you don't follow, the bell is hollow; click it to prompt you to follow first (the notification attribution hangs on the follow-up relationship), and do not send a notification request.
     await tester.tap(find.byIcon(Icons.notifications_outlined));
     await tester.pumpAndSettle();
 
@@ -1957,14 +1957,14 @@ void suite105() {
     await tester.pumpWidget(_headerWrap(isSelf: false, api: api));
     await tester.pumpAndSettle();
 
-    // 已关注且开通知：铃铛为实心 active；点它静音（enabled=false）。
+    // 已关注且开通知：铃铛为实心 active；点它静音（enabled=false）。 / Followed and turned on the notification: the bell is solid active; click it to mute (enabled=false).
     expect(find.byIcon(Icons.notifications_active), findsOneWidget);
     await tester.tap(find.byIcon(Icons.notifications_active));
     await tester.pumpAndSettle();
 
     expect(api.notifyCalls, 1);
     expect(api.lastNotifyEnabled, isFalse);
-    // 乐观更新后铃铛转为空心。
+    // 乐观更新后铃铛转为空心。 / After the optimistic update, the bell turned into a hollow.
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
   });
 
@@ -1988,7 +1988,7 @@ void suite105() {
       final confirmed = CitizenProfile.fromJson({
         ...before.toJson(),
         'is_following': true, 'is_followed_by': true,
-        // 故意不同于旧数值加一，验证不在客户端推算服务端计数。
+        // 故意不同于旧数值加一，验证不在客户端推算服务端计数。 / It is deliberately different from the old value plus one, and the verification is not to calculate the server count on the client.
         'counts': {
           ...(before.toJson()['counts'] as Map<String, dynamic>),
           'following': 13,
@@ -2025,7 +2025,7 @@ void suite105() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('13 关注'), findsOneWidget);
-      // 十分钟内不重读云端关系，未知操作保持禁用。
+      // 十分钟内不重读云端关系，未知操作保持禁用。 / Do not reread the cloud relationship within ten minutes, and the unknown operation remains disabled.
       expect(
         tester
             .widget<ProfileActionIcons>(find.byType(ProfileActionIcons))
@@ -2067,7 +2067,7 @@ void suite105() {
   });
 }
 
-// 验证资料刷新持久限速、同身份并发合并和失败保留。
+// 验证资料刷新持久限速、同身份并发合并和失败保留。 / Verify durable rate limits for profile refreshes, coalescing concurrent requests for the same identity, and preservation on failure.
 
 class _Sessions extends Fake implements SquareSessionProvider {
   _Sessions(this.binding);
@@ -2434,7 +2434,7 @@ void suite104() {
   });
 }
 
-// 验证头像徽章仅消费最终链事实及CID年份边界。
+// 验证头像徽章仅消费最终链事实及CID年份边界。 / Verify that the avatar badge only consumes the final chain facts and the CID year boundary.
 
 void suite102() {
   testWidgets('轻节点尚无该公民数据时不把旧参数显示成身份或会员徽章', (tester) async {
@@ -2566,7 +2566,7 @@ void suite102() {
 
 }
 
-// 验证本人资料编辑注销及他人仅用户码菜单。
+// 验证本人资料编辑注销及他人仅用户码菜单。 / Verify the cancellation of personal information editing and other people's only user code menu.
 
 Future<void> _openMenu(WidgetTester tester, {required bool isSelf}) async {
   await tester.pumpWidget(
@@ -2605,17 +2605,17 @@ void suite106() {
   });
 }
 
-// 验证固定用户码的二维码、公开资料、复制及下载入口。
+// 验证固定用户码的二维码、公开资料、复制及下载入口。 / Verify the QR code of the fixed user code, public information, copy and download the entrance.
 
-/// 用户码展示页（`k=3 user_contact`，固定码，多入口复用同一页）。
+/// 用户码展示页（`k=3 user_contact`，固定码，多入口复用同一页）。 / User code display page (`k=3 user_contact`, fixed code, multiple entrances reuse of the same page).
 ///
-/// 验证点：
-/// - 页面渲染公开昵称、完整 CC58 地址、复制图标和顶部下载图标
-/// - 复制点击不抛异常（Clipboard 在 test 环境由 services binding 静默接管）
-/// - 下载点击进入保存流程不抛异常（单测环境 SaverGallery 无 native 实现，
-///   走 `_saveQr` 的 catch 兜底；不用 pumpAndSettle，保存中的进度圈永不 settle）
-/// - 用户码输入只传CID和account_id，昵称和CC58不进SDK编码输入
-/// - 本页只出用户码：不存在任何「该出哪种码」的运行时分流（账户维度走账户码页）
+/// 验证点： / Verification point:
+/// - 页面渲染公开昵称、完整 CC58 地址、复制图标和顶部下载图标 / - Page rendering public nickname, complete CC58 address, copy icon and top download icon
+/// - 复制点击不抛异常（Clipboard 在 test 环境由 services binding 静默接管） / - Copy and click without throwing exceptions (Clipboard is silently taken over by services binding in the test environment)
+/// - 下载点击进入保存流程不抛异常（单测环境 SaverGallery 无 native 实现， / - Download and click to enter the save process without throwing abnormalities (single test environment SaverGallery without native implementation,
+///   走 `_saveQr` 的 catch 兜底；不用 pumpAndSettle，保存中的进度圈永不 settle） / Use the catch fallback in _saveQr; do not use pumpAndSettle because the saving progress spinner never settles.)
+/// - 用户码输入只传CID和account_id，昵称和CC58不进SDK编码输入 / - User code input only transmits CID and account_id, nickname and CC58 do not enter SDK coding input
+/// - 本页只出用户码：不存在任何「该出哪种码」的运行时分流（账户维度走账户码页） / - This page only has the user code: there is no runtime diversion of "which code should be issued" (account dimension goes to the account code page)
 void suite110() {
   const accountId =
       '0x0000000000000000000000000000000000000000000000000000000000000000';
@@ -2723,7 +2723,7 @@ void suite110() {
   });
 }
 
-// 验证作者点击回调及缺资料时稳定昵称和头像。
+// 验证作者点击回调及缺资料时稳定昵称和头像。 / Verify the stable nickname and avatar when the author clicks callback and missing information.
 
 void suite108() {
   testWidgets('tapping the author region fires onAuthorTap', (tester) async {
@@ -2761,7 +2761,7 @@ void suite108() {
     );
     await tester.pumpAndSettle();
 
-    // 默认昵称稳定种子按身份主键 cid_number（samplePost 作者的 cid）。
+    // 默认昵称稳定种子按身份主键 cid_number（samplePost 作者的 cid）。 / The default nickname stable seed is based on the identity main key cid_number (samplePost author's cid).
     expect(
       find.text(
         ProfilePresentation.forIdentityKey('CN001-CTZN-000000001-2026')
@@ -2773,7 +2773,7 @@ void suite108() {
   });
 }
 
-// 验证资料卡缩写显示CID，同时保留完整身份值和头像种子。
+// 验证资料卡缩写显示CID，同时保留完整身份值和头像种子。 / Verify that the abbreviation of the data card shows CID, while retaining the complete identity value and avatar seed.
 
 void suite100() {
   testWidgets(

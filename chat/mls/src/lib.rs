@@ -1,15 +1,15 @@
-//! 导出聊天原生OpenMLS C接口，管理错误和返回字符串所有权。
+//! 导出聊天原生OpenMLS C接口，管理错误和返回字符串所有权。 / Export the native OpenMLS C interface for chat, managing errors and ownership of returned strings.
 
 use std::ffi::CString;
 use std::os::raw::c_char;
 
 mod mls;
 
-/// 保留chat全部C ABI入口，避免链接时移除Dart动态查找的符号。
+/// 保留chat全部C ABI入口，避免链接时移除Dart动态查找的符号。 / Keep all C ABI entrances of chat to avoid removing the symbols of Dart's dynamic search when linking.
 #[doc(hidden)]
 #[inline(never)]
 pub fn retain_ffi() {
-    // 中文注释：black_box 只形成链接期可见引用，不执行任何聊天操作，也不分配状态。
+    // 中文注释：black_box 只形成链接期可见引用，不执行任何聊天操作，也不分配状态。 / Chinese annotation: black_box only forms a visible reference during the link period, does not perform any chat operation, and does not assign status.
     let _ = std::hint::black_box([
         mls_free_string as *const () as usize,
         mls::mls_create_key_package_json as *const () as usize,

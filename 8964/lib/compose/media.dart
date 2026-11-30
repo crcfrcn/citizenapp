@@ -1,4 +1,4 @@
-// 选择发布媒体，展示添加、移除和视频预览组件。
+// 选择发布媒体，展示添加、移除和视频预览组件。 / Select Publish Media to display the Add, Remove, and Video Preview components.
 
 import 'dart:io';
 
@@ -9,9 +9,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
 
-// 封装设备相册选择，向编辑器交付已确定类型的文件和选择状态。
+// 封装设备相册选择，向编辑器交付已确定类型的文件和选择状态。 / Select the packaged device album, deliver the editor files with the determined type and selection status.
 
-/// 发布页相册返回值：文件与资源类型在离开相册前已经确定。
+/// 发布页相册返回值：文件与资源类型在离开相册前已经确定。 / Return value of the album in the publish page: The file and resource types are already determined before leaving the album.
 class ComposePickedMedia {
   const ComposePickedMedia({
     required this.file,
@@ -24,7 +24,7 @@ class ComposePickedMedia {
   final String? assetId;
 }
 
-/// 已确认的纯图片选择；无法在相册恢复的既有资源由调用方继续保留。
+/// 已确认的纯图片选择；无法在相册恢复的既有资源由调用方继续保留。 / Confirmed pure image selections; existing resources that cannot be restored from the album will be retained by the caller.
 class ComposeImageSelection {
   const ComposeImageSelection({
     required this.selected,
@@ -35,14 +35,14 @@ class ComposeImageSelection {
   final List<String> missingAssetIds;
 }
 
-/// 公文与文章共用的设备相册边界，测试可注入假实现而不唤起系统权限。
+/// 公文与文章共用的设备相册边界，测试可注入假实现而不唤起系统权限。 / The boundary between shared devices for documents and articles, testing can inject fake implementations without invoking system permissions.
 abstract class ComposeMediaPicker {
   const ComposeMediaPicker();
 
-  /// 只允许选择图片，[maxImages] 是当前编辑器剩余可选数量。
+  /// 只允许选择图片，[maxImages] 是当前编辑器剩余可选数量。 / Only images can be selected, [maxImages] is the remaining optional number available in the current editor.
   Future<List<XFile>> pickImages(BuildContext context, int maxImages);
 
-  /// 带既有相册资源预选的纯图片选择。返回 null 表示用户取消。
+  /// 带既有相册资源预选的纯图片选择。返回 null 表示用户取消。 / Pure image selection with pre-selected resources from existing photo albums. Returning null indicates the user cancels.
   Future<ComposeImageSelection?> pickImagesWithSelection(
     BuildContext context,
     int maxImages, {
@@ -58,12 +58,12 @@ abstract class ComposeMediaPicker {
     );
   }
 
-  /// 第一个选中项决定类型：一次返回最多九张图片或一个视频，两者不能混选。
+  /// 第一个选中项决定类型：一次返回最多九张图片或一个视频，两者不能混选。 / The first selected item determines the type: you can return up to nine images or one video at a time, but you cannot mix both.
   Future<List<ComposePickedMedia>> pickArticleMedia(BuildContext context);
 }
 
-/// 发布页唯一相册实现。Android 与 iOS 都使用同一 Flutter 相册网格，避免 Android
-/// 回落到文件管理器，也避免平台系统选择器忽略数量或允许图片/视频混选。
+/// 发布页唯一相册实现。Android 与 iOS 都使用同一 Flutter 相册网格，避免 Android / Implementation of the unique album on the publishing page. Both Android and iOS use the same Flutter album grid, avoiding Android
+/// 回落到文件管理器，也避免平台系统选择器忽略数量或允许图片/视频混选。 / Return to the file manager to avoid the platform system selector ignoring the quantity or allowing image/video mix selection.
 class DeviceComposeMediaPicker extends ComposeMediaPicker {
   const DeviceComposeMediaPicker();
 
@@ -146,7 +146,7 @@ class DeviceComposeMediaPicker extends ComposeMediaPicker {
   ) async {
     final assets = await AssetPicker.pickAssets(
       context,
-      // wechat_assets_picker 的 const assert 会触发 Dart 3.11 非原始相等限制，运行值保持不变。
+      // wechat_assets_picker 的 const assert 会触发 Dart 3.11 非原始相等限制，运行值保持不变。 / The const assert in wechat_assets_picker will trigger Dart 3.11 non-primitive equality restriction, and the running value will remain unchanged.
       // ignore: prefer_const_constructors
       pickerConfig: AssetPickerConfig(
         maxAssets: 9,
@@ -160,7 +160,7 @@ class DeviceComposeMediaPicker extends ComposeMediaPicker {
       return const <ComposePickedMedia>[];
     }
     final selectedKind = assets.first.type;
-    // 组件已在选择界面内互斥；返回边界仍失败关闭，避免异常平台数据进入编辑器。
+    // 组件已在选择界面内互斥；返回边界仍失败关闭，避免异常平台数据进入编辑器。 / Components are mutually exclusive within the selection interface; the return boundary still fails to close, avoiding the abnormal platform data entering the editor.
     if ((selectedKind != AssetType.image && selectedKind != AssetType.video) ||
         assets.any((asset) => asset.type != selectedKind) ||
         (selectedKind == AssetType.video && assets.length != 1) ||
@@ -194,9 +194,9 @@ class DeviceComposeMediaPicker extends ComposeMediaPicker {
   }
 }
 
-// 提供共用媒体添加删除按钮、视频预览和缩略图选择控件。
+// 提供共用媒体添加删除按钮、视频预览和缩略图选择控件。 / Provides a shared media add and remove button, video preview and thumbnail selection controls.
 
-/// 公文、文章、视频共用的无外框媒体入口；禁用时保留位置并显示灰色。
+/// 公文、文章、视频共用的无外框媒体入口；禁用时保留位置并显示灰色。 / A media entry point for shared documents, articles, and videos without a frame; it retains its position and displays in gray when disabled.
 class ComposeMediaAddButton extends StatelessWidget {
   const ComposeMediaAddButton({
     super.key,
@@ -212,7 +212,7 @@ class ComposeMediaAddButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final double size;
 
-  /// 图形自身留白不同时可独立校准视觉尺寸，按钮点击区域仍由 [size] 统一控制。
+  /// 图形自身留白不同时可独立校准视觉尺寸，按钮点击区域仍由 [size] 统一控制。 / The individual whitespace of the graphic can be independently calibrated for visual dimensions at the same time, and the button click area is still controlled uniformly by [size].
   final double? iconSize;
 
   @override
@@ -230,7 +230,7 @@ class ComposeMediaAddButton extends StatelessWidget {
   }
 }
 
-/// 所有发布媒体统一使用的圆形叉号，禁止各编辑器另造删除按钮。
+/// 所有发布媒体统一使用的圆形叉号，禁止各编辑器另造删除按钮。 / All circular crosshairs used in published media are uniform; no additional delete buttons should be created by any editor.
 class ComposeMediaRemoveButton extends StatelessWidget {
   const ComposeMediaRemoveButton({
     super.key,
@@ -269,8 +269,8 @@ class ComposeMediaRemoveButton extends StatelessWidget {
   }
 }
 
-/// 本地视频真实画面组件。使用仓库现有 video_player，不生成第二份封面文件。
-/// [interactive] 为 true 时点击切换播放；缩略图模式固定停在首帧。
+/// 本地视频真实画面组件。使用仓库现有 video_player，不生成第二份封面文件。 / Local video real-time screen component. Uses existing video_player from repository, does not generate a second cover file.
+/// [interactive] 为 true 时点击切换播放；缩略图模式固定停在首帧。 / [interactive] Click to switch playback when true; the thumbnail mode is fixed at the first frame.
 class ComposeLocalVideoPreview extends StatefulWidget {
   const ComposeLocalVideoPreview({
     super.key,
@@ -399,7 +399,7 @@ class _ComposeLocalVideoPreviewState extends State<ComposeLocalVideoPreview> {
   }
 }
 
-/// 视频选中后占用原视频图标位置，显示同一文件首帧；点击可重新选择。
+/// 视频选中后占用原视频图标位置，显示同一文件首帧；点击可重新选择。 / After selecting the video, it occupies the position of the original video icon and displays the first frame of the same file; you can choose again by clicking.
 class ComposeVideoThumbnailButton extends StatelessWidget {
   const ComposeVideoThumbnailButton({
     super.key,

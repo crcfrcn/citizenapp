@@ -1,4 +1,4 @@
-# 声明公民治理包身份、工作区归属及现有依赖。
+# 声明公民治理包身份、工作区归属及现有依赖。 / Declare the identity of the citizen governance package, the ownership of the working area and the existing dependence.
 
 name: citizen_citizen
 description: 公民Appcitizen包。
@@ -8,7 +8,7 @@ resolution: workspace
 environment:
   sdk: ">=3.8.0 <4.0.0"
 
-# 本包公开接口的真实依赖；上游约束沿用产品原锁。
+# 本包公开接口的真实依赖；上游约束沿用产品原锁。 / The real dependence of the public interface of this package; the upstream constraint follows the original lockfile of the product.
 dependencies:
   citizen_user: any
   citizen_assets: any

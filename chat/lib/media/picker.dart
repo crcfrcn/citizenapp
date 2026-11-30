@@ -1,4 +1,4 @@
-// 统一聊天文件与相册选择的原平台端口。
+// 统一聊天文件与相册选择的原平台端口。 / Unify the original platform port selected by the chat file and album.
 
 import 'dart:convert';
 
@@ -10,9 +10,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
 
-// 通过统一原生通道选择单文件和探测视频缩略图，消费当前业务上限。
+// 通过统一原生通道选择单文件和探测视频缩略图，消费当前业务上限。 / Select single files and detect video thumbnails through unified native channels to consume the current business limit.
 
-/// 系统文件选择返回的公民聊天临时普通文件；App业务仍在Dart层决定最终额度。
+/// 系统文件选择返回的公民聊天临时普通文件；App业务仍在Dart层决定最终额度。 / The system file selects the returned citizen chat temporary ordinary file; the App business is still at the Dart level to decide the final quota.
 final class ChatPickedFile {
   const ChatPickedFile({
     required this.path,
@@ -25,7 +25,7 @@ final class ChatPickedFile {
   final String mime;
 }
 
-/// 公民聊天附件相关的唯一平台边界：单文件选择与视频小图探测共用同一通道。
+/// 公民聊天附件相关的唯一平台边界：单文件选择与视频小图探测共用同一通道。 / The only platform boundary related to citizen chat attachments: single file selection shares the same channel with video small picture detection.
 final class ChatAttachmentPlatform {
   const ChatAttachmentPlatform();
 
@@ -35,7 +35,7 @@ final class ChatAttachmentPlatform {
     if (maxBytes <= 0 || maxBytes > 0x7fffffffffffffff) {
       throw const FormatException('文件选择上限无效');
     }
-    // 原生流式复制消费App当前上限，不另设SDK会员大小限制。
+    // 原生流式复制消费App当前上限，不另设SDK会员大小限制。 / The current upper limit of the native streaming copy consumption App is limited by the size of SDK members.
     final result = await _channel.invokeMapMethod<String, Object?>('pickFile', {
       'max_bytes': maxBytes,
     });
@@ -102,9 +102,9 @@ final class ChatAttachmentPlatform {
   }
 }
 
-// 选择一段视频或最多九张照片，并返回路径型媒体。
+// 选择一段视频或最多九张照片，并返回路径型媒体。 / Select a video or up to nine photos and return to the path media.
 
-/// 采集到的媒体文件(路径型,不载入字节)。
+/// 采集到的媒体文件(路径型,不载入字节)。 / The collected media file (path type, not loaded bytes).
 class PickedMediaFile {
   const PickedMediaFile({
     required this.path,
@@ -123,7 +123,7 @@ typedef ChatGalleryFilesPicker = Future<List<XFile>> Function(
   BuildContext context,
 );
 
-/// Chat 相册唯一边界：一次只允许一个视频，或一至九张照片。
+/// Chat 相册唯一边界：一次只允许一个视频，或一至九张照片。 / The only boundary of Chat album: only one video or one to nine photos are allowed at a time.
 class MediaPicker {
   MediaPicker({ChatGalleryFilesPicker? pickGallery})
     : _pickGallery = pickGallery ?? _defaultPickGallery;
@@ -163,7 +163,7 @@ class MediaPicker {
 Future<List<XFile>> _defaultPickGallery(BuildContext context) async {
   final assets = await AssetPicker.pickAssets(
     context,
-    // wechatMoment 在选择阶段强制“单视频或多图”互斥，返回边界仍再次校验。
+    // wechatMoment 在选择阶段强制“单视频或多图”互斥，返回边界仍再次校验。 / wechatMoment forces "single video or multi-picture" to be mutually exclusive in the selection stage, and the return boundary is still verified again.
     // ignore: prefer_const_constructors
     pickerConfig: AssetPickerConfig(
       maxAssets: 9,

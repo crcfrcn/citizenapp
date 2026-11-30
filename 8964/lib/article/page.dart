@@ -1,4 +1,4 @@
-// 展示文章卡片和详情，保留原权限复核及生命周期。
+// 展示文章卡片和详情，保留原权限复核及生命周期。 / Display article cards and details, retain original permissions verification and lifecycle.
 
 import 'dart:async';
 
@@ -26,12 +26,12 @@ import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 展示文章及竞选文章卡片的标题、摘要、横屏首图和互动。
+// 展示文章及竞选文章卡片的标题、摘要、横屏首图和互动。 / Display the title, summary, horizontal banner header and interactive of articles and campaign cards.
 
-/// 文章卡（含竞选变体）。
+/// 文章卡（含竞选变体）。 / Article card (including campaign variants).
 ///
-/// 版式：作者头部 → 标题（2 行截断）+ 正文摘要（2 行截断）→ 首图（强制横屏 16:9）→ 互动栏。
-/// 首图取 `media_items[0]`，方向强制横屏，不随媒体原始朝向变化。
+/// 版式：作者头部 → 标题（2 行截断）+ 正文摘要（2 行截断）→ 首图（强制横屏 16:9）→ 互动栏。 / Format: Author's head → Title (2-line cut-off) + Main text summary (2-line cut-off) → Cover image (mandatory 16:9 horizontal screen) → Interactive column.
+/// 首图取 `media_items[0]`，方向强制横屏，不随媒体原始朝向变化。 / The first image is taken from `media_items[0]`, the direction is forced to be horizontal, and it does not change with the original orientation of the media.
 class SquareArticleCard extends StatelessWidget {
   const SquareArticleCard({
     super.key,
@@ -46,13 +46,13 @@ class SquareArticleCard extends StatelessWidget {
   final SquarePost post;
   final VoidCallback? onTap;
 
-  /// 点击作者头像/名进入其用户主页。
+  /// 点击作者头像/名进入其用户主页。 / Click on the author's avatar/name to enter their user homepage.
   final VoidCallback? onAuthorTap;
 
-  /// 作者头像地址；实际获取交给当前会话的受保护读取器。
+  /// 作者头像地址；实际获取交给当前会话的受保护读取器。 / Author avatar address; actual retrieval is handed over to the protected reader of the current session.
   final String? avatarUrl;
 
-  /// 完整资料媒体的签名读取器；不携带可复用的一次性证明头。
+  /// 完整资料媒体的签名读取器；不携带可复用的一次性证明头。 / Signature reader for complete media documents; does not carry reusable disposable proof head.
   final ImageProvider? avatarImage;
 
   @override
@@ -127,9 +127,9 @@ class SquareArticleCard extends StatelessWidget {
   }
 }
 
-// 读取文章详情和完整段落媒体，随身份及权限变化撤下旧正文。
+// 读取文章详情和完整段落媒体，随身份及权限变化撤下旧正文。 / Read article details and complete paragraph media, and remove the old main text with the change of identity and permissions.
 
-/// 文章详情：首图、标题、作者及保持图集/视频块关系的完整正文。
+/// 文章详情：首图、标题、作者及保持图集/视频块关系的完整正文。 / Article details: the full text with the first image, title, author and the relationship between the image set/video block.
 class SquareArticleDetailPage extends StatefulWidget {
   const SquareArticleDetailPage({
     super.key,
@@ -224,13 +224,13 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
 
   void _recheckDetail() {
     if (!_hasContent || _verifiedLocal || _post.author.cidNumber == _viewerCid) return;
-    // 回到他人详情先隐藏旧正文，沿同一个读取入口校验当前权限。
+    // 回到他人详情先隐藏旧正文，沿同一个读取入口校验当前权限。 / When returning to the details of another person, first hide the old main text, and verify the current permissions by following the same reading entry.
     _hasContent = false;
     unawaited(_loadDetail(refresh: true));
   }
 
   void _onIdentityChanged() {
-    // 立即卸载旧正文与媒体，不等待新会话或云端响应。
+    // 立即卸载旧正文与媒体，不等待新会话或云端响应。 / Immediately uninstall the old content and media, without waiting for a new conversation or cloud response.
     _loadGeneration++;
     if (!mounted) return;
     setState(() {
@@ -255,7 +255,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       });
     }
     try {
-      // 本人离线副本先核对本机身份，不以isLocal标志或作者CID代替当前用户。
+      // 本人离线副本先核对本机身份，不以isLocal标志或作者CID代替当前用户。 / The offline copy of this person first verifies the identity of this person, and does not replace the current user with the isLocal flag or author CID.
       final localUser = await _currentUser?.resolve();
       final cidNumber =
           localUser?.cidNumber ?? await _sessionProvider.currentCitizenId();
@@ -378,7 +378,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       });
     } catch (error) {
       if (!mounted || !current()) return;
-      // 明确拒绝远端内容时关闭旧正文；本人已核对的离线副本不因云端故障丢失。
+      // 明确拒绝远端内容时关闭旧正文；本人已核对的离线副本不因云端故障丢失。 / When clearly rejecting remote content, close the old main text; the offline copy that I have verified will not be lost due to cloud failure.
       if (SquareSessionResolution.fromError(error).status ==
           SquareSessionStatus.identityChanged) {
         _hasContent = false;
@@ -508,7 +508,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
     );
   }
 
-  /// 每个规范段落先渲染富文本，再渲染该段落的可选媒体。
+  /// 每个规范段落先渲染富文本，再渲染该段落的可选媒体。 / Each normative paragraph first renders rich text, then renders the optional media for that paragraph.
   List<Widget> _buildBody(List<SquareMediaItem> media) {
     final sections = post.contentSections;
     if (sections.isEmpty) return const <Widget>[];

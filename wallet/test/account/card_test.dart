@@ -1,4 +1,4 @@
-// 验证身份卡片与操作卡片。
+// 验证身份卡片与操作卡片。 / Verify the identity card and the operation card.
 
 import 'dart:async';
 
@@ -44,9 +44,9 @@ void main() {
   group('wallet_action_card_test', suite27);
 }
 
-// 验证双地址复制、映射确认、身份布局和固定账户码。
+// 验证双地址复制、映射确认、身份布局和固定账户码。 / Verify dual address replication, mapping confirmation, identity layout and fixed account code.
 
-/// 几何和交互断言取自be75a90b原件；仅账户模型与QR底层改用现有SDK。
+/// 几何和交互断言取自be75a90b原件；仅账户模型与QR底层改用现有SDK。 / Geometry and interactive assertions are taken from the original of be75a90b; only the account model and the bottom layer of QR are changed to the existing SDK.
 void suite26() {
   final core = TestCitizenSdkHarness();
   late CitizenSdk sdk;
@@ -229,8 +229,8 @@ void suite26() {
     );
     expect('${firstLine.data}${secondLine.data}', wallet.cc58Address);
     expect(secondLine.data, isNotEmpty);
-    // 测试字体下第一行可容纳 20 个字符；锁定“排满第一行后再换行”，
-    // 防止恢复为优先塞满第二行而导致第一行过短的旧拆分逻辑。
+    // 测试字体下第一行可容纳 20 个字符；锁定“排满第一行后再换行”， / The first line under the test font can hold 20 characters; pinned "fill the first line and then change the line",
+    // 防止恢复为优先塞满第二行而导致第一行过短的旧拆分逻辑。 / Prevent the old split logic from returning to the second line, which causes the first line to be too short.
     expect(firstLine.data, wallet.cc58Address.substring(0, 20));
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
     expect(find.byIcon(Icons.copy_outlined), findsOneWidget);
@@ -253,7 +253,7 @@ void suite26() {
       closeTo(112 * AppLayout.visualScaleForSize(const Size(402, 874)), 0.001),
     );
 
-    // 后续精确几何断言都在 411×914 设计基准视口下量取。
+    // 后续精确几何断言都在 411×914 设计基准视口下量取。 / Subsequent precise geometric assertions are measured under the 411×914 design reference view.
     await pumpCard(tester);
     expect(
       tester.getSize(find.byKey(const ValueKey('wallet-identity-qr-divider'))),
@@ -270,8 +270,8 @@ void suite26() {
     );
     expect(dividerRect.left - copyButtonRect.right, 21.25);
     expect(qrButtonRect.left - dividerRect.right, 16);
-    // 复制图标保持原 copy_outlined 原子与 12 尺寸；21.25 的按钮外间距是
-    // Pixel 8a 真机可见图形边缘校准值，不用按钮盒理论留白代替视觉量取。
+    // 复制图标保持原 copy_outlined 原子与 12 尺寸；21.25 的按钮外间距是 / Keep the existing copy_outlined glyph and size 12; the button's outer margin of 21.25 is
+    // Pixel 8a 真机可见图形边缘校准值，不用按钮盒理论留白代替视觉量取。 / Pixel 8a real machine can see the graphic edge calibration value, and the button box theory does not leave white to replace the visual measurement.
 
     final copyIcon = tester.widget<Icon>(
       find.byKey(const ValueKey('wallet-identity-copy-icon')),
@@ -370,9 +370,9 @@ void suite26() {
   });
 }
 
-// 验证双币及零钱包布局、准确账户和共享防重复门禁。
+// 验证双币及零钱包布局、准确账户和共享防重复门禁。 / Verify the layout of dual currency and coin purse, accurate account and shared anti-duplication access control.
 
-/// 验证双币入口、精确账户、共有余额及原零钱包绑定门禁，不调用真实付款。
+/// 验证双币入口、精确账户、共有余额及原零钱包绑定门禁，不调用真实付款。 / Verify the dual-currency entrance, accurate account, total balance and original coin purse binding access control, and do not call real payment.
 void suite27() {
   useIsolatedIsar();
   setUp(() => SharedPreferences.setMockInitialValues({}));

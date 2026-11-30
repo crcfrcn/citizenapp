@@ -1,4 +1,4 @@
-// 展示帖子详情并保留原本地原件、互动及访问复核。
+// 展示帖子详情并保留原本地原件、互动及访问复核。 / Display the details of the post and keep the original, interaction and access review.
 
 import 'dart:async';
 
@@ -24,10 +24,10 @@ import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 编排帖子详情、链索引展示和编辑删除，复核当前身份与访问权限。
+// 编排帖子详情、链索引展示和编辑删除，复核当前身份与访问权限。 / Arrange post details, chain index display and edit deletion, and review the current identity and access rights.
 
-/// 本页面编排广场帖子详情加载、链上索引展示以及编辑和删除入口；
-/// 正文与媒体操作仍经 Square API 协调，钱包会话和区块链底层不在页面内实现。
+/// 本页面编排广场帖子详情加载、链上索引展示以及编辑和删除入口； / This page arranges the loading of square post details, on-chain index display, and editing and deleting entrances;
+/// 正文与媒体操作仍经 Square API 协调，钱包会话和区块链底层不在页面内实现。 / The text and media operations are still coordinated by Square API, and the wallet session and the bottom layer of the blockchain are not implemented on the page.
 class SquarePostDetailResult {
   const SquarePostDetailResult({this.deleted = false, this.replacement});
 
@@ -35,7 +35,7 @@ class SquarePostDetailResult {
   final SquarePost? replacement;
 }
 
-/// 通知入口已读取详情的本次身份；只在同一帖子、绑定与身份修订下复用。
+/// 通知入口已读取详情的本次身份；只在同一帖子、绑定与身份修订下复用。 / The notification entrance has read the details of this identity; it can only be reused under the same post, binding and identity revision.
 class SquareDetailRead {
   const SquareDetailRead({
     required this.session,
@@ -148,13 +148,13 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
 
   void _recheckDetail() {
     if (!_hasContent || _verifiedLocal || _post.author.cidNumber == _viewerCid) return;
-    // 回到他人详情先隐藏旧正文，沿同一个读取入口校验当前权限。
+    // 回到他人详情先隐藏旧正文，沿同一个读取入口校验当前权限。 / When returning to the details of another person, first hide the old main text, and verify the current permissions by following the same reading entry.
     _hasContent = false;
     unawaited(_loadDetail(refresh: true));
   }
 
   void _onIdentityChanged() {
-    // 立即卸载旧正文与媒体，不等待新会话或云端响应。
+    // 立即卸载旧正文与媒体，不等待新会话或云端响应。 / Immediately uninstall the old content and media, without waiting for a new conversation or cloud response.
     _loadGeneration++;
     if (!mounted) return;
     setState(() {
@@ -179,7 +179,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
       });
     }
     try {
-      // 本人离线副本先核对本机身份，不以isLocal标志或作者CID代替当前用户。
+      // 本人离线副本先核对本机身份，不以isLocal标志或作者CID代替当前用户。 / The offline copy of this person first verifies the identity of this person, and does not replace the current user with the isLocal flag or author CID.
       final localUser = await _currentUser?.resolve();
       final cidNumber =
           localUser?.cidNumber ?? await _sessionProvider.currentCitizenId();
@@ -302,7 +302,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
       });
     } catch (error) {
       if (!mounted || !current()) return;
-      // 明确拒绝远端内容时关闭旧正文；本人已核对的离线副本不因云端故障丢失。
+      // 明确拒绝远端内容时关闭旧正文；本人已核对的离线副本不因云端故障丢失。 / When clearly rejecting remote content, close the old main text; the offline copy that I have verified will not be lost due to cloud failure.
       if (SquareSessionResolution.fromError(error).status ==
           SquareSessionStatus.identityChanged) {
         _hasContent = false;
@@ -427,7 +427,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
               ],
             ),
     );
-    // 身份未核实及错误状态不挂载媒体，也不触发本地副本的会员握手。
+    // 身份未核实及错误状态不挂载媒体，也不触发本地副本的会员握手。 / If the identity is not verified and the status is wrong, the media will not be mounted, and the local copy of the member's handshake will not be triggered.
     if (_loading || _loadError != null) return content;
     return MembershipBusinessGate(
       localContent: _verifiedLocal,

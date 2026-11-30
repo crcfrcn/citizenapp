@@ -1,4 +1,4 @@
-// 验证广场门禁、信息流分页、媒体证明及身份代次隔离。
+// 验证广场门禁、信息流分页、媒体证明及身份代次隔离。 / Verify the square access control, information flow paging, media certification and identity generation isolation.
 
 import 'dart:async';
 import 'dart:io';
@@ -62,10 +62,10 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// 验证广场门禁、信息流分页、媒体证明及身份代次隔离。
+// 验证广场门禁、信息流分页、媒体证明及身份代次隔离。 / Verify the square access control, information flow paging, media certification and identity generation isolation.
 
-/// 身份账户缓存 fake:resolve 返回 null,让 loadCurrent 回退 wallet.account_id
-/// 使用测试默认账户快照，避免 instance 访问真实本地钱包/Isar。
+/// 身份账户缓存 fake:resolve 返回 null,让 loadCurrent 回退 wallet.account_id / Identity account cache fake:resolve returns null, let loadCurrent go back wallet.account_id
+/// 使用测试默认账户快照，避免 instance 访问真实本地钱包/Isar。 / Use the test default account snapshot to avoid instance accessing the real local wallet/Isar.
 class _NullIdentityCache implements CurrentUserContext {
   @override
   Future<CurrentUser?> resolve() async => null;
@@ -143,7 +143,7 @@ SquareIdentityService _unregisteredIdentityService() => (() {
   );
 })();
 
-/// 显示服务只依赖本地事实；测试记录本地读取，不提供链服务。
+/// 显示服务只依赖本地事实；测试记录本地读取，不提供链服务。 / The display service only depends on local facts; the test record is read locally and does not provide chain services.
 class _LocalSnapshots extends IdentityBadgeSnapshotStore {
   _LocalSnapshots({this.registered = false});
   final bool registered;
@@ -157,7 +157,7 @@ class _LocalSnapshots extends IdentityBadgeSnapshotStore {
       updatedAt: 1,
       accountId: accountId,
       verified: true,
-      // 正向发布夹具提供完整已注册事实；默认仍是明确未注册，不更改反向用例。
+      // 正向发布夹具提供完整已注册事实；默认仍是明确未注册，不更改反向用例。 / Forward release fixtures to provide complete registered facts; by default, it is still clearly unregistered and does not change the reverse use case.
       identity: registered
           ? CitizenIdentityChainSnapshot(
               cidNumber: testMlsCidNumber,
@@ -200,7 +200,7 @@ class _DelayedComposeIdentityService implements SquareIdentityService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 每次身份revision生成独立请求，验证旧账户迟到不会覆盖最新展示。
+/// 每次身份revision生成独立请求，验证旧账户迟到不会覆盖最新展示。 / Each time the identity revision generates an independent request, the late verification of the old account will not overwrite the latest display.
 class _QueuedHomeIdentityService implements SquareIdentityService {
   final requests = <Completer<SquareIdentityState>>[];
 
@@ -215,7 +215,7 @@ class _QueuedHomeIdentityService implements SquareIdentityService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 保留主页自行创建身份服务的生产接线，只控制公开当前用户解析的完成顺序。
+/// 保留主页自行创建身份服务的生产接线，只控制公开当前用户解析的完成顺序。 / Keep the production connection of the homepage to create identity services by yourself, and only control the completion order of the current user analysis.
 class _QueuedHomeCurrentUser implements CurrentUserContext {
   final requests = <Completer<CurrentUser?>>[];
 
@@ -231,8 +231,8 @@ class _QueuedHomeCurrentUser implements CurrentUserContext {
       throw UnimplementedError('主页回归未配置当前用户操作');
 }
 
-/// 身份服务依次读取隔离库中的完整身份和公开资料；有界驱动真实I/O及测试微任务，
-/// 两次队列屏障保证迟到身份已经读完，避免仅因异步结果尚未完成而得到阴性断言。
+/// 身份服务依次读取隔离库中的完整身份和公开资料；有界驱动真实I/O及测试微任务， / The identity service reads the complete identity and public information in the quarantine library in turn; it drives real I/O and test microtasks with boundaries,
+/// 两次队列屏障保证迟到身份已经读完，避免仅因异步结果尚未完成而得到阴性断言。 / Two queue barriers ensure that the late identity has been read, avoiding negative assertions only because the asynchronous result has not been completed.
 Future<void> _drainHomeIdentityReads(WidgetTester tester) async {
   for (var stage = 0; stage < 2; stage++) {
     await tester.pump();
@@ -286,7 +286,7 @@ class _FakeFeedSource implements SquareFeedSource {
   }
 }
 
-/// 模拟后台通知在创建会话时抛出非 Exception 错误，验证 unawaited 边界完整。
+/// 模拟后台通知在创建会话时抛出非 Exception 错误，验证 unawaited 边界完整。 / Simulate that the background notification throws a non-Exception error when creating a session to verify that the unawaited boundary is complete.
 class _ThrowingSessionProvider implements SquareSessionProvider {
   @override
   Future<SquareSession?> ensureSession() async {
@@ -329,7 +329,7 @@ class _DeviceMissingSessionProvider implements SquareSessionProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 保持生产路径类型判断成立，但不访问真实 Worker。
+/// 保持生产路径类型判断成立，但不访问真实 Worker。 / Keep the production path type judgment valid, but do not access the real Worker.
 class _FakeSquareApiClient extends SquareApiClient {
   _FakeSquareApiClient({
     super.baseUrl,
@@ -348,7 +348,7 @@ class _FakeSquareApiClient extends SquareApiClient {
   }
 }
 
-/// 只给信息流的首次握手提供会话，避免本头像回归启动无关通知网络。
+/// 只给信息流的首次握手提供会话，避免本头像回归启动无关通知网络。 / Only provide a session for the first handshake of the information flow to avoid the avatar regression testing starting unrelated notification network.
 class _FeedOnlySessionProvider extends FakeSessionProvider {
   _FeedOnlySessionProvider(super.session);
   int calls = 0;
@@ -356,7 +356,7 @@ class _FeedOnlySessionProvider extends FakeSessionProvider {
   Future<SquareSession?> ensureSession() async => ++calls == 1 ? session : null;
 }
 
-/// 未注册：当前默认账户的本地绑定为空，不回退其他账户。
+/// 未注册：当前默认账户的本地绑定为空，不回退其他账户。 / Unregistered: The local binding of the current default account is empty, and other accounts will not be returned.
 class _UnregisteredIdentityCache implements CurrentUserContext {
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
@@ -378,7 +378,7 @@ class _UnregisteredIdentityCache implements CurrentUserContext {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Worker 真源判定:登录挑战对未绑定账户回 403 cid_not_bound。
+/// Worker 真源判定:登录挑战对未绑定账户回 403 cid_not_bound。 / Worker True Source Judgment: Login challenge to return 403 cid_not_bound to the unbound account.
 class _CidNotBoundSessionProvider implements SquareSessionProvider {
   _CidNotBoundSessionProvider({this.errorCode = 'cid_not_bound'});
   final String errorCode;
@@ -391,7 +391,7 @@ class _CidNotBoundSessionProvider implements SquareSessionProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 记录最近一次请求的分类，用于断言分类切换真的按 feedKind 重新拉流。
+/// 记录最近一次请求的分类，用于断言分类切换真的按 feedKind 重新拉流。 / Record the classification of the most recent request, and use the assertions classification switch to really re-pull the stream by feedKind.
 class _RecordingFeedSource implements SquareFeedSource {
   SquareFeedKind? lastFeedKind;
   int calls = 0;
@@ -409,7 +409,7 @@ class _RecordingFeedSource implements SquareFeedSource {
   }
 }
 
-/// 控制 feed 完成时机，验证网络未返回时页面结构仍已显示。
+/// 控制 feed 完成时机，验证网络未返回时页面结构仍已显示。 / Control the timing of feed completion, and verify that the page structure is still displayed when the network does not return.
 class _PendingFeedSource implements SquareFeedSource {
   final Completer<List<SquarePost>> completer = Completer<List<SquarePost>>();
   int calls = 0;
@@ -426,8 +426,8 @@ class _PendingFeedSource implements SquareFeedSource {
   }
 }
 
-/// 按分类返回不同夹具的假数据源；模拟 Worker 对每个 feed 端点各自过滤
-/// （关注流走 `/api/8964/feed/following` 的 JOIN 结果）。
+/// 按分类返回不同夹具的假数据源；模拟 Worker 对每个 feed 端点各自过滤 / Return fake data sources of different fixtures by classification; simulate Worker to filter each feed endpoint separately
+/// （关注流走 `/api/8964/feed/following` 的 JOIN 结果）。 / (Pay attention to the JOIN result of streaming `/api/8964/feed/following`).
 class _KindFeedSource implements SquareFeedSource {
   _KindFeedSource({this.following = const <SquarePost>[]});
 
@@ -863,7 +863,7 @@ void main() {
           bindRev: 1,
         ),
       );
-      // 页面挂载前写合成完整快照；只使用本组独占Isar，不读取设备钱包或金库。
+      // 页面挂载前写合成完整快照；只使用本组独占Isar，不读取设备钱包或金库。 / Write a complete snapshot before the page is mounted; only use this group to monopolize Isar, and do not read the device wallet or vault.
       await IdentityBadgeSnapshotStore().writeVerified(
         accountId: account.accountId,
         identity: CitizenIdentityChainSnapshot(
@@ -890,7 +890,7 @@ void main() {
         Provider<CurrentUserContext>.value(value: current),
         Provider<SquareSessionProvider>.value(value: FakeSessionProvider(null)),
       ],
-      // 不注入identityService，必须经过真实账户监听和SquareIdentityService创建分支。
+      // 不注入identityService，必须经过真实账户监听和SquareIdentityService创建分支。 / Without injecting identityService, branches must be created through real account monitoring and SquareIdentityService.
       child: _wrap(
         SquareHomePage(
           tabOrderStore: const _MemoryTabOrderStore(),
@@ -913,7 +913,7 @@ void main() {
       await tester.pump();
       expect(security.revision.value, 1);
       expect(current.requests, hasLength(2));
-      // 钱包回调仍在等待解析，身份请求序号尚未推进，单独验证账户版本保护。
+      // 钱包回调仍在等待解析，身份请求序号尚未推进，单独验证账户版本保护。 / The wallet callback is still waiting for resolution, and the serial number of the identity request has not been advanced. Verify the account version protection separately.
       current.requests[0].complete(registered);
       await _drainHomeIdentityReads(tester);
       expect(walletReads, 1);
@@ -1284,13 +1284,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 顶部大小标题与空态图标/文字彻底删除。
+    // 顶部大小标题与空态图标/文字彻底删除。 / The top size title and empty icon/text are completely deleted.
     expect(find.text('广场'), findsNothing);
     expect(find.text('暂无推荐内容'), findsNothing);
     expect(find.text('暂无关注内容'), findsNothing);
     expect(find.text('暂无竞选内容'), findsNothing);
 
-    // 中央背景只使用选定的人物坦克透明资源；旧单坦克水印不再存在。
+    // 中央背景只使用选定的人物坦克透明资源；旧单坦克水印不再存在。 / The central background only uses the selected character tank transparent resources; the old single tank watermark no longer exists.
     final watermarkFinder = find.byKey(
       const ValueKey<String>('square-person-tank-watermark'),
     );
@@ -1319,12 +1319,12 @@ void main() {
       ),
     );
     expect(watermarkOpacity.opacity, 0.08);
-    // 顶部头像入口已删除；发布改为右下角悬浮 FAB。
+    // 顶部头像入口已删除；发布改为右下角悬浮 FAB。 / The avatar entrance at the top has been deleted; the release is changed to the floating FAB in the lower right corner.
     expect(find.byKey(const ValueKey('compose-user-avatar')), findsNothing);
     expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(find.byTooltip('发布'), findsOneWidget);
 
-    // 五分类可切换：照片不再单独占一档，图片公文继续归普通推荐内容。
+    // 五分类可切换：照片不再单独占一档，图片公文继续归普通推荐内容。 / Five categories can be switched: photos are no longer exclusive to a single file, and pictures and official documents continue to be classified as ordinary recommended content.
     expect(find.text('推荐'), findsOneWidget);
     expect(find.text('照片'), findsNothing);
     expect(feedSource.lastFeedKind, SquareFeedKind.recommended);
@@ -1366,7 +1366,7 @@ void main() {
   });
 
   testWidgets('广场图片公文留在推荐流，文章和视频继续按内容分类过滤', (tester) async {
-    // 带媒体的卡片较高，默认 600 视口会让第二张之后懒加载不构建；用高视口保证三帖都渲染。
+    // 带媒体的卡片较高，默认 600 视口会让第二张之后懒加载不构建；用高视口保证三帖都渲染。 / The card with media is higher, and the default 600 viewport will make the second one lazy to load and not build; use the high viewport to ensure that all three posts are rendered.
     tester.view.physicalSize = const Size(500, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1398,7 +1398,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 推荐：三帖全在。
+    // 推荐：三帖全在。 / Recommendation: All three posts are here.
     expect(find.text('照片帖'), findsOneWidget);
     expect(find.text('视频帖'), findsOneWidget);
     expect(find.text('文章帖'), findsOneWidget);
@@ -1453,17 +1453,17 @@ void main() {
       final center = tester.getCenter(finder);
       centers.add(center);
     }
-    // 公文标签也是完整入口的一部分，因此圆弧虚拟圆心需上移标签高度。
+    // 公文标签也是完整入口的一部分，因此圆弧虚拟圆心需上移标签高度。 / The official label is also a part of the complete entrance, so the arc virtual center needs to move up the height of the label.
     final arcCenter = Offset(centers[2].dx, centers[0].dy);
     final radii = [for (final center in centers) (center - arcCenter).distance];
-    // 三个入口圆心位于同一短半径圆弧，且明显比旧菜单更靠近主按钮。
+    // 三个入口圆心位于同一短半径圆弧，且明显比旧菜单更靠近主按钮。 / The center of the three entrances is located in the same short radius arc, and is obviously closer to the main button than the old menu.
     expect(radii.reduce((a, b) => a > b ? a : b), lessThan(120));
     expect(
       radii.reduce((a, b) => a > b ? a : b) -
           radii.reduce((a, b) => a < b ? a : b),
       lessThan(0.5),
     );
-    // 标准四分之一圆弧：0° / 45° / 90°，两段相邻弦长严格相等。
+    // 标准四分之一圆弧：0° / 45° / 90°，两段相邻弦长严格相等。 / Standard quarter arc: 0° / 45° / 90°, the length of the two adjacent chords is strictly equal.
     expect(centers[0].dy, closeTo(arcCenter.dy, 0.5));
     expect(centers[2].dx, closeTo(arcCenter.dx, 0.5));
     expect(
@@ -1474,7 +1474,7 @@ void main() {
       arcCenter.dx - centers[1].dx,
       closeTo(arcCenter.dy - centers[1].dy, 0.5),
     );
-    // 完整入口在设备安全区内比较等距；保留实际安全区和原有一像素容差。
+    // 完整入口在设备安全区内比较等距；保留实际安全区和原有一像素容差。 / The complete entrance is equidistant in the equipment safety area; the actual safety area and the original pixel tolerance are retained.
     final pageSize = tester.getSize(find.byType(SquareHomePage));
     final documentBottom = tester.getBottomRight(find.text('公文')).dy;
     final videoRight = tester.getTopRight(itemFinders[2]).dx;
@@ -1535,7 +1535,7 @@ void main() {
         find.byKey(const ValueKey('compose-user-avatar')),
       );
       expect(avatar.imagePath, '/tmp/synced-avatar.png');
-      // 与三个发布页共用身份栏的现行尺寸合同一致。
+      // 与三个发布页共用身份栏的现行尺寸合同一致。 / It is consistent with the current size contract that shares the identity column of the three release pages.
       expect(avatar.size, 40);
       expect(avatar.borderRadius, 20);
       expect(avatar.showBadge, isFalse);
@@ -1633,7 +1633,7 @@ void main() {
       tester
           .getSize(find.byKey(const ValueKey('compose-fixed-identity-bar')))
           .height,
-      // 原布局固定基准50，按当前设备宽度缩放，不能固定为桌面夹具的45。
+      // 原布局固定基准50，按当前设备宽度缩放，不能固定为桌面夹具的45。 / The original layout is fixed as a benchmark of 50, which is scaled according to the width of the current device, and cannot be fixed to 45 of desktop fixtures.
       closeTo(AppLayout.scaled(tester.element(addSectionFinder), 50), 0.5),
     );
     expect(
@@ -1782,10 +1782,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 推荐流(默认)：种子帖在。
+      // 推荐流(默认)：种子帖在。 / Recommended stream (default): The seed post is here.
       expect(find.text('种子SS'), findsOneWidget);
 
-      // 关注流：只服务端 following 结果(公文+文章)，种子不混入。
+      // 关注流：只服务端 following 结果(公文+文章)，种子不混入。 / Follow flow: only the server follows the results (official document + article), and the seeds are not mixed in.
       await tester.tap(find.text('关注'));
       await tester.pumpAndSettle();
       expect(find.text('关注公文AA'), findsOneWidget);
@@ -1810,7 +1810,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
 
-    // 会话失败属通用故障(非未注册),维持原故障文案,不得误入注册引导。
+    // 会话失败属通用故障(非未注册),维持原故障文案,不得误入注册引导。 / Session failure is a general failure (non-registered). Maintain the original fault copy, and do not mistakenly enter the registration guide.
     expect(find.text('广场内容加载失败'), findsOneWidget);
     expect(find.text('尚未注册'), findsNothing);
   });
@@ -1852,14 +1852,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // 引导态呈现,假故障文案禁止出现。
+    // 引导态呈现,假故障文案禁止出现。 / Guided state presentation, fake faulty copywriting is prohibited.
     expect(find.text('尚未注册'), findsOneWidget);
     expect(find.text('注册'), findsOneWidget);
     expect(find.text('广场内容加载失败'), findsNothing);
   });
 
   testWidgets('缓存缺失且Worker投影未绑定保持未知，不误显注册', (tester) async {
-    // 缺少本机事实时，服务端投影缺失仍不能当作已核实未注册。
+    // 缺少本机事实时，服务端投影缺失仍不能当作已核实未注册。 / When the local fact is missing, the missing server-side projection still cannot be regarded as verified and unregistered.
     await tester.pumpWidget(
       _wrap(
         SquareHomePage(
@@ -1896,7 +1896,7 @@ void main() {
   });
 }
 
-/// 控制公民圈响应时机，验证分类切换时不混入推荐或种子内容。
+/// 控制公民圈响应时机，验证分类切换时不混入推荐或种子内容。 / Control the response timing of the civic circle, and verify that recommendations or seed content is not mixed in when switching classification.
 class _CirclePendingFeedSource implements SquareFeedSource {
   final pending = Completer<List<SquarePost>>();
   @override
@@ -2008,7 +2008,7 @@ class _MemoryTabOrderStore extends SquareTabOrderStore {
   Future<void> write(List<SquareFeedKind> order) async {}
 }
 
-// 真实SquareTab不注入页面替身；只在公开CID/SDK/会话边界提供合成事实。
+// 真实SquareTab不注入页面替身；只在公开CID/SDK/会话边界提供合成事实。 / Real SquareTab does not inject page alias; it only provides synthetic facts at the public CID/SDK/session boundary.
 
 class _TabGate implements CidBusinessGate {
   _TabGate(this.status);
@@ -2077,7 +2077,7 @@ void _squareTabGateTests() {
     late _UnavailableTabSessions sessions;
     late CurrentUserContext current;
     setUp(() async {
-      // 与既有真实主页回归相同，在真实异步区打开库，避免原生回调绑定到测试虚拟时钟。
+      // 与既有真实主页回归相同，在真实异步区打开库，避免原生回调绑定到测试虚拟时钟。 / The same as the existing real homepage regression testing, open the library in the real asynchronous area to avoid native callback binding to the test virtual clock.
       await UserIsar.instance.db();
       final core = await openTestSdk(
         modules: CitizenSdkModules.wallet | CitizenSdkModules.qr,
@@ -2141,7 +2141,7 @@ void _squareTabGateTests() {
       );
       await _drainHomeIdentityReads(tester);
       if (gate.status == CidBusinessStatus.ready) {
-        // 生产主页会顺序读取本地身份、徽章和资料；等待实际入口出现，不以空闲帧冒充完成。
+        // 生产主页会顺序读取本地身份、徽章和资料；等待实际入口出现，不以空闲帧冒充完成。 / The production homepage will read the local identity, badge and information in order; wait for the actual entrance to appear, and do not pretend to be completed with idle frames.
         for (
           var attempt = 0;
           attempt < 100 &&
@@ -2167,9 +2167,9 @@ void _squareTabGateTests() {
         await open(tester);
         await body();
       } finally {
-        // 原生库关闭也必须在Widget测试仍可驱动微任务时完成，不能留到外层tearDown。
+        // 原生库关闭也必须在Widget测试仍可驱动微任务时完成，不能留到外层tearDown。 / The native library shutdown must also be completed when the Widget test can still drive microtasks, and cannot be left to the outer layer tearDown.
         await tester.pumpWidget(const SizedBox.shrink());
-        // 编辑页身份完成后还会排队读取头像；逐段驱动原队列，不能在标题出现时立即关库。
+        // 编辑页身份完成后还会排队读取头像；逐段驱动原队列，不能在标题出现时立即关库。 / After editing the identity of the page, you will queue up to read the avatar; drive the original queue one by one, and the library cannot be closed immediately when the title appears.
         for (var stage = 0; stage < 4; stage++) {
           await _drainHomeIdentityReads(tester);
         }

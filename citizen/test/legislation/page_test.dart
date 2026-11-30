@@ -1,4 +1,4 @@
-// 验证原首帧行为。
+// 验证原首帧行为。 / Verify the behavior of the original first frame.
 
 import 'dart:async';
 
@@ -26,7 +26,7 @@ import 'package:citizen_citizen/public/service.dart'
     show PublicInstitutionRepository;
 import 'package:citizen_testing/institution/navigation.dart';
 
-// 验证法律生效正文、历史版选择和链失败后的首帧及重试。
+// 验证法律生效正文、历史版选择和链失败后的首帧及重试。 / Verify the effective text of the law, the selection of the historical version and the first frame and retry after the chain failure.
 
 class _PendingInstitutionRepository extends InstitutionRepository {
   _PendingInstitutionRepository(PublicInstitutionRepository directory)
@@ -58,7 +58,7 @@ class _PendingLawReaderApi extends LegislationApi {
   Future<Law?> localLaw(int lawId) => completer.future;
 }
 
-/// 全部正文为合成数据；仅控制读取终态，不访问真实链或设备资料。
+/// 全部正文为合成数据；仅控制读取终态，不访问真实链或设备资料。 / All texts are synthetic data; only control reading the final state, do not access the real chain or device data.
 Law _law({int? effective = 2, int latest = 2, int? pending}) => Law(
   lawId: 0,
   tier: LawTier.constitution,
@@ -147,7 +147,7 @@ Future<void> _openReader(WidgetTester tester, _ReaderApi api) async {
 }
 
 Future<void> _selectVersion(WidgetTester tester, int version) async {
-  // 调用实际版本菜单的用户动作回调，不读取私有State或另写读取实现。
+  // 调用实际版本菜单的用户动作回调，不读取私有State或另写读取实现。 / Call the user action callback of the actual version menu, do not read the private State or write a separate reading implementation.
   tester
       .widget<PopupMenuButton<int>>(find.byType(PopupMenuButton<int>))
       .onSelected!(version);

@@ -1,4 +1,4 @@
-// 以模拟群密码学和真实Isar验证名册、投递和群控制权限。
+// 以模拟群密码学和真实Isar验证名册、投递和群控制权限。 / Use simulated group cryptography and real Isar to verify the roster, delivery and group control permissions.
 
 import 'dart:convert';
 
@@ -16,7 +16,7 @@ import 'package:citizen_network/message.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 以模拟群密码学和真实Isar验证名册、投递和群控制权限。
+// 以模拟群密码学和真实Isar验证名册、投递和群控制权限。 / Use simulated group cryptography and real Isar to verify the roster, delivery and group control permissions.
 
 const _ownerUserId = 'CN220-CTZN2-100000001-2026';
 const _accountA =
@@ -32,7 +32,7 @@ const _binding = ChatBinding(
 Future<ChatBindingFenceToken> _bindingToken(ChatStore store) =>
     store.activateBindingFence(_binding);
 
-/// 内存态 fake:模拟 MLS 群语义(roster + epoch),不做真加密。
+/// 内存态 fake:模拟 MLS 群语义(roster + epoch),不做真加密。 / Memory state fake: simulate MLS group semantics (roster + epoch), do not do real encryption.
 class _FakeGroupCrypto implements MlsGroupCrypto, MlsCommitControl {
   _FakeGroupCrypto({required this.userId, required this.localDeviceId});
 
@@ -135,7 +135,7 @@ class _FakeGroupCrypto implements MlsGroupCrypto, MlsCommitControl {
   @override
   Future<GroupInbound> groupProcess(MlsWireMessage wire) async {
     processCalls++;
-    // 测试只驱动 application 入站:回显明文。
+    // 测试只驱动 application 入站:回显明文。 / The test only drives the application inbound: show the clear text.
     final epoch = _epoch[wire.conversationId] ?? 0;
     return GroupInbound(
       groupId: wire.conversationId,
@@ -166,7 +166,7 @@ class _FakeGroupCrypto implements MlsGroupCrypto, MlsCommitControl {
   );
 }
 
-/// 群名册、消息、扇出队列与 WebRTC 信令均以 user ID 为唯一身份键。
+/// 群名册、消息、扇出队列与 WebRTC 信令均以 user ID 为唯一身份键。 / The group roster, message, fan-out queue and WebRTC signaling all use user ID as the unique identity key.
 const _userA = 'CN220-CTZN2-100000003-2026';
 const _userB = 'CN220-CTZN2-100000004-2026';
 const _userC = 'CN220-CTZN2-100000005-2026';
@@ -390,7 +390,7 @@ void main() {
     );
     const groupId = 'grp:$_userA:testnonce';
 
-    // 建群 + 邀请 B、C。
+    // 建群 + 邀请 B、C。 / Build a group + invite B, C.
     final group = await flow.createGroup(
       groupId: groupId,
       name: '测试群',
@@ -400,11 +400,11 @@ void main() {
     );
     expect(group.memberUserIds.toSet(), {_userA, _userB, _userC});
     expect(group.adminSet, {_userA});
-    // Welcome 扇给 B、C(建群时无其他现有成员,无 Commit 扇出)。
+    // Welcome 扇给 B、C(建群时无其他现有成员,无 Commit 扇出)。 / Welcome fan to B and C (there are no other existing members when building a group, and there is no Commit fan).
     expect(delivered.map((e) => e.recipientUserId).toSet(), {_userB, _userC});
     expect(deliveredUserIds.toSet(), {_userB, _userC});
 
-    // 群发文本 → 扇给 B、C,落 1 条逻辑消息。
+    // 群发文本 → 扇给 B、C,落 1 条逻辑消息。 / Send text in a group → send a message to B and C, and drop 1 logical message.
     delivered.clear();
     deliveredUserIds.clear();
     final results = await flow.sendGroupText(
@@ -415,7 +415,7 @@ void main() {
     );
     expect(results.length, 2);
     expect(delivered.map((e) => e.recipientUserId).toSet(), {_userB, _userC});
-    // 同一份密文扇 2 封。
+    // 同一份密文扇 2 封。 / 2 envelopes of the same citertext.
     expect(delivered[0].openmlsCiphertext, delivered[1].openmlsCiphertext);
     expect(deliveredUserIds.toSet(), {_userB, _userC});
     final afterSend = await store.readMessages(
@@ -430,7 +430,7 @@ void main() {
       '大家好',
     );
 
-    // 收到 B 的文本。
+    // 收到 B 的文本。 / Received the text of B.
     final payload = ChatPayloadCodec.encode(ChatContent.text('收到'));
     final inboundWire = MlsWireMessage(
       wireBytes: utf8.encode(payload),
@@ -457,7 +457,7 @@ void main() {
     expect(incoming.length, 1);
     expect(ChatPayloadCodec.decode(incoming.single.plaintext ?? '').text, '收到');
 
-    // 删除 C → 名册剩 A、B;Commit 扇给删前成员 B、C(减自己)。
+    // 删除 C → 名册剩 A、B;Commit 扇给删前成员 B、C(减自己)。 / Delete C → The roster remains A and B; Commit to delete the former members B and C (deduce themselves).
     delivered.clear();
     deliveredUserIds.clear();
     await flow.removeMembers(
@@ -506,7 +506,7 @@ void main() {
     await expectLater(
       flow.addMembers(
         groupId: groupId,
-        actorUserId: _userB, // 非 admin
+        actorUserId: _userB, // 非 admin / Non-admin
         actorDeviceId: 'devB',
         invitees: [_keyPackage(_userD, 'devD')],
       ),
@@ -541,7 +541,7 @@ void main() {
       invitees: [_keyPackage(_userB, 'devB'), _keyPackage(_userC, 'devC')],
     );
 
-    // user ID B 发来退群请求(fake groupProcess 回显 wire 明文)。
+    // user ID B 发来退群请求(fake groupProcess 回显 wire 明文)。 / User ID B sent a request to withdraw from the group (fake groupProcess echoes wire in text).
     final payload = GroupControlCodec.encode(const GroupControl.leaveRequest());
     final wire = MlsWireMessage(
       wireBytes: utf8.encode(payload),
@@ -558,7 +558,7 @@ void main() {
     );
     await flow.processIncomingGroupMessage(message.writeToBuffer());
     final group = await store.readGroup(_ownerUserId, groupId);
-    expect(group!.memberUserIds.toSet(), {_userA, _userC}); // B 被移除
+    expect(group!.memberUserIds.toSet(), {_userA, _userC}); // B 被移除 / B has been removed
   });
 
   test('收到 rename → 群名更新(非 admin 收端也同步)', () async {

@@ -1,4 +1,4 @@
-// 管理联系人、私有备注、排序、扫码添加及同步。
+// 管理联系人、私有备注、排序、扫码添加及同步。 / Manage contacts, private notes, sort, scan code to add and synchronize.
 
 import 'dart:async';
 import 'dart:convert';
@@ -17,9 +17,9 @@ import 'package:citizen_user/api.dart'
 import 'package:citizen_system/security/access.dart';
 import 'package:lpinyin/lpinyin.dart';
 
-// 按CID管理联系人与私有备注，协调增量备份、合并和身份隔离。
+// 按CID管理联系人与私有备注，协调增量备份、合并和身份隔离。 / Manage contacts and private notes according to CID, and coordinate incremental backup, merge and identity isolation.
 
-/// 按公民号保存的联系人及其私有备注。
+/// 按公民号保存的联系人及其私有备注。 / Contacts saved by citizen number and their private notes.
 class UserContact {
   const UserContact({
     required this.cidNumber,
@@ -88,7 +88,7 @@ class ContactSyncState {
   };
 }
 
-/// 列表只读本机；自动备份只发送待同步条目，全量读取仅由 sync 发起。
+/// 列表只读本机；自动备份只发送待同步条目，全量读取仅由 sync 发起。 / List from local storage only. Automatic backups send only pending synchronization entries; only sync initiates a full read.
 class UserContactService {
   UserContactService({
     required AccountSecurityService accountSecurity,
@@ -119,7 +119,7 @@ class UserContactService {
 
   bool _foreground = true;
   void invalidate() {
-    // 保留已有等待窗口，身份广播不能绕过同一CID的限流。
+    // 保留已有等待窗口，身份广播不能绕过同一CID的限流。 / Keep the existing waiting window, and the identity broadcast cannot bypass the flow limit of the same CID.
     _retryAttempt = 0;
     _state(ContactSyncPhase.idle, resetPull: true);
   }
@@ -393,7 +393,7 @@ class UserContactService {
           await flushPending();
         }
       } on Object {
-        /* 旧身份等待结束不触发其它CID的补传。 */
+        /* 旧身份等待结束不触发其它CID的补传。 / The old identity waits for the end without triggering the supplementary transmission of other CIDs. */
       }
     });
     _retryTimers[owner.cidNumber] = timer;
@@ -407,7 +407,7 @@ class UserContactService {
     row.deleteBatch = '';
   }
 
-  /// 成功回执可接续新编辑；冲突只采用高版本，不能借回执重发旧草稿。
+  /// 成功回执可接续新编辑；冲突只采用高版本，不能借回执重发旧草稿。 / Successful receipts can be edited by new edits; conflicts only use high versions, and old drafts cannot be resent by borrowing receipts.
   static void _receipt(
     store.Contact row,
     UserContact contact, {
@@ -674,7 +674,7 @@ class UserContactService {
       _backupFlight = task;
       await task;
     } on Object {
-      // 身份尚未就绪或已切换时保留原属主待发条目。
+      // 身份尚未就绪或已切换时保留原属主待发条目。 / Keep the original main pending entries when the identity is not ready or has been switched.
     }
   }
 
@@ -686,7 +686,7 @@ class UserContactService {
         await _assertOwner(owner);
         await flushPending();
       }().catchError((Object _) {
-        // 已切换身份的待发操作留在原 CID，不接收迟到结果。
+        // 已切换身份的待发操作留在原 CID，不接收迟到结果。 / The pending operation that has been switched will remain in the original CID and will not receive the late result.
       }),
     );
   }
@@ -988,9 +988,9 @@ class _Owner {
       Object.hash(cidNumber, accountId, bindRev, accountRevision);
 }
 
-// 从用户码取得CID并保存联系人，再交后台同步备份。
+// 从用户码取得CID并保存联系人，再交后台同步备份。 / Get CID from the user code and save the contact, and then submit it to the background synchronous backup.
 
-/// 用户码只提供联系人 CID；本机保存后才允许后台备份。
+/// 用户码只提供联系人 CID；本机保存后才允许后台备份。 / The user code only provides the contact CID; background backup is only allowed after the local machine is saved.
 Future<ContactImportResult> addUserQrContact({
   required CitizenQrDocument body,
   required UserContactService contactService,
@@ -1003,9 +1003,9 @@ String contactImportFailure(Object error) => switch (error) {
   _ => '联系人保存失败，请稍后重试',
 };
 
-// 校验联系人备注，并按汉字和字母生成稳定排序键。
+// 校验联系人备注，并按汉字和字母生成稳定排序键。 / Check the contact notes and generate stable sorting keys according to Chinese characters and letters.
 
-/// 备注仅限汉字和英文字母；排序键不含时间或公开昵称。
+/// 备注仅限汉字和英文字母；排序键不含时间或公开昵称。 / The note is limited to Chinese characters and English letters; the sorting key does not include time or public nicknames.
 String validateContactRemark(String value) {
   if (value.runes.length > 40 ||
       !RegExp(r'^[A-Za-z\p{Script=Han}]*$', unicode: true).hasMatch(value)) {

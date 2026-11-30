@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'package:chat/media/picker.dart';
 import 'package:chat/media/processor.dart';
@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-// 验证媒体大小及单次图片压缩，拒绝仍超限或失败结果。
+// 验证媒体大小及单次图片压缩，拒绝仍超限或失败结果。 / Verify the media size and single picture compression, and reject the result that still exceeds the limit or fails.
 
 const int _limit = 10 * 1024 * 1024;
 
@@ -98,7 +98,7 @@ void _registerCompressor() {
   });
 }
 
-// 验证文件扩展名到MIME及媒体类别的统一映射。
+// 验证文件扩展名到MIME及媒体类别的统一映射。 / Verify the unified mapping of file extensions to MIME and media categories.
 
 void _registerMime() {
   test('mimeFromFileName 按扩展名(大小写不敏感)', () {
@@ -121,7 +121,7 @@ void _registerMime() {
   });
 }
 
-// 验证媒体尺寸、时长和小图blurhash及失败留空。
+// 验证媒体尺寸、时长和小图blurhash及失败留空。 / Verify the media size, duration and small picture blurhash and fail to leave blank.
 
 Uint8List _tinyPng() {
   final image = img.Image(width: 8, height: 8);

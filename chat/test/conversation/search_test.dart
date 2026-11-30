@@ -1,4 +1,4 @@
-// 验证三类本地搜索、空查询及CID切换的迟到结果隔离。
+// 验证三类本地搜索、空查询及CID切换的迟到结果隔离。 / Verify the late result isolation of three types of local search, empty query and CID switching.
 
 import 'dart:async';
 
@@ -9,12 +9,12 @@ import 'package:citizen_user/context.dart' show DirectChatOpener;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证三类本地搜索、空查询及CID切换的迟到结果隔离。
+// 验证三类本地搜索、空查询及CID切换的迟到结果隔离。 / Verify the late result isolation of three types of local search, empty query and CID switching.
 
-/// 聊天搜索页验证：一个输入框、三段结果（会话 / 联系人 / 聊天记录）。
+/// 聊天搜索页验证：一个输入框、三段结果（会话 / 联系人 / 聊天记录）。 / Chat search page verification: one input box, three results (session / contact / chat record).
 ///
-/// 输入框 autofocus 会让光标动画长驻，`pumpAndSettle` 必超时，
-/// 因此全程用固定次数 `pump` 推进异步链。
+/// 输入框 autofocus 会让光标动画长驻，`pumpAndSettle` 必超时， / The input box autofocus will make the cursor animation stay for a long time, and `pumpAndSettle` must time out,
+/// 因此全程用固定次数 `pump` 推进异步链。 / Therefore, the asynchronous chain is promoted with a fixed number of 'pump' throughout the whole process.
 const _accountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 const _ownerUserId = 'CN220-CTZN2-100000001-2026';
@@ -66,7 +66,7 @@ class _FakeChatStore extends ChatStore {
   final List<ChatConversationPreview> conversations;
   final List<ChatStoredMessage> messages;
 
-  /// 记录每次真正落到 store 的关键词，用于断言空关键词不触发检索。
+  /// 记录每次真正落到 store 的关键词，用于断言空关键词不触发检索。 / Record the keywords that really fall into the store every time, and use the empty keywords for assertions do not trigger the search.
   final List<String> searchedKeywords = <String>[];
 
   @override

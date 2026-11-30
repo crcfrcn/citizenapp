@@ -1,11 +1,11 @@
-// 通过现有WebRTC实现通话媒体端口。
+// 通过现有WebRTC实现通话媒体端口。 / Realize the call media port through the existing WebRTC.
 
 import 'dart:async';
 
 import 'package:chat/call/protocol.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-// 以Flutter WebRTC实现通话媒体连接并等待平台子资源清理。
+// 以Flutter WebRTC实现通话媒体连接并等待平台子资源清理。 / Use Flutter WebRTC to connect the call media and wait for the platform sub-resources to be cleaned up.
 
 CallPeerState callPeerStateFromRtc(
   RTCPeerConnectionState state,
@@ -209,12 +209,12 @@ class FlutterCallPeer implements CallPeer {
     return task;
   }
 
-  // 先等已有清理收口，再接管其快照之后才返回的平台资源。
+  // 先等已有清理收口，再接管其快照之后才返回的平台资源。 / Wait for the cleaning and closing, and then take over its snapshot before returning the platform resources.
   Future<void> _closeLate() async {
     try {
       await _closing;
     } catch (_) {
-      /* 保留失败资源继续清理。 */
+      /* 保留失败资源继续清理。 / Keep the failed resources and continue to clean up. */
     }
     await close();
   }
@@ -229,7 +229,7 @@ class FlutterCallPeer implements CallPeer {
       }
     }
 
-    // 子资源独立清理；失败保持原引用，下次close只重试未完成部分。
+    // 子资源独立清理；失败保持原引用，下次close只重试未完成部分。 / Clean up sub-resources independently; keep the original reference if it fails, and only try the unfinished part again next time.
     final connection = _connection;
     if (connection != null) {
       await attempt(() async {

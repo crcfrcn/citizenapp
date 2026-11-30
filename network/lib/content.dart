@@ -1,4 +1,4 @@
-// 汇集基础及媒体内容的Protobuf生成声明，字段号与编解码保持原样。
+// 汇集基础及媒体内容的Protobuf生成声明，字段号与编解码保持原样。 / Protobuf generates a declaration that gathers basic and media content, and the field number and code and decoding remain the same.
 
 // @dart = 3.3
 
@@ -16,8 +16,8 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 enum BasicPayload_Content { text, emoji, sticker, notSet }
 
-/// 第一类聊天内容的唯一 wire 真源。协议依靠 protobuf 字段号演进，不增加
-/// 自定义版本字段；未知字段和未知内容类型由 公民聊天 失败关闭。
+/// 第一类聊天内容的唯一 wire 真源。协议依靠 protobuf 字段号演进，不增加 / The only wire source of the first type of chat content. The protocol relies on the protobuf field number to evolve without increasing
+/// 自定义版本字段；未知字段和未知内容类型由 公民聊天 失败关闭。 / Custom version fields; unknown fields and unknown content types are closed by citizen chat failure.
 class BasicPayload extends $pb.GeneratedMessage {
   factory BasicPayload({
     TextContent? text,
@@ -297,7 +297,7 @@ class StickerContent extends $pb.GeneratedMessage {
   void clearStickerId() => $_clearField(2);
 }
 
-/// 普通MLS聊天消息内的附件公开协议描述，不携带应用密钥。
+/// 普通MLS聊天消息内的附件公开协议描述，不携带应用密钥。 / The attachment in the ordinary MLS chat message discloses the protocol description, and does not carry the application key.
 class MediaDescriptor extends $pb.GeneratedMessage {
   factory MediaDescriptor({
     $core.String? attachmentId,
@@ -553,7 +553,7 @@ class MediaDescriptor extends $pb.GeneratedMessage {
 
 enum MediaPayload_Content { image, video, file, audio, notSet }
 
-/// 媒体oneof使用16至19，与基本载荷1至3互斥；未知字段与非规范编码必须拒绝。
+/// 媒体oneof使用16至19，与基本载荷1至3互斥；未知字段与非规范编码必须拒绝。 / Media oneof uses 16 to 19, which is mutually exclusive with basic loads 1 to 3; unknown fields and non-standard coding must be rejected.
 class MediaPayload extends $pb.GeneratedMessage {
   factory MediaPayload({
     MediaDescriptor? image,

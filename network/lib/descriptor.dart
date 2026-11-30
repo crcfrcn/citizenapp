@@ -1,4 +1,4 @@
-// 汇集现有Protobuf JSON及二进制描述符，保持全部协议描述字节原样。
+// 汇集现有Protobuf JSON及二进制描述符，保持全部协议描述字节原样。 / Gather the existing Protobuf JSON and binary descriptors, and keep all protocol description bytes as they are.
 
 // @dart = 3.3
 

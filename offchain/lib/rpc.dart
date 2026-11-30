@@ -1,4 +1,4 @@
-// 清算WSS连接、请求和响应校验。
+// 清算WSS连接、请求和响应校验。 / Clear WSS connection, request and response verification.
 
 import 'dart:async';
 import 'dart:convert';
@@ -7,9 +7,9 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:flutter/foundation.dart';
 
-// 通过独占WSS调用清算RPC，校验响应并关闭所有迟到连接。
+// 通过独占WSS调用清算RPC，校验响应并关闭所有迟到连接。 / Clear the RPC by calling the exclusive WSS, check the response and close all late connections.
 
-/// 清算行所属JSON-RPC客户端；方法与字段直接沿用节点公开合同。
+/// 清算行所属JSON-RPC客户端；方法与字段直接沿用节点公开合同。 / The JSON-RPC client belonging to the clearing bank; the method and field directly follow the node disclosure contract.
 class OffchainClearingBankRpc {
   OffchainClearingBankRpc(
     this.wssUrl, {
@@ -88,13 +88,13 @@ class OffchainClearingBankRpc {
     );
   }
 
-  /// 每次调用独占WSS连接；验证JSON-RPC身份、响应ID与互斥结果，所有出口关闭连接。
+  /// 每次调用独占WSS连接；验证JSON-RPC身份、响应ID与互斥结果，所有出口关闭连接。 / Each time you call the exclusive WSS connection; verify the JSON-RPC identity, response ID and mutual exclusion results, and close the connection at all exits.
   Future<dynamic> call(String method, List<dynamic> params) async {
     final connecting = _connect(wssUrl);
     final ws = await connecting.timeout(
       const Duration(seconds: 10),
       onTimeout: () {
-        // 超时后才建立的连接也属于本次调用，关闭它且绝不发送迟到请求。
+        // 超时后才建立的连接也属于本次调用，关闭它且绝不发送迟到请求。 / The connection established after the timeout also belongs to this call. Close it and never send late requests.
         unawaited(
           connecting.then<void>((late) async {
             try {
@@ -128,7 +128,7 @@ class OffchainClearingBankRpc {
         if (error['code'] is! int || error['message'] is! String) {
           throw const FormatException('清算RPC错误格式无效');
         }
-        // 不将付款参数或任意远端正文交给日志出口。
+        // 不将付款参数或任意远端正文交给日志出口。 / Do not give the payment parameters or any remote text to the log export.
         throw StateError('清算行RPC失败：${error['code']}');
       }
       return value['result'];
@@ -157,7 +157,7 @@ class OffchainClearingBankRpc {
   }
 }
 
-/// 零钱包、提现和钱包操作卡共用同一账户与清算行端点的余额状态。
+/// 零钱包、提现和钱包操作卡共用同一账户与清算行端点的余额状态。 / Coin purse, cash withdrawal and wallet operation card share the balance status of the same account and clearing line endpoint.
 final class ClearingBalances {
   ClearingBalances({OffchainClearingBankRpc Function(String)? rpc})
     : _rpc = rpc ?? OffchainClearingBankRpc.new;
@@ -192,7 +192,7 @@ final class ClearingBalances {
         for (final key in keys) {
           _states.remove(key)?._invalidate();
         }
-        // 先禁用旧状态，再将清理排在已入队的余额写入之后。
+        // 先禁用旧状态，再将清理排在已入队的余额写入之后。 / Disable the old state first, and then clean up the balance that has been queued after writing.
         await UserIsar.instance.removeClearingBalances(accountId);
       } finally {
         _removals.remove(accountId);
@@ -200,7 +200,7 @@ final class ClearingBalances {
     }),
   );
 
-  /// 整库擦除沿用 UserIsar 关闭流程。尚未入队的旧响应立即失效。
+  /// 整库擦除沿用 UserIsar 关闭流程。尚未入队的旧响应立即失效。 / The whole library is erased according to the UserIsar closing process. The old response that has not yet joined the team will be invalidated immediately.
   void invalidateAll() {
     final states = _states.values.toList();
     _states.clear();
@@ -229,11 +229,11 @@ final class ClearingBalance extends ChangeNotifier {
     try {
       await _read(forceRefresh: forceRefresh);
     } catch (_) {
-      // 展示通过 hasError 提示失败，保留最后一次成功金额。
+      // 展示通过 hasError 提示失败，保留最后一次成功金额。 / Display the failure through hasError prompt, and keep the last successful amount.
     }
   }
 
-  /// 提现预检必须取得本次节点结果。失败直接交给提交方。
+  /// 提现预检必须取得本次节点结果。失败直接交给提交方。 / The pre-check of cash withdrawal must obtain the results of this node. Failure is directly handed over to the submitter.
   Future<BigInt> refresh() => _read(forceRefresh: true);
 
   Future<BigInt> _read({required bool forceRefresh}) {
@@ -242,7 +242,7 @@ final class ClearingBalance extends ChangeNotifier {
     if (!forceRefresh && cached != null) return Future.value(cached);
     final loading = _loading;
     if (loading != null) {
-      // 提现可能加入正在读磁盘的首屏任务。该轮必须继续查询节点。
+      // 提现可能加入正在读磁盘的首屏任务。该轮必须继续查询节点。 / Withdrawal may be added to the first screen task of the reading disk. This round must continue to query the node.
       if (forceRefresh) _forceRefresh = true;
       return loading;
     }

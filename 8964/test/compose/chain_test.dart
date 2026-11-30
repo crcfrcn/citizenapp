@@ -1,4 +1,4 @@
-// 验证发布调用编码、当前签名关联及永久CID身份资格。
+// 验证发布调用编码、当前签名关联及永久CID身份资格。 / Verify the publication call coding, current signature association and permanent CID identity qualification.
 
 import 'dart:async';
 import 'dart:convert';
@@ -13,7 +13,7 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polkadart_scale_codec/polkadart_scale_codec.dart' show CompactBigIntCodec;
 
-// 验证发布调用编码、当前签名关联及永久CID身份资格。
+// 验证发布调用编码、当前签名关联及永久CID身份资格。 / Verify the publication call coding, current signature association and permanent CID identity qualification.
 
 void main() {
   for (final cold in [false, true]) {
@@ -93,7 +93,7 @@ void main() {
       );
       await running.future;
       expect(observed.isCompleted, isFalse);
-      // 即使旧交易排在前面并具有相同调用摘要，也只通知本次准备的已签哈希。
+      // 即使旧交易排在前面并具有相同调用摘要，也只通知本次准备的已签哈希。 / Even if the old transaction is in the front and has the same call summary, only the signed hash prepared this time will be notified.
       records = [older, history('p', '0x${'ab' * 32}')];
       events.add(const CitizenSdkHistoryChanged(sequence: 1));
       expect(

@@ -1,4 +1,4 @@
-// 以真实Core会话提供测试装配，只替换明确的业务及系统资源边界。
+// 以真实Core会话提供测试装配，只替换明确的业务及系统资源边界。 / Test assembly is provided with real Core sessions, and only clear business and system resource boundaries are replaced.
 
 import 'dart:async';
 import 'dart:ffi';
@@ -9,9 +9,9 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_sdk/test/fixture.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 以真实Core会话提供测试装配，只替换明确的业务及系统资源边界。
+// 以真实Core会话提供测试装配，只替换明确的业务及系统资源边界。 / Test assembly is provided with real Core sessions, and only clear business and system resource boundaries are replaced.
 
-// 同一用例可顺序打开多个真实SDK；物理通道只安装一次，最后一个会话关闭后归还。
+// 同一用例可顺序打开多个真实SDK；物理通道只安装一次，最后一个会话关闭后归还。 / The same use case can open multiple real SDKs sequentially; the physical channel is only installed once, and the last session is closed and returned.
 CitizenSdkTestFixture? _activeFixture;
 int _fixtureUsers = 0;
 CitizenSdkTestFixture _acquireFixture() {
@@ -53,8 +53,8 @@ Future<void> _releaseFixture(CitizenSdkTestFixture fixture) async {
   }
 }
 
-/// 每例使用真实Core；只有明确选择的钱包、系统金库、显示和摄像资源才启用。
-/// 原生测试库由本轮正式SDK构建交付，不接受业务结果处理器或旧协议。
+/// 每例使用真实Core；只有明确选择的钱包、系统金库、显示和摄像资源才启用。 / Each case uses real Core; only clearly selected wallets, system vaults, display and camera resources are enabled.
+/// 原生测试库由本轮正式SDK构建交付，不接受业务结果处理器或旧协议。 / The native test library is delivered by this round of official SDK construction, and does not accept business result processors or old protocols.
 class TestCitizenSdkHarness {
   TestCitizenSdkHarness({
     int modules = CitizenSdkModules.qr,
@@ -78,7 +78,7 @@ class TestCitizenSdkHarness {
   late CitizenSdk sdk;
 }
 
-/// 单个用例内打开明确模块的真实会话；测试结束等待SDK实际关闭，再交还物理通道。
+/// 单个用例内打开明确模块的真实会话；测试结束等待SDK实际关闭，再交还物理通道。 / Open the real session of the clear module in a single use case; wait for the SDK to actually close after the test, and then return the physical channel.
 Future<({CitizenSdk sdk, CitizenSdkTestFixture fixture})> openTestSdk({
   int modules = CitizenSdkModules.qr,
   int vaultMode = 0,
@@ -103,7 +103,7 @@ Future<({CitizenSdk sdk, CitizenSdkTestFixture fixture})> openTestSdk({
   return (sdk: sdk, fixture: fixture);
 }
 
-/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。
+/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。 / Business function input fixtures, does not implement or impersonate SDK; unconfigured reading will fail immediately.
 class TestChainReads {
   const TestChainReads();
   @override
@@ -190,7 +190,7 @@ class TestChainReads {
           as Future<CitizenFeeSnapshot>;
 }
 
-/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。
+/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。 / Business function input fixtures, does not implement or impersonate SDK; unconfigured reading will fail immediately.
 class TestTransactionCalls {
   const TestTransactionCalls();
   @override
@@ -224,7 +224,7 @@ class TestTransactionCalls {
       ) as Future<void>;
 }
 
-/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。
+/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。 / Business function input fixtures, does not implement or impersonate SDK; unconfigured reading will fail immediately.
 class TestHistoryReads {
   const TestHistoryReads();
   @override
@@ -244,7 +244,7 @@ class TestHistoryReads {
           as Future<CitizenTransactionHistoryPage>;
 }
 
-/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。
+/// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。 / Business function input fixtures, does not implement or impersonate SDK; unconfigured reading will fail immediately.
 class TestWalletReads {
   const TestWalletReads();
   @override
@@ -255,7 +255,7 @@ class TestWalletReads {
           as CitizenSdkOperation<CitizenWalletState>;
 }
 
-/// 合成公开资料，不对应真实钱包；UI用例显式选择此夹具，绝不访问设备金库。
+/// 合成公开资料，不对应真实钱包；UI用例显式选择此夹具，绝不访问设备金库。 / Synthetic public information does not correspond to real wallets; UI use cases explicitly select this fixtures and never access the device vault.
 String get testCitizenAccountId => '0x${List.filled(32, '01').join()}';
 CitizenWalletProfile testCitizenWalletProfile() => CitizenWalletProfile(
   walletIndex: 0,
@@ -295,8 +295,8 @@ CitizenWalletState testCitizenWalletState() => CitizenWalletState(
   cleanupPending: false,
 );
 
-/// 立即交付合成结果的测试操作；不模拟原生排空或声称测试取消能力。
-/// 取消/迟到等场景须由对应测试显式提供可控的CitizenSdkOperation。
+/// 立即交付合成结果的测试操作；不模拟原生排空或声称测试取消能力。 / Immediately deliver the test operation of the synthetic results; do not simulate the native emptying or claim the ability to cancel the test.
+/// 取消/迟到等场景须由对应测试显式提供可控的CitizenSdkOperation。 / Scenarios such as cancellation/lateness must be explicitly provided with controllable CitizenSdkOperation by the corresponding test.
 CitizenSdkOperation<T> testCitizenOperation<T>(FutureOr<T> Function() result) =>
     CitizenSdkOperation<T>(
       operationId: (++_testOperationId).toString(),

@@ -1,4 +1,4 @@
-// 验证无障碍布局及缩放。
+// 验证无障碍布局及缩放。 / Verify barrier-free layout and scaling.
 
 import 'dart:convert';
 import 'dart:io';
@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/fixture.dart';
 
-// 验证系统名称本地化、竖屏、视觉倍率和统一入口布局。
+// 验证系统名称本地化、竖屏、视觉倍率和统一入口布局。 / Verify the system name localization, vertical screen, visual magnification and unified entrance layout.
 
 Widget _wrap({required double textScale, required Widget child}) {
   return MaterialApp(

@@ -1,4 +1,4 @@
-// 验证多签服务及失败处理。
+// 验证多签服务及失败处理。 / Verification of multi-sign service and failure handling.
 
 import 'dart:typed_data';
 import 'dart:convert';
@@ -9,7 +9,7 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_citizen/institution/data.dart' show InstitutionAccounts, InstitutionInfo, OrgType;
 
-// 验证多签冷热执行的真实交易事件、岗位及资金和备注绑定。
+// 验证多签冷热执行的真实交易事件、岗位及资金和备注绑定。 / Verify the real transaction events, positions, funds and notes binding of multi-signing cold and hot execution.
 
 final signer = Uint8List.fromList(List.filled(32, 1));
 final block = CitizenBlockRef(
@@ -150,7 +150,7 @@ void main() {
         expect((result as dynamic).proposalId, BigInt.from(7));
         expect(tx.prepareCount, 1);
         expect(tx.executeCount, 1);
-        // 事件即使只缺少首尾空白，也不是本次签名的备注原文。
+        // 事件即使只缺少首尾空白，也不是本次签名的备注原文。 / Even if the event only lacks the beginning and end blanks, it is not the original note of this signature.
         chain.events = eventBytes(remark: remark.trim());
         await expectLater(submit(service, remark: remark), throwsStateError);
       });
@@ -172,7 +172,7 @@ void main() {
       ),
     );
     final bytes = eventBytes();
-    // 只将个人事件的PMUL/None替换成机构NRC/Some(CID)，其它独立编码字段不变。
+    // 只将个人事件的PMUL/None替换成机构NRC/Some(CID)，其它独立编码字段不变。 / Only PMUL/None of personal events is replaced with institutional NRC/Some(CID), and other independent coding fields remain unchanged.
     final payload = Uint8List.fromList([
       ...bytes.take(24),
       ...'NRC'.codeUnits,

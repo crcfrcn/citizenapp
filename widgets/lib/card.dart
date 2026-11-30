@@ -1,4 +1,4 @@
-// 提供带按压反馈的交互卡片。
+// 提供带按压反馈的交互卡片。 / Provide interactive cards with press feedback.
 
 import 'package:flutter/material.dart';
 

@@ -1,4 +1,4 @@
-// 验证提案解码及边界。
+// 验证提案解码及边界。 / Verify the proposal decoding and boundaries.
 
 import 'package:citizen_citizen/runtime/detail.dart'
     show RuntimeUpgradeDetailPage;
@@ -58,7 +58,7 @@ import 'package:citizen_multisig/data.dart' show TransferProposalInfo;
 
 import 'package:citizen_testing/sdk.dart';
 
-// 验证多签详情解码、就绪及重试，并覆盖分页和投票时序。
+// 验证多签详情解码、就绪及重试，并覆盖分页和投票时序。 / Verify the decoding, readiness and retry of multi-sign details, and cover the page and voting timing.
 
 class _RawStorageChain extends TestChainReads {
   _RawStorageChain(this.value);
@@ -82,7 +82,7 @@ class _RawStorageChain extends TestChainReads {
   }
 }
 
-/// 合成链只提供公开读合同；真实Feed/Service负责年份、索引和详情读取。
+/// 合成链只提供公开读合同；真实Feed/Service负责年份、索引和详情读取。 / The synthetic chain only provides open reading contracts; the real Feed/Service is responsible for reading the year, index and details.
 class _ProposalChain extends _RawStorageChain {
   _ProposalChain({
     this.failureAt,
@@ -255,7 +255,7 @@ class _FailingScopeRepository extends InstitutionRepository {
       throw StateError('synthetic private scope detail');
 }
 
-/// 合成只读依赖只控制结果与时序，页面仍执行同一加载、持久化和刷新路径。
+/// 合成只读依赖只控制结果与时序，页面仍执行同一加载、持久化和刷新路径。 / Synthetic read-only dependence only controls the results and timing, and the page still performs the same loading, persistence and refresh path.
 class _PageFeed extends MultisigTransferProposalFeed {
   _PageFeed()
     : super(
@@ -388,7 +388,7 @@ class _PageContext extends ProposalContextResolver {
   }
 }
 
-// 业务只读事实夹具；SDK会话本身仍来自真实Core，不实现SDK平台接口。
+// 业务只读事实夹具；SDK会话本身仍来自真实Core，不实现SDK平台接口。 / Read-only business-fact fixtures; the SDK session still comes from the actual Core, without implementing the SDK platform interface.
 class _PageReads {
   final physical = CitizenSdkTestFixture();
   final controller = StreamController<CitizenSdkEvent>.broadcast();
@@ -460,7 +460,7 @@ class _PageReads {
 }
 
 Future<void> _flush(WidgetTester tester) async {
-  // 真实Isar IO不使用测试的虚拟时钟；等其队列完成后才核对页面结果。
+  // 真实Isar IO不使用测试的虚拟时钟；等其队列完成后才核对页面结果。 / Real Isar IO does not use the virtual clock of the test; wait until the queue is completed before checking the page results.
   for (var i = 0; i < 12; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -563,10 +563,10 @@ Future<_PageReads> _openProposal(
 Future<void> _refreshProposal(WidgetTester tester) =>
     tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
 
-/// 提案页真实交互路径与批量解码布局回归。
+/// 提案页真实交互路径与批量解码布局回归。 / The real interaction path of the proposal page and the batch decoding layout regression testing.
 ///
-/// 固化当前 runtime `MODULE_TAG + TransferAction` SCALE 布局，确保机构转账
-/// 始终按 actor CID + funding account 解码，短备注和空备注都不会静默消失。
+/// 固化当前 runtime `MODULE_TAG + TransferAction` SCALE 布局，确保机构转账 / Solidify the current runtime `MODULE_TAG + TransferAction` SCALE layout to ensure institutional transfer
+/// 始终按 actor CID + funding account 解码，短备注和空备注都不会静默消失。 / Always decode according to actor CID + funding account, and short notes and empty notes will not disappear silently.
 class _DetailReads extends MultisigTransferService {
   _DetailReads(this.account, {this.roleName = '委员'});
   final String account;
@@ -1621,7 +1621,7 @@ void main() {
     expect(decoded, isNotNull, reason: '短备注机构提案必须进入提案列表和详情页');
     expect(decoded!.actorCidNumber, 'LN001-CGOVC-000000001-2026');
     expect(decoded.fundingAccountId, institutionAccountId);
-    expect(decoded.amountFen, BigInt.from(10000000)); // 100,000.00 元
+    expect(decoded.amountFen, BigInt.from(10000000)); // 100,000.00 元 / 100,000.00 yuan
     expect(decoded.remark, '转账测试');
     expect(decoded.beneficiary, citizenCc58FromAccountIdBytes(beneficiary));
   });
@@ -2014,7 +2014,7 @@ void main() {
   });
 }
 
-/// 能力等待仍走真实页面/SDK事件，未就绪不得提前触发Feed或另启SDK。
+/// 能力等待仍走真实页面/SDK事件，未就绪不得提前触发Feed或另启SDK。 / The ability to wait is still going to the real page/SDK event. If you are not ready, you can't trigger Feed in advance or start another SDK.
 void _proposalReadinessTests() {
   for (final reason in [
     CitizenCapabilityReason.engineNotRunning,
@@ -2211,7 +2211,7 @@ void _proposalReadinessTests() {
   });
 }
 
-/// 日志仅收集固定安全事件；夹具正文均为合成，不替代真实链读取成功。
+/// 日志仅收集固定安全事件；夹具正文均为合成，不替代真实链读取成功。 / The log only collects fixed security events; the body of fixtures is synthesized and does not replace the real chain reading success.
 Future<T> _captureProposal<T>(
   List<String> lines,
   Future<T> Function() action,
@@ -2435,7 +2435,7 @@ Future<T> _captureReadResult<T>(
   ),
 );
 
-// 真实页面、公开SDK事件及原Feed夹具联合验证；不靠空白或骨架证明成功。
+// 真实页面、公开SDK事件及原Feed夹具联合验证；不靠空白或骨架证明成功。 / Real page, public SDK event and original Feed fixtures joint verification; no blank or skeleton proof of success.
 void _proposalReadResultTests() {
   const prefix = '[CitizenRead] stage=proposal_first state=';
   for (final empty in [true, false]) {

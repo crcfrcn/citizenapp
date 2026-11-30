@@ -1,4 +1,4 @@
-// 验证发布验真、账户切换和未知结果恢复且不重复签发交易。
+// 验证发布验真、账户切换和未知结果恢复且不重复签发交易。 / Verify the release verification, account switching and unknown result recovery without repeating transactions.
 
 import 'dart:async';
 import 'dart:convert';
@@ -23,7 +23,7 @@ import 'package:citizen_user/identity/state.dart'
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证发布验真、账户切换和未知结果恢复且不重复签发交易。
+// 验证发布验真、账户切换和未知结果恢复且不重复签发交易。 / Verify the release verification, account switching and unknown result recovery without repeating transactions.
 
 Uint8List _testManifest() => Uint8List.fromList(
   utf8.encode(

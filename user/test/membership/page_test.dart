@@ -1,4 +1,4 @@
-// 验证会员页面展示和操作边界。
+// 验证会员页面展示和操作边界。 / Verify the display and operation boundaries of the member page.
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_testing/chain.dart' as light;
@@ -17,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-// 验证资源规则和用量严格解析、许可并发合并及拒绝边界。
+// 验证资源规则和用量严格解析、许可并发合并及拒绝边界。 / Verify strict parsing of resource rules and usage, coalescing concurrent grant requests, and rejection boundaries.
 
 class _Sessions extends Fake implements SquareSessionProvider {
   final session = SquareSession(

@@ -1,4 +1,4 @@
-// 展示评论与讨论串，并保留原评论操作围栏。
+// 展示评论与讨论串，并保留原评论操作围栏。 / Display comments and discussion strings, and keep the original comment operation fence.
 
 import 'dart:async';
 import 'dart:convert';
@@ -16,7 +16,7 @@ import 'package:citizen_user/notifications.dart'
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 展示本地优先的评论区，协调分页、回复和当前身份草稿。
+// 展示本地优先的评论区，协调分页、回复和当前身份草稿。 / Display locally prioritized comment sections, coordinate pagination, replies, and current identity drafts.
 
 typedef CommentCacheWriter = Future<void> Function(
   String cid,
@@ -26,7 +26,7 @@ typedef CommentCacheWriter = Future<void> Function(
   required bool Function() isCurrent,
 });
 
-/// 所有帖子详情共用评论区；先读本地，缺失、主动刷新及相关新通知才获取远端。
+/// 所有帖子详情共用评论区；先读本地，缺失、主动刷新及相关新通知才获取远端。 / All post details share the comment area; read the local first, missing, active refresh and relevant new notifications to get the remote end.
 class Comments extends StatefulWidget {
   const Comments({
     super.key,
@@ -100,7 +100,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
         draft = _text.text,
         pending = _pending,
         reload = _reloadPending;
-    // 身份尚未确认时立即隐藏旧输入；同一CID核对通过后再恢复其本机草稿。
+    // 身份尚未确认时立即隐藏旧输入；同一CID核对通过后再恢复其本机草稿。 / Immediately hide old input when identity is not confirmed; restore the original draft of the same CID after verification.
     setState(() {
       _cid = '';
       _rows = [];
@@ -135,7 +135,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       final restored = await Notifications.instance.restore();
       if (!mounted || generation != _generation) return;
       if (!restored || Notifications.instance.scope?.cidNumber != owner) {
-        // 旧详情的ownerCid不能把新身份切换回旧草稿或继续发送。
+        // 旧详情的ownerCid不能把新身份切换回旧草稿或继续发送。 / The ownerCid of the old details cannot switch back to the new identity to the old draft or continue sending.
         setState(() {
           _cid = '';
           _loading = false;
@@ -158,7 +158,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
           !Notifications.instance.isCurrent(scope)) {
         return;
       }
-      // 完整缓存校验后才安装CID；失败保留原记录并阻断操作。
+      // 完整缓存校验后才安装CID；失败保留原记录并阻断操作。 / CID will only be installed after complete cache verification; if failed, the original record will be retained and the operation will be blocked.
       _ownerScope = scope;
       if (owner == previousCid) {
         _reloadPending = _reloadPending || reload;
@@ -203,7 +203,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
     } on Object {
       if (mounted && generation == _generation) {
         setState(() {
-          // 校验失败撤销内存操作入口；刷新须重新读取完整快照。
+          // 校验失败撤销内存操作入口；刷新须重新读取完整快照。 / If the verification fails, the memory operation entrance will be canceled; the refresh must read the full snapshot again.
           _cid = '';
           _ownerScope = null;
           _rows = [];
@@ -276,7 +276,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       );
       await session.validateCurrent();
       if (!mounted || generation != _generation) return;
-      // 同帖写操作在途或已完成时，旧GET不能覆盖新评论和删除结果。
+      // 同帖写操作在途或已完成时，旧GET不能覆盖新评论和删除结果。 / When the operation in the same thread is in progress or completed, the old GET cannot cover new comments and deletion results.
       if (_sending || revision != _revision) {
         _reloadPending = true;
         return;
@@ -433,7 +433,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       _revision++;
       _rows = [row, ..._rows.where((r) => r.commentId != row.commentId)]
         ..sort(_compareRows);
-      // 原操作保留到完成状态落盘；失败仍按同一ID核对服务端结果。
+      // 原操作保留到完成状态落盘；失败仍按同一ID核对服务端结果。 / The original operation is kept until it is completed; failure is still checked with the server results according to the same ID.
       await _save(completed: true);
       if (!mounted || generation != _generation) return;
       _pending = null;
@@ -455,7 +455,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
     }
   }
 
-  /// 放弃的是本机重试意图；保存失败仍保留原操作，不自动换ID或声称撤回服务端。
+  /// 放弃的是本机重试意图；保存失败仍保留原操作，不自动换ID或声称撤回服务端。 / Only the local retry intent is abandoned. If saving fails, retain the original operation; do not automatically change its ID or claim it was retracted on the server.
   Future<void> _abandon() async {
     if (_cid.isEmpty || _sending || _pending == null) {
       return;
@@ -546,7 +546,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       _ownerScope = notifications.scope;
       _afterLayout();
     }
-    // 统一互动序号覆盖同批多帖；当前可见区补取一次，隐藏页面只记意图。
+    // 统一互动序号覆盖同批多帖；当前可见区补取一次，隐藏页面只记意图。 / The unified interactive number covers multiple posts in the same batch; the current visible area is replenished once, and the hidden page only records the intention.
     if (notifications.interactionSequence > _notice ||
         notifications.noticeRev > _noticeRevision) {
       _noticeRevision = notifications.noticeRev;
@@ -751,7 +751,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
   );
 }
 
-// 展示指定评论的讨论串和回复交互。
+// 展示指定评论的讨论串和回复交互。 / Display the discussion thread and reply interaction for the specified comments.
 
 class SquareCommentThreadPage extends StatelessWidget {
   const SquareCommentThreadPage({
@@ -783,7 +783,7 @@ class SquareCommentThreadPage extends StatelessWidget {
   );
 }
 
-/// 主评论区与讨论串共享每个CID/内容的写操作围栏；重试仍使用原op_id。
+/// 主评论区与讨论串共享每个CID/内容的写操作围栏；重试仍使用原op_id。 / The main comments view and each thread share the write-operation fence for each CID/content pair; retries reuse the original op_id.
 class SquareCommentService {
   static final _active = <String>{};
   static Future<void> run(

@@ -1,4 +1,4 @@
-// 原订单持久化、恢复及回执归属。
+// 原订单持久化、恢复及回执归属。 / The persistence, recovery and receipt of the original order.
 
 import 'dart:async';
 import 'dart:convert';
@@ -7,9 +7,9 @@ import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/user.dart' as storage;
 import 'package:citizen_topup/data.dart';
 
-// 持久化原充值订单及付款事实，协调验款、发币回执和删除隔离。
+// 持久化原充值订单及付款事实，协调验款、发币回执和删除隔离。 / Persistent the original top-up order and payment facts, and coordinate payment verification, coin receipt and deletion quarantine.
 
-/// 已支付只表示付款链验款成功；发币请求结果不改写真实付款事实。
+/// 已支付只表示付款链验款成功；发币请求结果不改写真实付款事实。 / Payment only means that the payment chain has been verified successfully; the result of the coin request does not change the actual payment fact.
 enum TopupProgress { pending, paid, completed }
 
 class TopupRecord {
@@ -41,7 +41,7 @@ class TopupRecord {
   String get key => '$origin|${payment.orderId}';
   String get signText => topupSignText(payment.toJson(), recoveryToken);
   String get binding => topupBinding(signText, accountSignature);
-  // 未知付款结果仍可补回原请求的广播事实；它不授予再次付款的资格。
+  // 未知付款结果仍可补回原请求的广播事实；它不授予再次付款的资格。 / The unknown payment result can still make up for the broadcast fact of the original request; it does not qualify for re-payment.
   bool get isUnverified =>
       progress == TopupProgress.pending &&
       const {
@@ -203,12 +203,12 @@ class TopupRecord {
   }
 }
 
-/// 已删除记录的迟到付款回调不能创建第二份订单。
+/// 已删除记录的迟到付款回调不能创建第二份订单。 / The late payment callback with deleted records cannot create a second order.
 class TopupDeletedException implements Exception {
   const TopupDeletedException();
 }
 
-/// 充值恢复和交易展示共用entry，原始凭据仅保留在order_data。
+/// 充值恢复和交易展示共用entry，原始凭据仅保留在order_data。 / Recharge recovery and transaction display shared entry, and the original credentials are only kept in order_data.
 class TopupStore {
   TopupStore();
   static final TopupStore shared = TopupStore();
@@ -236,7 +236,7 @@ class TopupStore {
     return rows.singleOrNull;
   }
 
-  /// 到账关联只认服务端给出的准确交易哈希、目标和金额，不用备注猜测。
+  /// 到账关联只认服务端给出的准确交易哈希、目标和金额，不用备注猜测。 / The account arrival association only recognizes the accurate transaction hash, target and amount given by the server, and does not need to guess.
   static bool matchesPayment(storage.Entry order, storage.Entry event) =>
       order.entryKind == 'topup' &&
       event.entryKind == 'transfer' &&
@@ -352,8 +352,8 @@ class TopupStore {
     return [for (final row in rows) fromEntry(row)];
   }
 
-  /// 签名会话在内存完成；签后订单、签名字节和完整付款请求仅保存一次。
-  /// 签名失败/会话失效不保存订单或恢复凭据。
+  /// 签名会话在内存完成；签后订单、签名字节和完整付款请求仅保存一次。 / The signature session is completed in memory; the signed order, signature byte and full payment request are only saved once.
+  /// 签名失败/会话失效不保存订单或恢复凭据。 / Signature failure/session failure does not save the order or restore credentials.
   Future<TopupRecord> signOrder(
     TopupDraft draft,
     String walletId,
@@ -436,7 +436,7 @@ class TopupStore {
               record.receipt != null &&
                   record.receipt!.publicKey == before.receipt!.publicKey &&
                   record.receipt!.revision >= before.receipt!.revision);
-      // 仅未知结果可补同一原单的有效哈希，或收束为明确取消/失败；终态不复活。
+      // 仅未知结果可补同一原单的有效哈希，或收束为明确取消/失败；终态不复活。 / Only unknown results can make up for the valid hash of the same original order, or the convergence is clear cancellation/failure; the final state is not revived.
       final resolvesUnknown =
           before.isUnverified &&
           record.progress == TopupProgress.pending &&
@@ -491,7 +491,7 @@ class TopupStore {
       }
       final encoded = current == null ? null : fromEntry(current).encode();
       final events = rows.where((row) => row.entryKind != 'topup').toList();
-      // 更新必须消费当前快照；同毫秒重复验款也不能重新生成请求能力。
+      // 更新必须消费当前快照；同毫秒重复验款也不能重新生成请求能力。 / The update must consume the current snapshot; repeated verification in the same millisecond cannot regenerate the request capability.
       if (before != null && encoded != before.encode() ||
           before == null && encoded != null && encoded != record.encode()) {
         throw StateError('充值记录已变化，不能覆盖原订单');
@@ -514,7 +514,7 @@ class TopupStore {
     if (row != null) publish(row, removedIds: removedIds);
   }
 
-  /// 已支付与单次请求占位一起提交；只在事务成功后交付不可重用的请求能力。
+  /// 已支付与单次请求占位一起提交；只在事务成功后交付不可重用的请求能力。 / Paid to submit with a single request place; only deliver non-reusable request capacity after the transaction is successful.
   Future<PaidTopupOrder> markPaid(
     TopupRecord submitted,
     TopupProof proof,
@@ -540,7 +540,7 @@ class TopupStore {
     return PaidTopupOrder._(paid);
   }
 
-  /// HTTPS受理先固化服务公钥；封存结果由SDK纯验签，网络/密码学都在事务外。
+  /// HTTPS受理先固化服务公钥；封存结果由SDK纯验签，网络/密码学都在事务外。 / HTTPS acceptance first solidifies the service public key; the sealing result is pure signature verification by SDK, and the network/cryptography is outside the transaction.
   Future<TopupRecord> acceptReceipt(
     TopupRecord before,
     TopupReceipt receipt,
@@ -587,7 +587,7 @@ class TopupStore {
       try {
         records.add(fromEntry(row));
       } on Object {
-        /* 损坏记录由交易列表展示错误，不能进入资金流程。 */
+        /* 损坏记录由交易列表展示错误，不能进入资金流程。 / The damage record is displayed by the transaction list and cannot enter the fund process. */
       }
     }
     return records;
@@ -620,7 +620,7 @@ class TopupStore {
   }
 }
 
-/// 事务成功后交付同一行快照；页面直接更新内存，不为订单变化重新读库。
+/// 事务成功后交付同一行快照；页面直接更新内存，不为订单变化重新读库。 / After the transaction is successful, the same line snapshot is delivered; the page directly updates the memory and does not re-read the library for order changes.
 class TopupChange {
   const TopupChange(
     this.accountId,
@@ -647,7 +647,7 @@ class TopupChange {
   }
 }
 
-/// 仅同库保存完成后生成，不可从WebView布尔字段或外部JSON构造。
+/// 仅同库保存完成后生成，不可从WebView布尔字段或外部JSON构造。 / It is only generated after the same library is saved, and cannot be constructed from WebView Boolean fields or external JSON.
 class PaidTopupOrder {
   PaidTopupOrder._(this.record);
   final TopupRecord record;

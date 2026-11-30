@@ -1,4 +1,4 @@
-// 验证清算RPC及连接生命周期。
+// 验证清算RPC及连接生命周期。 / Verify the liquidation RPC and connect the lifecycle.
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,7 +10,7 @@ import 'package:citizen_testing/sdk.dart' show testCitizenAccountId;
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证清算RPC并发、账户清理及nonce、费率和付款ACK真实性。
+// 验证清算RPC并发、账户清理及nonce、费率和付款ACK真实性。 / Verify clearing RPC concurrency, account cleanup, and the authenticity of nonces, fee rates, and payment ACKs.
 
 class Rpc extends OffchainClearingBankRpc {
   Rpc(this.value, {this.onCall}) : super('wss://clearing.example');

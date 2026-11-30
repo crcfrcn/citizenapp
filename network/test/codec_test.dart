@@ -1,4 +1,4 @@
-// 验证帧、消息及密文字段编解码。
+// 验证帧、消息及密文字段编解码。 / Verify the coding and decoding of frames, messages and ciphertext segments.
 
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +10,7 @@ void main() {
   group('message_proto_test', _registerMessages);
 }
 
-// 验证聊天帧、邮箱进度、资源回执和每设备密文的协议往返。
+// 验证聊天帧、邮箱进度、资源回执和每设备密文的协议往返。 / Verify the chat frame, mailbox progress, resource receipt and protocol round-trip of each device cipt.
 
 void _registerFrames() {
   test('邮箱进度按唯一Proto往返，空消息页也可继续', () {
@@ -86,7 +86,7 @@ void _registerFrames() {
   });
 }
 
-// 验证消息只携带密文投递字段及部署中立设备路由。
+// 验证消息只携带密文投递字段及部署中立设备路由。 / The verification message only carries the secret delivery field and deploys neutral device routing.
 
 void _registerMessages() {
   test('EncryptedMessage 只往返端到端密文瞬时投递字段', () {

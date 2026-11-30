@@ -1,4 +1,4 @@
-// 充值弹窗及订单结果页面。
+// 充值弹窗及订单结果页面。 / Top-up pop-up window and order result page.
 
 import 'package:citizen_scanner/sign.dart' show signCitizenPayload;
 import 'package:citizen_system/log.dart';
@@ -14,9 +14,9 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' show Entry;
 import 'package:citizen_wallet/history/item.dart' show formatMillisFull, recordStatusLabel, topupPaymentLabel;
 
-// 采集充值金额和支付网络，签后建单并打开MetaMask付款。
+// 采集充值金额和支付网络，签后建单并打开MetaMask付款。 / Collect the recharge amount and payment network, sign and make an order and open MetaMask to pay.
 
-/// 币种由充值入口确定；充值金额由用户输入、支付网络默认不选，点击链才开始签名建单并打开MetaMask。
+/// 币种由充值入口确定；充值金额由用户输入、支付网络默认不选，点击链才开始签名建单并打开MetaMask。 / The currency is determined by the recharge entrance; the recharge amount is entered by the user, and the payment network is not selected by default. Click the chain to start signing the order and opening MetaMask.
 Future<bool?> showTopup(
   BuildContext context, {
   required String accountId,
@@ -161,7 +161,7 @@ class _TopupSheetState extends State<TopupSheet> {
                 ],
               ),
               const SizedBox(height: 12),
-              // 说明独立放在下一行，让左侧标题只与输入框本身水平居中对齐。
+              // 说明独立放在下一行，让左侧标题只与输入框本身水平居中对齐。 / The instructions are placed independently in the next line, so that the left title is only horizontally aligned with the input box itself.
               _row(
                 '充值金额',
                 TextField(
@@ -184,7 +184,7 @@ class _TopupSheetState extends State<TopupSheet> {
                 bottom: 4,
               ),
               Padding(
-                // 与输入框左边缘相比右移一个12号汉字，跟随系统文字缩放。
+                // 与输入框左边缘相比右移一个12号汉字，跟随系统文字缩放。 / Compared with the left edge of the input box, move a No. 12 Chinese character to the right and zoom with the system text.
                 padding: EdgeInsets.only(
                   left: 80 + MediaQuery.textScalerOf(context).scale(12),
                   bottom: 8,
@@ -430,10 +430,10 @@ class _TopupSheetState extends State<TopupSheet> {
   }
 }
 
-// 展示原充值明细，仅可补充原付款定位并独立核验，不再次付款。
+// 展示原充值明细，仅可补充原付款定位并独立核验，不再次付款。 / Display the original recharge details, only the original payment positioning can be supplemented and verified independently, and will not be paid again.
 
-/// 本地充值详情正文；原交易详情拥有行快照、变更监听、复制和删除。
-/// 未知原单可补录交易哈希；输入不会直接改变支付状态。
+/// 本地充值详情正文；原交易详情拥有行快照、变更监听、复制和删除。 / The text of the local recharge details; the original transaction details have line snapshots, change monitoring, copying and deletion.
+/// 未知原单可补录交易哈希；输入不会直接改变支付状态。 / The transaction hash of unknown original orders can be supplemented; input will not directly change the payment status.
 class TopupDetails extends StatelessWidget {
   const TopupDetails({super.key, required this.record, required this.row});
   final Entry record;
@@ -577,7 +577,7 @@ class TopupDetails extends StatelessWidget {
   }
 }
 
-/// 恢复只读原交易；错误就地显示，等待中禁止重复提交。
+/// 恢复只读原交易；错误就地显示，等待中禁止重复提交。 / Restore read-only original transactions; errors are displayed on the spot, and repeated submission is prohibited while waiting.
 class _RecoverPayment extends StatefulWidget {
   const _RecoverPayment({required this.order, required this.updates});
   final TopupRecord order;

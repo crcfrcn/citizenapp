@@ -1,4 +1,4 @@
-// 以内存实现行政区、机构及版本游标测试仓库。
+// 以内存实现行政区、机构及版本游标测试仓库。 / Use memory to realize the administrative region, institution and version cursor test repository.
 
 import 'package:citizen_citizen/public/data.dart'
     show AdminDivisionDto, PublicInstitutionDto;
@@ -7,9 +7,9 @@ import 'package:citizen_citizen/public/store.dart'
 
 import 'package:citizen_storage/user.dart' as app_store show Entity, Region;
 
-// 以内存自然三元组实现行政区测试仓库。
+// 以内存自然三元组实现行政区测试仓库。 / Realize the administrative region test repository with the memory natural triplet.
 
-/// 内存库只用自然三元组，不复制生产拼接键算法。
+/// 内存库只用自然三元组，不复制生产拼接键算法。 / The memory library only uses natural triplets and does not copy the production splicing key algorithm.
 class FakeAdminDivisionStore implements AdminDivisionStore {
   final Map<(String, String, String), app_store.Region> byCode = {};
   int _nextId = 0;
@@ -77,7 +77,7 @@ class FakeAdminDivisionStore implements AdminDivisionStore {
   }
 }
 
-// 内存 fake 版本游标 store —— 测 reconcile 增量逻辑,不依赖 Isar 真库。
+// 内存 fake 版本游标 store —— 测 reconcile 增量逻辑,不依赖 Isar 真库。 / Memory fake version cursor store - measure reconcile incremental logic, do not rely on Isar real library.
 
 class FakeDataVersionKv implements DataVersionKv {
   String? globalVersion;
@@ -106,9 +106,9 @@ class FakeDataVersionKv implements DataVersionKv {
   }
 }
 
-// 以内存实现机构快照、同步和关注测试仓库。
+// 以内存实现机构快照、同步和关注测试仓库。 / Use memory to realize institutional snapshots, synchronization and attention test repository.
 
-// 内存 fake store —— 测同步/载入/订阅逻辑,不依赖 Isar 真库。
+// 内存 fake store —— 测同步/载入/订阅逻辑,不依赖 Isar 真库。 / Memory fake store - test synchronization/loading/subscription logic, not relying on Isar real library.
 
 class FakePublicInstitutionStore implements PublicInstitutionStore {
   final Map<String, PublicInstitutionDto> byId = {};

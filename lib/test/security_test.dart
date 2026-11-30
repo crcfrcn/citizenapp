@@ -1,4 +1,4 @@
-// 验证备份生命周期和原安全模式。
+// 验证备份生命周期和原安全模式。 / Verify the backup lifecycle and the original security mode.
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -23,7 +23,7 @@ void main() {
   group('duress_mode_test', _registerDuress);
 }
 
-// 验证网络恢复触发通讯录合并及应用销毁撤销监听。
+// 验证网络恢复触发通讯录合并及应用销毁撤销监听。 / Verify that network recovery triggers address book merging and application destruction and undo monitoring.
 
 class _BackupContacts implements UserContactService {
   int flushes = 0;
@@ -101,9 +101,9 @@ void _registerBackup() {
   });
 }
 
-// 验证独立防共匪密码、全量擦除和持久恢复终态。
+// 验证独立防共匪密码、全量擦除和持久恢复终态。 / Verify the independent anti-communist bandit password, full erasure and persistent recovery final state.
 
-// 本用例不调用钱包或签名接口；一旦发生意外调用立即失败。
+// 本用例不调用钱包或签名接口；一旦发生意外调用立即失败。 / This use case does not call the wallet or signature interface; once an unexpected call occurs, it will fail immediately.
 class _StorageOnlyWallet extends TestWalletReads {
   @override
   dynamic noSuchMethod(Invocation call) =>
@@ -333,7 +333,7 @@ void _registerDuress() {
     );
     await tester.pump();
     await _enterSixDigitPin(tester, <int>[6, 5, 4, 3, 2, 1]);
-    // 第一个新帧先提交不可返回的中性遮蔽页，随后才开始后台擦除。
+    // 第一个新帧先提交不可返回的中性遮蔽页，随后才开始后台擦除。 / The first new frame first submits a neutral blocking page that cannot be returned, and then begins to erase the background.
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.textContaining('密码错误'), findsNothing);

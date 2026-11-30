@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:io';
 
@@ -14,10 +14,10 @@ import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 
-// 验证损坏或类型冲突消息被逐条隔离而不影响有效历史。
+// 验证损坏或类型冲突消息被逐条隔离而不影响有效历史。 / Verify that damaged or type conflict messages are isolated one by one without affecting the valid history.
 
 void _registerHistoryDisplay() {
-  // 中文注释：统一构造已落盘的接收消息，确保各场景只改变待验证的载荷或消息类型。
+  // 中文注释：统一构造已落盘的接收消息，确保各场景只改变待验证的载荷或消息类型。 / Chinese annotation: Uniformly construct the received messages that have been dropped to ensure that each scenario only changes the load or message type to be verified.
   ChatStoredMessage message({
     required String messageId,
     required ChatMessageKind messageKind,
@@ -34,7 +34,7 @@ void _registerHistoryDisplay() {
     plaintext: plaintext,
   );
 
-  // 中文注释：历史记录中单条损坏消息不能导致同一批其余有效消息从聊天窗口消失。
+  // 中文注释：历史记录中单条损坏消息不能导致同一批其余有效消息从聊天窗口消失。 / Chinese annotation: A single damaged message in the history cannot cause the remaining valid messages of the same batch to disappear from the chat window.
   test('单条畸形载荷只被隔离，其余严格载荷继续显示', () {
     final validA = message(
       messageId: 'valid-a',
@@ -61,7 +61,7 @@ void _registerHistoryDisplay() {
     expect(batch.integrityFailureCount, 1);
   });
 
-  // 中文注释：落盘类型与加密载荷解码后的类型冲突时，必须按完整性失败处理而不是错误渲染。
+  // 中文注释：落盘类型与加密载荷解码后的类型冲突时，必须按完整性失败处理而不是错误渲染。 / Chinese annotation: When the disk type conflicts with the type after the encryption load is decoded, it must be treated as integrity failure instead of error rendering.
   test('记录类型与载荷类型不一致时严格隔离', () {
     final mismatch = message(
       messageId: 'kind-mismatch',
@@ -78,9 +78,9 @@ void _registerHistoryDisplay() {
   });
 }
 
-// 验证聊天集合结构、可靠队列、置顶、路由事务及重复投递。
+// 验证聊天集合结构、可靠队列、置顶、路由事务及重复投递。 / Verify the chat collection structure, reliable queue, pinned, routing transactions and repeated delivery.
 
-/// user ID 是消息、MLS 名册和待投递路由的唯一身份键；当前账户和公开版本用于操作围栏。
+/// user ID 是消息、MLS 名册和待投递路由的唯一身份键；当前账户和公开版本用于操作围栏。 / User ID is the unique identity key for messages, MLS rosters and routes to be delivered; the current account and public version are used to operate the fence.
 const _bobUserId = 'CN220-CTZN2-100000002-2026';
 const _ownerUserId = 'CN220-CTZN2-100000001-2026';
 const _aliceAccountId =
@@ -436,7 +436,7 @@ void _registerStore() {
       );
       expect(outgoing.single.deliveryState, ChatMessageDeliveryState.sent);
       expect(ChatPayloadCodec.decode(outgoing.single.plaintext!).text, 'hi');
-      // sent 表示App聊天服务已持久保存密文，本机可靠重试副本立即收口。
+      // sent 表示App聊天服务已持久保存密文，本机可靠重试副本立即收口。 / Sent means that the App chat service has persistently saved the text, and the local machine can reliably retry the copy immediately.
       expect(await store.outboundQueueCount(_ownerUserId), 0);
 
       await store.savePendingInbound(
@@ -475,7 +475,7 @@ void _registerStore() {
         messageKind: ChatMessageKind.text,
         plaintext: _payload('hi back'),
       );
-      // 同一 Message 可同时经 WSS 与七天邮箱到达；第二次只 ACK，未读不能累加。
+      // 同一 Message 可同时经 WSS 与七天邮箱到达；第二次只 ACK，未读不能累加。 / The same Message can be reached through WSS and the seven-day mailbox at the same time; the second time is only ACK, and the unread cannot be accumulated.
       await store.saveIncomingMessage(
         bindingToken: bindingToken,
         ownerUserId: _ownerUserId,
@@ -493,7 +493,7 @@ void _registerStore() {
       expect(conversations.single.lastMessage, 'hi back');
       expect(conversations.single.isPinned, isTrue);
 
-      // 当前窗口只清除已展示时间点以内的未读数，保证稍后到达的新消息不会被误标已读。
+      // 当前窗口只清除已展示时间点以内的未读数，保证稍后到达的新消息不会被误标已读。 / The current window only clears the unread number within the displayed time point to ensure that new messages arriving later will not be mistakenly marked as read.
       await store.markConversationRead(
         bindingToken: bindingToken,
         ownerUserId: _ownerUserId,
@@ -606,7 +606,7 @@ void _registerStore() {
       creatorUserId: _ownerUserId,
       epoch: 1,
     );
-    // 消息时间晚于新建群会话，旧消息不得覆盖较新的摘要规则仍保持。
+    // 消息时间晚于新建群会话，旧消息不得覆盖较新的摘要规则仍保持。 / The message time is later than the new group session, and the old message cannot overwrite the newer summary rules.
     final createdAtMillis = DateTime.now().millisecondsSinceEpoch + 1;
     const wire = MlsWireMessage(
       wireBytes: [1, 2, 3],
@@ -793,7 +793,7 @@ void _registerStore() {
       createdAt: 10,
       kind: MlsMessageKind.welcome,
     );
-    // 故意反序写入，读取仍必须按 MLS 创建顺序返回。
+    // 故意反序写入，读取仍必须按 MLS 创建顺序返回。 / Deliberately reverse-order writing, the reading must still be returned in the order of MLS creation.
     for (final item in <pb.EncryptedMessage>[application, welcome]) {
       await store.queueOutgoingMessage(
         bindingToken: bindingToken,
@@ -991,10 +991,10 @@ void _registerStore() {
       'att-1',
       _bobUserId,
       bindingToken: bindingToken,
-    ); // 当前收件人的附件投递完成后删除
+    ); // 当前收件人的附件投递完成后删除 / Delete the attachment of the current recipient after delivery is completed.
     expect(await store.outgoingMediaCount(_ownerUserId), 1);
 
-    // 删会话 conv-b 连带清理其附件投递事实，不留孤儿。
+    // 删会话 conv-b 连带清理其附件投递事实，不留孤儿。 / Delete the conversation conv-b and clean up the fact of its attachment delivery, leaving no orphans.
     await store.deleteConversation(
       _ownerUserId,
       'conv-b',
@@ -1023,7 +1023,7 @@ void _registerStore() {
       );
     }
     expect(await store.outgoingMediaCount(_ownerUserId), 3);
-    // 仅 c 完成附件投递：删 c 的行，b/d 待投递事实保留。
+    // 仅 c 完成附件投递：删 c 的行，b/d 待投递事实保留。 / Only c completes the attachment delivery: delete the line of c, and keep the fact of b/d to be delivered.
     await store.deleteOutgoingMedia(
       _ownerUserId,
       'att-grp',
@@ -1042,7 +1042,7 @@ void _registerStore() {
   test('clearAllForUserId 连带清理该 user ID 会话的附件投递事实', () async {
     final store = ChatStore();
     final bindingToken = await store.activateBindingFence(_testBinding);
-    // 以出站消息建立 owner user ID 的会话行(conversationId=conv-own)。
+    // 以出站消息建立 owner user ID 的会话行(conversationId=conv-own)。 / Establish the session line of owner user ID with outbound messages (conversationId=conv-own).
     final message =
         const MlsWireMessage(
           wireBytes: [1],
@@ -1230,7 +1230,7 @@ void _registerStore() {
       messageBytes: message.writeToBuffer(),
     );
 
-    // finalized公开绑定在同一事务清理旧队列并保留当前CID历史。
+    // finalized公开绑定在同一事务清理旧队列并保留当前CID历史。 / The finalized public binding clears old queues and preserves history for the current CID within the same transaction.
     await store.convergeFinalizedBinding(_nextBinding);
     final nextBindingToken = await store.captureBindingFenceToken(_nextBinding);
 
@@ -1262,7 +1262,7 @@ void _registerStore() {
       isNull,
     );
 
-    // 换绑只移除不能跨绑定续用的任务，群资料及历史继续属于同一用户，不删除同用户历史记录。
+    // 换绑只移除不能跨绑定续用的任务，群资料及历史继续属于同一用户，不删除同用户历史记录。 / Rebinding only removes tasks that cannot be extended across binding. Group information and history continue to belong to the same user, and the history of the same user is not deleted.
     final retained = await store.readMessages(
       ownerUserId: _ownerUserId,
       currentAccountId: _nextAccountId,
@@ -1331,7 +1331,7 @@ void _registerStore() {
       plaintext: '开会通知',
     );
 
-    // 跨会话命中并按时间倒序（conv-search-2 的 env-c 比 conv-search-1 的 env-a 新）
+    // 跨会话命中并按时间倒序（conv-search-2 的 env-c 比 conv-search-1 的 env-a 新） / Cross-session hit and reverse in time order (env-c of conv-search-2 is newer than env-a of conv-search-1)
     final ordered = await store.searchMessages(
       ownerUserId: _ownerUserId,
       currentAccountId: _aliceAccountId,
@@ -1342,7 +1342,7 @@ void _registerStore() {
       'env-search-a',
     ]);
 
-    // limit 截断保留最新的一条
+    // limit 截断保留最新的一条 / Limit truncated to keep the latest one
     final limited = await store.searchMessages(
       ownerUserId: _ownerUserId,
       currentAccountId: _aliceAccountId,
@@ -1353,7 +1353,7 @@ void _registerStore() {
       'env-search-c',
     ]);
 
-    // 大小写不敏感
+    // 大小写不敏感 / Case-insensitive
     final caseInsensitive = await store.searchMessages(
       ownerUserId: _ownerUserId,
       currentAccountId: _aliceAccountId,
@@ -1363,7 +1363,7 @@ void _registerStore() {
       'env-search-b',
     ]);
 
-    // 空关键词 / 空账户不检索；他人账户查不到本账户消息
+    // 空关键词 / 空账户不检索；他人账户查不到本账户消息 / Empty keywords / empty accounts are not retrieved; other people's accounts cannot find this account message
     expect(
       await store.searchMessages(
         ownerUserId: _ownerUserId,

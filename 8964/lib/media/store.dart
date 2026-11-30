@@ -1,4 +1,4 @@
-// 保留广场媒体数据库、引用关系和原字节读取合同。
+// 保留广场媒体数据库、引用关系和原字节读取合同。 / Preserve the Square Media database, reference relationships and original byte read contracts.
 
 import 'dart:async';
 import 'dart:convert';
@@ -13,9 +13,9 @@ import 'package:citizen_storage/social.dart';
 import 'package:crypto/crypto.dart';
 import 'package:isar_community/isar.dart';
 
-// 按CID和内容槽位保存分块媒体字节、摘要及引用关系。
+// 按CID和内容槽位保存分块媒体字节、摘要及引用关系。 / Save block media bytes, abstracts and references by CID and content slots.
 
-/// 媒体描述不含字节；列表读取不会把视频载入内存。
+/// 媒体描述不含字节；列表读取不会把视频载入内存。 / Media descriptions do not include bytes; list reading does not load the video into memory.
 class SquareStoredMedia {
   const SquareStoredMedia({
     required this.cidNumber,
@@ -46,7 +46,7 @@ class SquareStoredMedia {
   }
 }
 
-/// 一条内容的媒体槽位，CID 是关联归属，不从当前全局用户隐式推断。
+/// 一条内容的媒体槽位，CID 是关联归属，不从当前全局用户隐式推断。 / The CID of the media slot of a content is associated attribution, which is not implicitly inferred from the current global user.
 class SquareMediaReference {
   const SquareMediaReference({
     required this.cidNumber,
@@ -85,13 +85,13 @@ class SquareMediaStoreException implements Exception {
   String toString() => message;
 }
 
-/// 广场媒体字节的唯一数据库入口，不访问网络或平台播放器。
-/// 文件来源以流导入，文件读取和哈希计算均在数据库事务之外。
+/// 广场媒体字节的唯一数据库入口，不访问网络或平台播放器。 / The only database entry point for Square Media Bytes, not accessed by network or platform players.
+/// 文件来源以流导入，文件读取和哈希计算均在数据库事务之外。 / Import file sources as streams; both file reads and hashing occur outside database transactions.
 ///
-/// 描述、分块、关联均属于 SocialIsar。每块单独提交，完整校验逐块读取；
-/// 中断后仍保持未完成，只有 finish 成功后才允许读取和建立关联。
-/// 同一 CID 的操作跨实例串行，避免校验期间删除重建、写入或关联造成竞态；
-/// 哈希计算在数据库队列之外，不长期占用其它 Social 业务的事务。
+/// 描述、分块、关联均属于 SocialIsar。每块单独提交，完整校验逐块读取； / Descriptions, blocks, and associations are all part of SocialIsar. Each block is submitted separately, and complete validation is read per block;
+/// 中断后仍保持未完成，只有 finish 成功后才允许读取和建立关联。 / After the interruption, it remains incomplete, and only after the finish is successful is it allowed to read and establish associations.
+/// 同一 CID 的操作跨实例串行，避免校验期间删除重建、写入或关联造成竞态； / Serialize operations for the same CID across instances to prevent delete-and-recreate, writes, or reference changes from racing with validation;
+/// 哈希计算在数据库队列之外，不长期占用其它 Social 业务的事务。 / Compute hashes outside the database queue, without holding transactions needed by other Social operations for a long time.
 class SquareMediaStore {
   const SquareMediaStore();
 
@@ -120,8 +120,8 @@ class SquareMediaStore {
     return (await get(cidNumber: cidNumber, bodyHash: digest))!;
   }
 
-  /// 将任意输入流归整为固定数据库块；不把整个视频载入内存。
-  /// 来源必须可提供已核实的长度与哈希，短流、长流和变更中的来源都无法完成。
+  /// 将任意输入流归整为固定数据库块；不把整个视频载入内存。 / Convert any input stream into fixed database blocks; do not load the entire video into memory.
+  /// 来源必须可提供已核实的长度与哈希，短流、长流和变更中的来源都无法完成。 / The source must provide a verified length and hash, and the source of short streams, long streams, and changes cannot be completed.
   Future<void> saveStream(
     SquareStoredMedia media,
     Stream<List<int>> stream,
@@ -164,8 +164,8 @@ class SquareMediaStore {
     await finish(cidNumber: media.cidNumber, bodyHash: media.bodyHash);
   }
 
-  /// 帖子/草稿事务的同域组成操作：调用方必须已处于 SocialIsar 写事务。
-  /// 先验证全部新引用再替换，失败由外层事务整体回滚，不允许先删草稿再补引用。
+  /// 帖子/草稿事务的同域组成操作：调用方必须已处于 SocialIsar 写事务。 / A composable operation in the same storage domain as post/draft transactions: the caller must already hold a SocialIsar write transaction.
+  /// 先验证全部新引用再替换，失败由外层事务整体回滚，不允许先删草稿再补引用。 / Validate all new references before replacing them. On failure, the enclosing transaction rolls back in full; never delete the draft before adding its references.
   static Future<void> replaceReferencesInTransaction(
     Isar db, {
     required String cidNumber,
@@ -214,7 +214,7 @@ class SquareMediaStore {
     }
   }
 
-  /// 同一内容删除/成功发布收尾使用；引用已转给帖子时其字节不会被误删。
+  /// 同一内容删除/成功发布收尾使用；引用已转给帖子时其字节不会被误删。 / Used when deleting the same content or completing a successful publication; bytes whose references have moved to the post must not be deleted.
   static Future<void> removeContentInTransaction(
     Isar db, {
     required String cidNumber,
@@ -257,7 +257,7 @@ class SquareMediaStore {
     );
   }
 
-  /// 建立不可变描述；重试只接受完全相同的描述，不能由调用方标记完成。
+  /// 建立不可变描述；重试只接受完全相同的描述，不能由调用方标记完成。 / Create an immutable descriptor. Retries accept only an identical descriptor, and callers cannot mark it complete.
   Future<void> begin(SquareStoredMedia media) async {
     _validateMedia(media);
     if (media.isComplete) _fail('不能跳过媒体完整性校验');
@@ -287,8 +287,8 @@ class SquareMediaStore {
     );
   }
 
-  /// 写入一块；输入先复制，调用方之后修改缓冲区不能改变待保存内容。
-  /// 完全相同的块可安全重试，已存在但不同的字节必须拒绝。
+  /// 写入一块；输入先复制，调用方之后修改缓冲区不能改变待保存内容。 / Write to a block; copy first, modify the buffer after the caller cannot change the content to be saved.
+  /// 完全相同的块可安全重试，已存在但不同的字节必须拒绝。 / An identical chunk can be retried safely; reject bytes that differ from an existing chunk.
   Future<void> writeChunk({
     required String cidNumber,
     required String bodyHash,
@@ -331,8 +331,8 @@ class SquareMediaStore {
     );
   }
 
-  /// 不拼接整个视频；逐块核验连续序号、每块长度、块哈希和整体 SHA-256。
-  /// 任一步失败都不推进完成状态。重复完成仍重新校验，不信任旧标记。
+  /// 不拼接整个视频；逐块核验连续序号、每块长度、块哈希和整体 SHA-256。 / Do not concatenate the entire video; verify the consecutive sequence numbers, length of each block, block hashes, and overall SHA-256 sequentially.
+  /// 任一步失败都不推进完成状态。重复完成仍重新校验，不信任旧标记。 / Failure of any step does not advance the completion state. Repeated completion is still re-checked, and the old mark is not trusted.
   Future<void> finish({required String cidNumber, required String bodyHash}) {
     return _serial(cidNumber, () async {
       final media = await SocialIsar.instance.read(
@@ -387,7 +387,7 @@ class SquareMediaStore {
     );
   }
 
-  /// 仅列出指定用户的描述，包含未完成状态供显式恢复；不读取分块集合。
+  /// 仅列出指定用户的描述，包含未完成状态供显式恢复；不读取分块集合。 / Only list the description of the specified user, including incomplete states for explicit recovery; do not read the block collection.
   Future<List<SquareStoredMedia>> listByCid(String cidNumber) {
     return _serial(
       cidNumber,
@@ -402,8 +402,8 @@ class SquareMediaStore {
     );
   }
 
-  /// 精确范围读取，单次最多 1 MiB，可跨块；播放器按需继续请求下一段。
-  /// 不截短越界请求；EOF 仅允许零长度读取。缺块或块损坏必须报错。
+  /// 精确范围读取，单次最多 1 MiB，可跨块；播放器按需继续请求下一段。 / Precise range reading, up to 1 MiB at a single time, can cross blocks; the player continues to request the next segment on demand.
+  /// 不截短越界请求；EOF 仅允许零长度读取。缺块或块损坏必须报错。 / Do not truncate or exceed boundary requests; EOF only allows zero-length reading. Missing blocks or damaged blocks must be reported as an error.
   Future<Uint8List> readRange({
     required String cidNumber,
     required String bodyHash,
@@ -435,7 +435,7 @@ class SquareMediaStore {
     });
   }
 
-  /// 原引擎复合索引最多三列；五个自然字段在同一写事务内精确核对。
+  /// 原引擎复合索引最多三列；五个自然字段在同一写事务内精确核对。 / The existing engine supports at most three columns in a composite index; verify all five natural-key fields exactly within the same write transaction.
   static Future<social_store.MediaLink?> _slot(
     Isar db,
     SquareMediaReference reference,
@@ -457,7 +457,7 @@ class SquareMediaStore {
     return rows.singleOrNull;
   }
 
-  /// 一个槽位只能关联一份已完成媒体；更换媒体需先显式移除旧关联。
+  /// 一个槽位只能关联一份已完成媒体；更换媒体需先显式移除旧关联。 / A slot can only be associated with one completed media; changing media requires explicitly removing the old association first.
   Future<void> attach(SquareMediaReference reference) async {
     _validateReference(reference);
     return _serial(
@@ -516,7 +516,7 @@ class SquareMediaStore {
     );
   }
 
-  /// 删除前匹配媒体标识，避免迟到的删除请求移除另一个媒体的新关联。
+  /// 删除前匹配媒体标识，避免迟到的删除请求移除另一个媒体的新关联。 / Match the media identification before deletion to avoid late deletion requests to remove the new association of another media.
   Future<bool> detach(SquareMediaReference reference) async {
     _validateReference(reference);
     return _serial(
@@ -531,8 +531,8 @@ class SquareMediaStore {
     );
   }
 
-  /// 显式删除无引用媒体（包含未完成媒体）。引用检查与删除在同一事务；
-  /// 删引用本身不会触发此操作，不因打开页面、数量上限或时间自动淘汰。
+  /// 显式删除无引用媒体（包含未完成媒体）。引用检查与删除在同一事务； / Explicitly delete unreferenced media, including incomplete media. Check references and delete within the same transaction;
+  /// 删引用本身不会触发此操作，不因打开页面、数量上限或时间自动淘汰。 / Deleting the reference itself will not trigger this operation, and it will not be automatically eliminated by opening the page, the upper limit of the number or the time.
   Future<bool> deleteUnused({
     required String cidNumber,
     required String bodyHash,
@@ -647,13 +647,13 @@ class SquareMediaStore {
   }
 
   static Future<T> _serial<T>(String cid, Future<T> Function() action) async {
-    // 复用现有 CID 载荷的字节边界，不在 App 另建号码格式或链上授权规则。
+    // 复用现有 CID 载荷的字节边界，不在 App 另建号码格式或链上授权规则。 / Reuse the byte boundaries of existing CID payloads, without creating a separate number format or chain authorization rules in the App.
     if (cid.trim() != cid || cid.isEmpty || utf8.encode(cid).length > 32) {
       _fail('cid_number 格式不合法');
     }
     final previous = _tails[cid] ?? Future<void>.value();
     final result = previous.then((_) => action());
-    // 失败只返回给本次调用者，不阻塞同一用户后续的显式恢复。
+    // 失败只返回给本次调用者，不阻塞同一用户后续的显式恢复。 / Failure is returned only to the caller of this call, and does not block the explicit recovery of the same user in subsequent calls.
     final tail = result.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},

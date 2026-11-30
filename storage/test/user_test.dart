@@ -1,4 +1,4 @@
-// 验证用户库关闭、重开及恢复。
+// 验证用户库关闭、重开及恢复。 / Verify the closure, reopening and recovery of the user library.
 
 import 'dart:convert';
 
@@ -8,7 +8,7 @@ import 'package:citizen_storage/user.dart' as app_store;
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证当前数据库结构重开、游标和提案历史保留。
+// 验证当前数据库结构重开、游标和提案历史保留。 / Verify the current database structure reopening, cursor and proposal history retention.
 
 void main() {
   useIsolatedIsar();
@@ -156,7 +156,7 @@ void main() {
       'detail': {'remark': '原详情'},
     });
     final actionBody = jsonEncode({'remark': '原业务快照', 'amount_fen': '100'});
-    // 直接使用当前官方生成schema，断言正文、主键、列表、票数及进度完整重开。
+    // 直接使用当前官方生成schema，断言正文、主键、列表、票数及进度完整重开。 / Directly use the current official generated schema, and the assertions body, primary key, list, number of votes and progress are completely reopened.
     final current = Isar.openSync(
       schemas,
       name: 'citizenapp_user',

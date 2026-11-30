@@ -1,9 +1,9 @@
-// 定位所属包夹具并读取本轮平台输入，拒绝路径越界和缺失。
+// 定位所属包夹具并读取本轮平台输入，拒绝路径越界和缺失。 / Locate the package fixtures and read the platform input of this round, rejecting the path boundary and missing.
 
 import 'dart:convert';
 import 'dart:io';
 
-/// 按真实Pub配置定位所属包的测试夹具；不依赖从仓库根还是包目录启动。
+/// 按真实Pub配置定位所属包的测试夹具；不依赖从仓库根还是包目录启动。 / Locate the test fixtures of the package according to the real Pub configuration; it does not depend on starting from the repository root or the package directory.
 File fixtureFile(String package, String path, {Directory? from}) {
   if (path.isEmpty ||
       path.startsWith('/') ||
@@ -35,19 +35,19 @@ File fixtureFile(String package, String path, {Directory? from}) {
   return file;
 }
 
-// 从明确工程根读取真实平台文件，拒绝越界和缺失输入。
+// 从明确工程根读取真实平台文件，拒绝越界和缺失输入。 / Read the real platform file from the clear project root, and reject cross-boundary and missing input.
 
 
-// 从明确工程根读取真实平台文件，拒绝越界和缺失输入。
+// 从明确工程根读取真实平台文件，拒绝越界和缺失输入。 / Read the real platform file from the clear project root, and reject cross-boundary and missing input.
 
-/// 测试直接回读本轮普通工程中的真实平台文件，不解析构建脚本或模块。
+/// 测试直接回读本轮普通工程中的真实平台文件，不解析构建脚本或模块。 / The test directly reads back the real platform files in this round of general engineering without parsing the construction scripts or modules.
 String platformInput(String destination) {
   final parts = destination.split('/');
   if (!['ios', 'android'].contains(parts.first) ||
       parts.any((part) => part.isEmpty || part == '..' || part == '.')) {
     throw ArgumentError.value(destination, 'destination', '平台输入路径无效');
   }
-  // 使用Runner的实际资源位置及Android的标准限定目录。
+  // 使用Runner的实际资源位置及Android的标准限定目录。 / Use the actual resource location of Runner and the standard qualified directory of Android.
   final path = destination
       .replaceFirst(RegExp(r'^ios/source/Info\.plist$'), 'ios/Runner/Info.plist')
       .replaceFirst('/res/values-en_', '/res/values-en/')

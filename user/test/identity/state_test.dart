@@ -1,4 +1,4 @@
-// 验证身份事实、最终块闭环、缓存及业务门禁。
+// 验证身份事实、最终块闭环、缓存及业务门禁。 / Verify identity facts, final block closed loop, cache and business access control.
 
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -35,7 +35,7 @@ void main() {
   group('myid_service_test', suite85);
 }
 
-// 验证CID就绪、未知与未注册区分及并发恢复和身份变化。
+// 验证CID就绪、未知与未注册区分及并发恢复和身份变化。 / Verify CID readiness, the distinction between unknown and unregistered states, concurrent recovery, and identity changes.
 
 const accountId =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -462,17 +462,17 @@ void suite75() {
   });
 }
 
-// 验证最终身份闭环、同次验真合并及账户和修订切换隔离。
+// 验证最终身份闭环、同次验真合并及账户和修订切换隔离。 / Verification of the final identity closed-loop, simultaneous verification merger, and account and revision switching isolation.
 
 const _account0 =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const _account5 =
     '0x5555555555555555555555555555555555555555555555555555555555555555';
 
-/// 金标：链上创世 `CidRegistry[CN220-CTZN2-198805200-2026]` 逐字节实测值
-/// （2026-07-31 于 127.0.0.1:9944 finalized 读出，共 67 字节）。
+/// 金标：链上创世 `CidRegistry[CN220-CTZN2-198805200-2026]` 逐字节实测值 / Golden fixtures: On-chain Genesis `CidRegistry[CN220-CTZN2-198805200-2026]` Byte-by-byte actual measurement value
+/// （2026-07-31 于 127.0.0.1:9944 finalized 读出，共 67 字节）。 / (Read out on 2026-07-31 at 127.0.0.1:9944 finalized, a total of 67 bytes).
 ///
-/// registrar "ZS001-FRG07-249474503-2026" | commitment 32B | 省码空 | 市码空
+/// registrar "ZS001-FRG07-249474503-2026" | commitment 32B | 省码空 | 市码空 / Registrar "ZS001-FRG07-249474503-2026" | commitment 32B | provincial code blank | city code blank
 /// | status=Active | registered_at=0 | revoked_at=None。
 const _genesisCidRecordHex =
     '685a533030312d46524730372d3234393437343530332d323032'
@@ -792,7 +792,7 @@ void suite79() {
       final cidScale = CitizenIdentityChainReader.encodeBoundedBytes(
         _genesisCid.codeUnits,
       );
-      // VotingIdentityByCid / CandidateIdentityByCid 故意缺席 = 匿名已注册。
+      // VotingIdentityByCid / CandidateIdentityByCid 故意缺席 = 匿名已注册。 / VotingIdentityByCid / CandidateIdentityByCid Intentionally absent = anonymously registered.
       return <String, Uint8List>{
         _identityKey(
           'CidByAccountId',
@@ -859,16 +859,16 @@ void suite79() {
 List<int> _bounded(String value) =>
     CitizenIdentityChainReader.encodeBoundedBytes(value.codeUnits);
 
-/// 链上真实形态的 Active `CidRecord`。
+/// 链上真实形态的 Active `CidRecord`。 / Active `CidRecord` in the real form on the chain.
 ///
-/// 居住省码/市码**恒为空**：创世 `initial_cid_bindings`、`self_occupy_cid` 与
-/// 注册局占号都写 `AreaCodeBound::default()`。夹具必须照此，写非空省市码会让
-/// 「空 BoundedVec 解析」这条真实路径永远测不到。
+/// 居住省码/市码**恒为空**：创世 `initial_cid_bindings`、`self_occupy_cid` 与 / Residence province code/city code **Hengweikong**: Genesis `initial_cid_bindings`, `self_occupy_cid` and
+/// 注册局占号都写 `AreaCodeBound::default()`。夹具必须照此，写非空省市码会让 / The account number of the registry is written `AreaCodeBound::default()`. Fixtures must be as follows, and writing non-empty province and city code will let
+/// 「空 BoundedVec 解析」这条真实路径永远测不到。 / The real path of "empty BoundedVec analysis" can never be measured.
 Uint8List _activeCidRecord() => Uint8List.fromList([
   ..._bounded('FEDERAL_REGISTRY-CID'),
   ...List<int>.filled(32, 7), // commitment
-  0, // residence_province_code 空
-  0, // residence_city_code 空
+  0, // residence_province_code 空 / residence_province_code empty
+  0, // residence_city_code 空 / residence_city_code empty
   0, // status = Active
   1, 0, 0, 0, // registered_at
   0, // revoked_at = None
@@ -979,7 +979,7 @@ class _PendingChainData implements ChainDataService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-// 验证身份快照持久化、CID和账户隔离及损坏或过期拒绝。
+// 验证身份快照持久化、CID和账户隔离及损坏或过期拒绝。 / Verify identity snapshot persistence, CID and account isolation and damage or expiration rejection.
 
 void suite80() {
   const cidA = 'GD-CTZN1-000000001-2026';
@@ -1004,7 +1004,7 @@ void suite80() {
       identity: snapshot(0xaa, 1),
       isCurrent: () => true,
     );
-    // 真正关闭后重开数据库，不能只用新服务实例证明持久保存。
+    // 真正关闭后重开数据库，不能只用新服务实例证明持久保存。 / After really closing and reopening the database, you can't only use new service instances to prove persistent storage.
     await (await UserIsar.instance.db()).close();
     final reopened = IdentityBadgeSnapshotStore();
     expect((await reopened.readForAccountId(a))?.identity?.cidNumber, cidA);
@@ -1115,7 +1115,7 @@ void suite80() {
   });
 }
 
-// 验证身份验真与绑定先保存后广播、并发合并及失败主动重试。
+// 验证身份验真与绑定先保存后广播、并发合并及失败主动重试。 / Verify that identity proofs and bindings are saved before broadcasting, concurrent requests are coalesced, and failures allow explicit retries.
 
 const _validAccountId =
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
@@ -1778,7 +1778,7 @@ void suite85() {
 
   test('有 CID、绑定闭环但无投票身份时为匿名已注册(访客卡显 CID)', () async {
     final state = await buildService(voting: null, hasCid: true).refreshState();
-    // 仍是访客档(不新增卡/色),但已占匿名 CID → isAnonymousRegistered。
+    // 仍是访客档(不新增卡/色),但已占匿名 CID → isAnonymousRegistered。 / It is still a visitor file (no new card/color), but it has occupied anonymous CID → isAnonymousRegistered.
     expect(state.tier, MyIdTier.visitor);
     expect(state.isAnonymousRegistered, isTrue);
     expect(state.cidNumber, 'GD-CTZN1-8F3A2B');
@@ -1804,10 +1804,10 @@ void suite85() {
     expect(state.cidNumber, 'GD-CTZN1-8F3A2B');
     expect(state.passportValidFrom, '2026-01-01');
     expect(state.passportValidUntil, '2031-01-01');
-    // 居住选区经字典 join:省名 + 市名 + 镇名(fake 字典把 code 映射成 N(code))。
+    // 居住选区经字典 join:省名 + 市名 + 镇名(fake 字典把 code 映射成 N(code))。 / Residential constituency through dictionary join: province name + city name + town name (fake dictionary maps code to N(code)).
     expect(state.residenceDistrict, contains('N(0755)'));
     expect(state.residenceDistrict, contains('N(001)'));
-    // 投票公民无候选专属字段。
+    // 投票公民无候选专属字段。 / There is no candidate-only field for voting citizens.
     expect(state.familyName, isNull);
     expect(state.givenName, isNull);
     expect(state.birthDistrict, isNull);
@@ -1905,7 +1905,7 @@ void suite85() {
         status: 0,
         province: 'GD',
         city: '0755',
-        town: '', // 空镇码
+        town: '', // 空镇码 / Empty town code
       ),
     ).refreshState();
     expect(state.tier, MyIdTier.voting);
@@ -1937,11 +1937,11 @@ void suite85() {
       institution: kCidInstitutionCitizen,
     );
 
-    // 与 cid_generator 金标同源:account_id=_validAccountId, CTZN, 2026。
+    // 与 cid_generator 金标同源:account_id=_validAccountId, CTZN, 2026。 / Same source as cid_generator golden fixtures: account_id=_validAccountId, CTZN, 2026.
     expect(cid, expected);
     expect(fakeRpc.occupiedCid, expected);
     expect(fakeRpc.occupiedAccountId, _validAccountId);
-    // 公开绑定激活前与finally广播前各失效一次；身份通知仍仅发送一次。
+    // 公开绑定激活前与finally广播前各失效一次；身份通知仍仅发送一次。 / It fails once before the public binding is activated and before the finally broadcast; the identity notification is still only sent once.
     expect(identityCache.invalidateCalls, 2);
     expect(fakeWallet.identityNotifications, 1);
   });
@@ -2072,7 +2072,7 @@ void suite85() {
       newAccountId: newAccount.accountId,
     );
 
-    // 原账户交付完整授权，动作19与签名域0x11保持独立。
+    // 原账户交付完整授权，动作19与签名域0x11保持独立。 / The original account is fully authorized, and the action 19 remains independent of the signature domain 0x11.
     expect(fakeWallet.signedAction, CitizenQrActions.cidRebind);
     expect(fakeWallet.signedAction, 19);
     expect(fakeWallet.signedAccount, _validAccountId);
@@ -2088,13 +2088,13 @@ void suite85() {
     );
     expect(fakeWallet.signedPayload!.length, greaterThan(32));
 
-    // 链上换绑参数传对。
+    // 链上换绑参数传对。 / On-chain replacement parameters are passed to pairs.
     expect(fakeRpc.reboundCid, 'GD-CTZN1-8F3A2B');
     expect(fakeRpc.reboundOld, _validAccountId);
     expect(fakeRpc.reboundNew, newAccount.accountId);
-    // runtime 调用参数仍包含当前绑定账户，证明自主换绑授权没有被接管阶段替代。
+    // runtime 调用参数仍包含当前绑定账户，证明自主换绑授权没有被接管阶段替代。 / The runtime call parameter still contains the current binding account, which proves that the autonomous binding authorization has not been replaced by the takeover stage.
     expect(fakeRpc.reboundOld, _validAccountId);
-    // finalized 激活新绑定后同步原设备，不重新占号或创建设备。
+    // finalized 激活新绑定后同步原设备，不重新占号或创建设备。 / Finalized synchronizes the original device after activating the new binding, without reoccupying the number or creating the device.
     expect(fakeWallet.bindings.single.accountId, newAccount.accountId);
     expect(fakeWallet.bindings.single.bindingRevision, 2);
     expect(fakeWallet.mlsDeviceRegistrationCalls, 0);
@@ -2327,12 +2327,12 @@ void suite85() {
 
     expect(cid, expected);
     expect(fakeRpc.occupiedCid, expected);
-    // 绑到子账户 //5,而非默认账户0。
+    // 绑到子账户 //5,而非默认账户0。 / Bind to the sub-account //5, not the default account 0.
     expect(fakeRpc.occupiedAccountId, acc5.accountId);
   });
 }
 
-// ── SCALE 编码夹具(镜像 citizen-identity pallet 的 VotingIdentity/CandidateIdentity 布局) ──
+// ── SCALE 编码夹具(镜像 citizen-identity pallet 的 VotingIdentity/CandidateIdentity 布局) ── / ── SCALE coding fixtures (mirroring citizen-identity pallet's VotingIdentity/CandidateIdentity layout) ──
 
 List<int> _compact(int n) {
   if (n < 64) return [n << 2];
@@ -2415,7 +2415,7 @@ class _FakeWalletManager extends TestWalletReads
   final bindingSyncs = <IdentityBinding>[];
   bool bindingSyncSucceeds = true;
 
-  /// finalized公开绑定激活记录。
+  /// finalized公开绑定激活记录。 / Finalized public binding activation record.
   final List<({String cidNumber, int bindingRevision, String accountId})>
   bindings = [];
   final List<String> events = <String>[];
@@ -2545,7 +2545,7 @@ class _UnusedSessionProvider implements SquareSessionProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 预设身份账户解析结果的假 resolver(换绑/列举目标测试用,绕开真链读序列)。
+/// 预设身份账户解析结果的假 resolver(换绑/列举目标测试用,绕开真链读序列)。 / Preset the fake resolver of the analysis result of the identity account (for changing the binding/enumeration target test, bypassing the real chain to read the sequence).
 class _FakeIdentityResolver implements FinalizedIdentityResolver {
   _FakeIdentityResolver(this._resolved);
   final FinalizedIdentity? _resolved;
@@ -2587,7 +2587,7 @@ class _SequenceResolver implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 可变身份账户的假 resolver(对账测试:换绑前后链上身份账户切换)。
+/// 可变身份账户的假 resolver(对账测试:换绑前后链上身份账户切换)。 / Fake resolver of variable identity account (reconciliation test: switching of identity accounts on the chain before and after binding).
 class _MutableResolver implements FinalizedIdentityResolver {
   _MutableResolver(this._accountId, {int bindRev = 1})
     : _bindingRevision = bindRev;
@@ -2614,7 +2614,7 @@ class _MutableResolver implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 造一个「已注册(匿名)身份账户」解析结果:account_id 绑了 CID(snapshot 非空)。
+/// 造一个「已注册(匿名)身份账户」解析结果:account_id 绑了 CID(snapshot 非空)。 / Create a "registered (anonymous) identity account" analysis result: account_id binds CID (snapshot non-empty).
 FinalizedIdentity _registeredIdentity(
   String accountId, {
   String cidNumber = 'GD-CTZN1-8F3A2B',
@@ -2636,7 +2636,7 @@ FinalizedIdentity _registeredIdentity(
   ),
 );
 
-/// 记录占号 / 换绑调用参数的假 RPC(不上链),验证 service 编排把账户与 CID 传对。
+/// 记录占号 / 换绑调用参数的假 RPC(不上链),验证 service 编排把账户与 CID 传对。 / Record the false RPC (not on the chain) of the account number / change the binding call parameters, and verify the service arrangement to pair the account with CID.
 class _FakeIdentityTransaction extends CitizenIdentityTransaction {
   _FakeIdentityTransaction({
     this.rebindError,
@@ -2726,14 +2726,14 @@ class _FakeChain extends TestChainReads {
   final bool mismatchWallet;
   final int cidStatus;
 
-  /// 是否存在 `CidByAccountId`。有 voting 必有 cid;匿名态显式置 true 表示
-  /// 「有 CID 且绑定闭环、但无 voting」,用来驱动 reader 的匿名已注册分支。
+  /// 是否存在 `CidByAccountId`。有 voting 必有 cid;匿名态显式置 true 表示 / Does `CidByAccountId` exist? If there is voting, there must be cid; the anonymous state explicitly sets true to indicate
+  /// 「有 CID 且绑定闭环、但无 voting」,用来驱动 reader 的匿名已注册分支。 / "There is a CID and it is bound to a closed loop, but there is no voting", which is used to drive the anonymous registered branch of the reader.
   final bool hasCid;
   final String? registeredCid;
   final String? boundAccountId;
   int _readIndex = 0;
 
-  /// 链上下发的自付门槛(分)与账户余额(分),供注册前余额闸用例驱动三分支。
+  /// 链上下发的自付门槛(分)与账户余额(分),供注册前余额闸用例驱动三分支。 / The self-payment threshold (points) and account balance (points) issued on and off the chain are provided for the pre-registration balance gate use case to drive the three branches.
   BigInt minSelfPayFen = BigInt.from(121);
   BigInt balanceFen = BigInt.zero;
   bool balanceThrows = false;
@@ -2775,7 +2775,7 @@ class _FakeChain extends TestChainReads {
     if (throws) throw StateError('CitizenSDK 链状态未就绪');
     final current = _readIndex++;
     if (current == 0) {
-      // 有投票身份必有 CID;匿名态(hasCid=true)也有 CID 但后续 voting 读为 null。
+      // 有投票身份必有 CID;匿名态(hasCid=true)也有 CID 但后续 voting 读为 null。 / There must be CID for voting identity; anonymous state (hasCid=true) also has CID, but subsequent voting is read as null.
       final present = voting != null || hasCid;
       return present
           ? Uint8List.fromList(_vec(registeredCid ?? cidNumber))
@@ -2889,7 +2889,7 @@ class _BindingRuntime extends TestChatRuntime {
   }
 }
 
-/// 公开同步用例仍核对每次本机代际；错误不会触发第二次链读取。
+/// 公开同步用例仍核对每次本机代际；错误不会触发第二次链读取。 / The public synchronization use case still checks each time the local generation is intergenerational; the error will not trigger the second chain reading.
 class _SyncResolver implements FinalizedIdentityResolver {
   _SyncResolver(this.identity, {this.failure = false, this.changed = false});
   FinalizedIdentity identity;

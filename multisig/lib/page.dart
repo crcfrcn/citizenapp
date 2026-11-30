@@ -1,4 +1,4 @@
-// 转账入口及发起页面。
+// 转账入口及发起页面。 / Transfer entrance and initiation page.
 
 import 'package:citizen_widgets/balance.dart';
 import 'package:citizen_system/security/access.dart';
@@ -16,9 +16,9 @@ import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_citizen/proposal/service.dart' show ProposalLimitService;
 
-// 采集机构转账目标、金额和备注，核价并发起提案。
+// 采集机构转账目标、金额和备注，核价并发起提案。 / Collect the institution transfer's recipient, amount, and memo, verify the price, and initiate the proposal.
 
-/// 机构转账提案创建页面。
+/// 机构转账提案创建页面。 / Organizational transfer proposal creation page.
 class MultisigTransferPage extends StatefulWidget {
   const MultisigTransferPage({
     super.key,
@@ -54,7 +54,7 @@ class MultisigTransferPage extends StatefulWidget {
   final IconData icon;
   final Color badgeColor;
 
-  /// 当前用户导入的、属于此机构的管理员钱包列表。
+  /// 当前用户导入的、属于此机构的管理员钱包列表。 / The list of administrator wallets belonging to this institution imported by the current user.
   final List<CitizenWalletStateAccount> adminWallets;
 
   @override
@@ -69,7 +69,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
 
   bool _submitting = false;
 
-  // 复用现有报价快照；备注编辑本地重算，提交前仍读取最新报价。
+  // 复用现有报价快照；备注编辑本地重算，提交前仍读取最新报价。 / Reuse the existing quotation snapshot; note edit the local recalculation, and still read the latest quotation before submission.
   CitizenFeeSnapshot? _fees;
   String? _addressError;
   String? _amountError;
@@ -101,7 +101,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
     super.dispose();
   }
 
-  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。
+  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。 / The page enters to read the wallet persistent balance, and the pre-transaction verification is forcibly refreshed by the existing balance guard.
   CitizenBalanceState<CitizenAccountBalance> get _balance =>
       context.read<CitizenSdk>().balances.accountState(widget.fundingAccountId);
   BigInt? get _availableBalance => _balance.value?.freeFen;
@@ -127,7 +127,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
         setState(() => _fees = fees);
       }
     } catch (_) {
-      // 提交时会重取报价并提示错误。
+      // 提交时会重取报价并提示错误。 / When submitting, the quotation will be retrieved and prompted with an error.
     }
   }
 
@@ -304,9 +304,9 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
     }
   }
 
-  /// 仅当 [widget.institution] 是个人多签时,把转账提案写入 Isar 历史
-  /// (`action`),让详情页"提案列表"区域立即看到。
-  /// 机构多签的提案历史由其他模块负责,这里 silent skip。
+  /// 仅当 [widget.institution] 是个人多签时,把转账提案写入 Isar 历史 / Only when [widget.institution] is an individual multiple signatures, write the transfer proposal into the Isar history.
+  /// (`action`),让详情页"提案列表"区域立即看到。 / (`action`), so that the "Proposal List" area on the details page can be seen immediately.
+  /// 机构多签的提案历史由其他模块负责,这里 silent skip。 / Other modules are responsible for the history of the proposal signed by the institution, here is silent skip.
 
   void _handleChainProgressChanged(CitizenChainSyncStatus? progress) {
     if (!mounted) return;
@@ -324,7 +324,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
 
   bool get _canSubmit => !_submitting && _submitBlockedReason == null;
 
-  /// 提案页允许用户先填写表单，但链未连上或仍在同步时禁止真正提交。
+  /// 提案页允许用户先填写表单，但链未连上或仍在同步时禁止真正提交。 / The proposal page allows users to fill in the form first, but it is forbidden to actually submit when the chain is not connected or still synchronized.
   String? get _submitBlockedReason {
     final progress = _chainProgress;
     if (progress == null) {
@@ -374,11 +374,11 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              // ──── 机构信息 ────
+              // ──── 机构信息 ──── / ──── Institutional information ────
               _buildInstitutionHeader(),
               SizedBox(height: AppLayout.scaled(context, 16)),
 
-              // ──── 发起管理员 ────
+              // ──── 发起管理员 ──── / ──── Initiating Administrator ────
               _buildLabel('发起管理员'),
               SizedBox(height: AppLayout.scaled(context, 6)),
               _buildAdminSelector(),
@@ -400,13 +400,13 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                 SizedBox(height: AppLayout.scaled(context, 16)),
               ],
 
-              // ──── 转出地址（只读） ────
+              // ──── 转出地址（只读） ──── / ──── Transfer the address (read-only) ───
               _buildLabel('转出地址'),
               SizedBox(height: AppLayout.scaled(context, 6)),
               _buildReadOnlyField(_fromCc58),
               SizedBox(height: AppLayout.scaled(context, 16)),
 
-              // ──── 收款地址 ────
+              // ──── 收款地址 ──── / ──── Receiving address ────
               _buildLabel('收款地址'),
               SizedBox(height: AppLayout.scaled(context, 6)),
               TextField(
@@ -454,7 +454,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               ),
               SizedBox(height: AppLayout.scaled(context, 16)),
 
-              // ──── 转账金额 ────
+              // ──── 转账金额 ──── / ──── Transfer amount ────
               _buildLabel('转账金额（元）'),
               SizedBox(height: AppLayout.scaled(context, 6)),
               TextField(
@@ -504,7 +504,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               ),
               SizedBox(height: AppLayout.scaled(context, 12)),
 
-              // ──── 预估手续费 ────
+              // ──── 预估手续费 ──── / ──── Estimated handling fee ────
               _buildInfoRow(
                 '预估手续费',
                 _fees != null
@@ -513,7 +513,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               ),
               SizedBox(height: AppLayout.scaled(context, 8)),
 
-              // ──── 可用余额 ────
+              // ──── 可用余额 ──── / ──── Available balance ────
               _buildInfoRow(
                 '可用余额',
                 _loadingBalance
@@ -524,7 +524,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               ),
               SizedBox(height: AppLayout.scaled(context, 16)),
 
-              // ──── 备注 ────
+              // ──── 备注 ──── / ──── Remarks ────
               _buildLabel('转账备注（选填）'),
               SizedBox(height: AppLayout.scaled(context, 6)),
               TextField(
@@ -558,7 +558,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               ),
               SizedBox(height: AppLayout.scaled(context, 24)),
 
-              // ──── 提交按钮 ────
+              // ──── 提交按钮 ──── / ──── Submit button ────
               SizedBox(
                 width: double.infinity,
                 height: AppLayout.scaled(context, 48),
@@ -609,7 +609,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
     );
   }
 
-  // ──── 子组件 ────
+  // ──── 子组件 ──── / ──── Subcomponent ────
 
   String _truncateAddress(String address) {
     if (address.length <= 16) return address;
@@ -619,7 +619,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
   Widget _buildAdminSelector() {
     final wallets = widget.adminWallets;
     if (wallets.length == 1) {
-      // 只有一个管理员钱包，直接展示
+      // 只有一个管理员钱包，直接展示 / There is only one administrator wallet, which can be displayed directly.
       return Container(
         width: double.infinity,
         padding: EdgeInsets.symmetric(
@@ -654,7 +654,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
         ),
       );
     }
-    // 多个管理员钱包，下拉选择
+    // 多个管理员钱包，下拉选择 / Multiple administrator wallets, drop-down selection
     return Container(
       padding: EdgeInsets.symmetric(horizontal: AppLayout.scaledValue(12)),
       decoration: BoxDecoration(
@@ -732,7 +732,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
             ),
           ),
         ),
-        // 页头已显示机构名或个人多签名，不再叠加类型标签。
+        // 页头已显示机构名或个人多签名，不再叠加类型标签。 / The head of the page has shown the institution name or personal multi-signature, and the type label is no longer superimposed.
       ],
     );
   }
@@ -795,14 +795,14 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
   }
 }
 
-// ──── 工具函数 ────
+// ──── 工具函数 ──── / ──── Tool function ────
 
-// 展示多签转账入口并核对管理员钱包后导航。
+// 展示多签转账入口并核对管理员钱包后导航。 / Display the multi-sign transfer entrance and check the administrator's wallet after navigation.
 
-/// 多签转账入口卡片。
+/// 多签转账入口卡片。 / Multi-sign the transfer entrance card.
 ///
-/// 转账入口按钮、管理员钱包检查和页面跳转都归 `multisig-transfer`
-/// 模块实现，外部页面只负责把当前账户上下文传进来。
+/// 转账入口按钮、管理员钱包检查和页面跳转都归 `multisig-transfer` / The transfer entrance button, administrator wallet check and page jump are all `multisig-transfer`
+/// 模块实现，外部页面只负责把当前账户上下文传进来。 / Module implementation, the external page is only responsible for passing in the current account context.
 class MultisigTransferEntryCard extends StatelessWidget {
   const MultisigTransferEntryCard({
     super.key,

@@ -1,16 +1,16 @@
-// 展示聊天会话及对象资料标题，保留页面生命周期。
+// 展示聊天会话及对象资料标题，保留页面生命周期。 / Display the chat session and object information title, and keep the page lifecycle.
 
 part of '../chat.dart';
 
-// 装配完整会话的消息、输入、媒体和录音交互及产品资格动作。
+// 装配完整会话的消息、输入、媒体和录音交互及产品资格动作。 / Assemble the message, input, media and recording interaction and product qualification actions of the complete session.
 
 typedef ChatPickMediaCallback = Future<ChatMediaDraft?> Function();
 typedef ChatDeleteConversationCallback = Future<void> Function();
 
-/// 聊天包的完整会话页。
+/// 聊天包的完整会话页。 / The full conversation page of the chat package.
 ///
-/// 文本、表情、贴纸、媒体选择、录音、下载、删除和消息渲染均在此收口；
-/// App只注入产品资料、发送资格与产品专属动作。
+/// 文本、表情、贴纸、媒体选择、录音、下载、删除和消息渲染均在此收口； / Text, emojis, stickers, media selection, recording, download, deletion and message rendering are all closed here;
+/// App只注入产品资料、发送资格与产品专属动作。 / The App only injects product information, sends qualifications and product-specific actions.
 class ChatConversationPage extends StatefulWidget {
   const ChatConversationPage({
     super.key,
@@ -31,7 +31,7 @@ class ChatConversationPage extends StatefulWidget {
     this.onDeleteConversation,
   });
 
-  /// 页面直接持有唯一 ChatRuntime；App不得再拼装发送、补拉、ACK 或实时连接回调。
+  /// 页面直接持有唯一 ChatRuntime；App不得再拼装发送、补拉、ACK 或实时连接回调。 / The page directly holds the unique ChatRuntime; the App is no longer allowed to assemble and send, make-up, ACK or real-time connection callback.
   final ChatRuntime runtime;
   final String conversationId;
   final String currentUserId;
@@ -100,7 +100,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   bool _blocking = false;
   late final bool Function() _attachmentContextCurrent;
 
-  /// 头像只消费现有资料入口；FutureBuilder隔离迟到结果，公开缓存事件负责刷新。
+  /// 头像只消费现有资料入口；FutureBuilder隔离迟到结果，公开缓存事件负责刷新。 / The avatar only consumes the existing data entrance; FutureBuilder quarantines the late results, and the public cache event is responsible for refreshing.
   Widget _buildAvatar(BuildContext context, String sender) {
     final initial =
         sender == widget.peerUserId &&
@@ -208,7 +208,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         }
       }
     } on Object {
-      // 缺失或读取失败保持本地头像/中性占位，不增加界面提示。
+      // 缺失或读取失败保持本地头像/中性占位，不增加界面提示。 / Missing or failed to read, keep the local avatar/neutral placeholder, and do not add interface prompts.
     }
     return (profile: profile, media: media);
   }
@@ -373,7 +373,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       userId: widget.currentUserId,
       accountId: widget.accountId,
     );
-    // 整个附件动作归本页初始会话；选取/录音期间换账户也不能交给新会话。
+    // 整个附件动作归本页初始会话；选取/录音期间换账户也不能交给新会话。 / The entire attachment action belongs to the initial session of this page; changing the account during the selection/recording period cannot be handed over to the new session.
     return _attachmentContextCurrent();
   }
 
@@ -637,7 +637,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       }
       await _voiceRecorder.cancel();
     } catch (_) {
-      // 页面退出时只收口录音资源，不向已销毁页面写入异步错误。
+      // 页面退出时只收口录音资源，不向已销毁页面写入异步错误。 / When the page exits, only the recording resources are collected, and the asynchronous error is not written to the destroyed page.
     }
   }
 
@@ -872,9 +872,9 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
 
 enum _ChatMenuAction { blockUser, deleteConversation }
 
-// 读取并展示聊天对象产品资料，连接统一主页入口。
+// 读取并展示聊天对象产品资料，连接统一主页入口。 / Read and display the product information of the chat object, and connect to the unified homepage entrance.
 
-/// 公民资料标题只负责产品资料读取和主页入口，不持有消息运行逻辑。
+/// 公民资料标题只负责产品资料读取和主页入口，不持有消息运行逻辑。 / The title of citizen information is only responsible for product information reading and homepage entrance, and does not hold the message operation logic.
 class _CitizenChatHeader extends StatefulWidget {
   const _CitizenChatHeader({
     required this.peerUserId,
@@ -989,7 +989,7 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
         _resolved = true;
       });
     } on Object {
-      /* 资料缓存失败不影响本机历史，继续使用已知资料或中性占位。 */
+      /* 资料缓存失败不影响本机历史，继续使用已知资料或中性占位。 / Data cache failure does not affect the local history. Continue to use known data or neutral placeore. */
     }
   }
 

@@ -1,4 +1,4 @@
-// 展示聊天动作、表情及贴纸选择面板。
+// 展示聊天动作、表情及贴纸选择面板。 / Display the chat action, expression and sticker selection panel.
 
 import 'dart:math' as math;
 
@@ -8,7 +8,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
 
-// 展示聊天功能面板及各动作图标和选择回调。
+// 展示聊天功能面板及各动作图标和选择回调。 / Display the chat function panel and various action icons and select callback.
 
 /// Default action set for a direct or group conversation.
 enum ChatComposerAction {
@@ -202,7 +202,7 @@ class _ActionItem {
   );
 }
 
-// 展示并切换聊天表情与贴纸选择面板。
+// 展示并切换聊天表情与贴纸选择面板。 / Display and switch the chat emoji and sticker selection panel.
 
 enum ChatComposerPanel { none, expression, actions }
 

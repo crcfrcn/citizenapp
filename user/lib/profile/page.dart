@@ -1,4 +1,4 @@
-// 展示用户主页、头部、头像、用户码及关系操作。
+// 展示用户主页、头部、头像、用户码及关系操作。 / Display the user's homepage, header, avatar, user code and relationship operation.
 
 import 'package:citizen_chain/service.dart';
 import 'dart:async';
@@ -30,19 +30,19 @@ import 'package:citizen_system/format.dart';
 import 'dart:ui';
 import 'package:citizen_scanner/display.dart';
 
-// 按当前身份和访问结果呈现用户主页、分类内容及关系操作。
+// 按当前身份和访问结果呈现用户主页、分类内容及关系操作。 / Present the user's homepage, classified content and relationship operation according to the current identity and access results.
 
-/// 推特式用户主页。
+/// 推特式用户主页。 / Twitter-style user homepage.
 ///
-/// 折叠虚化头部 + 圆角方形头像/背景 + 认证勾 + 展示名/地址/签名/计数 +
-/// 三图标（本人 通知/聊天/关注 · 他人 关注/消息）+ ⋮（用户码/编辑资料）+
-/// 公文/竞选/视频/文章四个互斥 Tab（“公文”底层仍为 posts）。身份主键 = CID 号
-/// （cid_number）；本人可读本地，他人须先通过当前主页隐私检查。
-/// 资料后台校准遵守十分钟限速，访问检查不使用该窗口。
-/// 关注复用登录 session 静默签名；资料远端存储不上链。链上订阅/私信/
-/// 用户码与注销只消费本机已验证的当前公民号绑定。
+/// 折叠虚化头部 + 圆角方形头像/背景 + 认证勾 + 展示名/地址/签名/计数 + / Folding boke head + rounded square avatar/background + authentication check + display name/address/signature/count +
+/// 三图标（本人 通知/聊天/关注 · 他人 关注/消息）+ ⋮（用户码/编辑资料）+ / Three icons (personal notification/chat/follow · others follow/message) + ⋮ (user code/edit data) +
+/// 公文/竞选/视频/文章四个互斥 Tab（“公文”底层仍为 posts）。身份主键 = CID 号 / Official document/election/video/article four mutually exclusive Tab (the bottom of "official document" is still posts). Identity primary key = CID number
+/// （cid_number）；本人可读本地，他人须先通过当前主页隐私检查。 / (cid_number); I can read locally, and others must pass the privacy check of the current homepage.
+/// 资料后台校准遵守十分钟限速，访问检查不使用该窗口。 / Data background calibration obeys the ten-minute speed limit, and access check does not use this window.
+/// 关注复用登录 session 静默签名；资料远端存储不上链。链上订阅/私信/ / Pay attention to the reuse of login session and silent signature; the data is not stored on the chain. On-chain subscription/private message/
+/// 用户码与注销只消费本机已验证的当前公民号绑定。 / The user code is bound to the current citizen number that has only been verified by the user code.
 class UserProfilePage extends StatefulWidget {
-  /// 全部头像/联系人入口共用；拒绝时留在原页，不打开目标主页。
+  /// 全部头像/联系人入口共用；拒绝时留在原页，不打开目标主页。 / All avatars/contacts are shared; stay on the original page when rejected, and do not open the target homepage.
   static Future<void> open(BuildContext context, UserProfilePage page) async {
     final security = context.read<AccountSecurityService?>();
     final revision = security?.revision.value;
@@ -74,7 +74,7 @@ class UserProfilePage extends StatefulWidget {
               isCurrentIdentity: () => revision == security?.revision.value,
             );
           } on Object catch (error) {
-            // 会员资料读取失败时，主页是否允许进入仍由单独的隐私入口判断。
+            // 会员资料读取失败时，主页是否允许进入仍由单独的隐私入口判断。 / When the member information fails to be read, whether the homepage is allowed to enter is still judged by a separate privacy entrance.
             if (_privacyDenied(error)) rethrow;
           }
         }
@@ -149,7 +149,7 @@ class UserProfilePage extends StatefulWidget {
               ].contains(error.errorCode) ||
           error.statusCode == 404 && error.errorCode == 'user_not_found');
 
-  /// 只有明确的主页隐私拒绝才短暂提示；404及服务故障不能冒充权限结论。
+  /// 只有明确的主页隐私拒绝才短暂提示；404及服务故障不能冒充权限结论。 / Only a clear homepage privacy refusal will be prompted briefly; 404 and service failures cannot pretend to be the permission conclusion.
   static void _showAccessNotice(BuildContext context, Object error) {
     if (error is! SquareApiException ||
         error.statusCode != 403 ||
@@ -185,41 +185,41 @@ class UserProfilePage extends StatefulWidget {
     this.badgeSnapshotStore,
   });
 
-  /// 主页身份主键 = CID 号（cid_number）。资料/关注/帖子全按此 cid 寻址。
+  /// 主页身份主键 = CID 号（cid_number）。资料/关注/帖子全按此 cid 寻址。 / Home page identity primary key = CID number (cid_number). All information/follow/posts are located according to this cid.
   final String cidNumber;
 
-  /// 本人主页（可编辑资料）还是他人主页。
+  /// 本人主页（可编辑资料）还是他人主页。 / My homepage (editable information) or someone else's homepage.
   final bool isSelf;
 
-  /// 当前浏览者账户加载器（测试可注入）；默认取本机默认热钱包地址。
-  /// 用于判定「他人视角看的其实是自己账户」时把动作按钮置灰。
+  /// 当前浏览者账户加载器（测试可注入）；默认取本机默认热钱包地址。 / Current browser account loader (test can be injected); default to the default hot wallet address of the local machine.
+  /// 用于判定「他人视角看的其实是自己账户」时把动作按钮置灰。 / It is used to turn the action button gray when determining that "other people's perspective is actually your own account".
 
-  /// 首屏可选注入的资料（缓存或上层已拉到的）。
+  /// 首屏可选注入的资料（缓存或上层已拉到的）。 / The first screen can select the injected data (cached or the upper layer has been pulled).
   final CitizenProfile? initialProfile;
   final CitizenProfileMediaSnapshot? initialProfileMedia;
 
-  /// 数据入口，测试可注入替身。
+  /// 数据入口，测试可注入替身。 / Data entry, the test can be injected into the double.
   final CitizenProfileApi? api;
   final CitizenProfileCache? cache;
   final CitizenProfileMediaCache? mediaCache;
   final SquareSessionProvider? sessionProvider;
   final SubscriptionService? subscriptionService;
 
-  /// “我的”页已经持有的会员二元首帧；他人主页不使用该覆盖值。
+  /// “我的”页已经持有的会员二元首帧；他人主页不使用该覆盖值。 / The "My" page already holds the binary first frame of the member; other people's homepages do not use the overlay value.
   final MembershipDisplayDecision initialMembershipDecision;
   final SquareMembershipState? initialMembershipState;
 
-  /// 私聊入口，测试可注入 spy；默认交给本地 chat。
+  /// 私聊入口，测试可注入 spy；默认交给本地 chat。 / Private chat entrance, the test can be injected spy; by default, it is given to the local chat.
   final DirectChatOpener? onOpenDirectChat;
   final CurrentUserContext? currentUserContext;
-  /// 仅用于核对本人缓存展示，不能恢复绑定或授予业务操作资格。
+  /// 仅用于核对本人缓存展示，不能恢复绑定或授予业务操作资格。 / It is only used to check the cache display of the person, and cannot restore binding or grant business operation qualifications.
   final IdentityBadgeSnapshotStore? badgeSnapshotStore;
 
   @override
   State<UserProfilePage> createState() => _UserProfilePageState();
 }
 
-/// 仅本次导航内部消费一次预检；不写入权限缓存，也不向页面公开放行参数。
+/// 仅本次导航内部消费一次预检；不写入权限缓存，也不向页面公开放行参数。 / Only this navigation internal consumption is a pre-check; do not write to the permission cache, and do not publish the release parameters to the page.
 class _ProfileEntry extends InheritedWidget {
   const _ProfileEntry({
     required this.consume,
@@ -236,7 +236,7 @@ enum _SelfStatus { other, cached, verified }
 
 class _UserProfilePageState extends State<UserProfilePage>
     with WidgetsBindingObserver {
-  /// 顶部头图高度（不含状态栏）。
+  /// 顶部头图高度（不含状态栏）。 / The height of the top header (excluding the status bar).
   static const double _bannerHeight = 128;
 
   late final CitizenProfileApi _api;
@@ -261,7 +261,7 @@ class _UserProfilePageState extends State<UserProfilePage>
   late MembershipDisplayDecision _membershipDecision;
   SquareMembershipState? _membershipState;
 
-  /// 本人缓存展示与已验证绑定分开，展示快照不能授予操作资格。
+  /// 本人缓存展示与已验证绑定分开，展示快照不能授予操作资格。 / My cache display is separated from the verified binding, and the display snapshot cannot be granted operation qualification.
   bool _relationsReady = false;
   CurrentUserContext? _currentUser;
   bool _accessAllowed = false;
@@ -360,7 +360,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       var citizen = local?.cidNumber;
       var cachedSelf = false;
       if (local != null && local.binding == null && !local.isUnregistered) {
-        // 展示快照只能开放该账户本人的本地资料，不能补造绑定、会话或操作资格。
+        // 展示快照只能开放该账户本人的本地资料，不能补造绑定、会话或操作资格。 / The display snapshot can only open the local information of the account, and cannot supplement the binding, session or operation qualification.
         final saved = await (widget.badgeSnapshotStore ?? IdentityBadgeSnapshotStore()).readForAccountId(local.accountId);
         final identity = saved?.identity;
         if (saved?.verified == true && saved?.accountId == local.accountId &&
@@ -409,7 +409,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       if (result == null) {
         var binding = local?.binding;
         if (binding == null) {
-          // 独立页面/注入依赖仍可使用既有会话边界；正式App优先本地绑定并先检查限速。
+          // 独立页面/注入依赖仍可使用既有会话边界；正式App优先本地绑定并先检查限速。 / Independent page/injection dependency can still use the existing session boundary; the official App gives priority to local binding and checks the speed limit first.
           final session = await _ensureSession();
           if (!current() || session == null || session.cidNumber != citizen) {
             throw StateError('当前公民会话不可用');
@@ -423,7 +423,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         }
         final owner = binding;
         final security = _profileSecurity;
-        // 与页面mounted解耦，退出首个页面不取消其他同身份等待者的共享任务。
+        // 与页面mounted解耦，退出首个页面不取消其他同身份等待者的共享任务。 / Decoupling with the page mounted, exiting the first page does not cancel the shared tasks of other waiting people of the same identity.
         result = await _api.refreshOnEntry(
           widget.cidNumber,
           binding: owner,
@@ -526,7 +526,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     if (mounted) setState(() => _denyingAccess = false);
   }
 
-  /// 当前主页 CID 的会员镜像变化时重读资料，并重建当前内容 Tab 的作者徽章。
+  /// 当前主页 CID 的会员镜像变化时重读资料，并重建当前内容 Tab 的作者徽章。 / Reread the materials when the member mirror of the current homepage CID changes, and rebuild the author badge of the current content Tab.
   void _onMembershipChanged() {
     if (!mounted) return;
     if (MembershipRevision.instance.listenable.value?.cidNumber == _viewerCid) {
@@ -560,7 +560,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     }
   }
 
-  /// 首屏与revision通知只读本地；不触发远端刷新或清除已有展示。
+  /// 首屏与revision通知只读本地；不触发远端刷新或清除已有展示。 / The first screen and revision notification are read-only local; do not trigger remote refresh or clear the existing display.
   Future<void> _load() async {
     final generation = ++_profileLoadGeneration;
     try {
@@ -598,7 +598,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     }
   }
 
-  /// 主动刷新同时覆盖本地读取和远端同步；页面拥有完整操作状态，不随Tab重建消失。
+  /// 主动刷新同时覆盖本地读取和远端同步；页面拥有完整操作状态，不随Tab重建消失。 / Active refresh covers local reading and remote synchronization at the same time; the page has a complete operation state and does not disappear with Tab reconstruction.
   Future<void> _syncMemberCloudPosts(
     SquareSession session,
     bool Function() current,
@@ -627,12 +627,12 @@ class _UserProfilePageState extends State<UserProfilePage>
   }
 
   Future<void> _refresh() async {
-    // 资料刷新与关系写入互斥，避免复用写入前已发出的旧资料请求。
+    // 资料刷新与关系写入互斥，避免复用写入前已发出的旧资料请求。 / Data refresh and relational writing are mutually exclusive to avoid reusing old data requests that have been sent before writing.
     if (_refreshing || _followBusy) {
       return;
     }
     if (!_accessAllowed) {
-      // 错误页也可重试；他人访问的原业务请求完成后无需再发第二遍资料GET。
+      // 错误页也可重试；他人访问的原业务请求完成后无需再发第二遍资料GET。 / The error page can also be tried again; there is no need to send the data for the second time after the original business request accessed by others is completed.
       await _resolvePageAccess(refreshOnEntry: false);
       if (!_accessAllowed) return;
     }
@@ -642,7 +642,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       _postsRevision++;
     });
     try {
-      // 手动刷新先恢复本地，再独立校准云端；失败不清空缓存UI。
+      // 手动刷新先恢复本地，再独立校准云端；失败不清空缓存UI。 / Manual refresh restores the local one first, and then calibrates the cloud independently; failure does not empty the cache UI.
       await _load();
       final session = await _ensureSession(refresh: true);
       if (session == null) {
@@ -740,12 +740,12 @@ class _UserProfilePageState extends State<UserProfilePage>
         );
       }
     } catch (_) {
-      /* 读取失败不触发下载，也不丢弃已保存图片。 */
+      /* 读取失败不触发下载，也不丢弃已保存图片。 / Reading failure does not trigger the download, nor does it discard the saved pictures. */
     }
   }
 
-  /// 默认热钱包静默登录换 Session；同一时刻只允许一个握手。首次结果落地前
-  /// [_sessionResolved] 保持 false，让帖子 Tab 等待而不是用 null 抢跑请求 Worker。
+  /// 默认热钱包静默登录换 Session；同一时刻只允许一个握手。首次结果落地前 / By default, the hot wallet silently logs in to change Session; only one handshake is allowed at the same time. Before the first result lands
+  /// [_sessionResolved] 保持 false，让帖子 Tab 等待而不是用 null 抢跑请求 Worker。 / [_sessionResolved] Keep false and let the post Tab wait instead of using null to rush the request Worker.
   Future<SquareSession?> _ensureSession({bool refresh = false}) {
     final pending = _sessionFuture;
     if (pending != null) {
@@ -764,7 +764,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     return future;
   }
 
-  /// 首次握手仍由本页统一持有，但失败原因必须保留给内容区，禁止把远端故障伪装成无钱包。
+  /// 首次握手仍由本页统一持有，但失败原因必须保留给内容区，禁止把远端故障伪装成无钱包。 / The first handshake is still held by this page, but the reason for failure must be reserved for the content area, and it is forbidden to disguise the remote failure as no wallet.
   Future<SquareSession?> _resolveSession(bool refresh) async {
     final generation = _accessGeneration;
     final revision = _profileSecurity?.revision.value;
@@ -784,7 +784,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     return resolution.session;
   }
 
-  /// 帖子请求收到 401 时清缓存并只重新握手一次；新 Session 仍由本页统一持有。
+  /// 帖子请求收到 401 时清缓存并只重新握手一次；新 Session 仍由本页统一持有。 / When the post request receives 401, the cache is cleared and only shakes again once; the new Session is still held by this page.
   Future<SquareSession?> _refreshSessionAfterUnauthorized() =>
       _ensureSession(refresh: true);
 
@@ -822,7 +822,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         return;
       }
       final wasFollowing = before.isFollowing;
-      // 只即时切换关系图标；三项计数不手算，等待同一次服务端资料确认。
+      // 只即时切换关系图标；三项计数不手算，等待同一次服务端资料确认。 / Only switch the relationship icon instantly; the three counts are not calculated by hand, waiting for the confirmation of the same server data.
       setState(
         () => _profile = before.copyWith(
           isFollowing: !wasFollowing,
@@ -842,7 +842,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         }
         return;
       }
-      // 写入成功立即废弃旧关系下的列表，不等待资料回读成功。
+      // 写入成功立即废弃旧关系下的列表，不等待资料回读成功。 / If the writing is successful, the list under the old relationship will be abandoned immediately, and the data will be read back successfully.
       if (!current()) return;
       setState(() => _postsRevision++);
       try {
@@ -862,7 +862,7 @@ class _UserProfilePageState extends State<UserProfilePage>
           if (current() && fresh.hasWarning) _snack(fresh.refreshMessage!);
         }
       } on Exception catch (error) {
-        // 写入已经成功，资料回读失败不能反向撤销用户的关注/取关。
+        // 写入已经成功，资料回读失败不能反向撤销用户的关注/取关。 / The writing has been successful, and the data return failure cannot reverse the user's attention/unfollowing.
         if (UserProfilePage._privacyDenied(error)) {
           await _denyAccess(error);
           return;
@@ -878,8 +878,8 @@ class _UserProfilePageState extends State<UserProfilePage>
     }
   }
 
-  /// 开/关该用户的发帖通知（红点+声音）。通知归属挂在关注关系上：未关注先提示去关注；
-  /// 关注后铃铛按用户静音/取消静音，静音不影响其内容在关注流展示。
+  /// 开/关该用户的发帖通知（红点+声音）。通知归属挂在关注关系上：未关注先提示去关注； / Turn on/off the user's posting notification (red dot + sound). The notification of attribution hangs on the follow-up relationship: if you don't follow, you will be prompted to follow first;
+  /// 关注后铃铛按用户静音/取消静音，静音不影响其内容在关注流展示。 / After following, the bell will be muted/unmuted by the user. Mute will not affect the display of its content in the follow stream.
   Future<void> _toggleNotify() async {
     if (!_accessAllowed || !_relationsReady) return;
     final current = _profile;
@@ -899,7 +899,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       return;
     }
     final wasNotifying = current.isNotifying;
-    // 乐观更新。
+    // 乐观更新。 / Optimistic update.
     setState(() {
       _profile = current.copyWith(isNotifying: !wasNotifying);
     });
@@ -913,7 +913,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       if (!mounted) {
         return;
       }
-      setState(() => _profile = current); // 失败回滚。
+      setState(() => _profile = current); // 失败回滚。 / Fail to roll back.
       _snack('操作失败，请重试');
     }
   }
@@ -938,11 +938,11 @@ class _UserProfilePageState extends State<UserProfilePage>
     await _loadProfileMedia(updated);
   }
 
-  /// 注销用户（仅本人）：二次确认 → 主钥签名(生物识别) → 服务端硬删 → 清本地 → 回落空态。
-  /// 无冷静期、硬删不可逆；链上数据与本地钱包不受影响。
+  /// 注销用户（仅本人）：二次确认 → 主钥签名(生物识别) → 服务端硬删 → 清本地 → 回落空态。 / Log out of users (only myself): second confirmation → master key signature (biometric identification) → server hard deletion → clear local → return to empty state.
+  /// 无冷静期、硬删不可逆；链上数据与本地钱包不受影响。 / There is no cooling-off period, hard deletion is irreversible; on-chain data and local wallets are not affected.
   Future<void> _openDeleteAccount() async {
-    // 注销目标始终是页面永久 CID；本机已验证绑定账户完成
-    // 会话与主钥签名授权，Worker 会再用 finalized 链双向绑定复核，不能决定删除范围。
+    // 注销目标始终是页面永久 CID；本机已验证绑定账户完成 / The logout target is always the page permanent CID; this machine has verified that the binding account has been completed.
+    // 会话与主钥签名授权，Worker 会再用 finalized 链双向绑定复核，不能决定删除范围。 / After the session and the main key signature authorization, Worker will use the finalized chain two-way binding to review, and the scope of deletion cannot be decided.
     final local = await context.read<CurrentUserContext?>()?.resolve();
     if (!mounted) {
       return;
@@ -1016,8 +1016,8 @@ class _UserProfilePageState extends State<UserProfilePage>
       ).deleteAccount(
         binding: binding,
         requireCurrent: requireDeletionBinding,
-        // 账户注销签名统一交给 CitizenSDK，冷热模式不在页面分支。
-        // 聊天MLS状态按cid_number精确清理，不进入钱包签名模式。
+        // 账户注销签名统一交给 CitizenSDK，冷热模式不在页面分支。 / The account cancellation signature is uniformly handed over to CitizenSDK, and the hot and cold mode is not in the page branch.
+        // 聊天MLS状态按cid_number精确清理，不进入钱包签名模式。 / The chat MLS status is cleaned up precisely according to cid_number, and does not enter the wallet signature mode.
         signAction: (message) async =>
             '0x${bytesToHex(await signCitizenPayload(signing: sdk, context: context, accountId: selfAccountId, payload: message, action: CitizenQrActions.squareAccountAction))}',
       );
@@ -1027,7 +1027,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       }
       return;
     } on SquareAccountLocalCleanupException catch (e) {
-      // Worker 已经完成不可逆注销；此时不能误报“注销失败”诱导用户重复提交。
+      // Worker 已经完成不可逆注销；此时不能误报“注销失败”诱导用户重复提交。 / Worker has completed irreversible logout; at this time, it cannot falsely report "logout failure" to induce users to submit repeatedly.
       if (mounted) {
         _snack(e.toString());
       }
@@ -1046,7 +1046,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       }
       return;
     } on Exception catch (e) {
-      // 兜底：注销签名的任何异常都必须有反馈，永不静默。
+      // 兜底：注销签名的任何异常都必须有反馈，永不静默。 / Safety net: always surface errors in the logout signature flow; never fail silently.
       if (mounted) {
         _snack('注销失败：$e');
       }
@@ -1061,7 +1061,7 @@ class _UserProfilePageState extends State<UserProfilePage>
   }
 
   Future<void> _openUserCode() async {
-    // 用户码载荷取该永久公民号当前绑定的 account_id，供加联系人和转账使用。
+    // 用户码载荷取该永久公民号当前绑定的 account_id，供加联系人和转账使用。 / The user code load takes the account_id currently bound by the permanent citizen account for adding contacts and transferring money.
     final source = context.read<ChainDataService?>();
     String accountId = '';
     try {
@@ -1071,7 +1071,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         accountId = citizenAccountIdFromBytes(identity.accountId);
       }
     } on Object {
-      /* 不用缓存或服务端资料补填当前绑定。 */
+      /* 不用缓存或服务端资料补填当前绑定。 / No need to cache or fill in the current binding with server data. */
     }
     if (!mounted) {
       return;
@@ -1142,7 +1142,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// 公开昵称只取后端 `display_name`；缺失时按 CID 稳定生成本地占位昵称。
+  /// 公开昵称只取后端 `display_name`；缺失时按 CID 稳定生成本地占位昵称。 / The public nickname only takes the back-end `display_name`; when missing, the local placeholding nickname is generated stably according to CID.
   String get _displayName {
     return ProfilePresentation.forIdentityKey(
       widget.cidNumber,
@@ -1167,8 +1167,8 @@ class _UserProfilePageState extends State<UserProfilePage>
     return const ColoredBox(color: AppTheme.surfaceMuted);
   }
 
-  /// 他人主页的创作者订阅入口：Square 以公民 CID 为创作者唯一主键。
-  /// 本人主页不显示；CID 不因换绑改变，因此换绑不会重建或丢失订阅态。
+  /// 他人主页的创作者订阅入口：Square 以公民 CID 为创作者唯一主键。 / Creator subscription entrance of other people's homepage: Square takes citizen CID as the creator's only primary key.
+  /// 本人主页不显示；CID 不因换绑改变，因此换绑不会重建或丢失订阅态。 / My homepage is not displayed; CID does not change due to the change of binding, so the change of binding will not rebuild or lose the subscription status.
   Widget? _creatorSubscribeButton() {
     if (_isSelf || !_accessAllowed || !_relationsReady || _session == null) {
       return null;
@@ -1222,7 +1222,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     final session = _session;
     final revision = _postsRevision;
     void accessDenied(SquareApiException error) {
-      // 关系写入后旧列表的迟到拒绝不能关闭新关系下的主页。
+      // 关系写入后旧列表的迟到拒绝不能关闭新关系下的主页。 / After the relationship is written, the late refusal of the old list cannot close the homepage under the new relationship.
       if (revision == _postsRevision && UserProfilePage._privacyDenied(error)) {
         unawaited(_denyAccess(error));
       }
@@ -1298,7 +1298,7 @@ class _UserProfilePageState extends State<UserProfilePage>
 
   @override
   Widget build(BuildContext context) {
-    // 他人缓存不能作为访问许可；直接构造页面也必须经过同一服务端检查。
+    // 他人缓存不能作为访问许可；直接构造页面也必须经过同一服务端检查。 / Other people's caches cannot be used as access permission; direct construction pages must also be checked by the same server.
     if (!_accessAllowed) {
       return Scaffold(
         appBar: AppBar(title: const Text('用户主页')),
@@ -1330,7 +1330,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       child: Scaffold(
         body: RefreshIndicator(
           onRefresh: _refresh,
-          // 外层与当前内层的纵向通知均由页面接收，刷新图标绘制在头图之上。
+          // 外层与当前内层的纵向通知均由页面接收，刷新图标绘制在头图之上。 / The vertical notifications of the outer layer and the current inner layer are received by the page, and the refresh icon is drawn on the header.
           notificationPredicate: (notification) =>
               notification.metrics.axis == Axis.vertical &&
               notification.depth <= 2,
@@ -1345,8 +1345,8 @@ class _UserProfilePageState extends State<UserProfilePage>
                     sliver: SliverAppBar(
                       pinned: true,
                       expandedHeight: expandedHeight,
-                      // 品牌色只作为所有图片均失败时的最底层兜底；完全折叠态由
-                      // CollapsibleHeader 明确绘制真实背景，不再依赖透明 Material 透出页面。
+                      // 品牌色只作为所有图片均失败时的最底层兜底；完全折叠态由 / Use the brand color only as the final fallback after every image fails; the fully collapsed state is handled by
+                      // CollapsibleHeader 明确绘制真实背景，不再依赖透明 Material 透出页面。 / CollapsibleHeader clearly draws the real background and no longer relies on transparent Material to see the page.
                       backgroundColor: AppTheme.primaryDark,
                       surfaceTintColor: Colors.transparent,
                       scrolledUnderElevation: 0,
@@ -1354,7 +1354,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                       elevation: 0,
                       leading: IconButton(
                         icon: const Icon(Icons.chevron_left),
-                        // 背景图明暗不定：加半透明深色圆形底衬保证白色返回箭头始终可读。
+                        // 背景图明暗不定：加半透明深色圆形底衬保证白色返回箭头始终可读。 / The background picture is bright and dark: add a translucent dark round background to ensure that the white return arrow is always readable.
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.black.withValues(alpha: 0.32),
                           foregroundColor: Colors.white,
@@ -1373,7 +1373,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                               : null,
                         ),
                       ],
-                      // 展开头图和固定折叠头图各自明确渲染；不能再以透明背景替代真实图片。
+                      // 展开头图和固定折叠头图各自明确渲染；不能再以透明背景替代真实图片。 / The unfolded header picture and the fixed folding header picture are clearly rendered respectively; the real picture can no longer be replaced with a transparent background.
                       flexibleSpace: CollapsibleHeader(
                         expandedHeight: expandedHeight,
                         bannerHeight: _bannerHeight,
@@ -1407,7 +1407,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                             isNotifying:
                                 _relationsReady &&
                                 (_profile?.isNotifying ?? false),
-                            // 有有效创作者计划时在通知左侧就地出现；不存在时完全不占位。
+                            // 有有效创作者计划时在通知左侧就地出现；不存在时完全不占位。 / When there is a valid creator plan, it appears on the left side of the notification; when it does not exist, it does not occupy the place at all.
                             leading: _creatorSubscribeButton(),
                             onNotify: _toggleNotify,
                             onChat: _openChatWithUser,
@@ -1451,13 +1451,13 @@ class _UserProfilePageState extends State<UserProfilePage>
   }
 }
 
-// 展示头图、头像、身份、昵称、签名及统计和主页动作。
+// 展示头图、头像、身份、昵称、签名及统计和主页动作。 / Display the head picture, avatar, identity, nickname, signature and statistics and homepage actions.
 
-/// 推特式资料卡：头图下方白底，圆角方形头像跨压头图下缘 + 认证勾 +
-/// 展示名/身份CID号/签名/计数 + 右上三图标。
+/// 推特式资料卡：头图下方白底，圆角方形头像跨压头图下缘 + 认证勾 + / Twitter-style information card: white background under the header, rounded square avatar across the lower edge of the header + authentication check +
+/// 展示名/身份CID号/签名/计数 + 右上三图标。 / Display name/identity CID number/signature/count + three icons in the upper right corner.
 ///
-/// 头像用 [Positioned] 上移半个身位跨到头图上；文字为深色（落在白底）；
-/// 数据来自已加载的 [profile]（可空 → 占位）。
+/// 头像用 [Positioned] 上移半个身位跨到头图上；文字为深色（落在白底）； / The avatar uses [Positioned] to move up half of the body to the head picture; the text is dark (falling on a white background);
+/// 数据来自已加载的 [profile]（可空 → 占位）。 / The data comes from the loaded [profile] (empty → placening).
 class ProfileHeaderCard extends StatelessWidget {
   const ProfileHeaderCard({
     super.key,
@@ -1475,44 +1475,44 @@ class ProfileHeaderCard extends StatelessWidget {
     this.onMutualFollowing,
   });
 
-  /// 主页身份主键 cid_number（默认昵称/头像的稳定派生种子）。展示用的当前绑定
-  /// 钱包账户从 [profile].account_id 取。
+  /// 主页身份主键 cid_number（默认昵称/头像的稳定派生种子）。展示用的当前绑定 / Homepage identity primary key cid_number (stable derived seed of default nickname/avatar). The current binding for display
+  /// 钱包账户从 [profile].account_id 取。 / The wallet account is taken from [profile].account_id.
   final String cidNumber;
   final CitizenProfile? profile;
 
-  /// 已校验的本机用户头像缓存；存在时优先于网络 URL。
+  /// 已校验的本机用户头像缓存；存在时优先于网络 URL。 / The verified local user avatar cache; it takes precedence over the network URL when it exists.
   final String? avatarPath;
 
-  /// 头像图片 URL（object_key 解析后的公开媒体地址）；为空显示占位。
+  /// 头像图片 URL（object_key 解析后的公开媒体地址）；为空显示占位。 / Avatar picture URL (public media address after object_key parsing); empty display space.
   final String? avatarUrl;
 
-  /// 完整资料媒体的签名读取器；不携带可复用的一次性证明头。
+  /// 完整资料媒体的签名读取器；不携带可复用的一次性证明头。 / Signature reader for complete media documents; does not carry reusable disposable proof head.
   final ImageProvider? avatarImage;
 
-  /// 页面可传入已核验的本机会员展示提示，正式App头像订阅统一轻节点读模型。
-  /// null 表示尚未确认；提示不授予业务权限，也不从公开资料恢复链上状态。
+  /// 页面可传入已核验的本机会员展示提示，正式App头像订阅统一轻节点读模型。 / The page can be transmitted to the verified local member display prompts, and the official App avatar subscription is a unified light node reading model.
+  /// null 表示尚未确认；提示不授予业务权限，也不从公开资料恢复链上状态。 / Null means that it has not been confirmed; the prompt does not grant business permissions and does not restore the status on the chain from public data.
   final String? confirmedMembershipLevel;
   final bool? confirmedMembershipActive;
 
-  /// 右上三图标（[ProfileActionIcons]）。
+  /// 右上三图标（[ProfileActionIcons]）。 / Three icons in the upper right ([ProfileActionIcons]).
   final Widget actions;
 
   final VoidCallback? onFollowing;
   final VoidCallback? onFollowers;
   final VoidCallback? onMutualFollowing;
 
-  /// 头像尺寸；上移半个身位跨压头图。
+  /// 头像尺寸；上移半个身位跨压头图。 / The size of the head; move up half of the body across the head picture.
   static const double _avatarSize = 80;
   static const double _avatarOverlap = 40;
 
-  /// 统计文字底部到分类文字顶部的产品视觉间距。
+  /// 统计文字底部到分类文字顶部的产品视觉间距。 / Count the product visual distance from the bottom of the text to the top of the classified text.
   static const double statsToCategoryVisualGap = 15;
 
-  /// 资料主体在展开态需要的最小高度。
+  /// 资料主体在展开态需要的最小高度。 / The minimum height required for the data subject in the unfolding state.
   ///
-  /// SliverAppBar 不能从 FlexibleSpaceBar 的子项反向取得自然高度，因此这里按
-  /// 与真实 Column 完全相同的文字样式测量。头像操作带、各段间距、统计与底部留白
-  /// 均固定，个性签名按完整文字的实际行数计算高度。
+  /// SliverAppBar 不能从 FlexibleSpaceBar 的子项反向取得自然高度，因此这里按 / SliverAppBar cannot get the natural height in reverse from the sub-item of FlexibleSpaceBar, so here according to
+  /// 与真实 Column 完全相同的文字样式测量。头像操作带、各段间距、统计与底部留白 / The text style measurement is exactly the same as the real Column. Avatar operation belt, spacing of each section, statistics and white space at the bottom
+  /// 均固定，个性签名按完整文字的实际行数计算高度。 / They are all fixed, and the height of the personalized signature is calculated according to the actual number of lines of the complete text.
   static double requiredHeight(
     BuildContext context, {
     required String profileBio,
@@ -1528,7 +1528,7 @@ class ProfileHeaderCard extends StatelessWidget {
       bool rich = false,
     }) {
       final painter = TextPainter(
-        // 测量在Scaffold外调用，显式使用Material正文样式，并保持统计Text.rich的根样式。
+        // 测量在Scaffold外调用，显式使用Material正文样式，并保持统计Text.rich的根样式。 / The measurement is called outside the Scaffold, the Material body style is explicitly used, and the root style of the statistics Text.rich is maintained.
         text: rich
             ? TextSpan(
                 style: baseStyle,
@@ -1565,8 +1565,8 @@ class ProfileHeaderCard extends StatelessWidget {
                 maxLines: null,
                 maxWidth: MediaQuery.sizeOf(context).width - 32,
               );
-    // SliverAppBar.bottom 与 flexible space 叠层会吃掉约 2.5px；外部高度需同时
-    // 扣除分类文字内部顶部间距并补回叠层，才能得到产品定义的 15px 视觉间距。
+    // SliverAppBar.bottom 与 flexible space 叠层会吃掉约 2.5px；外部高度需同时 / SliverAppBar.bottom and flexible space stacking will eat about 2.5px; the external height needs to be simultaneously
+    // 扣除分类文字内部顶部间距并补回叠层，才能得到产品定义的 15px 视觉间距。 / Only by deducting the top spacing inside the classified text and making up for the layering, the 15px visual spacing defined by the product can be obtained.
     const statsToCategoryOuterGap =
         statsToCategoryVisualGap - ProfileCategoryTabs.labelTopPadding + 2.5;
     return 44 +
@@ -1580,10 +1580,10 @@ class ProfileHeaderCard extends StatelessWidget {
         statsToCategoryOuterGap;
   }
 
-  /// 链上身份档位；无有效会员时徽章据此分色（访客金/投票蓝/竞选红）。
+  /// 链上身份档位；无有效会员时徽章据此分色（访客金/投票蓝/竞选红）。 / On-chain identity file; when there is no valid member, the badge will be colored according to this (visitor gold/voting blue/election red).
   String? get _identityLevel => profile?.cidLevel;
 
-  /// 会员信号；有效态与合法档位共同决定会员徽章的档位色和对勾。
+  /// 会员信号；有效态与合法档位共同决定会员徽章的档位色和对勾。 / Member signal; the valid status and the legal gear jointly determine the gear color and check of the member badge.
   String? get _membershipLevel => confirmedMembershipActive == true
       ? confirmedMembershipLevel
       : profile?.memberLevel;
@@ -1610,7 +1610,7 @@ class ProfileHeaderCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 头像下半部与右上三图标同处一带；头像另由 Positioned 跨压头图。
+                // 头像下半部与右上三图标同处一带；头像另由 Positioned 跨压头图。 / The lower half of the avatar is in the same place as the three icons in the upper right corner; the avatar is also positioned across the header.
                 SizedBox(
                   height: _avatarOverlap + 4,
                   child: Align(
@@ -1732,8 +1732,8 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      // 三项关系统计必须保持同一行；大字体下允许横向查看完整内容，不能把
-      // 系统已经放大的文字再缩回去。
+      // 三项关系统计必须保持同一行；大字体下允许横向查看完整内容，不能把 / The three-term relationship statistics must be kept in the same line; the full content is allowed to be viewed horizontally under the large font, and the full content cannot be
+      // 系统已经放大的文字再缩回去。 / The text that has been enlarged by the system will be retracted.
       child: Text.rich(
         TextSpan(
           children: [
@@ -1759,14 +1759,14 @@ class _Stat extends StatelessWidget {
   }
 }
 
-// 绘制折叠虚化头图和渐变资料区及居中标题。
+// 绘制折叠虚化头图和渐变资料区及居中标题。 / Draw the folded boke header and gradient data area and the title in the middle.
 
-/// 推特式折叠头部：顶部短头图（折叠时渐进虚化）+ 头图下方白底资料区。
+/// 推特式折叠头部：顶部短头图（折叠时渐进虚化）+ 头图下方白底资料区。 / Twitter-style folding head: short header at the top (gradual blur when folded) + white background data area below the header.
 ///
-/// 展开态呈「短头图在上、白底资料在下、头像跨压头图下缘」的推特结构；上滑时
-/// 头图渐进虚化、资料区淡出，折叠满时浮现居中标题（分类标签由外层 SliverAppBar
-/// 的 bottom 固定吸顶）。虚化只作用于头图单图层（[ImageFiltered]），不使用全屏
-/// [BackdropFilter]，避免每帧重算整屏。
+/// 展开态呈「短头图在上、白底资料在下、头像跨压头图下缘」的推特结构；上滑时 / The unfolded state shows the Twitter structure of "the short header picture is at the top, the white background data is at the bottom, and the avatar spans the bottom edge of the head picture"; when sliding up
+/// 头图渐进虚化、资料区淡出，折叠满时浮现居中标题（分类标签由外层 SliverAppBar / The header picture gradually blurs, the data area fades out, and the central title emerges when it is full (the classification label is from the outer layer SliverAppBar
+/// 的 bottom 固定吸顶）。虚化只作用于头图单图层（[ImageFiltered]），不使用全屏 / The bottom is fixed to the ceiling). Bokeh only works on the single layer of the header ([ImageFiltered]) and does not use the full screen.
+/// [BackdropFilter]，避免每帧重算整屏。 / [BackdropFilter], avoid recalculation of the whole screen per frame.
 class CollapsibleHeader extends StatelessWidget {
   const CollapsibleHeader({
     super.key,
@@ -1779,27 +1779,27 @@ class CollapsibleHeader extends StatelessWidget {
     this.collapsedBanner,
   });
 
-  /// SliverAppBar 的 expandedHeight（不含状态栏），用于换算折叠比例。
+  /// SliverAppBar 的 expandedHeight（不含状态栏），用于换算折叠比例。 / The expandedHeight of SliverAppBar (without the status bar) is used to calculate the folding ratio.
   final double expandedHeight;
 
-  /// 顶部头图高度（不含状态栏）；资料区从头图下缘开始。
+  /// 顶部头图高度（不含状态栏）；资料区从头图下缘开始。 / The height of the top header (excluding the status bar); the data area starts from the lower edge of the header.
   final double bannerHeight;
 
-  /// SliverAppBar 底部分类栏高度；折叠比例必须把它计入最小高度。
+  /// SliverAppBar 底部分类栏高度；折叠比例必须把它计入最小高度。 / The height of the classification bar at the bottom of SliverAppBar; the folding ratio must be included in the minimum height.
   final double bottomHeight;
 
-  /// 头图下方的白底资料主体（头像/名/计数等），随折叠淡出。
+  /// 头图下方的白底资料主体（头像/名/计数等），随折叠淡出。 / The white background data body (avatar/name/count, etc.) below the head picture fades out with folding.
   final Widget foreground;
 
-  /// 折叠满时浮现的居中标题。
+  /// 折叠满时浮现的居中标题。 / The central title that emerges when the fold is full.
   final String collapsedTitle;
 
-  /// 头图图层；为空时纯品牌色平铺。
+  /// 头图图层；为空时纯品牌色平铺。 / Head map layer; flat for empty time pure brand color.
   final Widget? banner;
 
-  /// 完全折叠后固定铺在状态栏安全区和工具栏下方的同一真实背景图。
+  /// 完全折叠后固定铺在状态栏安全区和工具栏下方的同一真实背景图。 / After being completely folded, the same real background picture is laid under the status bar safety area and the toolbar.
   ///
-  /// 该图层不参与展开头图的强模糊，也不依赖 AppBar 透明色“透出”页面。
+  /// 该图层不参与展开头图的强模糊，也不依赖 AppBar 透明色“透出”页面。 / The layer does not participate in the strong blurring of the unfolding header, nor does it rely on the AppBar transparent color "through" page.
   final Widget? collapsedBanner;
 
   static const double _maxBlurSigma = 18;
@@ -1817,7 +1817,7 @@ class CollapsibleHeader extends StatelessWidget {
         final span = (maxHeight - minHeight).clamp(1.0, double.infinity);
         final scroll = (maxHeight - constraints.maxHeight).clamp(0.0, span);
         final collapse = scroll / span;
-        // 长资料先滚动完超屏部分，再按原规则淡出；普通高度的位移仍为0。
+        // 长资料先滚动完超屏部分，再按原规则淡出；普通高度的位移仍为0。 / The long data scrolls through the super-screen part first, and then fades out according to the original rules; the displacement of the normal height is still 0.
         final viewport =
             MediaQuery.sizeOf(context).height -
             MediaQuery.paddingOf(context).bottom;
@@ -1828,11 +1828,11 @@ class CollapsibleHeader extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            // 白底铺满，头图下方即为白色资料区。
+            // 白底铺满，头图下方即为白色资料区。 / The white background is covered, and below the header is the white data area.
             const Positioned.fill(
               child: ColoredBox(color: AppTheme.surfaceCard),
             ),
-            // 顶部短头图：折叠时渐进虚化。
+            // 顶部短头图：折叠时渐进虚化。 / Short header at the top: gradual blur when folding.
             Positioned(
               top: 0,
               left: 0,
@@ -1847,10 +1847,10 @@ class CollapsibleHeader extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    // 品牌色平铺兜底：无背景图或加载失败时透出。
+                    // 品牌色平铺兜底：无背景图或加载失败时透出。 / Flat brand-color fallback, visible when there is no background image or when loading fails.
                     const ColoredBox(color: AppTheme.primaryDark),
                     if (banner != null) Positioned.fill(child: banner!),
-                    // 压暗层保证返回/菜单/标题白字在头图上可读。
+                    // 压暗层保证返回/菜单/标题白字在头图上可读。 / The dark layer ensures that the return/menu/title white characters are readable on the header picture.
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -1864,8 +1864,8 @@ class CollapsibleHeader extends StatelessWidget {
                 ),
               ),
             ),
-            // 完全折叠态必须明确绘制真实背景，不能把“Material 透明”等同于“显示背景”。
-            // 独立固定层只覆盖状态栏安全区和工具栏，分类栏仍由外层保持白底。
+            // 完全折叠态必须明确绘制真实背景，不能把“Material 透明”等同于“显示背景”。 / The completely folded state must clearly draw the real background, and "Material transparency" cannot be equimated with "display background".
+            // 独立固定层只覆盖状态栏安全区和工具栏，分类栏仍由外层保持白底。 / The independent fixed layer only covers the status bar security area and toolbar, and the classification bar is still white from the outer layer.
             Positioned(
               top: 0,
               left: 0,
@@ -1884,7 +1884,7 @@ class CollapsibleHeader extends StatelessWidget {
                 ),
               ),
             ),
-            // 折叠满时浮现的居中标题。
+            // 折叠满时浮现的居中标题。 / The central title that emerges when the fold is full.
             Positioned(
               top: topPadding,
               left: AppLayout.scaled(context, 56),
@@ -1913,7 +1913,7 @@ class CollapsibleHeader extends StatelessWidget {
                 ),
               ),
             ),
-            // 资料区：超屏时先随原页面上移，读完后淡出；头像仍跨压头图下缘。
+            // 资料区：超屏时先随原页面上移，读完后淡出；头像仍跨压头图下缘。 / Data area: When the screen is over, move to the original page first, and fade out after reading; the avatar still crosses the lower edge of the header picture.
             Positioned(
               top: bannerBottom - offset,
               left: 0,
@@ -1933,11 +1933,11 @@ class CollapsibleHeader extends StatelessWidget {
   }
 }
 
-// 按帖子语义展示竞选、文章、视频和公文互斥分类。
+// 按帖子语义展示竞选、文章、视频和公文互斥分类。 / Display campaigns, articles, videos and official documents according to the semantics of posts.
 
-/// 用户主页四类互斥内容：竞选优先，普通文章归文章，普通视频归视频，
-/// 其余普通公文（纯文字或图片）归公文。底层使用
-/// posts 数据语义，避免展示文案调整污染 API 与存储契约。
+/// 用户主页四类互斥内容：竞选优先，普通文章归文章，普通视频归视频， / There are four types of mutually exclusive content on the user's homepage: election priority, ordinary articles belong to articles, ordinary videos belong to videos,
+/// 其余普通公文（纯文字或图片）归公文。底层使用 / The rest of the ordinary official documents (pure text or pictures) are official documents. Use at the bottom
+/// posts 数据语义，避免展示文案调整污染 API 与存储契约。 / Posts data semantics, avoid display copy adjustment pollution API and storage contract.
 enum ProfileTab {
   posts('公文'),
   campaign('竞选'),
@@ -1949,10 +1949,10 @@ enum ProfileTab {
   final String label;
 }
 
-/// 折叠头下方固定的分类标签栏（挂在 SliverAppBar.bottom，折叠后固定）。
+/// 折叠头下方固定的分类标签栏（挂在 SliverAppBar.bottom，折叠后固定）。 / The fixed classification tab bar under the folding head (hangs on SliverAppBar.bottom, fixed after folding).
 ///
-/// 屏幕边缘到首尾文字、相邻分类文字之间共五段视觉空隙必须相等。间距按当前
-/// 可用宽度、平台字体和系统文字倍率动态计算，不能依赖等宽 Tab 或固定像素。
+/// 屏幕边缘到首尾文字、相邻分类文字之间共五段视觉空隙必须相等。间距按当前 / A total of five visual gaps between the edge of the screen and the first and last text and the adjacent classified text must be equal. The spacing is according to the current
+/// 可用宽度、平台字体和系统文字倍率动态计算，不能依赖等宽 Tab 或固定像素。 / It can be dynamically calculated with width, platform font and system text magnification, and cannot rely on equal width Tab or fixed pixels.
 class ProfileCategoryTabs extends StatelessWidget
     implements PreferredSizeWidget {
   const ProfileCategoryTabs({
@@ -1970,10 +1970,10 @@ class ProfileCategoryTabs extends StatelessWidget
   final int videos;
   final int articles;
 
-  /// 分类栏保持紧凑，避免 Tab 默认高度在统计文字下方制造假空白。
+  /// 分类栏保持紧凑，避免 Tab 默认高度在统计文字下方制造假空白。 / The classification bar should be compact to avoid the default height of Tab from creating fake spaces under the statistical text.
   static const double height = 36;
 
-  /// 增高后的分类栏上下留白保持均衡，不恢复 Material 默认的过高 Tab。
+  /// 增高后的分类栏上下留白保持均衡，不恢复 Material 默认的过高 Tab。 / Leave white white above and below in the increased classification bar to maintain balance, and do not restore the default overheight Tab of Material.
   static const double labelTopPadding = 8;
 
   static final TextStyle _labelStyle = TextStyle(
@@ -1981,15 +1981,15 @@ class ProfileCategoryTabs extends StatelessWidget
     fontWeight: FontWeight.w700,
   );
 
-  /// 数量作为分类名称的次级信息，字号和字重必须明显更轻，不与分类名称争夺层级。
+  /// 数量作为分类名称的次级信息，字号和字重必须明显更轻，不与分类名称争夺层级。 / As the secondary information of the classification name, the font size and word weight must be significantly lighter, and do not compete with the classification name for the hierarchy.
   static final TextStyle _countStyle = TextStyle(
     color: AppTheme.textTertiary,
     fontSize: AppLayout.scaledValue(11),
     fontWeight: FontWeight.w400,
   );
 
-  /// Flutter 可滚动 TabBar 对混合字号 TextSpan 的实际取整宽度比 TextPainter 汇总值
-  /// 多 2.2px；计算间距时先扣除，避免仅最右侧空隙比其余四段更窄。
+  /// Flutter 可滚动 TabBar 对混合字号 TextSpan 的实际取整宽度比 TextPainter 汇总值 / Flutter scrollable TabBar The actual whole width of the mixed font size TextSpan is better than the summary value of TextPainter
+  /// 多 2.2px；计算间距时先扣除，避免仅最右侧空隙比其余四段更窄。 / 2.2px more; deduct first when calculating the spacing to avoid only the rightmost gap being narrower than the other four segments.
   static const double _trailingLayoutBoundary = 2.2;
 
   @override
@@ -2026,8 +2026,8 @@ class ProfileCategoryTabs extends StatelessWidget
             )..layout();
             return sum + painter.width;
           });
-          // 四项复合文字形成左外侧、三段内部、右外侧共五段空隙。TabBar 的外部
-          // padding 与每个标签的单侧 padding 各取空隙的一半，组合后恰好相等。
+          // 四项复合文字形成左外侧、三段内部、右外侧共五段空隙。TabBar 的外部 / The four composite characters form a total of five gaps on the left outer side, three insides, and on the right outer side. The outside of TabBar
+          // padding 与每个标签的单侧 padding 各取空隙的一半，组合后恰好相等。 / The padding and the single-sided padding of each label take half of the gap, which is exactly equal after combination.
           final visualGap =
               ((constraints.maxWidth - labelsWidth - _trailingLayoutBoundary) /
                       (ProfileTab.values.length + 1))
@@ -2040,7 +2040,7 @@ class ProfileCategoryTabs extends StatelessWidget
           return TabBar(
             controller: controller,
             isScrollable: true,
-            // 显式使用 start，禁止 Material 3 默认 startOffset 再注入 52px。
+            // 显式使用 start，禁止 Material 3 默认 startOffset 再注入 52px。 / Explicitly use start, prohibiting Material 3 default startOffset and then injecting 52px.
             tabAlignment: TabAlignment.start,
             padding: gapInsets,
             labelPadding: gapInsets,
@@ -2076,13 +2076,13 @@ class ProfileCategoryTabs extends StatelessWidget
   }
 }
 
-// 呈现关注、私信及发帖通知开关，协调当前关系动作。
+// 呈现关注、私信及发帖通知开关，协调当前关系动作。 / Present follow, private message and posting notification switches to coordinate the current relationship actions.
 
-/// 头像行右上角对主页主人的操作；本人仅显示通用关注/取关入口。
+/// 头像行右上角对主页主人的操作；本人仅显示通用关注/取关入口。 / The operation of the owner of the homepage in the upper right corner of the avatar line; I only show the general follow/releaving entrance.
 ///
-/// 通知 = 关注后收其发帖通知（红点+声音）、聊天 = 给该用户发消息、关注 = 关注/取关该用户。
-/// 通知归属挂在关注关系上：关注即默认开通知，铃铛按用户静音/取消静音；未关注时点铃铛提示先关注。
-/// 本人不显示通知、私信和订阅入口；编辑资料仍在右上 ⋮ 菜单。
+/// 通知 = 关注后收其发帖通知（红点+声音）、聊天 = 给该用户发消息、关注 = 关注/取关该用户。 / Notification = receive their posting notification (red dot + sound) after following, chat = send a message to the user, follow = follow/unfollow the user.
+/// 通知归属挂在关注关系上：关注即默认开通知，铃铛按用户静音/取消静音；未关注时点铃铛提示先关注。 / Notification attribution hangs on the follow-up relationship: if you follow, the notification will be turned on by default, and the bell will be muted/unmute by the user; when you are not following, press the bell to prompt you to follow first.
+/// 本人不显示通知、私信和订阅入口；编辑资料仍在右上 ⋮ 菜单。 / I don't show notifications, private messages and subscription entrances; editing materials are still in the upper right corner ⋮ menu.
 class ProfileActionIcons extends StatelessWidget {
   const ProfileActionIcons({
     super.key,
@@ -2099,23 +2099,23 @@ class ProfileActionIcons extends StatelessWidget {
   final bool isSelf;
   final bool isFollowing;
 
-  /// 是否已开启该用户的发帖通知（= 已关注且未静音）；铃铛据此高亮/实心。
+  /// 是否已开启该用户的发帖通知（= 已关注且未静音）；铃铛据此高亮/实心。 / Whether the user's posting notification has been turned on (= followed and not muted); the bell is highlighted/solid according to this.
   final bool isNotifying;
 
-  /// false=操作暂不可用；本人关系由isSelf控制，不禁止自关注。
+  /// false=操作暂不可用；本人关系由isSelf控制，不禁止自关注。 / false=Operation is temporarily unavailable; my relationship is controlled by isSelf, and self-following is not prohibited.
   final bool enabled;
 
-  /// 可选的创作者订阅入口；有有效创作者计划才构建，固定在通知图标左侧。
-  /// 入口只占本操作行的横向空间，不得改变主页资料区高度。
+  /// 可选的创作者订阅入口；有有效创作者计划才构建，固定在通知图标左侧。 / Optional creator subscription entrance; only built with a valid creator plan, fixed on the left side of the notification icon.
+  /// 入口只占本操作行的横向空间，不得改变主页资料区高度。 / The entrance only occupies the horizontal space of this operation line, and the height of the home page data area must not be changed.
   final Widget? leading;
 
-  /// 通知：开/关该用户发帖通知（须已关注）。
+  /// 通知：开/关该用户发帖通知（须已关注）。 / Notice: Turn on/off the user's posting notification (must have been followed).
   final VoidCallback? onNotify;
 
-  /// 聊天：给该用户发消息。
+  /// 聊天：给该用户发消息。 / Chat: Send a message to the user.
   final VoidCallback? onChat;
 
-  /// 关注：关注/取关该用户。
+  /// 关注：关注/取关该用户。 / Follow: Follow/ Unfollow the user.
   final VoidCallback? onToggleFollow;
 
   @override
@@ -2168,13 +2168,13 @@ class _CircleIcon extends StatelessWidget {
   final IconData icon;
   final String tooltip;
 
-  /// 激活态（如已关注）用品牌色描边与图标高亮。
+  /// 激活态（如已关注）用品牌色描边与图标高亮。 / The activation state (if it has been followed) is highlighted with brand color strokes and icons.
   final bool active;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    // onTap==null 视为禁用：图标与描边转灰，不可点。
+    // onTap==null 视为禁用：图标与描边转灰，不可点。 / onTap==null is considered disabled: icons and strokes turn gray and cannot be clicked.
     final disabled = onTap == null;
     final color = disabled
         ? AppTheme.textTertiary
@@ -2206,11 +2206,11 @@ class _CircleIcon extends StatelessWidget {
   }
 }
 
-// 展示用户码及按本人权限提供的资料编辑和注销菜单。
+// 展示用户码及按本人权限提供的资料编辑和注销菜单。 / Display the user code and the information editing and logout menu provided by yourself.
 
 enum ProfileMenuAction { userCode, editProfile, deleteAccount }
 
-/// 右上角竖三点菜单：用户码常驻；编辑资料和注销用户仅本人。
+/// 右上角竖三点菜单：用户码常驻；编辑资料和注销用户仅本人。 / Vertical three-point menu in the upper right corner: the user code is permanent; the user who edits and logs out is only for himself.
 class ProfileKebabMenu extends StatelessWidget {
   const ProfileKebabMenu({
     super.key,
@@ -2224,13 +2224,13 @@ class ProfileKebabMenu extends StatelessWidget {
   final VoidCallback? onUserCode;
   final VoidCallback? onEditProfile;
 
-  /// 注销用户（仅本人，破坏性）：硬删除该用户在 Cloudflare 的全部数据。
+  /// 注销用户（仅本人，破坏性）：硬删除该用户在 Cloudflare 的全部数据。 / Log out of the user (only myself, destructive): hard delete all the data of the user in Cloudflare.
   final VoidCallback? onDeleteAccount;
 
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<ProfileMenuAction>(
-      // 背景图明暗不定：三点图标套一枚半透明深色圆形底衬，保证白色图标始终可读。
+      // 背景图明暗不定：三点图标套一枚半透明深色圆形底衬，保证白色图标始终可读。 / The background picture is uncertain: the three-point icon is covered with a translucent dark round background to ensure that the white icon is always readable.
       padding: EdgeInsets.zero,
       icon: CircleAvatar(
         radius: AppLayout.scaled(context, 18),
@@ -2266,7 +2266,7 @@ class ProfileKebabMenu extends StatelessWidget {
             value: ProfileMenuAction.editProfile,
             child: _MenuRow(icon: Icons.edit_outlined, label: '编辑资料'),
           ),
-        // 注销放末位（破坏性），仅本人可见，红色区分。
+        // 注销放末位（破坏性），仅本人可见，红色区分。 / Cancel the last position (destructive), only the person can see, red is distinguished.
         if (isSelf)
           PopupMenuItem(
             enabled: onDeleteAccount != null,
@@ -2288,7 +2288,7 @@ class _MenuRow extends StatelessWidget {
   final IconData icon;
   final String label;
 
-  /// 行主色；破坏性项传 [AppTheme.danger]，其余用默认次要色。
+  /// 行主色；破坏性项传 [AppTheme.danger]，其余用默认次要色。 / The main color; destructive item transmission [AppTheme.danger], and the rest use the default secondary color.
   final Color? color;
 
   @override
@@ -2304,10 +2304,10 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
-// 统一显示受保护头像、默认图形和身份徽章。
+// 统一显示受保护头像、默认图形和身份徽章。 / Uniform display of protected avatars, default graphics and identity badges.
 
-/// 用户公开资料统一头像。用户主页与通讯录共用同一套圆角、默认头像和身份徽章，
-/// 避免不同入口把同一个用户展示成两套视觉身份。
+/// 用户公开资料统一头像。用户主页与通讯录共用同一套圆角、默认头像和身份徽章， / Users' public information unifies the avatar. The user's homepage and address book share the same set of rounded corners, default avatars and identity badges.
+/// 避免不同入口把同一个用户展示成两套视觉身份。 / Avoid different entrances showing the same user into two sets of visual identities.
 class ProfileAvatar extends StatefulWidget {
   const ProfileAvatar({
     super.key,
@@ -2333,11 +2333,11 @@ class ProfileAvatar extends StatefulWidget {
   final String? imagePath;
   final String? imageUrl;
 
-  /// 资料和名片图片统一使用当前会话的受保护读取器。
+  /// 资料和名片图片统一使用当前会话的受保护读取器。 / Data and business card pictures use the protected reader of the current session uniformly.
   final ImageProvider? imageProvider;
 
-  /// null 时按 imagePath/imageUrl/imageProvider 推导。明确为 true 表示用户已经设置图片；即使本机
-  /// 缓存和网络暂不可用，也只能显示中性占位，不能冒充“从未设置”回退内置随机图。
+  /// null 时按 imagePath/imageUrl/imageProvider 推导。明确为 true 表示用户已经设置图片；即使本机 / Derive by imagePath/imageUrl/imageProvider when null. It is clear that true means that the user has set the picture; even if the machine
+  /// 缓存和网络暂不可用，也只能显示中性占位，不能冒充“从未设置”回退内置随机图。 / If both cache and network are temporarily unavailable, show only a neutral placeholder; never pretend the image was never set and substitute a built-in random image.
   final bool? userImageSet;
   final String? cidLevel;
   final String? memberLevel;
@@ -2347,8 +2347,8 @@ class ProfileAvatar extends StatefulWidget {
   final double? borderRadius;
   final bool showBadge;
 
-  /// 徽章向头像右下角外溢的逻辑像素。默认值保持各公共列表现状；需要抵消头像边框或
-  /// 特殊头部视觉边界时，由调用入口明确覆盖，徽章样式和身份判断仍只有一套实现。
+  /// 徽章向头像右下角外溢的逻辑像素。默认值保持各公共列表现状；需要抵消头像边框或 / The logical pixel overflowing from the badge to the lower right corner of the avatar. The default value maintains the status of each public list; it needs to offset the avatar border or
+  /// 特殊头部视觉边界时，由调用入口明确覆盖，徽章样式和身份判断仍只有一套实现。 / When the visual boundary of the special head is clearly covered by the call entrance, there is still only one set of badge style and identity judgment.
   final double badgeOverflow;
 
   @override
@@ -2386,7 +2386,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         RegExp(
           r'^[A-Z0-9]+-[A-Z0-9]+-[0-9]{9}-[0-9]{4,10}$',
         ).hasMatch(widget.seed) &&
-        // CID 年份采用 u32 的规范十进制，旧四位年份保持不变。
+        // CID 年份采用 u32 的规范十进制，旧四位年份保持不变。 / The CID year adopts the standard decimal system of u32, and the old four-digit year remains unchanged.
         year != null && year <= 0xffffffff &&
         year.toString().padLeft(4, '0') == yearText) {
       _release = _source?.watchCitizen(widget.seed);
@@ -2530,17 +2530,17 @@ class _StableDefaultAvatar extends StatelessWidget {
   }
 }
 
-// 统一展示含永久CID及当前账户的固定用户码。
+// 统一展示含永久CID及当前账户的固定用户码。 / Uniformly display the fixed user code including permanent CID and current account.
 
-/// 用户码展示页(`QR_V1 k=3 user_contact`,固定码)。
+/// 用户码展示页(`QR_V1 k=3 user_contact`,固定码)。 / User code display page (`QR_V1 k=3 user_contact`, fixed code).
 ///
-/// 用户码表达「人」——永久 CID 与其当前绑定账户(码内不含昵称)。本人可从
-/// “我的”背景图或用户主页进入，他人从其用户主页进入；所有入口复用本页。
-/// 只有链上 CID↔AccountId 闭环命中的身份账户才能出这张码。账户维度的展示走账户码
-/// (`lib/wallet/wallet_qr_dialog.dart`),一笔收款请求走收款码;三者按入口分类,
-/// 本页不做任何「该出哪种码」的运行时判断。
+/// 用户码表达「人」——永久 CID 与其当前绑定账户(码内不含昵称)。本人可从 / The user code expresses "people" - permanent CID and its current binding account (the code does not include the nickname). I can from
+/// “我的”背景图或用户主页进入，他人从其用户主页进入；所有入口复用本页。 / "My" background picture or user's homepage is entered, and others enter from their user's homepage; all entrances reuse this page.
+/// 只有链上 CID↔AccountId 闭环命中的身份账户才能出这张码。账户维度的展示走账户码 / Only the identity account hit by CID↔AccountId closed loop on the chain can get this code. The display of the account dimension goes to the account code
+/// (`wallet/lib/account/card.dart`),一笔收款请求走收款码;三者按入口分类, / (wallet/lib/account/card.dart); individual payment requests use payment codes. The three code types are selected by their entry points,
+/// 本页不做任何「该出哪种码」的运行时判断。 / This page does not make any runtime judgment of "which code should be issued".
 ///
-/// 用户码是唯一能写入通讯录的码:通讯录关系必须锚永久 CID,不能锚会换绑的账户。
+/// 用户码是唯一能写入通讯录的码:通讯录关系必须锚永久 CID,不能锚会换绑的账户。 / The user code is the only code that can be written to the address book: the address book relationship must be anchored to the permanent CID, and cannot be anchored to the account that will be rebound.
 class UserQrPage extends StatelessWidget {
   const UserQrPage({
     super.key,
@@ -2551,22 +2551,22 @@ class UserQrPage extends StatelessWidget {
     this.isSelf = false,
   });
 
-  /// SDK已编码的用户码；页面只展示，不解析或构造QR_V1。
+  /// SDK已编码的用户码；页面只展示，不解析或构造QR_V1。 / SDK has encoded user code; the page only displays, does not parse or construct QR_V1.
   final String qrData;
 
-  /// 永久公民身份号,身份主键。
+  /// 永久公民身份号,身份主键。 / Permanent citizenship number, identity primary key.
   final String cidNumber;
 
-  /// 公开昵称,只作展示。
+  /// 公开昵称,只作展示。 / Public nicknames are only for display.
   final String displayName;
 
-  /// CID 当前绑定的钱包账户(0x + 64hex)。
+  /// CID 当前绑定的钱包账户(0x + 64hex)。 / CID's currently bound wallet account (0x + 64hex).
   final String accountId;
 
-  /// 本人用户码显式标记“我的”；他人页面不得冒充本人。
+  /// 本人用户码显式标记“我的”；他人页面不得冒充本人。 / My user code is explicitly marked as "My"; other people's pages are not allowed to impersonate me.
   final bool isSelf;
 
-  /// 展示态 CC58 地址(account_id 为授权真源,cc58 仅用于展示与二维码载荷)。
+  /// 展示态 CC58 地址(account_id 为授权真源,cc58 仅用于展示与二维码载荷)。 / Display state CC58 address (account_id is the authorized source, cc58 is only used for display and QR code load).
   String get _cc58Address => citizenCc58FromAccountId(accountId);
 
   @override

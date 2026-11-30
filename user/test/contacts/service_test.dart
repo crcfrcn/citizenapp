@@ -1,4 +1,4 @@
-// 验证联系人排序、同步及身份隔离。
+// 验证联系人排序、同步及身份隔离。 / Verify the sorting, synchronization and identity isolation of contacts.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_user/contacts/service.dart'
@@ -35,7 +35,7 @@ void main() {
   group('contact_sync_test', suite122);
 }
 
-// 验证备注字符范围及数字、拼音和英文排序。
+// 验证备注字符范围及数字、拼音和英文排序。 / Verify the character range of the notes and the sorting of numbers, pinyin and English.
 
 void suite121() {
   test('备注仅允许汉字及英文字母，可留空', () {
@@ -63,7 +63,7 @@ void suite121() {
   });
 }
 
-// 验证联系人本地优先、增量备份、离线重试及整批合并。
+// 验证联系人本地优先、增量备份、离线重试及整批合并。 / Verify the local priority of contacts, incremental backup, offline retry and whole batch merge.
 
 const owner = 'CID-1';
 late String ownerAccount;

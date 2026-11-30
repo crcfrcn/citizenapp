@@ -1,4 +1,4 @@
-// 个人账户模型、入口、列表、详情及导航合同。
+// 个人账户模型、入口、列表、详情及导航合同。 / Personal account model, entrance, list, details and navigation contract.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:async';
@@ -20,7 +20,7 @@ import 'proposals.dart';
 import 'chain.dart';
 import 'storage.dart';
 
-// 个人账户的展示与导航主体，不是机构CID或InstitutionInfo。
+// 个人账户的展示与导航主体，不是机构CID或InstitutionInfo。 / The display and navigation body of personal accounts is not the institution CID or InstitutionInfo.
 class PersonalAccountInfo {
   const PersonalAccountInfo({
     required this.fullName,
@@ -47,7 +47,7 @@ class PersonalAccountInfo {
       );
 }
 
-/// 根App只装配通用转账页面；个人详情与成员页面由本包自己构造。
+/// 根App只装配通用转账页面；个人详情与成员页面由本包自己构造。 / The root App is only equipped with a general transfer page; personal details and member pages are constructed by this package itself.
 class PersonalNavigation {
   const PersonalNavigation({required this.transfer});
   final Widget Function({
@@ -60,16 +60,16 @@ class PersonalNavigation {
   transfer;
 }
 
-// 提供交易页进入个人多签账户列表的整卡入口。
+// 提供交易页进入个人多签账户列表的整卡入口。 / Provide the transaction page to enter the whole card entrance of the personal multi-signed account list.
 
-/// 交易页顶部「多签账户」入口卡片。
+/// 交易页顶部「多签账户」入口卡片。 / "Multi-sign Account" entrance card at the top of the transaction page.
 ///
-/// 与同目录的多签转账入口卡片同形：左图标 + 标题 + 右向 chevron，整张卡是点击区
-/// （chevron 只作指示，不单独包 InkWell）。
+/// 与同目录的多签转账入口卡片同形：左图标 + 标题 + 右向 chevron，整张卡是点击区 / Same shape as the multi-sign transfer entrance card of the same directory: left icon + title + right chevron, the whole card is the click area
+/// （chevron 只作指示，不单独包 InkWell）。 / (Chevron only gives instructions, does not pack InkWell separately).
 class PersonalAccountEntryCard extends StatelessWidget {
   const PersonalAccountEntryCard({super.key, this.onTap});
 
-  /// 默认打开多签账户列表；测试可注入替身断言路由。
+  /// 默认打开多签账户列表；测试可注入替身断言路由。 / By default, the multi-sign account list is opened; the test can inject alias assertions routing.
   final VoidCallback? onTap;
 
   @override
@@ -89,8 +89,8 @@ class PersonalAccountEntryCard extends StatelessWidget {
             child: Row(
               children: [
                 RotatedBox(
-                  // Material 的分享关系图旋转后为“一上两下”圆形节点，
-                  // 与确认稿的多签关系结构和线性描边最接近。
+                  // Material 的分享关系图旋转后为“一上两下”圆形节点， / After the rotation of the sharing relationship diagram of Material, it is a "one up and two down" circular node.
+                  // 与确认稿的多签关系结构和线性描边最接近。 / It is closest to the multi-sign relationship structure and linear stroke of the confirmation draft.
                   quarterTurns: 1,
                   child: Icon(
                     Icons.share_outlined,
@@ -111,7 +111,7 @@ class PersonalAccountEntryCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                // 与链上交易状态行右侧同一颗 chevron。
+                // 与链上交易状态行右侧同一颗 chevron。 / The same chevron on the right side of the on-chain trading status line.
                 Icon(Icons.chevron_right, size: AppLayout.scaled(context, 22)),
               ],
             ),
@@ -128,14 +128,14 @@ class PersonalAccountEntryCard extends StatelessWidget {
   }
 }
 
-// 发现、刷新并展示本机相关个人多签账户。
+// 发现、刷新并展示本机相关个人多签账户。 / Discover, refresh and display the personal multi-signing accounts related to this machine.
 
-// 个人多签账户列表页。
+// 个人多签账户列表页。 / Personal multi-sign account list page.
 //
-// 设计边界：
-// - 本页只读取、发现、刷新和展示个人多签账户。
-// - 机构账户由 OnChina 注册局登记，CitizenApp 这里不再发现或展示机构多签。
-// - 入口放在交易 tab，避免把个人自助多签与机构登记流程混在一起。
+// 设计边界： / Design boundary:
+// - 本页只读取、发现、刷新和展示个人多签账户。 / This page only reads, discovers, refreshes, and displays personal multisig accounts.
+// - 机构账户由 OnChina 注册局登记，CitizenApp 这里不再发现或展示机构多签。 / - The institutional account is registered by the OnChina registry, and CitizenApp will no longer find or display more institutional signatures here.
+// - 入口放在交易 tab，避免把个人自助多签与机构登记流程混在一起。 / - The entrance is placed in the transaction tab to avoid mixing personal self-service multi-signing with the institutional registration process.
 
 class PersonalAccountListPage extends StatefulWidget {
   const PersonalAccountListPage({super.key});
@@ -191,7 +191,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
     try {
       await _readFromIsar();
     } catch (_) {
-      // 本地库异常不阻塞页面进入，用户仍可通过下拉刷新重试。
+      // 本地库异常不阻塞页面进入，用户仍可通过下拉刷新重试。 / The local library abnormality does not block the page entry, and users can still try again by pulling down to refresh.
     }
     if (!mounted) return;
     setState(() => _loading = false);
@@ -277,7 +277,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
         personals.map((p) => p.accountId),
       );
     } catch (_) {
-      // 批量查链失败时保留本地旧状态，不能把网络失败写成已注销。
+      // 批量查链失败时保留本地旧状态，不能把网络失败写成已注销。 / When the batch chain search fails, keep the local old state, and the network failure cannot be written as logged out.
       return;
     }
 
@@ -320,15 +320,15 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
           }
         });
       } catch (_) {
-        // 单个账户刷新失败只跳过该账户，避免影响整页列表。
+        // 单个账户刷新失败只跳过该账户，避免影响整页列表。 / If a single account fails to refresh, only skip the account to avoid affecting the whole page list.
       }
     }
   }
 
   Future<void> _deletePersonalGhost(String accountId) async {
     await UserIsar.instance.writeTxn((isar) async {
-      // 旧版本曾在 tx_hash 返回后提前写入本地多签；若链上没有账户
-      // 且创建提案也不存在，说明它从未上链，不能展示为“已注销”。
+      // 旧版本曾在 tx_hash 返回后提前写入本地多签；若链上没有账户 / The old version has been written to the local multi-sign in advance after tx_hash returns; if there is no account on the chain
+      // 且创建提案也不存在，说明它从未上链，不能展示为“已注销”。 / And the creation proposal does not exist, which means that it has never been on the chain and cannot be displayed as "logged out".
       await isar
           .collection<wallet_store.Account>()
           .where()
@@ -358,7 +358,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
     var anyChanged = false;
     var completed = false;
     try {
-      // 这里只做个人多签发现，扫描结果直接交给个人多签服务处理。
+      // 这里只做个人多签发现，扫描结果直接交给个人多签服务处理。 / Here, only individual multi-signing discovery is done, and the scanning results are directly handed over to the personal multi-signing service for processing.
       final scan = await _scanService.scanAll(
         onProgress: (scanned, total, decoded) {
           if (!mounted) return;
@@ -743,11 +743,11 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
   }
 }
 
-// 展示个人多签资料、余额、管理员及提案历史。
+// 展示个人多签资料、余额、管理员及提案历史。 / Display personal multi-signature information, balance, administrator and proposal history.
 
-/// 个人多签账户详情页。
+/// 个人多签账户详情页。 / Personal multi-sign account details page.
 ///
-/// 展示个人多签名称、地址、余额、状态、管理员列表和个人提案历史。
+/// 展示个人多签名称、地址、余额、状态、管理员列表和个人提案历史。 / Display the personal multi-signature, address, balance, status, administrator list and personal proposal history.
 class PersonalManageAccountInfoPage extends StatefulWidget {
   const PersonalManageAccountInfoPage({
     super.key,
@@ -762,7 +762,7 @@ class PersonalManageAccountInfoPage extends StatefulWidget {
   final PersonalAccountInfo account;
   final String? initialLocalStatus;
 
-  /// 测试可注入公开资源边界；正式入口使用SDK链读及钱包状态。
+  /// 测试可注入公开资源边界；正式入口使用SDK链读及钱包状态。 / The test can inject the boundary of public resources; the official entrance uses SDK chain reading and wallet status.
   final PersonalManageService? manageService;
   final PersonalProposalHistoryService? historyService;
   final Future<CitizenWalletState> Function()? walletStateLoader;
@@ -786,8 +786,8 @@ class _PersonalManageAccountInfoPageState
   bool _isClosed = false;
   bool _revoking = false;
 
-  /// 账户余额(元):Active 来自链上 freeFen,Pending 来自本机 Isar
-  /// action.snapshot_data.amount_fen(发起人承诺入金)。
+  /// 账户余额(元):Active 来自链上 freeFen,Pending 来自本机 Isar / Account balance (yuan): Active from the chain freeFen, Pending from the local Isar
+  /// action.snapshot_data.amount_fen(发起人承诺入金)。 / Action.snapshot_data.amount_fen (the promoter promises to deposit money).
   BigInt? _pendingAmountFen;
   BigInt? get _balanceFen => _isClosed
       ? null
@@ -883,8 +883,8 @@ class _PersonalManageAccountInfoPageState
             local.detail?.syncedAt ?? local.status?.syncedAt;
       });
     } catch (_) {
-      // 本地读取失败也不能让详情页进入全屏错误；保留入口传入的
-      // 名称、地址和状态，用户仍可下拉触发链上强制刷新。
+      // 本地读取失败也不能让详情页进入全屏错误；保留入口传入的 / Local reading failure cannot allow the detail page to enter the full-screen error; keep the input from the entrance
+      // 名称、地址和状态，用户仍可下拉触发链上强制刷新。 / Name, address and status, users can still pull down to trigger the chain to force refreshing.
     }
   }
 
@@ -945,13 +945,13 @@ class _PersonalManageAccountInfoPageState
         _lastDetailRefreshAtMillis = now;
       });
     } catch (_) {
-      // 链上刷新失败只保留本地详情，不弹进度提示或全屏失败。
+      // 链上刷新失败只保留本地详情，不弹进度提示或全屏失败。 / If the on-chain refresh fails, only the local details will be kept, and the progress prompt or full-screen failure will not be played.
     }
   }
 
   Future<BigInt?> _readPendingBalanceFromIsar(Isar isar) async {
-    // Pending 态:从本机 Isar action 取
-    // (该 multisig 的 create 提案 snapshot 含 amount_fen)。
+    // Pending 态:从本机 Isar action 取 / Pending state: take from the local Isar action
+    // (该 multisig 的 create 提案 snapshot 含 amount_fen)。 / (The create proposal snapshot of the multisig contains amount_fen).
     try {
       final entity = await isar
           .collection<wallet_store.Action>()
@@ -1014,7 +1014,7 @@ class _PersonalManageAccountInfoPageState
     return accountId;
   }
 
-  // ──── 关闭 ────
+  // ──── 关闭 ──── / ──── Close ────
 
   void _confirmClose() {
     showDialog(
@@ -1065,14 +1065,14 @@ class _PersonalManageAccountInfoPageState
       ),
     );
     if (closed == true && mounted) {
-      // 关闭提案已提交,但**链上 close 还没真正执行**(要等其他管理员投票通过)。
-      // 此时 admins-change AdminAccounts 仍存,反向索引下次扫还会拉回 → **不能立即删本地**。
-      // 等链上 close execute 自动清掉 AdminAccounts 后,反向索引下次扫不到再清孤立 entity。
+      // 关闭提案已提交,但**链上 close 还没真正执行**(要等其他管理员投票通过)。 / The closing proposal has been submitted, but **close on the chain has not been really executed** (waiting for other administrators to vote for approval).
+      // 此时 admins-change AdminAccounts 仍存,反向索引下次扫还会拉回 → **不能立即删本地**。 / At this time, admins-change AdminAccounts is still there, and the reverse index will be pulled back next time → **cannot be deleted immediately**.
+      // 等链上 close execute 自动清掉 AdminAccounts 后,反向索引下次扫不到再清孤立 entity。 / After the close execute on the chain automatically clears AdminAccounts, the reverse index can't be scanned next time to clear the isolated entity.
       Navigator.pop(context);
     }
   }
 
-  /// 是否展示右上角三点菜单；Active 显关闭，Pending 显撤销创建，Closed 显删除。
+  /// 是否展示右上角三点菜单；Active 显关闭，Pending 显撤销创建，Closed 显删除。 / Whether to display the three-point menu in the upper right corner; Active is closed, Pending is uncreated, and Closed is deleted.
   bool _shouldShowMenu() {
     if (_isClosed) return true;
     return _localStatus == PersonalMultisigLocalState.statusActive ||
@@ -1097,8 +1097,8 @@ class _PersonalManageAccountInfoPageState
           .where()
           .accountIdEqualTo(widget.account.accountId)
           .deleteAll();
-      // 个人多签 create/transfer/close 提案 snapshot 一并清掉,否则
-      // [PersonalProposalHistoryService] 下次会把它们再拉回详情页。
+      // 个人多签 create/transfer/close 提案 snapshot 一并清掉,否则 / Individual multi-sign create/transfer/close proposal snapshot and clear it together, otherwise
+      // [PersonalProposalHistoryService] 下次会把它们再拉回详情页。 / [PersonalProposalHistoryService] They will be pulled back to the details page next time.
       await isar
           .collection<wallet_store.Action>()
           .filter()
@@ -1141,7 +1141,7 @@ class _PersonalManageAccountInfoPageState
     Navigator.pop(context);
   }
 
-  /// 撤销创建由尚未投票的冻结成员投反对票；冷热钱包共用公开投票服务。
+  /// 撤销创建由尚未投票的冻结成员投反对票；冷热钱包共用公开投票服务。 / Cancel the creation of frozen members who have not yet voted to vote against; cold and hot wallets share public voting services.
   Future<void> _confirmRevokeCreate() async {
     if (_revoking || _localStatus != PersonalMultisigLocalState.statusPending) {
       return;
@@ -1256,9 +1256,9 @@ class _PersonalManageAccountInfoPageState
         foregroundColor: AppTheme.primaryDark,
         elevation: 0,
         scrolledUnderElevation: 0.5,
-        // 个人多签菜单:
-        // - Active  → 关闭个人多签，走 Personal::propose_close，不显示删除图标。
-        // - Pending → 撤销创建，走 InternalVote approve=false 早期否决。
+        // 个人多签菜单: / Individual multi-sign menu:
+        // - Active  → 关闭个人多签，走 Personal::propose_close，不显示删除图标。 / - Active → Turn off the personal multi-sign, go to Personal::propose_close, and the delete icon will not be displayed.
+        // - Pending → 撤销创建，走 InternalVote approve=false 早期否决。 / - Pending → Undo creation, go to InternalVote approve=false early veto.
         actions: [
           if (_shouldShowMenu())
             PopupMenuButton<String>(
@@ -1347,7 +1347,7 @@ class _PersonalManageAccountInfoPageState
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          // 基本信息卡片
+          // 基本信息卡片 / Basic information card
           Card(
             elevation: 0,
             margin: EdgeInsets.zero,
@@ -1385,15 +1385,15 @@ class _PersonalManageAccountInfoPageState
                     },
                   ),
                   if (!_isClosed) ...[
-                    // 账户余额：Active 显示链上 freeFen，Pending 显示
-                    // 发起人承诺金额；注销账户不再显示旧金额。
+                    // 账户余额：Active 显示链上 freeFen，Pending 显示 / Account balance: Active shows freeFen on the chain, Pending shows
+                    // 发起人承诺金额；注销账户不再显示旧金额。 / The amount promised by the promoter; the old amount will no longer be displayed when the account is canceled.
                     Divider(height: AppLayout.scaledValue(20)),
                     _buildBalanceRow(_statusEnumFromLocal(_localStatus)),
                   ],
                   Divider(height: AppLayout.scaledValue(20)),
                   _buildInfoRow('状态', statusLabel, valueColor: statusColor),
-                  // 管理员数量 / 通过阈值不单列:管理员列表卡片
-                  // subtitle 已显示这两项信息,避免重复。
+                  // 管理员数量 / 通过阈值不单列:管理员列表卡片 / Number of administrators / Pass the threshold is not a single column: Administrator list card
+                  // subtitle 已显示这两项信息,避免重复。 / Subtitle has displayed these two messages to avoid duplication.
                 ],
               ),
             ),
@@ -1411,10 +1411,10 @@ class _PersonalManageAccountInfoPageState
           ] else
             SizedBox(height: AppLayout.scaledValue(16)),
 
-          // 管理员列表(折叠成单行,点击进入子页)
+          // 管理员列表(折叠成单行,点击进入子页) / List of administrators (fold into a single line, click to enter the subpage)
           _buildAdminEntryCard(info),
 
-          // 个人多签提案列表(req 5):活跃 + 历史(本机 Isar 永久保留终态记录)
+          // 个人多签提案列表(req 5):活跃 + 历史(本机 Isar 永久保留终态记录) / Personal multi-sign proposal list (req 5): active + history (this machine Isar permanently keeps the final record)
           SizedBox(height: AppLayout.scaledValue(16)),
           FutureBuilder<List<CitizenWalletStateAccount>>(
             future: _getAdminWallets(),
@@ -1433,7 +1433,7 @@ class _PersonalManageAccountInfoPageState
     );
   }
 
-  /// 管理员列表入口卡片(req 1):点击进入完整管理员列表页。
+  /// 管理员列表入口卡片(req 1):点击进入完整管理员列表页。 / Administrator list entrance card (req 1): Click to enter the complete administrator list page.
   Widget _buildAdminEntryCard(AccountInfo? info) {
     final adminsLen = _admins.length;
     final threshold = info?.threshold;
@@ -1443,8 +1443,8 @@ class _PersonalManageAccountInfoPageState
         ? '$adminsLen 人'
         : '$adminsLen 人 · 阈值 $threshold/$adminsLen';
 
-    // 卡片高度对齐 institution_detail_page._buildAdminEntry,
-    // 用 InkWell + Padding(14,12) + Row(36×36 icon)而非 ListTile 减少视觉高度。
+    // 卡片高度对齐 institution_detail_page._buildAdminEntry, / Card high alignment institution_detail_page._buildAdminEntry,
+    // 用 InkWell + Padding(14,12) + Row(36×36 icon)而非 ListTile 减少视觉高度。 / Use InkWell + Padding(14,12) + Row(36×36 icon) instead of ListTile to reduce the visual height.
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
@@ -1533,13 +1533,13 @@ class _PersonalManageAccountInfoPageState
         ),
       ),
     );
-    // 子页可能完成投票 → 精准刷新当前多签状态(可能已激活)。
+    // 子页可能完成投票 → 精准刷新当前多签状态(可能已激活)。 / The subpage may complete the voting → accurately refresh the current multi-sign status (may have been activated).
     if (mounted) await _refreshChainDetail(force: true);
   }
 
-  /// 从本机 Isar 读取个人多签创建者账户 ID。
-  /// req 3 未实现时,只有创建者本机有此记录;非创建者打开子页 creator_account 为 null
-  /// (届时所有 admin 都按"非创建者"渲染,语义略损但不阻塞主流程)。
+  /// 从本机 Isar 读取个人多签创建者账户 ID。 / Read the personal multi-sign creator account ID from the local Isar.
+  /// req 3 未实现时,只有创建者本机有此记录;非创建者打开子页 creator_account 为 null / When req 3 is not implemented, only the creator has this record; the non-creator opens the subpage creator_account is null.
+  /// (届时所有 admin 都按"非创建者"渲染,语义略损但不阻塞主流程)。 / (At that time, all admins will render as "non-creator", and the semantics will be slightly damaged but will not block the main process).
   Future<String?> _resolvePersonalCreatorAccountId() async {
     try {
       final entity = await UserIsar.instance.read((isar) {
@@ -1556,9 +1556,9 @@ class _PersonalManageAccountInfoPageState
     }
   }
 
-  /// 账户余额行(bug 4):
-  /// - Active:wallet 持久化 finalized freeFen(无标签)
-  /// - Pending:发起人承诺金额(snapshot.amount_fen)+ "不可用" 灰色标签
+  /// 账户余额行(bug 4): / Account balance line (bug 4):
+  /// - Active:wallet 持久化 finalized freeFen(无标签) / - Active:wallet persistence finalized freeFen (no label)
+  /// - Pending:发起人承诺金额(snapshot.amount_fen)+ "不可用" 灰色标签 / - Pending: Promoter's commitment amount (snapshot.amount_fen) + "unavailable" gray label
   Widget _buildBalanceRow(MultisigStatus? status) {
     final balanceStr = _balanceFen == null ? '—' : formatFen(_balanceFen!);
     final isPending = status != MultisigStatus.active;
@@ -1657,21 +1657,21 @@ class _PersonalManageAccountInfoPageState
     );
   }
 
-  // ──── 工具 ────
+  // ──── 工具 ──── / ──── Tools ────
 }
 
-/// 个人多签账户状态。
+/// 个人多签账户状态。 / Individual multi-sign account status.
 enum MultisigStatus {
-  /// 提案投票中，尚未激活。
+  /// 提案投票中，尚未激活。 / The proposal is being voted on and has not been activated yet.
   pending,
 
-  /// 投票通过、入金完成，已激活。
+  /// 投票通过、入金完成，已激活。 / The vote has been passed, the deposit has been completed, and it has been activated.
   active,
 }
 
-/// 个人多签账户链上信息。
+/// 个人多签账户链上信息。 / Personal multi-sign account chain information.
 ///
-/// 个人状态和管理员来自 `Personal`，动态阈值来自 `InternalVote`。
+/// 个人状态和管理员来自 `Personal`，动态阈值来自 `InternalVote`。 / Personal status and administrator come from `Personal`, and dynamic threshold comes from `InternalVote`.
 class AccountInfo {
   const AccountInfo({
     required this.adminsLen,
@@ -1683,19 +1683,19 @@ class AccountInfo {
   final int adminsLen;
   final int? threshold;
 
-  /// 完整管理员人员集合；授权只比较 `account_id`。
+  /// 完整管理员人员集合；授权只比较 `account_id`。 / Complete collection of administrators; authorization only compares `account_id`.
   final List<PersonalMember> admins;
 
   final MultisigStatus status;
 }
 
-// 个人转账入口归账户功能。
-// 展示多签转账入口并核对管理员钱包后导航。
+// 个人转账入口归账户功能。 / Personal transfer entrance to account function.
+// 展示多签转账入口并核对管理员钱包后导航。 / Display the multi-sign transfer entrance and check the administrator's wallet after navigation.
 
-/// 多签转账入口卡片。
+/// 多签转账入口卡片。 / Multi-sign the transfer entrance card.
 ///
-/// 转账入口按钮、管理员钱包检查和页面跳转都归 `multisig-transfer`
-/// 模块实现，外部页面只负责把当前账户上下文传进来。
+/// 转账入口按钮、管理员钱包检查和页面跳转都归 `multisig-transfer` / The transfer entrance button, administrator wallet check and page jump are all `multisig-transfer`
+/// 模块实现，外部页面只负责把当前账户上下文传进来。 / Module implementation, the external page is only responsible for passing in the current account context.
 class PersonalTransferEntryCard extends StatelessWidget {
   const PersonalTransferEntryCard({
     super.key,

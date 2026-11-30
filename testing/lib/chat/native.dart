@@ -1,4 +1,4 @@
-// 加载本轮真实MLS原生库，装配设备和通讯录传输测试。
+// 加载本轮真实MLS原生库，装配设备和通讯录传输测试。 / Load this round of real MLS native library, assemble equipment and address book transmission test.
 
 import 'dart:convert';
 import 'dart:io';
@@ -11,11 +11,11 @@ import 'package:chat/mls/protocol.dart';
 import 'package:chat/mls/store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 加载本轮真实MLS原生库，装配设备和通讯录传输测试。
+// 加载本轮真实MLS原生库，装配设备和通讯录传输测试。 / Load this round of real MLS native library, assemble equipment and address book transmission test.
 
 bool _probed = false;
 
-/// 真实MLS回归必须加载本轮App内部MLS原生库；缺件使套件失败，不允许跳过。
+/// 真实MLS回归必须加载本轮App内部MLS原生库；缺件使套件失败，不允许跳过。 / Real MLS regression testing must load the MLS native library inside this round of App; missing parts make the suite fail and are not allowed to skip.
 void requireMlsTestLibrary() {
   if (_probed) return;
   MlsCrypto();
@@ -132,7 +132,7 @@ class TestContactRelay {
   bool loseCommitReply = false;
   String? rejectNextAckFor;
   bool busy = false;
-  // 仅导出真实HTTP字段，夹具内部设备归属不混入服务响应。
+  // 仅导出真实HTTP字段，夹具内部设备归属不混入服务响应。 / Only the real HTTP field is exported, and the fixtures internal device attribution is not mixed into the service response.
   Map<String, dynamic> _pendingView() => {
     for (final key in ['op_id', 'op_kind', 'target_devices', 'group_rev'])
       key: pending![key],

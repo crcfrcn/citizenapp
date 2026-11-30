@@ -1,8 +1,8 @@
-// 定义通话媒体、信令及传输协议接口。
+// 定义通话媒体、信令及传输协议接口。 / Define the interface of call media, signaling and transmission protocols.
 
 library;
 
-// 定义WebRTC媒体、会话描述、ICE候选及平台连接接口。
+// 定义WebRTC媒体、会话描述、ICE候选及平台连接接口。 / Define WebRTC media, session description, ICE candidate and platform connection interface.
 
 enum CallMediaKind { voice, video }
 
@@ -33,7 +33,7 @@ class CallIceCandidate {
   final int? sdpMLineIndex;
 }
 
-/// 平台 WebRTC 适配边界。公民聊天 不依赖任一具体 WebRTC 插件。
+/// 平台 WebRTC 适配边界。公民聊天 不依赖任一具体 WebRTC 插件。 / Platform WebRTC adaptive boundary. Citizen chat does not rely on any specific WebRTC plug-in.
 abstract interface class CallPeer {
   Stream<CallIceCandidate> get localCandidates;
   Stream<CallPeerState> get states;
@@ -51,7 +51,7 @@ abstract interface class CallPeer {
   Future<void> close();
 }
 
-// 定义部署无关的WebRTC信令及其唯一连接关联字段。
+// 定义部署无关的WebRTC信令及其唯一连接关联字段。 / Define deployment-independent WebRTC signaling and its unique connection association fields.
 
 enum CallSignalKind {
   offer('offer'),
@@ -87,9 +87,9 @@ enum CallSdpType {
   }
 }
 
-/// 部署无关的扁平 WebRTC 信令。
+/// 部署无关的扁平 WebRTC 信令。 / Deploy unrelated flat WebRTC signaling.
 ///
-/// 唯一关联键使用既有 connection_id，禁止再创建其他重复编号。
+/// 唯一关联键使用既有 connection_id，禁止再创建其他重复编号。 / The unique associated key uses the existing connection_id, and it is forbidden to create other duplicate numbers.
 class CallSignal {
   const CallSignal._({
     required this.kind,
@@ -248,9 +248,9 @@ void _requireKeys(Map<String, Object?> value, Set<String> expected) {
   }
 }
 
-// 定义仅STUN的通话配置和加密WSS瞬时信令传输接口。
+// 定义仅STUN的通话配置和加密WSS瞬时信令传输接口。 / Define STUN-only call configuration and encrypted WSS instantaneous signaling transmission interface.
 
-/// 仅含 STUN 的 ICE 配置。TURN URI 在 聊天通话边界直接拒绝。
+/// 仅含 STUN 的 ICE 配置。TURN URI 在 聊天通话边界直接拒绝。 / ICE configuration with STUN only. TURN URI is directly rejected at the chat call boundary.
 class CallIceConfiguration {
   CallIceConfiguration(Iterable<String> urls)
     : stunUrls = List.unmodifiable(_validate(urls));
@@ -269,7 +269,7 @@ class CallIceConfiguration {
   }
 }
 
-/// 部署端只负责读取 STUN 和经加密 WSS 转发瞬时信令。
+/// 部署端只负责读取 STUN 和经加密 WSS 转发瞬时信令。 / The deployment end is only responsible for reading STUN and encrypted WSS forwarding instantaneous signaling.
 abstract interface class CallTransport {
   Future<CallIceConfiguration> readIceConfiguration();
 

@@ -1,4 +1,4 @@
-// 定义聊天稳定错误及诊断，限制异常携带敏感内容。
+// 定义聊天稳定错误及诊断，限制异常携带敏感内容。 / Define chat stability errors and diagnostics, and limit the abnormal carrying of sensitive content.
 
 import 'package:chat/transport/attachment.dart';
 import 'package:citizen_network/auth.dart';
@@ -6,12 +6,12 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_user/api.dart'
     show SquareApiException, SquarePreflightException;
 
-// 定义聊天稳定错误和统一私信拒绝提示，限制异常携带敏感内容。
+// 定义聊天稳定错误和统一私信拒绝提示，限制异常携带敏感内容。 / Define chat stability errors and unified private message rejection prompts, and restrict abnormal carrying of sensitive content.
 
-/// 私信拒绝文案由聊天错误映射唯一拥有，页面不另写一份。
+/// 私信拒绝文案由聊天错误映射唯一拥有，页面不另写一份。 / The copywriting of the private message rejection is owned by the chat error mapping, and no separate copy is written on the page.
 const dmForbiddenMessage = '对方不接收你的私信';
 
-/// 公民聊天 对App公开的稳定错误分类；产品文案由App应用映射。
+/// 公民聊天 对App公开的稳定错误分类；产品文案由App应用映射。 / Citizen chat stable error classification of the App; product copywriting is mapped by the App application.
 enum ChatErrorCode {
   invalidContent,
   contentTooLarge,
@@ -26,7 +26,7 @@ enum ChatErrorCode {
   transportFailed,
 }
 
-/// 通用 公民聊天 异常不得包含明文、密钥或产品身份信息。
+/// 通用 公民聊天 异常不得包含明文、密钥或产品身份信息。 / General citizen chat anomalies shall not contain plaintext, key or product identity information.
 final class ChatException implements Exception {
   const ChatException(this.code, this.message);
 
@@ -37,7 +37,7 @@ final class ChatException implements Exception {
   String toString() => 'ChatException(${code.name}: $message)';
 }
 
-/// 聊天诊断只输出已知固定码；底层动态异常、正文和凭证不进入日志。
+/// 聊天诊断只输出已知固定码；底层动态异常、正文和凭证不进入日志。 / Chat diagnosis only outputs known fixed codes; underlying dynamic anomalies, body and credentials do not enter the log.
 String chatDiagnosticCode(Object error) {
   if (error is MlsException) {
     return error.diagnosticCode;

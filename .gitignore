@@ -51,7 +51,7 @@ target/
 **/android/.gradle/
 **/android/local.properties
 
-# Android 系统错误报告可能包含设备与网络诊断信息，禁止进入仓库。
+# Android 系统错误报告可能包含设备与网络诊断信息，禁止进入仓库。 / Android system error reports may contain device and network diagnostics and must not enter the repository.
 /bugreport-*.zip
 
 # Android signing secrets
@@ -59,7 +59,7 @@ android/key.properties
 android/app/*.jks
 android/app/*.keystore
 
-# 注册局前端构建产物
+# 注册局前端构建产物 / Registration Bureau frontend build artifacts
 
 # Flutter IDE user state
 **/ios/Runner.xcworkspace/xcuserdata/
@@ -71,12 +71,12 @@ android/app/src/main/jniLibs/
 ios/smoldot/libsmoldot.a
 ios/smoldot/exported_symbols.txt
 
-# 本机 AI 入口直接解析唯一规则；产品源码不跟踪本机链接。
+# 本机 AI 入口直接解析唯一规则；产品源码不跟踪本机链接。 / Local AI entry points resolve the sole rule source directly; product sources do not track local links.
 /CODEX.md
 /CLAUDE.md
 /target/
 
-# iOS 与 Android 源码目录的本地生成物，由产品根统一忽略。
+# iOS 与 Android 源码目录的本地生成物，由产品根统一忽略。 / Local artifacts in the iOS and Android source directory are ignored by the product root.
 /ios/**/dgph
 /ios/**/*.mode1v3
 /ios/**/*.mode2v3

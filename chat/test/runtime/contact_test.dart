@@ -1,4 +1,4 @@
-// 验证公开通讯录复用已有MLS身份，拒绝错误属主且不补建钥。
+// 验证公开通讯录复用已有MLS身份，拒绝错误属主且不补建钥。 / Verify that the public address book reuses the existing MLS identity, rejects the error of the master and does not make up the key.
 
 import 'dart:convert';
 import 'dart:io';
@@ -12,7 +12,7 @@ import 'package:citizen_testing/chat/runtime.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证公开通讯录复用已有MLS身份，拒绝错误属主且不补建钥。
+// 验证公开通讯录复用已有MLS身份，拒绝错误属主且不补建钥。 / Verify that the public address book reuses the existing MLS identity, rejects the error of the master and does not make up the key.
 
 class _ContactHost implements ChatRuntimeFixture {
   ChatRuntimeAccount account = const ChatRuntimeAccount(
@@ -37,7 +37,7 @@ class _ContactHost implements ChatRuntimeFixture {
 void main() {
   useIsolatedChatIsar();
   requireMlsTestLibrary();
-  // 公共运行时真实调用与应用集成共享入口，避免只验证内部引擎而漏接能力。
+  // 公共运行时真实调用与应用集成共享入口，避免只验证内部引擎而漏接能力。 / Public runtime real call and application integration shared entrance to avoid only verifying the internal engine and missing the ability.
   for (final change in [
     'none',
     'user',

@@ -1,4 +1,4 @@
-//! 验证真实OpenMLS协议、设备与群状态及持久化和冲突恢复。
+//! 验证真实OpenMLS协议、设备与群状态及持久化和冲突恢复。 / Verify the real OpenMLS protocol, device and group status, persistence and conflict recovery.
 
 use openmls_rust_crypto::OpenMlsRustCrypto;
 use openmls_traits::types::SignatureScheme;
@@ -120,7 +120,7 @@ fn official_group_conflicts_leave_existing_state_intact() {
         "welcome"
     );
 
-    // 独立设备同名组已存在时，官方拒绝入组且普通KeyPackage不会被持久消费。
+    // 独立设备同名组已存在时，官方拒绝入组且普通KeyPackage不会被持久消费。 / When the group of the same name of the independent device already exists, the official will refuse to join the group and the ordinary KeyPackage will not be consumed for a long time.
     let c = Fixture::new("user-c");
     let mut kp = c.request("package");
     kp["last_resort"] = json!(false);
@@ -190,7 +190,7 @@ fn confirmed_direct_commit_is_durable_before_bidirectional_messages() {
         );
     }
 
-    // 胜出 Commit 可能先于冲突回包抵达。败选方只结清旧收据。
+    // 胜出 Commit 可能先于冲突回包抵达。败选方只结清旧收据。 / Winning the Commit may arrive before the conflict. The losing party only settles the old receipt.
     let carol = Fixture::new("carol");
     let dave = Fixture::new("dave");
     let stage = |sender: &Fixture, invitee: &Fixture| {
@@ -224,7 +224,7 @@ fn confirmed_direct_commit_is_durable_before_bidirectional_messages() {
     assert!(!members.contains(&json!(format!("{}:{}", dave.user, dave.device))));
 }
 
-/// 损坏密文失败时不提交快照，原合法密文仍可精确消费。
+/// 损坏密文失败时不提交快照，原合法密文仍可精确消费。 / When the damaged cipertext fails, the snapshot is not submitted, and the original legal ciphertext can still be consumed accurately.
 #[test]
 fn corrupt_ciphertext_rejects_without_committing_or_aborting() {
     let (a, b) = pair();
@@ -284,7 +284,7 @@ fn initialization_phase_recovers_only_unpublished_state() {
     let a = Fixture::new("phase-user");
     let original = fs::read(storage_path(&a.dir)).unwrap();
     let request = json!({"state_store_dir":a.dir,"user_id":a.user,"action":"prepare"});
-    // 快照已提交但阶段/回执未完成，必须交付原身份而非重新生成。
+    // 快照已提交但阶段/回执未完成，必须交付原身份而非重新生成。 / The snapshot has been submitted but the stage/receipt has not been completed, and the original identity must be delivered instead of regenerated.
     fs::write(
         a.dir.join("state.lock"),
         identity_phase_bytes(&a.user, b"initializing\n").unwrap(),
@@ -306,7 +306,7 @@ fn initialization_phase_recovers_only_unpublished_state() {
     .unwrap_err()
     .starts_with(ERROR_STATE_MISSING));
     assert!(!storage_path(&a.dir).exists());
-    // 仅合成尚未交付阶段可自动续行，未提交临时字节不会被当成有效快照。
+    // 仅合成尚未交付阶段可自动续行，未提交临时字节不会被当成有效快照。 / Only the undelivered stage of synthesis can be automatically renewed, and non-submitted temporary bytes will not be regarded as valid snapshots.
     fs::write(
         a.dir.join("state.lock"),
         identity_phase_bytes(&a.user, b"initializing\n").unwrap(),
@@ -334,7 +334,7 @@ fn lock_phase_never_writes_through_a_hard_link() {
             )
             .is_err());
         }
-        // Android shell私有测试目录由系统禁止创建硬链接；明确断言内核拒绝，不能谎称走到chat拒绝分支。
+        // Android shell私有测试目录由系统禁止创建硬链接；明确断言内核拒绝，不能谎称走到chat拒绝分支。 / The Android shell private test directory is prohibited by the system from creating hard links; it is clear that the assertions kernel rejects, and you can't falsely claim to go to the chat rejection branch.
         Err(error)
             if cfg!(target_os = "android")
                 && error.kind() == std::io::ErrorKind::PermissionDenied =>
@@ -375,7 +375,7 @@ fn unpublished_initialization_phase_is_owner_scoped() {
 
 #[test]
 fn empty_directory_after_creation_gap_prepares_once() {
-    // 模拟平台已建目录、进程尚未进入原生准备即退出；已有空锁也同样处理。
+    // 模拟平台已建目录、进程尚未进入原生准备即退出；已有空锁也同样处理。 / The simulation platform has built a directory, and the process exits before it enters the native preparation; the space lock is also processed.
     for empty_lock in [false, true] {
         let a = Fixture::empty("empty-user");
         if empty_lock {
@@ -456,7 +456,7 @@ fn authentication_request(a: &Fixture) -> serde_json::Value {
     })
 }
 
-/// 验证器独立按登记合同重建字节，不调用生产authentication_content。
+/// 验证器独立按登记合同重建字节，不调用生产authentication_content。 / The authenticator independently reconstructs bytes according to the registration contract and does not call the production authentication_content.
 fn verify_authentication(proof: &serde_json::Value, label: &str) -> bool {
     let text = |field: &str| proof[field].as_str().unwrap();
     let bytes = |field: &str| hex::decode(text(field).trim_start_matches("0x")).unwrap();
@@ -514,7 +514,7 @@ fn authentication_reuses_persistent_identity_without_mutating_chat_state() {
     assert_eq!(proof["device_id"], a.device);
     assert_eq!(proof.as_object().unwrap().len(), 14);
     assert!(verify_authentication(&proof, AUTHENTICATION_LABEL));
-    // 每次FFI重新load已提交状态，重建后仍由同一身份签相同结构。
+    // 每次FFI重新load已提交状态，重建后仍由同一身份签相同结构。 / Each time FFI reload has been submitted, the same structure is still signed by the same identity after reconstruction.
     assert_eq!(proof, invoke(identity_json, request).unwrap());
     assert_eq!(before, fs::read(storage_path(&a.dir)).unwrap());
     let provider = load_provider(&a.dir).unwrap();
@@ -638,7 +638,7 @@ fn authentication_never_replaces_missing_corrupt_or_wrong_owner_identity() {
     let provider = load_provider(&a.dir).unwrap();
     let public = hex::decode(&a.device).unwrap();
     let (_, signer) = read_device_signer(&provider, &a.user, &a.device).unwrap();
-    // 合成签名身份保持公钥不变，故意替换私有材料；不得返回无效签名。
+    // 合成签名身份保持公钥不变，故意替换私有材料；不得返回无效签名。 / The synthetic signature identity keeps the public key unchanged and deliberately replaces private materials; invalid signatures shall not be returned.
     let mut corrupted = serde_json::to_value(&signer).unwrap();
     corrupted["private"] = json!(vec![0x55_u8; 32]);
     let damaged: SignatureKeyPair = serde_json::from_value(corrupted).unwrap();
@@ -699,7 +699,7 @@ fn key_packages_survive_reopening_without_relaxing_business_fields() {
         invoke(create_key_package_json, request.clone()).unwrap()
     );
 
-    // 真实已提交收据包含历史物理位置时，沙盒搬迁仍复用同一身份和原结果。
+    // 真实已提交收据包含历史物理位置时，沙盒搬迁仍复用同一身份和原结果。 / When the real submitted receipt contains the historical physical location, the sandbox relocation still reuses the same identity and the original result.
     let provider = load_provider(&a.dir).unwrap();
     provider
         .results
@@ -737,7 +737,7 @@ fn messages_survive_restart_before_host_commit() {
     let mut send = a.group("send-one", "group");
     send["plaintext_hex"] = json!(hex::encode("合成消息".as_bytes()));
     let first = invoke(group_create_message_json, send.clone()).unwrap();
-    // 模拟上次返回前进程退出：重新load只取同一份已提交密文，不推进ratchet。
+    // 模拟上次返回前进程退出：重新load只取同一份已提交密文，不推进ratchet。 / Simulate the exit of the process before the last return: reload only takes the same submitted cithertext, and does not advance the ratchet.
     assert_eq!(
         first,
         invoke(group_create_message_json, send.clone()).unwrap()
@@ -752,7 +752,7 @@ fn messages_survive_restart_before_host_commit() {
     assert_eq!(duplicate["status"], "stale");
     assert_eq!(duplicate["committed"], true);
     assert!(duplicate["plaintext_hex"].is_null());
-    // 当前名册前进后，同一发送提交仍保留原密文及原接收设备集合。
+    // 当前名册前进后，同一发送提交仍保留原密文及原接收设备集合。 / After the current roster advances, the original ciphertext and the original receiving device collection are still retained in the same sending submission.
     let mut remove = a.group("remove-later", "group");
     remove["member_identities"] = json!([format!("{}:{}", b.user, b.device)]);
     invoke(group_remove_members_json, remove).unwrap();
@@ -831,7 +831,7 @@ fn storage_lock_excludes_other_descriptors_and_releases_on_drop() {
         .write(true)
         .open(a.dir.join("state.lock"))
         .unwrap();
-    // 系统LOCK_EX|LOCK_NB=2|4；Android也必须走真实flock，不能用std的Unsupported分支。
+    // 系统LOCK_EX|LOCK_NB=2|4；Android也必须走真实flock，不能用std的Unsupported分支。 / System LOCK_EX|LOCK_NB=2|4; Android must also follow the real flock and cannot use the Unsupported branch of std.
     assert_eq!(unsafe { flock(second.as_raw_fd(), 2 | 4) }, -1);
     assert_eq!(
         std::io::Error::last_os_error().kind(),
@@ -1041,7 +1041,7 @@ fn attachment_registration_is_closed_scoped_and_bounded() {
     assert_eq!(provider.device.device_id, a.device);
 }
 
-/// 直接FFI输入也须拒绝另一种附件身份、排序和整数边界，失败不能改状态。
+/// 直接FFI输入也须拒绝另一种附件身份、排序和整数边界，失败不能改状态。 / Direct FFI input must also reject another attachment identity, sorting and integer boundary, and failure cannot change the state.
 #[test]
 fn attachment_rejects_noncanonical_registration_and_confirmation_overflow() {
     let a = Fixture::new("CID-A");

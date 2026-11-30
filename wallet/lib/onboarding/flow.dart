@@ -1,4 +1,4 @@
-// 创建、导入共用流程。
+// 创建、导入共用流程。 / Create and import shared processes.
 
 import 'dart:async';
 import 'dart:convert';
@@ -8,9 +8,9 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_system/theme.dart';
 
-// 协调SDK钱包准备和提交及原备份界面的保护生命周期。
+// 协调SDK钱包准备和提交及原备份界面的保护生命周期。 / Coordinate the preparation and submission of SDK wallets and the protection lifecycle of the original backup interface.
 
-/// 只映射SDK事实到原提示；App不再根据数据库错误字符串猜测底层状态。
+/// 只映射SDK事实到原提示；App不再根据数据库错误字符串猜测底层状态。 / Only map the SDK fact to the original prompt; the App no longer guesses the underlying state according to the database error string.
 bool isWalletLocalStoreError(Object? error) =>
     error is CitizenSdkException && error.code == CitizenSdkErrorCode.storage;
 
@@ -40,7 +40,7 @@ String walletOperationErrorMessage(Object error) {
   return '$error';
 }
 
-/// 只负责原备份界面的可见期；系统认证尚未显示秘密时允许临时失焦。
+/// 只负责原备份界面的可见期；系统认证尚未显示秘密时允许临时失焦。 / Only responsible for the visible period of the original backup interface; temporary out-of-focus is allowed when the system authentication has not shown the secret.
 class _WalletBackupLifecycle extends WidgetsBindingObserver {
   _WalletBackupLifecycle(this.revoke, this.isVisible);
   final VoidCallback revoke;
@@ -53,8 +53,8 @@ class _WalletBackupLifecycle extends WidgetsBindingObserver {
   }
 }
 
-/// 保留原创建成功后显示备份的顺序；准备、派生和持久提交全部由SDK执行。
-/// 备份文本只在原弹窗存续期使用，不持久化、不复制到日志；普通签名不走此通道。
+/// 保留原创建成功后显示备份的顺序；准备、派生和持久提交全部由SDK执行。 / Keep the order in which the backup is displayed after the original creation is successful; preparation, derivation and persistent submission are all executed by the SDK.
+/// 备份文本只在原弹窗存续期使用，不持久化、不复制到日志；普通签名不走此通道。 / The backup text is only used in the original pop-up window for renewal. It is not persistent and does not copy to the log; ordinary signatures do not use this channel.
 Future<CitizenWalletProfile> runCreateWalletFlow(
   BuildContext context, {
   required int wordCount,
@@ -121,7 +121,7 @@ Future<CitizenWalletProfile> runCreateWalletFlow(
       barrierDismissible: false,
       builder: (context) {
         backupRoute = ModalRoute.of<void>(context);
-        // showDialog接纳与首次build之间也可能退后台；不得再展示迟到秘密。
+        // showDialog接纳与首次build之间也可能退后台；不得再展示迟到秘密。 / ShowDialog may also withdraw from the background between acceptance and the first build; do not show the late secret anymore.
         if (revoked) scheduleMicrotask(revoke);
         return AlertDialog(
           title: const Text('请备份助记词'),

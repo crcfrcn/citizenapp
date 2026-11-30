@@ -1,4 +1,4 @@
-// 验证法律编码及排序。
+// 验证法律编码及排序。 / Verify the legal code and sorting.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -34,12 +34,12 @@ void main() {
   group('legislation_order_test', _registerOrder);
 }
 
-// 以独立黄金字节验证法律地区、章节版本及不可修改清单解码。
+// 以独立黄金字节验证法律地区、章节版本及不可修改清单解码。 / Verify the legal area, chapter version and unmodifiable list decode with independent gold bytes.
 
-/// 单字节 compact(仅 len<64;金标向量足够)。
+/// 单字节 compact(仅 len<64;金标向量足够)。 / Single-byte compact (only len<64; golden fixtures vector is sufficient).
 int _c(int n) => n << 2;
 
-/// 字符串 → [compact(len), ...utf8]。
+/// 字符串 → [compact(len), ...utf8]。 / String → [compact(len), ...utf8].
 List<int> _s(String s) {
   final b = utf8.encode(s);
   return [_c(b.length), ...b];
@@ -73,9 +73,9 @@ void _registerCodec() {
     final raw = Uint8List.fromList([
       ..._u64(0), // law_id
       0x00, // tier=Constitution
-      ..._u32(0), // 冻结全国四零字节，保留原金标
+      ..._u32(0), // 冻结全国四零字节，保留原金标 / Freeze 40 bytes nationwide and keep the original golden fixtures
       _c(1), // houses len=1
-      ..._s(houseCid), // houses 只保存机构 CID
+      ..._s(houseCid), // houses 只保存机构 CID / Houses only save institutions CID
       ..._someU32(1), // effective_version
       ..._u32(1), // latest_version
       0x00, // pending_version=None
@@ -119,7 +119,7 @@ void _registerCodec() {
         law.region.cityNumber,
         entry.$1 == LawTier.provincial ? 0 : int.parse(entry.$3),
       );
-      expect(law.latestVersion, 1); // 后续字段没有偏移。
+      expect(law.latestVersion, 1); // 后续字段没有偏移。 / The subsequent fields are not offset.
     }
     expect(encodeLawRegion(LawTier.constitution, LawRegion.national), _u32(0));
     expect(
@@ -311,7 +311,7 @@ void _registerCodec() {
   });
 }
 
-// 验证宪法标题布局及省市立法机构的准确顺序。
+// 验证宪法标题布局及省市立法机构的准确顺序。 / Verify the layout of constitutional titles and the accurate order of provincial and municipal legislatures.
 
 Institution _inst(String code, {String cityCode = ''}) => Institution(
   cidNumber: 'cid-$code-$cityCode',
@@ -365,13 +365,13 @@ void _registerOrder() {
   });
 
   test('省级机构按 立法院→参议会→众议会，市立法会按市代码升序', () {
-    // 乱序输入（含 众议会在参议会前、市代码乱序），排序后应统一顺序。
+    // 乱序输入（含 众议会在参议会前、市代码乱序），排序后应统一顺序。 / Random input (including the House of Representatives in front of the Senate and the city code in random order), and the order should be unified after sorting.
     final rows = [
       _inst('CLEG', cityCode: '003'),
-      _inst('PRP'), // 省众议会
+      _inst('PRP'), // 省众议会 / Provincial Assembly
       _inst('CLEG', cityCode: '001'),
-      _inst('PSN'), // 省参议会
-      _inst('PLG'), // 省立法院
+      _inst('PSN'), // 省参议会 / Provincial Council
+      _inst('PLG'), // 省立法院 / Provincial Legislative Yuan
       _inst('CLEG', cityCode: '002'),
     ];
 

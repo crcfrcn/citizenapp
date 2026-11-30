@@ -1,4 +1,4 @@
-// 验证冷签响应预检、倒计时、取消及不提前消费或提交。
+// 验证冷签响应预检、倒计时、取消及不提前消费或提交。 / Verify that cold signatures respond to pre-inspection, countdown, cancellation and do not consume or submit in advance.
 
 import 'dart:typed_data';
 
@@ -10,13 +10,13 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证冷签倒计时、响应预检、取消及不提前消费或提交。
+// 验证冷签倒计时、响应预检、取消及不提前消费或提交。 / Verify the countdown of cold signatures, respond to pre-inspection, cancellation and do not consume or submit in advance.
 
 const _account =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 const _requestId = 'synthetic-request-1';
 
-/// 页面用例只控制SDK验签事实；实际密码学校验由Core及公共ABI测试覆盖。
+/// 页面用例只控制SDK验签事实；实际密码学校验由Core及公共ABI测试覆盖。 / The page use case only controls the fact of SDK signature verification; the actual password school verification is covered by Core and public ABI tests.
 class _Validation {
   final List<String> responses = [];
   bool reject = true;
@@ -142,7 +142,7 @@ void main() {
     await open(tester, validator, completed: (_) {});
     final after = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final request = tester.widget<QrSignSessionPage>(find.byType(QrSignSessionPage)).request;
-    // 真实设备时钟可能在路由动画期间跨秒；仍严格核对300秒期限及实际剩余时间。
+    // 真实设备时钟可能在路由动画期间跨秒；仍严格核对300秒期限及实际剩余时间。 / The real device clock may cross seconds during the routing animation; still strictly check the 300-second period and the actual remaining time.
     expect(request.expiresAt, inInclusiveRange(before + 300, after + 300));
     final label = tester.widget<Text>(find.textContaining('签名请求有效期剩余：')).data!;
     final remaining = int.parse(RegExp(r'：(\d+)s$').firstMatch(label)!.group(1)!);

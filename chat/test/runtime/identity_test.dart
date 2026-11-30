@@ -1,4 +1,4 @@
-// 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。
+// 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。 / Verify the MLS certification field, the current account generation and do not generate or deliver the old identity after closing.
 
 import 'dart:async';
 import 'dart:io';
@@ -12,9 +12,9 @@ import 'package:citizen_testing/chat/runtime.dart';
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。
+// 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。 / Verify the MLS certification field, the current account generation and do not generate or deliver the old identity after closing.
 
-// 合同测试锁定 公民聊天 的中性身份、状态清理边界和脱敏错误码。
+// 合同测试锁定 公民聊天 的中性身份、状态清理边界和脱敏错误码。 / Contract test pinned citizen chat's neutral identity, status cleaning boundary and desensitization error code.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -183,7 +183,7 @@ void main() {
         return MlsStateStore(
           directory,
           ownerUserId: user,
-          // 请求证明严格读取已准备身份，不在签名途中准备新密钥。
+          // 请求证明严格读取已准备身份，不在签名途中准备新密钥。 / Request proof to strictly read the prepared identity, and do not prepare a new key on the way to sign.
           debugCallJson: (input) {
             actions.add(input['action']);
             return _nativeResponse(input);
@@ -295,7 +295,7 @@ void main() {
   }
 }
 
-// 以下全部为合成夹具，不读取设备数据、真实账户或真实密钥。
+// 以下全部为合成夹具，不读取设备数据、真实账户或真实密钥。 / The following are all synthetic fixtures, and do not read device data, real accounts or real keys.
 String _hex(int byte, {int length = 32}) =>
     '0x${List.filled(length, byte.toRadixString(16).padLeft(2, '0')).join()}';
 

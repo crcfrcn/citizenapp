@@ -1,4 +1,4 @@
-// 验证设备登记、会话恢复及设备绑定金标。
+// 验证设备登记、会话恢复及设备绑定金标。 / Verify device registration, session recovery and device binding golden fixtures.
 
 import 'package:flutter/widgets.dart';
 import 'package:citizen_system/security/access.dart';
@@ -27,7 +27,7 @@ void main() {
   group('device_binding_golden_test', suite114);
 }
 
-// 验证换绑同步与未登记设备的一次钱包授权、持久证明和失败恢复。
+// 验证换绑同步与未登记设备的一次钱包授权、持久证明和失败恢复。 / Verify the one-time wallet authorization, persistent proof and failure recovery of rebinding and synchronization with unregistered devices.
 
 const _accountId = testMlsAccountId;
 const _binding = IdentityBinding(
@@ -204,7 +204,7 @@ Future<void> _register(
       }) async => '0x${'bb' * 64}',
 );
 
-/// 只控制明确的签名取消/失败；不伪造成功签名，也不访问设备钱包或金库。
+/// 只控制明确的签名取消/失败；不伪造成功签名，也不访问设备钱包或金库。 / Only control clear signature cancellation/failure; do not forge successful signatures, and do not access the device wallet or vault.
 class _AttemptWallet extends TestWalletReads {
   _AttemptWallet({
     this.cold = false,
@@ -630,7 +630,7 @@ void suite83() {
       authentication: FakeMlsAuthentication(),
       currentUserContext: _SessionIdentityCache(),
     );
-    // 普通页面、刷新及精确账户入口共用自动准备；只登记一次。
+    // 普通页面、刷新及精确账户入口共用自动准备；只登记一次。 / Ordinary page, refresh and precise account entrance share automatic preparation; only register once.
     for (final ordinary in [
       missing.ensureSession,
       missing.refreshSession,
@@ -900,9 +900,9 @@ void suite83() {
   });
 }
 
-// 验证会话错误准确分类、首次设备登记和取消不触发重复授权。
+// 验证会话错误准确分类、首次设备登记和取消不触发重复授权。 / Verify the accurate classification of session errors, the first device registration and cancellation do not trigger duplicate authorization.
 
-/// 只有明确未登记才编排一次登记；签名失败绝不触发钱包或重建MLS身份。
+/// 只有明确未登记才编排一次登记；签名失败绝不触发钱包或重建MLS身份。 / Only when it is clear that it is not registered will be arranged once; signature failure will never trigger the wallet or rebuild the MLS identity.
 void suite93() {
   test('通讯录自动补传遇未登记不再请求钱包签名', () async {
     final security = _DiagnosticSecurity();
@@ -1062,7 +1062,7 @@ void suite93() {
       expect(result.message, isNot(contains('原始正文')));
     }
   });
-  // 真实HTTP解码与会话分类联测：未知状态及损坏响应不能伪装成MLS设备故障。
+  // 真实HTTP解码与会话分类联测：未知状态及损坏响应不能伪装成MLS设备故障。 / Real HTTP decoding and session classification joint test: unknown status and damaged response cannot be disguised as MLS device failure.
   for (final status in [200, 404, 429, 503]) {
     test('挑战非JSON响应$status保留阶段，分类为服务失败', () async {
       final client = SquareApiClient(
@@ -1142,7 +1142,7 @@ void suite93() {
     expect(failure.errorCode, isNull);
     expect(failure.message, isNot(contains('合成正文')));
   });
-  // 与CitizenServe现行错误码联测：限流与配置故障属于服务，真人验证拒绝属于认证。
+  // 与CitizenServe现行错误码联测：限流与配置故障属于服务，真人验证拒绝属于认证。 / Joint test with the current error code of CitizenServe: flow limitation and configuration failure belong to the service, and the rejection of real-life verification belongs to certification.
   for (final entry in {
     'request_rate_exceeded': (429, SquareSessionStatus.serviceUnavailable),
     'cid_not_bound': (409, SquareSessionStatus.identityUnavailable),
@@ -1298,7 +1298,7 @@ class _ChatSessionFixture extends SquareSessionProvider {
   ) : super(
         accountSecurity: _UnusedChatSecurity(),
         currentUserContext: _UnusedChatCurrent(),
-        // 与本用例冻结的已注册会话一致，仍由原断言验证迟到许可被拒绝。
+        // 与本用例冻结的已注册会话一致，仍由原断言验证迟到许可被拒绝。 / Consistent with the registered session frozen in this use case, the late license is still rejected by the original assertions verification.
         client: client,
         authentication: source,
       );
@@ -1377,7 +1377,7 @@ void _chatAccessSessionTests() {
   }
 }
 
-// 只模拟本机公民号绑定；任何额外身份操作都立即失败。
+// 只模拟本机公民号绑定；任何额外身份操作都立即失败。 / Only simulate the binding of the local citizen number; any additional identity operation will fail immediately.
 class _DiagnosticCurrent implements CurrentUserContext {
   Object? failure;
   bool hasBinding = true;
@@ -1475,7 +1475,7 @@ void _preparationDiagnosticsTests() {
       );
       final attempts = code == 'device_not_registered' ? 2 : 1;
       expect(security.deviceRegistrations, attempts - 1);
-      expect(security.unexpected, isEmpty); // 零CID注册、零Turnstile、零其它钱包操作。
+      expect(security.unexpected, isEmpty); // 零CID注册、零Turnstile、零其它钱包操作。 / Zero CID registration, zero Turnstile, zero other wallet operations.
       expect(sessions, attempts);
       expect(source.proofCalls, attempts);
       expect(
@@ -1565,7 +1565,7 @@ void _preparationDiagnosticsTests() {
   });
 }
 
-// 以跨语言向量核对MLS设备登记SCALE和GMB操作域。
+// 以跨语言向量核对MLS设备登记SCALE和GMB操作域。 / Check the MLS device registration SCALE and GMB operating domains with cross-language vectors.
 
 const _bindingAccountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';

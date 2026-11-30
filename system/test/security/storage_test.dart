@@ -1,4 +1,4 @@
-// 验证受保护存储及失败处理。
+// 验证受保护存储及失败处理。 / Verify protected storage and failure handling.
 
 import 'dart:async';
 import 'dart:io';
@@ -12,7 +12,7 @@ void main() {
   group('system_protected_storage_test', storageTests);
 }
 
-// 验证受保护记录CAS、跨实例并发、损坏和链接拒绝及全量擦除。
+// 验证受保护记录CAS、跨实例并发、损坏和链接拒绝及全量擦除。 / Verify compare-and-swap for protected records, concurrency across instances, rejection of corruption and links, and complete erasure.
 
 void recordTests() {
   late Directory root;
@@ -53,7 +53,7 @@ void recordTests() {
     final file = File('${root.path}/identity.json');
     await file.writeAsString('{');
     await expectLater(records.write('record', 'failed'), throwsFormatException);
-    // 只修复本测试的合成夹具；生产代码不得以清空记录绕过损坏。
+    // 只修复本测试的合成夹具；生产代码不得以清空记录绕过损坏。 / Only repair the synthetic fixtures of this test; the production code must not bypass the damage by clearing the record.
     await file.writeAsString('{}');
     await expectLater(
       records.write('record', 'x' * 262144),
@@ -107,7 +107,7 @@ void recordTests() {
   });
 }
 
-// 验证原生唯一锁、提交回执、冲突和关闭后的迟到写入隔离。
+// 验证原生唯一锁、提交回执、冲突和关闭后的迟到写入隔离。 / Verify the native unique lock, submission receipt, conflict and late write isolation after closing.
 
 void storageTests() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -139,7 +139,7 @@ void storageTests() {
       expect(args['name'], 'identity.json');
       expect(args['expected'], isNull);
       expect(jsonDecode(args['next'] as String), {'record': 'synthetic'});
-      // 原生是唯一锁所有者，Dart不能先创建并持有同名锁后再等平台回执。
+      // 原生是唯一锁所有者，Dart不能先创建并持有同名锁后再等平台回执。 / The native is the only lock owner, and Dart cannot create and hold the lock of the same name before waiting for the platform to receipt.
       expect(await File('${root.path}/identity.json.lock').exists(), isFalse);
       entered.complete();
       return reply.future;
@@ -191,7 +191,7 @@ void storageTests() {
     ) async {
       if (call.method == 'prepareRecords') return root.path;
       final args = call.arguments as Map;
-      // 在Dart读取之后模拟另一个isolate已经提交；原生不得覆盖它。
+      // 在Dart读取之后模拟另一个isolate已经提交；原生不得覆盖它。 / After Dart reads, it simulates that another isolate has been submitted; the native must not overwrite it.
       await file.writeAsString('{"record":"other"}');
       calls++;
       return args['expected'] == await file.readAsString();

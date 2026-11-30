@@ -1,4 +1,4 @@
-// 验证内部投票。
+// 验证内部投票。 / Verify the internal voting.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -18,7 +18,7 @@ void main() {
   group('internal_vote_service_test', _registerService);
 }
 
-// 验证准确机构岗位票据键、批量读取及缺项或坏数据拒绝。
+// 验证准确机构岗位票据键、批量读取及缺项或坏数据拒绝。 / Verify the accurate institutional position ticket key, batch reading and missing items or bad data rejection.
 
 final queryBlock = CitizenBlockRef(
   hash: 'block',
@@ -198,7 +198,7 @@ void _registerQuery() {
   });
 }
 
-// 验证当前签名账户的内部投票及执行事件，取消或未知结果不重播。
+// 验证当前签名账户的内部投票及执行事件，取消或未知结果不重播。 / Verify the internal voting and execution events of the current signed account, and cancel or unknown results will not be replayed.
 
 final signer = Uint8List.fromList(List.filled(32, 1));
 final block = CitizenBlockRef(
@@ -257,8 +257,8 @@ TestCitizenTransactionFlow flow({
   ..consume = ((_, _) async => result ?? completed())
   ..cancel = ((_) async {});
 
-/// 按 SDK 所属 V15 Runtime 金标的布局构造独立事件输入。
-/// 历史票据键不参与此事件的who；who始终是当前交易签名账户。
+/// 按 SDK 所属 V15 Runtime 金标的布局构造独立事件输入。 / Construct independent event input according to the layout of V15 Runtime golden fixtures belonging to the SDK.
+/// 历史票据键不参与此事件的who；who始终是当前交易签名账户。 / The historical bill key is not involved in this event; who is always the current transaction signature account.
 Uint8List voteEvents({
   bool joint = false,
   String? role = 'DIRECTOR',
@@ -311,7 +311,7 @@ class Chain extends TestChainReads {
   @override
   Future<Uint8List?> getStorage(CitizenBlockRef ref, Uint8List key) async {
     reads.add(ref);
-    // 只交付真实提案元数据；若实现再用签名公钥查历史票据，此夹具立即失败。
+    // 只交付真实提案元数据；若实现再用签名公钥查历史票据，此夹具立即失败。 / Only deliver the real proposal metadata; if the signature public key is used to check the historical bills, this fixtures will fail immediately.
     expect(key.sublist(0, 16), Hasher.twoxx128.hashString('VotingEngine'));
     expect(key.sublist(16, 32), Hasher.twoxx128.hashString('Proposals'));
     expect(key.sublist(key.length - 16), [7, ...List.filled(15, 0)]);

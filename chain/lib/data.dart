@@ -1,11 +1,11 @@
-// 定义链上展示快照并闭环读取CID身份与钱包绑定。
+// 定义链上展示快照并闭环读取CID身份与钱包绑定。 / Define the snapshot display on the chain and read the CID identity and the wallet binding in a closed loop.
 
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'subscription.dart';
 
-// 定义带最终块锚点的公民绑定、会员、创作者及独立价格展示快照。
+// 定义带最终块锚点的公民绑定、会员、创作者及独立价格展示快照。 / Define citizen binding, membership, creator and independent price display snapshots with the final block anchor point.
 
 final class ChainCitizenData {
   const ChainCitizenData({
@@ -38,7 +38,7 @@ final class ChainCitizenData {
   }
 }
 
-/// 一个最终区块上的全部关注数据。公开缓存只供展示，服务端独立鉴权。
+/// 一个最终区块上的全部关注数据。公开缓存只供展示，服务端独立鉴权。 / All the attention data on a final block. The public cache is only for display, and the server is independently authorized.
 final class ChainDataSnapshot {
   ChainDataSnapshot({
     required this.genesisHash,
@@ -75,7 +75,7 @@ final class ChainDataSnapshot {
   String? memberLevel(String cid) =>
       memberActive(cid) ? citizens[cid]?.platform?.plan.memberLevel : null;
 
-  // 最终高度和时间变化本身不引起数据库重写；到期造成的业务变化必须通知。
+  // 最终高度和时间变化本身不引起数据库重写；到期造成的业务变化必须通知。 / The final height and time changes themselves do not cause database rewriting; business changes caused by expiration must be notified.
   String get contentKey => jsonEncode(
     _canonical({
       ...toJson()
@@ -196,7 +196,7 @@ final class ChainDataSnapshot {
   }
 }
 
-/// 独立价格快照保留自己的最终块锚，不冒充后来会员快照中的同块数据。
+/// 独立价格快照保留自己的最终块锚，不冒充后来会员快照中的同块数据。 / The independent price snapshot retains its own final block anchor and does not pretend to be the same block data in the later member snapshot.
 final class ChainPriceSnapshot {
   ChainPriceSnapshot({
     required this.genesisHash,
@@ -360,16 +360,16 @@ Object? _canonical(Object? value) {
   return value;
 }
 
-// 读取并闭环核对CID登记、双向钱包绑定及链上身份快照。
+// 读取并闭环核对CID登记、双向钱包绑定及链上身份快照。 / Read and check CID registration, two-way wallet binding and on-chain identity snapshot in a closed loop.
 
-/// 由永久 CID 定位的链上公民身份快照。
+/// 由永久 CID 定位的链上公民身份快照。 / A snapshot of on-chain citizenship positioned by permanent CID.
 ///
-/// CID 与钱包的双向绑定、CID 登记状态均已在读取阶段闭环校验;调用方不得再把
-/// 裸钱包或单向映射当作已注册 CID。
+/// CID 与钱包的双向绑定、CID 登记状态均已在读取阶段闭环校验;调用方不得再把 / The two-way binding of CID and the wallet and the registration status of CID have been checked in the closed loop in the reading stage; the caller shall no longer
+/// 裸钱包或单向映射当作已注册 CID。 / Bare wallet or one-way mapping is regarded as a registered CID.
 ///
-/// [votingIdentity] 为 `null` 表示**匿名已注册**:账户自助占了一个 CID 并双向绑定
-/// (`CidRegistry` Active),但链上无 `VotingIdentityByCid`(未经注册局线下升级)。
-/// 匿名态只暴露 `cid_number`,不得据此当投票/竞选公民。非空即投票身份已闭环校验。
+/// [votingIdentity] 为 `null` 表示**匿名已注册**:账户自助占了一个 CID 并双向绑定 / [votingIdentity] for `null` means **anonymous registered**: account self-service occupies a CID and binds in both directions
+/// (`CidRegistry` Active),但链上无 `VotingIdentityByCid`(未经注册局线下升级)。 / (`CidRegistry` Active), but there is no `VotingIdentityByCid` on the chain (without offline upgrade of the registry).
+/// 匿名态只暴露 `cid_number`,不得据此当投票/竞选公民。非空即投票身份已闭环校验。 / The anonymous state only exposes `cid_number`, and cannot be used as voting/running for citizens. The non-empty voting identity has been checked in a closed loop.
 class CitizenIdentityChainSnapshot {
   const CitizenIdentityChainSnapshot({
     required this.cidNumber,
@@ -379,21 +379,21 @@ class CitizenIdentityChainSnapshot {
     this.candidateIdentity,
   });
 
-  /// 已注册且绑定闭环的匿名 CID(无投票身份)。
+  /// 已注册且绑定闭环的匿名 CID(无投票身份)。 / An anonymous CID (no voting identity) that has been registered and bound a closed loop.
   bool get isAnonymous => votingIdentity == null;
 
   final String cidNumber;
   final Uint8List accountId;
 
-  /// CID 单调绑定版本；初绑为 1，每次换绑或撤销递增。
+  /// CID 单调绑定版本；初绑为 1，每次换绑或撤销递增。 / CID monotonous binding version; the initial binding is 1, and each time you change or cancel the binding, it will increase.
   final int bindRev;
   final Uint8List? votingIdentity;
   final Uint8List? candidateIdentity;
 }
 
-/// 某 CID 在同一 finalized 区块上的有效钱包绑定。
+/// 某 CID 在同一 finalized 区块上的有效钱包绑定。 / A CID is a valid wallet binding on the same finalized block.
 ///
-/// 该快照只表达“CID 当前由哪个钱包授权”，不把钱包提升为身份主键。
+/// 该快照只表达“CID 当前由哪个钱包授权”，不把钱包提升为身份主键。 / This snapshot only expresses "which wallet is currently authorized by CID" and does not upgrade the wallet to the identity key.
 class CitizenBindingChainSnapshot {
   const CitizenBindingChainSnapshot({
     this.block,
@@ -411,7 +411,7 @@ class CitizenBindingChainSnapshot {
   String get accountIdText => citizenAccountIdFromBytes(accountId);
 }
 
-/// `citizen-identity` 永久 CID 存储的统一读取器。
+/// `Identity` 永久 CID 存储的统一读取器。 / A shared reader for permanent CID storage in the on-chain Identity module.
 class CitizenIdentityChainReader {
   CitizenIdentityChainReader({
     CitizenSdk? chain,
@@ -453,7 +453,7 @@ class CitizenIdentityChainReader {
   final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
   _getStorage;
 
-  /// 按需解析一个CID的当前绑定；注册/换绑核验和CID转账复用同一准确块闭环。
+  /// 按需解析一个CID的当前绑定；注册/换绑核验和CID转账复用同一准确块闭环。 / Analyze the current binding of a CID on demand; registration/rebinding verification and CID transfer reuse the same accurate block closed loop.
   Future<CitizenBindingChainSnapshot?> readBindingByCidNumber(
     String cidNumber, {
     CitizenBlockRef? at,
@@ -487,23 +487,23 @@ class CitizenIdentityChainReader {
     );
   }
 
-  /// 按规范账户 ID 读取身份闭环,区分**纯访客 / 匿名已注册 / 投票 / 竞选**。
+  /// 按规范账户 ID 读取身份闭环,区分**纯访客 / 匿名已注册 / 投票 / 竞选**。 / Read the identity closed loop according to the standard account ID to distinguish between **pure visitors / anonymous registered / voting / campaign **.
   ///
-  /// 顺序固定为:`CidByAccountId` → `CidRegistry` Active → `AccountIdByCid`
-  /// 反向一致(**绑定闭环**)→ `VotingIdentityByCid`;竞选再读 `CandidateIdentityByCid`。
-  /// - `CidByAccountId` 无、或绑定不闭环(反向错配 / 非 Active)→ 返回 `null`
-  ///   (**纯访客**,可自助占号)。
-  /// - 绑定闭环但无 `VotingIdentityByCid`(或其布局损坏)→ 返回 `isAnonymous` 快照
-  ///   (**匿名已注册**,只带 `cid_number`)。布局损坏归匿名是 fail-closed 的**安全降级**
-  ///   (降到匿名而非误升成投票公民)。
-  /// - 绑定闭环 + 合法 `VotingIdentityByCid` → **投票**;再有合法 candidate → **竞选**。
+  /// 顺序固定为:`CidByAccountId` → `CidRegistry` Active → `AccountIdByCid` / The order is fixed as: `CidByAccountId` → `CidRegistry` Active → `AccountIdByCid`
+  /// 反向一致(**绑定闭环**)→ `VotingIdentityByCid`;竞选再读 `CandidateIdentityByCid`。 / Reverse consistency (**binding closed loop**) → `VotingIdentityByCid`; Read `CandidateIdentityByCid` again for election.
+  /// - `CidByAccountId` 无、或绑定不闭环(反向错配 / 非 Active)→ 返回 `null` / - `CidByAccountId` No, or binding closed loop (reverse mismatch / non-Active) → return `null`
+  ///   (**纯访客**,可自助占号)。 / (**Pure visitors**, can be self-serviced).
+  /// - 绑定闭环但无 `VotingIdentityByCid`(或其布局损坏)→ 返回 `isAnonymous` 快照 / - Binding closed loop but no `VotingIdentityByCid` (or its layout is damaged) → return `isAnonymous` snapshot
+  ///   (**匿名已注册**,只带 `cid_number`)。布局损坏归匿名是 fail-closed 的**安全降级** / (**Anonymous has been registered**, only with `cid_number`). Layout damage attributed to anonymity is a fail-closed **safe downgrade**
+  ///   (降到匿名而非误升成投票公民)。 / (Degraded to anonymous instead of being mistakenly promoted to voting citizens).
+  /// - 绑定闭环 + 合法 `VotingIdentityByCid` → **投票**;再有合法 candidate → **竞选**。 / - Binding closed loop + legal `VotingIdentityByCid` → **Vote**; then there is a legal candidate → **election**.
   Future<CitizenIdentityChainSnapshot?> readByAccountId(
     String accountIdText, {
     CitizenBlockRef? at,
   }) async {
     final accountId = citizenAccountIdBytes(accountIdText);
 
-    // 同一次身份判断必须锚定同一个 finalized 区块，避免 CID 映射与身份值跨块混读。
+    // 同一次身份判断必须锚定同一个 finalized 区块，避免 CID 映射与身份值跨块混读。 / The same identity judgment must be anchored to the same finalized block to avoid mixed reading of CID mapping and identity value across blocks.
     final finalized = at ?? await _getFinalizedHead();
     final context = await _getRuntimeContext(finalized);
 
@@ -555,8 +555,8 @@ class CitizenIdentityChainReader {
     final votingIdentity = rows[2];
     final candidateIdentity = rows[3];
     final bindRev = _decodeU64(rows[4]);
-    // 绑定闭环:AccountIdByCid 反向一致 + CidRegistry Active。不闭环(反查为空/错配/
-    // 非 Active)= 该账户没有有效 CID → 纯访客兜底(可重新占号,链上残留绑定占号时再拒)。
+    // 绑定闭环:AccountIdByCid 反向一致 + CidRegistry Active。不闭环(反查为空/错配/ / Binding closed loop: AccountIdByCid reverse consistency + CidRegistry Active. No closed loop (reverse check is empty/mismatch/
+    // 非 Active)= 该账户没有有效 CID → 纯访客兜底(可重新占号,链上残留绑定占号时再拒)。 / a non-Active status means this account has no valid CID, so use the guest fallback. It may claim a CID again; residual on-chain bindings are rejected during claiming.
     if (boundAccountId == null ||
         boundAccountId.length != accountId.length ||
         !_sameBytes(boundAccountId, accountId) ||
@@ -565,7 +565,7 @@ class CitizenIdentityChainReader {
       return null;
     }
 
-    // CID 闭环成立。VotingIdentity 键不存在或布局损坏 → 匿名已注册(安全降级,只暴露 CID)。
+    // CID 闭环成立。VotingIdentity 键不存在或布局损坏 → 匿名已注册(安全降级,只暴露 CID)。 / CID closed loop is established. VotingIdentity key does not exist or the layout is damaged → Anonymous has been registered (secure downgrade, only CID is exposed).
     if (votingIdentity == null ||
         !votingIdentityLayoutIsValid(votingIdentity)) {
       return CitizenIdentityChainSnapshot(
@@ -577,7 +577,7 @@ class CitizenIdentityChainReader {
       );
     }
 
-    // 合法投票身份;竞选身份布局非法时降级为纯投票(不误升竞选)。
+    // 合法投票身份;竞选身份布局非法时降级为纯投票(不误升竞选)。 / Legal voting status; downgraded to pure voting when the layout of campaign status is illegal (no mistakenly promoted to the election).
     return CitizenIdentityChainSnapshot(
       cidNumber: cidNumber,
       accountId: accountId,
@@ -639,18 +639,18 @@ class CitizenIdentityChainReader {
     return CitizenScale.readUnsigned(data, 0, 8).toSigned(64).toInt();
   }
 
-  /// 解码 `CidRecord` 到 status 字段；只接受 `Active = 0`。
+  /// 解码 `CidRecord` 到 status 字段；只接受 `Active = 0`。 / Decode `CidRecord` to the status field; only `Active = 0` is accepted.
   ///
-  /// 严格区分「解析成功但没有有效登记」与「读不准」,绝不把后者压成未注册:
-  /// - 记录不存在、状态为 `Revoked`、状态与 `revoked_at` 自相矛盾 → `false`
-  ///   (结论可信:该 CID 确实没有有效登记)。
-  /// - SCALE 布局无法解析(截断 / 长度非法 / 尾随字节)→ 抛 [FormatException],
-  ///   交调用方按链读失败处理(门禁落 queryFailed 让用户重试)。吞成 `false` 会让
-  ///   解析器与链端结构不同步时全体用户静默变访客。
+  /// 严格区分「解析成功但没有有效登记」与「读不准」,绝不把后者压成未注册: / Strictly distinguish between "successful analysis but no valid registration" and "inaccurate reading", and never suppress the latter as unregistered:
+  /// - 记录不存在、状态为 `Revoked`、状态与 `revoked_at` 自相矛盾 → `false` / - The record does not exist, the status is `Revoked`, and the status contradicts `revoked_at` → `false`
+  ///   (结论可信:该 CID 确实没有有效登记)。 / (The conclusion is credible: the CID is indeed not registered effectively).
+  /// - SCALE 布局无法解析(截断 / 长度非法 / 尾随字节)→ 抛 [FormatException], / - SCALE layout cannot be parsed (truncated / illegal length / tailing byte) → throw [FormatException],
+  ///   交调用方按链读失败处理(门禁落 queryFailed 让用户重试)。吞成 `false` 会让 / The caller is processed according to the chain read failure (gate control drop queryFailed and let the user try again). Swallowing into `false` will make
+  ///   解析器与链端结构不同步时全体用户静默变访客。 / When the parser is not synchronized with the chain structure, all users silently turn into visitors.
   ///
-  /// `residence_province_code` / `residence_city_code` 恒为空:创世
-  /// `initial_cid_bindings`、`self_occupy_cid` 与注册局占号都写
-  /// `AreaCodeBound::default()`,换绑只 clone 旧值。故必须 `allowEmpty: true`。
+  /// `residence_province_code` / `residence_city_code` 恒为空:创世 / `residence_province_code` / `residence_city_code` Hengweikong: Genesis
+  /// `initial_cid_bindings`、`self_occupy_cid` 与注册局占号都写 / `initial_cid_bindings`, `self_occupy_cid` and the registry account are all written
+  /// `AreaCodeBound::default()`,换绑只 clone 旧值。故必须 `allowEmpty: true`。 / `AreaCodeBound::default()`, change the binding only clone old value. Therefore, it must be `allowEmpty: true`.
   static bool cidRecordIsActive(Uint8List? data) {
     if (data == null) return false;
     var offset = _readBoundedBytes(data, 0, 32).nextOffset;
@@ -660,7 +660,7 @@ class CitizenIdentityChainReader {
     }
     offset = _readBoundedBytes(data, offset, 16, allowEmpty: true).nextOffset;
     offset = _readBoundedBytes(data, offset, 16, allowEmpty: true).nextOffset;
-    // status(1) + registered_at(4) + revoked_at 标记(1) 必须齐全。
+    // status(1) + registered_at(4) + revoked_at 标记(1) 必须齐全。 / Status(1) + registered_at(4) + revoked_at tag (1) must be complete.
     if (offset + 1 + 4 + 1 > data.length) {
       throw const FormatException('CidRecord 尾部截断');
     }
@@ -676,14 +676,14 @@ class CitizenIdentityChainReader {
         if (offset + 1 + 4 != data.length) {
           throw const FormatException('CidRecord 尾随字节非法');
         }
-        // Active 却带撤销块号:自相矛盾,fail-closed 判非 Active。
+        // Active 却带撤销块号:自相矛盾,fail-closed 判非 Active。 / Active but with revocation block number: self-contradictory, fail-closed is judged as not Active.
         return false;
       default:
         throw const FormatException('CidRecord revoked_at 标记非法');
     }
   }
 
-  /// 校验 `VotingIdentity<BlockNumber>` 的最终 SCALE 布局，不接受截断或尾随字节。
+  /// 校验 `VotingIdentity<BlockNumber>` 的最终 SCALE 布局，不接受截断或尾随字节。 / Check the final SCALE layout of `VotingIdentity<BlockNumber>`, and do not accept truncated or tailing bytes.
   static bool votingIdentityLayoutIsValid(Uint8List data) {
     try {
       if (data.length < 9) return false;
@@ -703,7 +703,7 @@ class CitizenIdentityChainReader {
     }
   }
 
-  /// 校验 `CandidateIdentity<BlockNumber>` 的最终 SCALE 布局。
+  /// 校验 `CandidateIdentity<BlockNumber>` 的最终 SCALE 布局。 / Check the final SCALE layout of `CandidateIdentity<BlockNumber>`.
   static bool candidateIdentityLayoutIsValid(Uint8List data) {
     try {
       var offset = 0;

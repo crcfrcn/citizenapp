@@ -1,4 +1,4 @@
-// 机构详情、账户及任职页面。
+// 机构详情、账户及任职页面。 / Organization details, account and position page.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_widgets/balance.dart';
@@ -52,16 +52,16 @@ import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_scanner/sign.dart';
 
-// 组合机构资料、账户、管理员、提案和关注等统一详情。
+// 组合机构资料、账户、管理员、提案和关注等统一详情。 / Combine institutional information, accounts, administrators, proposals and concerns and other unified details.
 
-/// 统一机构详情页(机构界面整合)——替代公权 `PublicInstitutionDetailPage`
-/// 与治理 `InstitutionDetailPage` 两套。
+/// 统一机构详情页(机构界面整合)——替代公权 `PublicInstitutionDetailPage` / Unified institutional details page (institutional interface integration) - alternative public power `PublicInstitutionDetailPage`
+/// 与治理 `InstitutionDetailPage` 两套。 / Two sets of `InstitutionDetailPage` and governance.
 ///
-/// 公共壳(信息卡/账户/管理员/提案列表/关注)对全部机构统一;按机构类型
-/// dispatch 重型流:
-/// - 储备治理三档(NRC/PRC/PRB):提案列表可点→`_openProposalDetail`;
-/// - 其余注册机构:提案列表仍走只读摘要,但发起提案/管理员激活共用统一入口。
-/// 提案能力由 `ProposalCapabilityRegistry` 判断,详情页不再散落机构码 if。
+/// 公共壳(信息卡/账户/管理员/提案列表/关注)对全部机构统一;按机构类型 / Public shell (information card/account/administrator/proposal list/follow) is unified for all institutions; according to the type of institution
+/// dispatch 重型流: / Dispatch heavy flow:
+/// - 储备治理三档(NRC/PRC/PRB):提案列表可点→`_openProposalDetail`; / - Reserve governance third gear (NRC/PRC/PRB): the list of proposals can be clicked →`_openProposalDetail`;
+/// - 其余注册机构:提案列表仍走只读摘要,但发起提案/管理员激活共用统一入口。 / - Other registraries: the proposal list is still read-only summary, but the initiation of the proposal/administrator activates the shared unified entrance.
+/// 提案能力由 `ProposalCapabilityRegistry` 判断,详情页不再散落机构码 if。 / The proposal capacity is judged by `ProposalCapabilityRegistry`, and the details page is no longer scattered with the institution code if.
 class InstitutionDetailPage extends StatefulWidget {
   const InstitutionDetailPage({
     super.key,
@@ -75,15 +75,15 @@ class InstitutionDetailPage extends StatefulWidget {
   final String cidNumber;
   final InstitutionRepository repository;
 
-  /// 链态读服务(余额/管理员/提案);测试注入,默认 Live。
+  /// 链态读服务(余额/管理员/提案);测试注入,默认 Live。 / Chain state reading service (balance/administrator/proposal); test injection, default Live.
   final InstitutionChainState? chainState;
 
-  /// 可注入原角色/激活接口；测试与生产共用同一名册和权限加载路径。
+  /// 可注入原角色/激活接口；测试与生产共用同一名册和权限加载路径。 / The original role/activation interface can be injected; the test and production share the same register and permission loading path.
   final ProposalContextResolver? contextResolver;
 
-  /// 当前已注册公民的永久 CID（只用于本地关注关系归属）。
+  /// 当前已注册公民的永久 CID（只用于本地关注关系归属）。 / Permanent CID of currently registered citizens (only used for local concern relationship attribution).
   ///
-  /// 账户换绑后 CID 不变，因此关注列表不会随签名账户切换而分叉。
+  /// 账户换绑后 CID 不变，因此关注列表不会随签名账户切换而分叉。 / The CID remains unchanged after the account is changed, so the follow list will not fork with the switching of the signature account.
   final Future<String?> Function()? subscriberCidNumberProvider;
 
   @override
@@ -98,8 +98,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
 
   Institution? _inst;
 
-  /// 提案/管理员入口使用的链上主体信息。所有机构都以目录或静态注册表中的
-  /// CID 为唯一身份；账户集合只用于具体资金操作。
+  /// 提案/管理员入口使用的链上主体信息。所有机构都以目录或静态注册表中的 / The main information on the chain used by the proposal/administrator entrance. All institutions use the directory or static registry in
+  /// CID 为唯一身份；账户集合只用于具体资金操作。 / CID is the only identity; the account collection is only used for specific fund operations.
   InstitutionInfo? _govInfo;
   bool get _isGovernance =>
       InstitutionClassification.isGovernance(_inst?.orgCode ?? '');
@@ -121,13 +121,13 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   bool _roleLoading = false;
   bool _roleFailed = false;
 
-  // 治理路径专用(管理员角色 / 激活 / 富提案列表)。
+  // 治理路径专用(管理员角色 / 激活 / 富提案列表)。 / Dedicated to governance path (administrator role / activation / rich proposal list).
   List<CitizenWalletStateAccount> _adminWallets = const [];
   bool _isCurrentUserAdmin = false;
   List<LocalProposalSummary> _govProposals = const [];
   Map<BigInt, ProposalWithDetail> _govProposalDetailsById = const {};
 
-  // 公权路径专用(只读提案摘要)。
+  // 公权路径专用(只读提案摘要)。 / Dedicated to the public power path (read-only abstract of the proposal).
   List<InstitutionProposalSummary> _publicProposals = const [];
 
   InstitutionIdentity? get _accountIdentity {
@@ -136,7 +136,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     try {
       return InstitutionIdentity.fromInstitution(info);
     } on ArgumentError {
-      // 非治理且非注册账户身份暂无法解析 → 优雅降级(提案入口仍开,但需激活后才能发起)。
+      // 非治理且非注册账户身份暂无法解析 → 优雅降级(提案入口仍开,但需激活后才能发起)。 / Non-governance and non-registered account identity cannot be parsed for the time being → elegant downgrade (the proposal entrance is still open, but it needs to be activated before it can be launched).
       return null;
     }
   }
@@ -156,8 +156,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       if (injectedChainState == null) {
         throw StateError('机构详情缺少 CitizenSDK');
       }
-      // 只读 Widget 夹具可直接注入已经完成链投影的 InstitutionChainState；
-      // 正式 App 根始终走下方唯一 CitizenSDK 实例。
+      // 只读 Widget 夹具可直接注入已经完成链投影的 InstitutionChainState； / Read-only Widget fixtures can directly inject the InstitutionChainState that has completed the chain projection;
+      // 正式 App 根始终走下方唯一 CitizenSDK 实例。 / The official App root always follows the only CitizenSDK instance below.
       _chainState = injectedChainState;
       _dependenciesReady = true;
       _load();
@@ -204,8 +204,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       setState(() => _loading = false);
       return;
     }
-    // 全机构统一开提案入口:固定治理档使用静态档(含安全基金等专户),其余机构
-    // 由目录 CID 派生主体。是否能发起某类提案交给 ProposalCapabilityRegistry。
+    // 全机构统一开提案入口:固定治理档使用静态档(含安全基金等专户),其余机构 / The whole institution opens a unified proposal entrance: fixed governance files use static files (including safety fund and other special accounts), and the rest of the institutions
+    // 由目录 CID 派生主体。是否能发起某类提案交给 ProposalCapabilityRegistry。 / The main body is derived from the directory CID. Can you initiate a certain type of proposal and submit it to ProposalCapabilityRegistry?
     final govInfo =
         widget.repository.governanceInfo(inst.cidNumber) ??
         _infoFromInstitution(inst);
@@ -226,8 +226,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     unawaited(_loadDynamics());
   }
 
-  /// 为非治理注册机构从 Institution 派生 InstitutionInfo。
-  /// CID 始终是机构主键，主/费账户只进入具体账户操作。
+  /// 为非治理注册机构从 Institution 派生 InstitutionInfo。 / InstitutionInfo is derived from Institution for non-governance registration institutions.
+  /// CID 始终是机构主键，主/费账户只进入具体账户操作。 / CID is always the primary key of the institution, and the main/paid account can only enter the specific account operation.
   InstitutionInfo _infoFromInstitution(Institution inst) {
     final rows = institutionAccountIdRows(inst);
     if (rows.length < 2) {
@@ -238,7 +238,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     return InstitutionInfo(
       fullName: inst.fullName,
       shortName: inst.cidShortNameOrFullName,
-      cidFullNameEn: inst.fullName, // 普通公权机构暂无英文名,中文兜底
+      cidFullNameEn: inst.fullName, // 普通公权机构暂无英文名,中文兜底 / Ordinary public institutions currently have no English name; fall back to the Chinese name.
       cidShortNameEn: inst.cidShortNameOrFullName,
       cidNumber: inst.cidNumber,
       orgType: inst.orgType,
@@ -250,7 +250,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   Future<void> _loadDynamics({bool force = false}) async {
     final inst = _inst;
     if (inst == null) return;
-    // 名册、权限、余额和提案独立完成，任何一项的失败不能抹去其它已读结果。
+    // 名册、权限、余额和提案独立完成，任何一项的失败不能抹去其它已读结果。 / The roster, authority, balance and proposal are completed independently, and the failure of any one cannot erase other read results.
     await Future.wait<void>([
       _loadAssignments(force: force),
       _loadRole(force: force),
@@ -261,7 +261,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     ]);
   }
 
-  /// 所有机构名册只由这一条路径写入；失败保留旧名单，未核实不显示0人。
+  /// 所有机构名册只由这一条路径写入；失败保留旧名单，未核实不显示0人。 / The roster of all institutions is only written by this path; if it fails, the old list will be kept, and 0 people will not be displayed without verification.
   Future<void> _loadAssignments({bool force = false}) async {
     final inst = _inst;
     if (inst == null) return;
@@ -286,7 +286,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     }
   }
 
-  /// 当前钱包角色独立核对；失败或重查期间撤销旧操作状态，不影响人员展示。
+  /// 当前钱包角色独立核对；失败或重查期间撤销旧操作状态，不影响人员展示。 / The current wallet role is checked independently; the old operation status is canceled during failure or re-examination, which does not affect the display of personnel.
   Future<void> _loadRole({bool force = false}) async {
     final identity = _accountIdentity;
     final govInfo = _govInfo;
@@ -349,18 +349,18 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         };
       });
     } catch (_) {
-      // 同上,保持空。
+      // 同上,保持空。 / Same as above, keep it empty.
     }
   }
 
-  // ──── 注册机构路径加载 ────
+  // ──── 注册机构路径加载 ──── / ──── Registration agency path loading ────
 
   Future<void> _loadPublicProposals(Institution inst) async {
     try {
       final proposals = await _chainState.proposals(inst);
       if (mounted) setState(() => _publicProposals = proposals);
     } on Object {
-      // 保持空。
+      // 保持空。 / Keep it empty.
     }
   }
 
@@ -420,8 +420,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         _accountsEntry(inst),
         SizedBox(height: AppLayout.scaledValue(12)),
         _proposalEntry(),
-        // 法律原文(仅立法机构):查看该机构全部法律。发起立法=类B,归口提案入口
-        // (proposal_entry_page,按 registry 立法机构→发起立法),不在详情页另设入口。
+        // 法律原文(仅立法机构):查看该机构全部法律。发起立法=类B,归口提案入口 / Original text of the law (Legislative body only): View all the laws of the institution. Initiate legislation = Class B, return to the entrance of the proposal
+        // (proposal_entry_page,按 registry 立法机构→发起立法),不在详情页另设入口。 / (proposal_entry_page, according to the registry legislature → initiate legislation), there is no separate entrance on the details page.
         if (_lawTarget(inst) != null) ...[
           SizedBox(height: AppLayout.scaledValue(12)),
           _lawOriginalEntry(inst),
@@ -434,7 +434,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // ── ① 机构信息卡(全称/身份CID号/主账户/余额/法代/所属地;非法人 +所属上级法人) ──
+  // ── ① 机构信息卡(全称/身份CID号/主账户/余额/法代/所属地;非法人 +所属上级法人) ── / ── 1 Institutional information card (full name/identity CID number/main account/balance/legal representative/place of affiliation; illegal person + affiliated superior legal person) ──
 
   Widget _infoCard(Institution inst) {
     final mainCc58 = _accounts.isNotEmpty
@@ -497,7 +497,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
               label: '所属地',
               value: _areaPath,
             ),
-            // 非法人加显「所属上级法人全称」(机构界面整合)。
+            // 非法人加显「所属上级法人全称」(机构界面整合)。 / Incorporated persons add the "full name of the superior legal person" (institutional interface integration).
             if (inst.isUnincorporated) ...[
               Divider(height: AppLayout.scaledValue(18)),
               _infoTile(
@@ -512,7 +512,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // ──── ② 机构账户入口 ────
+  // ──── ② 机构账户入口 ──── / ──── 2 Institutional account entrance ────
 
   Widget _accountsEntry(Institution inst) {
     return _entryCard(
@@ -527,7 +527,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // ──── ③ 提案入口(按主体能力统一展示)────
+  // ──── ③ 提案入口(按主体能力统一展示)──── / ──── 3 Proposal entrance (unified display according to the main body's ability) ────
 
   Widget _proposalEntry() {
     return _entryCard(
@@ -544,9 +544,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // ──── 法律原文入口(仅立法机构,机构界面整合)────
+  // ──── 法律原文入口(仅立法机构,机构界面整合)──── / ──—— Entrance to the original text of the law (legislative body only, institutional interface integration) ────
 
-  /// 法律列表范围使用原省码和省内市号；非立法机构不提供入口。
+  /// 法律列表范围使用原省码和省内市号；非立法机构不提供入口。 / The scope of the legal list uses the original provincial code and the provincial city code; non-legislative institutions do not provide access.
   ({LawTier tier, LawRegion region})? _lawTarget(Institution inst) {
     const national = {'NLG', 'NRP', 'NSN', 'NED'};
     const provincial = {'PLG', 'PRP', 'PSN'};
@@ -602,9 +602,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     if (mounted) unawaited(_loadDynamics(force: true));
   }
 
-  // ──── ④ 管理员入口(治理→AdminListPage 含激活;公权→只读列表)────
+  // ──── ④ 管理员入口(治理→AdminListPage 含激活;公权→只读列表)──── / ──── 4 Administrator entrance (governance → AdminListPage with activation; public power → read-only list) ────
 
-  /// 管理员入口保持单一卡片；岗位/权限故障不增加外部按钮，也不能伪造零人。
+  /// 管理员入口保持单一卡片；岗位/权限故障不增加外部按钮，也不能伪造零人。 / The administrator's entrance maintains a single card; the position/permission failure does not add external buttons, and does not forge zero people.
   Widget _assignmentsEntry() => _entryCard(
     icon: Icons.people_outline,
     title: '人员任职',
@@ -648,7 +648,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // ──── ⑤ 提案列表 ────
+  // ──── ⑤ 提案列表 ──── / ──── 5 List of proposals ────
 
   Widget _proposalList() {
     final hasGov = _isGovernance && _govProposals.isNotEmpty;
@@ -728,7 +728,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // 治理:可点卡片 → _openProposalDetail。
+  // 治理:可点卡片 → _openProposalDetail。 / Governance: Click the card → _openProposalDetail.
   Widget _govProposalCard(LocalProposalSummary s) {
     final statusColor = AppTheme.proposalStatusColor(s.status);
     return InkWell(
@@ -744,7 +744,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  // 公权:只读卡片。
+  // 公权:只读卡片。 / Public institutions: read-only cards.
   Widget _publicProposalCard(InstitutionProposalSummary p) {
     final statusColor = AppTheme.proposalStatusColor(p.status);
     return _proposalCardBody(
@@ -850,7 +850,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     _ => '投票中',
   };
 
-  // ──── 治理提案详情路由(port 自治理详情页)────
+  // ──── 治理提案详情路由(port 自治理详情页)──── / ──—— Governance Proposal Detail Routing (port Self-Governance Details Page)────
 
   Future<void> _openProposalDetail(LocalProposalSummary summary) async {
     final govInfo = _govInfo;
@@ -917,7 +917,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     }
   }
 
-  // ──── 公用零件 ────
+  // ──── 公用零件 ──── / ──── Public parts ────
 
   Widget _infoTile({
     required IconData icon,
@@ -1044,12 +1044,12 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   }
 }
 
-// 展示机构全部账户并通过SDK可见性订阅读取余额。
+// 展示机构全部账户并通过SDK可见性订阅读取余额。 / Display all accounts of the institution and read the balance through SDK visibility subscription.
 
-/// 统一机构「全部账户」页(机构界面整合)——替代公权/治理两套账户页。
+/// 统一机构「全部账户」页(机构界面整合)——替代公权/治理两套账户页。 / Unified institutional "all accounts" page (institutional interface integration) - alternative public power/governance two sets of account pages.
 ///
-/// 账户行由 [institutionAccountIdRows] 统一构造(固定治理档用 china 固定
-/// 账户、普通机构本地派生);余额由 SDK 统一订阅服务批量读取(批量读取与快照 精确整键批量)。
+/// 账户行由 [institutionAccountIdRows] 统一构造(固定治理档用 china 固定 / The account line is unified by [institutionAccountIdRows] (fixed governance file is fixed by china
+/// 账户、普通机构本地派生);余额由 SDK 统一订阅服务批量读取(批量读取与快照 精确整键批量)。 / Local derivation of accounts and ordinary institutions); the balance is read in batches by the SDK unified subscription service (batch reading and snapshots, accurate whole key batch).
 class InstitutionAccountsPage extends StatefulWidget {
   const InstitutionAccountsPage({super.key, required this.institution});
 
@@ -1137,7 +1137,7 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
-// 展示机构人员任职，节点访问授权独立验真且不保存本机资格。
+// 展示机构人员任职，节点访问授权独立验真且不保存本机资格。 / The personnel of the display institution are in office, and the node access is authorized to verify the authenticity independently and do not save the local machine's qualifications.
 
 class InstitutionAssignmentsPage extends StatelessWidget {
   const InstitutionAssignmentsPage({
@@ -1237,7 +1237,7 @@ class InstitutionAssignmentsPage extends StatelessWidget {
   );
 }
 
-// 同一岗位按链上席位展示任职卡；空席保留字段，人员CID不以钱包替代。
+// 同一岗位按链上席位展示任职卡；空席保留字段，人员CID不以钱包替代。 / The same position displays the service card according to the seat on the chain; the empty seat reserves the field, and the personnel CID is not replaced by the wallet.
 
 class InstitutionAssignmentCard extends StatelessWidget {
   const InstitutionAssignmentCard({

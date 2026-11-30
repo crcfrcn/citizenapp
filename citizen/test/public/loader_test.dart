@@ -1,4 +1,4 @@
-// 验证目录资源加载。
+// 验证目录资源加载。 / Verify the loading of directory resources.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/public/loader.dart'
@@ -17,7 +17,7 @@ void main() {
   group('public_institution_bundle_loader_test', _registerBundle);
 }
 
-// 从真实资源包导入行政区字典并核对省市自然代码关联。
+// 从真实资源包导入行政区字典并核对省市自然代码关联。 / Import the administrative dictionary from the real resource package and check the natural code association of the province and city.
 
 void _registerAssets() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,7 +45,7 @@ void _registerAssets() {
   });
 }
 
-// 验证机构快照分片增量对账、合法空分片及失败不推进游标。
+// 验证机构快照分片增量对账、合法空分片及失败不推进游标。 / Verification agency snapshot fragmentation incremental reconciliation, legal empty fragmentation and failure do not advance the cursor.
 
 class _MapBundle extends AssetBundle {
   _MapBundle(this._files);
@@ -62,7 +62,7 @@ class _MapBundle extends AssetBundle {
   }
 }
 
-/// 构造一个不触碰全局 Isar 的机构 loader(字典 loader 也走 fake + fake 版本游标)。
+/// 构造一个不触碰全局 Isar 的机构 loader(字典 loader 也走 fake + fake 版本游标)。 / Construct an institutional loader that does not touch the global Isar (dictionary loader also goes fake + fake version cursor).
 PublicInstitutionBundleLoader buildLoader({
   required FakePublicInstitutionStore store,
   required AssetBundle bundle,
@@ -83,7 +83,7 @@ PublicInstitutionBundleLoader buildLoader({
   );
 }
 
-/// 新格式机构 manifest:provinces:[{province_name,manifest_version,count}]。
+/// 新格式机构 manifest:provinces:[{province_name,manifest_version,count}]。 / New format organization manifest:provinces:[{province_name,manifest_version,count}].
 String _instManifest({
   required String version,
   required List<Map<String, Object>> provinces,
@@ -155,7 +155,7 @@ void _registerBundle() {
   }
   test('旧版已误推进的机构游标靠省级成功记录在同版本恢复', () async {
     final store = FakePublicInstitutionStore();
-    // 另一个省有数据，不能用全库非空判断失败省已完成。
+    // 另一个省有数据，不能用全库非空判断失败省已完成。 / Another province has data, and the whole library cannot be used to judge that the failed province has been completed.
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson({
         'cid_number': 'LN-kept',
@@ -330,8 +330,8 @@ void _registerBundle() {
   });
 
   test('reconcile:改名 + 删除 + 新增,没变的省不动', () async {
-    // 本地:中枢省[A 旧名, B 待删](manifest_version=cz-1)、岭南省[X](manifest_version=ln-1)。
-    // manifest:中枢省 manifest_version 变(cz-1→cz-2),岭南省 manifest_version 不变。
+    // 本地:中枢省[A 旧名, B 待删](manifest_version=cz-1)、岭南省[X](manifest_version=ln-1)。 / Local: Central Province [A old name, B to be deleted] (manifest_version=cz-1), Lingnan Province [X] (manifest_version=ln-1).
+    // manifest:中枢省 manifest_version 变(cz-1→cz-2),岭南省 manifest_version 不变。 / Manifest: central province manifest_version change (cz-1→cz-2), Lingnan province manifest_version remains unchanged.
     final store = FakePublicInstitutionStore();
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson(<String, dynamic>{
@@ -371,19 +371,19 @@ void _registerBundle() {
             'province_name': '中枢省',
             'manifest_version': 'cz-2',
             'count': 2,
-          }, // 变了
+          }, // 变了 / Changed
           {
             'province_name': '岭南省',
             'manifest_version': 'ln-1',
             'count': 1,
-          }, // 不变
+          }, // 不变 / Be unchanged
         ],
       ),
       'packages/citizen_assets/institutions/中枢省.json': jsonEncode({
         'province_name': '中枢省',
         'manifest_version': 'cz-2',
         'institutions': [
-          // A 改名,B 不在(删),C 新增。
+          // A 改名,B 不在(删),C 新增。 / A change the name, B is not there (delete), C add.
           {
             'cid_number': 'A',
             'cid_full_name': '新名机构',
@@ -402,18 +402,18 @@ void _registerBundle() {
           },
         ],
       }),
-      // 岭南省分片故意不提供:若误读会 return(无分片),证明没读它。
+      // 岭南省分片故意不提供:若误读会 return(无分片),证明没读它。 / The fragment in Lingnan Province deliberately does not provide it: if it is read incorrectly, it will return (no fragment), which proves that it has not been read.
     });
     final loader = buildLoader(store: store, bundle: bundle, institutionKv: kv);
 
     final changed = await loader.ensureSynced();
 
     expect(changed, isTrue);
-    expect(store.byId['A']!.fullName, '新名机构'); // 改名
-    expect(store.byId.containsKey('B'), isFalse); // 删除
-    expect(store.byId['C']!.fullName, '新增机构'); // 新增
-    expect(store.byId.containsKey('X'), isTrue); // 岭南省没动,X 仍在
-    expect(store.lastUpsertCids, ['A', 'C']); // 只写改名/新增,不重写整省
+    expect(store.byId['A']!.fullName, '新名机构'); // 改名 / Rename
+    expect(store.byId.containsKey('B'), isFalse); // 删除 / Cut out
+    expect(store.byId['C']!.fullName, '新增机构'); // 新增 / Add
+    expect(store.byId.containsKey('X'), isTrue); // 岭南省没动,X 仍在 / Lingnan Province has not moved, X is still
+    expect(store.lastUpsertCids, ['A', 'C']); // 只写改名/新增,不重写整省 / Only rename/add, do not rewrite the whole province.
     expect(kv.globalVersion, 'after');
     expect(kv.provinceVersions, {'中枢省': 'cz-2', '岭南省': 'ln-1'});
   });
@@ -433,7 +433,7 @@ void _registerBundle() {
     final kv = FakeDataVersionKv()
       ..globalVersion = 'before'
       ..provinceVersions = {'岭南省': 'ln-1'};
-    // 全局 version 变了(强制进入逐省比对),但岭南省 manifest_version 没变 → 不 reconcile。
+    // 全局 version 变了(强制进入逐省比对),但岭南省 manifest_version 没变 → 不 reconcile。 / The global version has changed (forced to enter the province-by-provincial comparison), but the Lingnan province manifest_version has not changed → not reconcile.
     final bundle = _MapBundle({
       'packages/citizen_assets/institutions/manifest.json': _instManifest(
         version: 'after',
@@ -449,9 +449,9 @@ void _registerBundle() {
     final changed = await loader.ensureSynced();
 
     expect(changed, isFalse);
-    expect(store.upsertCalls, upsertBefore); // 没读分片、没 upsert
+    expect(store.upsertCalls, upsertBefore); // 没读分片、没 upsert / I didn't read the split film, I didn't upsert
     expect(store.deleteCalls, deleteBefore);
-    // 但全局 version 仍落到 after(完成标记)。
+    // 但全局 version 仍落到 after(完成标记)。 / But the global version still falls into after (complete mark).
     expect(kv.globalVersion, 'after');
   });
 

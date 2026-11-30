@@ -1,4 +1,4 @@
-// 展示媒体网格、轮播和视频，保留原读取与播放约束。
+// 展示媒体网格、轮播和视频，保留原读取与播放约束。 / Display media grids, playlists, and videos, preserving original read and playback constraints.
 
 import 'dart:async';
 import 'dart:io';
@@ -18,14 +18,14 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
-// 展示信息流图片和视频，并提供受控本地或远端媒体读取。
+// 展示信息流图片和视频，并提供受控本地或远端媒体读取。 / Display information flow images and videos and provide controlled local or remote media reading.
 
-/// 广场卡片媒体区（单块 / 2 个及以上取前两个）。
+/// 广场卡片媒体区（单块 / 2 个及以上取前两个）。 / Square card media area (single block / 2 or more to take the first two).
 ///
-/// 公文照片只有一套动态流规则：单张固定 16:9；两张及以上只显示前两张，
-/// 每张都是 16:9 横向长方形，左右等宽、外侧圆角、中缝直角、2px 细缝；
-/// 超过两张时在第二张右下角显示 `+N`（N = 总数 - 2）。视频只允许单个，
-/// 继续按自身横竖方向使用 16:9 或 3:4 封面，不受公文照片收口影响。
+/// 公文照片只有一套动态流规则：单张固定 16:9；两张及以上只显示前两张， / There is only one dynamic flow rule for official photos: each photo is fixed at 16:9; for two or more photos, only the first two are displayed,
+/// 每张都是 16:9 横向长方形，左右等宽、外侧圆角、中缝直角、2px 细缝； / Each sheet is a 16:9 horizontal rectangle, with the same width on the left and right, rounded corners on the outside, and a right angle of the middle seam, and a fine slit of 2px;
+/// 超过两张时在第二张右下角显示 `+N`（N = 总数 - 2）。视频只允许单个， / When there are more than two images, the `+N` (N = total - 2) will be displayed in the bottom right corner of the second image. Videos are only allowed to be single,
+/// 继续按自身横竖方向使用 16:9 或 3:4 封面，不受公文照片收口影响。 / Continue to use the 16:9 or 3:4 cover in your own horizontal or vertical direction without affecting the corner of official documents.
 class SquareMediaGrid extends StatelessWidget {
   const SquareMediaGrid({
     super.key,
@@ -44,7 +44,7 @@ class SquareMediaGrid extends StatelessWidget {
 
     const r = AppTheme.radiusMd;
 
-    // 详情按顺序展示全部原图；列表仍只读缩略图并保留既定两图布局。
+    // 详情按顺序展示全部原图；列表仍只读缩略图并保留既定两图布局。 / Details are shown in order of all original images; the list still only reads the thumbnail and retains the fixed two-image layout.
     if (enableVideoPlayback && mediaItems.length > 1) {
       return SquareMediaCarousel(
         children: [
@@ -74,8 +74,8 @@ class SquareMediaGrid extends StatelessWidget {
       );
     }
 
-    // 两个 16:9 横向长方形左右相接，整组比例为 32:9；2px 中缝由 Row 单独占用，
-    // 不参与任一照片的圆角，保证四个外角为圆角、相接处始终为直角。
+    // 两个 16:9 横向长方形左右相接，整组比例为 32:9；2px 中缝由 Row 单独占用， / Two 16:9 horizontal rectangles are connected to each other, and the proportion of the whole group is 32:9; the 2px middle seam is occupied by Row alone,
+    // 不参与任一照片的圆角，保证四个外角为圆角、相接处始终为直角。 / Do not round any of the corners of the photo, ensuring that all four outer corners are rounded and that all connecting points are always right angles.
     final hidden = mediaItems.length - 2;
     return AspectRatio(
       aspectRatio: 32 / 9,
@@ -91,7 +91,7 @@ class SquareMediaGrid extends StatelessWidget {
               ),
             ),
           ),
-          // 视觉规范要求中缝固定为 2 逻辑像素，不跟随设备宽度缩放。
+          // 视觉规范要求中缝固定为 2 逻辑像素，不跟随设备宽度缩放。 / The visual specification requires that the middle seam should be fixed to 2 logical pixels and not scale with the width of the device.
           const SizedBox(width: 2),
           Expanded(
             child: SquareMediaTile(
@@ -110,8 +110,8 @@ class SquareMediaGrid extends StatelessWidget {
   }
 }
 
-/// 单个媒体块：图片/视频封面 + 视频播放键 + 右下角 `+N` 角标。
-/// 所有动态流媒体统一由 [SquareMediaGrid] 组合，本组件只负责单块裁切和角标。
+/// 单个媒体块：图片/视频封面 + 视频播放键 + 右下角 `+N` 角标。 / Single media block: image/video cover + video playback button + `+N` icon in the bottom right corner.
+/// 所有动态流媒体统一由 [SquareMediaGrid] 组合，本组件只负责单块裁切和角标。 / All dynamic streaming is unified by [SquareMediaGrid], and this component is only responsible for single-block cutting and labeling.
 class SquareMediaTile extends StatelessWidget {
   const SquareMediaTile({
     super.key,
@@ -126,7 +126,7 @@ class SquareMediaTile extends StatelessWidget {
 
   final bool enableVideoPlayback;
 
-  /// 非空时在右下角显示 `+N`，表示还有 N 张未展开。
+  /// 非空时在右下角显示 `+N`，表示还有 N 张未展开。 / In non-empty time, `+N` is displayed in the bottom right corner, indicating that there are N more unexpanded.
   final int? overlayCount;
 
   @override
@@ -169,10 +169,10 @@ class SquareMediaTile extends StatelessWidget {
   );
 }
 
-/// 广场单版本HEVC播放器，本地来源只通过受保护的临时文件读取。
+/// 广场单版本HEVC播放器，本地来源只通过受保护的临时文件读取。 / Square single version HEVC player, local sources can only be read through protected temporary files.
 ///
-/// Feed 只渲染封面；详情页点击后才检查设备解码能力并初始化。本地来源逐块校验后写入受保护文件，
-/// 远端来源逐个有界Range经过同一App预检；两者均不生成或切换不存在的多清晰度版本。
+/// Feed 只渲染封面；详情页点击后才检查设备解码能力并初始化。本地来源逐块校验后写入受保护文件， / Feed only renders the cover; device decoding capability and initialization are checked only after clicking the details page. After local source block verification, the protected file is written,
+/// 远端来源逐个有界Range经过同一App预检；两者均不生成或切换不存在的多清晰度版本。 / The remote source is pre-checked by the same App one by one with a bounded Range; neither of them generates or switches to non-existent multi-definition versions.
 class SquareVideo extends StatefulWidget {
   const SquareVideo({
     super.key,
@@ -219,7 +219,7 @@ class _SquareVideoState extends State<SquareVideo> {
   }
 
   Future<bool> _resetResources() async {
-    // 初始化自己持有资源；等它响应取消并清理后，再处理已就绪的播放器。
+    // 初始化自己持有资源；等它响应取消并清理后，再处理已就绪的播放器。 / Initialize the resources you own; wait for it to respond with cancel and clear, then process the ready players.
     await _initializationInProgress;
     final previous = _controller;
     final source = _localSource;
@@ -307,7 +307,7 @@ class _SquareVideoState extends State<SquareVideo> {
         await source?.close();
         return;
       }
-      // 原生文件播放器不经过任何HTTP服务；初始化期间资源由本次操作持有。
+      // 原生文件播放器不经过任何HTTP服务；初始化期间资源由本次操作持有。 / The native file player does not go through any HTTP service; the resources are held by this operation during initialization.
       if (source == null) {
         throw const SquareApiException('本地视频来源不可用');
       }
@@ -375,7 +375,7 @@ class _SquareVideoState extends State<SquareVideo> {
     super.dispose();
   }
 
-  // 必须先完成播放器释放，再删除其正在读取的文件。
+  // 必须先完成播放器释放，再删除其正在读取的文件。 / You must first release the player before deleting the files it is reading.
   Future<void> _releaseOnDispose() async {
     try {
       await _initializationInProgress;
@@ -516,7 +516,7 @@ class _SquareVideoState extends State<SquareVideo> {
   }
 }
 
-/// 按CID、帖子、槽位查找数据库媒体，实际字节不来自URL。
+/// 按CID、帖子、槽位查找数据库媒体，实际字节不来自URL。 / Find the database media by CID, post and slot, and the actual byte does not come from the URL.
 Future<SquareStoredMedia?> _localMedia(
   SquareMediaItem item,
   String role,
@@ -555,7 +555,7 @@ Future<SquareStoredMedia?> _localMedia(
   return media;
 }
 
-/// 图片统一展示适配。本地来源缺失或损坏时不隐式联网。
+/// 图片统一展示适配。本地来源缺失或损坏时不隐式联网。 / Images are uniformly displayed with compatibility. It does not automatically connect to the network when the local source is missing or damaged.
 class SquareMediaImage extends StatefulWidget {
   const SquareMediaImage({
     super.key,
@@ -603,7 +603,7 @@ class _SquareMediaImageState extends State<SquareMediaImage> {
     }
     final limit = role == 'main'
         ? SquareMediaPolicy.localImageBytes
-        : 4 * 1024 * 1024; // 与显式同步的衍生图接收上限一致。
+        : 4 * 1024 * 1024; // 与显式同步的衍生图接收上限一致。 / It is consistent with the upper limit of explicitly synchronized derivative diagram reception.
     if (media.byteSize > limit) {
       throw StateError('图片大小无效');
     }
@@ -674,7 +674,7 @@ class _SquareMediaImageState extends State<SquareMediaImage> {
   }
 }
 
-/// 本地视频逐块校验后写入原生预先保护的临时文件，不开启网络监听。
+/// 本地视频逐块校验后写入原生预先保护的临时文件，不开启网络监听。 / After verifying the local video block by block, it writes to the native pre-protected temporary file, without enabling network listening.
 class SquareLocalVideoSource {
   SquareLocalVideoSource._(this.file, this._bridge);
   final File file;
@@ -800,7 +800,7 @@ class _CountBadge extends StatelessWidget {
   }
 }
 
-/// 原生播放器只提交有界读取意图；凭据、HTTPS、预检和回执始终由同一App网络层拥有。
+/// 原生播放器只提交有界读取意图；凭据、HTTPS、预检和回执始终由同一App网络层拥有。 / The native player only submits the intent to read within bounds; credentials, HTTPS, pre-inspection and receipts are always owned by the same App network layer.
 class _SquareRemoteVideo extends StatefulWidget {
   const _SquareRemoteVideo({required this.url, required this.total});
   final String url;
@@ -980,12 +980,12 @@ class _SquareRemoteVideoState extends State<_SquareRemoteVideo>
   }
 }
 
-// 统一媒体横向分页、当前位置和图集圆点指示。
+// 统一媒体横向分页、当前位置和图集圆点指示。 / Uniform media horizontal pagination, current position and cluster dot indicators.
 
-/// 广场文章编辑与公开阅读共用的媒体轮播。
+/// 广场文章编辑与公开阅读共用的媒体轮播。 / Media rotation shared by square article editing and public reading.
 ///
-/// 调用方负责提供本地或网络媒体画面；本组件唯一负责横向分页、当前页状态和底部圆点，
-/// 保证编辑预览与发布后的图集关系使用同一套交互。
+/// 调用方负责提供本地或网络媒体画面；本组件唯一负责横向分页、当前页状态和底部圆点， / The caller is responsible for providing local or network media images; this component is solely responsible for horizontal pagination, current page state and bottom dots,
+/// 保证编辑预览与发布后的图集关系使用同一套交互。 / Ensure that the editing preview and the published atlas relationship use the same set of interactions.
 class SquareMediaCarousel extends StatefulWidget {
   const SquareMediaCarousel({
     super.key,

@@ -1,4 +1,4 @@
-// 内部投票服务及投票组件。
+// 内部投票服务及投票组件。 / Internal voting service and voting components.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
@@ -10,10 +10,10 @@ import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStor
 import 'package:citizen_citizen/data.dart' show PalletRegistry;
 import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
 
-// 统一展示提案标题、展示号、计票进度、投票动作和状态。
+// 统一展示提案标题、展示号、计票进度、投票动作和状态。 / Uniformly display the title of the proposal, the display number, the progress of vote counting, the voting action and the status.
 
-/// 所有提案列表的统一首行：主体名称在左、编号在右，均单行限宽。
-/// 个人多签只截取展示名称的前6个可见字符，不修改原账户名称。
+/// 所有提案列表的统一首行：主体名称在左、编号在右，均单行限宽。 / The unified first line of all proposal lists: the main name is on the left, the number is on the right, and the width of a single line is limited.
+/// 个人多签只截取展示名称的前6个可见字符，不修改原账户名称。 / Personal multi-sign only intercepts the first 6 visible characters of the display name, and does not modify the original account name.
 class ProposalCardHeader extends StatelessWidget {
   const ProposalCardHeader({
     super.key,
@@ -76,9 +76,9 @@ class ProposalCardHeader extends StatelessWidget {
   }
 }
 
-// ──── 投票进度组件 ────
+// ──── 投票进度组件 ──── / ──── Voting progress component ────
 
-/// 提案投票进度条（赞成/反对计数 + 阈值 + 进度条）。
+/// 提案投票进度条（赞成/反对计数 + 阈值 + 进度条）。 / Proposal voting progress bar (yes/no count + threshold + progress bar).
 class ProposalVoteProgress extends StatelessWidget {
   const ProposalVoteProgress({
     super.key,
@@ -157,9 +157,9 @@ class ProposalVoteProgress extends StatelessWidget {
   }
 }
 
-// ──── 合格选民投票明细组件 ────
+// ──── 合格选民投票明细组件 ──── / ──—— Qualified voter voting details component ────
 
-/// 提案创建时合格选民的投票明细列表（编号地址 + 投票状态标签）。
+/// 提案创建时合格选民的投票明细列表（编号地址 + 投票状态标签）。 / Detailed list of voting of qualified voters at the time of proposal creation (numbered address + voting status label).
 class ProposalAdminVoteList extends StatelessWidget {
   const ProposalAdminVoteList({
     super.key,
@@ -170,19 +170,19 @@ class ProposalAdminVoteList extends StatelessWidget {
     this.proposerCc58,
   });
 
-  /// 合格选民公钥列表（小写 hex，不含 0x）。
+  /// 合格选民公钥列表（小写 hex，不含 0x）。 / List of public keys of qualified voters (in lowercase hex, excluding 0x).
   final List<String> admins;
 
-  /// 机构岗位票据；非空时逐票据展示，同一钱包多个岗位各占一行。
+  /// 机构岗位票据；非空时逐票据展示，同一钱包多个岗位各占一行。 / Institutional position bills; non-empty time bill-by-ticket display, multiple positions in the same wallet occupy one line each.
   final List<EligibleVoterTicket> voterTickets;
 
-  /// 投票记录：publicKey → true(赞成) / false(反对) / null(未投票)。
+  /// 投票记录：publicKey → true(赞成) / false(反对) / null(未投票)。 / Voting record: publicKey → true (yes) / false (against) / null (not voted).
   final Map<String, bool?> adminVotes;
 
-  /// 已提交但尚未上链确认的选民公钥集合。
+  /// 已提交但尚未上链确认的选民公钥集合。 / A collection of voters' public keys that have been submitted but not confirmed on the chain.
   final Set<String> pendingPublicKeys;
 
-  /// 发起人的 CC58 地址（可选，用于显示"发起人"徽章）。
+  /// 发起人的 CC58 地址（可选，用于显示"发起人"徽章）。 / CC58 address of the promoter (optional, used to display the "initiator" badge).
   final String? proposerCc58;
 
   @override
@@ -405,11 +405,11 @@ class ProposalAdminVoteList extends StatelessWidget {
   }
 }
 
-// ──── 底部投票操作组件 ────
+// ──── 底部投票操作组件 ──── / ──── Bottom voting operation component ────
 
-/// 底部投票操作栏（钱包选择 + 赞成/反对按钮）。
+/// 底部投票操作栏（钱包选择 + 赞成/反对按钮）。 / The voting operation bar at the bottom (wallet selection + yes/no button).
 ///
-/// 通过 [onVote] 回调通知父页面投票意向，父页面自行处理确认对话框和提交逻辑。
+/// 通过 [onVote] 回调通知父页面投票意向，父页面自行处理确认对话框和提交逻辑。 / Notify the voting intention of the parent page through [onVote] callback, and the parent page handles the confirmation dialog box and submission logic by itself.
 class ProposalVoteActions extends StatelessWidget {
   const ProposalVoteActions({
     super.key,
@@ -429,7 +429,7 @@ class ProposalVoteActions extends StatelessWidget {
   final bool allVoted;
   final ValueChanged<CitizenWalletStateAccount?> onWalletChanged;
 
-  /// 投票回调：true=赞成，false=反对。
+  /// 投票回调：true=赞成，false=反对。 / Vote back: true = yes, false = against.
   final ValueChanged<bool> onVote;
 
   @override
@@ -454,7 +454,7 @@ class ProposalVoteActions extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 多管理员时显示钱包选择器
+          // 多管理员时显示钱包选择器 / Display the wallet selector when there are multiple administrators
           if (votableWallets.length > 1)
             Padding(
               padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 10)),
@@ -618,9 +618,9 @@ class ProposalVoteActions extends StatelessWidget {
   }
 }
 
-// ──── 状态徽章组件 ────
+// ──── 状态徽章组件 ──── / ──── Status badge component ────
 
-/// 提案状态徽章（投票中/已通过/已拒绝/已执行）。
+/// 提案状态徽章（投票中/已通过/已拒绝/已执行）。 / Proposal status badge (voting/passed/rejected/executed).
 class ProposalStatusBadge extends StatelessWidget {
   const ProposalStatusBadge({
     super.key,
@@ -708,19 +708,19 @@ class ProposalStatusBadge extends StatelessWidget {
   }
 }
 
-// ──── 共享工具 ────
+// ──── 共享工具 ──── / ──── Sharing tools ────
 
 String _truncateAddress(String address) {
   if (address.length <= 14) return address;
   return '${address.substring(0, 6)}...${address.substring(address.length - 6)}';
 }
 
-// 读取统一内部投票票据、计票及准确主体资格。
+// 读取统一内部投票票据、计票及准确主体资格。 / Read the unified internal voting bills, vote counting and accurate subject qualifications.
 
-/// InternalVote 通用查询服务。
+/// InternalVote 通用查询服务。 / InternalVote general query service.
 ///
-/// 内部投票记录属于投票引擎通用状态，不放进具体业务模块，
-/// 避免 proposal 共享层依赖业务 service。
+/// 内部投票记录属于投票引擎通用状态，不放进具体业务模块， / The internal voting record belongs to the general state of the voting engine and is not included in the specific business module.
+/// 避免 proposal 共享层依赖业务 service。 / Avoid the proposal sharing layer relying on business service.
 class InternalVoteQueryService {
   InternalVoteQueryService({
     CitizenSdk? chain,
@@ -766,13 +766,13 @@ class InternalVoteQueryService {
 
   final CitizenBlockRef? _block;
 
-  /// 查询某管理员对某提案的投票记录。null=未投票，true=赞成，false=反对。
+  /// 查询某管理员对某提案的投票记录。null=未投票，true=赞成，false=反对。 / Check the voting record of an administrator on a proposal. Null = no vote, true = yes, false = no.
   Future<bool?> fetchAdminVote(BigInt proposalId, String accountId) async {
     final data = await readVoteFields(_ticketVoteFields(proposalId, accountId));
     return decodeVote(data);
   }
 
-  /// 查询一张机构岗位票据；CID、岗位码、钱包三者共同确定唯一票。
+  /// 查询一张机构岗位票据；CID、岗位码、钱包三者共同确定唯一票。 / Query an institutional post ticket; CID, job code and wallet jointly determine the only ticket.
   Future<bool?> fetchInstitutionTicketVote(
     BigInt proposalId,
     String cidNumber,
@@ -790,10 +790,10 @@ class InternalVoteQueryService {
     return decodeVote(data);
   }
 
-  /// 批量查询管理员投票记录。
+  /// 批量查询管理员投票记录。 / Batch query the administrator's voting record.
   ///
-  /// 详情页和红点判断不能再按管理员逐条 RPC；这里统一拼好
-  /// `InternalVotesByTicket` 的个人票据 storage key 后分块读取。
+  /// 详情页和红点判断不能再按管理员逐条 RPC；这里统一拼好 / The details page and the red dot judgment can no longer be RPC according to the administrator; it is spelled uniformly here.
+  /// `InternalVotesByTicket` 的个人票据 storage key 后分块读取。 / The personal ticket storage key of `InternalVotesByTicket` is read in blocks.
   Future<Map<String, bool?>> fetchAdminVotesBatch(
     BigInt proposalId,
     Iterable<String> accountIds,
@@ -815,7 +815,7 @@ class InternalVoteQueryService {
     };
   }
 
-  /// 批量查询完整票据；返回键为 [EligibleVoterTicket.ticketKey]。
+  /// 批量查询完整票据；返回键为 [EligibleVoterTicket.ticketKey]。 / Batch query the complete ticket; the return key is [EligibleVoterTicket.ticketKey].
   Future<Map<String, bool?>> fetchTicketVotesBatch(
     BigInt proposalId,
     Iterable<EligibleVoterTicket> tickets,
@@ -836,12 +836,12 @@ class InternalVoteQueryService {
     };
   }
 
-  /// 跨提案批量查询内部投票:输入 `{proposal_id: [account_id]}`,一次链查返回
+  /// 跨提案批量查询内部投票:输入 `{proposal_id: [account_id]}`,一次链查返回 / Cross-proposal batch query internal voting: enter `{proposal_id: [account_id]}`, and return a chain check
   /// `{proposal_id: {account_id: vote?}}`。
   ///
-  /// (批量读取与快照):公民-提案列表原来每个提案各发一次批量 RPC(P 个提案
-  /// = P 次往返),这里把所有 (proposal_id, admin) 的 storage key 一次拼齐、单次
-  /// 分块读取,P 次往返降为 1 次。
+  /// (批量读取与快照):公民-提案列表原来每个提案各发一次批量 RPC(P 个提案 / (Batch Reading and Snapshot): Citizen-Proposal List Originally, each proposal issued a batch RPC (P proposals
+  /// = P 次往返),这里把所有 (proposal_id, admin) 的 storage key 一次拼齐、单次 / = P round trips), here all (proposal_id, admin) storage keys are put together at once, once
+  /// 分块读取,P 次往返降为 1 次。 / Block reading, P round trips are reduced to 1 time.
   Future<Map<BigInt, Map<String, bool?>>> fetchAdminVotesForProposals(
     Map<BigInt, List<String>> accountIdsByProposal,
   ) async {
@@ -866,7 +866,7 @@ class InternalVoteQueryService {
     return result;
   }
 
-  /// 跨提案批量查询完整票据；机构岗位票据和个人票据共用一次分块读取。
+  /// 跨提案批量查询完整票据；机构岗位票据和个人票据共用一次分块读取。 / Cross-proposal batch query of complete bills; institutional post bills and personal bills share a block reading.
   Future<Map<BigInt, Map<String, bool?>>> fetchTicketVotesForProposals(
     Map<BigInt, List<EligibleVoterTicket>> ticketsByProposal,
   ) async {
@@ -995,21 +995,21 @@ class InternalVoteQueryService {
   }
 }
 
-// 编码并执行统一内部投票，核对当前签名人和准确执行事件。
+// 编码并执行统一内部投票，核对当前签名人和准确执行事件。 / Code and execute unified internal voting, check the current signatories and accurately execute events.
 
-/// 投票引擎统一投票入口服务。
+/// 投票引擎统一投票入口服务。 / Voting engine unified voting entrance service.
 ///
-/// - 所有业务 pallet(admins_change / resolution_destroy /
-///   grandpakey_change / institution_multisig / transaction 业务)的
-///   管理员一人一票一律走
-///   `InternalVote::cast(proposal_id, ticket_claim, approve)` 一条路径。
-/// - 业务 service(InstitutionChainService 等)
-///   只负责发起提案(propose_X)；执行重试统一走 VotingEngine.retry_passed_proposal,
-///   投票动作统一
-///   委托本服务,避免多处构造相同的 call。
+/// - 所有业务 pallet(admins_change / resolution_destroy / / - All business pallet(admins_change / resolution_destroy /
+///   grandpakey_change / institution_multisig / transaction 业务)的 / grandpakey_change / institution_multisig / transaction business)
+///   管理员一人一票一律走 / The administrator will leave with one vote.
+///   `InternalVote::cast(proposal_id, ticket_claim, approve)` 一条路径。 / `InternalVote::cast(proposal_id, ticket_claim, approve)` a path.
+/// - 业务 service(InstitutionChainService 等) / - Business service (InstitutionChainService, etc.)
+///   只负责发起提案(propose_X)；执行重试统一走 VotingEngine.retry_passed_proposal, / Only responsible for initiating the proposal (propose_X); execute the unified retry VotingEngine.retry_passed_proposal,
+///   投票动作统一 / Unification of voting action
+///   委托本服务,避免多处构造相同的 call。 / Entrust this service to avoid constructing the same call in multiple places.
 ///
-/// Runtime 位置: `pallet_index=20, call_index=0`(InternalVote sub-pallet)。
-/// Call 编码: `[0x14][0x00][proposal_id:u128_le][ticket_claim][approve:bool]`。
+/// Runtime 位置: `pallet_index=20, call_index=0`(InternalVote sub-pallet)。 / Runtime location: `pallet_index=20, call_index=0`(InternalVote sub-pallet).
+/// Call 编码: `[0x14][0x00][proposal_id:u128_le][ticket_claim][approve:bool]`。 / Call code: `[0x14][0x00][proposal_id:u128_le][ticket_claim][approve:bool]`.
 class InternalVoteService {
   InternalVoteService({
     CitizenSdk? chain,
@@ -1073,7 +1073,7 @@ class InternalVoteService {
 
   final ProposalQueryService Function(CitizenBlockRef block) _queryFactory;
 
-  // ──── 常量 ────
+  // ──── 常量 ──── / ──── Constant ────
 
   /// InternalVote sub-pallet。runtime pallet_index=20。
   static const int internalVotePallet = PalletRegistry.internalVotePallet;
@@ -1081,16 +1081,16 @@ class InternalVoteService {
   /// InternalVote::cast call_index=0。
   static const int internalVoteCallIndex = PalletRegistry.internalVoteCastCall;
 
-  // ──── 公开 API ────
+  // ──── 公开 API ──── / ──── Public API ────
 
-  /// 提交 `InternalVote::cast(proposal_id, ticket_claim, approve)` extrinsic(pallet 20.0)。
+  /// 提交 `InternalVote::cast(proposal_id, ticket_claim, approve)` extrinsic(pallet 20.0)。 / Submit `InternalVote::cast(proposal_id, ticket_claim, approve)` extrinsic(pallet 20.0).
   ///
-  /// 投票提交必须等待交易进入区块。tx_hash 只代表交易已提交，
-  /// 不能代表 runtime 已执行 `InternalVote::cast`。
+  /// 投票提交必须等待交易进入区块。tx_hash 只代表交易已提交， / The voting submission must wait for the transaction to enter the block. tx_hash only means that the transaction has been submitted,
+  /// 不能代表 runtime 已执行 `InternalVote::cast`。 / It cannot mean that runtime has executed `InternalVote::cast`.
   ///
-  /// 返回交易哈希、runtime nonce 和最终执行块哈希。业务模块无需感知提案所属
-  /// pallet/MODULE_TAG，投票引擎会按 ProposalData 前缀自动分派到对应
-  /// `InternalVoteExecutor`；本次写入以同一 finalized 执行的准确事件证明，展示查询仍读取投票引擎 storage。
+  /// 返回交易哈希、runtime nonce 和最终执行块哈希。业务模块无需感知提案所属 / Return transaction hash, runtime nonce and final execution block hash. The business module does not need to perceive the affiliation of the proposal.
+  /// pallet/MODULE_TAG，投票引擎会按 ProposalData 前缀自动分派到对应 / pallet/MODULE_TAG, the voting engine will automatically assign to the corresponding according to the ProposalData prefix.
+  /// `InternalVoteExecutor`；本次写入以同一 finalized 执行的准确事件证明，展示查询仍读取投票引擎 storage。 / `InternalVoteExecutor`; This write is an accurate event certificate executed by the same finalized, showing that the query still reads the voting engine storage.
   Future<({String txHash, int usedNonce, String blockHash})> submit({
     required BigInt proposalId,
     required bool approve,
@@ -1158,7 +1158,7 @@ class InternalVoteService {
     return buildCall('InternalVote', 'cast', [proposalId, ticket, approve]);
   }
 
-  // ──── 内部：签名提交 ────
+  // ──── 内部：签名提交 ──── / ──── Internal: Signature Submission ────
 
   Future<({String txHash, int usedNonce, CitizenExecution execution})>
   _executeFinalized({
@@ -1191,8 +1191,8 @@ class InternalVoteService {
     );
   }
 
-  /// runtime 事件中的 who 是当前签名账户；历史票据的 canonical 账户可能不同。
-  /// 只接受本次 finalized 交易的唯一投票事件，不用当前公钥猜历史 storage 主键。
+  /// runtime 事件中的 who 是当前签名账户；历史票据的 canonical 账户可能不同。 / The who in the runtime event is the current signature account; the canonical account of the historical bill may be different.
+  /// 只接受本次 finalized 交易的唯一投票事件，不用当前公钥猜历史 storage 主键。 / Only accept the only voting event of this finalized transaction, and do not use the current public key to guess the historical storage primary key.
   Future<void> _confirmRuntimeVote({
     required BigInt proposalId,
     required CitizenExecution execution,

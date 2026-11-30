@@ -1,4 +1,4 @@
-# 声明多签交易包身份、工作区归属及现有依赖。
+# 声明多签交易包身份、工作区归属及现有依赖。 / Declare the identity of the multi-sign transaction package, the ownership of the working area and the existing dependencies.
 
 name: citizen_multisig
 description: 公民App多签交易包。
@@ -8,7 +8,7 @@ resolution: workspace
 environment:
   sdk: ">=3.8.0 <4.0.0"
 
-# 只声明本包源码的直接依赖；版本沿用拆分前产品约束。
+# 只声明本包源码的直接依赖；版本沿用拆分前产品约束。 / Only declare the direct dependence of the source code of this package; the version follows the product constraints before splitting.
 dependencies:
   citizen_citizen: any
   citizen_scanner: any

@@ -1,4 +1,4 @@
-// 协调通话会话、信令和可重试资源清理。
+// 协调通话会话、信令和可重试资源清理。 / Coordinate call sessions, signaling and retryable resource cleaning.
 
 import 'dart:async';
 import 'dart:math';
@@ -6,7 +6,7 @@ import 'dart:math';
 import 'package:chat/call/peer.dart';
 import 'package:chat/call/protocol.dart';
 
-// 协调唯一活动的一对一通话、信令、忙线及可重试资源清理。
+// 协调唯一活动的一对一通话、信令、忙线及可重试资源清理。 / Coordinate the one-on-one call, signaling, busy line and retry resource cleaning of the only activity.
 
 typedef ChatCallPeerFactory = CallPeer Function();
 typedef ChatCallUserReader = Future<String> Function();
@@ -25,7 +25,7 @@ class ChatCallHandle {
   final bool incoming;
 }
 
-/// 通过App提供的信令传输协调唯一活动的一对一通话。
+/// 通过App提供的信令传输协调唯一活动的一对一通话。 / One-on-one calls that coordinate the only activity through the signaling transmission provided by the App.
 class ChatCallCoordinator {
   ChatCallCoordinator({
     required CallTransport transport,
@@ -106,7 +106,7 @@ class ChatCallCoordinator {
     if (signal.kind != CallSignalKind.offer) return;
     final localUserId = await _readLocalUserId();
     if (_disposed || localUserId.isEmpty) return;
-    // 身份读取期间可能已有另一通话；复用唯一活动会话的忙线处理。
+    // 身份读取期间可能已有另一通话；复用唯一活动会话的忙线处理。 / There may be another call during the identity reading; reuse the busy line of the only active session.
     if (_active != null) {
       return handleSignal(senderUserId: senderUserId, signalWire: signalWire);
     }
@@ -141,7 +141,7 @@ class ChatCallCoordinator {
         _active = null;
         unawaited(_activeState?.cancel());
         _activeState = null;
-        // 清理成功才释放句柄；失败仍由协调器持有，dispose继续重试。
+        // 清理成功才释放句柄；失败仍由协调器持有，dispose继续重试。 / After successful cleaning, the handle will be released; failure is still held by the coordinator, and dispose continues to try again.
         scheduleMicrotask(
           () => unawaited(
             handle.session.hangUp().then<void>((_) {
@@ -191,7 +191,7 @@ class DirectCallState {
       phase == DirectCallPhase.ended || phase == DirectCallPhase.failed;
 }
 
-/// 一对一 WebRTC 通话状态机。媒体永远只经过 PeerConnection。
+/// 一对一 WebRTC 通话状态机。媒体永远只经过 PeerConnection。 / One-to-one WebRTC call status machine. The media will always only go through PeerConnection.
 class DirectCallSession {
   DirectCallSession.outgoing({
     required this.connectionId,
@@ -384,7 +384,7 @@ class DirectCallSession {
 
   Future<void> hangUp() {
     final notify = !_terminal;
-    // 同步进入终态并释放本机资源；网络及已挂起的串行任务不能阻挡挂断。
+    // 同步进入终态并释放本机资源；网络及已挂起的串行任务不能阻挡挂断。 / Synchronize to the end state and release local resources; the network and suspended serial tasks cannot prevent the hang.
     final closing = _finish(
       _terminal ? _state.phase : DirectCallPhase.ended,
       _state.reason,

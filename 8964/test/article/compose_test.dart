@@ -1,4 +1,4 @@
-// 验证文章内容规格、首图和段落媒体编辑交互。
+// 验证文章内容规格、首图和段落媒体编辑交互。 / Verify the content specification of the article, the first picture and the media editing interaction of the paragraph.
 
 import 'dart:convert';
 
@@ -29,7 +29,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 
-// 验证文章内容规格、首图和段落媒体编辑交互。
+// 验证文章内容规格、首图和段落媒体编辑交互。 / Verify the content specification of the article, the first picture and the media editing interaction of the paragraph.
 
 class _ArticleMediaPickerFake extends ImagePicker
     implements ComposeMediaPicker {
@@ -198,7 +198,7 @@ void main() {
           bindRev: 1,
           accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
           expiresAt: 9999999999999,
-          // MockClient 只验证响应解析，不校验设备请求签名头。
+          // MockClient 只验证响应解析，不校验设备请求签名头。 / MockClient only verifies response parsing and does not check the device request signature header.
           authenticateRequest: fakeMlsRequestHeaders,
         ),
       );
@@ -274,7 +274,7 @@ void main() {
       final mediaBottomGap =
           tester.getBottomRight(section).dy -
           tester.getBottomRight(addMedia).dy;
-      // 段落 1px 边框属于框本身；按钮与右、下边框的视觉间距必须一致。
+      // 段落 1px 边框属于框本身；按钮与右、下边框的视觉间距必须一致。 / Paragraph 1px The frame belongs to the box itself; the visual spacing of the button and the right and lower borders must be consistent.
       expect(mediaRightGap, inInclusiveRange(0, 1));
       expect(mediaBottomGap, closeTo(mediaRightGap, 0.5));
       final titleField = tester.widget<TextField>(
@@ -479,7 +479,7 @@ void main() {
       expect(picker.imageCallCount, 1);
       expect(replaced.contentSections, hasLength(1));
       expect(replaced.contentSections!.single['text_delta'], beforeDelta);
-      // 重新打开相册时原图保持选中，用户可在此基础上继续添加。
+      // 重新打开相册时原图保持选中，用户可在此基础上继续添加。 / When reopening the album, the original picture remains selected, and users can continue to add it on this basis.
       expect(replaced.media.map((item) => item.path), [
         '/tmp/old-1.jpg',
         '/tmp/old-2.jpg',

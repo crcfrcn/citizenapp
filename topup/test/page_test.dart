@@ -1,4 +1,4 @@
-// 验证充值弹窗交互和失败处理。
+// 验证充值弹窗交互和失败处理。 / Verify the interaction and failure handling of the recharge pop-up window.
 
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -13,7 +13,7 @@ import 'package:citizen_topup/api.dart';
 import 'package:citizen_topup/data.dart';
 import 'package:citizen_topup/store.dart';
 
-// 验证充值表单、宿主预备、金额换算及键盘和图标布局。
+// 验证充值表单、宿主预备、金额换算及键盘和图标布局。 / Verify the top-up form, host preparation, amount conversion, and keyboard and icon layout.
 
 class FakeApi extends TopupApi {
   int requests = 0;

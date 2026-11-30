@@ -1,4 +1,4 @@
-// 提供业务测试使用的规范MLS公开证明和受限认证替身。
+// 提供业务测试使用的规范MLS公开证明和受限认证替身。 / Provide standardized MLS public certificates and restricted authentication doubles for business testing.
 
 import 'dart:convert';
 
@@ -12,7 +12,7 @@ import 'package:citizen_user/identity/session.dart'
         MlsAuthenticationSource;
 import 'package:crypto/crypto.dart';
 
-// 提供业务测试使用的规范MLS公开证明和受限认证替身。
+// 提供业务测试使用的规范MLS公开证明和受限认证替身。 / Provide standardized MLS public certificates and restricted authentication doubles for business testing.
 
 const testMlsDeviceId =
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -20,7 +20,7 @@ const testMlsAccountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 const testMlsCidNumber = 'CN220-CTZN2-100000001-2026';
 
-/// 合成边界只供业务夹具；实际MLS密码学验签由聊天模块与服务测试拥有。
+/// 合成边界只供业务夹具；实际MLS密码学验签由聊天模块与服务测试拥有。 / Synthetic boundaries are only for business fixtures; the actual MLS cryptography signature verification is owned by the chat module and service test.
 class FakeMlsAuthentication implements MlsAuthenticationSource {
   FakeMlsAuthentication({
     String cidNumber = testMlsCidNumber,
@@ -110,7 +110,7 @@ Map<String, Object> fakeMlsSession({
   'expires_at': 4102444800000,
 };
 
-/// 业务测试已直接注入会话时，仅合成规范公开证明；不模拟服务端验签成功。
+/// 业务测试已直接注入会话时，仅合成规范公开证明；不模拟服务端验签成功。 / When the business test has been directly injected into the session, only the synthetic specification is public proof; it does not simulate the success of the server-side signature verification.
 Future<Map<String, String>> fakeMlsRequestHeaders({
   required String method,
   required Uri uri,

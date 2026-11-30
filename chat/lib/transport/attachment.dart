@@ -1,4 +1,4 @@
-// 传输聊天附件并保留原HTTP适配边界。
+// 传输聊天附件并保留原HTTP适配边界。 / Transfer chat attachments and keep the original HTTP adaptation boundary.
 
 import 'dart:async';
 import 'dart:io';
@@ -7,11 +7,11 @@ import 'dart:typed_data';
 import 'package:chat/transport/connection.dart';
 import 'package:crypto/crypto.dart' as crypto;
 
-// 通过系统TLS分块传输密文附件，限制正文并拒绝重定向和明文。
+// 通过系统TLS分块传输密文附件，限制正文并拒绝重定向和明文。 / Transmit micidtext attachments in blocks through the system TLS, restrict the text and reject redirection and plaintext.
 
 const int chatAttachmentChunkBytes = 4 * 1024 * 1024;
 
-/// 一次 HTTPS 附件响应。生产实现会在返回前限制并收齐一个固定大小的密文块。
+/// 一次 HTTPS 附件响应。生产实现会在返回前限制并收齐一个固定大小的密文块。 / A HTTPS attachment response. The production implementation will limit and collect a fixed-size cidtext block before returning.
 final class ChatHttpResponse {
   const ChatHttpResponse({
     required this.statusCode,
@@ -24,7 +24,7 @@ final class ChatHttpResponse {
   final Uint8List body;
 }
 
-/// 可注入测试替身的 HTTPS 边界；实现层禁止重定向和明文 HTTP。
+/// 可注入测试替身的 HTTPS 边界；实现层禁止重定向和明文 HTTP。 / The HTTPS boundary can be injected into the test alias; the implementation layer prohibits redirection and plaintext HTTP.
 abstract interface class ChatHttpAdapter {
   Future<ChatHttpResponse> putChunk({
     required Uri uri,
@@ -44,7 +44,7 @@ abstract interface class ChatHttpAdapter {
 
 typedef ChatHttpAdapterFactory = ChatHttpAdapter Function();
 
-/// 使用系统 TLS 的正式附件客户端。
+/// 使用系统 TLS 的正式附件客户端。 / Use the release attachments client of the system TLS.
 final class IoChatHttpAdapter implements ChatHttpAdapter {
   IoChatHttpAdapter({HttpClient? client}) : _client = client ?? HttpClient();
 
@@ -53,7 +53,7 @@ final class IoChatHttpAdapter implements ChatHttpAdapter {
   bool _closed = false;
   final Set<HttpClientRequest> _requests = {};
 
-  // 超时要终止实际请求。Future.timeout 本身不会停止 socket 或迟到的 openUrl。
+  // 超时要终止实际请求。Future.timeout 本身不会停止 socket 或迟到的 openUrl。 / The actual request should be terminated if the timeout is exceeded. Future.timeout itself will not stop socket or late openUrl.
   Future<ChatHttpResponse> _request(
     String method,
     Uri uri,
@@ -138,7 +138,7 @@ final class IoChatHttpAdapter implements ChatHttpAdapter {
     required int maximumBytes,
   }) async {
     final body = BytesBuilder(copy: false);
-    // 错误正文仅限量读取，不进入异常或 UI；成功 PUT 必须为空。
+    // 错误正文仅限量读取，不进入异常或 UI；成功 PUT 必须为空。 / The error body is limited to quantitative reading, and does not enter the exception or UI; the successful PUT must be empty.
     final limit = response.statusCode >= 300 ? 16 * 1024 : maximumBytes;
     await for (final bytes in response) {
       if (limit == 0 && bytes.isNotEmpty) {
@@ -199,7 +199,7 @@ final class IoChatHttpAdapter implements ChatHttpAdapter {
   }
 }
 
-/// 聊天服务模块附件数据面：只传端到端加密后的密文字节。
+/// 聊天服务模块附件数据面：只传端到端加密后的密文字节。 / Chat service module attachment data surface: only transmit end-to-end encrypted encrypted text sections.
 final class ChatAttachmentTransport {
   ChatAttachmentTransport({
     required ChatAccess access,
@@ -235,7 +235,7 @@ final class ChatAttachmentTransport {
       return await Future.any([operation, cancellation.future])
           .timeout(const Duration(seconds: 12));
     } on TimeoutException {
-      // 关闭本许可所属适配器，不能留下带授权的请求在后台继续传输。
+      // 关闭本许可所属适配器，不能留下带授权的请求在后台继续传输。 / Turn off the adapter to which this license belongs, and the authorized request cannot be left to continue transmission in the background.
       await dispose();
       throw const ChatConnectionException('attachment_timeout');
     } finally {
@@ -404,7 +404,7 @@ void _validateDigest(String value) {
   }
 }
 
-/// 对外只暴露稳定错误码，禁止把服务端或网络原文带入聊天 UI。
+/// 对外只暴露稳定错误码，禁止把服务端或网络原文带入聊天 UI。 / Only expose the stable error code to the outside world, and it is forbidden to bring the original text of the server or network into the chat UI.
 final class ChatConnectionException implements Exception {
   const ChatConnectionException(this.code);
 

@@ -1,4 +1,4 @@
-// 验证机构模型、角色及编解码。
+// 验证机构模型、角色及编解码。 / Verify the institutional model, role and code.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/proposal/data.dart'
@@ -32,7 +32,7 @@ void main() {
   group('institution_proposal_test', _registerProposal);
 }
 
-// 验证机构CID和个人多签身份、真实名称及提案能力。
+// 验证机构CID和个人多签身份、真实名称及提案能力。 / Verify the identity, real name and proposal ability of the agency CID and individuals.
 
 void _registerInfo() {
   test('注册机构以 CID 为身份，主/费账户只作为其账户集合', () {
@@ -167,7 +167,7 @@ void _registerInfo() {
   });
 }
 
-// 验证岗位、任职、管理员及投票计划的严格SCALE布局。
+// 验证岗位、任职、管理员及投票计划的严格SCALE布局。 / Verify the strict SCALE layout of positions, positions, administrators and voting plans.
 
 void _registerRoles() {
   List<int> bytes(String text) => [
@@ -182,7 +182,7 @@ void _registerRoles() {
   }
 
   Map<String, dynamic> readRolePermissionFixture() {
-    // 只读实际仓库的单一金标位置，不受本端中央工作根影响。
+    // 只读实际仓库的单一金标位置，不受本端中央工作根影响。 / Only read the single golden fixtures position of the actual repository, which is not affected by the central working root of this terminal.
     final root = Platform.environment['CITIZENCHAIN_ROOT'];
     if (root == null || !root.startsWith('/')) {
       throw StateError('岗位金标检查缺少准确 CITIZENCHAIN_ROOT');
@@ -520,7 +520,7 @@ void _registerRoles() {
   });
 }
 
-// 核对Runtime真实编码金标、四类详情及未知/损坏数据的拒绝边界。
+// 核对Runtime真实编码金标、四类详情及未知/损坏数据的拒绝边界。 / Check the real code of Runtime golden fixtures, four types of details and the rejection boundary of unknown/damaged data.
 
 Uint8List raw(Map<String, dynamic> row) {
   final text = row['encoded_hex'] as String;

@@ -1,4 +1,4 @@
-// 连接聊天推送与现有消息唤醒流程。
+// 连接聊天推送与现有消息唤醒流程。 / Connect the chat push and the existing message wake-up process.
 
 import 'dart:async';
 import 'dart:io';
@@ -12,11 +12,11 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// 将平台无内容推送映射为聊天唤醒，并清理已读会话通知。
+// 将平台无内容推送映射为聊天唤醒，并清理已读会话通知。 / Map the platform's no-content push to chat wake-up and clean up the read session notifications.
 
 const _wakePendingKey = 'chat.push.wake_pending';
 
-/// 只把CitizenApp通用平台推送映射为公民聊天聊天唤醒桥；不拥有Firebase配置或非聊天通知。
+/// 只把CitizenApp通用平台推送映射为公民聊天聊天唤醒桥；不拥有Firebase配置或非聊天通知。 / Only the citizenApp general platform push is mapped to the citizen chat chat wake-up bridge; it does not have Firebase configuration or non-chat notifications.
 class ChatPushService {
   ChatPushService({
     AppPushService? appPushService,
@@ -75,7 +75,7 @@ class ChatPushService {
     _wakeController.add(const ChatPushWake());
   }
 
-  /// 页面已读提交成功后只清理当前会话通知；Android与iOS共用原生通道。
+  /// 页面已读提交成功后只清理当前会话通知；Android与iOS共用原生通道。 / After the page has been read and submitted successfully, only the current session notification will be cleaned up; Android and iOS share the native channel.
   Future<void> clearConversationNotifications(String conversationId) async {
     if ((!Platform.isAndroid && !Platform.isIOS) || conversationId.isEmpty) {
       return;
@@ -94,7 +94,7 @@ class ChatPushService {
   }
 }
 
-/// Firebase后台isolate只持久记录无内容唤醒，前台唯一ChatRuntime恢复后再补拉端到端密文。
+/// Firebase后台isolate只持久记录无内容唤醒，前台唯一ChatRuntime恢复后再补拉端到端密文。 / Firebase background isolate only persistently records no content wake-up, and the only ChatRuntime in the foreground is restored before pulling the end-to-end citertext.
 @pragma('vm:entry-point')
 Future<void> chatRuntimeBackgroundHandler(RemoteMessage message) async {
   if (!ChatPushService.isWakeData(message.data)) return;

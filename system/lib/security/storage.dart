@@ -1,13 +1,13 @@
-// 受保护存储及记录编解码。
+// 受保护存储及记录编解码。 / Protected storage and record coding and decoding.
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 
-// 访问App受保护私有记录，校验路径并协调原生原子提交和擦除。
+// 访问App受保护私有记录，校验路径并协调原生原子提交和擦除。 / Access protected private app records, validate paths, and coordinate native atomic commits and erasure.
 
-/// 仅处理App自有私有路径；平台校验失败不得继续开库或记录写入。
+/// 仅处理App自有私有路径；平台校验失败不得继续开库或记录写入。 / Only handle the App's own private path; if the platform verification fails, do not continue to open the library or write records.
 abstract final class SystemProtectedStorage {
   static const chatChannel = MethodChannel('citizenapp/chat/storage');
   static Future<Directory> prepareChatDataDirectory() async {
@@ -40,20 +40,20 @@ abstract final class SystemProtectedStorage {
         FileSystemEntityType.directory) {
       throw StateError('系统保护记录路径不可用');
     }
-    // 拒绝链接目录后统一使用Dart规范路径，避免系统路径别名被误判。
+    // 拒绝链接目录后统一使用Dart规范路径，避免系统路径别名被误判。 / After refusing to link the directory, use the Dart standard path uniformly to avoid the system path alias being misjudged.
     return Directory(path).resolveSymbolicLinks();
   }
 
   static Future<void> protectUserDatabase(String directory) => channel
       .invokeMethod<void>('protectUserDatabase', {'directory': directory});
 
-  /// 只删旧App非钱包材料；平台实现不得生成、读取或解封旧秘密。
+  /// 只删旧App非钱包材料；平台实现不得生成、读取或解封旧秘密。 / Only delete old App non-wallet materials; platform implementation is not allowed to generate, read or unblock old secrets.
   static Future<void> eraseObsoleteDataMaterial() =>
       channel.invokeMethod<void>('eraseObsoleteDataMaterial');
 }
 
-/// 系统保护原子记录；同isolate排队，生产提交在原生文件锁内比较完整快照。
-/// Dart不持有原生提交所需的锁；跨isolate竞争只由原生完整快照CAS裁决。
+/// 系统保护原子记录；同isolate排队，生产提交在原生文件锁内比较完整快照。 / A system-protected atomic record; queue operations in the same isolate, and compare the complete snapshot under a native file lock when committing in production.
+/// Dart不持有原生提交所需的锁；跨isolate竞争只由原生完整快照CAS裁决。 / Dart does not hold the lock required for native submission; cross-isolate competition is only ruled by native complete snapshot CAS.
 final class SystemProtectedRecordStore {
   SystemProtectedRecordStore(this.name, {Future<String> Function()? directory})
     : _directory = directory;
@@ -112,9 +112,9 @@ final class SystemProtectedRecordStore {
           throw StateError('保护记录拒绝非普通文件');
         }
       }
-      // 原生提交会锁定同一.lock文件；持外层锁等待平台回执会造成重入死锁。
-      // rename保证读取完整记录，读后发生的并发变化由原生expected比较拒绝。
-      // 未提交临时文件没有读取资格；禁止以残片替换完整记录。
+      // 原生提交会锁定同一.lock文件；持外层锁等待平台回执会造成重入死锁。 / Native submission will pinned the same .lock file; holding the outer lock and waiting for the platform's receipt will cause re-entry deadlock.
+      // rename保证读取完整记录，读后发生的并发变化由原生expected比较拒绝。 / rename guarantees reads see a complete record; native expected-value comparison rejects concurrent changes made after the read.
+      // 未提交临时文件没有读取资格；禁止以残片替换完整记录。 / If you have not submitted temporary documents, you are not qualified to read them; it is forbidden to replace the complete record with fragments.
       final values = <String, String>{};
       String? expected;
       if (await file.exists()) {
@@ -201,7 +201,7 @@ final class SystemProtectedRecordStore {
     return _commit(values, file, generation, expectedRecord);
   });
 
-  /// 普通清除保持记录服务可用；终态关闭会拒绝所有正在等待的旧操作。
+  /// 普通清除保持记录服务可用；终态关闭会拒绝所有正在等待的旧操作。 / Normal clearing and keeping the record service is available; the shutdown of the terminal state will reject all waiting old operations.
   Future<void> deleteAll() =>
       _transaction((values, file, generation, expectedRecord) async {
         values.clear();

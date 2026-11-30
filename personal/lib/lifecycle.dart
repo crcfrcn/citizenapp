@@ -1,4 +1,4 @@
-// 个人多签创建、注销及生命周期界面。
+// 个人多签创建、注销及生命周期界面。 / Personal multi-sign creation, logout and lifecycle interface.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:async';
@@ -22,9 +22,9 @@ import 'proposals.dart';
 import 'chain.dart';
 import 'storage.dart';
 
-// 选择管理员及阈值，准备无需CID的个人多签创建提案。
+// 选择管理员及阈值，准备无需CID的个人多签创建提案。 / Select the administrator and threshold to prepare a personal multi-sign to create a proposal without CID.
 
-/// 个人多签账户创建页面（无需 CID）。
+/// 个人多签账户创建页面（无需 CID）。 / Personal multi-sign account creation page (no CID required).
 class PersonalAccountCreatePage extends StatefulWidget {
   const PersonalAccountCreatePage({
     super.key,
@@ -33,11 +33,11 @@ class PersonalAccountCreatePage extends StatefulWidget {
     this.amountReads,
   });
 
-  /// Widget 测试可只注入公开钱包目录；正式运行从根 CitizenSDK 读取。
+  /// Widget 测试可只注入公开钱包目录；正式运行从根 CitizenSDK 读取。 / Widget test can only inject into the public wallet directory; officially run to read from the root CitizenSDK.
   final Future<CitizenWalletState> Function()? walletStateLoader;
   final PersonalManageService? manageService;
 
-  /// Widget 回归注入公开链事实；正式运行使用同一 SDK 会话。
+  /// Widget 回归注入公开链事实；正式运行使用同一 SDK 会话。 / Widget regression testing injects public chain facts; the official operation uses the same SDK session.
   @visibleForTesting
   final ({
     Future<CitizenFeeSnapshot> Function(BigInt) quote,
@@ -66,7 +66,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
   CitizenWalletStateAccount? _selectedWallet;
   List<CitizenWalletStateAccount> _wallets = [];
 
-  /// 创建人规范 AccountId（始终占管理员列表第一位，不可移除）。
+  /// 创建人规范 AccountId（始终占管理员列表第一位，不可移除）。 / The creator specification AccountId (always occupies the first place in the administrator list and cannot be removed).
   String? _creatorAccountId;
 
   @override
@@ -116,22 +116,22 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     });
   }
 
-  /// 钱包切换时同步更新创建人在管理员列表中的位置。
+  /// 钱包切换时同步更新创建人在管理员列表中的位置。 / When the wallet is switched, the position of the creator in the administrator list is synchronously updated.
   void _syncCreatorAdmin(CitizenWalletStateAccount wallet) {
     final accountId = wallet.accountId;
-    // 移除旧创建人
+    // 移除旧创建人 / Remove the old creator
     if (_creatorAccountId != null) {
       _admins.removeWhere((admin) => admin.accountId == _creatorAccountId);
     }
     _creatorAccountId = accountId;
-    _admins.removeWhere((admin) => admin.accountId == accountId); // 防重复
+    _admins.removeWhere((admin) => admin.accountId == accountId); // 防重复 / Anti-duplication
     _admins.insert(
       0,
       PersonalMember(accountId: accountId, familyName: '管理', givenName: '员'),
     );
   }
 
-  // ──── 地址预览 ────
+  // ──── 地址预览 ──── / ──── Address Preview ────
 
   String? _previewAddress() {
     final wallet = _selectedWallet;
@@ -150,7 +150,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     }
   }
 
-  // ──── 管理员管理 ────
+  // ──── 管理员管理 ──── / ──── Administrator management ────
 
   Future<void> _addAdminByQr() async {
     final result = await Navigator.push<CitizenQrScanResult>(
@@ -204,7 +204,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
   }
 
   void _removeAdmin(int index) {
-    // 创建人不可移除
+    // 创建人不可移除 / The creator cannot be removed.
     if (_admins[index].accountId == _creatorAccountId) return;
     setState(() {
       _admins.removeAt(index);
@@ -287,8 +287,8 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     return int.tryParse(_thresholdController.text.trim());
   }
 
-  /// 管理员数量变化时只把普通阈值拉回合法范围，
-  /// 不把阈值固定死；用户仍可在1到全员之间自由输入。
+  /// 管理员数量变化时只把普通阈值拉回合法范围， / When the number of administrators changes, only pull the ordinary threshold back to the legal range.
+  /// 不把阈值固定死；用户仍可在1到全员之间自由输入。 / The threshold is not fixed; users can still enter freely between 1 and all.
   void _syncThresholdInput() {
     final min = _minimumRegularThreshold;
     if (min == null) {
@@ -307,7 +307,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     _thresholdController.text = next.toString();
   }
 
-  // ──── 提交 ────
+  // ──── 提交 ──── / ──── Submit ────
 
   String? _validate() {
     final name = _nameController.text.trim();
@@ -364,7 +364,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
           await (reads?.quote(initialAmountFen) ??
               chain.getFeeSnapshot(amountFen: initialAmountFen));
       if (!mounted) return;
-      // 最低入金是同一报价块的业务常量，ED 仍只参与钱包余额校验。
+      // 最低入金是同一报价块的业务常量，ED 仍只参与钱包余额校验。 / The minimum deposit is the business constant of the same quotation block, and ED still only participates in the wallet balance verification.
       final minimumFen =
           await (reads?.minimum(fees.bestBlock) ??
               chain
@@ -432,14 +432,14 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
         );
       });
 
-      // 只有入块并确认 个人账户创建成功事件 事件后，才写本地
-      // 创建提案；proposal_id 使用链上事件返回值，不能再预测 NextProposalId。
+      // 只有入块并确认 个人账户创建成功事件 事件后，才写本地 / Only after entering the block and confirming that the personal account has created a successful event can you write the local event.
+      // 创建提案；proposal_id 使用链上事件返回值，不能再预测 NextProposalId。 / Create a proposal; proposal_id uses the on-chain event to return the value, and NextProposalId can no longer be predicted.
       await PersonalProposalHistoryService(chain: chain).recordOrUpdate(
         accountId: accountId,
         proposalId: result.proposalId,
         actionKind: PersonalProposalAction.create,
         status: PersonalProposalStatus.voting,
-        // runtime 投票引擎创建提案后会在同一事务自动给发起人记一票赞成。
+        // runtime 投票引擎创建提案后会在同一事务自动给发起人记一票赞成。 / After creating a proposal, the runtime voting engine automatically records an affirmative vote for the proposer within the same transaction.
         yesCount: 1,
         noCount: 0,
         snapshot: {
@@ -747,7 +747,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     ],
   );
 
-  /// 管理员扫码入口属于列表操作，固定收进标题行右侧，避免独立按钮挤占列表纵向空间。
+  /// 管理员扫码入口属于列表操作，固定收进标题行右侧，避免独立按钮挤占列表纵向空间。 / The administrator's scanning entrance belongs to the list operation, which is fixed on the right side of the title line to avoid independent buttons crowding up the vertical space of the list.
   Widget _buildAdminSectionHeader() => Row(
     children: [
       Expanded(
@@ -846,11 +846,11 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
       : '${a.substring(0, 6)}...${a.substring(a.length - 6)}';
 }
 
-// 采集受益地址并准备个人多签关闭提案，复核资金余额。
+// 采集受益地址并准备个人多签关闭提案，复核资金余额。 / Collect the beneficiary addresses and prepare individuals to sign more closing proposals to review the balance of funds.
 
-/// 关闭个人多签账户提案页面。
+/// 关闭个人多签账户提案页面。 / Close the personal multi-sign account proposal page.
 ///
-/// 指定受益人地址后发起个人多签账户关闭提案。
+/// 指定受益人地址后发起个人多签账户关闭提案。 / After specifying the beneficiary's address, initiate a proposal to close the personal multi-sign account.
 class PersonalAccountClosePage extends StatefulWidget {
   const PersonalAccountClosePage({
     super.key,
@@ -901,7 +901,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
     super.dispose();
   }
 
-  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。
+  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。 / The page enters to read the wallet persistent balance, and the pre-transaction verification is forcibly refreshed by the existing balance guard.
   CitizenBalanceState<CitizenAccountBalance> get _balance => context
       .read<CitizenSdk>()
       .balances
@@ -909,7 +909,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
   BigInt? get _availableBalance => _balance.value?.freeFen;
   bool get _loadingBalance => _balance.value == null && !_balance.hasError;
 
-  // ──── 校验 ────
+  // ──── 校验 ──── / ──── Verification ────
 
   bool _validateAddress(String address) {
     if (address.isEmpty) {
@@ -923,7 +923,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
       return false;
     }
 
-    // 受益人不能是多签账户本身
+    // 受益人不能是多签账户本身 / The beneficiary cannot be the multi-signing account itself.
     if (address == _accountCc58) {
       setState(() => _addressError = '受益人不能与个人多签账户相同');
       return false;
@@ -933,7 +933,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
     return true;
   }
 
-  // ──── 提交 ────
+  // ──── 提交 ──── / ──── Submit ────
 
   Future<void> _submit() async {
     final chain = context.read<CitizenSdk>();
@@ -987,13 +987,13 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
         ),
       );
 
-      // 写入 Isar `action`,详情页提案列表才能显示。
+      // 写入 Isar `action`,详情页提案列表才能显示。 / Write Isar `action`, and the list of proposals on the details page can be displayed.
       await PersonalProposalHistoryService(chain: chain).recordOrUpdate(
         accountId: widget.account.accountId,
         proposalId: result.proposalId,
         actionKind: PersonalProposalAction.close,
         status: PersonalProposalStatus.voting,
-        // 发起关闭提案签名成功后，投票引擎已自动记录发起人的赞成票。
+        // 发起关闭提案签名成功后，投票引擎已自动记录发起人的赞成票。 / After the successful signing of the closing proposal, the voting engine has automatically recorded the sponsor's vote in favor.
         yesCount: 1,
         noCount: 0,
         snapshot: {'beneficiary': beneficiary},
@@ -1033,7 +1033,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
 
   bool get _canSubmit => !_submitting && _submitBlockedReason == null;
 
-  /// 关闭个人多签会直接动到账户资金，链不同步时不允许继续发起。
+  /// 关闭个人多签会直接动到账户资金，链不同步时不允许继续发起。 / Closing personal multi-signing will directly move to the account funds, and continue to initiate when the chain is not synchronized.
   String? get _submitBlockedReason {
     final progress = _chainProgress;
     if (progress == null) {
@@ -1080,7 +1080,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              // 个人多签账户（只读）
+              // 个人多签账户（只读） / Individual multi-sign account (read-only)
               _buildSectionTitle('个人多签账户'),
               SizedBox(height: AppLayout.scaled(context, 8)),
               Container(
@@ -1101,7 +1101,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
                 ),
               ),
               SizedBox(height: AppLayout.scaled(context, 16)),
-              // 当前余额
+              // 当前余额 / Current balance
               _buildSectionTitle('个人多签余额'),
               SizedBox(height: AppLayout.scaled(context, 8)),
               Container(
@@ -1134,7 +1134,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
               SizedBox(height: AppLayout.scaled(context, 20)),
               _buildSectionTitle('阈值规则', note: '注销须全员同意'),
               SizedBox(height: AppLayout.scaled(context, 20)),
-              // 受益人地址
+              // 受益人地址 / The address of the beneficiary
               _buildSectionTitle('受益人地址'),
               SizedBox(height: AppLayout.scaled(context, 8)),
               TextField(
@@ -1192,7 +1192,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
                 ),
               ],
               SizedBox(height: AppLayout.scaled(context, 28)),
-              // 提交按钮
+              // 提交按钮 / Submit button
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -1275,7 +1275,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
     );
   }
 
-  // ──── 工具 ────
+  // ──── 工具 ──── / ──── Tools ────
 
   String _truncateAddress(String address) {
     if (address.length <= 14) return address;

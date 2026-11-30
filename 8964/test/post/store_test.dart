@@ -1,4 +1,4 @@
-// 验证发布副本完整性、可见范围、媒体事务和删除后不复活。
+// 验证发布副本完整性、可见范围、媒体事务和删除后不复活。 / Verify the integrity, visible scope, media transactions and non-resurrection after deletion of the published copy.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -14,7 +14,7 @@ import 'package:citizen_testing/database.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证发布副本完整性、可见范围、媒体事务和删除后不复活。
+// 验证发布副本完整性、可见范围、媒体事务和删除后不复活。 / Verify the integrity, visible scope, media transactions and non-resurrection after deletion of the published copy.
 
 const _accountA =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';

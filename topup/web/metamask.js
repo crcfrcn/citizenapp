@@ -1,10 +1,10 @@
-// 复用官方钱包会话，按已签订单协调授权、付款及一次性回执。
+// 复用官方钱包会话，按已签订单协调授权、付款及一次性回执。 / Reuse the official wallet session to coordinate authorization, payment and one-time receipt according to the signed order.
 
 export function createWalletSession({openLink}){
  let sdkPromise,closed=false,connecting,store,writeError,reauthorize=false,reset;
  const requests=new Set(),inFlight=new Set();
  let writes=Promise.resolve();
- // SDK公开存储适配器串行完成写入；disconnect内部未等待的缓存写入也须完成后才能恢复。
+ // SDK公开存储适配器串行完成写入；disconnect内部未等待的缓存写入也须完成后才能恢复。 / SDK public storage adapter serial writing is completed; the cache writing that is not waiting inside disconnect must also be completed before it can be restored.
  const write=action=>{
   const task=writes.then(action);
   writes=task.then(()=>{},()=>{writeError=true;});
@@ -34,7 +34,7 @@ export function createWalletSession({openLink}){
   const pairing=!url.startsWith('metamask://connect/mwp?id=');
   const request=[...requests].reverse().find(item=>item.active()&&item.openable&&(!pairing||item.openable==='connect'));
   if(!request)return;
-  // 授权和付款各交付一次官方唤起；迟到的授权链接不能占用付款阶段。
+  // 授权和付款各交付一次官方唤起；迟到的授权链接不能占用付款阶段。 / Authorization and payment are delivered once each for an official call; late authorization links cannot occupy the payment stage.
   const stage=request.openable;
   request.openable=false;
   void openLink(url,request.orderId,stage).catch(()=>{});
@@ -55,7 +55,7 @@ export function createWalletSession({openLink}){
    ui:{headless:true},analytics:{enabled:false},storage:{...storage,adapter:store},
    mobile:{useDeeplink:true,preferredOpenLink:deliverLink}
   })).then(sdk=>{
-   // 在无SDK弹窗的环境也只交付官方生成的配对链接。
+   // 在无SDK弹窗的环境也只交付官方生成的配对链接。 / In an environment without SDK pop-up windows, only officially generated pairing links are delivered.
    sdk.on('display_uri',deliverLink);
    return sdk;
   }).catch(error=>{sdkPromise=undefined;throw error;});
@@ -82,7 +82,7 @@ export function createWalletSession({openLink}){
       await recovery.promise;
       if(!request.active())throw Error('本次付款已结束');
      }
-     // 仅真实SDK操作占用清理边界；界面超时不能释放仍在等待回执的请求。
+     // 仅真实SDK操作占用清理边界；界面超时不能释放仍在等待回执的请求。 / Only the real SDK operation occupies the cleaning boundary; the interface timeout cannot release the request that is still waiting for receipt.
      inFlight.add(request);
      try{
       let payer=recovery?undefined:await authorizedAccount(sdk,scope);
@@ -129,10 +129,10 @@ export function createWalletSession({openLink}){
      }catch(error){
       if((error?.rpcCode??error?.code)===4100){
        requireAuthorization();
-       // 原始拒绝仍交付原单；写入失败由存储边界阻止后续付款，不能伪装已完成清理。
+       // 原始拒绝仍交付原单；写入失败由存储边界阻止后续付款，不能伪装已完成清理。 / The original refusal still delivers the original order; the write failure is blocked by the storage boundary, and the subsequent payment cannot be disguised as the completion of cleaning.
        try{await store.set('reauthorize','1');}catch{}
       }else if(recovery&&reset===recovery){
-       // 取消或无效授权仍保留标记；下一次用户操作必须重新清理后再申请。
+       // 取消或无效授权仍保留标记；下一次用户操作必须重新清理后再申请。 / Cancellation or invalid authorization still retains the mark; the next user operation must be cleaned up before applying.
        reset=undefined;
       }
       throw error;
@@ -141,7 +141,7 @@ export function createWalletSession({openLink}){
       resetWhenIdle(sdk);
      }
     })().then(async receipt=>{
-     // 超时只结束界面等待；原付款已发出的结果仍交给原签订单，绝不补发交易。
+     // 超时只结束界面等待；原付款已发出的结果仍交给原签订单，绝不补发交易。 / The timeout only ends the interface and waits; the result of the original payment will still be handed over to the original order, and the transaction will never be reissued.
      if(request.expired&&!closed&&active())await onLateReceipt(receipt);
      return receipt;
     },async error=>{
@@ -152,14 +152,14 @@ export function createWalletSession({openLink}){
     return receipt;
    }finally{
     clearTimeout(timer);requests.delete(request);
-    // 界面等待结束只停止本单的新唤起，原请求回执仍可收取，不终止共享连接。
+    // 界面等待结束只停止本单的新唤起，原请求回执仍可收取，不终止共享连接。 / The interface waits for the end and only stops the new call of this order. The original request receipt can still be collected, and the shared connection will not be terminated.
    }
   },
   close(){closed=true;for(const request of requests)request.reject(Error('本次付款已结束'));requests.clear();}
  };
 }
 
-// 只取所选链当前会话中有权发交易的CAIP-10账户。
+// 只取所选链当前会话中有权发交易的CAIP-10账户。 / Only take the CAIP-10 account that has the right to issue transactions in the current session of the selected chain.
 async function authorizedAccount(sdk,scope){
  const session=await sdk.provider.getSession();
  const grant=session?.sessionScopes?.[scope];
@@ -181,7 +181,7 @@ export function paymentTransaction(value,chosen){
  if(!value||Object.keys(value).sort().join()!=='chainId,data,to,value'||value.chainId!==expected||value.value!=='0x0'||!/^0x[0-9a-f]{40}$/.test(value.to)||!/^0xa9059cbb[0-9a-f]{192}$/.test(value.data))throw Error('付款交易与所选网络不一致');
  return Object.freeze({...value});
 }
-// 调用方已签名保存订单；本层只执行其冻结交易并交付该订单回执。
+// 调用方已签名保存订单；本层只执行其冻结交易并交付该订单回执。 / The caller has signed and saved the order; this layer only executes its frozen transaction and delivers the receipt of the order.
 export async function paymentFlow({ask,orderId,networks,selection:value,transaction:prepared,onPhase,onDispatch,onLateFailure,active=()=>true,createSdk,wallet=metamask,storage,timeoutMs=walletTimeout}){
  const chosen=selection(value);
  const transaction=paymentTransaction(prepared,chosen);
@@ -199,14 +199,14 @@ export async function paymentFlow({ask,orderId,networks,selection:value,transact
 export function connectFailure(error){
  const code=error?.rpcCode??error?.code;
  const known=[4001,4100,4200,4900,4901,4902,-32601,-32602,-32603,-32000,-32001,-32002,-32003,-32004,-32005,-32006];
- // 只交付固定RPC码及精确匹配的SDK原因，绝不发送异常正文或会话信息。
+ // 只交付固定RPC码及精确匹配的SDK原因，绝不发送异常正文或会话信息。 / Only deliver fixed RPC code and exact matching SDK reasons, and never send abnormal text or session information.
  const detail=error?.message==='付款钱包结果待核实'?'wallet_timeout':
   error?.message==='付款回执缺少有效定位'?'receipt_invalid':null;
  const outcome=code===4100||error?.message==='钱包授权已失效'?'wallet_unauthorized':error==='rejected'||code===4001?'user_rejected':[-32601,-32602,4200,4902].includes(code)?'payment_failed':'other';
  return {error:outcome,rpc_code:known.includes(code)?code:null,detail};
 }
 
-// 通信会话仅负责来源校验；每个实际签后order_id拥有自己的等待和取消。
+// 通信会话仅负责来源校验；每个实际签后order_id拥有自己的等待和取消。 / The communication session is only responsible for source verification; each actual post-signing order_id has its own waiting and cancellation.
 let host,sequence=0;
 const pending=new Map(),payments=new Map();
 const ask=(kind,payload={},orderId)=>new Promise((resolve,reject)=>{

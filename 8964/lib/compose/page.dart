@@ -1,4 +1,4 @@
-// 装配统一发布页面及原正文收集合同。
+// 装配统一发布页面及原正文收集合同。 / Uniformly publish the configuration and collect the original text on the unified release page.
 
 import 'dart:async';
 
@@ -29,9 +29,9 @@ import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 装配固定类型发布编辑器，按CID隔离草稿、媒体和发布生命周期。
+// 装配固定类型发布编辑器，按CID隔离草稿、媒体和发布生命周期。 / Install a fixed type publishing editor that isolates drafts, media, and publishing lifecycle by CID.
 
-/// 广场发布页公共外壳；[postType] 由广场圆弧入口决定，页面内不可切换。
+/// 广场发布页公共外壳；[postType] 由广场圆弧入口决定，页面内不可切换。 / The public shell of the plaza announcement page; [postType] is determined by the plaza arc entrance, and the page cannot be switched inside.
 class SquareComposePage extends StatefulWidget {
   const SquareComposePage({
     super.key,
@@ -56,7 +56,7 @@ class SquareComposePage extends StatefulWidget {
   final CitizenProfileMediaCache? profileMediaCache;
   final SquarePostType postType;
 
-  /// 编辑既有帖时预填正文/标题；媒体需重选（远端资源无法转回本地草稿）。
+  /// 编辑既有帖时预填正文/标题；媒体需重选（远端资源无法转回本地草稿）。 / When editing existing posts, pre-fill the text/title; media needs to be re-selected (remote resources cannot be transferred back to the local draft).
   final String? initialText;
   final String? initialTitle;
   final String? replaceId;
@@ -66,7 +66,7 @@ class SquareComposePage extends StatefulWidget {
   State<SquareComposePage> createState() => _SquareComposePageState();
 }
 
-/// 一次本地编辑的归属；排队写入只消费此对象，不重读当前页面的CID、类型或仓库。
+/// 一次本地编辑的归属；排队写入只消费此对象，不重读当前页面的CID、类型或仓库。 / Ownership of a local edit; queued writes consume only this object, without re-reading the CID, type or repository of the current page.
 class _DraftEditor {
   _DraftEditor({
     required this.id,
@@ -252,7 +252,7 @@ class _SquareComposePageState extends State<SquareComposePage>
           (_) => _refreshEditorState(draft),
         );
       }
-      // 系统返回后本地身份才到达时，仍为退出时的编辑保存，不读取已销毁子组件。
+      // 系统返回后本地身份才到达时，仍为退出时的编辑保存，不读取已销毁子组件。 / When the local identity reaches the system after returning, it is still saved as an edit at the time of exit and does not read the destroyed subcomponents.
       if (draft.pendingIdentity) _saveInBackground(draft);
       return identity;
     });
@@ -265,16 +265,16 @@ class _SquareComposePageState extends State<SquareComposePage>
     final cid = identity.cidNumber;
     if (cid == null || cid.isEmpty) return;
     try {
-      // 迟到的本地读取只补全原编辑对象；当前编辑对象和页面不采用此结果。
+      // 迟到的本地读取只补全原编辑对象；当前编辑对象和页面不采用此结果。 / Delayed local read only fills in the original editing object; the current editing object and page do not use this result.
       draft.identity = identity;
       await _flushDraft(draft);
     } on Object {
-      /* 原仓库失败不能改写当前草稿归属。 */
+      /* 原仓库失败不能改写当前草稿归属。 / The original repository failed and cannot be rewritten to change the current draft's ownership. */
     }
   }
 
-  /// 发布页只读当前 CID 的公开资料与已验证媒体缓存，不额外联网，也不建立本机头像
-  /// 第二真源。用户已设置但缓存暂缺时显示中性占位，不能回退内置随机头像。
+  /// 发布页只读当前 CID 的公开资料与已验证媒体缓存，不额外联网，也不建立本机头像 / The post editor reads only the current CID's public profile and verified media cache; it makes no additional network requests and does not establish a local avatar
+  /// 第二真源。用户已设置但缓存暂缺时显示中性占位，不能回退内置随机头像。 / a second source of truth. If the user has set an avatar but its cache is temporarily missing, show a neutral placeholder; never fall back to a built-in random avatar.
   Future<void> _loadAvatar(SquareIdentityState identity, int generation) async {
     final cidNumber = identity.cidNumber?.trim() ?? '';
     if (cidNumber.isEmpty) return;
@@ -291,7 +291,7 @@ class _SquareComposePageState extends State<SquareComposePage>
         });
       }
     } on Exception {
-      // 头像缓存读取失败不阻塞发布编辑。
+      // 头像缓存读取失败不阻塞发布编辑。 / The failed reading of the avatar cache does not block the release editing.
     }
   }
 
@@ -301,7 +301,7 @@ class _SquareComposePageState extends State<SquareComposePage>
     _identityRevision?.removeListener(_onIdentityChanged);
     _boxOwner.dispose();
     _autosaveTimer?.cancel();
-    // 路由被系统手势直接移除时，使用已缓存快照继续排队保存；不再读取已销毁子组件。
+    // 路由被系统手势直接移除时，使用已缓存快照继续排队保存；不再读取已销毁子组件。 / When the routing is removed by the system gesture, continue queuing to save using the cached snapshot; no longer read the destroyed subcomponents.
     _saveInBackground(_draft);
     super.dispose();
   }
@@ -338,11 +338,11 @@ class _SquareComposePageState extends State<SquareComposePage>
     return ComposeDraftMedia.persist(draft.cid!, draft.id, media);
   }
 
-  /// 内容变化同时更新发布按钮和最新快照，再防抖 800ms 持久化草稿。
+  /// 内容变化同时更新发布按钮和最新快照，再防抖 800ms 持久化草稿。 / Content changes are simultaneously updated and published buttons and the latest snapshots, and then prevent shaking 800ms durable drafts.
   void _handleBodyChanged(_DraftEditor draft) {
     if (!_current(draft) || _changingIdentity || draft.installing) return;
-    // 文本监听器触发时先同步缓存，保证同一帧立刻发生系统返回也能取得最后一个字符；
-    // 发布按钮的 setState 延到下一帧，避免在子组件构建阶段重建父组件。
+    // 文本监听器触发时先同步缓存，保证同一帧立刻发生系统返回也能取得最后一个字符； / When the text listener triggers, the synchronization cache is first synchronized to ensure that the last character can be obtained immediately after the system returns for the same frame;
+    // 发布按钮的 setState 延到下一帧，避免在子组件构建阶段重建父组件。 / The setState of the publish button is deferred to the next frame to avoid rebuilding the parent component during the construction phase of the child component.
     _captureLatestSnapshot();
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _refreshEditorState(draft),
@@ -360,11 +360,11 @@ class _SquareComposePageState extends State<SquareComposePage>
     }
     final valid = _captureLatestSnapshot();
     if (valid == null) return;
-    // 即使合法性未变化也重建顶部媒体入口，使首图缩略图等子编辑器状态即时同步。
+    // 即使合法性未变化也重建顶部媒体入口，使首图缩略图等子编辑器状态即时同步。 / Even if the legality doesn't change, it rebuilds the top media entry point, making the subeditor state of thumbnails and other subeditors like the homepage update in real time.
     setState(() => _contentValid = valid);
   }
 
-  /// 只同步读取子编辑器，不触发布局；用于输入事件与退出事件之间的零帧窗口。
+  /// 只同步读取子编辑器，不触发布局；用于输入事件与退出事件之间的零帧窗口。 / Synchronous reading of subeditors only, without touching the hub; used for a zero-frame window between input and exit events.
   bool? _captureLatestSnapshot() {
     final collector = _activeBody;
     if (collector == null) return null;
@@ -373,7 +373,7 @@ class _SquareComposePageState extends State<SquareComposePage>
     return valid;
   }
 
-  /// 快照当前内容存草稿；空内容不存（已存过则删除）。
+  /// 快照当前内容存草稿；空内容不存（已存过则删除）。 / The snapshot saves the current content as a draft; empty content is not saved (delete if it has been saved).
   Future<void> _saveDraft() async {
     _refreshEditorState();
     await _flushLatestSnapshot();
@@ -391,7 +391,7 @@ class _SquareComposePageState extends State<SquareComposePage>
 
   Future<void> _flushLatestSnapshot() => _flushDraft(_draft);
 
-  /// 每份快照固定发起时的CID、草稿、类型及仓库；保存链只负责顺序，不改变归属。
+  /// 每份快照固定发起时的CID、草稿、类型及仓库；保存链只负责顺序，不改变归属。 / The CID, draft, type and repository of each snapshot when it is fixedly initiated; the save chain only takes care of the order, and does not change the attribution.
   Future<void> _flushDraft(_DraftEditor draft) async {
     if (identical(_publishingEditor, draft) ||
         draft.published ||
@@ -442,7 +442,7 @@ class _SquareComposePageState extends State<SquareComposePage>
     draft.saved = true;
   }
 
-  /// 退出/取消前把待保存的草稿立即落盘。
+  /// 退出/取消前把待保存的草稿立即落盘。 / Save the draft you're working on immediately before exiting/canceling.
   Future<void> _flushAndPop() async {
     final draft = _draft;
     _autosaveTimer?.cancel();
@@ -568,7 +568,7 @@ class _SquareComposePageState extends State<SquareComposePage>
     };
   }
 
-  /// 原类型胶囊位置只承载当前编辑器的媒体入口，不重复显示内容类型。
+  /// 原类型胶囊位置只承载当前编辑器的媒体入口，不重复显示内容类型。 / The original type capsule position only carries the media entry of the current editor and does not display the content type repeatedly.
   Widget? _buildMediaAction() => switch (_draft.type) {
     SquarePostType.document => ComposeMediaAddButton(
       key: const ValueKey('document-add-images'),
@@ -811,8 +811,8 @@ class _SquareComposePageState extends State<SquareComposePage>
           if (mounted && _current(draft)) setState(() => _stage = stage);
         },
       );
-      // 帖子、媒体引用和草稿删除已由服务端结果驱动的本地事务处理。
-      // 关闭快照，避免 dispose/生物识别生命周期回调把已发布草稿重新写回。
+      // 帖子、媒体引用和草稿删除已由服务端结果驱动的本地事务处理。 / Posts, media citations and drafts are deleted by server-driven local transaction processing.
+      // 关闭快照，避免 dispose/生物识别生命周期回调把已发布草稿重新写回。 / Turn off snapshots to avoid the dispose/biorecognition lifecycle callback rewriting the published draft.
       draft.published = true;
       draft.snapshot = null;
       draft.saved = false;
@@ -826,7 +826,7 @@ class _SquareComposePageState extends State<SquareComposePage>
       );
       Navigator.of(context).pop(result.post);
     } catch (e) {
-      // 失败保留已提交草稿；存在发布恢复行时重试只继续确认/收尾，禁止重发。
+      // 失败保留已提交草稿；存在发布恢复行时重试只继续确认/收尾，禁止重发。 / On failure, retain the submitted draft. If a publication recovery record exists, retries may only resume confirmation or local completion; never publish it again.
       final cid = identity.cidNumber;
       if (cid != null) {
         final pending = await const SquarePostStore().readPublication(
@@ -883,7 +883,7 @@ class _TopBar extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // 标题以整屏宽度的几何中心定位，不受左右操作区宽度影响。
+          // 标题以整屏宽度的几何中心定位，不受左右操作区宽度影响。 / The title is positioned at the geometric center of the full screen width, unaffected by the width of the left and right operating areas.
           Transform.translate(
             offset: Offset(0, -AppLayout.scaled(context, 4)),
             child: Center(
@@ -1057,14 +1057,14 @@ class _IdentityBar extends StatelessWidget {
   }
 }
 
-// 定义编辑器提交载荷、不可变快照及草稿媒体保存接口。
+// 定义编辑器提交载荷、不可变快照及草稿媒体保存接口。 / Define the editor submission load, immutable snapshot, and draft media storage interface.
 
-/// 选中媒体后把临时文件持久化到当前 CID 草稿目录；null 时沿用原路径。
+/// 选中媒体后把临时文件持久化到当前 CID 草稿目录；null 时沿用原路径。 / After selecting a media, the temporary file is persisted to the current CID draft directory; otherwise, it is used with the original path.
 typedef ComposeMediaPersistor = Future<SquareLocalMediaDraft> Function(
   SquareLocalMediaDraft media,
 );
 
-/// 各模式子编辑器交给发布壳的统一载荷：校验失败带 [error]，否则带发布所需字段。
+/// 各模式子编辑器交给发布壳的统一载荷：校验失败带 [error]，否则带发布所需字段。 / Each mode sub-editor is given a unified payload to the release shell: error message [error] if validation fails, otherwise include the fields required for release.
 class ComposePayload {
   const ComposePayload.ok({
     required this.text,
@@ -1079,25 +1079,25 @@ class ComposePayload {
       mediaDrafts = const <SquareLocalMediaDraft>[],
       contentSections = null;
 
-  /// 校验错误文案；null 表示通过。
+  /// 校验错误文案；null 表示通过。 / Validation error message; null means passed.
   final String? error;
 
-  /// 供 feed 摘要/搜索的正文纯文本（文章为各文本块拼接）。
+  /// 供 feed 摘要/搜索的正文纯文本（文章为各文本块拼接）。 / The feed summary/search text is a pure text (the article is concatenated from each text block).
   final String text;
 
-  /// 文章标题；公文和视频为 null。
+  /// 文章标题；公文和视频为 null。 / Article title; official documents and videos are null.
   final String? title;
 
-  /// media_items 顺序（文章=[首图,...正文媒体]；公文=图集；视频=单视频）。
+  /// media_items 顺序（文章=[首图,...正文媒体]；公文=图集；视频=单视频）。 / media_items order (article=[first picture,...main text media]; official document=collection of pictures; video=single video).
   final List<SquareLocalMediaDraft> mediaDrafts;
 
-  /// 文章正文段落单元；公文和视频为 null。
+  /// 文章正文段落单元；公文和视频为 null。 / Article main paragraph unit; public documents and videos are null.
   final List<Map<String, Object?>>? contentSections;
 
   bool get isValid => error == null;
 }
 
-/// 自动保存草稿用的内容快照（不校验，允许不完整，如文章未选首图）。
+/// 自动保存草稿用的内容快照（不校验，允许不完整，如文章未选首图）。 / Automatic snapshot of the content used for saving the draft (without verification, allowing incomplete content, such as if the article does not select the first picture).
 class ComposeSnapshot {
   const ComposeSnapshot({
     required this.text,
@@ -1115,9 +1115,9 @@ class ComposeSnapshot {
       text.trim().isEmpty && media.isEmpty && (title?.trim().isEmpty ?? true);
 }
 
-/// 子编辑器对外暴露的接口（发布壳按当前类型调用）：发布校验 + 自动保存快照。
+/// 子编辑器对外暴露的接口（发布壳按当前类型调用）：发布校验 + 自动保存快照。 / Interfaces exposed to the child editor (published shell calls by current type): published verification + automatic snapshot saving.
 abstract class ComposeBodyCollector {
-  /// 当前编辑内容能否进入发布动作；必须是无副作用的实时检查，不能抢焦点或弹提示。
+  /// 当前编辑内容能否进入发布动作；必须是无副作用的实时检查，不能抢焦点或弹提示。 / Can the current editing content enter the publishing action; it must be a real-time check without side effects, and cannot grab the focus or pop-up prompts.
   bool get isContentValid;
 
   ComposePayload collect();

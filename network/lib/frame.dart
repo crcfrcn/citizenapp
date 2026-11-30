@@ -1,4 +1,4 @@
-// 定义聊天WSS帧、命令和回执，复用合并后的消息模型；Protobuf声明保持原样。
+// 定义聊天WSS帧、命令和回执，复用合并后的消息模型；Protobuf声明保持原样。 / Define chat WSS frames, commands and receipts, and reuse the merged message model; the Protobuf declaration remains the same.
 
 // @dart = 3.3
 
@@ -42,7 +42,7 @@ enum ChatFrame_Body {
   notSet
 }
 
-/// WSS 唯一顶层二进制帧。业务相关性只使用消息、附件或密钥包自身编号。
+/// WSS 唯一顶层二进制帧。业务相关性只使用消息、附件或密钥包自身编号。 / The only top-level binary frame of WSS. Business relevance only uses the message, attachment or key package itself number.
 class ChatFrame extends $pb.GeneratedMessage {
   factory ChatFrame({
     Ready? ready,
@@ -535,7 +535,7 @@ class ChatFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(41)
   RemovePush ensureRemovePush() => $_ensure(22);
 
-  /// 仅服务端响应填写；客户端不能用它声明资格或修改用量。
+  /// 仅服务端响应填写；客户端不能用它声明资格或修改用量。 / Only the server responds to fill in; the client cannot use it to declare qualifications or modify the usage.
   @$pb.TagNumber(50)
   ResourceUsage get resourceUsage => $_getN(23);
   @$pb.TagNumber(50)
@@ -548,7 +548,7 @@ class ChatFrame extends $pb.GeneratedMessage {
   ResourceUsage ensureResourceUsage() => $_ensure(23);
 }
 
-/// 中性App计量回执；不包含会员、价格或数据库模型。
+/// 中性App计量回执；不包含会员、价格或数据库模型。 / Neutral App measurement receipt; does not include membership, price or database model.
 class ResourceUsage extends $pb.GeneratedMessage {
   factory ResourceUsage({
     $core.String? userId,
@@ -1511,7 +1511,7 @@ class SyncMessages extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearLimit() => $_clearField(1);
 
-  /// 当前设备邮箱中最后实际扫描的位置；客户端只透传服务端返回值。
+  /// 当前设备邮箱中最后实际扫描的位置；客户端只透传服务端返回值。 / The position of the last actual scan in the current device mailbox; the client only transmits the return value of the server.
   @$pb.TagNumber(2)
   $core.String get cursor => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -1573,7 +1573,7 @@ class MessageBatch extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   $pb.PbList<$0.EncryptedMessage> get messages => $_getList(0);
 
-  /// 空值表示本轮到末尾；空消息页仍可能存在下一扫描位置。
+  /// 空值表示本轮到末尾；空消息页仍可能存在下一扫描位置。 / The empty value indicates that this turn is at the end; the empty message page may still have the next scan position.
   @$pb.TagNumber(2)
   $core.String get nextCursor => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -1703,7 +1703,7 @@ class MessageAvailable extends $pb.GeneratedMessage {
   void clearExpiresAtMillis() => $_clearField(5);
 }
 
-/// 查询业务会话唯一已接受的 MLS 组。空 group_id 表示尚未建组。
+/// 查询业务会话唯一已接受的 MLS 组。空 group_id 表示尚未建组。 / Query the only accepted MLS group of the business session. Empty group_id means that no group has been established.
 class ResolveGroup extends $pb.GeneratedMessage {
   factory ResolveGroup({
     $core.String? conversationId,
@@ -1825,8 +1825,8 @@ class GroupBinding extends $pb.GeneratedMessage {
   void clearGroupId() => $_clearField(2);
 }
 
-/// 服务端仅决定投递次序。客户端用 OpenMLS 校验及合并 Commit、Welcome。
-/// 重试须提交原 operation_id 与完全相同的内容，禁止换密文占用同一 epoch。
+/// 服务端仅决定投递次序。客户端用 OpenMLS 校验及合并 Commit、Welcome。 / The server only decides the delivery order. The client uses OpenMLS to verify and merge Commit and Welcome.
+/// 重试须提交原 operation_id 与完全相同的内容，禁止换密文占用同一 epoch。 / To retry, you must submit exactly the same content as the original operation_id, and it is forbidden to change the ciphertext to occupy the same epoch.
 class SubmitCommit extends $pb.GeneratedMessage {
   factory SubmitCommit({
     $core.String? conversationId,
@@ -2161,7 +2161,7 @@ class AcknowledgeAttachment extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearAttachmentId() => $_clearField(1);
 
-  /// 只定位上传者的 CID，收件权限仍由服务端从附件验证。
+  /// 只定位上传者的 CID，收件权限仍由服务端从附件验证。 / Only locate the uploader's CID, and the receiving permission is still verified by the server from the attachment.
   @$pb.TagNumber(2)
   $core.String get ownerCid => $_getSZ(1);
   @$pb.TagNumber(2)

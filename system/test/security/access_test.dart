@@ -1,4 +1,4 @@
-// 验证认证文案。
+// 验证认证文案。 / Verify the authentication copy.
 
 import 'dart:ui' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -6,10 +6,10 @@ import 'package:local_auth_android/local_auth_android.dart';
 import 'package:local_auth_darwin/local_auth_darwin.dart';
 import 'package:citizen_system/security/access.dart';
 
-// 验证生物识别文案语言回退及各平台认证字段。
+// 验证生物识别文案语言回退及各平台认证字段。 / Verify the biometric copywriting language regression and the authentication fields of various platforms.
 
-/// 生物识别对话框文案口径:默认中文,只有英文手机显示英文,其余语言一律回落中文。
-/// 与 iOS `zh-Hans.lproj`/`en.lproj`、Android `values/` + `values-en/` 同一条规则。
+/// 生物识别对话框文案口径:默认中文,只有英文手机显示英文,其余语言一律回落中文。 / Biometric dialog box copy caliber: the default is Chinese, only English mobile phones display English, and the rest of the languages are all Chinese.
+/// 与 iOS `zh-Hans.lproj`/`en.lproj`、Android `values/` + `values-en/` 同一条规则。 / The same rule as iOS `zh-Hans.lproj`/`en.lproj` and Android `values/` + `values-en/`.
 void main() {
   tearDown(() => BiometricAuthText.debugLocale = null);
 

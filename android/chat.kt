@@ -1,4 +1,4 @@
-// 实现聊天媒体选择、有界探测及系统保护存储，保持原通道和资源生命周期。
+// 实现聊天媒体选择、有界探测及系统保护存储，保持原通道和资源生命周期。 / Realize chat media selection, bounded detection and system protection storage, and maintain the original channel and resource lifecycle.
 
 package com.crcfrcn.citizenapp
 
@@ -34,7 +34,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.regex.Pattern
 
-/** 公民聊天媒体平台操作。 */
+/** 公民聊天媒体平台操作。 / Operation of citizen chat media platform. */
 class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.ActivityResultListener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var worker: ExecutorService? = null
@@ -81,7 +81,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
                 val value = probeVideo(path)
                 mainHandler.post { result.success(value) }
             } catch (error: Exception) {
-                // 路径和系统错误不返回Dart或日志，只保留可处理的固定失败。
+                // 路径和系统错误不返回Dart或日志，只保留可处理的固定失败。 / Paths and system errors do not return Dart or logs, and only retain fixed failures that can be handled.
                 mainHandler.post { result.error("video_probe_failed", "无法读取视频媒体", null) }
             }
         }
@@ -246,7 +246,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
 
         @JvmStatic
         private fun safeFileName(source: String?): String {
-            // 与Java String.trim一致，只裁剪U+0020及以下字符。
+            // 与Java String.trim一致，只裁剪U+0020及以下字符。 / Consistent with Java String.trim, only cut U+0020 and below characters.
             var value = source?.trim { it <= '\u0020' }
                 ?.replace(Regex("/"), "_")?.replace(Regex("\\\\"), "_") ?: ""
             val clean = StringBuilder()
@@ -286,7 +286,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
                     if (child.isFile && child.canonicalFile.parentFile!!.equals(canonical)) child.delete()
                 }
             } catch (ignored: IOException) {
-                // 临时目录清扫失败不得扩大删除范围；本轮选择仍使用随机新文件名。
+                // 临时目录清扫失败不得扩大删除范围；本轮选择仍使用随机新文件名。 / If the temporary directory cleaning fails, the scope of deletion shall not be expanded; the random new file name will still be used in this round of selection.
             }
         }
 
@@ -343,7 +343,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
 
         @JvmStatic
         private fun thumbnail(retriever: MediaMetadataRetriever, width: Int, height: Int, rotation: Int): ByteArray? {
-            // API 27以前只能先解码整帧；为避免4K/8K媒体放大内存，宁可不产生blurhash。
+            // API 27以前只能先解码整帧；为避免4K/8K媒体放大内存，宁可不产生blurhash。 / Before API 27, you can only decode the whole frame first; in order to avoid 4K/8K media amplification of memory, it is better not to generate blurhash.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || width <= 0 || height <= 0) return null
             val scale = java.lang.Math.min(1.0, THUMBNAIL_EDGE.toDouble() / java.lang.Math.max(width, height))
             val targetWidth = java.lang.Math.max(1, java.lang.Math.round(width * scale).toInt())
@@ -372,7 +372,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
     }
 }
 
-/** 聊天数据库与MLS的独立系统保护目录。 */
+/** 聊天数据库与MLS的独立系统保护目录。 / Chat database and independent system protection directory of MLS. */
 class ChatStorageChannel {
     private val applicationContext: Context?
     private val securityChannel: MethodChannel
@@ -406,7 +406,7 @@ class ChatStorageChannel {
 
     fun dispose() { securityChannel.setMethodCallHandler(null) }
 
-    /** 聊天所属CE非备份目录；权限、路径和每个现有侧文件均回读。 */
+    /** 聊天所属CE非备份目录；权限、路径和每个现有侧文件均回读。 / The CE non-backup directory to which the chat belongs; permissions, paths and each existing side file are read back. */
     @Throws(Exception::class)
     private fun prepareDataStorage(): String {
         val context = applicationContext
@@ -420,7 +420,7 @@ class ChatStorageChannel {
         return root.canonicalPath
     }
 
-    /** 只删除聊天自有目录，不读取或清空宿主安全存储。 */
+    /** 只删除聊天自有目录，不读取或清空宿主安全存储。 / Only delete the chat's own directory, do not read or empty the host's secure storage. */
     @Throws(Exception::class)
     private fun eraseMlsStorage(call: MethodCall) {
         val context = applicationContext
@@ -442,7 +442,7 @@ class ChatStorageChannel {
         eraseOwnedMlsDirectory(target)
     }
 
-    /** 默认凭据加密非备份区域；不创建KeyStore包装钥，不要求逐次生物识别。 */
+    /** 默认凭据加密非备份区域；不创建KeyStore包装钥，不要求逐次生物识别。 / Default credentials encrypt non-backup areas; do not create KeyStore packaging keys, and do not require one-by-one biometric identification. */
     @Throws(Exception::class)
     private fun prepareMlsStorage(call: MethodCall): Map<String, Any> {
         val context = applicationContext
@@ -457,7 +457,7 @@ class ChatStorageChannel {
         if (bytes.size > 120) throw IOException("invalid owner length")
         val name = StringBuilder()
         for (value in bytes) name.append(String.format(Locale.ROOT, "%02x", value.toInt() and 255))
-        // 规范系统提供的容器别名；聊天子目录仍须逐项拒绝符号链接。
+        // 规范系统提供的容器别名；聊天子目录仍须逐项拒绝符号链接。 / Standardize the container alias provided by the system; chat subdirectories must still reject symbolic links one by one.
         val root = File(context.noBackupFilesDir.canonicalFile, "chat_mls")
         val target = File(root, name.toString())
         for (directory in arrayOf(root, target)) {
@@ -470,13 +470,13 @@ class ChatStorageChannel {
             }
         }
         val result = HashMap<String, Any>()
-        // 平台只交付保护目录，身份首次准备由原生持久状态决定。
+        // 平台只交付保护目录，身份首次准备由原生持久状态决定。 / The platform only delivers the protected directory, and the identity is determined by the native persistent state for the first time.
         result["path"] = target.canonicalPath
         return result
     }
 
     companion object {
-        // Kotlin的模块内可见性代替Java包内可见性，JVM名称和静态调用形式保持。
+        // Kotlin的模块内可见性代替Java包内可见性，JVM名称和静态调用形式保持。 / Kotlin's in-module visibility replaces Java package visibility, and the JVM name and static call form are maintained.
         @JvmStatic
         @JvmName("protectOwnedTree")
         @Throws(Exception::class)

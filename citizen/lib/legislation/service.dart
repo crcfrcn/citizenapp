@@ -1,4 +1,4 @@
-// 立法投票读取及操作服务。
+// 立法投票读取及操作服务。 / Legislative voting reading and operation services.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -8,25 +8,25 @@ import 'package:citizen_citizen/institution/service.dart' show InstitutionChainS
 import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStorageCodec;
 import 'package:citizen_citizen/data.dart' show PalletRegistry;
 
-// 读取并严格解码立法提案、代表票据、公投和签署状态。
+// 读取并严格解码立法提案、代表票据、公投和签署状态。 / Read and strictly decode legislative proposals, representative bills, referendums and signing status.
 
-/// 立法投票阶段(链端 votingengine STAGE_LEG_*,Proposal.stage 字节)。
+/// 立法投票阶段(链端 votingengine STAGE_LEG_*,Proposal.stage 字节)。 / Legislative voting stage (chain votingengine STAGE_LEG_*,Proposal.stage byte).
 class LegStage {
-  static const int representative = 10; // 代表机构表决
-  static const int referendum = 11; // 特别案公投
-  static const int sign = 12; // 行政首长签署
-  static const int override_ = 13; // 三人会签
-  static const int guard = 14; // 护宪大法官终审
+  static const int representative = 10; // 代表机构表决 / The representative body votes
+  static const int referendum = 11; // 特别案公投 / Special case referendum
+  static const int sign = 12; // 行政首长签署 / Signed by the chief executive
+  static const int override_ = 13; // 三人会签 / Three people will sign.
+  static const int guard = 14; // 护宪大法官终审 / The final trial of the constitutional justice
 }
 
-/// 提案状态(VotingEngine.Proposals 第 3 字节)。
+/// 提案状态(VotingEngine.Proposals 第 3 字节)。 / Proposal status (VotingEngine.Proposals 3rd byte).
 class LegProposalStatus {
   static const int voting = 0;
   static const int passed = 1;
   static const int rejected = 2;
 }
 
-/// 代表机构表决元数据（RepresentativeMetas 镜像）。
+/// 代表机构表决元数据（RepresentativeMetas 镜像）。 / Representative voting metadata (RepresentativeMetas mirror image).
 class LegRepresentativeMeta {
   const LegRepresentativeMeta({
     required this.sequential,
@@ -38,14 +38,14 @@ class LegRepresentativeMeta {
 
   final bool sequential;
 
-  /// 按状态机顺序排列的代表机构岗位主体。
+  /// 按状态机顺序排列的代表机构岗位主体。 / The main body of the representative institution is arranged in the order of the state machine.
   final List<LegRepresentativeBody> bodies;
   final int currentBody;
-  final int rule; // 0常规/1重要/2特别
-  final int procedure; // 0代表表决终局/1法律专属程序
+  final int rule; // 0常规/1重要/2特别 / 0 regular/1 important/2 special
+  final int procedure; // 0代表表决终局/1法律专属程序 / 0 representative voting final game/1 legal exclusive procedure
 }
 
-/// 代表机构表决路线中的完整岗位主体。
+/// 代表机构表决路线中的完整岗位主体。 / The complete position subject in the voting route of the representative body.
 class LegRepresentativeBody {
   const LegRepresentativeBody({
     required this.cidNumber,
@@ -59,7 +59,7 @@ class LegRepresentativeBody {
   String toString() => '$cidNumber / $roleCode';
 }
 
-/// 法律专属元数据（LegislationMetas 镜像）。
+/// 法律专属元数据（LegislationMetas 镜像）。 / Legal exclusive metadata (LegislationMetas mirror image).
 class LegislationMeta {
   const LegislationMeta({
     required this.executive,
@@ -73,7 +73,7 @@ class LegislationMeta {
   final LegRepresentativeBody? guard;
 }
 
-/// 提案核心阶段/状态(VotingEngine.Proposals 头三字节)。
+/// 提案核心阶段/状态(VotingEngine.Proposals 头三字节)。 / The core stage/state of the proposal (VotingEngine.Proposals first three bytes).
 class LegProposalState {
   const LegProposalState({
     required this.kind,
@@ -85,10 +85,10 @@ class LegProposalState {
   final int status;
 }
 
-/// 立法投票查询服务：代表表决、法律程序、计票和签署账本分别读取。
+/// 立法投票查询服务：代表表决、法律程序、计票和签署账本分别读取。 / Legislative voting inquiry service: representative voting, legal procedures, vote counting and signing ledgers are read separately.
 ///
-/// 代表元数据、法律元数据、各 tally 与签署记录集中在本服务，
-/// 不借用 internal-vote 查询。核心 Proposal 阶段/状态读
+/// 代表元数据、法律元数据、各 tally 与签署记录集中在本服务， / Representing metadata, legal metadata, each tally and signing records are concentrated in this service,
+/// 不借用 internal-vote 查询。核心 Proposal 阶段/状态读 / Don't borrow internal-vote query. Core Proposal Stage/Status Reading
 /// VotingEngine.Proposals。
 class LegislationVoteQueryService {
   LegislationVoteQueryService({
@@ -138,14 +138,14 @@ class LegislationVoteQueryService {
 
   static const String _votePallet = 'LegislationVote';
 
-  /// 钱包只通过同块有效双向绑定解析为人员CID，不从本地资格或历史账户反推。
+  /// 钱包只通过同块有效双向绑定解析为人员CID，不从本地资格或历史账户反推。 / The wallet is only parsed into personnel CID through the valid two-way binding of the same block, and is not pushed back from the local qualification or historical account.
   Future<String?> fetchPersonCid(String accountId) async {
     final block = _block ?? await _getFinalizedHead();
     if (block.finality != CitizenBlockFinality.finalized) throw StateError('人员绑定需要finalized块');
     return _people.personCid(accountId, await _getRuntimeContext(block));
   }
 
-  /// 核心提案阶段/状态(不存在返回 null)。
+  /// 核心提案阶段/状态(不存在返回 null)。 / Core proposal stage/status (return null does not exist).
   Future<LegProposalState?> fetchProposalState(BigInt proposalId) async {
     final proposal = await _proposalQuery.fetchProposalMeta(proposalId);
     if (proposal == null) return null;
@@ -236,7 +236,7 @@ class LegislationVoteQueryService {
     }
   }
 
-  /// 当前代表机构计票，按 body_index 独立保存。
+  /// 当前代表机构计票，按 body_index 独立保存。 / The current representative body counts votes and saves them independently according to body_index.
   Future<({int yes, int no})> fetchRepresentativeTally(
     BigInt proposalId,
     int bodyIndex,
@@ -247,7 +247,7 @@ class LegislationVoteQueryService {
     return (yes: _u32(data, 0), no: _u32(data, 4));
   }
 
-  /// 公投计票(VoteCountU64:yes u64 + no u64)。
+  /// 公投计票(VoteCountU64:yes u64 + no u64)。 / Vote count (VoteCountU64:yes u64 + no u64).
   Future<({int yes, int no})> fetchReferendumTally(BigInt proposalId) async {
     final data = await _readStorage('LegReferendumTally', [proposalId]);
     if (data == null) return (yes: 0, no: 0);
@@ -255,7 +255,7 @@ class LegislationVoteQueryService {
     return (yes: _u64(data, 0), no: _u64(data, 8));
   }
 
-  /// 某钱包在指定代表机构岗位席位的投票。
+  /// 某钱包在指定代表机构岗位席位的投票。 / A certain wallet votes on the seat of the designated representative agency.
   Future<bool?> fetchRepresentativeVote(
     BigInt proposalId,
     int bodyIndex,
@@ -286,14 +286,14 @@ class LegislationVoteQueryService {
     return Uint8List.fromList([...CitizenScale.compact(bytes.length), ...bytes]);
   }
 
-  /// 三人会签记录(LegOverrideSigns:BoundedVec<(AccountId,bool)>)。
+  /// 三人会签记录(LegOverrideSigns:BoundedVec<(AccountId,bool)>)。 / Three-person signing record (LegOverrideSigns:BoundedVec<(AccountId,bool)>).
   Future<List<({String accountId, bool approve})>> fetchOverrideSigns(
     BigInt proposalId,
   ) {
     return _fetchSigns('LegOverrideSigns', proposalId);
   }
 
-  /// 护宪大法官终审记录(LegGuardSigns:BoundedVec<(AccountId,bool)>)。
+  /// 护宪大法官终审记录(LegGuardSigns:BoundedVec<(AccountId,bool)>)。 / The final trial record of the Constitutional Justice (LegGuardSigns:BoundedVec<(AccountId,bool)>).
   Future<List<({String accountId, bool approve})>> fetchGuardSigns(
     BigInt proposalId,
   ) {
@@ -340,7 +340,7 @@ class LegislationVoteQueryService {
       CitizenScale.readUnsigned(data, offset, 8).toInt();
 }
 
-/// 极简 SCALE 游标(本服务局部用)。
+/// 极简 SCALE 游标(本服务局部用)。 / Minimalist SCALE cursor (for partial use of this service).
 class _Cursor {
   _Cursor(this.data);
   final Uint8List data;
@@ -395,16 +395,16 @@ class _Cursor {
   }
 }
 
-// 编码立法表决和签署调用，经SDK执行并核对准确业务事件。
+// 编码立法表决和签署调用，经SDK执行并核对准确业务事件。 / Coding legislative voting and signing calls, executed by SDK and checking accurate business events.
 
-/// 立法投票/签署提交服务(LegislationVote sub-pallet,pallet_index=26)。
+/// 立法投票/签署提交服务(LegislationVote sub-pallet,pallet_index=26)。 / Legislative Voting/Signing Submission Service (LegislationVote sub-pallet, pallet_index=26).
 ///
-/// 代表机构表决/行政签署/三人会签/护宪终审四个动作都是**纯 extrinsic**
-/// (signer=origin=动作人本人,零 op_tag)，业务层只编码 RuntimeCall，
-/// 交易准备、冷热签名和最终执行由 CitizenSDK 完成。提交后回读 legislation-vote storage 确认
-/// runtime 已记账,tx_hash 不代表已执行。特别案公投属于链端独立的公投流程。
+/// 代表机构表决/行政签署/三人会签/护宪终审四个动作都是**纯 extrinsic** / The four actions of representative body voting/administrative signature/three-person meeting signing/constitutional protection final judgment are all **pure extrinsic**
+/// (signer=origin=动作人本人,零 op_tag)，业务层只编码 RuntimeCall， / (Signer=origin=action person himself, zero op_tag), the business layer only codes RuntimeCall,
+/// 交易准备、冷热签名和最终执行由 CitizenSDK 完成。提交后回读 legislation-vote storage 确认 / Transaction preparation, hot and cold signature and final execution are completed by CitizenSDK. After submission, read back legislation-vote storage confirmation
+/// runtime 已记账,tx_hash 不代表已执行。特别案公投属于链端独立的公投流程。 / Runtime has been accounted for, and tx_hash does not mean that it has been executed. The referendum on special cases belongs to the independent referendum process of the chain end.
 ///
-/// 代表机构表决额外携带 `voter_role_code`，调用参数由 SDK 按 Runtime metadata 编码。
+/// 代表机构表决额外携带 `voter_role_code`，调用参数由 SDK 按 Runtime metadata 编码。 / The representative body votes to carry an additional `voter_role_code`, and the call parameters are encoded by SDK according to Runtime metadata.
 class LegislationVoteService {
   LegislationVoteService({
     CitizenSdk? chain,
@@ -488,9 +488,9 @@ class LegislationVoteService {
   static const int callOverrideSign = PalletRegistry.overrideSignCall;
   static const int callGuardVote = PalletRegistry.guardVoteCall;
 
-  // ──── 公开 API ────
+  // ──── 公开 API ──── / ──── Public API ────
 
-  /// 当前代表机构表决；按机构岗位及人员CID记票，钱包只负责本次签名。
+  /// 当前代表机构表决；按机构岗位及人员CID记票，钱包只负责本次签名。 / At present, the representative body votes; according to the position and personnel of the institution, the wallet is only responsible for this signature.
   Future<({String txHash, int usedNonce, String blockHash})>
   castRepresentativeVote({
     required BigInt proposalId,
@@ -545,7 +545,7 @@ class LegislationVoteService {
     );
   }
 
-  /// 行政首长(机构法定代表人)签署或否决。
+  /// 行政首长(机构法定代表人)签署或否决。 / The chief executive (the legal representative of the institution) signs or rejects.
   Future<({String txHash, int usedNonce, String blockHash})> executiveSign({
     required BigInt proposalId,
     required bool approve,
@@ -576,7 +576,7 @@ class LegislationVoteService {
     );
   }
 
-  /// 三人会签(立法院院长 + 参议长 + 众议长)签署或否决。
+  /// 三人会签(立法院院长 + 参议长 + 众议长)签署或否决。 / Three people will sign (President of the Legislative Yuan + Speaker of the House of Representatives + Speaker of the House of Representatives) to sign or veto.
   Future<({String txHash, int usedNonce, String blockHash})> overrideSign({
     required BigInt proposalId,
     required bool approve,
@@ -613,7 +613,7 @@ class LegislationVoteService {
     );
   }
 
-  /// 护宪大法官终审表决(修宪)。
+  /// 护宪大法官终审表决(修宪)。 / The Constitutional Court Justice finally voted (constitutional amendment).
   Future<({String txHash, int usedNonce, String blockHash})> guardVote({
     required BigInt proposalId,
     required bool approve,
@@ -683,7 +683,7 @@ class LegislationVoteService {
     return buildCall('LegislationVote', method, fields);
   }
 
-  // ──── 内部:签名提交 ────
+  // ──── 内部:签名提交 ──── / ──── Internal: Signature Submission ────
 
   Future<({String txHash, int usedNonce, CitizenExecution execution})>
   _executeFinalized({
@@ -727,7 +727,7 @@ class LegislationVoteService {
     );
   }
 
-  /// 只接受同块、同交易索引和完整业务字段匹配的事件，终态清账不能替代证明。
+  /// 只接受同块、同交易索引和完整业务字段匹配的事件，终态清账不能替代证明。 / Only events that match the same block, the same transaction index and the complete business field are accepted, and the final state of accounting cannot replace the certificate.
   Future<void> _confirmEvent(
     CitizenExecution execution,
     BigInt proposalId,
@@ -760,7 +760,7 @@ class LegislationVoteService {
     }
   }
 
-  // ──── 内部:编码工具 ────
+  // ──── 内部:编码工具 ──── / ──── Internal: Coding Tools ────
 
   static String _hexEncode(Uint8List bytes) {
     return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();

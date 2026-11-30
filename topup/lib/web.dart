@@ -1,4 +1,4 @@
-// 钱包连接页面、桥接及链接校验。
+// 钱包连接页面、桥接及链接校验。 / Wallet connection page, bridge and link verification.
 
 library ;
 import 'dart:async';
@@ -16,10 +16,10 @@ import 'package:citizen_topup/api.dart';
 import 'package:citizen_topup/data.dart';
 import 'package:citizen_topup/store.dart';
 
-// 装配随包付款文档和受限桥接，隔离导航及跨文档调用。
+// 装配随包付款文档和受限桥接，隔离导航及跨文档调用。 / Assemble package payment documents and restricted bridging, isolated navigation and cross-document calls.
 
-/// 文档和脚本都来自随包资产；HTTPS基址只设置来源，不加载网站网页。
-/// 随机标记只留在当前文档内；相同域名的其它网页不能取得桥接权限。
+/// 文档和脚本都来自随包资产；HTTPS基址只设置来源，不加载网站网页。 / Documents and scripts come from package assets; the HTTPS base address only sets the source and does not load the website page.
+/// 随机标记只留在当前文档内；相同域名的其它网页不能取得桥接权限。 / Random tags only remain in the current document; other web pages with the same domain name cannot obtain bridging permissions.
 class TopupDocument {
   TopupDocument(String template, List<int> script, String nonce)
     : _nonce = nonce,
@@ -60,7 +60,7 @@ class TopupDocument {
       '($markerCheck) && window.origin === ${jsonEncode(Uri.parse(baseUrl).origin)} && '
       'typeof window.CitizenTopup?.start === "function"';
 
-  // 初次装配仍须完整JS验真；绑定后禁止主框架导航和子框架，重载立即失效。
+  // 初次装配仍须完整JS验真；绑定后禁止主框架导航和子框架，重载立即失效。 / The first assembly still requires complete JS verification; after binding, the main frame navigation and subframe are prohibited, and the overload will be invalidated immediately.
   bool mayNavigate(String url, {required bool mainFrame}) =>
       !_invalid &&
       mainFrame &&
@@ -82,7 +82,7 @@ class TopupDocument {
     return true;
   }
 
-  // 回执使用已验真的本地文档绑定与原生URL；不等后台WebView再执行JS证明。
+  // 回执使用已验真的本地文档绑定与原生URL；不等后台WebView再执行JS证明。 / The receipt uses the verified local document to bind to the native URL; do not wait for the background WebView to execute the JS certificate.
   bool accepts(String? currentUrl) =>
       !_invalid && started && currentUrl == _url;
 
@@ -93,7 +93,7 @@ class TopupDocument {
       value['ready'] is bool;
 }
 
-/// App根层复用连接；付款只接收已经签名保存的真实订单。
+/// App根层复用连接；付款只接收已经签名保存的真实订单。 / App root layer reuse connection; payment only receives real orders that have been signed and saved.
 class TopupWalletSession extends ChangeNotifier {
   Future<TopupRecord?> Function(TopupRecord, TopupStore, bool Function())? _pay;
   void Function(String)? _leave;
@@ -126,7 +126,7 @@ class TopupWalletSession extends ChangeNotifier {
   }
 }
 
-// 记录、完成回执和界面归属均按签后真实order_id隔离。
+// 记录、完成回执和界面归属均按签后真实order_id隔离。 / The record, completion receipt and interface attribution are all isolated according to the real order_id after signing.
 class _Payment {
   _Payment(TopupRecord original, this.store, this.presenting)
     : record = original,
@@ -221,7 +221,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     final payment = _payments[orderId];
     if (payment == null || payment.stopped) return;
     if (payment.dispatched) {
-      // 由JS原子裁决是否已交付SDK，避免关闭弹窗与发送交易竞态。
+      // 由JS原子裁决是否已交付SDK，避免关闭弹窗与发送交易竞态。 / Let JS atomically decide whether the request has been handed to the SDK, preventing a race between closing the dialog and sending the transaction.
       try {
         final doc = _document!;
         final cancelled = await _controller.runJavaScriptReturningResult(
@@ -293,13 +293,13 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
 
   Future<void> _loadDocument() async {
     try {
-      // 就绪消息可能紧随内存文档执行；必须先等待系统模式、通道及委托实际注册完成。
+      // 就绪消息可能紧随内存文档执行；必须先等待系统模式、通道及委托实际注册完成。 / The ready message may follow the execution of the memory document; you must wait for the system mode, channel and entrustment to complete the actual registration.
       await _controller.setBackgroundColor(AppTheme.surfaceCard);
       await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await _controller.addJavaScriptChannel(
         'TopupBridge',
         onMessageReceived: (message) {
-          // 每条回执独立处理，签名或其他订单的等待不能占用本条消息。
+          // 每条回执独立处理，签名或其他订单的等待不能占用本条消息。 / Each receipt is processed independently, and the waiting for signatures or other orders cannot occupy this message.
           unawaited(
             _message(message).catchError((Object _) {
               AppLog.d('topup_bridge_stopped');
@@ -320,7 +320,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
                 true) {
               return NavigationDecision.navigate;
             }
-            // 外部主框架网页没有桥接权限，不能因HTTPS域名相同就放行。
+            // 外部主框架网页没有桥接权限，不能因HTTPS域名相同就放行。 / The external main framework web page does not have the bridging permission and cannot be released because the HTTPS domain name is the same.
             return NavigationDecision.prevent;
           },
         ),
@@ -370,7 +370,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     if (!_active || document == null || !document.canBegin) return;
     try {
       final current = await _controller.currentUrl();
-      // 就绪消息只触发检查；准入以真实当前文档及JS证明为准。
+      // 就绪消息只触发检查；准入以真实当前文档及JS证明为准。 / The ready message only triggers the check; access is subject to the real current document and JS certificate.
       if (current == null || !document.mayNavigate(current, mainFrame: true)) {
         return;
       }
@@ -412,7 +412,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     final id = record.payment.orderId;
     final existing = _payments[id];
     if (existing != null) {
-      // 同一实际订单不能被重新付款；其他订单不受它的等待或结果影响。
+      // 同一实际订单不能被重新付款；其他订单不受它的等待或结果影响。 / The same actual order cannot be repaid; other orders are not affected by its waiting or result.
       if (existing.record?.wire != record.wire ||
           existing.record?.accountSignature != record.accountSignature) {
         throw const FormatException('订单与原签名不一致');
@@ -459,7 +459,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
             network.caip2: TopupRpcConfig.endpoint(network),
         },
       };
-      // 交付后由根层等待本单回执，不因弹窗离页丢弃在途付款结果。
+      // 交付后由根层等待本单回执，不因弹窗离页丢弃在途付款结果。 / After delivery, the root layer will wait for the receipt of this order, and the payment result in transit will not be discarded due to the pop-up window.
       payment.dispatched = true;
       await _controller.runJavaScript(
         'if (${doc.check}) CitizenTopup.start(${jsonEncode(cfg)})',
@@ -485,21 +485,21 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       );
       AppLog.topupPhase('reply_completed');
     } on Object {
-      // JS确认不可用不能撤销已经落库的广播事实。
+      // JS确认不可用不能撤销已经落库的广播事实。 / Unavailable JS confirmation cannot undo a broadcast fact that has already been persisted.
       AppLog.d('topup_reply_unavailable');
     }
   }
 
   Future<void> _failure(_Payment payment, String code) async {
     final record = payment.record;
-    // 已知广播哈希交由付款链验款裁决，界面/通信错误不能覆盖这一事实。
+    // 已知广播哈希交由付款链验款裁决，界面/通信错误不能覆盖这一事实。 / It is known that the broadcast hash is submitted to the payment chain for verification and adjudication, and the fact that the interface/communication error cannot be covered.
     if (record == null || record.terminal || record.txid != null) return;
     final next = record.update(failureCode: code);
     try {
       await payment.store.save(next, before: record);
       payment.record = next;
     } on Object {
-      /* 原行已经改变/删除时不覆盖或重新插入。 */
+      /* 原行已经改变/删除时不覆盖或重新插入。 / Do not overwrite or reinsert when the original line has been changed/deleted. */
     }
   }
 
@@ -533,8 +533,8 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     }
     if (data['kind'] == 'phase') {
       final payment = _payments[data['order_id']];
-      // 仅观察固定阶段，不等待再次执行JS，也不授予存储、唤起或订单更新权限。
-      // 这是Dart收到消息的时刻，不能当成钱包端响应的物理时刻。
+      // 仅观察固定阶段，不等待再次执行JS，也不授予存储、唤起或订单更新权限。 / Only observe the fixed stage, do not wait for JS to be executed again, and do not grant storage, recall or order update permissions.
+      // 这是Dart收到消息的时刻，不能当成钱包端响应的物理时刻。 / This is the moment when Dart receives the message, and it cannot be regarded as the physical moment of the wallet-side response.
       if (payment != null &&
           payment.record != null &&
           !payment.stopped &&
@@ -605,7 +605,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         await _reply(id, error: '未能打开付款钱包');
         return;
       }
-      // 按阶段去重：官方同一链接可能分别用于恢复授权和付款。
+      // 按阶段去重：官方同一链接可能分别用于恢复授权和付款。 / Reuse by stage: The same official link may be used to restore authorization and payment respectively.
       final result = await payment.launches.putIfAbsent(
         stage as String,
         () => _openWallet(rawUrl, payment),
@@ -619,7 +619,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     if (payment == null || record == null || payment.stopped) return;
     try {
       if (data['kind'] == 'error') {
-        // 已保存的广播事实不能被较晚的界面超时覆盖，更不能改成发币请求失败。
+        // 已保存的广播事实不能被较晚的界面超时覆盖，更不能改成发币请求失败。 / The saved broadcast fact cannot be overwritten by the later interface timeout, let alone changed to the failure of the coin request.
         if (record.txid != null || record.isPaid) return;
         AppLog.topupFailure(
           data['stage'],
@@ -685,7 +685,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       );
       await payment.store.save(sent, before: record);
       payment.record = sent;
-      // 落库后结束弹层等待，链上核验及JS确认各自完成。
+      // 落库后结束弹层等待，链上核验及JS确认各自完成。 / Stop waiting in the overlay after persistence; on-chain verification and JS confirmation finish independently.
       _finish(payment);
       updates.verifyPayment(sent);
       await _reply(id, value: {'submitted': true});
@@ -711,7 +711,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
               .timeout(const Duration(seconds: 5)) ==
           true;
     } on Object {
-      // 记录未获执行时间。Android 不交付 MWP，iOS 仍可尝试打开钱包。
+      // 记录未获执行时间。Android 不交付 MWP，iOS 仍可尝试打开钱包。 / Record the time that has not been executed. Android does not deliver MWP, and iOS can still try to open the wallet.
     }
     if (Platform.isIOS) {
       AppLog.topupPhase(granted ? 'ios_hold_ready' : 'ios_hold_unavailable');
@@ -755,7 +755,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       erc20Transaction(record.payment, record.binding);
   void _finish(_Payment payment) {
     final record = payment.record;
-    // 待核实只结束界面等待，原请求的迟到回执仍可进入本单；不允许重新付款。
+    // 待核实只结束界面等待，原请求的迟到回执仍可进入本单；不允许重新付款。 / To be verified, only the interface is waiting at the end, and the late receipt of the original request can still be entered into this order; re-payment is not allowed.
     if (record != null && (record.txid != null || record.terminal)) {
       payment.stopped = true;
     }
@@ -767,7 +767,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
   Widget build(BuildContext context) => WebViewWidget(controller: _controller);
 }
 
-// 校验官方MetaMask配对或会话链接，按单次唤起返回固定结果。
+// 校验官方MetaMask配对或会话链接，按单次唤起返回固定结果。 / Check the official MetaMask pairing or session link, and return the fixed result by single call.
 
 enum WalletLinkResult {
   opened,
@@ -777,7 +777,7 @@ enum WalletLinkResult {
   systemError,
 }
 
-/// 仅接受官方 MWP 配对或已有会话的链接。
+/// 仅接受官方 MWP 配对或已有会话的链接。 / Only official MWP pairing or links to existing sessions are accepted.
 class WalletLinkDispatcher {
   WalletLinkDispatcher({required Future<bool> Function(Uri) launcher})
     : _launcher = launcher;

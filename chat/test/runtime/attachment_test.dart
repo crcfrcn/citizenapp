@@ -1,4 +1,4 @@
-// 以真实MLS验证群控制及按冻结设备路由持久化附件投递。
+// 以真实MLS验证群控制及按冻结设备路由持久化附件投递。 / With real MLS verification group control and persistent attachment delivery by frozen device routing.
 
 import 'dart:convert';
 import 'dart:io';
@@ -16,7 +16,7 @@ import 'package:citizen_testing/chat/runtime.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 以真实MLS验证群控制及按冻结设备路由持久化附件投递。
+// 以真实MLS验证群控制及按冻结设备路由持久化附件投递。 / With real MLS verification group control and persistent attachment delivery by frozen device routing.
 
 Future<GroupState> _joinedDirectGroup(
   TestMlsDevice sender,

@@ -1,4 +1,4 @@
-// 原法律阅读页面。
+// 原法律阅读页面。 / The original legal reading page.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
@@ -7,13 +7,13 @@ import 'package:citizen_citizen/legislation/data.dart' show ImmutableManifest, L
 import 'package:citizen_citizen/legislation/api.dart' show LegislationApi;
 import 'package:citizen_system/theme.dart';
 
-// 读取并展示宪法或普通法律的生效版本、历史版和双语条款。
+// 读取并展示宪法或普通法律的生效版本、历史版和双语条款。 / Read and display the effective version, historical version and bilingual provisions of the Constitution or ordinary law.
 
-/// 法律条款阅读器(机构界面整合)——宪法与普通法律共用。
+/// 法律条款阅读器(机构界面整合)——宪法与普通法律共用。 / Legal Clause Reader (Institutional Interface Integration) - Common Law Sharing with the Constitution.
 ///
-/// 渲染 章>节>条>款;宪法(tier=宪法)对不可修改条款渲染徽章、双语可切;
-/// 顶部显状态 + 链上生效时间。读链:law + law_version(公民端默认生效版本)
-/// + (宪法)immutableManifest;若存在待生效修订,额外读取待生效版时间用于提示。
+/// 渲染 章>节>条>款;宪法(tier=宪法)对不可修改条款渲染徽章、双语可切; / Rendering Chapter> Section>Article> Paragraph; The Constitution (tier=Constitution) renders badges and bilingual cuts for non-modifying clauses;
+/// 顶部显状态 + 链上生效时间。读链:law + law_version(公民端默认生效版本) / The top display status + the effective time on the chain. Reading chain: law + law_version (the default effective version of the citizen side)
+/// + (宪法)immutableManifest;若存在待生效修订,额外读取待生效版时间用于提示。 / + (Constitution)immutableManifest; If there is a pending revision, additional reading of the pending version time is used for prompting.
 class LawReaderPage extends StatefulWidget {
   const LawReaderPage({super.key, required this.lawId, this.api});
 
@@ -44,7 +44,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
   final Set<int> _expanded = {};
   final Set<String> _expandedSections = {};
 
-  /// 当前查看的版本号(默认=当前生效版本;版本史可切到历史版本)。
+  /// 当前查看的版本号(默认=当前生效版本;版本史可切到历史版本)。 / The version number currently viewed (default = the current effective version; the version history can be cut to the historical version).
   int _selectedVersion = 0;
 
   bool get _isConstitution => _law?.tier == LawTier.constitution;
@@ -74,12 +74,12 @@ class _LawReaderPageState extends State<LawReaderPage> {
     try {
       await _loadLocalSnapshot(generation);
     } on Object {
-      // 本机读取异常不代表链上正文缺失；继续原 finalized 查询。
+      // 本机读取异常不代表链上正文缺失；继续原 finalized 查询。 / The abnormal reading of this machine does not mean that the text on the chain is missing; continue the original finalized query.
     }
     if (_isCurrent(generation)) await _refreshFromChain(generation);
   }
 
-  /// 先读本机快照，避免用户每次进入公民宪法都等待链上 RPC。
+  /// 先读本机快照，避免用户每次进入公民宪法都等待链上 RPC。 / Read the local snapshot first to avoid users waiting for the RPC on the chain every time they enter the citizen constitution.
   Future<void> _loadLocalSnapshot(int generation) async {
     final law = await _api.localLaw(widget.lawId);
     final versionId = law?.readerVersion;
@@ -171,7 +171,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
       }
       if (!_isCurrent(generation)) return;
       setState(() {
-        // 保持相同正文的展开位置；成功的重试也必须清除上一次错误。
+        // 保持相同正文的展开位置；成功的重试也必须清除上一次错误。 / Maintain the unfolding position of the same text; a successful retry must also clear the previous error.
         _applySnapshot(
           law,
           version,
@@ -190,7 +190,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
     }
   }
 
-  /// 用户选择立即作废旧后台结果；失败保留正文，重试仍查询本次目标版本。
+  /// 用户选择立即作废旧后台结果；失败保留正文，重试仍查询本次目标版本。 / The user chooses to immediately discard the old background result; if it fails, keep the text, and try again to query the target version.
   Future<void> _changeVersion(int version, {bool force = false}) async {
     final law = _law;
     if (law == null ||
@@ -213,7 +213,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
         setState(() => _applyVersion(local, label));
       }
     } on Object {
-      // 本机历史正文不可读时仍尝试同一个目标版本，不重置为当前生效版。
+      // 本机历史正文不可读时仍尝试同一个目标版本，不重置为当前生效版。 / When the historical text of the machine is unreadable, it still tries the same target version and does not reset to the current effective version.
     }
     if (!_isCurrent(generation)) return;
     try {
@@ -389,7 +389,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
     final v = _version;
     final law = _law;
     if (_loading && (v == null || law == null)) {
-      // 标题栏与阅读区域先出现，正文读取不再用整页圆形转圈替换页面。
+      // 标题栏与阅读区域先出现，正文读取不再用整页圆形转圈替换页面。 / The title bar and the reading area appear first, and the text reading no longer replaces the page with a whole page circle.
       return ListView(
         padding: EdgeInsets.all(AppLayout.scaledValue(16)),
         children: [
@@ -527,7 +527,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
               ),
             ),
           ),
-          // 表决类型徽章(创世宪法 proposal_id=0 不显示)。
+          // 表决类型徽章(创世宪法 proposal_id=0 不显示)。 / Voting type badge (Genesis Constitution proposal_id=0 not displayed).
           if (v.proposalId != BigInt.zero) ...[
             SizedBox(width: AppLayout.scaledValue(6)),
             Container(
@@ -559,7 +559,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
               ),
             ),
           ),
-          // 版本史:多版本时可切换查看历史版本。
+          // 版本史:多版本时可切换查看历史版本。 / Version history: You can switch to view the historical version when there are multiple versions.
           if (law.latestVersion > 1) _versionMenu(law),
         ],
       ),
@@ -838,7 +838,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
                 top: AppLayout.scaledValue(6),
                 left: AppLayout.scaledValue(8),
               ),
-              // 链上款正文已自带“第一款 / Paragraph 1”前缀,UI 不再二次拼接。
+              // 链上款正文已自带“第一款 / Paragraph 1”前缀,UI 不再二次拼接。 / The text of the on-chain version has its own prefix "First / Paragraph 1", and the UI is no longer spliced twice.
               child: Text(
                 _t(c.text, c.textEn),
                 style: TextStyle(

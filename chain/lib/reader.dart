@@ -1,4 +1,4 @@
-// 在同一最终区块批量读取身份、会员、创作者和价格事实。
+// 在同一最终区块批量读取身份、会员、创作者和价格事实。 / Read identity, membership, creator and price facts in batches in the same final block.
 
 import 'dart:async';
 import 'dart:convert';
@@ -7,12 +7,12 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'data.dart';
 import 'subscription.dart';
 
-// 固定同一最终块批读身份、会员、创作者档位和价格事实。
+// 固定同一最终块批读身份、会员、创作者档位和价格事实。 / Fix the same final block approval identity, membership, creator file and price facts.
 
 typedef ChainStorageRead =
     Future<List<Uint8List?>> Function(CitizenBlockRef, List<Uint8List>);
 
-/// 每次读取固定一个finalized锚；动态绑定反查和档位名自然合并为后续批次。
+/// 每次读取固定一个finalized锚；动态绑定反查和档位名自然合并为后续批次。 / A finalized anchor is fixed for each reading; dynamic binding reverse check and file name are naturally merged into subsequent batches.
 class ChainDataReader {
   ChainDataReader({
     required this.getRuntimeContext,

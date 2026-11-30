@@ -1,4 +1,4 @@
-// 定义本机聊天记录、路由和队列的Isar结构及访问扩展。
+// 定义本机聊天记录、路由和队列的Isar结构及访问扩展。 / Define the Isar structure and access extension of local chat records, routing and queues.
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 

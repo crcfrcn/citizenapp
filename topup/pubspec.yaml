@@ -1,4 +1,4 @@
-# 声明充值包身份、工作区归属及现有依赖。
+# 声明充值包身份、工作区归属及现有依赖。 / Declare the identity of the top-up package, the ownership of the work area and the existing dependencies.
 
 name: citizen_topup
 description: 公民App充值包。
@@ -8,7 +8,7 @@ resolution: workspace
 environment:
   sdk: ">=3.8.0 <4.0.0"
 
-# 只声明本包源码的直接依赖；版本沿用拆分前产品约束。
+# 只声明本包源码的直接依赖；版本沿用拆分前产品约束。 / Only declare the direct dependence of the source code of this package; the version follows the product constraints before splitting.
 dependencies:
   citizen_assets: any
   citizen_citizen: any

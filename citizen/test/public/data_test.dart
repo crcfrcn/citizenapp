@@ -1,4 +1,4 @@
-// 验证目录模型及省份数据。
+// 验证目录模型及省份数据。 / Verify the catalog model and province data.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/public/data.dart'
@@ -16,7 +16,7 @@ void main() {
   group('public_provinces_test', _registerProvinces);
 }
 
-// 验证机构快照字段、自然行政代码和代表人转换。
+// 验证机构快照字段、自然行政代码和代表人转换。 / Verify the snapshot field, natural administrative code and representative conversion of the agency.
 
 void _registerDto() {
   group('PublicInstitutionDto.fromJson', () {
@@ -48,7 +48,7 @@ void _registerDto() {
       expect(dto.familyName, '李');
       expect(dto.givenName, '大民');
       expect(dto.accountNames, ['业务专户A', '业务专户B']);
-      // 行政区 code + 法定代表人随实体落库。
+      // 行政区 code + 法定代表人随实体落库。 / Persist administrative-region codes and the legal representative together with the entity.
       final entity = dto.toEntity();
       expect(entity.provinceCode, 'AH');
       expect(entity.cityCode, '001');
@@ -66,7 +66,7 @@ void _registerDto() {
       });
       expect(dto.provinceCode, 'ZS');
       expect(dto.cityCode, '001');
-      expect(dto.townCode, ''); // 缺省镇 code → 空串
+      expect(dto.townCode, ''); // 缺省镇 code → 空串 / Missing town code → empty string
       expect(dto.accountNames, isEmpty);
       expect(dto.cidState, 'ACTIVE');
       expect(dto.familyName, isNull);
@@ -83,14 +83,14 @@ void _registerDto() {
       });
       final e = dto.toEntity();
       expect(e.cidNumber, 'Y');
-      expect(e.fullName, 'Y'); // 无名回退 cid_number
+      expect(e.fullName, 'Y'); // 无名回退 cid_number / Announnamed back cid_number
       expect(e.orgCode, 'LF');
       expect(e.accountCount, 2);
     });
   });
 }
 
-// 验证链上和字典省名逐字一致及规范省代码映射。
+// 验证链上和字典省名逐字一致及规范省代码映射。 / Verify that the province name on the chain is consistent with the dictionary word by word and the provincial code mapping is standardized.
 
 void _registerProvinces() {
   test('链上省名集合 == 字典 provinces.json 省名集合(逐字对齐守卫)', () {
@@ -106,7 +106,7 @@ void _registerProvinces() {
         .toSet();
     final chainNames = publicProvinceNamesSet();
 
-    // 集合相等:链上常量与字典一一对应,零漂移。
+    // 集合相等:链上常量与字典一一对应,零漂移。 / The set is equal: the constant on the chain corresponds to the dictionary one by one, with zero drift.
     expect(
       chainNames,
       equals(dictNames),
@@ -119,7 +119,7 @@ void _registerProvinces() {
   test('省 code → 全名/展示名映射来自链上常量(中枢省=ZS)', () {
     expect(provinceFullNameByCode('ZS'), '中枢省');
     expect(provinceDisplayNameByCode('ZS'), '中枢');
-    // 未知 code 回退 code 本身(绝不崩)。
+    // 未知 code 回退 code 本身(绝不崩)。 / Unknown code returns to the code itself (nevent collapse).
     expect(provinceFullNameByCode('ZZ'), 'ZZ');
   });
 }

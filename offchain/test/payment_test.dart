@@ -1,4 +1,4 @@
-// 验证付款页面及意图编码金标。
+// 验证付款页面及意图编码金标。 / Verify the payment page and intention to code golden fixtures.
 
 import 'package:citizen_offchain/bank.dart' show ClearingBankDirectory;
 import 'dart:async';
@@ -19,7 +19,7 @@ void main() {
   group('payment_intent_golden_test', _registerIntent);
 }
 
-// 验证付款发送后的未知状态及发送前取消不被误判成功。
+// 验证付款发送后的未知状态及发送前取消不被误判成功。 / Verify that the unknown status after the payment is sent and the cancellation before sending is not misjudged successfully.
 
 class Rpc extends OffchainClearingBankRpc {
   Rpc(this.mode) : super('wss://clearing.example:9944');
@@ -81,7 +81,7 @@ void _registerPayment() {
   );
   setUp(() {
     signFails = false;
-  }); // SDK纯编码仍走真实Core，不在App复制签名或SCALE算法。
+  }); // SDK纯编码仍走真实Core，不在App复制签名或SCALE算法。 / The pure coding of SDK still follows the real Core, and does not copy the signature or SCALE algorithm in the App.
   final address = citizenCc58FromAccountIdBytes(List.filled(32, 2));
   final wallet = CitizenWalletStateAccount(
     signMode: CitizenWalletSignMode.hot,
@@ -148,19 +148,19 @@ void _registerPayment() {
   });
 }
 
-// 以跨端黄金向量核对支付意图SCALE和操作域摘要。
+// 以跨端黄金向量核对支付意图SCALE和操作域摘要。 / Check the payment intention SCALE and operating domain summary with the cross-end gold vector.
 
-/// 扫码支付跨端 golden vectors。
+/// 扫码支付跨端 golden vectors。 / Scan the code to pay cross-end golden vectors.
 ///
-/// 与 `citizenchain/runtime/transaction/offchain/src/batch_item.rs::tests`
-/// 的 `golden_fixture1/2/3` **逐字节同步**:相同输入(含清算行 **CID**)→ 相同
-/// SCALE 编码 → 相同 `signing_hash`。任一端漂移(字段顺序 / 字节序 / 签名域
-/// 前缀 / 哈希算法 / CID 布局)都会立即断言失败。
+/// 与 `citizenchain/runtime/transaction/offchain/src/batch_item.rs::tests` / With `citizenchain/runtime/transaction/offchain/src/batch_item.rs::tests`
+/// 的 `golden_fixture1/2/3` **逐字节同步**:相同输入(含清算行 **CID**)→ 相同 / `golden_fixture1/2/3` **byte-by-byte synchronization**: the same input (including the clearing line **CID**) → the same
+/// SCALE 编码 → 相同 `signing_hash`。任一端漂移(字段顺序 / 字节序 / 签名域 / SCALE coding → the same `signing_hash`. Drift at any end (field order / byte order / signature domain
+/// 前缀 / 哈希算法 / CID 布局)都会立即断言失败。 / Prefix / hash algorithm / CID layout) will immediately fail assertions.
 ///
-/// **锁定的不变量(CID 主键)**:
-/// - `NodePaymentIntent` 变长 SCALE 布局:bank 字段为 CID = `Compact(len)||bytes`
-///   (与 runtime `InstitutionCidNumber = BoundedVec<u8>` 逐字节等价)
-/// - 签名经统一原语 `signingMessage(OP_SIGN_L3_PAY=0x15, ...)`(签名域协议)
+/// **锁定的不变量(CID 主键)**: / ** Invariant of pinned (CID primary key)**:
+/// - `NodePaymentIntent` 变长 SCALE 布局:bank 字段为 CID = `Compact(len)||bytes` / - `NodePaymentIntent` variable length SCALE layout: bank field is CID = `Compact(len)||bytes`
+///   (与 runtime `InstitutionCidNumber = BoundedVec<u8>` 逐字节等价) / (Equivalent to runtime `InstitutionCidNumber = BoundedVec<u8>` by byte)
+/// - 签名经统一原语 `signingMessage(OP_SIGN_L3_PAY=0x15, ...)`(签名域协议) / - Signed by unified original language `signingMessage(OP_SIGN_L3_PAY=0x15, ...) `(Signature Domain Agreement)
 /// - `signingHash()` = `blake2b_256(GMB(3B) || 0x15 || scaleEncode())`
 
 void _registerIntent() {
@@ -275,7 +275,7 @@ void _registerIntent() {
     });
 
     test('scaleEncode bank 字段用 Compact(len)||bytes(变长)', () async {
-      final cid = _cid('LN001-NRC0G-944805165-2026'); // 26 字节
+      final cid = _cid('LN001-NRC0G-944805165-2026'); // 26 字节 / 26 bytes
       final intent = NodePaymentIntent(
         txId: _filledBytes(32, 0),
         payer: _filledBytes(32, 0),
@@ -306,7 +306,7 @@ Uint8List _filledBytes(int len, int byte) {
   return out;
 }
 
-/// (1 << (bytes*8)) - 1,跨越 int64 溢出用 BigInt。
+/// (1 << (bytes*8)) - 1,跨越 int64 溢出用 BigInt。 / (1 << (bytes*8)) - 1, Cross int64 overflow with BigInt.
 BigInt _uMax(int bytes) => (BigInt.one << (bytes * 8)) - BigInt.one;
 
 String _hexLower(Uint8List bytes) {

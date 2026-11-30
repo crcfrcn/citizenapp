@@ -1,4 +1,4 @@
-// 原升级业务服务。
+// 原升级业务服务。 / Original upgrade business service.
 
 import 'dart:convert';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -7,11 +7,11 @@ import 'package:citizen_citizen/proposal/data.dart' show ProposalMeta, RuntimeUp
 import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
 import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStorageCodec;
 
-// 读取运行时升级提案摘要，协调已有详情页联合投票。
+// 读取运行时升级提案摘要，协调已有详情页联合投票。 / Read the summary of the runtime upgrade proposal and coordinate the joint voting on the existing details page.
 
-/// 协议升级提案链上交互服务。
+/// 协议升级提案链上交互服务。 / Protocol upgrade proposal on-chain interactive service.
 ///
-/// 负责协议升级提案详情查询，并保留现有详情页投票提交能力。
+/// 负责协议升级提案详情查询，并保留现有详情页投票提交能力。 / Responsible for the detailed inquiry of the agreement escalation proposal, and retain the ability to vote and submit on the existing details page.
 class RuntimeUpgradeService {
   RuntimeUpgradeService({
     CitizenSdk? chain,
@@ -125,17 +125,17 @@ class RuntimeUpgradeService {
 
   final ProposalQueryService _proposalQuery;
 
-  // ──── 常量 ────
+  // ──── 常量 ──── / ──── Constant ────
 
-  /// runtime-upgrade 写入 VotingEngine::ProposalData 的业务前缀。
+  /// runtime-upgrade 写入 VotingEngine::ProposalData 的业务前缀。 / Runtime-upgrade writes the business prefix of VotingEngine::ProposalData.
   static const _moduleTag = [0x72, 0x74, 0x2d, 0x75, 0x70, 0x67]; // rt-upg
 
-  // ──── Extrinsic 提交 ────
+  // ──── Extrinsic 提交 ──── / ──── Extrinsic Submission ────
 
-  /// 提交机构岗位有效选民的联合投票。
+  /// 提交机构岗位有效选民的联合投票。 / Submit the joint vote of valid voters in the position of the institution.
   ///
-  /// 联合投票必须等待 finalized，并核对同一交易的完整 runtime 投票事件。
-  /// tx_hash 只代表交易提交，不能代表投票已经生效。
+  /// 联合投票必须等待 finalized，并核对同一交易的完整 runtime 投票事件。 / The joint vote must wait for finalized and check the complete runtime voting event of the same transaction.
+  /// tx_hash 只代表交易提交，不能代表投票已经生效。 / tx_hash only represents the transaction submission, and cannot represent that the vote has taken effect.
   Future<({String txHash, int usedNonce, String blockHash})> submitJointVote({
     required BigInt proposalId,
     required String actorCidNumber,
@@ -174,16 +174,16 @@ class RuntimeUpgradeService {
     );
   }
 
-  // ──── 链上查询 ────
+  // ──── 链上查询 ──── / ──── On-chain query ────
 
-  /// 查询协议升级提案详情。返回 null 表示不存在。
+  /// 查询协议升级提案详情。返回 null 表示不存在。 / Check the details of the agreement upgrade proposal. Returning null means that it does not exist.
   ///
-  /// ProposalData 是 `BoundedVec<u8>`，SCALE 编码为 Compact 长度前缀 + 原始字节。
-  /// 原始字节布局：
+  /// ProposalData 是 `BoundedVec<u8>`，SCALE 编码为 Compact 长度前缀 + 原始字节。 / ProposalData is `BoundedVec<u8>`, and SCALE is encoded as Compact length prefix + original byte.
+  /// 原始字节布局： / Original byte layout:
   ///   actor_cid_number: CidNumber + proposer: AccountId32(32)
   ///   + reason: `Vec<u8>`(Compact len + bytes)
   ///   + code_hash: [u8;32] + expected_pow_params_hash: [u8;32]
-  ///   + PowDifficultyParams 固定字段。真实状态只读取 VotingEngine::Proposals.status。
+  ///   + PowDifficultyParams 固定字段。真实状态只读取 VotingEngine::Proposals.status。 / plus the fixed fields of PowDifficultyParams. Read the actual status only from VotingEngine::Proposals.status.
   Future<RuntimeUpgradeProposalInfo?> fetchRuntimeUpgradeProposal(
     BigInt proposalId,
   ) async {
@@ -194,10 +194,10 @@ class RuntimeUpgradeService {
     return decodeRuntimeUpgradeStorageValue(proposalId, raw);
   }
 
-  /// 解码 `ProposalData` 的原始 storage value（带 Compact 长度前缀）。
+  /// 解码 `ProposalData` 的原始 storage value（带 Compact 长度前缀）。 / Decode the original storage value of `ProposalData` (with Compact length prefix).
   ///
-  /// 分页列表会批量读取 ProposalData，随后在内存里按提案类型解码；
-  /// 这里提供公共入口，避免不同页面各自复制一套 runtime 提案解码逻辑。
+  /// 分页列表会批量读取 ProposalData，随后在内存里按提案类型解码； / The paging list will read ProposalData in batches, and then decode it in memory by proposal type;
+  /// 这里提供公共入口，避免不同页面各自复制一套 runtime 提案解码逻辑。 / A public entrance is provided here to avoid different pages copying a set of runtime proposal decoding logic.
   RuntimeUpgradeProposalInfo? decodeRuntimeUpgradeStorageValue(
     BigInt proposalId,
     Uint8List raw,
@@ -214,7 +214,7 @@ class RuntimeUpgradeService {
     }
   }
 
-  /// 查询联合投票计数（JointTallies）。
+  /// 查询联合投票计数（JointTallies）。 / Check the count of joint voting (JointTallies).
   ///
   /// Value: VoteCountU32 { yes: u32, no: u32 } = 8 bytes。
   Future<({int yes, int no})> fetchJointTally(BigInt proposalId) async {
@@ -226,10 +226,10 @@ class RuntimeUpgradeService {
     return (yes: yes, no: no);
   }
 
-  /// 查询联合投票中某机构的投票记录。
+  /// 查询联合投票中某机构的投票记录。 / Check the voting records of an institution in the joint voting.
   ///
-  /// 双 map：blake2_128_concat(u64_le) + blake2_128_concat(CidNumber)。
-  /// Value: `Option<bool>` — null=未投票，true=赞成，false=反对。
+  /// 双 map：blake2_128_concat(u64_le) + blake2_128_concat(CidNumber)。 / Double map: blake2_128_concat(u64_le) + blake2_128_concat(CidNumber).
+  /// Value: `Option<bool>` — null=未投票，true=赞成，false=反对。 / Value: `Option<bool>` — null=no vote, true=yes, false=no.
   Future<bool?> fetchJointVoteByInstitution(
     BigInt proposalId,
     String actorCidNumber,
@@ -241,7 +241,7 @@ class RuntimeUpgradeService {
     return _decodeBoolVote(data);
   }
 
-  /// 查询某机构在联合投票阶段的岗位选民票数统计。
+  /// 查询某机构在联合投票阶段的岗位选民票数统计。 / Check the statistics of the voter votes of a certain institution in the joint voting stage.
   Future<({int yes, int no})> fetchJointInstitutionTally(
     BigInt proposalId,
     String actorCidNumber,
@@ -254,7 +254,7 @@ class RuntimeUpgradeService {
     return (yes: _decodeU32(data, 0), no: _decodeU32(data, 4));
   }
 
-  /// 查询某岗位快照选民在某机构联合投票中的投票记录。
+  /// 查询某岗位快照选民在某机构联合投票中的投票记录。 / Query the voting record of a post snapshot voter in a joint vote of an institution.
   Future<bool?> fetchJointTicketVote(
     BigInt proposalId,
     String actorCidNumber,
@@ -275,10 +275,10 @@ class RuntimeUpgradeService {
     return _decodeBoolVote(data);
   }
 
-  /// 批量查询联合投票岗位选民记录。
+  /// 批量查询联合投票岗位选民记录。 / Check the voter records of joint voting positions in bulk.
   ///
-  /// 协议升级详情页必须批量读取稳定 storage `JointVotesByTicket`，不能逐个
-  /// 岗位选民发起 RPC；storage 旧名不构成管理员授权语义。
+  /// 协议升级详情页必须批量读取稳定 storage `JointVotesByTicket`，不能逐个 / The protocol upgrade details page must read the stable storage `JointVotesByTicket` in batches, and cannot be read one by one.
+  /// 岗位选民发起 RPC；storage 旧名不构成管理员授权语义。 / The voters of the position initiate RPC; the old name of storage does not constitute the semantics of administrator authorization.
   Future<Map<String, bool?>> fetchJointTicketVotesBatch(
     BigInt proposalId,
     String actorCidNumber,
@@ -311,11 +311,11 @@ class RuntimeUpgradeService {
     };
   }
 
-  /// 跨提案批量查询联合投票：输入 `{proposal_id: (机构 CID, [account_id])}`，
-  /// 一次链查返回 `{proposal_id: {account_id: vote?}}`。
+  /// 跨提案批量查询联合投票：输入 `{proposal_id: (机构 CID, [account_id])}`， / Cross-proposal bulk query joint voting: enter `{proposal_id: (institution CID, [account_id])}`,
+  /// 一次链查返回 `{proposal_id: {account_id: vote?}}`。 / A chain check returns `{proposal_id: {account_id: vote?}} `.
   ///
-  /// (批量读取与快照):与内部投票同理,广场上多个联合投票提案合并成单次
-  /// 分块读取,避免每提案一次 RPC。
+  /// (批量读取与快照):与内部投票同理,广场上多个联合投票提案合并成单次 / (Batch reading and snapshot): As with internal voting, multiple joint voting proposals in the square are merged into a single
+  /// 分块读取,避免每提案一次 RPC。 / Read in blocks to avoid RPC once per proposal.
   Future<Map<BigInt, Map<String, bool?>>> fetchJointTicketVotesForProposals(
     Map<
       BigInt,
@@ -390,7 +390,7 @@ class RuntimeUpgradeService {
     return data[0] == 1;
   }
 
-  /// 查询联合公投计数（ReferendumTallies）。
+  /// 查询联合公投计数（ReferendumTallies）。 / Query the count of the joint referendum (ReferendumTallies).
   ///
   /// Value: VoteCountU64 { yes: u64, no: u64 } = 16 bytes。
   Future<({int yes, int no})> fetchReferendumTally(BigInt proposalId) async {
@@ -404,20 +404,20 @@ class RuntimeUpgradeService {
     return (yes: yes, no: no);
   }
 
-  /// 查询提案完整元数据（status + institution bytes）。
-  /// 返回 null 表示提案不存在。
+  /// 查询提案完整元数据（status + institution bytes）。 / Query the complete metadata of the proposal (status + institution bytes).
+  /// 返回 null 表示提案不存在。 / Returning null means that the proposal does not exist.
   Future<ProposalMeta?> fetchProposalMeta(BigInt proposalId) async {
     return _proposalQuery.fetchProposalMeta(proposalId);
   }
 
-  /// 查询 NextProposalId（投票引擎全局递增 ID）。
+  /// 查询 NextProposalId（投票引擎全局递增 ID）。 / Query NextProposalId (voting engine global incremental ID).
   Future<BigInt> fetchNextProposalId() {
     return _proposalQuery.fetchNextProposalId();
   }
 
-  // ──── 内部：解码 ────
+  // ──── 内部：解码 ──── / ──── Internal: Decoding ────
 
-  /// 解码协议升级提案摘要 SCALE 数据。
+  /// 解码协议升级提案摘要 SCALE 数据。 / Decode the summary SCALE data of the protocol upgrade proposal.
   RuntimeUpgradeProposalInfo? _decodeRuntimeUpgradeAction(
     BigInt proposalId,
     Uint8List data,
@@ -464,7 +464,7 @@ class RuntimeUpgradeService {
       final maxAdjustDownDivisor = _decodeU64(data.sublist(offset, offset + 8));
       offset += 8;
 
-      // 协议升级摘要不保存业务状态，避免与投票引擎终态脱节。
+      // 协议升级摘要不保存业务状态，避免与投票引擎终态脱节。 / The protocol upgrade summary does not save the business status to avoid disconnecting from the final state of the voting engine.
       if (offset != data.length) return null;
 
       final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
@@ -499,7 +499,7 @@ class RuntimeUpgradeService {
     return true;
   }
 
-  // ──── 内部：extrinsic 编码 ────
+  // ──── 内部：extrinsic 编码 ──── / ──── Internal: extrinsic coding ────
 
   Future<Uint8List> _buildJointVoteCall({
     required BigInt proposalId,
@@ -516,9 +516,9 @@ class RuntimeUpgradeService {
     ]);
   }
 
-  /// 签名、提交并等待交易最终执行成功。
+  /// 签名、提交并等待交易最终执行成功。 / Sign, submit and wait for the transaction to be executed successfully.
   ///
-  /// 返回交易哈希、runtime nonce 和最终执行块哈希。
+  /// 返回交易哈希、runtime nonce 和最终执行块哈希。 / Return transaction hash, runtime nonce and final execution block hash.
   Future<({String txHash, int usedNonce, CitizenExecution execution})>
   _executeFinalized({
     required Uint8List callData,
@@ -550,7 +550,7 @@ class RuntimeUpgradeService {
     );
   }
 
-  /// who 为当前签名账户；换绑后不能据此猜测历史票据的 canonical storage 键。
+  /// who 为当前签名账户；换绑后不能据此猜测历史票据的 canonical storage 键。 / Who is the current signature account; after changing the binding, the canonical storage key of the historical bill cannot be guessed from this.
   Future<void> _confirmRuntimeJointVote({
     required BigInt proposalId,
     required String actorCidNumber,

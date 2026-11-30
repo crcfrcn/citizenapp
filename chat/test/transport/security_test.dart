@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:async';
 
@@ -7,7 +7,7 @@ import 'package:chat/transport/attachment.dart';
 import 'package:chat/transport/connection.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证聊天许可安全地址及必需WebSocket子协议。
+// 验证聊天许可安全地址及必需WebSocket子协议。 / Verify the chat license security address and the required WebSocket sub-protocol.
 
 final class _WrongProtocolSocket implements ChatSocket {
   final StreamController<Object?> _events = StreamController<Object?>();
@@ -66,7 +66,7 @@ void _registerChatTransportContract() {
   });
 }
 
-// 验证服务根、令牌和唯一WSS及同源HTTPS附件合同。
+// 验证服务根、令牌和唯一WSS及同源HTTPS附件合同。 / Verify the service root, token and unique WSS and same-source HTTPS attachment contract.
 
 ChatAccess access(
   Uri url, {

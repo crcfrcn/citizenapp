@@ -1,4 +1,4 @@
-// 展示聊天相机采集页面及原关闭流程。
+// 展示聊天相机采集页面及原关闭流程。 / Display the chat camera collection page and the original closing process.
 
 import 'dart:async';
 import 'dart:io';
@@ -10,9 +10,9 @@ import 'package:chat/models.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 
-// 提供应用内拍照和限时录像，并在取消或退出时清理媒体。
+// 提供应用内拍照和限时录像，并在取消或退出时清理媒体。 / Provide in-app photos and time-limited videos, and clean up the media when canceling or exiting.
 
-/// 打开 Chat 应用内拍摄页。点按拍照；长按开始录像，松开结束，最长三分钟。
+/// 打开 Chat 应用内拍摄页。点按拍照；长按开始录像，松开结束，最长三分钟。 / Open the shooting page in the Chat app. Click to take a photo; long press to start recording, release to end, up to three minutes.
 Future<PickedMediaFile?> openChatCameraCapture(BuildContext context) {
   return Navigator.of(context).push<PickedMediaFile>(
     MaterialPageRoute(builder: (_) => const CameraCapturePage()),
@@ -137,8 +137,8 @@ class _CameraCapturePageState extends State<CameraCapturePage>
     try {
       await controller.startVideoRecording();
       _recording = true;
-      // 页面销毁流程会等待本启动操作完成后统一停止并删除录像；
-      // 这里不能反向等待 `_videoStartInFlight`，否则会形成自等待。
+      // 页面销毁流程会等待本启动操作完成后统一停止并删除录像； / The page destruction process will wait for the completion of this startup operation to stop and delete the video;
+      // 这里不能反向等待 `_videoStartInFlight`，否则会形成自等待。 / You can't wait for `_videoStartInFlight` in reverse here, otherwise it will form a self-waiting.
       if (_disposed) return;
       _recordingStopwatch = Stopwatch()..start();
       _recordingTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
@@ -209,7 +209,7 @@ class _CameraCapturePageState extends State<CameraCapturePage>
         final file = File(discarded.path);
         if (await file.exists()) await file.delete();
       } catch (_) {
-        // 生命周期中断时只保证结束原生录制，文件不进入消息管道。
+        // 生命周期中断时只保证结束原生录制，文件不进入消息管道。 / When lifecycle is interrupted, it is only guaranteed to end the native recording, and the file does not enter the message pipeline.
       }
     }
     _recording = false;

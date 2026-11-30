@@ -1,4 +1,4 @@
-// 以真实MLS验证同CID通讯录同步、丢失回执恢复和精确设备移除。
+// 以真实MLS验证同CID通讯录同步、丢失回执恢复和精确设备移除。 / Synchronization with CID contacts with real MLS verification, lost receipt recovery and precise device removal.
 
 import 'dart:convert';
 import 'dart:io';
@@ -10,7 +10,7 @@ import 'package:chat/mls/store.dart';
 import 'package:citizen_testing/chat/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 以真实MLS验证同CID通讯录同步、丢失回执恢复和精确设备移除。
+// 以真实MLS验证同CID通讯录同步、丢失回执恢复和精确设备移除。 / Synchronization with CID contacts with real MLS verification, lost receipt recovery and precise device removal.
 
 void main() {
   requireMlsTestLibrary();
@@ -37,7 +37,7 @@ void main() {
           identity: devices[index],
           crypto: cryptos[index],
           exchange: (request) async {
-            // 通讯录HTTP闭集来自现行服务协议；不把原生收据/密文载荷当HTTP字段。
+            // 通讯录HTTP闭集来自现行服务协议；不把原生收据/密文载荷当HTTP字段。 / The address book HTTP closed set comes from the current service agreement; the native receipt/ciphertext load is not used as an HTTP field.
             const requestFields = {
               'publish': {'action', 'key_package'},
               'state': {'action'},

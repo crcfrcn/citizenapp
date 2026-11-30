@@ -1,4 +1,4 @@
-// 分页展示用户动态、关注、关注者及互关列表。
+// 分页展示用户动态、关注、关注者及互关列表。 / Paging displays user dynamics, followers, followers and mutual lists.
 
 import 'package:citizen_square/post/store.dart';
 import 'dart:async';
@@ -15,12 +15,12 @@ import 'package:citizen_system/format.dart';
 import 'package:citizen_user/profile/page.dart' show ProfileAvatar, UserProfilePage;
 import 'package:citizen_user/membership/service.dart' show MembershipRevision;
 
-// 按作者和内容分类分页读取帖子并触底续页。
+// 按作者和内容分类分页读取帖子并触底续页。 / Read the post by author and content classification and click the bottom to continue the page.
 
-/// 单个分类 Tab 的内容：按作者分页拉帖，游标触底加载。
+/// 单个分类 Tab 的内容：按作者分页拉帖，游标触底加载。 / The content of a single classification Tab: page the post according to the author, and the cursor touches the bottom to load.
 ///
-/// [mediaKind] 为空 → 帖子卡列表；视频页按 [postType] 在 Worker
-/// 分页前过滤，避免客户端分页后筛选造成漏项和错误空态。
+/// [mediaKind] 为空 → 帖子卡列表；视频页按 [postType] 在 Worker / [mediaKind] is empty → post card list; press [postType] on the video page in Worker
+/// 分页前过滤，避免客户端分页后筛选造成漏项和错误空态。 / Filter before paging to avoid missing items and error blanks caused by screening after the client paging.
 class ProfilePostsTab extends StatefulWidget {
   const ProfilePostsTab({
     super.key,
@@ -39,29 +39,29 @@ class ProfilePostsTab extends StatefulWidget {
     this.refreshFailed = false,
   });
 
-  /// 作者身份主键 cid_number（按 cid 分页拉该身份的帖子）。
+  /// 作者身份主键 cid_number（按 cid 分页拉该身份的帖子）。 / The primary key of the author's identity is cid_number (page the post of the identity according to cid).
   final String cidNumber;
   final CitizenProfileApi api;
   final String emptyLabel;
 
-  /// 可选浏览会话：只用于远端请求和受保护媒体，不是本人本地副本的读取凭证。
+  /// 可选浏览会话：只用于远端请求和受保护媒体，不是本人本地副本的读取凭证。 / Optional browsing session: only for remote requests and protected media, not for reading credentials of your local copy.
   ///
-  /// 本人身份已经由上层以永久 `cid_number` 判定；断网或 Worker 不可用时会话可能为空，
-  /// 此时仍必须允许本人读取本机已校验的发布副本。
+  /// 本人身份已经由上层以永久 `cid_number` 判定；断网或 Worker 不可用时会话可能为空， / My identity has been determined by the upper layer with permanent `cid_number`; the session may be empty when the network is disconnected or Worker is unavailable.
+  /// 此时仍必须允许本人读取本机已校验的发布副本。 / At this time, I must still be allowed to read the verified release copy of this machine.
   final SquareSession? session;
 
-  /// 上层是否已经完成首次会话解析。false 表示仍在握手，禁止拿 null 抢跑远端请求；
-  /// true + null 表示本次确实没有可用钱包会话。
+  /// 上层是否已经完成首次会话解析。false 表示仍在握手，禁止拿 null 抢跑远端请求； / Whether the upper layer has completed the first session analysis. False means that he is still shaking hands, and it is forbidden to grab the remote request with null;
+  /// true + null 表示本次确实没有可用钱包会话。 / True + null means that there is indeed no available wallet session this time.
   final bool sessionReady;
 
-  /// Worker 明确返回 401 时由上层清理缓存并重新握手；每个请求最多调用一次。
+  /// Worker 明确返回 401 时由上层清理缓存并重新握手；每个请求最多调用一次。 / When Worker clearly returns 401, the upper layer cleans up the cache and re-shakes; each request is called at most once.
   final Future<SquareSession?> Function()? onSessionExpired;
 
-  /// 作者列表明确拒绝主页权限时，让父页关闭整页及资料媒体。
+  /// 作者列表明确拒绝主页权限时，让父页关闭整页及资料媒体。 / When the author list clearly rejects the homepage permission, let the parent page close the whole page and information media.
   final void Function(SquareApiException)? onAccessDenied;
   final bool isSelf;
 
-  /// 页面远端刷新失败不伪装成正常空列表。
+  /// 页面远端刷新失败不伪装成正常空列表。 / The failure of the page remote refresh is not disguised as a normal empty list.
   final bool refreshFailed;
   final SquarePostCategory? category;
   final SquarePostType? postType;
@@ -123,7 +123,7 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
         oldWidget.sessionReady != widget.sessionReady;
     if (!contractChanged && !incomingSessionChanged) return;
     _requestSession = widget.session;
-    // 身份或分类变化不能沿用旧列表；会话变化不影响本人的本地内容。
+    // 身份或分类变化不能沿用旧列表；会话变化不影响本人的本地内容。 / Identity or classification changes cannot follow the old list; conversation changes do not affect your local content.
     if (contractChanged) _posts.clear();
     if (!widget.isSelf || contractChanged) {
       unawaited(_loadFirst(reloadLocal: contractChanged));
@@ -185,7 +185,7 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
     if (!widget.sessionReady || session == null) {
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        // 本人已有本地副本时直接展示；其余情况在握手完成前保持加载态。
+        // 本人已有本地副本时直接展示；其余情况在握手完成前保持加载态。 / Display it directly when I already have a local copy; the rest of the situation is maintained in the loading state before the handshake is completed.
         _loading = !widget.sessionReady && _posts.isEmpty;
         _sessionUnavailable = widget.sessionReady && session == null;
       });
@@ -259,7 +259,7 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
     }
   }
 
-  /// 按当前 Tab 契约拉一页；401 只委托上层刷新一次 Session，第二次失败直接上抛。
+  /// 按当前 Tab 契约拉一页；401 只委托上层刷新一次 Session，第二次失败直接上抛。 / Pull a page according to the current Tab contract; 401 only entrusts the upper layer to refresh Session once, and the second failure is directly thrown up.
   Future<({List<SquarePost> posts, String? nextCursor})?> _fetchRemotePage({
     required int generation,
     required SquareSession session,
@@ -309,7 +309,7 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
         post.mediaItems.any((item) => item.mediaKind == mediaKind);
   }
 
-  /// 他人主页分页合并；本人列表只读取本地持久副本。
+  /// 他人主页分页合并；本人列表只读取本地持久副本。 / Other people's homepages are paged and merged; my list only reads local persistent copies.
   void _mergeRemotePosts(List<SquarePost> remotePosts) {
     final byPostId = <String, SquarePost>{
       for (final post in _posts) post.postId: post,
@@ -395,7 +395,7 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
                 post.isLocal || avatarKey == null || session == null
                 ? null
                 : widget.api.mediaImage(avatarKey, session: session);
-            // 媒体和头像均交给所属受保护读取器，不在UI保存鉴权头。
+            // 媒体和头像均交给所属受保护读取器，不在UI保存鉴权头。 / The media and avatars are given to the protected reader, and the authentication head is not saved in the UI.
 
             if (widget.postType == SquarePostType.article) {
               return Column(
@@ -440,7 +440,7 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
       }
     }
     if (entries.isEmpty) {
-      // 本人列表只读本地副本，缺少视频不能推断远端没有视频。
+      // 本人列表只读本地副本，缺少视频不能推断远端没有视频。 / My list only reads a local copy, and the lack of video cannot infer that there is no video at the remote end.
       return [_message(widget.emptyLabel)];
     }
     return [
@@ -497,7 +497,7 @@ class _MediaTile extends StatelessWidget {
   }
 }
 
-// 分页展示关注、关注者或互关，连接统一用户主页入口。
+// 分页展示关注、关注者或互关，连接统一用户主页入口。 / Paging shows followers, followers or mutual connections, and connects to the entrance of the unified user's homepage.
 
 enum FollowsType {
   following('关注', 'following'),
@@ -510,8 +510,8 @@ enum FollowsType {
   final String workerValue;
 }
 
-/// 关注、关注者和互关列表页。列表项为身份主键 cid_number；缺少公开资料时仍使用与主页
-/// 一致的稳定默认昵称和头像，身份号显示在副标题，点击进入唯一用户主页。
+/// 关注、关注者和互关列表页。列表项为身份主键 cid_number；缺少公开资料时仍使用与主页 / Follow, follower and mutual list page. The list item is the identity primary key cid_number; when there is no public information, it is still used with the home page.
+/// 一致的稳定默认昵称和头像，身份号显示在副标题，点击进入唯一用户主页。 / Consistent and stable default nicknames and avatars, the identity number is displayed in the subtitle, and click to enter the unique user's homepage.
 class FollowsListPage extends StatefulWidget {
   const FollowsListPage({
     super.key,
@@ -521,7 +521,7 @@ class FollowsListPage extends StatefulWidget {
     this.api,
   });
 
-  /// 被查看列表的所有者身份主键 cid_number（三类关系均按 cid 拉取）。
+  /// 被查看列表的所有者身份主键 cid_number（三类关系均按 cid 拉取）。 / The primary key of the owner's identity of the viewed list is cid_number (all three types of relationships are pulled by cid).
   final String cidNumber;
   final FollowsType type;
   final SquareSession session;
@@ -554,7 +554,7 @@ class _FollowsListPageState extends State<FollowsListPage> {
     super.dispose();
   }
 
-  /// 当前列表可见 CID 的会员镜像变化时只重取该行公开资料。
+  /// 当前列表可见 CID 的会员镜像变化时只重取该行公开资料。 / The current list shows that when the member mirror of CID changes, only the public information of the line is re-retained.
   void _onMembershipChanged() {
     final event = MembershipRevision.instance.listenable.value;
     if (!mounted || event == null) return;
@@ -630,8 +630,8 @@ class _FollowsListPageState extends State<FollowsListPage> {
     return false;
   }
 
-  /// 关注关系接口只返回目标身份主键 peer_cid；公开资料按当前分页并行补齐（按 cid 拉、
-  /// 按 cid 去重）。单个资料失败时保留稳定本地默认展示，不阻塞列表及其他用户。
+  /// 关注关系接口只返回目标身份主键 peer_cid；公开资料按当前分页并行补齐（按 cid 拉、 / The attention relationship interface only returns the primary key peer_cid of the target identity; the public information is supplemented in parallel according to the current paging (press cid to pull,
+  /// 按 cid 去重）。单个资料失败时保留稳定本地默认展示，不阻塞列表及其他用户。 / Re-weight according to cid). When a single data fails, it retains a stable local default display and does not block the list and other users.
   Future<void> _loadProfiles(List<SquareFollowEntry> entries) async {
     await Future.wait(
       entries.map((entry) async {
@@ -643,7 +643,7 @@ class _FollowsListPageState extends State<FollowsListPage> {
           );
           _profiles[entry.peerCid] = profile;
         } on Exception {
-          // 公开资料不可用时由 ProfilePresentation 稳定兜底。
+          // 公开资料不可用时由 ProfilePresentation 稳定兜底。 / Use ProfilePresentation's stable fallback when the public profile is unavailable.
         }
       }),
     );

@@ -1,4 +1,4 @@
-// 管理公开资料模型、读取缓存、媒体资产及注销清理。
+// 管理公开资料模型、读取缓存、媒体资产及注销清理。 / Manage public data models, read caches, media assets and cancel and clean up.
 
 import 'package:citizen_square/media/processor.dart';
 import 'dart:async';
@@ -27,17 +27,17 @@ import 'package:citizen_storage/user.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 
-// 定义公开用户资料、关系条目及资料图片键解析模型。
+// 定义公开用户资料、关系条目及资料图片键解析模型。 / Define the analysis model of public user information, relationship entries and data picture keys.
 
-/// 用户主页公开资料模型（对应 Worker `UserProfileResponse`）。
+/// 用户主页公开资料模型（对应 Worker `UserProfileResponse`）。 / User homepage public information model (corresponding to Worker `UserProfileResponse`).
 ///
-/// App 侧只读展示，写入走 `PUT /api/user/profile`。
+/// App 侧只读展示，写入走 `PUT /api/user/profile`。 / The app side is read-only display, and write to `PUT /api/user/profile`.
 class CitizenProfile {
   static final _asset = RegExp(
     r'^i/([A-Za-z0-9][A-Za-z0-9-]{0,31})/(avatar|banner)/([a-f0-9]{64})$',
   );
 
-  /// 解析服务端交付的唯一资料图片键。
+  /// 解析服务端交付的唯一资料图片键。 / Analyze the unique data picture key delivered by the server.
   static ({String cid, String kind, String hash})? parseAssetKey(String key) {
     final match = _asset.firstMatch(key);
     if (match == null || match.end != key.length) return null;
@@ -76,15 +76,15 @@ class CitizenProfile {
   final String? cidNumber;
   final bool isCertified;
 
-  /// 链上身份档位：visitor 未认证 / voting 认证投票公民 / candidate 认证竞选公民。
-  /// 认证真源=链上；无有效会员时，徽章据此分色（访客金/投票蓝/竞选红）。
+  /// 链上身份档位：visitor 未认证 / voting 认证投票公民 / candidate 认证竞选公民。 / On-chain identity file: visitor uncertified / voting certified voting citizen / candidate certified campaign citizen.
+  /// 认证真源=链上；无有效会员时，徽章据此分色（访客金/投票蓝/竞选红）。 / Authentication source = on the chain; when there is no valid member, the badge is colored according to this (visitor gold/voting blue/election red).
   final String cidLevel;
 
-  /// 已购买的会员档位（公开）：freedom/democracy/spark/null（未购买）。
-  /// 会员独立边界 规定与链上身份档彻底解耦；有效会员徽章按本字段分色并显示对勾。
+  /// 已购买的会员档位（公开）：freedom/democracy/spark/null（未购买）。 / Purchased membership slot (public): freedom/democracy/spark/null (not purchased).
+  /// 会员独立边界 规定与链上身份档彻底解耦；有效会员徽章按本字段分色并显示对勾。 / The independent boundary of members is completely decoupled from the identity file on the chain; the valid member badge is colored according to this field and the check mark is displayed.
   final String? memberLevel;
 
-  /// 会员是否当前有效。
+  /// 会员是否当前有效。 / Whether the membership is currently valid.
   final bool membergateActive;
 
   final int following;
@@ -96,15 +96,15 @@ class CitizenProfile {
   final int articles;
   final bool isFollowing;
 
-  /// 主页用户是否关注当前登录者；关系与三项计数均沿用服务端确认结果。
+  /// 主页用户是否关注当前登录者；关系与三项计数均沿用服务端确认结果。 / Whether the home page user pays attention to the current loginer; the relationship and the three counts follow the server confirmation results.
   final bool isFollowedBy;
 
-  /// 当前登录者是否对该账户开启发帖通知（= 已关注且未静音）；本人不展示通知按钮。
+  /// 当前登录者是否对该账户开启发帖通知（= 已关注且未静音）；本人不展示通知按钮。 / Whether the current loginer has turned on the posting notification for the account (= followed and not muted); I do not show the notification button.
   final bool isNotifying;
   final int profileAt;
 
-  /// `display_name` 是公开昵称唯一真源；缺失时按 CID（无 CID 才按账户）
-  /// 生成稳定默认昵称，绝不把钱包名、完整账户或截断账户当昵称。
+  /// `display_name` 是公开昵称唯一真源；缺失时按 CID（无 CID 才按账户） / `display_name` is the only true source of the public nickname; if it is missing, press CID (if there is no CID, press the account)
+  /// 生成稳定默认昵称，绝不把钱包名、完整账户或截断账户当昵称。 / Generate a stable default nickname, and never use the wallet name, complete account or truncated account as a nickname.
   String get resolvedDisplayName {
     return ProfilePresentation.forIdentityKey(
       cidNumber ?? accountId,
@@ -223,7 +223,7 @@ class CitizenProfile {
   }
 }
 
-/// 关注、关注者或互关列表的一行（对应 Worker follows 列表项 `entries`，项 = 身份主键
+/// 关注、关注者或互关列表的一行（对应 Worker follows 列表项 `entries`，项 = 身份主键 / One line of the list of followers, followers or interconnects (corresponding to the Worker follows list item `entries`, item = identity primary key
 /// peer_cid + created_at）。
 class SquareFollowEntry {
   const SquareFollowEntry({required this.peerCid, required this.createdAt});
@@ -259,7 +259,7 @@ int _asInt(Object? value) {
   return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
-/// 聊天显示模型，不代表完整主页，也不能写入完整主页缓存。
+/// 聊天显示模型，不代表完整主页，也不能写入完整主页缓存。 / The chat display model does not represent the complete homepage and cannot be written to the complete homepage cache.
 final class CitizenProfileCard extends CitizenProfile {
   CitizenProfileCard(Map<String, dynamic> card)
     : super(
@@ -287,7 +287,7 @@ final class CitizenProfileCard extends CitizenProfile {
       );
 }
 
-// 聚合主页、作者帖子和资料更新，按每次入口独立检查访问权限。
+// 聚合主页、作者帖子和资料更新，按每次入口独立检查访问权限。 / Aggregate the homepage, author's posts and information updates, and independently check the access rights according to each entrance.
 
 class ProfileEntryRefreshResult {
   const ProfileEntryRefreshResult(this.profile, this.session);
@@ -295,11 +295,11 @@ class ProfileEntryRefreshResult {
   final SquareSession session;
 }
 
-/// 用户主页数据层门面：把主页资料、按作者拉帖、更新资料收敛到一个入口。
+/// 用户主页数据层门面：把主页资料、按作者拉帖、更新资料收敛到一个入口。 / User's homepage data layer facade: converge the homepage information, pull posts according to the author, and update the information into one entrance.
 ///
-/// 网络细节（登录态、解析、Worker 地址）复用 [SquareApiClient]，本类只做语义聚合。
+/// 网络细节（登录态、解析、Worker 地址）复用 [SquareApiClient]，本类只做语义聚合。 / Network details (login state, parsing, Worker address) are reused [SquareApiClient], and this class only uses semantic aggregation.
 class CitizenProfileApi {
-  /// 每次进入主页独立检查，不能使用资料刷新限速或缓存关系授予访问。
+  /// 每次进入主页独立检查，不能使用资料刷新限速或缓存关系授予访问。 / Every time you enter the homepage for independent check, you can't use the data refresh speed limit or cache relationship to grant access.
   Future<void> requireProfileAccess(String targetCid, SquareSession session) =>
       _client.requireProfileAccess(targetCid, session);
   CitizenProfileApi({
@@ -324,7 +324,7 @@ class CitizenProfileApi {
     _refreshes.clear();
   }
 
-  /// 跨页面、API实例及进程重启限速；失败也占用本次十分钟窗口。
+  /// 跨页面、API实例及进程重启限速；失败也占用本次十分钟窗口。 / Cross-page, API instance and process restart speed limit; failure also occupies this ten-minute window.
   Future<ProfileEntryRefreshResult?> refreshOnEntry(
     String targetCid, {
     required IdentityBinding binding,
@@ -375,7 +375,7 @@ class CitizenProfileApi {
     return task;
   }
 
-  /// 云端校准共用入口；进入页须通过refreshOnEntry限速，手动/写入后刷新可主动调用。
+  /// 云端校准共用入口；进入页须通过refreshOnEntry限速，手动/写入后刷新可主动调用。 / Cloud calibration shared entrance; entering the page must be limited through the refreshOnEntry speed, and the refresh can be actively called after manual/writing.
   Future<CitizenProfileLoadResult> refreshProfile(
     String cidNumber, {
     required SquareSession session,
@@ -420,7 +420,7 @@ class CitizenProfileApi {
     return task;
   }
 
-  /// 主页访问和显式刷新共用：先完成原始业务鉴权，再接收远端资料并返回有效展示快照。
+  /// 主页访问和显式刷新共用：先完成原始业务鉴权，再接收远端资料并返回有效展示快照。 / Home page access and explicit refresh sharing: complete the original business authentication first, and then receive remote data and return effective snapshots.
   Future<CitizenProfileLoadResult> loadProfile(
     String cidNumber, {
     required SquareSession session,
@@ -463,7 +463,7 @@ class CitizenProfileApi {
       await session.validateCurrent();
       check();
       if (local == null) rethrow;
-      // 迟到结果只返回当前本地快照，不落盘、不刷新旧图片或新增提示。
+      // 迟到结果只返回当前本地快照，不落盘、不刷新旧图片或新增提示。 / The late result only returns to the current local snapshot, without dropping disk, refreshing old pictures or adding tips.
       return CitizenProfileLoadResult(
         local,
         CitizenProfileLoadStatus.unchanged,
@@ -510,8 +510,8 @@ class CitizenProfileApi {
     return result;
   }
 
-  /// 完整资料图片按对象键中的用途限制读取大小；每次实际加载均逐请求签名。
-  /// 缓存键按会话、资料版本和内容哈希隔离，诊断文本省略签名凭据。
+  /// 完整资料图片按对象键中的用途限制读取大小；每次实际加载均逐请求签名。 / The read size of the complete data picture is limited by the purpose in the object key; each actual loading is requested to be signed one by one.
+  /// 缓存键按会话、资料版本和内容哈希隔离，诊断文本省略签名凭据。 / The cache key is isolated by session, data version and content hash, and the diagnostic text omits the signature credentials.
   ImageProvider mediaImage(
     String objectKey, {
     required SquareSession session,
@@ -528,7 +528,7 @@ class CitizenProfileApi {
     );
   }
 
-  /// 名片缓存刷新同样使用现签读取器；存储层不再拥有普通HTTP兜底或鉴权头。
+  /// 名片缓存刷新同样使用现签读取器；存储层不再拥有普通HTTP兜底或鉴权头。 / Refreshing profile-card caches also uses the freshly signed reader; the storage layer no longer owns a generic HTTP fallback or authorization headers.
   Future<CitizenProfileMediaSnapshot> refreshCardMedia(
     CitizenProfile profile, {
     required SquareSession session,
@@ -562,7 +562,7 @@ class CitizenProfileApi {
     return _client.cardAvatarUrl(asset.cid);
   }
 
-  /// 拉取主页资料（按身份主键 cid_number）；[session] 存在时响应附带 is_following。
+  /// 拉取主页资料（按身份主键 cid_number）；[session] 存在时响应附带 is_following。 / Pull the home page information (by identity primary key cid_number); [session] responds with is_following when it exists.
   Future<CitizenProfile> fetchProfile(
     String cidNumber, {
     SquareSession? session,
@@ -570,7 +570,7 @@ class CitizenProfileApi {
     return _client.fetchUserProfile(cidNumber: cidNumber, session: session);
   }
 
-  /// 按作者身份主键 cid_number 分页拉帖；[postType] 由 Worker 在分页前过滤。
+  /// 按作者身份主键 cid_number 分页拉帖；[postType] 由 Worker 在分页前过滤。 / Page and pull posts according to the author's identity primary key cid_number; [postType] is filtered by Worker before paging.
   Future<({List<SquarePost> posts, String? nextCursor})> fetchAuthorPosts(
     String cidNumber, {
     SquarePostCategory? category,
@@ -589,15 +589,15 @@ class CitizenProfileApi {
     );
   }
 
-  /// 只供“本人主页”读取已校验的本地发布副本。
+  /// 只供“本人主页”读取已校验的本地发布副本。 / Only for "My Homepage" to read the verified local published copy.
   ///
-  /// 是否属于本人由页面层拿当前 session CID 判定；他人主页和公共信息流禁止调用，
-  /// 防止本机私有副本变成第二个公开数据源。
+  /// 是否属于本人由页面层拿当前 session CID 判定；他人主页和公共信息流禁止调用， / Whether it belongs to you is determined by the current session CID of the page layer; other people's homepages and public information flows are prohibited from calling,
+  /// 防止本机私有副本变成第二个公开数据源。 / Prevent the private copy of the machine from becoming the second public data source.
   Future<List<SquareLocalPost>> fetchLocalPublishedPosts(String cidNumber) {
     return _localPostStore.listByCid(cidNumber);
   }
 
-  /// 关注一个身份（目标身份主键 cid_number）。
+  /// 关注一个身份（目标身份主键 cid_number）。 / Follow an identity (target identity primary key cid_number).
   Future<void> followUser({
     required SquareSession session,
     required String peerCid,
@@ -605,7 +605,7 @@ class CitizenProfileApi {
     return _client.followUser(session: session, peerCid: peerCid);
   }
 
-  /// 取消关注一个身份（目标身份主键 cid_number）。
+  /// 取消关注一个身份（目标身份主键 cid_number）。 / Unfollow an identity (target identity primary key cid_number).
   Future<void> unfollowUser({
     required SquareSession session,
     required String peerCid,
@@ -613,7 +613,7 @@ class CitizenProfileApi {
     return _client.unfollowUser(session: session, peerCid: peerCid);
   }
 
-  /// 开/关对某关注的发帖通知（须已关注；目标身份主键 cid_number）。
+  /// 开/关对某关注的发帖通知（须已关注；目标身份主键 cid_number）。 / Turn on/off the posting notification of a certain follow (must have been followed; the primary key of the target identity cid_number).
   Future<void> setNotify({
     required SquareSession session,
     required String peerCid,
@@ -626,7 +626,7 @@ class CitizenProfileApi {
     );
   }
 
-  /// 拉取关注、关注者或互关列表（目标身份主键 cid_number；列表项也是 cid_number）。
+  /// 拉取关注、关注者或互关列表（目标身份主键 cid_number；列表项也是 cid_number）。 / Pull the list of followers, followers or mutual concerns (the primary key of the target identity is cid_number; the list item is also cid_number).
   Future<({List<SquareFollowEntry> entries, String? nextCursor})> fetchFollows(
     String cidNumber, {
     required String type,
@@ -643,7 +643,7 @@ class CitizenProfileApi {
     );
   }
 
-  /// 更新本人公开资料，返回更新后的完整主页资料。
+  /// 更新本人公开资料，返回更新后的完整主页资料。 / Update your public information and return to the updated complete homepage information.
   Future<CitizenProfile> updateProfile({
     required SquareSession session,
     String? displayName,
@@ -661,7 +661,7 @@ class CitizenProfileApi {
   }
 }
 
-/// 图片缓存保存解码图片而不保存一次性证明；失败后的重新加载会重新现签。
+/// 图片缓存保存解码图片而不保存一次性证明；失败后的重新加载会重新现签。 / The picture cache saves the decoded picture without saving the one-time certificate; reloading after failure will be re-signed.
 final class _SignedProfileMediaImage
     extends ImageProvider<_SignedProfileMediaImage> {
   const _SignedProfileMediaImage(
@@ -767,7 +767,7 @@ final class _SignedProfileMediaImage
   String toString() => '公民资料图片';
 }
 
-/// 保护媒体统一沿现有会话和图片缓存读取；没有会话时保持占位，不直连网络。
+/// 保护媒体统一沿现有会话和图片缓存读取；没有会话时保持占位，不直连网络。 / Protect the media to read along the existing session and picture cache; when there is no session, keep the placeholder and do not directly connect to the network.
 class CitizenRemoteImage extends StatefulWidget {
   const CitizenRemoteImage({
     super.key,
@@ -826,7 +826,7 @@ class _CitizenRemoteImageState extends State<CitizenRemoteImage> {
   }
 }
 
-// 持久保存公开资料和媒体展示快照，协调本地读取及版本通知。
+// 持久保存公开资料和媒体展示快照，协调本地读取及版本通知。 / Persistently save public information and media display snapshots, and coordinate local reading and version notifications.
 
 enum CitizenProfileLoadStatus {
   updated,
@@ -836,7 +836,7 @@ enum CitizenProfileLoadStatus {
   saveFailed,
 }
 
-/// 远端读取的有效资料与落盘结果；不进入资料正文或数据库表结构。
+/// 远端读取的有效资料与落盘结果；不进入资料正文或数据库表结构。 / Remotely read valid data and disk results; do not enter the data body or database table structure.
 class CitizenProfileLoadResult {
   const CitizenProfileLoadResult(
     this.profile,
@@ -872,8 +872,8 @@ class CitizenProfileRevisionEvent {
   final int revision;
 }
 
-/// 公开资料唯一持久存储入口。读取只访问本地，缺失不触发下载或身份验真。
-/// 既有集合名保留以保存用户数据；记录没有TTL，也不作容量淘汰。
+/// 公开资料唯一持久存储入口。读取只访问本地，缺失不触发下载或身份验真。 / The only permanent storage entrance for public information. Reading only accesses local, and missing will not trigger download or identity verification.
+/// 既有集合名保留以保存用户数据；记录没有TTL，也不作容量淘汰。 / The existing set name is reserved to save user data; there is no TTL in the record, and there is no capacity elimination.
 class CitizenProfileCache {
   const CitizenProfileCache();
   static final ValueNotifier<CitizenProfileRevisionEvent?> revision =
@@ -882,7 +882,7 @@ class CitizenProfileCache {
   static int _readSequence = 0;
   static final Map<String, ({int generation, int read})> _reads = {};
 
-  /// 只用于本进程的请求排序；不进入资料正文、HTTP字段或Isar。
+  /// 只用于本进程的请求排序；不进入资料正文、HTTP字段或Isar。 / It is only used for the request sorting of this process; do not enter the data body, HTTP field or Isar.
   static int readGeneration(String cid) => _reads[cid]?.generation ?? 0;
   static int beginRead(String cid) {
     final order = ++_readSequence;
@@ -903,7 +903,7 @@ class CitizenProfileCache {
     'banner_hash',
   };
 
-  /// 请求与选图先于远端PUT落盘；同CID只允许一个未完成修改。
+  /// 请求与选图先于远端PUT落盘；同CID只允许一个未完成修改。 / The request and picture selection fall before the far-end PUT; only one incomplete modification is allowed with CID.
   Future<void> prepareUpdate(
     String cidNumber, {
     required Map<String, String> request,
@@ -985,7 +985,7 @@ class CitizenProfileCache {
   }
 
   bool updateMatches(user_store.Edit row, CitizenProfile profile) {
-    // 版本0是只读占位，不能证明这次修改已经写入R2。
+    // 版本0是只读占位，不能证明这次修改已经写入R2。 / Version 0 is read-only, which cannot prove that this modification has been written to R2.
     if (row.cidNumber != profile.cidNumber || profile.profileAt <= 0) {
       return false;
     }
@@ -1018,7 +1018,7 @@ class CitizenProfileCache {
     });
   }
 
-  /// 已确认修改只在本地收尾，资料、图片与恢复行删除同事务提交。
+  /// 已确认修改只在本地收尾，资料、图片与恢复行删除同事务提交。 / An acknowledged update completes locally only; commit the profile, images, and deletion of the recovery record in the same transaction.
   Future<CitizenProfile> finishUpdate(String cidNumber) async {
     final row = await readUpdate(cidNumber);
     if (row == null || row.jobState != 'confirmed') {
@@ -1065,19 +1065,19 @@ class CitizenProfileCache {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return null;
-      // CID只存自然索引，正文出现第二份归属即拒绝；读取从不改写持久记录。
+      // CID只存自然索引，正文出现第二份归属即拒绝；读取从不改写持久记录。 / CID only stores the natural index, and the second attribution in the text is rejected; the reading never rewrites the persistent record.
       if (decoded.containsKey('cid_number')) return null;
       final profile = CitizenProfile.fromJson({'cid_number': cid, ...decoded});
       if (profile.profileAt < 0) return null;
       return profile;
     } on FormatException {
-      // 损坏记录保留，不将读取失败推断为注销，也不自动联网修复。
+      // 损坏记录保留，不将读取失败推断为注销，也不自动联网修复。 / The damage record is kept, and the reading failure is not deduced to logout, and it is not automatically networked for repair.
       return null;
     }
   }
 
   Future<void> write(CitizenProfile profile) async {
-    if (profile is CitizenProfileCard) return; // 最小资料不能覆盖完整主页事实。
+    if (profile is CitizenProfileCard) return; // 最小资料不能覆盖完整主页事实。 / The minimum data cannot cover the full homepage facts.
     if (profile.cidNumber == null || profile.cidNumber!.isEmpty) return;
     final cid = _cid(profile.cidNumber!);
     final epoch = CitizenProfileMediaCache._epoch(cid);
@@ -1088,7 +1088,7 @@ class CitizenProfileCache {
     );
   }
 
-  /// 远端缺失/落后只决定展示资料，不是编辑提交成功，也不能删除或降级本地记录。
+  /// 远端缺失/落后只决定展示资料，不是编辑提交成功，也不能删除或降级本地记录。 / The remote missing/lagging only determines the display data. It is not the successful editing submission, and the local record cannot be deleted or downgraded.
   static CitizenProfileLoadResult selectRemote(
     CitizenProfile? local,
     CitizenProfile remote,
@@ -1105,7 +1105,7 @@ class CitizenProfileCache {
     }
     if (remote.profileAt == 0 ||
         local != null && local.profileAt > remote.profileAt) {
-      // 资料正文按R2版本保留；SQL计数与关系独立，只取本次已鉴权响应。
+      // 资料正文按R2版本保留；SQL计数与关系独立，只取本次已鉴权响应。 / The body of the data is kept according to the R2 version; the SQL count is independent of the relationship, and only the authentication response is taken.
       final effective = (local ?? remote).copyWith(
         following: remote.following,
         followers: remote.followers,
@@ -1134,7 +1134,7 @@ class CitizenProfileCache {
     );
   }
 
-  /// 只供已通过服务端访问校验的读取；比较与保存共用一个事务，避免迟到结果覆盖新资料。
+  /// 只供已通过服务端访问校验的读取；比较与保存共用一个事务，避免迟到结果覆盖新资料。 / Only for reading that has been accessed and verified by the server; compare and save share a transaction to avoid late results covering new data.
   Future<CitizenProfileLoadResult> receiveRemote(
     CitizenProfile remote, {
     required String expectedCid,
@@ -1170,7 +1170,7 @@ class CitizenProfileCache {
         }
         final decision = selectRemote(local, remote);
         selected = decision;
-        // SQL社交事实独立于资料版本；保存已选择的完整结果，保留较新的正文及图片引用。
+        // SQL社交事实独立于资料版本；保存已选择的完整结果，保留较新的正文及图片引用。 / SQL social facts are independent of the data version; save the selected complete results and keep the newer text and picture references.
         if (decision.status == CitizenProfileLoadStatus.updated ||
             local != null &&
                 jsonEncode(local.toJson()) !=
@@ -1196,7 +1196,7 @@ class CitizenProfileCache {
       );
       return result;
     } catch (error, stackTrace) {
-      // 身份失效/显式擦除必须继续失败，不能被“本机保存失败”掩盖。
+      // 身份失效/显式擦除必须继续失败，不能被“本机保存失败”掩盖。 / Identity invalidation/explicit erasure must continue to fail and cannot be covered up by "failure of local saving".
       check();
       AppLog.profileLoadFailure(
         stage: 'cache_write',
@@ -1211,7 +1211,7 @@ class CitizenProfileCache {
     }
   }
 
-  /// 资料编辑唯一提交入口；所有字节校验完成后才进入原子事务。
+  /// 资料编辑唯一提交入口；所有字节校验完成后才进入原子事务。 / The sole commit entry point for profile edits; validate all bytes before entering the atomic transaction.
   Future<void> writeWithMedia(
     CitizenProfile profile, {
     Uint8List? avatarBytes,
@@ -1232,7 +1232,7 @@ class CitizenProfileCache {
     );
   }
 
-  /// 媒体在事务外校验；完整资料及本次所选图片只提交一次，再通知展示端。
+  /// 媒体在事务外校验；完整资料及本次所选图片只提交一次，再通知展示端。 / The media will check outside the transaction; the complete information and the selected picture will only be submitted once, and the display end will be notified.
   static Future<void> _commit(
     CitizenProfile profile,
     List<user_store.ProfileMedia> media, {
@@ -1294,14 +1294,14 @@ class CitizenProfileCache {
       if (completeUpdate != null) {
         await db.collection<user_store.Edit>().delete(completeUpdate.rowId);
       }
-      // 与资料提交串行：已有GET即使稍后返回也不能覆盖本次已确认写入。
+      // 与资料提交串行：已有GET即使稍后返回也不能覆盖本次已确认写入。 / Serial with data submission: Even if you return later, you can't cover the confirmed write this time.
       invalidateReads(cid);
       return changed;
     });
     if (changed) _notify(cid);
   }
 
-  /// 显式删除只处理指定CID，同时删除所属图片；迟到下载不得复活已删除资料。
+  /// 显式删除只处理指定CID，同时删除所属图片；迟到下载不得复活已删除资料。 / Emplicit deletion only processes the specified CID and deletes the pictures belonging to it at the same time; late downloads are not allowed to revive the deleted data.
   Future<void> clear(String cidNumber) async {
     if (cidNumber.trim().isEmpty) return;
     final cid = _cid(cidNumber);
@@ -1327,13 +1327,13 @@ class CitizenProfileCache {
 class CitizenProfileMediaSnapshot {
   const CitizenProfileMediaSnapshot({this.avatarPath, this.bannerPath});
 
-  /// 当前展示的可再生临时文件，持久字节及归属只在UserIsar。
+  /// 当前展示的可再生临时文件，持久字节及归属只在UserIsar。 / The currently displayed renewable temporary files, persistent bytes and attribution are only available in UserIsar.
   final String? avatarPath;
   final String? bannerPath;
 }
 
-/// UserIsar资料图片唯一读写入口，按CID、用途、版本分条保存完整字节。
-/// 网络、哈希和文件操作均在数据库事务外，普通read绝不联网。
+/// UserIsar资料图片唯一读写入口，按CID、用途、版本分条保存完整字节。 / The only read and write entrance of UserIsar data pictures saves complete bytes according to CID, purpose and version.
+/// 网络、哈希和文件操作均在数据库事务外，普通read绝不联网。 / Network, hash and file operations are all outside the database transaction, and ordinary read will never be connected to the Internet.
 class CitizenProfileMediaCache {
   CitizenProfileMediaCache({
     Future<Directory> Function()? supportDirectoryProvider,
@@ -1348,7 +1348,7 @@ class CitizenProfileMediaCache {
   final Future<Directory> Function() _supportDirectoryProvider;
   final Future<Directory> Function() _temporaryDirectoryProvider;
 
-  /// 与持久资料图片复用原大小边界，网络ImageProvider不能另建额度值。
+  /// 与持久资料图片复用原大小边界，网络ImageProvider不能另建额度值。 / With the original size boundary of persistent data pictures, the network ImageProvider cannot build a separate quota value.
   static int maxBytesFor(String role) => _limit(role);
   static int _generation = 0;
   static final Map<String, int> _cidGenerations = {};
@@ -1375,8 +1375,8 @@ class CitizenProfileMediaCache {
     CitizenProfileCache._notify(cid);
   }
 
-  /// AppLock先关闭并擦除UserIsar，再清除临时域；这里不重新打开数据库。
-  /// 代次检查阻止此前下载或文件写入在擦除后复活用户图片。
+  /// AppLock先关闭并擦除UserIsar，再清除临时域；这里不重新打开数据库。 / AppLock closes and erases UserIsar first, and then clears the temporary domain; the database is not reopened here.
+  /// 代次检查阻止此前下载或文件写入在擦除后复活用户图片。 / Substitute check to prevent previously downloaded or file writing to revive the user's picture after erasing.
   Future<void> closeAndDeleteAll() async {
     _generation++;
     await _deleteExactTree((await _mediaRoot()).path);
@@ -1395,7 +1395,7 @@ class CitizenProfileMediaCache {
     return CitizenProfileMediaSnapshot(avatarPath: avatar, bannerPath: banner);
   }
 
-  /// 编辑成功已有原始字节，资料和图片同事务提交，不下载已持有的图片。
+  /// 编辑成功已有原始字节，资料和图片同事务提交，不下载已持有的图片。 / After a successful edit, the original bytes are already available. Commit the profile and images in the same transaction without downloading images already held locally.
   Future<CitizenProfileMediaSnapshot> rememberSelected({
     required CitizenProfile profile,
     Uint8List? avatarBytes,
@@ -1409,7 +1409,7 @@ class CitizenProfileMediaCache {
     return read(profile);
   }
 
-  /// 只由显式远端操作调用；下载有长度上限，失败保留已有数据库图片。
+  /// 只由显式远端操作调用；下载有长度上限，失败保留已有数据库图片。 / Only called by explicit remote operation; there is an upper limit on the length of the download, and the existing database picture is retained if it fails.
   Future<CitizenProfileMediaSnapshot> refresh({
     required CitizenProfile profile,
     required String? avatarUrl,
@@ -1461,7 +1461,7 @@ class CitizenProfileMediaCache {
         });
         if (changed) CitizenProfileCache._notify(cid);
       } on Exception {
-        // 下载失败不修改旧字节，不能由网络错误推断云端已删除。
+        // 下载失败不修改旧字节，不能由网络错误推断云端已删除。 / If the download fails, the old byte will not be modified, and the network error cannot infer that the cloud has been deleted.
       }
     }
     _check(cid, epoch);
@@ -1478,7 +1478,7 @@ class CitizenProfileMediaCache {
     if (key == null || profile.profileAt < 0) {
       throw ArgumentError('资料图片缺少归属或版本');
     }
-    // 复制后计算摘要，防止调用方修改缓冲区导致入库字节与哈希不一致。
+    // 复制后计算摘要，防止调用方修改缓冲区导致入库字节与哈希不一致。 / After copying, calculate the summary to prevent the caller from modifying the buffer, resulting in inconsistency between the database bytes and the hash.
     final bytes = Uint8List.fromList(input);
     if (bytes.isEmpty || bytes.length > _limit(role)) {
       throw const FormatException('资料图片大小无效');
@@ -1493,7 +1493,7 @@ class CitizenProfileMediaCache {
       ..mediaBytes = bytes;
   }
 
-  /// 已处于User写事务；调用方先在事务外校验字节，同版本只接受完全相同的内容。
+  /// 已处于User写事务；调用方先在事务外校验字节，同版本只接受完全相同的内容。 / Already in the user write transaction; the caller first checks the byte outside the transaction, and only accepts exactly the same content in the same version.
   static Future<bool> _put(Isar db, user_store.ProfileMedia row) async {
     final previous = await db
         .collection<user_store.ProfileMedia>()
@@ -1555,7 +1555,7 @@ class CitizenProfileMediaCache {
     final cid = _cid(profile.cidNumber ?? '');
     if (_objectKey(profile, role) == null) return null;
     var row = await _exact(profile, role);
-    // 刷新失败可显示同CID已有图片，但不把它登记为新版本下载成功。
+    // 刷新失败可显示同CID已有图片，但不把它登记为新版本下载成功。 / If the refresh fails, it can show the existing picture with the CID, but do not register it as the new version of the successful download.
     row ??= await UserIsar.instance.read(
       (db) => db
           .collection<user_store.ProfileMedia>()
@@ -1588,7 +1588,7 @@ class CitizenProfileMediaCache {
           await target.length() != row.mediaBytes.length ||
           sha256.convert(await target.readAsBytes()).toString() !=
               row.bodyHash) {
-        // 同一图片可被多个页面同时读取，用独立临时文件原子替换，避免显示半份字节。
+        // 同一图片可被多个页面同时读取，用独立临时文件原子替换，避免显示半份字节。 / Multiple pages may read the same image concurrently; atomically replace it using a separate temporary file to prevent partially written bytes from being displayed.
         staging = await dir.createTemp('writing-');
         final temporary = File(p.join(staging.path, 'image'));
         await temporary.writeAsBytes(row.mediaBytes, flush: true);
@@ -1607,7 +1607,7 @@ class CitizenProfileMediaCache {
     }
   }
 
-  /// 安全擦除仍覆盖既有持久媒体目录；不读取、导入或改写旧格式。
+  /// 安全擦除仍覆盖既有持久媒体目录；不读取、导入或改写旧格式。 / Secure erasure still covers the existing persistent media directory; does not read, import or rewrite the old format.
   Future<Directory> _mediaRoot() async {
     final parent = await _supportDirectoryProvider();
     final user = await _directory(p.join(parent.path, 'user'), create: false);
@@ -1669,7 +1669,7 @@ String? _objectKey(CitizenProfile profile, String role) {
   return key == null || key.trim().isEmpty ? null : key.trim();
 }
 
-/// 只接受现有选图链路输出的PNG/JPEG/WebP，类型不取自URL扩展名或响应声明。
+/// 只接受现有选图链路输出的PNG/JPEG/WebP，类型不取自URL扩展名或响应声明。 / Only PNG/JPEG/WebP output by the existing picture selection link is accepted, and the type is not taken from the URL extension or response declaration.
 String _contentType(List<int> bytes) {
   if (bytes.length >= 8 &&
       listEquals(bytes.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10])) {
@@ -1689,7 +1689,7 @@ String _contentType(List<int> bytes) {
   throw const FormatException('资料图片格式不支持');
 }
 
-// 计算头像背景摘要，申请上传授权并核对R2对象回执。
+// 计算头像背景摘要，申请上传授权并核对R2对象回执。 / Calculate the background summary of the avatar, apply for upload authorization and check the receipt of the R2 object.
 
 class ProfileAssetResult {
   const ProfileAssetResult({required this.contentHash, required this.bytes});
@@ -1698,8 +1698,8 @@ class ProfileAssetResult {
   final Uint8List bytes;
 }
 
-/// 头像/背景资产上传编排：算 sha256 → 申请授权 → PUT 字节 → 核对对象键并返回原摘要。
-/// 内容只进 R2，不上链。
+/// 头像/背景资产上传编排：算 sha256 → 申请授权 → PUT 字节 → 核对对象键并返回原摘要。 / Avatar/background asset upload arrangement: calculate sha256 → apply for authorization → PUT byte → check the object key and return the original summary.
+/// 内容只进 R2，不上链。 / The content can only be entered into R2, not in the chain.
 class ProfileAssetService {
   ProfileAssetService({
     SquareApiClient? client,
@@ -1792,12 +1792,12 @@ class ProfileAssetService {
   }
 }
 
-// 从永久CID稳定派生缺失资料的展示值，不用于授权或持久资料。
+// 从永久CID稳定派生缺失资料的展示值，不用于授权或持久资料。 / The display value of missing data derived from permanent CID stability is not used for authorization or persistent data.
 
-/// 用户公开资料缺失时的唯一展示规则。
+/// 用户公开资料缺失时的唯一展示规则。 / The only display rule when the user's public information is missing.
 ///
-/// 默认昵称、头像和背景由永久 CID 稳定派生；无 CID 的访客才用当前账户兜底。
-/// 这些展示值不持久化、不上传，也不参与身份或权限判断。
+/// 默认昵称、头像和背景由永久 CID 稳定派生；无 CID 的访客才用当前账户兜底。 / Derive stable default nicknames, avatars, and backgrounds from the permanent CID; only guests without a CID fall back to the current account.
+/// 这些展示值不持久化、不上传，也不参与身份或权限判断。 / These display values are not persistent, uploaded, and do not participate in identity or permission judgment.
 class ProfilePresentation {
   const ProfilePresentation._({
     required this.identityKey,
@@ -1806,7 +1806,7 @@ class ProfilePresentation {
     required this.bannerAsset,
   });
 
-  /// 永久 CID；仅未注册访客允许传当前 `account_id` 作为稳定兜底。
+  /// 永久 CID；仅未注册访客允许传当前 `account_id` 作为稳定兜底。 / The permanent CID; only unregistered guests may supply the current account_id as a stable fallback.
   final String identityKey;
   final String fallbackName;
   final String avatarAsset;
@@ -1862,7 +1862,7 @@ class ProfilePresentation {
     '望山人',
   ];
 
-  /// 用户指定的本地图片池；头像和背景共用资源，但按不同盐值选图。
+  /// 用户指定的本地图片池；头像和背景共用资源，但按不同盐值选图。 / User-specified local picture pool; avatars and backgrounds share resources, but select pictures according to different salt values.
   static const List<String> assets = <String>[
     'packages/citizen_assets/profiles/xiserge-silver-gull-7787328_1280.jpg',
     'packages/citizen_assets/profiles/paul_reuss-patagonia-10020972_1280.jpg',
@@ -1879,7 +1879,7 @@ class ProfilePresentation {
 
   factory ProfilePresentation.forIdentityKey(String identityKey) {
     identityKey = identityKey.trim();
-    // 空身份键只用于页面尚未完成加载时的稳定占位，不代表真实用户。
+    // 空身份键只用于页面尚未完成加载时的稳定占位，不代表真实用户。 / The empty identity key is only used for stable place occupation when the page has not been loaded, and does not represent real users.
     final seed = identityKey.isEmpty
         ? 'citizenapp-default-profile'
         : identityKey;
@@ -1898,9 +1898,9 @@ class ProfilePresentation {
     );
   }
 
-  /// 公开昵称唯一真源是 `display_name`；缺失时使用稳定默认昵称。
+  /// 公开昵称唯一真源是 `display_name`；缺失时使用稳定默认昵称。 / The only true source of the public nickname is `display_name`; if it is missing, use a stable default nickname.
   ///
-  /// 本机钱包名不得传入本方法。任何账户本身或截断账户也不会被接受为昵称。
+  /// 本机钱包名不得传入本方法。任何账户本身或截断账户也不会被接受为昵称。 / The name of the wallet of this machine shall not be transmitted to this method. Any account itself or truncated account will not be accepted as a nickname.
   String resolveDisplayName({String? publicName}) {
     final normalized = publicName?.trim() ?? '';
     if (normalized.isNotEmpty && !_isIdentityOrAccountDerived(normalized)) {
@@ -1922,7 +1922,7 @@ class ProfilePresentation {
     return candidate == '$prefix...$suffix' || candidate == '$prefix…$suffix';
   }
 
-  /// FNV-1a 32 位哈希只用于稳定分桶，不承担密码学安全职责。
+  /// FNV-1a 32 位哈希只用于稳定分桶，不承担密码学安全职责。 / FNV-1a 32-bit hash is only used to stabilize the bucket and does not bear the responsibility of cryptographic security.
   static int _stableHash(String value, int salt) {
     var hash = (0x811c9dc5 ^ salt) & 0xffffffff;
     for (final unit in value.codeUnits) {
@@ -1933,14 +1933,14 @@ class ProfilePresentation {
   }
 }
 
-// 提交或恢复注销，取得云端真实完成后逐项清理本地数据。
+// 提交或恢复注销，取得云端真实完成后逐项清理本地数据。 / Submit or resume logout, and clean up the local data item by item after the real completion of the cloud.
 
-/// 注销用户编排：签名提交或恢复查询 → 云端真实完成 → 逐项清理本地。
+/// 注销用户编排：签名提交或恢复查询 → 云端真实完成 → 逐项清理本地。 / Log out of user arrangement: signature submission or resume query → real completion in the cloud → clean up the local item by item.
 ///
-/// 顺序钉死：**先取得服务端完成回执**（op_tag 0x1D 主钥签名；失败即上抛、绝不清本地，
-/// 保证「服务端没删就别动本地」的一致性），**成功后再清本地**（资料缓存 / 会话缓存 /
-/// 本人广场副本与检查点 / SDK所属MLS身份与私信历史）。
-/// 钱包与链上身份不受影响。
+/// 顺序钉死：**先取得服务端完成回执**（op_tag 0x1D 主钥签名；失败即上抛、绝不清本地， / Order nailed: **Get the server-side completion receipt first** (op_tag 0x1D master key signature; failure is thrown up, never unclear local,
+/// 保证「服务端没删就别动本地」的一致性），**成功后再清本地**（资料缓存 / 会话缓存 / / Ensure the consistency of "don't move the local without deleting the server", **clear the local after success** (data cache / session cache /
+/// 本人广场副本与检查点 / SDK所属MLS身份与私信历史）。 / My square copy and checkpoint / SDK belongs to MLS identity and private message history).
+/// 钱包与链上身份不受影响。 / Wallet and on-chain identity are not affected.
 class SquareAccountLocalCleanupException implements Exception {
   const SquareAccountLocalCleanupException(this.failures);
 
@@ -1977,13 +1977,13 @@ class SquareAccountDeletionService {
   _clearChatHistory;
   final SquareLocalPostBulkDeletionStore _accountPostStore;
 
-  /// [signAction] 对 signing_message(0x1D) 摘要用 sr25519 主钥签名（弹生物识别）。
+  /// [signAction] 对 signing_message(0x1D) 摘要用 sr25519 主钥签名（弹生物识别）。 / [signAction] Use the sr25519 main key to sign the signing_message(0x1D) summary (pop biometric identification).
   Future<void> deleteAccount({
     required IdentityBinding binding,
     Future<void> Function()? requireCurrent,
     required SquareActionSigner signAction,
   }) async {
-    // 1. 服务端完成确认（失败或pending上抛 → 本地一律不动，UI/数据保持一致）。
+    // 1. 服务端完成确认（失败或pending上抛 → 本地一律不动，UI/数据保持一致）。 / 1. The server is completed and confirmed (failure or pending throw → the local does not move at all, and the UI/data is consistent).
     await _api.deleteAccount(
       binding: binding,
       signAction: signAction,
@@ -1991,7 +1991,7 @@ class SquareAccountDeletionService {
     );
     final cidNumber = binding.cidNumber;
     final accountId = binding.accountId;
-    // 2. 服务端确认后逐项清本地。单项失败不能阻断后续项，否则会制造更多残留。
+    // 2. 服务端确认后逐项清本地。单项失败不能阻断后续项，否则会制造更多残留。 / 2. After the server confirms, clear the local one by one. Failure of a single item cannot block the subsequent item, otherwise it will produce more residue.
     final failures = <String>[];
     Future<void> attempt(String label, Future<void> Function() action) async {
       try {
@@ -2004,7 +2004,7 @@ class SquareAccountDeletionService {
     await attempt('广场本人副本', () async {
       await _accountPostStore.deleteAllByCid(cidNumber);
     });
-    // 资料缓存的唯一键是 cid_number；account_id 只清理账户级会话与 Chat 数据。
+    // 资料缓存的唯一键是 cid_number；account_id 只清理账户级会话与 Chat 数据。 / The unique key of data cache is cid_number; account_id only cleans up account-level sessions and Chat data.
     await attempt('资料缓存', () => _profileCache.clear(cidNumber));
     await attempt('资料图片缓存', () => _profileMediaCache.clearCid(cidNumber));
     await attempt('会话缓存', () async => _api.clearSession(accountId));

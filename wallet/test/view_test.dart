@@ -1,4 +1,4 @@
-// 验证通用余额展示。
+// 验证通用余额展示。 / Verify the general balance display.
 
 import 'package:provider/provider.dart';
 import 'package:citizen_storage/user.dart';
@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_wallet/view.dart' show WalletOnchainBalanceCard, WalletOnchainBalanceCardState;
 
-// 验证持久余额共享、账户隔离、并发刷新及失败保留。
+// 验证持久余额共享、账户隔离、并发刷新及失败保留。 / Verify shared persistent balances, account isolation, concurrent refreshes, and preservation after failures.
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -441,7 +441,7 @@ void main() {
   });
 }
 
-// 合成账户与余额仅用于验证隔离、精度和并发，不使用真机钱包数据。
+// 合成账户与余额仅用于验证隔离、精度和并发，不使用真机钱包数据。 / Synthetic accounts and balances test isolation, precision, and concurrency only; no real-device wallet data is used.
 final _balanceAccount = '0x${'ab' * 32}';
 
 class _BalanceChain extends TestChainReads {

@@ -1,4 +1,4 @@
-// 验证评论缓存、分页、幂等重试、回复关联及身份切换。
+// 验证评论缓存、分页、幂等重试、回复关联及身份切换。 / Verify comment caching, pagination, idempotent retries, reply associations, and identity changes.
 
 import 'dart:async';
 import 'dart:convert';
@@ -19,7 +19,7 @@ import 'package:citizen_user/notifications.dart' show Notifications;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证评论缓存、分页、幂等重试、回复关联及身份切换。
+// 验证评论缓存、分页、幂等重试、回复关联及身份切换。 / Verify comment caching, pagination, idempotent retries, reply associations, and identity changes.
 
 const _cid = 'CN220-CTZN2-100000007-2026';
 Map<String, dynamic> _comment({
@@ -176,7 +176,7 @@ Future<void> _drain(WidgetTester tester, bool Function() done) async {
   expect(done(), isTrue);
 }
 
-// 真实Isar任务与Widget微任务在同一区域驱动，避免runAsync等待另一虚拟区域的队列。
+// 真实Isar任务与Widget微任务在同一区域驱动，避免runAsync等待另一虚拟区域的队列。 / Real Isar tasks and Widget microtasks are driven in the same area to avoid the queue of runAsync waiting for another virtual area.
 Future<void> _complete(
   WidgetTester tester,
   Future<dynamic> Function() action,
@@ -198,7 +198,7 @@ Future<void> _complete(
   if (failure != null) throw failure!;
 }
 
-// Widget用例在仍可驱动原生异步任务时关库，失败用例也不污染下一用例。
+// Widget用例在仍可驱动原生异步任务时关库，失败用例也不污染下一用例。 / The Widget use case closes the library when it can still drive native asynchronous tasks, and the failed use case will not pollute the next use case.
 Future<void> _check(WidgetTester tester, Future<void> Function() body) async {
   final notices = _Api();
   Notifications.instance.configure(
@@ -699,7 +699,7 @@ void main() {
       await tester.pump();
       expect(api.reads, 3);
       navigator.pop();
-      // 返回时会立即补取；先完成路由动画，再驱动真实Isar异步回调。
+      // 返回时会立即补取；先完成路由动画，再驱动真实Isar异步回调。 / It will be replenished immediately when returning; complete the routing animation first, and then drive the real Isar asynchronous callback.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await _drain(

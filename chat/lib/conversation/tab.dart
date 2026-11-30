@@ -1,13 +1,13 @@
-// 展示聊天入口、会话列表及原账户绑定状态。
+// 展示聊天入口、会话列表及原账户绑定状态。 / Display the chat entrance, session list and the binding status of the original account.
 
 part of '../chat.dart';
 
-// 展示聊天列表和加号动作菜单，连接真实搜索、通讯录及创建入口。
+// 展示聊天列表和加号动作菜单，连接真实搜索、通讯录及创建入口。 / Display the chat list and the plus action menu, connect real search, address book and create entrance.
 
-/// 聊天页加号菜单 4 个动作的可注入入口。
+/// 聊天页加号菜单 4 个动作的可注入入口。 / The chat page plus menu has 4 actions that can be injected into the entrance.
 ///
-/// 默认全为 null，各动作走真实实现；测试整体替换后即可断言路由，
-/// 而不会真的拉起相机、建群页或通讯录（它们会触发 Isar / ChatRuntime / 相机）。
+/// 默认全为 null，各动作走真实实现；测试整体替换后即可断言路由， / The default is all null, and each action is actually implemented; after testing the overall replacement, assertions can be routed,
+/// 而不会真的拉起相机、建群页或通讯录（它们会触发 Isar / ChatRuntime / 相机）。 / And it won't really pull up the camera, build a group page or address book (they will trigger Isar / ChatRuntime / camera).
 class ChatEntryOpeners {
   const ChatEntryOpeners({
     this.openScan,
@@ -16,27 +16,27 @@ class ChatEntryOpeners {
     this.openAddFriend,
   });
 
-  /// 扫一扫 = 交易·扫一扫统一分派（扫到用户码按收款人进入转账）。
+  /// 扫一扫 = 交易·扫一扫统一分派（扫到用户码按收款人进入转账）。 / Scan = transaction · Scan unified distribution (scan to the user code to enter the transfer according to the payee).
   final ChatEntryOpener? openScan;
 
-  /// 收付款 = 展示本账户账户码（收款码 `k=4` 生成方待实现）。
+  /// 收付款 = 展示本账户账户码（收款码 `k=4` 生成方待实现）。 / Receipt and payment = display the account code of this account (the collection code `k=4` generator to be realized).
   final ChatEntryOpener? openReceivePay;
 
-  /// 发起聊天 = 同一通讯录多选页，单人私聊、多人建群。
+  /// 发起聊天 = 同一通讯录多选页，单人私聊、多人建群。 / Initiate a chat = multiple pages of the same address book, single-person private chat, multi-person group building.
   final ChatEntryOpener? openChat;
 
-  /// 加好友 = 扫对方二维码写入本人通讯录。
+  /// 加好友 = 扫对方二维码写入本人通讯录。 / Add friends = Scan the QR code of the other party and write it into your address book.
   final ChatEntryOpener? openAddFriend;
 }
 
-/// 加号菜单单个动作的入口签名；默认钱包等依赖一律由真实实现内部解析，
-/// 注入替身时不触碰 CitizenSDK 钱包、Isar 或相机。
+/// 加号菜单单个动作的入口签名；默认钱包等依赖一律由真实实现内部解析， / The entrance signature of a single action in the plus menu; default wallets and other dependencies are all realized internally by reality,
+/// 注入替身时不触碰 CitizenSDK 钱包、Isar 或相机。 / Do not touch the CitizenSDK wallet, Isar or camera when injecting a stand-in.
 typedef ChatEntryOpener = Future<void> Function(BuildContext context);
 
-/// 公民“聊天”Tab。
+/// 公民“聊天”Tab。 / Citizen "Chat" Tab.
 ///
-/// 顶部为搜索框（进入 [ChatSearchPage]），右上角加号弹出 4 个入口：
-/// 扫一扫 / 收付款 / 加好友 / 发起聊天。会话列表在其下方。
+/// 顶部为搜索框（进入 [ChatSearchPage]），右上角加号弹出 4 个入口： / At the top is the search box (enter [ChatSearchPage]), and the plus sign in the upper right corner pops up 4 entrances:
+/// 扫一扫 / 收付款 / 加好友 / 发起聊天。会话列表在其下方。 / Scan / Receive payment / Add friends / Start a chat. The list of sessions is below it.
 class ChatTab extends StatefulWidget {
   ChatTab({
     super.key,
@@ -55,7 +55,7 @@ class ChatTab extends StatefulWidget {
     this.contactService,
   }) : store = store ?? runtime.store;
 
-  /// 生产固定使用同一 ChatRuntime 的 Store；显式值只用于不启动原生运行时的组件测试。
+  /// 生产固定使用同一 ChatRuntime 的 Store；显式值只用于不启动原生运行时的组件测试。 / Production fixed Store using the same ChatRuntime; explicit values are only used for component testing without starting the native runtime.
   final ChatStore store;
   final CitizenSdk? wallet;
   final String? cidNumber;
@@ -64,7 +64,7 @@ class ChatTab extends StatefulWidget {
   final ValueListenable<int>? selectedTab;
   final int tabIndex;
 
-  /// 加号菜单动作入口；仅测试注入，正式运行为 null 走真实实现。
+  /// 加号菜单动作入口；仅测试注入，正式运行为 null 走真实实现。 / Plus menu action entrance; only test injection, officially run for null real implementation.
   final ChatEntryOpeners? openers;
   final CitizenProfileApi? profileApi;
   final CitizenProfileCache? profileCache;
@@ -78,8 +78,8 @@ class ChatTab extends StatefulWidget {
 
 class _ChatTabState extends State<ChatTab> {
   List<ChatConversationPreview> _conversations = const [];
-  // 用户确认删除后先从所有页面读取结果中屏蔽该会话；物理清理即使仍在
-  // 等待文件 lease，Realtime 或路由返回重载也不得把卡片重新插回。
+  // 用户确认删除后先从所有页面读取结果中屏蔽该会话；物理清理即使仍在 / After the user confirms the deletion, the session will be blocked from all page reading results first; even if the physical cleaning is still
+  // 等待文件 lease，Realtime 或路由返回重载也不得把卡片重新插回。 / Wait for the file lease, Realtime or the route return to overload and do not reinsert the card.
   final Set<String> _conversationDeletesInFlight = <String>{};
   late final CitizenProfileCache _profileCache =
       widget.profileCache ?? const CitizenProfileCache();
@@ -264,8 +264,8 @@ class _ChatTabState extends State<ChatTab> {
     }
   }
 
-  /// init、进入 Tab、App resume 全部汇入同一个 coordinator；同一时刻只允许
-  /// 一个 reload/sync 链，避免系统 UI 导致 lifecycle 抖动时重复初始化。
+  /// init、进入 Tab、App resume 全部汇入同一个 coordinator；同一时刻只允许 / Init, enter Tab, App resume are all transferred to the same coordinator; only allowed at the same time
+  /// 一个 reload/sync 链，避免系统 UI 导致 lifecycle 抖动时重复初始化。 / A reload/sync chain to avoid repeated initialization when the system UI causes lifecycle jitter.
   void _requestCoordinate() => _listController.requestCoordinate();
 
   Future<void> _onWalletsChanged() async {
@@ -306,8 +306,8 @@ class _ChatTabState extends State<ChatTab> {
     }
   }
 
-  /// 本地加载世代号。切默认钱包后并发 reload 乱序完成时，旧身份不得覆写
-  /// 新身份；网络与 MLS 后台任务由 聊天列表控制器的内部世代隔离。
+  /// 本地加载世代号。切默认钱包后并发 reload 乱序完成时，旧身份不得覆写 / Local load generation. When concurrent reloads finish out of order after changing the default wallet, results for an old identity must not overwrite
+  /// 新身份；网络与 MLS 后台任务由 聊天列表控制器的内部世代隔离。 / New identity; network and MLS background tasks are isolated by the internal generation of the chat list controller.
   SquareApiClient? _blocksApi;
 
   void _onBlocksChanged() {
@@ -360,14 +360,14 @@ class _ChatTabState extends State<ChatTab> {
         _accountId = activeWallet;
       });
       if (ownerUserId.isEmpty) {
-        // 默认账户未注册 CID 是合法状态；禁止回退到其他账户，必须在此
-        // 短路。会话存储读取第一步就要解析密钥绑定,对未注册身份必抛
-        // 缺失身份时保持所属账户隔离，不读其它账户缓存或启动实时连接。
+        // 默认账户未注册 CID 是合法状态；禁止回退到其他账户，必须在此 / The default account is not registered. CID is in a legal state; it is forbidden to return to other accounts. It must be here.
+        // 短路。会话存储读取第一步就要解析密钥绑定,对未注册身份必抛 / Short circuit. The first step of session storage reading is to parse the key binding, and the unregistered identity must be thrown away.
+        // 缺失身份时保持所属账户隔离，不读其它账户缓存或启动实时连接。 / When the identity is missing, keep the account isolated, do not read the cache of other accounts or start the real-time connection.
         _pauseSync();
         return;
       }
-      // 本地阶段只读 ChatIsar。发送队列、Realtime、MLS、FCM 与唤醒端点
-      // 全部在本地结果显示后静默执行，不得延长本地加载过程。
+      // 本地阶段只读 ChatIsar。发送队列、Realtime、MLS、FCM 与唤醒端点 / Only read ChatIsar in the local stage. Sending queue, Realtime, MLS, FCM and wake-up endpoint
+      // 全部在本地结果显示后静默执行，不得延长本地加载过程。 / All of them will be executed silently after the local results are displayed, and the local loading process shall not be extended.
       unawaited(
         _loadChatBlocks(
           _blocksApi,
@@ -409,14 +409,14 @@ class _ChatTabState extends State<ChatTab> {
       if (syncFirst) {
         _listController.synchronizeScope(serviceAccountId);
       } else if (mounted && _isActive && generation == _reloadGeneration) {
-        // 二级页返回只需恢复既有既有Realtime订阅，不重复执行首次补发链。
+        // 二级页返回只需恢复既有既有Realtime订阅，不重复执行首次补发链。 / The secondary page return only needs to restore the existing Realtime subscription, and do not repeat the first reissue chain.
         _listController.configureScope(serviceAccountId);
       }
     }
   }
 
-  /// 本地首屏完成后静默收敛聊天服务。该 Future 不进入页面 loading/error，
-  /// 服务失败时保留已经显示的本地列表，由后续连接恢复或下一次进入页面重试。
+  /// 本地首屏完成后静默收敛聊天服务。该 Future 不进入页面 loading/error， / After the completion of the local first screen, the chat service will converge silently. The Future does not enter the page loading/error,
+  /// 服务失败时保留已经显示的本地列表，由后续连接恢复或下一次进入页面重试。 / When the service fails, keep the local list that has been displayed and restore it by subsequent connections or try again the next time you enter the page.
   Iterable<String> _directPeerCidNumbers(
     List<ChatConversationPreview> conversations,
   ) sync* {
@@ -429,7 +429,7 @@ class _ChatTabState extends State<ChatTab> {
     }
   }
 
-  /// Chat UI 只按 CID 联合读取 UserIsar 公开资料；不会向 ChatIsar 增加头像、昵称或会员列。
+  /// Chat UI 只按 CID 联合读取 UserIsar 公开资料；不会向 ChatIsar 增加头像、昵称或会员列。 / Chat UI only reads UserIsar public information jointly according to CID; it will not add avatars, nicknames or member columns to ChatIsar.
   Future<void> _readCachedPeerProfiles(
     List<ChatConversationPreview> conversations, {
     bool force = false,
@@ -472,7 +472,7 @@ class _ChatTabState extends State<ChatTab> {
           _peerProfileMedia[peer] = media;
           _resolvedPeerCidNumbers.add(peer);
         } on Object {
-          /* 单个本地资料故障不阻塞本机消息列表。 */
+          /* 单个本地资料故障不阻塞本机消息列表。 / A single local data failure does not block the local message list. */
         }
       }),
     );
@@ -481,8 +481,8 @@ class _ChatTabState extends State<ChatTab> {
     }
   }
 
-  /// 会话标题先用 ChatIsar 已有预览立即显示；公开资料缓存随后把中性头像替换为真实
-  /// 头像。进入页的远端补齐在本地结果之后执行，沿用资料模块的限速及持久存储。
+  /// 会话标题先用 ChatIsar 已有预览立即显示；公开资料缓存随后把中性头像替换为真实 / The conversation title is displayed immediately with ChatIsar's preview; the public information cache then replaces the neutral avatar with the real one.
+  /// 头像。进入页的远端补齐在本地结果之后执行，沿用资料模块的限速及持久存储。 / Avatar. The remote replenishment of the page is executed after the local results, following the speed limit and persistent storage of the data module.
   Future<void> _hydratePeerProfiles(
     List<ChatConversationPreview> conversations, {
     bool refreshRemote = false,
@@ -500,11 +500,11 @@ class _ChatTabState extends State<ChatTab> {
         }
       }
     } on Exception {
-      // 公开资料是 Chat UI 的联合展示数据；失败不影响加密会话本身。
+      // 公开资料是 Chat UI 的联合展示数据；失败不影响加密会话本身。 / Public data is the joint display data of Chat UI; failure does not affect the encryption session itself.
     }
   }
 
-  /// 同一页面批次排队、最多两个读取；迟到结果不得跨CID或账户回填。
+  /// 同一页面批次排队、最多两个读取；迟到结果不得跨CID或账户回填。 / Batch queues on the same page, up to two readings; late results cannot be filled back across CID or accounts.
   void _restorePeerProfiles(
     List<ChatConversationPreview> conversations,
     int generation,
@@ -548,20 +548,20 @@ class _ChatTabState extends State<ChatTab> {
                 await _readCachedPeerProfiles([preview], force: true);
               }
             } on Object {
-              // 单个头像恢复失败保持原本地展示，不显示连接或资料提示。
+              // 单个头像恢复失败保持原本地展示，不显示连接或资料提示。 / If a single avatar recovery fails, it will remain displayed in its original state, and the connection or data prompt will not be displayed.
             }
           }
         }
 
         await Future.wait([read(), read()]);
       } on Object {
-        // 当前身份尚未就绪时保持本地列表，下次进入沿原资料入口恢复。
+        // 当前身份尚未就绪时保持本地列表，下次进入沿原资料入口恢复。 / Maintain the local list when the current identity is not ready, and restore it along the original data entrance next time.
       }
     });
   }
 
-  /// 通讯录备注是本机私人数据，只与当前 CID 下的直接会话联合展示。读取失败不阻塞
-  /// ChatIsar 首屏，也不允许用 CID 代替昵称回退到界面。
+  /// 通讯录备注是本机私人数据，只与当前 CID 下的直接会话联合展示。读取失败不阻塞 / The address book notes are local private data and are only displayed in conjunction with the direct session under the current CID. Reading failure does not block
+  /// ChatIsar 首屏，也不允许用 CID 代替昵称回退到界面。 / On the first screen of ChatIsar, it is also not allowed to use CID instead of nicknames to revert to the interface.
   Future<void> _hydrateContactRemarks(
     List<ChatConversationPreview> conversations,
   ) async {
@@ -593,7 +593,7 @@ class _ChatTabState extends State<ChatTab> {
           ..addAll(remarks);
       });
     } on Exception {
-      // 通讯录不可用不影响消息收发；卡片继续显示公开昵称或稳定默认昵称。
+      // 通讯录不可用不影响消息收发；卡片继续显示公开昵称或稳定默认昵称。 / The unavailability of the address book does not affect the sending and receiving of messages; the card continues to display public nicknames or stable default nicknames.
     }
   }
 
@@ -647,9 +647,9 @@ class _ChatTabState extends State<ChatTab> {
     return widget.runtime.deleteLocalConversation(conversationId);
   }
 
-  /// 逻辑删除先于物理删除完成：调用本方法的同步阶段立刻移除卡片并登记过滤，
-  /// 返回的 Future 只代表后台 Store/附件清理。成功后解除过滤；失败才恢复
-  /// 本地真值并显示错误，不能让页面因等待内部锁而停在不可操作状态。
+  /// 逻辑删除先于物理删除完成：调用本方法的同步阶段立刻移除卡片并登记过滤， / Logical deletion is completed before physical deletion: the synchronization stage of calling this method immediately removes the card and registers the filter.
+  /// 返回的 Future 只代表后台 Store/附件清理。成功后解除过滤；失败才恢复 / The returned Future only represents the background Store/accessory cleanup. Unfilter after success; resume only after failure
+  /// 本地真值并显示错误，不能让页面因等待内部锁而停在不可操作状态。 / The local true value and display error cannot allow the page to stop in an inoperable state due to waiting for internal lock.
   Future<void> _deleteConversationInBackground(String conversationId) async {
     final generation = _controllerGeneration,
         cid = _cidNumber,
@@ -762,7 +762,7 @@ class _ChatTabState extends State<ChatTab> {
     _openDirectConversation(preview);
   }
 
-  /// 没有默认钱包账户时不发起业务动作；冷热钱包均可作为当前账户。
+  /// 没有默认钱包账户时不发起业务动作；冷热钱包均可作为当前账户。 / When there is no default wallet account, do not initiate business actions; hot and cold wallets can be used as current accounts.
   bool _requireAccount() {
     if (_checkingIdentity) {
       return false;
@@ -773,9 +773,9 @@ class _ChatTabState extends State<ChatTab> {
     return true;
   }
 
-  /// 聊天业务先由公民号门禁判定；私信、群聊、加好友动作继续复核账户与 CID。
+  /// 聊天业务先由公民号门禁判定；私信、群聊、加好友动作继续复核账户与 CID。 / Chat business will be judged by the citizen account access control first; private message, group chat, and friend addition actions will continue to review the account and CID.
   ///
-  /// 未注册时只保留页面内统一注册引导；动作不得绕过引导直接弹注册面板。
+  /// 未注册时只保留页面内统一注册引导；动作不得绕过引导直接弹注册面板。 / If you are not registered, only keep the unified registration guide on the page; the action must not bypass the guide and directly pop up the registration panel.
   bool _requireChatIdentity() {
     if (!_requireAccount()) {
       return false;
@@ -787,7 +787,7 @@ class _ChatTabState extends State<ChatTab> {
     return true;
   }
 
-  /// 加号菜单动作分派。
+  /// 加号菜单动作分派。 / The action of the plus sign menu is assigned.
   Future<void> _onEntryAction(_ChatEntryAction action) async {
     switch (action) {
       case _ChatEntryAction.scan:
@@ -801,7 +801,7 @@ class _ChatTabState extends State<ChatTab> {
     }
   }
 
-  /// 扫一扫 = 交易·扫一扫统一分派；扫到用户码按收款人进入转账。
+  /// 扫一扫 = 交易·扫一扫统一分派；扫到用户码按收款人进入转账。 / Scan = transaction · Scan unified distribution; scan the user code to enter the transfer according to the payee.
   Future<void> _openScan() async {
     final opener = widget.openers?.openScan;
     if (opener != null) {
@@ -822,10 +822,10 @@ class _ChatTabState extends State<ChatTab> {
     );
   }
 
-  /// 收付款 = 展示本账户账户码（`k=5`），他人扫码后按账户向我转账。
+  /// 收付款 = 展示本账户账户码（`k=5`），他人扫码后按账户向我转账。 / Receive and pay = display the account code of this account (`k=5`), and transfer money to me according to the account after others scan the code.
   ///
-  /// 本入口最终归属是收款码（`k=4`，带金额与备注、临时有效），当前其生成方尚未实现，
-  /// 暂出账户码；收款码落地时只切这一处，码型契约由共享 QR registry 固定。
+  /// 本入口最终归属是收款码（`k=4`，带金额与备注、临时有效），当前其生成方尚未实现， / The final attribution of this entrance is the collection code (`k=4`, with amount and remarks, temporarily valid). At present, its generator has not been realized.
+  /// 暂出账户码；收款码落地时只切这一处，码型契约由共享 QR registry 固定。 / Temporary account code; only this place is cut when the collection code is landed, and the code-type contract is fixed by the shared QR registry.
   Future<void> _openReceivePay() async {
     if (!_requireAccount()) {
       return;
@@ -853,7 +853,7 @@ class _ChatTabState extends State<ChatTab> {
     );
   }
 
-  /// 统一选择联系人；选择页退出后以当前有效上下文打开原聊天页面。
+  /// 统一选择联系人；选择页退出后以当前有效上下文打开原聊天页面。 / Select the contact person uniformly; after exiting the selection page, open the original chat page with the current valid context.
   Future<void> _openChat() async {
     if (!_requireChatIdentity()) return;
     final opener = widget.openers?.openChat;
@@ -888,7 +888,7 @@ class _ChatTabState extends State<ChatTab> {
     if (mounted) await _reload();
   }
 
-  /// 加好友 = 扫对方二维码写入本人密文通讯录。
+  /// 加好友 = 扫对方二维码写入本人密文通讯录。 / Add friends = Scan the other party's QR code and write it into your password address book.
   Future<void> _openAddFriend() async {
     if (!_requireChatIdentity()) {
       return;
@@ -901,7 +901,7 @@ class _ChatTabState extends State<ChatTab> {
     await scanAndAddContact(context);
   }
 
-  /// 搜索 = 进入独立搜索页；透传 store 与账户，避免搜索页重复解析依赖。
+  /// 搜索 = 进入独立搜索页；透传 store 与账户，避免搜索页重复解析依赖。 / Search = enter the independent search page; pass through the store and account to avoid the search page's repeated parsing dependencies.
   Future<void> _openSearch() async {
     if (!_requireChatIdentity()) {
       return;
@@ -1064,13 +1064,13 @@ class _ChatTabState extends State<ChatTab> {
   }
 }
 
-/// 加号菜单的 4 个动作。
+/// 加号菜单的 4 个动作。 / The 4 actions of the plus menu.
 enum _ChatEntryAction { scan, receivePay, startChat, addFriend }
 
-/// 加号菜单的一项：图标 + 文案。
+/// 加号菜单的一项：图标 + 文案。 / One item of the plus menu: icon + copy.
 ///
-/// [asset] 与 [icon] 二选一：扫一扫必须用与「交易 → 扫一扫」同一份
-/// `assets/icons/scan-line.svg`（扫码图标），不能拿 Material 的二维码图标顶替。
+/// [asset] 与 [icon] 二选一：扫一扫必须用与「交易 → 扫一扫」同一份 / [Asset] and [icon] choose one: Scanning must use the same copy as "Transaction → Scan"
+/// `assets/icons/scan-line.svg`（扫码图标），不能拿 Material 的二维码图标顶替。 / `assets/icons/scan-line.svg` (scan icon), cannot be replaced by the QR code icon of Material.
 class _ChatEntryItem {
   const _ChatEntryItem(this.action, this.label, {this.icon, this.asset});
 
@@ -1096,7 +1096,7 @@ const List<_ChatEntryItem> _chatEntryItems = [
     '加好友',
     icon: Icons.person_add_alt_1_outlined,
   ),
-  // 与底部导航「聊天」tab 同一个图标，保持同一语义同一形。
+  // 与底部导航「聊天」tab 同一个图标，保持同一语义同一形。 / The same icon as the "Chat" tab at the bottom of the navigation, maintaining the same semantics and shape.
   _ChatEntryItem(
     _ChatEntryAction.startChat,
     '发起聊天',
@@ -1125,4 +1125,4 @@ Future<bool> _confirmDeleteConversationList(BuildContext context) async {
   return confirmed ?? false;
 }
 
-/// 群聊打开器；测试可注入替身，正式运行走 [openGroupChat]。
+/// 群聊打开器；测试可注入替身，正式运行走 [openGroupChat]。 / Group chat opener; the test can inject the alias and officially run [openGroupChat].

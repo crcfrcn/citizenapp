@@ -1,4 +1,4 @@
-// 以真实MLS验证多设备分块附件、持久确认及篡改和错序拒绝。
+// 以真实MLS验证多设备分块附件、持久确认及篡改和错序拒绝。 / Use real MLS to verify multi-device block attachments, persistent confirmation and tampering and wrong order rejection.
 
 import 'dart:convert';
 import 'dart:io';
@@ -12,7 +12,7 @@ import 'package:chat/mls/store.dart';
 import 'package:citizen_testing/chat/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 以真实MLS验证多设备分块附件、持久确认及篡改和错序拒绝。
+// 以真实MLS验证多设备分块附件、持久确认及篡改和错序拒绝。 / Use real MLS to verify multi-device block attachments, persistent confirmation and tampering and wrong order rejection.
 
 void main() {
   requireMlsTestLibrary();
@@ -432,7 +432,7 @@ void main() {
         'group_id': control.attachmentGroupId!,
       });
       expect(p['next_chunk'], index == 2 ? 1 : 0);
-      // 完整描述不同的重试也不能接管该接收链。
+      // 完整描述不同的重试也不能接管该接收链。 / A retry with a different complete descriptor must not take over this receiving chain either.
       await expectLater(
         receiver.attachment().open(
           content: control,
@@ -539,6 +539,6 @@ void main() {
     );
     expect(await MlsAttachment.digest(output), control.plainSha256);
     await b.attachment().finish(control.attachmentGroupId!);
-    // 72MiB真实FFI包含144次块验密和磁盘提交，给予有限独立预算，断言不变。
+    // 72MiB真实FFI包含144次块验密和磁盘提交，给予有限独立预算，断言不变。 / 72MiB real FFI contains 144 block verifications and disk submissions, giving a limited independent budget, and assertions unchanged.
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

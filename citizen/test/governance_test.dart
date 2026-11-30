@@ -1,4 +1,4 @@
-// 验证治理页面。
+// 验证治理页面。 / Verify the governance page.
 
 import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -23,10 +23,10 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/institution/navigation.dart';
 import 'package:citizen_testing/database.dart';
 
-// 验证治理分组排序持久化、公民导航惰性装配及首帧结构。
+// 验证治理分组排序持久化、公民导航惰性装配及首帧结构。 / Verify the persistence of governance grouping sorting, the lazy assembly of citizen navigation and the first frame structure.
 
-// 治理 tab 视图(机构界面整合)测试 —— 替代旧 governance_list_page_test。
-// 机构改由统一目录按机构码加载(注入 seeded fake 仓库),分组/折叠/拖拽 UI 保持。
+// 治理 tab 视图(机构界面整合)测试 —— 替代旧 governance_list_page_test。 / Governance tab view (organizational interface integration) test - replace the old governance_list_page_test.
+// 机构改由统一目录按机构码加载(注入 seeded fake 仓库),分组/折叠/拖拽 UI 保持。 / The institution is loaded by the unified directory according to the institution code (injected seeded fake repository), grouping/folding/dragging UI to maintain.
 
 class _GuestUserContext implements CurrentUserContext {
   @override
@@ -36,7 +36,7 @@ class _GuestUserContext implements CurrentUserContext {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 用真实导航验证业务页的生命周期与本地交互状态，不触发链读。
+/// 用真实导航验证业务页的生命周期与本地交互状态，不触发链读。 / Use real navigation to verify the lifecycle and local interaction status of the business page, and do not trigger chain reading.
 class _ProposalProbe extends StatefulWidget {
   const _ProposalProbe();
 
@@ -54,7 +54,7 @@ class _ProposalProbeState extends State<_ProposalProbe> {
   );
 }
 
-/// 导航专用的目录失败夹具仍使用真实机构详情与生产路由，不开启另一套Isar。
+/// 导航专用的目录失败夹具仍使用真实机构详情与生产路由，不开启另一套Isar。 / Navigation-specific directory failure fixtures still uses real institutional details and production routing, and does not open another set of Isar.
 class _UnavailableDetailRepository extends InstitutionRepository {
   _UnavailableDetailRepository(InstitutionRepository source)
     : super(directory: source.directory);
@@ -62,7 +62,7 @@ class _UnavailableDetailRepository extends InstitutionRepository {
   Future<Institution?> getByCid(String cidNumber) async => null;
 }
 
-/// 构造统一机构(helper 纯函数测试用)。
+/// 构造统一机构(helper 纯函数测试用)。 / Construct a unified mechanism (helper for pure function testing).
 Institution _inst(String name, String cid, String code) =>
     Institution(cidNumber: cid, fullName: name, shortName: name, orgCode: code);
 
@@ -112,7 +112,7 @@ class _FakeGovernanceInstitutionOrderStore
   }
 }
 
-/// seeded fake 仓库:目录按机构码返回 NRC/PRC/PRB 测试机构。
+/// seeded fake 仓库:目录按机构码返回 NRC/PRC/PRB 测试机构。 / Seeded fake repository: The directory returns the NRC/PRC/PRB test institution according to the institution code.
 Future<InstitutionRepository> _buildRepo({
   required List<({String name, String cid})> councils,
   required List<({String name, String cid})> banks,
@@ -145,7 +145,7 @@ Future<void> _pumpPage(
       providers: [
         Provider<CitizenSdk?>.value(value: sdk),
         if (sdk != null)
-          // 本例只验导航；链读取明确失败，不留下未启动链服务的在途余额请求。
+          // 本例只验导航；链读取明确失败，不留下未启动链服务的在途余额请求。 / This example only checks the navigation; the chain reading is clearly failed, leaving no in-tray balance request for the unstarted chain service.
           Provider<CitizenBalances>.value(value: CitizenBalances(
             getAccountBalances: (_) async => throw StateError('导航夹具链读不可用'),
           )),
@@ -220,7 +220,7 @@ void main() {
     for (final label in ['提案', '立法', '选举', '治理', '公权']) {
       expect(find.text(label), findsOneWidget);
     }
-    // 二级导航进入原页面标题区域，不再被“公民”标题占据一整行。
+    // 二级导航进入原页面标题区域，不再被“公民”标题占据一整行。 / The second-level navigation enters the title area of the original page, and is no longer occupied by the title of "citizen".
     expect(tester.getTopLeft(find.text('提案')).dy, lessThan(45));
     expect(find.text('提案动态'), findsOneWidget);
     expect(find.text('待我投票 0'), findsOneWidget);
@@ -393,7 +393,7 @@ void main() {
     expect(readDone, isTrue, reason: '导航触发的真实目录读取必须在测试结束前完成');
     expect(readError, isNull);
     await reading;
-    // 页面在Widget测试绑定内释放；Core由既有夹具在测试结束后关闭并核验资源。
+    // 页面在Widget测试绑定内释放；Core由既有夹具在测试结束后关闭并核验资源。 / The page is released in the widget test binding; Core is closed by existing fixtures after the test and the resources are verified.
     await tester.pumpWidget(const SizedBox.shrink());
   });
   });

@@ -1,12 +1,12 @@
-// 编解码订阅状态、档位方案及带当前价格的链调用。
+// 编解码订阅状态、档位方案及带当前价格的链调用。 / Code and decode subscription status, gear scheme and chain call with current price.
 
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 
-// 编解码会员和创作者订阅状态、方案及带当前价格的链调用。
+// 编解码会员和创作者订阅状态、方案及带当前价格的链调用。 / Code and decode the subscription status of members and creators, plans and chain calls with current prices.
 
-/// 创作者链上付款档位中的周期价格。
+/// 创作者链上付款档位中的周期价格。 / The cycle price in the payment gear on the creator chain.
 class CreatorPeriodPriceInput {
   const CreatorPeriodPriceInput({
     required this.billingPeriod,
@@ -17,7 +17,7 @@ class CreatorPeriodPriceInput {
   final BigInt priceFen;
 }
 
-/// 创作者覆盖式提交的链上付款档位；档位名与价格在同一交易中原子写入链上。
+/// 创作者覆盖式提交的链上付款档位；档位名与价格在同一交易中原子写入链上。 / On-chain payment tiers submitted as a replacement by the creator; tier names and prices are written atomically in the same transaction.
 class CreatorTierInput {
   const CreatorTierInput({
     required this.tierId,
@@ -30,7 +30,7 @@ class CreatorTierInput {
   final List<CreatorPeriodPriceInput> pricesFen;
 }
 
-/// finalized `Subscriptions` 中的平台或创作者付款计划。
+/// finalized `Subscriptions` 中的平台或创作者付款计划。 / The platform or creator payment plan in the finalized `Subscriptions`.
 class ChainSubscriptionPlan {
   const ChainSubscriptionPlan.platform(this.memberLevel)
     : kind = 'platform',
@@ -47,7 +47,7 @@ class ChainSubscriptionPlan {
   final String? billingPeriod;
 }
 
-/// 链上订阅真态；所有时间字段均为 UTC Unix 毫秒时间戳。
+/// 链上订阅真态；所有时间字段均为 UTC Unix 毫秒时间戳。 / On-chain subscription true state; all time fields are UTC Unix millisecond timestamps.
 class ChainSubscriptionState {
   const ChainSubscriptionState({
     required this.plan,
@@ -67,21 +67,21 @@ class ChainSubscriptionState {
   final int paidUntil;
   final String subState;
 
-  /// 订阅者已授权用于自动续费的价格；创作者改价后据此提示重新签名。
+  /// 订阅者已授权用于自动续费的价格；创作者改价后据此提示重新签名。 / The subscriber has authorized the price of automatic renewal; the creator will re-sign according to this prompt after changing the price.
   final BigInt priceFen;
 
-  /// 挂起原因：`needReconsent` / `insufficientBalance` /
-  /// `identityBindingUnavailable` / `null`（非挂起态）。
+  /// 挂起原因：`needReconsent` / `insufficientBalance` / / Reason for suspension: `needReconsent` / `insufficientBalance` /
+  /// `identityBindingUnavailable` / `null`（非挂起态）。 / `identityBindingUnavailable` / `null` (non-hanging state).
   final String? suspendReason;
 
-  /// Active 与已签名取消但仍在已付周期内的 Cancelled 都继续提供权益；
-  /// suspended / issuerPaused 暂停期无权益。
+  /// Active 与已签名取消但仍在已付周期内的 Cancelled 都继续提供权益； / Both Active and Cancelled who have been signed and canceled but are still in the paid cycle continue to provide rights and interests;
+  /// suspended / issuerPaused 暂停期无权益。 / Suspended / issuerPaused There are no rights and interests during the suspension period.
   bool isEffectiveAt(int chainNowMs) =>
       (subState == 'active' || subState == 'cancelled') &&
       chainNowMs < paidUntil;
 }
 
-/// 同一 finalized 区块上的订阅状态与共识时间戳，避免本机时钟参与权益判断。
+/// 同一 finalized 区块上的订阅状态与共识时间戳，避免本机时钟参与权益判断。 / The subscription status and consensus timestamp on the same finalized block avoid the participation of the local clock in the judgment of rights and interests.
 class FinalizedSubscriptionSnapshot {
   const FinalizedSubscriptionSnapshot({
     required this.state,
@@ -94,7 +94,7 @@ class FinalizedSubscriptionSnapshot {
   final CitizenBlockRef block;
 }
 
-/// finalized `CreatorPlans` 中的单个链上付款档位。
+/// finalized `CreatorPlans` 中的单个链上付款档位。 / A single on-chain payment gear in finalized `CreatorPlans`.
 class ChainCreatorTier {
   const ChainCreatorTier({
     required this.tierId,
@@ -104,12 +104,12 @@ class ChainCreatorTier {
 
   final String tierId;
 
-  /// runtime 升级前已经存在的付款计划可能暂时没有链上名称。
+  /// runtime 升级前已经存在的付款计划可能暂时没有链上名称。 / The payment plan that already exists before the runtime upgrade may not have an on-chain name for the time being.
   final String? tierName;
   final Map<String, BigInt> pricesFen;
 }
 
-/// 一次账户签名交易 finalized 后的最小定位；Cloudflare 按哈希从该区块取得交易。
+/// 一次账户签名交易 finalized 后的最小定位；Cloudflare 按哈希从该区块取得交易。 / The minimum positioning after an account signature transaction is finalized; Cloudflare obtains transactions from the block by hash.
 typedef FinalizedSubscriptionTransaction = ({
   String txHash,
   int usedNonce,
@@ -117,10 +117,10 @@ typedef FinalizedSubscriptionTransaction = ({
   int blockNumber,
 });
 
-/// Square 订阅 SCALE 与标准热钱包 extrinsic 入口。
+/// Square 订阅 SCALE 与标准热钱包 extrinsic 入口。 / Square subscription SCALE and standard hot wallet extrinsic entrance.
 ///
-/// CitizenApp 只提交需要账户签名的订阅、取消、换档和创作者档位管理。首次扣款后的
-/// 真实公历到期时间及后续自动扣款全部由 runtime 根据共识时间戳完成。
+/// CitizenApp 只提交需要账户签名的订阅、取消、换档和创作者档位管理。首次扣款后的 / CitizenApp only submits subscription, cancellation, file change and creator file management that requires account signature. After the first deduction
+/// 真实公历到期时间及后续自动扣款全部由 runtime 根据共识时间戳完成。 / The real Gregorian expiration time and subsequent automatic deductions are all completed by runtime according to the consensus time stamp.
 class SubscriptionChain {
   SubscriptionChain({
     CitizenSdk? chain,
@@ -346,7 +346,7 @@ class SubscriptionChain {
     externalSigning: externalSigning,
   );
 
-  /// 创作者一次签名覆盖链上付款档位；Cloudflare 保存展示字段时不得再索要业务签名。
+  /// 创作者一次签名覆盖链上付款档位；Cloudflare 保存展示字段时不得再索要业务签名。 / The creator's signature covers the payment gear on the chain at a time; Cloudflare shall not request a business signature when saving the display field.
   Future<FinalizedSubscriptionTransaction> setCreatorPlans({
     required Uint8List signerPublicKey,
     required List<CreatorTierInput> tiers,
@@ -363,7 +363,7 @@ class SubscriptionChain {
     externalSigning: externalSigning,
   );
 
-  /// 只更新既有档位名称，不改变价格、订阅授权或续费状态。
+  /// 只更新既有档位名称，不改变价格、订阅授权或续费状态。 / Only update the existing gear name, and do not change the price, subscription authorization or renewal status.
   Future<FinalizedSubscriptionTransaction> updateCreatorTierName({
     required Uint8List signerPublicKey,
     required String tierId,
@@ -382,7 +382,7 @@ class SubscriptionChain {
     externalSigning: externalSigning,
   );
 
-  /// 在同一个 finalized 区块读取订阅真态与 `Timestamp.Now`。
+  /// 在同一个 finalized 区块读取订阅真态与 `Timestamp.Now`。 / Read the subscription truth and `Timestamp.Now` in the same finalized block.
   Future<FinalizedSubscriptionSnapshot> fetchSubscriptionSnapshot({
     required String cidNumber,
     String? creatorCid,
@@ -411,7 +411,7 @@ class SubscriptionChain {
     );
   }
 
-  /// 在同一个 finalized 区块读取创作者付款档位及其链上名称。
+  /// 在同一个 finalized 区块读取创作者付款档位及其链上名称。 / Read the creator's payment file and its chain name in the same finalized block.
   Future<List<ChainCreatorTier>> fetchCreatorPlans(
     String creatorCid, {
     CitizenBlockRef? at,
@@ -420,10 +420,10 @@ class SubscriptionChain {
     return fetchCreatorPlansAtBlock(creatorCid, block);
   }
 
-  /// 在调用方已经确认的 finalized 区块读取创作者档位。
+  /// 在调用方已经确认的 finalized 区块读取创作者档位。 / Read the creator file in the finalized block confirmed by the caller.
   ///
-  /// 创作者页先在某一 finalized 区块读取会员资格，再把同一区块哈希传入本方法，避免
-  /// 页面刷新期间重复取区块头，或把两个不同高度的会员态和创作者档位拼成一个快照。
+  /// 创作者页先在某一 finalized 区块读取会员资格，再把同一区块哈希传入本方法，避免 / The creator page first reads the membership in a finalized block, and then passs the same block hash into this method to avoid
+  /// 页面刷新期间重复取区块头，或把两个不同高度的会员态和创作者档位拼成一个快照。 / Repeat the block header during the page refresh, or put two different heights of membership status and creator gear into a snapshot.
   Future<List<ChainCreatorTier>> fetchCreatorPlansAtBlock(
     String creatorCid,
     CitizenBlockRef block,
@@ -689,7 +689,7 @@ class SubscriptionChain {
     _tierId(tierId),
   ]);
 
-  /// 严格解码 `SubscriptionState`；截断、非法枚举和尾随字节直接报错，禁止降级成无订阅。
+  /// 严格解码 `SubscriptionState`；截断、非法枚举和尾随字节直接报错，禁止降级成无订阅。 / Strictly decode `SubscriptionState`; truncation, illegal enumeration and tailing bytes directly report errors, and it is forbidden to downgrade to no subscription.
   static ChainSubscriptionState decodeSubscriptionState(Uint8List data) {
     final reader = _ScaleReader(data);
     final plan = _readPlan(reader);
@@ -736,7 +736,7 @@ class SubscriptionChain {
     );
   }
 
-  /// 严格解码 `CreatorTiers`；价格、周期和 tier_id 全部来自 finalized 链上真态。
+  /// 严格解码 `CreatorTiers`；价格、周期和 tier_id 全部来自 finalized 链上真态。 / Strictly decode `CreatorTiers`; price, cycle and tier_id all come from the true state on the finalized chain.
   static List<ChainCreatorTier> decodeCreatorPlans(Uint8List data) {
     final reader = _ScaleReader(data);
     final count = reader.compactLength(max: 10, allowZero: true);
@@ -770,7 +770,7 @@ class SubscriptionChain {
     return List.unmodifiable(tiers);
   }
 
-  /// 严格解码独立 `CreatorTierNames` storage；缺失由调用方表达为 null。
+  /// 严格解码独立 `CreatorTierNames` storage；缺失由调用方表达为 null。 / Strictly decode independent `CreatorTierNames` storage; the missing is expressed as null by the caller.
   static String decodeCreatorTierName(Uint8List data) {
     final reader = _ScaleReader(data);
     final tierName = reader.utf8String(maxByteLength: 80);

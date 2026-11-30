@@ -1,4 +1,4 @@
-// 验证会员缓存、核价、并发及失效处理。
+// 验证会员缓存、核价、并发及失效处理。 / Verify membership caching, price checks, concurrency, and invalidation handling.
 
 import 'dart:async';
 import 'dart:convert';
@@ -21,7 +21,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import '../fixtures.dart' show CreatorTestSecurity, CreatorTestUser;
 
-// 验证会员页面缓存、当前身份核对及价格按需刷新。
+// 验证会员页面缓存、当前身份核对及价格按需刷新。 / Verify the cache of the member page, check the current identity and refresh the price on demand.
 
 SquareSession sessionFor(CreatorTestUser user) => SquareSession(
   deviceId: testMlsDeviceId,

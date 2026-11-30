@@ -1,4 +1,4 @@
-// 导入草稿媒体并保留受控临时文件和擦除生命周期。
+// 导入草稿媒体并保留受控临时文件和擦除生命周期。 / Import draft media and retain controlled temporary files and lifecycle deletion.
 
 import 'dart:async';
 import 'dart:io';
@@ -9,15 +9,15 @@ import 'package:citizen_square/post/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-// 将草稿素材导入数据库，管理受控临时文件和擦除生命周期。
+// 将草稿素材导入数据库，管理受控临时文件和擦除生命周期。 / Import draft materials into the database, manage controlled temporary files and erase lifecycle.
 
 enum _ComposeDraftMediaLifecycle { active, closing, closed }
 
-/// 草稿媒体数据库导入与临时处理文件域。
-/// 持久内容只在 SocialIsar，临时文件丢失后从数据库重新生成。
+/// 草稿媒体数据库导入与临时处理文件域。 / Draft media database import and temporary processing file domain.
+/// 持久内容只在 SocialIsar，临时文件丢失后从数据库重新生成。 / Persistent content is only available on SocialIsar and is regenerated from the database after temporary files are lost.
 ///
-/// 文件操作使用独立串行队列和终态，数据库事务之外才进行文件操作。AppLock 显式擦除一旦进入
-/// closing，新写入会同步拒绝；晚到 copy 也会清除自己产生的目录，不能在擦除后复活。
+/// 文件操作使用独立串行队列和终态，数据库事务之外才进行文件操作。AppLock 显式擦除一旦进入 / File operations use a separate serial queue and terminal state, and run only outside database transactions. Once an explicit AppLock wipe enters
+/// closing，新写入会同步拒绝；晚到 copy 也会清除自己产生的目录，不能在擦除后复活。 / Closing, new entries will be rejected synchronously; late arrivals will also delete the directories they created themselves, and cannot be revived after deletion.
 class ComposeDraftMedia {
   const ComposeDraftMedia();
 
@@ -121,7 +121,7 @@ class ComposeDraftMedia {
     return root;
   }
 
-  /// 先校验并提交数据库，再生成可删除的处理文件；外部原文件不在这里删除。
+  /// 先校验并提交数据库，再生成可删除的处理文件；外部原文件不在这里删除。 / First verify and submit to the database, then generate the processing files that can be deleted; the original files from the outside will not be deleted here.
   static Future<SquareLocalMediaDraft> persist(
     String cidNumber,
     String draftId,
@@ -207,7 +207,7 @@ class ComposeDraftMedia {
     );
   }
 
-  /// 删除一条草稿的整个媒体目录；路径不存在时不创建任何目录。
+  /// 删除一条草稿的整个媒体目录；路径不存在时不创建任何目录。 / Delete the entire media directory of a draft; no directory is created if the path does not exist.
   static Future<void> deleteDir(String cidNumber, String draftId) {
     return _enqueueMutation(() async {
       final dir = await _draftDir(cidNumber, draftId, create: false);
@@ -254,7 +254,7 @@ class ComposeDraftMedia {
         }
         completer.complete(result);
       } catch (error, stackTrace) {
-        // 擦除后晚到的操作即使在数据库读取阶段失败，也必须清除已创建的处理目录。
+        // 擦除后晚到的操作即使在数据库读取阶段失败，也必须清除已创建的处理目录。 / Even if the operation that was delayed after deletion fails during the database read phase, the created processing directory must be cleared.
         if (_lifecycle != _ComposeDraftMediaLifecycle.active ||
             generation != _generation) {
           try {
@@ -270,7 +270,7 @@ class ComposeDraftMedia {
     return completer.future;
   }
 
-  /// AppLock 显式安全擦除调用；只删除草稿目录和可再生的媒体工作目录。
+  /// AppLock 显式安全擦除调用；只删除草稿目录和可再生的媒体工作目录。 / AppLock explicit secure wipe calls; only deletes the Draft directory and the recoverable media work directory.
   static Future<void> closeAndDeleteAll({
     Future<Directory> Function()? documentsDirectoryProvider,
   }) {
@@ -296,7 +296,7 @@ class ComposeDraftMedia {
     try {
       await _operationTail.timeout(_drainTimeout);
     } on TimeoutException {
-      // 晚到写入会在完成后检查 generation 并删除自己创建的草稿目录。
+      // 晚到写入会在完成后检查 generation 并删除自己创建的草稿目录。 / After the late-arrival write operation is completed, the generation will be checked and the draft directory you created will be deleted.
     }
     final root = await _root(
       create: false,

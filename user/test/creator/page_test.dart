@@ -1,4 +1,4 @@
-// 验证创作者通知刷新及订阅按钮交互。
+// 验证创作者通知刷新及订阅按钮交互。 / Verify the interaction between the creator's notification refresh and the subscription button.
 
 import 'dart:async';
 import 'package:citizen_chain/service.dart';
@@ -21,7 +21,7 @@ void main() {
   group('creator_subscribe_button_test', suite98);
 }
 
-// 验证通知状态不阻断概览刷新或引入额外链读取。
+// 验证通知状态不阻断概览刷新或引入额外链读取。 / Verify that the notification status does not block the overview refresh or introduce additional chain reading.
 
 class _Sessions extends Fake implements SquareSessionProvider {}
 
@@ -86,9 +86,9 @@ void suite72() {
   }
 }
 
-// 验证创作者有效档位控制订阅入口及二级操作。
+// 验证创作者有效档位控制订阅入口及二级操作。 / Verify the effective gear control of the creator's subscription entrance and secondary operation.
 
-/// 只覆盖订阅按钮的 CitizenServe 投影门禁：服务端返回有效档位才显示，其余隐藏。
+/// 只覆盖订阅按钮的 CitizenServe 投影门禁：服务端返回有效档位才显示，其余隐藏。 / CitizenServe projection access control that only covers the subscription button: the server returns to the valid gear to be displayed, and the rest is hidden.
 class _FakeSubscribeService implements CreatorSubscribeService {
   _FakeSubscribeService({required this.view, this.throwView = false});
 

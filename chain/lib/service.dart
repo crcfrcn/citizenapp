@@ -1,4 +1,4 @@
-// 统一调度同步、关注、缓存复核与生命周期，并导出包接口。
+// 统一调度同步、关注、缓存复核与生命周期，并导出包接口。 / Unified scheduling synchronization, attention, cache review and lifecycle, and export packet interface.
 
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -12,9 +12,9 @@ export 'reader.dart';
 export 'cache.dart';
 export 'subscription.dart';
 
-// 为每个SDK共享展示数据同步及价格缓存，协调前后台、账户和最终块变化。
+// 为每个SDK共享展示数据同步及价格缓存，协调前后台、账户和最终块变化。 / Share display data synchronization and price cache for each SDK, and coordinate front-back, account and final block changes.
 
-/// App内每个SDK只有一个同步器；UI数据走轻节点，服务端授权不进入此模型。
+/// App内每个SDK只有一个同步器；UI数据走轻节点，服务端授权不进入此模型。 / There is only one synchronizer for each SDK in the app; UI data goes through light nodes, and the server authorization does not enter this model.
 class ChainDataService extends ChangeNotifier {
   ChainDataService({
     required ChainDataReader reader,
@@ -107,7 +107,7 @@ class ChainDataService extends ChangeNotifier {
   bool get isStale =>
       _error != null || !_verified || _latest?.hash != _snapshot?.block.hash;
   bool _verified = false;
-  // 本人档位随共享同步器存活；页面退出不会让后续快照丢掉已加载档位。
+  // 本人档位随共享同步器存活；页面退出不会让后续快照丢掉已加载档位。 / My gear survives with the shared synchronizer; exiting the page will not let the subsequent snapshot lose the loaded gear.
   bool _ownCreatorRequested = false;
   Future<ChainDataSnapshot>? _ownCreatorFlight;
   int _generation = 0;
@@ -184,7 +184,7 @@ class ChainDataService extends ChangeNotifier {
     };
   }
 
-  /// 展示命中缓存不查询最终块；交易和主动刷新显式强制核价。
+  /// 展示命中缓存不查询最终块；交易和主动刷新显式强制核价。 / Display hit cache does not query the final block; transactions and active refresh explicitly enforce price verification.
   Future<ChainDataSnapshot?> ensurePrices({bool forceRefresh = false}) async {
     if (_closed) throw StateError('同步器已关闭');
     if (!forceRefresh && pricesReady) return _snapshot;
@@ -196,7 +196,7 @@ class ChainDataService extends ChangeNotifier {
     late final Future<ChainDataSnapshot?> work;
     work = () async {
       var data = await refresh();
-      // 请求可能在上一轮同步即将结束时加入；该轮没有采集价格就补一轮。
+      // 请求可能在上一轮同步即将结束时加入；该轮没有采集价格就补一轮。 / The request may be added at the end of the previous round of synchronization; the round will make up for it without collecting the price.
       if (data != null &&
           (!pricesReady ||
               forceRefresh && identical(priceSnapshot, previousPrice))) {
@@ -214,7 +214,7 @@ class ChainDataService extends ChangeNotifier {
     }
   }
 
-  /// 会员页补取按完整身份合并；无会员也是可复用的已核实结果。
+  /// 会员页补取按完整身份合并；无会员也是可复用的已核实结果。 / The membership page is supplemented and merged according to the full identity; no membership is also a verified result that can be reused.
   Future<ChainDataSnapshot> ensureMembership({
     required String genesisHash,
     required String accountId,
@@ -247,7 +247,7 @@ class ChainDataService extends ChangeNotifier {
       if (!forceRefresh &&
           _pricesFresh &&
           _snapshot?.genesisHash == genesisHash) {
-        // 只让会员同步追到当前块，不因会员正在同步而重复核价。
+        // 只让会员同步追到当前块，不因会员正在同步而重复核价。 / Only let the member synchronously catch up with the current block, and do not repeat the price because the member is synchronizing.
         data = await refresh();
         if (!pricesReady) data = await ensurePrices();
       } else {
@@ -273,8 +273,8 @@ class ChainDataService extends ChangeNotifier {
   VoidCallback watchCitizen(String cid) => _watch(_citizens, cid);
   VoidCallback watchCreator(String cid) => _watch(_creators, cid);
 
-  /// 本人管理页只需要本人的档位，不读取「本人订阅本人」关系。
-  /// 有效快照直接返回；补取共用任务，后台最终块继续维护这份缓存。
+  /// 本人管理页只需要本人的档位，不读取「本人订阅本人」关系。 / My management page only needs my gear, and does not read the relationship of "I subscribe to me".
+  /// 有效快照直接返回；补取共用任务，后台最终块继续维护这份缓存。 / The valid snapshot returns directly; make up the shared task, and the final block in the background continues to maintain this cache.
   Future<ChainDataSnapshot> ensureOwnCreator({
     required String genesisHash,
     required String accountId,
@@ -294,7 +294,7 @@ class ChainDataService extends ChangeNotifier {
       _ownCreatorRequested = true;
       return cached;
     }
-    // 初次同步尚未结束时先与当前钱包核对，避免旧页面启用新账户的关注。
+    // 初次同步尚未结束时先与当前钱包核对，避免旧页面启用新账户的关注。 / Before the end of the initial synchronization, check with the current wallet first to avoid the attention of the new account on the old page.
     final owner = _generation;
     if (await _account() != accountId || _closed || owner != _generation) {
       throw StateError('创作者身份已变化');
@@ -496,7 +496,7 @@ class ChainDataService extends ChangeNotifier {
             notifyListeners();
           }
         } on Object {
-          /* 独立价格缓存故障不阻塞会员同步。 */
+          /* 独立价格缓存故障不阻塞会员同步。 / The independent price cache failure does not block member synchronization. */
         }
       }
       if (!_restored) {
@@ -512,7 +512,7 @@ class ChainDataService extends ChangeNotifier {
             notifyListeners();
           }
         } on Object {
-          /* 本机缓存故障仍允许轻节点验真。 */
+          /* 本机缓存故障仍允许轻节点验真。 / Local cache failure still allows light node authentication. */
         }
       }
       final head = await _head();
@@ -626,7 +626,7 @@ class ChainDataService extends ChangeNotifier {
           try {
             await _store?.write(value, current);
           } on Object {
-            /* 已验证内存数据仍可使用。 */
+            /* 已验证内存数据仍可使用。 / Verified memory data can still be used. */
           }
         }
         if (!current()) {
@@ -647,7 +647,7 @@ class ChainDataService extends ChangeNotifier {
           try {
             await _store?.writePrices(prices, current);
           } on Object {
-            /* 已核实内存价格仍可使用。 */
+            /* 已核实内存价格仍可使用。 / It has been verified that the memory price is still available. */
           }
           if (!current()) continue;
           _priceSnapshots[scope] = prices;

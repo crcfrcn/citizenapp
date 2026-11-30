@@ -1,4 +1,4 @@
-// 个人提案入口、详情、投票、上下文和历史聚合。
+// 个人提案入口、详情、投票、上下文和历史聚合。 / Personal proposal entrance, details, voting, context and historical aggregation.
 
 import 'package:citizen_citizen/proposal/data.dart'
     show ProposalKind, ProposalRole, EligibleVoterTicket;
@@ -42,7 +42,7 @@ import 'members.dart';
 import 'chain.dart';
 import 'storage.dart';
 
-// 个人上下文只持有个人账户及真实可签名钱包。
+// 个人上下文只持有个人账户及真实可签名钱包。 / Personal context only holds personal accounts and real signable wallets.
 class PersonalProposalContext {
   const PersonalProposalContext({
     this.account,
@@ -56,7 +56,7 @@ class PersonalProposalContext {
   bool get hasAdminWallets => adminWallets.isNotEmpty;
 }
 
-// 分页展示个人多签活跃及历史提案并提供详情入口。
+// 分页展示个人多签活跃及历史提案并提供详情入口。 / Paging shows personal multi-signing active and historical proposals and provides a detailed entrance.
 
 class PersonalProposalListSection extends StatefulWidget {
   const PersonalProposalListSection({
@@ -110,12 +110,12 @@ class _PersonalProposalListSectionState
   }
 
   Future<void> _openProposal(PersonalAccountProposalView view) async {
-    // 历史(已终态)提案在链上可能已被 90 天清理,详情页以链上为准,
-    // 终态后可能拉不到完整数据;但仍允许进入展示已知信息。
+    // 历史(已终态)提案在链上可能已被 90 天清理,详情页以链上为准, / Historical (final state) proposals may have been cleaned up on the chain for 90 days, and the details page shall be subject to the chain.
+    // 终态后可能拉不到完整数据;但仍允许进入展示已知信息。 / The complete data may not be pulled after the final state; but it is still allowed to display known information.
     //
-    // 按 view.action 分流到对应详情页:
-    // - transfer → PersonalTransferDetailPage(个人转账提案详情)
-    // - create / close → PersonalProposalDetailPage(多签管理提案,只懂 create/close)
+    // 按 view.action 分流到对应详情页: / Press view.action to divert to the corresponding details page:
+    // - transfer → PersonalTransferDetailPage(个人转账提案详情) / - transfer → PersonalTransferDetailPage (details of personal transfer proposal)
+    // - create / close → PersonalProposalDetailPage(多签管理提案,只懂 create/close) / - create / close → PersonalProposalDetailPage (multi-sign management proposal, only know create/close)
     final ctx = PersonalProposalContext(
       account: widget.account,
       adminWallets: widget.adminWallets,
@@ -142,7 +142,7 @@ class _PersonalProposalListSectionState
       MaterialPageRoute(builder: (_) => page),
     );
     if (pushed == true && mounted) {
-      // 投票/操作后可能改变了提案状态,重读
+      // 投票/操作后可能改变了提案状态,重读 / After voting/operation, the status of the proposal may be changed. Read it again.
       await _load();
     }
   }
@@ -242,9 +242,9 @@ class _PersonalProposalListSectionState
     );
   }
 
-  /// 提案方块卡片(对齐治理机构详情页 `institution_detail_page._buildProposalCard:520`):
+  /// 提案方块卡片：状态色边框、图标、标题及右侧状态徽章。 / Proposal card with a status-colored border, icon, title, and status badge on the right.
   /// Card with statusColor border(alpha 0.2) + 36×36 statusColor icon container +
-  /// 标题/子标题 + 右侧状态徽章。
+  /// 标题/子标题 + 右侧状态徽章。 / Title/subtitle + status badge on the right.
   Widget _buildProposalCard(PersonalAccountProposalView view) {
     final statusColor = _statusColor(view.proposalState);
     return Card(
@@ -386,27 +386,27 @@ class _PersonalProposalListSectionState
   }
 }
 
-// 合并个人多签链上活跃提案与本地终态历史，并持久化业务快照。
+// 合并个人多签链上活跃提案与本地终态历史，并持久化业务快照。 / Combine personal multi-sign chain active proposals with local end-state history, and persist business snapshots.
 
-// 个人多签提案历史聚合服务(req 5)。
+// 个人多签提案历史聚合服务(req 5)。 / Personal multi-sign proposal history aggregation service (req 5).
 //
-// 双轨制数据源:
-// 1. 链上 `votingengine.ActiveProposalsBySubject[PersonalAccount(personal_account_id)]`
-//    返回当前活跃(STATUS_VOTING)的提案 ID 列表。
-// 2. 本机 Isar `action_kind` 永久保留所有历史快照,覆盖
-//    链上 90 天后已清理的终态提案。
+// 双轨制数据源: / Dual-track data source:
+// 1. 链上 `votingengine.ActiveProposalsBySubject[PersonalAccount(personal_account_id)]` / 1. On-chain `votingengine.ActiveProposalsBySubject[PersonalAccount(personal_account_id)]`
+//    返回当前活跃(STATUS_VOTING)的提案 ID 列表。 / RETURN THE LIST OF PROPOSAL IDS CURRENTLY ACTIVE (STATUS_VOTING).
+// 2. 本机 Isar `action_kind` 永久保留所有历史快照,覆盖 / 2. This machine Isar `action_kind` permanently retains all historical snapshots, covering
+//    链上 90 天后已清理的终态提案。 / The final proposal that has been cleaned up after 90 days on the chain.
 //
-// `fetchAll` 把两条数据合并去重(以 proposal_id 为 key),并把链上活跃提案的
-// 最新状态 upsert 到 Isar(同步缓存,防止其他设备发起的提案漏记)。
+// `fetchAll` 把两条数据合并去重(以 proposal_id 为 key),并把链上活跃提案的 / `fetchAll` merges two data to remove the weight (with proposal_id as the key), and the active proposal on the chain
+// 最新状态 upsert 到 Isar(同步缓存,防止其他设备发起的提案漏记)。 / The latest status is upsert to Isar (synchronize the cache to prevent the omission of proposals initiated by other devices).
 
-/// 提案动作类型常量(对齐 Isar entity action_kind 字段)。
+/// 提案动作类型常量(对齐 Isar entity action_kind 字段)。 / Proposal action type constant (align Isar entity action_kind field).
 class PersonalProposalAction {
   static const String create = 'create';
   static const String transfer = 'transfer';
   static const String close = 'close';
 }
 
-/// 提案状态字符串(对齐 votingengine 链上枚举,但用人类可读字符串持久化)。
+/// 提案状态字符串(对齐 votingengine 链上枚举,但用人类可读字符串持久化)。 / Proposal status string (aligned with enumeration on the votingengine chain, but persisted with human-readable strings).
 class PersonalProposalStatus {
   static const String voting = 'voting';
   static const String passed = 'passed';
@@ -415,7 +415,7 @@ class PersonalProposalStatus {
   static const String executionFailed = 'execution_failed';
 }
 
-/// 链上 votingengine status u8 → Isar 字符串。
+/// 链上 votingengine status u8 → Isar 字符串。 / On-chain votingengine status u8 → Isar string.
 String mapChainStatus(int? chainStatus) {
   switch (chainStatus) {
     case 0:
@@ -433,7 +433,7 @@ String mapChainStatus(int? chainStatus) {
   }
 }
 
-/// 详情页提案列表渲染所需的视图模型。
+/// 详情页提案列表渲染所需的视图模型。 / The view model required to render the proposal list on the details page.
 class PersonalAccountProposalView {
   const PersonalAccountProposalView({
     required this.proposalId,
@@ -493,42 +493,42 @@ class PersonalProposalHistoryService {
 
   final PersonalProposalQueryService _proposalService;
 
-  /// 拉取该多签的全部提案(活跃 + 历史),按 created_at desc 排序。
+  /// 拉取该多签的全部提案(活跃 + 历史),按 created_at desc 排序。 / Pull all the proposals (active + history) that should be signed, sorted by created_at desc.
   ///
-  /// 容错:链上失败仅回退 Isar;Isar 失败仅回退链上;两者都失败返回空列表。
+  /// 容错:链上失败仅回退 Isar;Isar 失败仅回退链上;两者都失败返回空列表。 / Fault Tolerance: On-chain failure only backbacks Isar; Isar failure only backbacks on-chain; both failures return an empty list.
   ///
-  /// 状态新鲜度策略:
-  /// 1. 链上 ActiveProposalsBySubject 同步活跃提案到 Isar(防其他设备漏记)
-  /// 2. **额外**:遍历 Isar 中本机已知 status='voting' 的 entity,挨个查链上
-  ///    Proposals[id] 拿最新 status + tally。这步必须独立于 active 列表,
-  ///    因为提案一旦终态(passed/executed/rejected)就从 active 列表移除,
-  ///    本机 Isar 永远停在 voting 状态,UI 卡片显示"投票中"是假数据。
+  /// 状态新鲜度策略: / Status freshness strategy:
+  /// 1. 链上 ActiveProposalsBySubject 同步活跃提案到 Isar(防其他设备漏记) / 1. On-chain ActiveProposalsBySubject Synchronize Active Proposals To Isar (To Prevent Other Devices Omissions)
+  /// 2. **额外**:遍历 Isar 中本机已知 status='voting' 的 entity,挨个查链上 / 2. **Extra**: Traverse the entity of the local known status='voting' in Isar, and check the chain one by one.
+  ///    Proposals[id] 拿最新 status + tally。这步必须独立于 active 列表, / Proposals[id] Get the latest status + tally. This step must be independent of the active list,
+  ///    因为提案一旦终态(passed/executed/rejected)就从 active 列表移除, / Because the proposal will be removed from the active list once the final state (passed/executed/rejected),
+  ///    本机 Isar 永远停在 voting 状态,UI 卡片显示"投票中"是假数据。 / This machine Isar is permanently stopped in the voting state, and the UI card shows that "voting" is fake data.
   Future<List<PersonalAccountProposalView>> fetchAll(String accountId) async {
     final activeIds = await _safeFetchActiveProposalIds(accountId);
 
-    // 链可达性正向探针:只有确认链已同步可达时,才允许把「链上查不到」判为幽灵
-    // 并清理本机记录;离线/未同步一律保留本机 Isar 历史(容错回退→仅返回 Isar)。
+    // 链可达性正向探针:只有确认链已同步可达时,才允许把「链上查不到」判为幽灵 / Chain accessibility positive probe: Only when it is confirmed that the chain has been synchronized, it is allowed to judge "undetable on the chain" as a ghost.
+    // 并清理本机记录;离线/未同步一律保留本机 Isar 历史(容错回退→仅返回 Isar)。 / And Clean Up The This Machine Records; Keep The Isar History Of The Machine When Offline/Not Synchronized (Fault Tolerance Back → Only Return To Isar).
     final chainReachable = (await _getSyncStatus()).isUsable;
 
-    // Step 1: 链上活跃提案逐个同步到 Isar(防止其他设备发起的提案在本机无记录)。
+    // Step 1: 链上活跃提案逐个同步到 Isar(防止其他设备发起的提案在本机无记录)。 / Step 1: Synchronize active proposals on the chain to Isar one by one (to prevent proposals initiated by other devices from being recorded on this machine).
     for (final pid in activeIds) {
       await _syncActiveProposalToIsar(accountId, pid);
     }
 
-    // Step 2: 重查本机 Isar 中 status='voting' 的 entity,即使它们已不在 active 列表
-    // (提案终态后就从 active 列表移除,但本机 entity 还停在 voting)。
+    // Step 2: 重查本机 Isar 中 status='voting' 的 entity,即使它们已不在 active 列表 / Step 2: Recheck the entity of status='voting' in the native Isar, even if they are no longer in the active list.
+    // (提案终态后就从 active 列表移除,但本机 entity 还停在 voting)。 / (After the proposal is final, it will be removed from the active list, but the local entity will still stop at voting).
     await _refreshLocalVotingEntities(accountId, chainReachable);
 
     return _readAllFromIsar(accountId);
   }
 
-  /// 判断本机是否存在“创建提案仍是 voting，但链上 Proposals[id] 从未存在”的快照。
+  /// 判断本机是否存在“创建提案仍是 voting，但链上 Proposals[id] 从未存在”的快照。 / Determine whether there is a snapshot of "creating a proposal is still voting, but Proposals [id] on the chain has never existed" on this machine.
   ///
-  /// 这类记录通常来自旧版本把 tx_hash 当成功后提前落库；它不是
-  /// 正常注销历史，列表页可据此删除本地幽灵多签。
+  /// 这类记录通常来自旧版本把 tx_hash 当成功后提前落库；它不是 / Such records usually come from an older version persisting prematurely after treating tx_hash as success; it is not
+  /// 正常注销历史，列表页可据此删除本地幽灵多签。 / The logout history is normal, and the list page can delete the local ghost multiple signatures accordingly.
   Future<bool> hasUnchainedVotingCreateProposal(String accountId) async {
     try {
-      // 离线/未同步无法确认提案是否真在链上,一律不判幽灵,避免误删本机记录。
+      // 离线/未同步无法确认提案是否真在链上,一律不判幽灵,避免误删本机记录。 / Offline/unsynchronized cannot confirm whether the proposal is really on the chain, and it will not be judged as a ghost to avoid accidentally deleting the local record.
       if (!(await _getSyncStatus()).isUsable) return false;
       final entities = await UserIsar.instance.read((isar) {
         return isar
@@ -551,10 +551,10 @@ class PersonalProposalHistoryService {
     return false;
   }
 
-  /// 遍历本机 Isar 中所有 status='voting' 的 entity,查链上 `Proposals[id]` 拿最新状态。
-  /// 链上若已终态(passed/executed/rejected/execution_failed),upsert 为终态;
-  /// 链上仍 voting 则只刷新 yes_count/no_count;链上 storage 不存在(已被 90 天清理)
-  /// 也只刷新 vote tally(取现有值)— 不强制覆盖为终态,等本机其他渠道写入历史。
+  /// 遍历本机 Isar 中所有 status='voting' 的 entity,查链上 `Proposals[id]` 拿最新状态。 / Traverse all the entities of status='voting' in the local Isar, and check the `Proposals[id]` on the chain to get the latest status.
+  /// 链上若已终态(passed/executed/rejected/execution_failed),upsert 为终态; / If the end state on the chain (passed/executed/rejected/execution_failed), upsert is the final state;
+  /// 链上仍 voting 则只刷新 yes_count/no_count;链上 storage 不存在(已被 90 天清理) / If voting is still on the chain, only refresh yes_count/no_count; the storage on the chain does not exist (it has been cleaned up for 90 days)
+  /// 也只刷新 vote tally(取现有值)— 不强制覆盖为终态,等本机其他渠道写入历史。 / It also only refreshes the vote tally (take the existing value) - does not force the overlay as the final state, and waits for other channels of the machine to write to the history.
   Future<void> _refreshLocalVotingEntities(
     String accountId,
     bool chainReachable,
@@ -575,8 +575,8 @@ class PersonalProposalHistoryService {
             e.proposalId,
           );
           if (chainStatus == null) {
-            // 仅当链确认可达却查不到该提案时,才判为「本机幽灵创建提案」并清理;
-            // 离线/未同步则保留本机记录,避免误删待投票提案(数据丢失)。
+            // 仅当链确认可达却查不到该提案时,才判为「本机幽灵创建提案」并清理; / Only when the chain confirms that it can be reached but the proposal cannot be found, it will be judged as "the local ghost creation proposal" and cleaned up;
+            // 离线/未同步则保留本机记录,避免误删待投票提案(数据丢失)。 / If it is offline/not synchronized, the local record will be kept to avoid accidental deletion of the proposal to be voted (data loss).
             if (chainReachable &&
                 e.actionKind == PersonalProposalAction.create) {
               await _deleteProposalEntity(
@@ -596,11 +596,11 @@ class PersonalProposalHistoryService {
             noCount: tally.no,
           );
         } catch (_) {
-          // 单条刷新失败不阻断其他 entity
+          // 单条刷新失败不阻断其他 entity / A single refresh failure does not block other entities.
         }
       }
     } catch (_) {
-      // 整个刷新失败也不阻断主流程
+      // 整个刷新失败也不阻断主流程 / The failure of the whole refresh does not block the main process.
     }
   }
 
@@ -618,9 +618,9 @@ class PersonalProposalHistoryService {
     });
   }
 
-  /// 写入或更新 Isar 提案 entity。
+  /// 写入或更新 Isar 提案 entity。 / Write or update the Isar proposal entity.
   ///
-  /// [snapshot] 若非空将以 JSON 形式持久化(转账金额 / beneficiary / account_name 等)。
+  /// [snapshot] 若非空将以 JSON 形式持久化(转账金额 / beneficiary / account_name 等)。 / [Snapshot] If it is not empty, it will be persistent in JSON form (transfer amount / beneficiary / account_name, etc.).
   Future<void> recordOrUpdate({
     required String accountId,
     required BigInt proposalId,
@@ -662,7 +662,7 @@ class PersonalProposalHistoryService {
     });
   }
 
-  // ──── 内部 ─────────────────────────────────────────────
+  // ──── 内部 ───────────────────────────────────────────── / ──── Internal ───────────────────────────────────
 
   Future<List<BigInt>> _safeFetchActiveProposalIds(String accountId) async {
     try {
@@ -692,8 +692,8 @@ class PersonalProposalHistoryService {
             .findFirst();
       });
 
-      // 本机已有记录沿用其真实动作；首次发现则必须从当前链上
-      // ProposalData 严格识别，禁止把缺失/未知载荷伪装成 create。
+      // 本机已有记录沿用其真实动作；首次发现则必须从当前链上 / This machine has a record of following its real action; the first discovery must be from the current chain.
+      // ProposalData 严格识别，禁止把缺失/未知载荷伪装成 create。 / ProposalData strictly identifies and prohibits the disguise of missing/unknown load as create.
       String? actionKind = existing?.actionKind;
       if (existing == null) {
         final raw = await _fetchProposalDataRaw(proposalId);
@@ -711,26 +711,26 @@ class PersonalProposalHistoryService {
         noCount: tally.no,
       );
     } catch (_) {
-      // 单条同步失败不阻断其他提案同步。
+      // 单条同步失败不阻断其他提案同步。 / The failure of a single synchronization does not block the synchronization of other proposals.
     }
   }
 
-  /// 从链上 `VotingEngine.ProposalData[id]` 原始字节解码 `PersonalProposalAction`。
+  /// 从链上 `VotingEngine.ProposalData[id]` 原始字节解码 `PersonalProposalAction`。 / Decode `PersonalProposalAction` from the original byte of `VotingEngine.ProposalData[id]` on the chain.
   ///
-  /// ProposalData 是 `BoundedVec<u8>:Compact<len> + bytes`。
+  /// ProposalData 是 `BoundedVec<u8>:Compact<len> + bytes`。 / ProposalData is `BoundedVec<u8>:Compact<len> + bytes`.
   ///
-  /// 个人多签提案能命中的映射:
+  /// 个人多签提案能命中的映射: / The mapping that can hit the personal multi-sign proposal:
   /// - per-mgmt + 0 → create (Personal::propose_create)
   /// - per-mgmt + 1 → close  (Personal::propose_close)
   /// - multisig → transfer (Multisig::propose_transfer)
-  /// 个人多签不会触发 safety_fund/sweep,无需识别。
+  /// 个人多签不会触发 safety_fund/sweep,无需识别。 / Multiple personal signatures will not trigger safety_fund/sweep, no need to identify.
   String? _decodeActionFromProposalData(Uint8List raw) {
     try {
       final (length, lenSize) = _decodeCompact(raw, 0);
       if (lenSize + length != raw.length) return null;
       final data = Uint8List.sublistView(raw, lenSize);
 
-      // per-mgmt = b"per-mgmt" 8 字节，后接 action_kind byte。
+      // per-mgmt = b"per-mgmt" 8 字节，后接 action_kind byte。 / Per-mgmt = b"per-mgmt" 8 bytes, then action_kind byte.
       const perMgmt = [0x70, 0x65, 0x72, 0x2d, 0x6d, 0x67, 0x6d, 0x74];
       if (_startsWithAt(data, perMgmt, 0)) {
         if (perMgmt.length >= data.length) return null;
@@ -740,7 +740,7 @@ class PersonalProposalHistoryService {
         return null;
       }
 
-      // 当前 multisig ProposalData 不含 action_kind byte；tag 本身唯一表示转账。
+      // 当前 multisig ProposalData 不含 action_kind byte；tag 本身唯一表示转账。 / At present, multisig ProposalData does not contain action_kind byte; tag itself only indicates transfer.
       final multisig = 'multisig'.codeUnits;
       if (_startsWithAt(data, multisig, 0) &&
           data.length >= multisig.length + 1 + 32 + 32 + 16 + 1 + 32 &&
@@ -753,7 +753,7 @@ class PersonalProposalHistoryService {
     }
   }
 
-  /// 测试入口：锁定当前投票引擎 ProposalData 模块标签。
+  /// 测试入口：锁定当前投票引擎 ProposalData 模块标签。 / Test entrance: pinned the current voting engine ProposalData module label.
   @visibleForTesting
   String? debugDecodeActionFromProposalData(Uint8List raw) {
     return _decodeActionFromProposalData(raw);
@@ -767,7 +767,7 @@ class PersonalProposalHistoryService {
     return true;
   }
 
-  /// 读取 `VotingEngine.ProposalData[id]` 原始字节(`BoundedVec<u8>` SCALE 编码)。
+  /// 读取 `VotingEngine.ProposalData[id]` 原始字节(`BoundedVec<u8>` SCALE 编码)。 / Read the original byte of `VotingEngine.ProposalData[id]` (`BoundedVec<u8>` SCALE encoding).
   Future<Uint8List?> _fetchProposalDataRaw(BigInt proposalId) async {
     try {
       return await _proposalService.fetchProposalData(proposalId);
@@ -822,11 +822,11 @@ class PersonalProposalHistoryService {
   }
 }
 
-// 定义个人多签创建、关闭提案及账户生命周期模型。
+// 定义个人多签创建、关闭提案及账户生命周期模型。 / Define the personal multi-sign creation, closing proposal and account lifecycle model.
 
-/// Personal 创建个人多签提案详情（从链上 ProposalData 解码）。
+/// Personal 创建个人多签提案详情（从链上 ProposalData 解码）。 / Personal Create personal multi-sign proposal details (decode from ProposalData on the chain).
 ///
-/// 链上 SCALE 布局（`per-mgmt` + ACTION_CREATE=0 之后）：
+/// 链上 SCALE 布局（`per-mgmt` + ACTION_CREATE=0 之后）： / On-chain SCALE layout (after `per-mgmt` + ACTION_CREATE=0):
 ///   account_id: AccountId32(32) + proposer_account_id: AccountId32(32)
 ///   + amount: u128(16) + fee: u128(16)。
 class CreateProposalInfo {
@@ -841,16 +841,16 @@ class CreateProposalInfo {
 
   final BigInt proposalId;
 
-  /// 个人多签账户 ID（小写 `0x` + 64 位 hex）。
+  /// 个人多签账户 ID（小写 `0x` + 64 位 hex）。 / Personal multi-sign account ID (in lowercase `0x` + 64-digit hex).
   final String accountId;
 
-  /// 发起人 CC58 地址。
+  /// 发起人 CC58 地址。 / The address of the promoter CC58.
   final String proposerCc58Address;
 
-  /// 初始资金（分）。
+  /// 初始资金（分）。 / Initial capital (points).
   final BigInt amountFen;
 
-  /// 创建手续费快照（分）。
+  /// 创建手续费快照（分）。 / Create a snapshot of the handling fee (points).
   final BigInt feeAmount;
 
   /// 0=voting, 1=passed, 2=rejected, null=unknown。
@@ -868,9 +868,9 @@ class CreateProposalInfo {
   }
 }
 
-/// Personal 关闭个人多签提案详情（从链上 ProposalData 解码）。
+/// Personal 关闭个人多签提案详情（从链上 ProposalData 解码）。 / Personal Close the details of the personal multi-sign proposal (decode from ProposalData on the chain).
 ///
-/// 链上 SCALE 布局（`per-mgmt` + ACTION_CLOSE=1 之后）：
+/// 链上 SCALE 布局（`per-mgmt` + ACTION_CLOSE=1 之后）： / On-chain SCALE layout (after `per-mgmt` + ACTION_CLOSE=1):
 ///   account_id: AccountId32(32) + beneficiary_account_id: AccountId32(32)
 ///   + proposer_account_id: AccountId32(32)。
 class CloseProposalInfo {
@@ -884,13 +884,13 @@ class CloseProposalInfo {
 
   final BigInt proposalId;
 
-  /// 个人多签账户 ID（小写 `0x` + 64 位 hex）。
+  /// 个人多签账户 ID（小写 `0x` + 64 位 hex）。 / Personal multi-sign account ID (in lowercase `0x` + 64-digit hex).
   final String accountId;
 
-  /// 受益人 CC58 地址。
+  /// 受益人 CC58 地址。 / The address of the beneficiary is CC58.
   final String beneficiaryCc58Address;
 
-  /// 发起人 CC58 地址。
+  /// 发起人 CC58 地址。 / The address of the promoter CC58.
   final String proposerCc58Address;
 
   /// 0=voting, 1=passed, 2=rejected, null=unknown。
@@ -907,10 +907,10 @@ class CloseProposalInfo {
   }
 }
 
-// 个人创建与注销提案详情。
-// 展示多签账户管理提案详情、计票和当前可用投票动作。
+// 个人创建与注销提案详情。 / Details of personal creation and cancellation of proposals.
+// 展示多签账户管理提案详情、计票和当前可用投票动作。 / Display the details of the multi-sign account management proposal, vote counting and current available voting actions.
 
-/// 多签管理提案详情页：展示创建/关闭提案信息、投票进度及投票操作。
+/// 多签管理提案详情页：展示创建/关闭提案信息、投票进度及投票操作。 / Multi-sign management proposal details page: display the creation/closure of proposal information, voting progress and voting operations.
 class PersonalProposalDetailPage extends StatefulWidget {
   const PersonalProposalDetailPage({
     super.key,
@@ -974,18 +974,18 @@ class _PersonalProposalDetailPageState
 
   int? _status;
 
-  // 提案详情（二选一）
+  // 提案详情（二选一） / Details of the proposal (choose one from two)
   CreateProposalInfo? _createInfo;
   CloseProposalInfo? _closeInfo;
 
   bool get _isCreateProposal => _createInfo != null;
 
-  // 投票计数
+  // 投票计数 / Vote count
   int _yesCount = 0;
   int _noCount = 0;
   int _threshold = 0;
 
-  // 提案创建时冻结的成员钱包与投票记录。
+  // 提案创建时冻结的成员钱包与投票记录。 / Member wallets and voting records frozen when the proposal is created.
   List<String> _admins = const [];
   Map<String, bool?> _adminVotes = {};
   List<EligibleVoterTicket> _voterTickets = const [];
@@ -1057,8 +1057,8 @@ class _PersonalProposalDetailPageState
       localSnapshot = await _applyLocalSnapshot();
     }
     if (!_isCurrent(generation)) return;
-    // 本地详情仅展示，投票资格必须重新核对链上冻结成员快照；
-    // 即使缓存新鲜也继续读取链上 VotePlan/VoterSnapshot。
+    // 本地详情仅展示，投票资格必须重新核对链上冻结成员快照； / Local details are only displayed, and voting qualifications must be re-checked against frozen member snapshots on the chain;
+    // 即使缓存新鲜也继续读取链上 VotePlan/VoterSnapshot。 / Even if the cache is fresh, it continues to read the VotePlan/VoterSnapshot on the chain.
 
     if (showSpinner && localSnapshot == null && !_hasDetails) {
       setState(() {
@@ -1077,9 +1077,9 @@ class _PersonalProposalDetailPageState
       final block = await readProposalBlock(sdk, _closed.future);
       if (block == null || !_isCurrent(generation)) return;
       final reads = PersonalProposalQueryService(chain: sdk, block: block);
-      // step1:并行加载合格选民快照、提案状态、投票计数、阈值快照。
-      // 个人资格只来自冻结成员快照；缺失或损坏
-      // 必须失败，禁止回落到当前 admins。
+      // step1:并行加载合格选民快照、提案状态、投票计数、阈值快照。 / Step1: Load qualified voter snapshots, proposal status, vote count and threshold snapshots in parallel.
+      // 个人资格只来自冻结成员快照；缺失或损坏 / Personal qualifications only come from frozen member snapshots; missing or damaged
+      // 必须失败，禁止回落到当前 admins。 / It must fail, and it is forbidden to go back to the current admins.
       AppLog.d(
         '[VoteDetail._load] step1: 并行 fetchSnapshot/Status/Tally/Threshold...',
       );
@@ -1140,7 +1140,7 @@ class _PersonalProposalDetailPageState
         }
       }
 
-      // step3:批量查询每张快照票据的投票记录，避免逐条 RPC。
+      // step3:批量查询每张快照票据的投票记录，避免逐条 RPC。 / Step3: Batch query the voting records of each snapshot ticket to avoid RPC one by one.
       AppLog.d(
         '[VoteDetail._load] step3: 批量查冻结钱包票据 (${voterTickets.length} 张)',
       );
@@ -1150,7 +1150,7 @@ class _PersonalProposalDetailPageState
       );
       AppLog.d('[VoteDetail._load] step3 完成');
 
-      // 筛选可投票钱包
+      // 筛选可投票钱包 / Filter ballotable wallets
       final votable = <CitizenWalletStateAccount>[];
       for (final w in _voteWallets) {
         final accountId = _requireAccountId(w.accountId);
@@ -1180,7 +1180,7 @@ class _PersonalProposalDetailPageState
             ),
           );
         } catch (_) {
-          // 详情快照只是首屏加速，写入失败不能影响链上结果展示。
+          // 详情快照只是首屏加速，写入失败不能影响链上结果展示。 / The detailed snapshot is only accelerated on the first screen, and the failure of writing cannot affect the display of the results on the chain.
         }
       }
       if (!_isCurrent(generation)) return;
@@ -1275,7 +1275,7 @@ class _PersonalProposalDetailPageState
       noCount: tally.no,
       threshold: threshold,
       admins: admins.map(_requireAccountId).toList(growable: false),
-      // 按冻结个人钱包票据的原键保存投票。
+      // 按冻结个人钱包票据的原键保存投票。 / Press the original key of freezing personal wallet bills to save the vote.
       adminVotes: Map.of(votes),
       pendingPublicKeys: const [],
       detail: createInfo != null
@@ -1341,7 +1341,7 @@ class _PersonalProposalDetailPageState
     );
   }
 
-  // ──── 工具方法 ────
+  // ──── 工具方法 ──── / ──── Tools and methods ────
 
   String _truncateAddress(String address) {
     if (address.length <= 14) return address;
@@ -1357,7 +1357,7 @@ class _PersonalProposalDetailPageState
     return adminsLen;
   }
 
-  // ──── 投票提交 ────
+  // ──── 投票提交 ──── / ──── Vote and submit ────
 
   bool get _isCurrentUserAdmin => _proposalContext.isAdmin;
 
@@ -1444,8 +1444,8 @@ class _PersonalProposalDetailPageState
         throw StateError('当前投票钱包余额不足，无法支付链上投票手续费');
       }
 
-      // 创建/关闭多签的投票都走 InternalVote::cast(20.0),
-      // 由 runtime 的 InternalVoteExecutor 按 MODULE_TAG+ACTION 分派。
+      // 创建/关闭多签的投票都走 InternalVote::cast(20.0), / Create/close multi-signed votes to go to InternalVote::cast(20.0),
+      // 由 runtime 的 InternalVoteExecutor 按 MODULE_TAG+ACTION 分派。 / Dispatched by InternalVoteExecutor of runtime by MODULE_TAG+ACTION.
       AppLog.d('[VoteDetail] 调 InternalVoteService.submit');
       final result = await InternalVoteService(chain: sdk, transactions: sdk)
           .submit(
@@ -1602,7 +1602,7 @@ class _PersonalProposalDetailPageState
       }
     }
   }
-  // ──── 构建 UI ────
+  // ──── 构建 UI ──── / ──── Build UI ────
 
   @override
   Widget build(BuildContext context) {
@@ -1888,13 +1888,13 @@ class _PersonalProposalDetailPageState
     );
   }
 
-  // ──── 工具 ────
+  // ──── 工具 ──── / ──── Tools ────
 }
 
-// 个人转账提案的展示与投票归本包。
-/// 转账提案详情页：展示提案信息、投票进度、合格选民投票明细及投票操作。
+// 个人转账提案的展示与投票归本包。 / The display and voting of personal transfer proposals belong to this package.
+/// 转账提案详情页：展示提案信息、投票进度、合格选民投票明细及投票操作。 / Transfer proposal details page: shows proposal information, voting progress, voting details of qualified voters and voting operations.
 ///
-/// 读取普通个人转账详情，并通过共用投票接口提交投票。
+/// 读取普通个人转账详情，并通过共用投票接口提交投票。 / Read the details of ordinary personal transfers and submit votes through the shared voting interface.
 class PersonalTransferDetailPage extends StatefulWidget {
   const PersonalTransferDetailPage({
     super.key,
@@ -1909,15 +1909,15 @@ class PersonalTransferDetailPage extends StatefulWidget {
   final PersonalAccountInfo account;
   final BigInt proposalId;
 
-  /// 只读边界可注入测试；正式路径始终消费SDK与同块业务服务。
+  /// 只读边界可注入测试；正式路径始终消费SDK与同块业务服务。 / Read-only boundaries can be injected for testing; the official path always consumes SDK and the same-block business services.
   final Future<CitizenBlockRef?> Function(Future<void> cancelled)? readBlock;
   final MultisigTransferService Function(CitizenBlockRef block)? readService;
 
-  /// 统一的提案上下文。
+  /// 统一的提案上下文。 / Unified proposal context.
   final PersonalProposalContext proposalContext;
   final Future<PersonalProposalContext> Function()? resolveVoteContext;
 
-  /// 便捷访问。
+  /// 便捷访问。 / Convenient access.
   List<CitizenWalletStateAccount> get adminWallets =>
       proposalContext.adminWallets;
 
@@ -1964,31 +1964,31 @@ class _PersonalTransferDetailPageState
   String? _error;
   bool _submitting = false;
 
-  // 提案状态
+  // 提案状态 / Status of the proposal
   int? _status;
 
-  // 从链上读取的个人转账详情。
+  // 从链上读取的个人转账详情。 / Personal transfer details read from the chain.
   TransferProposalInfo? _transferInfo;
   bool _remarkExpanded = false;
 
-  /// 本详情页绑定的提案类型标签（供本地详情快照区分 key）。
+  /// 本详情页绑定的提案类型标签（供本地详情快照区分 key）。 / The proposal type label bound on this detail page (for local detail snapshots to distinguish key).
   String get _proposalKind => 'transfer';
 
-  /// 签名显示用的人类可读类型名。
+  /// 签名显示用的人类可读类型名。 / The human-readable type name used by the signature display.
   String get _kindLabel => '转账提案';
 
-  // 投票计数
+  // 投票计数 / Vote count
   int _yesCount = 0;
   int _noCount = 0;
   int? _thresholdSnapshot;
 
-  // 提案创建时冻结的合格选民与投票记录。
+  // 提案创建时冻结的合格选民与投票记录。 / Qualified voters and voting records frozen when the proposal was created.
   List<String> _admins = const [];
-  // publicKey → true(赞成) / false(反对) / null(未投票)
+  // publicKey → true(赞成) / false(反对) / null(未投票) / publicKey → true (yes) / false (oppose) / null (not voted)
   Map<String, bool?> _adminVotes = {};
   List<EligibleVoterTicket> _voterTickets = const [];
 
-  // 当前用户已导入且属于合格选民快照的投票钱包。
+  // 当前用户已导入且属于合格选民快照的投票钱包。 / The voting wallet that the current user has imported and belongs to the snapshot of qualified voters.
   List<CitizenWalletStateAccount> _votableWallets = const [];
   CitizenWalletStateAccount? _selectedVoteWallet;
 
@@ -2052,7 +2052,7 @@ class _PersonalTransferDetailPageState
       localSnapshot = await _applyLocalSnapshot();
     }
     if (!_isCurrent(generation)) return;
-    // 本地快照仅展示；本轮票据和投票记录核验成功前不开放投票。
+    // 本地快照仅展示；本轮票据和投票记录核验成功前不开放投票。 / Local snapshots are only displayed; voting is not open before the verification of this round of tickets and voting records is successful.
 
     if (showSpinner && localSnapshot == null && !_hasDetails) {
       setState(() {
@@ -2078,15 +2078,15 @@ class _PersonalTransferDetailPageState
             chain: sdk,
             getFinalizedHead: () async => block,
           );
-      // 个人转账沿用VotingEngine.ProposalData中的multisig载荷。
+      // 个人转账沿用VotingEngine.ProposalData中的multisig载荷。 / Personal transfer follows the multisig load in VotingEngine.ProposalData.
       final detailFuture = widget.resolveVoteContext == null
           ? (reads.fetchProposalAction(widget.proposalId))
           : Future.value((_transferInfo));
 
-      // 并行加载提案快照、提案状态、投票计数、提案详情。
-      // 多签转账投票资格和进度必须以提案创建时的快照为准，
-      // 个人路径不能使用当前
-      // 管理员集合；否则任职或人员变化后旧提案会显示错误。
+      // 并行加载提案快照、提案状态、投票计数、提案详情。 / Load the proposal snapshot, proposal status, vote count and proposal details in parallel.
+      // 多签转账投票资格和进度必须以提案创建时的快照为准， / The qualification and progress of the multi-sign transfer voting must be subject to the snapshot at the time of proposal creation.
+      // 个人路径不能使用当前 / Personal paths cannot use the current
+      // 管理员集合；否则任职或人员变化后旧提案会显示错误。 / Administrators gather; otherwise, the old proposal will show errors after the change of position or personnel.
       final results = await Future.wait([
         proposalReadStage(
           'proposal_snapshot',
@@ -2125,13 +2125,13 @@ class _PersonalTransferDetailPageState
           widget.account,
         );
       }
-      // 选民投票记录批量读取，避免逐个产生 RPC。
+      // 选民投票记录批量读取，避免逐个产生 RPC。 / Voter voting records are read in bulk to avoid generating RPC one by one.
       final votes = await proposalReadStage(
         'proposal_votes',
         () => reads.fetchTicketVotesBatch(widget.proposalId, voterTickets),
       );
 
-      // 筛选出尚未投票的冻结成员钱包。
+      // 筛选出尚未投票的冻结成员钱包。 / Screen out the wallets of frozen members who have not been voted.
       final votable = <CitizenWalletStateAccount>[];
       for (final w in _voteWallets) {
         final accountId = _requireAccountId(w.accountId);
@@ -2157,7 +2157,7 @@ class _PersonalTransferDetailPageState
             ),
           );
         } catch (e) {
-          // 详情快照写入失败不能影响链上最新结果展示；仅留痕便于排查。
+          // 详情快照写入失败不能影响链上最新结果展示；仅留痕便于排查。 / The failure of writing detailed snapshots cannot affect the display of the latest results on the chain; only leave traces for easy troubleshooting.
           AppLog.d('[MultisigDetail] 详情快照写入失败: $e');
         }
       }
@@ -2254,7 +2254,7 @@ class _PersonalTransferDetailPageState
       noCount: tally.no,
       threshold: thresholdSnapshot,
       admins: admins.map(_requireAccountId).toList(growable: false),
-      // 按冻结个人钱包票据的原键保存投票。
+      // 按冻结个人钱包票据的原键保存投票。 / Press the original key of freezing personal wallet bills to save the vote.
       adminVotes: Map.of(votes),
       pendingPublicKeys: const [],
       detail: _detailToJson(detail),
@@ -2310,7 +2310,7 @@ class _PersonalTransferDetailPageState
     return null;
   }
 
-  // ──── CC58 编码工具 ────
+  // ──── CC58 编码工具 ──── / ──── CC58 coding tool ────
 
   String _truncateAddress(String address) {
     if (address.length <= 14) return address;
@@ -2324,12 +2324,12 @@ class _PersonalTransferDetailPageState
     return accountId;
   }
 
-  // ──── 投票提交 ────
+  // ──── 投票提交 ──── / ──── Vote and submit ────
 
-  /// 当前用户是否是此个人账户的管理员（可能导入了多个管理员钱包）。
+  /// 当前用户是否是此个人账户的管理员（可能导入了多个管理员钱包）。 / Whether the current user is the administrator of this personal account (multiple administrator wallets may have been imported).
   bool get _isCurrentUserAdmin => _proposalContext.isAdmin;
 
-  /// 是否还有可投票的钱包（未投票的管理员钱包）。
+  /// 是否还有可投票的钱包（未投票的管理员钱包）。 / Whether there are any wallets that can be voted on (administrator wallets that have not voted).
   bool get _canVote {
     if (!_ticketsReady) return false;
     if (_selectedVoteWallet == null) return false;
@@ -2337,7 +2337,7 @@ class _PersonalTransferDetailPageState
     return _votableWallets.isNotEmpty;
   }
 
-  /// 所有管理员钱包都已投过票或正在投票中。
+  /// 所有管理员钱包都已投过票或正在投票中。 / All administrator wallets have voted or are in the process of voting.
   bool get _allVoted {
     if (!_ticketsReady) return false;
     if (_voteWallets.isEmpty) return false;
@@ -2419,7 +2419,7 @@ class _PersonalTransferDetailPageState
       if (ticket == null) throw StateError('已取消选择投票岗位');
       if (!mounted) return;
 
-      // 个人多签管理员通过共用 InternalVote::cast(20.0) 提交投票。
+      // 个人多签管理员通过共用 InternalVote::cast(20.0) 提交投票。 / Individual multi-sign administrators submit votes through shared InternalVote::cast(20.0).
       final result = await InternalVoteService(chain: sdk, transactions: sdk)
           .submit(
             proposalId: widget.proposalId,
@@ -2566,7 +2566,7 @@ class _PersonalTransferDetailPageState
       }
     }
   }
-  // ──── 构建 UI ────
+  // ──── 构建 UI ──── / ──── Build UI ────
 
   @override
   Widget build(BuildContext context) {
@@ -2722,9 +2722,9 @@ class _PersonalTransferDetailPageState
     );
   }
 
-  // ──── 提案信息卡片 ────
+  // ──── 提案信息卡片 ──── / ──── Proposal information card ────
 
-  /// 提案创建者公钥。
+  /// 提案创建者公钥。 / The creator of the proposal is public key.
   String? get _proposerCc58 => _transferInfo?.proposer;
 
   Widget _buildProposalInfoCard() {
@@ -2756,10 +2756,10 @@ class _PersonalTransferDetailPageState
     );
   }
 
-  /// 生成个人转账信息卡的内容行（含 Divider）。
+  /// 生成个人转账信息卡的内容行（含 Divider）。 / Generate the content line of the personal transfer information card (including Divider).
   List<Widget> _buildInfoRowsByKind() => _buildTransferRows();
 
-  /// 个人转账：账户简称、金额、收款地址与备注。
+  /// 个人转账：账户简称、金额、收款地址与备注。 / Personal transfer: account abbreviation, amount, collection address and notes.
   List<Widget> _buildTransferRows() {
     final info = _transferInfo;
     final rows = <Widget>[_buildInfoRow('账户简称', widget.account.shortName)];
@@ -2875,10 +2875,10 @@ class _PersonalTransferDetailPageState
   }
 }
 
-// 个人提案发起入口。
-// 按个人账户能力展示转账及成员变更入口。
+// 个人提案发起入口。 / The entrance to initiate personal proposals.
+// 按个人账户能力展示转账及成员变更入口。 / Display the entrance of transfer and member change according to personal account capacity.
 
-/// 个人多签提案类型选择页，能力由PersonalProposalCapabilities定义。
+/// 个人多签提案类型选择页，能力由PersonalProposalCapabilities定义。 / Personal multi-sign proposal type selection page, the ability is defined by PersonalProposalCapabilities.
 class PersonalProposalEntryPage extends StatefulWidget {
   const PersonalProposalEntryPage({
     super.key,
@@ -2892,15 +2892,15 @@ class PersonalProposalEntryPage extends StatefulWidget {
 
   final PersonalAccountInfo account;
 
-  /// 个人多签业务分类码PMUL。
+  /// 个人多签业务分类码PMUL。 / Personal multi-sign business classification code PMUL.
   final String orgCode;
   final IconData icon;
   final Color badgeColor;
 
-  /// 当前用户已激活的管理员钱包列表。
+  /// 当前用户已激活的管理员钱包列表。 / The list of administrator wallets that the current user has activated.
   final List<CitizenWalletStateAccount> adminWallets;
 
-  /// 用户是否已激活管理员身份。
+  /// 用户是否已激活管理员身份。 / Whether the user has activated the administrator status.
   final bool isActivated;
 
   @override
@@ -2942,7 +2942,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              // 个人账户信息
+              // 个人账户信息 / Personal account information
               Padding(
                 padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 16)),
                 child: Row(
@@ -2997,7 +2997,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
                 ),
               ),
 
-              // ──── 未激活签名钱包提示 ────
+              // ──── 未激活签名钱包提示 ──── / ──── Inactive signature wallet prompt ────
               if (!widget.isActivated)
                 Padding(
                   padding: EdgeInsets.only(
@@ -3080,7 +3080,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
                   ),
                 ),
 
-              // ──── 可发起提案(按主体能力 registry 渲染,单一真源) ────
+              // ──── 可发起提案(按主体能力 registry 渲染,单一真源) ──── / ──── Proposals can be initiated (rendered according to the main body's ability registry, single true source) ────
               _buildSectionTitle('可发起提案'),
               ..._buildProposalCards(proposalActionsEnabled),
             ],
@@ -3101,7 +3101,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
     );
   }
 
-  /// 按主体能力 registry 取可发起提案,逐项渲染卡片。
+  /// 按主体能力 registry 取可发起提案,逐项渲染卡片。 / According to the main ability, the registry can initiate a proposal and render the card item by item.
   List<Widget> _buildProposalCards(bool enabled) => [
     for (final kind in PersonalProposalCapabilities.forAccount(
       widget.account,
@@ -3149,8 +3149,8 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
     ],
   ];
 
-  /// 单种提案 → 卡片(图标/标题/副标题/跳转)。类B(协议升级/发起立法)直接进展示页,
-  /// 其余走 `_checkAndOpenProposal`(校验活跃提案上限)。
+  /// 单种提案 → 卡片(图标/标题/副标题/跳转)。类B(协议升级/发起立法)直接进展示页, / Single proposal → card (icon/title/subtitle/jump). Class B (agreement upgrade/initiate legislation) directly into the display page,
+  /// 其余走 `_checkAndOpenProposal`(校验活跃提案上限)。 / The rest go to `_checkAndOpenProposal` (check the upper limit of active proposals).
 
   Widget _typeCard(
     IconData icon,
@@ -3170,8 +3170,8 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
     );
   }
 
-  /// 检查活跃提案数，未达上限则打开页面，达上限则弹窗提示。
-  /// [pageBuilder] 为 null 时表示该功能开发中。
+  /// 检查活跃提案数，未达上限则打开页面，达上限则弹窗提示。 / Check the number of active proposals. If the upper limit is not reached, the page will be opened. If the upper limit is reached, a pop-up window will prompt.
+  /// [pageBuilder] 为 null 时表示该功能开发中。 / [pageBuilder] When it is null, it means that the function is under development.
   Future<void> _checkAndOpenProposal(
     BuildContext context,
     Widget Function()? pageBuilder, {
@@ -3281,7 +3281,7 @@ class _ProposalTypeCard extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
-  /// 是否可点击。未激活管理员时为 false，显示灰色禁用态。
+  /// 是否可点击。未激活管理员时为 false，显示灰色禁用态。 / Can I click it? When the administrator is not activated, it is false, and the gray disabled state is displayed.
   final bool enabled;
 
   @override
@@ -3364,7 +3364,7 @@ class _ProposalTypeCard extends StatelessWidget {
   }
 }
 
-/// 活跃提案限制沿用原引擎数量上限，个人主体编码归本包。
+/// 活跃提案限制沿用原引擎数量上限，个人主体编码归本包。 / The active proposal limits the upper limit of the number of the original engine, and the personal main code belongs to this package.
 class PersonalProposalLimitService {
   PersonalProposalLimitService({required CitizenSdk chain})
     : _reads = PersonalProposalQueryService(chain: chain);
@@ -3373,7 +3373,7 @@ class PersonalProposalLimitService {
       _reads.fetchActivePersonalProposalIds(account.accountId);
 }
 
-/// 原个人转账完成后的本地历史写入；写入失败不改变已上链结果。
+/// 原个人转账完成后的本地历史写入；写入失败不改变已上链结果。 / The local history is written after the completion of the original personal transfer; the failure of the write does not change the on-chain result.
 extension PersonalTransferHistory on PersonalProposalHistoryService {
   Future<void> recordTransferIfKnown({
     required String accountId,
@@ -3408,7 +3408,7 @@ extension PersonalTransferHistory on PersonalProposalHistoryService {
   }
 }
 
-/// 个人账户展示资料只使用原账户ID和名称，不构造机构CID。
+/// 个人账户展示资料只使用原账户ID和名称，不构造机构CID。 / Personal account display information only uses the original account ID and name, and does not construct institutional CID.
 PersonalAccountInfo? personalAccountFromBytes(
   List<int> bytes, {
   String? accountName,
@@ -3423,9 +3423,9 @@ PersonalAccountInfo? personalAccountFromBytes(
   );
 }
 
-/// 保留原提案浏览上下文的查看者状态，投票资格仍由详情页冻结快照核验。
+/// 保留原提案浏览上下文的查看者状态，投票资格仍由详情页冻结快照核验。 / Keep the viewer status of the original proposal browsing context, and the voting qualification is still verified by the frozen snapshot on the details page.
 class PersonalProposalContextResolver {
-  /// 通用转账详情进入个人页面前，只允许无机构主体且资金账户精确匹配。
+  /// 通用转账详情进入个人页面前，只允许无机构主体且资金账户精确匹配。 / Before the general transfer details enter the personal page, only non-institutional subjects and accurate matching of fund accounts are allowed.
   static void ensureTransferAccount(
     TransferProposalInfo transfer,
     PersonalAccountInfo account,
@@ -3512,7 +3512,7 @@ class PersonalProposalContextResolver {
   }
 }
 
-/// 个人提案的两项原有能力由本包拥有，机构注册表不提供这些页面。
+/// 个人提案的两项原有能力由本包拥有，机构注册表不提供这些页面。 / The two original abilities of the personal proposal are owned by this package, and these pages are not provided in the institutional registration form.
 class PersonalProposalCapabilities {
   static const Set<ProposalKind> kinds = {
     ProposalKind.transfer,
@@ -3521,7 +3521,7 @@ class PersonalProposalCapabilities {
   static Set<ProposalKind> forAccount(PersonalAccountInfo account) => kinds;
 }
 
-/// 个人名称按原规则取前六个可见字符，通用标题组件只承担布局。
+/// 个人名称按原规则取前六个可见字符，通用标题组件只承担布局。 / The first six visible characters of the personal name are taken according to the original rule, and the general title component only undertakes the layout.
 class PersonalProposalHeader extends StatelessWidget {
   const PersonalProposalHeader({
     super.key,

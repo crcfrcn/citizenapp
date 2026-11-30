@@ -1,4 +1,4 @@
-// 验证请求证明、并发及迟到拒绝。
+// 验证请求证明、并发及迟到拒绝。 / Verify request proofs, concurrency, and rejection of late results.
 
 import 'package:citizen_network/http.dart';
 import 'dart:async';
@@ -13,7 +13,7 @@ import 'package:citizen_user/api.dart' show SquareApiClient;
 import 'package:citizen_system/push.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 
-// 验证HTTPS请求证明的正文目标绑定、会话并发和关闭后的迟到拒绝。
+// 验证HTTPS请求证明的正文目标绑定、会话并发和关闭后的迟到拒绝。 / Verify that HTTPS request proofs bind to the target body, isolate concurrent sessions, and reject late results after closure.
 
 Map<String, dynamic> _proof(Map<String, String> headers) =>
     jsonDecode(
@@ -272,7 +272,7 @@ void main() {
   }
 }
 
-// 内存端口验证消费时机及取消、背压、异常，不把测试等待当成生产延迟。
+// 内存端口验证消费时机及取消、背压、异常，不把测试等待当成生产延迟。 / The memory port verifies the timing of consumption and cancellation, back pressure and abnormality, and does not regard the test waiting as a production delay.
 class _TimingClient extends http.BaseClient {
   _TimingClient(this.reply);
   final Future<http.StreamedResponse> Function(http.BaseRequest) reply;

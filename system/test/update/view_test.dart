@@ -1,10 +1,10 @@
-// 验证更新徽标。
+// 验证更新徽标。 / Verify the updated logo.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/update/view.dart';
 
-// 验证更新红点及检查失败保留已读取设备版本。
+// 验证更新红点及检查失败保留已读取设备版本。 / Verify the update red dot and check the failure to keep the read device version.
 
 class _FakeAppUpdateService extends AppUpdateService {
   _FakeAppUpdateService({this.failStoreCheck = false});

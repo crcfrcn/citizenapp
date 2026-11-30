@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,13 +10,13 @@ import 'package:chat/models.dart';
 import 'package:citizen_network/content.dart' as protocol;
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证媒体描述的精确大小、设备成员和规范线格式边界。
+// 验证媒体描述的精确大小、设备成员和规范线格式边界。 / Verify the exact size, device members and standard line format boundaries of the media description.
 
 void _registerMediaContent() {
   final sender = 'CID-A:${'11' * 32}';
   final receiver = 'CID-B:${'22' * 32}';
 
-  // 所有协议边界使用合成公开描述；不生成应用钥或读取设备秘密。
+  // 所有协议边界使用合成公开描述；不生成应用钥或读取设备秘密。 / All protocol boundaries use synthetic public descriptions; do not generate application keys or read device secrets.
   MediaContent content({
     MediaContentKind kind = MediaContentKind.file,
     int byteSize = 1024,
@@ -95,7 +95,7 @@ void _registerMediaContent() {
       () => MediaContentCodec.decode(unknown.writeToBuffer()),
       throwsFormatException,
     );
-    // 外层file字段号18的冗长varint编码具有相同语义，仍不允许第二种线格式。
+    // 外层file字段号18的冗长varint编码具有相同语义，仍不允许第二种线格式。 / The long varint encoding of the outer file field number 18 has the same semantics, but the second line format is still not allowed.
     expect(
       () => MediaContentCodec.decode([0x92, 0x81, 0x00, ...valid.sublist(2)]),
       throwsFormatException,
@@ -182,7 +182,7 @@ void _registerMediaContent() {
   });
 }
 
-// 验证基础内容Protobuf严格往返和同会话密码学串行执行。
+// 验证基础内容Protobuf严格往返和同会话密码学串行执行。 / Verify the strict round-trip and serial execution of the basic content of Protobuf and the same session cryptography.
 
 void _registerMessageContentContract() {
   group('第一类消息协议', () {
@@ -242,7 +242,7 @@ void _registerMessageContentContract() {
   });
 }
 
-// 验证文本、表情、贴纸及媒体载荷分派和非法描述拒绝。
+// 验证文本、表情、贴纸及媒体载荷分派和非法描述拒绝。 / Verify text, emojis, stickers and media load distribution and illegal description rejection.
 
 void _registerPayload() {
   test('text content round-trips through the 公民聊天 codec', () {

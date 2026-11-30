@@ -1,10 +1,10 @@
-// 应用生命周期、页面装配及前后台协调。
+// 应用生命周期、页面装配及前后台协调。 / Apply lifecycle, page assembly and front-end coordination.
 
 part of 'main.dart';
 
-// 装配应用页面、应用锁和SDK生命周期，协调推送与前后台业务。
+// 装配应用页面、应用锁和SDK生命周期，协调推送与前后台业务。 / Assemble application pages, application locks and SDK lifecycle, and coordinate push and front-end business.
 
-// App界面、生命周期和跨包装配由根App包唯一拥有。
+// App界面、生命周期和跨包装配由根App包唯一拥有。 / The App interface, lifecycle and cross-packaging are uniquely owned by the root App package.
 class CitizenApp extends StatefulWidget {
   const CitizenApp({
     super.key,
@@ -30,7 +30,7 @@ class CitizenApp extends StatefulWidget {
   final MyIdService? identityService;
   final Future<void> Function()? startChain;
 
-  /// 根关闭的动作边界；缺省仍遵守同一SDK停止/检查点及关闭顺序。
+  /// 根关闭的动作边界；缺省仍遵守同一SDK停止/检查点及关闭顺序。 / Root closed action boundary; by default, it still follows the same SDK stop/checkpoint and shutdown order.
   final Future<void> Function()? stopSdk;
   final Future<void> Function()? closeSdk;
   final CitizenSdkLifecycle Function()? sdkLifecycle;
@@ -93,7 +93,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     }
   }
 
-  /// 充值通知不要求CID；只读已有系统令牌，不新申请通知权限。
+  /// 充值通知不要求CID；只读已有系统令牌，不新申请通知权限。 / Recharge notifications do not require CID; only read existing system tokens, do not apply for new notification permissions.
   Future<void> _refreshTopupNotify() async {
     try {
       final endpoint = await widget.appPushService
@@ -143,7 +143,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     });
   }
 
-  /// 身份生命周期独立于聊天；只在账户变化或首次缺绑定时做公开同步。
+  /// 身份生命周期独立于聊天；只在账户变化或首次缺绑定时做公开同步。 / Identity lifecycle is independent of chat; public synchronization is only done when the account changes or the binding is missing for the first time.
   void _requestIdentitySync() {
     if (_closing || widget.identityService == null) return;
     _identityRequested = true;
@@ -187,13 +187,13 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     try {
       await widget.startChain?.call();
       if (!_closing) {
-        // 身份同步不等待交易历史恢复；仍使用同一SDK和当前默认账户。
+        // 身份同步不等待交易历史恢复；仍使用同一SDK和当前默认账户。 / Identity synchronization does not wait for the transaction history to be restored; the same SDK and the current default account are still used.
         _requestIdentitySync();
         await widget.transactionHistory.start();
         await _chainData.start();
       }
     } on Object {
-      // 原生安全诊断归SDK；App不记录可能含业务数据的异常原文。
+      // 原生安全诊断归SDK；App不记录可能含业务数据的异常原文。 / Native security diagnosis belongs to SDK; the App does not record the abnormal original text that may contain business data.
       AppLog.d('[CitizenSDK] chain_start_failed');
     }
   }
@@ -201,7 +201,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
   Future<void> _stopSdk() async {
     _closing = true;
     _topupWallet.close();
-    // 先停止接收；充值本地恢复不得成为SDK停止/checkpoint的前置门闩。
+    // 先停止接收；充值本地恢复不得成为SDK停止/checkpoint的前置门闩。 / Stop receiving first; recharge local recovery must not become the front lat of SDK stop/checkpoint.
     final topupClose = _topupUpdates.close().catchError((Object _) {
       AppLog.d('topup_close_unavailable');
     });
@@ -215,7 +215,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     try {
       await _identityEvents?.cancel();
     } on Object {
-      // 身份监听撤销失败也必须继续原SDK的有序关闭。
+      // 身份监听撤销失败也必须继续原SDK的有序关闭。 / If the identity monitoring cancellation fails, the original SDK must continue to be closed in an orderly manner.
       AppLog.d('identity_listener_close_failed');
     }
     _chainData.removeListener(_onChainData);
@@ -266,7 +266,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 系统授权造成的短暂 inactive 不终止同步；真正退后台才使迟到读取失效。
+    // 系统授权造成的短暂 inactive 不终止同步；真正退后台才使迟到读取失效。 / The short-term inactive caused by system authorization does not terminate the synchronization; the real exit to the background will invalidate the late reading.
     if (state == AppLifecycleState.resumed) {
       _chainData.setForeground(true);
       unawaited(_refreshTopupNotify());
@@ -352,7 +352,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         title: '公民',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        // 只根据完整逻辑视口注入动态 UI 主题；不覆盖 MediaQuery。
+        // 只根据完整逻辑视口注入动态 UI 主题；不覆盖 MediaQuery。 / Only inject dynamic UI themes according to the complete logical viewport; do not cover MediaQuery.
         builder: (context, child) => Theme(
           data: AppTheme.lightThemeFor(context),
           child: _LaunchFade(
@@ -386,7 +386,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
   }
 }
 
-/// 在原生启动页交接后，仅在本次 App 启动期间淡出一次。
+/// 在原生启动页交接后，仅在本次 App 启动期间淡出一次。 / After the handover of the native launch page, it will only fade out once during the start of this App.
 class _LaunchFade extends StatefulWidget {
   const _LaunchFade({required this.child});
 
@@ -410,7 +410,7 @@ class _LaunchFadeState extends State<_LaunchFade> {
         !_firstFrameDeferred &&
         !binding.firstFrameRasterized &&
         Theme.of(context).platform == TargetPlatform.android) {
-      // Android 的首帧必须包含已解码的 Logo，再把系统启动层交给 Flutter。
+      // Android 的首帧必须包含已解码的 Logo，再把系统启动层交给 Flutter。 / The first frame of Android must contain the decoded Logo, and then hand over the system startup layer to Flutter.
       binding.deferFirstFrame();
       _firstFrameDeferred = true;
     }
@@ -434,9 +434,9 @@ class _LaunchFadeState extends State<_LaunchFade> {
       await const MethodChannel('citizenapp/launch')
           .invokeMethod<void>('awaitHandoff');
     } on MissingPluginException {
-      // 没有 Android 宿主时继续正常完成淡出。
+      // 没有 Android 宿主时继续正常完成淡出。 / Continue to complete the fade-out normally when there is no Android host.
     } on PlatformException {
-      // 交接通道不可用时，首帧已释放，启动层仍须退出。
+      // 交接通道不可用时，首帧已释放，启动层仍须退出。 / When the handover channel is not available, the first frame has been released, and the startup layer still needs to be exited.
     }
     if (!mounted) return;
     setState(() => _fading = true);
@@ -467,7 +467,7 @@ class _LaunchFadeState extends State<_LaunchFade> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 保留页面状态和初始化流程，淡出完成后才绘制并允许交互。
+        // 保留页面状态和初始化流程，淡出完成后才绘制并允许交互。 / Keep the page status and initialization process, and draw and allow interaction after the fade-out is completed.
         Offstage(
           offstage: !_finished,
           child: ExcludeFocus(excluding: !_finished, child: widget.child),
@@ -503,10 +503,10 @@ class _LaunchFadeState extends State<_LaunchFade> {
   }
 }
 
-/// 按 CitizenSDK 的 checkpoint 合同先停止唯一轻节点，再释放 session。
+/// 按 CitizenSDK 的 checkpoint 合同先停止唯一轻节点，再释放 session。 / Press the checkpoint contract of CitizenSDK to stop the only light node first, and then release the session.
 ///
-/// App 生命周期回调不能等待 Future，因此调用方使用 [unawaited]；
-/// 本函数内仍保证 stop 与 close 顺序，不用 close 绕过节点持久化。
+/// App 生命周期回调不能等待 Future，因此调用方使用 [unawaited]； / The App lifecycle callback cannot wait for Future, so the caller uses [unawaited];
+/// 本函数内仍保证 stop 与 close 顺序，不用 close 绕过节点持久化。 / The order of stop and close is still guaranteed in this function, and there is no need to bypass the node persistence.
 Future<void> _closeCitizenSdk(
   CitizenSdk sdk,
   WalletTransactionHistoryService transactionHistory, {
@@ -517,7 +517,7 @@ Future<void> _closeCitizenSdk(
   try {
     await transactionHistory.stop();
   } on Object catch (error, stackTrace) {
-    // 业务监听停止失败不能跳过轻节点的checkpoint与关闭；分别保留真实失败记录。
+    // 业务监听停止失败不能跳过轻节点的checkpoint与关闭；分别保留真实失败记录。 / If the business monitoring stop fails, you can't skip the checkpoint and shutdown of the light node; keep the real failure record respectively.
     AppLog.d('[CitizenSDK] 交易监听停止失败: $error\n$stackTrace');
   }
   try {
@@ -535,7 +535,7 @@ Future<void> _closeCitizenSdk(
   }
 }
 
-/// 应用锁入口：先检查 PIN 锁 → 再检查设备锁 → 进入主界面。
+/// 应用锁入口：先检查 PIN 锁 → 再检查设备锁 → 进入主界面。 / Application lock entrance: check the PIN lock first → then check the device lock → enter the main interface.
 class _AppLockGate extends StatefulWidget {
   const _AppLockGate();
 
@@ -550,7 +550,7 @@ class _AppLockGateState extends State<_AppLockGate>
   bool _checking = true;
   bool _showDeviceLock = false;
 
-  /// 后台超过此时长后回到前台需重新验证。
+  /// 后台超过此时长后回到前台需重新验证。 / After this time in the background, it needs to be re-verified when returning to the front desk.
   static const Duration _sessionTimeout = Duration(minutes: 5);
   DateTime? _pausedAt;
 
@@ -558,13 +558,13 @@ class _AppLockGateState extends State<_AppLockGate>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // 短命 Chat 明文附件 purge 点之一：启动即清上次会话残留。
-    // 崩溃/强杀会跳过退后台那次清理，没有这道兜底明文就会跨会话留在盘上。
+    // 短命 Chat 明文附件 purge 点之一：启动即清上次会话残留。 / One of the purge points of the short-lived Chat clear text attachment: clear the last session residue as soon as it starts.
+    // 崩溃/强杀会跳过退后台那次清理，没有这道兜底明文就会跨会话留在盘上。 / A crash or force quit skips cleanup on backgrounding; without this safeguard, plaintext would remain on disk across sessions.
     unawaited(_recoverChatArtifactsAndPurge());
     _checkLock();
   }
 
-  /// 普通 Chat artifact 在首帧后整理，不能参与全局数据擦除启动门禁。
+  /// 普通 Chat artifact 在首帧后整理，不能参与全局数据擦除启动门禁。 / Ordinary Chat artifact is sorted out after the first frame and cannot participate in global data erasure to start access control.
   Future<void> _recoverChatArtifactsAndPurge() async {
     try {
       await chat.ChatRuntime.recoverStartupArtifacts();
@@ -574,12 +574,12 @@ class _AppLockGateState extends State<_AppLockGate>
     await _purgePlainAttachments();
   }
 
-  /// 清空解密出来的短命 Chat 附件。失败静默，不阻断 App 启动/切换。
+  /// 清空解密出来的短命 Chat 附件。失败静默，不阻断 App 启动/切换。 / Empty the decrypted short-lived Chat attachment. Failure is silent and does not block the App startup/switching.
   Future<void> _purgePlainAttachments() async {
     try {
       await chat.ChatRuntime.purgePlainAttachmentsWithoutAccount();
     } catch (_) {
-      // 忽略：下次启动/切后台会再清一次。
+      // 忽略：下次启动/切后台会再清一次。 / Ignore: The next time you start/cut the background, it will be cleared again.
     }
   }
 
@@ -593,16 +593,16 @@ class _AppLockGateState extends State<_AppLockGate>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _pausedAt = DateTime.now();
-      // purge 点之二:退到后台即清明文，把明文窗口压到一次前台会话内。
+      // purge 点之二:退到后台即清明文，把明文窗口压到一次前台会话内。 / The second point of purge: go back to the background to clear the text, and press the plain text window into a front-end session.
       unawaited(_purgePlainAttachments());
     } else if (state == AppLifecycleState.resumed && _authenticated) {
       final paused = _pausedAt;
       if (paused != null &&
           DateTime.now().difference(paused) > _sessionTimeout) {
         AppLog.d('[AppLock] 后台超过 ${_sessionTimeout.inMinutes} 分钟,重锁入口');
-        // 超时只重新锁定 App 入口（PIN/设备锁），不清会话签名密钥：
-        // App 锁已拦住入口，会话密钥留到进程结束，避免每次重进都为发广场
-        // 动态等低敏感操作重复生物识别。转账/投票/切换身份仍每次强制认证。
+        // 超时只重新锁定 App 入口（PIN/设备锁），不清会话签名密钥： / Timeout only re-pinned App entrance (PIN/device lock), unclear session signature key:
+        // App 锁已拦住入口，会话密钥留到进程结束，避免每次重进都为发广场 / The App lock has blocked the entrance, and the session key is left until the end of the process, so as to avoid sending the square every time you re-enter.
+        // 动态等低敏感操作重复生物识别。转账/投票/切换身份仍每次强制认证。 / Dynamic and other low-sensitivity operations repeat biometric identification. Transfer/voting/switching identity is still mandatory authentication every time.
         setState(() {
           _authenticated = false;
           _checking = true;
@@ -615,7 +615,7 @@ class _AppLockGateState extends State<_AppLockGate>
   }
 
   Future<void> _checkLock() async {
-    // 1. 检查 PIN 锁
+    // 1. 检查 PIN 锁 / 1. Check the PIN lock
     final pinSet = await AppLockService.isPinSet();
     if (pinSet) {
       if (!mounted) return;
@@ -624,7 +624,7 @@ class _AppLockGateState extends State<_AppLockGate>
       return;
     }
 
-    // 2. 检查系统保护记录中的设备锁设置
+    // 2. 检查系统保护记录中的设备锁设置 / 2. Check the device lock settings in the system protection record
     final deviceLockStr = await SystemProtectedRecordStore.lock.read(
       'device_lock_enabled',
     );
@@ -639,7 +639,7 @@ class _AppLockGateState extends State<_AppLockGate>
       return;
     }
 
-    // 3. 无锁，直接进入
+    // 3. 无锁，直接进入 / 3. No lock, enter directly
     if (!mounted) return;
     setState(() {
       _authenticated = true;
@@ -649,7 +649,7 @@ class _AppLockGateState extends State<_AppLockGate>
 
   Future<void> _showPinVerify() async {
     if (!mounted) return;
-    // 诊断:定位"签名后多弹一次输入框"到底是谁 —— 若是本页,日志会给出时点。
+    // 诊断:定位"签名后多弹一次输入框"到底是谁 —— 若是本页,日志会给出时点。 / Diagnosis: Who is the "pop-up input box after signing" - if it is this page, the log will give the time point.
     AppLog.d('[AppLock] 弹出 PIN 验证输入框');
     final result = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -680,7 +680,7 @@ class _AppLockGateState extends State<_AppLockGate>
         setState(() => _authenticated = true);
       }
     } catch (_) {
-      // 认证失败，保持锁定状态
+      // 认证失败，保持锁定状态 / Authentication failed, keep the pinned status
     }
   }
 
@@ -702,7 +702,7 @@ class _AppLockGateState extends State<_AppLockGate>
     }
 
     if (_authenticated) {
-      // 账户门禁排在最后一环：任一热／冷账户均放行，目录为空才进入SDK唯一初始化页。
+      // 账户门禁排在最后一环：任一热／冷账户均放行，目录为空才进入SDK唯一初始化页。 / Account access control is in the last ring: any hot/cold account is released, and the directory is empty to enter the only initialization page of the SDK.
       return const AppPermissionGate(child: WalletGate(child: HomeTabGate()));
     }
 
@@ -770,7 +770,7 @@ class _AppLockGateState extends State<_AppLockGate>
       );
     }
 
-    // PIN 锁模式下，PinInputPage 已通过 Navigator 展示
+    // PIN 锁模式下，PinInputPage 已通过 Navigator 展示 / In PIN lock mode, PinInputPage has been displayed through Navigator
     return Scaffold(
       body: Center(
         child: Container(
@@ -791,15 +791,15 @@ class _AppLockGateState extends State<_AppLockGate>
   }
 }
 
-/// AppShell 构造前读取用户首页偏好，避免先创建广场再异步跳到聊天。
+/// AppShell 构造前读取用户首页偏好，避免先创建广场再异步跳到聊天。 / Read the user's homepage preferences before the AppShell is constructed to avoid creating the square first and then jumping to the chat asynchronously.
 class HomeTabGate extends StatefulWidget {
   const HomeTabGate({super.key, this.preferenceReader, this.shellBuilder});
 
-  /// 测试只替换 UserIsar 读取。
+  /// 测试只替换 UserIsar 读取。 / The test only replaces UserIsar reading.
   @visibleForTesting
   final Future<bool> Function()? preferenceReader;
 
-  /// 测试只观察解析后的唯一初始索引，不构造真实五个业务 Tab。
+  /// 测试只观察解析后的唯一初始索引，不构造真实五个业务 Tab。 / The test only observes the only initial index after parsing, and does not construct the real five business Tabs.
   @visibleForTesting
   final Widget Function(int initialTabIndex)? shellBuilder;
 
@@ -885,30 +885,30 @@ class AppShell extends StatefulWidget {
     this.initialPushDataLoader,
   }) : assert(initialTabIndex == 0 || initialTabIndex == 2);
 
-  /// 只允许广场(0)或聊天(2)作为普通启动首页。
+  /// 只允许广场(0)或聊天(2)作为普通启动首页。 / Only Square (0) or Chat (2) is allowed as the normal launch homepage.
   final int initialTabIndex;
 
-  /// 测试只注入聊天入口计数；生产读取普通认证与聊天共用的惰性实例。
+  /// 测试只注入聊天入口计数；生产读取普通认证与聊天共用的惰性实例。 / The test only injects the chat entrance count; the production reads the lazy instances shared by general authentication and chat.
   @visibleForTesting
   final chat.ChatRuntime Function()? chatRuntimeFactory;
 
-  /// 测试只替换五个主页面，避免为了验证壳层懒加载而启动真实链、网络或数据库。
+  /// 测试只替换五个主页面，避免为了验证壳层懒加载而启动真实链、网络或数据库。 / The test only replaces five main pages to avoid starting the real chain, network or database to verify the lazy loading of the shell layer.
   @visibleForTesting
   final Widget Function(int tabIndex, chat.ChatRuntime? chatRuntime)?
   tabBuilder;
 
-  /// 测试只注入 App 级“点击推送打开”数据；生产直接监听 Firebase。
+  /// 测试只注入 App 级“点击推送打开”数据；生产直接监听 Firebase。 / The test only injects App-level "click push to open" data; the production directly listens to Firebase.
   @visibleForTesting
   final Stream<Map<String, dynamic>>? openedPushData;
 
-  /// 测试只注入冷启动推送；生产读取 Firebase 唯一 initial message。
+  /// 测试只注入冷启动推送；生产读取 Firebase 唯一 initial message。 / The test only injects cold start push; the production reads the unique initial message of Firebase.
   @visibleForTesting
   final Future<Map<String, dynamic>?> Function()? initialPushDataLoader;
 
-  /// 主 Tab 的系统栏样式由壳层单源控制，避免保活页面留下上一页的明暗状态。
+  /// 主 Tab 的系统栏样式由壳层单源控制，避免保活页面留下上一页的明暗状态。 / The system bar style of the main Tab is controlled by a single source of the shell layer to avoid the bright and dark state of the previous page.
   ///
-  /// 「我的」顶部是照片，使用浅色图标；其余四个主 Tab 都是浅色背景，必须使用深色
-  /// 图标。子路由的 AppBar 仍可用更靠前的 AnnotatedRegion 覆盖本样式。
+  /// 「我的」顶部是照片，使用浅色图标；其余四个主 Tab 都是浅色背景，必须使用深色 / At the top of "My" is a photo with a light icon; the other four main Tabs are all light backgrounds and must be dark.
+  /// 图标。子路由的 AppBar 仍可用更靠前的 AnnotatedRegion 覆盖本样式。 / Icon. The AppBar of the sub-route can still override this style with the more advanced AnnotatedRegion.
   static SystemUiOverlayStyle systemUiOverlayStyleForTab(int tabIndex) {
     final statusStyle = tabIndex == 4
         ? SystemUiOverlayStyle.light
@@ -938,8 +938,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   StreamSubscription<AppPushToken>? _pushTokenSub;
   StreamSubscription<bool>? _contactNetworkSub;
 
-  /// 首次打开聊天Tab才接入聊天生命周期；普通认证可先离线使用同一MLS身份。
-  /// 读取实例不启动聊天权益请求、邮箱、WebSocket或附件生命周期。
+  /// 首次打开聊天Tab才接入聊天生命周期；普通认证可先离线使用同一MLS身份。 / Open the chat Tab for the first time to access the chat lifecycle; ordinary authentication can first use the same MLS identity offline.
+  /// 读取实例不启动聊天权益请求、邮箱、WebSocket或附件生命周期。 / The reading instance does not start the chat request, mailbox, WebSocket or attachment lifecycle.
   chat.ChatRuntime get _chatRuntimeForTab => _chatRuntime ??=
       (widget.chatRuntimeFactory ?? () => context.read<chat.ChatRuntime>())();
 
@@ -952,10 +952,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _squareNotifyCount = Notifications.instance.unread;
     _updateController.addListener(_handleUpdateStateChanged);
     _checkRootStatus();
-    // 启动后异步检查 Release 更新，只更新设置页状态，不阻塞主界面进入。
+    // 启动后异步检查 Release 更新，只更新设置页状态，不阻塞主界面进入。 / After startup, check the Release update asynchronously, only update the status of the setting page, and do not block the main interface to enter.
     _updateController.check();
-    // 点击推送属于 App 导航，不得为此提前构造 ChatRuntime。聊天推送只表示邮箱变化；
-    // 广场推送仍直接切广场 Tab。
+    // 点击推送属于 App 导航，不得为此提前构造 ChatRuntime。聊天推送只表示邮箱变化； / Click push belongs to App navigation, and ChatRuntime should not be constructed in advance for this purpose. Chat push only indicates the change of mailbox;
+    // 广场推送仍直接切广场 Tab。 / The square push still directly cuts the square Tab.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_startPushOpenRouting());
     });
@@ -1011,7 +1011,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _schedulePreparation() {
-    // 首帧和账户变更后异步消费唯一准备任务，不阻塞钱包、交易及链页面。
+    // 首帧和账户变更后异步消费唯一准备任务，不阻塞钱包、交易及链页面。 / The first frame and the only preparation task for asynchronous consumption after account changes do not block wallets, transactions and chain pages.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(context.read<SquareSessionProvider?>()?.resolveSession());
@@ -1074,7 +1074,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     } on Object {
       return;
     }
-    // 充值结果独立于广场CID认证，先验真并更新原行，不导航至广场。
+    // 充值结果独立于广场CID认证，先验真并更新原行，不导航至广场。 / The recharge result is independent of the CID authentication of the square. It is verified in advance and the original line is updated, and it is not navigated to the square.
     if (payload['kind'] == 'topup_result') return;
     await Notifications.instance.receive(data);
     if (!mounted) return;
@@ -1098,7 +1098,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       try {
         await _chatRuntimeForTab.handleWake();
       } catch (_) {
-        // 点击通知时若会话或网络尚未恢复，持久保存一次邮箱变化提示。
+        // 点击通知时若会话或网络尚未恢复，持久保存一次邮箱变化提示。 / If the session or network has not been restored when clicking the notification, persistently save the mailbox change prompt.
         await ChatPushService.storeWake();
       }
     }
@@ -1120,7 +1120,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (session == null) return;
       await client.registerPushEndpoint(session: session, endpoint: endpoint);
     } catch (error, stackTrace) {
-      // 普通通知是软功能；登记失败不得阻断主界面、聊天或广场读取，Token刷新会再次尝试。
+      // 普通通知是软功能；登记失败不得阻断主界面、聊天或广场读取，Token刷新会再次尝试。 / Ordinary notification is a soft function; registration failure must not block the main interface, chat or square reading, and Token refresh will try again.
       AppLog.d('[AppPush] CitizenServe端点登记失败: $error\n$stackTrace');
     }
   }
@@ -1155,7 +1155,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _handleUpdateStateChanged() {
     if (!mounted) return;
-    // 我的页懒建缓存失效以刷新「设置有更新」红点。
+    // 我的页懒建缓存失效以刷新「设置有更新」红点。 / My page lazy cache fails to refresh the red dot of "settings are updated".
     _tabCache[4] = null;
     setState(() {});
   }
@@ -1174,8 +1174,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     },
   );
 
-  /// 广场落地页（index 0）：发帖通知红点数经回调上抛到底部 tab；selectedTab
-  /// 广播让广场在被切回时清广场红点（进广场清广场、关注红点另在关注子 tab 清）。
+  /// 广场落地页（index 0）：发帖通知红点数经回调上抛到底部 tab；selectedTab / Square landing page (index 0): Post notification red points are thrown to the bottom tab after callback; selectedTab
+  /// 广播让广场在被切回时清广场红点（进广场清广场、关注红点另在关注子 tab 清）。 / The broadcast allows the square to clear the red dot when it is cut back (enter the square to clear the square, pay attention to the red dot and follow the sub-tab).
   late final Widget _squarePage = SquareTab(
     selectedTab: _selectedTab,
     tabIndex: 0,
@@ -1186,9 +1186,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     },
   );
 
-  /// 顶层 tab 懒建缓存：仅访问过的 index 建真页并由 IndexedStack 保活，未访问
-  /// 的用占位，避免「打开即全建」把 42k 行政区同步 / Chat runtime / 广场拉流等
-  /// 全拖到启动。UserIsar 选定的广场(0)或聊天(2)首页只建其一，其余点到才建。
+  /// 顶层 tab 懒建缓存：仅访问过的 index 建真页并由 IndexedStack 保活，未访问 / Top-level tab lazy cache: only accessed index real page and maintained by IndexedStack, not accessed
+  /// 的用占位，避免「打开即全建」把 42k 行政区同步 / Chat runtime / 广场拉流等 / Use the position to avoid "open and build" to synchronize the 42k administrative district / Chat runtime / square pull flow, etc.
+  /// 全拖到启动。UserIsar 选定的广场(0)或聊天(2)首页只建其一，其余点到才建。 / Drag all to start. Only one of the selected squares (0) or chat (2) of UserIsar will be built on the home page, and the rest will be built until the point.
   static const int _tabCount = 5;
   final List<Widget?> _tabCache = List<Widget?>.filled(_tabCount, null);
 
@@ -1217,7 +1217,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  /// 当前页按需建入缓存并保活，未访问的页用占位，避免启动即全建。
+  /// 当前页按需建入缓存并保活，未访问的页用占位，避免启动即全建。 / The current page is built into the cache and kept alive on demand, and the unvisited page is occupied to avoid starting and building it all.
   List<Widget> _lazyPages() {
     _tabCache[_currentIndex] ??= _buildTab(_currentIndex);
     return List<Widget>.generate(
@@ -1278,12 +1278,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           border: Border(top: BorderSide(color: AppTheme.border, width: 0.5)),
         ),
         child: NavigationBar(
-          // 只补充放大后导航文字需要的高度，图标、边距和指示器保持结构令牌尺寸。
+          // 只补充放大后导航文字需要的高度，图标、边距和指示器保持结构令牌尺寸。 / Only supplement the height required for the enlarged navigation text, and the icon, margin and indicator maintain the size of the structural token.
           height: AppLayout.navigationBarHeight(context),
           selectedIndex: _currentIndex,
           onDestinationSelected: (index) {
-            // IndexedStack 会保活旧页面，因此必须额外广播唯一活动 Tab；
-            // ChatTab 不能把“仍在 widget tree”误判为“当前可同步”。
+            // IndexedStack 会保活旧页面，因此必须额外广播唯一活动 Tab； / IndexedStack will keep the old page alive, so the only activity Tab must be broadcast additionally;
+            // ChatTab 不能把“仍在 widget tree”误判为“当前可同步”。 / ChatTab cannot misjudge "still in widget tree" as "currently synchronized".
             _selectedTab.value = index;
             setState(() {
               _currentIndex = index;

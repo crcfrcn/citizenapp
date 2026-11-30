@@ -1,4 +1,4 @@
-// 验证资产合同。
+// 验证资产合同。 / Verify the asset contract.
 
 import 'dart:convert';
 import 'dart:io';
@@ -14,9 +14,9 @@ import 'package:citizen_citizen/asset.dart'
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 以冻结向量验证资产编号、调用常量及严格SCALE解码。
+// 以冻结向量验证资产编号、调用常量及严格SCALE解码。 / Verify the asset number, call constant and strictly decode SCALE with frozen vector.
 
-/// 固定金标唯一归本包；从Pub实际包配置定位，支持workspace及包目录运行。
+/// 固定金标唯一归本包；从Pub实际包配置定位，支持workspace及包目录运行。 / Fixed golden fixtures is unique to this package; from Pub's actual package configuration positioning, support workspace and package directory operation.
 Future<Map<String, dynamic>> readAssetVectors() async {
   var directory = Directory.current.absolute;
   while (!File('${directory.path}/.dart_tool/package_config.json')

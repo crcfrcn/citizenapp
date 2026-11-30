@@ -1,4 +1,4 @@
-// 机构提案及角色存储编解码。
+// 机构提案及角色存储编解码。 / Institutional proposal and role storage coding and decoding.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -23,7 +23,7 @@ import 'package:citizen_citizen/institution/data.dart'
         VotePlan,
         VotingEngineKind;
 
-// 严格解码机构管理冻结载荷；底层SCALE读取复用SDK，不从当前任职倒推提案内容。
+// 严格解码机构管理冻结载荷；底层SCALE读取复用SDK，不从当前任职倒推提案内容。 / Strictly decode the agency to manage the frozen load; the underlying SCALE reads and reuses the SDK, and does not reverse the content of the proposal from the current position.
 
 class InstitutionProposalCodec {
   InstitutionProposalCodec._();
@@ -283,7 +283,7 @@ class InstitutionProposalCodec {
       '0x${data.map((v) => v.toRadixString(16).padLeft(2, '0')).join()}';
 }
 
-/// 仅集中业务边界和游标检查，整数及compact编码由SDK唯一实现读取。
+/// 仅集中业务边界和游标检查，整数及compact编码由SDK唯一实现读取。 / Only centralize business boundary and cursor check, and integer and compact code are uniquely read by SDK.
 class _Reader {
   _Reader(this.data);
   final Uint8List data;
@@ -327,9 +327,9 @@ class _Reader {
   }
 }
 
-// 严格解码机构岗位、人员CID任职及投票计划的SCALE布局。
+// 严格解码机构岗位、人员CID任职及投票计划的SCALE布局。 / Strictly decode the SCALE layout of institutional positions, personnel CID positions and voting plans.
 
-/// 机构岗位和人员任职的严格SCALE解码器。
+/// 机构岗位和人员任职的严格SCALE解码器。 / Strict SCALE decoder for institutional positions and personnel.
 class InstitutionRoleStorageCodec {
   InstitutionRoleStorageCodec._();
 
@@ -421,7 +421,7 @@ class InstitutionRoleStorageCodec {
     return offset == data.length ? out : null;
   }
 
-  /// 公权只允许CTZN；私权还允许NATP，机构码必须取完整CID中的四位类型。
+  /// 公权只允许CTZN；私权还允许NATP，机构码必须取完整CID中的四位类型。 / Public rights only allow CTZN; private rights also allow NATP, and the institution code must take the four-digit type in the complete CID.
   static bool isPersonCid(String cid, {bool private = true}) {
     final parts = cid.split('-');
     if (parts.length != 4 ||
@@ -435,7 +435,7 @@ class InstitutionRoleStorageCodec {
         (private && parts[1].startsWith('NATP'));
   }
 
-  /// 冻结选民按人员CID解码，同一岗位重复人员和尾随字节均拒绝。
+  /// 冻结选民按人员CID解码，同一岗位重复人员和尾随字节均拒绝。 / Frozen voters are decoded according to personnel CID, and duplicate personnel and tailing bytes in the same position are rejected.
   static List<String>? decodePersons(Uint8List data) {
     final count = _readCompact(data, 0);
     if (count == null || count.$1 > data.length) return null;
@@ -454,37 +454,37 @@ class InstitutionRoleStorageCodec {
     return offset == data.length ? persons : null;
   }
 
-  /// 来源引用是业务字节：可读文本原样显示，其余与 Node 一样展示完整十六进制。
-  /// 仅此字段允许二进制；CID、岗位码及其余 SCALE 边界仍严格解码。
+  /// 来源引用是业务字节：可读文本原样显示，其余与 Node 一样展示完整十六进制。 / The source reference is a business byte: the readable text is displayed as it is, and the rest display the complete hexadecimal system like Node.
+  /// 仅此字段允许二进制；CID、岗位码及其余 SCALE 边界仍严格解码。 / ONLY THIS FIELD ALLOWS BINDARY; CID, JOB CODE AND OTHER SCALE BOUNDARIES ARE STILL STRICTLY DECOCTED.
   static String _displaySourceRef(List<int> bytes) {
     try {
       final text = utf8.decode(bytes);
       if (!RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(text)) return text;
     } on FormatException {
-      // 合法来源引用可以是提案编号等二进制数据，不属于结构解码错误。
+      // 合法来源引用可以是提案编号等二进制数据，不属于结构解码错误。 / The legal source reference can be binary data such as proposal number, which is not a structural decoding error.
     }
     return '0x${_hex(bytes)}';
   }
 
-  /// 严格解码完整机构岗位授权主体。
+  /// 严格解码完整机构岗位授权主体。 / Strictly decode the authorized subject of the complete institutional post.
   static RoleSubject? decodeRoleSubject(Uint8List data) {
     final decoded = _decodeRoleSubjectAt(data, 0);
     return decoded != null && decoded.$2 == data.length ? decoded.$1 : null;
   }
 
-  /// 严格解码业务动作标识。
+  /// 严格解码业务动作标识。 / Strictly decode the business action identification.
   static BusinessActionId? decodeBusinessActionId(Uint8List data) {
     final decoded = _decodeBusinessActionIdAt(data, 0);
     return decoded != null && decoded.$2 == data.length ? decoded.$1 : null;
   }
 
-  /// 严格解码岗位业务权限。
+  /// 严格解码岗位业务权限。 / Strictly decode the business authority of the position.
   static RoleBusinessPermission? decodeRoleBusinessPermission(Uint8List data) {
     final decoded = _decodeRoleBusinessPermissionAt(data, 0);
     return decoded != null && decoded.$2 == data.length ? decoded.$1 : null;
   }
 
-  /// 严格解码 `InstitutionRolePermissions[(cid, role_code)]` 的完整向量值。
+  /// 严格解码 `InstitutionRolePermissions[(cid, role_code)]` 的完整向量值。 / Strictly decode the complete vector value of `InstitutionRolePermissions[(cid, role_code)]`.
   static List<RoleBusinessPermission>? decodeRolePermissions(Uint8List data) {
     final count = _readCompact(data, 0);
     if (count == null || count.$1 > 256) return null;
@@ -526,13 +526,13 @@ class InstitutionRoleStorageCodec {
     );
   }
 
-  /// 严格解码机构岗位或个人多签授权主体。
+  /// 严格解码机构岗位或个人多签授权主体。 / Strictly decode the institutional position or the individual multi-signing authorization subject.
   static AuthorizationSubject? decodeAuthorizationSubject(Uint8List data) {
     final decoded = _decodeAuthorizationSubjectAt(data, 0);
     return decoded != null && decoded.$2 == data.length ? decoded.$1 : null;
   }
 
-  /// 严格解码业务模块绑定的投票计划。
+  /// 严格解码业务模块绑定的投票计划。 / Strictly decode the voting plan bound by the business module.
   static VotePlan? decodeVotePlan(Uint8List data) {
     final action = _decodeBusinessActionIdAt(data, 0);
     if (action == null) return null;

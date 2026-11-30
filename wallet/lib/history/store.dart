@@ -1,4 +1,4 @@
-// 本地交易记录及状态存储。
+// 本地交易记录及状态存储。 / Local transaction records and status storage.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show WalletCursor, Entry;
@@ -8,12 +8,12 @@ import 'package:isar_community/isar.dart';
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_storage/user.dart' hide Group;
 
-// 持久化本机账户业务流水，以真实事件关联SDK执行状态。
+// 持久化本机账户业务流水，以真实事件关联SDK执行状态。 / Persistent the local account business flow and associate the SDK execution status with real events.
 
-/// 本机钱包交易流水存储服务。
+/// 本机钱包交易流水存储服务。 / Local wallet transaction flow storage service.
 ///
-/// 这里保存的是“钱包进入本机 App 之后”的余额变化流水。
-/// 链上账户唯一性用account_id，流水用真实提交/事件自然字段定位，不保存拼接键。
+/// 这里保存的是“钱包进入本机 App 之后”的余额变化流水。 / What is saved here is the balance change flow of "after the wallet enters the local app".
+/// 链上账户唯一性用account_id，流水用真实提交/事件自然字段定位，不保存拼接键。 / The uniqueness of the on-chain account is account_id, and the flow is located with the real submission/event natural field, and the splicing key is not saved.
 class LocalTxStore {
   static const String statusPending = 'pending';
   static const String statusInBlock = 'inBlock';
@@ -33,7 +33,7 @@ class LocalTxStore {
         : '0x${blockHash.toLowerCase()}';
   }
 
-  /// 写入或替换一条交易流水。
+  /// 写入或替换一条交易流水。 / Write or replace a transaction flow.
   static Future<void> upsert(wallet_store.Entry entity) async {
     entity.accountId = requireAccountId(entity.accountId);
     await UserIsar.instance.writeTxn((isar) async {
@@ -51,8 +51,8 @@ class LocalTxStore {
     });
   }
 
-  /// 查询某个钱包的交易流水（按本机记录时间倒序）。
-  /// 记录来源只描述写入路径，不能作为展示门禁；SDK execution 校验仅用于状态更新。
+  /// 查询某个钱包的交易流水（按本机记录时间倒序）。 / Query the transaction flow of a wallet (in reverse order according to the local record time).
+  /// 记录来源只描述写入路径，不能作为展示门禁；SDK execution 校验仅用于状态更新。 / The record source only describes the write path and cannot be used as a display access control; SDK execution check is only used for status updates.
   static Future<List<wallet_store.Entry>> queryByAccountId(
     String accountId, {
     int limit = 20,
@@ -71,7 +71,7 @@ class LocalTxStore {
     });
   }
 
-  /// 查询某个钱包最近 N 条记录。
+  /// 查询某个钱包最近 N 条记录。 / Query the latest N records of a wallet.
   static Future<List<wallet_store.Entry>> queryRecentByAccountId(
     String accountId, {
     int limit = 5,
@@ -79,7 +79,7 @@ class LocalTxStore {
     return queryByAccountId(accountId, limit: limit);
   }
 
-  /// 单条本机记录直接使用Isar原主键，不生成第二个业务标识。
+  /// 单条本机记录直接使用Isar原主键，不生成第二个业务标识。 / A single local record directly uses the original primary key of Isar and does not generate a second business identification.
   static Future<wallet_store.Entry?> readEntry(int rowId) => UserIsar.instance
       .read((isar) => isar.collection<wallet_store.Entry>().get(rowId));
 
@@ -129,8 +129,8 @@ class LocalTxStore {
     );
   }
 
-  /// SDK history 决定本机提交状态。只有本次付款表单可以补入产品字段。
-  /// 本金和费用造成的实际余额变化只由 finalized 事件确认。
+  /// SDK history 决定本机提交状态。只有本次付款表单可以补入产品字段。 / SDK history determines the submission status of the machine. Only this payment form can be supplemented in the product field.
+  /// 本金和费用造成的实际余额变化只由 finalized 事件确认。 / The actual balance change caused by the principal and expenses can only be confirmed by the finalized event.
   static Future<void> applyExecution(
     CitizenTransactionHistoryRecord record, {
     BigInt? amountFen,
@@ -222,7 +222,7 @@ class LocalTxStore {
         await isar.collection<wallet_store.Entry>().delete(event.rowId);
       }
 
-      // 最佳链状态可退回 pending。已附加的 finalized 事件锚始终保留。
+      // 最佳链状态可退回 pending。已附加的 finalized 事件锚始终保留。 / The best chain status can be returned to pending. The attached finalized event anchor is always retained.
       final blockHash = row.eventIndex != null ? row.blockHash : block?.hash;
       final blockNumber = row.eventIndex != null ? row.blockNumber :
           finalized ? block?.number.toInt() : null;
@@ -256,8 +256,8 @@ class LocalTxStore {
       ..txNote = _mergeRemark(event.txNote, row.txNote);
   }
 
-  /// 写入一个经过验证的 finalized 业务事件；精确交易哈希用于关联本机提交。
-  /// SDK execution 状态只由 SDK history 推进，业务事件仅补全展示字段。
+  /// 写入一个经过验证的 finalized 业务事件；精确交易哈希用于关联本机提交。 / Write a verified finalized business event; the precise transaction hash is used to associate the local submission.
+  /// SDK execution 状态只由 SDK history 推进，业务事件仅补全展示字段。 / The SDK execution status is only promoted by SDK history, and business events only complete the display field.
   static Future<void> upsertBlockTransferEvent({
     required String accountId,
     required String entryState,
@@ -345,7 +345,7 @@ class LocalTxStore {
     final submitted = hash == null
         ? null
         : await _submit(isar, incoming.accountId, hash);
-    // 同一提交只吸收一条业务事件，额外实扣和独立本金仍保留自己的事件身份。
+    // 同一提交只吸收一条业务事件，额外实扣和独立本金仍保留自己的事件身份。 / Only one business event is absorbed in the same submission, and the additional actual deduction and independent principal still retain its own event identity.
     final matchesSubmit =
         submitted != null &&
         submitted.executionId?.isNotEmpty == true &&
@@ -373,7 +373,7 @@ class LocalTxStore {
     }
   }
 
-  /// 读取账户进度；调用方必须再核对导入时间与链身份。
+  /// 读取账户进度；调用方必须再核对导入时间与链身份。 / Read the progress of the account; the caller must check the import time and chain identity again.
   static Future<wallet_store.WalletCursor?> historyCursor(String accountId) =>
       UserIsar.instance.read(
         (isar) => isar
@@ -383,7 +383,7 @@ class LocalTxStore {
             .findFirst(),
       );
 
-  /// 同一账户代次只回退一次；已有流水保留，由事件身份保证重读幂等。
+  /// 同一账户代次只回退一次；已有流水保留，由事件身份保证重读幂等。 / Rewind only once per account generation. Preserve existing history records; event identity makes rereads idempotent.
   static Future<wallet_store.WalletCursor> upgradeHistoryCursor(
     wallet_store.WalletCursor cursor,
   ) => UserIsar.instance.writeTxn((isar) async {
@@ -407,7 +407,7 @@ class LocalTxStore {
     return current;
   });
 
-  /// 初始起点必须已由账户导入时间和 verified Timestamp.Now 确定。
+  /// 初始起点必须已由账户导入时间和 verified Timestamp.Now 确定。 / The initial starting point must be determined by the account import time and verified Timestamp.Now.
   static Future<void> insertHistoryCursor(wallet_store.WalletCursor cursor) =>
       UserIsar.instance.writeTxn((isar) async {
         final existing = await isar
@@ -423,7 +423,7 @@ class LocalTxStore {
         await isar.collection<wallet_store.WalletCursor>().put(cursor);
       });
 
-  /// 全块记录和所有参与账户的进度在同一事务内提交；任一步失败整体回滚。
+  /// 全块记录和所有参与账户的进度在同一事务内提交；任一步失败整体回滚。 / Commit the entire block's records and progress for all participating accounts in the same transaction; any failure rolls back the whole transaction.
   static Future<void> commitHistoryBlock({
     required int blockNumber,
     required List<wallet_store.WalletCursor> cursors,
@@ -455,7 +455,7 @@ class LocalTxStore {
         await _upsertEventInTxn(isar, record, changed);
       }
       for (final cursor in cursors) {
-        // 只修改从事务中读取的新对象，回滚不能污染调用方内存中的游标。
+        // 只修改从事务中读取的新对象，回滚不能污染调用方内存中的游标。 / Only modify the new object read from the transaction, and the rollback should not pollute the cursor in the caller's memory.
         final current = (await isar.collection<wallet_store.WalletCursor>().get(
           cursor.rowId,
         ))!;
@@ -468,12 +468,12 @@ class LocalTxStore {
     }
   }
 
-  /// 监听某账户交易记录的任何变更。SDK history 和 finalized 业务投影把记录
-  /// 写成 finalized 后即触发,供交易列表页响应式重刷(见 TxAutoRefreshMixin),
-  /// 取代"提交后延时 N 秒盲刷"。
+  /// 监听某账户交易记录的任何变更。SDK history 和 finalized 业务投影把记录 / Listen to any changes in the transaction record of an account. SDK history and finalized business projection record
+  /// 写成 finalized 后即触发,供交易列表页响应式重刷(见 TxAutoRefreshMixin), / Triggered after being written as finalized, for responsive re-brushing of the transaction list page (see TxAutoRefreshMixin),
+  /// 取代"提交后延时 N 秒盲刷"。 / Replace "Delay N seconds blind brush after submission".
   ///
-  /// 返回的句柄已经在任何异步 `db()` / watcher 创建前同步登记到 [UserIsar]；
-  /// 应用锁擦除会主动取消并等待它真实释放，禁止原生 watcher 晚到挂回已关闭的库。
+  /// 返回的句柄已经在任何异步 `db()` / watcher 创建前同步登记到 [UserIsar]； / The returned handle has been synchronously registered to [UserIsar] before creating any asynchronous `db()` / watcher;
+  /// 应用锁擦除会主动取消并等待它真实释放，禁止原生 watcher 晚到挂回已关闭的库。 / The application lock erasure will actively cancel and wait for it to be released for real, and prohibit the native watcher from hanging back to the closed library late.
   static LocalTxAccountChangeSubscription listenAccountChanges(
     String accountId,
     void Function() onChanged, {
@@ -492,8 +492,8 @@ class LocalTxStore {
     return normalized ?? existing;
   }
 
-  /// SDK execution_id 与 opaque callData hash 必须同时匹配本地业务记录；
-  /// 仅碰巧相同的账户/交易哈希不得推进另一条业务记录的展示状态。
+  /// SDK execution_id 与 opaque callData hash 必须同时匹配本地业务记录； / SDK execution_id and opaque callData hash must match the local business record at the same time;
+  /// 仅碰巧相同的账户/交易哈希不得推进另一条业务记录的展示状态。 / Only the same account/transaction hash may not promote the display status of another business record.
   static bool _matchesSdkExecution(
     wallet_store.Entry entity,
     String executionId,
@@ -506,8 +506,8 @@ class LocalTxStore {
         entity.callHash?.toLowerCase() == callHash.toLowerCase();
   }
 
-  /// 删除某个账户的 CitizenApp 业务交易记录。
-  /// SDK execution history 由 CitizenSDK 自己的删除和擦除合同管理。
+  /// 删除某个账户的 CitizenApp 业务交易记录。 / Delete the CitizenApp business transaction record of an account.
+  /// SDK execution history 由 CitizenSDK 自己的删除和擦除合同管理。 / SDK execution history is managed by CitizenSDK's own deletion and erasure contract.
   static Future<void> deleteWalletLocalHistory(String accountId) async {
     final normalizedAccountId = requireAccountId(accountId);
     await UserIsar.instance.writeTxn((isar) async {
@@ -524,7 +524,7 @@ class LocalTxStore {
     });
   }
 
-  /// 清空所有 CitizenApp 业务交易记录。
+  /// 清空所有 CitizenApp 业务交易记录。 / Clear all CitizenApp business transaction records.
   static Future<void> clearAllWalletLocalHistory() async {
     await UserIsar.instance.writeTxn((isar) async {
       await isar.collection<wallet_store.Entry>().clear();
@@ -532,7 +532,7 @@ class LocalTxStore {
     });
   }
 
-  /// 查询某个钱包的交易总数。
+  /// 查询某个钱包的交易总数。 / Query the total number of transactions in a wallet.
   static Future<int> countByAccountId(String accountId) async {
     final normalizedAccountId = requireAccountId(accountId);
     return UserIsar.instance.read((isar) async {
@@ -545,11 +545,11 @@ class LocalTxStore {
   }
 }
 
-/// 交易流水 watcher 的可等待生命周期句柄。
+/// 交易流水 watcher 的可等待生命周期句柄。 / The trading water watcher can wait for the lifecycle handle.
 ///
-/// 取得 UserIsar lease、启动 watcher、取消 subscription 和释放 lease 被收敛为一个
-/// 状态机。取消请求先同步落位，再等待尚未完成的启动；因此即使关闭发生在 `db()` 等待
-/// 期间，启动路径也不会在关闭请求之后重新挂上 watcher。
+/// 取得 UserIsar lease、启动 watcher、取消 subscription 和释放 lease 被收敛为一个 / Obtaining UserIsar lease, starting watcher, canceling subscription and releasing lease are converged into one
+/// 状态机。取消请求先同步落位，再等待尚未完成的启动；因此即使关闭发生在 `db()` 等待 / State machine. Cancel the request synchronously settles first, and then waits for the unfinished startup; therefore, even if the shutdown occurs in `db()` waiting
+/// 期间，启动路径也不会在关闭请求之后重新挂上 watcher。 / During this period, the boot path will not re-hang the watcher after closing the request.
 class LocalTxAccountChangeSubscription {
   LocalTxAccountChangeSubscription._();
 
@@ -572,15 +572,15 @@ class LocalTxAccountChangeSubscription {
     final listener = LocalTxAccountChangeSubscription._();
     final callbackZone = Zone.current;
 
-    // 必须先同步登记 lease；登记失败时尚未开始任何 db() 或 watcher 工作。
+    // 必须先同步登记 lease；登记失败时尚未开始任何 db() 或 watcher 工作。 / The lease must be registered synchronously first; no db() or watcher work has been started when the registration fails.
     listener._lease = UserIsar.instance.registerExternalConsumer(
       listener.cancel,
     );
     if (listener._cancelRequested) {
       listener._startup = Future<void>.value();
     } else {
-      // 原生 watcher 的启动与取消属于资源生命周期，不能被 UI 的 fake-async/页面
-      // Zone 暂停；事件回调再显式送回调用方 Zone，保持 Flutter 状态更新边界不变。
+      // 原生 watcher 的启动与取消属于资源生命周期，不能被 UI 的 fake-async/页面 / The startup and cancellation of the native watcher belongs to the resource lifecycle and cannot be fake-async/page of UI.
+      // Zone 暂停；事件回调再显式送回调用方 Zone，保持 Flutter 状态更新边界不变。 / Zone pauses; the event callback is explicitly sent back to the caller Zone, and the Flutter status update boundary remains unchanged.
       listener._startup = Zone.root.run(
         () => listener._start(
           accountId: accountId,
@@ -640,14 +640,14 @@ class LocalTxAccountChangeSubscription {
           .listen((_) => callbackZone.runGuarded(onChanged));
       _subscription = subscription;
 
-      // 覆盖 lease 已取得、subscription 尚未赋值时收到关闭请求的竞态。
+      // 覆盖 lease 已取得、subscription 尚未赋值时收到关闭请求的竞态。 / Cover the race in which a close request arrives after acquiring the lease but before assigning the subscription.
       if (_cancelRequested) {
         await _cancelNativeSubscription(subscription);
         _subscription = null;
       }
     } catch (error, stackTrace) {
       try {
-        // 清理失败时故意保留 subscription 与 lease，让 UserIsar 擦除可见失败并可重试。
+        // 清理失败时故意保留 subscription 与 lease，让 UserIsar 擦除可见失败并可重试。 / When the cleanup fails, deliberately keep the subscription and lease, so that UserIsar can erase the visible failure and try again.
         await _cancelSubscriptionAfterStartupFailure();
       } catch (cleanupError, cleanupStackTrace) {
         _reportError(cleanupError, cleanupStackTrace, onError, callbackZone);
@@ -659,7 +659,7 @@ class LocalTxAccountChangeSubscription {
     }
   }
 
-  /// 幂等且 single-flight：仅在启动任务和原生 subscription 均真实结束后释放 lease。
+  /// 幂等且 single-flight：仅在启动任务和原生 subscription 均真实结束后释放 lease。 / Idempotent and single-flight: release the lease only after both the startup task and the native subscription have actually ended.
   Future<void> cancel() {
     _cancelRequested = true;
     var task = _cancelInFlight;
@@ -675,14 +675,14 @@ class LocalTxAccountChangeSubscription {
       });
       _cancelInFlight = created;
       task = created;
-      // created 永不以 error 完成，因此 root Zone 没有可泄漏的未观察异常。
+      // created 永不以 error 完成，因此 root Zone 没有可泄漏的未观察异常。 / Created is never completed with error, so there is no unobserved exception that can be leaked in the root Zone.
       unawaited(
         created.then<void>((_) {
           if (identical(_cancelInFlight, created)) _cancelInFlight = null;
         }),
       );
     }
-    // 每个调用者在自己的 Zone 解包同一 outcome，保留原始堆栈并让失败可见。
+    // 每个调用者在自己的 Zone 解包同一 outcome，保留原始堆栈并让失败可见。 / Each caller unpacks the same outcome in his Zone, keeping the original stack and making the failure visible.
     return task.then<void>((outcome) {
       final error = outcome.error;
       if (error != null) {

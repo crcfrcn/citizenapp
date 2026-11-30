@@ -1,4 +1,4 @@
-// 维护跨功能通知、独立已读状态及恢复校准。
+// 维护跨功能通知、独立已读状态及恢复校准。 / Maintain cross-function notifications, independent read status and restore calibration.
 
 import 'package:citizen_storage/user.dart' as user_store show Notice;
 import 'dart:async';
@@ -10,9 +10,9 @@ import 'package:citizen_user/api.dart' show SquareApiClient;
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/push.dart';
 
-// 按CID维护通知列表及独立已读状态，合并恢复和校准请求。
+// 按CID维护通知列表及独立已读状态，合并恢复和校准请求。 / Maintain the notification list and independent read status according to CID, and combine recovery and calibration requests.
 
-/// 通知动作固定发起时的身份与代次，不能在异步结束时改归当前账号。
+/// 通知动作固定发起时的身份与代次，不能在异步结束时改归当前账号。 / The identity and generation at the time of notification action is fixed, and it cannot be changed to the current account at the end of asynchronous.
 typedef NotificationScope = ({
   String cidNumber,
   String accountId,
@@ -27,7 +27,7 @@ typedef NotificationCacheWriter =
       required bool Function() isCurrent,
     });
 
-/// 当前已加载通知列表的本机快照；分页上界不因后续已读回执改变。
+/// 当前已加载通知列表的本机快照；分页上界不因后续已读回执改变。 / The local snapshot of the notification list has been loaded at present; the paging upper boundary will not change due to the subsequent read receipt.
 class NotificationListSnapshot {
   factory NotificationListSnapshot({
     required int revision,
@@ -119,7 +119,7 @@ class NotificationListSnapshot {
   }
 }
 
-/// CID通知唯一展示状态；恢复、校准和已读各自合并在途任务，推送不生成业务许可。
+/// CID通知唯一展示状态；恢复、校准和已读各自合并在途任务，推送不生成业务许可。 / CID notifies the unique display status; recovery, calibration and read respectively merged in-the-way tasks, and the push does not generate a business license.
 class Notifications extends ChangeNotifier {
   Notifications({
     SquareApiClient? api,
@@ -225,7 +225,7 @@ class Notifications extends ChangeNotifier {
     _cacheVersion++;
   }
 
-  /// 账户修订先撤下旧显示；新账号恢复不等待旧HTTP或旧数据库任务。
+  /// 账户修订先撤下旧显示；新账号恢复不等待旧HTTP或旧数据库任务。 / The account revision first removes the old display; the new account recovery does not wait for the old HTTP or the old database task.
   void invalidate() {
     _identityEpoch++;
     _clear();
@@ -318,7 +318,7 @@ class Notifications extends ChangeNotifier {
           }
         }
       } on FormatException {
-        /* 坏展示不安装；下次明确事件校准。 */
+        /* 坏展示不安装；下次明确事件校准。 / Bad display will not be installed; clear event calibration next time. */
       }
     }
     if (row?.pendingData != null && bindingMatches) {
@@ -338,14 +338,14 @@ class Notifications extends ChangeNotifier {
         }
       } on FormatException {
         _cacheDirty = true;
-        /* 损坏的本机意图不跨身份采用。 */
+        /* 损坏的本机意图不跨身份采用。 / The damaged native intention is not adopted across identities. */
       }
     }
     if (row?.listData != null) {
       try {
         _listSnapshot = NotificationListSnapshot.decode(row!.listData!, owner);
       } on FormatException {
-        /* 损坏或其他绑定的缓存不展示；不删除原行。 */
+        /* 损坏或其他绑定的缓存不展示；不删除原行。 / Damaged or otherwise bound caches will not be displayed; the original line will not be deleted. */
       }
     }
     _restored = true;
@@ -421,7 +421,7 @@ class Notifications extends ChangeNotifier {
       }
       await accept(value);
     } on Object {
-      /* 推送失败不影响业务，下次明确事件再校准。 */
+      /* 推送失败不影响业务，下次明确事件再校准。 / Push failure does not affect the business, and the next clear event will be calibrated. */
     }
   }
 
@@ -439,7 +439,7 @@ class Notifications extends ChangeNotifier {
     final interaction =
         (value['interaction_sequence'] as int) > interactionSequence;
     if (!counter && !interaction) {
-      // 保存失败不能把内存版本当作已落盘版本；同版本允许补存并更新页面。
+      // 保存失败不能把内存版本当作已落盘版本；同版本允许补存并更新页面。 / If the saving fails, the memory version cannot be regarded as the disk version; the same version allows replenishment and update of the page.
       if (_cacheDirty &&
           await _persist(owner) &&
           isCurrent(owner) &&
@@ -632,7 +632,7 @@ class Notifications extends ChangeNotifier {
           await accept(value);
           if (isCurrent(owner)) _calibrated = true;
         } on Object {
-          /* 保留当前身份的数据；旧任务不能标记新身份校准成功。 */
+          /* 保留当前身份的数据；旧任务不能标记新身份校准成功。 / Keep the data of the current identity; the old task cannot mark the new identity calibration successfully. */
         } finally {
           if (identical(_calibration, task)) _calibration = null;
         }
@@ -640,7 +640,7 @@ class Notifications extends ChangeNotifier {
       _calibration = task;
       await task;
     } on Object {
-      /* 依赖未就绪，下一次明确恢复事件重试。 */
+      /* 依赖未就绪，下一次明确恢复事件重试。 / The dependency is not ready. Next time, clearly restore the event and try again. */
     }
   }
 
@@ -753,7 +753,7 @@ class Notifications extends ChangeNotifier {
               value['bind_rev'] != owner.bindRev) {
             throw const FormatException('已读回执状态无效');
           }
-          // 分批处理中的回执不能消费本机的原始已读意图。
+          // 分批处理中的回执不能消费本机的原始已读意图。 / The receipt in batch processing cannot consume the original read intention of the machine.
           if (value['state'] == 'pending') return;
           if (_pending.isNotEmpty && identical(_pending.first, intent)) {
             _pending.removeAt(0);
@@ -779,7 +779,7 @@ class Notifications extends ChangeNotifier {
         }
         successful = true;
       } on Object {
-        /* 未确认动作保留原范围；云端已确认后只需补本机落盘。 */
+        /* 未确认动作保留原范围；云端已确认后只需补本机落盘。 / The unconfirmed action retains the original range; after the cloud has been confirmed, it only needs to be made up for the machine. */
       } finally {
         if (identical(_readFlight, task)) _readFlight = null;
         if (successful &&

@@ -1,4 +1,4 @@
-// 治理与选举入口。
+// 治理与选举入口。 / Entrance to governance and election.
 
 import 'package:citizen_storage/user.dart' as user_store show Setting;
 
@@ -22,7 +22,7 @@ import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/card.dart';
 
-// 展示治理机构分组，支持拖动排序并持久保存本机偏好。
+// 展示治理机构分组，支持拖动排序并持久保存本机偏好。 / Display the grouping of governance institutions, support dragging sorting and persistently save local preferences.
 
 const String _governanceProvincialCouncilIconAsset =
     'packages/citizen_assets/icons/government-line.svg';
@@ -49,7 +49,7 @@ List<Institution> applyGovernanceInstitutionOrder(
     }
   }
 
-  // 静态注册表未来若有新增机构，本机旧顺序里没有的项必须补回末尾。
+  // 静态注册表未来若有新增机构，本机旧顺序里没有的项必须补回末尾。 / If there is a new institution in the static registry in the future, the items that are not in the old order of this machine must be made up for the end.
   for (final institution in source) {
     if (used.add(institution.cidNumber)) {
       ordered.add(institution);
@@ -86,7 +86,7 @@ class _GovernanceDragData {
   final int index;
 }
 
-/// 用户自定义的治理机构展示顺序。
+/// 用户自定义的治理机构展示顺序。 / User-customized display order of governance institutions.
 class GovernanceInstitutionOrder {
   const GovernanceInstitutionOrder({
     this.provincialCouncilCidNumbers = const <String>[],
@@ -97,9 +97,9 @@ class GovernanceInstitutionOrder {
   final List<String> provincialBankCidNumbers;
 }
 
-/// 治理页的 UserIsar 顺序仓库。
+/// 治理页的 UserIsar 顺序仓库。 / UserIsar sequence repository of governance page.
 ///
-/// 页面只依赖这个窄接口；钱包事实、机构目录和链上权限都不得写入
+/// 页面只依赖这个窄接口；钱包事实、机构目录和链上权限都不得写入 / The page only relies on this narrow interface; wallet facts, institutional directories and on-chain permissions cannot be written.
 /// UserIsar。
 class GovernanceInstitutionOrderStore {
   const GovernanceInstitutionOrderStore();
@@ -138,11 +138,11 @@ class GovernanceInstitutionOrderStore {
   }
 }
 
-/// 治理 tab 视图(机构界面整合)：从统一目录按机构码过滤治理类机构(国家储委会/省储委会/
-/// 省储行),分类展示 + 拖拽排序;详情入口走统一机构详情页。替代旧 GovernanceListPage
-/// 静态烘焙注册表「列表」承载。
+/// 治理 tab 视图(机构界面整合)：从统一目录按机构码过滤治理类机构(国家储委会/省储委会/ / Governance tab view (institutional interface integration): filter governance institutions from the unified catalog by institutional code (National Reserve Committee/Provincial Reserve Committee/
+/// 省储行),分类展示 + 拖拽排序;详情入口走统一机构详情页。替代旧 GovernanceListPage / Provincial Reserve Bank), classification display + drag and drop sorting; go to the details page of the unified institution at the entrance. Replace the old GovernanceListPage
+/// 静态烘焙注册表「列表」承载。 / The "list" of the static baking registry is carried.
 ///
-/// 提案发起与投票事件仍由机构详情页承接。
+/// 提案发起与投票事件仍由机构详情页承接。 / Proposal initiation and voting events are still undertaken by the details page of the institution.
 class GovernanceTab extends StatefulWidget {
   const GovernanceTab({
     super.key,
@@ -151,14 +151,14 @@ class GovernanceTab extends StatefulWidget {
     this.whitepaperPageBuilder,
   });
 
-  /// 统一机构仓库门面(测试注入;默认 [InstitutionRepository])。
+  /// 统一机构仓库门面(测试注入;默认 [InstitutionRepository])。 / Unified institution repository facade (test injection; default [InstitutionRepository]).
   final InstitutionRepository? repository;
 
-  /// 用户本机顺序仓库；生产默认使用 [GovernanceInstitutionOrderStore]。
+  /// 用户本机顺序仓库；生产默认使用 [GovernanceInstitutionOrderStore]。 / User's local order repository; [GovernanceInstitutionOrderStore] is used by default for production.
   final GovernanceInstitutionOrderStore? orderStore;
 
-  /// 白皮书阅读页注入点；生产固定使用同源内置的离线阅读页，
-  /// 测试以轻量页面验证路由，避免启动平台 WebView。
+  /// 白皮书阅读页注入点；生产固定使用同源内置的离线阅读页， / White paper reading page injection point; production fixed use of the built-in offline reading page of the same source,
+  /// 测试以轻量页面验证路由，避免启动平台 WebView。 / Test to verify the route with lightweight pages to avoid starting the platform WebView.
   final WidgetBuilder? whitepaperPageBuilder;
 
   @override
@@ -171,7 +171,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
   late final GovernanceInstitutionOrderStore _orderStore =
       widget.orderStore ?? const GovernanceInstitutionOrderStore();
 
-  /// 治理 tab 机构码集合(储备治理三档)。
+  /// 治理 tab 机构码集合(储备治理三档)。 / Governance tab institutional code collection (reserve governance three files).
   static const Set<String> _governanceCodes = kGovernanceCodes;
 
   List<Institution> _national = const [];
@@ -203,7 +203,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
     }
   }
 
-  /// 此集合只渲染本页颜色；发起提案仍重新查链，不能授予资格。
+  /// 此集合只渲染本页颜色；发起提案仍重新查链，不能授予资格。 / This collection only renders the color of this page; the proposal is still re-examined and cannot be qualified.
   Future<void> _readQualifications() async {
     final generation = ++_qualificationGeneration;
     if (mounted) setState(_assignedCids.clear);
@@ -236,7 +236,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
       }
       setState(() => _assignedCids.addAll(found));
     } on Object {
-      // 读取失败不复用旧机构资格或本机激活记录。
+      // 读取失败不复用旧机构资格或本机激活记录。 / If the reading fails, the old institution qualification or the local activation record will not be reused.
     }
   }
 
@@ -248,7 +248,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
     super.dispose();
   }
 
-  /// 从统一目录按机构码取治理机构,按 orgType 分三组,再叠加本机保存的拖拽顺序。
+  /// 从统一目录按机构码取治理机构,按 orgType 分三组,再叠加本机保存的拖拽顺序。 / Take the governance agency from the unified catalog according to the institutional code, divide it into three groups according to orgType, and then superimpose the drag and drop order saved by the machine.
   Future<void> _loadInstitutions() async {
     if (mounted) {
       setState(() {
@@ -347,7 +347,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
       _institutionScrollController.jumpTo(0);
     }
     setState(() {
-      // 省储委会与省储行共用一个展开状态，结构上禁止两个分类同时展开。
+      // 省储委会与省储行共用一个展开状态，结构上禁止两个分类同时展开。 / The Provincial Reserve Bank and the Provincial Reserve Bank share an expansion state, and two classifications are structurally prohibited from unfolding at the same time.
       _expandedSection = _expandedSection == sectionKind ? null : sectionKind;
     });
   }
@@ -393,8 +393,8 @@ class _GovernanceTabState extends State<GovernanceTab> {
 
   @override
   Widget build(BuildContext context) {
-    // 顶部双卡和两个分类标题固定，唯一滚动区只承载当前展开分类的卡片。
-    // 页面结构先于本地目录读取出现，避免公民二级导航切换时只剩整页转圈。
+    // 顶部双卡和两个分类标题固定，唯一滚动区只承载当前展开分类的卡片。 / The top double card and two classification titles are fixed, and the only scrolling area only carries the cards currently unfolded classification.
+    // 页面结构先于本地目录读取出现，避免公民二级导航切换时只剩整页转圈。 / The page structure appears before the local directory reading, so as to avoid the whole page turning around when the citizen's second-level navigation is switched.
     return Stack(
       children: [
         Padding(
@@ -407,7 +407,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 白皮书与国家储委会固定为等宽等高双列，异步读取期间也不改变首屏结构。
+              // 白皮书与国家储委会固定为等宽等高双列，异步读取期间也不改变首屏结构。 / The white paper and the National Reserve Committee are fixed as double columns of equal width and height, and the structure of the first screen will not be changed during asynchronous reading.
               SizedBox(
                 height: AppLayout.scaled(
                   context,
@@ -561,7 +561,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
           onTap: institution == null
               ? null
               : () async {
-                  // 机构详情沿用当前目录及平台标准路由，保留iOS交互式侧滑返回。
+                  // 机构详情沿用当前目录及平台标准路由，保留iOS交互式侧滑返回。 / The details of the institution follow the current directory and platform standard routing, and keep the iOS interactive side-slide return.
                   await Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => InstitutionDetailPage(
@@ -708,7 +708,7 @@ class _GovernanceInstitutionGrid extends StatelessWidget {
         const crossAxisCount = 2;
         const crossAxisSpacing = 8.0;
         final childAspectRatio = constraints.maxWidth < 360 ? 2.6 : 2.9;
-        // 网格自身不滚动，由治理页唯一滚动区承载当前展开分类的卡片。
+        // 网格自身不滚动，由治理页唯一滚动区承载当前展开分类的卡片。 / The grid itself does not scroll, and the only scrolling area of the governance page carries the cards currently developed and classified.
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -859,7 +859,7 @@ class _GovernanceCard extends StatelessWidget {
         child: InkWell(
           onTap: navigationEnabled
               ? () async {
-                  // 机构详情沿用当前目录及平台标准路由，保留iOS交互式侧滑返回。
+                  // 机构详情沿用当前目录及平台标准路由，保留iOS交互式侧滑返回。 / The details of the institution follow the current directory and platform standard routing, and keep the iOS interactive side-slide return.
                   await Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => InstitutionDetailPage(
@@ -880,7 +880,7 @@ class _GovernanceCard extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  // 机构卡片不再显示名称左侧图标，只保留名称和右箭头。
+                  // 机构卡片不再显示名称左侧图标，只保留名称和右箭头。 / The institution card no longer displays the left icon of the name, but only the name and right arrow are retained.
                   child: Text(
                     institution.cidShortNameOrFullName,
                     maxLines: 2,
@@ -936,7 +936,7 @@ class _GovernanceIconBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(7)),
       ),
       child: Center(
-        // 省储委会/省储行使用指定 SVG 图案；国家储委会使用 Material 图标。
+        // 省储委会/省储行使用指定 SVG 图案；国家储委会使用 Material 图标。 / The Provincial Reserve Bank uses the designated SVG pattern; the National Reserve Bank uses the Material icon.
         child: asset == null
             ? Icon(icon, size: iconSize, color: color)
             : SvgPicture.asset(
@@ -950,12 +950,12 @@ class _GovernanceIconBadge extends StatelessWidget {
   }
 }
 
-// 展示尚未开放的公权选举说明。
+// 展示尚未开放的公权选举说明。 / Display the description of the public power election that has not been opened yet.
 
-/// 公权选举 tab 未开放视图。
+/// 公权选举 tab 未开放视图。 / The public power election tab is not open view.
 ///
-/// `election-vote` 已具备通用投票、快照、计票和结果能力，但具体候选条件、目标岗位、
-/// 席位、任期和结果写回必须由对应公权选举业务模块提供。具体模块落地前不开放假入口。
+/// `election-vote` 已具备通用投票、快照、计票和结果能力，但具体候选条件、目标岗位、 / `election-vote` has the ability of general voting, snapshot, vote counting and results, but the specific candidate conditions, target positions,
+/// 席位、任期和结果写回必须由对应公权选举业务模块提供。具体模块落地前不开放假入口。 / Seats, terms and results must be provided by the corresponding public power election business module. The fake entrance will not be opened before the landing of the specific module.
 class ElectionTab extends StatelessWidget {
   const ElectionTab({super.key});
 

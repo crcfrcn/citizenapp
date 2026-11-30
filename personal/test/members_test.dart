@@ -1,4 +1,4 @@
-// 个人多签members功能回归，保留迁入用例和断言。
+// 个人多签members功能回归，保留迁入用例和断言。 / Personal multi-sign members function regression testing, keep moving in use cases and assertions.
 
 import 'package:flutter/material.dart';
 
@@ -15,8 +15,8 @@ import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polkadart/polkadart.dart' show Hasher;
 
-// 原用例所属：citizen/test/administrators/admin_set_change_service_test.dart
-// 验证个人成员容量与1..N普通阈值、冷热执行及失败或取消的资源释放。
+// 原用例所属：citizen/test/administrators/admin_set_change_service_test.dart / The original use case belongs to: citizen/test/administrators/admin_set_change_service_test.dart
+// 验证个人成员容量与1..N普通阈值、冷热执行及失败或取消的资源释放。 / Verify the capacity of individual members and 1.. N ordinary threshold, hot and cold execution and failed or canceled resource release.
 
 final signer = Uint8List.fromList(List.filled(32, 1));
 final block = CitizenBlockRef(
@@ -285,8 +285,8 @@ void _registerAdminsetchangeservice() {
   });
 }
 
-// 原用例所属：citizen/test/administrators/admins_change_codec_test.dart
-// 验证个人成员账户与备注姓名的三字段布局。
+// 原用例所属：citizen/test/administrators/admins_change_codec_test.dart / The original use case belongs to: citizen/test/administrators/admins_change_codec_test.dart
+// 验证个人成员账户与备注姓名的三字段布局。 / Verify the three-field layout of individual member accounts and note names.
 
 void _registerAdminschangecodec() {
   List<int> bytes(String text) => [
@@ -403,8 +403,8 @@ void _registerAdminschangecodec() {
   });
 }
 
-// 原用例所属：citizen/test/administrators/institution_admin_service_test.dart
-// 验证个人成员名册、阈值读取和缓存隔离。
+// 原用例所属：citizen/test/administrators/institution_admin_service_test.dart / The original use case belongs to: citizen/test/administrators/institution_admin_service_test.dart
+// 验证个人成员名册、阈值读取和缓存隔离。 / Verify the personal member roster, threshold reading and cache isolation.
 
 Uint8List _memberKey(Uint8List bytes) =>
     Uint8List.fromList([...Hasher.blake2b128.hash(bytes), ...bytes]);
@@ -648,8 +648,8 @@ void _registerPersonalMemberReads() {
   });
 }
 
-// 原用例所属：citizen/test/shared/admin_account_storage_codec_test.dart
-// 以冻结字节验证个人成员布局、数量和截断边界。
+// 原用例所属：citizen/test/shared/admin_account_storage_codec_test.dart / The original use case belongs to: citizen/test/shared/admin_account_storage_codec_test.dart
+// 以冻结字节验证个人成员布局、数量和截断边界。 / Verify the layout, number and truncated boundaries of individual members with frozen bytes.
 
 void _registerAdminaccountstoragecodec() {
   List<int> codeBytes(String code) {

@@ -1,12 +1,12 @@
-// 规范文章Delta及允许样式，提供编辑和只读渲染。
+// 规范文章Delta及允许样式，提供编辑和只读渲染。 / Standardize articles with Delta and allow styles, providing editing and read-only rendering.
 
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 
-// 规范文章Delta及允许样式，并提供段落编辑和工具栏。
+// 规范文章Delta及允许样式，并提供段落编辑和工具栏。 / Standardize the Delta article and allow styles, and provide paragraph editing and toolbar.
 
-/// 文章富文本协议只允许这些稳定令牌；客户端和 Cloudflare 必须保持同一集合。
+/// 文章富文本协议只允许这些稳定令牌；客户端和 Cloudflare 必须保持同一集合。 / The Article Rich Text Protocol only allows these stable tokens; the client and Cloudflare must maintain the same collection.
 const articleFontTokens = <String>{
   'heiti',
   'songti',
@@ -47,10 +47,10 @@ const _inlineBooleanAttributes = <String>{
 };
 const _blockAttributes = <String>{'align', 'list'};
 
-/// 把任意 Delta 输入规范化为文章协议允许的纯文字操作。
+/// 把任意 Delta 输入规范化为文章协议允许的纯文字操作。 / Normalize any Delta inputs into pure text operations allowed by the article protocol.
 ///
-/// 媒体对象、未知属性、任意字号/颜色均会被删除；换行会拆成独立操作，
-/// 从而保证块属性只出现在换行符上。返回值始终以一个换行符结束。
+/// 媒体对象、未知属性、任意字号/颜色均会被删除；换行会拆成独立操作， / Media objects, unknown attributes, and arbitrary characters/colors will be deleted; line breaks will be separated into separate operations,
+/// 从而保证块属性只出现在换行符上。返回值始终以一个换行符结束。 / This ensures that block attributes only appear on newlines. The return value is always terminated by a newline.
 List<Map<String, Object?>> normalizeArticleDelta(Object? raw) {
   final source = raw is List ? raw : const <Object?>[];
   final normalized = <Map<String, Object?>>[];
@@ -148,7 +148,7 @@ bool _sameAttributes(Object? left, Object? right) {
   return a.entries.every((entry) => b[entry.key] == entry.value);
 }
 
-/// 供摘要、搜索和长度校验使用的唯一纯文本提取口径。
+/// 供摘要、搜索和长度校验使用的唯一纯文本提取口径。 / The only pure text extraction pipeline used for summaries, search and length validation.
 String articleDeltaPlainText(Object? raw) {
   final buffer = StringBuffer();
   for (final operation in normalizeArticleDelta(raw)) {
@@ -278,7 +278,7 @@ Map<String, Object?> _mapOperationAttributes(
   };
 }
 
-/// 单个段落的富文本输入框。左滑手势只作用于文本框，删除结果由父级决定。
+/// 单个段落的富文本输入框。左滑手势只作用于文本框，删除结果由父级决定。 / Rich text input box for individual paragraphs. The left-swipe gesture only affects the text box, and the deletion result is determined by the parent.
 class ArticleSectionEditor extends StatelessWidget {
   const ArticleSectionEditor({
     super.key,
@@ -322,13 +322,13 @@ class ArticleSectionEditor extends StatelessWidget {
             color: invalid ? AppTheme.danger : AppTheme.border,
           ),
         ),
-        // 右、下边距统一为 0，使媒体入口与首图、添加图文框共享同一内容右边界。
+        // 右、下边距统一为 0，使媒体入口与首图、添加图文框共享同一内容右边界。 / The right and bottom margins are unified to 0, so that the media entrance and the right edge of the same content of the first picture and the added picture frame share.
         padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
         child: Stack(
           fit: StackFit.passthrough,
           children: [
             Padding(
-              // 右下角固定媒体入口不占正文命中区，富文本为其预留足够空间。
+              // 右下角固定媒体入口不占正文命中区，富文本为其预留足够空间。 / The fixed media entry in the lower right corner does not occupy the hit area of the main text, and the rich text reserves enough space for it.
               padding: const EdgeInsets.only(right: 36, bottom: 30),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -372,7 +372,7 @@ class ArticleSectionEditor extends StatelessWidget {
   }
 }
 
-/// 当前聚焦段落使用的规范工具栏；所有操作只写入白名单令牌。
+/// 当前聚焦段落使用的规范工具栏；所有操作只写入白名单令牌。 / The current focus paragraph uses the standard toolbar; all operations are only written to whitelist tokens.
 class ArticleRichTextToolbar extends StatefulWidget {
   const ArticleRichTextToolbar({super.key, required this.controller});
 
@@ -540,9 +540,9 @@ class _ArticleRichTextToolbarState extends State<ArticleRichTextToolbar> {
   );
 }
 
-// 只读渲染公开文章和本地副本的规范富文本。
+// 只读渲染公开文章和本地副本的规范富文本。 / Read-only rendering of the open articles and local copies of the standard rich text.
 
-/// 公开文章与本地发布副本共用的只读富文本渲染器。
+/// 公开文章与本地发布副本共用的只读富文本渲染器。 / A read-only rich text renderer shared between public articles and local publish copies.
 class ArticleRichTextView extends StatefulWidget {
   const ArticleRichTextView({super.key, required this.delta});
 

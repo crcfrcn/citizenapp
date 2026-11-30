@@ -1,4 +1,4 @@
-// 验证机构链读取。
+// 验证机构链读取。 / Verify the reading of the institutional chain.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -9,7 +9,7 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
 import 'package:citizen_citizen/institution/data.dart' show InstitutionIdentity;
 
-// 验证人员CID任职、同块当前钱包绑定、岗位席位及失败闭环。
+// 验证人员CID任职、同块当前钱包绑定、岗位席位及失败闭环。 / Verification personnel CID position, current wallet binding in the same block, position seat and failure closed loop.
 
 const institution = 'LN001-NRC0G-944805165-2026';
 const person = 'CN220-CTZN2-198805200-2026';

@@ -1,4 +1,4 @@
-// 按链和账户隔离持久化快照，并维护独立价格缓存。
+// 按链和账户隔离持久化快照，并维护独立价格缓存。 / Isolate persistent snapshots by chain and account, and maintain independent price cache.
 
 import 'dart:convert';
 
@@ -7,7 +7,7 @@ import 'package:citizen_storage/user.dart';
 
 import 'data.dart';
 
-// 按链和账户持久化验证读模型，并隔离独立价格快照。
+// 按链和账户持久化验证读模型，并隔离独立价格快照。 / Verify the reading model by chain and account persistence, and isolate independent price snapshots.
 
 abstract interface class ChainDataStore {
   Future<ChainDataSnapshot?> read(String genesis, String account);
@@ -63,7 +63,7 @@ final class IsarChainDataStore implements ChainDataStore {
       try {
         cached = ChainPriceSnapshot.decode(old.stateData, value.genesisHash);
       } on Object {
-        /* 损坏行可由已验证价格替换。 */
+        /* 损坏行可由已验证价格替换。 / The damaged line can be replaced by the verified price. */
       }
       if (cached != null) {
         if (cached.block.number > value.block.number) return;
@@ -100,7 +100,7 @@ final class IsarChainDataStore implements ChainDataStore {
               value.accountId,
             );
           } on Object {
-            /* 损坏缓存由本次已验证结果替换。 */
+            /* 损坏缓存由本次已验证结果替换。 / The damaged cache will be replaced by the verified result this time. */
           }
         }
         if (cached != null) {

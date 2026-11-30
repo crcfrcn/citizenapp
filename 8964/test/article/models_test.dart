@@ -1,10 +1,10 @@
-// 验证富文本段落与图集视频关联及旧平铺结构拒绝。
+// 验证富文本段落与图集视频关联及旧平铺结构拒绝。 / Verify the association of rich text paragraphs with the atlas video and the rejection of the old tile structure.
 
 import 'package:citizen_square/article/models.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证富文本段落与图集视频关联及旧平铺结构拒绝。
+// 验证富文本段落与图集视频关联及旧平铺结构拒绝。 / Verify the association of rich text paragraphs with the atlas video and the rejection of the old tile structure.
 
 SquareLocalMediaDraft _img(String name) => SquareLocalMediaDraft(
   mediaKind: SquareMediaKind.image,

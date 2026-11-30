@@ -1,4 +1,4 @@
-// 机构链状态读取及仓库接口。
+// 机构链状态读取及仓库接口。 / Mechanism chain status reading and repository interface.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 
@@ -32,16 +32,16 @@ import 'package:citizen_citizen/public/data.dart'
 import 'package:citizen_citizen/public/service.dart'
     show PublicInstitutionRepository;
 
-// 按最终块读取机构人员任职及当前身份绑定，解码机构管理提案。
+// 按最终块读取机构人员任职及当前身份绑定，解码机构管理提案。 / Read the position of the institutional personnel and the current identity binding according to the final block, and decode the institutional management proposal.
 
-/// 机构管理提案解码服务（公权/私权共用）。
+/// 机构管理提案解码服务（公权/私权共用）。 / Institutional management proposal decoding service (public rights/private rights sharing).
 ///
-/// 机构身份只能由 `cid_number` 表示；具体命名账户只是提案的
-/// `institution_account_id` 参数，不反向作为机构主键。
+/// 机构身份只能由 `cid_number` 表示；具体命名账户只是提案的 / The identity of the institution can only be represented by `cid_number`; the specific named account is only for the proposal.
+/// `institution_account_id` 参数，不反向作为机构主键。 / The `institution_account_id` parameter is not reversed as the main key of the institution.
 ///
-/// 任职人员投票一律走 `InternalVote::cast`（经 InternalVoteService），不在本服务。
+/// 任职人员投票一律走 `InternalVote::cast`（经 InternalVoteService），不在本服务。 / All employees vote through `InternalVote::cast` (via InternalVoteService), not in this service.
 class InstitutionChainService {
-  /// 现行关闭账户动作，仍供机构管理调用方使用。
+  /// 现行关闭账户动作，仍供机构管理调用方使用。 / The current account closure action is still available for the institutional management caller.
   static const actionClose = 2;
 
   InstitutionChainService({
@@ -121,7 +121,7 @@ class InstitutionChainService {
     );
   }
 
-  /// 当前有效双向绑定与登记状态全部来自同一最终块；不消费本机激活记录。
+  /// 当前有效双向绑定与登记状态全部来自同一最终块；不消费本机激活记录。 / The current valid two-way binding and registration status are all from the same final block; do not consume the activation record of this machine.
   Future<String?> personCid(
     String accountId,
     CitizenRuntimeContext runtime,
@@ -142,7 +142,7 @@ class InstitutionChainService {
     return await personAccount(cid, runtime) == accountId ? cid : null;
   }
 
-  /// 正向绑定、登记状态及钱包反向绑定必须同时有效。
+  /// 正向绑定、登记状态及钱包反向绑定必须同时有效。 / Forward binding, registration status and wallet reverse binding must be valid at the same time.
   Future<String?> personAccount(
     String personCid,
     CitizenRuntimeContext runtime,
@@ -180,7 +180,7 @@ class InstitutionChainService {
     return citizenAccountIdFromBytes(account);
   }
 
-  /// 从机构岗位直接读取任职，不读取已删除的独立管理员名册。
+  /// 从机构岗位直接读取任职，不读取已删除的独立管理员名册。 / Read the position directly from the institutional position, and do not read the deleted independent administrator list.
   Future<List<InstitutionAssignment>> fetchAssignments(
     InstitutionIdentity identity, {
     CitizenRuntimeContext? at,
@@ -310,7 +310,7 @@ class InstitutionChainService {
       if (profile != null && profile is! Map<String, dynamic>) {
         throw const FormatException('人员姓名资料无效');
       }
-      // SDK元数据解码保留BoundedVec的单字段包装，整数按十进制字符串交付。
+      // SDK元数据解码保留BoundedVec的单字段包装，整数按十进制字符串交付。 / SDK metadata decoding retains the single-field packaging of BoundedVec, and integers are delivered according to decimal strings.
       String name(String field) {
         dynamic value = (profile as Map<String, dynamic>?)?[field];
         if (value == null) return '';
@@ -408,7 +408,7 @@ class InstitutionChainService {
     return names;
   }
 
-  /// 节点访问仍签原0x18载荷；任职资格来自当前链读，不写激活缓存。
+  /// 节点访问仍签原0x18载荷；任职资格来自当前链读，不写激活缓存。 / Node access still signs the original 0x18 load; the qualification comes from the current chain reading, and does not write the activation cache.
   Future<Uint8List> buildRoleAccessPayload({
     required InstitutionIdentity identity,
     required String accountId,
@@ -446,34 +446,34 @@ class InstitutionChainService {
     return a.length.compareTo(b.length);
   }
 
-  /// 仅委托本包唯一的机构管理载荷解码器；未知或损坏内容不伪装为关闭。
+  /// 仅委托本包唯一的机构管理载荷解码器；未知或损坏内容不伪装为关闭。 / Only entrust the only institution of this package to manage the load decoder; unknown or damaged content is not disguised as off.
   InstitutionProposalInfo? decodeManageProposalData(
     BigInt proposalId,
     Uint8List raw,
   ) => InstitutionProposalCodec.decode(proposalId, raw);
 }
 
-// 从本地最终链目录构造统一机构，并附加创世固定账户。
+// 从本地最终链目录构造统一机构，并附加创世固定账户。 / Construct a unified institution from the local final chain catalog, and add a Genesis fixed account.
 
-// 统一机构仓库门面(机构界面整合)——finalized 链快照 + Isar 产出统一 [Institution];
-// 为创世治理机构附 china 固定账户。
+// 统一机构仓库门面(机构界面整合)——finalized 链快照 + Isar 产出统一 [Institution]; / Unified institutional repository facade (institutional interface integration) - finalized chain snapshot + Isar output unification [Institution];
+// 为创世治理机构附 china 固定账户。 / Attach a china fixed account to the creation governance institution.
 //
 //
-// - 包装现有 [PublicInstitutionRepository](已是本地优先秒开的目录仓库),逐步替代
-//   公权/治理两套并行数据源。
-// - 静态表只保留「创世固定账户来源」一职:china 固定账户 hex 不可派生,
-//   必须附到对应机构上;列表仍由目录决定。
-// - 订阅、行政区所属地 join 等读路径直接复用底层 [directory],不另造。
+// - 包装现有 [PublicInstitutionRepository](已是本地优先秒开的目录仓库),逐步替代 / - Package the existing [PublicInstitutionRepository] (which is already a local priority to open the directory repository), gradually replace
+//   公权/治理两套并行数据源。 / Public power/governance two sets of parallel data sources.
+// - 静态表只保留「创世固定账户来源」一职:china 固定账户 hex 不可派生, / - The static table only retains the function of "Genesis Fixed Account Source": China fixed account hex cannot be derived,
+//   必须附到对应机构上;列表仍由目录决定。 / It must be attached to the corresponding institution; the list is still determined by the catalog.
+// - 订阅、行政区所属地 join 等读路径直接复用底层 [directory],不另造。 / - Subscription, administrative region join and other reading paths are directly reused at the bottom [directory], without creating separately.
 
 class InstitutionRepository {
   InstitutionRepository({PublicInstitutionRepository? directory})
     : directory = directory ?? PublicInstitutionRepository();
 
-  /// 底层目录仓库(订阅 / 行政区所属地 join / 后台同步 直接复用)。
+  /// 底层目录仓库(订阅 / 行政区所属地 join / 后台同步 直接复用)。 / Bottom directory repository (subscription / administrative region join / background synchronization direct reuse).
   final PublicInstitutionRepository directory;
 
-  /// 创世治理机构按 cid_number 索引的静态账户项(构建一次)。
-  /// 用途:① 取 china 固定账户附到统一机构上;② 发起提案/管理员页需要 `InstitutionInfo`。
+  /// 创世治理机构按 cid_number 索引的静态账户项(构建一次)。 / The static account items indexed by cid_number of the Genesis governance agency (build once).
+  /// 用途:① 取 china 固定账户附到统一机构上;② 发起提案/管理员页需要 `InstitutionInfo`。 / Purpose: 1 Take the china fixed account and attach it to the unified institution; 2 `InstitutionInfo` is required to initiate the proposal/administrator page.
   static final Map<String, InstitutionInfo> _governanceInfo = {
     for (final i in <InstitutionInfo>[
       ...kNrc,
@@ -484,12 +484,12 @@ class InstitutionRepository {
       i.cidNumber: i,
   };
 
-  /// 固定治理机构的静态账户项;非固定治理机构返回 null。
+  /// 固定治理机构的静态账户项;非固定治理机构返回 null。 / Static account items of fixed governance institutions; non-fixed governance institutions return null.
   InstitutionInfo? governanceInfo(String cidNumber) =>
       _governanceInfo[cidNumber];
 
-  /// 按 CID 号取统一机构(目录身份 + 固定治理档附 china 账户)。
-  /// 目录未命中时,治理机构回退静态注册表,保证治理 tab 不丢机构(行为保持)。
+  /// 按 CID 号取统一机构(目录身份 + 固定治理档附 china 账户)。 / Take the unified institution according to the CID number (catalog identity + fixed governance file with china account).
+  /// 目录未命中时,治理机构回退静态注册表,保证治理 tab 不丢机构(行为保持)。 / When the directory is not hit, the governance agency will return to the static registry to ensure that the governance tab does not lose the institution (behavior maintenance).
   Future<Institution?> getByCid(String cidNumber) async {
     final entity = await directory.getByCid(cidNumber);
     if (entity != null) return _toInstitution(entity);
@@ -498,7 +498,7 @@ class InstitutionRepository {
     return null;
   }
 
-  /// 某市机构列表(统一 Institution)。
+  /// 某市机构列表(统一 Institution)。 / List of institutions in a city (unified Institution).
   Future<List<Institution>> listInstitutionsByCity(
     String provinceCode,
     String cityCode,
@@ -507,13 +507,13 @@ class InstitutionRepository {
     return rows.map(_toInstitution).toList(growable: false);
   }
 
-  /// 按机构码集合取统一机构列表(治理/立法 tab 视图过滤入口,机构界面整合)。
+  /// 按机构码集合取统一机构列表(治理/立法 tab 视图过滤入口,机构界面整合)。 / Take a unified list of institutions according to the collection of institutional codes (governance/legislation tab view filter entrance, institutional interface integration).
   Future<List<Institution>> listByCodes(Set<String> institutionCodes) async {
     final rows = await directory.listByInstitutionCodes(institutionCodes);
     return rows.map(_toInstitution).toList(growable: false);
   }
 
-  /// 某省内按机构码集合取统一机构列表(立法 tab 省导航,机构界面整合)。
+  /// 某省内按机构码集合取统一机构列表(立法 tab 省导航,机构界面整合)。 / A unified list of institutions in a province is collected according to the institutional code (legislative tab provincial navigation, institutional interface integration).
   Future<List<Institution>> listByProvinceAndCodes(
     String provinceCode,
     Set<String> institutionCodes,
@@ -525,13 +525,13 @@ class InstitutionRepository {
     return rows.map(_toInstitution).toList(growable: false);
   }
 
-  /// 某公民 CID 关注的机构列表（统一 Institution）。
+  /// 某公民 CID 关注的机构列表（统一 Institution）。 / List of institutions that a citizen CID focuses on (unified Institution).
   Future<List<Institution>> listSubscribed(String cidNumber) async {
     final rows = await directory.listSubscribed(cidNumber);
     return rows.map(_toInstitution).toList(growable: false);
   }
 
-  // ── 订阅(关注)passthrough ──
+  // ── 订阅(关注)passthrough ── / ── Subscribe (follow) passthrough ──
   Future<bool> isSubscribed(String cidNumber, String peerCid) =>
       directory.isSubscribed(cidNumber, peerCid);
   Future<void> subscribe(String cidNumber, String peerCid) =>
@@ -539,7 +539,7 @@ class InstitutionRepository {
   Future<void> unsubscribe(String cidNumber, String peerCid) =>
       directory.unsubscribe(cidNumber, peerCid);
 
-  /// 机构所属地显示路径(详情页 所属地行;省名带"省"全名 + 字典市/镇名,行政区目录)。
+  /// 机构所属地显示路径(详情页 所属地行;省名带"省"全名 + 字典市/镇名,行政区目录)。 / The location of the institution shows the path (detail page, the place and bank; the province name with the full name of "provincial" + dictionary city/town name, administrative directory).
   Future<String> institutionAreaPath(Institution inst) {
     return formatAreaPath(
       directory.divisionStore,

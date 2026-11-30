@@ -1,4 +1,4 @@
-// 协调MLS设备登记、请求认证和用户会话。
+// 协调MLS设备登记、请求认证和用户会话。 / Coordinate MLS device registration, request authentication and user session.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:convert';
@@ -16,7 +16,7 @@ import 'package:http/http.dart' as http;
 import 'package:citizen_user/context.dart' show CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/identity/state.dart' show CidBusinessGate, CidBusinessStatus;
 
-// 复用唯一聊天运行时生成绑定公开CID和设备的受限请求证明。
+// 复用唯一聊天运行时生成绑定公开CID和设备的受限请求证明。 / Reuse the unique chat runtime to generate a restricted request certificate that binds the public CID and the device.
 
 typedef MlsAccountBinding = ({String cidNumber, String accountId, int bindRev});
 
@@ -31,7 +31,7 @@ class MlsAuthenticationException implements Exception {
   String toString() => message;
 }
 
-/// 公开身份快照，仅含CID、当前绑定与同一MLS公钥。
+/// 公开身份快照，仅含CID、当前绑定与同一MLS公钥。 / Public identity snapshot, only containing CID, current binding and the same MLS public key.
 class MlsAuthenticationIdentity {
   const MlsAuthenticationIdentity({
     required this.cidNumber,
@@ -59,7 +59,7 @@ class MlsAuthenticationIdentity {
   }
 }
 
-/// 测试只替换这个受限边界；生产没有任意字节签名回调。
+/// 测试只替换这个受限边界；生产没有任意字节签名回调。 / The test only replaces this restricted boundary; there is no arbitrary byte signature callback for production.
 abstract interface class MlsAuthenticationSource {
   Future<MlsAuthenticationIdentity> readIdentity();
   Future<void> requireCurrent(MlsAuthenticationIdentity identity);
@@ -69,7 +69,7 @@ abstract interface class MlsAuthenticationSource {
   });
 }
 
-/// 前台会话与聊天复用唯一运行实例；认证不访问权益、网络或钱包。
+/// 前台会话与聊天复用唯一运行实例；认证不访问权益、网络或钱包。 / The front-end session and chat reuse the only running instance; authentication does not access rights, networks or wallets.
 class MlsAuthentication implements MlsAuthenticationSource {
   MlsAuthentication({
     required Future<mls.ChatDevice> Function() readLocalIdentity,
@@ -89,7 +89,7 @@ class MlsAuthentication implements MlsAuthenticationSource {
   final Future<MlsAccountBinding> Function() _currentBinding;
   bool _closed = false;
 
-  /// SDK关闭与业务释放之前同步封住新认证和晚返回。
+  /// SDK关闭与业务释放之前同步封住新认证和晚返回。 / SDK shutdown and synchronously seal new authentication and late return before business release.
   void close() {
     _closed = true;
   }
@@ -103,7 +103,7 @@ class MlsAuthentication implements MlsAuthenticationSource {
       );
     }
     final binding = await _currentBinding();
-    // SDK在同一受保护锁内自动准备合法空存储或复用原身份；这里只读取公开结果。
+    // SDK在同一受保护锁内自动准备合法空存储或复用原身份；这里只读取公开结果。 / Under the same protected lock, the SDK automatically prepares valid empty storage or reuses the existing identity; this code only reads the public result.
     final local = await _readLocalIdentity();
     final publicKey = local.publicKey;
     if (publicKey == null) throw const MlsAuthenticationException('MLS公开身份缺失');
@@ -159,7 +159,7 @@ void validateMlsProofMatches(
 ) {
   identity.validate();
   request.validate();
-  // 直接验证SDK原生字段集；宿主不再构造第二份证明或翻译字段名。
+  // 直接验证SDK原生字段集；宿主不再构造第二份证明或翻译字段名。 / Directly verify the SDK native field set; the host no longer constructs a second certificate or translates the field name.
   final fields = proof.toJson();
   final expected = <String, Object>{
     'user_id': identity.cidNumber,
@@ -185,9 +185,9 @@ void validateMlsProofMatches(
   }
 }
 
-// 使用SDK原语构造已获授权的MLS设备登记载荷和摘要。
+// 使用SDK原语构造已获授权的MLS设备登记载荷和摘要。 / Use the SDK original language to construct the authorized MLS device registration load and summary.
 
-/// 已单独授权的登记载荷；SCALE与GMB摘要只使用CitizenSDK原语。
+/// 已单独授权的登记载荷；SCALE与GMB摘要只使用CitizenSDK原语。 / Separately authorized registration load; SCALE and GMB abstracts only use CitizenSDK original language.
 Future<Uint8List> encodeMlsDeviceBindingPayload({
   required String cidNumber,
   required int bindRev,
@@ -242,10 +242,10 @@ Future<Uint8List> buildMlsDeviceBindingSigningMessage(
   ),
 );
 
-// 复用持久钱包证明，同步已确认换绑或明确未登记的MLS设备绑定。
+// 复用持久钱包证明，同步已确认换绑或明确未登记的MLS设备绑定。 / Reuse the persistent wallet certificate, and synchronize the binding of MLS devices that have been confirmed to be changed or clearly registered.
 
-/// 对设备绑定证明消息（`signing_message` 的 32 字节摘要）做 sr25519 主钥签名，
-/// 返回 `0x` hex 签名。
+/// 对设备绑定证明消息（`signing_message` 的 32 字节摘要）做 sr25519 主钥签名， / Make sr25519 master key signature on the device binding proof message (32-byte summary of `signing_message`),
+/// 返回 `0x` hex 签名。 / Return the `0x` hex signature.
 typedef DeviceBindingSigner =
     Future<String> Function({
       required Uint8List payload,
@@ -254,7 +254,7 @@ typedef DeviceBindingSigner =
       required int issuedAtMillis,
     });
 
-/// 已确认换绑或明确未登记时更新同一设备绑定，钱包证明先持久保存。
+/// 已确认换绑或明确未登记时更新同一设备绑定，钱包证明先持久保存。 / It has been confirmed that the same device binding has been updated when it has been changed or clearly not registered, and the wallet certificate will be saved for a long time.
 class MlsDeviceRegistrar {
   MlsDeviceRegistrar({
     required MlsAuthenticationSource authentication,
@@ -334,7 +334,7 @@ class MlsDeviceRegistrar {
         );
       }
     }
-    // 只复用当前设备的钱包授权；不同公钥重新走原钱包签署，绝不借用旧签名。
+    // 只复用当前设备的钱包授权；不同公钥重新走原钱包签署，绝不借用旧签名。 / Only reuse the wallet authorization of the current device; different public keys go back to the original wallet to sign, and never borrow the old signature.
     if (!reusable) {
       issuedAt = issuedAtMillis ?? DateTime.now().millisecondsSinceEpoch;
       final payload = await encodeMlsDeviceBindingPayload(
@@ -387,7 +387,7 @@ class MlsDeviceRegistrar {
       await _authentication.requireCurrent(identity);
     }
 
-    // 钱包授权材料独立于人验，设备提交只携带当前四字段和持钥证明。
+    // 钱包授权材料独立于人验，设备提交只携带当前四字段和持钥证明。 / The authorization materials of the wallet are independent of the verification, and the device submission only carries the current four fields and the key certificate.
     await _api.registerMlsDevice(
       identity: identity,
       authentication: _authentication,
@@ -398,12 +398,12 @@ class MlsDeviceRegistrar {
   }
 }
 
-// 解析建立公民服务会话后的明确状态，保留设备和网络失败类别。
+// 解析建立公民服务会话后的明确状态，保留设备和网络失败类别。 / Analyze the clear status after establishing a citizen service session, and keep the device and network failure categories.
 
-/// 页面建立 CitizenServe 会话后的互斥结果。
+/// 页面建立 CitizenServe 会话后的互斥结果。 / Mutual exclusion results after the page establishes a CitizenServe session.
 ///
-/// `noWallet` 只来自本地默认账户不存在；远端投影、网络和设备认证故障必须保留自己的
-/// 状态，禁止再用 nullable session 把它们伪装成“没有钱包”。
+/// `noWallet` 只来自本地默认账户不存在；远端投影、网络和设备认证故障必须保留自己的 / `noWallet` only from the local default account does not exist; remote projection, network and device authentication failures must be kept.
+/// 状态，禁止再用 nullable session 把它们伪装成“没有钱包”。 / Status, it is forbidden to use nullable session to disguise them as "no wallet".
 enum SquareSessionStatus {
   ready,
   noWallet,
@@ -440,7 +440,7 @@ class SquareSessionResolution {
   final SquareSessionStatus status;
   final SquareSession? session;
 
-  /// 仅保留已知闭集错误码和固定阶段；原始服务消息不进入页面或持久诊断。
+  /// 仅保留已知闭集错误码和固定阶段；原始服务消息不进入页面或持久诊断。 / Only the known closed set error code and fixed stage are kept; the original service message does not enter the page or persistent diagnosis.
   final String? errorCode;
   final int? statusCode;
   final SquareApiStage? stage;
@@ -465,7 +465,7 @@ class SquareSessionResolution {
         _ => status.message,
       };
 
-  /// 页面和通讯录复用同一错误分类；无记录不等于离线，未知HTTP错误不等于设备故障。
+  /// 页面和通讯录复用同一错误分类；无记录不等于离线，未知HTTP错误不等于设备故障。 / The same error classification is used in the page and address book; no record is not equal to offline, and unknown HTTP error is not equal to device failure.
   static SquareSessionResolution fromError(Object error) {
     if (error is mls.MlsException) {
       return SquareSessionResolution(
@@ -526,7 +526,7 @@ class SquareSessionResolution {
             ? error.errorCode
             : null,
         statusCode: error.statusCode,
-        // 本机设备证明存储失败没有HTTP响应，也仍须指出登记阶段。
+        // 本机设备证明存储失败没有HTTP响应，也仍须指出登记阶段。 / There is no HTTP response to the storage failure of the native device, and the registration stage must still be indicated.
         stage:
             error.stage ??
             switch (error.errorCode) {
@@ -596,7 +596,7 @@ class SquareSessionResolution {
   }
 }
 
-/// 广场与聊天共用的MLS准备和会话协调；普通认证不启动聊天权益或消息网络。
+/// 广场与聊天共用的MLS准备和会话协调；普通认证不启动聊天权益或消息网络。 / MLS preparation and session coordination shared by the square and chat; ordinary authentication does not activate chat rights or message networks.
 class SquareSessionProvider {
   SquareSessionProvider({
     required AccountSecurityService accountSecurity,
@@ -634,7 +634,7 @@ class SquareSessionProvider {
   MlsAuthenticationSource get authentication => _sessionAuthentication;
   CurrentUserContext get _currentUser => _currentUserContext;
 
-  /// 注入唯一 MLS 身份的受限操作，安装本身不创建身份或连接网络。
+  /// 注入唯一 MLS 身份的受限操作，安装本身不创建身份或连接网络。 / Inject the restricted operation of the unique MLS identity, and the installation itself does not create the identity or connect to the network.
   void installMlsAuthentication({
     required Future<mls.ChatDevice> Function() readLocalIdentity,
     required Future<mls.MlsAuthenticationProof> Function(
@@ -682,15 +682,15 @@ class SquareSessionProvider {
   Future<SquareSession?> ensureContactSession() =>
       _ensureSession(allowWalletAuthorization: false);
 
-  /// 聊天消费本机已经核验的绑定，缺失时由身份页负责恢复。
+  /// 聊天消费本机已经核验的绑定，缺失时由身份页负责恢复。 / The binding that has been verified by the chat consumption machine is missing, and the identity page is responsible for restoring it.
   Future<SquareSession?> ensureChatSession() =>
       _ensureSession(recoverBinding: false);
 
-  /// 主动重试只恢复内部准备，不进入公民号注册或真人验证。
+  /// 主动重试只恢复内部准备，不进入公民号注册或真人验证。 / An explicit retry resumes internal preparation only, without entering citizen-ID registration or human verification.
   Future<SquareSession?> registerCurrentDevice() =>
       _ensureSession(userInitiated: true);
 
-  /// 所有消费者共用当前账户的 MLS 与服务会话准备任务。
+  /// 所有消费者共用当前账户的 MLS 与服务会话准备任务。 / All consumers share the MLS and service session preparation tasks of the current account.
   Future<SquareSession?> _ensureSession({
     bool userInitiated = false,
     bool allowWalletAuthorization = true,
@@ -750,7 +750,7 @@ class SquareSessionProvider {
       _sessionFlights[key] = task;
       return await task;
     } on Object catch (error) {
-      // 网络边界已有真实阶段；本地准备只输出既有闭集分类，不读异常正文。
+      // 网络边界已有真实阶段；本地准备只输出既有闭集分类，不读异常正文。 / The network boundary has a real stage; the local preparation only outputs the existing closed set classification, and does not read the abnormal text.
       if (error is! SquareApiException ||
           error.stage == null ||
           error.stage == SquareApiStage.identity) {
@@ -824,7 +824,7 @@ class SquareSessionProvider {
         try {
           await _registerMissingMlsDevice(binding);
         } on Object catch (error) {
-          // 明确取消后只接受下一次主动重试；渲染、前台恢复和推送不得反复请求授权。
+          // 明确取消后只接受下一次主动重试；渲染、前台恢复和推送不得反复请求授权。 / After clear cancellation, only the next active retry is accepted; rendering, front-end recovery and push are not allowed to request authorization repeatedly.
           if (error is AccountSecurityException ||
               error is CitizenSdkException) {
             _blockedAuthorization.add(owner);
@@ -849,7 +849,7 @@ class SquareSessionProvider {
     return session;
   }
 
-  /// 聊天模块只提交设备标识和预期身份；会话建立、请求签名与 HTTP 均留在服务模块。
+  /// 聊天模块只提交设备标识和预期身份；会话建立、请求签名与 HTTP 均留在服务模块。 / The chat module only submits device identification and expected identity; session establishment, request signature and HTTP are all left in the service module.
   Future<CitizenServeChatAccess> requestChatAccess({
     required String deviceId,
     required String expectedCidNumber,
@@ -891,7 +891,7 @@ class SquareSessionProvider {
     return access;
   }
 
-  /// 为页面保留失败原因；动作服务仍可使用 [ensureSession] 让异常失败关闭。
+  /// 为页面保留失败原因；动作服务仍可使用 [ensureSession] 让异常失败关闭。 / Keep the cause of failure for the page; the action service can still use [ensureSession] to close the abnormal failure.
   Future<SquareSessionResolution> resolveSession({bool refresh = false}) async {
     try {
       final session = await (refresh ? refreshSession() : ensureSession());
@@ -903,15 +903,15 @@ class SquareSessionProvider {
         session: session,
       );
     } on Object catch (error) {
-      // 未知Error同样失败关闭，不能穿透到会员页面或输出原始异常。
+      // 未知Error同样失败关闭，不能穿透到会员页面或输出原始异常。 / Unknown Error also fails to close and cannot penetrate the member page or output the original exception.
       return SquareSessionResolution.fromError(error);
     }
   }
 
-  /// Worker 明确返回 401 后清除当前身份账户的本地缓存并重新握手一次。
+  /// Worker 明确返回 401 后清除当前身份账户的本地缓存并重新握手一次。 / After clearly returning 401, Worker clears the local cache of the current identity account and shakes hands again.
   ///
-  /// 仅供已经收到未授权响应的前台请求调用；普通首次加载仍走 [ensureSession] 的缓存与
-  /// in-flight 去重，避免把每次页面进入都放大成新的会话请求。
+  /// 仅供已经收到未授权响应的前台请求调用；普通首次加载仍走 [ensureSession] 的缓存与 / Only for front-end request calls that have received unauthorized responses; ordinary first loading still goes through the cache of [ensureSession] and
+  /// in-flight 去重，避免把每次页面进入都放大成新的会话请求。 / In-flight de-weighting to avoid enlarging each page into a new session request.
   Future<SquareSession?> refreshSession() async {
     final current = await _currentUser.resolve();
     if (current == null) return null;
@@ -925,14 +925,14 @@ class SquareSessionProvider {
     return ensureSession();
   }
 
-  /// 账户换绑时只由会话所有者清理准确账户的 CitizenServe 登录态。
+  /// 账户换绑时只由会话所有者清理准确账户的 CitizenServe 登录态。 / When changing the account, only the session owner cleans up the CitizenServe login state of the exact account.
   void invalidateAccount(String accountId) => _client.clearSession(accountId);
 
-  /// 目标账户仍须是当前默认账户；与普通入口共用同一自动准备和缓存。
+  /// 目标账户仍须是当前默认账户；与普通入口共用同一自动准备和缓存。 / The target account must still be the current default account; share the same automatic preparation and cache as the ordinary entrance.
   Future<SquareSession?> ensureSessionForAccountId(String accountId) =>
       _ensureSession(expectedAccountId: accountId);
 
-  /// Worker 是设备登记状态真源；只有它明确报告未登记时才进入一次钱包鉴权。
+  /// Worker 是设备登记状态真源；只有它明确报告未登记时才进入一次钱包鉴权。 / Worker is the true source of the device registration status; only when it clearly reports that it is not registered will it enter the wallet for authentication.
   Future<void> _registerMissingMlsDevice(IdentityBinding binding) async {
     await _accountSecurity.registerMlsDeviceForBinding(binding);
   }

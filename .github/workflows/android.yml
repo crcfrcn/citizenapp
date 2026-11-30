@@ -1,4 +1,4 @@
-# 组织Android版本、回归、编译及正式交付，并维护所属运行记录。
+# 组织Android版本、回归、编译及正式交付，并维护所属运行记录。 / Organize Android version, regression testing, compilation and release delivery, and maintain the running records of the organization.
 
 name: 公民·Android
 run-name: 公民·Android·${{ github.run_number }}
@@ -101,7 +101,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 25.2.1
-      # 官方v6支持原锁JDK的四段版本，固定同一发行件构建号。
+      # 官方v6支持原锁JDK的四段版本，固定同一发行件构建号。 / The official v6 supports four versions of the original lockfile JDK, with the same build number for each release.
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
         with:
           distribution: temurin
@@ -411,7 +411,7 @@ jobs:
           }
           release(process.env.PLATFORM,process.env);
           APP_DELIVERY
-      # Google官方认证仅生成短期令牌，不写凭据文件，不进入正式附件。
+      # Google官方认证仅生成短期令牌，不写凭据文件，不进入正式附件。 / Google official certification only generates short-lived token, does not write credential file, does not enter release attachments.
       - name: 保存官方增量缓存
         if: always()
         uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809

@@ -1,4 +1,4 @@
-// 展示本人身份卡和钱包换绑交互。
+// 展示本人身份卡和钱包换绑交互。 / Show the interaction between your identity card and wallet.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/security/access.dart';
@@ -14,24 +14,24 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/identity/badge.dart' show IdentityBadge, identityBadgeStyle;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 
-// 展示访客、投票和竞选三档身份卡及当前身份操作。
+// 展示访客、投票和竞选三档身份卡及当前身份操作。 / Display the three identity cards and current identity operations of visitors, voting and campaigning.
 
-/// 身份页(原电子护照)。
+/// 身份页(原电子护照)。 / Identity page (original electronic passport).
 ///
-/// 页面始终展示访客、投票身份、竞选身份三张卡。只有当前身份对应的卡片排在
-/// 首位、标记"当前身份"并展示持久快照;非当前公民卡只展示该身份涉及的字段名称,
-/// 不能重复泄露当前用户数据。链读取失败时不静默降级成访客。
+/// 页面始终展示访客、投票身份、竞选身份三张卡。只有当前身份对应的卡片排在 / The page always displays three cards: visitor, voting identity and campaign identity. Only the cards corresponding to the current identity are in the queue.
+/// 首位、标记"当前身份"并展示持久快照;非当前公民卡只展示该身份涉及的字段名称, / First, mark "current identity" and display persistent snapshots; non-current citizen cards only display the field names involved in the identity,
+/// 不能重复泄露当前用户数据。链读取失败时不静默降级成访客。 / The current user data cannot be disclosed repeatedly. When the chain reading fails, do not silently downgrade to a visitor.
 ///
-/// 右上角按钮随状态切换:纯访客→「注册」(自助占一个匿名 CID);匿名已注册→「更换」
-/// (把 CID 换绑到另一个本地账户);投票/竞选→「更换」但只提示须去注册局。访客卡在
-/// 已占匿名 CID 时按公民/居民显示标题，并补显 CID 和绑定账户，徽章色沿用。
-/// 顶部支持下拉刷新。
+/// 右上角按钮随状态切换:纯访客→「注册」(自助占一个匿名 CID);匿名已注册→「更换」 / The button in the upper right corner switches with the status: pure visitor → "registration" (self-occupy an anonymous CID); anonymous has been registered → "replace"
+/// (把 CID 换绑到另一个本地账户);投票/竞选→「更换」但只提示须去注册局。访客卡在 / (Change CID to another local account); Vote/Election → "Replace" but only prompts to go to the registry. The visitor is stuck in
+/// 已占匿名 CID 时按公民/居民显示标题，并补显 CID 和绑定账户，徽章色沿用。 / When the anonymous CID has been occupied, the title is displayed by citizen/resident, and the CID and binding account are supplemented, and the badge color is used.
+/// 顶部支持下拉刷新。 / The top supports drop-down refresh.
 class MyIdPage extends StatefulWidget {
   const MyIdPage({super.key, this.myIdService, this.openRegistrationTopup});
 
   final MyIdService? myIdService;
 
-  /// 仅测试注入；正式流程始终打开所选账户的充值弹窗。
+  /// 仅测试注入；正式流程始终打开所选账户的充值弹窗。 / Only test injection; the formal process always opens the recharge pop-up window of the selected account.
   final Future<void> Function(BuildContext, String)? openRegistrationTopup;
 
   @override
@@ -54,8 +54,8 @@ class _MyIdPageState extends State<MyIdPage> {
 
   bool get _isQueryFailed => _state.status == MyIdStatus.queryFailed;
 
-  /// 右上主操作按钮文案:状态未知(链读失败)不给操作;纯访客「注册」;其余(匿名已
-  /// 注册 / 投票 / 竞选)「更换」。civic 的「更换」点击后只提示走注册局。
+  /// 右上主操作按钮文案:状态未知(链读失败)不给操作;纯访客「注册」;其余(匿名已 / Copy of the main operation button in the upper right corner: the status is unknown (chain reading failed) and the operation is not allowed; the pure visitor "registers"; the rest (anonymous has
+  /// 注册 / 投票 / 竞选)「更换」。civic 的「更换」点击后只提示走注册局。 / Register / Vote / Campaign) "Replace". After clicking "Replace" of civic, it only prompts you to go to the registry.
   String? get _actionLabel {
     if (_isQueryFailed || _state.status == MyIdStatus.unknown) return null;
     if (_state.tier == MyIdTier.visitor && !_state.isAnonymousRegistered) {
@@ -102,7 +102,7 @@ class _MyIdPageState extends State<MyIdPage> {
             );
           },
         );
-    // 身份账户切换必须让身份页立即重排，和广场、聊天共用同一身份版本号。
+    // 身份账户切换必须让身份页立即重排，和广场、聊天共用同一身份版本号。 / The identity account switch must be rearranted immediately on the identity page and share the same identity version number with the square and chat.
     accountSecurity.revision.addListener(_onIdentityChanged);
     _myIdService!.sync.addListener(_onSyncChanged);
     _openIdentity();
@@ -149,7 +149,7 @@ class _MyIdPageState extends State<MyIdPage> {
         _loading = false;
       });
     } on Object {
-      // 本机上下文暂不可读不能把旧失败改为成功。
+      // 本机上下文暂不可读不能把旧失败改为成功。 / The context of this machine is temporarily unreadable and cannot change the old failure to success.
     }
   }
 
@@ -193,7 +193,7 @@ class _MyIdPageState extends State<MyIdPage> {
         if (result.status != MyIdStatus.queryFailed) _state = result;
       });
     } catch (_) {
-      // 核实失败保留当前身份展示，不新增提示。
+      // 核实失败保留当前身份展示，不新增提示。 / If the verification fails, the current identity will be displayed and no new prompts will be added.
     } finally {
       _refreshing = false;
       if (mounted && generation == _loadGeneration) {
@@ -217,7 +217,7 @@ class _MyIdPageState extends State<MyIdPage> {
       await context.read<CurrentUserContext?>()?.resolve();
       nextState = await _myIdService!.getState();
     } on Object {
-      // 本地展示读取失败时保留错误状态，不能把未知误认成访客。
+      // 本地展示读取失败时保留错误状态，不能把未知误认成访客。 / The local display retains the error state when the reading fails, and the unknown cannot be mistaken for a visitor.
       nextState = const MyIdState(
         tier: MyIdTier.visitor,
         status: MyIdStatus.queryFailed,
@@ -231,7 +231,7 @@ class _MyIdPageState extends State<MyIdPage> {
     });
   }
 
-  /// 右上按钮总入口:civic 提示走注册局;匿名已注册→换绑;纯访客→注册。
+  /// 右上按钮总入口:civic 提示走注册局;匿名已注册→换绑;纯访客→注册。 / The main entrance of the upper right button: civic prompts to go to the registry; anonymously registered → change the binding; pure visitor → registration.
   Future<void> _onPrimaryAction() async {
     if (_submitting || _loading) return;
     if (_state.isCitizen) {
@@ -245,11 +245,11 @@ class _MyIdPageState extends State<MyIdPage> {
     }
   }
 
-  /// 注册走全 App 唯一共享流程(弹窗、余额闸、占号提交、缓存失效、成败提示全在
-  /// [startCidRegistrationFlow] 单源);本页只驱动提交阶段转圈与成功后回刷。
+  /// 注册走全 App 唯一共享流程(弹窗、余额闸、占号提交、缓存失效、成败提示全在 / Register for the only sharing process of the whole App (pop-up window, balance gate, number submission, cache invalidation, success or failure prompts are all in
+  /// [startCidRegistrationFlow] 单源);本页只驱动提交阶段转圈与成功后回刷。 / [startCidRegistrationFlow] Single source); This page only drives the rotation of the submission stage and the flashback after success.
   ///
-  /// [_submitting] 只跟随提交阶段(onSubmitting 回调),与旧实现一致:面板打开
-  /// 期间不转圈;选择阶段的重入由模态面板天然阻挡。
+  /// [_submitting] 只跟随提交阶段(onSubmitting 回调),与旧实现一致:面板打开 / [_Submitting] Only follow the submission stage (onSubmitting callback), consistent with the old implementation: open the panel
+  /// 期间不转圈;选择阶段的重入由模态面板天然阻挡。 / Do not turn around during the period; the re-entry of the selection stage is naturally blocked by the modal panel.
   Future<void> _onRegister() async {
     final registered = await startCidRegistrationFlow(
       context,
@@ -282,7 +282,7 @@ class _MyIdPageState extends State<MyIdPage> {
     });
   }
 
-  /// 统一提交外壳：动作与本地身份回刷均完成后才报告成功;不吞异常。
+  /// 统一提交外壳：动作与本地身份回刷均完成后才报告成功;不吞异常。 / Unified submission of the shell: the action and the local identity flashback are completed before the success is reported; do not swallow the abnormality.
   Future<void> _runSubmit(Future<String> Function() action) async {
     setState(() => _submitting = true);
     try {
@@ -563,7 +563,7 @@ class _PassportIdentityCard extends StatelessWidget {
   final String visitorTitle;
   final String registeredAccount;
 
-  /// 访客卡专用:已占匿名 CID 时的 身份CID号(非空则在卡内补显「身份CID号」)。
+  /// 访客卡专用:已占匿名 CID 时的 身份CID号(非空则在卡内补显「身份CID号」)。 / Dedicated to the visitor card: the identity CID number when the anonymous CID has been occupied (if it is not empty, the "identity CID number" will be displayed in the card).
   final String? registeredCid;
 
   String get _title => switch (tier) {
@@ -583,11 +583,11 @@ class _PassportIdentityCard extends StatelessWidget {
     MyIdTier.candidate => 'candidate',
   };
 
-  /// 是否在右上角挂「当前身份」徽章。
+  /// 是否在右上角挂「当前身份」徽章。 / Whether to hang the "Current Identity" badge in the upper right corner.
   ///
-  /// 当前卡才挂，且**纯访客（无 CID）不挂**：投票/竞选必有 CID，匿名已注册有 CID
-  /// （`registeredCid` 非空），只有从未占号的纯访客不挂。链读失败时 `current` 恒 false，
-  /// 天然不挂——「不挂徽章」绝不能把「没读到链」冒充成「没注册」。
+  /// 当前卡才挂，且**纯访客（无 CID）不挂**：投票/竞选必有 CID，匿名已注册有 CID / The current card is only hung, and **pure visitors (no CID) do not hang**: voting/election must have CID, anonymously registered with CID
+  /// （`registeredCid` 非空），只有从未占号的纯访客不挂。链读失败时 `current` 恒 false， / (`registeredCid` is not empty), only pure visitors who have never occupied the number will not hang up. When the chain reading fails, `current` is always false,
+  /// 天然不挂——「不挂徽章」绝不能把「没读到链」冒充成「没注册」。 / Natural non-hanging - "non-hanging badge" must not pretend to "not read the chain" as "not registered".
   bool get _showsCurrentBadge {
     if (!current) return false;
     if (tier != MyIdTier.visitor) return true;
@@ -624,7 +624,7 @@ class _PassportIdentityCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                // 徽章不挂时不预留其 88px 位置，避免纯访客卡标题行右侧留空。
+                // 徽章不挂时不预留其 88px 位置，避免纯访客卡标题行右侧留空。 / When the badge is not hung, do not reserve its 88px position to avoid leaving the right side of the title line of the pure visitor card blank.
                 padding: EdgeInsets.only(
                   right: AppLayout.scaledValue(_showsCurrentBadge ? 88 : 0),
                 ),
@@ -636,8 +636,8 @@ class _PassportIdentityCard extends StatelessWidget {
                       tooltip: _title,
                     ),
                     SizedBox(width: AppLayout.scaled(context, 12)),
-                    // Flexible（非 Expanded）让标题只占内容宽度，类型胶囊紧贴标题右侧，
-                    // 而不是被撑到卡片最右端；标题过长时仍走省略号避免溢出。
+                    // Flexible（非 Expanded）让标题只占内容宽度，类型胶囊紧贴标题右侧， / Flexible (non-Expanded) makes the title only occupy the width of the content, and the type capsule is close to the right side of the title,
+                    // 而不是被撑到卡片最右端；标题过长时仍走省略号避免溢出。 / Instead of being supported to the rightmost end of the card; when the title is too long, the ellipsis is still used to avoid overflowing.
                     Flexible(
                       child: Text(
                         _title,
@@ -656,7 +656,7 @@ class _PassportIdentityCard extends StatelessWidget {
                   ],
                 ),
               ),
-              // 普通卡:已注册时依次显示 CID、绑定账户；纯访客只留标题行。
+              // 普通卡:已注册时依次显示 CID、绑定账户；纯访客只留标题行。 / Ordinary card: CID and binding account are displayed in order when registered; pure visitors only leave the title line.
               if (tier == MyIdTier.visitor) ...[
                 if (registeredCid != null &&
                     registeredCid!.trim().isNotEmpty) ...[
@@ -726,7 +726,7 @@ class _PassportIdentityCard extends StatelessWidget {
   }
 }
 
-/// 身份类型胶囊：匿名金色、投票蓝色、竞选黄色，各配对应图标。
+/// 身份类型胶囊：匿名金色、投票蓝色、竞选黄色，各配对应图标。 / Identity type capsule: anonymous gold, voting blue, campaign yellow, each with corresponding icons.
 class _IdentityTag extends StatelessWidget {
   const _IdentityTag({required this.tier});
 
@@ -827,7 +827,7 @@ class _PassportFieldRow extends StatelessWidget {
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 名称按自身宽度占位，值紧随其后；不再为短名称保留固定列空白。
+                // 名称按自身宽度占位，值紧随其后；不再为短名称保留固定列空白。 / The name occupies the place according to its own width, followed by the value; there is no fixed column blank space for the short name.
                 Text(
                   field.label,
                   style: TextStyle(
@@ -875,7 +875,7 @@ class _PassportFieldValue extends StatelessWidget {
       ),
     );
     if (!field.singleLine) return value;
-    // 身份CID号必须完整保持一行；窄屏只在必要时等比缩小，不用换行或省略破坏号码。
+    // 身份CID号必须完整保持一行；窄屏只在必要时等比缩小，不用换行或省略破坏号码。 / The identity CID number must be kept intact; the narrow screen can only be reduced proportionally when necessary, and there is no need to break the line or omit the destruction number.
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -884,12 +884,12 @@ class _PassportFieldValue extends StatelessWidget {
   }
 }
 
-// 从已过滤的本机其他账户中选择CID换绑目标。
+// 从已过滤的本机其他账户中选择CID换绑目标。 / Select the CID replacement target from the other local accounts that have been filtered.
 
-/// 弹出“更换身份CID号绑定的账户”底部面板：从本地其他账户中挑选新的签名账户。
+/// 弹出“更换身份CID号绑定的账户”底部面板：从本地其他账户中挑选新的签名账户。 / Pop up the bottom panel of "Change the account bound by the identity CID number": choose a new signed account from other local accounts.
 ///
-/// 返回选定账户的 `accountId`;取消 / 无可选账户返回 `null`。授权与提交由调用方
-/// ([MyIdService.rebindCidTo])承接;目标账户已由调用方过滤掉当前身份账户。
+/// 返回选定账户的 `accountId`;取消 / 无可选账户返回 `null`。授权与提交由调用方 / Return the `accountId` of the selected account; cancel / return `null` without optional account. Authorization and submission are made by the caller
+/// ([MyIdService.rebindCidTo])承接;目标账户已由调用方过滤掉当前身份账户。 / ([MyIdService.rebindCidTo]) Undertake; The target account has been filtered out of the current identity account by the caller.
 Future<String?> showRebindAccountSheet(
   BuildContext context, {
   required List<CitizenWalletStateAccount> targets,
@@ -983,7 +983,7 @@ class RebindAccountSheet extends StatelessWidget {
   }
 }
 
-/// 单个可换绑账户行:账户名 + 序号 + 短地址,点击即选中并回传。
+/// 单个可换绑账户行:账户名 + 序号 + 短地址,点击即选中并回传。 / A single rebindable account line: account name + serial number + short address, click to select and send back.
 class _AccountOption extends StatelessWidget {
   const _AccountOption({
     required this.account,

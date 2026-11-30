@@ -1,6 +1,6 @@
-// 应用启动、系统通道、受保护记录及生命周期。
+// 应用启动、系统通道、受保护记录及生命周期。 / Application startup, system channel, protected record and lifecycle.
 
-// 装配iOS原生通道，处理推送、屏幕保护、网络变化和钱包回跳及后台任务。
+// 装配iOS原生通道，处理推送、屏幕保护、网络变化和钱包回跳及后台任务。 / Assemble iOS native channels to handle push, screen protection, network changes, wallet bounce and background tasks.
 
 import Flutter
 import OSLog
@@ -14,7 +14,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var blurView: UIVisualEffectView?
   private var screenshotProtectionEnabled = false
-  // 产品专用原生通道由 AppDelegate 强引用；钱包严档由共享 Flutter 插件自动注册。
+  // 产品专用原生通道由 AppDelegate 强引用；钱包严档由共享 Flutter 插件自动注册。 / The product-specific native channel is strongly referenced by AppDelegate; the wallet strict file is automatically registered by the shared Flutter plug-in.
   private var systemProtectedDataChannel: SystemProtectedDataChannel?
   private var securityChannel: FlutterMethodChannel?
   private var networkChannel: FlutterEventChannel?
@@ -62,8 +62,8 @@ import UserNotifications
 
 
 
-  /// 非 Scene 生命周期下接收钱包回跳。付款响应继续走 Relay，本 URL 只负责
-  /// 把仍持有 WebView provider 会话的 CitizenApp 拉回前台，不能再推一张 Flutter 路由。
+  /// 非 Scene 生命周期下接收钱包回跳。付款响应继续走 Relay，本 URL 只负责 / Receive wallet bounce under non-Scene lifecycle. Payment response continues to Relay, this URL is only responsible for
+  /// 把仍持有 WebView provider 会话的 CitizenApp 拉回前台，不能再推一张 Flutter 路由。 / Pull CitizenApp, which still holds the WebView provider session, back to the foreground, and no more Flutter routes can be pushed.
   override func application(
     _ app: UIApplication,
     open url: URL,
@@ -77,8 +77,8 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    // UIScene 模式下 AppDelegate.window 在启动回调中尚未建立；必须使用 engine
-    // 提供的 application registrar 注册通道，确保 iOS 16+ 首次启动也必然可用。
+    // UIScene 模式下 AppDelegate.window 在启动回调中尚未建立；必须使用 engine / In UIScene mode, AppDelegate.window has not been established in the startup callback; must use engine
+    // 提供的 application registrar 注册通道，确保 iOS 16+ 首次启动也必然可用。 / The application registrar registration channel provided ensures that iOS 16+ will also be available for the first time.
     registerApplicationChannels(
       binaryMessenger: engineBridge.applicationRegistrar.messenger(),
       registrar: engineBridge.applicationRegistrar
@@ -89,7 +89,7 @@ import UserNotifications
     systemProtectedDataChannel = SystemProtectedDataChannel(binaryMessenger: binaryMessenger)
     chatStorageChannel = ChatStorageChannel(binaryMessenger: binaryMessenger)
     chatMediaChannel = ChatMediaChannel(binaryMessenger: binaryMessenger)
-    // 授权会话直接由系统Keychain保存，不进入网页localStorage或用户订单库。
+    // 授权会话直接由系统Keychain保存，不进入网页localStorage或用户订单库。 / The authorization session is directly saved by the system Keychain and does not enter the web page localStorage or user order library.
     let walletChannel = FlutterMethodChannel(name: "citizenapp/metamask", binaryMessenger: binaryMessenger)
     walletChannel.setMethodCallHandler { [weak self] call, result in
       do {
@@ -172,7 +172,7 @@ import UserNotifications
     permissionsChannel.setMethodCallHandler { call, result in
       switch call.method {
       case "requestNotificationPermission":
-        // iOS 通知授权必须由 App 主动发起，拒绝后不阻塞进入主界面。
+        // iOS 通知授权必须由 App 主动发起，拒绝后不阻塞进入主界面。 / iOS notification authorization must be initiated by the App, and the main interface will not be blocked after rejection.
         UNUserNotificationCenter.current().requestAuthorization(
           options: [.alert, .badge, .sound]
         ) { granted, error in
@@ -199,9 +199,9 @@ import UserNotifications
           }
         }
       case "getApnsEnvironment":
-        // APNs Token 的环境由最终 provisioning profile 决定，不能读取构建设置镜像，
-        // 也不能根据 Debug/Release 名称或 Dart 参数猜测。App Store/TestFlight 会移除
-        // embedded.mobileprovision，此时仅在真实收据存在时按 production 登记。
+        // APNs Token 的环境由最终 provisioning profile 决定，不能读取构建设置镜像， / The environment of APNs Token is determined by the final provisioning profile, and the build setting mirror cannot be read.
+        // 也不能根据 Debug/Release 名称或 Dart 参数猜测。App Store/TestFlight 会移除 / Do not infer it from a Debug/Release name or Dart arguments either. App Store/TestFlight removes
+        // embedded.mobileprovision，此时仅在真实收据存在时按 production 登记。 / Embedded.mobileprovision, at this time, only register according to production when the real receipt exists.
         do {
           result(try Self.currentApnsEnvironment())
         } catch {
@@ -289,8 +289,8 @@ import UserNotifications
     self.updateChannel = updateChannel
   }
 
-  /// iOS 不允许应用自行退出后无限运行；这里只申请系统提供的有限后台时间。
-  /// 时间耗尽或进程终止后，已经落盘的 pending 门闩会在下次启动前继续擦除。
+  /// iOS 不允许应用自行退出后无限运行；这里只申请系统提供的有限后台时间。 / iOS does not allow the application to run indefinitely after exiting by itself; only the limited background time provided by the system is applied for here.
+  /// 时间耗尽或进程终止后，已经落盘的 pending 门闩会在下次启动前继续擦除。 / After the time runs out or the process is terminated, the pending latch that has fallen will continue to be erased before the next start.
   private func beginEmergencyWipeBackgroundTask() {
     guard emergencyWipeBackgroundTask == .invalid else { return }
     emergencyWipeBackgroundTask = UIApplication.shared.beginBackgroundTask(
@@ -306,8 +306,8 @@ import UserNotifications
     emergencyWipeBackgroundTask = .invalid
   }
 
-  /// APNs 使用既有 conversation_id 作为 threadIdentifier；查看会话后只删除该线程，
-  /// 不调用 removeAllDeliveredNotifications，避免误清其它聊天和广场通知。
+  /// APNs 使用既有 conversation_id 作为 threadIdentifier；查看会话后只删除该线程， / APNs uses the existing conversation_id as a threadIdentifier; only delete the thread after viewing the session,
+  /// 不调用 removeAllDeliveredNotifications，避免误清其它聊天和广场通知。 / Do not call removeAllDeliveredNotifications to avoid clearing other chat and square notifications by mistake.
   private static func clearDeliveredChatNotifications(
     conversationId: String,
     result: @escaping FlutterResult
@@ -337,7 +337,7 @@ import UserNotifications
     )
     let profileData: Data?
     if let profileURL = profileURL {
-      // 文件存在但无法读取时必须失败关闭，不能退化成 production。
+      // 文件存在但无法读取时必须失败关闭，不能退化成 production。 / When the file exists but cannot be read, it must fail to close and cannot be degenerated into production.
       profileData = try Data(contentsOf: profileURL)
     } else {
       profileData = nil
@@ -517,7 +517,7 @@ import UserNotifications
 
   private static let topupLog = OSLog(subsystem: "ios.citizenapp", category: "topup")
 
-  /// 只接受固定观察阶段和唤起原因；经USB系统控制台读取，不接收业务资料。
+  /// 只接受固定观察阶段和唤起原因；经USB系统控制台读取，不接收业务资料。 / Only fixed observation stage and triggering reasons are accepted; read by the USB system console and do not receive business data.
   static func logTopupPhase(_ value: Any?) -> Bool {
     guard let state = value as? String,
           [
@@ -560,14 +560,14 @@ import UserNotifications
       url.host?.lowercased() == "topup"
   }
 
-  /// 商品ID是正式登记的公开元数据，不能由Dart指定任意跳转目标。
+  /// 商品ID是正式登记的公开元数据，不能由Dart指定任意跳转目标。 / The commodity ID is a officially registered public metadata, and Dart cannot specify arbitrary jump targets.
   static func appStoreId(_ info: [String: Any]) -> String? {
     guard let id = info["AppStoreId"] as? String,
           id.range(of: "^[0-9]+$", options: .regularExpression) != nil else { return nil }
     return id
   }
 
-  /// StoreKit使用三字母地区码，Foundation规范化为Apple公开查询所需的两字母码。
+  /// StoreKit使用三字母地区码，Foundation规范化为Apple公开查询所需的两字母码。 / StoreKit uses a three-letter area code, and Foundation standardizes the two-letter code required for Apple's public query.
   static func storeCountry(_ code: String) -> String? {
     let locale = Locale(identifier: "und_" + code)
     let country = locale.region?.identifier
@@ -575,7 +575,7 @@ import UserNotifications
     return country
   }
 
-  /// 把 iOS 安装包版本整理成与 Android `getPackageInfo` 相同的跨端结构。
+  /// 把 iOS 安装包版本整理成与 Android `getPackageInfo` 相同的跨端结构。 / Organize the iOS installation package version into the same cross-end structure as Android `getPackageInfo`.
   static func packageInfo(
     infoDictionary: [String: Any],
     bundleIdentifier: String
@@ -590,10 +590,10 @@ import UserNotifications
   }
 }
 
-// 钱包回跳的场景处理与应用入口同属一个原生源文件。
+// 钱包回跳的场景处理与应用入口同属一个原生源文件。 / The scene processing of the wallet bounce belongs to the same native source file as the application entrance.
 class SceneDelegate: FlutterSceneDelegate {
-  /// iOS 13+ 的钱包回跳进入 Scene。命中专用地址时只恢复当前界面；其他 URL 仍交给
-  /// FlutterSceneDelegate，避免 充值钱包回跳被 MaterialApp 当成页面路由。
+  /// iOS 13+ 的钱包回跳进入 Scene。命中专用地址时只恢复当前界面；其他 URL 仍交给 / The wallet of iOS 13+ bounces back into the Scene. Only the current interface is restored when the dedicated address is hit; other URLs are still handed over to
+  /// FlutterSceneDelegate，避免 充值钱包回跳被 MaterialApp 当成页面路由。 / FlutterSceneDelegate, avoid the top-up wallet rebound being treated as a page route by MaterialApp.
   override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     if URLContexts.contains(where: { AppDelegate.isTopupCallback($0.url) }) {
       return
@@ -602,7 +602,7 @@ class SceneDelegate: FlutterSceneDelegate {
   }
 }
 
-// 系统路径事件只交付可用性，不提供网络标识，不轮询或发HTTP探测。
+// 系统路径事件只交付可用性，不提供网络标识，不轮询或发HTTP探测。 / System path events only deliver availability, do not provide network identification, do not poll or send HTTP detection.
 private final class NetworkChanges: NSObject, FlutterStreamHandler {
   private var monitor: NWPathMonitor?
   private var generation = 0
@@ -627,16 +627,16 @@ private final class NetworkChanges: NSObject, FlutterStreamHandler {
   deinit { monitor?.cancel() }
 }
 
-// 在后台队列保护App记录和数据库，以原生文件锁执行原子CAS。
+// 在后台队列保护App记录和数据库，以原生文件锁执行原子CAS。 / Protect app records and databases on a background queue, using a native file lock for atomic compare-and-swap.
 
 import Foundation
 import Darwin
 
-/// App所属记录与User库系统保护。没有密钥生成、签名、解封或生物识别入口。
+/// App所属记录与User库系统保护。没有密钥生成、签名、解封或生物识别入口。 / App belongs to the record and the User library system protection. There is no key generation, signature, unblocking or biometric entry.
 final class SystemProtectedDataChannel {
   private let channel: FlutterMethodChannel
   init(binaryMessenger: FlutterBinaryMessenger) {
-    // 文件锁竞争和同步落盘都留在Flutter串行后台队列，不能阻塞主线程处理触摸/场景事件。
+    // 文件锁竞争和同步落盘都留在Flutter串行后台队列，不能阻塞主线程处理触摸/场景事件。 / File lock competition and synchronous disk drop are left in the Flutter serial background queue, and cannot block the main thread to process touch/scene events.
     guard let queue = binaryMessenger.makeBackgroundTaskQueue?() else {
       preconditionFailure("系统保护存储需要Flutter后台任务队列")
     }
@@ -674,7 +674,7 @@ final class SystemProtectedDataChannel {
   static func protect(_ url: URL) throws {
     let manager = FileManager.default
     let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-    // 拒绝符号链接；系统路径别名不按字符串差异拒绝。
+    // 拒绝符号链接；系统路径别名不按字符串差异拒绝。 / Reject symbolic links; system path alias is not rejected according to string differences.
     guard values.isSymbolicLink != true else {
       throw CocoaError(.fileReadInvalidFileName)
     }
@@ -712,7 +712,7 @@ final class SystemProtectedDataChannel {
     guard fsync(descriptor) == 0 else { throw CocoaError(.fileWriteUnknown) }
     return target
   }
-  /// 原生文件描述符锁覆盖完整比较与提交；Dart进程级锁不能隔离同进程的多个isolate。
+  /// 原生文件描述符锁覆盖完整比较与提交；Dart进程级锁不能隔离同进程的多个isolate。 / The native file descriptor lock covers the complete comparison and submission; the Dart process-level lock cannot isolate multiple isolates of the same process.
   static func compareRecordFile(root: URL, name: String, expected: String?, next: String) throws -> Bool {
     guard ["identity.json", "lock.json", "registration.json"].contains(name), next.utf8.count <= 262144,
           let bytes = next.data(using: .utf8),
@@ -758,7 +758,7 @@ final class SystemProtectedDataChannel {
     guard URL(fileURLWithPath: directory).standardizedFileURL.path == root.path else {
       throw CocoaError(.fileReadInvalidFileName)
     }
-    // 首次开库前给父目录设置继承保护；只对User数据库文件排除备份，不遍历其他业务库。
+    // 首次开库前给父目录设置继承保护；只对User数据库文件排除备份，不遍历其他业务库。 / Set inheritance protection for the parent directory before opening the library for the first time; only exclude backup for User database files, and do not traverse other business libraries.
     try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
       ofItemAtPath: root.path)
     for file in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
@@ -769,7 +769,7 @@ final class SystemProtectedDataChannel {
     }
   }
   static func eraseObsoleteDataMaterial() throws {
-    // 只查询公开标签，不索取秘密或钥引用；只删除已核验属于旧App数据金库的命名空间。
+    // 只查询公开标签，不索取秘密或钥引用；只删除已核验属于旧App数据金库的命名空间。 / Only query public tags, do not ask for secret or key references; only delete the namespace that has been verified as belonging to the old App data vault.
     var attributes: CFTypeRef?
     let status = SecItemCopyMatching([kSecClass: kSecClassKey, kSecReturnAttributes: true,
       kSecMatchLimit: kSecMatchLimitAll] as CFDictionary, &attributes)
@@ -784,7 +784,7 @@ final class SystemProtectedDataChannel {
         try deleteItem([kSecClass: kSecClassKey, kSecAttrApplicationTag: tag])
       }
     }
-    // 官方插件默认service只由App旧通用存储使用；CitizenSDK钱包不依赖该插件。
+    // 官方插件默认service只由App旧通用存储使用；CitizenSDK钱包不依赖该插件。 / The default service of the official plug-in is only used by the old general storage of the App; the CitizenSDK wallet does not depend on the plug-in.
     try deleteItem([kSecClass: kSecClassGenericPassword, kSecAttrService: "flutter_secure_storage_service"])
   }
   private static func deleteItem(_ query: [CFString: Any]) throws {

@@ -1,4 +1,4 @@
-// 按页面可见账户订阅SDK余额，隐藏或覆盖时释放监视。
+// 按页面可见账户订阅SDK余额，隐藏或覆盖时释放监视。 / The account subscription SDK balance can be seen by page, and the monitoring can be released when hidden or overwritten.
 
 import 'dart:async';
 
@@ -6,9 +6,9 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 按页面可见账户订阅SDK余额，隐藏或覆盖时释放监视。
+// 按页面可见账户订阅SDK余额，隐藏或覆盖时释放监视。 / The account subscription SDK balance can be seen by page, and the monitoring can be released when hidden or overwritten.
 
-/// 页面只登记可见账户；最终区块、缓存和读取调度属于 SDK。
+/// 页面只登记可见账户；最终区块、缓存和读取调度属于 SDK。 / The page only registers visible accounts; the final block, cache and read scheduling belong to SDK.
 final chainBalanceRoutes = RouteObserver<ModalRoute<dynamic>>();
 
 class ChainBalanceVisibility extends InheritedWidget {

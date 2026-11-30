@@ -1,16 +1,16 @@
-// 助记词与钱包密码输入。
+// 助记词与钱包密码输入。 / Mnemonic phrase and wallet password input.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
 
-// 提供由SDK词表驱动的助记词输入和单词补全。
+// 提供由SDK词表驱动的助记词输入和单词补全。 / Provide mnemonic phrase input and word complement driven by SDK word list.
 
-/// BIP39 助记词输入组件，支持单词自动补全。
+/// BIP39 助记词输入组件，支持单词自动补全。 / BIP39 mnemonic phrase input component, which supports automatic word filling.
 ///
-/// 用户输入字母时，自动展示匹配的 BIP39 单词供选择。
-/// 选中后自动补全并跳到下一个单词。
+/// 用户输入字母时，自动展示匹配的 BIP39 单词供选择。 / When the user enters letters, the matching BIP39 words are automatically displayed for selection.
+/// 选中后自动补全并跳到下一个单词。 / After selecting, it will automatically complete and jump to the next word.
 class Bip39InputField extends StatefulWidget {
   const Bip39InputField({
     super.key,
@@ -20,7 +20,7 @@ class Bip39InputField extends StatefulWidget {
 
   final TextEditingController controller;
 
-  /// 期望的助记词单词数量（12、18或24）。
+  /// 期望的助记词单词数量（12、18或24）。 / The desired number of mnemonic phrase words (12, 18 or 24).
   final int wordCount;
 
   @override
@@ -62,10 +62,10 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
     setState(() => _suggestions = matches);
   }
 
-  /// 提取末尾未完成单词；保留原交互，不按任意光标位置另算候选。
+  /// 提取末尾未完成单词；保留原交互，不按任意光标位置另算候选。 / Extract unfinished words at the end; keep the original interaction, and do not count the candidates according to any cursor position.
   String _currentWord(String text) {
     if (text.isEmpty) return '';
-    // 如果末尾是空格，说明上一个单词已输完
+    // 如果末尾是空格，说明上一个单词已输完 / If there is a space at the end, it means that the previous word has been entered.
     if (text.endsWith(' ')) return '';
     final parts = text.split(RegExp(r'\s+'));
     return parts.isEmpty ? '' : parts.last;
@@ -76,7 +76,7 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
     final trimmed = text.trimRight();
     final parts = trimmed.split(RegExp(r'\s+'));
 
-    // 替换最后一个不完整的单词
+    // 替换最后一个不完整的单词 / Replace the last incomplete word
     if (parts.isNotEmpty) {
       parts[parts.length - 1] = word;
     } else {
@@ -136,9 +136,9 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
   }
 }
 
-// 呈现可选钱包密码输入和风险确认，映射SDK校验结果。
+// 呈现可选钱包密码输入和风险确认，映射SDK校验结果。 / Present optional wallet password input and risk confirmation, and map the SDK verification results.
 
-/// 这里只映射原提示文案；密码校验、字符集和规范化均由SDK完成。
+/// 这里只映射原提示文案；密码校验、字符集和规范化均由SDK完成。 / Only the original prompt copy is mapped here; password verification, character set and normalization are all completed by SDK.
 Future<void> validateWalletPasswordInput(BuildContext context, String raw) async {
   final result = await context.read<CitizenSdk>().validatePassword(raw);
   if (result.isValid) return;
@@ -157,7 +157,7 @@ final class WalletPasswordException implements Exception {
   String toString() => message;
 }
 
-/// 四端共用的单次可选 password 输入框。
+/// 四端共用的单次可选 password 输入框。 / The single optional password input box shared by the four ends.
 class WalletPasswordField extends StatefulWidget {
   const WalletPasswordField({super.key, required this.controller});
   final TextEditingController controller;
@@ -195,7 +195,7 @@ class _WalletPasswordFieldState extends State<WalletPasswordField> {
   }
 }
 
-/// 非空 password 才提示风险；只确认一次，不要求用户再次输入。
+/// 非空 password 才提示风险；只确认一次，不要求用户再次输入。 / Non-empty password prompts risk; it is only confirmed once, and users are not required to enter it again.
 Future<bool> confirmWalletPasswordUse(
   BuildContext context,
   String password,
@@ -210,7 +210,7 @@ Future<bool> confirmWalletPasswordUse(
             '请务必牢记密码，忘记密码将无法恢复钱包。',
           ),
           actions: [
-            // 两个决定具有同等布局权重，固定等宽并左右对齐，避免文字宽度影响按钮位置。
+            // 两个决定具有同等布局权重，固定等宽并左右对齐，避免文字宽度影响按钮位置。 / The two decisions have the same layout weight, fixed equal width and left and right alignment to avoid the text width affecting the button position.
             Row(
               children: [
                 Expanded(

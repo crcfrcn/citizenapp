@@ -1,4 +1,4 @@
-// 编解码资料账户动作授权并审阅、准备签名响应。
+// 编解码资料账户动作授权并审阅、准备签名响应。 / Authorize and review the action of coding and decoding information account, and prepare a signature response.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:convert';
@@ -6,14 +6,14 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:citizen_scanner/sign.dart';
 
-// 解码广场账户动作签名载荷，并生成独立审阅字段。
+// 解码广场账户动作签名载荷，并生成独立审阅字段。 / Decode the action signature load of the square account and generate an independent review field.
 
-/// 广场账户动作签名 payload（两色内容核对用）。
+/// 广场账户动作签名 payload（两色内容核对用）。 / Square account action signature payload (for checking two-color content).
 ///
-/// 布局须与 Worker `user/action_challenge.buildActionScalePayload` 逐字节一致：
+/// 布局须与 Worker `user/action_challenge.buildActionScalePayload` 逐字节一致： / The layout must be consistent with Worker `user/action_challenge.buildActionScalePayload` by byte:
 ///   scaleString(action) ‖ scaleString(account_id) ‖ scaleString(challengeId)
 ///   [‖ scaleString(context/level)] ‖ u64_le(expires_at)
-/// 其中 context 仅在 action == 'subscribe_membership' 时存在（= 会员等级）。
+/// 其中 context 仅在 action == 'subscribe_membership' 时存在（= 会员等级）。 / Among them, context only exists when action == 'subscribe_membership' (= membership level).
 class SquareActionPayload {
   const SquareActionPayload({
     required this.action,
@@ -28,13 +28,13 @@ class SquareActionPayload {
   final String challengeId;
   final int expiresAt;
 
-  /// 动作专属绑定字段（subscribe_membership = 会员等级）。
+  /// 动作专属绑定字段（subscribe_membership = 会员等级）。 / Action exclusive binding field (subscribe_membership = membership level).
   final String? context;
 
-  /// registry 镜像中文动作名。未命中返回 null,签名入口必须红色拒绝。
+  /// registry 镜像中文动作名。未命中返回 null,签名入口必须红色拒绝。 / Registry mirrors the Chinese action name. If it is not hit, it will return null, and the signature entrance must be rejected in red.
   String? get actionTypeLabel => _squareActionTypeLabels[action];
 
-  /// 用户确认页展示字段。字段名缺中文时返回 null,调用方必须拒绝签名。
+  /// 用户确认页展示字段。字段名缺中文时返回 null,调用方必须拒绝签名。 / The user confirmation page displays the field. When the field name is missing Chinese, null is returned, and the caller must refuse to sign.
   List<SquareReviewField>? get reviewFields {
     final actionType = actionTypeLabel;
     if (actionType == null) return null;
@@ -53,7 +53,7 @@ class SquareActionPayload {
   }
 }
 
-/// 广场账户子动作中文名，镜像 qr-protocol registry 的 square_account_action decoder。
+/// 广场账户子动作中文名，镜像 qr-protocol registry 的 square_account_action decoder。 / The Chinese name of the square account sub-action mirrors the square_account_action decoder of qr-protocol registry.
 const Map<String, String> _squareActionTypeLabels = {
   'subscribe_membership': '订阅会员',
   'cancel_membership': '取消订阅',
@@ -72,7 +72,7 @@ class SquareReviewField {
   final String value;
 }
 
-/// 解码 payloadHex。无法识别 / 布局不符 / 未知动作一律返回 null（调用方须禁止签名）。
+/// 解码 payloadHex。无法识别 / 布局不符 / 未知动作一律返回 null（调用方须禁止签名）。 / Decode payloadHex. Unrecognizable / layout inconsistent / unknown actions all return null (the caller must prohibit the signature).
 SquareActionPayload? decodeSquareActionPayload(String payloadHex) {
   try {
     final bytes = _hexToBytes(payloadHex);
@@ -95,7 +95,7 @@ SquareActionPayload? decodeSquareActionPayload(String payloadHex) {
       offset = o4;
     }
 
-    // 结尾必须正好剩 u64（8 字节）过期时间，多一分少一分都拒。
+    // 结尾必须正好剩 u64（8 字节）过期时间，多一分少一分都拒。 / At the end, there must be just u64 (8 bytes) expiration time left, and one point more or one point is rejected.
     if (bytes.length - offset != 8) return null;
     final expiresAt = _u64Le(bytes, offset);
 
@@ -114,7 +114,7 @@ SquareActionPayload? decodeSquareActionPayload(String payloadHex) {
 }
 
 bool _appendField(List<SquareReviewField> fields, String key, String value) {
-  // 原确认页中文标签逐字保留；这是App展示资源，不属于SDK协议能力。
+  // 原确认页中文标签逐字保留；这是App展示资源，不属于SDK协议能力。 / The Chinese label on the original confirmation page is kept word by word; this is an App display resource and does not belong to the SDK protocol capability.
   final label = switch (key) {
     'action_type' => '操作类型',
     'account_id' => '账户',
@@ -159,7 +159,7 @@ Uint8List _hexToBytes(String input) {
   return out;
 }
 
-// 解析并审阅账户动作请求，定位准确本机账户后生成签名响应。
+// 解析并审阅账户动作请求，定位准确本机账户后生成签名响应。 / Analyze and review the account action request, locate the local account accurately and generate a signature response.
 
 enum SquareActionSignError { invalidRequest, undecodable, accountNotLocal }
 
@@ -173,7 +173,7 @@ class SquareActionSignException implements Exception {
   String toString() => message;
 }
 
-/// 扫到的广场账户动作签名请求，经校验/解码/定位钱包后的待签态。
+/// 扫到的广场账户动作签名请求，经校验/解码/定位钱包后的待签态。 / The scanned square account action signature request is to be signed after verification/decoding/locating the wallet.
 class SquareActionSignPrep {
   const SquareActionSignPrep({
     required this.request,
@@ -188,16 +188,16 @@ class SquareActionSignPrep {
   final CitizenWalletStateAccount account;
 }
 
-/// 广场账户动作「签名响应方」（官网无私钥，CitizenApp 扫一扫代签）。
+/// 广场账户动作「签名响应方」（官网无私钥，CitizenApp 扫一扫代签）。 / Square account action "signature response party" (there is no private key on the official website, CitizenApp scans to sign on behalf of you).
 ///
-/// 流程：消费 SDK 签名请求 → 业务解码 → 按签名账户定位本机钱包
-/// → 用户核对动作 → **account_id 主钥**对 signing_message(0x1D) 签名（生物识别）→ 出 signResponse。
+/// 流程：消费 SDK 签名请求 → 业务解码 → 按签名账户定位本机钱包 / Process: Consumption SDK signature request → business decoding → locate the local wallet by signature account
+/// → 用户核对动作 → **account_id 主钥**对 signing_message(0x1D) 签名（生物识别）→ 出 signResponse。 / → User check action → **account_id master key** to signing_message(0x1D) (biometric) → signResponse.
 class SquareActionSignService {
   SquareActionSignService({required CitizenSdk qr}) : _qr = qr;
 
   final CitizenSdk _qr;
 
-  /// 从 SDK 已解析的请求读取业务字段并定位本机钱包。
+  /// 从 SDK 已解析的请求读取业务字段并定位本机钱包。 / Read the business field from the SDK parsed request and locate the local wallet.
   Future<SquareActionSignPrep> prepare(
     CitizenQrDocument request,
     CitizenSdk? wallet, {
@@ -246,7 +246,7 @@ class SquareActionSignService {
     );
   }
 
-  /// 主钥签名（读硬件金库、弹生物识别）→ 构造 signResponse envelope JSON。
+  /// 主钥签名（读硬件金库、弹生物识别）→ 构造 signResponse envelope JSON。 / Master key signature (read hardware vault, bounce biometric identification) → construct signResponse envelope JSON.
   Future<String> sign(
     SquareActionSignPrep prep,
     CitizenSdk? signing,

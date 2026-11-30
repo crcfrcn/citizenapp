@@ -1,4 +1,4 @@
-// 验证地址扫码、码型拒绝、签名指引及业务文档分派。
+// 验证地址扫码、码型拒绝、签名指引及业务文档分派。 / Verify address scanning, code type rejection, signature guidelines and business document distribution.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -10,12 +10,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-// 验证各扫码用途的码型拒绝、签名指引及文档分派。
+// 验证各扫码用途的码型拒绝、签名指引及文档分派。 / Verify the code rejection, signature guidelines and document distribution for each scanning purpose.
 
-/// 扫码填地址时扫到签名请求:必须给明确去向,不得用「无法识别」含糊过去。
+/// 扫码填地址时扫到签名请求:必须给明确去向,不得用「无法识别」含糊过去。 / When scanning the code to fill in the address, scan the signature request: the address must be clearly given, and should not be vaguely passed with "unrecognizable".
 ///
-/// 签名请求(广场动作 / 公民身份 / 注册局占号换绑)统一在「聊天 → 扫一扫」处理;
-/// 交易页与多签各页的地址框扫码都走 [QrScanMode.transfer],共用这一条提示。
+/// 签名请求(广场动作 / 公民身份 / 注册局占号换绑)统一在「聊天 → 扫一扫」处理; / Signature requests (square action / citizenship / registry account change) are processed in "Chat → Scan";
+/// 交易页与多签各页的地址框扫码都走 [QrScanMode.transfer],共用这一条提示。 / Scan the code of the transaction page and the address box of each page [QrScanMode.transfer], and share this prompt.
 late TestCitizenSdkHarness _core;
 
 void _registerScan() {
@@ -51,13 +51,13 @@ void _registerScan() {
 
     expect(find.text('这是签名请求'), findsOneWidget);
     expect(find.text('此处只扫收款地址。请到「聊天 → 扫一扫」。'), findsOneWidget);
-    // 未识别文案不得同时出现:两条提示并存等于没给去向。
+    // 未识别文案不得同时出现:两条提示并存等于没给去向。 / Unrecognized copywriting shall not appear at the same time: the coexistence of two prompts is equivalent to no direction.
     expect(find.text('无法识别二维码'), findsNothing);
 
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
 
-    // 扫码页停留在原地继续扫,不带结果返回调用方。
+    // 扫码页停留在原地继续扫,不带结果返回调用方。 / The scanning page stays in place and continues to scan, and returns to the caller without results.
     expect(find.byType(QrScanPage), findsOneWidget);
     expect(popped, isNull);
   });
@@ -314,7 +314,7 @@ Future<QrScanTransferResult?> unawaitedPush(
   );
 }
 
-// 页面提示只读取真实Core的文档类别，不在App另写解析器。
+// 页面提示只读取真实Core的文档类别，不在App另写解析器。 / Page hints use only the document kind reported by the actual Core; do not implement another parser in the app.
 CitizenSdk _qrFor(String code) => _core.sdk;
 
 Future<void> scannerUntil(WidgetTester tester, bool Function() done) async {
@@ -325,12 +325,12 @@ Future<void> scannerUntil(WidgetTester tester, bool Function() done) async {
   expect(done(), isTrue);
 }
 
-// 验证地址扫码唯一入口、用途、返回账户及取消不回调。
+// 验证地址扫码唯一入口、用途、返回账户及取消不回调。 / Verify the address to scan the unique entrance, purpose, return to the account and cancel without callback.
 
-/// 全仓「扫码填地址」唯一组件的契约测试。
+/// 全仓「扫码填地址」唯一组件的契约测试。 / Contract test of the only component of "scan the code to fill in the address" in the whole warehouse.
 ///
-/// 三处调用方(链上支付、多签转账、安全基金转账)都只经此组件扫码,所以这里钉住的
-/// 是全仓行为:只进 [QrScanMode.transfer](绝不进签名分支)、只回传 CC58、空结果不回调。
+/// 三处调用方(链上支付、多签转账、安全基金转账)都只经此组件扫码,所以这里钉住的 / The three callers (on-chain payment, multi-sign transfer, safety fund transfer) only scan the code through this component, so it is pinned here.
+/// 是全仓行为:只进 [QrScanMode.transfer](绝不进签名分支)、只回传 CC58、空结果不回调。 / It is a full warehouse behavior: only enter [QrScanMode.transfer] (never enter the signature branch), only send back CC58, and do not call back the empty result.
 void _registerAddress() {
   final core = TestCitizenSdkHarness(physicalUi: true);
   late CitizenSdk sdk;
@@ -364,7 +364,7 @@ void _registerAddress() {
     await tester.pumpAndSettle();
 
     final page = tester.widget<QrScanPage>(find.byType(QrScanPage));
-    // 只认地址类码:签名请求在此模式下会被扫码页挡回,不会走到调用方。
+    // 只认地址类码:签名请求在此模式下会被扫码页挡回,不会走到调用方。 / Only recognize the address code: The signature request will be blocked by the scanning page in this mode and will not go to the caller.
     expect(page.mode, QrScanMode.transfer);
     expect(page.customTitle, '扫码填入收款地址');
   });
@@ -401,7 +401,7 @@ void _registerAddress() {
     );
     await tester.pumpAndSettle();
 
-    // 金额、备注、清算行一律丢弃:本组件只负责填地址,不承接支付。
+    // 金额、备注、清算行一律丢弃:本组件只负责填地址,不承接支付。 / The amount, remarks and clearing bank are all discarded: This component is only responsible for filling in the address and does not undertake payment.
     expect(scanned, ['5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY']);
   });
 

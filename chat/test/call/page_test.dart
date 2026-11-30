@@ -1,4 +1,4 @@
-// 验证语音通话页面显示真实状态并完成挂断清理。
+// 验证语音通话页面显示真实状态并完成挂断清理。 / Verify that the voice call page shows the real status and completes the hang-up cleanup.
 
 import 'dart:async';
 import 'dart:math';
@@ -7,7 +7,7 @@ import 'package:chat/chat.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证语音通话页面显示真实状态并完成挂断清理。
+// 验证语音通话页面显示真实状态并完成挂断清理。 / Verify that the voice call page shows the real status and completes the hang-up cleanup.
 
 void main() {
   testWidgets('私聊语音通话页显示真实状态和挂断操作', (tester) async {
@@ -30,7 +30,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('call-hangup')));
     await tester.pump();
     expect(find.text('通话已结束'), findsOneWidget);
-    // Widget测试显式排空关闭Future使用的虚拟时钟；仍等待全部资源真实关闭。
+    // Widget测试显式排空关闭Future使用的虚拟时钟；仍等待全部资源真实关闭。 / Widget test explicitly emptys and closes the virtual clock used by Future; still waits for all resources to be really closed.
     var closed = false;
     final closing = coordinator.dispose().then((_) {
       closed = true;

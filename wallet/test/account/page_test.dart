@@ -1,4 +1,4 @@
-// 验证多账户、入口选择及列表。
+// 验证多账户、入口选择及列表。 / Verify multi-account, entrance selection and list.
 
 import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_system/security/access.dart';
@@ -59,11 +59,11 @@ void main() {
   group('wallet_list_tile_test', suite25);
 }
 
-// 验证冷热账户目录、默认切换、删除、余额及迟到SDK结果隔离。
+// 验证冷热账户目录、默认切换、删除、余额及迟到SDK结果隔离。 / Verify the cold and hot account directory, default switching, deletion, balance and late SDK result isolation.
 
-/// 历史UI断言直接取自be75a90b；仅以公开SDK事实替换旧钱包/三段仓储测试接缝。
-/// 详情/徽标测试只使用本文件隔离数据库和合成事实，不访问真实钱包或金库。
-/// QR图像为显式UI替身；协议解析仍可调用本轮Core，不把页面替身当设备验收。
+/// 历史UI断言直接取自be75a90b；仅以公开SDK事实替换旧钱包/三段仓储测试接缝。 / Historical UI assertions are directly taken from be75a90b; only replace the old wallet/three-segment warehousing test seam with public SDK facts.
+/// 详情/徽标测试只使用本文件隔离数据库和合成事实，不访问真实钱包或金库。 / Details/logo test only uses this file to isolate databases and synthetic facts, and does not access real wallets or vaults.
+/// QR图像为显式UI替身；协议解析仍可调用本轮Core，不把页面替身当设备验收。 / The QR image is an explicit UI double; protocol parsing can still call this round of Core, and the page double is not accepted as a device.
 class _Security implements AccountSecurityService {
   @override
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
@@ -113,7 +113,7 @@ class _Security implements AccountSecurityService {
   ) async => binding;
 }
 
-// 只替身现有服务公开结果，不复制身份规则或建立聊天/广场运行态。
+// 只替身现有服务公开结果，不复制身份规则或建立聊天/广场运行态。 / Only double the existing service public results, do not copy the identity rules or establish the chat/square operation state.
 class _CurrentUser extends Fake implements CurrentUserContext {
   @override
   Future<CurrentUser?> resolve() async => null;
@@ -132,7 +132,7 @@ Completer<FinalizedIdentity?>? _identityGate;
 
 late CitizenSdk _sdk;
 
-/// 合成SDK准备回执，真实断言源账户贯穿及错误回执取消，不执行签名。
+/// 合成SDK准备回执，真实断言源账户贯穿及错误回执取消，不执行签名。 / Synthetic SDK prepares the receipt, the real assertions source account runs through and the error receipt is canceled, and the signature is not executed.
 final _paymentBest = CitizenBlockRef(
   hash: '0x${'ab' * 32}',
   number: BigInt.one,
@@ -257,7 +257,7 @@ void _disposeWidgetBeforeStores(WidgetTester tester) {
 }
 
 Future<void> _drainStoreOperations(WidgetTester tester) async {
-  // 钱包余额和身份徽标共用用户库队列；页面销毁后仍须等待实际I/O排空。
+  // 钱包余额和身份徽标共用用户库队列；页面销毁后仍须等待实际I/O排空。 / Wallet balances and identity badges share the user-database queue; actual I/O must still be drained after the page is disposed.
   for (var i = 0; i < 50 && UserIsar.instance.hasActiveOperation; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -281,7 +281,7 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
   expect(done(), isTrue, reason: '等待实际隔离库/SDK回调完成，不能用帧稳定代替I/O完成');
 }
 
-// 钱包首帧恢复读取真实隔离 Isar；虚拟帧稳定不能替代异步文件 I/O 完成。
+// 钱包首帧恢复读取真实隔离 Isar；虚拟帧稳定不能替代异步文件 I/O 完成。 / The first frame of the wallet is restored to read the real isolated Isar; the virtual frame stability cannot replace the completion of asynchronous file I/O.
 Future<void> _settleWallet(WidgetTester tester) async {
   for (var i = 0; i < 100; i++) {
     await tester.runAsync(
@@ -309,7 +309,7 @@ void suite23() {
           (_) async => null,
         );
     _security = _Security();
-    // 原生库在Widget虚拟时钟之外打开，避免首次open挂在FakeAsync中。
+    // 原生库在Widget虚拟时钟之外打开，避免首次open挂在FakeAsync中。 / The native library is opened outside the Widget virtual clock to avoid hanging in FakeAsync for the first time.
     await UserIsar.instance.db();
     _snapshotLoader = () async => _coldWalletSnapshot();
     final core = await openTestSdk(
@@ -337,7 +337,7 @@ void suite23() {
     final pending = UserIsar.instance.read<void>((_) => release.future);
     Timer? timer;
     try {
-      // 队列可能先等待真实setUp区域的Future；不能把一次pump当作已经进入操作。
+      // 队列可能先等待真实setUp区域的Future；不能把一次pump当作已经进入操作。 / The queue may wait for the Future of the real setUp area first; a pump cannot be treated as having entered the operation.
       await _pumpUntil(tester, () => UserIsar.instance.hasActiveOperation);
       expect(UserIsar.instance.hasActiveOperation, isTrue);
       timer = Timer(const Duration(milliseconds: 40), () => release.complete());
@@ -361,7 +361,7 @@ void suite23() {
         await tester.runAsync(
           () => store.getAccountBalance(snapshot.accounts.single.accountId),
         );
-        // 清空内存且保留隔离库，验证首次卡片真正恢复磁盘余额，不能靠预热内存通过。
+        // 清空内存且保留隔离库，验证首次卡片真正恢复磁盘余额，不能靠预热内存通过。 / Empty the memory and keep the quarantine library to verify that the first card really recovers the disk balance, and cannot be passed by preheating the memory.
         _scenario.balances = _scenario.balanceStore();
         expect(
           _scenario.balances
@@ -378,7 +378,7 @@ void suite23() {
         await tester.pumpWidget(
           _walletTabHost(() async => snapshot, selectForTrade: selectForTrade),
         );
-        // 只等待钱包目录使卡片可见；不等待身份或余额从网络回来。
+        // 只等待钱包目录使卡片可见；不等待身份或余额从网络回来。 / Just wait for the wallet directory to make the card visible; don't wait for the identity or balance to come back from the network.
         await _pumpUntil(
           tester,
           () => find
@@ -529,8 +529,8 @@ void suite23() {
         _scenario.calls.add('cancelSigning');
       }
     };
-    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 */
-    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 */
+    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
+    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
     await tester.pumpWidget(_walletTabHost(() async => state));
     await _settleWallet(tester);
     final reorder = tester
@@ -564,7 +564,7 @@ void suite23() {
         .onReorderItem!(0, 1);
     await tester.pump();
     state = orderedState(revision: 2, name: '新修订冷钱包');
-    // SDK 回调使用测试时钟，Isar 使用真实 I/O；按既有有界等待同时驱动两者。
+    // SDK 回调使用测试时钟，Isar 使用真实 I/O；按既有有界等待同时驱动两者。 / SDK callback uses a test clock, and Isar uses real I/O; it drives both at the same time according to the existing bounded waiting.
     var refreshed = false;
     final refreshing = tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
@@ -668,7 +668,7 @@ void suite23() {
       final dates = ByteData(8)
         ..setUint32(0, 20260101, Endian.little)
         ..setUint32(4, 20310101, Endian.little);
-      // 合成公开身份记录夹具；身份解码和公民判断仍由原MyIdService执行。
+      // 合成公开身份记录夹具；身份解码和公民判断仍由原MyIdService执行。 / Synthetic public identity record fixtures; identity decoding and citizen judgment are still performed by the original MyIdService.
       return Uint8List.fromList([
         ...dates.buffer.asUint8List(),
         0,
@@ -708,11 +708,11 @@ void suite23() {
           identity: snapshot,
           isCurrent: () => true,
         );
-    // 徽标读取User域已验真快照，不能再靠远端Resolver替身驱动普通页面展示。
+    // 徽标读取User域已验真快照，不能再靠远端Resolver替身驱动普通页面展示。 / The logo reads the verified snapshot of the User domain, and can no longer rely on the remote Resolver stand-in to drive ordinary page display.
     await tester.runAsync(() => saveIdentity(identity(null).snapshot));
     await tester.pumpWidget(_walletTabHost(() async => state));
     await _settleWallet(tester);
-    // 热账户行订阅本账户余额；后续身份徽标变化不得重复查询同块余额。
+    // 热账户行订阅本账户余额；后续身份徽标变化不得重复查询同块余额。 / The hot account line subscribes to the balance of this account; subsequent identity logo changes are not allowed to query the balance of the same block repeatedly.
     expect(find.text('1.00'), findsOneWidget);
     final balanceReads = _scenario.calls
         .where((call) => call == 'getAccountBalances')
@@ -769,7 +769,7 @@ void suite23() {
     _disposeWidgetBeforeStores(tester);
     final pending = Completer<CitizenWalletState>();
     var calls = 0;
-    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 */
+    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
     await tester.pumpWidget(
       _walletTabHost(() {
         calls++;
@@ -994,7 +994,7 @@ void suite23() {
     await tester.tap(find.byTooltip('扫码填入账户'));
     await _pumpUntil(tester, () => find.byType(Texture).evaluate().isNotEmpty);
     const purpose = CitizenQrScanPurpose.coldAccountImport;
-    // 夹具只提供相机输入；真实 SDK Core 判定用途并交付账户码结果。
+    // 夹具只提供相机输入；真实 SDK Core 判定用途并交付账户码结果。 / Fixtures only provides camera input; real SDK Core determines the purpose and delivers the account code results.
     for (final code in ['not-an-account-code', userCode]) {
       expect(
         () => _physical.scanText(code, purpose),
@@ -1043,9 +1043,9 @@ void suite23() {
         () => _sdk.getWalletState().result,
       ))!;
       final account = actual.accounts.first;
-      /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 */
-      /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 */
-      /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 */
+      /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
+      /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
+      /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
       addTearDown(() {
         if (tester.binding.lifecycleState == AppLifecycleState.paused) {
           tester.binding.handleAppLifecycleStateChanged(
@@ -1122,7 +1122,7 @@ void suite23() {
       );
     }
 
-    // 历史正常态直接返回列表，不额外增加Column/Expanded层。
+    // 历史正常态直接返回列表，不额外增加Column/Expanded层。 / The historical normal state returns directly to the list without adding the Column/Expanded layer.
     expect(bodyContent(), isA<RefreshIndicator>());
     fail = true;
     _security.revision.value++;
@@ -1134,7 +1134,7 @@ void suite23() {
     expect(find.text('测试冷钱包'), findsOneWidget);
     expect(find.text('钱包刷新失败，已保留上次成功加载的数据'), findsOneWidget);
 
-    // 连续失败不能把同一轻提示排队重复显示；横幅仍保留重试入口。
+    // 连续失败不能把同一轻提示排队重复显示；横幅仍保留重试入口。 / In case of continuous failure, the same light prompt queue cannot be displayed repeatedly; the banner still retains the retry entrance.
     _security.revision.value++;
     await _settleWallet(tester);
     await tester.pump(const Duration(seconds: 5));
@@ -1150,7 +1150,7 @@ void suite23() {
     expect(tester.takeException(), isNull);
   });
 
-  // 以下七项详情布局/菜单/返回断言从历史原件恢复，仅替换SDK模型与注入。
+  // 以下七项详情布局/菜单/返回断言从历史原件恢复，仅替换SDK模型与注入。 / The following seven detailed layouts/menu/return assertions are restored from the historical original, replacing only the SDK model and injection.
   testWidgets('热账户复用冷钱包纯色主视觉、只读名称、地址二维码与顶部余额', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
@@ -1497,7 +1497,7 @@ void suite23() {
     await _settleWallet(tester);
     expect(find.textContaining('部分后续清理仍未完成'), findsOneWidget);
     _security.cleanupError = null;
-    // 等原失败SnackBar按自身时长退场，成功提示不会被前一条队列遮住。
+    // 等原失败SnackBar按自身时长退场，成功提示不会被前一条队列遮住。 / Wait for the original failed SnackBar to leave according to its own duration, and the successful prompt will not be covered by the previous queue.
     await tester.pump(const Duration(seconds: 5));
     await _settleWallet(tester);
     await tester.tap(
@@ -1661,7 +1661,7 @@ void suite23() {
           remark: '',
         ),
       ),
-      // SDK 传输层重建异常实例；只要求 App 不改写错误分类、阶段和方法。
+      // SDK 传输层重建异常实例；只要求 App 不改写错误分类、阶段和方法。 / The SDK transport layer rebuilds abnormal instances; only requires the App not to rewrite the error classification, stages and methods.
       throwsA(
         isA<CitizenSdkException>()
             .having((error) => error.code, 'code', original.code)
@@ -1818,7 +1818,7 @@ void suite23() {
       expect(find.text('指定量子账户'), findsOneWidget);
       expect(find.byType(SimpleDialog), findsNothing);
       expect(find.text('导入冷钱包'), findsOneWidget);
-      // 不得出现热钱包创建 / 导入入口。
+      // 不得出现热钱包创建 / 导入入口。 / There must be no hot wallet creation/import entry.
       expect(find.text('创建钱包'), findsNothing);
       expect(find.text('导入热钱包'), findsNothing);
 
@@ -2086,7 +2086,7 @@ void suite23() {
         findsOneWidget,
       );
 
-      // 在途请求只发起一次；完成并排空后才允许下一次读取。
+      // 在途请求只发起一次；完成并排空后才允许下一次读取。 / Start an in-flight request only once; allow the next read only after the current request completes and drains.
       await tester.tap(find.byKey(const ValueKey('wallet-refresh-retry')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('wallet-refresh-retry')));
@@ -2095,7 +2095,7 @@ void suite23() {
       olderRequest.complete(_coldWalletSnapshot(name: '过期钱包'));
       await _settleWallet(tester);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 320));
-      // 下拉动画异步触发刷新；等实际请求发起，不能把一帧当作请求完成。
+      // 下拉动画异步触发刷新；等实际请求发起，不能把一帧当作请求完成。 / The drop-down animation triggers refresh asynchronously; when the actual request is initiated, a frame cannot be completed as a request.
       await _pumpUntil(tester, () => calls == 4);
       expect(calls, 4);
       newerRequest.complete(_coldWalletSnapshot(name: '最新钱包'));
@@ -2296,7 +2296,7 @@ void suite23() {
       );
       final menu = find.byTooltip('账户操作');
       expect(menu, findsOneWidget);
-      // 卡片行内不再保留独立扫码按钮。
+      // 卡片行内不再保留独立扫码按钮。 / There is no longer an independent scanning button in the card line.
       expect(find.byTooltip('扫码签名'), findsNothing);
       expect(find.text('扫一扫'), findsNothing);
 
@@ -2386,7 +2386,7 @@ void suite23() {
           ),
         ),
       );
-      // 热钱包账户行与冷钱包行同列出现。
+      // 热钱包账户行与冷钱包行同列出现。 / The hot wallet account line and the cold wallet account line appear in the same column.
       expect(find.text('账户0'), findsOneWidget);
       expect(find.text('我的冷钱包'), findsOneWidget);
     });
@@ -2465,7 +2465,7 @@ void suite23() {
   });
 }
 
-// 只提供App钱包编排的明确输入和动作结果；不冒充SDK或构造其私有检查/签名资源。
+// 只提供App钱包编排的明确输入和动作结果；不冒充SDK或构造其私有检查/签名资源。 / Only provide the clear input and action results of the App wallet arrangement; do not impersonate SDK or construct its private check/signature resources.
 class _WalletScenario {
   final calls = <String>[];
   CitizenWalletState? last;
@@ -2736,7 +2736,7 @@ CitizenChainSyncStatus _syncStatus({required bool syncing}) =>
       ),
     );
 
-// 验证多种字体尺寸下五项钱包菜单可滚动和点击。
+// 验证多种字体尺寸下五项钱包菜单可滚动和点击。 / Verify that the five wallet menus under a variety of font sizes can be scrolled and clicked.
 
 void suite24() {
   const labels = ['添加经典账户', '指定经典账户', '添加量子账户', '指定量子账户', '导入冷钱包'];
@@ -2800,7 +2800,7 @@ void suite24() {
         tester.getCenter(handle).dx,
         closeTo(tester.getCenter(find.byType(WalletEntryChooserSheet)).dx, 0.1),
       );
-      // 使用真实底部弹层限制，逐项滚动并点击，防止只在整页容器中验证菜单。
+      // 使用真实底部弹层限制，逐项滚动并点击，防止只在整页容器中验证菜单。 / Use the real bottom pop-up layer limit, scroll and click item by item to prevent the verification menu only in the whole page container.
       for (final label in labels) {
         final option = find.text(label);
         await tester.ensureVisible(option);
@@ -2832,7 +2832,7 @@ void suite24() {
   }
 }
 
-// 验证钱包卡片显示、异常模式及账户码填表后确认导入。
+// 验证钱包卡片显示、异常模式及账户码填表后确认导入。 / Verify the display of the wallet card, the abnormal mode and the account code to fill in the form and confirm the import.
 
 void suite25() {
   CitizenWalletStateAccount account({

@@ -1,12 +1,12 @@
-// 基础内容和媒体内容的原协议定义。
+// 基础内容和媒体内容的原协议定义。 / The original agreement definition of basic content and media content.
 
 syntax = "proto3";
 
 package chat.protocol;
 
-// 定义基础聊天文本等内容的唯一Protobuf字段协议。
-// 第一类聊天内容的唯一 wire 真源。协议依靠 protobuf 字段号演进，不增加
-// 自定义版本字段；未知字段和未知内容类型由 公民聊天 失败关闭。
+// 定义基础聊天文本等内容的唯一Protobuf字段协议。 / Define the unique Protobuf field protocol for basic chat text and other contents.
+// 第一类聊天内容的唯一 wire 真源。协议依靠 protobuf 字段号演进，不增加 / The only wire source of the first type of chat content. The protocol relies on the protobuf field number to evolve without increasing
+// 自定义版本字段；未知字段和未知内容类型由 公民聊天 失败关闭。 / Custom version fields; unknown fields and unknown content types are closed by citizen chat failure.
 message BasicPayload {
   oneof content {
     TextContent text = 1;
@@ -28,8 +28,8 @@ message StickerContent {
   string sticker_id = 2;
 }
 
-// 定义MLS消息内媒体附件的公开描述和互斥内容字段。
-// 普通MLS聊天消息内的附件公开协议描述，不携带应用密钥。
+// 定义MLS消息内媒体附件的公开描述和互斥内容字段。 / Define the public description and mutually exclusive content fields of media attachments in MLS messages.
+// 普通MLS聊天消息内的附件公开协议描述，不携带应用密钥。 / The attachment in the ordinary MLS chat message discloses the protocol description, and does not carry the application key.
 message MediaDescriptor {
   string attachment_id = 1;
   string file_name = 2;
@@ -51,7 +51,7 @@ message MediaDescriptor {
   uint64 attachment_chat_epoch = 18;
 }
 
-// 媒体oneof使用16至19，与基本载荷1至3互斥；未知字段与非规范编码必须拒绝。
+// 媒体oneof使用16至19，与基本载荷1至3互斥；未知字段与非规范编码必须拒绝。 / Media oneof uses 16 to 19, which is mutually exclusive with basic loads 1 to 3; unknown fields and non-standard coding must be rejected.
 message MediaPayload {
   oneof content {
     MediaDescriptor image = 16;

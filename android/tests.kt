@@ -1,4 +1,4 @@
-// 验证原有流程、安全、媒体及性能，保持原六个测试类与生命周期。
+// 验证原有流程、安全、媒体及性能，保持原六个测试类与生命周期。 / Verify the original process, security, media and performance, and maintain the original six test classes and lifecycle.
 
 package com.crcfrcn.citizenapp
 
@@ -39,11 +39,11 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// 在Android设备验证广场媒体通道、规格及安全文件操作。
+// 在Android设备验证广场媒体通道、规格及安全文件操作。 / Verify the media channel, specifications and security file operation in the square on the Android device.
 
 
 
-/** 广场媒体原生契约的 Android 设备级测试；不读写相册、账户或远端存储。 */
+/** 广场媒体原生契约的 Android 设备级测试；不读写相册、账户或远端存储。 / Android device-level test of Square Media Native Contract; do not read or write albums, accounts or remote storage. */
 @RunWith(AndroidJUnit4::class)
 @UnstableApi
 class SquareMediaChannelInstrumentedTest {
@@ -177,11 +177,11 @@ class SquareMediaChannelInstrumentedTest {
     }
 }
 
-// 验证已安装App启动、钱包选择、扫码返回及聊天恢复的设备流程。
+// 验证已安装App启动、钱包选择、扫码返回及聊天恢复的设备流程。 / Verify the device process of installed App start-up, wallet selection, scan code return and chat recovery.
 
 
 
-/** 只操作已有隔离账户的页面；不输入账户、金额、身份凭据，不发送或提交。 */
+/** 只操作已有隔离账户的页面；不输入账户、金额、身份凭据，不发送或提交。 / Only operate the page with the quarantined account; do not enter the account, amount, identity credentials, do not send or submit. */
 @RunWith(AndroidJUnit4::class)
 class AppFlowInstrumentedTest {
     @Test fun startupGateSurvivesRelaunch() {
@@ -209,7 +209,7 @@ class AppFlowInstrumentedTest {
 
     @Test fun scannerReturnsToEmptyForm() {
         main(); tab("交易"); tap("扫码填入收款地址")
-        // 不自动授予系统相机权限；隔离设备须预先完成权限设置。
+        // 不自动授予系统相机权限；隔离设备须预先完成权限设置。 / The system camera permission is not automatically granted; the isolation device must complete the permission setting in advance.
         assumeTrue("须预置相机权限", nodes().any { it.packageName?.toString() == packageName })
         back(); emptyTrade()
     }
@@ -251,7 +251,7 @@ class AppFlowInstrumentedTest {
             visit(root)
             return result
         }
-        // Flutter官方桥对普通控件写contentDescription，对输入框写text/hintText；Tab提示用逗号合并。
+        // Flutter官方桥对普通控件写contentDescription，对输入框写text/hintText；Tab提示用逗号合并。 / The official bridge of Flutter writes contentDescription for ordinary controls and text/hintText for the input box; Tab prompts to merge with commas.
         internal fun labels(node: AccessibilityNodeInfo): List<String> = listOfNotNull(
             node.text,node.contentDescription,
             if (Build.VERSION.SDK_INT >= 28) node.hintText else null,
@@ -270,7 +270,7 @@ class AppFlowInstrumentedTest {
                 val ready = predicate()
                 assertTrue("等待指定页面超时", SystemClock.elapsedRealtime() <= end)
                 if (ready) return
-                SystemClock.sleep(50) // 即使条件迟到才成立，也必须核对截止时间。
+                SystemClock.sleep(50) // 即使条件迟到才成立，也必须核对截止时间。 / Even if the conditions are late, the deadline must be checked.
             }
         }
         internal fun click(node: AccessibilityNodeInfo) {
@@ -314,19 +314,19 @@ class AppFlowInstrumentedTest {
     }
 }
 
-// 验证聊天保护目录、MLS传输及注册记录的安全边界。
+// 验证聊天保护目录、MLS传输及注册记录的安全边界。 / Verify the security boundaries of chat protection directory, MLS transmission and registration records.
 
 
 
-// 在Android设备验证聊天保护目录及存储路径边界。
+// 在Android设备验证聊天保护目录及存储路径边界。 / Verify the chat protection directory and storage path boundary on Android devices.
 
 
 
-/** 使用生产保护函数；目录只属于本用例。 */
+/** 使用生产保护函数；目录只属于本用例。 / Use the production protection function; the directory only belongs to this use case. */
 @RunWith(AndroidJUnit4::class)
 class ChatStorageInstrumentedTest {
 
-    // 只调用生产纯处理函数，不启动Activity、选择器、钱包或网络。
+    // 只调用生产纯处理函数，不启动Activity、选择器、钱包或网络。 / Only call the production pure processing function, do not start Activity, selector, wallet or network.
     private fun mediaString(methodName: String, value: String?): String {
         val method = ChatMediaChannel::class.java.getDeclaredMethod(methodName, String::class.java)
         method.isAccessible = true
@@ -392,11 +392,11 @@ class ChatStorageInstrumentedTest {
     }
 }
 
-// 验证Android应用对公网及本地明文网络的系统拒绝。
+// 验证Android应用对公网及本地明文网络的系统拒绝。 / Verify the system rejection of the Android application to the public network and the local plaintext network.
 
 
 
-/** 验证MLS认证与聊天所依赖的系统传输边界；不访问网络、钱包或设备存储。 */
+/** 验证MLS认证与聊天所依赖的系统传输边界；不访问网络、钱包或设备存储。 / Verify the system transmission boundary relied on by MLS authentication and chat; do not access the network, wallet or device storage. */
 @RunWith(AndroidJUnit4::class)
 class MlsTransportSecurityInstrumentedTest {
     @Test
@@ -409,11 +409,11 @@ class MlsTransportSecurityInstrumentedTest {
     }
 }
 
-// 以独占设备目录验证原生注册记录保护和CAS，不启动钱包或网络。
+// 以独占设备目录验证原生注册记录保护和CAS，不启动钱包或网络。 / Verify the native registration record protection and CAS with the exclusive device directory, and do not start the wallet or network.
 
 
 
-/** 使用生产原生CAS，测试根严格隔离，绝不读写用户的正式registration记录。 */
+/** 使用生产原生CAS，测试根严格隔离，绝不读写用户的正式registration记录。 / Use the native CAS for production, strictly isolate the test root, and never read or write the user's official registration records. */
 @RunWith(AndroidJUnit4::class)
 class RegistrationRecordSecurityInstrumentedTest {
     @Test fun nativeRecordWhitelistSeparatesMainAndAuxiliaryFiles() {
@@ -437,7 +437,7 @@ class RegistrationRecordSecurityInstrumentedTest {
             assertEquals(0, context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
             instrumentation.runOnMainSync {
                 val activity = MainActivity()
-                // 不启动Flutter、钱包或网络；仅把生产存储通道绑定到本测试独占的凭据加密根。
+                // 不启动Flutter、钱包或网络；仅把生产存储通道绑定到本测试独占的凭据加密根。 / Do not start Flutter, wallet or network; only bind the production storage channel to the credentials encryption root exclusive to this test.
                 val base = object : ContextWrapper(context) {
                     override fun getFilesDir(): File = isolated
                 }
@@ -478,11 +478,11 @@ class RegistrationRecordSecurityInstrumentedTest {
     }
 }
 
-// 测量设备启动、创作者入口、钱包滚动和视频转码性能。
+// 测量设备启动、创作者入口、钱包滚动和视频转码性能。 / Measure device startup, creator entrance, wallet scrolling and video transcoding performance.
 
 
 
-/** 记录真实Release进程耗时与PSS；采样次数不是性能阈值，缺固定设备基线不能判达标。 */
+/** 记录真实Release进程耗时与PSS；采样次数不是性能阈值，缺固定设备基线不能判达标。 / Record the real Release process time consumption and PSS; the number of samples is not the performance threshold, and the lack of fixed device baseline cannot be judged to meet the standard. */
 @RunWith(AndroidJUnit4::class)
 class PerformanceInstrumentedTest {
     @Test fun launch() = sample("launch", before = {}, action = {

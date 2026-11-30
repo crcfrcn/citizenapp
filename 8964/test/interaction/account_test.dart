@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'dart:async';
 import 'dart:convert';
@@ -30,7 +30,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-// 验证账户动作签名范围及无会话只读恢复，拒绝错误完成回执。
+// 验证账户动作签名范围及无会话只读恢复，拒绝错误完成回执。 / Verify the scope of account action signature and no session read-only recovery, and reject the error to complete the receipt.
 
 const _accountId =
     '0x625e25364c7b68e0a83065ccb40afed43f8fe933e669b24f3d69a57eddb3b715';
@@ -45,7 +45,7 @@ const _binding = IdentityBinding(
 const _nonce =
     '1111111111111111111111111111111111111111111111111111111111111111';
 
-// 独立夹具按公开合同构造SCALE字节，不调用产品私有payload方法。
+// 独立夹具按公开合同构造SCALE字节，不调用产品私有payload方法。 / Independent fixtures constructs SCALE bytes according to the public contract and does not call the private payload method of the product.
 Map<String, dynamic> challenge(String purpose) {
   final expiry = DateTime.now().millisecondsSinceEpoch + 240000;
   final out = BytesBuilder();
@@ -406,7 +406,7 @@ void _registerSquareAccountAction() {
   });
 }
 
-// 验证远端注销确认后完整本地清理，未知或失败时保留数据。
+// 验证远端注销确认后完整本地清理，未知或失败时保留数据。 / Verify the complete local cleaning after the remote logout is confirmed, and the data will be retained in case of unknown or failure.
 
 const _owner =
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
@@ -434,7 +434,7 @@ class _FakeApi extends SquareApiClient {
     required SquareActionSigner signAction,
   }) async {
     deleteCalled = true;
-    await signAction(Uint8List(32)); // 触发一次签名器，模拟真实往返
+    await signAction(Uint8List(32)); // 触发一次签名器，模拟真实往返 / Trigger the signer once to simulate the real round trip
     signerInvoked = true;
     if (fail) throw const SquareApiException('服务端删除失败');
     if (pending) throw const SquareAccountDeletionPendingException();

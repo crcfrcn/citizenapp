@@ -1,4 +1,4 @@
-// 展示会员状态、价格、用量、权益详情及操作界面。
+// 展示会员状态、价格、用量、权益详情及操作界面。 / Display membership status, price, usage, details of rights and interests and operation interface.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_user/identity/registration.dart' show startCidRegistrationFlow;
@@ -16,11 +16,11 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show CurrentUserContext, IdentityBinding;
 
-// 展示会员链上状态、价格及独立云端额度用量和订阅操作。
+// 展示会员链上状态、价格及独立云端额度用量和订阅操作。 / Display the status, price and independent cloud quota usage and subscription operation on the membership chain.
 
 const List<String> _tierOrder = ['freedom', 'democracy', 'spark'];
 
-/// 会员链上状态与价格来自统一轻节点；云端额度及用量独立读取。
+/// 会员链上状态与价格来自统一轻节点；云端额度及用量独立读取。 / The status and price on the member chain come from the unified light node; the amount and usage in the cloud are read independently.
 class MembershipPage extends StatefulWidget {
   const MembershipPage({
     super.key,
@@ -125,7 +125,7 @@ class _MembershipPageState extends State<MembershipPage>
     if (!mounted) {
       return;
     }
-    // 先撤下旧身份，不等待旧链读或云端请求完成。
+    // 先撤下旧身份，不等待旧链读或云端请求完成。 / Remove the old identity first, and don't wait for the old chain reading or cloud request to be completed.
     _priceTimer?.cancel();
     setState(() {
       _binding = null;
@@ -281,7 +281,7 @@ class _MembershipPageState extends State<MembershipPage>
       if (!_current(generation)) return;
       _resources = resources;
     } on Object {
-      // 云端规则及用量读取失败静默结束，不向会员页添加提示。
+      // 云端规则及用量读取失败静默结束，不向会员页添加提示。 / Cloud rules and usage reading failure ends silently, and no prompts are added to the member page.
     } finally {
       if (_current(generation)) {
         _resourceLoading = false;
@@ -341,7 +341,7 @@ class _MembershipPageState extends State<MembershipPage>
             bindRev: binding.bindRev,
           ) ??
           _resources;
-      // 在任何链读或服务会话之前先展示匹配的缓存。
+      // 在任何链读或服务会话之前先展示匹配的缓存。 / Display the matching cache before any chain read or service session.
       _applyLightData(_chainData!.snapshot);
       await Future.wait([
         _prepareChain(generation, forceRefresh: forceRefresh),
@@ -368,8 +368,8 @@ class _MembershipPageState extends State<MembershipPage>
     });
   }
 
-  /// App 内订阅 / 取消：据当前订阅态决定动作 → 上链热签（生物识别）→ confirm → 刷新。
-  /// 失败弹 SnackBar（文案单源自 [SubscriptionException]）。
+  /// App 内订阅 / 取消：据当前订阅态决定动作 → 上链热签（生物识别）→ confirm → 刷新。 / In-app subscription / cancellation: decide the action according to the current subscription status → on-chain hot signature (biometric identification) → confirm → refresh.
+  /// 失败弹 SnackBar（文案单源自 [SubscriptionException]）。 / Failure to bounce SnackBar (copywriting list comes from [SubscriptionException]).
   Future<void> _handleAction(String level) async {
     final binding = _binding, source = _chainData;
     if (_busy || binding == null || source == null) return;
@@ -450,7 +450,7 @@ class _MembershipPageState extends State<MembershipPage>
     }
   }
 
-  /// 打开该档「会员详情页」（完整权益只读展示 + 订阅入口，订阅动作仍走本页 [_handleAction]）。
+  /// 打开该档「会员详情页」（完整权益只读展示 + 订阅入口，订阅动作仍走本页 [_handleAction]）。 / Open the "member details page" (full rights and interests are read-only display + subscription entrance, and the subscription action is still on this page [_handleAction]).
   void _openDetail(
     String level,
     SquareMembershipPlan? plan,
@@ -460,7 +460,7 @@ class _MembershipPageState extends State<MembershipPage>
     final generation = _generation;
     final action = _actionFor(state, level);
     final noWallet = _sessionStatus == SquareSessionStatus.noWallet;
-    // 缓存只提供展示，详情按钮与会员卡一样必须有当前可用会话。
+    // 缓存只提供展示，详情按钮与会员卡一样必须有当前可用会话。 / The cache only provides display, and the details button must have the current available session like the membership card.
     final sessionUnavailable = _data.accountId.isEmpty;
     final stateNotReady = !_data.subscriptionReady;
     final priceNotReady =
@@ -527,10 +527,10 @@ class _MembershipPageState extends State<MembershipPage>
 
   @override
   Widget build(BuildContext context) {
-    // 三张套餐卡始终显示；未注册入口放在标题栏，加载状态不替换卡片。
-    // 会员、价格与钱包状态由 [_load] 后台补齐；真正订阅、
-    // 换档或取消时由 [SubscriptionService] 核验钱包、CID 与轻节点会员状态，
-    // 随后的链上交易继续执行最终状态校验。
+    // 三张套餐卡始终显示；未注册入口放在标题栏，加载状态不替换卡片。 / Three package cards are always displayed; the unregistered entrance is placed in the title bar, and the loading status does not replace the card.
+    // 会员、价格与钱包状态由 [_load] 后台补齐；真正订阅、 / Membership, price and wallet status are made up by [_load] background; real subscription,
+    // 换档或取消时由 [SubscriptionService] 核验钱包、CID 与轻节点会员状态， / When changing or canceling, [SubscriptionService] will verify the wallet, CID and light node membership status,
+    // 随后的链上交易继续执行最终状态校验。 / Subsequent on-chain transactions continue to perform the final status check.
     return Scaffold(
       appBar: AppBar(
         title: const Text('会员｜订阅'),
@@ -563,7 +563,7 @@ class _MembershipPageState extends State<MembershipPage>
   Widget _buildBody() {
     final data = _data;
     final state = data.state;
-    // 卡片身份来自固定三档；服务端缺档只让该档权益未知，不能删除卡片。
+    // 卡片身份来自固定三档；服务端缺档只让该档权益未知，不能删除卡片。 / The identity of the card comes from the fixed three files; the missing file on the server side only makes the rights and interests of the file unknown, and the card cannot be deleted.
     _cardCount = _tierOrder.length;
     final size = MediaQuery.of(context).size;
     final cardWidth = (size.width * 0.8).clamp(280.0, 360.0);
@@ -572,7 +572,7 @@ class _MembershipPageState extends State<MembershipPage>
     final frontIndex = _page.round().clamp(0, _tierOrder.length - 1);
     final activeColor = _tierColor(_tierOrder[frontIndex]);
 
-    // 绘制顺序：离最上层越远越先画（在下层），当前卡最后画（压在最上层）。
+    // 绘制顺序：离最上层越远越先画（在下层），当前卡最后画（压在最上层）。 / Drawing order: the farther away from the top layer, draw first (in the lower layer), and draw the current card at the end (press on the top layer).
     final drawOrder = List<int>.generate(_tierOrder.length, (i) => i)
       ..sort((a, b) => (b - _page).abs().compareTo((a - _page).abs()));
 
@@ -699,13 +699,13 @@ class _MembershipPageState extends State<MembershipPage>
     );
 
     if (isFront) {
-      // 当前卡在最上层，内部按钮可点。
+      // 当前卡在最上层，内部按钮可点。 / The current card is at the top, and the internal button can be clicked.
       return KeyedSubtree(
         key: const ValueKey('membership-front-card'),
         child: visual,
       );
     }
-    // 下层候选卡：点击整卡切到最上层（拦掉内部按钮点击）。
+    // 下层候选卡：点击整卡切到最上层（拦掉内部按钮点击）。 / Lower candidate card: click the whole card to cut to the top layer (block the internal button and click).
     return IgnorePointer(
       ignoring: opacity < 0.05,
       child: GestureDetector(
@@ -730,16 +730,16 @@ class _MembershipViewData {
   final String cidNumber;
   final SquareMembershipState state;
 
-  /// 各档链上月价（分，公民币）；缺档表示链上未设该档价，卡片显示占位「—」。
+  /// 各档链上月价（分，公民币）；缺档表示链上未设该档价，卡片显示占位「—」。 / The monthly price (points, citizen coins) on each file chain; the missing file means that the slot price is not set on the chain, and the card shows "-".
   final Map<String, int> prices;
 
-  /// 至少成功读取过一次 finalized 订阅态；未就绪时只展示卡片，禁止动权入口。
+  /// 至少成功读取过一次 finalized 订阅态；未就绪时只展示卡片，禁止动权入口。 / Successfully read the finalized subscription state at least once; only display the card when it is not ready, and prohibit the movement entrance.
   final bool subscriptionReady;
   final bool pricesReady;
 }
 
-/// 单张会员档卡（会员独立边界）：一张卡 = 一个订阅档（自由/民主/薪火）。档色顶带 + 大字档名
-/// + 会员权益（完整聊天矩阵 / 公文 / 文章 / 视频）+ 公民币月价 + 订阅按钮。无任何身份字段。
+/// 单张会员档卡（会员独立边界）：一张卡 = 一个订阅档（自由/民主/薪火）。档色顶带 + 大字档名 / Single membership file card (member independent boundary): one card = one subscription file (freedom/democracy/fire). File color top band + large file name
+/// + 会员权益（完整聊天矩阵 / 公文 / 文章 / 视频）+ 公民币月价 + 订阅按钮。无任何身份字段。 / + Membership rights and interests (complete chat matrix / official document / article / video) + monthly price of citizen currency + subscription button. There is no identity field.
 class _MembershipTierCard extends StatelessWidget {
   const _MembershipTierCard({
     required this.memberLevel,
@@ -758,23 +758,23 @@ class _MembershipTierCard extends StatelessWidget {
   final SquareMembershipPlan? plan;
   final SquareMembershipState state;
 
-  /// 本档链上月价（分）；null=链上未设该档价，价签显示占位「—」。
+  /// 本档链上月价（分）；null=链上未设该档价，价签显示占位「—」。 / The monthly price (points) on this file chain; null = the file price is not set on the chain, and the price sign shows "-".
   final int? priceFen;
 
-  /// 是否已有可执行订阅动作的默认钱包账户会话。
+  /// 是否已有可执行订阅动作的默认钱包账户会话。 / Whether there is already a default wallet account session that can perform subscription actions.
   final bool canSubscribe;
 
   final String unavailableLabel;
 
-  /// 订阅 / 取消上链进行中：禁用按钮并显示进度圈。
+  /// 订阅 / 取消上链进行中：禁用按钮并显示进度圈。 / Subscription / Unchaining in progress: Disable the button and display the progress circle.
   final bool busy;
 
   final VoidCallback onTapAction;
 
-  /// 点击「查看详细权益」进入该档会员详情页。
+  /// 点击「查看详细权益」进入该档会员详情页。 / Click "View Detailed Rights and Interests" to enter the member details page of this file.
   final VoidCallback onViewDetail;
 
-  /// 是否在最上层（决定投影强度）。
+  /// 是否在最上层（决定投影强度）。 / Whether it is at the top (determining the projection intensity).
   final bool elevated;
 
   @override
@@ -784,7 +784,7 @@ class _MembershipTierCard extends StatelessWidget {
     final benefits = membershipBenefits(level, plan);
     final tierColor = _tierColor(level);
     final onTier = _onTierColor(level);
-    // 当前所购且有效的档：高亮边框 + 顶带「当前会员」标记。
+    // 当前所购且有效的档：高亮边框 + 顶带「当前会员」标记。 / Currently purchased and valid files: highlight the border + the "current member" mark on the top.
     final isCurrentTier = state.active && state.memberLevel == level;
     final action = _actionFor(state, level);
     final actionLabel = !canSubscribe
@@ -832,7 +832,7 @@ class _MembershipTierCard extends StatelessWidget {
                             color: tierColor,
                           ),
                           SizedBox(height: AppLayout.scaled(context, 10)),
-                          // 原七行顺序、图标和排版保持；只更新文案，完整权益见详情。
+                          // 原七行顺序、图标和排版保持；只更新文案，完整权益见详情。 / The original seven-line order, icons and typesetting are maintained; only the copy is updated, and see details for complete rights and interests.
                           _ParamLine(
                             icon: Icons.chat_bubble_outline,
                             color: tierColor,
@@ -882,7 +882,7 @@ class _MembershipTierCard extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: AppLayout.scaled(context, 8)),
-                  // 查看详细权益：整行可点，进入该档会员详情页。
+                  // 查看详细权益：整行可点，进入该档会员详情页。 / View detailed rights and interests: Click the whole line to enter the member details page of this file.
                   InkWell(
                     onTap: onViewDetail,
                     child: Padding(
@@ -940,7 +940,7 @@ class _MembershipTierCard extends StatelessWidget {
     bool isCurrentTier,
     int? priceFen,
   ) {
-    // 自由金底使用规范允许的主文字色；民主蓝/薪火红深色底使用纯白标志。
+    // 自由金底使用规范允许的主文字色；民主蓝/薪火红深色底使用纯白标志。 / The free gold background uses the main text color allowed by the specification; the democratic blue/fire red dark background uses the pure white logo.
     final gmbMarkColor = level == 'freedom'
         ? AppTheme.textPrimary
         : Colors.white;
@@ -967,7 +967,7 @@ class _MembershipTierCard extends StatelessWidget {
           key: ValueKey('membership-tier-title-$level'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 会员名称复用全 App 唯一八花瓣徽章；浅色底衬只解决同色头部上的对比度。
+            // 会员名称复用全 App 唯一八花瓣徽章；浅色底衬只解决同色头部上的对比度。 / The member name reuses the only eight-petal badge of the whole App; the light-colored lining only solves the contrast on the head of the same color.
             Container(
               width: AppLayout.scaledValue(26),
               height: AppLayout.scaledValue(26),
@@ -1024,7 +1024,7 @@ class _MembershipTierCard extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 标志只辅助识别，价格文本继续承担金额和无障碍语义。
+            // 标志只辅助识别，价格文本继续承担金额和无障碍语义。 / The logo only assists in identification, and the price text continues to bear the amount and barrier-free semantics.
             ExcludeSemantics(
               child: Image.asset(
                 'packages/citizen_assets/logo/mark256.png',
@@ -1060,14 +1060,14 @@ class _MembershipTierCard extends StatelessWidget {
     return Container(
       key: ValueKey('membership-colored-header-$level'),
       color: tierColor,
-      // 宣传语下方只保留紧凑边距，避免彩色头部在白色内容区上方虚高。
+      // 宣传语下方只保留紧凑边距，避免彩色头部在白色内容区上方虚高。 / Only keep a compact margin under the slogan to avoid the color head being high above the white content area.
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
-              // 窄屏时价格独占下一行，避免通过缩小徽章或标题牺牲可读性。
+              // 窄屏时价格独占下一行，避免通过缩小徽章或标题牺牲可读性。 / When the screen is narrow, the price is exclusive to the next line, avoiding sacrificing readability by reducing the badge or title.
               if (constraints.maxWidth < 270) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1083,7 +1083,7 @@ class _MembershipTierCard extends StatelessWidget {
                 children: [
                   Expanded(child: titleColumn),
                   SizedBox(width: AppLayout.scaledValue(12)),
-                  // 常规宽度价格保持右上角；宣传语在下方独占全宽。
+                  // 常规宽度价格保持右上角；宣传语在下方独占全宽。 / The regular width price is kept in the upper right corner; the slogan is exclusive to the full width at the bottom.
                   priceColumn,
                 ],
               );
@@ -1096,10 +1096,10 @@ class _MembershipTierCard extends StatelessWidget {
     );
   }
 
-  /// 宣传语中的 ASCII 句点不能继续跟随字体基线落在文字底部。
+  /// 宣传语中的 ASCII 句点不能继续跟随字体基线落在文字底部。 / The ASCII period in the propaganda language cannot continue to follow the font baseline and fall at the bottom of the text.
   ///
-  /// 原文仍以 `.` 保存并用于无障碍语义；视觉层把每个分隔点拆成稍大的独立圆点，
-  /// 在固定行盒中精确上下、左右居中。长宣传语只整体缩小，不换行、不改变头部高度。
+  /// 原文仍以 `.` 保存并用于无障碍语义；视觉层把每个分隔点拆成稍大的独立圆点， / The original text is still `. ` Save and use for barrier-free semantics; the visual layer disassembles each dividing point into a slightly larger independent dot,
+  /// 在固定行盒中精确上下、左右居中。长宣传语只整体缩小，不换行、不改变头部高度。 / In the fixed row box, it is precisely up and down, left and right in the middle. The long propaganda language only shrinks as a whole, does not change the line and does not change the height of the head.
   Widget _buildCenteredMotto(String level, Color onTier) {
     final motto = _membershipMotto(level);
     final segments = motto.split('.');
@@ -1136,7 +1136,7 @@ class _MembershipTierCard extends StatelessWidget {
                           key: ValueKey(
                             'membership-motto-dot-shape-$level-$index',
                           ),
-                          // 最长宣传语会被整体轻微缩小；4.5px 可确保最终可见点仍不小于 4px。
+                          // 最长宣传语会被整体轻微缩小；4.5px 可确保最终可见点仍不小于 4px。 / The longest propaganda language will be slightly reduced as a whole; 4.5px can ensure that the final visible point is still not less than 4px.
                           width: AppLayout.scaledValue(4.5),
                           height: AppLayout.scaledValue(4.5),
                           decoration: BoxDecoration(
@@ -1156,7 +1156,7 @@ class _MembershipTierCard extends StatelessWidget {
   }
 }
 
-/// 同一业务操作只签一次：新订阅、取消当前订阅、换到另一档分别提交一笔链上交易。
+/// 同一业务操作只签一次：新订阅、取消当前订阅、换到另一档分别提交一笔链上交易。 / The same business operation can only be signed once: new subscription, cancel the current subscription, and change to another file to submit an on-chain transaction respectively.
 enum _SubscribeAction { subscribe, change, cancel }
 
 _SubscribeAction _actionFor(SquareMembershipState state, String level) {
@@ -1193,7 +1193,7 @@ class _SubscribeButton extends StatelessWidget {
 
   final _SubscribeAction action;
 
-  /// 链上价格未就绪时禁止发起订阅；取消既有订阅不依赖当前价格。
+  /// 链上价格未就绪时禁止发起订阅；取消既有订阅不依赖当前价格。 / It is forbidden to initiate subscriptions when the on-chain price is not ready; canceling existing subscriptions does not depend on the current price.
   final bool enabled;
   final VoidCallback onTap;
 
@@ -1229,7 +1229,7 @@ class _SubscribeButton extends StatelessWidget {
   }
 }
 
-/// 卡内分区小标题（会员权益）。
+/// 卡内分区小标题（会员权益）。 / Subtitle of the subdivision in the card (membership rights and interests).
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({
     required this.icon,
@@ -1331,9 +1331,9 @@ class _PageDots extends StatelessWidget {
   }
 }
 
-/// 订阅起止横幅（会员独立边界）：展示当前有效会员的档位、续费态与订阅起止日期。
-/// 会员操作（订阅 / 取消）已在 App 内卡片按钮完成，横幅只读展示。
-/// 首载失败横幅:与 [_ActiveMembershipBanner] 同款卡式,不遮挡三张静态卡。
+/// 订阅起止横幅（会员独立边界）：展示当前有效会员的档位、续费态与订阅起止日期。 / Subscription start and end banner (member independent boundary): shows the gear, renewal status and subscription start and end date of the current valid members.
+/// 会员操作（订阅 / 取消）已在 App 内卡片按钮完成，横幅只读展示。 / The membership operation (subscription / cancellation) has been completed on the in-app card button, and the banner is read-only.
+/// 首载失败横幅:与 [_ActiveMembershipBanner] 同款卡式,不遮挡三张静态卡。 / The first failure banner: the same card as [_ActiveMembershipBanner], without covering three static cards.
 class _LoadFailureBanner extends StatelessWidget {
   const _LoadFailureBanner({
     super.key,
@@ -1382,13 +1382,13 @@ class _ActiveMembershipBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = state.planForLevel(state.memberLevel);
-    // 已知链上档位直接展示固定名称，不等待资源授权的套餐资料。
+    // 已知链上档位直接展示固定名称，不等待资源授权的套餐资料。 / It is known that the gear on the chain directly displays the fixed name without waiting for the package information authorized by resources.
     final name =
         plan?.displayName ??
         (_tierOrder.contains(state.memberLevel)
             ? membershipTitle(state.memberLevel!)
             : '会员');
-    // 用户订阅授权未取消时，runtime 按链上真实公历到期时间自动扣款。
+    // 用户订阅授权未取消时，runtime 按链上真实公历到期时间自动扣款。 / When the user's subscription authorization is not canceled, the runtime will be automatically deducted according to the real Gregorian expiration time on the chain.
     final route = switch (state.subState) {
       'cancelled' => '已取消 · 到期终止',
       'terminated' => '扣款失败 · 订阅已终止',
@@ -1441,7 +1441,7 @@ class _ActiveMembershipBanner extends StatelessWidget {
   }
 }
 
-/// 毫秒时间戳格式化为本地 YYYY-MM-DD。
+/// 毫秒时间戳格式化为本地 YYYY-MM-DD。 / The millisecond timestamp is formatted as local YYYY-MM-DD.
 String _formatYmd(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
   final mm = d.month.toString().padLeft(2, '0');
@@ -1449,7 +1449,7 @@ String _formatYmd(int ms) {
   return '${d.year}-$mm-$dd';
 }
 
-// 缺少真实快照只表示未知；三档UI不生成套餐额度或本地授权。
+// 缺少真实快照只表示未知；三档UI不生成套餐额度或本地授权。 / The lack of real snapshots only means unknown; the third UI does not generate package quota or local authorization.
 const SquareMembershipState _emptyMembershipState = SquareMembershipState(
   active: false,
   paidUntil: 0,
@@ -1460,11 +1460,11 @@ Color _tierColor(String level) => switch (level) {
   _ => AppTheme.identityVisitor,
 };
 
-/// 顶带/价格标签前景色：自由金底用深棕保证对比度，民主蓝/薪火红底用白字。
+/// 顶带/价格标签前景色：自由金底用深棕保证对比度，民主蓝/薪火红底用白字。 / Top band/price label front view: free gold background uses dark brown to ensure contrast, democratic blue/salary red background uses white characters.
 Color _onTierColor(String level) =>
     level == 'freedom' ? const Color(0xFF4A3000) : Colors.white;
 
-/// 会员宣传语是稳定的本地 UI 文案，不进入会员套餐 DTO 或订阅契约。
+/// 会员宣传语是稳定的本地 UI 文案，不进入会员套餐 DTO 或订阅契约。 / The member's slogan is a stable local UI copy, and does not enter the membership package DTO or subscription contract.
 String _membershipMotto(String level) => switch (level) {
   'freedom' => '生命诚可贵.爱情价更高.若为自由故.两者皆可抛',
   'democracy' => '民主不是万能的.没有民主是万万不能的',
@@ -1472,20 +1472,20 @@ String _membershipMotto(String level) => switch (level) {
   _ => '',
 };
 
-/// 会员档在固定档序中的下标；未知/无订阅归 0（自由）。
+/// 会员档在固定档序中的下标；未知/无订阅归 0（自由）。 / The subscript of the membership file in the fixed file order; unknown/no subscription returns to 0 (free).
 int _tierIndexOfLevel(String? level) {
   final index = _tierOrder.indexOf(level ?? '');
   return index < 0 ? 0 : index;
 }
 
-// 展示会员各档完整权益说明，并消费已确认套餐事实。
+// 展示会员各档完整权益说明，并消费已确认套餐事实。 / Display the complete description of the rights and interests of each member, and confirm the facts of the package for consumption.
 
-/// 会员详情页：展开某一档（自由/民主/薪火）的**完整权益**（聊天 / 公文 / 文章 / 视频 / 用量额度）。
+/// 会员详情页：展开某一档（自由/民主/薪火）的**完整权益**（聊天 / 公文 / 文章 / 视频 / 用量额度）。 / Member details page: Expand the **complete rights and interests** of a file (freedom/democracy/salary fire) (chat / official document / article / video / usage quota).
 ///
-/// 完整权益复用会员卡的展示文案；真实套餐优先，缺少套餐也保留已确认的三档介绍。
-/// 展示文案不构造套餐、价格、当前已用量或订阅资格。
-/// 订阅动作不在本页实现：点击底部按钮返回会员页并触发原订阅流程（[onSubscribe]），
-/// 避免把签名/上链逻辑复制到详情页。
+/// 完整权益复用会员卡的展示文案；真实套餐优先，缺少套餐也保留已确认的三档介绍。 / The display copy of the complete rights and interests reuse of the membership card; the real package will be given priority, and the confirmed three-file introduction will also be retained if the package is missing.
+/// 展示文案不构造套餐、价格、当前已用量或订阅资格。 / The display copy does not construct the package, price, current usage or subscription qualification.
+/// 订阅动作不在本页实现：点击底部按钮返回会员页并触发原订阅流程（[onSubscribe]）， / The subscription action is not implemented on this page: click the bottom button to return to the membership page and trigger the original subscription process ([onSubscribe]),
+/// 避免把签名/上链逻辑复制到详情页。 / Avoid copying the signature/chain logic to the detail page.
 class MembershipDetailPage extends StatelessWidget {
   const MembershipDetailPage({
     super.key,
@@ -1502,7 +1502,7 @@ class MembershipDetailPage extends StatelessWidget {
   final SquareMembershipPlan? plan;
   final SquareMembershipUsageState? usageState;
 
-  /// 本档链上月价（分）；null=链上未设该档价，显示占位「—」。
+  /// 本档链上月价（分）；null=链上未设该档价，显示占位「—」。 / The monthly price (points) on this file chain; null = the gear price is not set on the chain, and the position "-" is displayed.
   final int? priceFen;
   final String actionLabel;
   final bool subscribeEnabled;
@@ -1630,7 +1630,7 @@ class MembershipDetailPage extends StatelessWidget {
   }
 
   Widget _header(String level, Color tierColor, Color onTier) {
-    // 与三档会员卡一致：自由金底使用主文字色，深色档位使用纯白公民币标志。
+    // 与三档会员卡一致：自由金底使用主文字色，深色档位使用纯白公民币标志。 / Consistent with the three-speed membership card: the free gold bottom uses the main text color, and the dark gear uses the pure white citizen coin logo.
     final gmbMarkColor = level == 'freedom'
         ? AppTheme.textPrimary
         : Colors.white;
@@ -1675,7 +1675,7 @@ class MembershipDetailPage extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 标志只辅助识别，价格文本继续承担金额和无障碍语义。
+                  // 标志只辅助识别，价格文本继续承担金额和无障碍语义。 / The logo only assists in identification, and the price text continues to bear the amount and barrier-free semantics.
                   ExcludeSemantics(
                     child: Image.asset(
                       'packages/citizen_assets/logo/mark256.png',
@@ -1794,7 +1794,7 @@ class MembershipDetailPage extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
         onTap: subscribeEnabled && plan != null
             ? () {
-                // 订阅流程在会员页：先返回,再触发原 _handleAction。
+                // 订阅流程在会员页：先返回,再触发原 _handleAction。 / The subscription process is on the membership page: return first, and then trigger the original _handleAction.
                 Navigator.of(context).pop();
                 onSubscribe();
               }
@@ -1805,8 +1805,8 @@ class MembershipDetailPage extends StatelessWidget {
           ),
           child: Center(
             child: Text(
-              // 价格已经在详情头部单独展示；按钮只表达动作或不可用原因，避免把
-              // “服务不可用/添加钱包”等状态与金额拼成一句错误文案。
+              // 价格已经在详情头部单独展示；按钮只表达动作或不可用原因，避免把 / The price has been displayed separately in the header of the details; the button only expresses the action or the reason why it is not available, avoid
+              // “服务不可用/添加钱包”等状态与金额拼成一句错误文案。 / The status of "service is not available/add wallet" and the amount are put together into a wrong copy.
               actionLabel,
               style: TextStyle(
                 color: subscribeEnabled ? onTier : AppTheme.textTertiary,
@@ -1821,7 +1821,7 @@ class MembershipDetailPage extends StatelessWidget {
   }
 }
 
-/// 卡片摘要和完整详情共用的纯展示文本，不能传给额度预检或订阅授权。
+/// 卡片摘要和完整详情共用的纯展示文本，不能传给额度预检或订阅授权。 / The pure display text shared by the card summary and complete details cannot be transmitted to the quota pre-inspection or subscription authorization.
 typedef MembershipBenefits = ({
   String voice,
   String videoMessage,
@@ -1848,8 +1848,8 @@ typedef MembershipBenefits = ({
   String begins,
 });
 
-/// 无套餐时使用用户确认的最新三档介绍；真实套餐或缓存到达后按原值展示。
-/// 这里只生成文案，不构造 SquareMembershipPlan，也不填充价格、用量或资格。
+/// 无套餐时使用用户确认的最新三档介绍；真实套餐或缓存到达后按原值展示。 / When there is no package, use the latest three-file introduction confirmed by the user; after the real package or cache arrives, it will be displayed according to the original value.
+/// 这里只生成文案，不构造 SquareMembershipPlan，也不填充价格、用量或资格。 / Only copywriting is generated here, SquareMembershipPlan is not constructed, and the price, usage or qualification are not filled in.
 MembershipBenefits membershipBenefits(
   String level,
   SquareMembershipPlan? plan,
@@ -1942,8 +1942,8 @@ MembershipBenefits membershipBenefits(
   );
 }
 
-// 指标名称和单位只用于当前真实已用量的展示，不参与权益文案或授权。
-// 界面只展示用户能直接理解的媒体请求与流量；完整计数仍保留在同一服务端快照中。
+// 指标名称和单位只用于当前真实已用量的展示，不参与权益文案或授权。 / The indicator name and unit are only used for the display of the current real usage, and do not participate in rights copywriting or authorization.
+// 界面只展示用户能直接理解的媒体请求与流量；完整计数仍保留在同一服务端快照中。 / The interface only shows the media requests and traffic that users can directly understand; the complete count is still kept in the same server snapshot.
 const _dailyDisplay = {
   'media_requests': '媒体读取请求',
   'upload_bytes': '聊天附件上传总大小',
@@ -1954,27 +1954,27 @@ String _meterValue(String metric, int value) => metric.endsWith('_bytes')
     ? SquareMembershipPlan.formatBytes(value)
     : '${_thousands(value)} 次';
 
-/// 会员档色（自由金 / 民主蓝 / 薪火红），与会员卡片一致。
+/// 会员档色（自由金 / 民主蓝 / 薪火红），与会员卡片一致。 / The color of the membership file (free gold / democratic blue / salary red) is the same as the membership card.
 Color _detailTierColor(String level) => switch (level) {
   'spark' => AppTheme.identityCandidate,
   'democracy' => AppTheme.identityVoting,
   _ => AppTheme.identityVisitor,
 };
 
-/// 顶带前景色：自由金底用深棕，其余用白字。
+/// 顶带前景色：自由金底用深棕，其余用白字。 / Top with foreground: dark brown for the free gold background, and white characters for the rest.
 Color _detailOnColor(String level) =>
     level == 'freedom' ? const Color(0xFF4A3000) : Colors.white;
 
-/// 整数千分号：5000 → "5,000"。
+/// 整数千分号：5000 → "5,000"。 / Integer thousands separators: 5000 becomes "5,000".
 String _thousands(int n) =>
     n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
 
-/// 字数「万」简写：30000 → "3 万字"；非整万回退千分号原值。
+/// 字数「万」简写：30000 → "3 万字"；非整万回退千分号原值。 / Abbreviate character counts in units of 10,000: 30000 becomes 3 such units; other values retain the full count with thousands separators.
 String _wan(int chars) => chars >= 10000 && chars % 10000 == 0
     ? '${chars ~/ 10000} 万字'
     : '${_thousands(chars)} 字';
 
-/// 固定档名仅用于展示，不包含价格、用量或授权信息。
+/// 固定档名仅用于展示，不包含价格、用量或授权信息。 / The fixed file name is for display only and does not include price, usage or authorization information.
 String membershipTitle(String level) => switch (level) {
   'freedom' => '自由会员',
   'democracy' => '民主会员',

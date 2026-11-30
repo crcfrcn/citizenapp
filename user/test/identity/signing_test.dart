@@ -1,4 +1,4 @@
-// 验证身份授权审阅、载荷及拒绝边界。
+// 验证身份授权审阅、载荷及拒绝边界。 / Verify identity authorization review, payload and reject the boundary.
 
 import 'package:flutter/widgets.dart';
 import 'package:citizen_testing/sdk.dart';
@@ -14,7 +14,7 @@ void main() {
   group('voting_identity_payload_test', suite94);
 }
 
-// 验证身份授权完整审阅、指定账户和动作拒绝。
+// 验证身份授权完整审阅、指定账户和动作拒绝。 / Verify the identity and authorize the complete review, specify the account and refuse the action.
 
 class _FakeWallet extends TestWalletReads {
   _FakeWallet({this.account});
@@ -36,7 +36,7 @@ class _FakeWallet extends TestWalletReads {
       );
 }
 
-// 仅提供业务所假定的外部签名结果，协议编码与解析仍经真实Core。
+// 仅提供业务所假定的外部签名结果，协议编码与解析仍经真实Core。 / Only provide the external signature results assumed by the business, and the protocol coding and parsing are still through the real Core.
 class _FakeSigning {
   String? signedAccountId;
 
@@ -87,7 +87,7 @@ List<int> _scaleText(String value) => [
   ...value.codeUnits,
 ];
 
-/// 内层 `VotingIdentityPayload` SCALE 字节，**不是**公民实际签名的内容。
+/// 内层 `VotingIdentityPayload` SCALE 字节，**不是**公民实际签名的内容。 / The inner layer `VotingIdentityPayload` SCALE byte, **is not the content of ** citizens' actual signature.
 List<int> _votingIdentityPayload() => [
   ..._scaleText('CN220-CTZN2-198805200-2026'),
   ...List<int>.filled(32, 0x11),
@@ -103,13 +103,13 @@ const _genesisHashByte = 0xaa;
 const _expectedIdentityVersion = 7;
 const _authorizationExpiresAt = 1893456000;
 
-/// 公民实际签名覆盖的**完整授权字节**，逐字节镜像唯一写入端
+/// 公民实际签名覆盖的**完整授权字节**，逐字节镜像唯一写入端 / The **complete authorization byte** covered by the citizen's actual signature, and the byte-by-byte mirroring unique write end
 /// `onchina/src/domains/citizens/chain_identity.rs`
-/// 的 `build_citizen_identity_authorization_bytes`：
+/// 的 `build_citizen_identity_authorization_bytes`： / `build_citizen_identity_authorization_bytes`:
 /// `genesis_hash(32) ++ payload ++ expected_identity_version(8) ++ expires_at(8)`。
 ///
-/// 本夹具曾只喂内层 payload，防重放三件套落地后长期红着 —— 夹具必须照写入端
-/// 真实字节形态，否则「解码通过」证明不了任何跨端一致性。
+/// 本夹具曾只喂内层 payload，防重放三件套落地后长期红着 —— 夹具必须照写入端 / This fixtures only fed the inner payload, and the anti-reload three-piece set was red for a long time after landing - fixtures must be written to the end.
+/// 真实字节形态，否则「解码通过」证明不了任何跨端一致性。 / Real byte form, otherwise "decoding pass" cannot prove any cross-end consistency.
 Uint8List _validAuthorizationBytes() => Uint8List.fromList([
   ...List<int>.filled(32, _genesisHashByte),
   ..._votingIdentityPayload(),
@@ -233,14 +233,14 @@ void suite112() {
     await service.sign(prep, null, null, payloadSigner: (signing).sign);
     expect(prep.account.accountIndex, 5);
     expect(signing.signedAccountId, account.accountId);
-    // 防重放三件套必须原样解出来并展示，不能只是"跳过了外层字节"。
+    // 防重放三件套必须原样解出来并展示，不能只是"跳过了外层字节"。 / The anti-replay three-piece set must be solved and displayed as it is, and it can't just "skip the outer byte".
     expect(prep.decoded.genesisHashHex, '0x${'aa' * 32}');
     expect(prep.decoded.expectedIdentityVersion, _expectedIdentityVersion);
     expect(prep.decoded.authorizationExpiresAt, _authorizationExpiresAt);
   });
 }
 
-// 验证占号换绑模板、当前账户和防重放字段及过期范围。
+// 验证占号换绑模板、当前账户和防重放字段及过期范围。 / Verify the account replacement template, the current account and the anti-replay field and the expiration range.
 
 const _cid = 'CN220-CTZN2-198805200-2026';
 const _expiresAt = 1900000000;
@@ -277,7 +277,7 @@ class _OccupyFakeWallet extends TestWalletReads {
       );
 }
 
-// 仅提供业务所假定的外部签名结果，协议编码与解析仍经真实Core。
+// 仅提供业务所假定的外部签名结果，协议编码与解析仍经真实Core。 / Only provide the external signature results assumed by the business, and the protocol coding and parsing are still through the real Core.
 class _OccupyFakeSigning {
   String? signedAccountId;
   Uint8List? signedPayload;
@@ -322,7 +322,7 @@ List<int> _rebindTemplate({int revision = 7, int expiresAt = _expiresAt}) => [
   ..._occupyU64Le(expiresAt),
 ];
 
-/// 合成授权模板交由真实SDK编码；测试不持有App协议实现。
+/// 合成授权模板交由真实SDK编码；测试不持有App协议实现。 / The synthetic authorization template is handed over to the real SDK coding; the test does not hold the App protocol implementation.
 Future<CitizenQrDocument> _occupyRequest(
   CitizenSdk qr, {
   int? action,
@@ -581,11 +581,11 @@ void suite113() {
   });
 }
 
-// 验证身份完整授权审阅、公开字段及状态日期边界。
+// 验证身份完整授权审阅、公开字段及状态日期边界。 / Verify the identity complete authorization review, public field and status date boundary.
 
-/// 公民实际签名覆盖的完整授权字节(与链端 `CitizenIdentityAuthorization` 一致):
+/// 公民实际签名覆盖的完整授权字节(与链端 `CitizenIdentityAuthorization` 一致): / The complete authorization byte covered by the citizen's actual signature (consistent with the chain `CitizenIdentityAuthorization`):
 /// genesis_hash(32) || payload || expected_identity_version(u64le) ||
-/// expires_at(u64le)。三者分别锁链身份、锁身份版本、锁授权时间窗。
+/// expires_at(u64le)。三者分别锁链身份、锁身份版本、锁授权时间窗。 / expires_at(u64le). The three are chain identity, identity version, and authorization time window respectively.
 Uint8List wrapAuthorization(
   List<int> payloadBytes, {
   int identityVersion = 3,
@@ -606,10 +606,10 @@ Uint8List wrapAuthorization(
   return Uint8List.fromList(out);
 }
 
-/// 按 onchina `build_voting_identity_payload` 的字节布局构造裸载荷:
+/// 按 onchina `build_voting_identity_payload` 的字节布局构造裸载荷: / Construct the bare load according to the byte layout of onchina `build_voting_identity_payload`:
 /// compact(len)+cid || publicKey(32) || valid_from(u32le) ||
 /// valid_until(u32le) || status(1) || compact+province || compact+city ||
-/// compact+town。长度均 < 64,compact 恒为单字节 len<<2。
+/// compact+town。长度均 < 64,compact 恒为单字节 len<<2。 / Compact+town. The length is < 64, and compact is always a single-byte len<<2.
 Uint8List buildVotingPayloadRaw({
   String cidNumber = 'BJ110198512345678',
   int? publicKeyByte,
@@ -647,7 +647,7 @@ Uint8List buildVotingPayloadRaw({
   return Uint8List.fromList(out);
 }
 
-/// 解码入口收的是完整授权字节，故夹具默认返回已包壳的形态。
+/// 解码入口收的是完整授权字节，故夹具默认返回已包壳的形态。 / The decoding entrance receives complete authorization bytes, so fixtures return the form of the shell by default.
 Uint8List buildPayload({
   String cidNumber = 'BJ110198512345678',
   int? publicKeyByte,
@@ -719,7 +719,7 @@ void suite94() {
       expect(entries['护照有效期'], '2026-01-01 至 2036-01-01');
       expect(entries['身份状态'], '正常');
       expect(entries['居住地'], '11 / 01 / 001');
-      // 中文标签必须全量存在,禁止英文 key 直出。
+      // 中文标签必须全量存在,禁止英文 key 直出。 / Chinese labels must exist in full quantity, and English keys are prohibited from coming out directly.
       expect(entries.keys, containsAll(['CID编号', '公民钱包账户']));
     });
 

@@ -1,4 +1,4 @@
-// 首次权限策略、说明及申请入口。
+// 首次权限策略、说明及申请入口。 / The first permission policy, instructions and application entrance.
 
 import 'package:citizen_storage/user.dart' as user_store show Setting;
 import 'package:flutter/services.dart';
@@ -7,14 +7,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
 
-// 维护首次启动权限策略及通知权限申请状态。
+// 维护首次启动权限策略及通知权限申请状态。 / Maintain the first start-up permission policy and notify the permission application status.
 
-/// App 首次启动权限策略。
+/// App 首次启动权限策略。 / App starts the permission policy for the first time.
 ///
 ///
-/// - 网络权限是 Android 普通权限，只能声明，不能也不需要运行时弹窗。
-/// - 通知权限需要运行时申请，因此放在首启说明后的用户动作里。
-/// - 相机与相册权限保持功能触发时申请，避免用户刚安装就被索取敏感权限。
+/// - 网络权限是 Android 普通权限，只能声明，不能也不需要运行时弹窗。 / - Network permissions are Android ordinary permissions, which can only be declared, and do not need runtime pop-up windows.
+/// - 通知权限需要运行时申请，因此放在首启说明后的用户动作里。 / - Notification permission needs to be applied at runtime, so it is placed in the user action after the first instruction.
+/// - 相机与相册权限保持功能触发时申请，避免用户刚安装就被索取敏感权限。 / - Apply when the camera and album permission maintenance function is triggered to avoid sensitive permissions requested by users as soon as they are installed.
 class AppPermissionBootstrap {
   AppPermissionBootstrap._();
 
@@ -46,7 +46,7 @@ class AppPermissionBootstrap {
       );
       return granted ?? false;
     } on MissingPluginException {
-      // 测试环境或不支持的平台没有原生通道时，不把权限申请失败当成启动失败。
+      // 测试环境或不支持的平台没有原生通道时，不把权限申请失败当成启动失败。 / When the test environment or the platform that is not supported does not have a native channel, the failure of the permission application is not regarded as a startup failure.
       return false;
     } on PlatformException {
       return false;
@@ -54,12 +54,12 @@ class AppPermissionBootstrap {
   }
 }
 
-// 展示首次权限说明并由用户动作申请通知权限。
+// 展示首次权限说明并由用户动作申请通知权限。 / Display the first permission description and apply for notification permission by the user's action.
 
-/// 首次启动权限说明入口。
+/// 首次启动权限说明入口。 / Start the permission description entrance for the first time.
 ///
-/// 该页只解释并申请通知权限；网络权限由系统安装时自动授予，
-/// 相机和相册等敏感权限仍在用户进入扫码、选图、保存二维码时由对应功能申请。
+/// 该页只解释并申请通知权限；网络权限由系统安装时自动授予， / This page only explains and applies for notification permissions; network permissions are automatically granted when the system is installed.
+/// 相机和相册等敏感权限仍在用户进入扫码、选图、保存二维码时由对应功能申请。 / Sensitive permissions such as cameras and albums are still applied by the corresponding functions when users scan codes, select pictures and save QR codes.
 class AppPermissionGate extends StatefulWidget {
   const AppPermissionGate({
     super.key,
@@ -72,8 +72,8 @@ class AppPermissionGate extends StatefulWidget {
 
   final Widget child;
 
-  /// 以下注入点只用于钉死 UserIsar 永久 pending/重试语义；生产固定使用
-  /// [AppPermissionBootstrap]，不会绕过用户设置真源。
+  /// 以下注入点只用于钉死 UserIsar 永久 pending/重试语义；生产固定使用 / The following injection points are only used to nail UserIsar permanent pending/retry semantics; production fixed use
+  /// [AppPermissionBootstrap]，不会绕过用户设置真源。 / [AppPermissionBootstrap] will not bypass the user to set the true source.
   @visibleForTesting
   final Future<bool> Function()? guideStateLoader;
 
@@ -117,7 +117,7 @@ class _AppPermissionGateState extends State<AppPermissionGate> {
       });
     } catch (error) {
       if (!mounted || generation != _loadGeneration) return;
-      // 正式包只输出错误类别和白名单通道码，不开启自由文本日志或打印异常内容。
+      // 正式包只输出错误类别和白名单通道码，不开启自由文本日志或打印异常内容。 / The official package only outputs error categories and whitelist channel codes, and does not turn on free text logs or print abnormal content.
       final kind = error is TimeoutException ? 'timeout' : error.runtimeType;
       final code = error is PlatformException
           ? switch (error.code) {

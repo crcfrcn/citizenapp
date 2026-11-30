@@ -1,4 +1,4 @@
-// 个人多签chain功能回归，保留迁入用例和断言。
+// 个人多签chain功能回归，保留迁入用例和断言。 / Personal multi-sign chain function regression testing, retain migration use cases and assertions.
 
 import 'package:citizen_citizen/data.dart' show deriveAccountId;
 
@@ -13,8 +13,8 @@ import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 原用例所属：personal/test/personal_manage_service_test.dart
-// 验证个人多签调用、阈值、唯一执行事件及分批状态读取。
+// 原用例所属：personal/test/personal_manage_service_test.dart / The original use case belongs to: personal/test/personal_manage_service_test.dart
+// 验证个人多签调用、阈值、唯一执行事件及分批状态读取。 / Verify personal multi-sign calls, thresholds, unique execution events and batch status reading.
 
 class PersonalmanageserviceFakeChain extends TestChainReads {
   final Map<String, Uint8List?> responses = {};
@@ -473,8 +473,8 @@ void _registerPersonalmanageservice() {
   });
 }
 
-// 原用例所属：personal/test/personal_manage_storage_codec_test.dart
-// 验证个人多签地址和生命周期解码及管理员与阈值分离。
+// 原用例所属：personal/test/personal_manage_storage_codec_test.dart / The original use case belongs to: personal/test/personal_manage_storage_codec_test.dart
+// 验证个人多签地址和生命周期解码及管理员与阈值分离。 / Verify the personal multi-sign address and lifecycle decoding and administrator separation from the threshold.
 
 void _registerPersonalmanagestoragecodec() {
   List<int> codeBytes(String code) {
@@ -556,8 +556,8 @@ void _registerPersonalmanagestoragecodec() {
   });
 }
 
-// 原用例所属：citizen/test/shared/admin_accounts_scan_service_test.dart
-// 验证管理员扫描结果按类型及本机钱包筛选个人多签。
+// 原用例所属：citizen/test/shared/admin_accounts_scan_service_test.dart / Original use case: citizen/test/shared/admin_accounts_scan_service_test.dart
+// 验证管理员扫描结果按类型及本机钱包筛选个人多签。 / Verify the administrator's scan results and filter individual multi-signs by type and local wallet.
 
 void _registerAdminaccountsscanservice() {
   final myAccountId = '0x${'aa' * 32}';
@@ -727,7 +727,7 @@ void main() {
   group('个人冻结快照原隔离断言', _registerPersonalSnapshotBoundary);
 }
 
-// 原冻结个人账户向量原值随所属功能迁入，不按实现推导期望值。
+// 原冻结个人账户向量原值随所属功能迁入，不按实现推导期望值。 / The original value of the original frozen personal account vector is moved in with the function to which it belongs, and the expected value is not derived according to the implementation.
 void _registerPersonalDerivation() {
   group('个人多签派生', () {
     test('派生字节遵循个人多签账户合同', () {
@@ -860,7 +860,7 @@ List<int> _lifecycleInt(BigInt value, int count) => [
 Uint8List _lifecycleVec(List<int> bytes) =>
     Uint8List.fromList([...CitizenScale.compact(bytes.length), ...bytes]);
 
-/// 真实metadata负责存储键和事件解码，仅替换链读/交易资源边界。
+/// 真实metadata负责存储键和事件解码，仅替换链读/交易资源边界。 / Real metadata is responsible for storing keys and event decoding, and only replaces the chain read/transaction resource boundary.
 class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
   final account = '0x${'33' * 32}';
   final creator = '0x${'11' * 32}';

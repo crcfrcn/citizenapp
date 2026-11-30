@@ -1,13 +1,13 @@
-// 原治理注册表数据，保持原名单、顺序和账户字节。
+// 原治理注册表数据，保持原名单、顺序和账户字节。 / The original governance registry data maintains the original list, order and account bytes.
 
 part of 'data.dart';
 
-// 保存已提交的创世治理机构名称、CID和制度账户静态数据。
+// 保存已提交的创世治理机构名称、CID和制度账户静态数据。 / Save the static data of the submitted creation governance institution name, CID and system account.
 
-// 本文件为已提交的治理注册表数据；自动化编译不重新生成业务数据。
-// 中文注释：创世治理机构中英全称/简称、cid_number 和制度账户来自 runtime primitives；管理员必须动态读取链上 AdminAccounts。
+// 本文件为已提交的治理注册表数据；自动化编译不重新生成业务数据。 / This file is the submitted governance registry data; automatic compilation does not regenerate business data.
+// 中文注释：创世治理机构中英全称/简称、cid_number 和制度账户来自 runtime primitives；管理员必须动态读取链上 AdminAccounts。 / Chinese annotation: The full name/abbreviated Chinese and English of the creation governance agency, cid_number and the system account come from runtime primitives; the administrator must dynamically read the AdminAccounts on the chain.
 
-/// 国储会（1 个）。
+/// 国储会（1 个）。 / National Reserve Committee (1).
 const List<InstitutionInfo> kNrc = [
   InstitutionInfo(
     fullName: '中华民族联邦共和国公民储备委员会',
@@ -29,7 +29,7 @@ const List<InstitutionInfo> kNrc = [
   ),
 ];
 
-/// 省储会（43 个）。
+/// 省储会（43 个）。 / Provincial Reserve Committee (43).
 const List<InstitutionInfo> kPrcs = [
   InstitutionInfo(
     fullName: '中枢省公民储备委员会',
@@ -635,7 +635,7 @@ const List<InstitutionInfo> kPrcs = [
   ),
 ];
 
-/// 省储行（43 个）。
+/// 省储行（43 个）。 / Provincial Reserve Bank (43).
 const List<InstitutionInfo> kProvincialBanks = [
   InstitutionInfo(
     fullName: '中枢省公民储备银行',
@@ -1327,7 +1327,7 @@ const List<InstitutionInfo> kProvincialBanks = [
   ),
 ];
 
-/// 其它固定治理机构（不进入治理 tab 联合投票列表）。
+/// 其它固定治理机构（不进入治理 tab 联合投票列表）。 / Other fixed governance institutions (not included in the governance tab joint voting list).
 const List<InstitutionInfo> kFixedGovernanceInstitutions = [
   InstitutionInfo(
     fullName: '总统府联邦注册局',

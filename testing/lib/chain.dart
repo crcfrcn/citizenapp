@@ -1,9 +1,9 @@
-// 提供链数据读模型和存储的受控测试输入。
+// 提供链数据读模型和存储的受控测试输入。 / Provide chain data reading model and stored controlled test input.
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 
-// 提供链数据读模型和存储的受控测试输入。
+// 提供链数据读模型和存储的受控测试输入。 / Provide chain data reading model and stored controlled test input.
 
 const cidA = 'CN220-CTZN2-100000001-2026', cidB = 'CN220-CTZN2-100000002-2026';
 String account(int byte) => '0x${byte.toRadixString(16).padLeft(2, '0') * 32}';

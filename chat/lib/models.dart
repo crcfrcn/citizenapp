@@ -1,12 +1,12 @@
-// 定义会话、消息及队列模型，并保留会员媒体限额适配。
+// 定义会话、消息及队列模型，并保留会员媒体限额适配。 / Define session, message and queue models, and keep the membership media limit adaptation.
 
 library;
 
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 
-// 定义本机会话、消息、队列和待处理媒体等公开运行模型。
+// 定义本机会话、消息、队列和待处理媒体等公开运行模型。 / Define the public operation models of this opportunity call, message, queue and pending media.
 
-/// App应用 conversation-list presentation snapshot.
+/// App应用 conversation-list presentation snapshot. / App application conversation-list presentation snapshot.
 class ChatConversationPreview {
   const ChatConversationPreview({
     required this.conversationId,
@@ -19,10 +19,10 @@ class ChatConversationPreview {
     this.isPinned = false,
   });
 
-  /// 公民聊天 conversation identifier.
+  /// 公民聊天 conversation identifier. / Citizen chat conversation identifier.
   final String conversationId;
 
-  /// App应用-visible title.
+  /// App应用-visible title. / App application-visible title.
   final String title;
 
   /// App应用 maps this user ID to 公民聊天's opaque peer user ID.
@@ -34,7 +34,7 @@ class ChatConversationPreview {
   final DateTime lastUpdatedAt;
   final int unreadCount;
 
-  /// 当前永久身份的本机置顶状态。
+  /// 当前永久身份的本机置顶状态。 / The local top status of the current permanent identity.
   final bool isPinned;
 
   /// dm for direct chat, group for a private group.
@@ -43,7 +43,7 @@ class ChatConversationPreview {
   bool get isGroup => conversationKind == 'group';
 }
 
-/// App应用 chat-tab overview.
+/// App应用 chat-tab overview. / App application chat-tab overview.
 class ChatInboxOverview {
   const ChatInboxOverview({
     required this.userId,
@@ -150,7 +150,7 @@ class ChatPendingMedia {
   final int byteSize;
 }
 
-// 定义共享消息种类、投递状态及媒体超限错误。
+// 定义共享消息种类、投递状态及媒体超限错误。 / Define the type of shared message, delivery status and media over-limit error.
 
 enum ChatMessageKind {
   /// Plain text or an inline emoji.
@@ -226,9 +226,9 @@ class ChatMediaTooLongException implements Exception {
 
 const Duration chatMessageRetention = Duration(days: 7);
 
-// 将会员模块提供的真实规格适配为聊天附件限额。
+// 将会员模块提供的真实规格适配为聊天附件限额。 / Adapt the real specifications provided by the member module to the chat attachment limit.
 
-/// 公民聊天模块的无状态会员适配；会员事实与附件额度唯一来自会员模块。
+/// 公民聊天模块的无状态会员适配；会员事实与附件额度唯一来自会员模块。 / The statusless member adaptation of the citizen chat module; the member facts and the attached quota are only from the member module.
 class ChatMediaLimits {
   const ChatMediaLimits();
 

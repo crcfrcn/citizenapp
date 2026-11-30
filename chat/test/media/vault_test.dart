@@ -1,11 +1,11 @@
-// 验证附件缓存完整复制、路径与链接拒绝及失败原子性。
+// 验证附件缓存完整复制、路径与链接拒绝及失败原子性。 / Verify complete attachment-cache copies, rejection of invalid paths and links, and atomicity on failure.
 
 import 'dart:io';
 
 import 'package:chat/media/vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证附件缓存完整复制、路径与链接拒绝及失败原子性。
+// 验证附件缓存完整复制、路径与链接拒绝及失败原子性。 / Verify complete attachment-cache copies, rejection of invalid paths and links, and atomicity on failure.
 
 void main() {
   late Directory root;

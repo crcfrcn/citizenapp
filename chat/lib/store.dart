@@ -1,4 +1,4 @@
-// 读写聊天自有数据库，保留身份隔离、队列及保护围栏。
+// 读写聊天自有数据库，保留身份隔离、队列及保护围栏。 / Read and write chat own database, retain identity isolation, queue and protection fence.
 
 import 'dart:async';
 import 'dart:convert';
@@ -12,9 +12,9 @@ import 'package:citizen_user/context.dart' show IdentityBinding;
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
 
-// 按绑定门闩管理本机聊天、设备路由、消息和队列持久化。
+// 按绑定门闩管理本机聊天、设备路由、消息和队列持久化。 / Manage local chat, device routing, message and queue persistence by binding latch.
 
-/// App公开身份绑定；不包含密钥，不触发钱包访问。
+/// App公开身份绑定；不包含密钥，不触发钱包访问。 / App public identity binding; does not contain the key and does not trigger wallet access.
 class ChatBinding {
   factory ChatBinding.fromIdentity(IdentityBinding binding) => ChatBinding(
     bindingScope: binding.genesisHash,
@@ -79,7 +79,7 @@ class ChatBinding {
   }
 }
 
-/// Chat 路由缓存记录。
+/// Chat 路由缓存记录。 / Chat routing cache record.
 class ChatRouteRecord {
   const ChatRouteRecord({
     required this.peerUserId,
@@ -102,10 +102,10 @@ class ChatRouteRecord {
   final int? updatedAtMillis;
 }
 
-/// 单次 Chat 运行上下文持有的不可变持久门闩快照。
+/// 单次 Chat 运行上下文持有的不可变持久门闩快照。 / The unchangeable persistent lat snapshot held by the single Chat run context.
 ///
-/// token 不含秘密；它只把 user ID、finalized binding 与单调 generation 绑定在一起。
-/// 所有写事务必须精确复核，禁止旧 isolate 在换绑、隔离或清除后晚写。
+/// token 不含秘密；它只把 user ID、finalized binding 与单调 generation 绑定在一起。 / Token does not contain secrets; it only binds user ID, finalized binding and monotonous generation.
+/// 所有写事务必须精确复核，禁止旧 isolate 在换绑、隔离或清除后晚写。 / All writing transactions must be accurately reviewed, and old isolates are prohibited from writing late after changing the binding, isolation or clearing.
 @immutable
 class ChatBindingFenceToken {
   const ChatBindingFenceToken({
@@ -123,7 +123,7 @@ class ChatBindingFenceToken {
   final int generation;
 }
 
-/// 同一 isolate 内保留调用顺序；跨 isolate 的最终授权由持久 fence CAS 负责。
+/// 同一 isolate 内保留调用顺序；跨 isolate 的最终授权由持久 fence CAS 负责。 / Keep the call order within the same isolate; the final authorization across isolate is the responsibility of persistent fence CAS.
 class _ChatBindingMutationGate {
   final Map<String, Future<void>> _tails = <String, Future<void>>{};
 
@@ -138,7 +138,7 @@ class _ChatBindingMutationGate {
         try {
           await previous;
         } catch (_) {
-          // 前一个操作失败不能毒化同一 user ID 的后续队列。
+          // 前一个操作失败不能毒化同一 user ID 的后续队列。 / The previous operation failure cannot poison the subsequent queue of the same user ID.
         }
         completer.complete(await action());
       } catch (error, stackTrace) {
@@ -154,10 +154,10 @@ class _ChatBindingMutationGate {
   }
 }
 
-/// App用户 Chat 的 Isar 持久化仓库。
+/// App用户 Chat 的 Isar 持久化仓库。 / Isar persistence repository of App user Chat.
 ///
-/// 本仓库只保存手机本地状态。聊天服务模块瞬时转发和近场 transport 只拿到完整
-/// Protobuf message bytes，不会接触 [plaintext]。
+/// 本仓库只保存手机本地状态。聊天服务模块瞬时转发和近场 transport 只拿到完整 / This repository only saves the local status of the mobile phone. Chat service module instant forwarding and near-field transport only get complete
+/// Protobuf message bytes，不会接触 [plaintext]。 / Protobuf message bytes, will not touch [plaintext].
 class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
   ChatStore({ChatIsar? chatIsar})
     : this._(
@@ -171,8 +171,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
   }) : _chatIsar = chatIsar,
        _bindingMutationGate = bindingMutationGate;
 
-  /// 在同一 Flutter 测试 isolate 内模拟另一 isolate 的独立静态 gate。
-  /// 两个 Store 仍共享 ChatIsar，底层事务顺序与生产环境保持一致。
+  /// 在同一 Flutter 测试 isolate 内模拟另一 isolate 的独立静态 gate。 / Simulate the independent static gate of another isolate in the same Flutter test isolate.
+  /// 两个 Store 仍共享 ChatIsar，底层事务顺序与生产环境保持一致。 / The two Stores still share ChatIsar, and the underlying transaction order is consistent with the production environment.
   @visibleForTesting
   factory ChatStore.withIndependentBindingGateForTest({ChatIsar? chatIsar}) {
     return ChatStore._(
@@ -183,14 +183,14 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
 
   final ChatIsar _chatIsar;
 
-  /// 本地数据仅由 App 系统文件保护边界保护，不派生应用数据密钥。
+  /// 本地数据仅由 App 系统文件保护边界保护，不派生应用数据密钥。 / Local data is only protected by the App system file protection boundary, and the application data key is not derived.
   final _ChatBindingMutationGate _bindingMutationGate;
 
-  /// 同一 user ID 的本地写入与公开绑定变更必须按调用先后串行。
+  /// 同一 user ID 的本地写入与公开绑定变更必须按调用先后串行。 / The local write and public binding changes of the same user ID must be serialized in the order of the call.
   ///
-  /// 消息载荷先在事务外校验；在最终事务内再复核持久代次，拒绝旧绑定晚写。
-  /// 这里只串行 Chat 域内同一 user ID 的绑定
-  /// 变更，不接入 App用户库，也不阻塞其它 user ID。
+  /// 消息载荷先在事务外校验；在最终事务内再复核持久代次，拒绝旧绑定晚写。 / The message load is checked outside the transaction first; the persistent generation is reviewed in the final transaction, and the old binding is rejected.
+  /// 这里只串行 Chat 域内同一 user ID 的绑定 / Only the binding of the same user ID in the Chat domain is serial.
+  /// 变更，不接入 App用户库，也不阻塞其它 user ID。 / Change, do not access the App user library, and do not block other user IDs.
   static final _ChatBindingMutationGate _processBindingMutationGate =
       _ChatBindingMutationGate();
 
@@ -204,10 +204,10 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     Future<T> Function() action,
   ) => _bindingMutationGate.run(userId, action);
 
-  /// 首次激活一个 user ID 的 Chat 写入门闩。
+  /// 首次激活一个 user ID 的 Chat 写入门闩。 / Activate a user ID for the first time to write a chat.
   ///
-  /// 普通读写绝不隐式创建 fence；只有 finalized binding 收敛入口可以显式调用。
-  /// 已存在的 cleared/其它 binding 也不得由本入口悄悄恢复。
+  /// 普通读写绝不隐式创建 fence；只有 finalized binding 收敛入口可以显式调用。 / Ordinary reading and writing never implicitly create fence; only the finalized binding convergence entrance can be explicitly called.
+  /// 已存在的 cleared/其它 binding 也不得由本入口悄悄恢复。 / Existing cleared/other bindings shall not be quietly restored by this entrance.
   Future<ChatBindingFenceToken> activateBindingFence(
     ChatBinding binding,
   ) async {
@@ -237,7 +237,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 收敛链上 finalized 公开绑定；同 CID 历史保留，旧代次队列在同一事务清除。
+  /// 收敛链上 finalized 公开绑定；同 CID 历史保留，旧代次队列在同一事务清除。 / Reconcile the finalized on-chain public binding; retain history for the same CID and clear queues for old generations within the same transaction.
   Future<ChatBindingFenceToken> convergeFinalizedBinding(
     ChatBinding current,
   ) async {
@@ -303,7 +303,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 捕获不可变公开绑定与持久 generation，防止旧上下文晚写。
+  /// 捕获不可变公开绑定与持久 generation，防止旧上下文晚写。 / Capture immutable public binding and persistent generation to prevent late writing in the old context.
   Future<ChatBindingFenceToken> captureBindingFenceToken(
     ChatBinding binding,
   ) async {
@@ -323,7 +323,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 文件与 OpenMLS 边界在进入/退出跨 isolate 临界区时复核同一持久 token。
+  /// 文件与 OpenMLS 边界在进入/退出跨 isolate 临界区时复核同一持久 token。 / The file and the OpenMLS boundary review the same persistent token when entering/exiting the cross-isolate critical area.
   Future<void> validateBindingFenceToken(ChatBindingFenceToken bindingToken) {
     return _chatIsar.read((isar) async {
       await _requireBindingTokenInTxn(isar, bindingToken);
@@ -452,7 +452,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     }
   }
 
-  /// 同步解码一次正文，摘要与去重 bigram 共用同一结果；绑定仍由写入边界核验。
+  /// 同步解码一次正文，摘要与去重 bigram 共用同一结果；绑定仍由写入边界核验。 / Synchronously decode the text once, and the summary and the de-weighted bigram share the same result; the binding is still verified by the write boundary.
   _StoredMessageContent _prepareMessage(String? plaintext) {
     final summary = _messageSummary(plaintext);
     return _StoredMessageContent(
@@ -466,8 +466,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     required String ownerUserId,
     required String currentAccountId,
   }) async {
-    // 空会话库是新用户的正常状态。先只读 ChatIsar；本 user ID 没有任何行时
-    // 直接返回，不启动任何钱包或网络操作。
+    // 空会话库是新用户的正常状态。先只读 ChatIsar；本 user ID 没有任何行时 / An empty conversation database is normal for a new user. Read ChatIsar only at first; if there are no rows for this user ID,
+    // 直接返回，不启动任何钱包或网络操作。 / Return directly without starting any wallet or network operation.
     final candidates = await _chatIsar.read((isar) async {
       final rows = await isar.chatConversationEntitys
           .filter()
@@ -523,7 +523,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     return List<ChatConversationPreview>.unmodifiable(out);
   }
 
-  /// 置顶仅修改当前绑定围栏内的本机会话，不改变消息时间和未读数。
+  /// 置顶仅修改当前绑定围栏内的本机会话，不改变消息时间和未读数。 / Pinned only modifies the current opportunity in the current binding fence, and does not change the message time and unread number.
   Future<void> setConversationPinned({
     required String ownerUserId,
     required String currentAccountId,
@@ -610,8 +610,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     required String currentAccountId,
     required String conversationId,
   }) async {
-    // 先用现有 conversationId 索引复制当前会话记录快照；禁止每次打开会话都扫描
-    // 整张消息表。空会话在这里直接结束，也不触发钱包或网络操作。
+    // 先用现有 conversationId 索引复制当前会话记录快照；禁止每次打开会话都扫描 / Copy the snapshot of the current session record with the existing conversationId index first; prohibit scanning every time the session is opened.
+    // 整张消息表。空会话在这里直接结束，也不触发钱包或网络操作。 / The whole message sheet. The empty session ends directly here and does not trigger the wallet or network operation.
     final conversationRows = await _chatIsar.read((isar) async {
       final rows = await isar.chatMessageEntitys
           .where()
@@ -651,14 +651,14 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     return List<ChatStoredMessage>.unmodifiable(out);
   }
 
-  /// 展示读取逐行校验本地载荷，损坏行只隔离显示并计数，不伪造正文或删除记录。
+  /// 展示读取逐行校验本地载荷，损坏行只隔离显示并计数，不伪造正文或删除记录。 / Display and read line-by-line verification of local load, damaged lines are only isolated and counted, and do not forge the text or delete records.
   Future<ChatMessageDisplayBatch> readMessagesForDisplay({
     required String ownerUserId,
     required String currentAccountId,
     required String conversationId,
   }) async {
-    // 展示读取只复制一次当前会话快照，再逐条校验。单条载荷或
-    // 载荷异常不得触发第二次整批查询，也不得阻断同会话其余有效历史消息。
+    // 展示读取只复制一次当前会话快照，再逐条校验。单条载荷或 / Display and read only copy the snapshot of the current session once, and then check it one by one. Single load or
+    // 载荷异常不得触发第二次整批查询，也不得阻断同会话其余有效历史消息。 / The load anomaly shall not trigger the second batch of queries, nor shall it block the remaining valid historical messages of the same session.
     final conversationRows = await _chatIsar.read((isar) async {
       final rows = await isar.chatMessageEntitys
           .where()
@@ -702,8 +702,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       try {
         storedMessages.add(_messageFromEntity(row, row.payloadJson));
       } on FormatException catch (error) {
-        // UTF-8、消息类型与投递状态都属于本机记录完整性边界；只隔离该行，
-        // 禁止把未知枚举或畸形正文降级成普通文本。
+        // UTF-8、消息类型与投递状态都属于本机记录完整性边界；只隔离该行， / UTF-8, message type and delivery status all belong to the integrity boundary of the local record; only this line is isolated,
+        // 禁止把未知枚举或畸形正文降级成普通文本。 / It is forbidden to downgrade unknown enumeration or deformed text to ordinary text.
         integrityFailureCount += 1;
         debugPrint(
           '[ChatStore] display_row_rejected message_id=${row.messageId} '
@@ -718,8 +718,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     );
   }
 
-  /// 判断入站应用消息是否已经在当前绑定下落库。实时链路可能因设备确认丢失而
-  /// 重投同一 message；必须在再次推进 MLS ratchet 前用稳定 ID 去重。
+  /// 判断入站应用消息是否已经在当前绑定下落库。实时链路可能因设备确认丢失而 / Determine whether an inbound application message has already been persisted under the current binding. The live connection may, after a lost device acknowledgment,
+  /// 重投同一 message；必须在再次推进 MLS ratchet 前用稳定 ID 去重。 / Re-throw the same message; you must use the stable ID to remove the weight before advancing the MLS ratchet again.
   Future<bool> hasIncomingMessage({
     required ChatBindingFenceToken bindingToken,
     required String ownerUserId,
@@ -741,7 +741,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 搜索系统保护数据库的 bigram 索引，再复核实际子串顺序。
+  /// 搜索系统保护数据库的 bigram 索引，再复核实际子串顺序。 / Search the bigram index of the system protection database, and then review the actual substring order.
   Future<List<ChatStoredMessage>> searchMessages({
     required String ownerUserId,
     required String currentAccountId,
@@ -794,7 +794,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       }
       final plaintext = row.payloadJson;
       if (!_messageSummary(plaintext).toLowerCase().contains(needle)) {
-        continue; // 索引假阳性，复验滤掉
+        continue; // 索引假阳性，复验滤掉 / The index is false positive, and the retest is filtered out.
       }
       hits.add(_messageFromEntity(row, plaintext));
     }
@@ -802,10 +802,10 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     return List<ChatStoredMessage>.unmodifiable(hits);
   }
 
-  /// 当前页面成功展示到 [readThroughMillis] 后原子清零该会话未读数。
+  /// 当前页面成功展示到 [readThroughMillis] 后原子清零该会话未读数。 / Atomically reset this conversation's unread count after the current page successfully displays messages through readThroughMillis.
   ///
-  /// 如果写事务开始前又有更新消息落库，则保留计数，等待页面展示更新快照后再次清零，
-  /// 避免把用户尚未看到的消息错误标记为已读。
+  /// 如果写事务开始前又有更新消息落库，则保留计数，等待页面展示更新快照后再次清零， / If newer messages are persisted before the write transaction starts, retain the count until the page displays the newer snapshot and then resets it,
+  /// 避免把用户尚未看到的消息错误标记为已读。 / Avoid marking messages that users have not seen as read errors.
   Future<bool> markConversationRead({
     required ChatBindingFenceToken bindingToken,
     required String ownerUserId,
@@ -834,10 +834,10 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 彻底删除本机会话记录。
+  /// 彻底删除本机会话记录。 / Completely delete the call record of this opportunity.
   ///
-  /// 聊天服务模块不保存聊天内容；用户删除聊天记录时，本地 Isar 是唯一
-  /// 需要清理的聊天历史真源，附件缓存目录由运行态在同一操作中删除。
+  /// 聊天服务模块不保存聊天内容；用户删除聊天记录时，本地 Isar 是唯一 / The chat service module does not save the chat content; when the user deletes the chat records, the local Isar is the only one.
+  /// 需要清理的聊天历史真源，附件缓存目录由运行态在同一操作中删除。 / The chat history source that needs to be cleaned up, and the attachment cache directory is deleted by the running state in the same operation.
   Future<void> deleteConversation(
     String ownerUserId,
     String conversationId, {
@@ -846,8 +846,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     _requireWriterContext(bindingToken: bindingToken, ownerUserId: ownerUserId);
     return _chatIsar.writeTxn((isar) async {
       await _requireBindingTokenInTxn(isar, bindingToken);
-      // 会话删除只命中目标 conversationId，并由 Isar 在事务内批量删除；禁止
-      // 把五张全表复制到 Dart 后逐行过滤，使后台清理时间随全账户历史线性增长。
+      // 会话删除只命中目标 conversationId，并由 Isar 在事务内批量删除；禁止 / Session deletion only hits the target conversationId, and Isar deletes it in batches in the transaction; prohibited
+      // 把五张全表复制到 Dart 后逐行过滤，使后台清理时间随全账户历史线性增长。 / Copy the five full tables to Dart and filter them line by line, so that the background cleaning time increases linearly with the history of the whole account.
       await isar.chatMessageEntitys
           .where()
           .conversationIdEqualTo(conversationId)
@@ -878,10 +878,10 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 注销用户：清除该 user ID 在本机的全部 Chat 历史与队列。
+  /// 注销用户：清除该 user ID 在本机的全部 Chat 历史与队列。 / Log out of the user: Clear all the chat history and queues of the user ID on this machine.
   ///
-  /// 聊天服务模块端 A 的系统唤醒端点由 Worker purge 删除；本地 Isar 是 A 私信密文与
-  /// 本地队列的唯一残留处，须一并清空以做到零残留。
+  /// 聊天服务模块端 A 的系统唤醒端点由 Worker purge 删除；本地 Isar 是 A 私信密文与 / The system wake-up endpoint of the chat service module A is deleted by Worker purge; the local Isar is A private message ciptics and
+  /// 本地队列的唯一残留处，须一并清空以做到零残留。 / The only residue of the local queue must be emptied together to achieve zero residue.
   Future<void> clearAllForUserId(String userId) {
     return _serializeBindingMutation(userId, () async {
       await _chatIsar.writeTxn((isar) async {
@@ -961,7 +961,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     for (final row in routes) {
       await isar.chatRouteCacheEntitys.delete(row.id);
     }
-    // 同用户换绑保留群资料与名册；显式用户擦除才删除。
+    // 同用户换绑保留群资料与名册；显式用户擦除才删除。 / Retain group information and roster with the same user; explicitly erase the user before deleting.
     if (!keepGroups) {
       final groups = await isar.chatGroupEntitys
           .filter()
@@ -987,11 +987,11 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     }
   }
 
-  /// 先把用户操作保存为本机密文消息，再异步取得接收设备 KeyPackage 并生成 MLS 消息。
+  /// 先把用户操作保存为本机密文消息，再异步取得接收设备 KeyPackage 并生成 MLS 消息。 / First, save the user operation as this confidential message, and then obtain the receiving device KeyPackage asynchronously and generate the MLS message.
   ///
-  /// 本行已经是会话与消息列表的真值，不是 UI 临时气泡。`messageBytesHex` 为空
-  /// 明确表示“尚未转换为 MLS Message”；正文保存于系统保护数据库，
-  /// 聊天服务模块与系统推送均看不到本行。
+  /// 本行已经是会话与消息列表的真值，不是 UI 临时气泡。`messageBytesHex` 为空 / This line is already the true value of the session and message list, not the UI temporary bubble. `messageBytesHex` is empty
+  /// 明确表示“尚未转换为 MLS Message”；正文保存于系统保护数据库， / It clearly indicates that "it has not been converted to MLS Message"; the body is saved in the system protection database,
+  /// 聊天服务模块与系统推送均看不到本行。 / The chat service module and system push can't see this line.
   Future<void> savePendingOutgoingMessage({
     required ChatBindingFenceToken bindingToken,
     required String ownerUserId,
@@ -1056,8 +1056,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 按创建顺序读取本机待加密消息；失败必须保留原行，禁止跳过前一条推进同会话
-  /// MLS ratchet。可选过滤只用于当前聊天窗口的定向补发。
+  /// 按创建顺序读取本机待加密消息；失败必须保留原行，禁止跳过前一条推进同会话 / Read the local message to be encrypted in the order of creation; failure must keep the original line, and it is forbidden to skip the previous one to advance the same session.
+  /// MLS ratchet。可选过滤只用于当前聊天窗口的定向补发。 / MLS ratchet. The optional filter is only used for the directional reissue of the current chat window.
   Future<List<ChatPendingOutgoingMessage>> readPendingOutgoingMessages({
     required ChatBindingFenceToken bindingToken,
     required String ownerUserId,
@@ -1154,7 +1154,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         expectedBindingScope: bindingToken.bindingScope,
       );
       _requireResolvedBinding(bindingToken: bindingToken, binding: binding);
-      // 载荷校验在事务外完成，最终写入仍须复核持久绑定代次。
+      // 载荷校验在事务外完成，最终写入仍须复核持久绑定代次。 / The load verification is completed outside the transaction, and the final writing still needs to review the persistent binding generation.
       final prepared = _prepareMessage(plaintext);
       final summary = prepared.summary;
       await _chatIsar.writeTxn((isar) async {
@@ -1230,8 +1230,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
               pendingMedia.byteSize <= 0) {
             throw StateError('Chat 待投递媒体与正式 Message 上下文不一致');
           }
-          // 媒体控制消息、待发送 Message、附件投递事实与旧 pending 删除必须
-          // 原子成立。掉电后不能只剩媒体气泡却没有对应附件投递事实。
+          // 媒体控制消息、待发送 Message、附件投递事实与旧 pending 删除必须 / Media control message, message to be sent, attachment delivery fact and old pending deletion must
+          // 原子成立。掉电后不能只剩媒体气泡却没有对应附件投递事实。 / is atomic. After a power loss, a media bubble must not remain without its corresponding attachment-delivery record.
           await isar.chatOutgoingMediaEntitys
               .putByOwnerUserIdAttachmentIdRecipientUserId(
                 ChatOutgoingMediaEntity()
@@ -1246,8 +1246,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
               );
         }
         if (pendingLocalMessageId != null) {
-          // 正式应用消息、出站队列和待加密行替换必须处于同一 Isar 事务；
-          // 崩溃后只能看到旧待发送行或完整正式 Message，不能出现 UI 消息丢失。
+          // 正式应用消息、出站队列和待加密行替换必须处于同一 Isar 事务； / The final application message, outbound queue, and replacement of pending-encryption rows must be committed in the same Isar transaction;
+          // 崩溃后只能看到旧待发送行或完整正式 Message，不能出现 UI 消息丢失。 / After the crash, only the old pending line or the complete official Message can be seen, and the UI message cannot be lost.
           await isar.chatMessageEntitys.deleteByOwnerUserIdMessageId(
             ownerUserId,
             pendingLocalMessageId,
@@ -1280,7 +1280,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 本机事务成功返回后，调用方才可确认原生MLS处理结果及服务端接收。
+  /// 本机事务成功返回后，调用方才可确认原生MLS处理结果及服务端接收。 / After the native transaction is successfully returned, the caller can confirm the native MLS processing results and server reception.
   @override
   Future<void> saveIncomingMessage({
     required ChatBindingFenceToken bindingToken,
@@ -1309,8 +1309,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await _requireBindingTokenInTxn(isar, bindingToken);
         final existing = await isar.chatMessageEntitys
             .getByOwnerUserIdMessageId(ownerUserId, message.messageId);
-        // WSS 与七天邮箱可能送达同一 Message；重复项只由运行态继续 ACK，
-        // 不能再次推进会话未读数或覆盖最后消息时间。
+        // WSS 与七天邮箱可能送达同一 Message；重复项只由运行态继续 ACK， / WSS and the seven-day mailbox may deliver the same Message; duplicate items can only be continued by the running state ACK,
+        // 不能再次推进会话未读数或覆盖最后消息时间。 / The unread number of the session cannot be advanced again or the last message time cannot be overwritten.
         if (existing != null) {
           if (existing.direction == 'incoming') {
             return;
@@ -1475,7 +1475,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 读取发送设备上尚未被 聊天服务模块持久接收的待重试密文。
+  /// 读取发送设备上尚未被 聊天服务模块持久接收的待重试密文。 / Read the retry cipertext that has not been permanently received by the chat service module on the sending device.
   Future<List<ChatQueuedMessage>> readQueuedMessages({
     required ChatBindingFenceToken bindingToken,
     required String ownerUserId,
@@ -1485,8 +1485,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     _requireWriterContext(bindingToken: bindingToken, ownerUserId: ownerUserId);
     return _chatIsar.read((isar) async {
       await _requireBindingTokenInTxn(isar, bindingToken);
-      // 页面重试只读取当前 conversationId 索引范围；账户级后台任务没有会话
-      // 过滤时才遍历本账户队列，避免打开一个窗口就驱动无关会话的网络副作用。
+      // 页面重试只读取当前 conversationId 索引范围；账户级后台任务没有会话 / Page-level retries read only the indexed range for the current conversationId; account-level background work has no conversation
+      // 过滤时才遍历本账户队列，避免打开一个窗口就驱动无关会话的网络副作用。 / Only when filtering can you go through the queue of this account to avoid the network side effects of driving irrelevant sessions by opening a window.
       final rows = conversationId == null
           ? await isar.chatOutboundQueueEntitys
                 .filter()
@@ -1521,7 +1521,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 登记一条逐收件人附件控制投递事实。
+  /// 登记一条逐收件人附件控制投递事实。 / Register a recipient's attachment to control the delivery facts.
   Future<void> recordOutgoingMedia({
     required ChatBindingFenceToken bindingToken,
     required String ownerUserId,
@@ -1550,7 +1550,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 当前收件人的附件投递完成后删除该 (媒体, 成员) 事实。
+  /// 当前收件人的附件投递完成后删除该 (媒体, 成员) 事实。 / Delete the (media, member) fact after the attachment of the current recipient is delivered.
   Future<void> deleteOutgoingMedia(
     String ownerUserId,
     String attachmentId,
@@ -1569,7 +1569,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 读取待完成的附件控制投递事实，可按收件人过滤。
+  /// 读取待完成的附件控制投递事实，可按收件人过滤。 / Read the pending attachment control delivery facts, which can be filtered by recipient.
   Future<List<ChatPendingMedia>> readPendingOutgoingMedia({
     required ChatBindingFenceToken bindingToken,
     required String ownerUserId,
@@ -1616,9 +1616,9 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  // ==== 私密小群 ====
+  // ==== 私密小群 ==== / ==== Private small group ====
 
-  /// 建群/入群时落群会话壳与唯一群名记录。
+  /// 建群/入群时落群会话壳与唯一群名记录。 / When building a group/entering a group, the group session shell and the unique group name record.
   @override
   Future<void> upsertGroupShell({
     required ChatBindingFenceToken bindingToken,
@@ -1679,7 +1679,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 按 MLS 名册（user ID→角色）覆盖群成员镜像，并更新 epoch；人数只从成员记录取得。
+  /// 按 MLS 名册（user ID→角色）覆盖群成员镜像，并更新 epoch；人数只从成员记录取得。 / Overwrite the group member mirror image according to the MLS roster (user ID → role) and update the epoch; the number of people is only obtained from the member record.
   @override
   Future<void> reconcileGroupRoster({
     required ChatBindingFenceToken bindingToken,
@@ -1763,7 +1763,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 退群/被移除:本机标记已退,停止参与。
+  /// 退群/被移除:本机标记已退,停止参与。 / Withdraw from the group/be removed: The local mark has been withdrawn, stop participating.
   @override
   Future<void> markGroupLeft(
     String ownerUserId,
@@ -1784,7 +1784,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 群名只写群记录；会话展示直接读同一真源。空名忽略。
+  /// 群名只写群记录；会话展示直接读同一真源。空名忽略。 / The group name only writes the group record; the conversation display directly reads the same true source. Ignore the empty name.
   @override
   Future<void> renameGroup(
     String ownerUserId,
@@ -1810,7 +1810,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 缓冲一条乱序群 Commit(键 groupId+messageEpoch)。
+  /// 缓冲一条乱序群 Commit(键 groupId+messageEpoch)。 / Buffer a disordered group Commit (key groupId+messageEpoch).
   @override
   Future<void> bufferGroupCommit({
     required ChatBindingFenceToken bindingToken,
@@ -1835,7 +1835,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 读取指定 epoch 中本轮尚未处理的最早密文。
+  /// 读取指定 epoch 中本轮尚未处理的最早密文。 / Read the earliest ciphertext that has not been processed in this round in the specified epoch.
   @override
   Future<EncryptedMessage?> readGroupPendingCommit(
     String ownerUserId,
@@ -1864,9 +1864,9 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 群发出:一条逻辑消息 + N 条按收件人的出站队列(投递/重试复用 1:1 路径)。
+  /// 群发出:一条逻辑消息 + N 条按收件人的出站队列(投递/重试复用 1:1 路径)。 / Group output: a logical message + N outgoing queues according to the recipient (delivery/retry to reuse the 1:1 path).
   ///
-  /// 收件人直接使用冻结设备消息的路由，不另建 user ID 自映射。
+  /// 收件人直接使用冻结设备消息的路由，不另建 user ID 自映射。 / The recipient directly uses the route of the frozen device message without building a separate user ID self-mapping.
   @override
   Future<void> saveOutgoingGroupMessage({
     required ChatBindingFenceToken bindingToken,
@@ -1962,7 +1962,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 群收到:一条入站逻辑消息(该成员就收到一封)。会话保持群名,不被发送方覆盖。
+  /// 群收到:一条入站逻辑消息(该成员就收到一封)。会话保持群名,不被发送方覆盖。 / The group received: an inbound logic message (the member received one). The session maintains the group name and is not covered by the sender.
   @override
   Future<void> saveIncomingGroupMessage({
     required ChatBindingFenceToken bindingToken,
@@ -2025,7 +2025,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
-  /// 更新群会话的摘要与未读数,群名只读group记录，类型保持group。
+  /// 更新群会话的摘要与未读数,群名只读group记录，类型保持group。 / Update the group conversation's summary and unread count; read its name only from the group record, and keep its type as group.
   Future<void> _touchGroupConversationInTxn({
     required Isar isar,
     required String ownerUserId,
@@ -2102,9 +2102,9 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     final existing = await isar.chatConversationEntitys
         .getByOwnerUserIdConversationId(ownerUserId, conversationId);
     final entity = existing ?? ChatConversationEntity();
-    // 待发送行按创建顺序转换为正式 Message。转换较早消息时，不能把已经由
-    // 后续待发送消息推进的会话摘要和排序时间回退，否则下一条暂时失败会让列表
-    // 长期显示旧消息。投递状态只保存在消息行。
+    // 待发送行按创建顺序转换为正式 Message。转换较早消息时，不能把已经由 / The line to be sent is converted into a formal Message in the order of creation. When converting earlier messages, you can't
+    // 后续待发送消息推进的会话摘要和排序时间回退，否则下一条暂时失败会让列表 / The session summary and sorting time of the subsequent message to be sent will be pushed back, otherwise the next temporary failure will make the list
+    // 长期显示旧消息。投递状态只保存在消息行。 / Display old news for a long time. The delivery status is only saved in the message line.
     final replacesLatest =
         existing == null || updatedAtMillis >= existing.updatedAtMillis;
     entity
@@ -2125,8 +2125,8 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
   }
 }
 
-/// 对已经通过本机密文认证的正文继续执行目标载荷验真。严格协议不接受旧格式、
-/// 别名或额外字段；展示边界只隔离异常行，不迁移、不改写、更不删除原始密文。
+/// 对已经通过本机密文认证的正文继续执行目标载荷验真。严格协议不接受旧格式、 / Continue to execute the target payload verification for the text that has passed the authentication of this confidential text. The strict agreement does not accept the old format,
+/// 别名或额外字段；展示边界只隔离异常行，不迁移、不改写、更不删除原始密文。 / Alias or additional fields; the display boundary only isolates abnormal lines, and does not migrate, does not rewrite, and does not delete the original text.
 ChatMessageDisplayBatch filterChatMessagesForDisplay(
   Iterable<ChatStoredMessage> messages, {
   int initialIntegrityFailureCount = 0,
@@ -2158,7 +2158,7 @@ ChatMessageDisplayBatch filterChatMessagesForDisplay(
   );
 }
 
-/// [lastMessage] 来自当前CID所属的系统保护记录。
+/// [lastMessage] 来自当前CID所属的系统保护记录。 / [lastMessage] From the system protection record to which the current CID belongs.
 ChatConversationPreview _conversationPreviewFromEntity(
   ChatConversationEntity row,
   String lastMessage,
@@ -2176,7 +2176,7 @@ ChatConversationPreview _conversationPreviewFromEntity(
   );
 }
 
-/// [plaintext] 是MLS接收后保存在当前CID所属系统保护记录中的消息内容。
+/// [plaintext] 是MLS接收后保存在当前CID所属系统保护记录中的消息内容。 / [Plaintext] is the message content saved in the current CID system protection record after MLS receives it.
 ChatStoredMessage _messageFromEntity(ChatMessageEntity row, String? plaintext) {
   return ChatStoredMessage(
     messageId: row.messageId,
@@ -2191,8 +2191,8 @@ ChatStoredMessage _messageFromEntity(ChatMessageEntity row, String? plaintext) {
   );
 }
 
-/// 重试必须沿用 message 创建顺序，尤其要保证 Welcome 先于紧随其后的
-/// Application；`updatedAtMillis` 会在每次尝试时变化，不能承担 MLS 排序。
+/// 重试必须沿用 message 创建顺序，尤其要保证 Welcome 先于紧随其后的 / Retry must follow the message creation order, especially to ensure that Welcome comes first.
+/// Application；`updatedAtMillis` 会在每次尝试时变化，不能承担 MLS 排序。 / Application; `updatedAtMillis` will change every time you try and cannot bear the MLS sorting.
 int _queuedMessageCreatedAt(ChatOutboundQueueEntity row) {
   try {
     return EncryptedMessage.fromBuffer(_hexToBytes(row.messageBytesHex))
@@ -2246,8 +2246,8 @@ ChatMessageEntity _messageEntity({
 }
 
 String _messageSummary(String? plaintext) {
-  // 摘要一律从唯一目标载荷解码：文本取正文，媒体/贴纸取类型化占位
-  // ([图片]/[视频]/[文件] 名/[贴纸])；缺失或异常结构失败关闭。
+  // 摘要一律从唯一目标载荷解码：文本取正文，媒体/贴纸取类型化占位 / Abstracts are all decoded from the unique target load: the text is taken from the body, and the media/stickers are taken from the typed place.
+  // ([图片]/[视频]/[文件] 名/[贴纸])；缺失或异常结构失败关闭。 / ([Picture]/[Video]/[File] Name/[Sticker]); Missing or abnormal structure failed to close.
   if (plaintext == null) {
     throw const FormatException('Chat 消息缺失目标载荷');
   }
@@ -2288,7 +2288,7 @@ List<int> _hexToBytes(String value) {
   return bytes;
 }
 
-/// 一条消息的正文、摘要与搜索索引，只保存单次同步准备结果。
+/// 一条消息的正文、摘要与搜索索引，只保存单次同步准备结果。 / The body, summary and search index of a message only save the single synchronous preparation results.
 class _StoredMessageContent {
   const _StoredMessageContent({
     required this.payload,
@@ -2313,7 +2313,7 @@ List<String> _searchTokens(String text) {
 ///
 /// The binding token is supplied by the host so 公民聊天 does not depend on a
 /// wallet, database engine, account format, or chain-specific binding model.
-/// 重新验密当前组的缓冲消息。只有确认落库的原消息才能退出缓冲。
+/// 重新验密当前组的缓冲消息。只有确认落库的原消息才能退出缓冲。 / Verify and decrypt buffered messages for the current group again. Remove an original message from the buffer only after confirming that it has been persisted.
 extension ChatPendingInbound<TBindingToken> on ChatFlowStore<TBindingToken> {
   Future<List<EncryptedMessage>> replayPendingInbound({
     required TBindingToken bindingToken,
@@ -2345,7 +2345,7 @@ extension ChatPendingInbound<TBindingToken> on ChatFlowStore<TBindingToken> {
             continue;
           }
         } catch (_) {
-          // 单条验密或写入失败继续保留，允许同组的其他准确密文前进。
+          // 单条验密或写入失败继续保留，允许同组的其他准确密文前进。 / A single password verification or write failure continues to be retained, allowing other accurate citertexts in the same group to move forward.
         }
         index++;
       }

@@ -1,4 +1,4 @@
-// 钱包主页及多账户交互。
+// 钱包主页及多账户交互。 / Wallet homepage and multi-account interaction.
 
 import 'package:citizen_widgets/balance.dart';
 import 'package:citizen_topup/store.dart';
@@ -39,16 +39,16 @@ import 'package:citizen_wallet/onboarding/flow.dart'
 import 'package:citizen_wallet/account/card.dart'
     show WalletActionCardState, WalletDetailBody;
 
-// 读取SDK真实目录，展示并管理钱包账户及名称、默认选择和入口。
+// 读取SDK真实目录，展示并管理钱包账户及名称、默认选择和入口。 / Read the real directory of the SDK, display and manage the wallet account and name, default selection and entrance.
 
-/// App只保留公开目录与本次读取的归还动作；SDK私有资源仍由默认读取器持有。
+/// App只保留公开目录与本次读取的归还动作；SDK私有资源仍由默认读取器持有。 / The App only retains the public directory and the return action of this reading; the SDK private resources are still held by the default reader.
 typedef WalletSnapshot = ({
   CitizenWalletState state,
   Future<void> Function() release,
 });
 
-/// App钱包页面实际使用的读取和动作函数；不实现SDK接口，也不创建SDK私有资源。
-/// 缺省字段沿用原SDK路径，资源的取得、提交和归还仍由SDK完成。
+/// App钱包页面实际使用的读取和动作函数；不实现SDK接口，也不创建SDK私有资源。 / The reading and action functions actually used on the App wallet page; do not implement the SDK interface, and do not create SDK private resources.
+/// 缺省字段沿用原SDK路径，资源的取得、提交和归还仍由SDK完成。 / The default field follows the original SDK path, and the acquisition, submission and return of resources are still completed by the SDK.
 final class WalletActions {
   const WalletActions({
     this.snapshot,
@@ -119,13 +119,13 @@ enum _WalletLoadState {
   refreshFailure,
 }
 
-/// 钱包列表页（单列横向卡片）：
-/// - 正常态：唯一热钱包的各账户行 + 冷钱包行并列，点账户行进账户详情，
-///   点冷钱包行进冷钱包详情；
-/// - 选择交易钱包态（selectForTrade）：逐个展示正常冷热账户，返回精确付款账户，不修改默认身份；
-/// - 钱包/账户图标按冷热配色：热=红 / 冷=蓝(离线签名设备调性)；
-/// - 冷钱包行保留既有行为；热钱包账户行的竖三点菜单提供
-///   「扫一扫 / 重命名 / 删除钱包或删除账户」，整卡点击进入账户详情。
+/// 钱包列表页（单列横向卡片）： / Wallet list page (single horizontal card):
+/// - 正常态：唯一热钱包的各账户行 + 冷钱包行并列，点账户行进账户详情， / - Normal state: each account line + cold wallet line of the only hot wallet is juxtaposed, click the account to enter the account details,
+///   点冷钱包行进冷钱包详情； / Click the cold wallet to enter the details of the cold wallet;
+/// - 选择交易钱包态（selectForTrade）：逐个展示正常冷热账户，返回精确付款账户，不修改默认身份； / - Select the transaction wallet status (selectForTrade): display normal hot and cold accounts one by one, return to the exact payment account, and do not modify the default identity;
+/// - 钱包/账户图标按冷热配色：热=红 / 冷=蓝(离线签名设备调性)； / - Wallet/account icon according to hot and cold color matching: hot = red / cold = blue (offline signature device tone);
+/// - 冷钱包行保留既有行为；热钱包账户行的竖三点菜单提供 / - The cold wallet line retains the existing behavior; the vertical three-point menu of the hot wallet account line provides
+///   「扫一扫 / 重命名 / 删除钱包或删除账户」，整卡点击进入账户详情。 / "Scan / Rename / Delete Wallet or Delete Account", click the whole card to enter the account details.
 class _WalletTabState extends State<WalletTab> {
   CitizenWalletState? _state;
   List<CitizenWalletStateAccount>? _orderPreview;
@@ -164,7 +164,7 @@ class _WalletTabState extends State<WalletTab> {
     return null;
   }
 
-  // 两类名称只作展示接线：热钱包读独立profile标签，冷钱包读单账户记录标签。
+  // 两类名称只作展示接线：热钱包读独立profile标签，冷钱包读单账户记录标签。 / The two types of names are only for display wiring: hot wallet reads the independent profile label, and cold wallet reads the single account record label.
   String _walletName(CitizenWalletStateAccount wallet) =>
       wallet.signMode == CitizenWalletSignMode.hot
       ? _state!.hotProfile!.walletName
@@ -221,7 +221,7 @@ class _WalletTabState extends State<WalletTab> {
     super.dispose();
   }
 
-  // 资源由SDK登记并兜底释放；页面只归还其引用，释放失败不伪造成功。
+  // 资源由SDK登记并兜底释放；页面只归还其引用，释放失败不伪造成功。 / The SDK registers resources and provides fallback cleanup; the page only releases its reference and must not report success when release fails.
   Future<void> _releaseInspection(CitizenWalletInspection? inspection) async {
     if (inspection == null) {
       return;
@@ -270,7 +270,7 @@ class _WalletTabState extends State<WalletTab> {
       });
     }
     try {
-      // SDK拥有钱包及取消语义；App只限制页面等待，绝不将超时当成底层已退出。
+      // SDK拥有钱包及取消语义；App只限制页面等待，绝不将超时当成底层已退出。 / SDK has wallet and cancellation semantics; App only limits page waiting, and never treats the timeout as the bottom has exited.
       if (_directoryRead != null) {
         throw const CitizenSdkException(
           code: CitizenSdkErrorCode.busy,
@@ -308,7 +308,7 @@ class _WalletTabState extends State<WalletTab> {
         return;
       }
       final state = result is WalletSnapshot ? result.state : inspection!.state;
-      // 首卡先恢复已有本地余额；缓存失败不改变SDK目录事实，也不等待身份或联网。
+      // 首卡先恢复已有本地余额；缓存失败不改变SDK目录事实，也不等待身份或联网。 / The first card restores the existing local balance first; the cache failure does not change the fact of the SDK directory, and does not wait for identity or networking.
       try {
         await _balanceStore.restore(
           state.accounts.map((account) => account.accountId),
@@ -341,14 +341,14 @@ class _WalletTabState extends State<WalletTab> {
             ? _WalletLoadState.initialFailure
             : _WalletLoadState.refreshFailure;
       });
-      // 原刷新失败交互：保留上次快照及横幅，并限频显示原轻提示。
+      // 原刷新失败交互：保留上次快照及横幅，并限频显示原轻提示。 / Original refresh failure interaction: keep the last snapshot and banner, and display the original light prompt at a limited frequency.
       if (_state != null) {
         _showWalletStoreErrorOnce(error, message: '钱包刷新失败，已保留上次成功加载的数据');
       }
     }
   }
 
-  /// 目录刷新等本地清理状态确认；身份及联网余额独立推进，不延长目录单请求。
+  /// 目录刷新等本地清理状态确认；身份及联网余额独立推进，不延长目录单请求。 / Local cleaning status confirmation such as directory refresh; identity and network balance are promoted independently, and the directory order request is not extended.
   Future<void> _refreshWalletDisplay(
     CitizenWalletState state,
     int generation,
@@ -403,8 +403,8 @@ class _WalletTabState extends State<WalletTab> {
   Future<void> _loadIdentity(int generation) async {
     try {
       final sdk = context.read<CitizenSdk>();
-      // 只复用身份业务的原公开结果，不把本地绑定存在等同于公民资格。
-      // Chat回调保持惰性；读取钱包徽标不创建聊天运行态。
+      // 只复用身份业务的原公开结果，不把本地绑定存在等同于公民资格。 / Only reuse the original public results of the identity business, and do not equate the existence of local binding with citizenship.
+      // Chat回调保持惰性；读取钱包徽标不创建聊天运行态。 / Chat callback remains lazy; reading the wallet logo does not create a chat running state.
       final identity = await MyIdService(
         wallet: sdk,
         getWalletState: widget.actions?.state,
@@ -428,7 +428,7 @@ class _WalletTabState extends State<WalletTab> {
         return;
       }
       setState(() {
-        // 身份服务返回CC58展示地址；经SDK解码后再与目录AccountId比较。
+        // 身份服务返回CC58展示地址；经SDK解码后再与目录AccountId比较。 / The identity service returns the CC58 display address; it is decoded by SDK and then compared with the directory AccountId.
         final address = identity.votingAccountId;
         _identityAccountId = identity.isCitizen && address != null
             ? citizenAccountIdFromBytes(citizenAccountIdBytesFromCc58(address))
@@ -443,7 +443,7 @@ class _WalletTabState extends State<WalletTab> {
     }
   }
 
-  /// 原钱包页八秒内只显示一次本地读取失败提示，不改SDK错误或重试状态。
+  /// 原钱包页八秒内只显示一次本地读取失败提示，不改SDK错误或重试状态。 / The existing wallet page shows a local-read error at most once every eight seconds, without changing SDK errors or retry state.
   void _showWalletStoreErrorOnce(Object? error, {String? message}) {
     final now = DateTime.now();
     final last = _lastWalletStoreSnackAt;
@@ -474,7 +474,7 @@ class _WalletTabState extends State<WalletTab> {
             message = '轻节点正在同步链状态，请稍后再试';
           }
         } on Object {
-          // 同步诊断失败时保留当前操作的原始失败提示。
+          // 同步诊断失败时保留当前操作的原始失败提示。 / Keep the original failure prompt of the current operation when the synchronization diagnosis fails.
         }
       }
     }
@@ -577,12 +577,12 @@ class _WalletTabState extends State<WalletTab> {
           )
           .result;
     } finally {
-      // 原UI退出后不遗留默认账户授权会话，成功消费后的取消为幂等空操作。
+      // 原UI退出后不遗留默认账户授权会话，成功消费后的取消为幂等空操作。 / Do not leave a default-account authorization session behind after the original UI exits; cancellation after successful consumption is an idempotent no-op.
       await signing.cancelSigning(pending.sessionId);
     }
   }
 
-  /// 沿用原钱包重命名弹窗；独立钱包标签和修订由SDK原子写入。
+  /// 沿用原钱包重命名弹窗；独立钱包标签和修订由SDK原子写入。 / Reuse the existing wallet-renaming dialog; the SDK atomically writes the separate wallet label and revision.
   Future<void> _renameWallet(
     CitizenWalletStateAccount? wallet, {
     CitizenWalletDiagnostic? diagnostic,
@@ -624,14 +624,14 @@ class _WalletTabState extends State<WalletTab> {
         );
       },
     );
-    // pop结果早于退场动画；待原弹窗真正移除后才归还文本控制器。
+    // pop结果早于退场动画；待原弹窗真正移除后才归还文本控制器。 / The pop result is earlier than the exit animation; the text controller will not be returned until the original pop-up window is really removed.
     await dialogRoute?.completed;
     controller.dispose();
     if (newName == null || newName.isEmpty || newName == walletName) {
       return;
     }
     try {
-      // 钱包名是纯本机标签，不发布为公开昵称，也不读取资料服务。
+      // 钱包名是纯本机标签，不发布为公开昵称，也不读取资料服务。 / The wallet name is a pure local label, which is not published as a public nickname, and does not read the data service.
       if (widget.actions?.renameWallet != null) {
         await widget.actions!.renameWallet!(
           diagnostic?.walletIndex ?? wallet!.walletIndex,
@@ -671,8 +671,8 @@ class _WalletTabState extends State<WalletTab> {
     }
   }
 
-  /// 非法签名模式不能进入任何签名路径。用户可用本机受保护私钥验证为热钱包；
-  /// 冷钱包必须从“导入冷钱包”重新扫描同一账户，不能仅凭缺少本机私钥猜测。
+  /// 非法签名模式不能进入任何签名路径。用户可用本机受保护私钥验证为热钱包； / The illegal signature mode cannot enter any signature path. Users can use the local protected private key to verify as a hot wallet;
+  /// 冷钱包必须从“导入冷钱包”重新扫描同一账户，不能仅凭缺少本机私钥猜测。 / The cold wallet must rescan the same account from the "Import Cold Wallet", and cannot be guessed just by the lack of the local private key.
   Future<void> _repairBrokenWallet(CitizenWalletDiagnostic wallet) async {
     if (_mutationInProgress) {
       return;
@@ -731,7 +731,7 @@ class _WalletTabState extends State<WalletTab> {
     }
   }
 
-  /// 原清理重试入口只转交现有SDK和关联服务；页面不重建清理计划。
+  /// 原清理重试入口只转交现有SDK和关联服务；页面不重建清理计划。 / The existing cleanup-retry entry point delegates to the current SDK and related services only; the page does not rebuild the cleanup plan.
   Future<void> _retryPendingWalletCleanup({bool explicit = false}) async {
     if (_pendingWalletCleanupInProgress || _mutationInProgress) {
       return;
@@ -803,7 +803,7 @@ class _WalletTabState extends State<WalletTab> {
         );
       },
     );
-    // 结果返回早于退出动画；与原冷钱包弹窗一样等待真正退场后再归还控制器。
+    // 结果返回早于退出动画；与原冷钱包弹窗一样等待真正退场后再归还控制器。 / The result returns earlier than the exit animation; just like the original cold wallet pop-up window, wait for the real exit before returning the controller.
     await dialogRoute?.completed;
     controller.dispose();
     if (name == null || name.isEmpty || name == account.name || !mounted) {
@@ -897,7 +897,7 @@ class _WalletTabState extends State<WalletTab> {
         return;
       }
     }
-    // 原非0热账户直接删除；这里不增加原交互没有的确认弹窗。
+    // 原非0热账户直接删除；这里不增加原交互没有的确认弹窗。 / The original non-0 hot account will be deleted directly; the confirmation pop-up window that the original interaction does not have will not be added here.
     if (!mounted) {
       return;
     }
@@ -910,7 +910,7 @@ class _WalletTabState extends State<WalletTab> {
     bool? removed;
     var cleanupPending = false;
     try {
-      // 跨App业务域清理仍调用现有服务，本步不恢复WalletManager或复制SDK删除实现。
+      // 跨App业务域清理仍调用现有服务，本步不恢复WalletManager或复制SDK删除实现。 / Cross-App business domain cleaning still calls existing services. This step does not restore WalletManager or copy SDK deletion implementation.
       await security.prepareAccountCleanup(
         accountIds: targets.accountIds,
         walletIndexes: targets.walletIndexes,
@@ -1106,7 +1106,7 @@ class _WalletTabState extends State<WalletTab> {
         ),
       );
     } catch (error) {
-      // 目录竞争后重读可见列表，不让用户被留在永远过期的选择页。
+      // 目录竞争后重读可见列表，不让用户被留在永远过期的选择页。 / Re-read the visible list after the directory competition, so that users are not left on the permanently expired selection page.
       if (mounted &&
           error is CitizenSdkException &&
           error.code == CitizenSdkErrorCode.conflict) {
@@ -1542,7 +1542,7 @@ class WalletEntryChooserSheet extends StatelessWidget {
     required this.onImportCold,
   });
 
-  /// 存在热钱包时，按SDK可用算法展示下一个、指定序号两个入口。
+  /// 存在热钱包时，按SDK可用算法展示下一个、指定序号两个入口。 / When there is a hot wallet, the next one and the specified serial number are displayed according to the SDK available algorithm.
   final bool canAddAccount;
   final List<CitizenAccountDerivation> derivations;
   final VoidCallback onAddNextAccount;
@@ -1653,9 +1653,9 @@ class WalletEntryChooserSheet extends StatelessWidget {
   }
 }
 
-/// 空态选项：只提供「导入冷钱包」入口，同样不含热钱包创建 / 导入。
+/// 空态选项：只提供「导入冷钱包」入口，同样不含热钱包创建 / 导入。 / Empty state option: Only the "import cold wallet" entrance is provided, and the hot wallet creation / import is also not included.
 ///
-/// 仅供 wallet_page 自己使用,通过 `@visibleForTesting` 暴露给 widget 测试。
+/// 仅供 wallet_page 自己使用,通过 `@visibleForTesting` 暴露给 widget 测试。 / Only for wallet_page's own use, exposed to widget testing through `@visibleForTesting`.
 @visibleForTesting
 class WalletEmptyChoices extends StatelessWidget {
   const WalletEmptyChoices({super.key, required this.onImportCold});
@@ -1725,15 +1725,15 @@ class WalletEmptyChoices extends StatelessWidget {
   }
 }
 
-/// 单行钱包卡片（横向布局）：
-/// 左侧 46×46 钱包图标(冷热分色) → 中间钱包名（默认标记紧邻名称右上侧）+ 千分位余额 →
-/// 右侧三点菜单（重命名 / 删除）。
+/// 单行钱包卡片（横向布局）： / Single-line wallet card (horizontal layout):
+/// 左侧 46×46 钱包图标(冷热分色) → 中间钱包名（默认标记紧邻名称右上侧）+ 千分位余额 → / Left 46×46 wallet icon (hot and cold color separation) → middle wallet name (the default mark is adjacent to the upper right side of the name) + thousandth balance →
+/// 右侧三点菜单（重命名 / 删除）。 / Three-point menu on the right (rename / delete).
 ///
-/// 整卡 InkWell 点击进入钱包详情；菜单按钮内嵌 PopupMenuButton，
-/// Flutter 默认会拦截 tap 事件，不会冒泡触发整卡 onTap。
+/// 整卡 InkWell 点击进入钱包详情；菜单按钮内嵌 PopupMenuButton， / Click the whole card InkWell to enter the wallet details; the menu button is embedded in PopupMenuButton,
+/// Flutter 默认会拦截 tap 事件，不会冒泡触发整卡 onTap。 / Flutter will intercept the tap event by default and will not bubble to trigger the whole card onTap.
 ///
-/// 仅供 wallet_page 自己使用,通过 `@visibleForTesting`
-/// 暴露给 widget 测试。其他模块禁止直接引用。
+/// 仅供 wallet_page 自己使用,通过 `@visibleForTesting` / Only for wallet_page's own use, through `@visibleForTesting`
+/// 暴露给 widget 测试。其他模块禁止直接引用。 / Expose to widget for testing. Direct reference is prohibited for other modules.
 @visibleForTesting
 class WalletListTile extends StatelessWidget {
   const WalletListTile({
@@ -1757,26 +1757,26 @@ class WalletListTile extends StatelessWidget {
   final CitizenWalletDiagnostic? diagnostic;
   final String walletName;
 
-  /// 固定布局测试的注入值；正式卡片只绑定 wallet 共享状态。
+  /// 固定布局测试的注入值；正式卡片只绑定 wallet 共享状态。 / Fixed the injection value of the layout test; the official card only binds the wallet shared state.
   final BigInt? balanceFen;
   final CitizenBalanceState<CitizenAccountBalance>? balanceState;
 
-  /// 选择模式下隐藏右侧菜单（避免误操作）。
+  /// 选择模式下隐藏右侧菜单（避免误操作）。 / Hide the right menu in the selection mode (to avoid misoperation).
   final bool showActions;
   final VoidCallback onTap;
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
-  /// 是否为链上唯一公民身份绑定的钱包。
+  /// 是否为链上唯一公民身份绑定的钱包。 / Whether it is the only wallet bound to citizenship on the chain.
   final bool isIdentityWallet;
 
-  /// 账户级统一顺序第一项；它等于本机当前默认用户。
+  /// 账户级统一顺序第一项；它等于本机当前默认用户。 / The first item of account-level unified order; it is equal to the current default user of the machine.
   final bool isDefault;
 
-  /// account_id、CC58 或签名模式损坏：不显示余额，改显警示，点击进入严格重标确认。
+  /// account_id、CC58 或签名模式损坏：不显示余额，改显警示，点击进入严格重标确认。 / account_id, CC58 or signature mode damage: the balance is not displayed, the warning is changed, and click to enter the strict re-marking confirmation.
   final bool isBroken;
 
-  /// 删除/默认账户变更期间禁用菜单，禁止第二条写路径并发启动。
+  /// 删除/默认账户变更期间禁用菜单，禁止第二条写路径并发启动。 / Disable the menu during deletion or default-account changes; never start a second concurrent write path.
   final bool actionsEnabled;
 
   @override
@@ -1792,14 +1792,14 @@ class WalletListTile extends StatelessWidget {
   }
 
   Widget _build(BuildContext context) {
-    // 钱包图标按冷热区分配色：热钱包红色，冷钱包蓝色。
+    // 钱包图标按冷热区分配色：热钱包红色，冷钱包蓝色。 / The wallet icon is colored according to hot and cold: hot wallet red, cold wallet blue.
     final isHot =
         (wallet?.signMode ?? diagnostic?.signMode) == CitizenWalletSignMode.hot;
     final iconBg = isHot
         ? AppTheme.danger.withAlpha(20)
         : AppTheme.info.withAlpha(20);
     final iconColor = isHot ? AppTheme.danger : AppTheme.info;
-    // 固定语义标识只区分冷热入口，不含账户、钱包名称或金额。
+    // 固定语义标识只区分冷热入口，不含账户、钱包名称或金额。 / The fixed semantic logo only distinguishes between hot and cold entrances, and does not include the account, wallet name or amount.
     return Semantics(
       identifier: isHot ? 'wallet-hot-row' : 'wallet-cold-row',
       child: Material(
@@ -1812,7 +1812,7 @@ class WalletListTile extends StatelessWidget {
             decoration: AppTheme.cardDecoration(radius: AppTheme.radiusMd),
             child: Row(
               children: [
-                // 左：46×46 钱包图标（按冷热分色）
+                // 左：46×46 钱包图标（按冷热分色） / Left: 46×46 wallet icon (color by hot and cold)
                 Container(
                   width: AppLayout.scaled(context, 46),
                   height: AppLayout.scaled(context, 46),
@@ -1827,7 +1827,7 @@ class WalletListTile extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: AppLayout.scaled(context, 12)),
-                // 中：钱包名 + 千分位余额
+                // 中：钱包名 + 千分位余额 / Middle: wallet name + thousandth-digit balance
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1859,7 +1859,7 @@ class WalletListTile extends StatelessWidget {
                         ],
                       ),
                       SizedBox(height: AppLayout.scaled(context, 4)),
-                      // 坏行的余额没有意义（读不到身份就对不上链），改显警示。
+                      // 坏行的余额没有意义（读不到身份就对不上链），改显警示。 / The balance of the bad line is meaningless (if you can't read the identity, it won't match the chain), and the warning will be changed.
                       if (isBroken)
                         Text(
                           '钱包数据异常，请验证热钱包或重新导入冷钱包',
@@ -1891,7 +1891,7 @@ class WalletListTile extends StatelessWidget {
                   SizedBox(width: AppLayout.scaled(context, 8)),
                   const _WalletBadge(label: '身份钱包', icon: Icons.verified),
                 ],
-                // 右：三点菜单（仅非选择模式）
+                // 右：三点菜单（仅非选择模式） / Right: Three-point menu (non-select mode only)
                 if (showActions) ...[
                   SizedBox(width: AppLayout.scaled(context, 4)),
                   PopupMenuButton<String>(
@@ -1972,13 +1972,13 @@ class _WalletBadge extends StatelessWidget {
   }
 }
 
-/// 默认账户的纯文字标记：无人物图标、胶囊、内边距和点击占位。
+/// 默认账户的纯文字标记：无人物图标、胶囊、内边距和点击占位。 / Pure text tags for default accounts: no character icons, capsules, inner margins and clicks.
 class _DefaultAccountLabel extends StatelessWidget {
   const _DefaultAccountLabel();
 
   @override
   Widget build(BuildContext context) {
-    // 标记属于名称行，只负责展示，不占用任何独立点击区域。
+    // 标记属于名称行，只负责展示，不占用任何独立点击区域。 / The tag belongs to the name line, which is only responsible for display and does not occupy any independent click area.
     return IgnorePointer(
       child: Text(
         '默认',
@@ -1994,12 +1994,12 @@ class _DefaultAccountLabel extends StatelessWidget {
   }
 }
 
-/// 单行账户卡片：唯一热钱包下某个 `//index` 账户。
+/// 单行账户卡片：唯一热钱包下某个 `//index` 账户。 / Single-line account card: a `//index` account under the unique hot wallet.
 ///
-/// 左侧红色钱包图标 → 账户名（默认标记紧邻名称右上侧）+ 链上余额 → 身份徽标（如有）→
-/// 竖三点。整卡点击进入账户详情；扫一扫收进菜单并锁定当前账户。
+/// 左侧红色钱包图标 → 账户名（默认标记紧邻名称右上侧）+ 链上余额 → 身份徽标（如有）→ / Red wallet icon on the left → account name (default mark next to the upper right of the name) + on-chain balance → identity logo (if any) →
+/// 竖三点。整卡点击进入账户详情；扫一扫收进菜单并锁定当前账户。 / Vertical three points. Click the whole card to enter the account details; scan the menu and pinned the current account.
 ///
-/// 仅供 wallet_page 自己使用，通过 `@visibleForTesting` 暴露给 widget 测试。
+/// 仅供 wallet_page 自己使用，通过 `@visibleForTesting` 暴露给 widget 测试。 / Only for wallet_page's own use, exposed to widget testing through `@visibleForTesting`.
 @visibleForTesting
 class WalletAccountTile extends StatelessWidget {
   const WalletAccountTile({
@@ -2023,13 +2023,13 @@ class WalletAccountTile extends StatelessWidget {
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
-  /// 链上唯一公民身份绑定的账户。
+  /// 链上唯一公民身份绑定的账户。 / The only account bound by citizenship on the chain.
   final bool isIdentity;
 
-  /// 账户级统一顺序第一项；只表示当前默认用户，不表示 CID 发生换绑。
+  /// 账户级统一顺序第一项；只表示当前默认用户，不表示 CID 发生换绑。 / The first item of the account-level unified order; it only indicates the current default user, and does not mean that CID has been changed.
   final bool isDefault;
 
-  /// 删除/默认账户变更期间禁用菜单，禁止扫码、重命名或另一条删除路径启动。
+  /// 删除/默认账户变更期间禁用菜单，禁止扫码、重命名或另一条删除路径启动。 / Delete/disable the menu during the default account change, and prohibit scanning, renaming or starting another deletion path.
   final bool actionsEnabled;
   final bool showActions;
 
@@ -2224,14 +2224,14 @@ class _WalletDetailPageState extends State<WalletDetailPage>
         WalletPrivateDisplay<WalletDetailPage> {
   List<wallet_store.Entry> _recentRecords = const [];
 
-  /// 此 key 仅用于链下清算行操作卡，链上余额由 SDK 管理。
+  /// 此 key 仅用于链下清算行操作卡，链上余额由 SDK 管理。 / This key is only used for off-chain liquidation bank operation cards, and the on-chain balance is managed by SDK.
   final GlobalKey<WalletActionCardState> _actionCardKey =
       GlobalKey<WalletActionCardState>();
 
-  /// 整页下拉刷新:
-  /// - 链上余额:调用 SDK 统一读取入口
-  /// - 交易记录：复用唯一历史同步及本地列表重载。
-  /// - 清算行余额:通过 WalletActionCard 读取当前绑定清算行节点余额。
+  /// 整页下拉刷新: / Pull down to refresh the whole page:
+  /// - 链上余额:调用 SDK 统一读取入口 / - On-chain balance: call SDK unified reading entrance
+  /// - 交易记录：复用唯一历史同步及本地列表重载。 / - Transaction record: reuse unique historical synchronization and local list overload.
+  /// - 清算行余额:通过 WalletActionCard 读取当前绑定清算行节点余额。 / - Clearing line balance: Read the current bound clearing line node balance through WalletActionCard.
   Future<void> _onPullRefresh() async {
     await Future.wait<void>([
       Future(() async {
@@ -2241,14 +2241,14 @@ class _WalletDetailPageState extends State<WalletDetailPage>
             widget.wallet.accountId,
           );
         } catch (_) {
-          // 链上余额刷新失败已在卡片内置错误态处理,这里不打断其他刷新
+          // 链上余额刷新失败已在卡片内置错误态处理,这里不打断其他刷新 / The failure of the on-chain balance refresh has been processed in the card's built-in error state, and other refreshes will not be interrupted here.
         }
       }),
       Future(() async {
         try {
           await _actionCardKey.currentState?.refresh();
         } catch (_) {
-          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。
+          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The clearing line node may be unreachable for the time being, and the action card will show that the node is unreachable.
         }
       }),
       refreshTxHistory(),
@@ -2290,7 +2290,7 @@ class _WalletDetailPageState extends State<WalletDetailPage>
         _recentRecords = records;
       });
     } catch (_) {
-      // 加载失败静默忽略，钱包详情页仍可正常使用
+      // 加载失败静默忽略，钱包详情页仍可正常使用 / If the loading fails, ignore it silently, and the wallet details page can still be used normally.
     }
   }
 
@@ -2306,7 +2306,7 @@ class _WalletDetailPageState extends State<WalletDetailPage>
           signingAccount: widget.wallet,
         );
       case 'clearing_bank':
-        // 清算行设置尚未上线，冷热钱包统一只显示占位提示。
+        // 清算行设置尚未上线，冷热钱包统一只显示占位提示。 / The setting of the clearing bank has not been launched yet, and the hot and cold wallet only displays the place-occupying prompt.
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
       case 'seed':
@@ -2316,8 +2316,8 @@ class _WalletDetailPageState extends State<WalletDetailPage>
 
   @override
   Widget build(BuildContext context) {
-    // 不拦截普通路由返回；iOS 左边缘手势、Android 系统返回和 AppBar 返回
-    // 都走同一 Navigator 路径，上一页在路由完成后统一刷新钱包列表。
+    // 不拦截普通路由返回；iOS 左边缘手势、Android 系统返回和 AppBar 返回 / Do not intercept ordinary route return; iOS left edge gesture, Android system return and AppBar return
+    // 都走同一 Navigator 路径，上一页在路由完成后统一刷新钱包列表。 / They all follow the same Navigator path, and the previous page refreshes the wallet list after the routing is completed.
     return Scaffold(
       appBar: AppBar(
         title: const Text('钱包详情'),
@@ -2387,7 +2387,7 @@ class WalletIconRegistry {
   }
 }
 
-/// 冷钱包导入表单。手填或扫码填表后，由用户确认并交给 SDK 导入。
+/// 冷钱包导入表单。手填或扫码填表后，由用户确认并交给 SDK 导入。 / Cold wallet import form. After filling in the form by hand or scanning the code, it will be confirmed by the user and handed over to the SDK for import.
 class ImportColdWalletPage extends StatefulWidget {
   const ImportColdWalletPage({super.key});
 

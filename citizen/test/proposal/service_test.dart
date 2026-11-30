@@ -1,4 +1,4 @@
-// 验证提案查询。
+// 验证提案查询。 / Verify the proposal inquiry.
 
 import 'dart:typed_data';
 import 'dart:io';
@@ -11,7 +11,7 @@ import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService
 import 'package:citizen_citizen/proposal/data.dart' show ProposalMeta;
 import 'package:citizen_citizen/institution/data.dart' show kNrc;
 
-// 验证最终块提案读取、u128编号、冻结票据及缺失损坏区分。
+// 验证最终块提案读取、u128编号、冻结票据及缺失损坏区分。 / Verify the final block proposal reading, u128 number, frozen bill and missing damage distinction.
 
 final signer = Uint8List.fromList(List.filled(32, 1));
 final block = CitizenBlockRef(
@@ -304,7 +304,7 @@ void main() {
           throw StateError('不应读取当前管理员姓名或额外storage');
         },
         getStorageBatch: (at, keys) async {
-          // 冻结人员未恢复当前钱包时仍保留票据；绑定查询不是岗位名称读取。
+          // 冻结人员未恢复当前钱包时仍保留票据；绑定查询不是岗位名称读取。 / The frozen personnel still keep the bill when the current wallet is not restored; the binding query is not the job name reading.
           if (keys.length == 3) return [null, null, null];
           if (keys.length == 2) {
             expect(at.hash, block.hash);
@@ -334,7 +334,7 @@ void main() {
                     0,
                     0,
                     0,
-                    // 已停用岗位仍可为历史冻结票据提供名称，不代表当前授予投票资格。
+                    // 已停用岗位仍可为历史冻结票据提供名称，不代表当前授予投票资格。 / Disabled positions can still provide names for historical frozen tickets, which does not represent the current voting qualification.
                   ]),
           ];
         },

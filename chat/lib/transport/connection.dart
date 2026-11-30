@@ -1,4 +1,4 @@
-// 管理聊天WSS连接、协议及生命周期。
+// 管理聊天WSS连接、协议及生命周期。 / Manage chat WSS connection, protocol and lifecycle.
 
 import 'dart:async';
 import 'dart:io';
@@ -18,9 +18,9 @@ import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:fixnum/fixnum.dart' as fixnum;
 
-// 管理短期聊天许可、WSS连接及同源HTTPS附件路径和事件。
+// 管理短期聊天许可、WSS连接及同源HTTPS附件路径和事件。 / Manage short-term chat licenses, WSS connections and same-source HTTPS attachment paths and events.
 
-/// App签发的短期聊天许可。只接受完整WSS入口，Token只保存在内存中。
+/// App签发的短期聊天许可。只接受完整WSS入口，Token只保存在内存中。 / Short-term chat permission issued by the App. Only the complete WSS entrance is accepted, and the Token is only saved in memory.
 class ChatAccess {
   ChatAccess({
     required this.realtimeUrl,
@@ -76,7 +76,7 @@ class ChatAccess {
     final control = frame.isEmpty ? null : ChatFrame.fromBuffer(frame);
     if (control != null) {
       final value = control;
-      // 明文单文件限制已由聊天模块注入的mediaLimits在加密前检查，不能用明文上限再拒绝合法MLS密文。
+      // 明文单文件限制已由聊天模块注入的mediaLimits在加密前检查，不能用明文上限再拒绝合法MLS密文。 / The mediaLimits that has been injected by the chat module is checked before encryption, and the legal MLS ciphertext cannot be rejected with the plaintext upper limit.
       input['begin_attachment'] = value.hasBeginAttachment() ? 1 : 0;
       costs.addAll({'device_frames': 1, 'device_frame_bytes': frame.length});
       if (value.hasBeginAttachment() &&
@@ -128,7 +128,7 @@ class ChatAccess {
           _knownAttachments[control!.completeAttachment.attachmentId] = true;
         } else if (errorCode == 'not_found') {
           _knownAttachments[control!.completeAttachment.attachmentId] = false;
-        } // 未完成或未知不抹掉已确认存在的附件；只有not_found证明不存在。
+        } // 未完成或未知不抹掉已确认存在的附件；只有not_found证明不存在。 / Unfinished or unknown does not erase the confirmed attachment; only not_found proves that it does not exist.
       }
       if (control?.hasBeginAttachment() == true && accepted) {
         _knownAttachments[control!.beginAttachment.attachment.attachmentId] =
@@ -168,7 +168,7 @@ class ChatAccess {
     }
   }
 
-  /// 附件仅派生同主机/端口HTTPS地址；不接受第二地址或路径穿越标识。
+  /// 附件仅派生同主机/端口HTTPS地址；不接受第二地址或路径穿越标识。 / The attachment only derives the HTTPS address of the same host/port; the second address or path crossing identification is not accepted.
   Uri attachmentChunkUrl(String ownerCid, String attachmentId, int chunkIndex) {
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(ownerCid) ||
         !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(attachmentId) ||
@@ -190,7 +190,7 @@ typedef ChatServiceTransportFactory = ChatServiceTransport Function({
   required ChatAccessProvider accessProvider,
 });
 
-/// 聊天服务模块邮箱返回的一条按设备隔离的 OpenMLS 密文。
+/// 聊天服务模块邮箱返回的一条按设备隔离的 OpenMLS 密文。 / An OpenMLS cidtext isolated by device returned by the chat service module mailbox.
 abstract interface class ChatMailboxMessage {
   String get messageId;
   String get senderUserId;
@@ -205,14 +205,14 @@ sealed class ChatServiceEvent {
   const ChatServiceEvent();
 }
 
-/// 已经提交至可靠邮箱的设备密文。
+/// 已经提交至可靠邮箱的设备密文。 / The device cipertext has been submitted to the reliable mailbox.
 final class ChatMessageAvailableEvent extends ChatServiceEvent {
   const ChatMessageAvailableEvent({required this.message});
 
   final ChatMailboxMessage message;
 }
 
-/// 推送只表示可靠邮箱可能变化，不携带发送者、会话或消息内容。
+/// 推送只表示可靠邮箱可能变化，不携带发送者、会话或消息内容。 / Push only indicates that the reliable mailbox may change, without carrying the sender, session or message content.
 final class ChatPushWake {
   const ChatPushWake();
 }
@@ -239,7 +239,7 @@ abstract interface class AttachmentTransfer {
   Future<void> abortAttachment(String attachmentId);
 }
 
-/// 公民聊天 运行时唯一远程合同。控制面只允许 WSS Protobuf，附件只允许 HTTPS。
+/// 公民聊天 运行时唯一远程合同。控制面只允许 WSS Protobuf，附件只允许 HTTPS。 / Citizen chat is the only remote contract at runtime. Only WSS Protobuf is allowed on the control surface, and only HTTPS is allowed on the attachment.
 abstract interface class ChatServiceTransport
     implements ChatTransport, AttachmentTransfer {
   String? get lastRealtimeDiagnosticCode;
@@ -269,9 +269,9 @@ abstract interface class ChatServiceTransport
   });
 }
 
-/// 公民聊天 只存在 聊天服务模块这一种远程传输。
+/// 公民聊天 只存在 聊天服务模块这一种远程传输。 / Citizen chat only exists in the chat service module, which is a kind of remote transmission.
 
-/// 一条密文消息被 聊天服务模块明确接受后的结果。
+/// 一条密文消息被 聊天服务模块明确接受后的结果。 / The result of a secret message being clearly accepted by the chat service module.
 class ChatDeliveryResult {
   const ChatDeliveryResult({
     required this.messageId,
@@ -284,7 +284,7 @@ class ChatDeliveryResult {
   final String? errorMessage;
 }
 
-/// 页面和 OpenMLS 流程只依赖密文投递，不接触 WSS、HTTPS 或部署实现。
+/// 页面和 OpenMLS 流程只依赖密文投递，不接触 WSS、HTTPS 或部署实现。 / The page and OpenMLS process only rely on cypertext delivery and do not touch WSS, HTTPS or deployment implementation.
 abstract interface class ChatTransport {
   Future<ChatDeliveryResult> sendEncryptedMessage({
     required String messageId,
@@ -328,7 +328,7 @@ final class _IoChatSocket implements ChatSocket {
   }
 }
 
-// 系统 WebSocket 握手仍负责 TLS/升级校验；在它取得的实际 HTTP 请求上关闭重定向。
+// 系统 WebSocket 握手仍负责 TLS/升级校验；在它取得的实际 HTTP 请求上关闭重定向。 / The system WebSocket handshake is still responsible for TLS/escalation verification; turn off redirection on the actual HTTP request it obtains.
 final class _HandshakeClient implements HttpClient {
   _HandshakeClient(this.client);
   final HttpClient client;
@@ -368,7 +368,7 @@ Future<ChatSocket> _connectIoSocket(
           await socket.close(WebSocketStatus.normalClosure);
           throw const ChatConnectionException('realtime_connect_cancelled');
         }
-        // 协议级Ping由平台回复，不发送会唤醒服务端的业务保活帧。
+        // 协议级Ping由平台回复，不发送会唤醒服务端的业务保活帧。 / The protocol-level Ping is replied by the platform, and the business protection frame that will wake up the server is not sent.
         socket.pingInterval = const Duration(seconds: 25);
         return _IoChatSocket(socket, client);
       });
@@ -449,7 +449,7 @@ final class _MailboxMessage implements ChatMailboxMessage {
       recipientUserId = message.recipientUserId,
       recipientDeviceId = message.recipientDeviceId,
       conversationId = message.conversationId,
-      // Runtime 要复核完整外层路由与原生收据；不能只交付里面的 MLS 密文。
+      // Runtime 要复核完整外层路由与原生收据；不能只交付里面的 MLS 密文。 / Runtime should review the complete outer routing and native receipt; you can't just deliver the MLS cirtext inside.
       messageBytes = List<int>.unmodifiable(message.writeToBuffer()),
       createdAtMillis = message.createdAtMillis.toInt();
 
@@ -487,7 +487,7 @@ final class _PendingCommand<T> {
   SquareResourceLease? resource;
 }
 
-/// 公民聊天 唯一正式传输。一个连接同一时刻只允许一个命令等待响应。
+/// 公民聊天 唯一正式传输。一个连接同一时刻只允许一个命令等待响应。 / Citizen chat is the only official transmission. A connection only allows one command to wait for response at the same time.
 final class ChatConnection implements ChatServiceTransport {
   ChatConnection({
     required this.identity,
@@ -616,7 +616,7 @@ final class ChatConnection implements ChatServiceTransport {
         throw const ChatConnectionException('realtime_socket_failed');
       }
       _ensureCurrent(generation);
-      _handshakeClient = null; // 升级后由 _IoChatSocket 接管同一 client。
+      _handshakeClient = null; // 升级后由 _IoChatSocket 接管同一 client。 / After the upgrade, _IoChatSocket will take over the same client.
       if (socket.protocol != 'chat') {
         _closeActions.add(_CloseAction(socket.close));
         await _closeResources();
@@ -632,7 +632,7 @@ final class ChatConnection implements ChatServiceTransport {
         onTimeout: () =>
             throw const ChatConnectionException('realtime_ready_timeout'),
       );
-      // 先接管 HTTP 所有权，之后每个异步阶段失败均由同一回收路径收口。
+      // 先接管 HTTP 所有权，之后每个异步阶段失败均由同一回收路径收口。 / Take ownership of HTTP first, then use the same cleanup path for failures at every asynchronous stage.
       _attachments = ChatAttachmentTransport(
         access: access,
         adapter: _httpAdapterFactory(),
@@ -834,7 +834,7 @@ final class ChatConnection implements ChatServiceTransport {
       background: background,
     );
     final command = pending as _PendingCommand<Object?>;
-    // 当前命令仍独占响应；用户命令只越过尚未取得队头的补收与 ACK。
+    // 当前命令仍独占响应；用户命令只越过尚未取得队头的补收与 ACK。 / The current command still responds exclusively; the user's command only crosses the replenishment and ACK that has not yet been obtained.
     final waitingBackground = background
         ? -1
         : _commands.indexWhere((item) => item.background && !item.sent);
@@ -857,7 +857,7 @@ final class ChatConnection implements ChatServiceTransport {
     if (command.sent) {
       return;
     }
-    command.sent = true; // 仅锁住本队头；响应计时在实际发送之后开始。
+    command.sent = true; // 仅锁住本队头；响应计时在实际发送之后开始。 / Only lock the head of the team; the response timing starts after the actual transmission.
     unawaited(_dispatch(command));
   }
 
@@ -865,7 +865,7 @@ final class ChatConnection implements ChatServiceTransport {
     final generation = _generation;
     var sending = false;
     try {
-      // 同一份已校验字节用于预检和发送，不重复编码或接受队列期间的帧变更。
+      // 同一份已校验字节用于预检和发送，不重复编码或接受队列期间的帧变更。 / The same verified byte is used for pre-checking and sending, and does not repeat the encoding or accept the frame changes during the queue.
       final bytes = command.bytes;
       command.resource = await _access?.reserveResources(
         'chat_command',
@@ -1204,8 +1204,8 @@ final class ChatConnection implements ChatServiceTransport {
       ..cipherByteSize = fixnum.Int64(cipherByteSize)
       ..cipherSha256 = actualWholeHash
       ..createdAtMillis = fixnum.Int64(createdAtMillis);
-    // 只有 Ready 是完成证明。未得到证明时以原元数据继续幂等 begin；
-    // storage_unavailable 也可能是缺块断言失败，不能据此 abort 或声称成功。
+    // 只有 Ready 是完成证明。未得到证明时以原元数据继续幂等 begin； / Only Ready proves completion. Until that proof is obtained, continue idempotent begin calls with the original metadata;
+    // storage_unavailable 也可能是缺块断言失败，不能据此 abort 或声称成功。 / storage_unavailable may also be the failure of missing block assertions, which cannot be aborted or claimed to be successful.
     if (await _attachmentIsComplete(attachmentId)) {
       return;
     }
@@ -1409,7 +1409,7 @@ final class ChatConnection implements ChatServiceTransport {
     if (existing != null) {
       return existing;
     }
-    // 代际先失效，再等待资源关闭。迟到 provider/socket 和旧 stream 不能重新交付。
+    // 代际先失效，再等待资源关闭。迟到 provider/socket 和旧 stream 不能重新交付。 / The generation fails first, and then waits for the resource to be closed. Late provider/socket and old stream cannot be redelivered.
     ++_generation;
     _connectResource?.cancel();
     _connectResource = null;
@@ -1472,7 +1472,7 @@ final class ChatConnection implements ChatServiceTransport {
               try {
                 await callback().timeout(_responseDeadline);
               } catch (_) {
-                /* 回调不改变资源关闭结果。 */
+                /* 回调不改变资源关闭结果。 / The callback does not change the result of resource closure. */
               }
             }
           }

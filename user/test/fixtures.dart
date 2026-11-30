@@ -1,4 +1,4 @@
-// 提供创作者、会员和主页测试共用的夹具。
+// 提供创作者、会员和主页测试共用的夹具。 / Provide fixtures shared by creators, members and homepage tests.
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-// 提供创作者页面的身份、门禁和服务测试端口。
+// 提供创作者页面的身份、门禁和服务测试端口。 / Provide the identity, access control and service test port of the creator's page.
 
 class CreatorTestUser extends Fake implements CurrentUserContext {
   String ownerAccountId = f.account(1);

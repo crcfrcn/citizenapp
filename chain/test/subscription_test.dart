@@ -1,4 +1,4 @@
-// 验证订阅调用字段、方案状态和SCALE黄金向量。
+// 验证订阅调用字段、方案状态和SCALE黄金向量。 / Verify the subscription call field, scheme status and SCALE golden vector.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -170,8 +170,8 @@ void main() {
 
   group('SquarePost finalized storage 解码', () {
     test('严格解码平台订阅真态与时间戳', () {
-      // 与 runtime 金标 state_platform 逐字节一致（无延迟生效套餐字段，
-      // 末尾含 price_fen + suspend_reason）。
+      // 与 runtime 金标 state_platform 逐字节一致（无延迟生效套餐字段， / Consistent with runtime golden fixtures state_platform by byte (no delay effective package field,
+      // 末尾含 price_fen + suspend_reason）。 / The end contains price_fen + suspend_reason).
       const stateHex =
           '00020068e5cf8b0100000068e5cf8b0100001c8d5b0000000000000000000000000000fc1a478c010000001c8d5b0000000000000000000000000000';
       final state = SubscriptionChain.decodeSubscriptionState(_bytes(stateHex));
@@ -187,7 +187,7 @@ void main() {
     });
 
     test('解码挂起态（创作者改价待再签名）与创作者暂停态，暂停期无权益', () {
-      // 由 active 向量改：status 字节 00→03、suspend_reason 00→0100（Some(NeedReconsent)）。
+      // 由 active 向量改：status 字节 00→03、suspend_reason 00→0100（Some(NeedReconsent)）。 / Changed by active vector: status byte 00→03, suspend_reason 00→0100 (Some(NeedReconsent)).
       const suspendedHex =
           '00020068e5cf8b0100000068e5cf8b0100001c8d5b0000000000000000000000000000fc1a478c010000031c8d5b000000000000000000000000000100';
       final suspended = SubscriptionChain.decodeSubscriptionState(
@@ -206,7 +206,7 @@ void main() {
         'identityBindingUnavailable',
       );
 
-      // status 字节 00→04（IssuerPaused），suspend_reason 仍 00（None）。
+      // status 字节 00→04（IssuerPaused），suspend_reason 仍 00（None）。 / Status byte 00→04 (IssuerPaused), suspend_reason is still 00 (None).
       const issuerPausedHex =
           '00020068e5cf8b0100000068e5cf8b0100001c8d5b0000000000000000000000000000fc1a478c010000041c8d5b0000000000000000000000000000';
       final issuerPaused = SubscriptionChain.decodeSubscriptionState(

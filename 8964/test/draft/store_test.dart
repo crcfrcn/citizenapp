@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'dart:io';
 
@@ -14,7 +14,7 @@ import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 
-// 以真实Isar验证草稿媒体离线保存、CID隔离及失败不覆盖。
+// 以真实Isar验证草稿媒体离线保存、CID隔离及失败不覆盖。 / Use real Isar to verify that the draft media is saved offline, CID isolation and failure is not overwritten.
 
 SquareComposeDraft _draft(
   String id,
@@ -320,7 +320,7 @@ void _registerComposeDraftStore() {
   });
 }
 
-// 验证草稿类型、范围、段落及媒体往返和损坏拒绝。
+// 验证草稿类型、范围、段落及媒体往返和损坏拒绝。 / Verify the draft type, scope, paragraph and media round-trip and damage rejection.
 
 SquareLocalMediaDraft _media(SquareMediaKind kind, String name) =>
     SquareLocalMediaDraft(

@@ -1,4 +1,4 @@
-// 保留聊天语音录制、播放及资源生命周期。
+// 保留聊天语音录制、播放及资源生命周期。 / Keep chat voice recording, playback and resources lifecycle.
 
 import 'dart:async';
 import 'dart:io';
@@ -11,9 +11,9 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
-// 播放本机已解密语音，缺失时触发原附件下载。
+// 播放本机已解密语音，缺失时触发原附件下载。 / Play the decrypted voice of the machine, and trigger the original attachment download when it is missing.
 
-/// 本机已解密语音文件播放器。未到达时只触发既有附件下载，不读取远程明文 URL。
+/// 本机已解密语音文件播放器。未到达时只触发既有附件下载，不读取远程明文 URL。 / This machine has decrypted the voice file player. When it does not arrive, it only triggers the download of existing attachments and does not read the remote plaintext URL.
 class VoiceMessagePlayer extends StatefulWidget {
   const VoiceMessagePlayer({
     super.key,
@@ -187,7 +187,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
   }
 }
 
-// 录制限时单声道AAC语音，自动停止并在取消后删除临时明文。
+// 录制限时单声道AAC语音，自动停止并在取消后删除临时明文。 / Record the time-limited mono AAC voice, automatically stop and delete the temporary plaintext after cancellation.
 
 class VoiceRecordingResult {
   const VoiceRecordingResult({required this.path, required this.duration});
@@ -215,7 +215,7 @@ class VoicePermissionDeniedException implements Exception {
   String toString() => '请在系统设置中允许麦克风权限';
 }
 
-/// Chat 语音录制唯一控制器：AAC-LC 单声道、三分钟自动停止、取消即删临时明文。
+/// Chat 语音录制唯一控制器：AAC-LC 单声道、三分钟自动停止、取消即删临时明文。 / Chat voice recording unique controller: AAC-LC mono, automatic stop for three minutes, delete temporary plaintext when canceled.
 class VoiceRecorder {
   VoiceRecorder({
     AudioRecorder? recorder,
@@ -339,7 +339,7 @@ class VoiceRecorder {
     try {
       await _startOperation;
     } catch (_) {
-      // 启动失败仍必须继续释放原生录音器。
+      // 启动失败仍必须继续释放原生录音器。 / If the startup fails, you must continue to release the native recorder.
     }
     await cancel();
     await _recorder.dispose();

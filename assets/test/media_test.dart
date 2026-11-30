@@ -1,4 +1,4 @@
-// 验证声明图片、SVG及字体原件均可从实际资源包读取。
+// 验证声明图片、SVG及字体原件均可从实际资源包读取。 / Verification declaration pictures, SVG and font originals can be read from the actual resource package.
 
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';

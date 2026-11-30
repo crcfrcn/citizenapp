@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:io';
 
@@ -12,9 +12,9 @@ import 'package:citizen_user/api.dart' show SquareApiException;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证MLS错误脱敏及认证请求的身份、期限和HTTPS边界。
+// 验证MLS错误脱敏及认证请求的身份、期限和HTTPS边界。 / Verify the identity, duration and HTTPS boundaries of MLS error desensitization and authentication requests.
 
-// 合同测试锁定 公民聊天 的中性身份、状态清理边界和脱敏错误码。
+// 合同测试锁定 公民聊天 的中性身份、状态清理边界和脱敏错误码。 / Contract test pinned citizen chat's neutral identity, status cleaning boundary and desensitization error code.
 void _registerBoundary() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -130,7 +130,7 @@ void _registerBoundary() {
   });
 }
 
-// 验证早到密文持久去重及MLS状态目录保护和链接边界。
+// 验证早到密文持久去重及MLS状态目录保护和链接边界。 / Verify the persistent deduning and MLS status directory protection and link boundaries of the early to the secret text.
 
 void _registerSession() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -171,7 +171,7 @@ void _registerSession() {
     final store = await MlsStateStore.prepare('synthetic-user');
     expect(store.path, await root.resolveSymbolicLinks());
     final identity = await store.prepareIdentity();
-    // 平台再次打开既有目录不需要创建标记，仍复用原身份。
+    // 平台再次打开既有目录不需要创建标记，仍复用原身份。 / The platform does not need to create tags to open the existing directory again, and still reuses the original identity.
     final reopened = await MlsStateStore.prepare('synthetic-user');
     expect((await reopened.prepareIdentity()).deviceId, identity.deviceId);
     final link = await Link('${root.path}/link').create(root.path);

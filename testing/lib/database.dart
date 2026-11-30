@@ -1,4 +1,4 @@
-// 隔离真实Isar测试目录，保留业务库与聊天库各自的初始化和清理入口。
+// 隔离真实Isar测试目录，保留业务库与聊天库各自的初始化和清理入口。 / Isolate the real Isar test directory, and keep the respective initialization and cleaning entrances of the business library and the chat library.
 
 import 'dart:io';
 
@@ -9,9 +9,9 @@ import 'package:citizen_storage/user.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 
-// 为每个聊天测试创建独占数据库，并加载本轮锁定Isar库。
+// 为每个聊天测试创建独占数据库，并加载本轮锁定Isar库。 / Create an exclusive database for each chat test and load the pinned Isar library for this round.
 
-/// 每个测试文件独占物理数据库，只接受由原锁定位的本轮Isar动态库。
+/// 每个测试文件独占物理数据库，只接受由原锁定位的本轮Isar动态库。 / Each test file monopolizes the physical database and only accepts the Isar dynamic library of this round located by the original lockfile.
 void useIsolatedChatIsar() {
   Directory? directory;
   setUpAll(() async {
@@ -48,16 +48,16 @@ void useIsolatedChatIsar() {
   });
 }
 
-// 按测试文件隔离真实Isar目录，并管理各业务数据库的打开和清理。
+// 按测试文件隔离真实Isar目录，并管理各业务数据库的打开和清理。 / Isolate the real Isar directory according to the test file, and manage the opening and cleaning of each business database.
 
-/// 每个测试文件拥有真实隔离数据库，测试环境不注入应用数据密钥。
+/// 每个测试文件拥有真实隔离数据库，测试环境不注入应用数据密钥。 / Each test file has a real isolated database, and the test environment does not inject the application data key.
 void useIsolatedIsar() {
   late Directory dir;
   IOOverrides? previous;
   setUpAll(() async {
     dir = Directory.systemTemp.createTempSync('citizenapp_test_');
     previous = IOOverrides.current;
-    // SDK自己的测试库沿用Directory.systemTemp；用Dart公开IO接口隔离当前测试isolate。
+    // SDK自己的测试库沿用Directory.systemTemp；用Dart公开IO接口隔离当前测试isolate。 / SDK's own test library follows Directory.systemTemp; use Dart public IO interface to isolate the current test isolate.
     IOOverrides.global = _TestDirectory(dir);
     IsarCoreBootstrap.debugTestDirectoryOverride = dir.path;
     await IsarCoreBootstrap.ensureTestCoreInitialized();

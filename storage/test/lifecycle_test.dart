@@ -1,4 +1,4 @@
-// 验证三库结构、事务及生命周期隔离。
+// 验证三库结构、事务及生命周期隔离。 / Verify the separation of the three libraries structure, transactions and lifecycle.
 
 import 'package:isar_community/isar.dart';
 
@@ -26,7 +26,7 @@ void main() {
   group('user_social_chat_storage_test', _registerIsolation);
 }
 
-// 验证聊天库真实重开及与用户和广场库的生命周期隔离。
+// 验证聊天库真实重开及与用户和广场库的生命周期隔离。 / Verify the real reopening of the chat library and isolate the lifecycle of users and the square library.
 
 void _registerChat() {
   useIsolatedIsar();
@@ -75,7 +75,7 @@ void _registerChat() {
   });
 }
 
-// 验证广场库独立队列、重入拒绝及关闭后的迟到结果隔离。
+// 验证广场库独立队列、重入拒绝及关闭后的迟到结果隔离。 / Verify the independent queue of the square library, re-entry rejection and isolation of late results after closure.
 
 void _registerSocial() {
   useIsolatedIsar();
@@ -233,7 +233,7 @@ void _registerSocial() {
   });
 }
 
-// 验证三库精确结构、并发隔离及统一用户库原子事务。
+// 验证三库精确结构、并发隔离及统一用户库原子事务。 / Verify the exact schemas of all three databases, concurrent isolation, and atomic transactions in the shared user database.
 
 const _timeout = Duration(seconds: 2);
 

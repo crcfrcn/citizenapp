@@ -1,9 +1,9 @@
-// 声明App配置、原锁资源、控制台动作及测试参数。
+// 声明App配置、原锁资源、控制台动作及测试参数。 / Declare App configuration, original lockfile resources, console actions and test parameters.
 
 import {fileURLToPath} from 'node:url';
-// 白皮书正文及配图的唯一源码仓库；本机优先读取同级正式检出。
+// 白皮书正文及配图的唯一源码仓库；本机优先读取同级正式检出。 / The unique source code repository of the white paper body and the picture; this machine gives priority to reading the official detection of the same level.
 export const chainRepository='crcfrcn/citizenchain';
-// 本产品配置需求的公开入口；只登记名称、类型和规则，不保存配置值。
+// 本产品配置需求的公开入口；只登记名称、类型和规则，不保存配置值。 / Public entry point for product configuration requirements; register only names, types, and rules without storing values.
 export const manifest=Object.freeze({
   "schema": 1,
   "product_id": "citizenapp",
@@ -66,10 +66,10 @@ export const manifest=Object.freeze({
 });
 export function describeConfiguration(){return JSON.parse(JSON.stringify(manifest));}
 
-// 本产品Workflow坐标声明。
+// 本产品Workflow坐标声明。 / Workflow-coordinate declarations for this product.
 export const workflows=Object.freeze({"ios":"ios.yml","android":"android.yml"});
 
-// 只返回声明数据；派发与观察归通用调用方，版本及交付归本仓YAML。
+// 只返回声明数据；派发与观察归通用调用方，版本及交付归本仓YAML。 / Return declaration data only; the shared caller owns dispatch/observation, and this repository's YAML owns versions and delivery.
 export function describeAction({flow,platform,inputs={}}){
  if(flow==='test'){
   const {work,environment={},...selection}=inputs;
@@ -83,7 +83,7 @@ export function describeAction({flow,platform,inputs={}}){
  throw Error('本产品未声明该流程：'+flow+'·'+platform);
 }
 
-// 用例坐标只在此声明；设备入口永不执行整类中未列明的历史业务操作。
+// 用例坐标只在此声明；设备入口永不执行整类中未列明的历史业务操作。 / The use case coordinates are only declared here; the device entrance will never perform historical business operations not listed in the whole class.
 const iosNative = [
  'ChatStorageRequiresVerifiedFileProtection',
  'StoreRegistrationAndCountryUseOfficialIdentifiers',
@@ -120,7 +120,7 @@ export const testSuites=Object.freeze({
  }),
 });
 
-// 对应XCTest原始测量名称及单位；每个场景的必需指标集中声明，缺项不能算采样成功。
+// 对应XCTest原始测量名称及单位；每个场景的必需指标集中声明，缺项不能算采样成功。 / Corresponding to the original measurement name and unit of XCTest; the required indicators of each scene are centrally declared, and the missing items cannot be counted as successful sampling.
 const clockMetric=Object.freeze({name:'Clock Monotonic Time',units:Object.freeze(['ns','s'])});
 const memoryMetric=Object.freeze({name:'Memory Peak Physical',units:Object.freeze(['kB'])});
 export const performanceMetrics=Object.freeze({
@@ -130,7 +130,7 @@ export const performanceMetrics=Object.freeze({
  'RunnerTests/testPerformanceMediaTranscode':Object.freeze([clockMetric,memoryMetric]),
 });
 
-// 本机调度只声明测试输入；WORK、设备与已准备产物由调用者显式交付。
+// 本机调度只声明测试输入；WORK、设备与已准备产物由调用者显式交付。 / Local scheduling only declares test input; WORK, equipment and prepared artifacts are explicitly delivered by the caller.
 export function testArguments(platform,inputs={}){
  const suite=inputs.suite||'host';
  if(!['host','compile','native','e2e','performance'].includes(suite))throw Error('未知测试组');

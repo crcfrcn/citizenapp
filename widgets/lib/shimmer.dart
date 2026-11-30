@@ -1,15 +1,15 @@
-// 提供光泽加载动画及提案、钱包和列表骨架组件。
+// 提供光泽加载动画及提案、钱包和列表骨架组件。 / Provide glossy loading animation and proposal, wallet and list skeleton components.
 
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 
-// 提供光泽加载动画及提案、钱包和列表骨架组件。
+// 提供光泽加载动画及提案、钱包和列表骨架组件。 / Provide glossy loading animation and proposal, wallet and list skeleton components.
 
-// ShimmerEffect - 为子组件添加从左到右的光泽扫过动画
-/// 通用 shimmer 包装器。
+// ShimmerEffect - 为子组件添加从左到右的光泽扫过动画 / ShimmerEffect - Add a left-to-right glossy sweep animation to subcomponents
+/// 通用 shimmer 包装器。 / Universal shimmer wraper.
 ///
-/// 在 [child] 上叠加一个 [LinearGradient] 动画遮罩，模拟骨架屏加载效果。
-/// 不依赖任何第三方包，仅使用 Flutter 内置动画 API。
+/// 在 [child] 上叠加一个 [LinearGradient] 动画遮罩，模拟骨架屏加载效果。 / Superimpose a [LinearGradient] animation mask on [child] to simulate the skeleton screen loading effect.
+/// 不依赖任何第三方包，仅使用 Flutter 内置动画 API。 / Do not rely on any third-party package, only use Flutter's built-in animation API.
 class ShimmerEffect extends StatefulWidget {
   const ShimmerEffect({super.key, required this.child});
 
@@ -44,7 +44,7 @@ class _ShimmerEffectState extends State<ShimmerEffect>
       animation: _controller,
       builder: (context, child) {
         final value = _controller.value;
-        // 渐变从 -1.0 滑到 2.0，产生扫过效果
+        // 渐变从 -1.0 滑到 2.0，产生扫过效果 / The gradient slides from -1.0 to 2.0, producing a sweeping effect.
         final begin = Alignment(-1.0 + 3.0 * value, -0.3);
         final end = Alignment(-1.0 + 3.0 * value + 1.0, 0.3);
 
@@ -70,8 +70,8 @@ class _ShimmerEffectState extends State<ShimmerEffect>
   }
 }
 
-// ShimmerBox - 圆角矩形占位块
-/// 可配置宽高和圆角的灰色占位块，配合 [ShimmerEffect] 使用。
+// ShimmerBox - 圆角矩形占位块 / ShimmerBox - Rounded rectangular place block
+/// 可配置宽高和圆角的灰色占位块，配合 [ShimmerEffect] 使用。 / The gray place block with width, height and rounded corners can be configured to be used with [ShimmerEffect].
 class ShimmerBox extends StatelessWidget {
   const ShimmerBox({super.key, this.width, this.height = 16, this.radius = 6});
 
@@ -92,8 +92,8 @@ class ShimmerBox extends StatelessWidget {
   }
 }
 
-// ProposalCardSkeleton - 模拟提案卡片布局的骨架
-/// 提案卡片骨架屏：左侧图标占位 + 两行文本 + 右侧状态徽章。
+// ProposalCardSkeleton - 模拟提案卡片布局的骨架 / ProposalCardSkeleton - Simulate the skeleton of proposal card layout
+/// 提案卡片骨架屏：左侧图标占位 + 两行文本 + 右侧状态徽章。 / Proposal card skeleton screen: left icon occupied + two lines of text + status badge on the right.
 class ProposalCardSkeleton extends StatelessWidget {
   const ProposalCardSkeleton({super.key});
 
@@ -111,14 +111,14 @@ class ProposalCardSkeleton extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // 图标占位
+          // 图标占位 / Icon occupation
           ShimmerBox(
             width: AppLayout.scaled(context, 36),
             height: AppLayout.scaled(context, 36),
             radius: AppLayout.scaled(context, 10),
           ),
           SizedBox(width: AppLayout.scaled(context, 12)),
-          // 文本行
+          // 文本行 / Text line
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,7 +136,7 @@ class ProposalCardSkeleton extends StatelessWidget {
             ),
           ),
           SizedBox(width: AppLayout.scaled(context, 8)),
-          // 状态徽章占位
+          // 状态徽章占位 / Status badge occupation
           ShimmerBox(
             width: AppLayout.scaled(context, 52),
             height: AppLayout.scaled(context, 20),
@@ -148,8 +148,8 @@ class ProposalCardSkeleton extends StatelessWidget {
   }
 }
 
-// WalletCardSkeleton - 模拟钱包列表卡片的骨架
-/// 钱包卡片骨架屏：左侧头像占位 + 名称行 + 地址行。
+// WalletCardSkeleton - 模拟钱包列表卡片的骨架 / WalletCardSkeleton - Simulate the skeleton of wallet list cards
+/// 钱包卡片骨架屏：左侧头像占位 + 名称行 + 地址行。 / Wallet card skeleton screen: left avatar position + name line + address line.
 class WalletCardSkeleton extends StatelessWidget {
   const WalletCardSkeleton({super.key});
 
@@ -167,7 +167,7 @@ class WalletCardSkeleton extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // 头像占位
+          // 头像占位 / Avatar position
           ShimmerBox(
             width: AppLayout.scaled(context, 40),
             height: AppLayout.scaled(context, 40),
@@ -193,10 +193,10 @@ class WalletCardSkeleton extends StatelessWidget {
   }
 }
 
-// ListSkeleton - 批量骨架列表
-/// 将 [itemCount] 个骨架项包裹在 [ShimmerEffect] 中。
+// ListSkeleton - 批量骨架列表 / ListSkeleton - Batch Skeleton List
+/// 将 [itemCount] 个骨架项包裹在 [ShimmerEffect] 中。 / Wrap [itemCount] skeleton items in [ShimmerEffect].
 ///
-/// [builder] 用于自定义每个骨架项的 widget（默认无需提供）。
+/// [builder] 用于自定义每个骨架项的 widget（默认无需提供）。 / [Builder] The widget used to customize each skeleton item (not required by default).
 class ListSkeleton extends StatelessWidget {
   const ListSkeleton({
     super.key,

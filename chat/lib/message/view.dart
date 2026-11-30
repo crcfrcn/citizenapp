@@ -1,4 +1,4 @@
-// 展示消息、媒体和群发送者信息。
+// 展示消息、媒体和群发送者信息。 / Display messages, media and group sender information.
 
 import 'dart:async';
 import 'dart:io';
@@ -16,7 +16,7 @@ import 'package:flutter_blurhash/flutter_blurhash.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
 
-// 将本机消息转换为聊天气泡模型，连接头像和媒体缓存展示。
+// 将本机消息转换为聊天气泡模型，连接头像和媒体缓存展示。 / Convert local messages into chat bubble models, and connect avatars and media cache display.
 
 typedef ChatGroupSenderBuilder = Widget Function(
   BuildContext context,
@@ -82,7 +82,7 @@ class ChatMessageListView extends StatelessWidget {
     );
   }
 
-  /// 六类消息只在原ChatMessage外壳接头像，内容、动画和交互保持原组件。
+  /// 六类消息只在原ChatMessage外壳接头像，内容、动画和交互保持原组件。 / Six types of messages are only in the original ChatMessage shell connector image, and the content, animation and interaction are maintained in the original components.
   Widget _buildMessage(
     BuildContext context,
     Message message,
@@ -541,14 +541,14 @@ String formatChatByteSize(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
-/// 解析媒体消息在本机缓存中的绝对路径。字节尚未到达时返回 null,由 UI 占位。
+/// 解析媒体消息在本机缓存中的绝对路径。字节尚未到达时返回 null,由 UI 占位。 / Parse the absolute path of media messages in the local cache. When the byte has not yet arrived, it returns null and is occupied by the UI.
 typedef ChatMediaPathResolver = String? Function(ChatContent content);
 
-/// 把 公民聊天 本地消息转换为现成聊天 UI 的消息模型。
+/// 把 公民聊天 本地消息转换为现成聊天 UI 的消息模型。 / Convert citizen chat local messages into a ready-made chat UI message model.
 ///
-/// 消息类型来自端到端载荷([ChatPayloadCodec]),按 kind 分发为文本 / 图片 /
-/// 视频 / 文件 / 语音 / 贴纸。附件字节走既有端到端通道,渲染时用
-/// [resolveLocalMediaPath] 查本机缓存路径,未到达则留空 source 由 UI 占位。
+/// 消息类型来自端到端载荷([ChatPayloadCodec]),按 kind 分发为文本 / 图片 / / The message type comes from the end-to-end load ([ChatPayloadCodec]), which is distributed by kind as text / picture /
+/// 视频 / 文件 / 语音 / 贴纸。附件字节走既有端到端通道,渲染时用 / Video / File / Voice / Sticker. The attachment byte has an existing end-to-end channel, which is used when rendering
+/// [resolveLocalMediaPath] 查本机缓存路径,未到达则留空 source 由 UI 占位。 / [resolveLocalMediaPath] Check the local cache path. If it does not arrive, leave it blank. Source is occupied by UI.
 Message storedMessageToChatMessage(
   ChatStoredMessage message, {
   required String currentUserId,
@@ -574,8 +574,8 @@ Message storedMessageToChatMessage(
           ChatMessageDeliveryState.failed => MessageStatus.error,
           ChatMessageDeliveryState.receivedByDevice => MessageStatus.delivered,
         };
-  // 门④:控制消息声明的大小超出该类型上限 → 渲染"已拒收"占位,永不解析/展示其
-  // 字节(接收端本就在字节层拒收,此处保证 UI 一致,不诱导用户去拉取)。
+  // 门④:控制消息声明的大小超出该类型上限 → 渲染"已拒收"占位,永不解析/展示其 / Gate 4: Control the size of the message declaration to exceed the upper limit of this type → render "rejected" place, never parse/display it
+  // 字节(接收端本就在字节层拒收,此处保证 UI 一致,不诱导用户去拉取)。 / Bytes (the receiving end is originally rejected at the byte layer, which ensures that the UI is consistent and does not induce users to pull).
   if (content.isMedia &&
       mediaLimits.exceedsForKind(content.kind, content.byteSize ?? 0)) {
     return Message.text(
@@ -668,8 +668,8 @@ Message storedMessageToChatMessage(
         },
       );
     case ChatMessageKind.sticker:
-      // 贴纸走 Message.custom,由 host chat page 的 customMessageBuilder 按 id 渲染内置
-      // Fluent 3D PNG(无气泡大图);id 未内置(对端资产旧/缺)时降级为占位。
+      // 贴纸走 Message.custom,由 host chat page 的 customMessageBuilder 按 id 渲染内置 / The sticker goes to Message.custom, which is built-in by customMessageBuilder of host chat page.
+      // Fluent 3D PNG(无气泡大图);id 未内置(对端资产旧/缺)时降级为占位。 / Fluent 3D PNG (large picture without bubbles); id downgraded to place when it is not built-in (the other end assets are old/lacking).
       return Message.custom(
         status: status,
         id: message.messageId,
@@ -684,7 +684,7 @@ Message storedMessageToChatMessage(
   }
 }
 
-/// 把本地消息列表转换为聊天 UI controller 的初始列表。
+/// 把本地消息列表转换为聊天 UI controller 的初始列表。 / Convert the local message list to the initial list of the chat UI controller.
 List<Message> storedMessagesToChatMessages(
   List<ChatStoredMessage> messages, {
   required String currentUserId,

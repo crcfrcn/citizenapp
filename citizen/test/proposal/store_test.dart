@@ -1,4 +1,4 @@
-// 验证提案持久化。
+// 验证提案持久化。 / Verify the persistence of the proposal.
 
 import 'dart:typed_data';
 
@@ -31,7 +31,7 @@ void main() {
   group('proposal_detail_local_store_test', _registerDetail);
 }
 
-// 验证提案摘要、机构索引及最终游标的并发持久状态。
+// 验证提案摘要、机构索引及最终游标的并发持久状态。 / Verify concurrent persistent state for proposal summaries, institution indices, and the finalized cursor.
 
 void _registerLocal() {
   useIsolatedIsar();
@@ -184,7 +184,7 @@ void _registerLocal() {
   });
 }
 
-// 验证提案详情持久化、冻结岗位票据及种类隔离。
+// 验证提案详情持久化、冻结岗位票据及种类隔离。 / Verify the persistence of the details of the proposal, freeze the post bills and types of isolation.
 
 void _registerDetail() {
   test('最终块状态更新只替换计票值，保留正文和冻结岗位票据', () async {

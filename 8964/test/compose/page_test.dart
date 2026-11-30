@@ -1,4 +1,4 @@
-// 验证发布身份栏样式、范围草稿及CID切换后的编辑和迟到操作隔离。
+// 验证发布身份栏样式、范围草稿及CID切换后的编辑和迟到操作隔离。 / Verify the publication of identity bar style, scope draft and editing and late operation isolation after CID switching.
 
 import 'dart:async';
 
@@ -18,7 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-// 验证发布身份栏样式、范围草稿及CID切换后的编辑和迟到操作隔离。
+// 验证发布身份栏样式、范围草稿及CID切换后的编辑和迟到操作隔离。 / Verify the publication of identity bar style, scope draft and editing and late operation isolation after CID switching.
 
 const cidA = 'CN220-CTZN2-100000001-2026', cidB = 'CN220-CTZN2-100000002-2026';
 SquareIdentityState identity(String cid) => SquareIdentityState(

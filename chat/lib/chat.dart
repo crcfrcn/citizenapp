@@ -1,4 +1,4 @@
-// 装配聊天唯一公开入口、页面及各功能模块。
+// 装配聊天唯一公开入口、页面及各功能模块。 / Assemble the only public entrance, page and functional modules of chat.
 
 library;
 

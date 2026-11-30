@@ -1,4 +1,4 @@
-// 管理创作者资格、档位方案、概览及登记关系读取。
+// 管理创作者资格、档位方案、概览及登记关系读取。 / Manage the creator's qualification, file plan, overview and registration relationship reading.
 
 import 'dart:convert';
 import 'package:citizen_network/http.dart';
@@ -14,9 +14,9 @@ import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
 import 'package:citizen_scanner/sign.dart';
 
-// 发现云端登记订阅关系，连接创作者链状态及统计读取。
+// 发现云端登记订阅关系，连接创作者链状态及统计读取。 / Discover the registration subscription relationship in the cloud, connect the creator chain status and statistical reading.
 
-/// 云端只发现已登记关系，链上状态、档位和统计由轻节点读取。
+/// 云端只发现已登记关系，链上状态、档位和统计由轻节点读取。 / Only registered relationships are found in the cloud, and the status, gear and statistics on the chain are read by the light node.
 abstract interface class CreatorApi {
   Future<CreatorSubscriberPage> fetchSubscribers(
     SquareSession session, {
@@ -194,7 +194,7 @@ class FakeCreatorApi implements CreatorApi {
   }
 }
 
-/// 同一最终块、已登记集合的有效人数与预计月收入；不代表结算收入。
+/// 同一最终块、已登记集合的有效人数与预计月收入；不代表结算收入。 / The same final block, the valid number of registered collections and the expected monthly income; does not represent the settlement income.
 class CreatorOverview {
   const CreatorOverview({
     required this.subscriberCount,
@@ -234,9 +234,9 @@ class CreatorOverview {
   }
 }
 
-// 定义创作者档位、可选周期及以分计价的链上方案。
+// 定义创作者档位、可选周期及以分计价的链上方案。 / Define the creator's gear, optional cycle and on-chain schemes based on price.
 
-/// 订阅周期；枚举值沿用既有链协议，不使用枚举序号。
+/// 订阅周期；枚举值沿用既有链协议，不使用枚举序号。 / Subscription cycle; enumeration values follow the existing chain protocol, and do not use enumeration serial numbers.
 enum BillingPeriod { monthly, quarterly, yearly }
 
 extension BillingPeriodKey on BillingPeriod {
@@ -254,7 +254,7 @@ extension BillingPeriodKey on BillingPeriod {
   };
 }
 
-/// finalized档位；金额单位为分，未开通周期为null，不保存第二份周期价格表。
+/// finalized档位；金额单位为分，未开通周期为null，不保存第二份周期价格表。 / Finalized gear; the amount unit is points, the unopened cycle is null, and the price list of the second cycle is not saved.
 class CreatorTier {
   const CreatorTier({
     required this.tierId,
@@ -325,7 +325,7 @@ class CreatorTier {
   }
 }
 
-/// 属主由请求会话、目标路径或本地自然键持有，档位对象不重复保存身份或占位时间。
+/// 属主由请求会话、目标路径或本地自然键持有，档位对象不重复保存身份或占位时间。 / The master is held by the request session, the target path or the local natural key, and the gear object does not repeatedly save the identity or occupy the place time.
 class CreatorPlan {
   const CreatorPlan({required this.tiers});
   final List<CreatorTier> tiers;
@@ -354,7 +354,7 @@ class CreatorPlan {
   }
 }
 
-/// 将轻节点已核验的链上档位转换为页面模型；金额越界直接拒绝。
+/// 将轻节点已核验的链上档位转换为页面模型；金额越界直接拒绝。 / Convert the on-chain gear that has been verified by the light node into a page model; the amount is directly rejected if it crosses the boundary.
 CreatorPlan creatorPlanFromChain(List<ChainCreatorTier>? tiers) {
   if (tiers == null) {
     throw const FormatException('创作者档位尚未读取');
@@ -384,11 +384,11 @@ CreatorPlan creatorPlanFromChain(List<ChainCreatorTier>? tiers) {
   );
 }
 
-// 协调创作者资格、档位管理和概览读取，并按最终链事实确认。
+// 协调创作者资格、档位管理和概览读取，并按最终链事实确认。 / Coordinate the creator's qualification, gear management and overview reading, and confirm according to the final chain facts.
 
 enum CreatorMembershipStatus { unresolved, inactive, active }
 
-/// 页面投影；会员、档位及统计分别就绪，链上事实仍来自统一读模型。
+/// 页面投影；会员、档位及统计分别就绪，链上事实仍来自统一读模型。 / Page projection; members, gears and statistics are ready respectively, and the facts on the chain still come from the unified reading model.
 class CreatorPageData {
   const CreatorPageData({
     this.membershipStatus = CreatorMembershipStatus.unresolved,
@@ -410,9 +410,9 @@ class CreatorException implements Exception {
   String toString() => message;
 }
 
-/// 创作者管理编排：当前有效的平台会员可创建档位、读取概览并收取订阅款。
+/// 创作者管理编排：当前有效的平台会员可创建档位、读取概览并收取订阅款。 / Creator management arrangement: Currently valid platform members can create files, read overviews and collect subscriptions.
 ///
-/// - 保存档位只签一次 `set_creator_plans` 链上交易；名称与价格均由 finalized 链状态确认。
+/// - 保存档位只签一次 `set_creator_plans` 链上交易；名称与价格均由 finalized 链状态确认。 / - Save the file and sign the `set_creator_plans` on-chain transaction only once; the name and price are confirmed by the finalized chain status.
 class CreatorService {
   CreatorService({
     ChainDataService? chainData,
@@ -480,9 +480,9 @@ class CreatorService {
   final SquareSessionProvider _session;
   final Map<SquareSession, Future<CreatorPageData>> _loads = {};
 
-  /// 主动刷新取得登记CID集合；档位和统计由统一轻节点读模型提供。
+  /// 主动刷新取得登记CID集合；档位和统计由统一轻节点读模型提供。 / Actively refresh to obtain the registered CID collection; gears and statistics are provided by the unified light node reading model.
   ///
-  /// 页面首帧不等待本方法；[expectedCidNumber] 防止旧会话结果写入新身份页面。
+  /// 页面首帧不等待本方法；[expectedCidNumber] 防止旧会话结果写入新身份页面。 / The first frame of the page does not wait for this method; [expectedCidNumber] prevents the old session results from being written to the new identity page.
   Future<CreatorPageData> load({String? expectedCidNumber}) async {
     final resolution = await _session.resolveSession();
     final session = resolution.session;
@@ -577,7 +577,7 @@ class CreatorService {
     return value == null ? null : CreatorOverview.fromJson(value);
   }
 
-  /// 覆盖式保存档位：一次链上签名原子写入名称与价格，等待轻节点确认 finalized。
+  /// 覆盖式保存档位：一次链上签名原子写入名称与价格，等待轻节点确认 finalized。 / Replace tiers by atomically writing names and prices with one on-chain signature, then wait for the light client to confirm finalization.
   Future<CreatorPlan> saveTiers(
     List<CreatorTier> tiers, {
     BuildContext? context,
@@ -628,7 +628,7 @@ class CreatorService {
     }
   }
 
-  /// 只改现有档位名称：当前 CID 控制账户签名，价格、授权、续费与扣款完全不变。
+  /// 只改现有档位名称：当前 CID 控制账户签名，价格、授权、续费与扣款完全不变。 / Only change the existing file name: the current CID control account signature, and the price, authorization, renewal and deduction are completely unchanged.
   Future<CreatorPlan> updateTierName({
     BuildContext? context,
     required List<CreatorTier> currentTiers,
@@ -657,8 +657,8 @@ class CreatorService {
     }
   }
 
-  /// 当前默认账户经 finalized 闭环验证后，才可签名 `set_creator_plans` 链上
-  /// 交易的唯一签名者。档位归属永久 CID，账户只记录签名事实。
+  /// 当前默认账户经 finalized 闭环验证后，才可签名 `set_creator_plans` 链上 / The current default account can only be signed on the `set_creator_plans` chain after finalized closed-loop verification.
+  /// 交易的唯一签名者。档位归属永久 CID，账户只记录签名事实。 / The only signatory of the transaction. The file belongs to the permanent CID, and the account only records the signature facts.
   Future<FinalizedIdentity> _requireIdentity() async {
     final identity = await _identityResolver.resolve();
     if (identity == null || !identity.isRegistered) {

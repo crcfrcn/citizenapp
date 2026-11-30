@@ -1,11 +1,11 @@
-// 提案模型、详情缓存及余额校验。
+// 提案模型、详情缓存及余额校验。 / Proposal model, detail cache and balance verification.
 
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 
-// 定义多签转账、安全基金和费用归集提案的业务详情。
+// 定义多签转账、安全基金和费用归集提案的业务详情。 / Define the business details of multi-sign transfer, safety fund and expense collection proposal.
 
-/// 多签转账模块写入 ProposalWithDetail.businessDetails 的键名。
+/// 多签转账模块写入 ProposalWithDetail.businessDetails 的键名。 / The multi-sign transfer module writes the key name of ProposalWithDetail.businessDetails.
 class MultisigTransferProposalDetailKeys {
   MultisigTransferProposalDetailKeys._();
 
@@ -14,7 +14,7 @@ class MultisigTransferProposalDetailKeys {
   static const sweep = 'multisig-transfer.sweep';
 }
 
-/// 多签转账提案链上数据。
+/// 多签转账提案链上数据。 / Multi-sign the data on the transfer proposal chain.
 class TransferProposalInfo {
   const TransferProposalInfo({
     required this.proposalId,
@@ -52,7 +52,7 @@ class TransferProposalInfo {
   }
 }
 
-/// 安全基金转账提案详情（从 SafetyFundProposalActions 存储解码）。
+/// 安全基金转账提案详情（从 SafetyFundProposalActions 存储解码）。 / Safety fund transfer proposal details (decoded from SafetyFundProposalActions storage).
 class SafetyFundProposalInfo {
   const SafetyFundProposalInfo({
     required this.proposalId,
@@ -75,7 +75,7 @@ class SafetyFundProposalInfo {
   final int? status;
 }
 
-/// 手续费划转提案详情（从 SweepProposalActions 存储解码）。
+/// 手续费划转提案详情（从 SweepProposalActions 存储解码）。 / Transfer the details of the proposal to the handling fee (store and decode from SweepProposalActions).
 class SweepProposalInfo {
   const SweepProposalInfo({
     required this.proposalId,
@@ -94,37 +94,37 @@ class SweepProposalInfo {
   final int? status;
 }
 
-// 缓存多签转账业务详情，隔离通用提案和其他业务缓存。
+// 缓存多签转账业务详情，隔离通用提案和其他业务缓存。 / Cache the details of multi-sign transfer business, and isolate general proposals and other business caches.
 
-/// 多签转账提案详情缓存。
+/// 多签转账提案详情缓存。 / Multi-sign transfer proposal details cache.
 ///
-/// 只缓存 Multisig pallet 解码出的业务详情；通用提案 meta、
-/// runtime 升级和多签管理缓存仍由 proposal/shared 自己维护。
+/// 只缓存 Multisig pallet 解码出的业务详情；通用提案 meta、 / Only cache the business details decoded by Multisig pallet; general proposal meta,
+/// runtime 升级和多签管理缓存仍由 proposal/shared 自己维护。 / Runtime upgrade and multi-sign management cache are still maintained by proposal/shared itself.
 class MultisigTransferCache {
   static final Map<BigInt, TransferProposalInfo> _transferDetailCache = {};
 
-  /// 获取普通多签转账提案详情。
+  /// 获取普通多签转账提案详情。 / Get the details of the ordinary multi-sign transfer proposal.
   static TransferProposalInfo? getTransferDetail(BigInt proposalId) =>
       _transferDetailCache[proposalId];
 
-  /// 存入普通多签转账提案详情。
+  /// 存入普通多签转账提案详情。 / Deposit the details of the ordinary multi-sign transfer proposal.
   static void putTransferDetail(BigInt proposalId, TransferProposalInfo detail) =>
       _transferDetailCache[proposalId] = detail;
 
-  /// 清空多签转账缓存。
+  /// 清空多签转账缓存。 / Empty the multi-sign transfer cache.
   static void clear() {
     _transferDetailCache.clear();
   }
 
-  /// 使单个多签转账提案缓存失效。
+  /// 使单个多签转账提案缓存失效。 / Invalidate the cache of a single multi-sign transfer proposal.
   static void invalidate(BigInt proposalId) {
     _transferDetailCache.remove(proposalId);
   }
 }
 
-// 按提案实际付款账户核对可支配余额并提示不足。
+// 按提案实际付款账户核对可支配余额并提示不足。 / Check the disposable balance of the actual payment account according to the proposal and prompt it to be insufficient.
 
-/// 按提案的付款账户提示余额不足。
+/// 按提案的付款账户提示余额不足。 / According to the proposed payment account, the balance is insufficient.
 class MultisigTransferBalanceGuard {
   const MultisigTransferBalanceGuard._();
 

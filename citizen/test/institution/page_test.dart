@@ -1,4 +1,4 @@
-// 验证机构详情。
+// 验证机构详情。 / Verify the details of the institution.
 
 import 'dart:async';
 
@@ -50,7 +50,7 @@ import 'package:citizen_citizen/proposal/vote.dart'
 import 'package:citizen_citizen/data.dart' show kReservedNameFcsf;
 import 'package:citizen_testing/institution/navigation.dart';
 
-// 验证机构详情、人员任职及当前钱包展示，保留账户、余额和关注回归。
+// 验证机构详情、人员任职及当前钱包展示，保留账户、余额和关注回归。 / Verify the details of the institution, the position of the personnel and the current wallet display, keep the account, balance and pay attention to regression testing.
 
 const _cid = 'LN001-CREG0-944805165-2026';
 const _adminAccountId =
@@ -251,7 +251,7 @@ void main() {
       ),
     );
     Future<void> waitFor(Finder result) async {
-      // Isar通过原生异步回调读取；模拟时钟推进不能代替真实I/O完成。
+      // Isar通过原生异步回调读取；模拟时钟推进不能代替真实I/O完成。 / Isar reads through native asynchronous callback; analog clock advancement cannot replace real I/O.
       for (var i = 0; i < 50 && result.evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -473,7 +473,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('辽宁省身份注册局'), findsWidgets); // AppBar 简称回退全称 + 全称行
+    expect(find.text('辽宁省身份注册局'), findsWidgets); // AppBar 简称回退全称 + 全称行 / AppBar abbreviation back full name + full name line
     expect(find.text('LN001-CREG0-944805165'), findsOneWidget);
     expect(find.text(_cid), findsNothing);
     expect(find.text('全称'), findsOneWidget);
@@ -486,15 +486,15 @@ void main() {
     expect(find.text('王法人'), findsOneWidget);
     expect(find.text('所属地'), findsOneWidget);
     expect(find.text('广东省 · 中央'), findsOneWidget);
-    // 机构账户入口:主+费+1自定义=3。
+    // 机构账户入口:主+费+1自定义=3。 / Institutional account entrance: main + fee + 1 custom = 3.
     expect(find.text('机构账户'), findsOneWidget);
     expect(find.text('共 3 个账户'), findsOneWidget);
-    // 提案入口(公权占位)。
+    // 提案入口(公权占位)。 / The entrance of the proposal (public power occupies the position).
     expect(find.text('发起提案'), findsOneWidget);
-    // 人员任职入口。
+    // 人员任职入口。 / Personnel's entry.
     expect(find.text('人员任职'), findsOneWidget);
     expect(find.text('共 1 位人员'), findsOneWidget);
-    // 提案列表。
+    // 提案列表。 / List of proposals.
     expect(find.text('提案列表'), findsOneWidget);
     expect(find.text('提案 #7'), findsOneWidget);
     final header = find.byType(ProposalCardHeader);

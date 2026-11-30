@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'dart:async';
 import 'dart:convert';
@@ -21,7 +21,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
-// 验证远端删除、准确不存在回执及本地清理恢复和CID边界。
+// 验证远端删除、准确不存在回执及本地清理恢复和CID边界。 / Verify remote deletion, accurate non-receipt and local cleanup recovery and CID boundaries.
 
 const _cidNumber = 'CN001-CTZN-000000001-2026';
 const _otherCidNumber = 'CN002-CTZN-000000002-2026';
@@ -206,7 +206,7 @@ void _registerSquarePostDeletionCoordinator() {
   });
 }
 
-// 验证三类帖子增量回灌、媒体哈希、逐页原子提交和检查点。
+// 验证三类帖子增量回灌、媒体哈希、逐页原子提交和检查点。 / Verify incremental restoration of all three post types, media hashes, atomic page commits, and checkpoints.
 
 const _cid = 'R5-K3P1C1-N9-D4';
 const _account =

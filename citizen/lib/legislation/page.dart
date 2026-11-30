@@ -1,4 +1,4 @@
-// 立法Tab及法律列表。
+// 立法Tab及法律列表。 / Legislative Tab and legal list.
 
 import 'package:flutter/material.dart';
 import 'package:citizen_citizen/institution/data.dart' show Institution;
@@ -12,14 +12,14 @@ import 'package:provider/provider.dart';
 import 'package:citizen_citizen/legislation/data.dart' show LawRegion, LawStatus, LawTier;
 import 'package:citizen_citizen/legislation/api.dart' show LegislationApi;
 
-// 展示宪法和国家、省市立法机构目录及法律阅读入口。
+// 展示宪法和国家、省市立法机构目录及法律阅读入口。 / Display the constitution and the catalog of national, provincial and municipal legislative institutions and the legal reading portal.
 
-/// 立法 tab 视图(机构界面整合)。
+/// 立法 tab 视图(机构界面整合)。 / Legislative tab view (institutional interface integration).
 ///
-/// 固定顶部 5 卡(公民宪法整行 + 国家立法院/国家教委会 + 国家众议会/国家参议会)
-/// +「省市立法机构」标签(不滚);下方省竖导航(去关注组)+ 选中省的 省立法院/省参议会/
-/// 省众议会 + 该省全部市立法会(按市代码 001、002… 升序)。机构卡 → 统一详情页;
-/// 宪法卡 → 条款项阅读器。
+/// 固定顶部 5 卡(公民宪法整行 + 国家立法院/国家教委会 + 国家众议会/国家参议会) / Fixed top 5 cards (citizen's constitution + National Legislative Yuan/National Education Commission + National House of Representatives/National Senate)
+/// +「省市立法机构」标签(不滚);下方省竖导航(去关注组)+ 选中省的 省立法院/省参议会/ / + "Provincial and Municipal Legislatures" tab (do not roll); provincial vertical navigation below (go to the follow group) + select the provincial Legislative Yuan/Provincial Council/
+/// 省众议会 + 该省全部市立法会(按市代码 001、002… 升序)。机构卡 → 统一详情页; / Provincial Assembly + All Municipal Legislative Councils in the province (by city code 001, 002... ascending order). Institution card → unified details page;
+/// 宪法卡 → 条款项阅读器。 / Constitution Card → Clause Reader.
 class LegislationTab extends StatefulWidget {
   const LegislationTab({super.key, this.repository});
 
@@ -29,31 +29,31 @@ class LegislationTab extends StatefulWidget {
   State<LegislationTab> createState() => _LegislationTabState();
 }
 
-/// 立法宪法 law_id 固定为 0。
+/// 立法宪法 law_id 固定为 0。 / Legislative Constitution law_id is fixed at 0.
 const int _kConstitutionLawId = 0;
 
-// 国家级立法机构码(顶部卡)。
-const String _codeNlg = 'NLG'; // 国家立法院
-const String _codeNed = 'NED'; // 国家公民教育委员会
-const String _codeNrp = 'NRP'; // 国家众议会
-const String _codeNsn = 'NSN'; // 国家参议会
+// 国家级立法机构码(顶部卡)。 / National legislative body code (top card).
+const String _codeNlg = 'NLG'; // 国家立法院 / National Legislative Yuan
+const String _codeNed = 'NED'; // 国家公民教育委员会 / National Civic Education Commission
+const String _codeNrp = 'NRP'; // 国家众议会 / National Assembly
+const String _codeNsn = 'NSN'; // 国家参议会 / National Councilors
 
-/// 顶部卡图标 chip 规格(方案二·五色语义):圆角方形浅底 + 深色图标。
+/// 顶部卡图标 chip 规格(方案二·五色语义):圆角方形浅底 + 深色图标。 / Top card icon chip specification (plan two · five-color semantics): rounded square light bottom + dark icon.
 class _CardIcon {
   const _CardIcon(this.icon, this.bg, this.fg);
   final IconData icon;
-  final Color bg; // chip 底色(浅)
-  final Color fg; // 图标色(深)
+  final Color bg; // chip 底色(浅) / Chip background color (light)
+  final Color fg; // 图标色(深) / Icon color (dark)
 }
 
-// 公民宪法卡:书本 + 翠绿。
+// 公民宪法卡:书本 + 翠绿。 / Citizen Constitution Card: Book + Emerald Green.
 const _CardIcon _constitutionIcon = _CardIcon(
   Icons.menu_book,
   Color(0xFFE1F5EE),
   Color(0xFF0F6E56),
 );
 
-// 四院卡:机构码 → 图标 chip,颜色按机构固定(与展示位置解耦)。
+// 四院卡:机构码 → 图标 chip,颜色按机构固定(与展示位置解耦)。 / Four hospital cards: mechanism code → icon chip, the color is fixed according to the mechanism (decoupled from the display position).
 const Map<String, _CardIcon> _nationalIcons = {
   _codeNlg: _CardIcon(
     Icons.account_balance,
@@ -65,13 +65,13 @@ const Map<String, _CardIcon> _nationalIcons = {
   _codeNrp: _CardIcon(Icons.groups, Color(0xFFEAF3DE), Color(0xFF3B6D11)),
 };
 
-// 省内立法机构码(省导航右侧内容),按展示顺序。
+// 省内立法机构码(省导航右侧内容),按展示顺序。 / Provincial legislative body code (content on the right side of the provincial navigation), in the order of display.
 const List<String> _provinceCodeOrder = ['PLG', 'PSN', 'PRP', 'CLEG'];
 const Set<String> _provinceCodes = {'PLG', 'PRP', 'PSN', 'CLEG'};
 
-/// 省选中后的机构排序：先按 [_provinceCodeOrder]（省立法院→省参议会→省众议会→市立法会），
-/// 同码内（即各市立法会）按市代码 001、002… 升序；省三机构各单条，此键对其无影响。
-/// 抽成顶层函数以便单测。
+/// 省选中后的机构排序：先按 [_provinceCodeOrder]（省立法院→省参议会→省众议会→市立法会）， / Sorting of institutions after the provincial election: first press [_provinceCodeOrder] (provincial Legislative Yuan → Provincial Council → Provincial House of Representatives → Municipal Legislative Council),
+/// 同码内（即各市立法会）按市代码 001、002… 升序；省三机构各单条，此键对其无影响。 / In the same code (that is, the legislative council of each city) in ascending order according to the city code 001, 002...; this key has no effect on each single of the three provincial institutions.
+/// 抽成顶层函数以便单测。 / Extract it into a top-level function for single testing.
 @visibleForTesting
 List<Institution> sortProvinceLegislationRows(List<Institution> rows) {
   return [...rows]..sort((a, b) {
@@ -88,7 +88,7 @@ class _LegislationTabState extends State<LegislationTab> {
   late final InstitutionRepository _repo =
       widget.repository ?? InstitutionRepository();
 
-  /// 国家级机构(code → Institution),缺失则该卡占位。
+  /// 国家级机构(code → Institution),缺失则该卡占位。 / National institution (code → Institution), if it is missing, the card will occupy the place.
   final Map<String, Institution> _national = {};
 
   List<PublicProvinceItem> _provinces = const [];
@@ -135,7 +135,7 @@ class _LegislationTabState extends State<LegislationTab> {
             ..addEntries(nationals.map((inst) => MapEntry(inst.orgCode, inst)));
         });
       } on Object {
-        // 国家机构读取失败不阻断省市目录；重试或切省时重新读取。
+        // 国家机构读取失败不阻断省市目录；重试或切省时重新读取。 / A failed read of national institutions must not block provincial and municipal directories; reread on retry or when switching provinces.
       }
       final rows = await _repo.listByProvinceAndCodes(
         provinceCode,
@@ -180,7 +180,7 @@ class _LegislationTabState extends State<LegislationTab> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ── 固定顶部(不滚)──
+            // ── 固定顶部(不滚)── / ── Fix the top (not roll) ──
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 16,
@@ -229,7 +229,7 @@ class _LegislationTabState extends State<LegislationTab> {
                 ],
               ),
             ),
-            // ── 省导航 body(左省栏 + 右内容,各自滚)──
+            // ── 省导航 body(左省栏 + 右内容,各自滚)── / ── Provincial navigation body (left provincial column + right content, roll separately) ──
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -241,7 +241,7 @@ class _LegislationTabState extends State<LegislationTab> {
             ),
           ],
         ),
-        // 加载线只覆盖页面顶部，不得挤压首行卡片与导航栏的距离。
+        // 加载线只覆盖页面顶部，不得挤压首行卡片与导航栏的距离。 / The loading line only covers the top of the page, and the distance between the first line of the card and the navigation bar must not be squeezed.
         if (_contentLoading)
           Positioned(
             top: 0,
@@ -349,7 +349,7 @@ class _LegislationTabState extends State<LegislationTab> {
     );
   }
 
-  /// 圆角方形图标 chip(方案二):浅底 + 深图标;禁用态转灰。
+  /// 圆角方形图标 chip(方案二):浅底 + 深图标;禁用态转灰。 / Rounded square icon chip (Schem 2): shallow bottom + deep icon; disable the state to gray.
   Widget _iconChip(_CardIcon spec, {double size = 34, bool enabled = true}) {
     return Container(
       width: size,
@@ -477,12 +477,12 @@ class _LegislationTabState extends State<LegislationTab> {
   }
 }
 
-// 按机构层级和地区查询法律列表，并复用已读版本进入阅读器。
+// 按机构层级和地区查询法律列表，并复用已读版本进入阅读器。 / Query the legal list by institution level and region, and reuse the read version into the reader.
 
-/// 某立法机构的法律列表(机构界面整合)——`list_laws(tier, region)`。
+/// 某立法机构的法律列表(机构界面整合)——`list_laws(tier, region)`。 / A list of laws of a legislative body (institutional interface integration) - `list_laws(tier, region)`.
 ///
-/// 由立法机构详情页「法律原文」入口进入;tier/region 由机构派生。
-/// 列表项标题取公民端默认阅读版本(同一 api 实例缓存,点进阅读器复用不重拉)。
+/// 由立法机构详情页「法律原文」入口进入;tier/region 由机构派生。 / Entered from the entrance of the "Original Legal Text" on the details page of the legislature; tier/region is derived from the institution.
+/// 列表项标题取公民端默认阅读版本(同一 api 实例缓存,点进阅读器复用不重拉)。 / The title of the list item is taken from the default reading version of the citizen side (the same api instance cache, click into the reader for reuse without re-pull).
 class LawListPage extends StatefulWidget {
   const LawListPage({
     super.key,
@@ -495,7 +495,7 @@ class LawListPage extends StatefulWidget {
   final LawTier tier;
   final LawRegion region;
 
-  /// AppBar 标题(机构简称 + 「法律原文」)。
+  /// AppBar 标题(机构简称 + 「法律原文」)。 / AppBar title (abbreviation of the institution + "original legal text").
   final String title;
   final LegislationApi? api;
 

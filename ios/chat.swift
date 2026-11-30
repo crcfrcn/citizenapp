@@ -1,6 +1,6 @@
-// 聊天媒体、文件保护及MLS存储接线。
+// 聊天媒体、文件保护及MLS存储接线。 / Chat media, file protection and MLS storage wiring.
 
-// 实现iOS聊天媒体选择和有界探测，返回固定错误分类。
+// 实现iOS聊天媒体选择和有界探测，返回固定错误分类。 / Implement iOS chat media selection and bounded detection, and return fixed error classification.
 
 import AVFoundation
 import Flutter
@@ -52,7 +52,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
         let value = try Self.probeVideo(path)
         DispatchQueue.main.async { result(value) }
       } catch {
-        // 不回传真实路径、AVFoundation详情或其它可识别设备数据。
+        // 不回传真实路径、AVFoundation详情或其它可识别设备数据。 / Do not return the real path, AVFoundation details or other identifiable device data.
         DispatchQueue.main.async {
           result(FlutterError(
             code: "video_probe_failed", message: "无法读取视频媒体", details: nil))
@@ -302,7 +302,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   }
 }
 
-// 校验iOS聊天文件保护并管理所属状态目录和MLS原生库接线。
+// 校验iOS聊天文件保护并管理所属状态目录和MLS原生库接线。 / Check the iOS chat file to protect and manage the status directory and MLS native library wiring.
 
 import Foundation
 import MLS
@@ -310,7 +310,7 @@ import MLS
 final class ChatStorageChannel {
   private let securityChannel: FlutterMethodChannel
   init(binaryMessenger: FlutterBinaryMessenger) {
-    // 空指针释放无状态，用真实符号引用保证 App 装载这一份 OpenMLS 动态库。
+    // 空指针释放无状态，用真实符号引用保证 App 装载这一份 OpenMLS 动态库。 / The empty pointer releases stateless, and the real symbol reference is used to ensure that the App loads this OpenMLS dynamic library.
     mls_free_string(nil)
     securityChannel = FlutterMethodChannel(name: "citizenapp/chat/storage", binaryMessenger: binaryMessenger,
       codec: FlutterStandardMethodCodec.sharedInstance(), taskQueue: binaryMessenger.makeBackgroundTaskQueue?())
@@ -329,7 +329,7 @@ final class ChatStorageChannel {
       var stage = "support_directory"
       do { result(try Self.prepareDataStorage(stage: &stage)) }
       catch {
-        // 正式包仅记录固定阶段和系统错误码，不输出路径、userInfo或错误正文。
+        // 正式包仅记录固定阶段和系统错误码，不输出路径、userInfo或错误正文。 / The official package only records the fixed stage and system error code, and does not output the path, userInfo or error body.
         let failure = error as NSError
         let domains = [NSCocoaErrorDomain, NSPOSIXErrorDomain, NSOSStatusErrorDomain]
         let domain = domains.contains(failure.domain) ? failure.domain : "other"
@@ -344,7 +344,7 @@ final class ChatStorageChannel {
     }
   }
   deinit { securityChannel.setMethodCallHandler(nil) }
-  /// 只删除聊天自有保护目录；整库清理仅由聊天既有全量擦除入口调用。
+  /// 只删除聊天自有保护目录；整库清理仅由聊天既有全量擦除入口调用。 / Only delete the chat's own protection directory; the whole library cleaning can only be called by the chat's existing full erase entry.
   private static func eraseMlsStorage(_ call: FlutterMethodCall) throws {
     let manager = FileManager.default
     guard let support = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
@@ -360,7 +360,7 @@ final class ChatStorageChannel {
     if manager.fileExists(atPath: target.path) { throw CocoaError(.fileWriteUnknown) }
   }
 
-  /// 聊天包在秘密生成前验证目录保护；已有目录缺状态时由读取接口明确失败。
+  /// 聊天包在秘密生成前验证目录保护；已有目录缺状态时由读取接口明确失败。 / The chat package verifies the directory protection before it is secretly generated; when the directory is missing, the reading interface clearly fails.
   private static func prepareMlsStorage(_ call: FlutterMethodCall) throws -> [String: Any] {
     guard let args = call.arguments as? [String: Any], let user = args["user_id"] as? String,
           !user.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -369,10 +369,10 @@ final class ChatStorageChannel {
       throw CocoaError(.fileReadInvalidFileName)
     }
     let manager = FileManager.default
-    // 系统容器路径可能含/var别名；先规范平台给出的根，再拒绝聊天子目录链接。
+    // 系统容器路径可能含/var别名；先规范平台给出的根，再拒绝聊天子目录链接。 / The system container path may contain /var alias; first standardize the root given by the platform, and then reject the chat subdirectory link.
     let root = support.resolvingSymlinksInPath().appendingPathComponent("chat_mls", isDirectory: true)
     let name = user.utf8.map { String(format: "%02x", $0) }.joined()
-    // UTF-8编码保持一一对应，不用字符替换造成不同用户目录碰撞。
+    // UTF-8编码保持一一对应，不用字符替换造成不同用户目录碰撞。 / UTF-8 encoding is maintained one-to-one correspondence, and there is no need to replace characters to cause collisions between different user directories.
     guard name.count <= 240 else { throw CocoaError(.fileReadInvalidFileName) }
     let target = root.appendingPathComponent(name, isDirectory: true)
     for var directory in [root, target] {
@@ -405,11 +405,11 @@ final class ChatStorageChannel {
               try item.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true else { throw CocoaError(.fileWriteUnknown) }
       }
     }
-    // 平台只交付保护目录，身份首次准备由原生持久状态决定。
+    // 平台只交付保护目录，身份首次准备由原生持久状态决定。 / The platform only delivers the protected directory, and the identity is determined by the native persistent state for the first time.
     return ["path": target.path]
   }
 
-  /// 聊天唯一数据目录；首次解锁后可后台使用，不引入应用包装密钥。
+  /// 聊天唯一数据目录；首次解锁后可后台使用，不引入应用包装密钥。 / Chat unique data directory; after unlocking for the first time, it can be used in the background without introducing the application packaging key.
   private static func prepareDataStorage(stage: inout String) throws -> String {
     let manager = FileManager.default
     guard let support = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
@@ -433,7 +433,7 @@ final class ChatStorageChannel {
   static func protectOwnedData(_ url: URL) throws {
     let manager = FileManager.default
     let resource = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey])
-    // 系统枚举可能返回/private/var别名；用真实类型拒绝链接，不比较路径拼写。
+    // 系统枚举可能返回/private/var别名；用真实类型拒绝链接，不比较路径拼写。 / The system enumeration may return /private/var alias; reject the link with the real type and do not compare the path spelling.
     guard resource.isSymbolicLink != true,
           resource.isDirectory == true || resource.isRegularFile == true else {
       throw CocoaError(.fileReadInvalidFileName)

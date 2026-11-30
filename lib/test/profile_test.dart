@@ -1,4 +1,4 @@
-// 验证资料惰性读取和CID关注归属。
+// 验证资料惰性读取和CID关注归属。 / Verify data inertial reading and CID attention attribution.
 
 import 'package:citizen_citizen/public/store.dart'
     show IsarPublicInstitutionStore;
@@ -76,7 +76,7 @@ void main() {
   group('profile_page_lazy_chain_test', _registerProfile);
 }
 
-// 验证机构关注按CID隔离及合库后的无重入关联读取。
+// 验证机构关注按CID隔离及合库后的无重入关联读取。 / The verification agency pays attention to the non-re-entry association reading after CID isolation and combined library.
 
 void _registerFollow() {
   useIsolatedIsar();
@@ -116,7 +116,7 @@ void _registerFollow() {
   });
 }
 
-// 验证本人资料、徽章及会员页面按需读取和共享缓存。
+// 验证本人资料、徽章及会员页面按需读取和共享缓存。 / Verify that personal information, badges and member pages are read and shared cache on demand.
 
 class _ReadyBusinessGate implements CidBusinessGate {
   @override
@@ -157,7 +157,7 @@ final _testWallet = CitizenWalletStateAccount(
   isDefault: true,
 );
 
-/// 身份账户缓存 fake：直接返回已缓存 CID 快照，验证离线读取不会启动轻节点。
+/// 身份账户缓存 fake：直接返回已缓存 CID 快照，验证离线读取不会启动轻节点。 / Identity account cache fake: directly return the cached CID snapshot to verify that offline reading will not start the light node.
 class _CachedIdentityCache implements CurrentUserContext {
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
@@ -728,7 +728,7 @@ void _registerProfile() {
       find.byIcon(Icons.qr_code_2_rounded),
     );
     final myTitleRect = tester.getRect(find.text('我的'));
-    // 验收比较可见图标顶部与文字底部，而不是再次用两个顶部位置糊弄。
+    // 验收比较可见图标顶部与文字底部，而不是再次用两个顶部位置糊弄。 / The acceptance comparison shows the top of the icon and the bottom of the text, instead of fooling around with the two top positions again.
     expect(userCodeIconRect.top, greaterThanOrEqualTo(myTitleRect.bottom));
     expect(
       userCodeIconRect.top - myTitleRect.bottom,

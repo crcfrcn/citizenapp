@@ -1,4 +1,4 @@
-// 验证共用服务路由、响应解析及失败边界。
+// 验证共用服务路由、响应解析及失败边界。 / Verify shared service routing, response parsing and failure boundaries.
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'dart:async';
@@ -13,7 +13,7 @@ import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException,
 import 'package:citizen_square/post/models.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 
-// 验证真实API路径、业务字段、请求证明及拉黑和限流边界。
+// 验证真实API路径、业务字段、请求证明及拉黑和限流边界。 / Verify the real API path, business field, request proof, and black and flow-limiting boundaries.
 
 class _NotificationGate extends Fake implements SquareResourceGate {
   final operations = <String>[];
@@ -632,14 +632,14 @@ void main() {
   });
 }
 
-/// 合成异常的function toString() { [native code] }不得被日志读取，防止未来把动态正文混入固定事件。
+/// 合成异常的function toString() { [native code] }不得被日志读取，防止未来把动态正文混入固定事件。 / The synthetic abnormal function toString() { [native code] } shall not be read by the log to prevent the dynamic text from being mixed into fixed events in the future.
 class _UnreadableProposalError {
   @override
   String toString() =>
       throw StateError('synthetic error text must not be read');
 }
 
-// 仅用合成输入核对回执闭集，不把任意字符串或秘密写进设备日志。
+// 仅用合成输入核对回执闭集，不把任意字符串或秘密写进设备日志。 / Only use synthetic input to check the receipt closed set, and do not write any string or secret into the device log.
 void _proposalReadDiagnosticsTests() {
   for (final state in ['waiting', 'started', 'empty', 'nonempty']) {
     test('提案读取回执$state仅输出固定状态', () {
@@ -837,7 +837,7 @@ void _chatAccessTests() {
     );
     expect(access.accessToken, 'opaque-token');
   });
-  // 保留原正向与拒绝断言；补齐默认、显式及自定义安全端口的边界。
+  // 保留原正向与拒绝断言；补齐默认、显式及自定义安全端口的边界。 / Keep the original positive and reject assertions; complete the boundaries of default, explicit and custom security ports.
   for (final endpoints in const [
     ('https://square.test/api', 'wss://square.test:443/api/chat/realtime'),
     ('https://square.test:443/api', 'wss://square.test/api/chat/realtime'),
@@ -960,7 +960,7 @@ void _chatAccessTests() {
   });
 }
 
-// 同一实际请求只签一次，完成/失败后不保存可重复消费的证明或响应。
+// 同一实际请求只签一次，完成/失败后不保存可重复消费的证明或响应。 / The same actual request is only signed once, and the certificate or response that can be consumed again will not be saved after completion/failure.
 void _readCoalescingTests() {
   SquareSession session({
     String token = 'coalesced',
@@ -1229,7 +1229,7 @@ void _readCoalescingTests() {
   });
 }
 
-// 临时故障不得登记；所有证明只为真实接口签一次。
+// 临时故障不得登记；所有证明只为真实接口签一次。 / Temporary faults shall not be registered; all certificates should only be signed once for the real interface.
 void _serviceUnavailableTests() {
   for (final status in [401, 403, 429, 503]) {
     test('会话失败$status只调用真实接口且不重试', () async {

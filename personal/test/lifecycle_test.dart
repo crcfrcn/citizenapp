@@ -1,4 +1,4 @@
-// 个人多签lifecycle功能回归，保留迁入用例和断言。
+// 个人多签lifecycle功能回归，保留迁入用例和断言。 / Personal multi-sign lifecycle function regression testing, retain migration use cases and assertions.
 
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/lifecycle.dart';
@@ -14,8 +14,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-// 原用例所属：personal/test/personal_account_create_page_test.dart
-// 验证管理员扫码姓名确认及个人多签入金交互。
+// 原用例所属：personal/test/personal_account_create_page_test.dart / The original use case belongs to: personal/test/personal_account_create_page_test.dart
+// 验证管理员扫码姓名确认及个人多签入金交互。 / Verify that the administrator scans the code to confirm the name and personal multi-sign to deposit interaction.
 
 late TestCitizenSdkHarness _personalaccountcreatepagesdkHarness;
 
@@ -115,7 +115,7 @@ void _registerPersonalaccountcreatepage() {
     await tester.tap(find.widgetWithText(FilledButton, '确定'));
     await tester.pumpAndSettle();
     expect(find.text('管理员列表（1/64）'), findsOneWidget);
-    // 同一钱包再次扫描仍只能保留一名成员，姓名不改变钱包身份。
+    // 同一钱包再次扫描仍只能保留一名成员，姓名不改变钱包身份。 / Only one member can be retained if the same wallet is scanned again, and the name does not change the wallet identity.
     await tester.tap(find.byKey(const ValueKey('personal-admin-scan-button')));
     await tester.pumpAndSettle();
     final duplicate = await _personalaccountcreatepagesdkHarness.sdk
@@ -231,8 +231,8 @@ void _registerPersonalaccountcreatepage() {
   }
 }
 
-// 原用例所属：personal/test/personal_pending_create_lookup_test.dart
-// 验证待激活提案按账户、创建动作和投票状态精确匹配。
+// 原用例所属：personal/test/personal_pending_create_lookup_test.dart / The original use case belongs to: personal/test/personal_pending_create_lookup_test.dart
+// 验证待激活提案按账户、创建动作和投票状态精确匹配。 / Verify that the proposal to be activated matches accurately according to the account, creation action and voting status.
 
 void _registerPersonalpendingcreatelookup() {
   TestWidgetsFlutterBinding.ensureInitialized();

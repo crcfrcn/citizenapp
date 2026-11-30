@@ -1,4 +1,4 @@
-// 同步本人帖子原件并协调原删除事实和检查点。
+// 同步本人帖子原件并协调原删除事实和检查点。 / Synchronize the original of my post and coordinate the original deletion facts and checkpoints.
 
 import 'dart:async';
 import 'dart:convert';
@@ -14,7 +14,7 @@ import 'package:citizen_user/api.dart'
         SquareSession;
 import 'package:crypto/crypto.dart';
 
-// 按CID增量恢复远端发布事实，逐页原子落盘且保留本地历史。
+// 按CID增量恢复远端发布事实，逐页原子落盘且保留本地历史。 / Incrementally restore remote publication facts by CID, atomically persist each page, and preserve local history.
 
 typedef SquareSelfPostPageLoader = Future<SquareLocalPostPage> Function({
   required SquareSession session,
@@ -22,11 +22,11 @@ typedef SquareSelfPostPageLoader = Future<SquareLocalPostPage> Function({
   required int limit,
 });
 
-/// 本人已发布广场内容的增量回灌协调器。
+/// 本人已发布广场内容的增量回灌协调器。 / I have released the incremental backfill coordinator of the square content.
 ///
-/// 同步只会补写 Worker 仍保留的发布事实，绝不会因为会员到期或远端删除而反向删除
-/// 本地副本。每页原子落盘，全部目标页成功后才推进检查点；中途失败时下次从远端
-/// 最新位置重新扫描，已落盘页依靠 post_id 不可变事实幂等重放。
+/// 同步只会补写 Worker 仍保留的发布事实，绝不会因为会员到期或远端删除而反向删除 / Synchronization will only supplement the publication facts that Worker still retains, and will never be deleted in reverse due to membership expiration or remote deletion.
+/// 本地副本。每页原子落盘，全部目标页成功后才推进检查点；中途失败时下次从远端 / local copies. Persist each page atomically and advance the checkpoint only after all target pages succeed; after an intermediate failure, the next attempt scans the remote
+/// 最新位置重新扫描，已落盘页依靠 post_id 不可变事实幂等重放。 / latest position again, replaying persisted pages idempotently using immutable facts keyed by post_id.
 class SquarePostSyncService {
   SquarePostSyncService({
     SquareSelfPostPageLoader? pageLoader,
@@ -101,8 +101,8 @@ class SquarePostSyncService {
     return refs;
   }
 
-  /// 主媒体对照已确认manifest；衍生图由HTTPS详情指定，计算本地完整性摘要后入库。
-  /// 详情当前没有衍生图哈希，不能把本地摘要宣称成链上或manifest对衍生图的承诺。
+  /// 主媒体对照已确认manifest；衍生图由HTTPS详情指定，计算本地完整性摘要后入库。 / The main media comparison has been confirmed manifest; the derivative diagram is specified by HTTPS details, and the local integrity summary is calculated and entered into the library.
+  /// 详情当前没有衍生图哈希，不能把本地摘要宣称成链上或manifest对衍生图的承诺。 / There is no derivative diagram hash for details at present, and the local summary cannot be declared as a commitment to the derivative diagram on the chain or manifest.
   Future<List<SquareMediaReference>> _restoreMedia(
     SquareSession session,
     SquareLocalPost post,
@@ -134,8 +134,8 @@ class SquarePostSyncService {
         bodyHash: descriptor.bodyHash,
       );
       if (stored?.isComplete != true) {
-        // 上轮下载可能留下错误字节；本次显式重试只重建未完成、无引用的媒体。
-        // 完成的本地原件永远不因此删除，引用检查由仓库原子执行。
+        // 上轮下载可能留下错误字节；本次显式重试只重建未完成、无引用的媒体。 / The previous download may have left incorrect bytes. This explicit retry rebuilds only incomplete, unreferenced media.
+        // 完成的本地原件永远不因此删除，引用检查由仓库原子执行。 / Never delete a completed local original for this reason; the repository checks its references atomically.
         if (stored != null) {
           await _media.deleteUnused(
             cidNumber: post.cidNumber,
@@ -250,7 +250,7 @@ class SquarePostSyncService {
 
   static final Map<String, String> _bindings = {};
 
-  /// 只接受明确的用户操作；同CID和绑定的在途刷新跨服务实例合并。
+  /// 只接受明确的用户操作；同CID和绑定的在途刷新跨服务实例合并。 / Only clear user operations are accepted; merge with CID and bound in-the-way refresh cross-service instances.
   Future<void> sync(
     SquareSession session, {
     required bool userInitiated,
@@ -290,7 +290,7 @@ class SquarePostSyncService {
   }
 
   Future<void> _sync(SquareSession session, void Function() check) async {
-    // 删除恢复先于拉取，避免同轮把用户已删除内容重新导入。
+    // 删除恢复先于拉取，避免同轮把用户已删除内容重新导入。 / Delete and restore before pulling, to avoid re-importing the user's deleted content in the same round.
     await SquarePostDeletionCoordinator(remoteDeletion: _api).recover(session);
     check();
     final checkpoint = await _store.readSyncCheckpoint(session.cidNumber);
@@ -361,7 +361,7 @@ class SquarePostSyncService {
       cursor = nextCursor;
     }
 
-    // 检查点只记录 Worker 最新发布事实，不记录本次设备同步时间。
+    // 检查点只记录 Worker 最新发布事实，不记录本次设备同步时间。 / The checkpoint only records the latest release facts of Worker, and does not record the synchronization time of this device.
     check();
     await _store.writeSyncCheckpoint(
       cidNumber: session.cidNumber,
@@ -373,9 +373,9 @@ class SquarePostSyncService {
   }
 }
 
-// 确认远端删除后清理同CID本地副本，保留失败恢复。
+// 确认远端删除后清理同CID本地副本，保留失败恢复。 / After confirming the remote deletion, clean up the local copy with the CID and keep the failure recovery.
 
-/// 帖子删除的统一生命周期边界，供详情页和“编辑后替换旧帖”共同使用。
+/// 帖子删除的统一生命周期边界，供详情页和“编辑后替换旧帖”共同使用。 / The unified lifecycle boundary of post deletion is for the joint use of the detail page and the "replace old posts after editing".
 abstract class SquarePostDeleteCoordinator {
   Future<void> delete({
     required SquareSession session,
@@ -384,10 +384,10 @@ abstract class SquarePostDeleteCoordinator {
   });
 }
 
-/// 先确认 Worker 已删除（或明确已不存在），再删除同 CID 的本地副本。
+/// 先确认 Worker 已删除（或明确已不存在），再删除同 CID 的本地副本。 / First confirm that Worker has been deleted (or clearly no longer exists), and then delete the local copy of the same CID.
 ///
-/// 归属唯一以 CID 判断，不能用可换绑的 account_id。只有 Worker 精确返回
-/// `404/post_not_found` 才视为远端已不存在；权限、会话、网络等错误一律保留本地副本。
+/// 归属唯一以 CID 判断，不能用可换绑的 account_id。只有 Worker 精确返回 / The only one is judged by CID, and the exchangeable account_id cannot be used. Only Worker returns accurately.
+/// `404/post_not_found` 才视为远端已不存在；权限、会话、网络等错误一律保留本地副本。 / `404/post_not_found` is considered to be far-end no longer existent; permissions, sessions, networks and other errors will be kept as local copies.
 class SquarePostDeletionCoordinator implements SquarePostDeleteCoordinator {
   SquarePostDeletionCoordinator({
     SquarePostDeletionService? remoteDeletion,
@@ -399,7 +399,7 @@ class SquarePostDeletionCoordinator implements SquarePostDeleteCoordinator {
   final SquareLocalPostDeletionStore _localStore;
   static const _journal = SquarePostStore();
 
-  /// 仅显式刷新或用户继续操作时恢复；confirmed只重试本地，不重复访问远端。
+  /// 仅显式刷新或用户继续操作时恢复；confirmed只重试本地，不重复访问远端。 / Recover only on an explicit refresh or when the user continues the operation; confirmed records retry only local work without contacting the remote service again.
   Future<void> recover(SquareSession session) async {
     for (final row in await _journal.deletionsToRecover(session.cidNumber)) {
       await delete(

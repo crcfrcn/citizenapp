@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'package:citizen_square/compose/body.dart';
 import 'package:citizen_square/compose/media.dart';
@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
-// 验证公文字数、非空及图片上限和删除后补选。
+// 验证公文字数、非空及图片上限和删除后补选。 / Verify the number of public characters, non-empty and the upper limit of pictures and make-up selection after deletion.
 
 class _ImagePickerFake extends ComposeMediaPicker {
   _ImagePickerFake(this.files);
@@ -106,7 +106,7 @@ void _registerDocumentComposeBody() {
     );
     expect(counts.last, documentMaxImages);
 
-    // 达到上限后不再唤起系统相册，防止继续选择。
+    // 达到上限后不再唤起系统相册，防止继续选择。 / After reaching the upper limit, the system album will no longer be called up to prevent further selection.
     await key.currentState!.pickImages();
     expect(picker.callCount, 1);
   });
@@ -138,7 +138,7 @@ void _registerDocumentComposeBody() {
   });
 }
 
-// 验证单视频、配文字数及统一预览和删除交互。
+// 验证单视频、配文字数及统一预览和删除交互。 / Verify single videos, match the number of text, and unify preview and delete interactions.
 
 const _video = SquareLocalMediaDraft(
   mediaKind: SquareMediaKind.video,

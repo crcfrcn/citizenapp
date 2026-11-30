@@ -1,4 +1,4 @@
-// 整合CID生成、人验、自助注册及注册界面。
+// 整合CID生成、人验、自助注册及注册界面。 / Integrate CID generation, person verification, self-service registration and registration interface.
 
 import 'dart:convert';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -20,28 +20,28 @@ import 'package:citizen_network/http.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:citizen_system/security/storage.dart';
 
-// 按链原语的人主体协议生成公民或居民CID号码。
+// 按链原语的人主体协议生成公民或居民CID号码。 / Generate a citizen or resident CID number according to the human subject agreement of the chain original language.
 
-/// 人主体机构码:公民。
+/// 人主体机构码:公民。 / The main institutional code of the person: citizen.
 const String kCidInstitutionCitizen = 'CTZN';
 
-/// 人主体机构码:居民。
+/// 人主体机构码:居民。 / Person's main institution code: resident.
 const String kCidInstitutionResident = 'NATP';
 
-/// 校验位字母表(对齐 number.rs `CHECKSUM_ALPHABET`)。
+/// 校验位字母表(对齐 number.rs `CHECKSUM_ALPHABET`)。 / Check bit alphabet (align number.rs `CHECKSUM_ALPHABET`).
 const String _checksumAlphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-/// 人主体号段容量:12 位十进制 = 1e12/年。
+/// 人主体号段容量:12 位十进制 = 1e12/年。 / Human body number segment capacity: 12-digit decimal = 1e12/year.
 final BigInt _numberModulus = BigInt.from(1000000000000);
 
-/// R5 高 3 位 / N9 低 9 位分界:1e9。
+/// R5 高 3 位 / N9 低 9 位分界:1e9。 / R5 high 3 bits / N9 low 9 bits boundary: 1e9.
 final BigInt _highLowSplit = BigInt.from(1000000000);
 
-/// 生成公民 / 居民「人主体」CID 号(链上自助占号首选候选号)。
+/// 生成公民 / 居民「人主体」CID 号(链上自助占号首选候选号)。 / Generate the CID number of citizen/resident "human subject" (the preferred candidate number for self-occupying on the chain).
 ///
-/// [accountId] 必须为小写 `0x` + 64 位十六进制的账户文本(与链端 `public_key`
-/// 输入逐字节一致,原样进 hash,不做大小写归一)。[institution] 取 `CTZN`(公民)
-/// 或 `NATP`(居民)。[year] 为 4 位公历年份 YYYY。
+/// [accountId] 必须为小写 `0x` + 64 位十六进制的账户文本(与链端 `public_key` / [accountId] must be a lowercase `0x` + 64-digit hexadecimal account text (and the chain end `public_key`
+/// 输入逐字节一致,原样进 hash,不做大小写归一)。[institution] 取 `CTZN`(公民) / Input is consistent by byte, enter hash as it is, and do not do uppercase and lowercase). [ Institution] Take `CTZN` (citizen)
+/// 或 `NATP`(居民)。[year] 为 4 位公历年份 YYYY。 / Or `NATP` (resident). [ Year] is a 4-digit Gregorian year YYYY.
 String generateCitizenCid({
   required String accountId,
   required String institution,
@@ -63,7 +63,7 @@ String generateCitizenCid({
   final input = '$accountId|$institution|$yearText';
   final digest = CitizenScale.blake2b256(utf8.encode(input));
 
-  // 前 8 字节小端 → 无符号 u64。用 BigInt 承载,避免 Dart 有符号 int 在高位溢出。
+  // 前 8 字节小端 → 无符号 u64。用 BigInt 承载,避免 Dart 有符号 int 在高位溢出。 / The first 8-byte small end → unsigned u64. Use BigInt to support to avoid Dart's symbolic int overflowing in the high position.
   final n = CitizenScale.readUnsigned(digest, 0, 8);
   final number = n % _numberModulus;
   final high3 = (number ~/ _highLowSplit).toInt(); // 0..=999
@@ -78,7 +78,7 @@ String generateCitizenCid({
   return '$r5-$institution$m1-$n9-$yearText';
 }
 
-/// 4 字符布局盈利码(Profit)的 M1 校验位 —— 对齐 number.rs
+/// 4 字符布局盈利码(Profit)的 M1 校验位 —— 对齐 number.rs / 4-character layout M1 check bit of Profit code - align number.rs
 /// `checksum_char_m1(payload, profit = true)`:`'0' + (acc % 10)`。
 String _checksumCharM1(String payload) {
   final acc = _checksumAcc(payload);
@@ -86,8 +86,8 @@ String _checksumCharM1(String payload) {
   return String.fromCharCode(zero + (acc % 10));
 }
 
-/// 校验和累加器 —— 对齐 number.rs `checksum_acc`:
-/// `Σ (idx+1) * alphabetIndex(ch)`,字母表外字符按索引 0 计。
+/// 校验和累加器 —— 对齐 number.rs `checksum_acc`: / Checksum Accumulator - Align number.rs `checksum_acc`:
+/// `Σ (idx+1) * alphabetIndex(ch)`,字母表外字符按索引 0 计。 / `Σ (idx+1) * alphabetIndex(ch)`, extra-alphabet characters are counted by index 0.
 int _checksumAcc(String payload) {
   var total = 0;
   for (var idx = 0; idx < payload.length; idx++) {
@@ -97,10 +97,10 @@ int _checksumAcc(String payload) {
   return total;
 }
 
-// 协调统一人验、原链注册和最终结果报告及既有身份恢复。
+// 协调统一人验、原链注册和最终结果报告及既有身份恢复。 / Coordinate and unify human inspection, original chain registration and final result report and existing identity recovery.
 
-/// 全App唯一注册编排：默认人验通过后执行原链交易和最终性，再报告公开绑定。
-/// 注册报告不授予设备或会话；账户切换和未知交易结果仍失败关闭。
+/// 全App唯一注册编排：默认人验通过后执行原链交易和最终性，再报告公开绑定。 / The unique registration arrangement of the whole App: execute the original chain transaction and finality after the default verification is passed, and then report the public binding.
+/// 注册报告不授予设备或会话；账户切换和未知交易结果仍失败关闭。 / The registration report is not granted to the device or session; account switching and unknown transaction results still fail to close.
 Future<bool> startCidRegistrationFlow(
   BuildContext context, {
   MyIdService? myIdService,
@@ -134,7 +134,7 @@ Future<bool> startCidRegistrationFlow(
           },
         );
   }
-  // 已有身份CID号先恢复公开绑定与服务准备，绝不打开注册面板或Turnstile。
+  // 已有身份CID号先恢复公开绑定与服务准备，绝不打开注册面板或Turnstile。 / If you already have an identity CID number, restore the public binding and service preparation first, and never open the registration panel or Turnstile.
   try {
     final verified = await context.read<FinalizedIdentityResolver>().resolve();
     if (verified == null) return false;
@@ -216,16 +216,16 @@ Future<bool> startCidRegistrationFlow(
   return registered == true;
 }
 
-/// 动作级统一拦截:动作(发布/私信/加好友/订阅/看资料…)要求已注册 CID 时,
-/// 在动作入口调用本函数。
+/// 动作级统一拦截:动作(发布/私信/加好友/订阅/看资料…)要求已注册 CID 时, / Action-level unified interception: Action (publish/private message/add friends/subscribe/see information...) requires CID to be registered,
+/// 在动作入口调用本函数。 / Call this function at the entrance of the action.
 ///
-/// - 已注册 → 返回 true,动作继续;
-/// - 无钱包 → 返回 false，外层 WalletGate 清栈回钱包初始化页;
-/// - 未注册 → 返回 false，所属页面显示统一注册引导；只能由引导的注册按钮
-///   打开 [startCidRegistrationFlow]，动作不得越过页面直接弹面板;
-/// - 身份链读失败 → fail-closed 提示稍后重试,绝不把"没读到链"当成"未注册"。
+/// - 已注册 → 返回 true,动作继续; / - Registered → Return to true, the action continues;
+/// - 无钱包 → 返回 false，外层 WalletGate 清栈回钱包初始化页; / - No wallet → return false, the outer WalletGate clears the stack back to the wallet initialization page;
+/// - 未注册 → 返回 false，所属页面显示统一注册引导；只能由引导的注册按钮 / - Unregistered → Return to false, the page to which it belongs shows a unified registration guide; it can only be guided by the registration button
+///   打开 [startCidRegistrationFlow]，动作不得越过页面直接弹面板; / Open [startCidRegistrationFlow], and the action must not cross the page and bounce the panel directly;
+/// - 身份链读失败 → fail-closed 提示稍后重试,绝不把"没读到链"当成"未注册"。 / If the identity chain read fails, fail closed and ask the user to retry later; never equate an unreadable chain with an unregistered identity.
 ///
-/// [myIdService] 仅测试注入,生产一律省缺。
+/// [myIdService] 仅测试注入,生产一律省缺。 / [myIdService] Only test injection, and all production will be saved.
 Future<bool> ensureCidRegisteredOrPrompt(
   BuildContext context, {
   MyIdService? myIdService,
@@ -279,11 +279,11 @@ Future<bool> ensureCidRegisteredOrPrompt(
     }
     return false;
   }
-  // 统一注册页面的按钮是唯一入口；动作自身不越过引导直接打开注册面板。
+  // 统一注册页面的按钮是唯一入口；动作自身不越过引导直接打开注册面板。 / The button of the unified registration page is the only entrance; the action itself does not cross the guide to open the registration panel directly.
   return false;
 }
 
-/// 已有重试共用自动准备；没有初始化弹窗，也不借设备故障进入注册。
+/// 已有重试共用自动准备；没有初始化弹窗，也不借设备故障进入注册。 / There has been a retry of sharing automatic preparation; there is no initialization pop-up window, and there is no use of equipment failure to enter the registration.
 Future<SquareSessionResolution> resolveCitizenSessionForAction(
   BuildContext context, {
   required SquareSessionProvider provider,
@@ -302,16 +302,16 @@ Future<SquareSessionResolution> resolveCitizenSessionForAction(
   }
 }
 
-/// 真人验证后、链交易前的余额闸；只报告已确认的余额不足。
+/// 真人验证后、链交易前的余额闸；只报告已确认的余额不足。 / After real-life verification, the balance gate before the chain transaction; only report the confirmed balance is insufficient.
 ///
-/// 门槛 = 链上 `OnchainMinFee + ExistentialDeposit`,两个数都现取自链上 metadata
-/// (交易费常量真源恒在区块链常量库,App 侧不留副本)。返回 true 表示可以继续提交。
+/// 门槛 = 链上 `OnchainMinFee + ExistentialDeposit`,两个数都现取自链上 metadata / Threshold = `OnchainMinFee + ExistentialDeposit` on the chain, both numbers are now taken from the metadata on the chain
+/// (交易费常量真源恒在区块链常量库,App 侧不留副本)。返回 true 表示可以继续提交。 / (The transaction fee constant is always in the blockchain constant library, and there is no copy on the App side). Returning true means that you can continue to submit.
 ///
-/// 三个分支都必须 fail-closed 到「不产生误导」:
-/// - 读失败 → 只提示重试。既不跳充值(会误导余额充足的用户去充钱),也不硬提交
-///   (链上会以「交易无效」之类的含糊原因回绝,用户看不出真因)。
-/// - 余额不足 → 抛准确状态，由仍挂载的注册身份页进入所选钱包链上充值；返回不自动续跑。
-/// - 余额充足 → 放行提交。
+/// 三个分支都必须 fail-closed 到「不产生误导」: / All three branches must fail-closed to "not mislead":
+/// - 读失败 → 只提示重试。既不跳充值(会误导余额充足的用户去充钱),也不硬提交 / If reading fails, offer only a retry. Do not redirect to top-up, which could mislead users who already have sufficient funds, or force submission
+///   (链上会以「交易无效」之类的含糊原因回绝,用户看不出真因)。 / (The chain will be refused for ambiguous reasons such as "invalid transaction", and users cannot see the real reason).
+/// - 余额不足 → 抛准确状态，由仍挂载的注册身份页进入所选钱包链上充值；返回不自动续跑。 / - Insufficient balance → throw the accurate status, enter the selected wallet chain to recharge from the registration identity page that is still mounted; return without automatic renewal.
+/// - 余额充足 → 放行提交。 / - Sufficient balance → release submission.
 Future<void> _requireAffordable(
   MyIdService service,
   String bindAccountId,
@@ -333,13 +333,13 @@ Future<void> _requireAffordable(
   );
 }
 
-/// 分 → 元展示串(两位小数)。
+/// 分 → 元展示串(两位小数)。 / Score → Meta display string (two decimal places).
 
 String _describeError(Object error) {
   if (error is RegistrationException) return error.message;
   if (error is AccountSecurityException) return error.message;
   if (error is CitizenSdkException) {
-    // 原生错误正文可能含内部细节；只按 SDK 公开错误码给出可操作的具体原因。
+    // 原生错误正文可能含内部细节；只按 SDK 公开错误码给出可操作的具体原因。 / The native error body may contain internal details; only give the specific reason for the operation according to the SDK public error code.
     return switch (error.code) {
       CitizenSdkErrorCode.authenticationCancelled ||
       CitizenSdkErrorCode.cancelled => '钱包签名授权已取消，注册未提交',
@@ -381,23 +381,23 @@ void _showSnack(BuildContext context, String message, {bool isError = false}) {
   );
 }
 
-// 采集公民或居民类型和绑定账户，展示注册提交状态。
+// 采集公民或居民类型和绑定账户，展示注册提交状态。 / Collect the type of citizen or resident and bind the account, and display the registration and submission status.
 
-/// 「注册身份」的选择结果:身份类型 + 绑定的钱包账户。
+/// 「注册身份」的选择结果:身份类型 + 绑定的钱包账户。 / Selection result of "registration identity": identity type + bound wallet account.
 class RegisterChoice {
   const RegisterChoice({
     required this.institution,
     required this.bindAccountId,
   });
 
-  /// [kCidInstitutionCitizen](公民)/ [kCidInstitutionResident](居民)。
+  /// [kCidInstitutionCitizen](公民)/ [kCidInstitutionResident](居民)。 / [kCidInstitutionCitizen] (Citizen)/ [kCidInstitutionResident] (Resident).
   final String institution;
 
-  /// CID 绑定的钱包账户 account_id(鉴权凭证,可任意 `//n`;私钥泄漏可换绑)。
+  /// CID 绑定的钱包账户 account_id(鉴权凭证,可任意 `//n`;私钥泄漏可换绑)。 / The wallet account account_id bound by CID (the authentication certificate can be arbitrary `//n`; private key leakage can be changed).
   final String bindAccountId;
 }
 
-/// 提交结果只携带安全的页面状态；余额不足的充值目标始终取本页所选账户。
+/// 提交结果只携带安全的页面状态；余额不足的充值目标始终取本页所选账户。 / The submission result only carries the secure page status; the recharge target with insufficient balance will always take the account selected on this page.
 final class RegistrationSubmitOutcome {
   const RegistrationSubmitOutcome.success(this.message)
     : registered = true,
@@ -410,9 +410,9 @@ final class RegistrationSubmitOutcome {
   final String message;
 }
 
-/// 注册身份面板在真人验证、链交易和失败后保持挂载；正常流程只在成功或主动取消时关闭。
-/// 外层 WalletGate 在钱包被清空时仍可主动清栈回初始化页。
-/// [accounts] 来自 WalletGate 已放行的钱包；充值只进入本页选择的绑定账户。
+/// 注册身份面板在真人验证、链交易和失败后保持挂载；正常流程只在成功或主动取消时关闭。 / The registration identity panel remains mounted after real-life verification, chain transactions and failure; the normal process is only closed when it is successful or actively canceled.
+/// 外层 WalletGate 在钱包被清空时仍可主动清栈回初始化页。 / The outer WalletGate can still actively clear the stack back to the initialization page when the wallet is emptied.
+/// [accounts] 来自 WalletGate 已放行的钱包；充值只进入本页选择的绑定账户。 / [Accounts] From the wallet released by WalletGate; recharge only enters the binding account selected on this page.
 Future<bool?> showRegisterIdentitySheet(
   BuildContext context, {
   required List<CitizenWalletStateAccount> accounts,
@@ -473,7 +473,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
           b.accountIndex ?? 0x7fffffff,
         ),
       );
-    // 默认绑账户0(序号最小者);列表为空是异常兜底,留空由 service 拒。
+    // 默认绑账户0(序号最小者);列表为空是异常兜底,留空由 service 拒。 / Bind account 0, the lowest account index, by default; an empty list is an exceptional fallback, left empty for the service to reject.
     _bindAccountId = _sortedAccounts.isEmpty
         ? ''
         : _sortedAccounts.first.accountId;
@@ -519,7 +519,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return PopScope(
-      // 人验和链交易期间不允许系统返回关闭面板；空闲时可主动取消。
+      // 人验和链交易期间不允许系统返回关闭面板；空闲时可主动取消。 / During the verification and chain transaction, the system is not allowed to return to close the panel; it can be actively canceled when it is idle.
       canPop: !_submitted,
       child: SafeArea(
         child: Padding(
@@ -689,7 +689,7 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// 身份类型选项卡:选中态描边加粗、附机构码与说明。
+/// 身份类型选项卡:选中态描边加粗、附机构码与说明。 / Identity type tab: select the state stroke in bold, with the agency code and description.
 class _TypeOption extends StatelessWidget {
   const _TypeOption({
     required this.label,
@@ -779,7 +779,7 @@ class _TypeOption extends StatelessWidget {
   }
 }
 
-/// 绑定账户单选行:账户名 + 序号 + 短地址。
+/// 绑定账户单选行:账户名 + 序号 + 短地址。 / Binding account single selection line: account name + serial number + short address.
 class _AccountRadio extends StatelessWidget {
   const _AccountRadio({
     required this.account,
@@ -863,9 +863,9 @@ class _AccountRadio extends StatelessWidget {
   }
 }
 
-// 提交默认Cloudflare人验并只消费当次核验结果。
+// 提交默认Cloudflare人验并只消费当次核验结果。 / Submit the default Cloudflare verification and only consume the current verification results.
 
-/// 默认Cloudflare核验；只确认当次通过，不创建任务、签发凭据或持久化令牌。
+/// 默认Cloudflare核验；只确认当次通过，不创建任务、签发凭据或持久化令牌。 / Default Cloudflare verification; only confirm the pass at the time, do not create tasks, issue credentials or persist tokens.
 class RegistrationApi {
   RegistrationApi({http.Client? client})
     : _http = HttpsOnlyClient(client ?? http.Client());
@@ -923,9 +923,9 @@ class RegistrationApi {
   void close() => _http.close();
 }
 
-// 在人验通过后执行原注册交易并持久确认最终链结果。
+// 在人验通过后执行原注册交易并持久确认最终链结果。 / After the human inspection is passed, execute the original registered transaction and confirm the final chain result permanently.
 
-/// 一次默认人验后执行原链注册，以持久化的链上最终结果收尾。
+/// 一次默认人验后执行原链注册，以持久化的链上最终结果收尾。 / After one default human-verification flow, perform the existing on-chain registration and complete using the persisted finalized on-chain result.
 class RegistrationCoordinator {
   RegistrationCoordinator({RegistrationApi? api, RegistrationStore? store})
     : api = api ?? RegistrationApi(),
@@ -1066,7 +1066,7 @@ class RegistrationCoordinator {
   }
 }
 
-// 定义注册选择、瞬时人验、广播阶段和最终链记录模型。
+// 定义注册选择、瞬时人验、广播阶段和最终链记录模型。 / Define the registration selection, instantaneous verification, broadcast stage and final chain recording model.
 
 class RegistrationException implements Exception {
   const RegistrationException(
@@ -1078,7 +1078,7 @@ class RegistrationException implements Exception {
   String toString() => message;
 }
 
-/// 原SDK执行尚未开始，不能用此异常处理未知广播。
+/// 原SDK执行尚未开始，不能用此异常处理未知广播。 / The original SDK execution has not started yet, and this exception cannot be used to process unknown broadcasts.
 class RegistrationBeforeBroadcastException extends RegistrationException {
   const RegistrationBeforeBroadcastException()
     : super('注册交易尚未开始，可主动重试', code: 'before_broadcast');
@@ -1098,7 +1098,7 @@ String registrationText(Map<String, dynamic> value, String name) {
   return text;
 }
 
-/// 当前选择账户及链；自然键只定位本机交易，不生成登记摘要或服务端任务。
+/// 当前选择账户及链；自然键只定位本机交易，不生成登记摘要或服务端任务。 / Currently select the account and chain; the natural key only locates local transactions and does not generate registration summaries or server-side tasks.
 class RegistrationContext {
   RegistrationContext({
     required this.accountId,
@@ -1138,7 +1138,7 @@ class RegistrationContext {
   }
 }
 
-/// Cloudflare本次挑战的瞬时结果；只供Siteverify，不进入任何存储或链结果报告。
+/// Cloudflare本次挑战的瞬时结果；只供Siteverify，不进入任何存储或链结果报告。 / The instantaneous results of Cloudflare's challenge; only for Siteverify, without entering any storage or chain result report.
 class RegistrationVerification {
   RegistrationVerification({required this.checkId, required this.token}) {
     if (!RegExp(
@@ -1157,7 +1157,7 @@ class RegistrationVerification {
   };
 }
 
-/// 原SDK已确认的链结果；区块事实保留在本机，报告只发送绑定中的公民号和账户。
+/// 原SDK已确认的链结果；区块事实保留在本机，报告只发送绑定中的公民号和账户。 / The chain results confirmed by the original SDK; the block facts are kept on this machine, and the report only sends the citizen number and account in the binding.
 class FinalizedRegistration {
   const FinalizedRegistration({
     required this.binding,
@@ -1192,7 +1192,7 @@ class FinalizedRegistration {
   }
 }
 
-/// 仅保存原链交易检查点和真实最终结果；不保存人验、服务端状态或恢复秘密。
+/// 仅保存原链交易检查点和真实最终结果；不保存人验、服务端状态或恢复秘密。 / Only save the original chain transaction checkpoints and the real final results; do not save the verification, server status or recovery secrets.
 class RegistrationRecord {
   const RegistrationRecord({
     required this.context,
@@ -1275,9 +1275,9 @@ class RegistrationRecord {
   }
 }
 
-// 承载默认Cloudflare核验页面并交付本次瞬时令牌。
+// 承载默认Cloudflare核验页面并交付本次瞬时令牌。 / Carry the default Cloudflare verification page and deliver this instantaneous token.
 
-/// 默认Cloudflare页面只交付本次瞬时令牌，服务端Siteverify通过前不允许注册。
+/// 默认Cloudflare页面只交付本次瞬时令牌，服务端Siteverify通过前不允许注册。 / The default Cloudflare page only delivers this instantaneous token, and the server Siteverify is not allowed to register before it is approved.
 class RegistrationPage extends StatefulWidget {
   const RegistrationPage({super.key});
   static RegistrationVerification? verificationFromMessage(String message) {
@@ -1361,9 +1361,9 @@ class _RegistrationPageState extends State<RegistrationPage> {
   );
 }
 
-// 通过受保护原子通道保存真实注册交易事实。
+// 通过受保护原子通道保存真实注册交易事实。 / Save the actual registration transaction facts through the protected atomic channel.
 
-/// 原子保存真实链交易事实；复用原保护通道，不处理任何服务端登记能力。
+/// 原子保存真实链交易事实；复用原保护通道，不处理任何服务端登记能力。 / Atomically save actual on-chain transaction facts using the existing protected channel; do not handle any server-registration capability.
 class RegistrationStore {
   RegistrationStore({SystemProtectedRecordStore? records})
     : _records = records ?? SystemProtectedRecordStore.registration;

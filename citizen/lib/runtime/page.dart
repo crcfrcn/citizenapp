@@ -1,15 +1,15 @@
-// 原升级发起页面。
+// 原升级发起页面。 / The original upgrade initiation page.
 
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 
-// 介绍运行时升级发起和投票流程，保留移动端只读入口。
+// 介绍运行时升级发起和投票流程，保留移动端只读入口。 / Introduce the launch-time upgrade launch and voting process, and keep the mobile read-only entrance.
 
-/// 协议升级介绍页。
+/// 协议升级介绍页。 / Protocol upgrade introduction page.
 ///
-/// citizenapp 端只负责展示协议升级流程和后续投票入口说明，
-/// 不在移动端发起协议升级提案。
+/// citizenapp 端只负责展示协议升级流程和后续投票入口说明， / The citizenapp end is only responsible for displaying the protocol upgrade process and the follow-up voting entrance instructions.
+/// 不在移动端发起协议升级提案。 / Do not initiate the protocol upgrade proposal on the mobile terminal.
 class RuntimeUpgradePage extends StatelessWidget {
   const RuntimeUpgradePage({super.key, required this.adminWallets});
 

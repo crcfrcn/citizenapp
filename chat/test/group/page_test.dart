@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:async';
 
@@ -17,7 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-// 验证联系人读取、单选私聊和多选建群及失败重试。
+// 验证联系人读取、单选私聊和多选建群及失败重试。 / Verify contact reading, single-choice private chat and multiple-choice group building and failed retry.
 
 const _self = 'CN220-CTZN2-100000001-2026';
 const _peer = 'CN220-CTZN2-100000002-2026';
@@ -111,7 +111,7 @@ ChatGroup _group(String name) => ChatGroup(
   roster: const [GroupMember(userId: _self, role: GroupMemberRole.admin)],
 );
 
-// 真实Navigator接收选择结果，不替换页面内的联系人读取及人数分流。
+// 真实Navigator接收选择结果，不替换页面内的联系人读取及人数分流。 / Real Navigator receives the selection results and does not replace the contact reading and number of people on the page.
 Future<void> _open(
   WidgetTester tester,
   _Contacts contacts,
@@ -124,7 +124,7 @@ Future<void> _open(
   final notifier = revision ?? ValueNotifier(0);
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
-    // 取消页后让真实Isar异步读取释放原lease，再执行测试框架的强制删库。
+    // 取消页后让真实Isar异步读取释放原lease，再执行测试框架的强制删库。 / After canceling the page, let the real Isar read asynchronously to release the original lease, and then perform the forced deletion of the library of the test framework.
     for (var i = 0; i < 12; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 5)),
@@ -164,13 +164,13 @@ Future<void> _open(
     ),
   );
   await tester.tap(find.text('打开选择页'));
-  // 联系人可保持未返回；只推进路由动画，不等待持续的读取进度动画结束。
+  // 联系人可保持未返回；只推进路由动画，不等待持续的读取进度动画结束。 / Contacts can remain unreturned; only promote the routing animation and do not wait for the end of the continuous reading progress animation.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
 }
 
 Future<void> _select(WidgetTester tester, String name) async {
-  // 原通讯录首帧等待真实本地资料缓存；让原生异步读取完成后再操作卡片。
+  // 原通讯录首帧等待真实本地资料缓存；让原生异步读取完成后再操作卡片。 / The first frame of the original address book waits for the real local data cache; let the native asynchronous reading be completed before operating the card.
   for (var i = 0; i < 30 && find.text('备注：$name').evaluate().isEmpty; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -448,9 +448,9 @@ void _registerGroupCreatePage() {
   });
 }
 
-// 验证群资料加载、管理员操作及普通成员退群权限。
+// 验证群资料加载、管理员操作及普通成员退群权限。 / Verify the loading of group data, administrator operation and the permission of ordinary members to leave the group.
 
-/// 只覆写渲染所需的 readGroup(避免 Isar 真异步在 widget 测 fake-async 下不 settle)。
+/// 只覆写渲染所需的 readGroup(避免 Isar 真异步在 widget 测 fake-async 下不 settle)。 / Only overwrite the readGroup required for rendering (to avoid Isar true asynchronous not settle under widget test fake-async).
 class _FakeStore extends ChatStore {
   _FakeStore(this._manageGroup);
 
@@ -531,8 +531,8 @@ void _registerGroupManagePage() {
   testWidgets('admin 可见 添加 / 移除 / 改群名', (tester) async {
     await _pump(tester, 'CN220-CTZN2-100000003-2026');
     expect(find.text('添加'), findsOneWidget);
-    expect(find.byIcon(Icons.remove_circle_outline), findsWidgets); // 可移除 acctB
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget); // 改群名
+    expect(find.byIcon(Icons.remove_circle_outline), findsWidgets); // 可移除 acctB / Removeable acctB
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget); // 改群名 / Change the group name
     expect(find.text('退出群聊'), findsOneWidget);
   });
 
@@ -541,7 +541,7 @@ void _registerGroupManagePage() {
     expect(find.text('添加'), findsNothing);
     expect(find.byIcon(Icons.remove_circle_outline), findsNothing);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
-    expect(find.text('退出群聊'), findsOneWidget); // 退群任何人可
+    expect(find.text('退出群聊'), findsOneWidget); // 退群任何人可 / Anyone can leave the group.
   });
 }
 

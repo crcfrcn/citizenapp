@@ -1,4 +1,4 @@
-// 验证账户派生及金标。
+// 验证账户派生及金标。 / Verify the account derivative and golden fixtures.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 
@@ -32,7 +32,7 @@ void main() {
   group('account_derivation_test', _registerAccounts);
 }
 
-// 以链端黄金向量逐字节核对App统一账户派生。
+// 以链端黄金向量逐字节核对App统一账户派生。 / Check the App unified account derived by byte with the gold vector at the chain end.
 
 const _fixturePath = 'citizen/test/account.json';
 
@@ -46,7 +46,7 @@ void _registerGolden() {
 
   group('账户派生金标向量(链端 ↔ Dart 逐字节对齐)', () {
     test('fixture 域常量与本端 _domain 一致', () {
-      // 域已改名 GMB(账户派生域),fixture 与 _domain 同步为 GMB。
+      // 域已改名 GMB(账户派生域),fixture 与 _domain 同步为 GMB。 / The domain has been renamed to GMB (account derived domain), and the fixture is synchronized with _domain to GMB.
       expect(root['domain'], 'GMB');
       expect(cc58, citizenCc58Prefix);
     });
@@ -71,7 +71,7 @@ Uint8List _deriveForVector(Map<String, dynamic> v) {
   switch (kind) {
     case 'Personal':
       return deriveAccountId(
-        opTag: 0x06, // 链端 AccountKind::Personal，输入为创建账户32字节和账户名称。
+        opTag: 0x06, // 链端 AccountKind::Personal，输入为创建账户32字节和账户名称。 / The chain accountKind::Personal, enter 32 bytes to create an account and the account name.
         payload: [
           ...citizenAccountIdBytes(v['creator_account_id'] as String),
           ...utf8.encode(v['account_name'] as String),
@@ -108,10 +108,10 @@ Uint8List _deriveForVector(Map<String, dynamic> v) {
   }
 }
 
-// 验证各类制度账户名称路由、前缀和派生边界。
+// 验证各类制度账户名称路由、前缀和派生边界。 / Verify the routing, prefix and derived boundaries of various institutional account names.
 
 void _registerAccounts() {
-  // 国家储委会 LN001-NRC0G-944805165-2026（T3/T4 新机构码 + GMB 域，单源 china_cb.rs）
+  // 国家储委会 LN001-NRC0G-944805165-2026（T3/T4 新机构码 + GMB 域，单源 china_cb.rs） / National Reserve CLN001-NRC0G-944805165-2026 (T3/T4 new institution code + GMB domain, single source china_cb.rs)
   const nrcCid = 'LN001-NRC0G-944805165-2026';
   const nrcMain =
       '0x7c0c099ee4df10c5bd3f618ddf132b6d15390fa27d2c1369f70aeb6b5f3907e5';
@@ -121,13 +121,13 @@ void _registerAccounts() {
       '0x4ac779852c175087c445c35efecfef3ce6e0232702152ea2283f0b5ec3952e53';
   const nrcHe =
       '0xda5544a52e806f6e5daeba3e2f0be134b218a9c348f2804b7e933deb9ed84e86';
-  // 中枢省 ZS001-PRC0E-016974075-2026（T3/T4 新机构码 + GMB 域，单源 china_cb.rs）
+  // 中枢省 ZS001-PRC0E-016974075-2026（T3/T4 新机构码 + GMB 域，单源 china_cb.rs） / Central Province ZS001-PRC0E-016974075-2026 (T3/T4 new institution code + GMB domain, single source china_cb.rs)
   const prcCid = 'ZS001-PRC0E-016974075-2026';
   const prcMain =
       '0x54bad80b12cedbf7a1569fb96d18d90c4793949a356eb16c6304841af81001dd';
   const prcFee =
       '0x1f88202bf56fad5c7acfb08bc95322bb0149f8561cdb1f10a9331d46067b353a';
-  // 联邦安全局与正式创世 FCSF 账户（链上 finalized 余额账户）。
+  // 联邦安全局与正式创世 FCSF 账户（链上 finalized 余额账户）。 / Federal Security Agency and officially created FCSF account (on-chain finalized balance account).
   const fscCid = 'ZS001-FSC0W-434172688-2026';
   const fcsfAccountId =
       '0xc0e4ce3c11401ad661ae139081bbc797db51d0efe71df3ffb107f3dcb0064802';

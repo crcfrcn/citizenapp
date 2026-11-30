@@ -1,4 +1,4 @@
-// 账户详情与添加账户弹窗。
+// 账户详情与添加账户弹窗。 / Account details and add account pop-up window.
 
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
@@ -20,9 +20,9 @@ import 'package:flutter/services.dart';
 import 'package:citizen_wallet/onboarding/input.dart'
     show WalletPasswordField, validateWalletPasswordInput, Bip39InputField;
 
-// 展示账户详情并通过SDK受控资源查看和清理私钥。
+// 展示账户详情并通过SDK受控资源查看和清理私钥。 / Display account details and view and clean up private key through SDK controlled resources.
 
-/// 两个钱包入口共用私钥显示，真实认证、撤销和字节清零由 SDK 资源负责。
+/// 两个钱包入口共用私钥显示，真实认证、撤销和字节清零由 SDK 资源负责。 / The two wallet entrances share the private key display, and the SDK resource is responsible for real authentication, revocation and byte zeroing.
 mixin WalletPrivateDisplay<T extends StatefulWidget>
     on State<T>, WidgetsBindingObserver {
   bool _screenshotGuardActive = false;
@@ -42,7 +42,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _privateRevoked = true;
-    // 页面销毁期间不重入 Navigator，只移除本次敏感窗口。
+    // 页面销毁期间不重入 Navigator，只移除本次敏感窗口。 / Do not re-enter Navigator during page destruction, and only remove this sensitive window.
     scheduleMicrotask(_dismissPrivateDisplay);
     final resource = _privateKeyResource;
     if (resource != null) unawaited(resource.close().catchError((Object _) {}));
@@ -107,7 +107,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
       if (_privateRevoked) return;
       final bytes = await resource.reveal();
       if (!mounted || _privateRevoked) return;
-      // 这里只做原私钥文本的十六进制呈现，不派生、签名或持久化。
+      // 这里只做原私钥文本的十六进制呈现，不派生、签名或持久化。 / Here, only the hexadecimal presentation of the original private key text is not derived, signed or persistent.
       key =
           '0x${bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
       final navigator = Navigator.of(context, rootNavigator: true);
@@ -130,7 +130,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
                   borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   border: Border.all(color: AppTheme.danger.withAlpha(40)),
                 ),
-                // 普通 Text 不提供选择/复制菜单，避免私钥进入剪贴板。
+                // 普通 Text 不提供选择/复制菜单，避免私钥进入剪贴板。 / Ordinary Text does not provide a selection/copy menu to avoid private key entering the clipboard.
                 child: Text(
                   key ?? '',
                   style: TextStyle(
@@ -185,7 +185,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
         drained = true;
         await _releasePrivateGuard();
       } finally {
-        // 控制调用失败时仍保留终态回调的归属，真实排空后才能归还隐私保护引用。
+        // 控制调用失败时仍保留终态回调的归属，真实排空后才能归还隐私保护引用。 / When the control call fails, the ownership of the final callback is still retained, and the privacy protection reference can only be returned after the real emptying.
         if (drained && identical(_privateKeyResource, resource)) {
           _privateKeyResource = null;
         }
@@ -196,7 +196,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // OS认证尚未交付秘密时允许其临时失焦；已显示的私钥或真正后台必须关闭。
+    // OS认证尚未交付秘密时允许其临时失焦；已显示的私钥或真正后台必须关闭。 / OS authentication is allowed to temporarily defocus when the secret has not been delivered; the displayed private key or the real background must be turned off.
     if (state == AppLifecycleState.resumed) return;
     if (state == AppLifecycleState.inactive && _privateKeyRoute == null) return;
     _privateRevoked = true;
@@ -220,16 +220,16 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
   }
 }
 
-/// 账户详情（Lv3）：单个 `//index` 账户 = 单钱包多账户下「以前的钱包详情」。
+/// 账户详情（Lv3）：单个 `//index` 账户 = 单钱包多账户下「以前的钱包详情」。 / Account details (Lv3): Single `//index` account = "previous wallet details" under multiple accounts of a single wallet.
 ///
-/// 承载该账户的全部钱包功能，一律按 `account_id` 键控：
-/// - USDT充值 / USDC充值 / 零钱包（[WalletActionCard]，链下清算行零钱包按账户独立绑定）；
-/// - 清算行菜单当前只显示“暂未上线，敬请期待”，不进入尚未完成的设置页；
-/// - 交易记录（[TransactionHistoryPage]，按账户 `account_id` 查询）；
-/// - 顶部完整 CC58 地址与该账户的账户码（`k=5`，只声明账户；身份码在用户主页）；
-/// - AppBar 菜单保留原私钥警告与显示框；SDK负责真实认证与短时资源，页面只呈现。
+/// 承载该账户的全部钱包功能，一律按 `account_id` 键控： / All the wallet functions that carry the account are controlled by pressing `account_id`:
+/// - USDT充值 / USDC充值 / 零钱包（[WalletActionCard]，链下清算行零钱包按账户独立绑定）； / - USDT recharge / USDC recharge / coin purse ([WalletActionCard], under-chain clearing bank coin purse is bound independently according to the account);
+/// - 清算行菜单当前只显示“暂未上线，敬请期待”，不进入尚未完成的设置页； / - The clearing line menu currently only shows "Not online for the time being, please look forward to it" and does not enter the unfinished setting page;
+/// - 交易记录（[TransactionHistoryPage]，按账户 `account_id` 查询）； / - Transaction record ([TransactionHistoryPage], query by account `account_id`);
+/// - 顶部完整 CC58 地址与该账户的账户码（`k=5`，只声明账户；身份码在用户主页）； / - The complete CC58 address at the top and the account code of the account (`k=5`, only declare the account; the identity code is on the user's homepage);
+/// - AppBar 菜单保留原私钥警告与显示框；SDK负责真实认证与短时资源，页面只呈现。 / - The AppBar menu retains the original private key warning and display box; SDK is responsible for real authentication and short-time resources, and the page is only displayed.
 ///
-/// 追加账户不在本页：收在「我的钱包」列表右上角「＋」的「添加下一个账户 / 添加指定账户」。
+/// 追加账户不在本页：收在「我的钱包」列表右上角「＋」的「添加下一个账户 / 添加指定账户」。 / Additional accounts are not on this page: "Add Next Account / Add Designated Account" in the upper right corner of the "My Wallet" list.
 class AccountDetailPage extends StatefulWidget {
   const AccountDetailPage({super.key, required this.account});
 
@@ -244,18 +244,18 @@ class _AccountDetailPageState extends State<AccountDetailPage>
         TxAutoRefreshMixin<AccountDetailPage>,
         WidgetsBindingObserver,
         WalletPrivateDisplay<AccountDetailPage> {
-  /// 双币充值/零钱包动作卡:下拉刷新时通过此 key 触发清算行余额重查。
+  /// 双币充值/零钱包动作卡:下拉刷新时通过此 key 触发清算行余额重查。 / Dual-currency recharge/coin purse action card: when pulling down and refreshing, this key triggers the balance of the clearing line to recheck.
   final GlobalKey<WalletActionCardState> _actionCardKey =
       GlobalKey<WalletActionCardState>();
 
-  /// 该账户最近交易记录(最多 5 条),按 `account_id` 查询。
+  /// 该账户最近交易记录(最多 5 条),按 `account_id` 查询。 / The account has a recent transaction record (up to 5), and press `account_id` to query.
   List<wallet_store.Entry> _recentRecords = const [];
 
   @override
   void initState() {
     super.initState();
-    // 初始化加载最近交易记录；之后由 SDK history/finalized 业务投影触发响应式重刷。
-    // (不重复启动监听、不劫持全局回调)。
+    // 初始化加载最近交易记录；之后由 SDK history/finalized 业务投影触发响应式重刷。 / Initialize and load the latest transaction record; then the SDK history/finalized business projection triggers the responsive reflash.
+    // (不重复启动监听、不劫持全局回调)。 / (Do not repeat the start of monitoring, do not hijack the global callback).
     _loadRecentRecords();
     startTxAutoRefresh(widget.account.accountId);
   }
@@ -287,11 +287,11 @@ class _AccountDetailPageState extends State<AccountDetailPage>
       if (!mounted) return;
       setState(() => _recentRecords = records);
     } catch (_) {
-      // 加载失败静默忽略,账户详情其余功能不受影响。
+      // 加载失败静默忽略,账户详情其余功能不受影响。 / If the loading fails, ignore it silently, and the rest of the functions of the account details will not be affected.
     }
   }
 
-  /// 下拉刷新:清算行余额卡 + 最近交易记录。
+  /// 下拉刷新:清算行余额卡 + 最近交易记录。 / Pull down to refresh: clearing bank balance card + recent transaction record.
   Future<void> _onPullRefresh() async {
     await Future.wait<void>([
       Future(() async {
@@ -306,14 +306,14 @@ class _AccountDetailPageState extends State<AccountDetailPage>
         try {
           await _actionCardKey.currentState?.refresh();
         } catch (_) {
-          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。
+          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The clearing line node may be unreachable for the time being, and the action card will show that the node is unreachable.
         }
       }),
       refreshTxHistory(),
     ]);
   }
 
-  /// 清算行设置尚未上线；入口保留产品位置，但不得进入未完成页面。
+  /// 清算行设置尚未上线；入口保留产品位置，但不得进入未完成页面。 / The clearing line setting has not been launched yet; the product location is retained at the entrance, but the incomplete page is not allowed.
   void _showClearingBankUnavailable() {
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
@@ -331,7 +331,7 @@ class _AccountDetailPageState extends State<AccountDetailPage>
   @override
   Widget build(BuildContext context) {
     final account = widget.account;
-    // 普通详情页交给路由自身处理返回，保留 iOS 左边缘交互式返回手势。
+    // 普通详情页交给路由自身处理返回，保留 iOS 左边缘交互式返回手势。 / The general details page is left to the route itself for processing and return, and the interactive return gesture on the left edge of iOS is retained.
     return Scaffold(
       appBar: AppBar(
         title: const Text('账户详情'),
@@ -385,15 +385,15 @@ class _AccountDetailPageState extends State<AccountDetailPage>
   }
 }
 
-// 采集下一个或指定派生序号，调用SDK批量追加账户。
+// 采集下一个或指定派生序号，调用SDK批量追加账户。 / Collect the next or specified derived serial number, and call the SDK to add accounts in batches.
 
-/// 「添加账户」两模式：下一个序号 / 指定序号。
+/// 「添加账户」两模式：下一个序号 / 指定序号。 / Two modes of "Add Account": next serial number / specified serial number.
 enum AddAccountMode { next, specify }
 
-/// 弹出「添加账户」底部面板；成功追加返回 `true`，否则返回 `null`。
+/// 弹出「添加账户」底部面板；成功追加返回 `true`，否则返回 `null`。 / Pop up the bottom panel of "Add Account"; successfully add and return `true`, otherwise return `null`.
 ///
-/// [mode] 固定本次添加口径：`next`=添加下一个账户；`specify`=添加指定账户。
-/// 由「添加账户」底部菜单指定序号模式与签名方式，面板内不再切换。
+/// [mode] 固定本次添加口径：`next`=添加下一个账户；`specify`=添加指定账户。 / [Mode] Fix the caliber of this addition: `next`=add the next account; `specify`=add the designated account.
+/// 由「添加账户」底部菜单指定序号模式与签名方式，面板内不再切换。 / Specify the serial number mode and signature method from the bottom menu of "Add Account", and there will be no more switching in the panel.
 Future<bool?> showAddAccountSheet(
   BuildContext context, {
   required String masterId,
@@ -426,10 +426,10 @@ Future<bool?> showAddAccountSheet(
   );
 }
 
-/// 无根多账户追加面板：录入本钱包助记词与可选 password →（按固定 [mode]）添加账户。
+/// 无根多账户追加面板：录入本钱包助记词与可选 password →（按固定 [mode]）添加账户。 / Rootless multi-account addition panel: enter the wallet mnemonic phrase and optional password → (press fixed [mode]) to add accounts.
 ///
-/// 无根设备不保存助记词或 password，追加账户须重新录入；[CitizenSdk.addAccounts]
-/// SDK在真实操作门内核对输入归属当前唯一热钱包；[masterId]只标识原面板的展示上下文。
+/// 无根设备不保存助记词或 password，追加账户须重新录入；[CitizenSdk.addAccounts] / Non-rooted devices do not save mnemonic phrase or password, and additional accounts must be re-entered; [CitizenSdk.addAccounts]
+/// SDK在真实操作门内核对输入归属当前唯一热钱包；[masterId]只标识原面板的展示上下文。 / SDK belongs to the current unique hot wallet in the real operation door kernel; [masterId] only identifies the display context of the original panel.
 class AddAccountSheet extends StatefulWidget {
   const AddAccountSheet({
     super.key,
@@ -457,7 +457,7 @@ class AddAccountSheet extends StatefulWidget {
   final String masterId;
   final CitizenAccountDerivation? derivation;
 
-  /// 固定的添加模式，由底部菜单指定，面板内不再切换。
+  /// 固定的添加模式，由底部菜单指定，面板内不再切换。 / The fixed addition mode is specified by the bottom menu, and there is no more switching in the panel.
   final AddAccountMode mode;
 
   @override
@@ -477,7 +477,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
   @override
   void initState() {
     super.initState();
-    // 面板承载助记词与可选钱包密码，整个显示周期都禁止截屏和录屏。
+    // 面板承载助记词与可选钱包密码，整个显示周期都禁止截屏和录屏。 / The panel carries mnemonic phrase and optional wallet password, and screenshots and screen recording are prohibited throughout the display cycle.
     unawaited(ScreenshotGuard.enable());
   }
 
@@ -503,7 +503,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
   }
 
   String _describeError(Object error) {
-    // 展示稳定中文类别，不把原生金库描述或调用细节直接交给用户。
+    // 展示稳定中文类别，不把原生金库描述或调用细节直接交给用户。 / Display stable Chinese categories, and do not give the native vault description or call details directly to the user.
     if (error is CitizenSdkException) {
       return switch (error.code) {
         CitizenSdkErrorCode.keyInvalidated => '钱包安全密钥不可用，无法添加账户',
@@ -637,7 +637,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               else
                 TextField(
                   controller: _indexController,
-                  // 多个编号用空格分隔；纯数字键盘没有空格键，必须使用文本键盘。
+                  // 多个编号用空格分隔；纯数字键盘没有空格键，必须使用文本键盘。 / Multiple numbers are separated by spaces; there is no space bar for pure numeric keyboards, and a text keyboard must be used.
                   keyboardType: TextInputType.text,
                   autocorrect: false,
                   enableSuggestions: false,

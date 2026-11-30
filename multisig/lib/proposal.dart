@@ -1,4 +1,4 @@
-// 通用提案列表的多签业务适配。
+// 通用提案列表的多签业务适配。 / Multi-sign business adaptation of the general proposal list.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
@@ -17,12 +17,12 @@ import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
 import 'package:citizen_citizen/proposal/data.dart'
     show ProposalContext, ProposalWithDetail;
 
-// 向提案列表提供多签业务标题、摘要、详情导航及缓存操作。
+// 向提案列表提供多签业务标题、摘要、详情导航及缓存操作。 / Provide multi-sign business title, summary, detailed navigation and cache operation to the proposal list.
 
-/// 多签转账给外部列表页使用的只读适配器。
+/// 多签转账给外部列表页使用的只读适配器。 / Multi-sign transfer to the read-only adapter used by the external list page.
 ///
-/// 外部页面只调用这里的标题、摘要、图标、跳转和缓存清理能力，
-/// 不直接判断多签转账模型，也不直接打开多签转账详情页。
+/// 外部页面只调用这里的标题、摘要、图标、跳转和缓存清理能力， / The external page only calls the title, summary, icon, jump and cache cleaning capabilities here.
+/// 不直接判断多签转账模型，也不直接打开多签转账详情页。 / Do not directly judge the multi-sign transfer model, and do not directly open the multi-sign transfer details page.
 class MultisigTransferProposalAdapter {
   MultisigTransferProposalAdapter._();
 
@@ -184,22 +184,22 @@ class MultisigTransferProposalAdapter {
   }
 }
 
-/// 多签转账模块导出的提案数据源适配器。
+/// 多签转账模块导出的提案数据源适配器。 / The proposal data source adapter exported by the multi-sign transfer module.
 class MultisigTransferProposalFeed {
   MultisigTransferProposalFeed({required MultisigTransferService service})
     : _service = service;
 
   static const Duration _proposalCacheTtl = Duration(seconds: 20);
 
-  // 批量读取与快照 统一提案查询:当前年全部提案的进程内共享缓存。公民-提案 / 机构详情 /
-  // 个人多签同一刷新周期共用同一份,把"每页各自查链"降为"全应用取一次"。
+  // 批量读取与快照 统一提案查询:当前年全部提案的进程内共享缓存。公民-提案 / 机构详情 / / Batch reading and snapshot unified proposal query: share the cache in the process of all proposals in the current year. Citizen - Proposal / Institutional Details /
+  // 个人多签同一刷新周期共用同一份,把"每页各自查链"降为"全应用取一次"。 / Individuals sign more than once for the same refresh cycle and share the same copy, and reduce the "check the chain for each page" to "take the whole application once".
   static _TimedValue<List<ProposalWithDetail>>? _yearProposalsCache;
   static Future<List<ProposalWithDetail>>? _yearProposalsInFlight;
 
   final MultisigTransferService _service;
 
-  /// 批量读取与快照 统一提案查询入口:当前年全部提案,进程内共享缓存(TTL 20s)。
-  /// 公民-提案 / 机构详情 / 个人多签同周期复用同一份,避免各页面重复查链。
+  /// 批量读取与快照 统一提案查询入口:当前年全部提案,进程内共享缓存(TTL 20s)。 / Batch reading and snapshot unified proposal query entrance: all proposals in the current year, shared cache in the process (TTL 20s).
+  /// 公民-提案 / 机构详情 / 个人多签同周期复用同一份,避免各页面重复查链。 / Citizen-Proposal / Institutional Details / Individualsign more than one and reuse the same copy in the same cycle to avoid duplicate links on each page.
   Future<List<ProposalWithDetail>> currentYearProposals({
     bool forceRefresh = false,
   }) {
@@ -223,7 +223,7 @@ class MultisigTransferProposalFeed {
     });
   }
 
-  /// 机构页可见提案:从共享年缓存客户端过滤(本机构内部提案 ∪ 联合投票)。
+  /// 机构页可见提案:从共享年缓存客户端过滤(本机构内部提案 ∪ 联合投票)。 / Proposals can be seen on the agency page: filtered from the shared year cache client (the internal proposal of the institution ∪ joint voting).
   Future<List<ProposalWithDetail>> fetchInstitutionVisibleProposals(
     InstitutionInfo institution, {
     bool forceRefresh = false,
@@ -246,7 +246,7 @@ class MultisigTransferProposalFeed {
     void Function(BigInt)? onDetailFailure,
   }) => _service.fetchProposalsAt(block, ids, onDetailFailure: onDetailFailure);
 
-  /// 公民 tab「提案」统一流 id:默认公共机构码 + 当前钱包订阅机构 CID。
+  /// 公民 tab「提案」统一流 id:默认公共机构码 + 当前钱包订阅机构 CID。 / Citizen tab "Proposal" unified stream id: default public institution code + current wallet subscription institution CID.
   Future<List<BigInt>> fetchCitizenProposalFeedIds({
     required Set<String> defaultCodes,
     required Set<String> subscribedInstitutionCidNumbers,
@@ -260,7 +260,7 @@ class MultisigTransferProposalFeed {
     );
   }
 
-  /// 治理提案 id:从共享年缓存按机构码过滤,替代 3 次 `ProposalsByOrg` 查询。
+  /// 治理提案 id:从共享年缓存按机构码过滤,替代 3 次 `ProposalsByOrg` 查询。 / Governance proposal id: Filter by institution code from the shared year cache, replacing 3 `ProposalsByOrg` queries.
   Future<List<BigInt>> fetchGovernanceProposalIds(
     Set<String> codes, {
     bool forceRefresh = false,

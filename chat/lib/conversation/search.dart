@@ -1,8 +1,8 @@
-// 提供聊天搜索页面及原身份绑定复核。
+// 提供聊天搜索页面及原身份绑定复核。 / Provide chat search page and original identity binding review.
 
 part of '../chat.dart';
 
-// 搜索本机会话、联系人及已解密聊天记录。
+// 搜索本机会话、联系人及已解密聊天记录。 / Search for this opportunity, contacts and decrypted chat records.
 
 typedef GroupChatOpener = Future<void> Function(
   BuildContext context, {
@@ -10,14 +10,14 @@ typedef GroupChatOpener = Future<void> Function(
   required String title,
 });
 
-/// 聊天搜索页：一个输入框，三段结果 —— 会话 / 联系人 / 聊天记录。
+/// 聊天搜索页：一个输入框，三段结果 —— 会话 / 联系人 / 聊天记录。 / Chat search page: one input box, three results - session / contact / chat record.
 ///
-/// - 会话与联系人在内存里过滤（进页时一次性载入，数据量小）。
-/// - 聊天记录走 [ChatStore.searchMessages] 跨会话检索本机已解密消息。
-/// - 点任一结果都复用既有打开收口：群聊 [openGroupChat]、单聊 [openDirectChat]，
-///   不在本页复刻 ChatConversationPage 装配。
-/// - 聊天记录命中当前**只打开所在会话**，不定位到具体消息（消息级锚点需
-///   ChatConversationPage 支持滚动定位，单列后续任务）。
+/// - 会话与联系人在内存里过滤（进页时一次性载入，数据量小）。 / - Sessions and contacts are filtered in memory (one-time loading when entering the page, and the amount of data is small).
+/// - 聊天记录走 [ChatStore.searchMessages] 跨会话检索本机已解密消息。 / - Chat records go [ChatStore.searchMessages] to retrieve the decrypted messages on the machine across sessions.
+/// - 点任一结果都复用既有打开收口：群聊 [openGroupChat]、单聊 [openDirectChat]， / - Click any result to reuse the existing open and close: group chat [openGroupChat], single chat [openDirectChat],
+///   不在本页复刻 ChatConversationPage 装配。 / Do not reproduce the ChatConversationPage assembly on this page.
+/// - 聊天记录命中当前**只打开所在会话**，不定位到具体消息（消息级锚点需 / - The chat record hits the current ** only open the current session **, and does not locate the specific message (the message-level anchoring point needs
+///   ChatConversationPage 支持滚动定位，单列后续任务）。 / ChatConversationPage supports scrolling positioning and single-column follow-up tasks).
 class ChatSearchPage extends StatefulWidget {
   const ChatSearchPage({
     super.key,
@@ -32,10 +32,10 @@ class ChatSearchPage extends StatefulWidget {
   final ChatStore? store;
   final UserContactService? contactService;
 
-  /// 当前永久身份主键；不传则页面只读本地当前用户快照。
+  /// 当前永久身份主键；不传则页面只读本地当前用户快照。 / The current permanent identity primary key; if not passed, the page will only read the local current user snapshot.
   final String? cidNumber;
 
-  /// 当前身份账户（CID 绑定账户）；不传则页面自行读取。
+  /// 当前身份账户（CID 绑定账户）；不传则页面自行读取。 / Current identity account (CID binding account); if it is not transmitted, the page will read by itself.
   final String? accountId;
   final DirectChatOpener? directChatOpener;
   final GroupChatOpener? groupChatOpener;
@@ -72,8 +72,8 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
   bool _searching = false;
   String? _error;
 
-  /// 消息检索是异步的：用递增序号丢弃过期结果，
-  /// 避免快速输入时旧关键词的结果覆盖新关键词的结果。
+  /// 消息检索是异步的：用递增序号丢弃过期结果， / Message retrieval is asynchronous: use the incremental serial number to discard the expired results,
+  /// 避免快速输入时旧关键词的结果覆盖新关键词的结果。 / Avoid quickly entering the results of old keywords overwriting the results of new keywords.
   int _searchSeq = 0;
 
   @override
@@ -258,7 +258,7 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
   List<UserContact> get _contactHits {
     if (_query.isEmpty) return const <UserContact>[];
     final needle = _query.toLowerCase();
-    // 联系人只按本地备注或 CID 搜索。
+    // 联系人只按本地备注或 CID 搜索。 / Contacts are only searched by local notes or CID.
     return _contacts
         .where(
           (item) =>
@@ -291,7 +291,7 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
     await opener(context, peerUserId: contact.cidNumber, title: title);
   }
 
-  /// 聊天记录命中：只打开消息所在会话，不定位到具体消息。
+  /// 聊天记录命中：只打开消息所在会话，不定位到具体消息。 / Chat record hit: only open the session where the message is located, and do not locate the specific message.
   Future<void> _openMessageHit(ChatStoredMessage message) async {
     ChatConversationPreview? preview;
     for (final item in _conversations) {

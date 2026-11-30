@@ -1,4 +1,4 @@
-// 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。
+// 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。 / Verify the runtime boundaries of complete session input, sending and attachment pre-checking and media interaction.
 
 import 'dart:async';
 import 'dart:io';
@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。
+// 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。 / Verify the runtime boundaries of complete session input, sending and attachment pre-checking and media interaction.
 
 void main() {
   test('完整会话页直接持有唯一聊天运行时', () {
@@ -290,7 +290,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(checks, 2);
     expect(runtime.media, 0);
-    // onVoicePressEnd沿UI的void回调异步收尾；排空实际文件I/O后验证删除。
+    // onVoicePressEnd沿UI的void回调异步收尾；排空实际文件I/O后验证删除。 / onVoicePressEnd completes asynchronously through the UI's void callback; drain actual file I/O before verifying deletion.
     for (var i = 0; i < 5 && File(recorded!).existsSync(); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -354,7 +354,7 @@ class _PageStore implements ChatStore {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-// UI测试只模拟存储/运行时端口，不替代App原生库、服务端授权或链验真。
+// UI测试只模拟存储/运行时端口，不替代App原生库、服务端授权或链验真。 / UI testing only simulates storage/runtime ports and does not replace App native library, server authorization or chain authentication.
 class _PageRuntime extends TestChatRuntime {
   Future<void> Function(String)? prepare;
   ChatMediaLimits limits = const TestChatMediaLimits();

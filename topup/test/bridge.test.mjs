@@ -1,4 +1,4 @@
-// 执行真实付款桥接和MWP，验证超时、迟到回执及单次唤起和支付。
+// 执行真实付款桥接和MWP，验证超时、迟到回执及单次唤起和支付。 / Execute real payment bridging and MWP, verify timeout, late receipt and single callup and payment.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,9 @@ import {EventEmitter} from 'node:events';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 const work=process.env.WORK;if(!work?.startsWith('/'))throw Error('须由本产品装配隔离工程');
-const source=readFileSync(join(work,'project/topup/web/metamask.bundle.js'),'utf8');
+const project=process.env.CITIZENAPP_TEST_ROOT||join(work,'project');
+if(!project.startsWith('/'))throw Error('付款脚本验收须明确普通工程');
+const source=readFileSync(join(project,'topup/web/metamask.bundle.js'),'utf8');
 const box={Uint8Array,Uint16Array,Uint32Array,ArrayBuffer,DataView,TextEncoder,TextDecoder,URL,URLSearchParams,crypto:webcrypto,Buffer,AbortSignal,setTimeout:(...args)=>setTimeout(...args),clearTimeout:(...args)=>clearTimeout(...args),setInterval,clearInterval,atob,btoa,console:{log(){},warn(){},error(){}}};
 box.self=box;vm.createContext(box);vm.runInContext(source,box);const api=box.CitizenTopup;
 const hash='0x'+'09'.repeat(32),payer='0x'+'03'.repeat(20),asset='0x'+'02'.repeat(20),data='0xa9059cbb'+'00'.repeat(96);
@@ -69,10 +71,10 @@ function scenario({session={sessionScopes:{}},connected=grant(base),send=async()
 }
 const pay=(scenario,options={})=>api.paymentFlow({...scenario,transaction,selection:chosen,...options});
 
-// 仅在独占测试目录暴露已装配SDK的MWP类；执行真实request/handleMessage，不复制上游实现。
+// 仅在独占测试目录暴露已装配SDK的MWP类；执行真实request/handleMessage，不复制上游实现。 / Only expose the MWP class with SDK in the exclusive test directory; execute real request/handleMessage and do not copy the upstream implementation.
 async function mwpFixture(t){
- const modules=join(work,'project/topup/web/node_modules');
- // 放在原包的临时子目录，Node沿上游嵌套node_modules解析各自原锁版本。
+ const modules=join(project,'topup/web/node_modules');
+ // 放在原包的临时子目录，Node沿上游嵌套node_modules解析各自原锁版本。 / Placed in the temporary subdirectory of the original package, Node parses its respective original lockfile versions along the upstream nested node_modules.
  const directory=mkdtempSync(join(modules,'@metamask/connect-multichain/dist/browser/es/mwp-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const file=join(directory,'mwp.mjs');
@@ -238,11 +240,16 @@ test('只记录固定错误码和固定分类',()=>{
  assert.equal(api.connectFailure(Error('付款钱包结果待核实')).detail,'wallet_timeout');
  assert.doesNotMatch(JSON.stringify(api.connectFailure(Error('synthetic-private'))),/synthetic-private/);
 });
-test('两币种三网络动态整数金额使用完整冻结参数',()=>{
+test('最终随包脚本两币种三网络动态整数金额能进入付款端口',async()=>{
  for(const token of ['USDT','USDC'])for(const network of Object.keys(api.chains))for(const package_id of ['pkg_1','pkg_2','pkg_10','pkg_1000']){
   const c=api.selection({token,network,package_id});
   const value={...transaction,chainId:'0x'+Number(api.chains[network].split(':')[1]).toString(16)};
   assert.equal(api.paymentTransaction(value,c).data,data);
+  let dispatched=0;
+  await api.paymentFlow({selection:c,transaction:value,orderId:'top_'+'11'.repeat(16),
+   wallet:{async pay(options){dispatched++;assert.equal(options.scope,api.chains[network]);return {txid:hash,payer};}},
+   ask:async(kind)=>{assert.equal(kind,'submitted');return {submitted:true};}});
+  assert.equal(dispatched,1);
   for(const bad of [{...value,data:data.slice(0,-2)},{...value,value:'0x1'},{...value,chainId:'0xffff'},{...value,from:payer}])assert.throws(()=>api.paymentTransaction(bad,c));
  }
  for(const invalid of [{...chosen,network:'fake'},{...chosen,token:'fake'},{...chosen,package_id:'free'},{...chosen,package_id:'pkg_0'},{...chosen,package_id:'pkg_01'},{...chosen,package_id:'pkg_184467440737096'}])assert.throws(()=>api.selection(invalid));

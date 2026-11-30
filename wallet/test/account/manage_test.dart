@@ -1,4 +1,4 @@
-// 验证添加账户交互。
+// 验证添加账户交互。 / Verify and add account interaction.
 
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
 
-// 验证账户序号输入、批量追加、SDK错误映射及退出时序。
+// 验证账户序号输入、批量追加、SDK错误映射及退出时序。 / Verify account serial number input, batch addition, SDK error mapping and exit timing.
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -68,7 +68,7 @@ void main() {
       expect(tester.widget<TextField>(indices).autocorrect, isFalse);
       expect(tester.widget<TextField>(indices).enableSuggestions, isFalse);
 
-      // 只有分隔空格不能触发SDK；逐次编辑必须保留尾部空格，才能继续输入下一编号。
+      // 只有分隔空格不能触发SDK；逐次编辑必须保留尾部空格，才能继续输入下一编号。 / Only the separated space cannot trigger the SDK; the sequential editing must keep the tail space before continuing to enter the next number.
       await tester.enterText(indices, '   ');
       await tester.ensureVisible(find.text('确认添加'));
       await tester.tap(find.text('确认添加'));
@@ -79,7 +79,7 @@ void main() {
         await tester.enterText(indices, text);
         expect(tester.widget<TextField>(indices).controller!.text, text);
       }
-      // 文本键盘不放宽既有字符白名单；字母与标点仍不会成为编号内容。
+      // 文本键盘不放宽既有字符白名单；字母与标点仍不会成为编号内容。 / The text keyboard does not relax the white list of existing characters; letters and punctuation will still not become numbered content.
       await tester.enterText(indices, '1a 5, 9');
       expect(tester.widget<TextField>(indices).controller!.text, '1 5 9');
       await tester.ensureVisible(find.text('确认添加'));
@@ -313,7 +313,7 @@ void main() {
   }
 }
 
-// App追加动作输入/结果夹具；SDK纯输入校验仍走真实Core。
+// App追加动作输入/结果夹具；SDK纯输入校验仍走真实Core。 / App additional action input/result fixtures; SDK pure input verification still follows the real Core.
 class _Actions {
   final calls = <String>[];
   List<Object?>? submitted;

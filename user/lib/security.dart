@@ -1,4 +1,4 @@
-// 协调公开身份存储、设备授权、账户切换及所属记录清理。
+// 协调公开身份存储、设备授权、账户切换及所属记录清理。 / Coordinate public identity storage, device authorization, account switching and belonging record cleaning.
 
 import 'package:citizen_scanner/sign.dart' show PayloadSigner;
 import 'package:citizen_system/security/access.dart';
@@ -12,7 +12,7 @@ import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_offchain/bank.dart' show ClearingBankPrefs;
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
 
-// 协调公开身份、换绑后的服务端同步、MLS设备授权及所属记录清理。
+// 协调公开身份、换绑后的服务端同步、MLS设备授权及所属记录清理。 / Coordinate the disclosure of identity, server-side synchronization after tying, MLS device authorization and record cleaning.
 
 typedef AccountMlsDeviceRegistrar =
     Future<void> Function({
@@ -36,7 +36,7 @@ typedef ColdMlsDeviceBindingSigner =
       required int issuedAtMillis,
     });
 
-/// 协调公开身份、MLS设备绑定同步与所属记录清理；钱包能力仍归CitizenSDK。
+/// 协调公开身份、MLS设备绑定同步与所属记录清理；钱包能力仍归CitizenSDK。 / Coordinate public identity, MLS device binding synchronization and belonging record cleaning; wallet capability still belongs to CitizenSDK.
 interface class AccountSecurityService {
   AccountSecurityService({
     CitizenSdk? wallet,
@@ -77,7 +77,7 @@ interface class AccountSecurityService {
     return null;
   }
 
-  /// 完整公开同步可延后通知，待绑定和展示均收尾后由调用方统一广播一次。
+  /// 完整公开同步可延后通知，待绑定和展示均收尾后由调用方统一广播一次。 / Complete public synchronization may defer notifications until both binding and display are complete, allowing the caller to broadcast once.
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
@@ -127,7 +127,7 @@ interface class AccountSecurityService {
     }
   }
 
-  /// 换绑后的同一设备复用既有接口；服务端确认后保存本机完成记录。
+  /// 换绑后的同一设备复用既有接口；服务端确认后保存本机完成记录。 / The same device after rebinding reuses the existing interface; the server confirms and saves the completion record of the machine.
   Future<bool> synchronizeMlsBinding(IdentityBinding binding) async {
     try {
       binding.validate();
@@ -144,12 +144,12 @@ interface class AccountSecurityService {
       }
       return await _records.read(key) == owner;
     } on Object {
-      // 未确认不标记成功；后续完整身份同步复用已保存证明，不增加提示。
+      // 未确认不标记成功；后续完整身份同步复用已保存证明，不增加提示。 / If it is not confirmed, it will not be marked as successful; the subsequent complete identity will be synchronously reused with the saved certificate without adding prompts.
       return false;
     }
   }
 
-  /// 明确未登记或已确认换绑时复用；并发请求合并，不派生其他材料。
+  /// 明确未登记或已确认换绑时复用；并发请求合并，不派生其他材料。 / Reuse this when nonregistration is explicit or rebinding is confirmed; coalesce concurrent requests without deriving other material.
   Future<void> registerMlsDeviceForBinding(IdentityBinding binding) {
     binding.validate();
     final key = _owner(binding);
@@ -181,7 +181,7 @@ interface class AccountSecurityService {
             required issuedAtMillis,
           }) async {
             await _requireCurrent(binding, generation);
-            // 尝试归属实际设备公钥；新设备不能被上一设备的尝试永久阻断。
+            // 尝试归属实际设备公钥；新设备不能被上一设备的尝试永久阻断。 / Try to attribute the actual device public key; the new device cannot be permanently blocked by the previous device's attempt.
             final attempt = 'mls.registration.attempt:${_owner(binding)}';
             final previousAttempt = await _records.read(attempt);
             var previousKey = previousAttempt;
@@ -193,7 +193,7 @@ interface class AccountSecurityService {
                   binding.accountId,
                 ),
               );
-              // 只有完整旧回执才能证明旧尝试属于另一公钥；无回执的未知终态仍禁止重签。
+              // 只有完整旧回执才能证明旧尝试属于另一公钥；无回执的未知终态仍禁止重签。 / Only a complete old receipt can prove that the old attempt belongs to another public key; the unknown final state without a receipt is still prohibited from re-signing.
               if (raw != null) {
                 previousKey =
                     decodeDeviceRegistrationProof(
@@ -224,7 +224,7 @@ interface class AccountSecurityService {
             try {
               final String signature;
               if (account.signMode == CitizenWalletSignMode.hot) {
-                // 使用既有钱包签署接口完成已批准的0x1C MLS设备登记授权。
+                // 使用既有钱包签署接口完成已批准的0x1C MLS设备登记授权。 / Use the existing wallet signing interface to complete the approved 0x1C MLS device registration authorization.
                 final Uint8List signed;
                 if (_payloadSigner != null) {
                   signed = await _payloadSigner(
@@ -252,7 +252,7 @@ interface class AccountSecurityService {
                   }
                   signed = result.signature;
                 }
-                // 无论结果来源，SDK仍核验签名；业务函数不能授予虚假成功权限。
+                // 无论结果来源，SDK仍核验签名；业务函数不能授予虚假成功权限。 / Regardless of the source of the result, the SDK still checks the signature verification name; the business function cannot grant false success permission.
                 if (!await CitizenSdk.verify(
                   accountId: binding.accountId,
                   signature: signed,
@@ -283,7 +283,7 @@ interface class AccountSecurityService {
                           error.code == CitizenSdkErrorCode.cancelled) ||
                   error is AccountSecurityException &&
                       error.code == 'authenticationCancelled';
-              // 这里只捕获签名回调尚未交付的明确取消；已签回执和未知失败绝不删除。
+              // 这里只捕获签名回调尚未交付的明确取消；已签回执和未知失败绝不删除。 / Only the clear cancellation of the signature callback that has not been delivered here; the signed receipt and unknown failure will never be deleted.
               if (cancelled &&
                   !await _records.compareAndSet(
                     attempt,
@@ -302,7 +302,7 @@ interface class AccountSecurityService {
     await _requireCurrent(binding, generation);
   }
 
-  /// 钱包现有删除流程的准备记录；这里只登记公开范围，不删除钱包私钥。
+  /// 钱包现有删除流程的准备记录；这里只登记公开范围，不删除钱包私钥。 / The preparation record of the existing deletion process of the wallet; only the public scope is registered here, and the wallet private key is not deleted.
   Future<void> prepareAccountCleanup({
     required List<String> accountIds,
     required Set<int> walletIndexes,
@@ -349,7 +349,7 @@ interface class AccountSecurityService {
     if (!state.isRemovalSettled(ids, indexes)) {
       throw const AccountSecurityException('钱包安全清理尚未完成');
     }
-    // 跨重启或清理失败后重试时，SDK 和 App 各清除所属余额。
+    // 跨重启或清理失败后重试时，SDK 和 App 各清除所属余额。 / When restarting or retrying after cleaning failure, the SDK and App will each clear the balance.
     if (receipt == null) {
       final signing = _signing;
       await Future.wait<void>([
@@ -388,13 +388,13 @@ interface class AccountSecurityService {
     await _bindings.clearForCid(binding.cidNumber);
   }
 
-  /// 既有全量擦除仅清App所属公开记录；真正MLS状态由SDK已有擦除入口承担。
+  /// 既有全量擦除仅清App所属公开记录；真正MLS状态由SDK已有擦除入口承担。 / There is a full amount of erasure and only the public records belonging to the App; the real MLS status is borne by the SDK that has already been erased.
   Future<void> wipeAllDeviceMaterial() async {
     for (final binding in await _bindings.readAll()) {
       await _clearPublicBinding(binding);
     }
     await _records.delete(_pendingCleanup);
-    // 全量设备擦除也撤销本机注册恢复能力；删除失败不得继续报告成功。
+    // 全量设备擦除也撤销本机注册恢复能力；删除失败不得继续报告成功。 / All-volume device erasure also revokes the local registration recovery ability; failure to delete cannot continue to report success.
     await SystemProtectedRecordStore.registration.deleteAll();
     if ((await SystemProtectedRecordStore.registration.readAll()).isNotEmpty) {
       throw StateError("注册恢复记录未完全擦除");
@@ -406,9 +406,9 @@ interface class AccountSecurityService {
   void dispose() => revision.dispose();
 }
 
-// 原子保存公开绑定和当前设备钱包授权回执，校验属主及CAS修订。
+// 原子保存公开绑定和当前设备钱包授权回执，校验属主及CAS修订。 / Atomically save the public binding and the current device's wallet-authorization receipt, checking ownership and the CAS revision.
 
-/// 这里只允许公开绑定和钱包授权签名回执；不是秘密或密钥存储。
+/// 这里只允许公开绑定和钱包授权签名回执；不是秘密或密钥存储。 / Only public binding and wallet authorization signature receipts are allowed here; not secret or key storage.
 abstract interface class PublicIdentityRecordStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -439,14 +439,14 @@ final class SystemPublicIdentityRecordStore
   }) => _publicRecords.compareAndSet(key, expected: expected, next: next);
 }
 
-/// 同绑定只保存当前实际设备回执；替换必须CAS，旧设备签名不能用于新公钥。
+/// 同绑定只保存当前实际设备回执；替换必须CAS，旧设备签名不能用于新公钥。 / The same binding only saves the current actual device receipt; the replacement must be CAS, and the old device signature cannot be used for the new public key.
 String deviceRegistrationProofKey(
   String cidNumber,
   int revision,
   String accountId,
 ) => 'mls.registration:${Uri.encodeComponent(cidNumber)}:$revision:$accountId';
 
-/// 同一严格六字段解码供登记及尝试归属核对复用，损坏记录不授予重新签署。
+/// 同一严格六字段解码供登记及尝试归属核对复用，损坏记录不授予重新签署。 / The same strict six-field decoding is used for registration and attempted attribution verification and reuse, and the damaged record is not granted for re-signing.
 Map<String, dynamic> decodeDeviceRegistrationProof(
   String raw, {
   required String cidNumber,
@@ -480,7 +480,7 @@ Map<String, dynamic> decodeDeviceRegistrationProof(
   return proof;
 }
 
-/// 所有CID公开绑定在同一个原子数组中提交；CID不再同时出现在对象键和正文。
+/// 所有CID公开绑定在同一个原子数组中提交；CID不再同时出现在对象键和正文。 / Commit all CID public bindings in one atomic array; no longer duplicate the CID in both the object key and the body.
 final class PublicIdentityStore {
   PublicIdentityStore(this._publicRecords);
   final PublicIdentityRecordStore _publicRecords;

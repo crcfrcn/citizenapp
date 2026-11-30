@@ -1,4 +1,4 @@
-//! 实现OpenMLS身份、密钥包、群及附件加解密和持久幂等操作。
+//! 实现OpenMLS身份、密钥包、群及附件加解密和持久幂等操作。 / Implement OpenMLS identities, key packages, groups, attachment encryption/decryption, and durable idempotent operations.
 
 use std::{
     cell::RefCell,
@@ -37,12 +37,12 @@ const ERROR_STATE_INVALID: &str = "CHAT_MLS_STATE_INVALID";
 const ERROR_SIGNER_MISSING: &str = "CHAT_MLS_SIGNER_MISSING";
 const MAX_PENDING_RESULTS: usize = 256;
 const RECEIPT_LIFETIME_MILLIS: u64 = 7 * 24 * 60 * 60 * 1000;
-// RFC9420应用认证扩展域；调用方不能自选标签，也不能签任意原始字节。
+// RFC9420应用认证扩展域；调用方不能自选标签，也不能签任意原始字节。 / RFC9420 application authentication extension domain; the caller cannot select the label or sign any original byte.
 const AUTHENTICATION_LABEL: &str = "CitizenRequestV2";
 const MAX_AUTHENTICATION_BODY_BYTES: usize = 1024 * 1024;
 const MAX_JSON_INTEGER: u64 = (1 << 53) - 1;
 const AUTHENTICATION_LIFETIME_MILLIS: u64 = 5 * 60 * 1000;
-/// 错误只携带稳定阶段码，禁止包含状态中的秘密。
+/// 错误只携带稳定阶段码，禁止包含状态中的秘密。 / Errors only carry a stable stage code, and it is forbidden to contain secrets in the state.
 fn state_error(code: &str, message: impl std::fmt::Display) -> String {
     format!("{code}:{message}")
 }
@@ -54,7 +54,7 @@ struct CreateKeyPackageRequest {
     device_id: String,
     state_store_dir: String,
     message_id: String,
-    /// 生成 RFC 9420 last-resort KeyPackage；服务端只保留每个 用户身份/设备一枚。
+    /// 生成 RFC 9420 last-resort KeyPackage；服务端只保留每个 用户身份/设备一枚。 / Generate RFC 9420 last-resort KeyPackage; the server only retains each user identity/device.
     #[serde(default)]
     last_resort: bool,
 }
@@ -92,7 +92,7 @@ struct AuthenticationRequest {
     body_hex: String,
 }
 
-/// 只返回公开证明；正文和私钥均不进入响应或持久化结果。
+/// 只返回公开证明；正文和私钥均不进入响应或持久化结果。 / Only the public certificate is returned; the text and the private key do not enter the response or persistence result.
 #[derive(Clone, Serialize)]
 struct AuthenticationProof {
     token_purpose: String,
@@ -120,7 +120,7 @@ struct DeviceRecord {
     public_key: String,
 }
 
-/// 请求结果与MLS状态同一提交，幂等标识复用现有message_id。
+/// 请求结果与MLS状态同一提交，幂等标识复用现有message_id。 / Commit the request result and MLS state together, reusing the existing message_id as the idempotency key.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CommittedResult {
@@ -166,11 +166,11 @@ impl OpenMlsTraitsProvider for MlsProvider {
     }
 }
 
-/// 生成真实 OpenMLS KeyPackage，并以 JSON 返回 hex。
+/// 生成真实 OpenMLS KeyPackage，并以 JSON 返回 hex。 / Generate the real OpenMLS KeyPackage and return hex with JSON.
 ///
 /// # Safety
-/// - `request_json` 必须是合法 UTF-8 C 字符串。
-/// - 返回字符串必须由 `mls_free_string` 释放。
+/// - `request_json` 必须是合法 UTF-8 C 字符串。 / - `request_json` must be a legal UTF-8 C string.
+/// - 返回字符串必须由 `mls_free_string` 释放。 / - The return string must be released by `mls_free_string`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_create_key_package_json(
     request_json: *const c_char,
@@ -185,9 +185,9 @@ pub unsafe extern "C" fn mls_create_key_package_json(
     }
 }
 
-/// 自动准备、读取公开身份或签受限认证证明；读取/认证永不生成密钥。
+/// 自动准备、读取公开身份或签受限认证证明；读取/认证永不生成密钥。 / Automatically prepare and read the public identity or sign the restricted authentication certificate; reading/authentication will never generate the key.
 /// # Safety
-/// 输入必须是UTF-8 C字符串，返回字符串由chat释放。
+/// 输入必须是UTF-8 C字符串，返回字符串由chat释放。 / The input must be a UTF-8 C string, and the return string is released by chat.
 #[no_mangle]
 pub unsafe extern "C" fn mls_identity_json(
     input: *const c_char,
@@ -228,7 +228,7 @@ fn identity_json(input: *const c_char) -> Result<String, String> {
         Err(_) => return Err(state_error(ERROR_STORAGE_READ, "MLS状态元数据不可读")),
     };
     let provider = if has_snapshot {
-        // 完整快照优先；提交后回执丢失或阶段写入中断也只能返回同一身份。
+        // 完整快照优先；提交后回执丢失或阶段写入中断也只能返回同一身份。 / Prefer the complete snapshot; a lost receipt after commit or an interrupted staged write must still return the same identity.
         load_provider(dir)?
     } else {
         if phase == 2 {
@@ -237,12 +237,12 @@ fn identity_json(input: *const c_char) -> Result<String, String> {
         if phase == 3 {
             return Err(state_error(ERROR_STATE_INVALID, "MLS初始化阶段损坏"));
         }
-        // 合法空目录和未交付阶段由同一prepare自动完成；目录创建时间不是权限事实。
+        // 合法空目录和未交付阶段由同一prepare自动完成；目录创建时间不是权限事实。 / The legal empty directory and the undelivered stage are automatically completed by the same prepare; the directory creation time is not the permission fact.
         if !matches!(&request, IdentityRequest::Prepare { .. }) {
             return Err(state_error(ERROR_STATE_MISSING, "本机MLS身份尚未准备"));
         }
         validate_initialization_directory(dir, phase == 1)?;
-        // 在任何密钥生成前持久提交阶段；只有未交付过身份的阶段允许自动续行。
+        // 在任何密钥生成前持久提交阶段；只有未交付过身份的阶段允许自动续行。 / In the persistent submission stage before any key is generated; only the stage where the identity has not been delivered is allowed for automatic continuation.
         write_identity_phase(&lock, dir, b"initializing\n", user_id)?;
         let storage = MemoryStorage::default();
         let signer = SignatureKeyPair::new(GMB_MLS_CIPHERSUITE.signature_algorithm())
@@ -267,7 +267,7 @@ fn identity_json(input: *const c_char) -> Result<String, String> {
         provider
     };
     let (_, signer) = read_device_signer(&provider, user_id, &provider.device.device_id)?;
-    // 先验证归属，再提交已交付阶段；完整身份和阶段都同步成功后才返回公开身份/证明。
+    // 先验证归属，再提交已交付阶段；完整身份和阶段都同步成功后才返回公开身份/证明。 / Verify the attribution first, and then submit the delivered stage; return the public identity/certificate after the complete identity and stage are successfully synchronized.
     if phase != 2 {
         write_identity_phase(&lock, dir, b"committed\n", user_id)?;
     }
@@ -278,7 +278,7 @@ fn identity_json(input: *const c_char) -> Result<String, String> {
         ..
     } = &request
     {
-        // 同一锁下只读已有身份，不写快照、不建立群、不推进epoch或ratchet。
+        // 同一锁下只读已有身份，不写快照、不建立群、不推进epoch或ratchet。 / Read the existing identity under the same lock without writing snapshots, creating groups, or advancing an epoch or ratchet.
         let proof = authentication_proof(&provider, &signer, account_id, *bind_rev, request)?;
         return serde_json::to_string(&proof).map_err(|_| authentication_error());
     }
@@ -286,7 +286,7 @@ fn identity_json(input: *const c_char) -> Result<String, String> {
         .map_err(|_| state_error(ERROR_STATE_INVALID, "公开身份序列化失败"))
 }
 
-/// state.lock同时持锁和记录阶段，不另建秘密或快照文件。未知旧空锁不代表首次初始化。
+/// state.lock同时持锁和记录阶段，不另建秘密或快照文件。未知旧空锁不代表首次初始化。 / State.lock holds the lock and records the stage at the same time, and does not build another secret or snapshot file. Unknown old empty lock does not represent the first initialization.
 fn identity_phase_bytes(user: &str, phase: &[u8]) -> Result<Vec<u8>, String> {
     let owner = RustCrypto::default()
         .hash(HashType::Sha2_256, user.as_bytes())
@@ -354,7 +354,7 @@ fn authentication_error() -> String {
     "CHAT_MLS_AUTHENTICATION_INVALID".into()
 }
 
-/// 规范32字节公开值；禁止大小写、无前缀和宽松解码别名。
+/// 规范32字节公开值；禁止大小写、无前缀和宽松解码别名。 / Standardize 32-byte public values; prohibit uppercase and lowercase, no prefix and loose decoding alias.
 fn authentication_hex(value: &str) -> Result<Vec<u8>, String> {
     if value.len() != 66
         || !value.starts_with("0x")
@@ -367,7 +367,7 @@ fn authentication_hex(value: &str) -> Result<Vec<u8>, String> {
     hex::decode(&value[2..]).map_err(|_| authentication_error())
 }
 
-/// 目标是规范HTTPS源，不接受凭据/路径/查询/片段或默认端口别名。
+/// 目标是规范HTTPS源，不接受凭据/路径/查询/片段或默认端口别名。 / The goal is to standardize the HTTPS source and do not accept credentials/path/query/snippet or default port alias.
 fn validate_authentication_origin(origin: &str) -> Result<(), String> {
     let authority = origin
         .strip_prefix("https://")
@@ -513,13 +513,13 @@ fn authentication_proof(
         body_hash: format!("0x{}", hex::encode(hash)),
         signature: String::new(),
     };
-    // 固定结构content由原生构造，外层SignContent使用OpenMLS的标准TLS编码。
+    // 固定结构content由原生构造，外层SignContent使用OpenMLS的标准TLS编码。 / The fixed structure content is natively constructed, and the outer SignContent uses the standard TLS coding of OpenMLS.
     let content = authentication_content(&proof)?;
     let encoded = SignContent::new(AUTHENTICATION_LABEL, content.into())
         .tls_serialize_detached()
         .map_err(|_| authentication_error())?;
     let signature = signer.sign(&encoded).map_err(|_| authentication_error())?;
-    // 可解析的私有材料也可能损坏；本机先验签，禁止交付与登记公钥不匹配的证明。
+    // 可解析的私有材料也可能损坏；本机先验签，禁止交付与登记公钥不匹配的证明。 / Parable private materials may also be damaged; this machine first signature verification, and it is forbidden to deliver the certificate that does not match the registered public key.
     provider
         .crypto()
         .verify_signature(
@@ -530,7 +530,7 @@ fn authentication_proof(
         )
         .map_err(|_| state_error(ERROR_STATE_INVALID, "MLS签名身份与公钥不匹配"))?;
     proof.signature = format!("0x{}", hex::encode(signature));
-    // 签名完成后再次检查有效期，不能返回处理期间已经过期的证明。
+    // 签名完成后再次检查有效期，不能返回处理期间已经过期的证明。 / After the signature is completed, check the validity period again, and the certificate that has expired during the processing period cannot be returned.
     if proof.expires_at <= now_millis()? {
         return Err(authentication_error());
     }
@@ -575,9 +575,9 @@ struct StoreRequest {
     pending_inbound: Option<serde_json::Value>,
     attachment: Option<serde_json::Value>,
 }
-/// 处理结果确认和早到密文队列；不接收或返回私钥。
+/// 处理结果确认和早到密文队列；不接收或返回私钥。 / Process the result confirmation and early arrival cipheter queue; do not receive or return the private key.
 /// # Safety
-/// 输入必须是UTF-8 C字符串，返回字符串由chat释放。
+/// 输入必须是UTF-8 C字符串，返回字符串由chat释放。 / The input must be a UTF-8 C string, and the return string is released by chat.
 #[no_mangle]
 pub unsafe extern "C" fn mls_store_json(
     input: *const c_char,
@@ -671,7 +671,7 @@ fn store_json(input: *const c_char) -> Result<String, String> {
                 } else if accept || epoch < staged_epoch {
                     return Err("Commit 已被同 epoch 接受的协议消息替代".into());
                 }
-                // 已应用胜出的远端 Commit 时，只结清败选收据，不清除新 epoch 的状态。
+                // 已应用胜出的远端 Commit 时，只结清败选收据，不清除新 epoch 的状态。 / When the winning remote Commit has been applied, only the lost selection receipt will be cleared, and the status of the new epoch will not be cleared.
                 saved.result["commit_accepted"] = json!(accept);
                 drop(results);
                 save_provider(dir, &provider)?;
@@ -738,7 +738,7 @@ fn store_json(input: *const c_char) -> Result<String, String> {
 
 fn create_key_package_json(request_json: *const c_char) -> Result<String, String> {
     let request: CreateKeyPackageRequest = parse_request(request_json)?;
-    // 消息标识在触碰持久状态之前校验；重放复核完整业务请求，目录只定位当前状态。
+    // 消息标识在触碰持久状态之前校验；重放复核完整业务请求，目录只定位当前状态。 / The message identification is verified before touching the persistent state; replay and review the complete business request, and the directory only locates the current state.
     require_non_empty("message_id", &request.message_id)?;
     require_non_empty("user_id", &request.user_id)?;
     require_non_empty("device_id", &request.device_id)?;
@@ -758,11 +758,11 @@ fn create_key_package_json(request_json: *const c_char) -> Result<String, String
     let response = json!({
         "user_id": request.user_id,
         "device_id": request.device_id,
-        // RFC 9420 KeyPackageRef 是目录去重与 Welcome 引用的唯一标识，不再生成应用编号。
+        // RFC 9420 KeyPackageRef 是目录去重与 Welcome 引用的唯一标识，不再生成应用编号。 / RFC 9420 KeyPackageRef is the unique identification of directory de-overlap and Welcome reference, and no longer generates application numbers.
         "key_package_ref": key_package_ref,
         "key_package_hex": key_package_hex,
         "cipher_suite": cipher_suite,
-        // 生命周期只读取刚生成的 OpenMLS KeyPackage，不再维护第二套自定义 TTL。
+        // 生命周期只读取刚生成的 OpenMLS KeyPackage，不再维护第二套自定义 TTL。 / Read the lifetime only from the newly generated OpenMLS KeyPackage; do not maintain a second custom TTL.
         "not_before_millis": not_before_millis,
         "not_after_millis": not_after_millis,
         "last_resort": last_resort,
@@ -783,8 +783,8 @@ where
     serde_json::from_str(request).map_err(|_| "解析request_json失败，字段或结构非法".to_string())
 }
 
-/// 使用 OpenMLS 默认 Lifetime 生成待发布 KeyPackage；last-resort 标记由上游库写入
-/// 标准扩展，应用层不仿造扩展字节。
+/// 使用 OpenMLS 默认 Lifetime 生成待发布 KeyPackage；last-resort 标记由上游库写入 / Use OpenMLS default Lifetime to generate pending KeyPackage; last-resort tag is written by the upstream library
+/// 标准扩展，应用层不仿造扩展字节。 / Standard extension, the application layer does not imitate the extension byte.
 fn generate_published_key_package(
     provider: &impl OpenMlsStorageProvider,
     signer: &impl Signer,
@@ -795,8 +795,8 @@ fn generate_published_key_package(
         .key_package_lifetime(Lifetime::default())
         .key_package_extensions(Extensions::empty());
     if last_resort {
-        // 中文注释：遵循 OpenMLS 官方 Last Resort 用法，扩展与 LeafNode 能力必须同时声明；
-        // 否则接收方会按 RFC 9420 能力校验拒绝该 KeyPackage。
+        // 中文注释：遵循 OpenMLS 官方 Last Resort 用法，扩展与 LeafNode 能力必须同时声明； / Chinese note: Follow the official Last Resort usage of OpenMLS, and the extension and LeafNode capabilities must be declared at the same time;
+        // 否则接收方会按 RFC 9420 能力校验拒绝该 KeyPackage。 / Otherwise, the receiving party will reject the KeyPackage according to RFC 9420 capability verification.
         let capabilities =
             Capabilities::new(None, None, Some(&[ExtensionType::LastResort]), None, None);
         builder = builder
@@ -808,7 +808,7 @@ fn generate_published_key_package(
         .map_err(|error| format!("生成 OpenMLS KeyPackage 失败: {error:?}"))
 }
 
-/// 从 KeyPackage 内嵌的标准 Lifetime 与 LastResort 扩展导出发布元数据。
+/// 从 KeyPackage 内嵌的标准 Lifetime 与 LastResort 扩展导出发布元数据。 / Export release metadata from the standard Lifetime and LastResort extensions embedded in KeyPackage.
 fn key_package_publication_fields(
     provider: &impl OpenMlsStorageProvider,
     bundle: &KeyPackageBundle,
@@ -834,7 +834,7 @@ fn key_package_publication_fields(
     ))
 }
 
-/// 身份、协议状态及操作结果只由chat在系统保护目录统一读写。
+/// 身份、协议状态及操作结果只由chat在系统保护目录统一读写。 / Identity, protocol status and operation results can only be read and written by chat in the system protection directory.
 fn load_provider(dir: &Path) -> Result<MlsProvider, String> {
     use base64::Engine;
     use std::io::Read;
@@ -903,7 +903,7 @@ fn load_provider(dir: &Path) -> Result<MlsProvider, String> {
 fn save_provider(dir: &Path, provider: &MlsProvider) -> Result<(), String> {
     use base64::Engine;
     let now = now_millis()?;
-    // 未落库结果不丢弃；确认收据至少覆盖服务端七天投递窗口。
+    // 未落库结果不丢弃；确认收据至少覆盖服务端七天投递窗口。 / Do not discard results that have not been persisted; retain acknowledgment receipts for at least the server's seven-day delivery window.
     provider.results.borrow_mut().retain(|_, r| {
         !r.acknowledged
             || now.saturating_sub(r.acknowledged_at_millis.unwrap_or(now))
@@ -975,7 +975,7 @@ fn now_millis() -> Result<u64, String> {
         .as_millis() as u64)
 }
 
-/// 附件组只保存公开合同和紧凑游标；当前未确认块仍随results原子提交。
+/// 附件组只保存公开合同和紧凑游标；当前未确认块仍随results原子提交。 / The attachment group stores only the public contract and compact cursors; commit the current unacknowledged chunk atomically with results.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AttachmentProgress {
@@ -1034,7 +1034,7 @@ struct AttachmentChunkHeader {
     chunk_count: u64,
     byte_size: u64,
 }
-/// 块头是严格业务绑定，不是自定义密码学；真正验密和发送者均来自OpenMLS。
+/// 块头是严格业务绑定，不是自定义密码学；真正验密和发送者均来自OpenMLS。 / The block is a strict business binding, not custom cryptography; the real password verification and sender are from OpenMLS.
 fn validate_attachment_plaintext(
     provider: &MlsProvider,
     group: &str,
@@ -1078,7 +1078,7 @@ fn attachment_hex(value: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// 只能清除已登记的准确附件组；OpenMLS官方delete不删除共享签名身份。
+/// 只能清除已登记的准确附件组；OpenMLS官方delete不删除共享签名身份。 / Only the registered exact attachment group can be cleared; OpenMLS official delete does not delete the shared signature identity.
 fn delete_attachment_group(provider: &MlsProvider, group_id: &str) -> Result<(), String> {
     if !provider.attachments.borrow().contains_key(group_id) {
         return Err("MLS附件组未登记".into());
@@ -1098,7 +1098,7 @@ fn delete_attachment_group(provider: &MlsProvider, group_id: &str) -> Result<(),
     Ok(())
 }
 
-/// 字节落盘flush后确认一次，删除该块完整请求与结果，避免整文件随快照重复复制。
+/// 字节落盘flush后确认一次，删除该块完整请求与结果，避免整文件随快照重复复制。 / After the byte drops the disk flush, confirm it once, and delete the complete request and result of the block to avoid the whole file being copied with the snapshot.
 fn attachment_store(
     provider: &MlsProvider,
     action: &str,
@@ -1120,7 +1120,7 @@ fn attachment_store(
             }
             let prefix = format!("attachment:{}:", r.sender_member_identity);
             let attachment_id = r.group_id.strip_prefix(&prefix).ok_or("附件组标识非法")?;
-            // 原生入口独立复核Dart边界，异常直接输入不能写入另一种合同。
+            // 原生入口独立复核Dart边界，异常直接输入不能写入另一种合同。 / The native entrance independently reviews the Dart boundary, and the abnormal direct input cannot be written to another contract.
             if attachment_id.is_empty()
                 || attachment_id.len() > 128
                 || !attachment_id
@@ -1176,7 +1176,7 @@ fn attachment_store(
                 return Err("MLS附件登记合同无效".into());
             }
             if let Some(saved) = provider.attachments.borrow().get(&r.group_id) {
-                // 终态不再保留整份名册；返回终态仅用于明确拒绝任何继续消费。
+                // 终态不再保留整份名册；返回终态仅用于明确拒绝任何继续消费。 / The end state no longer retains the whole list; returning the end state is only used to explicitly refuse any continued consumption.
                 if saved.terminal {
                     return Ok(json!(saved));
                 }
@@ -1194,7 +1194,7 @@ fn attachment_store(
                 }
                 return Ok(json!(saved));
             }
-            // 过期附件仅清理其准确协议组并留七天公开终态，不能占住活跃窗口。
+            // 过期附件仅清理其准确协议组并留七天公开终态，不能占住活跃窗口。 / The expired attachment only cleans up its accurate agreement group and leaves the public final state for seven days, and cannot occupy the active window.
             let expired: Vec<_> = provider
                 .attachments
                 .borrow()
@@ -1354,7 +1354,7 @@ fn attachment_store(
     }
 }
 
-/// 附件只能消费当前块；归档游标拒绝再次推进已经消费的发送/接收链。
+/// 附件只能消费当前块；归档游标拒绝再次推进已经消费的发送/接收链。 / The attachment can only consume the current block; the archive cursor refuses to promote the sent/receiving chain that has been consumed again.
 fn require_attachment_operation(
     provider: &MlsProvider,
     kind: &str,
@@ -1416,7 +1416,7 @@ fn result_key(kind: &str, request: &serde_json::Value) -> Result<String, String>
     }
     Ok(format!("{kind}:{id}"))
 }
-/// 收据只拥有业务请求；沙盒位置变化不能改变同一持久身份的操作。
+/// 收据只拥有业务请求；沙盒位置变化不能改变同一持久身份的操作。 / Receipts only have business requests; sandbox location changes cannot change the operation of the same persistent identity.
 fn logical_request(mut request: serde_json::Value) -> serde_json::Value {
     if let Some(fields) = request.as_object_mut() {
         fields.remove("state_store_dir");
@@ -1543,13 +1543,13 @@ unsafe extern "C" {
     fn flock(fd: std::os::raw::c_int, operation: std::os::raw::c_int) -> std::os::raw::c_int;
 }
 
-/// Android的Rust标准库尚不支持File::lock；所有Unix目标共用系统flock。
-/// 锁跟随描述符直到事务退出，只有系统调用被中断才重试，其他错误向上失败。
+/// Android的Rust标准库尚不支持File::lock；所有Unix目标共用系统flock。 / Android's Rust standard library does not yet support File::lock; all Unix targets share system flock.
+/// 锁跟随描述符直到事务退出，只有系统调用被中断才重试，其他错误向上失败。 / The lock follows the file descriptor until the transaction exits. Retry only interrupted system calls; propagate all other errors.
 fn lock_file(file: &fs::File) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::fd::AsRawFd;
-        // Darwin和Android/Linux的系统头文件均定义LOCK_EX=2。
+        // Darwin和Android/Linux的系统头文件均定义LOCK_EX=2。 / Darwin and Android/Linux system headers define LOCK_EX=2.
         loop {
             if unsafe { flock(file.as_raw_fd(), 2) } == 0 {
                 return Ok(());
@@ -1564,7 +1564,7 @@ fn lock_file(file: &fs::File) -> std::io::Result<()> {
     file.lock()
 }
 
-/// 独占文件锁覆盖读取、协议变更和提交整个事务，不能以空锁或进程内互斥替代。
+/// 独占文件锁覆盖读取、协议变更和提交整个事务，不能以空锁或进程内互斥替代。 / An exclusive file lock covers the entire transaction: reading, protocol changes, and commit. Neither a no-op lock nor an in-process mutex may replace it.
 fn lock_store(dir: &Path) -> Result<fs::File, String> {
     if !dir.is_absolute()
         || fs::canonicalize(dir).map_err(|_| state_error(ERROR_STORAGE_READ, "目录不可用"))? != dir
@@ -1595,7 +1595,7 @@ fn lock_store(dir: &Path) -> Result<fs::File, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        // 阶段写入不能借硬链接修改chat目录以外的同一文件。
+        // 阶段写入不能借硬链接修改chat目录以外的同一文件。 / The same file other than the chat directory cannot be modified through the hard link.
         if file
             .metadata()
             .map_err(|_| state_error(ERROR_STORAGE_READ, "存储锁元数据不可读"))?
@@ -1608,7 +1608,7 @@ fn lock_store(dir: &Path) -> Result<fs::File, String> {
     lock_file(&file).map_err(|_| state_error(ERROR_STORAGE_READ, "存储锁失败"))?;
     Ok(file)
 }
-/// 先核验保护再写秘密；rename提交后同步父目录，不恢复旧ratchet快照。
+/// 先核验保护再写秘密；rename提交后同步父目录，不恢复旧ratchet快照。 / Verify the protection first and then write the secret; synchronize the parent directory after the rename submission, and do not restore the old ratchet snapshot.
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let tmp = path.with_extension("writing");
@@ -1644,7 +1644,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         unsafe extern "C" {
             fn fcntl(fd: i32, command: i32, ...) -> i32;
         }
-        // Apple文件保护class C，写入前设置并回读。
+        // Apple文件保护class C，写入前设置并回读。 / Apple file protection class C, set and read back before writing.
         if unsafe { fcntl(file.as_raw_fd(), 64, 3) } != 0
             || unsafe { fcntl(file.as_raw_fd(), 63) } != 3
         {
@@ -1676,12 +1676,12 @@ fn require_non_empty(field_name: &str, value: &str) -> Result<(), String> {
 }
 
 // ============================================================================
-// 私密小群(MLS 群原生)FFI —— 单次加密 + 发送端扇出,服务端零存储不变。
-// 密文/Welcome/Commit 都由本层生成,Dart 只按名册封 N 信封投递。
-// 协议行为由本模块测试与 Dart FFI 边界共同固定。
+// 私密小群(MLS 群原生)FFI —— 单次加密 + 发送端扇出,服务端零存储不变。 / Private subgroup (MLS group native) FFI - single encryption + sending end fan out, server side zero storage remains unchanged.
+// 密文/Welcome/Commit 都由本层生成,Dart 只按名册封 N 信封投递。 / The ciphertext/Welcome/Commit are all generated by this layer, and Dart is only delivered according to the N envelopes of the roster.
+// 协议行为由本模块测试与 Dart FFI 边界共同固定。 / The protocol behavior is jointly fixed by this module test and the Dart FFI boundary.
 // ============================================================================
 
-/// 单群成员硬上限。发送端(Dart)与本层(MLS 实际成员数)双拦,任一超限即拒。
+/// 单群成员硬上限。发送端(Dart)与本层(MLS 实际成员数)双拦,任一超限即拒。 / Hard upper limit for single group members. The sending end (Dart) and this layer (the actual number of members of MLS) are double blocked, and any one exceeding the limit will be rejected.
 const MAX_GROUP_MEMBERS: usize = 1989;
 
 #[derive(Deserialize)]
@@ -1714,7 +1714,7 @@ struct GroupRemoveMembersRequest {
     user_id: String,
     device_id: String,
     group_id: String,
-    /// 按精确 user_id:device_id 设备身份移除。
+    /// 按精确 user_id:device_id 设备身份移除。 / Remove according to the exact user_id:device_id device identity.
     member_identities: Vec<String>,
 }
 
@@ -1750,10 +1750,10 @@ struct GroupStateRequest {
     group_id: String,
 }
 
-/// 创建 MLS 群(创建者为唯一成员,epoch 0)。
+/// 创建 MLS 群(创建者为唯一成员,epoch 0)。 / Create an MLS group (the creator is the only member, epoch 0).
 ///
 /// # Safety
-/// 见 `mls_create_key_package_json`。
+/// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_create_json(
     request_json: *const c_char,
@@ -1768,10 +1768,10 @@ pub unsafe extern "C" fn mls_group_create_json(
     }
 }
 
-/// 批量加人:产 1 个 Commit(发给现有成员)+ 1 个 Welcome(发给全部新人)。
+/// 批量加人:产 1 个 Commit(发给现有成员)+ 1 个 Welcome(发给全部新人)。 / Add people in bulk: produce 1 Commit (send to existing members) + 1 Welcome (send to all newcomers).
 ///
 /// # Safety
-/// 见 `mls_create_key_package_json`。
+/// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_add_members_json(
     request_json: *const c_char,
@@ -1786,10 +1786,10 @@ pub unsafe extern "C" fn mls_group_add_members_json(
     }
 }
 
-/// 删人:产 Commit(发给剩余成员 + 被删者)。
+/// 删人:产 Commit(发给剩余成员 + 被删者)。 / Deleted person: Production Commit (sent to the remaining members + the deleted person).
 ///
 /// # Safety
-/// 见 `mls_create_key_package_json`。
+/// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_remove_members_json(
     request_json: *const c_char,
@@ -1804,10 +1804,10 @@ pub unsafe extern "C" fn mls_group_remove_members_json(
     }
 }
 
-/// 群 application message:单次加密,Dart 侧按名册扇 N 信封。
+/// 群 application message:单次加密,Dart 侧按名册扇 N 信封。 / Group application message: single encryption, Dart side press the roster fan N envelope.
 ///
 /// # Safety
-/// 见 `mls_create_key_package_json`。
+/// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_create_message_json(
     request_json: *const c_char,
@@ -1822,11 +1822,11 @@ pub unsafe extern "C" fn mls_group_create_message_json(
     }
 }
 
-/// 处理入站群消息(Welcome / Commit / Application)。收端唯一入口,按 epoch 判定
-/// applied / out_of_order / stale,乱序缓冲由 Dart 依此状态负责。
+/// 处理入站群消息(Welcome / Commit / Application)。收端唯一入口,按 epoch 判定 / Handle inbound group messages (Welcome / Commit / Application). The only entrance of the receiving end, determined by epoch
+/// applied / out_of_order / stale,乱序缓冲由 Dart 依此状态负责。 / Applied / out_of_order / stale, random order buffering is the responsibility of Dart according to this state.
 ///
 /// # Safety
-/// 见 `mls_create_key_package_json`。
+/// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_process_json(
     request_json: *const c_char,
@@ -1841,10 +1841,10 @@ pub unsafe extern "C" fn mls_group_process_json(
     }
 }
 
-/// 只读群状态:当前 epoch + 成员名册(MLS 真源,供 Dart 镜像对账与上限守)。
+/// 只读群状态:当前 epoch + 成员名册(MLS 真源,供 Dart 镜像对账与上限守)。 / Read-only group status: current epoch + member roster (MLS true source, for Dart mirror reconciliation and upper limit).
 ///
 /// # Safety
-/// 见 `mls_create_key_package_json`。
+/// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_state_json(
     request_json: *const c_char,
@@ -1859,16 +1859,16 @@ pub unsafe extern "C" fn mls_group_state_json(
     }
 }
 
-/// 从 BasicCredential 还原成员标识（"user_id:device_id"）。
+/// 从 BasicCredential 还原成员标识（"user_id:device_id"）。 / Restore member identification ("user_id:device_id") from BasicCredential.
 fn identity_of(credential: &Credential) -> String {
     String::from_utf8_lossy(credential.serialized_content()).into_owned()
 }
 
-/// 从成员标识取 用户身份 段（"user_id:device_id" → "user_id"）。
+/// 从成员标识取 用户身份 段（"user_id:device_id" → "user_id"）。 / Take the user identity segment from the member identification ("user_id:device_id" → "user_id").
 
 fn group_create_json(request_json: *const c_char) -> Result<String, String> {
     let request: GroupCreateRequest = parse_request(request_json)?;
-    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。
+    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。 / The message identification is checked before touching the persistent state, and the replay is still reviewed according to the complete original request.
     require_non_empty("message_id", &request.message_id)?;
     require_non_empty("state_store_dir", &request.state_store_dir)?;
     require_non_empty("user_id", &request.user_id)?;
@@ -1910,7 +1910,7 @@ fn group_create_json(request_json: *const c_char) -> Result<String, String> {
 
 fn group_add_members_json(request_json: *const c_char) -> Result<String, String> {
     let request: GroupAddMembersRequest = parse_request(request_json)?;
-    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。
+    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。 / The message identification is checked before touching the persistent state, and the replay is still reviewed according to the complete original request.
     require_non_empty("message_id", &request.message_id)?;
     require_non_empty("state_store_dir", &request.state_store_dir)?;
     require_non_empty("user_id", &request.user_id)?;
@@ -1935,7 +1935,7 @@ fn group_add_members_json(request_json: *const c_char) -> Result<String, String>
         .map_err(|error| format!("加载 MLS 群失败: {error:?}"))?
         .ok_or_else(|| "MLS 群不存在，无法加人".to_string())?;
 
-    // 1989 硬拦(以 MLS 实际成员数为准,Dart 侧另有一道)。
+    // 1989 硬拦(以 MLS 实际成员数为准,Dart 侧另有一道)。 / 1989 Hard blocking (based on the actual number of members of MLS, there is another one on the Dart side).
     let current = group.members().count();
     let adding = request.key_packages_hex.len();
     if current + adding > MAX_GROUP_MEMBERS {
@@ -2007,7 +2007,7 @@ fn group_add_members_json(request_json: *const c_char) -> Result<String, String>
 
 fn group_remove_members_json(request_json: *const c_char) -> Result<String, String> {
     let request: GroupRemoveMembersRequest = parse_request(request_json)?;
-    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。
+    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。 / The message identification is checked before touching the persistent state, and the replay is still reviewed according to the complete original request.
     require_non_empty("message_id", &request.message_id)?;
     require_non_empty("state_store_dir", &request.state_store_dir)?;
     require_non_empty("user_id", &request.user_id)?;
@@ -2030,7 +2030,7 @@ fn group_remove_members_json(request_json: *const c_char) -> Result<String, Stri
         .map_err(|error| format!("加载 MLS 群失败: {error:?}"))?
         .ok_or_else(|| "MLS 群不存在，无法删人".to_string())?;
 
-    // 按精确设备身份移除；同 CID 的其他叶子保留。
+    // 按精确设备身份移除；同 CID 的其他叶子保留。 / Remove according to the exact device identity; keep it with other leaves of CID.
     let targets: HashSet<&str> = request
         .member_identities
         .iter()
@@ -2089,7 +2089,7 @@ fn group_remove_members_json(request_json: *const c_char) -> Result<String, Stri
 
 fn group_create_message_json(request_json: *const c_char) -> Result<String, String> {
     let request: GroupCreateMessageRequest = parse_request(request_json)?;
-    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。
+    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。 / The message identification is checked before touching the persistent state, and the replay is still reviewed according to the complete original request.
     require_non_empty("message_id", &request.message_id)?;
     require_non_empty("state_store_dir", &request.state_store_dir)?;
     require_non_empty("user_id", &request.user_id)?;
@@ -2133,7 +2133,7 @@ fn group_create_message_json(request_json: *const c_char) -> Result<String, Stri
 
 fn group_process_json(request_json: *const c_char) -> Result<String, String> {
     let request: GroupProcessRequest = parse_request(request_json)?;
-    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。
+    // 消息标识在触碰持久状态之前校验，重放仍按完整原请求复核。 / The message identification is checked before touching the persistent state, and the replay is still reviewed according to the complete original request.
     require_non_empty("message_id", &request.message_id)?;
     require_non_empty("state_store_dir", &request.state_store_dir)?;
     require_non_empty("user_id", &request.user_id)?;
@@ -2174,7 +2174,7 @@ fn group_process_json(request_json: *const c_char) -> Result<String, String> {
                     .map_err(|_| "Welcome发送者无效")?
                     .credential(),
             );
-            // BasicCredential不是设备认证；每个实际叶子的签名公钥必须等于设备标识。
+            // BasicCredential不是设备认证；每个实际叶子的签名公钥必须等于设备标识。 / BasicCredential is not device authentication; the signature public key of each actual leaf must be equal to the device identification.
             for member in staged.members() {
                 let identity = identity_of(&member.credential);
                 if identity.rsplit_once(':').map_or(true, |(u, d)| {
@@ -2240,8 +2240,8 @@ fn group_process_json(request_json: *const c_char) -> Result<String, String> {
     commit_response(state_dir, &provider, "process", request_json, response)
 }
 
-/// Commit/Application 的 epoch 有序处理。message_epoch>current→out_of_order(不处理,
-/// Dart缓冲)；验密失败拒绝，精确已提交收据才允许判定重复。
+/// Commit/Application 的 epoch 有序处理。message_epoch>current→out_of_order(不处理, / The epoch of Commit/Application is processed in an orderly manner. message_epoch>current→out_of_order(not processed,
+/// Dart缓冲)；验密失败拒绝，精确已提交收据才允许判定重复。 / Dart buffer); the password verification fails to be rejected, and the exact receipt has been submitted to be allowed to determine the repetition.
 fn process_group_protocol(
     provider: &MlsProvider,
     conversation_id: &str,
@@ -2267,8 +2267,8 @@ fn process_group_protocol(
         }));
     }
 
-    // 官方OpenMLS调试构建对损坏AEAD密文使用debug_assert；失败不得越过C ABI终止App。
-    // 未成功处理时丢弃本次内存provider，不提交协议状态、结果或确认。
+    // 官方OpenMLS调试构建对损坏AEAD密文使用debug_assert；失败不得越过C ABI终止App。 / The official OpenMLS debugging build uses debug_assert for damaged AEAD citext; failure must not cross C ABI to terminate the App.
+    // 未成功处理时丢弃本次内存provider，不提交协议状态、结果或确认。 / If the processing is not successful, the memory provider will be discarded, and the agreement status, results or confirmation will not be submitted.
     let processed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         group.process_message(provider, protocol_message)
     }))
@@ -2302,7 +2302,7 @@ fn process_group_protocol(
             if provider.attachments.borrow().contains_key(conversation_id) {
                 return Err("MLS附件禁止Commit".into());
             }
-            // 普通群的成员变更只允许群创建者的真实MLS身份发起；在提交快照前拒绝。
+            // 普通群的成员变更只允许群创建者的真实MLS身份发起；在提交快照前拒绝。 / Member changes in ordinary groups are only allowed to initiate the real MLS identity of the group creator; refuse before submitting snapshots.
             if (staged.add_proposals().next().is_some()
                 || staged.remove_proposals().next().is_some())
                 && conversation_id.starts_with("grp:")

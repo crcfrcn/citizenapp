@@ -1,4 +1,4 @@
-// 定义聊天内容、载荷分派与确定性消息标识。
+// 定义聊天内容、载荷分派与确定性消息标识。 / Define chat content, load distribution and deterministic message identification.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -7,9 +7,9 @@ import 'package:chat/message/codec.dart';
 import 'package:chat/models.dart';
 import 'package:crypto/crypto.dart' as crypto;
 
-// 定义展示无关聊天内容，并统一分派基础和媒体载荷编解码。
+// 定义展示无关聊天内容，并统一分派基础和媒体载荷编解码。 / Define and display irrelevant chat content, and unify the distribution base and media load coding and decoding.
 
-/// 聊天展示无关内容；唯一媒体合同由严格MLS描述编解码验证。
+/// 聊天展示无关内容；唯一媒体合同由严格MLS描述编解码验证。 / Chat shows irrelevant content; the only media contract is verified by strict MLS description coding and decoding.
 final class ChatContent {
   const ChatContent({
     required this.kind,
@@ -289,9 +289,9 @@ List<int> _decodeHex(
 String _encodeHex(List<int> bytes) =>
     bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
 
-// 从现有密文消息字段计算确定性消息标识。
+// 从现有密文消息字段计算确定性消息标识。 / Calculate the deterministive message identification from the existing cidtext message field.
 
-/// 根据当前密文消息的既有字段生成确定性 ID，不引入额外操作编号。
+/// 根据当前密文消息的既有字段生成确定性 ID，不引入额外操作编号。 / Generate a deterministic ID based on the existing fields of the current cidtext message, without introducing additional operation numbers.
 final class MessageId {
   MessageId._();
 

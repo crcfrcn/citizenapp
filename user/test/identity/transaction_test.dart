@@ -1,4 +1,4 @@
-// 验证身份交易构造、准备及最终结果处理。
+// 验证身份交易构造、准备及最终结果处理。 / Verify the structure, preparation and final result processing of identity transactions.
 
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -7,7 +7,7 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_user/identity/transaction.dart' show CitizenIdentityTransaction;
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证自助占号和换绑SCALE布局、完整授权域及版本绑定。
+// 验证自助占号和换绑SCALE布局、完整授权域及版本绑定。 / Verify the self-service account and rebind SCALE layout, complete authorization domain and version binding.
 
 CitizenIdentityTransaction _transaction(TestChainReads chain) => (() {
   final reads0 = TestTransactionCalls();
@@ -41,10 +41,10 @@ void main() {
     );
   });
 
-  // 采用链端 CTZN 金标号做样本(26 字节 ASCII)。
+  // 采用链端 CTZN 金标号做样本(26 字节 ASCII)。 / Use the chain-end CTZN golden fixtures number as a sample (26-byte ASCII).
   const cid = 'CN951-CTZN1-539598435-2026';
   final cidBytes = Uint8List.fromList(cid.codeUnits);
-  // 26 < 64 ⇒ 单字节 SCALE compact = len << 2 = 104。
+  // 26 < 64 ⇒ 单字节 SCALE compact = len << 2 = 104。 / 26 < 64 ⇒ Single byte SCALE compact = len << 2 = 104.
   const compactCid = 26 << 2; // 0x68
 
   group('self_occupy_cid call data', () {
@@ -213,7 +213,7 @@ void main() {
     });
 
     test('非法 newAccountId 文本被拒', () {
-      // 完整授权在交付签名端前同步拒绝非法账户。
+      // 完整授权在交付签名端前同步拒绝非法账户。 / Full authorization rejects illegal accounts synchronously before delivering the signature terminal.
       expect(
         () => CitizenIdentityTransaction.buildRebindAuthorization(
           genesisHash: genesisHash,

@@ -1,4 +1,4 @@
-// 验证模型、接口、付款校验及链接策略。
+// 验证模型、接口、付款校验及链接策略。 / Verify the model, interface, payment verification and link strategy.
 
 import 'package:citizen_testing/fixture.dart';
 import 'dart:async';
@@ -17,7 +17,7 @@ import 'package:citizen_topup/store.dart';
 import 'package:citizen_system/log.dart';
 import 'package:citizen_sdk/citizen_sdk.dart' show CitizenSdkErrorCode;
 
-// 验证精确充值报价、固定配置指纹及六条币轨的单轮验款。
+// 验证精确充值报价、固定配置指纹及六条币轨的单轮验款。 / Verify the accurate recharge quotation, fixed configuration fingerprints and single-round verification of six currency tracks.
 
 TopupPayment payment(TopupNetwork network, {String? token}) =>
     TopupPayment.signed(
@@ -656,7 +656,7 @@ void _documentTests() {
   test('实际构建JS完整装入文档，不访问网站同名脚本', () {
     final script = File('topup/web/metamask.bundle.js').readAsBytesSync();
     final doc = TopupDocument(template(), script, nonce);
-    // 数MB的真实bundle不使用无界捕获正则，避免测试引擎递归栈溢出。
+    // 数MB的真实bundle不使用无界捕获正则，避免测试引擎递归栈溢出。 / The real bundle of several MB does not use boundless capture regulars to avoid the recursive stack overflow of the test engine.
     const prefix = 'src="data:application/javascript;base64,';
     final start = doc.html.indexOf(prefix);
     expect(start, greaterThanOrEqualTo(0));

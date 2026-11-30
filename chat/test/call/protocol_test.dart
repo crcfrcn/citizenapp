@@ -1,11 +1,11 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'package:chat/call/peer.dart';
 import 'package:chat/call/protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-// 验证Flutter WebRTC连接状态的完整映射。
+// 验证Flutter WebRTC连接状态的完整映射。 / Verify the complete mapping of the Flutter WebRTC connection status.
 
 void _registerFlutterPeer() {
   test('flutter_webrtc 连接状态完整映射到 公民聊天', () {
@@ -28,7 +28,7 @@ void _registerFlutterPeer() {
   });
 }
 
-// 验证信令精确连接字段及TURN配置拒绝。
+// 验证信令精确连接字段及TURN配置拒绝。 / Verify the signaling precise connection field and TURN configuration rejection.
 
 void _registerSignal() {
   test('信令只接受既有 connection_id 和精确字段', () {

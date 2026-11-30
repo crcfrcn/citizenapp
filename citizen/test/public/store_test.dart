@@ -1,4 +1,4 @@
-// 验证行政区存储。
+// 验证行政区存储。 / Verify the storage of the administrative region.
 
 import 'dart:convert';
 
@@ -16,7 +16,7 @@ import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/institution/store.dart';
 import 'package:citizen_testing/institution/navigation.dart';
 
-// 验证行政区自然索引隔离、字典导入及显示路径名称回退。
+// 验证行政区自然索引隔离、字典导入及显示路径名称回退。 / Verify the isolation of the natural index of the administrative region, the import of the dictionary and the return of the display path name.
 
 class _MapBundle extends AssetBundle {
   _MapBundle(this._files);
@@ -127,7 +127,7 @@ void main() {
         await store.regionName(provinceCode: 'LN', cityCode: '001'),
         '广州市',
       );
-      // 未命中:回退 code。
+      // 未命中:回退 code。 / Failed: back to code.
       expect(
         await store.regionName(provinceCode: 'LN', cityCode: '999'),
         '999',
@@ -186,7 +186,7 @@ void main() {
   });
 
   group('AdminDivisionBundleLoader.ensureSynced (版本驱动增量 reconcile)', () {
-    // 当前 manifest:provinces:[{code,ver}]。
+    // 当前 manifest:provinces:[{code,ver}]。 / Current manifest:provinces:[{code,ver}].
     Map<String, String> bundleFiles({
       required String version,
       required Map<String, String> provinceVers, // code -> ver
@@ -355,7 +355,7 @@ void main() {
       final changed = await loader.ensureSynced();
 
       expect(changed, isTrue);
-      expect(await store.divisionCount(), 3); // 省1+市1+镇1
+      expect(await store.divisionCount(), 3); // 省1+市1+镇1 / Province 1 + city 1 + town 1
       expect(
         await store.regionName(provinceCode: 'LN', cityCode: '001'),
         '广州市',
@@ -410,8 +410,8 @@ void main() {
     });
 
     test('没变的省:ver 相同 → 该省不 reconcile(不 upsert/不 delete)', () async {
-      // 本地已有 LN(ver=pln1)+ GZ(ver=pgz1);manifest 全局 version 变(before→after),
-      // 但只有 GZ 的 ver 变了(pgz1→pgz2)。期望:LN 不动,只 reconcile GZ。
+      // 本地已有 LN(ver=pln1)+ GZ(ver=pgz1);manifest 全局 version 变(before→after), / Locally has LN(ver=pln1)+ GZ(ver=pgz1); manifest global version change (before→after),
+      // 但只有 GZ 的 ver 变了(pgz1→pgz2)。期望:LN 不动,只 reconcile GZ。 / But only the ver of GZ has changed (pgz1→pgz2). Expectation: LN does not move, only reconcile GZ.
       final store = FakeAdminDivisionStore()
         ..seed(const AdminDivisionDto(provinceCode: 'LN', regionName: '岭南省'))
         ..seed(
@@ -460,12 +460,12 @@ void main() {
       final changed = await loader.ensureSynced();
 
       expect(changed, isTrue);
-      // GZ reconcile 了:南宁市 → 南宁市改名。
+      // GZ reconcile 了:南宁市 → 南宁市改名。 / GZ reconciled: Nanning City → Nanning City changed its name.
       expect(
         await store.regionName(provinceCode: 'GZ', cityCode: '001'),
         '南宁市改名',
       );
-      // LN 没动:广州市仍在,key 未被删。
+      // LN 没动:广州市仍在,key 未被删。 / LN has not moved: Guangzhou is still there, and the key has not been deleted.
       expect(
         await store.regionName(provinceCode: 'LN', cityCode: '001'),
         '广州市',
@@ -503,8 +503,8 @@ void main() {
           ],
           cities: const {
             'LN': [
-              {'code': '001', 'name': '广州市'}, // 改名
-              {'code': '002', 'name': '深圳市'}, // 不变
+              {'code': '001', 'name': '广州市'}, // 改名 / Rename
+              {'code': '002', 'name': '深圳市'}, // 不变 / Be unchanged
             ],
           },
           towns: const {},
@@ -521,13 +521,13 @@ void main() {
       expect(
         await store.regionName(provinceCode: 'LN', cityCode: '001'),
         '广州市',
-      ); // 更新
+      ); // 更新 / Renew
       expect(
         await store.regionName(provinceCode: 'LN', cityCode: '002'),
         '深圳市',
-      ); // 不变
-      expect(store.lastUpsertCodes, [('LN', '001', '')]); // 只写改名这一条
-      // 两市都还在 + 省级记录(reconcile 从 provinces.json 一并写),无残留多余条。
+      ); // 不变 / Be unchanged
+      expect(store.lastUpsertCodes, [('LN', '001', '')]); // 只写改名这一条 / Only write the name change.
+      // 两市都还在 + 省级记录(reconcile 从 provinces.json 一并写),无残留多余条。 / Both cities are still there + provincial records (reconcile from provinces.json written together), no residual redundants.
       final keys = (await store.divisionsOfProvince('LN'))
           .map((e) => (e.provinceCode, e.cityCode, e.townCode));
       expect(keys.toSet(), {
@@ -565,7 +565,7 @@ void main() {
           ],
           cities: const {
             'LN': [
-              {'code': '001', 'name': '广州市'}, // 只剩这一个
+              {'code': '001', 'name': '广州市'}, // 只剩这一个 / This is the only one left.
             ],
           },
           towns: const {},
@@ -581,7 +581,7 @@ void main() {
 
       final keys = (await store.divisionsOfProvince('LN'))
           .map((e) => (e.provinceCode, e.cityCode, e.townCode));
-      // 002 被删;省级记录由 reconcile 从 provinces.json 写入。
+      // 002 被删;省级记录由 reconcile 从 provinces.json 写入。 / 002 Deleted; provincial records are written by reconcile from provinces.json.
       expect(keys.toSet(), {('LN', '', ''), ('LN', '001', '')});
     });
 
@@ -607,7 +607,7 @@ void main() {
           cities: const {
             'LN': [
               {'code': '001', 'name': '广州市'},
-              {'code': '003', 'name': '新增市'}, // 新增
+              {'code': '003', 'name': '新增市'}, // 新增 / Add
             ],
           },
           towns: const {},
@@ -627,7 +627,7 @@ void main() {
       );
       final keys = (await store.divisionsOfProvince('LN'))
           .map((e) => (e.provinceCode, e.cityCode, e.townCode));
-      // 省级记录由 reconcile 从 provinces.json 写入。
+      // 省级记录由 reconcile 从 provinces.json 写入。 / Provincial records are written by reconcile from provinces.json.
       expect(keys.toSet(), {
         ('LN', '', ''),
         ('LN', '001', ''),
@@ -700,11 +700,11 @@ void main() {
       final store = FakePublicInstitutionStore();
       await store.upsertInstitutions([
         seedDto('A', provinceCode: 'LN', cityCode: '001'),
-        seedDto('B', provinceCode: 'LN', cityCode: '001'), // 同市 code
+        seedDto('B', provinceCode: 'LN', cityCode: '001'), // 同市 code / The same city code
         seedDto('C', provinceCode: 'LN', cityCode: '002'),
       ]);
       final cities = await store.listCities('LN');
-      expect(cities.toSet(), {'001', '002'}); // 去重后两个市 code
+      expect(cities.toSet(), {'001', '002'}); // 去重后两个市 code / Go to the back two cities code
     });
   });
 }

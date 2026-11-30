@@ -1,4 +1,4 @@
-// 个人成员查询模型、编辑校验、变更签名与组件。
+// 个人成员查询模型、编辑校验、变更签名与组件。 / Individual members query models, edit and verify, and change signatures and components.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:async';
@@ -16,7 +16,7 @@ import 'proposals.dart';
 import 'chain.dart';
 import 'storage.dart';
 
-/// 个人成员以钱包账户识别；姓、名仅为备注，不参与地址派生或授权。
+/// 个人成员以钱包账户识别；姓、名仅为备注，不参与地址派生或授权。 / Individual members are identified by the wallet account; the surname and first name are only notes, and do not participate in address derivation or authorization.
 class PersonalMember {
   const PersonalMember({
     required this.accountId,
@@ -37,7 +37,7 @@ class PersonalMember {
   );
 }
 
-// 个人成员查询身份，不接受机构CID。
+// 个人成员查询身份，不接受机构CID。 / Individual members inquire about their identity and do not accept institutional CID.
 class PersonalMemberIdentity {
   const PersonalMemberIdentity._(this.accountId, this.accountLabel);
   factory PersonalMemberIdentity.personalAccount({
@@ -82,7 +82,7 @@ class PersonalMemberState {
   final List<PersonalMember> admins;
   final int threshold;
 
-  /// 以下字段只属于 Personal 的个人多签生命周期。
+  /// 以下字段只属于 Personal 的个人多签生命周期。 / The following fields only belong to the personal multi-sign lifecycle.
   final String? personalCreatorAccountId;
   final int? personalCreatedAt;
   final int? personalUpdatedAt;
@@ -116,20 +116,20 @@ class PersonalMemberState {
   }
 }
 
-// 展示个人多签管理员及本人钱包可执行的激活投票。
+// 展示个人多签管理员及本人钱包可执行的激活投票。 / Show the activation voting that can be executed by the personal multi-sign administrator and my wallet.
 
-/// 管理员行的激活按钮渲染状态。
+/// 管理员行的激活按钮渲染状态。 / The activation button of the administrator line renders the state.
 enum _ActivateButtonState {
-  /// 不显示按钮(创建者 / 非本钱包成员 / 多签已激活)。
+  /// 不显示按钮(创建者 / 非本钱包成员 / 多签已激活)。 / The button is not displayed (creator/non-member of this wallet/multi-sign has been activated).
   hidden,
 
-  /// 蓝色"激活"可点(本钱包成员且未投票且多签待激活)。
+  /// 蓝色"激活"可点(本钱包成员且未投票且多签待激活)。 / Blue "Activation" can be clicked (members of this wallet who have not voted and signed more to be activated).
   ready,
 
-  /// 灰色"已激活"禁用(本钱包成员已投赞成)。
+  /// 灰色"已激活"禁用(本钱包成员已投赞成)。 / Gray "Activated" is disabled (members of this wallet have voted in favor).
   alreadyApproved,
 
-  /// 灰色"已拒绝"禁用(本钱包成员已投反对)。
+  /// 灰色"已拒绝"禁用(本钱包成员已投反对)。 / The gray "rejected" is disabled (members of this wallet have voted against it).
   alreadyRejected,
 }
 
@@ -143,19 +143,19 @@ class PersonalAdminListPage extends StatefulWidget {
     this.creatorAccount,
   });
 
-  /// 多签元信息（名称与多签账户）。
+  /// 多签元信息（名称与多签账户）。 / Multi-signing element information (name and multi-signing account).
   final PersonalAccountInfo account;
 
-  /// 多签当前状态(Pending / Active)。
+  /// 多签当前状态(Pending / Active)。 / Sign the current status (Pending / Active).
   final MultisigStatus multisigStatus;
 
-  /// 完整管理员人员集合；权限和投票匹配只使用 `account_id`。
+  /// 完整管理员人员集合；权限和投票匹配只使用 `account_id`。 / Complete administrator collection; only `account_id` is used for permission and voting matching.
   final List<PersonalMember> admins;
 
-  /// 用户本地能签名的 admin 钱包子集(由调用方过滤好)。
+  /// 用户本地能签名的 admin 钱包子集(由调用方过滤好)。 / A subset of the admin wallet that the user can sign locally (filtered by the caller).
   final List<CitizenWalletStateAccount> adminWallets;
 
-  /// 创建人规范 AccountId。req 3 未实现时只有创建者本机已知。
+  /// 创建人规范 AccountId。req 3 未实现时只有创建者本机已知。 / The creator specification AccountId. When req 3 is not implemented, only the creator is known.
   final String? creatorAccount;
 
   @override
@@ -195,7 +195,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
     });
 
     try {
-      // 多签已激活时无需查投票:激活按钮整体不显示。
+      // 多签已激活时无需查投票:激活按钮整体不显示。 / There is no need to check the voting when the multi-sign has been activated: the activation button is not displayed as a whole.
       if (widget.multisigStatus != MultisigStatus.pending) {
         if (!mounted) return;
         setState(() {
@@ -208,10 +208,10 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
 
       final pid = await _lookup.findActiveCreate(widget.account.accountId);
 
-      // 仅查本钱包持有的 admin 投票状态(其他人投票状态对 UI 无意义,节省 RPC)。
+      // 仅查本钱包持有的 admin 投票状态(其他人投票状态对 UI 无意义,节省 RPC)。 / Only check the admin voting status held by this wallet (other people's voting status is meaningless to the UI and saves RPC).
       final votes = <String, bool?>{};
       if (pid != null) {
-        // 本机可能导入多个管理员钱包，用批量 storage 查询避免逐钱包 RPC。
+        // 本机可能导入多个管理员钱包，用批量 storage 查询避免逐钱包 RPC。 / This machine may import multiple administrator wallets, and use bulk storage queries to avoid wallet-by-wallet RPC.
         votes.addAll(
           await _proposalService.fetchAdminVotesBatch(
             pid,
@@ -236,21 +236,21 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
   }
 
   _ActivateButtonState _resolveButtonState(String adminAccountId) {
-    // 多签已激活 → 全部隐藏
+    // 多签已激活 → 全部隐藏 / Multi-sign has been activated → All hidden
     if (widget.multisigStatus != MultisigStatus.pending) {
       return _ActivateButtonState.hidden;
     }
-    // 创建者 → 隐藏(创建即同意)
+    // 创建者 → 隐藏(创建即同意) / Creator → Hide (by creating, you agree)
     if (widget.creatorAccount != null &&
         widget.creatorAccount!.toLowerCase() == adminAccountId) {
       return _ActivateButtonState.hidden;
     }
-    // 非本钱包持有的 admin → 隐藏(本机不能代签)
+    // 非本钱包持有的 admin → 隐藏(本机不能代签) / Admin not held by this wallet → Hidden (this machine cannot sign on behalf of you)
     final isLocalWallet = widget.adminWallets.any((w) {
       return w.accountId == adminAccountId;
     });
     if (!isLocalWallet) return _ActivateButtonState.hidden;
-    // 找不到活跃创建提案(异常态)→ 不显示按钮
+    // 找不到活跃创建提案(异常态)→ 不显示按钮 / Unable to find the active creation proposal (abnormal state) → No button displayed
     if (_proposalId == null) return _ActivateButtonState.hidden;
     final vote = _votes[adminAccountId];
     if (vote == null) return _ActivateButtonState.ready;
@@ -277,7 +277,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
       ),
     );
     if (pushed == true && mounted) {
-      // 投票完成 → 重读投票状态(可能本行变成"已激活")
+      // 投票完成 → 重读投票状态(可能本行变成"已激活") / Voting completed → re-read the voting status (this bank may become "activated")
       await _load();
     }
   }
@@ -473,7 +473,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
     }
   }
 
-  /// 截断 SDK 返回的公民链地址，适配当前列表行宽。
+  /// 截断 SDK 返回的公民链地址，适配当前列表行宽。 / Truncate the CitizenChain address returned by SDK to adapt to the current list row width.
   String _accountIdToCc58(String accountId) {
     try {
       final address = citizenCc58FromAccountId(accountId);
@@ -513,7 +513,7 @@ class _DisabledTag extends StatelessWidget {
   }
 }
 
-// 编辑管理员集合和阈值，校验后进入确认签名流程。
+// 编辑管理员集合和阈值，校验后进入确认签名流程。 / Edit the administrator collection and threshold, and enter the confirmation signature process after verification.
 
 class PersonalMembersPage extends StatefulWidget {
   const PersonalMembersPage({
@@ -765,7 +765,7 @@ class _AdminsChangePageState extends State<PersonalMembersPage> {
   }
 }
 
-// 展示管理员集合差异及阈值，确认后提交治理变更。
+// 展示管理员集合差异及阈值，确认后提交治理变更。 / Display the differences and thresholds of the administrator's collection, and submit the governance changes after confirmation.
 
 class PersonalMembersConfirmPage extends StatelessWidget {
   const PersonalMembersConfirmPage({super.key, required this.txHash});
@@ -804,7 +804,7 @@ class PersonalMembersConfirmPage extends StatelessWidget {
   }
 }
 
-// 展示管理员集合变更的提交和取消动作栏。
+// 展示管理员集合变更的提交和取消动作栏。 / Display the submission and cancellation action bar of the administrator's collection changes.
 
 class PersonalMembersActionBar extends StatelessWidget {
   const PersonalMembersActionBar({
@@ -833,7 +833,7 @@ class PersonalMembersActionBar extends StatelessWidget {
   }
 }
 
-// 编辑管理员列表，协调姓名、账户和阈值输入。
+// 编辑管理员列表，协调姓名、账户和阈值输入。 / Edit the list of administrators and coordinate the input of names, accounts and thresholds.
 
 class PersonalMembersEditor extends StatefulWidget {
   const PersonalMembersEditor({
@@ -997,7 +997,7 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
   }
 }
 
-// 展示管理员增加、移除及变更前后差异。
+// 展示管理员增加、移除及变更前后差异。 / Display the differences before and after adding, removing and changing the administrator.
 
 class PersonalMembersDiffCard extends StatelessWidget {
   const PersonalMembersDiffCard({
@@ -1082,7 +1082,7 @@ class PersonalMembersDiffCard extends StatelessWidget {
   }
 }
 
-// 展示管理员账户、姓名及相关状态的共用卡片。
+// 展示管理员账户、姓名及相关状态的共用卡片。 / Show the shared card of the administrator's account, name and relevant status.
 
 class PersonalMembersCard extends StatelessWidget {
   const PersonalMembersCard({super.key, required this.account});
@@ -1125,10 +1125,10 @@ class PersonalMembersCard extends StatelessWidget {
   }
 }
 
-// 校验并编码管理员集合变更，将通用准备及冷热执行交给SDK。
+// 校验并编码管理员集合变更，将通用准备及冷热执行交给SDK。 / Check and code the administrator's collection changes, and hand over the general preparation and hot and cold execution to the SDK.
 
-/// 本服务校验并编码管理员集合变更业务 RuntimeCall，再委托 CitizenSDK 准备和执行通用交易；
-/// 热签、QR_V1 冷签和链上终态观察均由 SDK 提供，不在 CitizenApp 业务层重复实现。
+/// 本服务校验并编码管理员集合变更业务 RuntimeCall，再委托 CitizenSDK 准备和执行通用交易； / This service checks and codes the administrator's collection to change the business RuntimeCall, and then entrusts CitizenSDK to prepare and execute general transactions;
+/// 热签、QR_V1 冷签和链上终态观察均由 SDK 提供，不在 CitizenApp 业务层重复实现。 / Hot signature, QR_V1 cold signature and on-chain end-state observation are all provided by SDK and are not repeated in the CitizenApp business layer.
 class PersonalMembersService {
   PersonalMembersService({
     CitizenSdk? transactions,
@@ -1248,7 +1248,7 @@ class PersonalMembersService {
   }
 }
 
-// 编码个人多签管理员集合及阈值变更调用。
+// 编码个人多签管理员集合及阈值变更调用。 / Code personal multi-sign administrator collection and threshold change call.
 
 class PersonalMembersCallCodec {
   PersonalMembersCallCodec._();
@@ -1299,7 +1299,7 @@ class PersonalMembersCallCodec {
   }
 }
 
-// 表示管理员集合变更提交后的公开执行结果。
+// 表示管理员集合变更提交后的公开执行结果。 / It indicates the public execution result after the administrator's collective change submission.
 
 class PersonalMembersSubmitResult {
   const PersonalMembersSubmitResult({required this.txHash});
@@ -1307,7 +1307,7 @@ class PersonalMembersSubmitResult {
   final String txHash;
 }
 
-// 前置校验管理员唯一性、容量及个人普通阈值范围。
+// 前置校验管理员唯一性、容量及个人普通阈值范围。 / Pre-check the uniqueness, capacity and personal general threshold range of the administrator.
 
 class PersonalMembersValidationResult {
   const PersonalMembersValidationResult({
@@ -1422,8 +1422,8 @@ class PersonalMembersValidation {
     int threshold,
   ) {
     if (kind == 2 && code == 'PMUL') {
-      // 个人普通阈值按引擎的1..=成员数规则做前置校验；
-      // 真正保存和生效仍由 internal-vote 负责。
+      // 个人普通阈值按引擎的1..=成员数规则做前置校验； / Personal ordinary threshold according to the engine's 1.. = Pre-check the number of member rules;
+      // 真正保存和生效仍由 internal-vote 负责。 / Internal-vote is still responsible for the real preservation and effectiveness.
       if (threshold <= 0 || threshold > count) {
         throw StateError('普通阈值必须在1到管理员总数之间');
       }

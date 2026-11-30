@@ -1,4 +1,4 @@
-// 验证本地交易记录状态。
+// 验证本地交易记录状态。 / Verify the status of local transaction records.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' show UserIsar;
@@ -7,7 +7,7 @@ import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/database.dart';
 
-// 验证流水账户可见性、事件方向和SDK执行关联及状态投影。
+// 验证流水账户可见性、事件方向和SDK执行关联及状态投影。 / Verify the visibility of the flow account, the direction of the event and the SDK execution association and the state projection.
 
 void main() {
   useIsolatedIsar();
@@ -56,7 +56,7 @@ void main() {
       ..startBlock = 4
       ..cursorBlock = 10;
     await LocalTxStore.insertHistoryCursor(cursor..cursorBlock = 3);
-    // 模拟旧安装已扫描到10块的持久化事实。
+    // 模拟旧安装已扫描到10块的持久化事实。 / Simulate the persistent fact that the old installation has been scanned to 10 pieces.
     cursor.cursorBlock = 10;
     await UserIsar.instance.writeTxn((isar) async {
       await isar.collection<wallet_store.WalletCursor>().put(cursor);
@@ -96,7 +96,7 @@ void main() {
     expect(incoming.peerAddress, peer);
   });
 
-  // 只使用合成账户和金额，覆盖接入前后的同表数据及账户隔离。
+  // 只使用合成账户和金额，覆盖接入前后的同表数据及账户隔离。 / Only use synthetic accounts and amounts, covering the same table data and account isolation before and after access.
   wallet_store.Entry historicalRow(
     String source,
     int timestamp, {

@@ -1,4 +1,4 @@
-// 原机构管理提案详情。
+// 原机构管理提案详情。 / Details of the original institutional management proposal.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -33,9 +33,9 @@ import 'package:citizen_citizen/institution/data.dart'
 import 'package:citizen_citizen/institution/service.dart'
     show InstitutionChainService;
 
-// 展示多签账户管理提案详情、计票和当前可用投票动作。
+// 展示多签账户管理提案详情、计票和当前可用投票动作。 / Display the details of the multi-sign account management proposal, vote counting and current available voting actions.
 
-/// 机构管理提案详情页：展示关闭、岗位任职、账户新增及政策内容和原投票进度。
+/// 机构管理提案详情页：展示关闭、岗位任职、账户新增及政策内容和原投票进度。 / Details page of the institutional management proposal: show the closure, position, new account addition and policy content and the original voting progress.
 class MultisigProposalDetailPage extends StatefulWidget {
   const MultisigProposalDetailPage({
     super.key,
@@ -96,15 +96,15 @@ class _MultisigProposalDetailPageState
 
   int? _status;
 
-  // 冻结业务详情只供审阅；实际投票仍重读原票据和当前身份绑定。
+  // 冻结业务详情只供审阅；实际投票仍重读原票据和当前身份绑定。 / The details of the frozen business are only for review; the actual vote still re-reads the original bill and the current identity binding.
   institution_models.InstitutionProposalInfo? _institutionInfo;
 
-  // 投票计数
+  // 投票计数 / Vote count
   int _yesCount = 0;
   int _noCount = 0;
   int _threshold = 0;
 
-  // 提案创建时冻结的合格选民与投票记录；机构路径来自岗位快照。
+  // 提案创建时冻结的合格选民与投票记录；机构路径来自岗位快照。 / Qualified voters and voting records frozen when the proposal was created; the institutional path comes from the post snapshot.
   List<String> _admins = const [];
   Map<String, bool?> _adminVotes = {};
   List<EligibleVoterTicket> _voterTickets = const [];
@@ -151,7 +151,7 @@ class _MultisigProposalDetailPageState
   Future<void> _load({bool showSpinner = true, bool verifyDetails = false}) {
     final pending = _loadFlight;
     if (pending != null) {
-      // 投票前的正文重验不能合并进只读缓存加载，须等它结束后另读最终块。
+      // 投票前的正文重验不能合并进只读缓存加载，须等它结束后另读最终块。 / The text re-check before voting cannot be merged into the read-only cache loading, and the final block must be read separately after it is finished.
       return verifyDetails
           ? pending.then(
               (_) => mounted
@@ -188,8 +188,8 @@ class _MultisigProposalDetailPageState
       localSnapshot = await _applyLocalSnapshot();
     }
     if (!_isCurrent(generation)) return;
-    // 岗位票据包含 CID + 岗位码，旧的账户级本地详情快照不能作为投票资格真源；
-    // 即使缓存新鲜也继续读取链上 VotePlan/VoterSnapshot。
+    // 岗位票据包含 CID + 岗位码，旧的账户级本地详情快照不能作为投票资格真源； / The post ticket contains CID + job code, and the old account-level local details snapshot cannot be used as the real source of voting qualification;
+    // 即使缓存新鲜也继续读取链上 VotePlan/VoterSnapshot。 / Even if the cache is fresh, it continues to read the VotePlan/VoterSnapshot on the chain.
 
     if (showSpinner && localSnapshot == null && !_hasDetails) {
       setState(() {
@@ -208,9 +208,9 @@ class _MultisigProposalDetailPageState
       final block = await readProposalBlock(sdk, _closed.future);
       if (block == null || !_isCurrent(generation)) return;
       final reads = ProposalQueryService(chain: sdk, block: block);
-      // step1:并行加载合格选民快照、提案状态、投票计数、阈值快照。
-      // 机构资格只来自岗位有效选民快照，个人资格来自管理员快照；缺失或损坏
-      // 必须失败，禁止回落到当前 admins。
+      // step1:并行加载合格选民快照、提案状态、投票计数、阈值快照。 / Step1: Load qualified voter snapshots, proposal status, vote count and threshold snapshots in parallel.
+      // 机构资格只来自岗位有效选民快照，个人资格来自管理员快照；缺失或损坏 / Institutional qualifications only come from the snapshot of valid voters in the position, and personal qualifications come from administrator snapshots; missing or damaged
+      // 必须失败，禁止回落到当前 admins。 / It must fail, and it is forbidden to go back to the current admins.
       AppLog.d(
         '[VoteDetail._load] step1: 并行 fetchSnapshot/Status/Tally/Threshold...',
       );
@@ -271,7 +271,7 @@ class _MultisigProposalDetailPageState
         throw const FormatException('机构管理提案内容缺失、损坏或机构不匹配');
       }
 
-      // step3:批量查询每张快照票据的投票记录，避免逐条 RPC。
+      // step3:批量查询每张快照票据的投票记录，避免逐条 RPC。 / Step3: Batch query the voting records of each snapshot ticket to avoid RPC one by one.
       AppLog.d('[VoteDetail._load] step3: 批量查岗位票据 (${voterTickets.length} 张)');
       final votes = await proposalReadStage(
         'proposal_votes',
@@ -279,7 +279,7 @@ class _MultisigProposalDetailPageState
       );
       AppLog.d('[VoteDetail._load] step3 完成');
 
-      // 筛选可投票钱包
+      // 筛选可投票钱包 / Filter ballotable wallets
       final votable = <CitizenWalletStateAccount>[];
       for (final w in _voteWallets) {
         final accountId = _requireAccountId(w.accountId);
@@ -309,7 +309,7 @@ class _MultisigProposalDetailPageState
             ),
           );
         } catch (_) {
-          // 详情快照只是首屏加速，写入失败不能影响链上结果展示。
+          // 详情快照只是首屏加速，写入失败不能影响链上结果展示。 / The detailed snapshot is only accelerated on the first screen, and the failure of writing cannot affect the display of the results on the chain.
         }
       }
       if (!_isCurrent(generation)) return;
@@ -424,7 +424,7 @@ class _MultisigProposalDetailPageState
       noCount: tally.no,
       threshold: threshold,
       admins: admins.map(_requireAccountId).toList(growable: false),
-      // 票据键包含CID和岗位码，不是钱包地址，必须按原键保存。
+      // 票据键包含CID和岗位码，不是钱包地址，必须按原键保存。 / The bill key contains CID and job code. It is not the wallet address and must be saved by pressing the original key.
       adminVotes: Map.of(votes),
       pendingPublicKeys: const [],
       extra: {'voter_tickets': ProposalDetailSnapshot.encodeTickets(tickets)},
@@ -448,14 +448,14 @@ class _MultisigProposalDetailPageState
     return info?.actorCidNumber == widget.institution.cidNumber ? info : null;
   }
 
-  // ──── 工具方法 ────
+  // ──── 工具方法 ──── / ──── Tools and methods ────
 
   String _truncateAddress(String address) {
     if (address.length <= 14) return address;
     return '${address.substring(0, 6)}...${address.substring(address.length - 6)}';
   }
 
-  /// 阈值来自原提案快照；缺失时拒绝，不能以当前机构的新阈值补齐旧提案。
+  /// 阈值来自原提案快照；缺失时拒绝，不能以当前机构的新阈值补齐旧提案。 / The threshold comes from the snapshot of the original proposal; it is rejected when it is missing, and the old proposal cannot be supplemented with the new threshold of the current institution.
   int _resolveVoteThreshold(int? snapshotThreshold, int tickets) {
     if (snapshotThreshold == null ||
         snapshotThreshold <= 0 ||
@@ -465,7 +465,7 @@ class _MultisigProposalDetailPageState
     return snapshotThreshold;
   }
 
-  // ──── 投票提交 ────
+  // ──── 投票提交 ──── / ──── Vote and submit ────
 
   bool get _isCurrentUserAdmin => _proposalContext.isAdmin;
 
@@ -552,8 +552,8 @@ class _MultisigProposalDetailPageState
         throw StateError('当前投票钱包余额不足，无法支付链上投票手续费');
       }
 
-      // 机构管理投票统一走 InternalVote::cast(20.0)，
-      // 由 runtime 的 InternalVoteExecutor 按 MODULE_TAG+ACTION 分派。
+      // 机构管理投票统一走 InternalVote::cast(20.0)， / Institutional management voting unified InternalVote::cast(20.0),
+      // 由 runtime 的 InternalVoteExecutor 按 MODULE_TAG+ACTION 分派。 / Dispatched by InternalVoteExecutor of runtime by MODULE_TAG+ACTION.
       AppLog.d('[VoteDetail] 调 InternalVoteService.submit');
       final result = await InternalVoteService(chain: sdk, transactions: sdk)
           .submit(
@@ -709,7 +709,7 @@ class _MultisigProposalDetailPageState
       }
     }
   }
-  // ──── 构建 UI ────
+  // ──── 构建 UI ──── / ──── Build UI ────
 
   @override
   Widget build(BuildContext context) {
@@ -961,5 +961,5 @@ class _MultisigProposalDetailPageState
     );
   }
 
-  // ──── 工具 ────
+  // ──── 工具 ──── / ──── Tools ────
 }

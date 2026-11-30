@@ -1,4 +1,4 @@
-// 通过原FFI边界调用Rust OpenMLS。
+// 通过原FFI边界调用Rust OpenMLS。 / Call Rust OpenMLS through the original FFI boundary.
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,11 +10,11 @@ import 'package:chat/mls/store.dart';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as path;
 
-// 通过FFI调用Rust OpenMLS，管理原生上下文和返回结果。
+// 通过FFI调用Rust OpenMLS，管理原生上下文和返回结果。 / Call Rust OpenMLS through FFI to manage native contexts and return results.
 
-/// 通过现有 native 库调用 Rust OpenMLS。
+/// 通过现有 native 库调用 Rust OpenMLS。 / Call Rust OpenMLS through the existing native library.
 ///
-/// 该类只负责跨 FFI 边界，密码学实现全部在 Rust OpenMLS 中完成。
+/// 该类只负责跨 FFI 边界，密码学实现全部在 Rust OpenMLS 中完成。 / This class is only responsible for cross-FFI boundaries, and all cryptographic implementations are completed in Rust OpenMLS.
 class MlsCrypto
     implements MlsGroupCrypto, MlsPersistentCrypto, MlsCommitControl {
   MlsCrypto({
@@ -61,7 +61,7 @@ class MlsCrypto
     });
   }
 
-  /// 上下文释放不删除持久化MLS身份。
+  /// 上下文释放不删除持久化MLS身份。 / Context release does not delete the persistent MLS identity.
   void dispose() {
     _stateStore?.dispose();
   }
@@ -106,7 +106,7 @@ class MlsCrypto
     );
   }
 
-  // 私聊和群聊统一调用同一套 OpenMLS 群接口。
+  // 私聊和群聊统一调用同一套 OpenMLS 群接口。 / Private chat and group chat uniformly call the same set of OpenMLS group interfaces.
 
   @override
   Future<GroupCreated> createGroup(String groupId) async {
@@ -441,7 +441,7 @@ class MlsBindings {
     }
   }
 
-  // 操作名只取本绑定持有的函数槽位，不读取或记录调用参数。
+  // 操作名只取本绑定持有的函数槽位，不读取或记录调用参数。 / The operation name only takes the function slot held by this binding, and does not read or record the call parameters.
   MlsOperation _operationFor(MlsJsonDart function) {
     for (final entry in <MlsJsonDart, MlsOperation>{
       createKeyPackage: MlsOperation.keyPackage,
@@ -461,8 +461,8 @@ class MlsBindings {
 }
 
 DynamicLibrary _loadMlsLibrary() {
-  // iOS由App直接嵌入MLS.framework，Dart读取同一进程的C接口。
-  // MLS原生实现归chat包，随App编译交付。
+  // iOS由App直接嵌入MLS.framework，Dart读取同一进程的C接口。 / iOS is directly embedded by MLS.framework by App, and Dart reads the C interface of the same process.
+  // MLS原生实现归chat包，随App编译交付。 / MLS native implementation belongs to the chat package, which is compiled and delivered with the App.
   if (Platform.isIOS) return DynamicLibrary.process();
   if (Platform.environment.containsKey('FLUTTER_TEST')) {
     final work = Platform.environment['CITIZENAPP_TEST_WORK_DIR'];
@@ -496,17 +496,17 @@ DynamicLibrary _loadMlsLibrary() {
   }
 }
 
-/// OpenMLS FFI 的结构化错误类别。
+/// OpenMLS FFI 的结构化错误类别。 / Structured error categories of OpenMLS FFI.
 ///
-/// 技术信息仅供日志和测试定位；页面必须通过 [userMessage] 展示固定中文文案，禁止把
-/// native 路径、Dart `Bad state` 前缀或不可控底层文本直接交给用户。
-/// 读 Rust 侧**必填**响应字段;缺字段或空值一律抛错,绝不静默退化成空串。
+/// 技术信息仅供日志和测试定位；页面必须通过 [userMessage] 展示固定中文文案，禁止把 / Technical information is only for log and test positioning; the page must display fixed Chinese copy through [userMessage], and it is forbidden to
+/// native 路径、Dart `Bad state` 前缀或不可控底层文本直接交给用户。 / Native path, Dart `Bad state` prefix or uncontrollable underlying text is directly delivered to the user.
+/// 读 Rust 侧**必填**响应字段;缺字段或空值一律抛错,绝不静默退化成空串。 / Read the **required** response field on the Rust side; the missing fields or empty values will all be wrong, and never silently degenerate into empty strings.
 ///
-/// FFI 两侧字段名没有编译期约束，任何拼写漂移都会让错误远离根因；因此必须在
-/// OpenMLS 边界立即失败，禁止把空串继续传入群状态或 KeyPackage 流程。
+/// FFI 两侧字段名没有编译期约束，任何拼写漂移都会让错误远离根因；因此必须在 / The field names on both sides of FFI have no compilation period constraints, and any spelling drift will keep the error away from the root cause; therefore, it must be
+/// OpenMLS 边界立即失败，禁止把空串继续传入群状态或 KeyPackage 流程。 / The OpenMLS boundary fails immediately, and the empty string is prohibited from continuing to enter the group state or KeyPackage process.
 ///
-/// 只用于**恒非空**的字段;可为空的响应字段(如无新会话时的
-/// `welcome_wire_message_hex`、Welcome 消息的 `plaintext_hex`)照旧走 `?? ''`。
+/// 只用于**恒非空**的字段;可为空的响应字段(如无新会话时的 / Only used for **permant non-empty** fields; can be empty response fields (such as when there is no new session
+/// `welcome_wire_message_hex`、Welcome 消息的 `plaintext_hex`)照旧走 `?? ''`。 / `welcome_wire_message_hex`, `plaintext_hex`) of Welcome message `?? ''`.
 String _requireField(
   Map<String, dynamic> response,
   String key, {

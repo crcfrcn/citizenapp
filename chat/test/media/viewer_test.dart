@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'package:chat/chat.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +6,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
-// 验证拍摄页手势提示及三分钟录像上限。
+// 验证拍摄页手势提示及三分钟录像上限。 / Verify the gesture prompts on the shooting page and the upper limit of three-minute video recording.
 
 void _registerCameraCapture() {
   test('应用内录像唯一上限为三分钟', () {
@@ -23,10 +23,10 @@ void _registerCameraCapture() {
   });
 }
 
-// 验证全屏图片查看结构及保存成功和失败提示。
+// 验证全屏图片查看结构及保存成功和失败提示。 / Verify the full-screen picture view structure and save success and failure prompts.
 
-// 用不存在的路径:widget 测试里解码真实图片会挂起 fake-async 时钟;errorBuilder
-// 同步渲染占位,足以验证结构与保存流程。真实内联渲染以真机/集成为准。
+// 用不存在的路径:widget 测试里解码真实图片会挂起 fake-async 时钟;errorBuilder / Use a non-existent path: decoding real pictures in the widget test will hang fake-async clock; errorBuilder
+// 同步渲染占位,足以验证结构与保存流程。真实内联渲染以真机/集成为准。 / Synchronous rendering is enough to verify the structure and saving process. Real inline rendering is subject to the real machine/integration.
 void _registerImageViewerPage() {
   testWidgets('ImageViewerPage 结构完整,保存按钮调用注入 saver 并提示成功', (tester) async {
     String? savedPath;
@@ -75,7 +75,7 @@ void _registerImageViewerPage() {
   });
 }
 
-// 验证九图或单视频选择、取消及混选和非法文件拒绝。
+// 验证九图或单视频选择、取消及混选和非法文件拒绝。 / Verify the selection, cancellation and mixed selection of nine pictures or single videos and the rejection of illegal documents.
 
 void _registerMediaPicker() {
   Future<List<PickedMediaFile>> pick(
@@ -149,7 +149,7 @@ void _registerMediaPicker() {
   });
 }
 
-// 验证语音上限及未下载消息使用既有附件入口。
+// 验证语音上限及未下载消息使用既有附件入口。 / Verify the upper limit of voice and use the existing attachment entrance for undownloaded messages.
 
 void _registerVoiceMessagePlayer() {
   test('语音单条唯一上限为三分钟', () {

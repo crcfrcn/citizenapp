@@ -1,4 +1,4 @@
-// 编辑公文和视频正文，保留原快照收集合同。
+// 编辑公文和视频正文，保留原快照收集合同。 / Edit the official documents and video text, and retain the original snapshot collection.
 
 import 'dart:io';
 
@@ -11,12 +11,12 @@ import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-// 编辑最多300字和9张图片的公文，校验非空内容。
+// 编辑最多300字和9张图片的公文，校验非空内容。 / Edit a document with up to 300 characters and 9 pictures, and check the non-empty content.
 
 const int documentTextMax = 300;
 const int documentMaxImages = 9;
 
-/// 公文编辑器：只允许纯文字、纯图片或图文，不接收视频。
+/// 公文编辑器：只允许纯文字、纯图片或图文，不接收视频。 / Document editor: only allows pure text, pure pictures or text and pictures, and does not accept videos.
 class SquareDocumentComposeBody extends StatefulWidget {
   const SquareDocumentComposeBody({
     super.key,
@@ -121,7 +121,7 @@ class SquareDocumentComposeBodyState extends State<SquareDocumentComposeBody>
   Future<void> pickImages() async {
     final remaining = documentMaxImages - _media.length;
     if (remaining <= 0) return;
-    // 选择器与落盘逻辑都按剩余数量截断，避免平台实现忽略 limit 时突破 9 张。
+    // 选择器与落盘逻辑都按剩余数量截断，避免平台实现忽略 limit 时突破 9 张。 / The selector and the landing logic both cut off based on the remaining quantity, avoiding the platform from breaking through 9 cards when ignoring the limit.
     final images = await widget.mediaPicker.pickImages(context, remaining);
     if (images.isEmpty || !mounted) return;
     final next = <SquareLocalMediaDraft>[];
@@ -205,11 +205,11 @@ class SquareDocumentComposeBodyState extends State<SquareDocumentComposeBody>
   }
 }
 
-// 编辑单个视频及最多300字配文，并校验必需视频。
+// 编辑单个视频及最多300字配文，并校验必需视频。 / Edit a single video and up to 300-character caption, and verify the required video.
 
 const int videoTextMax = 300;
 
-/// 视频编辑器：固定一个视频，可附带最多300字配文，不接受图片。
+/// 视频编辑器：固定一个视频，可附带最多300字配文，不接受图片。 / Video editor: Fixed a video, with a maximum of 300-character caption, no pictures are accepted.
 class SquareVideoComposeBody extends StatefulWidget {
   const SquareVideoComposeBody({
     super.key,

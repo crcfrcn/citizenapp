@@ -1,4 +1,4 @@
-// 验证下发媒体规格、原生保护路径及图片视频处理和清理。
+// 验证下发媒体规格、原生保护路径及图片视频处理和清理。 / Verify the media specifications, native protection paths and picture video processing and cleaning.
 
 import 'dart:io';
 
@@ -13,7 +13,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-// 验证下发媒体规格、原生保护路径及图片视频处理和清理。
+// 验证下发媒体规格、原生保护路径及图片视频处理和清理。 / Verify the media specifications, native protection paths and picture video processing and cleaning.
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -374,7 +374,7 @@ final class _FakeVideoBridge implements SquareVideoBridge {
   }
 }
 
-// 当前服务端合同夹具；压缩处理不按档位补入任何参数。
+// 当前服务端合同夹具；压缩处理不按档位补入任何参数。 / Current server contract fixtures; compression processing does not fill in any parameters according to the gear.
 SquareMembershipPlan _plan(String level) {
   final plans = membergatePlansFixture();
   if (level != 'unknown') {

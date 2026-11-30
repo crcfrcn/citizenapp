@@ -1,4 +1,4 @@
-// 定义用户、目录、钱包及最终链快照的Isar结构及访问扩展。
+// 定义用户、目录、钱包及最终链快照的Isar结构及访问扩展。 / Define the Isar structure and access extension of users, directories, wallets and final chain snapshots.
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 

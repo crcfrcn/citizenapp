@@ -1,13 +1,13 @@
-// 系统推送服务及端点模型。
+// 系统推送服务及端点模型。 / System push service and endpoint model.
 
 import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 
-// 管理Firebase推送、系统令牌及原生网络可用性事件。
+// 管理Firebase推送、系统令牌及原生网络可用性事件。 / Manage Firebase push, system token and native network availability events.
 
-// Firebase客户端标识属于公开应用配置，不是服务端授权凭据。Android与iOS使用各自正式应用标识。
+// Firebase客户端标识属于公开应用配置，不是服务端授权凭据。Android与iOS使用各自正式应用标识。 / Firebase client identification belongs to the public application configuration, not the server-side authorization credentials. Android and iOS use their respective official application logos.
 const _firebaseAndroidApiKey = 'AIzaSyBfXLIwqGoOX_h75MxZYcorJncT3uSZrm4';
 const _firebaseIosApiKey = 'AIzaSyBIVrjuAzf_TguwS88lf50PTeYXYlxTocU';
 const _firebaseProjectId = 'citizenapp-23542';
@@ -45,7 +45,7 @@ void registerAppPushBackgroundHandler(
   FirebaseMessaging.onBackgroundMessage(handler);
 }
 
-/// CitizenApp唯一Firebase所有者；业务模块只消费中性Token和通知数据流。
+/// CitizenApp唯一Firebase所有者；业务模块只消费中性Token和通知数据流。 / CitizenApp is the only Firebase owner; the business module only consumes neutral Token and notification data flow.
 final class AppPushService {
   AppPushService({
     MethodChannel? permissionsChannel,
@@ -63,7 +63,7 @@ final class AppPushService {
   Future<Map<String, dynamic>?>? _initialMessage;
   bool _initialConsumed = false;
 
-  /// 唯一原生网络事件通道；只报告可用性变化，业务决定是否在前台校准。
+  /// 唯一原生网络事件通道；只报告可用性变化，业务决定是否在前台校准。 / The only native network event channel; only reports availability changes, and the business decides whether to calibrate in the foreground.
   late final Stream<bool> networkAvailability =
       (_networkChannel ?? const EventChannel('citizenapp/network'))
           .receiveBroadcastStream()
@@ -82,7 +82,7 @@ final class AppPushService {
       .instance
       .onTokenRefresh
       .asyncMap((_) => readToken(requestPermission: false))
-      // 平台回调可能早于APNs Token就绪；忽略本次读取，等待下一次刷新或前台初始化重试。
+      // 平台回调可能早于APNs Token就绪；忽略本次读取，等待下一次刷新或前台初始化重试。 / The platform callback may be ready earlier than APNs Token; ignore this reading and wait for the next refresh or foreground initialization to retry.
       .handleError((Object _) {});
 
   Future<AppPushToken> initialize() {
@@ -142,7 +142,7 @@ final class AppPushService {
     return AppPushToken(provider: 'fcm', token: token, apnsEnvironment: null);
   }
 
-  /// 根级业务可查看同一初始事件；默认导航仍只消费一次，不能丢失其他业务推送。
+  /// 根级业务可查看同一初始事件；默认导航仍只消费一次，不能丢失其他业务推送。 / The root-level service can view the same initial event; the default navigation is still only consumed once, and other business pushes cannot be lost.
   Future<Map<String, dynamic>?> initialMessage({bool consume = true}) async {
     if (consume && _initialConsumed) return null;
     final pending = _initialMessage ??= () async {
@@ -165,7 +165,7 @@ final class AppPushService {
   }
 }
 
-/// 操作系统推送端点的中性产品值；不携带聊天、广场或账户业务状态。
+/// 操作系统推送端点的中性产品值；不携带聊天、广场或账户业务状态。 / The neutral product value of the operating system push endpoint; does not carry chat, square or account business status.
 final class AppPushToken {
   const AppPushToken({
     required this.provider,

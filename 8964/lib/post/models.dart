@@ -1,18 +1,18 @@
-// 定义帖子、媒体、评论和信息流的原业务模型。
+// 定义帖子、媒体、评论和信息流的原业务模型。 / Define the original business model of posts, media, comments and information flow.
 
 import 'package:citizen_user/profile/data.dart' show ProfilePresentation;
 
-// 定义广场分类、发布范围、帖子、媒体和发布阶段模型。
+// 定义广场分类、发布范围、帖子、媒体和发布阶段模型。 / Define the square classification, publication scope, post, media and release stage model.
 
-/// 广场前端模型。
+/// 广场前端模型。 / Square front-end model.
 ///
-/// 广场正文和媒体最终统一进入 R2；链上只记录发布索引、内容哈希和存储回执。
+/// 广场正文和媒体最终统一进入 R2；链上只记录发布索引、内容哈希和存储回执。 / The square text and media are finally unified into R2; only the release index, content hash and storage receipt are recorded on the chain.
 enum SquareFeedKind {
   recommended('推荐', 'recommended'),
   circle('公民圈', 'circle'),
   following('关注', 'following'),
   campaign('竞选', 'campaign'),
-  // 内容型分类：服务端仍取推荐流（workerValue=recommended），前端按明确发布类型过滤。
+  // 内容型分类：服务端仍取推荐流（workerValue=recommended），前端按明确发布类型过滤。 / Content classification: The server still takes the recommended stream (workerValue=recommended), and the front-end filters according to the explicit release type.
   article('文章', 'recommended'),
   videos('视频', 'recommended'),
   notifications('互动', 'notifications');
@@ -23,7 +23,7 @@ enum SquareFeedKind {
   final String workerValue;
 }
 
-/// 单条动态阅读范围；分类只决定候选内容，不替代权限。
+/// 单条动态阅读范围；分类只决定候选内容，不替代权限。 / Single dynamic reading range; classification only determines the candidate content and does not replace the authority.
 enum SquarePostVisibility {
   public('公开可见'),
   circle('公民圈可见'),
@@ -55,10 +55,10 @@ enum SquarePostCategory {
   final String workerValue;
 }
 
-/// 用户在广场发布入口选择的唯一内容类型。
+/// 用户在广场发布入口选择的唯一内容类型。 / The only content type selected by the user at the entrance of the square.
 ///
-/// [SquarePostCategory] 是 runtime 按发布者身份派生的普通/竞选分类，二者正交；
-/// 客户端只能选择本枚举，不能选择或伪造发布分类。
+/// [SquarePostCategory] 是 runtime 按发布者身份派生的普通/竞选分类，二者正交； / [SquarePostCategory] is a general/election classification derived from the identity of the publisher of runtime, and the two are orthogonal;
+/// 客户端只能选择本枚举，不能选择或伪造发布分类。 / The client can only select this enumeration, and cannot select or falsify the publication classification.
 enum SquarePostType {
   document('公文', 'document'),
   article('文章', 'article'),
@@ -113,17 +113,17 @@ class SquareAuthor {
   final String? cidNumber;
   final String? displayName;
 
-  /// 作者头像对象键（profile.json 的 avatar_key）；缺失或读取失败时由
-  /// ProfileAvatar 优先按永久 CID 稳定选择本地默认照片；纯访客才按账户兜底。
+  /// 作者头像对象键（profile.json 的 avatar_key）；缺失或读取失败时由 / The author's avatar object key (avatar_key of profile.json); missing or failed to read by
+  /// ProfileAvatar 优先按永久 CID 稳定选择本地默认照片；纯访客才按账户兜底。 / ProfileAvatar selects a stable local default photo by permanent CID first; only unregistered guests fall back to their account.
   final String? avatarKey;
 
-  /// 作者链上身份档：visitor/voting/candidate/null；无有效会员时用于徽章颜色。
+  /// 作者链上身份档：visitor/voting/candidate/null；无有效会员时用于徽章颜色。 / Identity file on the author chain: visitor/voting/candidate/null; used for badge color when there is no valid member.
   final String? cidLevel;
 
-  /// 作者已购买会员档：freedom/democracy/spark/null；会员有效时用于徽章颜色。
+  /// 作者已购买会员档：freedom/democracy/spark/null；会员有效时用于徽章颜色。 / The author has purchased the membership file: freedom/democracy/spark/null; when the membership is valid, it is used for the badge color.
   final String? memberLevel;
 
-  /// 作者会员是否有效。
+  /// 作者会员是否有效。 / Whether the author's membership is valid.
   final bool membergateActive;
 
   bool get isCertified {
@@ -133,7 +133,7 @@ class SquareAuthor {
   }
 
   String get title {
-    // 默认昵称稳定种子按身份主键 cid_number（与资料页/头像一致）；cid 缺失回落账户。
+    // 默认昵称稳定种子按身份主键 cid_number（与资料页/头像一致）；cid 缺失回落账户。 / The default nickname stable seed presses the identity primary key cid_number (consistent with the information page/avatar); cid is missing the return account.
     return ProfilePresentation.forIdentityKey(cidNumber ?? accountId)
         .resolveDisplayName(publicName: displayName);
   }
@@ -157,18 +157,18 @@ class SquareMediaItem {
   final String? previewUrl;
   final int? byteSize;
 
-  /// 本地展示以内容槽位寻址数据库；不把数据库标识拼成远端URL。
+  /// 本地展示以内容槽位寻址数据库；不把数据库标识拼成远端URL。 / The local display addresses the database with the content slot; the database identification is not assembled into a remote URL.
   final String? cidNumber;
   final String? postId;
   final int? mediaIndex;
   bool get isLocal => cidNumber != null && postId != null && mediaIndex != null;
 
-  /// 媒体原始像素宽/高（Worker LimitTicket 上传时落库并随 feed 回传）。
-  /// 广场卡片据此判横竖屏；缺失时按横屏兜底。
+  /// 媒体原始像素宽/高（Worker LimitTicket 上传时落库并随 feed 回传）。 / Original media width and height in pixels, persisted by the Worker during a LimitTicket upload and returned with the feed.
+  /// 广场卡片据此判横竖屏；缺失时按横屏兜底。 / Square cards use these dimensions to determine orientation; use landscape as the fallback if dimensions are missing.
   final int? pixelWidth;
   final int? pixelHeight;
 
-  /// 竖屏 = 高严格大于宽；宽高缺失或非正数时按横屏处理。
+  /// 竖屏 = 高严格大于宽；宽高缺失或非正数时按横屏处理。 / Vertical screen = height strictly greater than width; when the width and height are missing or not positive, it is treated as a horizontal screen.
   bool get isPortrait {
     final w = pixelWidth;
     final h = pixelHeight;
@@ -194,7 +194,7 @@ class SquareLocalMediaDraft {
   final SquareMediaKind mediaKind;
   final String path;
 
-  /// 持久化媒体的数据库标识；path 只允许作为本次处理/预览的可再生文件。
+  /// 持久化媒体的数据库标识；path 只允许作为本次处理/预览的可再生文件。 / Database identification of persistent media; path is only allowed as a renewable file for this processing/preview.
   final String? bodyHash;
   final String fileName;
   final String contentType;
@@ -203,7 +203,7 @@ class SquareLocalMediaDraft {
   final int? pixelWidth;
   final int? pixelHeight;
 
-  /// 设备相册 Photo Manager 的 `AssetEntity.id`；只用于本机重新选择时恢复勾选。
+  /// 设备相册 Photo Manager 的 `AssetEntity.id`；只用于本机重新选择时恢复勾选。 / `AssetEntity.id` of the device album Photo Manager; only used to restore check when re-selecting on the machine.
   final String? assetId;
 
   SquareLocalMediaDraft copyWith({String? assetId}) => SquareLocalMediaDraft(
@@ -226,7 +226,7 @@ class SquareLocalMediaDraft {
   }
 }
 
-/// 阅读侧文章段落：富文本在前，后面最多附属一个图集或视频。
+/// 阅读侧文章段落：富文本在前，后面最多附属一个图集或视频。 / Reading side article paragraphs: the rich text is in the front, followed by an atlas or video at most.
 final class ArticleContentSection {
   ArticleContentSection({
     required List<Map<String, Object?>> textDelta,
@@ -242,7 +242,7 @@ final class ArticleContentSection {
   final int? videoMediaIndex;
 }
 
-/// 只解析唯一 `content_sections`，旧平铺块不兼容。
+/// 只解析唯一 `content_sections`，旧平铺块不兼容。 / Only parse the only `content_sections`, and the old tile blocks are incompatible.
 List<ArticleContentSection> parseArticleContentSections(Object? raw) {
   if (raw is! List) return const <ArticleContentSection>[];
   final out = <ArticleContentSection>[];
@@ -322,19 +322,19 @@ class SquarePost {
 
   final String postId;
 
-  /// 仅表示展示来源，不能用于写操作身份授权。
+  /// 仅表示展示来源，不能用于写操作身份授权。 / It only indicates the display source and cannot be used for writing operation identity authorization.
   final bool isLocal;
   final SquareAuthor author;
   final SquarePostCategory postCategory;
   final SquarePostVisibility postVisibility;
 
-  /// 用户选择的发布类型；普通/竞选分类由 runtime 独立派生。
+  /// 用户选择的发布类型；普通/竞选分类由 runtime 独立派生。 / The release type selected by the user; the general/campaign classification is independently derived from runtime.
   final SquarePostType postType;
 
-  /// 文章标题；公文和视频为空。
+  /// 文章标题；公文和视频为空。 / The title of the article; the official document and video are empty.
   final String? title;
 
-  /// 文章正文段落（富文本 + 可选媒体）；公文和视频为空。
+  /// 文章正文段落（富文本 + 可选媒体）；公文和视频为空。 / Article body paragraphs (rich text + optional media); official documents and videos are empty.
   final List<ArticleContentSection> contentSections;
 
   final String text;
@@ -344,17 +344,17 @@ class SquarePost {
   final String? receiptId;
   final int? chainBlock;
 
-  // 竞选目标（待公民身份上链完成后由 Worker 回填与校验）：竞选哪个机构的哪个岗位。
-  // 公民 CID 复用 author.cid_number。
+  // 竞选目标（待公民身份上链完成后由 Worker 回填与校验）：竞选哪个机构的哪个岗位。 / Campaign goal (after the completion of the citizenship on-chain, it will be backfilled and verified by Worker): which position in which institution to run for.
+  // 公民 CID 复用 author.cid_number。 / Citizen CID reuses author.cid_number.
 
-  /// 竞选目标机构 CID（预留，暂不入 UI）。
+  /// 竞选目标机构 CID（预留，暂不入 UI）。 / Campaign target agency CID (retale, temporarily not included in UI).
   final String? campaignInstitutionCid;
 
-  /// 竞选目标岗位；竞选卡头部有值时展示（如"市长候选人"），Worker 暂未回传则为空只显时间。
+  /// 竞选目标岗位；竞选卡头部有值时展示（如"市长候选人"），Worker 暂未回传则为空只显时间。 / The target position of the campaign; it is displayed when the head of the campaign card is valuable (such as "mayor candidate"), and if the Worker is not returned for the time being, it is empty and only the time is displayed.
   final String? campaignPosition;
 }
 
-/// 评论/回复唯一客户端模型；已删除正文必须为空，坏响应不能冒充空评论列表。
+/// 评论/回复唯一客户端模型；已删除正文必须为空，坏响应不能冒充空评论列表。 / Comment/reply unique client model; the deleted body must be empty, and bad responses cannot be impersonated as an empty comment list.
 class SquareComment {
   const SquareComment({
     required this.commentId,

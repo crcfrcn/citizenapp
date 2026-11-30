@@ -1,4 +1,4 @@
-// 展示通话页面并提供协调器作用域。
+// 展示通话页面并提供协调器作用域。 / Display the call page and provide the coordinator scope.
 
 import 'dart:async';
 
@@ -9,7 +9,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-// 展示语音或视频通话状态，并提供接听、挂断和媒体控制。
+// 展示语音或视频通话状态，并提供接听、挂断和媒体控制。 / Display the status of voice or video calls, and provide answering, hanging up and media control.
 
 Future<void> openOutgoingCallPage(
   BuildContext context, {
@@ -334,7 +334,7 @@ class _CallButton extends StatelessWidget {
   );
 }
 
-// 向会话页面共享通话协调器和当前通话状态。
+// 向会话页面共享通话协调器和当前通话状态。 / Share the call coordinator and current call status with the session page.
 
 class ChatCallScope extends InheritedWidget {
   const ChatCallScope({

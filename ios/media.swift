@@ -1,6 +1,6 @@
-// 广场媒体、播放及视频硬件转码。
+// 广场媒体、播放及视频硬件转码。 / Square media, playback and video hardware transcoding.
 
-// 提供iOS广场受保护媒体文件、范围读取、播放和视频处理通道。
+// 提供iOS广场受保护媒体文件、范围读取、播放和视频处理通道。 / Provide iOS square protected media files, range reading, playback and video processing channels.
 
 import Flutter
 import Foundation
@@ -9,10 +9,10 @@ import AVFoundation
 import AVKit
 import UniformTypeIdentifiers
 
-// 历史媒体的本机安全读取顶，统一1024进制；会员成品额度仍由服务端交付。
+// 历史媒体的本机安全读取顶，统一1024进制；会员成品额度仍由服务端交付。 / The local secure reading top of historical media is unified in 1024 decimal system; the quota of finished members is still delivered by the server.
 private let maxMediaBytes: Int64 = 3 * 1024 * 1024 * 1024
 
-/// 公民广场媒体原生通道；跨端字段统一使用 snake_case。
+/// 公民广场媒体原生通道；跨端字段统一使用 snake_case。 / Native channel of citizen square media; cross-end fields use snake_case uniformly.
 final class SquareMediaChannel {
   static let channelName = "citizenapp/square_media"
 
@@ -148,7 +148,7 @@ final class SquareMediaChannel {
       result(FlutterMethodNotImplemented)
     }
   }
-  // 仅管理本通道专属目录；进程首次使用清理崩溃残留，不触及其他缓存或钱包。
+  // 仅管理本通道专属目录；进程首次使用清理崩溃残留，不触及其他缓存或钱包。 / Only manage the exclusive directory of this channel; the process uses it for the first time to clean up the crash residue and does not touch other caches or wallets.
   private static var playbackRoot: URL?
   private static var playbackFiles = Set<String>()
 
@@ -220,7 +220,7 @@ final class SquareMediaChannel {
             UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil else {
         throw SquareMediaError.processing("本地播放目录存在未知文件")
       }
-      // 崩溃可能发生在空文件的保护登记完成前；校验专属归属后仍必须清掉。
+      // 崩溃可能发生在空文件的保护登记完成前；校验专属归属后仍必须清掉。 / The crash may occur before the protection registration of the empty file is completed; it must still be cleared after checking the exclusive ownership.
       _ = try checkOwnedRegularFile(file)
       try fm.removeItem(at: file)
       guard try !existsWithoutFollowing(file.path) else {
@@ -339,7 +339,7 @@ private extension Dictionary where Key == String, Value == Any {
   }
 }
 
-/// AVPlayer只通过本资源加载器读取App交付的有界字节；不持有URL或凭据。
+/// AVPlayer只通过本资源加载器读取App交付的有界字节；不持有URL或凭据。 / AVPlayer only reads the bounded bytes delivered by the App through this resource loader; it does not hold URL or credentials.
 final class SquareRangeLoader: NSObject, AVAssetResourceLoaderDelegate {
   typealias Read = (Int64, Int, @escaping (Result<Data, Error>) -> Void) -> Void
   let total: Int64
@@ -408,7 +408,7 @@ private final class SquarePlayerFactory: NSObject, FlutterPlatformViewFactory {
   }
 }
 
-/// 平台View使用标准子控制器归属，播放器控制与全屏呈现由所属Flutter控制器承接。
+/// 平台View使用标准子控制器归属，播放器控制与全屏呈现由所属Flutter控制器承接。 / The platform View uses the standard sub-controller, and the player control and full-screen presentation are undertaken by the affiliated Flutter controller.
 private final class SquarePlayerView: UIView {
   weak var controller: AVPlayerViewController?
   override func didMoveToWindow() {
@@ -491,14 +491,14 @@ private final class SquarePlayer: NSObject, FlutterPlatformView {
   deinit { dispose() }
 }
 
-// 使用VideoToolbox硬件HEVC转码并校验实际硬件能力。
+// 使用VideoToolbox硬件HEVC转码并校验实际硬件能力。 / Use VideoToolbox hardware HEVC to transcode and verify the actual hardware capability.
 
 @preconcurrency import AVFoundation
 import CoreMedia
 import UIKit
 import VideoToolbox
 
-/// iOS 广场 HEVC 转码器；只调用 VideoToolbox 硬件路径，不引入软件编码器。
+/// iOS 广场 HEVC 转码器；只调用 VideoToolbox 硬件路径，不引入软件编码器。 / iOS Square HEVC transcoder; only call the VideoToolbox hardware path, do not introduce the software encoder.
 final class SquareVideoTranscoder {
   private let lock = NSLock()
   private var task: Task<Void, Never>?
@@ -512,7 +512,7 @@ final class SquareVideoTranscoder {
     ]
   }
 
-  /// 通过实际创建“只允许硬件”的 VideoToolbox 会话探测能力，避免把软件回退误报为可用。
+  /// 通过实际创建“只允许硬件”的 VideoToolbox 会话探测能力，避免把软件回退误报为可用。 / By actually creating the VideoToolbox session detection ability that "only hardware is allowed", avoid the software back and falsely reported as available.
   private static func supportsHardwareHevcEncoding() -> Bool {
     var session: VTCompressionSession?
     let specification = [
@@ -749,7 +749,7 @@ final class SquareVideoTranscoder {
     )
   }
 
-  /// 隔离同步锁，避免在异步函数体内直接调用锁 API。
+  /// 隔离同步锁，避免在异步函数体内直接调用锁 API。 / Isolate the synchronous lock and avoid calling the lock API directly in the asynchronous function body.
   private func setActivePipeline(reader: AVAssetReader, writer: AVAssetWriter) {
     lock.lock()
     self.reader = reader

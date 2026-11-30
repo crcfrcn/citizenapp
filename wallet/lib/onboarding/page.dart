@@ -1,4 +1,4 @@
-// 创建与导入钱包页面。
+// 创建与导入钱包页面。 / Create and import wallet pages.
 
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
@@ -19,10 +19,10 @@ import 'dart:async';
 
 import 'package:citizen_system/security/access.dart';
 
-// 提供首次钱包词数选择、创建及冷账户导入入口并等待备份完成。
+// 提供首次钱包词数选择、创建及冷账户导入入口并等待备份完成。 / Provide the first wallet word selection, creation and cold account import entrance and wait for the backup to be completed.
 
-/// 首次没有冷热账户时承载原初始化UI；SDK负责真实状态与输入、持久化规则。
-/// 顶部复用公民Logo，助记词与冷钱包导入入口同排；冷入口不依赖本机热金库。
+/// 首次没有冷热账户时承载原初始化UI；SDK负责真实状态与输入、持久化规则。 / When there is no hot and cold account for the first time, it carries the original initialization UI; SDK is responsible for the real state, input and persistence rules.
+/// 顶部复用公民Logo，助记词与冷钱包导入入口同排；冷入口不依赖本机热金库。 / The top reuses the citizen Logo, and the mnemonic phrase is in the same row as the cold wallet import entrance; the cold entrance does not rely on the local hot vault.
 class CreateWalletOnboardingPage extends StatefulWidget {
   const CreateWalletOnboardingPage({
     super.key,
@@ -33,13 +33,13 @@ class CreateWalletOnboardingPage extends StatefulWidget {
     this.commitWallet,
   });
 
-  /// 钱包就绪回调（创建或导入成功后触发，WalletGate 收到翻转到主界面）。
+  /// 钱包就绪回调（创建或导入成功后触发，WalletGate 收到翻转到主界面）。 / Wallet ready callback (triggered after successful creation or import, WalletGate receives flip to the main interface).
   final VoidCallback onCreated;
 
-  /// UI测试可注入探测；正式运行只读取SDK的系统安全能力事实。
+  /// UI测试可注入探测；正式运行只读取SDK的系统安全能力事实。 / UI tests may inject probes; production reads only the SDK's reported system-security capabilities.
   final Future<bool> Function()? deviceSecureProbe;
 
-  /// 页面只接收操作及读取边界；默认仍使用SDK真实准备资源与原备份流程。
+  /// 页面只接收操作及读取边界；默认仍使用SDK真实准备资源与原备份流程。 / The page only receives operations and read boundaries; by default, it still uses SDK real preparation resources and the original backup process.
   final Future<void> Function(String password)? passwordValidator;
   final CitizenSdkOperation<CitizenSdkPreparedWallet> Function({
     required CitizenWalletWordCount wordCount,
@@ -58,7 +58,7 @@ class CreateWalletOnboardingPage extends StatefulWidget {
 
 class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
     with WidgetsBindingObserver {
-  /// null = 检测中；createWallet 前置要求系统锁屏已开启，未开启时禁用创建。
+  /// null = 检测中；createWallet 前置要求系统锁屏已开启，未开启时禁用创建。 / Null = detecting; createWallet front requires that the system lock screen is turned on, and the creation is disabled when it is not turned on.
   bool? _deviceSecure;
   bool _creating = false;
   bool _createInFlight = false;
@@ -83,7 +83,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 用户去系统设置开完锁屏回到前台，自动复检。
+    // 用户去系统设置开完锁屏回到前台，自动复检。 / The user goes to the system settings and returns to the front desk after opening the lock screen for automatic re-examination.
     if (state == AppLifecycleState.resumed) {
       _probeDeviceSecure();
     }
@@ -102,7 +102,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
             capabilities[CitizenCapabilityName.userAuthentication].available;
       }
     } catch (_) {
-      // 探测不可用按未开锁屏处理（fail-closed），与 createWallet 的前置一致。
+      // 探测不可用按未开锁屏处理（fail-closed），与 createWallet 的前置一致。 / Detection is not available for fail-closed screen processing, which is consistent with the front of createWallet.
       secure = false;
     }
     if (!mounted) return;
@@ -110,7 +110,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
   }
 
   Future<void> _create() async {
-    // SDK校验是异步的；只锁住本次入口，不提前改变原按钮文案或密码确认时序。
+    // SDK校验是异步的；只锁住本次入口，不提前改变原按钮文案或密码确认时序。 / SDK verification is asynchronous; only lock this entrance, do not change the original button copy or password confirmation timing in advance.
     if (_createInFlight) return;
     _createInFlight = true;
     try {
@@ -128,8 +128,8 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
       if (!await confirmWalletPasswordUse(context, password) || !mounted) {
         return;
       }
-      // 确认后立即清空可见输入；原始输入只交SDK校验和规范化，不把 password
-      // 留在页面 controller、钱包数据库或安全存储。
+      // 确认后立即清空可见输入；原始输入只交SDK校验和规范化，不把 password / Empty the visible input immediately after confirmation; the original input only submits the SDK checksum for normalization, and do not put the password
+      // 留在页面 controller、钱包数据库或安全存储。 / Stay in the page controller, wallet database or secure storage.
       _createPasswordController.clear();
       setState(() {
         _creating = true;
@@ -149,9 +149,9 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
         AppLog.d('onboarding wallet create failed');
         if (!mounted) return;
         setState(() => _createError = walletOperationErrorMessage(e));
-        // 创建失败常见原因是锁屏状态变化，顺手复检刷新警示卡。
+        // 创建失败常见原因是锁屏状态变化，顺手复检刷新警示卡。 / The common reason for the failure of creation is the change in the status of the lock screen, and the refresh of the warning card by the way.
         _probeDeviceSecure();
-        // fail-closed：钱包失败及恢复事实由SDK维护，弹窗提示后停留创建页可重试。
+        // fail-closed：钱包失败及恢复事实由SDK维护，弹窗提示后停留创建页可重试。 / Fail-closed: The fact of wallet failure and recovery is maintained by SDK. After the pop-up window prompts, you can stay on the creation page and try again.
         if (!mounted) return;
         await showDialog<void>(
           context: context,
@@ -177,10 +177,10 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
   }
 
   Future<void> _openImport() async {
-    // 复用 ImportWalletPage：其内部 importWallet 为 fail-closed（钱包本地落库成功才
-    // pop(true)，失败弹窗并保留助记词）。导入不发起MLS设备登记；实际业务确认
-    // 本机设备未登记时才进入获准登记，页面门禁不参与。
-    // 返回 true 即钱包就绪，放行进 App。
+    // 复用 ImportWalletPage：其内部 importWallet 为 fail-closed（钱包本地落库成功才 / Reuse ImportWalletPage: its internal importWallet fails closed and only succeeds after the wallet has been persisted locally,
+    // pop(true)，失败弹窗并保留助记词）。导入不发起MLS设备登记；实际业务确认 / Pop(true), failure pop-up window and keep mnemonic phrase). Import does not initiate MLS device registration; actual business confirmation
+    // 本机设备未登记时才进入获准登记，页面门禁不参与。 / Only when the equipment of this machine is not registered can it be approved for registration, and the page access control does not participate.
+    // 返回 true 即钱包就绪，放行进 App。 / Return true, that is, the wallet is ready, and the app is released.
     final imported = await Navigator.of(
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => const ImportWalletPage()));
@@ -329,7 +329,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
                     ),
                   ],
                   SizedBox(height: AppLayout.scaled(context, 8)),
-                  // 等宽入口两侧各收两个字宽，使按钮中心各向中间移动一个字宽。
+                  // 等宽入口两侧各收两个字宽，使按钮中心各向中间移动一个字宽。 / Both sides of the equal-width entrance are two words wide, so that the center of the button is moved one word wide to the middle.
                   Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: AppLayout.scaled(context, 28),
@@ -551,18 +551,18 @@ class _SecurityNoteRow extends StatelessWidget {
   }
 }
 
-// 采集助记词和可选密码，等待SDK真实导入成功后返回。
+// 采集助记词和可选密码，等待SDK真实导入成功后返回。 / Collect mnemonic phrase and optional password, and return after the real import of SDK is successful.
 
-/// 导入热钱包页：输入助记词 → 验证 → 落库。
+/// 导入热钱包页：输入助记词 → 验证 → 落库。 / Hot-wallet import page: enter the mnemonic, validate it, then persist the wallet.
 ///
-/// **fail-closed**：`importWallet` 保证钱包本地落库成功才返回，此时 `pop(true)`
-/// 交由调用方（钱包页 / 首启门禁）决定进入；失败按SDK真实终态抛出，弹窗提示后停留
-/// 本页、助记词保留在输入框（仅成功路径 clear），用户可直接重试。MLS设备不在导入时
-/// 登记；普通认证复用已有MLS身份，实际业务确认未登记时才进入获准登记，不增加页面授权流程。
+/// **fail-closed**：`importWallet` 保证钱包本地落库成功才返回，此时 `pop(true)` / Fail closed: importWallet guarantees the wallet is persisted locally before returning; at that point pop(true)
+/// 交由调用方（钱包页 / 首启门禁）决定进入；失败按SDK真实终态抛出，弹窗提示后停留 / Leave it to the caller (wallet page / first open access control) to decide to enter; failure is thrown according to the real final state of SDK, and the pop-up window prompts to stay.
+/// 本页、助记词保留在输入框（仅成功路径 clear），用户可直接重试。MLS设备不在导入时 / this page, retaining the mnemonic in the input box, which is cleared only on success, so the user can retry directly. The MLS device is not, during import,
+/// 登记；普通认证复用已有MLS身份，实际业务确认未登记时才进入获准登记，不增加页面授权流程。 / Registration; General authentication reuses existing MLS identity, and the actual business confirms that it is not registered until it is approved for registration, and the page authorization process is not increased.
 class ImportWalletPage extends StatefulWidget {
   const ImportWalletPage({super.key, this.importWallet});
 
-  /// 业务操作边界；缺省使用SDK实际导入并保留其取消与终态。
+  /// 业务操作边界；缺省使用SDK实际导入并保留其取消与终态。 / Business operation boundary; default to use SDK to actually import and keep its cancellation and end state.
   final CitizenSdkOperation<CitizenWalletProfile> Function({
     required String mnemonic,
     String password,
@@ -584,7 +584,7 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
   @override
   void initState() {
     super.initState();
-    // 本页始终承载助记词与可选钱包密码，进入即持有进程级截屏保护。
+    // 本页始终承载助记词与可选钱包密码，进入即持有进程级截屏保护。 / This page always carries mnemonic phrase and optional wallet password, and you can hold process-level screenshot protection when you enter.
     unawaited(ScreenshotGuard.enable());
   }
 
@@ -609,8 +609,8 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
       _operation = operation;
       await operation.result;
       if (!mounted) return;
-      // 钱包名是本机标签，导入后保留本机默认值；公开昵称由 cid_number 对应的
-      // display_name 独立恢复，本流程不得联网改写钱包标签。
+      // 钱包名是本机标签，导入后保留本机默认值；公开昵称由 cid_number 对应的 / The wallet name is the local label, and the default value of the local machine is retained after importing; the public nickname is corresponding to cid_number.
+      // display_name 独立恢复，本流程不得联网改写钱包标签。 / display_name is restored independently, and this process is not allowed to rewrite the wallet label online.
       _mnemonicController.clear();
       _importPasswordController.clear();
       if (!mounted) {
@@ -622,8 +622,8 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
       setState(() {
         _importError = walletOperationErrorMessage(e);
       });
-      // fail-closed：钱包失败与恢复事实由SDK维护。弹窗提示后停留导入页，
-      // 助记词保留在输入框（仅成功路径 clear），用户可直接重试。
+      // fail-closed：钱包失败与恢复事实由SDK维护。弹窗提示后停留导入页， / Fail-closed: Wallet failure and recovery facts are maintained by SDK. Stay on the import page after the pop-up window prompts,
+      // 助记词保留在输入框（仅成功路径 clear），用户可直接重试。 / Mnemonic phrase is kept in the input box (only the success path is clear), and users can try again directly.
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(

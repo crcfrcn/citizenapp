@@ -1,10 +1,10 @@
-// 集中定义设备身份、MLS认证、稳定错误及共用字节编码。
+// 集中定义设备身份、MLS认证、稳定错误及共用字节编码。 / Centrally define device identity, MLS authentication, stability error and shared byte encoding.
 
 import 'dart:typed_data';
 
-// 定义聊天设备身份、MLS请求证明、操作和稳定错误类型。
+// 定义聊天设备身份、MLS请求证明、操作和稳定错误类型。 / Define the identity of the chat device, MLS request proof, operation and stability error types.
 
-/// 本机 Chat 设备身份。
+/// 本机 Chat 设备身份。 / The identity of the native Chat device.
 class ChatDevice {
   const ChatDevice({
     required this.userId,
@@ -12,13 +12,13 @@ class ChatDevice {
     this.publicKey,
   });
 
-  /// Chat 永久用户身份主键，由宿主产品注入。
+  /// Chat 永久用户身份主键，由宿主产品注入。 / The primary key of Chat permanent user identity is injected by the host product.
   final String userId;
 
-  /// 同一用户下唯一设备标识。
+  /// 同一用户下唯一设备标识。 / Unique device identification under the same user.
   final String deviceId;
 
-  /// 已初始化原生MLS签名公钥；只读公开值，不是独立设备认证钥。
+  /// 已初始化原生MLS签名公钥；只读公开值，不是独立设备认证钥。 / The native MLS signature public key has been initialized; read-only public value, not an independent device authentication key.
   final String? publicKey;
 
   String? validate() {
@@ -32,10 +32,10 @@ class ChatDevice {
   }
 }
 
-/// 同一MLS身份的应用认证请求；不接受用户、设备、密钥或自选签名域。
+/// 同一MLS身份的应用认证请求；不接受用户、设备、密钥或自选签名域。 / Application authentication requests with the same MLS identity; users, devices, keys or optional signature domains are not accepted.
 ///
-/// 目标路径和正文必须与实际HTTPS请求逐字相同。调用方只能构造这一固定结构，
-/// 不能用它获得普通MLS协议标签或其他任意字节的签名。
+/// 目标路径和正文必须与实际HTTPS请求逐字相同。调用方只能构造这一固定结构， / The target path and body must be verbatim as the actual HTTPS request. The caller can only construct this fixed structure,
+/// 不能用它获得普通MLS协议标签或其他任意字节的签名。 / It cannot be used to obtain the signature of ordinary MLS protocol tags or any other bytes.
 class MlsAuthenticationRequest {
   MlsAuthenticationRequest({
     required this.serviceOrigin,
@@ -70,7 +70,7 @@ class MlsAuthenticationRequest {
     'OPTIONS',
   };
 
-  /// Dart提前拒绝无效结构；原生重复校验，FFI直接调用也不能绕过。
+  /// Dart提前拒绝无效结构；原生重复校验，FFI直接调用也不能绕过。 / Dart rejects invalid structures in advance; native repeated verification, FFI direct call cannot bypass.
   void validate() {
     if (!const {'device', 'session', 'request'}.contains(tokenPurpose) ||
         (tokenPurpose == 'request') != (sessionHash != null) ||
@@ -115,7 +115,7 @@ class MlsAuthenticationRequest {
     }
   }
 
-  /// 仅供固定身份JSON入口消费；不接收签名标签或原始待签内容。
+  /// 仅供固定身份JSON入口消费；不接收签名标签或原始待签内容。 / Only for fixed identity JSON entrance consumption; signature labels or original pending content are not accepted.
   Map<String, Object> toJson() => {
     'service_origin': serviceOrigin,
     'token_purpose': tokenPurpose,
@@ -128,8 +128,8 @@ class MlsAuthenticationRequest {
   };
 }
 
-/// 公开认证证明直接持有原生Serde输出的唯一字段集；不再逐字段回抄。
-/// 私钥、正文与MLS内部状态不进入本对象。
+/// 公开认证证明直接持有原生Serde输出的唯一字段集；不再逐字段回抄。 / The public authentication certificate directly holds the unique field set output by the native Serde; it is no longer copied back field by field.
+/// 私钥、正文与MLS内部状态不进入本对象。 / Private key, body and MLS internal status do not enter this object.
 class MlsAuthenticationProof {
   MlsAuthenticationProof.fromJson(Map<String, Object> fields)
     : _fields = Map<String, Object>.unmodifiable(fields) {
@@ -170,7 +170,7 @@ class MlsAuthenticationProof {
 
   final Map<String, Object> _fields;
 
-  /// JSON键与原生合同完全相同，不创建旧名或第二份证明。
+  /// JSON键与原生合同完全相同，不创建旧名或第二份证明。 / The JSON key is exactly the same as the native contract, and the old name or second certificate is not created.
   Map<String, Object> toJson() => _fields;
 }
 
@@ -196,7 +196,7 @@ enum MlsErrorCode {
   groupMissing,
 }
 
-/// 公开诊断只携带固定FFI操作，不暴露路径、身份或请求内容。
+/// 公开诊断只携带固定FFI操作，不暴露路径、身份或请求内容。 / Public diagnosis only carries fixed FFI operations and does not reveal the path, identity or request content.
 enum MlsOperation {
   unknown,
   identity,
@@ -279,7 +279,7 @@ class MlsException implements Exception {
     MlsOperation.groupState => 'group_state',
   };
 
-  /// 脱敏诊断只记录该稳定码，不记录用户、账户、路径、密钥或底层文本。
+  /// 脱敏诊断只记录该稳定码，不记录用户、账户、路径、密钥或底层文本。 / Desensitization diagnosis only records the stable code, not the user, account, path, key or underlying text.
   String get diagnosticCode => switch (code) {
     MlsErrorCode.directoryInvalid => 'directory_invalid',
     MlsErrorCode.directoryUnavailable => 'directory_unavailable',
@@ -322,10 +322,10 @@ class MlsException implements Exception {
   String toString() => technicalMessage;
 }
 
-/// 将聊天MLS异常收敛为可公开展示的固定中文文案。
+/// 将聊天MLS异常收敛为可公开展示的固定中文文案。 / Abnormally converge the chat MLS into a fixed Chinese copy that can be publicly displayed.
 ///
-/// 未列入白名单的底层异常统一返回 [fallback]；禁止把 `Bad state`、动态库路径、native
-/// 调试文本或损坏字节直接渲染到 Android/iOS 页面。
+/// 未列入白名单的底层异常统一返回 [fallback]；禁止把 `Bad state`、动态库路径、native / The bottom anomaly not included in the white list is uniformly returned [fallback]; it is forbidden to put `Bad state`, dynamic library path, native
+/// 调试文本或损坏字节直接渲染到 Android/iOS 页面。 / Debug text or damaged bytes are directly rendered to the Android/iOS page.
 String chatErrorMessage(Object error, {String fallback = '聊天暂时无法使用，请稍后重试'}) {
   if (error is MlsException) {
     return error.userMessage;
@@ -366,9 +366,9 @@ String chatErrorMessage(Object error, {String fallback = '聊天暂时无法使�
   return fallback;
 }
 
-// 提供纯字节与十六进制文本转换。
+// 提供纯字节与十六进制文本转换。 / Provide pure byte and hexadecimal text conversion.
 
-/// 纯字节编码，不生成、保存或使用任何密钥。
+/// 纯字节编码，不生成、保存或使用任何密钥。 / Pure byte encoding, do not generate, save or use any keys.
 String bytesToHex(List<int> bytes) =>
     bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
 

@@ -1,4 +1,4 @@
-// 验证密文块授权、HTTPS请求、长度及摘要和失败计量边界。
+// 验证密文块授权、HTTPS请求、长度及摘要和失败计量边界。 / Verify the secret block authorization, HTTPS request, length and summary and failure measurement boundary.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -10,7 +10,7 @@ import 'package:citizen_testing/chat/runtime.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证密文块授权、HTTPS请求、长度及摘要和失败计量边界。
+// 验证密文块授权、HTTPS请求、长度及摘要和失败计量边界。 / Verify the secret block authorization, HTTPS request, length and summary and failure measurement boundary.
 
 final class _FakeHttpAdapter implements ChatHttpAdapter {
   Uri? putUri;

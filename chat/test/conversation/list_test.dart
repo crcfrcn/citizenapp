@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -13,7 +13,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart' as flyer;
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证聊天气泡、会话列表和菜单的布局、控制器及订阅行为。
+// 验证聊天气泡、会话列表和菜单的布局、控制器及订阅行为。 / Verify the layout, controller and subscription behavior of chat bubbles, session lists and menus.
 
 void _registerChatViews() {
   testWidgets('连接点仅在挂载时按1至3循环且居中', (tester) async {
@@ -192,7 +192,7 @@ void _registerChatViews() {
     controller.dispose();
   });
 
-  // 基准、宽屏视觉倍率和系统大字都须完整显示文案并保留真实菜单动作。
+  // 基准、宽屏视觉倍率和系统大字都须完整显示文案并保留真实菜单动作。 / The benchmark, wide-screen visual magnification and system capital characters must display the copywriting completely and retain the real menu action.
   for (final scenario in [
     (name: '基准', width: 411.0, scale: 1.0, textScale: 1.0),
     (name: '宽屏', width: 480.0, scale: 1.1, textScale: 1.0),
@@ -568,7 +568,7 @@ void _registerChatViews() {
     await tester.drag(tile, Offset(-width, 0));
     await tester.pumpAndSettle();
     expect(deletes, 1);
-    // 删除回调不移除卡片（例如取消确认）时，应恢复到原位且仍可继续操作。
+    // 删除回调不移除卡片（例如取消确认）时，应恢复到原位且仍可继续操作。 / When the card is not removed (such as canceling the confirmation) by deleting the callback, it should be restored to its original position and can still continue.
     expect(tile, findsOneWidget);
     expect(find.text('删除'), findsNothing);
     await tester.drag(tile, const Offset(170, 0));
@@ -686,7 +686,7 @@ void _registerChatViews() {
           bytes.getUint8(offset + 1),
           bytes.getUint8(offset + 2),
         );
-        // 圆弧抗锯齿允许两个色阶误差，空白接缝与按钮底色的差异远大于此值。
+        // 圆弧抗锯齿允许两个色阶误差，空白接缝与按钮底色的差异远大于此值。 / Arc anti-aliasing allows two color scale errors, and the difference between the blank seam and the button background color is much greater than this value.
         expect(actual.r, closeTo(expected.r, 2 / 255), reason: '接缝红色通道');
         expect(actual.g, closeTo(expected.g, 2 / 255), reason: '接缝绿色通道');
         expect(actual.b, closeTo(expected.b, 2 / 255), reason: '接缝蓝色通道');
@@ -830,7 +830,7 @@ class _Host implements ChatRuntimeFixture {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-// 验证私聊路由复用唯一SDK会话标识规则。
+// 验证私聊路由复用唯一SDK会话标识规则。 / Verify the unique SDK session identification rules for the reuse of private chat routing.
 
 void _registerRoutes() {
   test('私聊路由使用 SDK 唯一会话标识规则', () {

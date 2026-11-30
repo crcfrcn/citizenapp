@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'package:citizen_square/feed/tabs.dart';
 import 'package:citizen_square/post/models.dart';
@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 
-// 验证分类顺序规范及真实重开后保留最后拖动结果。
+// 验证分类顺序规范及真实重开后保留最后拖动结果。 / Verify the classification sequence specification and keep the last drag result after real reopening.
 
 void _registerSquareTabOrderStore() {
   useIsolatedIsar();
@@ -46,7 +46,7 @@ void _registerSquareTabOrderStore() {
     final db = await UserIsar.instance.db();
     final directory = db.directory!;
     await db.close();
-    // 丢弃已关闭的内存实例，从同一个真实文件读取，模拟 App 重启。
+    // 丢弃已关闭的内存实例，从同一个真实文件读取，模拟 App 重启。 / Discard the closed memory instance, read it from the same real file, and simulate the restart of the App.
     final reopened = Isar.openSync(
       [
         ProfileSchema,
@@ -75,7 +75,7 @@ void _registerSquareTabOrderStore() {
   });
 }
 
-// 验证分类交互、未读计数、窄屏及拖动完成后提交。
+// 验证分类交互、未读计数、窄屏及拖动完成后提交。 / Verify the classification interaction, unread count, narrow screen and submit after dragging.
 
 void _registerSquareFeedTabs() {
   Widget wrap(Widget child) => MaterialApp(

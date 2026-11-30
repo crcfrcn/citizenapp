@@ -1,4 +1,4 @@
-// 原密码输入与验证页面。
+// 原密码输入与验证页面。 / Original password input and verification page.
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -10,9 +10,9 @@ import 'package:citizenapp/security/lock.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_system/security/access.dart';
 
-// 提供六位PIN设置与验证及独立防共匪密码输入。
+// 提供六位PIN设置与验证及独立防共匪密码输入。 / Provide six-digit PIN setting and verification and independent anti-communit bandit password input.
 
-/// 在设置页内输入并确认独立的防共匪密码。
+/// 在设置页内输入并确认独立的防共匪密码。 / Enter and confirm the independent anti-communit password on the settings page.
 Future<bool> showDuressModeSetupDialog(BuildContext context) async {
   return await showDialog<bool>(
         context: context,
@@ -130,24 +130,24 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
   }
 }
 
-/// PIN 输入模式。
+/// PIN 输入模式。 / PIN input mode.
 enum PinInputMode {
-  /// 设置新 PIN：输入两次。
+  /// 设置新 PIN：输入两次。 / Set a new PIN: enter it twice.
   setup,
 
-  /// 验证 PIN：输入一次。
+  /// 验证 PIN：输入一次。 / Verify PIN: enter it once.
   verify,
 
-  /// 关闭 PIN：输入一次验证后删除。
+  /// 关闭 PIN：输入一次验证后删除。 / Turn off PIN: enter it once for verification and delete it.
   remove,
 }
 
-/// 6 位 PIN 输入页面。
+/// 6 位 PIN 输入页面。 / 6-digit PIN input page.
 ///
-/// [mode] 决定行为：
-/// - [PinInputMode.setup]：输入两次设置 PIN，成功 pop(true)
-/// - [PinInputMode.verify]：输入一次验证，成功 pop(true)
-/// - [PinInputMode.remove]：输入一次验证后删除 PIN，成功 pop(true)
+/// [mode] 决定行为： / [Mode] Decide on behavior:
+/// - [PinInputMode.setup]：输入两次设置 PIN，成功 pop(true) / - [PinInputMode.setup]: Enter the setting PIN twice, successful pop(true)
+/// - [PinInputMode.verify]：输入一次验证，成功 pop(true) / - [PinInputMode.verify]: Enter one verification, successful pop(true)
+/// - [PinInputMode.remove]：输入一次验证后删除 PIN，成功 pop(true) / - [PinInputMode.remove]: Delete the PIN after one verification, successful pop(true)
 class PinInputPage extends StatefulWidget {
   const PinInputPage({super.key, required this.mode});
 
@@ -161,7 +161,7 @@ class _PinInputPageState extends State<PinInputPage> {
   static const int pinLength = 6;
 
   String _pin = '';
-  String? _firstPin; // setup 模式下第一次输入的 PIN
+  String? _firstPin; // setup 模式下第一次输入的 PIN / The PIN entered for the first time in setup mode
   String _title = '';
   String _subtitle = '';
   String? _error;
@@ -184,7 +184,7 @@ class _PinInputPageState extends State<PinInputPage> {
   }
 
   Future<void> _initState() async {
-    // 先检查是否被锁定
+    // 先检查是否被锁定 / Check whether it has been pinned first.
     if (widget.mode == PinInputMode.verify) {
       final locked = await AppLockService.isLocked();
       if (!mounted) return;
@@ -253,7 +253,7 @@ class _PinInputPageState extends State<PinInputPage> {
       _pin += digit.toString();
       _error = null;
     });
-    // 数字必须先进入本地状态；触觉反馈走平台通道，不得阻塞快速连续输入。
+    // 数字必须先进入本地状态；触觉反馈走平台通道，不得阻塞快速连续输入。 / The number must first enter the local state; the tactile feedback goes through the platform channel and must not block the fast continuous input.
     unawaited(HapticFeedback.lightImpact());
     if (_pin.length == pinLength) {
       unawaited(_onPinComplete());
@@ -298,12 +298,12 @@ class _PinInputPageState extends State<PinInputPage> {
 
   Future<void> _handleSetup() async {
     if (_firstPin == null) {
-      // 第一次输入
+      // 第一次输入 / Input for the first time
       _firstPin = _pin;
       setState(() => _pin = '');
       _updateTitle();
     } else {
-      // 第二次输入
+      // 第二次输入 / Input for the second time
       if (_pin == _firstPin) {
         await AppLockService.setPin(_pin);
         if (!mounted) return;
@@ -331,7 +331,7 @@ class _PinInputPageState extends State<PinInputPage> {
       case AppPinVerificationResult.verified:
         Navigator.of(context).pop(true);
       case AppPinVerificationResult.duressMode:
-        // 独立六位防共匪密码单次命中即进入不可逆擦除，不保留内存中间态。
+        // 独立六位防共匪密码单次命中即进入不可逆擦除，不保留内存中间态。 / The independent six-bit anti-communism bandit password enters irreversible erasure after a single hit, and does not retain the intermediate state of memory.
         await _triggerDuressModeWipe();
       case AppPinVerificationResult.dataWiped:
         await _showDataWipedTerminal();
@@ -371,7 +371,7 @@ class _PinInputPageState extends State<PinInputPage> {
   Future<void> _triggerDuressModeWipe() async {
     final wallet = context.read<CitizenSdk?>();
     final accountSecurity = context.read<AccountSecurityService?>();
-    // 必须先持久化擦除意图；只有门闩落盘成功才允许隐藏真实界面。
+    // 必须先持久化擦除意图；只有门闩落盘成功才允许隐藏真实界面。 / The erasure intention must be persistent first; only when the door latch is successfully dropped will the real interface be allowed to be hidden.
     await AppLockService.latchPersistentWipe();
     if (!mounted) return;
     _wipeTerminal = true;
@@ -380,10 +380,10 @@ class _PinInputPageState extends State<PinInputPage> {
       _pin = '';
       _error = null;
     });
-    // 先让不可返回的中性页面完成绘制，再请求 Android 退到后台；禁止继续暴露密码页。
+    // 先让不可返回的中性页面完成绘制，再请求 Android 退到后台；禁止继续暴露密码页。 / Let the neutral page that cannot be returned be drawn first, and then request Android to go back to the background; it is forbidden to continue to expose the password page.
     await Future.any<void>(<Future<void>>[
       WidgetsBinding.instance.endOfFrame,
-      // 某些嵌入器在当前帧之后不再回报 endOfFrame；短兜底不能阻塞擦除启动。
+      // 某些嵌入器在当前帧之后不再回报 endOfFrame；短兜底不能阻塞擦除启动。 / Some embedders stop reporting endOfFrame after the current frame; the short fallback wait must not block the start of a wipe.
       Future<void>.delayed(const Duration(milliseconds: 50)),
     ]);
     await EmergencyWipePlatform.beginProtectedExecution();
@@ -397,7 +397,7 @@ class _PinInputPageState extends State<PinInputPage> {
         await SystemNavigator.pop();
         return;
       } catch (_) {
-        // 不可逆状态下不再询问或允许退出；当前进程自动重试，进程被杀后由启动门闩恢复。
+        // 不可逆状态下不再询问或允许退出；当前进程自动重试，进程被杀后由启动门闩恢复。 / In the irreversible state, it is no longer asked or allowed to exit; the current process will automatically retry, and the process will be restored by the startup lat after it is killed.
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     }
@@ -504,7 +504,7 @@ class _PinInputPageState extends State<PinInputPage> {
       } catch (_) {
         if (!mounted) return;
         setState(() => _submitting = false);
-        // 不展示底层数据域或文件路径，回到同一终态对话继续重试。
+        // 不展示底层数据域或文件路径，回到同一终态对话继续重试。 / Do not display the underlying data domain or file path, return to the same end-state dialogue and continue to try again.
       }
     }
   }
@@ -630,7 +630,7 @@ class _PinInputPageState extends State<PinInputPage> {
           ),
         ],
         SizedBox(height: AppLayout.scaledValue(32)),
-        // PIN 圆点指示器
+        // PIN 圆点指示器 / PIN dot indicator
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(pinLength, (i) {
@@ -676,7 +676,7 @@ class _PinInputPageState extends State<PinInputPage> {
           const CircularProgressIndicator(),
         ],
         const Spacer(flex: 1),
-        // 数字键盘
+        // 数字键盘 / Numeric keyboard
         _buildKeypad(),
         SizedBox(height: AppLayout.scaledValue(32)),
       ],
@@ -706,13 +706,13 @@ class _PinInputPageState extends State<PinInputPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              // 空白占位
+              // 空白占位 / Blank space
               SizedBox(
                 width: AppLayout.scaledValue(72),
                 height: AppLayout.scaledValue(72),
               ),
               _key(0),
-              // 删除键
+              // 删除键 / Delete key
               SizedBox(
                 width: AppLayout.scaledValue(72),
                 height: AppLayout.scaledValue(72),
@@ -749,7 +749,7 @@ class _PinInputPageState extends State<PinInputPage> {
           ),
           clipBehavior: Clip.hardEdge,
           child: InkWell(
-            // 固定键盘在按下时立即登记；读屏点击由外层 Semantics 单独处理。
+            // 固定键盘在按下时立即登记；读屏点击由外层 Semantics 单独处理。 / The fixed keyboard registers immediately when pressed; the screen reading clicks are handled separately by the outer Semantics.
             onTapDown: enabled ? (_) => _onDigit(digit) : null,
             onTap: enabled ? () {} : null,
             customBorder: const CircleBorder(),

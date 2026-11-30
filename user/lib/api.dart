@@ -1,4 +1,4 @@
-// 提供跨功能共用的公民服务请求、认证头及响应解析。
+// 提供跨功能共用的公民服务请求、认证头及响应解析。 / Provide cross-functional shared citizen service requests, authentication headers and response analysis.
 
 import 'package:citizen_network/frame.dart' as wire;
 import 'package:citizen_network/http.dart';
@@ -21,9 +21,9 @@ import 'package:citizen_network/auth.dart' as mls;
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:citizen_system/push.dart';
 
-// 以当前会话和请求证明访问公民服务API，严格解析业务响应和错误。
+// 以当前会话和请求证明访问公民服务API，严格解析业务响应和错误。 / Access the citizen service API with the current session and request proof, and strictly analyze business responses and errors.
 
-/// 仅记录产品固定请求阶段，禁止将URL、账户或请求正文当成诊断字段。
+/// 仅记录产品固定请求阶段，禁止将URL、账户或请求正文当成诊断字段。 / Only record the fixed request stage of the product, and it is forbidden to use the URL, account or request body as a diagnostic field.
 enum SquareApiStage { identity, proof, registration, session, request }
 
 class SquareApiException implements Exception {
@@ -54,7 +54,7 @@ class SquareAccountDeletionPendingException extends SquareApiException {
       );
 }
 
-/// 本地预检失败没有HTTP状态；服务端仍对每次实际请求独立校验。
+/// 本地预检失败没有HTTP状态；服务端仍对每次实际请求独立校验。 / There is no HTTP status for local pre-check failure; the server still checks each actual request independently.
 class SquarePreflightException implements Exception {
   const SquarePreflightException(this.message, this.code);
   final String message;
@@ -63,7 +63,7 @@ class SquarePreflightException implements Exception {
   String toString() => message;
 }
 
-/// 由会员模块拥有实现；网络层只交付真实请求和响应事实。
+/// 由会员模块拥有实现；网络层只交付真实请求和响应事实。 / It is owned and implemented by the member module; the network layer only delivers real requests and response facts.
 abstract interface class SquareResourceGate {
   Future<SquareResourceLease> reserve({
     required String origin,
@@ -110,20 +110,20 @@ class SquareSession {
 
   final String sessionToken;
 
-  /// 本会话的身份主键 CID 号（Worker 登录响应下发；广场/聊天一切归属与寻址的主键）。
+  /// 本会话的身份主键 CID 号（Worker 登录响应下发；广场/聊天一切归属与寻址的主键）。 / The identity primary key of this session is the CID number (the Worker login response is issued; the primary key of all attribution and addressing in the square/chat).
   final String cidNumber;
 
-  /// 本会话签发时的 finalized 绑定版本；与 CID、账户共同锁定当前授权。
+  /// 本会话签发时的 finalized 绑定版本；与 CID、账户共同锁定当前授权。 / The finalized binding version at the time of issuance of this session; pinned with CID and account for current authorization.
   final int bindRev;
 
-  /// 本会话当前绑定的钱包账户 account_id（签名/链上交易用；换绑后由新账户重新登录）。
+  /// 本会话当前绑定的钱包账户 account_id（签名/链上交易用；换绑后由新账户重新登录）。 / The wallet account currently bound in this session is account_id (for signature/on-chain transactions; after changing the binding, log in again with the new account).
   final String accountId;
   final int expiresAt;
   final String deviceId;
   final MlsRequestAuthenticator? authenticateRequest;
   final Future<void> Function()? requireCurrent;
 
-  /// 当前用户变化或运行实例关闭时，任何迟到业务结果均不得消费。
+  /// 当前用户变化或运行实例关闭时，任何迟到业务结果均不得消费。 / When the current user changes or the running instance is closed, any late business results shall not be consumed.
   Future<void> validateCurrent() async {
     await requireCurrent?.call();
   }
@@ -131,7 +131,7 @@ class SquareSession {
   bool get isUsable => expiresAt > DateTime.now().millisecondsSinceEpoch;
 }
 
-/// CitizenServe 签发的短期聊天服务访问结果；登录态和 HTTP 合同只属于服务客户端。
+/// CitizenServe 签发的短期聊天服务访问结果；登录态和 HTTP 合同只属于服务客户端。 / Short-term chat service access results issued by CitizenServe; the login state and HTTP contract only belong to the service client.
 class CitizenServeChatAccess {
   const CitizenServeChatAccess({
     required this.realtimeUrl,
@@ -161,7 +161,7 @@ class _FinalizedSessionBinding {
       session.accountId == accountId;
 }
 
-/// 仅用于服务端资源预检，不作为链上会员展示状态。
+/// 仅用于服务端资源预检，不作为链上会员展示状态。 / It is only used for server-side resource pre-inspection, and does not display the status as an on-chain member.
 class SquareResourceAuthorization {
   const SquareResourceAuthorization({
     required this.allowed,
@@ -179,8 +179,8 @@ class SquareResourceAuthorization {
   final int? cleanupAfter;
 }
 
-/// 会员订阅态（会员独立边界：与身份彻底解耦）。只描述付费订阅本身，不含任何链上身份信息；
-/// 身份展示由身份页（myid）单独负责。
+/// 会员订阅态（会员独立边界：与身份彻底解耦）。只描述付费订阅本身，不含任何链上身份信息； / Member subscription state (member independent boundary: completely decoupled from identity). Only describe the paid subscription itself, without any on-chain identity information;
+/// 身份展示由身份页（myid）单独负责。 / Identity display is solely responsible for the identity page (myid).
 class SquareMembershipState {
   const SquareMembershipState({
     required this.active,
@@ -197,12 +197,12 @@ class SquareMembershipState {
   final int paidUntil;
   final String? memberLevel;
 
-  /// 订阅生命周期态（链上单源镜像）：`active`=自动续费授权有效 /
-  /// `terminated`=到期扣款失败并终止 / `cancelled`=用户已签名取消。
-  /// 按钮双态与横幅文案据此判定。
+  /// 订阅生命周期态（链上单源镜像）：`active`=自动续费授权有效 / / Subscription lifecycle state (single-source mirroring on the chain): `active`= automatic renewal authorization is valid /
+  /// `terminated`=到期扣款失败并终止 / `cancelled`=用户已签名取消。 / `terminated`=due deduction failed and terminated / `cancelled`=the user has signed to cancel.
+  /// 按钮双态与横幅文案据此判定。 / Button dual state and banner copy are judged according to this.
   final String? subState;
 
-  /// 最近一次真实扣款时间（毫秒）；与 [paidUntil] 组成会员卡当前已付周期展示。
+  /// 最近一次真实扣款时间（毫秒）；与 [paidUntil] 组成会员卡当前已付周期展示。 / The latest real deduction time (milliseconds); and [paidUntil] constitute the current paid cycle display of the membership card.
   final int chargeAt;
 
   final List<SquareMembershipPlan> plans;
@@ -220,7 +220,7 @@ class SquareMembershipState {
   SquareMembershipPlan? get activePlan =>
       active ? planForLevel(memberLevel) : null;
 
-  /// 有可展示的订阅起止窗口（已支付且起止时间齐备）。
+  /// 有可展示的订阅起止窗口（已支付且起止时间齐备）。 / There is a subscription start and end window that can be displayed (paid and the start and end time is complete).
   bool get hasSubscriptionWindow => active && chargeAt > 0 && paidUntil > 0;
 }
 
@@ -245,7 +245,7 @@ class SquareMembershipPlan {
   final String memberLevel;
   final String displayName;
 
-  /// 聊天文件大小上限（字节，会员权益之一，会员独立边界）：自由 10MiB / 民主 100MiB / 薪火 5GiB。
+  /// 聊天文件大小上限（字节，会员权益之一，会员独立边界）：自由 10MiB / 民主 100MiB / 薪火 5GiB。 / The upper limit of the chat file size (byte, one of the member's rights and interests, member's independent boundary): free 10MiB / democracy 100MiB / salary fire 5GiB.
   final int fileLimit;
   final SquareChatQuota chat;
   final SquareDocumentQuota document;
@@ -255,7 +255,7 @@ class SquareMembershipPlan {
   final int imageBytes;
   final int imageDimension;
 
-  /// 服务端下发的成品规格及资源额度；空值表示尚未取得，不能授予默认权益。
+  /// 服务端下发的成品规格及资源额度；空值表示尚未取得，不能授予默认权益。 / The finished product specifications and resource quota issued by the server; the empty value indicates that it has not been obtained and cannot be granted the default rights and interests.
   final Map<String, int> media;
   final Map<String, int> resources;
   final Map<String, int> dailyLimits;
@@ -281,10 +281,10 @@ class SquareMembershipPlan {
     'daily_limits': dailyLimits,
   };
 
-  /// 原服务端真实价格；未知保持null，不能以0代替。
+  /// 原服务端真实价格；未知保持null，不能以0代替。 / The real price of the original server; the unknown remains null and cannot be replaced by 0.
   final int? priceFen;
 
-  /// 提炼展示用短串（卡片与详情页共用，杜绝口径漂移）。
+  /// 提炼展示用短串（卡片与详情页共用，杜绝口径漂移）。 / Refine the short string for display (the card is shared with the detail page to eliminate the caliber drift).
   String get fileSizeLabel => formatBytes(fileLimit);
   String get chatVoiceLabel => _duration(chat.voiceSecs);
   String get chatVideoLabel => _duration(chat.videoSecs);
@@ -315,7 +315,7 @@ class SquareMembershipPlan {
     return '$seconds 秒';
   }
 
-  /// 文件、流量、存储共用1024进制显示；整数额度不以四舍五入改变上限。
+  /// 文件、流量、存储共用1024进制显示；整数额度不以四舍五入改变上限。 / Files, traffic and storage are shared by 1024 decimal display; the integer amount does not change the upper limit by rounding.
   static String formatBytes(int bytes) {
     const units = {
       'TiB': 1024 * 1024 * 1024 * 1024,
@@ -337,8 +337,8 @@ class SquareMembershipPlan {
   }
 }
 
-/// CitizenServe 下发的聊天权益。只有 [SquareMembershipState.activePlan] 存在时才可使用；
-/// 无会员不会构造虚假的自由会员权益。
+/// CitizenServe 下发的聊天权益。只有 [SquareMembershipState.activePlan] 存在时才可使用； / Chat rights issued by CitizenServe. It can only be used when [SquareMembershipState.activePlan] exists;
+/// 无会员不会构造虚假的自由会员权益。 / No members will not construct false free membership rights and interests.
 class SquareChatQuota {
   const SquareChatQuota({
     required this.textEnabled,
@@ -361,7 +361,7 @@ class SquareChatQuota {
   final bool videoCallEnabled;
 }
 
-/// 公文额度结构与 Worker `document` 对象逐字段对应。
+/// 公文额度结构与 Worker `document` 对象逐字段对应。 / The official document quota structure corresponds to the Worker `document` object field by field.
 class SquareDocumentQuota {
   const SquareDocumentQuota({
     required this.textMaxChars,
@@ -374,7 +374,7 @@ class SquareDocumentQuota {
   final int maxImages;
 }
 
-/// 视频额度结构与 Worker `video` 对象逐字段对应。
+/// 视频额度结构与 Worker `video` 对象逐字段对应。 / The video quota structure corresponds to the Worker `video` object field by field.
 class SquareVideoQuota {
   const SquareVideoQuota({
     required this.textMaxChars,
@@ -387,11 +387,11 @@ class SquareVideoQuota {
   final String videoQuality;
   final int videoMaxSeconds;
 
-  /// 单个发布视频体积上限（整数字节，1024进制展示）：自由 12MiB / 民主 200MiB / 薪火 1800MiB。
+  /// 单个发布视频体积上限（整数字节，1024进制展示）：自由 12MiB / 民主 200MiB / 薪火 1800MiB。 / Single published video volume limit (integer byte, 1024 decimal display): free 12MiB / democracy 200MiB / fire 1800MiB.
   final int videoMaxBytes;
 }
 
-/// 文章额度结构与 Worker `article` 对象逐字段对应。
+/// 文章额度结构与 Worker `article` 对象逐字段对应。 / The article quota structure corresponds to the Worker `article` object field by field.
 class SquareArticleQuota {
   const SquareArticleQuota({
     required this.titleMinChars,
@@ -412,15 +412,15 @@ class SquareArticleQuota {
   final int maxVideos;
 }
 
-/// 服务端唯一广场空间上限；不再包含周期或并发额度。
+/// 服务端唯一广场空间上限；不再包含周期或并发额度。 / The server's sole square-storage capacity limit; it no longer includes periodic or concurrency quotas.
 class SquareMembershipUsageQuota {
   const SquareMembershipUsageQuota({required this.storageBytes});
 
-  /// 当前档位允许占用的总存储空间（整数字节，1024进制展示），不随订阅周期重置。
+  /// 当前档位允许占用的总存储空间（整数字节，1024进制展示），不随订阅周期重置。 / The current gear allows the total storage space occupied (integer bytes, 1024 decimal display), which is not reset with the subscription cycle.
   final int storageBytes;
 }
 
-/// 当前会员已用量与未过期上传预留的合计；手机端只用于发布前预检。
+/// 当前会员已用量与未过期上传预留的合计；手机端只用于发布前预检。 / The total amount of current members' usage and unexpired uploads reserved; the mobile terminal is only used for pre-inspection before release.
 class SquareMembershipUsageState {
   const SquareMembershipUsageState({
     this.usedBytes = 0,
@@ -448,7 +448,7 @@ class SquareMembershipUsageState {
   };
 }
 
-/// 服务端签发的单个对象上传目标；主文件与预览各有一个目标，不重复媒体声明。
+/// 服务端签发的单个对象上传目标；主文件与预览各有一个目标，不重复媒体声明。 / The upload target of a single object issued by the server; the main file and the preview each have a target, and the media statement is not repeated.
 class SquarePreparedMediaUpload {
   const SquarePreparedMediaUpload({
     required this.mediaIndex,
@@ -468,8 +468,8 @@ class SquarePreparedMediaUpload {
   final int expiresAt;
 }
 
-/// 公民业务 HTTPS 服务地址，拒绝明文或降级连接。
-// 保留既有业务接口；MLS改造只替换普通认证，不删除广场业务能力。
+/// 公民业务 HTTPS 服务地址，拒绝明文或降级连接。 / Citizen business HTTPS service address, rejects plaintext or downgrade connection.
+// 保留既有业务接口；MLS改造只替换普通认证，不删除广场业务能力。 / Retain the existing business interface; MLS transformation only replaces ordinary authentication and does not delete the business capabilities of the square.
 abstract class SquareFeedSource {
   Future<SquareFeedPage> fetchFeed({
     required SquareFeedKind feedKind,
@@ -480,7 +480,7 @@ abstract class SquareFeedSource {
 }
 
 abstract class SquarePublicationConfirmer {
-  /// 仅查询已发布事实；未知结果必须保留本机恢复记录，不得重新发交易。
+  /// 仅查询已发布事实；未知结果必须保留本机恢复记录，不得重新发交易。 / Only query the published facts; unknown results must keep the local recovery record, and the transaction must not be reissued.
   Future<({SquarePost post, String blockHash, String txHash})>
   readPublishedProof({required SquareSession session, required String postId});
   Future<SquarePost> confirmPublishedPost({
@@ -490,7 +490,7 @@ abstract class SquarePublicationConfirmer {
     required String txHash,
   });
 
-  /// 删除没有形成 finalized 发布事实的当前 CID 上传；服务端必须再次查链后决定。
+  /// 删除没有形成 finalized 发布事实的当前 CID 上传；服务端必须再次查链后决定。 / Delete the current CID upload that has not formed the finalized release fact; the server must check the chain again and make a decision.
   Future<void> abortUpload({
     required SquareSession session,
     required String uploadId,
@@ -504,10 +504,10 @@ abstract class SquarePostDeletionService {
   });
 }
 
-// 钱包敏感动作保持既有签名器合同与流程，普通请求认证不使用该入口。
+// 钱包敏感动作保持既有签名器合同与流程，普通请求认证不使用该入口。 / Wallet sensitive actions maintain the existing signer contract and process, and ordinary request authentication does not use this entrance.
 typedef SquareActionSigner = Future<String> Function(Uint8List actionMessage);
 
-/// 保留调用方名称，所有CitizenServe客户端共用一个受信配置。
+/// 保留调用方名称，所有CitizenServe客户端共用一个受信配置。 / Keep the caller name, and all CitizenServe clients share a trusted configuration.
 class SquareApiConfig {
   static const baseUrlDefineName = 'SQUARE_API_URL';
   static const prodBaseUrl = CitizenServeApiConfig.production;
@@ -516,7 +516,7 @@ class SquareApiConfig {
       CitizenServeApiConfig.normalize(value);
 }
 
-/// 与服务端dm_policy一致的收信规则；不从联系人或会员推导。
+/// 与服务端dm_policy一致的收信规则；不从联系人或会员推导。 / The receiving rules are consistent with the server dm_policy; not derived from contacts or members.
 enum DmPolicy {
   all('允许私信'),
   following('我关注的'),
@@ -537,7 +537,7 @@ enum ProfileVisibility {
   final String label;
 }
 
-/// 云端当前CID的完整隐私值；各项保存仅提交本次选择。
+/// 云端当前CID的完整隐私值；各项保存仅提交本次选择。 / The complete privacy value of the current CID in the cloud; each storage is only submitted for this selection.
 class PrivacySettings {
   const PrivacySettings({
     required this.dmPolicy,
@@ -560,21 +560,21 @@ class SquareApiClient
     _liveClients.add(WeakReference<SquareApiClient>(this));
   }
 
-  // 所有客户端实例消费同一宿主预检，正式启动时由组合根注入。
+  // 所有客户端实例消费同一宿主预检，正式启动时由组合根注入。 / All client instances consume the same host pre-check and are injected by the combination root when officially started.
   static SquareResourceGate? resourceGate;
   static const int _r2UploadAttempts = 3;
 
   static final List<WeakReference<SquareApiClient>> _liveClients =
       <WeakReference<SquareApiClient>>[];
   static _FinalizedSessionBinding? _finalizedSessionBinding;
-  // 仅合并同一会话和完整URL的在途GET，响应结束即移除；不保存证明或结果缓存。
+  // 仅合并同一会话和完整URL的在途GET，响应结束即移除；不保存证明或结果缓存。 / Only merge the in-the-way GET of the same session and the full URL, and remove it at the end of the response; do not save the proof or result cache.
   static final Map<(SquareSession, Uri, int), Future<http.Response>> _reads =
       {};
 
-  /// finalized 绑定切换后立即清除所有现存 API 客户端中的非当前 Session。
+  /// finalized 绑定切换后立即清除所有现存 API 客户端中的非当前 Session。 / Clear the non-current Session in all existing API clients immediately after the finalized binding switch.
   ///
-  /// WeakReference 不延长页面级客户端生命周期；仍在进行的此前账户握手即使稍后返回，
-  /// 也会在落入缓存前再次核对本绑定并失败关闭。
+  /// WeakReference 不延长页面级客户端生命周期；仍在进行的此前账户握手即使稍后返回， / WeakReference does not extend the page-level client lifecycle; even if the previous account handshake is still in progress, even if it is returned later,
+  /// 也会在落入缓存前再次核对本绑定并失败关闭。 / It will also check this binding again before falling into the cache and fail to close it.
   static void activateFinalizedBinding({
     required String cidNumber,
     required int bindRev,
@@ -635,14 +635,14 @@ class SquareApiClient
   final http.Client _http;
   bool _closed = false;
   final Map<String, SquareSession> _sessions = {};
-  // 进行中的握手：同账户并发调用共享同一 Future，杜绝冷启动握手风暴。
+  // 进行中的握手：同账户并发调用共享同一 Future，杜绝冷启动握手风暴。 / Handshake in progress: concurrent calls for the same account share one Future, preventing a cold-start handshake storm.
   final Map<String, Future<SquareSession>> _inflightSessions = {};
   final Map<String, int> _sessionGenerations = {};
 
-  /// CitizenServe API 根地址；聊天模块只复用该会话请求短期服务授权。
+  /// CitizenServe API 根地址；聊天模块只复用该会话请求短期服务授权。 / CitizenServe API root address; the chat module only reuses the session to request short-term service authorization.
   Uri get baseUri => Uri.parse(baseUrl);
 
-  /// 会话缓存和在途任务固定CID、账户、代次及同一MLS设备。
+  /// 会话缓存和在途任务固定CID、账户、代次及同一MLS设备。 / Session cache and in-line tasks fix CID, account, generation and the same MLS device.
   Future<SquareSession> ensureSession({
     required String accountId,
     required MlsAuthenticationSource authentication,
@@ -684,7 +684,7 @@ class SquareApiClient
       try {
         return await _establishSession(identity, authentication, generation);
       } on SquareApiException catch (error) {
-        // 服务不可用必须保留原失败，即使响应携带未登记码也不能触发设备登记。
+        // 服务不可用必须保留原失败，即使响应携带未登记码也不能触发设备登记。 / If the service is not available, the original failure must be retained. Even if the response carries an unregistered code, the device registration cannot be triggered.
         if (error.statusCode == 503 ||
             error.errorCode != 'device_not_registered' ||
             onDeviceNotRegistered == null) {
@@ -769,7 +769,7 @@ class SquareApiClient
       validateMlsProofMatches(identity, request, proof);
       return mlsProofHeaders(proof);
     } on SquareApiException {
-      // HTTP和传输失败已在实际发送边界分类，不重复读取或输出正文。
+      // HTTP和传输失败已在实际发送边界分类，不重复读取或输出正文。 / HTTP and transmission failure have been classified in the actual transmission boundary, and the text is not read or output repeatedly.
       rethrow;
     } on Object catch (error) {
       AppLog.failure(
@@ -826,7 +826,7 @@ class SquareApiClient
       );
     } on http.ClientException {
       AppLog.failure(stage: stage.name, code: 'network_unavailable');
-      // 传输失败保留固定阶段；不保存客户端异常中的URL或服务响应正文。
+      // 传输失败保留固定阶段；不保存客户端异常中的URL或服务响应正文。 / Keep the fixed stage of transmission failure; do not save the URL or service response body in the client anomaly.
       throw SquareApiException(
         '网络传输失败',
         errorCode: 'network_unavailable',
@@ -926,7 +926,7 @@ class SquareApiClient
     return next;
   }
 
-  /// 清除某账户的本地会话缓存（注销后调用，配合 Worker 端会话失效实现零残留）。
+  /// 清除某账户的本地会话缓存（注销后调用，配合 Worker 端会话失效实现零残留）。 / Clear the local session cache of an account (call after logging out, and cooperate with the Worker-end session failure to achieve zero residue).
   void clearSession(String accountId) {
     resourceGate?.invalidate(accountId);
     _sessions.remove(accountId);
@@ -934,7 +934,7 @@ class SquareApiClient
     _inflightSessions.clear();
   }
 
-  /// 钱包注销意图与只读恢复意图分域；只有真实complete回执才能清本地。
+  /// 钱包注销意图与只读恢复意图分域；只有真实complete回执才能清本地。 / The wallet cancellation intention is divided from the read-only recovery intention; only the real complete receipt can clear the local area.
   Future<void> deleteAccount({
     required IdentityBinding binding,
     required SquareActionSigner signAction,
@@ -1104,7 +1104,7 @@ class SquareApiClient
     return payload;
   }
 
-  /// 钱包授权已持久保存；每次登记直接使用同一MLS身份签署带随机nonce的真实请求。
+  /// 钱包授权已持久保存；每次登记直接使用同一MLS身份签署带随机nonce的真实请求。 / The wallet authorization has been saved permanently; each time you register, you can directly use the same MLS identity to sign a real request with a random nonce.
   Future<void> registerMlsDevice({
     required MlsAuthenticationIdentity identity,
     required MlsAuthenticationSource authentication,
@@ -1274,7 +1274,7 @@ class SquareApiClient
     if (_closed) throw http.ClientException('服务客户端已关闭');
     _blockChanges++;
     _blockReads.remove(owner);
-    // 写回执立即更新局部状态，完整名单只在实际打开列表时读取。
+    // 写回执立即更新局部状态，完整名单只在实际打开列表时读取。 / Write the receipt to update the local status immediately, and the complete list is only read when the list is actually opened.
     final peers = {...?_blocks[owner]};
     if (blocked) {
       peers.add(peer);
@@ -1285,7 +1285,7 @@ class SquareApiClient
     blockRevision.value++;
   }
 
-  /// 只检查主页隐私，不下载资料或代替完整主页的会员门禁。
+  /// 只检查主页隐私，不下载资料或代替完整主页的会员门禁。 / Only check the privacy of the homepage, do not download information or replace the member access control of the complete homepage.
   Future<void> requireProfileAccess(
     String cidNumber,
     SquareSession session,
@@ -1299,7 +1299,7 @@ class SquareApiClient
     }
   }
 
-  /// 服务端只交付本次资源许可、规则和实际用量。
+  /// 服务端只交付本次资源许可、规则和实际用量。 / The server only delivers the resource license, rules and actual usage.
   Future<SquareResourceAuthorization> fetchResourceAuthorization(
     SquareSession session,
   ) async {
@@ -1308,7 +1308,7 @@ class SquareApiClient
     );
   }
 
-  /// 许可由宿主当前会话签发；传输可用性仍由聊天适配交付验收。
+  /// 许可由宿主当前会话签发；传输可用性仍由聊天适配交付验收。 / The license is issued by the host's current session; the transmission availability is still delivered by chat adaptation for acceptance.
   Future<CitizenServeChatAccess> fetchChatAccess({
     required SquareSession session,
     required String deviceId,
@@ -1319,8 +1319,8 @@ class SquareApiClient
     final data = await _postJson('/chat/access', {}, session: session);
     final realtimeValue = _requireString(data, 'realtime_url');
     final realtime = Uri.tryParse(realtimeValue);
-    // Dart未定义WSS默认端口，还会把显式:0规范化掉；从原文按安全443计算，
-    // 保留显式端口（包括0）的同源拒绝，不改变实际WSS许可地址。
+    // Dart未定义WSS默认端口，还会把显式:0规范化掉；从原文按安全443计算， / Dart does not define the default port of WSS, and will also standardize the explicit: 0; from the original text, it is calculated according to security 443,
+    // 保留显式端口（包括0）的同源拒绝，不改变实际WSS许可地址。 / Keep the same-source rejection of the explicit port (including 0) without changing the actual WSS license address.
     final realtimePort = realtime?.scheme == 'wss'
         ? Uri.tryParse(
             'https${realtimeValue.substring(realtimeValue.indexOf(':'))}',
@@ -1368,7 +1368,7 @@ class SquareApiClient
     );
   }
 
-  /// 幂等登记CitizenServe普通应用通知端点；设备身份只由已验签Session决定。
+  /// 幂等登记CitizenServe普通应用通知端点；设备身份只由已验签Session决定。 / Idempotently register the ordinary CitizenServe app-notification endpoint; device identity is determined only by the signature-verified Session.
   Future<void> registerPushEndpoint({
     required SquareSession session,
     required AppPushToken endpoint,
@@ -1449,7 +1449,7 @@ class SquareApiClient
     return value['cleanup_after'] as int;
   }
 
-  /// 联系人逐条备份；统一同步入口分页获取云端状态。
+  /// 联系人逐条备份；统一同步入口分页获取云端状态。 / Backup of contacts one by one; unified synchronous entrance paging to obtain cloud status.
   Future<Map<String, dynamic>> fetchUserContacts({
     required SquareSession session,
     String? cursor,
@@ -1526,7 +1526,7 @@ class SquareApiClient
     return next;
   }
 
-  /// 主文件与预览共用同一有界上传/重试实现；长度来自已经持有的本地声明。
+  /// 主文件与预览共用同一有界上传/重试实现；长度来自已经持有的本地声明。 / The main file and the preview share the same bounded upload/retry implementation; the length comes from the local declaration already held.
   Future<void> uploadMedia({
     required SquareSession session,
     required SquarePreparedMediaUpload upload,
@@ -1614,10 +1614,10 @@ class SquareApiClient
     );
   }
 
-  /// 拉取本人已发布内容的规范 manifest 原始字节。
+  /// 拉取本人已发布内容的规范 manifest 原始字节。 / Pull the original byte of the specification manifest of the content I have published.
   ///
-  /// 请求沿用 [_getJson] 的 Bearer + MLS设备证明；响应逐字段严格解析，任何一项
-  /// 缺失、类型漂移或 CID 越界都会拒绝整页，不把部分结果交给本地仓库。
+  /// 请求沿用 [_getJson] 的 Bearer + MLS设备证明；响应逐字段严格解析，任何一项 / Request to use the Bearer + MLS device certificate of [_getJson]; respond to strict field-by-field analysis, any item
+  /// 缺失、类型漂移或 CID 越界都会拒绝整页，不把部分结果交给本地仓库。 / Missing, type drift or CID cross-border will reject the whole page and do not hand over some results to the local repository.
   Future<SquareLocalPostPage> fetchSelfPublishedPostCopies({
     required SquareSession session,
     String? cursor,
@@ -1739,7 +1739,7 @@ class SquareApiClient
     );
   }
 
-  /// 显式恢复读取服务器已确认的发布证明，不签名、不重新提交交易。
+  /// 显式恢复读取服务器已确认的发布证明，不签名、不重新提交交易。 / The explicit recovery of reading the release certificate confirmed by the server does not sign or resubmit the transaction.
   @override
   Future<({SquarePost post, String blockHash, String txHash})>
   readPublishedProof({
@@ -1788,7 +1788,7 @@ class SquareApiClient
     );
   }
 
-  /// 正文已由原始manifest验真；详情只提供下载位置，媒体声明仍必须逐项匹配manifest。
+  /// 正文已由原始manifest验真；详情只提供下载位置，媒体声明仍必须逐项匹配manifest。 / The text has been verified by the original manifest; the details only provide the download location, and the media statement must still match the manifest item by item.
   Future<List<Map<String, dynamic>>> fetchPostMedia({
     required SquareSession session,
     required SquareLocalPost post,
@@ -1821,7 +1821,7 @@ class SquareApiClient
         .toList(growable: false);
   }
 
-  /// 帖子媒体只向批准来源交付当前会话，服务端在CID之后核验会员，拒绝重定向。
+  /// 帖子媒体只向批准来源交付当前会话，服务端在CID之后核验会员，拒绝重定向。 / The post media only delivers the current session to the approved source, and the server verifies the member after CID and refuses redirection.
   Future<http.StreamedResponse> openPostMedia(
     String url, {
     required SquareSession session,
@@ -1871,8 +1871,8 @@ class SquareApiClient
     );
   }
 
-  /// 一次解析私有资料图片键，取得门禁 URL、媒体用途和内容哈希。
-  /// 广场帖子媒体由 Worker 返回受公民号及会员门禁保护的 HTTPS 绝对地址，不经过本方法。
+  /// 一次解析私有资料图片键，取得门禁 URL、媒体用途和内容哈希。 / One-time analysis of private data picture keys to obtain access control URL, media use and content hash.
+  /// 广场帖子媒体由 Worker 返回受公民号及会员门禁保护的 HTTPS 绝对地址，不经过本方法。 / The square post media returns the HTTPS absolute address protected by the citizen number and member access control by the Worker without going through this method.
   ({String url, String kind, String hash}) resolveProfileMedia(
     String objectKey,
   ) {
@@ -1887,8 +1887,8 @@ class SquareApiClient
     );
   }
 
-  /// 拉取某身份（cid_number）的用户主页资料；钱包 Session 决定双向关注状态。
-  /// 资料响应只包含永久公民号及业务资料，链上绑定由本机已验证状态提供。
+  /// 拉取某身份（cid_number）的用户主页资料；钱包 Session 决定双向关注状态。 / Pull the user's homepage data of a certain identity (cid_number); the wallet Session determines the two-way attention status.
+  /// 资料响应只包含永久公民号及业务资料，链上绑定由本机已验证状态提供。 / The data response only includes the permanent citizen number and business information, and the on-chain binding is provided by the verified status of the machine.
   Future<CitizenProfileCard> fetchUserCard({
     required String cidNumber,
     SquareSession? session,
@@ -1927,8 +1927,8 @@ class SquareApiClient
     return CitizenProfile.fromJson(profile);
   }
 
-  /// 按作者身份主键 cid_number 分页拉帖。[postCategory]/[postType]
-  /// 为空表示不过滤；[cursor] 为上一页 nextCursor。
+  /// 按作者身份主键 cid_number 分页拉帖。[postCategory]/[postType] / Page and pull posts according to the main key of the author's identity cid_number. [ postCategory]/[postType]
+  /// 为空表示不过滤；[cursor] 为上一页 nextCursor。 / Empty means no filtering; [cursor] is the nextCursor of the previous page.
   Future<({List<SquarePost> posts, String? nextCursor})> fetchAuthorPosts({
     required String cidNumber,
     SquarePostCategory? postCategory,
@@ -1964,7 +1964,7 @@ class SquareApiClient
     );
   }
 
-  /// 申请头像/背景上传授权：返回object_key与短期上传URL；请求摘要只有原成品一份。
+  /// 申请头像/背景上传授权：返回object_key与短期上传URL；请求摘要只有原成品一份。 / Apply for avatar/background upload authorization: return object_key and short-term upload URL; request only one original finished product.
   Future<({String objectKey, String uploadUrl})> prepareProfileAsset({
     required SquareSession session,
     required String uploadKind,
@@ -1998,12 +1998,12 @@ class SquareApiClient
     ).toString();
   }
 
-  /// 仅完整资料头像/背景的只读传输。读取器不持有证明头；外层每次重试都会重新send。
-  /// 底层沿用本客户端的HTTPS传输，重试包装须放在此读取器外层以逐次获取证明。
+  /// 仅完整资料头像/背景的只读传输。读取器不持有证明头；外层每次重试都会重新send。 / Read-only transport for complete profile avatars/backgrounds only. The reader holds no proof headers; the outer layer sends a fresh request for every retry.
+  /// 底层沿用本客户端的HTTPS传输，重试包装须放在此读取器外层以逐次获取证明。 / The bottom layer follows the HTTPS transmission of this client, and the retry packaging must be placed on the outer layer of this reader to obtain the certificate one by one.
   http.Client profileMediaClient(SquareSession session) =>
       _ProfileMediaClient(this, session);
 
-  /// 每次GET（含Range/条件请求）现签实际方法、原始路径及空正文，不复用证明。
+  /// 每次GET（含Range/条件请求）现签实际方法、原始路径及空正文，不复用证明。 / Each GET (including Range/conditional request) now signs the actual method, original path and empty text, and does not reuse the proof.
   Future<http.StreamedResponse> openProfileMedia(
     String url, {
     required SquareSession session,
@@ -2060,7 +2060,7 @@ class SquareApiClient
     );
   }
 
-  /// 用户小文件只允许 PUT 到同域 Worker，并对原始字节生成设备请求签名。
+  /// 用户小文件只允许 PUT 到同域 Worker，并对原始字节生成设备请求签名。 / User small files only allow PUT to the same domain Worker and request a signature for the original byte generation device.
   Future<void> uploadProfileAsset(
     String uploadUrl,
     Uint8List bytes,
@@ -2092,7 +2092,7 @@ class SquareApiClient
     }
   }
 
-  /// 更新本人公开资料（仅传要改的字段；account_id 由 Worker 从 session 派生）。
+  /// 更新本人公开资料（仅传要改的字段；account_id 由 Worker 从 session 派生）。 / Update your public information (only pass the fields to be changed; account_id is derived from the session by Worker).
   Future<CitizenProfile> updateProfile({
     required SquareSession session,
     String? displayName,
@@ -2121,8 +2121,8 @@ class SquareApiClient
     return updated;
   }
 
-  /// 关注一个身份（写接口带 session；关注者 cid 由 Worker 从 session 派生，
-  /// 请求体只带目标身份主键 peer_cid）。
+  /// 关注一个身份（写接口带 session；关注者 cid 由 Worker 从 session 派生， / Follow an identity (write interface with session; the follower cid is derived from the session by Worker,
+  /// 请求体只带目标身份主键 peer_cid）。 / The request body only has the primary key of the target identity peer_cid).
   Future<void> followUser({
     required SquareSession session,
     required String peerCid,
@@ -2132,7 +2132,7 @@ class SquareApiClient
     CitizenProfileCache.invalidateReads(peerCid);
   }
 
-  /// 取消关注一个身份（路径末段 = 目标身份主键 cid_number）。
+  /// 取消关注一个身份（路径末段 = 目标身份主键 cid_number）。 / Unfollow an identity (the end of the path = the primary key of the target identity cid_number).
   Future<void> unfollowUser({
     required SquareSession session,
     required String peerCid,
@@ -2145,8 +2145,8 @@ class SquareApiClient
     CitizenProfileCache.invalidateReads(peerCid);
   }
 
-  /// 开/关对某关注的发帖通知（通知归属挂在关注关系上；须已关注，未关注 Worker 回 409）。
-  /// 路径前段 = 目标身份主键 cid_number。
+  /// 开/关对某关注的发帖通知（通知归属挂在关注关系上；须已关注，未关注 Worker 回 409）。 / Turn on/off the posting notification of a certain follow (the attribution of the notice hangs on the follow relationship; must have been followed, and the worker who has not followed replies 409).
+  /// 路径前段 = 目标身份主键 cid_number。 / Path front section = target identity primary key cid_number.
   Future<void> setNotify({
     required SquareSession session,
     required String peerCid,
@@ -2161,7 +2161,7 @@ class SquareApiClient
     CitizenProfileCache.invalidateReads(peerCid);
   }
 
-  /// 仅启动、重连、切身份或缺失基线时校准；没有周期轮询。
+  /// 仅启动、重连、切身份或缺失基线时校准；没有周期轮询。 / Only calibrate when starting, reconnecting, cutting identity or missing baseline; no cycle polling.
   Future<Map<String, dynamic>> fetchNotificationState({
     required SquareSession session,
   }) => _getJson('/notifications/unread', session: session);
@@ -2280,8 +2280,8 @@ class SquareApiClient
     _decodeResponse(response);
   }
 
-  /// 拉取关注、关注者或互关列表（路由末段 = 目标身份主键 cid_number；列表项为
-  /// 目标身份主键 peer_cid）。
+  /// 拉取关注、关注者或互关列表（路由末段 = 目标身份主键 cid_number；列表项为 / Pull the list of followers, followers or interconnects (the last segment of the route = the target identity primary key cid_number; the list item is
+  /// 目标身份主键 peer_cid）。 / The primary key of the target identity is peer_cid).
   Future<({List<SquareFollowEntry> entries, String? nextCursor})> fetchFollows({
     required String cidNumber,
     required String type,
@@ -2319,7 +2319,7 @@ class SquareApiClient
     SquareSession? session,
     int generation = 0,
   }) async {
-    // 本客户端所有 GET 均是受保护的公民服务业务；没有公民号会话时不得发出请求。
+    // 本客户端所有 GET 均是受保护的公民服务业务；没有公民号会话时不得发出请求。 / All GETs of this client are protected citizen service services; no requests may be issued without a citizen account session.
     if (session == null) {
       throw const SquareApiException(
         '公民服务请求需要已注册身份会话',
@@ -2400,8 +2400,8 @@ class SquareApiClient
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
-  /// 先预留再申请MLS证明；证明完成后重查身份，响应头到达即释放短期预留。
-  /// 不把下载正文放进计量互斥区，网络无回执时保留已发送的不确定消耗。
+  /// 先预留再申请MLS证明；证明完成后重查身份，响应头到达即释放短期预留。 / Reserve first and then apply for the MLS certificate; after the certificate is completed, recheck the identity, and release the short-term reservation as soon as the response head arrives.
+  /// 不把下载正文放进计量互斥区，网络无回执时保留已发送的不确定消耗。 / Do not put the download text into the measurement mutual exclusion area, and keep the uncertain consumption that has been sent when there is no receipt on the network.
   Future<http.StreamedResponse> _sendProtected(
     http.Request request,
     SquareSession? session, {
@@ -2433,7 +2433,7 @@ class SquareApiClient
         if (path == '/chat/access') {
           operation = 'chat';
           actions['chat_connect'] = const {};
-          connectionPreview = true; // 仅预留后续连接，实际扣量由WS握手回执确认。
+          connectionPreview = true; // 仅预留后续连接，实际扣量由WS握手回执确认。 / Only the follow-up connection is reserved, and the actual amount of deduction is confirmed by the WS handshake receipt.
         } else if (path.startsWith('/membergate')) {
           operation = path == '/membergate/overview'
               ? 'creator_overview'
@@ -2455,7 +2455,7 @@ class SquareApiClient
         } else if (path == '/notifications' &&
             request.method == 'GET' &&
             uri.queryParameters['group'] == 'post') {
-          operation = 'square'; // 含帖子摘要的通知分组沿广场会员规则。
+          operation = 'square'; // 含帖子摘要的通知分组沿广场会员规则。 / The notification with the summary of the post is grouped along the square membership rules.
         } else if (path.startsWith('/8964/') &&
             path != '/8964/blocks' &&
             !path.startsWith('/8964/blocks/')) {
@@ -2615,7 +2615,7 @@ class SquareApiClient
           );
         }
       } on FormatException {
-        /* 正式解码器负责报告损坏响应。 */
+        /* 正式解码器负责报告损坏响应。 / The official decoder is responsible for reporting the damage response. */
       }
     }
     return response;
@@ -2675,7 +2675,7 @@ class SquareApiClient
       throw SquareApiException(
         decoded['message']?.toString() ?? '广场服务请求失败',
         statusCode: response.statusCode,
-        // CitizenServe错误码只来自真实error字符串；未知结构保持失败关闭。
+        // CitizenServe错误码只来自真实error字符串；未知结构保持失败关闭。 / CitizenServe error code only comes from the real error string; the unknown structure keeps the failure closed.
         errorCode: decoded['error_code'] is String
             ? decoded['error_code'] as String
             : null,
@@ -2817,7 +2817,7 @@ class SquareApiClient
       media: media,
       resources: resources,
       dailyLimits: dailyLimits,
-      // 保留既有三档聊天展示能力；授权仍由实际会话和宿主聊天许可决定。
+      // 保留既有三档聊天展示能力；授权仍由实际会话和宿主聊天许可决定。 / Retain the existing three-file chat display capability; the authorization is still determined by the actual session and the host chat license.
       chat: const SquareChatQuota(
         textEnabled: true,
         emojiEnabled: true,
@@ -2828,7 +2828,7 @@ class SquareApiClient
         voiceCallEnabled: true,
         videoCallEnabled: true,
       ),
-      // 文本/标题上限来自既有发布协议，动态媒体/周期/存储额度只读服务器plan/limits。
+      // 文本/标题上限来自既有发布协议，动态媒体/周期/存储额度只读服务器plan/limits。 / The text/title upper limit comes from the existing release protocol, and the dynamic media/cycle/storage quota is read-only server plan/limits.
       document: SquareDocumentQuota(
         textMaxChars: 300,
         imageQuality: imageQuality,
@@ -2924,8 +2924,8 @@ class SquareApiClient
               .map(_parseMediaItem)
               .toList(growable: false)
         : const <SquareMediaItem>[];
-    // 文章首图是发布协议的必填项。Worker 已在 prepare/complete 两次校验，客户端
-    // 仍需对 Feed/详情响应失败关闭，禁止把损坏数据伪装成“无首图文章”正常展示。
+    // 文章首图是发布协议的必填项。Worker 已在 prepare/complete 两次校验，客户端 / The first picture of the article is a required item for the release agreement. Worker has checked twice in prepare/complete, the client
+    // 仍需对 Feed/详情响应失败关闭，禁止把损坏数据伪装成“无首图文章”正常展示。 / It is still necessary to turn off the failure of Feed/detail response, and it is forbidden to disguise the damaged data as "article without the first picture" for normal display.
     if (postType == SquarePostType.article &&
         (mediaItems.isEmpty ||
             mediaItems.first.mediaKind != SquareMediaKind.image ||
@@ -2937,8 +2937,8 @@ class SquareApiClient
       author: SquareAuthor(
         accountId: _requireString(data, 'account_id'),
         cidNumber: data['cid_number']?.toString(),
-        // 昵称与头像引用来自Worker的user_data作者投影；缺失时
-        // Flutter 优先按作者永久 CID 稳定选择本地默认昵称和照片；纯访客才按账户兜底。
+        // 昵称与头像引用来自Worker的user_data作者投影；缺失时 / Nickname and avatar quoted from Worker's user_data author projection; when missing
+        // Flutter 优先按作者永久 CID 稳定选择本地默认昵称和照片；纯访客才按账户兜底。 / Flutter selects stable local default nicknames and photos by the author's permanent CID first; only guests fall back to their account.
         displayName:
             (data['display_name']?.toString().trim().isNotEmpty ?? false)
             ? data['display_name'].toString().trim()
@@ -2947,7 +2947,7 @@ class SquareApiClient
             ? data['avatar_key'].toString()
             : fallbackAuthor?.avatarKey,
 
-        // 作者徽章信号（Worker feed 已按去重作者读链身份+会员回填）。
+        // 作者徽章信号（Worker feed 已按去重作者读链身份+会员回填）。 / Author badge signal (Worker feed has been refilled by re-author's reading chain identity + member backfill).
       ),
       postCategory: _parseCategory(data['post_category']),
       postType: postType,
@@ -2976,7 +2976,7 @@ class SquareApiClient
       contentHash: data['content_hash']?.toString(),
       receiptId: data['receipt_id']?.toString(),
       chainBlock: _nullableInt(data['chain_block']),
-      // 竞选目标（预留）：Worker 暂未返回，待公民身份上链落地后填充。
+      // 竞选目标（预留）：Worker 暂未返回，待公民身份上链落地后填充。 / Campaign goal (reserved): Worker has not returned for the time being, and will be filled in after the citizenship is on-chain.
       campaignInstitutionCid: data['campaign_institution_cid']?.toString(),
       campaignPosition: data['campaign_position']?.toString(),
     );
@@ -2992,7 +2992,7 @@ class SquareApiClient
       url: _resolveMediaUrl(url),
       previewUrl: previewUrl.isEmpty ? null : _resolveMediaUrl(previewUrl),
       byteSize: _nullableInt(data['byte_size']),
-      // 横竖屏判定所需原始尺寸；Worker feed 已随 media_items 回传。
+      // 横竖屏判定所需原始尺寸；Worker feed 已随 media_items 回传。 / The horizontal and vertical screen determines the required original size; the Worker feed has been sent back with media_items.
       pixelWidth: _nullableInt(data['pixel_width']),
       pixelHeight: _nullableInt(data['pixel_height']),
     );
@@ -3061,7 +3061,7 @@ class SquareApiClient
         accepted: response.statusCode >= 200 && response.statusCode < 300,
       );
       await session.validateCurrent();
-      // 条件写回执可能丢失。原键已有对象时交给 complete 验证原大小和哈希。
+      // 条件写回执可能丢失。原键已有对象时交给 complete 验证原大小和哈希。 / The conditional write receipt may be lost. When the original key already has an object, give it to complete to verify the original size and hash.
       if (response.statusCode != 412 &&
           (response.statusCode < 200 || response.statusCode >= 300)) {
         await response.stream.drain<void>();
@@ -3140,7 +3140,7 @@ class SquareApiClient
     throw SquareApiException('广场服务响应字段 $key 不合法');
   }
 
-  /// 只接受服务端规范的无填充Base64URL，原始manifest字节不改写。
+  /// 只接受服务端规范的无填充Base64URL，原始manifest字节不改写。 / Only server-standard unfilled Base64URL is accepted, and the original manifest byte will not be rewritten.
 
   static int _asInt(Object? value) {
     if (value is int) return value;
@@ -3166,8 +3166,8 @@ class SquareApiClient
   }
 }
 
-/// 同一个请求对象再次send也重建实际GET；旧authorization/证明头永不透传。
-/// close只关闭此轻量读取器，不关闭SquareApiClient持有的共享HTTPS客户端。
+/// 同一个请求对象再次send也重建实际GET；旧authorization/证明头永不透传。 / The same request object sends again and rebuilds the actual GET; the old authorization/certificate header will never be transmitted.
+/// close只关闭此轻量读取器，不关闭SquareApiClient持有的共享HTTPS客户端。 / Close only turns off this lightweight reader, not the shared HTTPS client held by SquareApiClient.
 final class _ProfileMediaClient extends http.BaseClient {
   _ProfileMediaClient(this.api, this.session);
   final SquareApiClient api;

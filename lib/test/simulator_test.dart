@@ -1,4 +1,4 @@
-// 保留显式设备测试选组入口。
+// 保留显式设备测试选组入口。 / Keep the explicit device test group selection entrance.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
@@ -16,9 +16,9 @@ import '../../user/test/membership/page_test.dart' as membership show main;
 import '../../user/test/identity/session_test.dart' as session show suite93;
 import 'chat_test.dart' as chat;
 
-// 验证未明确选择设备测试时不安装集成测试binding。
+// 验证未明确选择设备测试时不安装集成测试binding。 / Verify that the integrated test binding is not installed when the device test is not clearly selected.
 
-// 复用现有软件回归夹具；真实硬件认证和钥保护由用户真机验收。
+// 复用现有软件回归夹具；真实硬件认证和钥保护由用户真机验收。 / Reuse the existing software regression testing fixtures; real hardware authentication and key protection are accepted by the user's real machine.
 void main() {
   const selected = String.fromEnvironment('SIMULATOR_SUITE');
   if (selected.isEmpty) {

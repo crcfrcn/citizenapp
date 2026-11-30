@@ -1,4 +1,4 @@
-// 验证真实SDK资源共享、未声明调用拒绝及原生库加载。
+// 验证真实SDK资源共享、未声明调用拒绝及原生库加载。 / Verify the real SDK resource sharing, undeclared call rejection and native library loading.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_testing/sdk.dart';
@@ -10,9 +10,9 @@ void main() {
   group('native', _registerNative);
 }
 
-// 验证多个真实SDK共享物理通道及未声明业务调用立即失败。
+// 验证多个真实SDK共享物理通道及未声明业务调用立即失败。 / Verify that multiple real SDKs share physical channels and undeclared business calls will fail immediately.
 
-// 公共夹具只交付明确业务函数；协议能力来自本轮真实Core。
+// 公共夹具只交付明确业务函数；协议能力来自本轮真实Core。 / Public fixtures only deliver clear business functions; protocol capabilities come from this round of real Core.
 void _registerTransport() {
   final core = TestCitizenSdkHarness();
   test('同例多个真实会话不替换仍在使用的物理通道', () async {
@@ -53,7 +53,7 @@ void _registerTransport() {
   });
 }
 
-// 验证加载本轮原生库及成功检查结果复用。
+// 验证加载本轮原生库及成功检查结果复用。 / Verify the loading of this round of native libraries and the reuse of successful inspection results.
 
 void _registerNative() {
   test('原生检查真实加载本轮库，重复检查复用成功结果', () {

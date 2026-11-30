@@ -1,4 +1,4 @@
-// 保留系统保护MLS状态目录及串行执行器。
+// 保留系统保护MLS状态目录及串行执行器。 / Keep the system to protect the MLS status directory and serial actuator.
 
 import 'dart:io';
 
@@ -9,9 +9,9 @@ import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-// 创建并验证聊天自有的系统保护MLS状态目录。
+// 创建并验证聊天自有的系统保护MLS状态目录。 / Create and verify the chat's own system protection MLS status directory.
 
-/// chat 自有的系统保护 MLS 目录；不持有应用供给的包装钥。
+/// chat 自有的系统保护 MLS 目录；不持有应用供给的包装钥。 / Chat's own system protects the MLS directory; it does not hold the packaging key supplied by the application.
 class MlsStateStore {
   const MlsStateStore(
     this.directory, {
@@ -29,7 +29,7 @@ class MlsStateStore {
   String get path => directory.path;
   static const _security = MethodChannel('citizenapp/chat/storage');
 
-  /// 平台插件在任何MLS秘密生成前创建并验证存储保护。
+  /// 平台插件在任何MLS秘密生成前创建并验证存储保护。 / The platform plug-in creates and verifies the storage protection before any MLS secret is generated.
   static Future<MlsStateStore> prepare(String userId) async {
     if (userId.trim().isEmpty || userId.contains(':')) {
       throw ArgumentError('用户身份无效');
@@ -49,7 +49,7 @@ class MlsStateStore {
       throw StateError('MLS保护存储不可用');
     }
     final raw = Directory(result['path'] as String);
-    // App 原生通道逐项核验聊天子目录；只规范系统容器别名，末级链接仍拒绝。
+    // App 原生通道逐项核验聊天子目录；只规范系统容器别名，末级链接仍拒绝。 / App native channels verify the chat subdirectory item by item; only standardize the alias of the system container, and the last link is still rejected.
     if (!raw.isAbsolute) {
       throw const MlsException(MlsErrorCode.directoryInvalid, 'MLS目录必须为绝对路径');
     }
@@ -74,7 +74,7 @@ class MlsStateStore {
     return store;
   }
 
-  /// 聊天隐私擦除入口使用；不读取或删除App钱包存储。
+  /// 聊天隐私擦除入口使用；不读取或删除App钱包存储。 / Chat privacy erase entrance use; do not read or delete App wallet storage.
   static Future<void> erase({String? userId}) async {
     final fixture = debugErase;
     if (fixture != null) {
@@ -84,7 +84,7 @@ class MlsStateStore {
       await fixture(userId);
       return;
     }
-    // 无平台存储夹具的纯Dart测试从未创建系统MLS目录。
+    // 无平台存储夹具的纯Dart测试从未创建系统MLS目录。 / The pure Dart test without platform storage fixtures never creates a system MLS directory.
     if (Platform.environment.containsKey('FLUTTER_TEST') &&
         debugPrepare == null) {
       return;
@@ -116,10 +116,10 @@ class MlsStateStore {
     }
   }
 
-  /// 唯一自动准备入口；合法空目录和中断提交由原生持久事实幂等处理。
+  /// 唯一自动准备入口；合法空目录和中断提交由原生持久事实幂等处理。 / The sole automatic preparation entry point; native durable state handles valid empty directories and interrupted commits idempotently.
   Future<ChatDevice> prepareIdentity() => _identity('prepare');
 
-  /// 只读已有身份；缺失或损坏不得在认证请求中生成新密钥。
+  /// 只读已有身份；缺失或损坏不得在认证请求中生成新密钥。 / Read-only existing identity; missing or damaged shall not generate a new key in the authentication request.
   Future<ChatDevice> readIdentity() => _identity('read');
   Future<ChatDevice> _identity(String action) async {
     await ensureReady();
@@ -142,7 +142,7 @@ class MlsStateStore {
     return identity;
   }
 
-  /// 复用已有MLS身份签固定认证证明；缺状态永不初始化，不写聊天快照。
+  /// 复用已有MLS身份签固定认证证明；缺状态永不初始化，不写聊天快照。 / Reuse the fixed authentication certificate of the existing MLS identity sign; the missing state will never be initialized, and the chat snapshot will not be written.
   Future<MlsAuthenticationProof> signAuthentication({
     required String accountId,
     required int bindingRevision,
@@ -223,7 +223,7 @@ class MlsStateStore {
     });
   }
 
-  /// 附件协议动作使用现有store FFI，只有公开组合同与持久游标可越过边界。
+  /// 附件协议动作使用现有store FFI，只有公开组合同与持久游标可越过边界。 / The action of the annex agreement uses the existing store FFI, and only the public group contract and the persistent cursor can cross the boundary.
   Future<Map<String, dynamic>> attachmentAction(
     String action,
     Map<String, Object?> attachment,
@@ -280,11 +280,11 @@ class MlsStateStore {
     _store('clear_pending');
   }
 
-  /// 本对象没有秘密缓冲；销毁不删除持久化身份。
+  /// 本对象没有秘密缓冲；销毁不删除持久化身份。 / There is no secret buffer for this object; the destruction does not delete the persistent identity.
   void dispose() {}
 }
 
-/// 按会话键串行执行密码学操作，不同会话仍可并行。
+/// 按会话键串行执行密码学操作，不同会话仍可并行。 / Press the session key to perform the cryptography operation serially, and different sessions can still be paralleled.
 final class SerialExecutor {
   final Map<String, Future<void>> _tails = <String, Future<void>>{};
 

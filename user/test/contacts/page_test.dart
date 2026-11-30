@@ -1,4 +1,4 @@
-// 验证通讯录展示、选择和联系人操作。
+// 验证通讯录展示、选择和联系人操作。 / Verify the display, selection and contact operation of the address book.
 
 import 'dart:typed_data';
 import 'package:citizen_system/security/access.dart';
@@ -23,7 +23,7 @@ import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
 import 'package:citizen_user/contacts/service.dart' show ContactSyncPhase, ContactSyncState, UserContact, UserContactService;
 import 'package:citizen_system/theme.dart';
 
-// 验证通讯录统一卡片、资料并发恢复、身份隔离及唯一主页入口。
+// 验证通讯录统一卡片、资料并发恢复、身份隔离及唯一主页入口。 / Verify shared contact cards, concurrent profile recovery, identity isolation, and the sole profile-page entry point.
 
 const _accountId =
     '0x2222222222222222222222222222222222222222222222222222222222222222';
@@ -31,7 +31,7 @@ const _contactAddress = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT';
 const _contactAccountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 
-/// 联系人身份主键 CID 号。通讯录关系按 cid_number 建立，页面直接用它索引公开资料。
+/// 联系人身份主键 CID 号。通讯录关系按 cid_number 建立，页面直接用它索引公开资料。 / The primary key of the contact identity is the CID number. The address book relationship is established according to cid_number, and the page directly uses it to index public information.
 const _contactCidNumber = 'CN220-CTZN2-100000001-2026';
 final _ownerAccount = CitizenWalletStateAccount(
   signMode: CitizenWalletSignMode.hot,
@@ -88,8 +88,8 @@ class _FakeContacts implements UserContactService {
 
   List<UserContact> contacts = <UserContact>[_contact];
 
-  /// `getContacts` 调用次数。未注册时必须为 0——通讯录属主就是 CID,
-  /// 没有 CID 连读都不该读(读了必抛 WalletAuthException 并落成假的「空通讯录」)。
+  /// `getContacts` 调用次数。未注册时必须为 0——通讯录属主就是 CID, / The number of `getContacts` calls. It must be 0 when it is not registered - the owner of the address book is CID,
+  /// 没有 CID 连读都不该读(读了必抛 WalletAuthException 并落成假的「空通讯录」)。 / If you don't read without CID, you should not read it (you must throw away WalletAuthException and become a fake "empty address book").
   int getContactsCalls = 0;
   int syncCalls = 0;
   int flushCalls = 0;
@@ -364,10 +364,10 @@ class _ReadyBusinessGate implements CidBusinessGate {
   );
 }
 
-/// 身份账户缓存 fake:**已注册**。通讯录属主 = CID,页面对未注册身份整页显示注册
-/// 引导,因此常规用例必须注入已注册身份,否则测的全是引导态。
-/// `account_id` 仍返回 null,让点开他人主页时 `_resolveOwnAccount` 回退成「非本人」
-///;避免 instance 触发真链读/真 Isar。
+/// 身份账户缓存 fake:**已注册**。通讯录属主 = CID,页面对未注册身份整页显示注册 / Identity account cache fake: **registered**. Address book belongs to the owner = CID, and the page shows registration for the whole page of unregistered identity.
+/// 引导,因此常规用例必须注入已注册身份,否则测的全是引导态。 / Guide, so the regular use case must inject the registered identity, otherwise the test will be in the boot state.
+/// `account_id` 仍返回 null,让点开他人主页时 `_resolveOwnAccount` 回退成「非本人」 / `account_id` still returns null. When you click on someone else's homepage, `_resolveOwnAccount` will be returned to "non-personal"
+///;避免 instance 触发真链读/真 Isar。 / ; Avoid instance triggering true chain reading/true Isar.
 class _RegisteredIdentityCache implements CurrentUserContext {
   @override
   Future<CurrentUser?> resolve() async =>
@@ -379,7 +379,7 @@ class _RegisteredIdentityCache implements CurrentUserContext {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// 未注册：当前默认账户的本地绑定为空，不回退到其他账户。
+/// 未注册：当前默认账户的本地绑定为空，不回退到其他账户。 / Unregistered: The local binding of the current default account is empty and will not be returned to other accounts.
 class _UnregisteredIdentityCache implements CurrentUserContext {
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
@@ -1127,7 +1127,7 @@ void main() {
     await tester.pumpWidget(_page());
     await tester.pumpAndSettle();
 
-    // 显式竖向图标保证 Android/iOS 一致，不依赖平台自适应默认值。
+    // 显式竖向图标保证 Android/iOS 一致，不依赖平台自适应默认值。 / The explicit vertical icon ensures the consistency of Android/iOS and does not depend on the platform's adaptive default value.
     expect(find.byIcon(Icons.more_vert), findsOneWidget);
     expect(find.byIcon(Icons.more_horiz), findsNothing);
     await tester.tap(find.byTooltip('联系人操作'));
@@ -1194,7 +1194,7 @@ void main() {
       required String peerUserId,
       required String title,
     }) async {
-      // 注入只用于断言路由参数，不替代正式 openDirectChat 实现。
+      // 注入只用于断言路由参数，不替代正式 openDirectChat 实现。 / Injection is only used for assertions routing parameters and does not replace the formal openDirectChat implementation.
       openedPeerCidNumber = peerUserId;
       openedTitle = title;
     }
@@ -1304,13 +1304,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 整页统一引导,不再是假的「空通讯录」。
+    // 整页统一引导,不再是假的「空通讯录」。 / The whole page is unified, and it is no longer a fake "empty address book".
     expect(find.text('尚未注册'), findsOneWidget);
     expect(find.text('注册'), findsOneWidget);
     expect(find.text('还没有联系人'), findsNothing);
     expect(find.byKey(const ValueKey('contact-search')), findsNothing);
 
-    // 短路铁证:通讯录一次都没读。
+    // 短路铁证:通讯录一次都没读。 / Short-circuit iron certificate: I have never read the address book.
     expect(service.getContactsCalls, 0);
   });
 

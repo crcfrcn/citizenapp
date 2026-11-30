@@ -1,4 +1,4 @@
-// 核验创作者价格并协调订阅、换档和取消交易。
+// 核验创作者价格并协调订阅、换档和取消交易。 / Verify the creator's price and coordinate subscription, file change and cancellation of transactions.
 
 import 'package:citizen_user/creator/service.dart' show CreatorApi, CreatorApiException, CreatorApiHttp, CreatorSubscriptionState, CreatorView, creatorPlanFromChain;
 import 'dart:typed_data';
@@ -11,7 +11,7 @@ import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_storage/user.dart' show Member;
 
-// 核对创作者当前档位和价格，协调订阅、换档或取消的单笔交易。
+// 核对创作者当前档位和价格，协调订阅、换档或取消的单笔交易。 / Check the current gear and price of the creator, and coordinate the single transaction of subscription, gear change or cancellation.
 
 class CreatorSubscribeException implements Exception {
   const CreatorSubscribeException(this.message);
@@ -20,10 +20,10 @@ class CreatorSubscribeException implements Exception {
   String toString() => message;
 }
 
-/// 订阅者侧编排：在他人主页订阅 / 取消订阅创作者会员。
+/// 订阅者侧编排：在他人主页订阅 / 取消订阅创作者会员。 / Subscriber-side arrangement: subscribe/unsubscribe to creator members on other people's homepages.
 ///
-/// 用户只为订阅、取消和换档签名；首次扣款、真实公历到期时间与后续自动扣款由
-/// runtime 根据共识时间戳完成，CitizenApp 不提交续费或周期确认。
+/// 用户只为订阅、取消和换档签名；首次扣款、真实公历到期时间与后续自动扣款由 / Users only sign for subscription, cancellation and file change; the first deduction, the real Gregorian expiration time and subsequent automatic deduction are
+/// runtime 根据共识时间戳完成，CitizenApp 不提交续费或周期确认。 / Runtime is completed according to the consensus time stamp, and CitizenApp does not submit renewal or cycle confirmation.
 class CreatorSubscribeService {
   CreatorSubscribeService({
     ChainDataService? chainData,
@@ -123,7 +123,7 @@ class CreatorSubscribeService {
     );
   }
 
-  /// 订阅创作者某档某周期（priceFen=该档该周期价，分）。
+  /// 订阅创作者某档某周期（priceFen=该档该周期价，分）。 / Subscribe to a certain cycle of the creator (priceFen = the price of the file and the cycle, score).
   Future<void> subscribe({
     BuildContext? context,
     required String creatorCid,
@@ -156,7 +156,7 @@ class CreatorSubscribeService {
     }
   }
 
-  /// 取消对某创作者的订阅（撤销按月扣款授权）。
+  /// 取消对某创作者的订阅（撤销按月扣款授权）。 / Cancel the subscription of a creator (revoke the monthly deduction authorization).
   Future<void> cancel({
     BuildContext? context,
     required String creatorCid,
@@ -174,7 +174,7 @@ class CreatorSubscribeService {
     }
   }
 
-  /// 更换创作者档位或周期；同一换档业务只提交这一笔账户签名交易。
+  /// 更换创作者档位或周期；同一换档业务只提交这一笔账户签名交易。 / Change the creator's gear or cycle; only submit this account signature transaction for the same gear change business.
   Future<void> changePlan({
     BuildContext? context,
     required String creatorCid,
@@ -226,9 +226,9 @@ class CreatorSubscribeService {
     );
   }
 
-  /// 当前默认账户经 finalized 闭环验证后，才可成为创作者订阅交易签名者。
-  /// 登记目标归属永久 CID，账户只记录当时的签名与付款事实；自订阅拦截也按
-  /// 不可换绑的 CID 比对。
+  /// 当前默认账户经 finalized 闭环验证后，才可成为创作者订阅交易签名者。 / The current default account can only become the creator's subscription transaction signer after finalized closed-loop verification.
+  /// 登记目标归属永久 CID，账户只记录当时的签名与付款事实；自订阅拦截也按 / The registration target belongs to permanent CID, and the account only records the signature and payment facts at that time; self-subscription interception is also according to
+  /// 不可换绑的 CID 比对。 / Non-replaceable CID comparison.
   Future<FinalizedIdentity> _requireIdentity() async {
     final identity = await _identityResolver.resolve();
     if (identity == null || !identity.isRegistered) {
@@ -254,7 +254,7 @@ class CreatorSubscribeService {
         await _retryRegistrations(s);
       }
     } on Exception {
-      /* 已上链，仅待下一次真实会话重试登记。 */
+      /* 已上链，仅待下一次真实会话重试登记。 / It has been on the chain, just waiting for the next real session to retry to register. */
     }
   }
 
@@ -288,7 +288,7 @@ class CreatorSubscribeService {
         _registered.add('${s.cidNumber}:${item.key}');
       }
     } on Exception {
-      /* 已上链动作不因云端不可用而重签；仅保留必要登记目标。 */
+      /* 已上链动作不因云端不可用而重签；仅保留必要登记目标。 / The on-chain action will not be re-signed because the cloud is not available; only the necessary registration targets are retained. */
     }
   }
 }

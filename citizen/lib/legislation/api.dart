@@ -1,4 +1,4 @@
-// 原立法服务接口。
+// 原立法服务接口。 / The original legislative service interface.
 
 import 'package:citizen_storage/user.dart' as wallet_store show LawSnapshot;
 
@@ -22,13 +22,13 @@ import 'package:citizen_citizen/legislation/data.dart'
 
 import 'package:citizen_storage/user.dart' hide Group;
 
-// 通过SDK读取最终链法律、版本及不可修改条款清单。
+// 通过SDK读取最终链法律、版本及不可修改条款清单。 / Read the final chain law, version and list of unmodifying clauses through SDK.
 
-// LegislationApi 客户端(机构界面整合)——读链上法律 + 宪法不可修改条款 manifest。
+// LegislationApi 客户端(机构界面整合)——读链上法律 + 宪法不可修改条款 manifest。 / LegislationApi client (institutional interface integration) - read the law on the chain + the constitution cannot be modified clause manifest.
 //
-// `list_laws` 走 runtime API(state_call);`law/law_version` 与
-// `ConstitutionImmutableManifest` 走 finalized storage 精确 key 读取。全部经
-// `legislation_codec` 镜像解码。
+// `list_laws` 走 runtime API(state_call);`law/law_version` 与 / `list_laws` go runtime API(state_call);`law/law_version` and
+// `ConstitutionImmutableManifest` 走 finalized storage 精确 key 读取。全部经 / `ConstitutionImmutableManifest` goes to finalized storage precise key reading. All scriptures
+// `legislation_codec` 镜像解码。 / `legislation_codec` mirror decoding.
 
 class LegislationApi {
   LegislationApi({
@@ -73,14 +73,14 @@ class LegislationApi {
   final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
   _getStorage;
 
-  // 会话内内存缓存(法律体量大、改动稀;同实例复用避免重拉,尤其宪法 219KB)。
-  // 本机持久快照只写 law；链上 finalized 仍是真源。
+  // 会话内内存缓存(法律体量大、改动稀;同实例复用避免重拉,尤其宪法 219KB)。 / In-session memory cache (large legal volume and sparse changes; reuse with the same instance to avoid re-pull, especially the Constitution 219KB).
+  // 本机持久快照只写 law；链上 finalized 仍是真源。 / The persistent snapshot of this machine only writes law; the finalized on the chain is still the true source.
   final Map<int, Law> _lawCache = {};
   final Map<String, LawVersion> _versionCache = {};
   final Map<String, LawVersionLabel> _versionLabelCache = {};
   ImmutableManifest? _manifestCache;
 
-  /// 某层级+行政区范围下的全部 law_id(`list_laws(tier, region)`)。
+  /// 某层级+行政区范围下的全部 law_id(`list_laws(tier, region)`)。 / All law_id(`list_laws(tier, region)`) within a certain level + administrative region.
   Future<List<int>> listLaws(LawTier tier, LawRegion region) async {
     final finalized = await _getFinalizedHead();
     final raw = await _callRuntimeApi(
@@ -91,7 +91,7 @@ class LegislationApi {
     return decodeLawIds(raw);
   }
 
-  /// 法律主记录(`law(law_id)`,不存在返回 null)。
+  /// 法律主记录(`law(law_id)`,不存在返回 null)。 / Legal master record (`law(law_id)`, no return null).
   Future<Law?> law(int lawId, {bool forceRefresh = false}) async {
     final cached = _lawCache[lawId];
     if (!forceRefresh && cached != null) return cached;
@@ -103,7 +103,7 @@ class LegislationApi {
     return law;
   }
 
-  /// 法律某版本正文(`law_version(law_id, version)`,不存在返回 null)。
+  /// 法律某版本正文(`law_version(law_id, version)`,不存在返回 null)。 / The body of a certain version of the law (`law_version(law_id, version)`, there is no return null).
   Future<LawVersion?> lawVersion(
     int lawId,
     int version, {
@@ -120,7 +120,7 @@ class LegislationApi {
     return v;
   }
 
-  /// 法律版本展示标签(`LawVersionLabels[(law_id, version)]`,不存在返回 null)。
+  /// 法律版本展示标签(`LawVersionLabels[(law_id, version)]`,不存在返回 null)。 / The legal version display label (`LawVersionLabels[(law_id, version)]`, there is no return null).
   Future<LawVersionLabel?> lawVersionLabel(
     int lawId,
     int version, {
@@ -137,7 +137,7 @@ class LegislationApi {
     return label;
   }
 
-  /// 宪法不可修改条款 manifest(展示「不可修改条款」徽章用)。
+  /// 宪法不可修改条款 manifest(展示「不可修改条款」徽章用)。 / The manifest of the non-modifying clauses of the Constitution (for displaying the badge of "non-modifying clauses").
   Future<ImmutableManifest?> immutableManifest({
     bool forceRefresh = false,
   }) async {
@@ -148,7 +148,7 @@ class LegislationApi {
     return _manifestCache = decodeImmutableManifest(raw);
   }
 
-  /// 读取本机法律主记录快照；只作首屏展示,不得替代链上 finalized 真源。
+  /// 读取本机法律主记录快照；只作首屏展示,不得替代链上 finalized 真源。 / Read the snapshot of the local legal main record; only for the first screen display, and cannot replace the finalized source on the chain.
   Future<Law?> localLaw(int lawId) async {
     final raw = await _readRaw(_lawKey(lawId));
     if (raw == null) return null;
@@ -161,7 +161,7 @@ class LegislationApi {
     }
   }
 
-  /// 读取本机法律版本正文快照；后台会用链上内容哈希核对是否更新。
+  /// 读取本机法律版本正文快照；后台会用链上内容哈希核对是否更新。 / Read the snapshot of the text of the local legal version; the background will use the on-chain content hash to check whether it is updated.
   Future<LawVersion?> localLawVersion(int lawId, int version) async {
     final raw = await _readRaw(_versionKey(lawId, version));
     if (raw == null) return null;
@@ -174,7 +174,7 @@ class LegislationApi {
     }
   }
 
-  /// 读取本机版本标签快照；只作显示兜底,链上 finalized storage 仍是真源。
+  /// 读取本机版本标签快照；只作显示兜底,链上 finalized storage 仍是真源。 / Read the local version-label snapshot only as a display fallback; finalized on-chain storage remains the source of truth.
   Future<LawVersionLabel?> localLawVersionLabel(int lawId, int version) async {
     final raw = await _readRaw(_versionLabelKey(lawId, version));
     if (raw == null) return null;
@@ -187,7 +187,7 @@ class LegislationApi {
     }
   }
 
-  /// 读取本机不可修改条款清单快照。
+  /// 读取本机不可修改条款清单快照。 / Read the snapshot of the non-modifying clause list of this machine.
   Future<ImmutableManifest?> localImmutableManifest() async {
     final raw = await _readRaw(_manifestKey);
     if (raw == null) return null;
@@ -259,7 +259,7 @@ class LegislationApi {
         await isar.collection<wallet_store.LawSnapshot>().putByStateKey(row);
       });
     } on Object {
-      // 本机快照写入失败不影响链上读取；下次进入最多回到首屏等待。
+      // 本机快照写入失败不影响链上读取；下次进入最多回到首屏等待。 / The failure of the native snapshot writing does not affect the reading on the chain; the next time you enter, you can wait back to the first screen at most.
     }
   }
 }

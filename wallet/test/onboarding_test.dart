@@ -1,4 +1,4 @@
-// 验证创建与导入钱包，保留各来源测试生命周期。
+// 验证创建与导入钱包，保留各来源测试生命周期。 / Verify the creation and import of the wallet, and keep each source to test lifecycle.
 
 import 'dart:async';
 
@@ -12,16 +12,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
 
-// 验证创建与导入钱包。
+// 验证创建与导入钱包。 / Verify the creation and import of the wallet.
 
 void main() {
   group('create_wallet_onboarding_page_test', suite29);
   group('import_wallet_page_test', suite30);
 }
 
-// 验证词数及SDK准备提交、备份保护和退出后的迟到隔离。
+// 验证词数及SDK准备提交、备份保护和退出后的迟到隔离。 / Verify the number of words and SDK preparation submission, backup protection and late isolation after exit.
 
-// 准备、提交和资源全部来自真实Core；只控制App读取/交付的时序，不读取或记录助记词内容。
+// 准备、提交和资源全部来自真实Core；只控制App读取/交付的时序，不读取或记录助记词内容。 / Preparation, submission and resources all come from the real Core; only control the timing of App reading/delivery, and do not read or record the content of mnemonic phrase.
 Future<void> _until(WidgetTester tester, bool Function() done) async {
   for (var i = 0; i < 150 && !done(); i++) {
     await tester.runAsync(
@@ -270,7 +270,7 @@ void suite29() {
       (await t.runAsync(() => core.sdk.getWalletState().result))!.hotProfile,
       isNotNull,
     );
-    // SDK提交已消费准备资源；仍能显示备份证明词副本在提交前取得，不能从已提交资源补读。
+    // SDK提交已消费准备资源；仍能显示备份证明词副本在提交前取得，不能从已提交资源补读。 / SDK submits consumed preparation resources; it can still show that a copy of the backup certificate is obtained before submission, and cannot be supplemented from the submitted resources.
     await t.runAsync(
       () => expectLater(
         prepared!.recoveryPhrase(),
@@ -378,7 +378,7 @@ void suite29() {
   });
 }
 
-// 验证导入取消、失败重试及原输入和密码确认保持。
+// 验证导入取消、失败重试及原输入和密码确认保持。 / Verify the import cancellation, fail to retry, and the original input and password confirmation are maintained.
 
 void suite30() {
   TestWidgetsFlutterBinding.ensureInitialized();

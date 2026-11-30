@@ -1,10 +1,10 @@
-// 验证原日志行为。
+// 验证原日志行为。 / Verify the behavior of the original log.
 
 import 'dart:async';
 import 'package:citizen_system/log.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证资料和提案日志只包含闭集结果、版本及固定失败阶段。
+// 验证资料和提案日志只包含闭集结果、版本及固定失败阶段。 / Verification materials and proposal logs only contain closed set results, versions and fixed failure stages.
 
 void main() {
   test('提案详情固定失败阶段在正式日志可用，不泄露异常正文或身份', () async {

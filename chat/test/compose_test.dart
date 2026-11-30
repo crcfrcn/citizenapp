@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:io';
 
@@ -6,7 +6,7 @@ import 'package:chat/compose/sticker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证全部内置贴纸PNG可从实际资源包加载。
+// 验证全部内置贴纸PNG可从实际资源包加载。 / Verify that all built-in sticker PNG can be loaded from the actual resource package.
 
 void _registerAssets() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -28,7 +28,7 @@ void _registerAssets() {
   });
 }
 
-// 验证贴纸清单、磁盘资源、分类和标识的一一对应。
+// 验证贴纸清单、磁盘资源、分类和标识的一一对应。 / Verify the one-to-one correspondence of the sticker list, disk resources, classification and identification.
 
 void _registerStickerPack() {
   test('清单 ⇔ 磁盘 png 一一对应,零死引用零孤儿', () {
@@ -42,9 +42,9 @@ void _registerStickerPack() {
         .map((n) => n.substring(0, n.length - 4))
         .toSet();
     final listIds = StickerPack.items.map((item) => item.id).toSet();
-    // 清单每个 id 都有磁盘 png(渲染不会死引用)
+    // 清单每个 id 都有磁盘 png(渲染不会死引用) / Each id of the list has a disk png (rendering will not be dead reference)
     expect(listIds.difference(diskIds), isEmpty, reason: '清单有 id 缺对应 png');
-    // 磁盘每个 png 都在清单(不留孤儿资产打包进 app)
+    // 磁盘每个 png 都在清单(不留孤儿资产打包进 app) / Each png of the disk is on the list (no orphan assets are packaged into the app)
     expect(diskIds.difference(listIds), isEmpty, reason: '磁盘有孤儿 png');
   });
 

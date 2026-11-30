@@ -1,4 +1,4 @@
-// 交易记录列表页面。
+// 交易记录列表页面。 / Transaction record list page.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_topup/page.dart';
@@ -26,7 +26,7 @@ import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 import 'package:citizen_system/theme.dart';
 
-// 按账户分页展示本机流水和详情，合并变更并隔离迟到查询。
+// 按账户分页展示本机流水和详情，合并变更并隔离迟到查询。 / Display the local flow and details by account paging, merge changes and isolate late inquiries.
 
 class TransactionHistoryPage extends StatefulWidget {
   const TransactionHistoryPage({
@@ -124,8 +124,8 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage>
     return _readRecords(append: true);
   }
 
-  /// 同一账户串行读取本机窗口；读取期间的多次库变更合并为一次后续刷新。
-  /// 新账户不等待旧账户的 Future，充值完整回执叠加到查询结果，不另行取回订单。
+  /// 同一账户串行读取本机窗口；读取期间的多次库变更合并为一次后续刷新。 / The same account serially reads the local window; multiple library changes during the reading period are combined into a subsequent refresh.
+  /// 新账户不等待旧账户的 Future，充值完整回执叠加到查询结果，不另行取回订单。 / The new account does not wait for the Future of the old account. The complete recharge receipt is superimposed on the query result, and the order is not retrieved separately.
   Future<void> _readRecords({bool firstPage = false, bool append = false}) {
     final active = _readFlight;
     if (active != null) {
@@ -196,7 +196,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage>
     return task;
   }
 
-  /// 后台变更只重查已加载窗口，不增加远端查询或重置用户的分页位置。
+  /// 后台变更只重查已加载窗口，不增加远端查询或重置用户的分页位置。 / Background changes only recheck the loaded window, and do not add remote queries or reset the user's paging location.
   @override
   Future<void> onTxRecordsChanged() =>
       _records.isEmpty ? _loadFirstPage() : _readRecords();
@@ -298,7 +298,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage>
   }
 }
 
-// ─── 交易详情页 ──────────────────────────────────────────────
+// ─── 交易详情页 ────────────────────────────────────────────── / ─── Transaction details page ────────────────────────────────────────
 
 class LocalTxRecordDetailPage extends StatefulWidget {
   const LocalTxRecordDetailPage({super.key, required this.record});

@@ -1,4 +1,4 @@
-// 集中定义HTTPS服务边界、媒体凭据规则和绑定真实请求的MLS证明头。
+// 集中定义HTTPS服务边界、媒体凭据规则和绑定真实请求的MLS证明头。 / Centrally define HTTPS service boundaries, media credentials rules and MLS headers that bind real requests.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -6,9 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:citizen_system/log.dart';
 import 'auth.dart' as mls;
 
-// 限定正式服务及媒体来源，以禁止重定向的HTTPS客户端隔离凭据。
+// 限定正式服务及媒体来源，以禁止重定向的HTTPS客户端隔离凭据。 / Restrict official services and media sources to prohibit redirected HTTPS client isolation credentials.
 
-/// CitizenServe的唯一API根；能力URL只能在相同origin、准确路径上使用。
+/// CitizenServe的唯一API根；能力URL只能在相同origin、准确路径上使用。 / The only API root of CitizenServe; the ability URL can only be used in the same origin and accurate path.
 class CitizenServeApiConfig {
   static const production = 'https://www.crcfrcn.com/api';
   static const mediaOrigin = 'https://media.crcfrcn.com';
@@ -49,7 +49,7 @@ class CitizenServeApiConfig {
     return uri;
   }
 
-  /// 业务媒体只向所属正式媒体域交付会话头；外域、非HTTPS和带能力查询的地址不带凭据。
+  /// 业务媒体只向所属正式媒体域交付会话头；外域、非HTTPS和带能力查询的地址不带凭据。 / Business media only delivers session headers to their official media domains; addresses with external domains, non-HTTPS and capability queries do not have credentials.
   static Map<String, String> mediaHeaders(
     String value,
     Map<String, String>? headers,
@@ -76,7 +76,7 @@ class CitizenServeApiConfig {
   }
 }
 
-// 中文注释：共用真实 Client 边界只发送 HTTPS；关闭重定向以阻断服务端降级。
+// 中文注释：共用真实 Client 边界只发送 HTTPS；关闭重定向以阻断服务端降级。 / Chinese comment: Share the real Client boundary and only send HTTPS; turn off the redirection to block the server downgrade.
 class HttpsOnlyClient extends http.BaseClient {
   HttpsOnlyClient(this._inner);
   final http.Client _inner;
@@ -115,10 +115,10 @@ class HttpsOnlyClient extends http.BaseClient {
       status = response.statusCode;
       headersMicros = clock.elapsedMicroseconds;
       report('headers');
-      // yield*随原消费者读取，透传背压、取消和异常，不预读或检查正文。
+      // yield*随原消费者读取，透传背压、取消和异常，不预读或检查正文。 / Yield* reads with the original consumer, transmits back pressure, cancellation and abnormality, does not pre-read or check the text.
       Stream<List<int>> body() async* {
         try {
-          // yield*会直接转发流错误，不会抛回生成器；须在原错误转发处记失败。
+          // yield*会直接转发流错误，不会抛回生成器；须在原错误转发处记失败。 / Yield* will directly forward the flow error and will not be thrown back to the generator; the failure must be recorded at the original error forwarding.
           yield* response.stream.handleError((Object error, StackTrace stack) {
             finish('error');
             Error.throwWithStackTrace(error, stack);
@@ -152,7 +152,7 @@ class HttpsOnlyClient extends http.BaseClient {
   void close() => _inner.close();
 }
 
-/// 仅在内存匹配正式服务；动态路径、查询、头和正文不交给日志接口。
+/// 仅在内存匹配正式服务；动态路径、查询、头和正文不交给日志接口。 / Only the memory matches the formal service; the dynamic path, query, header and body are not handed over to the log interface.
 String? _httpStage(Uri uri) {
   if (uri.origin == CitizenServeApiConfig.mediaOrigin &&
       uri.path.startsWith('/square/')) {
@@ -185,9 +185,9 @@ String? _httpStage(Uri uri) {
   };
 }
 
-// 冻结真实HTTP请求正文，以同一MLS设备签发绑定完整目标的证明。
+// 冻结真实HTTP请求正文，以同一MLS设备签发绑定完整目标的证明。 / Freeze the real HTTP request body and issue a certificate of binding the complete target with the same MLS device.
 
-/// 只接受实际请求结构，不能用普通登录能力签任意消息。
+/// 只接受实际请求结构，不能用普通登录能力签任意消息。 / Only the actual request structure is accepted, and arbitrary messages cannot be signed with ordinary login capabilities.
 typedef MlsRequestAuthenticator =
     Future<Map<String, String>> Function({
       required String method,
@@ -210,7 +210,7 @@ Future<Map<String, String>> squareRequestHeaders({
   authenticate: authenticate,
 );
 
-/// 正文不可变副本直接用于SDK摘要；查询和/api前缀原样保留。
+/// 正文不可变副本直接用于SDK摘要；查询和/api前缀原样保留。 / The unchangeable copy of the body is directly used for the SDK summary; the query and /api prefix are retained as they are.
 Future<Map<String, String>> squareRequestHeadersForBytes({
   required String method,
   required Uri uri,

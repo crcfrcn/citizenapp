@@ -1,4 +1,4 @@
-// 编辑本人公开资料、头像和背景。
+// 编辑本人公开资料、头像和背景。 / Edit my public information, avatar and background.
 
 import 'dart:io';
 import 'dart:typed_data';
@@ -11,13 +11,13 @@ import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/api.dart' show SquareApiException, SquarePreflightException, SquareSession;
 import 'package:citizen_system/theme.dart';
 
-// 编辑本人公开昵称、签名、头像及背景并提交资料更新。
+// 编辑本人公开昵称、签名、头像及背景并提交资料更新。 / Edit your own nickname, signature, avatar and background and submit information updates.
 
-/// 编辑本人公开资料：公开昵称 + 签名 + 头像 + 背景。
+/// 编辑本人公开资料：公开昵称 + 签名 + 头像 + 背景。 / Edit my public information: public nickname + signature + avatar + background.
 ///
-/// 公开昵称唯一真源是按 `cid_number` 寻址的 `display_name`；本机钱包名只是
-/// 钱包标签，本页不得读取或修改它。
-/// 头像/背景上传到 R2（不上链），保存时随 `PUT /user/profile` 提交内容哈希。
+/// 公开昵称唯一真源是按 `cid_number` 寻址的 `display_name`；本机钱包名只是 / The only true source of the public nickname is `display_name` addressed by `cid_number`; the name of the local wallet is only
+/// 钱包标签，本页不得读取或修改它。 / Wallet label, this page is not allowed to read or modify it.
+/// 头像/背景上传到 R2（不上链），保存时随 `PUT /user/profile` 提交内容哈希。 / The avatar/background is uploaded to R2 (not on the chain), and the content is submitted with `PUT /user/profile` when saving.
 class CitizenProfileEditPage extends StatefulWidget {
   const CitizenProfileEditPage({
     super.key,
@@ -30,7 +30,7 @@ class CitizenProfileEditPage extends StatefulWidget {
     this.imagePicker,
   });
 
-  /// 主页身份主键 cid_number（默认头像/背景的稳定派生种子，也是资料寻址主键）。
+  /// 主页身份主键 cid_number（默认头像/背景的稳定派生种子，也是资料寻址主键）。 / The main key of the home page identity is cid_number (the stable derived seed of the default avatar/background, which is also the primary key of data addressing).
   final String cidNumber;
   final CitizenProfile? initialProfile;
   final CitizenProfileApi? api;
@@ -54,7 +54,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
   static const int _displayNameMax = 40;
   static const int _bioMax = 160;
 
-  // 与现有服务端一致按UTF-16计长；只校验，不截断表情或改写输入法组合区。
+  // 与现有服务端一致按UTF-16计长；只校验，不截断表情或改写输入法组合区。 / Consistent with the existing server, it is calculated according to UTF-16; only verify, do not truncate the expression or rewrite the input method combination area.
   String? _bioError(String bio) =>
       bio.length > _bioMax ? '个性签名长度超过$_bioMax，请缩短后保存' : null;
 
@@ -80,7 +80,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
     _cache = widget.cache ?? const CitizenProfileCache();
     _assetService = widget.assetService ?? ProfileAssetService();
     _imagePicker = widget.imagePicker ?? ImagePicker();
-    // 公开昵称只从资料真源预填；空资料使用稳定默认昵称，不读取本机钱包标签。
+    // 公开昵称只从资料真源预填；空资料使用稳定默认昵称，不读取本机钱包标签。 / The public nickname is only pre-filled from the real source of the data; the blank data uses a stable default nickname and does not read the local wallet label.
     _nameController = TextEditingController(
       text: widget.initialProfile?.displayName ?? '',
     );
@@ -113,7 +113,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
       final local = await CitizenProfileMediaCache().read(profile);
       if (mounted) setState(() => _media = local);
     } catch (_) {
-      /* 缺失时保持占位，编辑页不自动下载。 */
+      /* 缺失时保持占位，编辑页不自动下载。 / When missing, keep the placeholder, and the editing page will not be downloaded automatically. */
     }
   }
 
@@ -148,7 +148,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
     setState(() => _saving = true);
     try {
       final pending = await _cache.readUpdate(widget.cidNumber);
-      // 同页已持有成功回执时，只重试本地收尾；重新进入则先核对云端事实。
+      // 同页已持有成功回执时，只重试本地收尾；重新进入则先核对云端事实。 / If the current page already holds a successful receipt, retry local completion only; when reopening the page, first verify the cloud facts.
       if (pending?.jobState == 'confirmed' &&
           _savedRemotely != null &&
           _cache.updateMatches(pending!, _savedRemotely!)) {
@@ -171,7 +171,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
         throw StateError('资料修改身份已变化');
       }
       if (pending != null) {
-        // 重启后先读取远端事实；未能证明成功时不自动重放PUT。
+        // 重启后先读取远端事实；未能证明成功时不自动重放PUT。 / After restarting, read the remote fact first; if it fails to prove success, the PUT will not be automatically replayed.
         final remote = await _api.fetchProfile(
           widget.cidNumber,
           session: session,
@@ -203,7 +203,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
         final request = Map<String, String>.from(
           jsonDecode(pending.requestData) as Map,
         );
-        // 用户确认恢复后重传原始已规范化图片，不能假设旧R2媒体仍存在。
+        // 用户确认恢复后重传原始已规范化图片，不能假设旧R2媒体仍存在。 / After the user confirms the recovery, the original standardized picture will be retransmitted. It cannot be assumed that the old R2 media still exists.
         for (final role in ['avatar', 'banner']) {
           final hash = request['${role}_hash'];
           if (hash == null || hash.isEmpty) continue;
@@ -281,7 +281,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
       );
       final updated = await _sendUpdate(session, request);
 
-      // 远端成功后保留响应；本地失败时只重试本地事务，不再次上传或修改远端。
+      // 远端成功后保留响应；本地失败时只重试本地事务，不再次上传或修改远端。 / Retain the response after remote success. If local work fails, retry only the local transaction; do not upload again or modify the remote data again.
       await _cache.confirmUpdate(updated);
       _savedRemotely = updated;
       await _saveLocal();
@@ -302,12 +302,12 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
     }
   }
 
-  /// 远端成功后的本地收尾只提交一次资料和图片，失败保持页面供重试。
+  /// 远端成功后的本地收尾只提交一次资料和图片，失败保持页面供重试。 / After remote success, local completion commits the profile and images only once; on failure, keep the page available for retry.
   Future<CitizenProfile> _sendUpdate(
     SquareSession session,
     Map<String, String> request,
   ) {
-    // 已准备请求的恢复也执行相同校验，不把超限正文再次发送给服务端。
+    // 已准备请求的恢复也执行相同校验，不把超限正文再次发送给服务端。 / The recovery that has been prepared to be requested will also perform the same verification, and the over-limit text will not be sent to the server again.
     final error = _bioError(request['profile_bio'] ?? '');
     if (error != null) {
       throw SquarePreflightException(error, 'profile_field_too_long');

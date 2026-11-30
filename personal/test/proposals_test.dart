@@ -1,4 +1,4 @@
-// 个人多签proposals功能回归，保留迁入用例和断言。
+// 个人多签proposals功能回归，保留迁入用例和断言。 / Personal multi-sign proposals function regression testing, keep moving in use cases and assertions.
 
 import 'package:flutter/material.dart';
 
@@ -15,12 +15,12 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 原用例所属：personal/test/personal_proposal_history_service_test.dart
-// 验证个人多签历史的本地更新、状态和快照，以及链读取失败路径。
+// 原用例所属：personal/test/personal_proposal_history_service_test.dart / The original use case belongs to: personal/test/personal_proposal_history_service_test.dart
+// 验证个人多签历史的本地更新、状态和快照，以及链读取失败路径。 / Verify the local updates, status and snapshots of the personal multi-sign history, as well as the chain reading failure path.
 
-/// 离线链读取函数：本单测只验证 Isar 持久层，注入它切断真链依赖。
-/// 可达探针为 false(等价「链不可达 → 仅返回本机 Isar」)。避免本机是否连着真链
-/// 造成 flaky;配合服务端「链不可达不删幽灵」的容错回退,写入的历史必被完整读回。
+/// 离线链读取函数：本单测只验证 Isar 持久层，注入它切断真链依赖。 / Offline chain reading function: This single test only verifies the Isar persistence layer and injects it to cut off the real chain dependency.
+/// 可达探针为 false(等价「链不可达 → 仅返回本机 Isar」)。避免本机是否连着真链 / The probe can be false (equivalent to "chain unreachable → only return to the local Isar"). Avoid whether this machine is connected to the real chain.
+/// 造成 flaky;配合服务端「链不可达不删幽灵」的容错回退,写入的历史必被完整读回。 / Cause flaky; with the fault tolerance of the server's "chain cannot be reached without deleting the ghost", the written history must be read back completely.
 class PersonalproposalhistoryserviceOfflineChain extends TestChainReads {
   @override
   Future<CitizenChainSyncStatus> getSyncStatus() async {
@@ -110,7 +110,7 @@ void _registerPersonalproposalhistoryservice() {
       service.debugDecodeActionFromProposalData(
         wrap([
           ...utf8.encode('multisig'),
-          0, // actor_cid_number: None（个人多签）
+          0, // actor_cid_number: None（个人多签） / actor_cid_number: None (personal multiple signatures)
           ...List.filled(32, 1), // funding_account_id
           ...List.filled(32, 2), // beneficiary
           ...List.filled(16, 0), // amount
@@ -178,7 +178,7 @@ void _registerPersonalproposalhistoryservice() {
 
     await Future<void>.delayed(const Duration(milliseconds: 5));
 
-    // 二次写入只更新投票计数和状态,不传 snapshot
+    // 二次写入只更新投票计数和状态,不传 snapshot / The second write only updates the vote count and status, and does not send snapshots.
     await service.recordOrUpdate(
       accountId: personalAccount,
       proposalId: BigInt.from(7),
@@ -405,7 +405,7 @@ void _registerMovedPersonalViews() {
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(nameElement),
       )..layout();
-      // 按真实字号测量，避免布局缩放导致固定像素断言误判；展示的六字不得被裁短。
+      // 按真实字号测量，避免布局缩放导致固定像素断言误判；展示的六字不得被裁短。 / Measure according to the real font size to avoid the misjudgment of fixed pixel assertions due to layout scaling; the six characters displayed must not be shortened.
       expect(
         tester.getSize(find.text(names.$2)).width + 0.1,
         greaterThanOrEqualTo(painter.width),

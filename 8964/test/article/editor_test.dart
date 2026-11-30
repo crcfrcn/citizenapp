@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'dart:convert';
 
@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证规范Delta、字号和登记字体的真实只读渲染。
+// 验证规范Delta、字号和登记字体的真实只读渲染。 / Verify the real read-only rendering of Delta, font size and registered font.
 
 void _registerArticleRichTextView() {
   testWidgets('字体真实登记名与消费者文本样式一致', (tester) async {
@@ -131,7 +131,7 @@ void _registerArticleRichTextView() {
   });
 }
 
-// 验证文章Delta样式白名单、规范换行及字号编辑。
+// 验证文章Delta样式白名单、规范换行及字号编辑。 / Verify the delta style whitelist of the article, standard line line change and font size editing.
 
 void _registerArticleSectionEditor() {
   test('资源包字体仅在Quill消费侧限定包名，持久协议不变', () {

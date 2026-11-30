@@ -1,4 +1,4 @@
-// 验证同块批读、绑定闭环、按需读取及失败边界。
+// 验证同块批读、绑定闭环、按需读取及失败边界。 / Verify the same-block batch reading, binding closed loop, on-demand reading and failure boundary.
 
 import 'dart:convert';
 import 'dart:typed_data';

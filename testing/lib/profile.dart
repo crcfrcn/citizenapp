@@ -1,4 +1,4 @@
-// 提供用户资料、会话和缓存的合成测试实现。
+// 提供用户资料、会话和缓存的合成测试实现。 / Provide synthetic test implementation of user data, session and cache.
 
 import 'dart:async';
 
@@ -18,7 +18,7 @@ import 'package:citizen_user/profile/data.dart'
         CitizenProfileLoadResult,
         CitizenProfileLoadStatus;
 
-// 提供用户资料、会话和缓存的合成测试实现。
+// 提供用户资料、会话和缓存的合成测试实现。 / Provide synthetic test implementation of user data, session and cache.
 
 const String kOwner =
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
@@ -111,9 +111,9 @@ CitizenProfile sampleProfile({
     bannerKey: bannerKey,
     cidNumber: cidNumber ?? (certified ? 'CN001-CTZN-000000001-2026' : null),
     isCertified: certified,
-    // 认证真源=链上身份档位；默认认证=投票公民，未认证=访客。
+    // 认证真源=链上身份档位；默认认证=投票公民，未认证=访客。 / Authentication of true source = on-chain identity gear; default authentication = voting citizen, unauthentication = visitor.
     cidLevel: cidLevel ?? (certified ? 'voting' : 'visitor'),
-    // 会员默认未购买；传合法 member_level 才显示对应档位色与对勾。
+    // 会员默认未购买；传合法 member_level 才显示对应档位色与对勾。 / The member did not purchase by default; the legal member_level only shows the corresponding gear color and check mark.
     memberLevel: memberLevel,
     membergateActive: membergateActive ?? (memberLevel != null),
     following: 2,

@@ -1,4 +1,4 @@
-// 通过原链调用发布内容，保留交易结果与事件确认。
+// 通过原链调用发布内容，保留交易结果与事件确认。 / Publish content through original chain calls, retaining transaction results and event confirmation.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -9,7 +9,7 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-// 准备广场发布链调用，关联本次签名并核对准确最终执行结果。
+// 准备广场发布链调用，关联本次签名并核对准确最终执行结果。 / Prepare to publish the chain call on the plaza, associate this signature and verify the accurate final execution result.
 
 class SquareChainPublishedResult {
   const SquareChainPublishedResult({
@@ -31,7 +31,7 @@ class SquareChainPublishException implements Exception {
 
   final String message;
 
-  /// 只有 finalized ExtrinsicFailed 等确定未写入 SquarePosts 的结果才允许清理上传。
+  /// 只有 finalized ExtrinsicFailed 等确定未写入 SquarePosts 的结果才允许清理上传。 / Only finalized ExtrinsicFailed results that are confirmed not to be written to SquarePosts allow for cleanup of uploads.
   final bool canAbortUpload;
 
   @override
@@ -247,7 +247,7 @@ class SquareChainService implements SquarePostChainPublisher {
 
     final events = _events;
     final getHistory = _getHistory;
-    // 同一准备标识观察 SDK 已持久化的本次签名，上传仍由广场决定。
+    // 同一准备标识观察 SDK 已持久化的本次签名，上传仍由广场决定。 / The signature of the same prepared identifier observation SDK that has been persisted this time is uploaded by the Square, as decided.
     final listener = onSigned == null || events == null || getHistory == null
         ? null
         : watchCitizenPreparedTransaction(
@@ -257,7 +257,7 @@ class SquareChainService implements SquarePostChainPublisher {
           ).listen(
             (record) => signed(_hash(record.transactionHash)),
             onError: (Object _) {
-              // 最终回执仍交付同一哈希。观察失败由原发布流程处理。
+              // 最终回执仍交付同一哈希。观察失败由原发布流程处理。 / The final receipt is still delivered with the same hash. The failure to observe will be handled by the original publishing process.
             },
           );
     try {
@@ -289,7 +289,7 @@ class SquareChainService implements SquarePostChainPublisher {
           canAbortUpload: false,
         );
       }
-      // 成功或失败都上报同一最终区块。广场状态由服务端独立验证。
+      // 成功或失败都上报同一最终区块。广场状态由服务端独立验证。 / Both success and failure are reported to the same final block. The plaza status is independently verified by the server.
       return SquareChainPublishedResult(
         txHash: hash,
         blockHash: execution.block.hash,
@@ -305,17 +305,17 @@ class SquareChainService implements SquarePostChainPublisher {
 
   Future<String?> fetchNormalCitizenCidNumber(String accountId) async {
     final identity = await _identityChainReader.readByAccountId(accountId);
-    // 广场普通帖子只要求 active CID；匿名已注册同样拥有稳定的 CID 归属。
+    // 广场普通帖子只要求 active CID；匿名已注册同样拥有稳定的 CID 归属。 / Ordinary posts on the forum only require active CID; anonymous users registered with a similarly stable CID belong.
     return identity?.cidNumber;
   }
 
-  /// 读链上身份档：有效投票身份的 cid + 是否竞选公民。
-  /// cid_level = visitor（无有效投票身份）/ voting / candidate（另有候选记录）。
+  /// 读链上身份档：有效投票身份的 cid + 是否竞选公民。 / Read the identity file on the chain: cid of valid voting identity + whether to run for citizenship.
+  /// cid_level = visitor（无有效投票身份）/ voting / candidate（另有候选记录）。 / cid_level = visitor (no valid voting identity) / voting / candidate (there are other candidate records).
   Future<({String? cidNumber, String identityLevel})> fetchIdentity(
     String accountId,
   ) async {
     final identity = await _identityChainReader.readByAccountId(accountId);
-    // 匿名已注册仍暴露 CID 作为帖子归属，但不升级投票/竞选身份徽章。
+    // 匿名已注册仍暴露 CID 作为帖子归属，但不升级投票/竞选身份徽章。 / Anonymous registered users still expose CID as post attribution, but do not upgrade voting/election identity badges.
     final voting = identity?.votingIdentity;
     if (voting == null || !votingIdentityIsActive(voting)) {
       return (cidNumber: identity?.cidNumber, identityLevel: 'visitor');
@@ -328,8 +328,8 @@ class SquareChainService implements SquarePostChainPublisher {
     );
   }
 
-  /// 读链上平台会员某档月价：`PlatformPrice[level]`（u128 分，OptionQuery）。
-  /// 平台价链上单源（治理设置），未设该档返回 null，页面据此显示占位。
+  /// 读链上平台会员某档月价：`PlatformPrice[level]`（u128 分，OptionQuery）。 / Read the monthly price of a certain category of Platform member on the chain: `PlatformPrice[level]` (u128 points, OptionQuery).
+  /// 平台价链上单源（治理设置），未设该档返回 null，页面据此显示占位。 / The source of the order on the platform price chain (governance setting), if not set, returns null, and the page displays a placeholder based on this.
   Future<int?> fetchPlatformPriceFen(String level) async {
     final finalized = await _getFinalizedHead();
     final runtime = await _getRuntimeContext(finalized);
@@ -340,7 +340,7 @@ class SquareChainService implements SquarePostChainPublisher {
     return decodePlatformPriceFen(data);
   }
 
-  /// 一次批量读三档平台价（自由/民主/薪火），会员页据此逐档展示；缺档不入表。
+  /// 一次批量读三档平台价（自由/民主/薪火），会员页据此逐档展示；缺档不入表。 / Read the platform prices of three files in bulk at once (freedom/democracy/salary), and the member page will display them one by one according to this; missing files will not be included in the table.
   Future<Map<String, int>> fetchAllPlatformPrices({
     bool forceFresh = false,
   }) async {
@@ -366,8 +366,8 @@ class SquareChainService implements SquarePostChainPublisher {
     SubscriptionChain.membershipLevelVariant(level),
   ]);
 
-  /// 解码 `PlatformPrice` 值：u128 小端 16 字节 → int（分级金额在 int 安全范围）。
-  /// 未设（null）或字节不足返回 null。
+  /// 解码 `PlatformPrice` 值：u128 小端 16 字节 → int（分级金额在 int 安全范围）。 / Decode the `PlatformPrice` value: u128 little-endian 16 bytes → int (the tiered amount is within the int safe range).
+  /// 未设（null）或字节不足返回 null。 / Returns null if not set (null) or if there are insufficient bytes.
   @visibleForTesting
   static int? decodePlatformPriceFen(Uint8List? data) {
     if (data == null || data.length < 16) return null;

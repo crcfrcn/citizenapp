@@ -1,4 +1,4 @@
-// 交易历史读取与自动刷新。
+// 交易历史读取与自动刷新。 / Transaction history reading and automatic refresh.
 
 import 'package:citizen_storage/user.dart' as wallet_store show WalletCursor, Entry;
 import 'dart:async';
@@ -11,10 +11,10 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_topup/store.dart';
 
-// 复用SDK验证链和执行历史，原子同步账户业务事件及扫描进度。
+// 复用SDK验证链和执行历史，原子同步账户业务事件及扫描进度。 / Reuse the SDK's verified chain and execution history to atomically synchronize account business events and scan progress.
 
-/// 钱包业务流水的唯一同步入口；所有读取复用 SDK 已验证链。
-/// SDK history 决定本机提交状态，App 原子保存业务事件与逐账户进度。
+/// 钱包业务流水的唯一同步入口；所有读取复用 SDK 已验证链。 / The only synchronous entrance to the wallet business flow; all reading reuse SDK has been verified chain.
+/// SDK history 决定本机提交状态，App 原子保存业务事件与逐账户进度。 / SDK history determines local submission status; the app atomically saves business events and progress for each account.
 final class WalletTransactionHistoryService {
   WalletTransactionHistoryService({
     CitizenSdk? history,
@@ -139,7 +139,7 @@ final class WalletTransactionHistoryService {
   bool _requested = false;
   final _submissionWrites = <Future<void>>{};
 
-  /// 表单只绑定已签记录的产品字段。SDK 历史通知负责及时写入，结束时回读原记录。
+  /// 表单只绑定已签记录的产品字段。SDK 历史通知负责及时写入，结束时回读原记录。 / The form only binds the product fields that have been signed and recorded. SDK historical notifications are responsible for writing in time and reading back the original record at the end.
   Future<T> trackTransfer<T>({
     required CitizenSdk sdk,
     required CitizenPreparedTransaction prepared,
@@ -167,7 +167,7 @@ final class WalletTransactionHistoryService {
         AppLog.d('[TransactionHistory] submission_record_mismatch');
         return;
       }
-      // SDK终态不因迟到的Pending/InBlock降级；通知失败不覆盖交易原始结果。
+      // SDK终态不因迟到的Pending/InBlock降级；通知失败不覆盖交易原始结果。 / The end state of SDK does not downgrade due to late Pending/InBlock; notification failure does not overwrite the original result of the transaction.
       if (reported == null ||
           !terminal(reported!.status) ||
           terminal(record.status)) {
@@ -226,7 +226,7 @@ final class WalletTransactionHistoryService {
     }
   }
 
-  /// 启动不等待网络补齐，离线不能阻塞钱包原页面。
+  /// 启动不等待网络补齐，离线不能阻塞钱包原页面。 / Start without waiting for the network to complete, and the original page of the wallet cannot be blocked offline.
   Future<void> start() async {
     if (_active) return;
     _lease = UserIsar.instance.registerExternalConsumer(stop);
@@ -242,7 +242,7 @@ final class WalletTransactionHistoryService {
     requestSync();
   }
 
-  /// 后台停止调度，迟到结果失效；前台从持久进度继续。
+  /// 后台停止调度，迟到结果失效；前台从持久进度继续。 / The scheduling is stopped in the background, and the late result is invalid; the front desk continues from the persistent progress.
   void setForeground(bool foreground) {
     _foreground = foreground;
     if (!foreground) {
@@ -263,7 +263,7 @@ final class WalletTransactionHistoryService {
     );
   }
 
-  /// 手动刷新和 SDK 事件合并在途任务，最多每轮处理 32 块。
+  /// 手动刷新和 SDK 事件合并在途任务，最多每轮处理 32 块。 / Manual refresh and SDK event merge on-the-way tasks, processing up to 32 blocks per round.
   Future<void> sync() {
     if (!_active || !_foreground) return Future<void>.value();
     if (_flight != null) {
@@ -301,7 +301,7 @@ final class WalletTransactionHistoryService {
 
   bool _current(int epoch) => _active && _foreground && epoch == _epoch;
 
-  /// 停止后等待在途读取退出，禁止迟到写入重新打开已擦除的库。
+  /// 停止后等待在途读取退出，禁止迟到写入重新打开已擦除的库。 / After stopping, wait for the in-the-way read to exit, and prohibit late writing to reopen the erased library.
   Future<void> stop() async {
     _active = false;
     _epoch++;
@@ -313,7 +313,7 @@ final class WalletTransactionHistoryService {
     try {
       await _flight;
     } catch (_) {
-      // 读取失败不阻断关闭；业务进度留在上次已提交块。
+      // 读取失败不阻断关闭；业务进度留在上次已提交块。 / If the reading fails, the shutdown will not be blocked; the business progress remains in the last submitted block.
     } finally {
       await Future.wait(_submissionWrites.toList());
       _lease?.release();
@@ -354,7 +354,7 @@ final class WalletTransactionHistoryService {
     _requireBlock(head, head.number.toInt());
     final cursors = <String, wallet_store.WalletCursor>{};
     final accounts = {for (final a in wallet.accounts) a.accountId: a};
-    // 同次导入的多个账户共享边界定位结果，避免重复二分查询。
+    // 同次导入的多个账户共享边界定位结果，避免重复二分查询。 / Multiple accounts imported at the same time share the boundary location results to avoid repeated binary queries.
     final starts = <BigInt, int>{};
     for (final account in accounts.values) {
       if (!_current(epoch)) return false;
@@ -485,7 +485,7 @@ final class WalletTransactionHistoryService {
       ..createdAt = time
       ..confirmedAt = time;
 
-    // 奖励是发行收入，不伪造交易哈希、转账付款人或手续费。
+    // 奖励是发行收入，不伪造交易哈希、转账付款人或手续费。 / The reward is the issuance income, and the transaction hash, transfer payer or handling fee is not forged.
     for (final reward in facts.rewards) {
       records.add(
         row(reward.accountId, reward.eventIndex, null, null)
@@ -541,13 +541,13 @@ final class WalletTransactionHistoryService {
   }
 }
 
-// 订阅账户流水变更，合并刷新并撤销旧账户的排队回调。
+// 订阅账户流水变更，合并刷新并撤销旧账户的排队回调。 / Subscribe to account flow changes, merge and refresh and cancel the queue callback of the old account.
 
-/// 交易记录展示页共用:订阅某账户在 Isar 里的交易记录变更,后台
-/// SDK history 或 finalized 业务投影更新记录后，列表自动重刷——
-/// 取代"提交后延时 N 秒盲刷"。子类给出重载动作,mixin 负责订阅/去抖/取消。
+/// 交易记录展示页共用:订阅某账户在 Isar 里的交易记录变更,后台 / Transaction record display page sharing: subscribe to the change of the transaction record of an account in Isar, background
+/// SDK history 或 finalized 业务投影更新记录后，列表自动重刷—— / After the SDK history or finalized business projection update record, the list will be automatically reflashed--
+/// 取代"提交后延时 N 秒盲刷"。子类给出重载动作,mixin 负责订阅/去抖/取消。 / Replace "Delay N seconds blind brush after submission". The subclass gives the overload action, and the mixin is responsible for subscribing/de-shake/cancelling.
 ///
-/// 用法:
+/// 用法: / Usage:
 /// ```dart
 /// class _FooState extends State<Foo> with TxAutoRefreshMixin<Foo> {
 ///   @override
@@ -574,13 +574,13 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
   int _txAutoGeneration = 0;
   Future<void>? _txRefreshFlight;
 
-  /// 库变更时执行的重载(通常是页面现成的 `_loadXxx`)。
+  /// 库变更时执行的重载(通常是页面现成的 `_loadXxx`)。 / Overload executed when the library is changed (usually the ready-made `_loadXxx`) of the page.
   Future<void> onTxRecordsChanged();
 
-  /// 充值写入返回完整行，列表与摘要直接应用，不为同一变化重新读库。
+  /// 充值写入返回完整行，列表与摘要直接应用，不为同一变化重新读库。 / Recharge writing returns a complete line, and the list and summary are directly applied, and the library is not re-read for the same change.
   void onTopupRecordChanged(TopupChange change) {}
 
-  /// 两处列表与钱包摘要的主动刷新共用后台同步；离线保留已有记录并继续重试。
+  /// 两处列表与钱包摘要的主动刷新共用后台同步；离线保留已有记录并继续重试。 / The two lists are synchronized with the active refresh of the wallet summary in the shared background; keep the existing records offline and continue to try again.
   Future<void> refreshTxHistory() {
     if (!mounted || _txAutoAccountId == null) return Future<void>.value();
     final active = _txRefreshFlight;
@@ -605,8 +605,8 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
     return task;
   }
 
-  /// 开始/切换监听指定账户的交易记录变更;账户为空则停止监听。
-  /// 重复传同一账户是幂等空操作(不重复订阅)。
+  /// 开始/切换监听指定账户的交易记录变更;账户为空则停止监听。 / Start/switch to listen to the transaction record changes of the designated account; if the account is empty, stop listening.
+  /// 重复传同一账户是幂等空操作(不重复订阅)。 / Passing the same account again is an idempotent no-op and does not create another subscription.
   void startTxAutoRefresh(String? accountId) {
     String? normalized;
     try {
@@ -651,10 +651,10 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
     });
   }
 
-  /// 停止监听并释放定时器；返回值在原生 watcher 真正释放后完成。
+  /// 停止监听并释放定时器；返回值在原生 watcher 真正释放后完成。 / Stop listening and release the timer; the return value is completed after the native watcher is actually released.
   ///
-  /// Flutter 的 `dispose` 无法 `await`，可直接发起本方法；UserIsar 全量擦除会通过
-  /// 已登记的 lease 再次取得同一个取消 Future 并确定性等待。
+  /// Flutter 的 `dispose` 无法 `await`，可直接发起本方法；UserIsar 全量擦除会通过 / Flutter's `dispose` cannot `await`, and this method can be initiated directly; UserIsar full erasure will pass
+  /// 已登记的 lease 再次取得同一个取消 Future 并确定性等待。 / The registered lease obtains the same cancellation Future again and waits for certainty.
   Future<void> stopTxAutoRefresh() {
     _txAutoGeneration++;
     _txRefreshFlight = null;

@@ -1,4 +1,4 @@
-// 原提案列表页面。
+// 原提案列表页面。 / The original proposal list page.
 
 import 'package:citizen_citizen/page.dart' show GovernanceNavigation;
 
@@ -49,17 +49,17 @@ import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_citizen/proposal/service.dart'
     show ProposalQueryService;
 
-// 合并默认及关注机构的本地提案列表，按真实范围和编号展示。
+// 合并默认及关注机构的本地提案列表，按真实范围和编号展示。 / Combine the list of local proposals of default and focus institutions, and display them according to the real scope and number.
 
-/// 公民 tab「提案」统一列表:默认公共机构 + 当前钱包订阅公权机构,按 ID 倒序。
+/// 公民 tab「提案」统一列表:默认公共机构 + 当前钱包订阅公权机构,按 ID 倒序。 / Unified list of citizens tab "Proposal": default public institutions + current wallet subscription public institutions, in reverse order of ID.
 ///
-/// 本机保存提案数据，可见范围按下列规则在手机上过滤。
-/// - 默认机构码: NRC/NLG/NSN/NRP/NED/NJD/NSP/PRS。
-/// - 订阅机构:按当前热钱包订阅的公权机构 CID 精确命中。
-/// - 不把全部公权机构提案塞进列表,订阅范围也不得按机构码放大。
+/// 本机保存提案数据，可见范围按下列规则在手机上过滤。 / This machine saves the proposal data, and the visible range is filtered on the mobile phone according to the following rules.
+/// - 默认机构码: NRC/NLG/NSN/NRP/NED/NJD/NSP/PRS。 / - Default institution code: NRC/NLG/NSN/NRP/NED/NJD/NSP/PRS.
+/// - 订阅机构:按当前热钱包订阅的公权机构 CID 精确命中。 / - Subscription agency: accurately hit according to the CID of the public authority subscribed by the current hot wallet.
+/// - 不把全部公权机构提案塞进列表,订阅范围也不得按机构码放大。 / - Do not put all the proposals of public authorities into the list, and the scope of subscription shall not be enlarged according to the institutional code.
 ///
-/// **分页**:cursor 模式按 `_allIds` 切分,翻页天然不会卡空页。
-/// 最终区块事件只更新涉及的提案，列表和翻页直接读本机。
+/// **分页**:cursor 模式按 `_allIds` 切分,翻页天然不会卡空页。 / **Paging**: Cursor mode is cut according to `_allIds`, and the page will naturally not be stuck in the blank page.
+/// 最终区块事件只更新涉及的提案，列表和翻页直接读本机。 / The final block event only updates the proposals involved, and the list and page turn are directly read on the machine.
 class ProposalTab extends StatefulWidget {
   const ProposalTab({
     super.key,
@@ -77,15 +77,15 @@ class ProposalTab extends StatefulWidget {
     this.query,
   });
 
-  /// 待投票数变化时的回调（用于底部 tab 红点数字）。
+  /// 待投票数变化时的回调（用于底部 tab 红点数字）。 / The callback when the number of votes changes (used for the red dot number at the bottom tab).
   final ValueChanged<int>? onPendingVoteCountChanged;
 
-  /// 可注入既有只读依赖；首屏、刷新和事件更新始终走同一加载路径。
+  /// 可注入既有只读依赖；首屏、刷新和事件更新始终走同一加载路径。 / Existing read-only dependencies can be injected; the first screen, refresh and event updates always follow the same loading path.
   final MultisigTransferProposalFeed? feed;
   final InstitutionRepository? repository;
   final ProposalContextResolver? contextResolver;
 
-  /// 公开SDK只读事实边界，生产缺省仍读取同一会话。
+  /// 公开SDK只读事实边界，生产缺省仍读取同一会话。 / A read-only boundary for facts exposed by the SDK; production defaults still read from the same session.
   final Future<CitizenCapabilitySnapshot> Function()? capabilitiesReader;
   final Stream<CitizenSdkEvent>? sdkEvents;
   final CitizenSdkLifecycle Function()? lifecycleReader;
@@ -101,12 +101,12 @@ class ProposalTab extends StatefulWidget {
 
 class _ProposalViewState extends State<ProposalTab> {
   static const int _pageSize = 10;
-  // 与 VotingEngine 清理排程的 90 天、每天 240 块一致。时间只安排核验。
+  // 与 VotingEngine 清理排程的 90 天、每天 240 块一致。时间只安排核验。 / Consistent with VotingEngine's 90-day cleaning schedule, 240 pieces per day. The time is only arranged for verification.
   static const int _blocksPerDay = 240;
   static const int _retentionBlocks = 90 * _blocksPerDay;
 
-  // 提案页默认公共机构集合独立于“治理”子 tab。
-  // 省储委会/省储行不默认进入提案流,只有用户订阅对应机构后才展示。
+  // 提案页默认公共机构集合独立于“治理”子 tab。 / The default collection of public institutions on the proposal page is independent of the "Governance" sub-tab.
+  // 省储委会/省储行不默认进入提案流,只有用户订阅对应机构后才展示。 / The Provincial Reserve Bank does not enter the proposal flow by default, and it will only be displayed after the user subscribes to the corresponding institution.
   static const Set<String> _defaultProposalCodes = {
     'NRC',
     'NLG',
@@ -130,28 +130,28 @@ class _ProposalViewState extends State<ProposalTab> {
 
   StreamSubscription<CitizenSdkEvent>? _eventSub;
 
-  // 分页状态
+  // 分页状态 / Paging status
   bool _loading = true;
   bool _refreshing = false;
   int _generation = 0;
 
   bool _isCurrent(int generation) => mounted && generation == _generation;
-  // 机构/行政区数据包是否已后台同步（首次进「公民」才触发，不阻塞首屏）。
+  // 机构/行政区数据包是否已后台同步（首次进「公民」才触发，不阻塞首屏）。 / Whether the institutional/administrative district packet has been synchronized in the background (it will be triggered when entering "Citizen" for the first time, and the first screen will not be blocked).
   Future<void>? _directorySync;
   Map<String, Institution> _directoryNames = const {};
   String? _error;
   List<_ProposalDisplayItem> _items = [];
   List<_ProposalDisplayItem> _localItems = const [];
 
-  /// 当前钱包可见提案 ID(降序排列)。
-  /// 列表页基于此切分翻页 — cursor `_items.length` 标记已加载到第几条,
+  /// 当前钱包可见提案 ID(降序排列)。 / The current wallet can see the proposal ID (in descending order).
+  /// 列表页基于此切分翻页 — cursor `_items.length` 标记已加载到第几条, / The list page is based on this cutting page - cursor `_items.length` tag has been loaded to which article,
   /// `_hasMore = _items.length < _allIds.length`。
   List<BigInt> _allIds = const [];
 
-  /// cid_number -> InstitutionInfo。列表和详情只按机构唯一 CID 复用上下文。
+  /// cid_number -> InstitutionInfo。列表和详情只按机构唯一 CID 复用上下文。 / cid_number -> InstitutionInfo. Lists and details are only reused according to the unique CID context of the institution.
   Map<String, InstitutionInfo> _knownInstitutionsByCidNumber = const {};
 
-  /// 待投票计数。
+  /// 待投票计数。 / Counting to be voted.
   int _pendingVoteCount = 0;
 
   late final ProposalQueryService _proposalQuery;
@@ -206,12 +206,12 @@ class _ProposalViewState extends State<ProposalTab> {
     _proposalQuery = widget.query ?? ProposalQueryService(chain: sdk);
     _dependenciesReady = true;
     if (_isFlutterTest && widget.feed == null) {
-      // App 启动 widget test 只验证首屏结构，不验证隐藏提案页的轻节点订阅。
-      // 组件测试不启动真实 CitizenSDK 链 session，隐藏页不发起链读。
+      // App 启动 widget test 只验证首屏结构，不验证隐藏提案页的轻节点订阅。 / App launches widget test only to verify the first screen structure, and does not verify the light node subscription of the hidden proposal page.
+      // 组件测试不启动真实 CitizenSDK 链 session，隐藏页不发起链读。 / The component test does not start the real CitizenSDK chain session, and the hidden page does not initiate chain reading.
       _loading = false;
       return;
     }
-    // 先订阅再读快照，不能漏掉订阅与首读之间发生的就绪变化。
+    // 先订阅再读快照，不能漏掉订阅与首读之间发生的就绪变化。 / Subscribe first and then read the snapshot, and do not miss the readiness changes between the subscription and the first reading.
     _eventSub = (widget.sdkEvents ?? sdk.events).listen((event) {
       if (event is CitizenSdkCapabilitiesChanged ||
           event is CitizenSdkLifecycleChanged ||
@@ -260,7 +260,7 @@ class _ProposalViewState extends State<ProposalTab> {
     changed?.complete();
   }
 
-  /// 只等待同一SDK的公开能力变化；不启动节点、不轮询、不把真实读取错误重试成成功。
+  /// 只等待同一SDK的公开能力变化；不启动节点、不轮询、不把真实读取错误重试成成功。 / Wait only for changes in the same SDK's public capabilities; do not start a node, poll, or retry genuine read errors until they appear successful.
   Future<bool> _waitForChainRead(
     int generation, {
     bool reportWaiting = false,
@@ -278,7 +278,7 @@ class _ProposalViewState extends State<ProposalTab> {
           lifecycle == CitizenSdkLifecycle.disposed) {
         throw StateError('提案读链实例已停止或启动失败');
       }
-      // 查询期间发生了能力变化，旧“ready”也不得覆盖最新未就绪事实。
+      // 查询期间发生了能力变化，旧“ready”也不得覆盖最新未就绪事实。 / There is a change in ability during the query, and the old "ready" cannot cover the latest unready facts.
       if (changed.isCompleted) continue;
       if (status.supported &&
           status.available &&
@@ -403,8 +403,8 @@ class _ProposalViewState extends State<ProposalTab> {
     try {
       if (_checkCleanup || _cleanupFailed) {
         final index = await _store.readFeed(key);
-        // 候选必须已在被核验的区块出现。游标已经领先时交给新任务，
-        // 避免把较晚入库的提案在旧块中的空值误认为已删除。
+        // 候选必须已在被核验的区块出现。游标已经领先时交给新任务， / The candidate must have appeared in the verified block. Give the new task when the cursor is in the lead,
+        // 避免把较晚入库的提案在旧块中的空值误认为已删除。 / Avoid mistakenly mistakenly deleting the empty value of late-reated proposals in the old block.
         if (index?.finalizedHeight != block.number ||
             index?.finalizedHash != block.hash) {
           return;
@@ -680,7 +680,7 @@ class _ProposalViewState extends State<ProposalTab> {
     return local == null ? null : _institutionInfoFromInstitution(local);
   }
 
-  // ──── 分页加载 ────
+  // ──── 分页加载 ──── / ──── Paging Loading ────
 
   void _onScroll() {
     if (_scrollController.position.pixels >=
@@ -696,9 +696,9 @@ class _ProposalViewState extends State<ProposalTab> {
     })
   >
   _loadInstitutionScope() async {
-    // 机构/行政区数据包（首装 4.2 万条行政区，秒级~十几秒）**不阻塞**提案流
-    // 首屏：后台同步，首次未就绪先按链上机构码兜底显示（代码本就容忍缺数据），
-    // 就绪后回刷一次填充机构名。避免首次进「公民」卡十几秒。
+    // 机构/行政区数据包（首装 4.2 万条行政区，秒级~十几秒）**不阻塞**提案流 / Institution and administrative-region data packages, including the initial import of 42,000 administrative regions taking several to over ten seconds, must not block the proposal flow.
+    // 首屏：后台同步，首次未就绪先按链上机构码兜底显示（代码本就容忍缺数据）， / Initial view: synchronize in the background, initially falling back to the on-chain institution code while data is not ready, as the existing code already tolerates missing data,
+    // 就绪后回刷一次填充机构名。避免首次进「公民」卡十几秒。 / Fill in the name of the institution again when you are ready. Avoid entering the "citizen" card for more than ten seconds for the first time.
     unawaited(_directorySync ??= _syncDirectoryNames());
 
     final defaultInstitutions = await _institutionRepo
@@ -734,7 +734,7 @@ class _ProposalViewState extends State<ProposalTab> {
     );
   }
 
-  /// 目录就绪只更新机构名称，提案列表和待投票数沿用已取得的结果。
+  /// 目录就绪只更新机构名称，提案列表和待投票数沿用已取得的结果。 / When the catalog is ready, only the name of the institution will be updated, and the list of proposals and the number of votes to be followed by the results obtained.
   Future<void> _syncDirectoryNames() async {
     try {
       if (!await _institutionRepo.directory.ensureSynced() || !mounted) return;
@@ -756,11 +756,11 @@ class _ProposalViewState extends State<ProposalTab> {
         };
       });
     } catch (_) {
-      // 目录不可用时继续显示已取得的机构名称。
+      // 目录不可用时继续显示已取得的机构名称。 / Continue to display the acquired institution name when the directory is not available.
     }
   }
 
-  /// 为普通公权机构派生 ProposalContext 使用的 InstitutionInfo。
+  /// 为普通公权机构派生 ProposalContext 使用的 InstitutionInfo。 / InstitutionInfo used by ProposalContext derived from ordinary public authorities.
   InstitutionInfo _institutionInfoFromInstitution(Institution inst) {
     final govInfo = _institutionRepo.governanceInfo(inst.cidNumber);
     if (govInfo != null) return govInfo;
@@ -898,7 +898,7 @@ class _ProposalViewState extends State<ProposalTab> {
       if (_isCurrent(generation) && saved == null) {
         AppLog.proposalRead(state: _items.isEmpty ? 'empty' : 'nonempty');
       }
-      // 旧本机副本先显示，补读走独立任务。
+      // 旧本机副本先显示，补读走独立任务。 / The copy of the old machine is displayed first, and the supplementary reading is done independently.
       unawaited(_resumeFinalized(generation));
     } on Object catch (error) {
       if (!_isCurrent(generation)) return;
@@ -1026,7 +1026,7 @@ class _ProposalViewState extends State<ProposalTab> {
       );
     }
     if (_items.isEmpty && !_hasMore) {
-      // 空态:留给水印,前景透明占位以承接下拉刷新。
+      // 空态:留给水印,前景透明占位以承接下拉刷新。 / Empty state: leave the watermark, and the foreground is transparent to take on the pull-down refresh.
       return RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
@@ -1047,7 +1047,7 @@ class _ProposalViewState extends State<ProposalTab> {
           if (index < _items.length) {
             return _buildProposalCard(_items[index]);
           }
-          // 留出滚动触发下一页的空间，分页数据已经来自本机。
+          // 留出滚动触发下一页的空间，分页数据已经来自本机。 / Leave space for scrolling to trigger the next page, and the paging data has come from the local machine.
           return const SizedBox(height: 56);
         },
       ),
@@ -1081,7 +1081,7 @@ class _ProposalViewState extends State<ProposalTab> {
             ),
             child: Row(
               children: [
-                // 左侧图标
+                // 左侧图标 / The icon on the left
                 Container(
                   width: AppLayout.scaledValue(36),
                   height: AppLayout.scaledValue(36),
@@ -1098,7 +1098,7 @@ class _ProposalViewState extends State<ProposalTab> {
                   ),
                 ),
                 SizedBox(width: AppLayout.scaledValue(12)),
-                // 中间信息
+                // 中间信息 / Intermediary information
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1119,7 +1119,7 @@ class _ProposalViewState extends State<ProposalTab> {
                   ),
                 ),
                 SizedBox(width: AppLayout.scaledValue(8)),
-                // 右侧状态 + 红点
+                // 右侧状态 + 红点 / Status on the right side + red dot
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -1189,7 +1189,7 @@ class _ProposalViewState extends State<ProposalTab> {
 
   Color _statusColor(int status) => AppTheme.proposalStatusColor(status);
 
-  /// 根据提案类型返回图标。
+  /// 根据提案类型返回图标。 / Return the icon according to the type of proposal.
   IconData _proposalIcon(_ProposalDisplayItem item) {
     return switch (item.summary.iconKind) {
       'transfer' => Icons.send_outlined,

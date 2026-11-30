@@ -1,4 +1,4 @@
-// 审阅身份授权载荷并核验、准备签名响应。
+// 审阅身份授权载荷并核验、准备签名响应。 / Review the identity authorization payload and verify and prepare the signature response.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
@@ -6,7 +6,7 @@ import 'package:citizen_scanner/sign.dart';
 import 'dart:typed_data';
 import 'dart:convert';
 
-// 完整解码公民身份授权，核对请求、载荷和本机账户后准备签名。
+// 完整解码公民身份授权，核对请求、载荷和本机账户后准备签名。 / Completely decode the citizenship authorization, check the request, payload and local account and prepare to sign.
 
 class CitizenIdentitySignException implements Exception {
   const CitizenIdentitySignException(this.message);
@@ -15,7 +15,7 @@ class CitizenIdentitySignException implements Exception {
   String toString() => message;
 }
 
-/// 公民身份签名的已校验待签态；三个扫码入口共用，避免页面各自实现协议。
+/// 公民身份签名的已校验待签态；三个扫码入口共用，避免页面各自实现协议。 / The status of the citizen identity signature has been verified and is pending; the three scanning entrances are shared to avoid the implementation of the agreement on the page.
 class CitizenIdentitySignPrep {
   const CitizenIdentitySignPrep({
     required this.request,
@@ -30,7 +30,7 @@ class CitizenIdentitySignPrep {
   final CitizenWalletStateAccount account;
 }
 
-/// 公民签名统一服务：完整解码、请求/载荷/本机钱包三方公钥一致后才允许签名。
+/// 公民签名统一服务：完整解码、请求/载荷/本机钱包三方公钥一致后才允许签名。 / Unified service of citizen signature: Signature is only allowed after the complete decoding, request/load/naket of the local wallet is consistent with the three public key.
 class CitizenIdentitySignService {
   CitizenIdentitySignService({required CitizenSdk qr}) : _qr = qr;
   final CitizenSdk _qr;
@@ -49,7 +49,7 @@ class CitizenIdentitySignService {
         signer == null) {
       throw const CitizenIdentitySignException('该二维码不是公民签名确认请求');
     }
-    // 原确认页文案归App所有；协议与期限只由SDK验证。
+    // 原确认页文案归App所有；协议与期限只由SDK验证。 / The copy on the original confirmation page belongs to the App; the agreement and term are only verified by SDK.
     const actionLabel = '公民签名确认';
     final decoded = VotingIdentityConsentPayload.decode(payload);
     if (decoded == null) {
@@ -122,7 +122,7 @@ class CitizenIdentitySignService {
   }
 }
 
-// 核验注册局占号或换绑授权模板，按用户选择的账户准备回签。
+// 核验注册局占号或换绑授权模板，按用户选择的账户准备回签。 / Verify the account of the registry or change the binding authorization template, and prepare to sign back according to the account selected by the user.
 
 class CitizenOccupySignException implements Exception {
   const CitizenOccupySignException(this.message);
@@ -131,7 +131,7 @@ class CitizenOccupySignException implements Exception {
   String toString() => message;
 }
 
-/// 注册局代办占号/换绑的已校验待签态。请求 b.u 留空,绑定账户由用户自选。
+/// 注册局代办占号/换绑的已校验待签态。请求 b.u 留空,绑定账户由用户自选。 / The registration bureau handles the verification and pending signature of the account number/re-tying on behalf of the bureau. Request b.u to leave blank, and the binding account is selected by the user.
 class CitizenOccupySignPrep {
   const CitizenOccupySignPrep({
     required this.request,
@@ -153,29 +153,29 @@ class CitizenOccupySignPrep {
   final bool isOccupy;
   final String genesisHash;
 
-  /// 换绑授权模板中的当前绑定账户；首次占号时为空。
+  /// 换绑授权模板中的当前绑定账户；首次占号时为空。 / Change the current binding account in the authorization template; it is empty when the number is occupied for the first time.
   final String? currentAccountId;
   final BigInt expectedBindingRevision;
   final BigInt expiresAt;
   final CitizenWalletStateAccount account;
 
-  /// 当前账户仅在本机存在可签名私钥时取得，不建立任何服务端恢复通道。
+  /// 当前账户仅在本机存在可签名私钥时取得，不建立任何服务端恢复通道。 / The current account is only obtained when there is a signable private key on the machine, and no server-side recovery channel is established.
   final CitizenWalletStateAccount? currentAccount;
 
-  /// 已填入新 account_id 的完整 SCALE 载荷，新旧账户对同一份换绑语义签名。
+  /// 已填入新 account_id 的完整 SCALE 载荷，新旧账户对同一份换绑语义签名。 / The complete SCALE payload of the new account_id has been filled in, and the new and old accounts have a semantic signature on the same binding.
   final Uint8List materializedPayload;
 }
 
-/// 注册局占号/换绑签名服务。
+/// 注册局占号/换绑签名服务。 / Registration office account number/re-binding signature service.
 ///
-/// 请求 `b.u` 留空；`d` 必须是包含创世哈希、CID、账户零槽、绑定 revision 和过期时间的
-/// 完整 Runtime 授权模板。服务严格解码、核对外层 `e == 内层 expires_at`，再把用户选择
-/// 的本机账户原位填入零槽签名；响应 `b.u` 用该账户带回。
+/// 请求 `b.u` 留空；`d` 必须是包含创世哈希、CID、账户零槽、绑定 revision 和过期时间的 / Request `b.u` to leave blank; `d` must contain creation hash, CID, account zero slot, binding revision and expiration time.
+/// 完整 Runtime 授权模板。服务严格解码、核对外层 `e == 内层 expires_at`，再把用户选择 / Complete Runtime authorization template. The service strictly decodes, checks the outer layer `e == inner layer expires_at`, and then selects the user
+/// 的本机账户原位填入零槽签名；响应 `b.u` 用该账户带回。 / Fill in the zero-slot signature in place for the local account; respond to `b.u` and bring it back to the account.
 class CitizenOccupySignService {
   CitizenOccupySignService({required CitizenSdk qr}) : _occupyQr = qr;
   final CitizenSdk _occupyQr;
 
-  /// [selectedAccount] = 用户自选或账户卡扫码入口锁定的绑定账户(占即绑一账户)。
+  /// [selectedAccount] = 用户自选或账户卡扫码入口锁定的绑定账户(占即绑一账户)。 / [selectedAccount] = the binding account of the user's choice or pinned at the account card scanning entrance (one account is tied).
   Future<CitizenOccupySignPrep> prepare(
     CitizenQrDocument request,
     CitizenWalletStateAccount selectedAccount, [
@@ -214,7 +214,7 @@ class CitizenOccupySignService {
       throw const CitizenOccupySignException('二维码过期时间与授权载荷不一致，已拒绝签名');
     }
     final materializedPayload = authorization.materializedPayload!;
-    // 只有当前账户私钥在本机可用时才附加旧账户签名；缺失时不伪造、不回退。
+    // 只有当前账户私钥在本机可用时才附加旧账户签名；缺失时不伪造、不回退。 / Only the current account private key will be attached to the old account signature when it is available locally; if it is missing, it will not be forged or returned.
     final currentAccount =
         authorization.currentAccountId == null ||
             (wallet == null && getWalletState == null)
@@ -268,7 +268,7 @@ class CitizenOccupySignService {
       if (context != null && !context.mounted) {
         throw const CitizenOccupySignException('当前签名页面已经关闭');
       }
-      // 同一次换绑扫码内，当前账户和新账户共同绑定同一份 materialized payload。
+      // 同一次换绑扫码内，当前账户和新账户共同绑定同一份 materialized payload。 / In the same binding scan, the current account and the new account are bound to the same materialized payload.
       final currentAccountDigest = await CitizenSdk.encodePayload(
         CitizenSigningPayload.message(
           opTag: kOpSignCidRebind,
@@ -318,9 +318,9 @@ class CitizenOccupySignService {
   }
 }
 
-// 完整解码身份确认授权字节及版本和期限，供签名前独立审阅。
+// 完整解码身份确认授权字节及版本和期限，供签名前独立审阅。 / Complete decoding identity confirmation authorization byte, version and period for independent review before signing.
 
-/// CitizenSdk CC58 前缀。
+/// CitizenSdk CC58 前缀。 / CitizenSdk CC58 prefix.
 
 enum CitizenIdentityConsentLevel { voting, candidate }
 
@@ -348,7 +348,7 @@ class VotingIdentityConsentPayload {
     this.authorizationExpiresAt,
   });
 
-  /// 附加授权字段；只有整段授权字节解码成功才会带上。
+  /// 附加授权字段；只有整段授权字节解码成功才会带上。 / Additional authorization field; only the whole authorization byte decoding is successful.
   VotingIdentityConsentPayload withAuthorization({
     required String genesisHashHex,
     required int expectedIdentityVersion,
@@ -378,25 +378,25 @@ class VotingIdentityConsentPayload {
     );
   }
 
-  /// 0x 小写 hex 创世哈希;锁定本次授权只对该链有效。
+  /// 0x 小写 hex 创世哈希;锁定本次授权只对该链有效。 / 0x small hex creation hash; pinned This authorization is only valid for the chain.
   final String? genesisHashHex;
 
-  /// 授权声明的身份版本;须等于链上当前值。
+  /// 授权声明的身份版本;须等于链上当前值。 / The identity version of the authorization statement must be equal to the current value on the chain.
   final int? expectedIdentityVersion;
 
-  /// 授权失效时间(Unix 秒)。
+  /// 授权失效时间(Unix 秒)。 / Authorization expiration time (Unix seconds).
   final int? authorizationExpiresAt;
 
   final CitizenIdentityConsentLevel cidLevel;
   final String cidNumber;
 
-  /// 0x 小写 hex,32 字节公民钱包公钥。
+  /// 0x 小写 hex,32 字节公民钱包公钥。 / 0x small hex, 32 bytes CitizenWallet public key.
   final String accountId;
 
-  /// CC58(prefix 走 citizenCc58Prefix 单源)展示地址。
+  /// CC58(prefix 走 citizenCc58Prefix 单源)展示地址。 / CC58 (prefix go citizenCc58Prefix single source) display address.
   final String accountAddress;
 
-  /// YYYYMMDD 整数。
+  /// YYYYMMDD 整数。 / YYYYMMDD integer.
   final int validFrom;
   final int validUntil;
 
@@ -413,15 +413,15 @@ class VotingIdentityConsentPayload {
   final String? givenName;
   final String? citizenSexLabel;
 
-  /// 出生日期(YYYYMMDD 整数),仅竞选身份携带。
+  /// 出生日期(YYYYMMDD 整数),仅竞选身份携带。 / Date of birth (YYYYMMDD integer), only carried as a campaign.
   final int? birthDate;
 
   bool get isCandidate => cidLevel == CitizenIdentityConsentLevel.candidate;
 
-  /// 解码完整授权字节,必须恰好消费完全部字节。
+  /// 解码完整授权字节,必须恰好消费完全部字节。 / To decode the complete authorized byte, it must consume the entire byte.
   ///
-  /// 任何字段越界、长度非法、日期非法、状态未知都返回 null,
-  /// 由调用方按"无法独立验证"拒签。
+  /// 任何字段越界、长度非法、日期非法、状态未知都返回 null, / Any field that crosses the boundary, the length is illegal, the date is illegal, and the status is unknown will return null.
+  /// 由调用方按"无法独立验证"拒签。 / The caller rejects the visa by pressing "Unable to verify independently".
   static VotingIdentityConsentPayload? decode(Uint8List bytes) {
     const genesisHashLen = 32;
     const trailerLen = 16; // version(8) + expires_at(8)
@@ -444,7 +444,7 @@ class VotingIdentityConsentPayload {
     );
   }
 
-  /// 确认页展示条目,字段中文名与 citizenwallet 确认页一致。
+  /// 确认页展示条目,字段中文名与 citizenwallet 确认页一致。 / The confirmation page displays the entry, and the Chinese name of the field is the same as the citizenwallet confirmation page.
   List<(String, String)> get reviewEntries => [
     ('身份类型', isCandidate ? '参选身份' : '投票身份'),
     ('CID编号', cidNumber),
@@ -518,7 +518,7 @@ class VotingIdentityConsentPayload {
     };
     if (sexLabel == null) return null;
 
-    // birth_date: u32 YYYYMMDD(LE),CandidateIdentityPayload 末字段。
+    // birth_date: u32 YYYYMMDD(LE),CandidateIdentityPayload 末字段。 / birth_date: u32 YYYYMMDD(LE), CandidateIdentityPayload last field.
     if (offset + 4 > bytes.length) return null;
     final birthDate = _readU32Le(bytes, offset);
     offset += 4;
@@ -551,7 +551,7 @@ class VotingIdentityConsentPayload {
     final (cidNumber, afterCid) = _readUtf8Vec(bytes, offset, maxLen: 32);
     if (cidNumber == null) return null;
     offset = afterCid;
-    // 投票载荷不含年龄:account_id(32) + valid_from(4) + valid_until(4) + status(1)。
+    // 投票载荷不含年龄:account_id(32) + valid_from(4) + valid_until(4) + status(1)。 / The voting load does not include age: account_id(32) + valid_from(4) + valid_until(4) + status(1).
     if (offset + 32 + 4 + 4 + 1 > bytes.length) return null;
 
     final walletBytes = bytes.sublist(offset, offset + 32);
@@ -621,8 +621,8 @@ class VotingIdentityConsentPayload {
     return (text, offset + len);
   }
 
-  /// 解码 SCALE `Compact<u32>`,返回 (值, 消耗字节数);big-int 模式不会出现在
-  /// 本载荷的长度前缀里,按非法处理。
+  /// 解码 SCALE `Compact<u32>`,返回 (值, 消耗字节数);big-int 模式不会出现在 / Decode SCALE `Compact<u32>`, return (value, number of bytes consumed); big-int mode will not appear in
+  /// 本载荷的长度前缀里,按非法处理。 / In the length prefix of this load, it is handled illegally.
   static (int, int) _decodeCompactU32(Uint8List bytes, int offset) {
     try {
       final decoded = CitizenScale.readCompact(bytes, offset);
@@ -635,7 +635,7 @@ class VotingIdentityConsentPayload {
   static int _readU64Le(Uint8List bytes, int offset) =>
       CitizenScale.readUnsigned(bytes, offset, 8).toSigned(64).toInt();
 
-  /// Unix 秒 → 本地时区 `YYYY-MM-DD HH:mm`。
+  /// Unix 秒 → 本地时区 `YYYY-MM-DD HH:mm`。 / Unix seconds → local time zone `YYYY-MM-DD HH:mm`.
   static String _formatUnixSeconds(int seconds) {
     final local = DateTime.fromMillisecondsSinceEpoch(
       seconds * 1000,

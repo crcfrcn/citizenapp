@@ -1,4 +1,4 @@
-// 验证私聊群信封隔离、私信拒绝及持久化前后的确认顺序。
+// 验证私聊群信封隔离、私信拒绝及持久化前后的确认顺序。 / Verify the confirmation order before and after the envelope isolation of the private chat group, the rejection of the private message and the persistence.
 
 import 'dart:convert';
 
@@ -13,9 +13,9 @@ import 'package:citizen_network/message.dart';
 import 'package:citizen_testing/chat/runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证私聊群信封隔离、私信拒绝及持久化前后的确认顺序。
+// 验证私聊群信封隔离、私信拒绝及持久化前后的确认顺序。 / Verify the confirmation order before and after the envelope isolation of the private chat group, the rejection of the private message and the persistence.
 
-// 直接执行收件流程并记录持久化边界，源码文字位置不能证明异步顺序。
+// 直接执行收件流程并记录持久化边界，源码文字位置不能证明异步顺序。 / Directly execute the receiving process and record the persistence boundary. The source code text position cannot prove the asynchronous order.
 void main() {
   test('私聊MLS组不得放进群聊信封，空私聊组同样拒绝', () {
     final packet =

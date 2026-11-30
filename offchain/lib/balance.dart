@@ -1,4 +1,4 @@
-// 零钱账户、存款和取款页面。
+// 零钱账户、存款和取款页面。 / Change account, deposit and withdrawal page.
 
 import 'dart:async';
 import 'package:citizen_offchain/bank.dart' show ClearingBankBinding, ClearingBankDirectory;
@@ -10,22 +10,22 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_offchain/chain.dart' show OnchainClearingBankChain;
 
-// 展示清算零钱包余额及充值、提现和清算行管理入口。
+// 展示清算零钱包余额及充值、提现和清算行管理入口。 / Display the clearing coin purse balance and the top-up, withdrawal and clearing bank management entrance.
 
-/// 零钱包详情页(链下清算行零钱包)。
+/// 零钱包详情页(链下清算行零钱包)。 / Coin purse details page (off-chain clearing line coin purse).
 ///
-/// 从账户详情「零钱包」按钮进入。承接原动作卡上的「充值到清算行」入口,并提供:
-/// - 零钱包余额(节点端 `offchain_queryBalance`);
-/// - 充值到清算行(链上账户 → 清算行零钱包,原 `DepositPage`);
-/// - 提现到链上(清算行 → 链上账户,`WithdrawPage`)。
-/// 一律按 `account_id` 键控,单钱包多账户下每账户独立零钱包。
+/// 从账户详情「零钱包」按钮进入。承接原动作卡上的「充值到清算行」入口,并提供: / Enter from the account details "Coin Wallet" button. Undertake the entrance of "top-up to the clearing bank" on the original action card, and provide:
+/// - 零钱包余额(节点端 `offchain_queryBalance`); / - Coin wallet balance (node end `offchain_queryBalance`);
+/// - 充值到清算行(链上账户 → 清算行零钱包,原 `DepositPage`); / - Recharge to the clearing bank (on-chain account → clearing bank coin purse, original `DepositPage`);
+/// - 提现到链上(清算行 → 链上账户,`WithdrawPage`)。 / - Withdraw cash to the chain (clearing line → on-chain account, `WithdrawPage`).
+/// 一律按 `account_id` 键控,单钱包多账户下每账户独立零钱包。 / All are controlled by pressing `account_id`, and each account is independent coin purse under multiple accounts in a single wallet.
 class PettyWalletPage extends StatefulWidget {
   const PettyWalletPage({
     super.key,
     required this.accountId,
   });
 
-  /// 该账户链账户主键(0x+64hex)。
+  /// 该账户链账户主键(0x+64hex)。 / The primary key of the account chain (0x+64hex).
   final String accountId;
 
   @override
@@ -77,7 +77,7 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
     super.dispose();
   }
 
-  // 下拉和返回都重新核对节点，再刷新当前清算行的余额。
+  // 下拉和返回都重新核对节点，再刷新当前清算行的余额。 / Pull down and return to check the node again, and then refresh the balance of the current clearing line.
   Future<void> _loadBalance({bool forceRefresh = false}) async {
     final accountId = widget.accountId;
     final read = ++_bindingRead;
@@ -290,14 +290,14 @@ class _ActionTile extends StatelessWidget {
   }
 }
 
-// 填写并确认向当前绑定清算行充值，提交前复核链状态及费用。
+// 填写并确认向当前绑定清算行充值，提交前复核链状态及费用。 / Fill in and confirm the recharge to the current binding clearing bank, and review the chain status and fees before submission.
 
-/// 扫码支付清算体系 Step 1 新增:**充值** L3 自持账户 → 清算行主账户。
+/// 扫码支付清算体系 Step 1 新增:**充值** L3 自持账户 → 清算行主账户。 / Scan code payment clearing system Step 1 New addition: ** top-up ** L3 self-holding account → clearing bank main account.
 ///
 ///
-/// - 充值前重新核对清算行，资金由链端按当前绑定划入清算账户。
-/// - 链上费由 SDK 读取链上报价，由 runtime 唯一 `RuntimeFeeRouter` 指定签名者付款。
-/// - 钱包账户由 CitizenSDK 严格分流：热账户本机签名，冷账户交给独立公民钱包扫码。
+/// - 充值前重新核对清算行，资金由链端按当前绑定划入清算账户。 / - Recheck the clearing bank before recharging, and the funds will be transferred from the chain to the clearing account according to the current binding.
+/// - 链上费由 SDK 读取链上报价，由 runtime 唯一 `RuntimeFeeRouter` 指定签名者付款。 / - The on-chain fee is read by the SDK and paid by the unique `RuntimeFeeRouter` designated signer of runtime.
+/// - 钱包账户由 CitizenSDK 严格分流：热账户本机签名，冷账户交给独立公民钱包扫码。 / - Wallet accounts are strictly diverted by CitizenSDK: hot accounts are signed locally, and cold accounts are handed over to independent CitizenWallet to scan the code.
 class DepositPage extends StatefulWidget {
   const DepositPage({
     super.key,
@@ -306,7 +306,7 @@ class DepositPage extends StatefulWidget {
     required this.bank,
   });
 
-  /// L3 用户的规范 AccountId，用于读取绑定和签名。
+  /// L3 用户的规范 AccountId，用于读取绑定和签名。 / L3 user's specification AccountId is used to read binding and signature.
   final String accountId;
   final ClearingBankDirectory directory;
   final ClearingBankBinding bank;
@@ -448,14 +448,14 @@ class _DepositPageState extends State<DepositPage> {
   }
 }
 
-// 填写并执行当前清算行存款提现，按SDK链报价展示费用。
+// 填写并执行当前清算行存款提现，按SDK链报价展示费用。 / Fill in and execute the current clearing bank deposit withdrawal, and display the fee according to the SDK chain quotation.
 
-/// 扫码支付清算体系 Step 1 新增:**提现** 清算行主账户 → L3 自持账户。
+/// 扫码支付清算体系 Step 1 新增:**提现** 清算行主账户 → L3 自持账户。 / Scan the code to pay the clearing system Step 1 New: ** Withdraw cash ** Clearing bank main account → L3 self-held account.
 ///
 ///
-/// - 调链上 `withdraw(amount)`(call_index 32)。
-/// - 链上费由 SDK 读取链上报价。
-/// - 提现前重新核对当前绑定，并向该行节点刷新余额。
+/// - 调链上 `withdraw(amount)`(call_index 32)。 / - `withdraw(amount)`(call_index 32) on the tuning chain.
+/// - 链上费由 SDK 读取链上报价。 / - The on-chain fee is read by the SDK on-chain quotation.
+/// - 提现前重新核对当前绑定，并向该行节点刷新余额。 / - Recheck the current binding before withdrawing and refresh the balance to the line node.
 class WithdrawPage extends StatefulWidget {
   const WithdrawPage({
     super.key,
@@ -464,7 +464,7 @@ class WithdrawPage extends StatefulWidget {
     required this.bank,
   });
 
-  /// L3 用户链账户主键(0x+64hex):由 CitizenSDK 分流签名并构造 signerPublicKey。
+  /// L3 用户链账户主键(0x+64hex):由 CitizenSDK 分流签名并构造 signerPublicKey。 / L3 User chain account primary key (0x+64hex): Signed and constructed by CitizenSDK.
   final String accountId;
   final ClearingBankDirectory directory;
   final ClearingBankBinding bank;

@@ -1,4 +1,4 @@
-// 验证立法投票服务。
+// 验证立法投票服务。 / Verify the legislative voting service.
 
 import 'dart:typed_data';
 
@@ -22,7 +22,7 @@ void main() {
   group('legislation_vote_service_test', _registerService);
 }
 
-// 验证同块立法票据和签署读取，拒绝损坏状态冒充缺失。
+// 验证同块立法票据和签署读取，拒绝损坏状态冒充缺失。 / Verify the legislative bills of the same block and sign and read, and refuse to pretend to be missing in the damaged state.
 
 final queryBlock = CitizenBlockRef(
   hash: 'block',
@@ -187,7 +187,7 @@ void _registerQuery() {
   });
 }
 
-// 验证立法冷热表决的岗位、执行块、事件及账本一致性。
+// 验证立法冷热表决的岗位、执行块、事件及账本一致性。 / Verify the consistency of the posts, executive blocks, events and ledgers of the cold and hot voting of the legislation.
 
 final signer = Uint8List.fromList(List.filled(32, 1));
 final block = CitizenBlockRef(

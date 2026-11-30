@@ -1,4 +1,4 @@
-// 验证iOS文件保护、原生CAS、推送环境及真实媒体范围和转码。
+// 验证iOS文件保护、原生CAS、推送环境及真实媒体范围和转码。 / Verify iOS file protection, native CAS, push environment and real media scope and transcoding.
 
 import Darwin
 import AVFoundation
@@ -17,7 +17,7 @@ class RunnerTests: XCTestCase {
     try manager.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? manager.removeItem(at: root) }
     #if targetEnvironment(simulator)
-    // 模拟器不提供设备文件保护；生产校验必须拒绝放行。
+    // 模拟器不提供设备文件保护；生产校验必须拒绝放行。 / The simulator does not provide device file protection; production verification must be refused to release.
     XCTAssertThrowsError(try ChatStorageChannel.protectOwnedData(root))
     XCTAssertNil(try manager.attributesOfItem(atPath: root.path)[.protectionKey])
     #else
@@ -164,7 +164,7 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(info["packageName"] as? String, "test.public")
   }
 
-  /// 真实硬件HEVC转码、封面和成品检查；合成视频与输出只存在本测试临时目录。
+  /// 真实硬件HEVC转码、封面和成品检查；合成视频与输出只存在本测试临时目录。 / Real hardware HEVC transcoding, cover and finished product inspection; synthetic video and output only exist in this test temporary directory.
   func testPerformanceMediaTranscode() async throws {
     let transcoder = SquareVideoTranscoder()
     guard transcoder.capabilities().values.allSatisfy({ $0 }) else { throw XCTSkip("须具备真实HEVC硬件编解码能力") }
@@ -455,7 +455,7 @@ private final class RecordCasResults: @unchecked Sendable {
   }
 }
 
-/// 只模拟Flutter消息调度；存储算法仍调用生产实现，夹具不触及正式记录目录。
+/// 只模拟Flutter消息调度；存储算法仍调用生产实现，夹具不触及正式记录目录。 / Only simulate Flutter message scheduling; the storage algorithm still calls the production implementation, and fixtures does not touch the official record directory.
 private final class StorageTestQueue: NSObject, FlutterTaskQueue {
   let executor = DispatchQueue(label: "citizenapp.storage.tests")
 }

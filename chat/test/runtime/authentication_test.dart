@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:async';
 import 'dart:convert';
@@ -28,7 +28,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// 验证宿主WSS许可、永久CID及设备身份绑定和迟到结果隔离。
+// 验证宿主WSS许可、永久CID及设备身份绑定和迟到结果隔离。 / Verify the host WSS license, permanent CID and device identity binding and late result isolation.
 
 class _UnusedSecurity implements AccountSecurityService {
   @override
@@ -47,7 +47,7 @@ class _ChatAccessProvider extends SquareSessionProvider {
     : super(
         accountSecurity: _UnusedSecurity(),
         currentUserContext: _UnusedCurrentUserContext(),
-        // 本夹具只映射已注册用户的聊天许可，不调用真实钱包或链门禁。
+        // 本夹具只映射已注册用户的聊天许可，不调用真实钱包或链门禁。 / This fixtures only maps the chat permission of registered users, and does not call the real wallet or chain access control.
       );
   int requests = 0;
   Completer<CitizenServeChatAccess>? held;
@@ -322,7 +322,7 @@ class _DelayedCurrent implements CurrentUserContext {
       throw StateError('unexpected current user operation');
 }
 
-// 验证实际聊天运行时串联MLS身份、挑战签名和许可认证。
+// 验证实际聊天运行时串联MLS身份、挑战签名和许可认证。 / Verify the actual chat runtime to serialize MLS identity, challenge signature and license authentication.
 
 class _Security implements AccountSecurityService {
   @override

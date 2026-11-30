@@ -1,4 +1,4 @@
-// 验证公开资料、缓存及媒体资产服务。
+// 验证公开资料、缓存及媒体资产服务。 / Verify public information, cache and media asset services.
 
 import 'package:citizen_storage/user.dart' as user_store show Edit, Profile, ProfileMedia;
 import 'package:citizen_testing/chat/authentication.dart';
@@ -28,9 +28,9 @@ void main() {
   group('profile_asset_service_test', suite101);
 }
 
-// 验证公开资料和名片协议、缓存严格性及每次媒体请求的新鲜证明。
+// 验证公开资料和名片协议、缓存严格性及每次媒体请求的新鲜证明。 / Verify the public information and business card protocol, cache strictness and fresh proof of each media request.
 
-// 固定1×1 PNG测试素材，不来自用户图片。
+// 固定1×1 PNG测试素材，不来自用户图片。 / Fixed 1×1 PNG test material, not from user pictures.
 final Uint8List _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==',
 );
@@ -85,16 +85,16 @@ Map<String, dynamic> _profileJson({
 SquareApiClient _client(MockClient mock) =>
     SquareApiClient(baseUrl: 'https://example.com/api', httpClient: mock);
 
-/// http.Response(String) 默认按 Latin1 编码，中文会抛异常；显式声明 utf-8。
+/// http.Response(String) 默认按 Latin1 编码，中文会抛异常；显式声明 utf-8。 / http.Response(String) is encoded according to Latin1 by default, and Chinese will throw anomalies; explicitly declare utf-8.
 http.Response _ok(Map<String, dynamic> body) => http.Response(
   jsonEncode(body),
   200,
   headers: {'content-type': 'application/json; charset=utf-8'},
 );
 
-// 资料普通请求与媒体GET均通过原MLS认证器；每次实际网络读取单独调用，证明不缓存。
-// `_headers` 对带 session 的请求强制要求设备请求签名器（发布会员体系后新增硬校验）；
-// 测试用固定假签名占位，MockClient 不校验签名头。
+// 资料普通请求与媒体GET均通过原MLS认证器；每次实际网络读取单独调用，证明不缓存。 / Data ordinary requests and media GET pass the original MLS authenticator; each actual network reading is called separately to prove that it is not cached.
+// `_headers` 对带 session 的请求强制要求设备请求签名器（发布会员体系后新增硬校验）； / `_headers` requires the device to request a signer for requests with session (hard verification is added after the release of the membership system);
+// 测试用固定假签名占位，MockClient 不校验签名头。 / The test uses a fixed fake signature to occupy the place, and MockClient does not proofread the signature verification name.
 SquareSession _session() => SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'tok',
@@ -728,7 +728,7 @@ void suite97() {
     await image.evict();
   });
   test('显式资料刷新逐张签名并复用原持久图片校验', () async {
-    // 使用本测试独占目录提供真实图片缓存所需的平台路径，不访问应用或用户目录。
+    // 使用本测试独占目录提供真实图片缓存所需的平台路径，不访问应用或用户目录。 / Use the exclusive directory of this test to provide the platform path required for real picture cache, and do not access the application or user directory.
     final directory = Directory.systemTemp.createTempSync('signed-profile-');
     const channel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -1201,7 +1201,7 @@ void suite97() {
 
     setUp(TestWidgetsFlutterBinding.ensureInitialized);
 
-    // 缓存主键 = 身份主键 cid_number（_profileJson 的 cid_number）。
+    // 缓存主键 = 身份主键 cid_number（_profileJson 的 cid_number）。 / Cache primary key = identity primary key cid_number (cid_number of _profileJson).
     const cid = 'CN001-CTZN-000000001-2026';
 
     CitizenProfile missingProfile() => CitizenProfile.fromJson({
@@ -2097,7 +2097,7 @@ void suite97() {
   });
 }
 
-// 真实StreamedResponse用于观察签名完成后正文迟到，不把它退化为已聚合Response。
+// 真实StreamedResponse用于观察签名完成后正文迟到，不把它退化为已聚合Response。 / The real StreamedResponse is used to observe that the text is late after the signature is completed, and does not degrade it to an aggregated Response.
 final class _ProfileStreamClient extends http.BaseClient {
   _ProfileStreamClient(this.body);
   final Stream<List<int>> body;
@@ -2106,10 +2106,10 @@ final class _ProfileStreamClient extends http.BaseClient {
       http.StreamedResponse(body, 200, headers: {'content-type': 'image/png'});
 }
 
-// 验证资料图片WebP成品、授权对象键及上传失败。
+// 验证资料图片WebP成品、授权对象键及上传失败。 / Verification data picture WebP finished product, authorized object key and upload failure.
 
-// 受保护请求在本地预检后使用当前会话的设备请求签名器；
-// 测试用固定假签名占位，MockClient 不校验签名头。
+// 受保护请求在本地预检后使用当前会话的设备请求签名器； / The protected request uses the device of the current session to request the signer after local pre-inspection;
+// 测试用固定假签名占位，MockClient 不校验签名头。 / The test uses a fixed fake signature to occupy the place, and MockClient does not proofread the signature verification name.
 SquareSession _assetSession() => SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'tok',

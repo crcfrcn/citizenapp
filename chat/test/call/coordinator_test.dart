@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:async';
 import 'dart:math';
@@ -7,7 +7,7 @@ import 'package:chat/call/coordinator.dart';
 import 'package:chat/call/protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证唯一通话会话、并发来电、关闭代次及失败清理重试。
+// 验证唯一通话会话、并发来电、关闭代次及失败清理重试。 / Verify a single call session, concurrent incoming calls, close generations, and retries after cleanup failures.
 
 void _registerCoordinator() {
   test('终态清理失败的句柄保留至协调器dispose重试成功', () async {
@@ -165,7 +165,7 @@ class _Peer implements CallPeer {
   }
 }
 
-// 验证通话offer、answer、ICE及挂断顺序和超时收口。
+// 验证通话offer、answer、ICE及挂断顺序和超时收口。 / Verify the call offer, answer, ICE and the order of hanging up and the timeout closing.
 
 void _registerDirect() {
   test('挂断不等待挂起的信令，资源关闭失败可重试', () async {

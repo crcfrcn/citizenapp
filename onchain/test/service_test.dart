@@ -1,4 +1,4 @@
-// 验证转账准备、编解码及费用边界。
+// 验证转账准备、编解码及费用边界。 / Verify the transfer preparation, coding and decoding and fee boundaries.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -26,7 +26,7 @@ void main() {
   group('onchain_fee_test', _registerFee);
 }
 
-// 验证地址映射、金额备注和准确Runtime上下文的转账准备。
+// 验证地址映射、金额备注和准确Runtime上下文的转账准备。 / Verify the transfer preparation of address mapping, amount notes and accurate Runtime context.
 
 const _cid = 'CN220-CTZN2-100000001-2026';
 
@@ -532,7 +532,7 @@ OnchainPaymentService _ethereumService({
       expect(key, utf8.encode(':citizenchain:evm-account-mapping:progress:v1'));
       return migrationPending ? Uint8List.fromList([0]) : null;
     }
-    // Identity键共52字节；不能插入Blake2_128Concat的额外哈希。
+    // Identity键共52字节；不能插入Blake2_128Concat的额外哈希。 / The Identity key has a total of 52 bytes; the additional hash of Blake2_128Concat cannot be inserted.
     expect(key.length, 52);
     expect(key.take(32), [
       ...Hasher.twoxx128.hashString('Revive'),
@@ -548,7 +548,7 @@ final _ethereumBytes = Uint8List.fromList([
     int.parse(_ethereum.substring(i, i + 2), radix: 16),
 ]);
 
-// 验证机构费用账户承担操作费而不承担主账户本金。
+// 验证机构费用账户承担操作费而不承担主账户本金。 / The fee account of the verification agency bears the operating fee but not the principal of the main account.
 
 void _registerFee() {
   test('机构费用账户承担操作费和执行支出，不承担主账户本金', () {

@@ -1,4 +1,4 @@
-// 归并广场原有回归，保留各来源用例、断言及独立生命周期。
+// 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
 import 'dart:async';
 import 'dart:convert';
@@ -24,11 +24,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player/video_player.dart';
 
-// 验证卡片布局、受保护媒体来源及本地视频完整性和清理。
+// 验证卡片布局、受保护媒体来源及本地视频完整性和清理。 / Verify the card layout, protected media source and local video integrity and cleaning.
 
 SquareMediaItem _img({int? w, int? h}) => SquareMediaItem(
   mediaKind: SquareMediaKind.image,
-  // 空 url → tile 走占位图标，测试不触网。
+  // 空 url → tile 走占位图标，测试不触网。 / Empty url → tile go to the place-occupying icon, test without touching the network.
   url: '',
   pixelWidth: w,
   pixelHeight: h,
@@ -731,7 +731,7 @@ void _registerSquareFeedCards() {
             postType: SquarePostType.article,
             title: '论社区自治的三个层次',
             text: '正文摘要',
-            // 竖首图也强制横屏 16:9；非空 url 使封面块渲染（加载失败走占位）。
+            // 竖首图也强制横屏 16:9；非空 url 使封面块渲染（加载失败走占位）。 / The vertical head picture also forces the horizontal screen 16:9; the non-empty url makes the cover block render (loading failure to occupy the place).
             media: const [
               SquareMediaItem(
                 mediaKind: SquareMediaKind.image,
@@ -765,7 +765,7 @@ void _registerSquareFeedCards() {
   });
 }
 
-// 验证图集滑动和单张或多张的圆点指示。
+// 验证图集滑动和单张或多张的圆点指示。 / Verify the slide of the atlas and the dot indication of a single or multiple sheets.
 
 void _registerSquareMediaCarousel() {
   testWidgets('图集保留每张圆点并可左右滑动', (tester) async {

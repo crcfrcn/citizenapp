@@ -1,4 +1,4 @@
-// 展示广场入口与信息流，保留原身份、分页和通知流程。
+// 展示广场入口与信息流，保留原身份、分页和通知流程。 / Display the entrance to the showcase plaza and the information flow, preserving the original identity, paging and notification process.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -35,7 +35,7 @@ import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-// 组织广场信息流、身份、分页、刷新及发布入口和未读状态。
+// 组织广场信息流、身份、分页、刷新及发布入口和未读状态。 / Organize the information flow, identity, pagination, refresh and publish entry and unread status of the plaza.
 
 class SquareHomePage extends StatefulWidget {
   const SquareHomePage({
@@ -54,7 +54,7 @@ class SquareHomePage extends StatefulWidget {
 
   final SquareIdentityService? identityService;
 
-  /// 身份服务的公开钱包读取边界；缺省仍由同一SDK会话提供。
+  /// 身份服务的公开钱包读取边界；缺省仍由同一SDK会话提供。 / Public wallet read boundary for identity services; the default is provided by the same SDK session.
   final CitizenSdkOperation<CitizenWalletState> Function()? walletStateReader;
   final SquareFeedSource? feedSource;
   final SquareFeedKind? initialFeed;
@@ -62,10 +62,10 @@ class SquareHomePage extends StatefulWidget {
   final List<SquarePost> seedPosts;
   final SquareSessionProvider? sessionProvider;
 
-  /// 广场底部 tab 红点计数回调（上抛给 AppShell 挂 Badge）。
+  /// 广场底部 tab 红点计数回调（上抛给 AppShell 挂 Badge）。 / Bottom of the plaza tab red dot counting callback (passed to AppShell to hang the Badge).
   final ValueChanged<int>? onSquareUnreadChanged;
 
-  /// 底部导航当前活动 tab 广播；值 == [tabIndex] 时显示保存顺序中的第一项。
+  /// 底部导航当前活动 tab 广播；值 == [tabIndex] 时显示保存顺序中的第一项。 / The current activity tab in the bottom navigation is Broadcast; the first item in the saved order is displayed when the value == [tabIndex].
   final ValueNotifier<int>? selectedTab;
   final int tabIndex;
 
@@ -93,7 +93,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
   final List<SquarePost> _localPosts = [];
   final Set<String> _removedPostIds = {};
 
-  /// 最近一次身份加载结果的身份账户与永久 CID，供身份 revision 广播后成对比对。
+  /// 最近一次身份加载结果的身份账户与永久 CID，供身份 revision 广播后成对比对。 / The identity account and permanent CID of the latest identity loading result are provided for comparison after identity revision broadcast.
   String? _identityAddress;
   String? _identityCidNumber;
   bool _identityReady = false;
@@ -109,16 +109,16 @@ class _SquareHomePageState extends State<SquareHomePage> {
   late final CitizenProfileApi _profileApi;
   final SquarePostSyncService _postSyncService = SquarePostSyncService();
 
-  /// 当前分类响应所属会话；媒体和头像均由当前会话的受保护读取器获取。
+  /// 当前分类响应所属会话；媒体和头像均由当前会话的受保护读取器获取。 / The current category response belongs to the current session; media and avatars are read by the protected reader of the current session.
   SquareSession? _feedSession;
   SquareSessionProvider? _sessionProvider;
   AccountSecurityService? _accountSecurity;
   bool _dependenciesReady = false;
 
-  /// 关注子 tab 红点数（服务端 following_unread）。广场底部 tab 数经回调上抛。
+  /// 关注子 tab 红点数（服务端 following_unread）。广场底部 tab 数经回调上抛。 / Follow the sub-tab red point (server following_unread). The tab at the bottom of the square is thrown up after the callback.
   int _followingUnread = 0;
 
-  /// 三级阅读分别提交；只有当前实际显示的广场页面消费广场层角标。
+  /// 三级阅读分别提交；只有当前实际显示的广场页面消费广场层角标。 / The third-level reading is submitted separately; only the actual displayed plaza page consumption plaza layer badge is shown at the moment.
   bool _publishMenuOpen = false;
   bool _squareReadFlight = false;
   bool _squareReadPending = false, _squareReadScheduled = false;
@@ -163,12 +163,12 @@ class _SquareHomePageState extends State<SquareHomePage> {
       accountSecurity.revision.addListener(_onWalletsChanged);
     }
     unawaited(_loadIdentity());
-    // 浏览态首帧挂载页面并并行请求 feed；会话入口先核对当前账户 CID，
-    // 本机绑定缺失时等 finalized 链事实返回，再决定引导或业务内容。
+    // 浏览态首帧挂载页面并并行请求 feed；会话入口先核对当前账户 CID， / Load the first frame of the browsing state's loading page and request feed in parallel; the session entry first verifies the current account CID,
+    // 本机绑定缺失时等 finalized 链事实返回，再决定引导或业务内容。 / When the binding of the machine is missing, wait for the finalized chain facts to return, and then decide on guiding or business content.
     _feedFuture = _beginFeedLoad();
-    // 本页常驻 IndexedStack；切换身份账户（CID 换绑 / 切钱包）后经
-    // 账户／身份 revision 广播重载身份，保证身份图标与作者点击的 isSelf
-    // 判定始终基于当前身份账户。
+    // 本页常驻 IndexedStack；切换身份账户（CID 换绑 / 切钱包）后经 / This page resides in IndexedStack; after switching the identity account (CID change binding / cut wallet)
+    // 账户／身份 revision 广播重载身份，保证身份图标与作者点击的 isSelf / Account/Identity revision Broadcast reloads identity, ensuring the identity icon and the author's click isSelf
+    // 判定始终基于当前身份账户。 / The judgment is always based on the current identity account.
     Notifications.instance.addListener(_onNotificationChanged);
     _followingUnread = Notifications.instance.followingUnread;
     _dependenciesReady = true;
@@ -188,7 +188,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
     super.dispose();
   }
 
-  /// 身份验真成功只刷新本地身份展示，不因此重复加载动态或网络会话。
+  /// 身份验真成功只刷新本地身份展示，不因此重复加载动态或网络会话。 / Successful identity verification only refreshes the local identity display, and does not cause the dynamic or network conversation to be reloaded.
   void _onIdentitySnapshotChanged() {
     if (_dependenciesReady && mounted) {
       setState(() {
@@ -197,7 +197,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
     }
   }
 
-  /// 会员确认事件只负责让当前 feed 重新读取 Worker 作者信号；事件本身不携带权益。
+  /// 会员确认事件只负责让当前 feed 重新读取 Worker 作者信号；事件本身不携带权益。 / The member confirmation event is only responsible for allowing the current feed to read the Worker author signal again; the event itself does not carry rights.
   void _onMembershipChanged() {
     if (!mounted || MembershipRevision.instance.listenable.value == null) {
       return;
@@ -282,7 +282,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
       if (generation == _squareReadGeneration) {
         _squareReadFlight = false;
         _squareReadOwner = null;
-        // 同身份的新事件保留补清意图；切身份后旧请求不能结束新身份的任务。
+        // 同身份的新事件保留补清意图；切身份后旧请求不能结束新身份的任务。 / The intention to clear up the new event with the same identity is retained; after changing identity, the old request cannot end the task of the new identity.
         if (_squareReadPending && _squareVisible) _scheduleSquareRead();
       }
     }
@@ -354,7 +354,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
   Future<SquareIdentityState> _loadIdentity() async {
     final generation = ++_identityLoadGeneration;
     final accountRevision = _accountSecurity?.revision.value;
-    // 调用方在首次构建或setState中启动；核实期间原位保留禁用按钮。
+    // 调用方在首次构建或setState中启动；核实期间原位保留禁用按钮。 / The caller starts in the first build or setState; keep the disabled button in place during verification.
     _identityReady = false;
     _publishMenuOpen = false;
     try {
@@ -415,14 +415,14 @@ class _SquareHomePageState extends State<SquareHomePage> {
         _feedFuture = _beginFeedLoad();
       });
     } on Object {
-      // 保持未知身份禁用，后续身份revision可以重新恢复。
+      // 保持未知身份禁用，后续身份revision可以重新恢复。 / Keep the unknown identity disabled, and the identity revision can be restored later.
       AppLog.d('square current identity unavailable');
     }
   }
 
   Future<void> _openCompose(SquarePostType postType) async {
     if (!_canPublish) return;
-    // 菜单和编辑页只使用本地当前用户；finalized 身份、会员和余额统一留到最终签名阶段。
+    // 菜单和编辑页只使用本地当前用户；finalized 身份、会员和余额统一留到最终签名阶段。 / The menu and editing page only use the local current user; the finalized identity, membership and balance are kept until the final signature stage.
     if (_publishMenuOpen) setState(() => _publishMenuOpen = false);
     final post = await Navigator.of(context).push<SquarePost>(
       MaterialPageRoute<SquarePost>(
@@ -491,7 +491,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
           SafeArea(
             child: Column(
               children: [
-                // 头像入口已删（进自己主页只走「我的-背景图」），分类栏上移到顶部省空间。
+                // 头像入口已删（进自己主页只走「我的-背景图」），分类栏上移到顶部省空间。 / The avatar entry has been deleted (go to your own homepage only by going to "My-background picture"), move the classification column to the top to save space.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: SizedBox(
@@ -530,15 +530,15 @@ class _SquareHomePageState extends State<SquareHomePage> {
                               key: const ValueKey<String>(
                                 'square-person-tank-watermark-opacity',
                               ),
-                              // 8% 只增强背景可见度；原图 alpha 保持完整，避免资产被二次淡化。
+                              // 8% 只增强背景可见度；原图 alpha 保持完整，避免资产被二次淡化。 / 8% only enhances background visibility; the original alpha image remains intact, avoiding asset secondary fading.
                               opacity: 0.08,
                               child: ImageFiltered(
                                 imageFilter: ui.ImageFilter.blur(
                                   sigmaX: 2.2,
                                   sigmaY: 2.2,
                                 ),
-                                // 只替换 feed 底层水印；顶栏、内容、FAB 和底部导航
-                                // 不读取该图片，也不得随水印设计一起改动。
+                                // 只替换 feed 底层水印；顶栏、内容、FAB 和底部导航 / Replace only the feed bottom watermark; top bar, content, FAB and bottom navigation
+                                // 不读取该图片，也不得随水印设计一起改动。 / Do not read the picture, and do not change it with the watermark design.
                                 child: Image.asset(
                                   'packages/citizen_assets/icons/square-person-tank-watermark.png',
                                   key: const ValueKey<String>(
@@ -586,7 +586,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
                             final error = snapshot.error;
                             if (error is SquareApiException &&
                                 error.errorCode == 'identity_unregistered') {
-                              // 当前本地身份已存在时，服务端缺项只能显示同步状态。
+                              // 当前本地身份已存在时，服务端缺项只能显示同步状态。 / When the current local identity exists, the server-side missing item can only display the synchronization status.
                               if (_identityCidNumber?.isNotEmpty == true) {
                                 return const Center(child: Text('身份同步中，请稍后重试'));
                               }
@@ -696,8 +696,8 @@ class _SquareHomePageState extends State<SquareHomePage> {
         cursor: cursor,
       );
     } on SquareApiException catch (error) {
-      // 只在 Worker 明确拒绝旧 Session 时重新握手一次；第二次失败原样交给前台，禁止
-      // 无限重试。测试/离线数据源不参与生产会话刷新。
+      // 只在 Worker 明确拒绝旧 Session 时重新握手一次；第二次失败原样交给前台，禁止 / Only shake hands again when Worker clearly rejects the old Session; the second failure is handed over to the front desk as it is, and it is forbidden
+      // 无限重试。测试/离线数据源不参与生产会话刷新。 / Unlimited retries. Test/offline data sources do not participate in production session refresh.
       if (error.statusCode != 401 ||
           _feedSource is! SquareApiClient ||
           generation != _feedLoadGeneration) {
@@ -723,10 +723,10 @@ class _SquareHomePageState extends State<SquareHomePage> {
     }.values.toList(growable: false);
     _remotePosts = posts;
     _feedCursor = page.nextCursor;
-    // 保存完整会话供头像逐次现签；卸载或迟到旧分类请求不能覆盖当前媒体身份。
+    // 保存完整会话供头像逐次现签；卸载或迟到旧分类请求不能覆盖当前媒体身份。 / Save the complete session for avatar to be signed up one by one; uninstall or late old classification requests cannot cover the current media identity.
     if (mounted && generation == _feedLoadGeneration) {
       _feedSession = session;
-      // 卡片现有入口负责首次互动读取，翻页不重读累计旧页。
+      // 卡片现有入口负责首次互动读取，翻页不重读累计旧页。 / The existing entry of the card is responsible for the first interaction reading, and the cumulative old pages are not read again when flipping the page.
       _scheduleSquareRead();
     }
     if (syncSelf && session != null) {
@@ -774,9 +774,9 @@ class _SquareHomePageState extends State<SquareHomePage> {
       final feedKind = _selectedFeed;
       return _loadFeed(feedKind, generation, syncSelf: syncSelf);
     }();
-    // initState 和分类切换会先创建 Future、随后才由下一帧 FutureBuilder 挂监听。
-    // Worker 快速失败时必须立刻观察错误，消除这段未处理时间窗；原 Future
-    // 不做转换，页面仍能通过 snapshot.hasError 展示真实前台失败态。
+    // initState 和分类切换会先创建 Future、随后才由下一帧 FutureBuilder 挂监听。 / initState and classification switching will create Future first, and then listen to FutureBuilder in the next frame.
+    // Worker 快速失败时必须立刻观察错误，消除这段未处理时间窗；原 Future / When a Worker fails quickly, you must immediately observe the error and eliminate the unhandled time window; original Future
+    // 不做转换，页面仍能通过 snapshot.hasError 展示真实前台失败态。 / Without conversion, the page can still show the real foreground failure state through snapshot.hasError.
     unawaited(
       future.then<void>(
         (_) {},
@@ -790,16 +790,16 @@ class _SquareHomePageState extends State<SquareHomePage> {
 
   Future<void> _refreshFeed() async {
     final next = _beginFeedLoad(syncSelf: true);
-    // Future 赋值表达式本身会返回 Future，必须使用语句块确保 setState 回调
-    // 同步返回 void；会员确认后的就地刷新也复用这条安全路径。
+    // Future 赋值表达式本身会返回 Future，必须使用语句块确保 setState 回调 / The assignment expression in Future itself returns Future, so you must use a statement block to ensure the setState callback.
+    // 同步返回 void；会员确认后的就地刷新也复用这条安全路径。 / Synchronous return to void; local refresh after membership confirmation also reuses this safe path.
     setState(() {
       _feedFuture = next;
     });
     await next;
   }
 
-  /// 引导内占号成功后的就地回刷。服务层已经先失效身份缓存再广播全局 revision；
-  /// 当前回调只保证本页在注册流程返回的同一帧重载身份与 feed。
+  /// 引导内占号成功后的就地回刷。服务层已经先失效身份缓存再广播全局 revision； / The local refresh after the guide to successfully occupy the internal number. The service layer has already invalidated the identity cache and broadcast the global revision;
+  /// 当前回调只保证本页在注册流程返回的同一帧重载身份与 feed。 / The current call only ensures that this page reloads the identity and feed in the same frame returned in the registration process.
   void _onRegisteredFromGuide() {
     if (!mounted) return;
     setState(() {
@@ -808,15 +808,15 @@ class _SquareHomePageState extends State<SquareHomePage> {
     });
   }
 
-  // 本机即时结果只证明当前作者自己的圈内内容，不能替新浏览者授予互关权限。
+  // 本机即时结果只证明当前作者自己的圈内内容，不能替新浏览者授予互关权限。 / The real-time results of this machine only prove the content within the author's circle at present and cannot grant mutual linking permissions to new visitors.
   bool _canMergeLocal(SquarePost post) =>
       post.postVisibility == SquarePostVisibility.public ||
       post.postVisibility == SquarePostVisibility.circle &&
           post.author.cidNumber == _identityCidNumber;
 
-  /// 关注和公民圈由服务端按当前 CID 筛选；公民圈只合并本人的即时发布结果。
+  /// 关注和公民圈由服务端按当前 CID 筛选；公民圈只合并本人的即时发布结果。 / The attention and civic circle are screened by the server according to the current CID; the civic circle only combines the instant release results of the person.
   List<SquarePost> _composeFeed(List<SquarePost> serverPosts) {
-    // 写操作已有确定结果，直接更新当前展示，返回页面不再次请求远端。
+    // 写操作已有确定结果，直接更新当前展示，返回页面不再次请求远端。 / If the operation has already been confirmed, update the current display directly and do not request the remote again when returning to the page.
     final visibleServer = serverPosts
         .where(
           (post) =>
@@ -895,7 +895,7 @@ class _FeedBody extends StatelessWidget {
   final VoidCallback? onLoadMore;
   final bool loadingMore;
 
-  /// 完整资料头像只从逐请求签名的图片源读取，不保存一次性证明头。
+  /// 完整资料头像只从逐请求签名的图片源读取，不保存一次性证明头。 / The full information profile picture is only read from the image source signed by each request, and does not save a one-time proof head.
   final ImageProvider? Function(String objectKey) avatarImageOf;
 
   ImageProvider? _avatarImage(SquareAuthor author) {
@@ -906,8 +906,8 @@ class _FeedBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (posts.isEmpty) {
-      // 空态不再展示图标+文字，仅保留可下拉刷新的空滚动区，让底层人物坦克水印透出；
-      // 有错误时顶部仍显示错误横幅。
+      // 空态不再展示图标+文字，仅保留可下拉刷新的空滚动区，让底层人物坦克水印透出； / The empty state no longer displays icons and text, only retaining the empty scrolling area that can be scrolled down to refresh, allowing the watermark of the bottom-level character tank to be visible;
+      // 有错误时顶部仍显示错误横幅。 / When there is an error, the error banner is still displayed at the top.
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
@@ -919,13 +919,13 @@ class _FeedBody extends StatelessWidget {
     }
 
     return ListView.separated(
-      // 分页合并后排序可能移动旧卡片；按帖子保留State，避免再次读取旧互动。
+      // 分页合并后排序可能移动旧卡片；按帖子保留State，避免再次读取旧互动。 / Sorting after page merging may move old cards; keep the State of posts to avoid reading old interactions again.
       findItemIndexCallback: (key) {
         if (key is! ValueKey<String>) return null;
         final index = posts.indexWhere((post) => post.postId == key.value);
         return index < 0 ? null : index + (errorMessage == null ? 0 : 1);
       },
-      // 底部留白给右下角发布 FAB，避免盖住末条内容的互动区。
+      // 底部留白给右下角发布 FAB，避免盖住末条内容的互动区。 / Leave white at the bottom to publish FAB in the lower right corner to avoid covering the interactive area of the last content.
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
       itemBuilder: (context, index) {
         if (index == 0 && errorMessage != null) {
@@ -935,7 +935,7 @@ class _FeedBody extends StatelessWidget {
         if (postIndex == posts.length) return _moreButton();
         final post = posts[postIndex];
         final avatarImage = post.isLocal ? null : _avatarImage(post.author);
-        // 文章走标题/正文在上、强制横屏首图在下的文章卡；其余走图文卡。
+        // 文章走标题/正文在上、强制横屏首图在下的文章卡；其余走图文卡。 / The article card with the title/main text at the top and the mandatory horizontal banner header image at the bottom; the rest of the articles are shown in image-text cards.
         if (post.postType == SquarePostType.article) {
           return SquareArticleCard(
             key: ValueKey(post.postId),
@@ -986,8 +986,8 @@ class _FeedBody extends StatelessWidget {
   }
 }
 
-/// 右下角发布按钮的三项等半径圆弧菜单；只管理本地动画和类型导航，
-/// 不触发任何网络或链读取。
+/// 右下角发布按钮的三项等半径圆弧菜单；只管理本地动画和类型导航， / The three-item radius arc menu in the publish button in the bottom right corner; only manages local animations and type navigation,
+/// 不触发任何网络或链读取。 / Does not trigger any network or chain read.
 class SquarePublishMenu extends StatefulWidget {
   const SquarePublishMenu({
     super.key,
@@ -1025,12 +1025,12 @@ class _SquarePublishMenuState extends State<SquarePublishMenu> {
       return;
     }
     if (widget.expanded) {
-      // 本轮 build 会立即把入口挂回主按钮位置，再沿圆弧展开。
+      // 本轮 build 会立即把入口挂回主按钮位置，再沿圆弧展开。 / This round of build will immediately hang the entrance back to the main button position and then unfold along the arc.
       _itemsVisible = true;
       return;
     }
     if (oldWidget.expanded) {
-      // 先播放归位/淡出动画，结束后再移出命中测试与语义树。
+      // 先播放归位/淡出动画，结束后再移出命中测试与语义树。 / First play the return/fade animation, then move out of the hit test and semantic tree after that.
       Future<void>.delayed(SquarePublishMenu._duration, () {
         if (!mounted || widget.expanded) return;
         setState(() => _itemsVisible = false);
@@ -1047,8 +1047,8 @@ class _SquarePublishMenuState extends State<SquarePublishMenu> {
     final origin = size - mainSize / 2;
     final labelGap = AppLayout.scaled(context, 2);
     final labelSize = AppLayout.scaled(context, 12);
-    // 公文入口的完整下缘包含文字；圆弧整体上移同等高度后，其完整下边距才与
-    // 视频圆形入口的右边距一致。三个圆心仍使用同一虚拟圆心和标准等分角度。
+    // 公文入口的完整下缘包含文字；圆弧整体上移同等高度后，其完整下边距才与 / The complete lower edge of the official document entrance contains the text; after the whole arc moves up to the same height, its complete lower margin is
+    // 视频圆形入口的右边距一致。三个圆心仍使用同一虚拟圆心和标准等分角度。 / The distance from the right side of the video circular entrance is consistent. The three centers still use the same virtual center and standard equal-angle spacing.
     final arcOriginY = origin - labelGap - labelSize;
     const entries = <({SquarePostType postType, IconData icon})>[
       (postType: SquarePostType.document, icon: Icons.description_outlined),
@@ -1059,7 +1059,7 @@ class _SquarePublishMenuState extends State<SquarePublishMenu> {
       width: size,
       height: size,
       child: Stack(
-        // 水平端点的标签允许使用主按钮下方既有安全空白，圆心无需为避让文字偏离圆弧。
+        // 水平端点的标签允许使用主按钮下方既有安全空白，圆心无需为避让文字偏离圆弧。 / The labels at the horizontal endpoints allow the use of existing safe space below the main button, with the center not needed to avoid the text from deviating from the arc.
         clipBehavior: Clip.none,
         children: [
           for (var index = 0; index < entries.length; index++)
@@ -1067,7 +1067,7 @@ class _SquarePublishMenuState extends State<SquarePublishMenu> {
               context,
               postType: entries[index].postType,
               icon: entries[index].icon,
-              // 标准四分之一圆弧按 0° / 45° / 90° 等分，两个相邻弦长必然相同。
+              // 标准四分之一圆弧按 0° / 45° / 90° 等分，两个相邻弦长必然相同。 / The standard quarter-circle is divided into 0° / 45° / 90° etc., and the lengths of two adjacent chords are necessarily equal.
               angleDegrees: 90 * index / (entries.length - 1),
               originX: origin,
               originY: arcOriginY,
@@ -1123,7 +1123,7 @@ class _SquarePublishMenuState extends State<SquarePublishMenu> {
     required double labelGap,
     required double labelSize,
   }) {
-    // 角度从主按钮正左方向向上递增；三个圆心到主按钮圆心的距离完全相同。
+    // 角度从主按钮正左方向向上递增；三个圆心到主按钮圆心的距离完全相同。 / The angle increases upwards from the left direction of the main button; the distance between the three centers and the center of the main button is exactly the same.
     final radians = angleDegrees * math.pi / 180;
     final left = originX - radius * math.cos(radians) - size / 2;
     final top = originY - radius * math.sin(radians) - size / 2;
@@ -1196,7 +1196,7 @@ class _SquarePublishMenuState extends State<SquarePublishMenu> {
   }
 }
 
-/// 推送与通知列表共用一个详情读取；目标评论由共用评论区定位。
+/// 推送与通知列表共用一个详情读取；目标评论由共用评论区定位。 / The list of pushes and notifications shares a detail reading; the target comments are located in the shared comment area.
 Future<void> openSquareNotification(
   BuildContext context, {
   required String postId,
@@ -1242,13 +1242,13 @@ Future<void> openSquareNotification(
   }
 }
 
-// 按当前CID装配底部广场入口，转发通知和分类偏好。
+// 按当前CID装配底部广场入口，转发通知和分类偏好。 / Assemble the entrance of the bottom square according to the current CID, forward notifications and classification preferences.
 
-/// 底部“广场”Tab 入口。
+/// 底部“广场”Tab 入口。 / Bottom "Square" Tab entry.
 ///
-/// 入口只核对统一CID事实；会话失败留在原动态读取路径，不阻止本地编辑入口。
-/// 广场首页默认显示本机保存顺序中的第一项。发帖通知红点经 [onSquareUnreadChanged]
-/// 上抛给 AppShell 挂 Badge；[selectedTab] 广播用于重新进入广场时选中默认项。
+/// 入口只核对统一CID事实；会话失败留在原动态读取路径，不阻止本地编辑入口。 / The entry only verifies the unified CID facts; if the session fails, it remains in the original dynamic read path, and does not block local editing of the entry.
+/// 广场首页默认显示本机保存顺序中的第一项。发帖通知红点经 [onSquareUnreadChanged] / The home page of the Square defaults to displaying the first item in the order of the saved items on your device. The red dot indicating posting notifications has been changed by [onSquareUnreadChanged].
+/// 上抛给 AppShell 挂 Badge；[selectedTab] 广播用于重新进入广场时选中默认项。 / Throw it to AppShell to hang Badge; [selectedTab] broadcast is used to select the default item when re-entering the square.
 class SquareTab extends StatelessWidget {
   const SquareTab({
     super.key,
@@ -1262,7 +1262,7 @@ class SquareTab extends StatelessWidget {
   final int tabIndex;
 
   @override
-  // 广场外观不受身份门禁替换；首页内部仍核对会话，未就绪禁用发布。
+  // 广场外观不受身份门禁替换；首页内部仍核对会话，未就绪禁用发布。 / The appearance of the plaza is not replaced by identity gates; the internal page of the homepage still checks the conversation, and the post is disabled if it is not ready.
   Widget build(BuildContext context) => SquareHomePage(
     onSquareUnreadChanged: onSquareUnreadChanged,
     selectedTab: selectedTab,

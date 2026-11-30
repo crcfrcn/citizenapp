@@ -1,4 +1,4 @@
-// 发起入口、说明及原占位页面。
+// 发起入口、说明及原占位页面。 / Launch the entrance, description and the original place-occupying page.
 
 import 'package:citizen_citizen/page.dart' show GovernanceNavigation, InstitutionPayment;
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -11,12 +11,12 @@ import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, Org
 import 'package:citizen_citizen/proposal/service.dart' show ProposalLimitService;
 import 'package:citizen_citizen/runtime/page.dart' show RuntimeUpgradePage;
 
-// 将机构转换为提案主体，按统一能力清单展示发起入口。
+// 将机构转换为提案主体，按统一能力清单展示发起入口。 / Convert the institution into the main body of the proposal, and display the launch entrance according to the unified capacity list.
 
-/// 提案类型选择页(个人多签/创世治理机构/注册机构账户统一入口)。
+/// 提案类型选择页(个人多签/创世治理机构/注册机构账户统一入口)。 / Proposal type selection page (unified entrance of personal multi-signature/creation governance institution/registration institution account).
 ///
-/// 页面只把当前机构包装成 `ProposalSubject`,具体能发起哪些提案统一交给
-/// `ProposalCapabilityRegistry`。机构码仍参与判断,但只在能力规则层集中使用。
+/// 页面只把当前机构包装成 `ProposalSubject`,具体能发起哪些提案统一交给 / The page only packages the current institution as `ProposalSubject`, and which proposals can be launched should be handed over to
+/// `ProposalCapabilityRegistry`。机构码仍参与判断,但只在能力规则层集中使用。 / `ProposalCapabilityRegistry`. The institutional code is still involved in judgment, but it is only used centrally at the ability rule layer.
 class ProposalEntryPage extends StatefulWidget {
   const ProposalEntryPage({
     super.key,
@@ -30,15 +30,15 @@ class ProposalEntryPage extends StatefulWidget {
 
   final InstitutionInfo institution;
 
-  /// 机构码(registry 主键:NRC/PRC/PRB/NRP/CLEG/CGOV…)。
+  /// 机构码(registry 主键:NRC/PRC/PRB/NRP/CLEG/CGOV…)。 / Agency code (registry main key: NRC/PRC/PRB/NRP/CLEG/CGOV...).
   final String orgCode;
   final IconData icon;
   final Color badgeColor;
 
-  /// 当前用户已激活的管理员钱包列表。
+  /// 当前用户已激活的管理员钱包列表。 / The list of administrator wallets that the current user has activated.
   final List<CitizenWalletStateAccount> adminWallets;
 
-  /// 用户是否已激活管理员身份。
+  /// 用户是否已激活管理员身份。 / Whether the user has activated the administrator status.
   final bool isActivated;
 
   @override
@@ -79,7 +79,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              // 机构信息
+              // 机构信息 / Institutional information
               Padding(
                 padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 16)),
                 child: Row(
@@ -134,7 +134,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
                 ),
               ),
 
-              // ──── 未激活签名钱包提示 ────
+              // ──── 未激活签名钱包提示 ──── / ──── Inactive signature wallet prompt ────
               if (!widget.isActivated)
                 Padding(
                   padding: EdgeInsets.only(
@@ -217,7 +217,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
                   ),
                 ),
 
-              // ──── 可发起提案(按主体能力 registry 渲染,单一真源) ────
+              // ──── 可发起提案(按主体能力 registry 渲染,单一真源) ──── / ──── Proposals can be initiated (rendered according to the main body's ability registry, single true source) ────
               _buildSectionTitle('可发起提案'),
               ..._buildProposalCards(proposalActionsEnabled),
             ],
@@ -243,7 +243,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
     orgCode: widget.orgCode,
   );
 
-  /// 按主体能力 registry 取可发起提案,逐项渲染卡片。
+  /// 按主体能力 registry 取可发起提案,逐项渲染卡片。 / According to the main ability, the registry can initiate a proposal and render the card item by item.
   List<Widget> _buildProposalCards(bool enabled) {
     final capabilities = ProposalCapabilityRegistry.capabilitiesForSubject(
       _subject,
@@ -270,8 +270,8 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
     return out;
   }
 
-  /// 单种提案 → 卡片(图标/标题/副标题/跳转)。类B(协议升级/发起立法)直接进展示页,
-  /// 其余走 `_checkAndOpenProposal`(校验活跃提案上限)。
+  /// 单种提案 → 卡片(图标/标题/副标题/跳转)。类B(协议升级/发起立法)直接进展示页, / Single proposal → card (icon/title/subtitle/jump). Class B (agreement upgrade/initiate legislation) directly into the display page,
+  /// 其余走 `_checkAndOpenProposal`(校验活跃提案上限)。 / The rest go to `_checkAndOpenProposal` (check the upper limit of active proposals).
   Widget _cardFor(ProposalKind kind, bool enabled) {
     switch (kind) {
       case ProposalKind.transfer:
@@ -421,8 +421,8 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
     );
   }
 
-  /// 检查活跃提案数，未达上限则打开页面，达上限则弹窗提示。
-  /// [pageBuilder] 为 null 时表示该功能开发中。
+  /// 检查活跃提案数，未达上限则打开页面，达上限则弹窗提示。 / Check the number of active proposals. If the upper limit is not reached, the page will be opened. If the upper limit is reached, a pop-up window will prompt.
+  /// [pageBuilder] 为 null 时表示该功能开发中。 / [pageBuilder] When it is null, it means that the function is under development.
   Future<void> _checkAndOpenProposal(
     BuildContext context,
     Widget Function()? pageBuilder, {
@@ -535,7 +535,7 @@ class _ProposalTypeCard extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
-  /// 是否可点击。未激活管理员时为 false，显示灰色禁用态。
+  /// 是否可点击。未激活管理员时为 false，显示灰色禁用态。 / Can I click it? When the administrator is not activated, it is false, and the gray disabled state is displayed.
   final bool enabled;
 
   @override
@@ -618,13 +618,13 @@ class _ProposalTypeCard extends StatelessWidget {
   }
 }
 
-// 介绍节点端法律提案发起及手机端阅读和表决流程。
+// 介绍节点端法律提案发起及手机端阅读和表决流程。 / Introduce the process of initiating legal proposals and reading and voting on the mobile terminal.
 
-/// 立法发起介绍页(类B 提案:只投票 / 查看,不在手机端发起)。
+/// 立法发起介绍页(类B 提案:只投票 / 查看,不在手机端发起)。 / Legislative launch introduction page (Class B proposal: vote/view only, not launched on mobile phone).
 ///
-/// 立法 / 修法 / 废法提案只在电脑节点端(citizenchain 桌面端)发起,
-/// 因为条 / 款结构化编辑不便在手机操作。citizenapp 端只负责说明、查看法律和
-/// 参与代表机构表决 / 签署 / 会签 / 护宪终审 / 特别案公投。
+/// 立法 / 修法 / 废法提案只在电脑节点端(citizenchain 桌面端)发起, / Proposals for legislation/law amendment/repeal of law are only initiated on the computer node terminal (citizenchain desktop terminal),
+/// 因为条 / 款结构化编辑不便在手机操作。citizenapp 端只负责说明、查看法律和 / Because the structured editing of the article/style is inconvenient to operate on the mobile phone. The citizenapp terminal is only responsible for explaining, checking the law and
+/// 参与代表机构表决 / 签署 / 会签 / 护宪终审 / 特别案公投。 / Participate in the voting/signing/signing/constitutional protection final judgment/special case referendum.
 class LegislationIntroPage extends StatelessWidget {
   const LegislationIntroPage({super.key});
 
@@ -785,12 +785,12 @@ class LegislationIntroPage extends StatelessWidget {
   }
 }
 
-// 统一展示尚未接入提案类型的开发中页面。
+// 统一展示尚未接入提案类型的开发中页面。 / Uniformly display the pages under development that have not been connected to the proposal type.
 
-/// 提案占位页——某提案种类链端/客户端尚未对接时统一展示「开发中」。
+/// 提案占位页——某提案种类链端/客户端尚未对接时统一展示「开发中」。 / Proposal position page - "In development" is uniformly displayed when the chain end/client of a proposal type has not been docked.
 ///
-/// proposal/ 下每种提案一个文件夹;尚未实现的提案(决议发行/决议销毁/
-/// 验证密钥/发起选举)用本占位页,避免空目录,接好后替换为真实发起页。
+/// proposal/ 下每种提案一个文件夹;尚未实现的提案(决议发行/决议销毁/ / Proposal/ One folder for each proposal; proposals that have not been realized (resolution issuance/resolution destruction/
+/// 验证密钥/发起选举)用本占位页,避免空目录,接好后替换为真实发起页。 / Verify the key/initiate the election) Use this place-holding page to avoid empty directories, and replace it with the real initiation page after connecting.
 class ProposalPlaceholderPage extends StatelessWidget {
   const ProposalPlaceholderPage({
     super.key,
@@ -830,11 +830,11 @@ class ProposalPlaceholderPage extends StatelessWidget {
   }
 }
 
-// 展示尚未接入具体公权业务的选举提案说明。
+// 展示尚未接入具体公权业务的选举提案说明。 / Display the description of the election proposal that has not been connected to the specific public power business.
 
-/// 发起选举提案未开放页。
+/// 发起选举提案未开放页。 / The page of the launch election proposal has not been opened.
 ///
-/// 未来必须由具体公权选举业务模块提供提案入口，不允许直接调用投票引擎创建选举。
+/// 未来必须由具体公权选举业务模块提供提案入口，不允许直接调用投票引擎创建选举。 / In the future, the specific public power election business module must provide the proposal entrance, and it is not allowed to directly call the voting engine to create elections.
 class ElectionProposalPage extends StatelessWidget {
   const ElectionProposalPage({super.key});
 
@@ -843,9 +843,9 @@ class ElectionProposalPage extends StatelessWidget {
       const ProposalPlaceholderPage(title: '发起选举', kind: '发起选举');
 }
 
-// 提示GRANDPA密钥管理须在所属权威节点桌面端执行。
+// 提示GRANDPA密钥管理须在所属权威节点桌面端执行。 / Prompt GRANDPA key management must be performed on the desktop of the authoritative node to which it belongs.
 
-/// 验证密钥入口占位；真实密钥保管与换钥只在对应权威节点桌面端执行。
+/// 验证密钥入口占位；真实密钥保管与换钥只在对应权威节点桌面端执行。 / Verify the placehold of the key entrance; the real key custody and key exchange are only executed on the desktop of the corresponding authoritative node.
 class GrandpaKeyPage extends StatelessWidget {
   const GrandpaKeyPage({super.key});
 
@@ -854,9 +854,9 @@ class GrandpaKeyPage extends StatelessWidget {
       const ProposalPlaceholderPage(title: '验证密钥', kind: '验证密钥');
 }
 
-// 展示尚未接入的决议销毁提案发起说明。
+// 展示尚未接入的决议销毁提案发起说明。 / Display the initiation notes of the resolution destruction proposal that has not been accessed.
 
-/// 决议销毁提案(占位,链端 resolution-destroy 客户端待接)。
+/// 决议销毁提案(占位,链端 resolution-destroy 客户端待接)。 / Resolution to destroy the proposal (occupy, chain-end resolution-destroy client to be connected).
 class ResolutionDestroyPage extends StatelessWidget {
   const ResolutionDestroyPage({super.key});
 
@@ -865,9 +865,9 @@ class ResolutionDestroyPage extends StatelessWidget {
       const ProposalPlaceholderPage(title: '决议销毁', kind: '决议销毁');
 }
 
-// 展示尚未接入的决议发行提案发起说明。
+// 展示尚未接入的决议发行提案发起说明。 / Display the initiation instructions for the resolution issuance proposal that has not been accessed.
 
-/// 决议发行提案(占位,链端 onchain-issuance 客户端待接)。
+/// 决议发行提案(占位,链端 onchain-issuance 客户端待接)。 / Resolution issuance proposal (occupy, chain-end onchain-issue client to be connected).
 class ResolutionIssuancePage extends StatelessWidget {
   const ResolutionIssuancePage({super.key});
 

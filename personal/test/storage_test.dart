@@ -1,4 +1,4 @@
-// 个人持久化快照边界回归，不以缓存代替链上授权。
+// 个人持久化快照边界回归，不以缓存代替链上授权。 / Personal persistent snapshot boundary regression testing does not replace on-chain authorization with cache.
 import 'dart:convert';
 import 'package:citizen_personal/members.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,4 +1,4 @@
-// 原立法投票页面。
+// 原立法投票页面。 / The original legislative voting page.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 
@@ -21,14 +21,14 @@ import 'package:citizen_citizen/legislation/service.dart'
         LegislationVoteQueryService,
         LegislationVoteService;
 
-// 按当前立法阶段提供代表表决、签署、会签或护宪终审。
+// 按当前立法阶段提供代表表决、签署、会签或护宪终审。 / Provide representative voting, signing, signing or constitutional protection final judgment according to the current legislative stage.
 
-/// 立法提案表决页(LegislationVote sub-pallet)。
+/// 立法提案表决页(LegislationVote sub-pallet)。 / Legislative proposal voting page (LegislationVote sub-pallet).
 ///
-/// 按提案当前阶段渲染对应动作——代表机构表决 / 行政签署 / 三人会签 /
-/// 护宪终审,均为纯 extrinsic(signer=origin),走标准交易签名 + 冷钱包 QR。
-/// 特别案公投(referendum 阶段)走公民 CID 凭证流程(citizen 投票入口),本页只提示。
-/// 发起立法不在手机端(见 legislation_intro_page,类B)。
+/// 按提案当前阶段渲染对应动作——代表机构表决 / 行政签署 / 三人会签 / / According to the current stage of the proposal, the corresponding action is rendered - the representative body vote / administrative signature / three-person signature /
+/// 护宪终审,均为纯 extrinsic(signer=origin),走标准交易签名 + 冷钱包 QR。 / The final judgment of the constitutional protection is pure extrinsic (signer=origin), taking the standard transaction signature + cold wallet QR.
+/// 特别案公投(referendum 阶段)走公民 CID 凭证流程(citizen 投票入口),本页只提示。 / The special case referendum (referendum stage) goes through the citizen CID voucher process (citizen voting entrance), this page only prompts.
+/// 发起立法不在手机端(见 legislation_intro_page,类B)。 / Initiating legislation is not on the mobile terminal (see legislation_intro_page, Class B).
 class LegislationVotePage extends StatefulWidget {
   const LegislationVotePage({
     super.key,
@@ -40,7 +40,7 @@ class LegislationVotePage extends StatefulWidget {
 
   final BigInt proposalId;
 
-  /// 当前公民登录态下可用于签名的管理员钱包(由上层注入)。
+  /// 当前公民登录态下可用于签名的管理员钱包(由上层注入)。 / The administrator wallet that can be used for signature under the current citizen login state (injected by the upper layer).
   final List<CitizenWalletStateAccount> adminWallets;
 
   final LegislationVoteService? voteService;
@@ -112,7 +112,7 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
           ? await _query.fetchReferendumTally(widget.proposalId)
           : (yes: 0, no: 0);
 
-      // 代表机构阶段按 body_index 检查席位票据，其余阶段交由链端校验身份。
+      // 代表机构阶段按 body_index 检查席位票据，其余阶段交由链端校验身份。 / The representative agency checks the seat tickets according to the body_index, and the rest of the stage is handed over to the chain terminal to verify the identity.
       final votable = <CitizenWalletStateAccount>[];
       final personCids = <String, String>{};
       if (state?.stage == LegStage.representative &&
@@ -460,7 +460,7 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
     _ => '未知',
   };
 
-  // ──── 工具 ────
+  // ──── 工具 ──── / ──── Tools ────
 
   String _requireAccountId(String accountId) {
     if (!isCitizenAccountId(accountId)) {

@@ -1,4 +1,4 @@
-// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
 import 'dart:io';
 
@@ -8,7 +8,7 @@ import 'package:citizen_testing/database.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证最终绑定推进后旧聊天上下文失去读写能力。
+// 验证最终绑定推进后旧聊天上下文失去读写能力。 / After verifying the final binding, the old chat context loses the ability to read and write.
 
 void _registerChatStoreIdentityIsolation() {
   useIsolatedIsar();
@@ -48,7 +48,7 @@ void _registerChatStoreIdentityIsolation() {
   });
 }
 
-// 验证聊天正文与搜索索引只保存在独立本机数据库。
+// 验证聊天正文与搜索索引只保存在独立本机数据库。 / Verify that the chat body and search index are only saved in an independent native database.
 
 void _registerChatStoreSystemProtection() {
   useIsolatedIsar();
@@ -108,7 +108,7 @@ void _registerChatStoreSystemProtection() {
   });
 }
 
-// 验证聊天路径保护失败及越界或链接目录拒绝。
+// 验证聊天路径保护失败及越界或链接目录拒绝。 / Verification chat path protection failure and cross-boundary or link directory rejection.
 
 void _registerSystemProtectedStorage() {
   TestWidgetsFlutterBinding.ensureInitialized();

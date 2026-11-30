@@ -1,4 +1,4 @@
-// 协调群聊天收发、提交与原成员围栏。
+// 协调群聊天收发、提交与原成员围栏。 / Coordinate the sending and receiving of group chats, submissions and fences with the original members.
 
 import 'dart:async';
 import 'dart:convert';
@@ -18,25 +18,25 @@ import 'package:citizen_network/message.dart';
 import 'package:crypto/crypto.dart';
 import 'package:fixnum/fixnum.dart';
 
-// 协调群加解密、成员扇出、epoch顺序及本地提交和可靠投递。
+// 协调群加解密、成员扇出、epoch顺序及本地提交和可靠投递。 / Coordinate group addition decryption, member fan out, epoch order and local submission and reliable delivery.
 
-// 私密小群收发编排。串起 MlsGroupCrypto(密码学)、GroupFanout(扇出)、
-// GroupEpochOrdering(有序)、ChatFlowStore<TBindingToken>(落库)与 deliverer(投递)。
-// 本层不实现密码学;核心可注入 fake 单测。
-// 群消息流程由本模块测试固定。
+// 私密小群收发编排。串起 MlsGroupCrypto(密码学)、GroupFanout(扇出)、 / Private small group sending and receiving arrangement. String MlsGroupCrypto (cryptography), GroupFanout (fan out),
+// GroupEpochOrdering(有序)、ChatFlowStore<TBindingToken>(落库)与 deliverer(投递)。 / GroupEpochOrdering for ordering, ChatFlowStore<TBindingToken> for persistence, and the deliverer for delivery.
+// 本层不实现密码学;核心可注入 fake 单测。 / This layer does not realize cryptography; the core can be injected into fake single test.
+// 群消息流程由本模块测试固定。 / The group message process is fixed by this module test.
 
-/// 群 ID 形如 `grp:<creator user ID>:<nonce>`。
+/// 群 ID 形如 `grp:<creator user ID>:<nonce>`。 / The group ID is like `grp:<creator user ID>:<nonce>`.
 String creatorUserIdFromGroupId(String groupId) {
   final parts = groupId.split(':');
   return parts.length >= 2 ? parts[1] : '';
 }
 
-/// 生成群 ID（创建者 user ID + 随机 nonce）。
+/// 生成群 ID（创建者 user ID + 随机 nonce）。 / Generate group ID (creator user ID + random nonce).
 String newGroupId(String creatorUserId) {
   return 'grp:$creatorUserId:${_nonce()}';
 }
 
-/// 登记/清除某成员的待投递群媒体(离线补发按成员;键 attachmentId+成员 user ID)。
+/// 登记/清除某成员的待投递群媒体(离线补发按成员;键 attachmentId+成员 user ID)。 / Register/clear a member's pending group media (offline reissue by member; key attachmentId + member user ID).
 class ChatGroupFlow<TBindingToken> {
   const ChatGroupFlow({
     required MlsGroupCrypto crypto,
@@ -68,16 +68,16 @@ class ChatGroupFlow<TBindingToken> {
 
   final String _ownerUserId;
 
-  /// 本机聊天 user ID 与设备 ID（入站处理判定自身、代提交退群移除的 fanout 发送者）。
+  /// 本机聊天 user ID 与设备 ID（入站处理判定自身、代提交退群移除的 fanout 发送者）。 / Local chat user ID and device ID (inbound processing determines itself, submits the fanout sender to withdraw from the group and removes).
   final String _userId;
   final String _currentAccountId;
   final String _localDeviceId;
   final EncryptedMessageDeliveryScheduler? deliveryScheduler;
 
-  /// 群消息已经落库后的独立附件任务；不得阻塞群 epoch 与后续消息。
+  /// 群消息已经落库后的独立附件任务；不得阻塞群 epoch 与后续消息。 / An independent attachment task after the group message has been persisted; it must not block group epochs or subsequent messages.
   final ChatIncomingContentHandler? afterIncomingStore;
 
-  /// 建群:创建者为唯一成员(admin),可选带初始邀请。
+  /// 建群:创建者为唯一成员(admin),可选带初始邀请。 / Build a group: The creator is the only member (admin), and you can choose to bring the initial invitation.
   Future<ChatGroup> createGroup({
     required String groupId,
     required String name,
@@ -121,7 +121,7 @@ class ChatGroupFlow<TBindingToken> {
     return group!;
   }
 
-  /// 加人(仅 admin)。
+  /// 加人(仅 admin)。 / Add people (admin only).
   Future<void> addMembers({
     required String groupId,
     required String actorUserId,
@@ -168,7 +168,7 @@ class ChatGroupFlow<TBindingToken> {
     );
   }
 
-  /// 删人（仅 admin，按 user ID）。
+  /// 删人（仅 admin，按 user ID）。 / Delete people (only admin, by user ID).
   Future<void> removeMembers({
     required String groupId,
     required String actorUserId,
@@ -250,15 +250,15 @@ class ChatGroupFlow<TBindingToken> {
     await _crypto.acknowledgeMessage(nativeId);
   }
 
-  /// 退群:先发退群请求(群 admin 收到后自动 removeMembers 重钥,保证后向保密),
-  /// 再本机即刻标记已退、停止参与。发送失败不阻断本机退出。
+  /// 退群:先发退群请求(群 admin 收到后自动 removeMembers 重钥,保证后向保密), / Withdraw from the group: send a request to leave the group first (after the group admin receives it, it will automatically removeMembers re-key to ensure confidentiality),
+  /// 再本机即刻标记已退、停止参与。发送失败不阻断本机退出。 / Then this machine will immediately mark it as withdrawn and stop participating. Sending failure does not prevent the local machine from exiting.
   Future<void> leaveGroup(String groupId) async {
     final group = await _store.readGroup(_ownerUserId, groupId);
     if (group != null && !group.leftLocally) {
       try {
         await sendGroupControl(groupId, const GroupControl.leaveRequest());
       } catch (_) {
-        // 控制消息发送失败(离线等)不阻断本机退出;后向保密待 admin 后续收敛。
+        // 控制消息发送失败(离线等)不阻断本机退出;后向保密待 admin 后续收敛。 / Control the failure of sending messages (offline, etc.) does not block the exit of the local machine; the back is confidential and waits for the admin to converge.
       }
     }
     await _store.markGroupLeft(
@@ -268,7 +268,7 @@ class ChatGroupFlow<TBindingToken> {
     );
   }
 
-  /// 改群名(仅 admin):本机改 + 广播 rename 让全员同步(补 Welcome 不带名的缺口)。
+  /// 改群名(仅 admin):本机改 + 广播 rename 让全员同步(补 Welcome 不带名的缺口)。 / Change the group name (admin only): change the local machine + broadcast rename so that all members can be synchronized (make up for the gap of Welcome without name).
   Future<void> renameGroup(String groupId, String name) async {
     final group = await _requireGroup(groupId);
     GroupMembership.ensureAdmin(adminSet: group.adminSet, actorUserId: _userId);
@@ -281,7 +281,7 @@ class ChatGroupFlow<TBindingToken> {
     await sendGroupControl(groupId, GroupControl.rename(name));
   }
 
-  /// 广播群控制消息(改名/退群请求):走 E2E application 扇出,**不落聊天消息行**。
+  /// 广播群控制消息(改名/退群请求):走 E2E application 扇出,**不落聊天消息行**。 / Broadcast group control message (name change/group withdrawal request): go to E2E application fan out, **not drop chat message line**.
   Future<void> sendGroupControl(String groupId, GroupControl control) async {
     final group = await _requireGroup(groupId);
     if (control.op == GroupControlOp.rename) {
@@ -338,7 +338,7 @@ class ChatGroupFlow<TBindingToken> {
     await _crypto.acknowledgeMessage(nativeMessageId);
   }
 
-  /// 群发文本:单次加密 → 扇 N 条设备消息 → 1 条逻辑消息 + N 出站队列。
+  /// 群发文本:单次加密 → 扇 N 条设备消息 → 1 条逻辑消息 + N 出站队列。 / Group text: single encryption → fan N device messages → 1 logical message + N outbound queues.
   Future<List<ChatDeliveryResult>> sendGroupText({
     required String groupId,
     required String senderUserId,
@@ -354,7 +354,7 @@ class ChatGroupFlow<TBindingToken> {
     );
   }
 
-  /// 群发内置贴纸(零字节,收端本地渲染;复用群发用户消息编排)。
+  /// 群发内置贴纸(零字节,收端本地渲染;复用群发用户消息编排)。 / Built-in stickers for group sending (zero bytes, local rendering at the receiving end; reuse group sending user message arrangement).
   Future<List<ChatDeliveryResult>> sendGroupSticker({
     required String groupId,
     required String senderUserId,
@@ -387,7 +387,7 @@ class ChatGroupFlow<TBindingToken> {
         .toList(growable: false);
   }
 
-  /// 文件独立MLS组上传后只投递普通聊天MLS控制描述；不携带应用密钥。
+  /// 文件独立MLS组上传后只投递普通聊天MLS控制描述；不携带应用密钥。 / After the file is uploaded to the independent MLS group, only the ordinary chat MLS control description is delivered; the application key is not carried.
   Future<List<ChatDeliveryResult>> sendGroupAttachmentControl({
     required String groupId,
     required String senderUserId,
@@ -412,7 +412,7 @@ class ChatGroupFlow<TBindingToken> {
     );
   }
 
-  /// 群发用户消息(文本/贴纸)共用编排:单次加密 → 扇 N → 1 逻辑消息 + N 出站队列。
+  /// 群发用户消息(文本/贴纸)共用编排:单次加密 → 扇 N → 1 逻辑消息 + N 出站队列。 / Group user messages (text/stickers) shared arrangement: single encryption → fan N → 1 logical message + N outbound queue.
   Future<List<ChatDeliveryResult>> _sendGroupUserMessage({
     required String groupId,
     required String senderUserId,
@@ -454,7 +454,7 @@ class ChatGroupFlow<TBindingToken> {
       senderDeviceId: senderDeviceId,
       createdAtMillis: nowMillis,
     );
-    // 群逻辑行直接由本次 OpenMLS 密文的既有字段确定，不再生成另一套消息编号。
+    // 群逻辑行直接由本次 OpenMLS 密文的既有字段确定，不再生成另一套消息编号。 / The group logic line is directly determined by the existing fields of the OpenMLS ciric text, and no other set of message numbers is generated.
     final logicalMessageId = MessageId.derive(
       conversationId: groupId,
       senderUserId: senderUserId,
@@ -495,7 +495,7 @@ class ChatGroupFlow<TBindingToken> {
         );
         results.add(result);
       }
-      // 逻辑消息态:任一投出即 sent,否则维持 queued。
+      // 逻辑消息态:任一投出即 sent,否则维持 queued。 / Logical message state: any throw is sent, otherwise it is maintained queued.
       final anySent = results.any(
         (result) => result.state == ChatMessageDeliveryState.sent,
       );
@@ -520,9 +520,9 @@ class ChatGroupFlow<TBindingToken> {
     return deliverQueued();
   }
 
-  /// 处理入站群 message:经 epoch 有序处理后落地。
+  /// 处理入站群 message:经 epoch 有序处理后落地。 / Process the inbound group message: land after epoch is processed in an orderly manner.
   ///
-  /// 入群前或跨 epoch 的消息只有在精确收据已落库后才确认。
+  /// 入群前或跨 epoch 的消息只有在精确收据已落库后才确认。 / A message from before joining or from another epoch may be acknowledged only after its exact receipt has been persisted.
   Future<List<EncryptedMessage>> processIncomingGroupMessage(
     List<int> messageBytes, {
     bool replayPending = true,
@@ -628,9 +628,9 @@ class ChatGroupFlow<TBindingToken> {
     GroupInbound result,
   ) async {
     if (!result.isApplied) {
-      return; // out_of_order 已缓冲;stale 丢弃。
+      return; // out_of_order 已缓冲;stale 丢弃。 / out_of_order has been buffered; stale discarded.
     }
-    // 所有业务载荷和控制均绑定OpenMLS实际发送设备，不能信任外层自报身份。
+    // 所有业务载荷和控制均绑定OpenMLS实际发送设备，不能信任外层自报身份。 / All business loads and controls are bound to the actual sending device of OpenMLS, and the external self-reporting identity cannot be trusted.
     if (result.senderMemberIdentity !=
         '${message.senderUserId}:${message.senderDeviceId}') {
       throw StateError('群消息实际MLS发送者不一致');
@@ -660,7 +660,7 @@ class ChatGroupFlow<TBindingToken> {
         await _reconcileRosterFrom(result, creator);
       case GroupInboundKind.application:
         final plaintext = utf8.decode(result.plaintext ?? const []);
-        // 群控制消息先判别:是控制则处理、绝不当聊天消息显示;否则落普通消息。
+        // 群控制消息先判别:是控制则处理、绝不当聊天消息显示;否则落普通消息。 / Group control messages should be identified first: if it is controlled, it will be processed, and the chat message should never be displayed; otherwise, it will be an ordinary message.
         final control = GroupControlCodec.tryDecode(plaintext);
         if (control != null) {
           await _handleGroupControl(message, control);
@@ -684,7 +684,7 @@ class ChatGroupFlow<TBindingToken> {
         );
         final postStore = afterIncomingStore?.call(message, content);
         if (postStore != null) {
-          // 群附件失败只影响该附件；控制消息已落库，后续群 epoch 必须继续推进。
+          // 群附件失败只影响该附件；控制消息已落库，后续群 epoch 必须继续推进。 / A group attachment failure affects only that attachment. The control message is already persisted, so subsequent group epochs must continue advancing.
           unawaited(postStore.catchError((Object _) {}));
         }
       case GroupInboundKind.unknown:
@@ -715,7 +715,7 @@ class ChatGroupFlow<TBindingToken> {
         if (group == null || group.leftLocally) {
           return;
         }
-        // 仅本机是 admin 时代提交移除退群者;其余成员忽略,靠 admin 的 Commit 收敛。
+        // 仅本机是 admin 时代提交移除退群者;其余成员忽略,靠 admin 的 Commit 收敛。 / Only the local machine submits the removal of the group in the admin era; the rest of the members ignore it and rely on the admin's Commit to converge.
         if (group.adminSet.contains(_userId)) {
           await removeMembers(
             groupId: groupId,
@@ -791,7 +791,7 @@ class ChatGroupFlow<TBindingToken> {
         recipientUserId: recipientUserId,
       );
     }
-    // 先持久化全部收件人；网络失败不能丢掉尚未轮到的设备。
+    // 先持久化全部收件人；网络失败不能丢掉尚未轮到的设备。 / Persistent all recipients first; if the network fails, you can't lose the device that hasn't been turned yet.
     Future<void> deliver() async {
       for (final message in messages) {
         final result = await _deliverer(

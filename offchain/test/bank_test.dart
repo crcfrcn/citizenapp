@@ -1,4 +1,4 @@
-// 验证绑定缓存与清算行设置。
+// 验证绑定缓存与清算行设置。 / Verify the binding cache and clearing line settings.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,7 +31,7 @@ void main() {
   group('clearing_bank_settings_page_test', _registerSettings);
 }
 
-// 验证清算快照账户隔离、WSS端点及写入和删除失败回读。
+// 验证清算快照账户隔离、WSS端点及写入和删除失败回读。 / Verify the liquidation snapshot account isolation, WSS endpoint and write and delete failed readback.
 
 const _accountA =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
@@ -190,7 +190,7 @@ void _registerPrefs() {
       expect(snapshot.feeAccountId, _feeAccountId);
     });
 
-    // 端点经过持久化再读取仍须保持WSS，本机和局域网不提供明文例外。
+    // 端点经过持久化再读取仍须保持WSS，本机和局域网不提供明文例外。 / WSS must still be maintained after persistent re-reading of endpoints, and no light text exceptions are provided on the local machine and the local area network.
     for (final domain in [
       '127.0.0.1',
       'localhost',
@@ -229,7 +229,7 @@ void _registerPrefs() {
   });
 }
 
-// 验证清算目录、同块绑定和节点读取及Runtime调用编码。
+// 验证清算目录、同块绑定和节点读取及Runtime调用编码。 / Verify the clearing directory, same-block binding and node reading and Runtime call coding.
 
 const _bankA = 'GD001-SCB01-000000001-2026';
 const _bankB = 'GD001-SCB01-000000002-2026';

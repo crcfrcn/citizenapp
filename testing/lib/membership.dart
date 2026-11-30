@@ -1,4 +1,4 @@
-// 提供合成会员资源规则和公开展示样例，不替代生产额度真源。
+// 提供合成会员资源规则和公开展示样例，不替代生产额度真源。 / Provide synthetic member resource rules and public display samples, which do not replace the real source of production quota.
 
 import 'dart:typed_data';
 
@@ -10,9 +10,9 @@ import 'package:citizen_user/identity/state.dart'
     show FinalizedIdentityResolver;
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 
-// 提供合成会员资源规则和公开展示样例，不替代生产额度真源。
+// 提供合成会员资源规则和公开展示样例，不替代生产额度真源。 / Provide synthetic member resource rules and public display samples, which do not replace the real source of production quota.
 
-// 原有公共会员样本只定义一次；不注册业务测试，也不替代服务端真源。
+// 原有公共会员样本只定义一次；不注册业务测试，也不替代服务端真源。 / The original public member sample is only defined once; it does not register for business testing, nor does it replace the true source of the server.
 Map<String, dynamic> membergatePlanFixture(String level, {int? price}) {
   const kib = 1024, mib = 1024 * kib, gib = 1024 * mib, tib = 1024 * gib;
   final v = switch (level) {
@@ -140,7 +140,7 @@ Map<String, dynamic> membergateUsageFixture() => {
   'observed_at': 1000,
 };
 
-/// 合成规则只用于验证服务端下发值会生效；不是产品额度来源。
+/// 合成规则只用于验证服务端下发值会生效；不是产品额度来源。 / The synthetic rule is only used to verify that the value issued by the server will take effect; it is not the source of the product quota.
 Map<String, dynamic> preflightGateFixture(
   SquareSession s, {
   int? now,
@@ -192,7 +192,7 @@ Map<String, dynamic> preflightGateFixture(
   };
 }
 
-/// 服务端业务授权夹具，不包含链上身份、订阅或价格。
+/// 服务端业务授权夹具，不包含链上身份、订阅或价格。 / Server-side business authorization fixtures does not include on-chain identity, subscription or price.
 Map<String, dynamic> resourceAuthorizationFixture({
   bool allowed = true,
   String level = 'freedom',

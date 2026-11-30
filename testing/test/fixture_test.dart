@@ -1,4 +1,4 @@
-// 验证通用夹具定位、平台路径边界及真实数据库的用例隔离。
+// 验证通用夹具定位、平台路径边界及真实数据库的用例隔离。 / Verify the general fixtures positioning, platform path boundary and use case isolation of the real database.
 
 import 'dart:convert';
 import 'dart:io';
@@ -13,7 +13,7 @@ void main() {
   group('database', _registerDatabase);
 }
 
-// 验证不同Pub URI和启动目录定位同一所属夹具。
+// 验证不同Pub URI和启动目录定位同一所属夹具。 / Verify that different Pub URI and boot directory locate the same fixtures.
 
 void _registerFixture() {
   test('包配置相对/绝对URI及不同启动目录定位同一所属夹具', () {
@@ -71,7 +71,7 @@ void _registerFixture() {
   });
 }
 
-// 验证平台路径边界及缺失原件不返回伪造空文本。
+// 验证平台路径边界及缺失原件不返回伪造空文本。 / Verify that the path boundary of the platform and the missing original do not return the forged empty text.
 
 void _registerPlatform() {
   test('平台夹具拒绝跨目录和非平台路径', () {
@@ -89,7 +89,7 @@ void _registerPlatform() {
   });
 }
 
-// 验证真实Isar测试夹具的持久数据在各用例间隔离。
+// 验证真实Isar测试夹具的持久数据在各用例间隔离。 / Verify that the persistent data of the real Isar test fixtures is isolated between each use case.
 
 void _registerDatabase() {
   useIsolatedChatIsar();

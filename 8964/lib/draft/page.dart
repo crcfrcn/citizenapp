@@ -1,4 +1,4 @@
-// 展示草稿箱并保留原打开、删除及清理交互。
+// 展示草稿箱并保留原打开、删除及清理交互。 / Show the draft box and retain the original open, delete and clean interaction.
 
 import 'dart:async';
 import 'dart:io';
@@ -8,9 +8,9 @@ import 'package:citizen_square/post/models.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 
-// 按更新时间展示本人草稿，支持恢复、滑动删除和清理重试。
+// 按更新时间展示本人草稿，支持恢复、滑动删除和清理重试。 / Display your own draft based on the update time, supporting recovery, sliding delete and cleanup retry.
 
-/// 草稿箱：全类型缩略卡，新→旧；右滑删除；点击返回该草稿供发布页恢复。
+/// 草稿箱：全类型缩略卡，新→旧；右滑删除；点击返回该草稿供发布页恢复。 / Draft: All type thumbnail cards, new→old; swipe right to delete; click to return to the draft for restoration on the publishing page.
 class DraftsPage extends StatefulWidget {
   const DraftsPage({
     super.key,
@@ -220,7 +220,7 @@ class _DraftsPageState extends State<DraftsPage> {
               },
             );
           }
-          // 草稿是本地内容，页面结构立即显示；磁盘读取只占顶部细进度，不替换整页。
+          // 草稿是本地内容，页面结构立即显示；磁盘读取只占顶部细进度，不替换整页。 / The draft is local content, the page structure is displayed immediately; disk reading only occupies the top progress bar, and does not replace the entire page.
           return Stack(
             children: [
               Positioned.fill(child: content),

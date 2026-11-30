@@ -1,10 +1,10 @@
-// 验证真实Flutter资源包完整交付行政区和机构JSON。
+// 验证真实Flutter资源包完整交付行政区和机构JSON。 / Verify that the real Flutter resource package is fully delivered to the administrative district and institution JSON.
 
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证包限定资源真正进入Flutter bundle；不复制业务目录解析实现。
+// 验证包限定资源真正进入Flutter bundle；不复制业务目录解析实现。 / Verify that the package qualified resources really enter the Flutter bundle; do not copy the business directory parsing implementation.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('资源包的行政区与机构JSON均可从实际bundle完整读取', () async {

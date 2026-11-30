@@ -1,4 +1,4 @@
-// 验证分块媒体完整性、跨重开持久化和引用事务回滚。
+// 验证分块媒体完整性、跨重开持久化和引用事务回滚。 / Verify the integrity of block media, cross-reopen persistence and reference transaction rollback.
 
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -14,7 +14,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 
-// 验证分块媒体完整性、跨重开持久化和引用事务回滚。
+// 验证分块媒体完整性、跨重开持久化和引用事务回滚。 / Verify the integrity of block media, cross-reopen persistence and reference transaction rollback.
 
 const _cidA = 'R5-K3P1C1-N9-D4';
 const _cidB = 'R5-K3P1C1-N8-D5';
@@ -22,7 +22,7 @@ const _store = SquareMediaStore();
 const _chunkSize = SquareMediaStore.chunkSize;
 final _storeError = isA<SquareMediaStoreException>();
 
-// 全部使用合成字节与虚构 CID，不读取设备媒体或用户数据。
+// 全部使用合成字节与虚构 CID，不读取设备媒体或用户数据。 / All use synthetic bytes and fictional CIDs, and do not read device media or user data.
 Uint8List _bytes(int size) => Uint8List.fromList(
   List<int>.generate(size, (index) => (index * 17 + 3) % 251),
 );
@@ -223,7 +223,7 @@ void main() {
     final reference = _reference(bodyHash: bodyHash);
     await _store.attach(reference);
 
-    // 关闭但不删除数据库，再以新的入口实例读取，排除仅存在于内存的实现。
+    // 关闭但不删除数据库，再以新的入口实例读取，排除仅存在于内存的实现。 / Close but do not delete the database, and then read it with a new entry instance to exclude the implementation that only exists in memory.
     await (await SocialIsar.instance.db()).close();
     const reopened = SquareMediaStore();
     final media = await reopened.get(cidNumber: _cidA, bodyHash: bodyHash);

@@ -1,4 +1,4 @@
-// 交易Tab、转账表单和确认交互。
+// 交易Tab、转账表单和确认交互。 / Transaction Tab, transfer form and confirmation interaction.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_widgets/balance.dart';
@@ -38,9 +38,9 @@ import 'package:citizen_user/context.dart' show ContactPickMode;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_wallet/history/page.dart' show TransactionHistoryPage;
 
-// 展示交易表单，协调钱包或通讯录选择及SDK执行结果反馈。
+// 展示交易表单，协调钱包或通讯录选择及SDK执行结果反馈。 / Display the transaction form, coordinate the selection of wallet or address book and the feedback of SDK execution results.
 
-// 交易表单通过公开选择端口使用钱包和通讯录，不导入这两个包的页面。
+// 交易表单通过公开选择端口使用钱包和通讯录，不导入这两个包的页面。 / The transaction form uses the wallet and address book through the public selection port, and does not import the pages of these two packages.
 final class TransactionNavigation {
   const TransactionNavigation({
     required this.walletPicker,
@@ -50,10 +50,10 @@ final class TransactionNavigation {
   final Widget Function(ContactPickMode mode) contactPicker;
 }
 
-/// 交易 Tab 页面。
+/// 交易 Tab 页面。 / Transaction Tab page.
 ///
-/// 本页只负责交易页入口编排；链上支付主体仍由 onchain 模块渲染。
-/// 扫码收在收款地址输入框内（只填地址）；签名请求统一走「聊天 → 扫一扫」。
+/// 本页只负责交易页入口编排；链上支付主体仍由 onchain 模块渲染。 / This page is only responsible for the arrangement of the entrance of the transaction page; the on-chain payment subject is still rendered by the onchain module.
+/// 扫码收在收款地址输入框内（只填地址）；签名请求统一走「聊天 → 扫一扫」。 / Scan the code to receive it in the receiving address input box (only fill in the address); the signature request goes to "Chat → Scan".
 class TransactionTabPage extends StatelessWidget {
   const TransactionTabPage({
     super.key,
@@ -63,7 +63,7 @@ class TransactionTabPage extends StatelessWidget {
     this.contactPageBuilder,
   });
 
-  /// 测试夹具可注入公开页面数据；正式 Tab 不传值并直接读取 CitizenSDK。
+  /// 测试夹具可注入公开页面数据；正式 Tab 不传值并直接读取 CitizenSDK。 / Test fixtures can inject public page data; the official Tab does not pass the value and directly reads CitizenSDK.
   final OnchainCurrentWalletLoader? currentWalletLoader;
   final OnchainLocalRecordsLoader? localRecordsLoader;
   final Future<BigInt> Function(String accountId)? balanceLoader;
@@ -72,7 +72,7 @@ class TransactionTabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return OnchainPaymentPanel(
-      // 交易 Tab 的页面标题由真实公民链状态取代；独立链上支付页仍保留自己的标题。
+      // 交易 Tab 的页面标题由真实公民链状态取代；独立链上支付页仍保留自己的标题。 / The page title of the transaction tab is replaced by the real CitizenChain status; the payment page on the independent chain still retains its own title.
       chainStatusInHeader: true,
       currentWalletLoader: currentWalletLoader,
       localRecordsLoader: localRecordsLoader,
@@ -90,14 +90,14 @@ typedef OnchainPaymentExtraEntriesBuilder = List<Widget> Function(
   BuildContext context,
 );
 
-/// 交易表单四个输入框(收款地址 / 金额 / 币种 / 备注)共用的装饰。
+/// 交易表单四个输入框(收款地址 / 金额 / 币种 / 备注)共用的装饰。 / The decoration shared by the four input boxes of the transaction form (collection address/amount/currency/remarks).
 ///
-/// [suffixIcon] 必须逐字段传入,不能写死进本函数 —— 只有收款地址需要扫码按钮,
-/// 写死会让金额、币种、备注也长出图标。
+/// [suffixIcon] 必须逐字段传入,不能写死进本函数 —— 只有收款地址需要扫码按钮, / [suffixIcon] must be passed in field by field, and cannot be written into this function - only the collection address needs to scan the button,
+/// 写死会让金额、币种、备注也长出图标。 / Writing dead will make the amount, currency and notes also grow icons.
 ///
-/// 提到类外是因为它不依赖任何实例状态,且「带 suffixIcon 的收款地址框必须与不带的
-/// 金额框等高」这条布局约束要由测试钉住:`isDense` 把内容高压到与 suffix 图标同高,
-/// 二者相等时输入框才不会被图标撑高。
+/// 提到类外是因为它不依赖任何实例状态,且「带 suffixIcon 的收款地址框必须与不带的 / Mention outside the class because it does not depend on any instance status, and "the collection address box with suffixIcon must be the one without
+/// 金额框等高」这条布局约束要由测试钉住:`isDense` 把内容高压到与 suffix 图标同高, / The layout constraint of "amount box equal height" should be nailed by the test: `isDense` high-pressure content to the same height as the suffix icon,
+/// 二者相等时输入框才不会被图标撑高。 / When the two are equal, the input box will not be supported by the icon.
 @visibleForTesting
 InputDecoration transactionFieldDecoration({
   required String hintText,
@@ -128,7 +128,7 @@ InputDecoration transactionFieldDecoration({
   );
 }
 
-/// 只接收本次prepared匹配的SDK记录；传输异常不能覆盖已核实的链上终态。
+/// 只接收本次prepared匹配的SDK记录；传输异常不能覆盖已核实的链上终态。 / Only receive the SDK record of this prepared match; the transmission abnormality cannot overwrite the verified on-chain terminal state.
 @visibleForTesting
 ({String message, bool succeeded})? onchainTransactionFeedback({
   required OnchainPaymentStep step,
@@ -181,7 +181,7 @@ class OnchainPaymentPage extends StatelessWidget {
     this.initialRecipientCid,
   });
 
-  /// 预填收款地址（从通讯录等入口跳转时使用）。
+  /// 预填收款地址（从通讯录等入口跳转时使用）。 / Pre-fill in the collection address (used when jumping from the address book and other entrances).
   final String? initialToAddress;
   final String? initialRecipientCid;
 
@@ -213,33 +213,33 @@ class OnchainPaymentPanel extends StatefulWidget {
 
   final String? title;
 
-  /// 交易 Tab 将真实链状态放入原页面标题位置。
+  /// 交易 Tab 将真实链状态放入原页面标题位置。 / Transaction Tab puts the real chain status into the title position of the original page.
   ///
-  /// 默认关闭；通讯录进入的独立“链上支付”页只保留标题，链状态在后台读取。
+  /// 默认关闭；通讯录进入的独立“链上支付”页只保留标题，链状态在后台读取。 / Closed by default; the independent "on-chain payment" page entered by the address book only retains the title, and the chain status is read in the background.
   final bool chainStatusInHeader;
 
-  /// 预填收款地址（从通讯录等入口跳转时使用）。
+  /// 预填收款地址（从通讯录等入口跳转时使用）。 / Pre-fill in the collection address (used when jumping from the address book and other entrances).
   final String? initialToAddress;
   final String? initialRecipientCid;
 
-  /// 交易 Tab 可在顶栏链状态下方、链上支付表单上方插入入口。
-  /// onchain 模块不直接 import offchain / multisig，跨功能编排留在 ui 层。
+  /// 交易 Tab 可在顶栏链状态下方、链上支付表单上方插入入口。 / The transaction tab can be inserted into the top bar chain state and above the on-chain payment form.
+  /// onchain 模块不直接 import offchain / multisig，跨功能编排留在 ui 层。 / The onchain module does not directly import offchain / multisig, and the cross-functional arrangement remains in the ui layer.
   final OnchainPaymentExtraEntriesBuilder? extraEntriesBuilder;
 
-  /// 默认打开我的钱包选择页；测试或宿主页面可替换选择流程。
+  /// 默认打开我的钱包选择页；测试或宿主页面可替换选择流程。 / Open my wallet selection page by default; the test or host page can replace the selection process.
   final OnchainWalletPicker? walletPicker;
 
-  /// 默认读取当前激活钱包；测试可替换为内存钱包。
+  /// 默认读取当前激活钱包；测试可替换为内存钱包。 / The current active wallet is read by default; the test can be replaced with a memory wallet.
   final OnchainCurrentWalletLoader? currentWalletLoader;
 
-  /// 默认读取本地流水；测试可替换为内存流水。
+  /// 默认读取本地流水；测试可替换为内存流水。 / By default, the local flow is read; the test can be replaced by the memory flow.
   final OnchainLocalRecordsLoader? localRecordsLoader;
 
-  /// 测试可注入；生产直接使用 CitizenSDK 钱包构造同一服务。
+  /// 测试可注入；生产直接使用 CitizenSDK 钱包构造同一服务。 / The test can be injected; the production directly uses the CitizenSDK wallet to construct the same service.
   final OnchainPaymentService? paymentService;
   final Future<BigInt> Function(String accountId)? balanceLoader;
 
-  /// 测试只记录页面意图；正式运行固定打开现有通讯录页面。
+  /// 测试只记录页面意图；正式运行固定打开现有通讯录页面。 / The test only records the page intention; the official operation opens the existing address book page.
   final OnchainContactPageBuilder? contactPageBuilder;
 
   @override
@@ -248,7 +248,7 @@ class OnchainPaymentPanel extends StatefulWidget {
 
 class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     with TxAutoRefreshMixin<OnchainPaymentPanel> {
-  /// 链的 CC58 地址前缀。
+  /// 链的 CC58 地址前缀。 / The CC58 address prefix of the chain.
 
   OnchainPaymentService? _paymentService;
   AccountSecurityService? _accountSecurity;
@@ -265,11 +265,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     if (mounted) setState(() {});
   }
 
-  // CitizenChain 原生币在交易页统一展示为 GMB。
+  // CitizenChain 原生币在交易页统一展示为 GMB。 / CitizenChain native currency is uniformly displayed as GMB on the trading page.
   final String _selectedSymbol = 'GMB';
 
   CitizenWalletStateAccount? _currentWallet;
-  // IndexedStack存活期间保留付款选择；重新启动按默认账户初始化，不写SDK身份或钱包选择。
+  // IndexedStack存活期间保留付款选择；重新启动按默认账户初始化，不写SDK身份或钱包选择。 / IndexedStack retains payment options during the survival period; restarts are initialized according to the default account, and the SDK identity or wallet selection is not written.
   String? _selectedAccountId;
   CitizenBalanceState<CitizenAccountBalance>? _walletBalance;
   BigInt _testBalance = BigInt.zero;
@@ -292,10 +292,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
   CitizenChainSyncStatus? _chainProgress;
   String? _chainProgressError;
 
-  /// 下拉刷新进行中：驱动连接状态栏 busy（触发轻节点连接即时重探）。
+  /// 下拉刷新进行中：驱动连接状态栏 busy（触发轻节点连接即时重探）。 / Pull-down refresh in progress: drive connection status bar busy (trigger light node connection instant re-probe).
   bool _refreshing = false;
 
-  /// 本地链上转账记录（用于状态行显示）。
+  /// 本地链上转账记录（用于状态行显示）。 / Local on-chain transfer record (used for status line display).
   List<wallet_store.Entry> _localTxRecords = [];
 
   @override
@@ -364,11 +364,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
 
   Future<void> _bootstrap() async {
     await _reloadWalletAndLocalRecords();
-    // 交易终态由 CitizenSDK history 写入业务投影，列表经
-    // TxAutoRefreshMixin 响应式重刷，不定时盲刷也不轮询 nonce。
+    // 交易终态由 CitizenSDK history 写入业务投影，列表经 / The transaction end state is written to the business projection by CitizenSDK history, and the list is
+    // TxAutoRefreshMixin 响应式重刷，不定时盲刷也不轮询 nonce。 / TxAutoRefreshMixin responsive re-brushing, irregular blind brushing does not poll nonce.
   }
 
-  /// 从本地 Isar 加载链上转账记录。
+  /// 从本地 Isar 加载链上转账记录。 / Transfer records from the local Isar loading chain.
   Future<void> _loadLocalRecords({CitizenWalletStateAccount? wallet}) async {
     final targetWallet = wallet ?? _currentWallet;
     if (targetWallet == null) {
@@ -384,7 +384,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     );
     try {
       final records = await _queryLocalRecords(targetAccountId, limit: 100);
-      // 钱包流水不再保存 direction，支出由 amount_delta 的负号判断。
+      // 钱包流水不再保存 direction，支出由 amount_delta 的负号判断。 / The wallet flow no longer saves the direction, and the expenditure is judged by the negative sign of amount_delta.
       final filtered = records
           .where(
             (r) =>
@@ -432,7 +432,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     return _localTxRecords.where((r) => r.entryState == status).length;
   }
 
-  /// `inBlock` 只是未最终化的内部进度，界面与 `pending` 统一归为“待确认”。
+  /// `inBlock` 只是未最终化的内部进度，界面与 `pending` 统一归为“待确认”。 / `inBlock` is just an internal progress that has not been finalized, and the interface and `pending` are unified as "to be confirmed".
   int get _waitingCount => _localTxRecords
       .where(
         (record) =>
@@ -509,8 +509,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     await _loadLocalRecords();
   }
 
-  /// 下拉刷新：余额 + 本地交易记录重载；`_refreshing` 驱动链状态读取 busy →
-  /// 触发轻节点连接即时重探（ChainProgressBanner 内部 `_loadProgress`）。
+  /// 下拉刷新：余额 + 本地交易记录重载；`_refreshing` 驱动链状态读取 busy → / Pull-down refresh: balance + local transaction record overload; `_refreshing` driver chain status read busy →
+  /// 触发轻节点连接即时重探（ChainProgressBanner 内部 `_loadProgress`）。 / Trigger light node connection instant re-probing (ChainProgressBanner internal `_loadProgress`).
   Future<void> _onPullRefresh() async {
     if (mounted) setState(() => _refreshing = true);
     try {
@@ -560,7 +560,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     await _resolveContact(cid);
   }
 
-  // 联系人只传CID，地址必须来自当前已确认链绑定；迟到结果不能覆盖新输入。
+  // 联系人只传CID，地址必须来自当前已确认链绑定；迟到结果不能覆盖新输入。 / Contacts only transmit CID, and the address must come from the currently confirmed chain binding; the late result cannot overwrite the new input.
   Future<void> _resolveContact(String cid) async {
     final generation = ++_recipientGeneration;
     setState(() {
@@ -634,7 +634,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     }
     final remark = _remarkController.text;
     final remarkBytes = utf8.encode(remark).length;
-    // 预估手续费，展示确认对话框
+    // 预估手续费，展示确认对话框 / Estimated handling fee, display the confirmation dialog box
     if (_checkingBalance) return;
     final balanceAccountId = _currentWallet!.accountId;
     setState(() => _checkingBalance = true);
@@ -705,7 +705,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     } finally {
       if (mounted) setState(() => _checkingBalance = false);
     }
-    // 预填后发生换绑时先更新展示，必须由用户再次确认新的收款账户。
+    // 预填后发生换绑时先更新展示，必须由用户再次确认新的收款账户。 / After pre-filling, the display should be updated first when the binding is changed, and the user must confirm the new collection account again.
     if (requestedCid != null &&
         requestedAddress.isNotEmpty &&
         recipient.address != requestedAddress) {
@@ -719,7 +719,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final feeFen =
         fees.feeFen + (remark.isNotEmpty ? fees.FLAT_FEE : BigInt.zero);
 
-    // 余额校验：转账金额 + 手续费 ≤ 可用余额（余额 - ED）
+    // 余额校验：转账金额 + 手续费 ≤ 可用余额（余额 - ED） / Balance verification: transfer amount + handling fee ≤ available balance (balance - ED)
     final availableBalance = balanceFen - fees.existentialDepositFen;
     if (amountFen + feeFen > availableBalance) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -732,9 +732,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       );
       return;
     }
-    // 收起焦点与软键盘:确认弹窗关闭时 Flutter 会把焦点还给之前的输入框、
-    // 误弹一次键盘(紧接着就是生物识别,键盘纯属多余)。进入确认流程即失焦,
-    // 弹窗关闭后无焦点可恢复,键盘不再弹。
+    // 收起焦点与软键盘:确认弹窗关闭时 Flutter 会把焦点还给之前的输入框、 / Close the focus and soft keyboard: Flutter will return the focus to the previous input box when the confirmation pop-up window is closed,
+    // 误弹一次键盘(紧接着就是生物识别,键盘纯属多余)。进入确认流程即失焦, / I accidentally played the keyboard once (then it was biometric identification, and the keyboard was purely redundant). When you enter the confirmation process, you will lose focus.
+    // 弹窗关闭后无焦点可恢复,键盘不再弹。 / After the pop-up window is closed, no focus can be restored, and the keyboard will no longer bounce.
     FocusManager.instance.primaryFocus?.unfocus();
     final payerName = _currentWallet!.name;
     final confirmed = await showDialog<bool>(
@@ -873,7 +873,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.message)));
     } on CitizenSdkException catch (e) {
-      // 诊断仅含固定步骤和SDK枚举；不得记录错误描述、账户或交易载荷。
+      // 诊断仅含固定步骤和SDK枚举；不得记录错误描述、账户或交易载荷。 / The diagnosis only includes fixed steps and SDK enumerations; error descriptions, accounts or transaction loads shall not be recorded.
       final method = switch (e.method) {
         'prepareTransaction' => 'prepareTransaction',
         'executePreparedTransaction' => 'executePreparedTransaction',
@@ -894,7 +894,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       if (!mounted) {
         return;
       }
-      // 未分类异常不得把可能携带交易内容的原始描述写入日志或弹窗。
+      // 未分类异常不得把可能携带交易内容的原始描述写入日志或弹窗。 / Unclassified anomalies shall not write the original description that may carry the transaction content into the log or pop-up window.
       AppLog.d('[链上交易] 未分类异常类型: ${e.runtimeType}');
       if (_currentWallet?.accountId != balanceAccountId) return;
       if (showReconciled()) return;
@@ -1067,7 +1067,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            // 公民币标志只辅助识别；GMB 文本继续承担币种语义与无障碍朗读。
+                            // 公民币标志只辅助识别；GMB 文本继续承担币种语义与无障碍朗读。 / The citizen currency logo only assists in identification; GMB text continues to undertake currency semantics and barrier-free reading.
                             ExcludeSemantics(
                               child: Image.asset(
                                 'packages/citizen_assets/logo/mark256.png',
@@ -1141,7 +1141,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                 child: Text(_submitting ? '签名中' : '签名交易'),
               ),
             ),
-            // 链状态决定表单是否可提交，备注在报价块上校验。
+            // 链状态决定表单是否可提交，备注在报价块上校验。 / The chain status determines whether the form can be submitted, and the notes are checked on the quotation block.
             Padding(
               padding: EdgeInsets.only(
                 top: AppLayout.scaledValue(18),
@@ -1149,7 +1149,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               ),
               child: const Divider(color: AppTheme.divider),
             ),
-            // 展示口径只有三态；inBlock 未获最终性确认，归入“待确认”。
+            // 展示口径只有三态；inBlock 未获最终性确认，归入“待确认”。 / The UI exposes only three states; inBlock is not finalized and is displayed as pending confirmation.
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -1261,7 +1261,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                             ),
                     ),
                   ),
-                  // 付款源属于交易页本地选择；向辅助技术公开当前账户序号，避免只读到选择按钮。
+                  // 付款源属于交易页本地选择；向辅助技术公开当前账户序号，避免只读到选择按钮。 / The transaction page selects the payment source locally; expose the current account index to assistive technology so it does not announce only the selection button.
                   MergeSemantics(
                     child: Semantics(
                       value: _currentWallet == null
@@ -1331,7 +1331,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                 ),
               ),
             ),
-            // AppShell的外层Scaffold可能已消费键盘insets，以真实输入焦点判断。
+            // AppShell的外层Scaffold可能已消费键盘insets，以真实输入焦点判断。 / The outer Scaffold of AppShell may have consumed the keyboard insets to judge by the real input focus.
             if (_editingInput)
               Align(
                 alignment: Alignment.centerRight,

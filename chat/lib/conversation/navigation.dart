@@ -1,8 +1,8 @@
-// 协调聊天创建、会话与群详情导航。
+// 协调聊天创建、会话与群详情导航。 / Coordinate chat creation, session and group details navigation.
 
 part of '../chat.dart';
 
-// 协调聊天创建、会话及群详情导航，复核原身份绑定快照。
+// 协调聊天创建、会话及群详情导航，复核原身份绑定快照。 / Coordinate chat creation, session and group details navigation, and review the original identity binding snapshot.
 
 UserContactService _contactServiceFromContext(BuildContext context) =>
     _contactServiceFromContextOrNull(context) ?? (throw StateError('通讯录依赖不可用'));
@@ -26,7 +26,7 @@ UserContactService? _contactServiceFromContextOrNull(BuildContext context) {
       );
 }
 
-/// 创建动作只携带原绑定快照；不是新的身份或权限缓存。
+/// 创建动作只携带原绑定快照；不是新的身份或权限缓存。 / The creation action only carries the original binding snapshot; it is not a new identity or permission cache.
 typedef ChatOwner = ({
   String genesisHash,
   String cidNumber,
@@ -83,7 +83,7 @@ Future<({String cidNumber, String accountId})?> _readChatEntryIdentity(
   }
 }
 
-/// 打开群聊详情；产品身份解析留在 CitizenApp，完整页面链路由 聊天路由组装。
+/// 打开群聊详情；产品身份解析留在 CitizenApp，完整页面链路由 聊天路由组装。 / Open the group chat details; the product identity analysis is left in CitizenApp, and the full page chain routing chat routing assembly.
 Future<void> openGroupChat(
   BuildContext context, {
   required String groupId,
@@ -143,11 +143,11 @@ Future<void> _loadChatBlocks(
       await api.blockedUsers(session!, refresh: refresh);
     }
   } on Object {
-    // 本地聊天仍可读取，后续刷新重试；发送权限以服务端为准。
+    // 本地聊天仍可读取，后续刷新重试；发送权限以服务端为准。 / The local chat can still be read, and the subsequent refresh and try again; the sending permission is subject to the server.
   }
 }
 
-/// 打开私聊详情；产品身份与自聊门禁留在 CitizenApp，消息链路由 聊天路由组装。
+/// 打开私聊详情；产品身份与自聊门禁留在 CitizenApp，消息链路由 聊天路由组装。 / Open the details of the private chat; the product identity and self-chat access control remain in CitizenApp, message chain routing chat routing assembly.
 Future<void> openDirectChat(
   BuildContext context, {
   required String peerUserId,

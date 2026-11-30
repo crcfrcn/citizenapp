@@ -1,4 +1,4 @@
-// 验证聊天单次启动、失败重试及资源停止和实例隔离。
+// 验证聊天单次启动、失败重试及资源停止和实例隔离。 / Verify the chat single start, failure retry and resource stop and instance isolation.
 
 import 'dart:async';
 import 'dart:io';
@@ -7,7 +7,7 @@ import 'package:chat/runtime.dart';
 import 'package:citizen_testing/chat/runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证聊天单次启动、失败重试及资源停止和实例隔离。
+// 验证聊天单次启动、失败重试及资源停止和实例隔离。 / Verify the chat single start, failure retry and resource stop and instance isolation.
 
 void main() {
   test('启动调用运行时且并发只建立一次同步，停止关闭全部登记资源', () async {

@@ -1,4 +1,4 @@
-// 提案及详情本地存储。
+// 提案及详情本地存储。 / Proposals and details are stored locally.
 
 import 'package:isar_community/isar.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -12,12 +12,12 @@ import 'package:citizen_multisig/data.dart' show MultisigTransferProposalDetailK
 
 import 'dart:async';
 
-// 按编号和机构持久保存提案列表摘要及扫描进度。
+// 按编号和机构持久保存提案列表摘要及扫描进度。 / Save the summary of the proposal list and the scanning progress by number and institution.
 
-/// 提案列表本地持久化读库。
+/// 提案列表本地持久化读库。 / The local persistent reading library of the proposal list.
 ///
-/// typed collection 只服务治理机构详情页和公民-提案列表展示；投票、执行、提交前
-/// 仍必须重查链上真值。
+/// typed collection 只服务治理机构详情页和公民-提案列表展示；投票、执行、提交前 / Typed collection only serves the details page of the governance institution and the list of citizens-proposals display; before voting, execution and submission
+/// 仍必须重查链上真值。 / The true value on the chain must still be rechecked.
 class ProposalLocalStore {
   ProposalLocalStore._();
 
@@ -25,13 +25,13 @@ class ProposalLocalStore {
 
   static const Duration institutionIndexTtl = Duration(minutes: 5);
 
-  /// 公民 Tab 的索引与机构 CID 索引分属不同命名空间。
+  /// 公民 Tab 的索引与机构 CID 索引分属不同命名空间。 / The index of the citizen Tab belongs to a different namespace from the institutional CID index.
   static String feedKey(String genesis, String? account) =>
       'feed:$genesis:${account ?? ''}';
 
   Future<ProposalLocalIndex?> readFeed(String key) => _readIndex(key);
 
-  /// 摘要、索引、已处理区块一起提交，空索引同样标记为已同步。
+  /// 摘要、索引、已处理区块一起提交，空索引同样标记为已同步。 / Abstracts, indexes and processed blocks are submitted together, and empty indexes are also marked as synchronized.
   Future<void> saveFeed({
     required String key,
     required CitizenBlockRef block,
@@ -89,7 +89,7 @@ class ProposalLocalStore {
     }
   }
 
-  /// 删除核验独立提交，不修改已经处理的最终块进度。
+  /// 删除核验独立提交，不修改已经处理的最终块进度。 / Delete the verification independent submission, and do not modify the final block progress that has been processed.
   Future<void> removeConfirmed(Set<BigInt> ids) async {
     if (ids.isEmpty) return;
     await UserIsar.instance.writeTxn((isar) => _deleteProposals(isar, ids));
@@ -123,7 +123,7 @@ class ProposalLocalStore {
     }
   }
 
-  /// 仅对仍在当前索引中的待补项写入正文，防止迟到结果覆盖较新的状态。
+  /// 仅对仍在当前索引中的待补项写入正文，防止迟到结果覆盖较新的状态。 / Only write to the body for the items to be supplemented in the current index to prevent the late results from overwriting the newer state.
   Future<bool> saveRepairedDetail({
     required String key,
     required CitizenBlockRef block,
@@ -631,12 +631,12 @@ List<String> _toStringList(Object? value) {
       .toList(growable: false);
 }
 
-// 持久保存详情首屏快照和冻结票据，操作授权仍须查链。
+// 持久保存详情首屏快照和冻结票据，操作授权仍须查链。 / Save the snapshot of the first screen of the details and freeze the ticket for a long time, and the operation authorization still needs to check the chain.
 
-/// 提案详情本地持久化读库。
+/// 提案详情本地持久化读库。 / The local persistent reading library for the details of the proposal.
 ///
-/// 这里保存的是详情页首屏展示快照，降低页面进入时对链上 storage
-/// 的同步等待；投票、执行和提交前复核仍必须重新读取链上真值。
+/// 这里保存的是详情页首屏展示快照，降低页面进入时对链上 storage / What is saved here is a snapshot displayed on the header screen of the details page, reducing the storage on the chain when the page enters.
+/// 的同步等待；投票、执行和提交前复核仍必须重新读取链上真值。 / Synchronized waiting; voting, execution and pre-submission review still must re-read the true value on the chain.
 class ProposalDetailLocalStore {
   ProposalDetailLocalStore._();
 
@@ -762,7 +762,7 @@ class ProposalDetailSnapshot {
     ];
   }
 
-  /// 机构详情与事件增量复用同一票据序列化合同，人员CID和缺失钱包均原样保留。
+  /// 机构详情与事件增量复用同一票据序列化合同，人员CID和缺失钱包均原样保留。 / The serialized contract of the same bill is used for the details of the institution and the event increment, and the personnel CID and the missing wallet are kept as they are.
   static List<Map<String, Object?>> encodeTickets(
     Iterable<EligibleVoterTicket> tickets,
   ) => [
@@ -776,7 +776,7 @@ class ProposalDetailSnapshot {
       },
   ];
 
-  /// 只更新事件影响的字段，保留已经落盘的业务正文。
+  /// 只更新事件影响的字段，保留已经落盘的业务正文。 / Only update the fields affected by the event, and keep the business body that has been dropped.
   ProposalDetailSnapshot withState(
     ProposalMeta meta, {
     ({int yes, int no})? tally,
@@ -999,7 +999,7 @@ class ProposalDetailSnapshot {
     if (value is! Map) return const {};
     final result = <String, bool?>{};
     for (final entry in value.entries) {
-      // 岗位票据键区分CID/岗位码大小写，禁止按地址规则改写。
+      // 岗位票据键区分CID/岗位码大小写，禁止按地址规则改写。 / The position ticket key distinguishes the case of CID/job code, and it is forbidden to rewrite according to the address rules.
       final key = entry.key.toString();
       if (key.isEmpty) continue;
       final raw = entry.value;

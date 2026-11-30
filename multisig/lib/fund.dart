@@ -1,4 +1,4 @@
-// 安全基金转账页面。
+// 安全基金转账页面。 / Safety fund transfer page.
 
 import 'package:citizen_widgets/balance.dart';
 import 'package:citizen_system/security/access.dart';
@@ -15,13 +15,13 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_system/format.dart';
 
-// 为有权岗位准备从国家储委会安全基金发起的转账提案。
+// 为有权岗位准备从国家储委会安全基金发起的转账提案。 / Prepare a transfer proposal launched from the safety fund of the National Reserve Commission for the competent position.
 
-/// 国家储委会安全基金转账提案创建页面。
+/// 国家储委会安全基金转账提案创建页面。 / The safety fund transfer proposal creation page of the National Reserve Commission.
 ///
-/// source 锁定为 NRC 安全基金账户(`InstitutionAccounts.safetyFundAccountId`),
-/// 仅 NRC 中拥有该业务提案权限的岗位有效任职人可发起，链端调用
-/// `propose_safety_fund_transfer (call_index=1)` 并校验独立岗位码。
+/// source 锁定为 NRC 安全基金账户(`InstitutionAccounts.safetyFundAccountId`), / Source pinned for NRC safety fund account (`InstitutionAccounts.safetyFundAccountId`),
+/// 仅 NRC 中拥有该业务提案权限的岗位有效任职人可发起，链端调用 / Only the effective position with the authority of the business proposal in NRC can initiate, and the chain call
+/// `propose_safety_fund_transfer (call_index=1)` 并校验独立岗位码。 / `propose_safety_fund_transfer (call_index=1)` and check the independent post code.
 class SafetyFundTransferPage extends StatefulWidget {
   SafetyFundTransferPage({
     super.key,
@@ -51,7 +51,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
   late final TextEditingController _proposerRoleCodeController;
 
   bool _submitting = false;
-  // 复用现有报价快照；备注编辑本地重算，提交前仍读取最新报价。
+  // 复用现有报价快照；备注编辑本地重算，提交前仍读取最新报价。 / Reuse the existing quotation snapshot; note edit the local recalculation, and still read the latest quotation before submission.
   CitizenFeeSnapshot? _fees;
   String? _addressError;
   String? _amountError;
@@ -89,7 +89,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
     super.dispose();
   }
 
-  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。
+  /// 页面进入读取 wallet 持久余额，交易前校验由既有余额守卫强制刷新。 / The page enters to read the wallet persistent balance, and the pre-transaction verification is forcibly refreshed by the existing balance guard.
   CitizenBalanceState<CitizenAccountBalance> get _balance =>
       context.read<CitizenSdk>().balances.accountState(_safetyFundAccountId);
   BigInt? get _availableBalance => _balance.value?.freeFen;
@@ -115,7 +115,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
         setState(() => _fees = fees);
       }
     } catch (_) {
-      // 提交时会重取报价并提示错误。
+      // 提交时会重取报价并提示错误。 / When submitting, the quotation will be retrieved and prompted with an error.
     }
   }
 
@@ -226,8 +226,8 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
       final signerPublicKey = citizenAccountIdBytes(wallet.accountId);
 
       final service = MultisigTransferService(chain: sdk, transactions: sdk);
-      // 提案类交易等真正入块并核对事件后才返回，proposal_id 来自
-      // 链上 SafetyFundTransferProposed 事件，是业务成功的唯一凭据。
+      // 提案类交易等真正入块并核对事件后才返回，proposal_id 来自 / Proposal transactions and other real blocks and check the events before returning, proposal_id comes from
+      // 链上 SafetyFundTransferProposed 事件，是业务成功的唯一凭据。 / The on-chain SafetyFundTransferProposed event is the only credentials for business success.
       final result = await service.submitProposeSafetyFund(
         institution: widget.institution,
         proposerRoleCode: proposerRoleCode,

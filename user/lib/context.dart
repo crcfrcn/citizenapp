@@ -1,4 +1,4 @@
-// 定义当前用户快照、公开绑定及跨功能导航接口。
+// 定义当前用户快照、公开绑定及跨功能导航接口。 / Define the current user snapshot, public binding and cross-functional navigation interface.
 
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -7,9 +7,9 @@ import 'package:citizen_user/identity/state.dart' show IdentityBadgeSnapshot, Id
 import 'dart:convert';
 import 'package:flutter/widgets.dart';
 
-// 提供聊天、通讯录及主页共用的本机当前用户绑定快照。
+// 提供聊天、通讯录及主页共用的本机当前用户绑定快照。 / Provide a snapshot of the current user binding shared by chat, address book and homepage.
 
-/// 普通业务的当前用户快照；账户直接使用 CitizenSDK 公开模型。
+/// 普通业务的当前用户快照；账户直接使用 CitizenSDK 公开模型。 / Current user snapshots of general business; the account directly uses the CitizenSDK public model.
 final class CurrentUser {
   const CurrentUser({
     required this.account,
@@ -20,7 +20,7 @@ final class CurrentUser {
   final CitizenWalletStateAccount account;
   final IdentityBinding? binding;
 
-  /// 仅完整验真得到空身份才成立；本机缺绑定仍是未知。
+  /// 仅完整验真得到空身份才成立；本机缺绑定仍是未知。 / Only a complete verification can be established to obtain an empty identity; the lack of binding of this machine is still unknown.
   final bool verifiedUnregistered;
 
   String get accountId => account.accountId;
@@ -35,9 +35,9 @@ typedef CurrentUserBindingReader = Future<IdentityBinding?> Function(
   String accountId,
 );
 
-/// Chat、通讯录、主页和动态共用的本机当前用户入口。
+/// Chat、通讯录、主页和动态共用的本机当前用户入口。 / Chat, address book, homepage and dynamically shared local current user entrance.
 ///
-/// 默认账户来自 CitizenSDK 全局顺序第一项；绑定是 CitizenApp 自己的 finalized 业务缓存。
+/// 默认账户来自 CitizenSDK 全局顺序第一项；绑定是 CitizenApp 自己的 finalized 业务缓存。 / The default account comes from the first item of CitizenSDK global order; the binding is CitizenApp's own finalized business cache.
 interface class CurrentUserContext {
   CurrentUserContext({
     CitizenSdk? wallet,
@@ -97,7 +97,7 @@ interface class CurrentUserContext {
           await (_identityReader?.call(account.accountId) ??
               IdentityBadgeSnapshotStore().readForAccountId(account.accountId));
     } on Object {
-      // 展示库不可读不能触发查链，也不能把缓存缺失认作未注册。
+      // 展示库不可读不能触发查链，也不能把缓存缺失认作未注册。 / The display library is unreadable and cannot trigger the check chain, and the missing cache cannot be regarded as unregistered.
     }
     final unregistered = saved?.verified == true && saved?.identity == null;
     if (unregistered) binding = null;
@@ -112,7 +112,7 @@ interface class CurrentUserContext {
       _cachedRevision = revision;
       return current;
     }
-    // 迟到快照不能展示或授权；这是重试异常，不能把已有钱包误判为未注册。
+    // 迟到快照不能展示或授权；这是重试异常，不能把已有钱包误判为未注册。 / A late snapshot may neither be displayed nor authorize an operation; it is a retryable error, not proof that an existing wallet is unregistered.
     throw const AccountSecurityException(
       '当前用户已变化，请重试',
       code: 'identityChanged',
@@ -127,9 +127,9 @@ interface class CurrentUserContext {
   }
 }
 
-// 表示链上已确认的公开CID与账户绑定。
+// 表示链上已确认的公开CID与账户绑定。 / Indicates that the public CID that has been confirmed on the chain is bound to the account.
 
-/// 链上已确认的公开身份绑定；不含任何钱包或数据秘密。
+/// 链上已确认的公开身份绑定；不含任何钱包或数据秘密。 / Confirmed public identity binding on the chain; does not contain any wallet or data secrets.
 final class IdentityBinding {
   const IdentityBinding({
     required this.genesisHash,
@@ -183,7 +183,7 @@ final class IdentityBinding {
   }
 }
 
-// 声明用户模块的聊天、支付、主页和联系人选择导航意图。
+// 声明用户模块的聊天、支付、主页和联系人选择导航意图。 / Declare the chat, payment, homepage and contact selection navigation intentions of the user module.
 
 typedef DirectChatOpener =
     Future<void> Function(
@@ -192,7 +192,7 @@ typedef DirectChatOpener =
       required String title,
     });
 
-// 用户模块只描述用户动作，具体聊天和支付页面由根App装配。
+// 用户模块只描述用户动作，具体聊天和支付页面由根App装配。 / The user module only describes the user's actions, and the specific chat and payment pages are assembled by the root App.
 final class UserNavigation {
   const UserNavigation({
     required this.openDirectChat,
@@ -203,14 +203,14 @@ final class UserNavigation {
   openTransfer;
 }
 
-/// 通讯录页使用模式。
+/// 通讯录页使用模式。 / The usage mode of the address book page.
 enum ContactPickMode {
-  /// 常规浏览:点联系人进主页,卡片带「转账/私信/改名/删除」操作菜单。
+  /// 常规浏览:点联系人进主页,卡片带「转账/私信/改名/删除」操作菜单。 / General browsing: Click the contact person to enter the homepage, and the card has a "transfer/private message/name change/delete" operation menu.
   browse,
 
-  /// 选收款人(交易页发起):点联系人即返回公民号，由调用方选择收款人。
+  /// 选收款人(交易页发起):点联系人即返回公民号，由调用方选择收款人。 / Select the payee (initiated by the transaction page): Click the contact person to return to the citizen number, and the caller selects the payee.
   pickForTransfer,
 
-  /// 发起聊天内嵌多选列表；只交付选中联系人，不负责打开聊天。
+  /// 发起聊天内嵌多选列表；只交付选中联系人，不负责打开聊天。 / Launch a chat embedded multiple-choice list; only deliver selected contacts, not responsible for opening the chat.
   pickForChat,
 }

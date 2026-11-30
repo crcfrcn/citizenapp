@@ -1,4 +1,4 @@
-// 验证草稿列表立即呈现、身份切换和删除清理重试。
+// 验证草稿列表立即呈现、身份切换和删除清理重试。 / Verify that the draft list is presented immediately, identity switching and deletion, cleaning and retry.
 
 import 'dart:async';
 
@@ -8,7 +8,7 @@ import 'package:citizen_square/post/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证草稿列表立即呈现、身份切换和删除清理重试。
+// 验证草稿列表立即呈现、身份切换和删除清理重试。 / Verify that the draft list is presented immediately, identity switching and deletion, cleaning and retry.
 
 class _PendingDraftStore implements SquareComposeDraftRepository {
   final Completer<List<SquareComposeDraft>> completer =

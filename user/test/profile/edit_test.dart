@@ -1,4 +1,4 @@
-// 验证资料编辑与提交。
+// 验证资料编辑与提交。 / Verify the editing and submission of materials.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -14,7 +14,7 @@ import 'package:citizen_user/api.dart' show SquareSession;
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/profile.dart';
 
-// 验证签名长度与输入法、按保存建会话及已确认上传恢复。
+// 验证签名长度与输入法、按保存建会话及已确认上传恢复。 / Verify the signature length and input method, press save to build a session and confirm the upload recovery.
 
 class _FakeProfileCache extends CitizenProfileCache {
   bool failNext = false;
@@ -72,7 +72,7 @@ Widget _wrap(
   );
 }
 
-// 保存要等待真实数据库事务完成；虚拟时钟的settle不能推进原生IO。
+// 保存要等待真实数据库事务完成；虚拟时钟的settle不能推进原生IO。 / Save and wait for the real database transaction to be completed; the settle of the virtual clock cannot advance the native IO.
 Future<void> _save(WidgetTester tester) async {
   await tester.tap(find.text('保存'));
   await tester.pump();
@@ -90,7 +90,7 @@ Future<void> _save(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   useIsolatedIsar();
-  // Isar使用真实异步IO；在Widget虚拟时钟启动前打开数据库，避免把未完成的打开任务带入tearDown。
+  // Isar使用真实异步IO；在Widget虚拟时钟启动前打开数据库，避免把未完成的打开任务带入tearDown。 / Isar uses real asynchronous IO; opens the database before the Widget virtual clock starts to avoid bringing unfinished opening tasks into tearDown.
   setUp(() async {
     await UserIsar.instance.db();
   });
@@ -327,7 +327,7 @@ void main() {
     expect(find.text('远端已保存，本机收尾未完成，点击保存可恢复'), findsOneWidget);
     expect(cache.attempts, 1);
     api.lastUpdate = null;
-    // 已确认远端结果优先本机收尾，当前输入超限不能触发再次PUT或丢失原确认。
+    // 已确认远端结果优先本机收尾，当前输入超限不能触发再次PUT或丢失原确认。 / Prioritize local completion of a confirmed remote result; current input exceeding limits must not cause another PUT or discard the original confirmation.
     await tester.enterText(find.byType(TextField).last, '😀' * 81);
     await _save(tester);
     expect(cache.attempts, 2);

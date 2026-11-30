@@ -1,4 +1,4 @@
-// 验证交易页面、账户切换及输入框布局。
+// 验证交易页面、账户切换及输入框布局。 / Verify the transaction page, account switching and input box layout.
 
 import 'package:citizen_user/context.dart' show ContactPickMode;
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
@@ -39,7 +39,7 @@ void main() {
   group('transaction_field_decoration_test', _registerFields);
 }
 
-// 验证转账步骤反馈、单笔状态回读及键盘和表单交互。
+// 验证转账步骤反馈、单笔状态回读及键盘和表单交互。 / Verify the feedback of transfer steps, single-stroke status rereading, and keyboard and form interaction.
 
 const _walletAAccountId =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -172,7 +172,7 @@ class _FeedbackService extends _RecipientService {
         message: 'preparation unavailable',
       );
     }
-    // 不注册原生准备，SDK会拒绝执行；此夹具不会签名或广播真实交易。
+    // 不注册原生准备，SDK会拒绝执行；此夹具不会签名或广播真实交易。 / If you do not register the native preparation, the SDK will refuse to execute; this fixtures will not sign or broadcast real transactions.
     return _feedbackPrepared();
   }
 }
@@ -471,7 +471,7 @@ void _registerPage() {
     await tester.ensureVisible(amount);
     await tester.enterText(amount, '2.50');
     await tester.pump();
-    // 嵌套Scaffold或硬件键盘没有可见insets时，输入焦点仍提供收起入口。
+    // 嵌套Scaffold或硬件键盘没有可见insets时，输入焦点仍提供收起入口。 / When the nested Scaffold or hardware keyboard does not have visible insets, the input focus still provides a closing entrance.
     expect(
       find.byKey(const ValueKey('transaction-hide-keyboard')),
       findsOneWidget,
@@ -579,7 +579,7 @@ void _registerPage() {
     await tester.tap(find.widgetWithText(TextButton, '取消'));
     await tester.pumpAndSettle();
     expect(service.preparations, 0);
-    // 使用非100的快照值，验证备注费确实读取 FLAT_FEE；清空后恢复基础费。
+    // 使用非100的快照值，验证备注费确实读取 FLAT_FEE；清空后恢复基础费。 / Using a non-100 snapshot value, verify that the note fee does read FLAT_FEE; restore the basic fee after emptying.
     for (final note in ['', ' ', '\n', 'aaa']) {
       await tester.enterText(remark, note);
       await tester.ensureVisible(submit);
@@ -593,7 +593,7 @@ void _registerPage() {
       await tester.pumpAndSettle();
     }
     await tester.enterText(remark, '测');
-    balanceFen = 491; // 本金203 + 手续费154 + ED135，差一分。
+    balanceFen = 491; // 本金203 + 手续费154 + ED135，差一分。 / The principal is 203 + the handling fee is 154 + ED135, one point difference.
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await _pumpUntilFound(tester, find.textContaining('余额不足，可用余额：'));
@@ -733,9 +733,9 @@ void _registerPage() {
     );
     await tester.pump();
 
-    // 个人多签账户列表已经迁入交易页入口，机构多签不在这里展示。
-    // 链上支付主体字段(收款地址 / 金额 / 签名交易)由 `OnchainPaymentPanel`
-    // 在选中钱包后渲染,本测试只校验顶层入口结构。
+    // 个人多签账户列表已经迁入交易页入口，机构多签不在这里展示。 / The list of personal multi-sign accounts has been moved to the entrance of the transaction page, and institutional multi-sign accounts are not displayed here.
+    // 链上支付主体字段(收款地址 / 金额 / 签名交易)由 `OnchainPaymentPanel` / The main field of on-chain payment (collection address / amount / signature transaction) by `OnchainPaymentPanel`
+    // 在选中钱包后渲染,本测试只校验顶层入口结构。 / After selecting the wallet, it is rendered. This test only checks the top-level entrance structure.
     expect(find.text('交易'), findsNothing);
     expect(find.byTooltip('我的通讯录'), findsOneWidget);
     expect(find.byTooltip('选择交易钱包'), findsOneWidget);
@@ -758,12 +758,12 @@ void _registerPage() {
     );
     final screenWidth = tester.getSize(find.byType(Scaffold).first).width;
     expect(centerGap.center.dx, closeTo(screenWidth / 2, 0.01));
-    // 交易顶栏状态不再使用原卡片中的竖线。
+    // 交易顶栏状态不再使用原卡片中的竖线。 / The status of the top bar of the transaction no longer uses the vertical line in the original card.
     expect(
       find.byKey(const ValueKey<String>('transaction-chain-status-divider')),
       findsNothing,
     );
-    // 顶部入口只剩多签账户一张独立卡片：不再是双入口，故也不再有中间竖线。
+    // 顶部入口只剩多签账户一张独立卡片：不再是双入口，故也不再有中间竖线。 / There is only one independent card left at the top entrance: it is no longer a double entrance, so there is no longer a middle vertical line.
     expect(find.byType(PersonalAccountEntryCard), findsOneWidget);
     expect(find.text('多签账户'), findsOneWidget);
     expect(find.byIcon(Icons.share_outlined), findsOneWidget);
@@ -778,13 +778,13 @@ void _registerPage() {
     expect(find.text('个人多签'), findsNothing);
     expect(find.text('机构多签'), findsNothing);
 
-    // 扫一扫入口已撤销，扫码收进收款地址框内；签名请求改由「聊天 → 扫一扫」承接。
+    // 扫一扫入口已撤销，扫码收进收款地址框内；签名请求改由「聊天 → 扫一扫」承接。 / The scanning entrance has been canceled, and the scanning code has been entered into the collection address box; the signature request is accepted by "Chat → Scan".
     expect(find.text('扫一扫'), findsNothing);
     expect(find.byTooltip('扫码填入收款地址'), findsOneWidget);
 
     await tester.tap(find.byTooltip('我的通讯录'));
     await _pumpUntilFound(tester, find.text('通讯录测试页'));
-    // 交易入口只声明“选择收款人”意图，页面不再接收当前付款钱包账户。
+    // 交易入口只声明“选择收款人”意图，页面不再接收当前付款钱包账户。 / The transaction entrance only declares the intention of "selecting the payee", and the page will no longer receive the current payment wallet account.
     expect(openedContactMode, ContactPickMode.pickForTransfer);
     const cid = 'CN220-CTZN2-100000002-2026';
     Navigator.of(tester.element(find.text('通讯录测试页'))).pop(cid);
@@ -1225,7 +1225,7 @@ void _registerPage() {
     );
     await _pumpUntilFound(tester, find.textContaining('钱包可用余额：100'));
 
-    // 独立链上支付页只保留后台状态读取；下拉刷新组件仍就位。
+    // 独立链上支付页只保留后台状态读取；下拉刷新组件仍就位。 / The payment page on the independent chain only retains the background status reading; the drop-down refresh component is still in place.
     expect(find.byType(ChainProgressBanner), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('transaction-chain-status-inline')),
@@ -1239,7 +1239,7 @@ void _registerPage() {
     expect(walletLoadsAfterInit, greaterThanOrEqualTo(1));
     expect(recordLoadsAfterInit, greaterThanOrEqualTo(1));
 
-    // 下拉触发刷新：余额（currentWalletLoader）+ 本地记录（localRecordsLoader）重载。
+    // 下拉触发刷新：余额（currentWalletLoader）+ 本地记录（localRecordsLoader）重载。 / Pull down to trigger refresh: balance (currentWalletLoader) + local Records (localRecordsLoader) reload.
     await tester.fling(find.byType(ListView).first, const Offset(0, 300), 1000);
     for (
       var i = 0;
@@ -1256,14 +1256,14 @@ void _registerPage() {
   });
 }
 
-// 验证嵌入扫码按钮的地址框与金额框等高。
+// 验证嵌入扫码按钮的地址框与金额框等高。 / Verify that the address box embedded in the scanning button is the same height as the amount box.
 
-/// 交易表单输入框布局约束。
+/// 交易表单输入框布局约束。 / The layout constraint of the transaction form input box.
 ///
-/// 收款地址框内嵌扫码按钮后必须与旁边的金额框**等高** —— `InputDecoration` 默认给
-/// suffix 至少 48 的盒子,若内容高度低于它,输入框会被图标撑高、与金额框错位。本装饰
-/// 靠 `isDense: true` + `contentPadding vertical 14` 把内容压到同高来避免。这条约束
-/// 一旦被后续调 padding 的改动打破,肉眼很难在真机上察觉,故由本测试钉住。
+/// 收款地址框内嵌扫码按钮后必须与旁边的金额框**等高** —— `InputDecoration` 默认给 / After the scanning button is embedded in the collection address box, it must be the same height as the amount box next to it ** - `InputDecoration` by default
+/// suffix 至少 48 的盒子,若内容高度低于它,输入框会被图标撑高、与金额框错位。本装饰 / The suffix box is at least 48. If the content height is lower than it, the input box will be supported by the icon and misaligned from the amount box. This decoration
+/// 靠 `isDense: true` + `contentPadding vertical 14` 把内容压到同高来避免。这条约束 / Press the content to the same height by `isDense: true` + `contentPadding vertical 14` to avoid it. This constraint
+/// 一旦被后续调 padding 的改动打破,肉眼很难在真机上察觉,故由本测试钉住。 / Once broken by the subsequent modification of padding, it is difficult for the naked eye to detect it on the real machine, so it is nailed by this test.
 void _registerFields() {
   Future<Size> fieldSize(WidgetTester tester, {Widget? suffixIcon}) async {
     await tester.pumpWidget(
@@ -1298,7 +1298,7 @@ void _registerFields() {
   testWidgets('suffixIcon 不传时不渲染任何尾部图标', (tester) async {
     await fieldSize(tester);
 
-    // 装饰被收款地址、金额、币种、备注四个字段共用,尾部图标只能逐字段传入。
+    // 装饰被收款地址、金额、币种、备注四个字段共用,尾部图标只能逐字段传入。 / The four fields of decoration are shared by the collection address, amount, currency and notes, and the tail icon can only be passed in field by field.
     expect(find.byType(IconButton), findsNothing);
   });
 }

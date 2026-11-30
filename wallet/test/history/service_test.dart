@@ -1,4 +1,4 @@
-// 验证历史读取与自动刷新。
+// 验证历史读取与自动刷新。 / Verify history reading and automatic refresh.
 
 import 'dart:async';
 
@@ -24,7 +24,7 @@ void main() {
   group('tx_auto_refresh_test', suite33);
 }
 
-// 验证奖励和费用投影、断点补扫及真实执行状态交付。
+// 验证奖励和费用投影、断点补扫及真实执行状态交付。 / Verify reward and cost projection, breakpoint replenishment and real execution status delivery.
 
 const _accountId =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -887,7 +887,7 @@ final class _HistoryChain extends TestChainReads {
       );
 }
 
-/// 以 SDK 公开事件字段构造确定性输入，原生编解码金标归 SDK。
+/// 以 SDK 公开事件字段构造确定性输入，原生编解码金标归 SDK。 / Construct determinism input with the SDK public event field, and native coding and decoding golden fixtures belong to SDK.
 List<CitizenSystemEvent> _eventFacts({
   bool incoming = false,
   bool failed = false,
@@ -934,10 +934,10 @@ List<CitizenSystemEvent> _eventFacts({
   return events;
 }
 
-// 验证流水监听去抖、账户切换及数据库擦除时真实取消。
+// 验证流水监听去抖、账户切换及数据库擦除时真实取消。 / Verify the real cancellation when monitoring and shaking, account switching and database erasing.
 
-// 原生 watcher 通知通过真实事件循环推进，页面去抖通过 widget 时钟推进；
-// 分别推进这两个阶段，验证账户切换、取消和迟到回执，不用单次固定延迟猜测通知。
+// 原生 watcher 通知通过真实事件循环推进，页面去抖通过 widget 时钟推进； / The native watcher notification is promoted through the real event cycle, and the page is pushed through the widget clock;
+// 分别推进这两个阶段，验证账户切换、取消和迟到回执，不用单次固定延迟猜测通知。 / Promote these two stages separately to verify account switching, cancellation and late receipt, without a single fixed delay to guess the notification.
 void suite33() {
   useIsolatedIsar();
 
@@ -1096,13 +1096,13 @@ void suite33() {
         fromAccountId,
         () => seen.add(null),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 150)); // 订阅生效
+      await Future<void>.delayed(const Duration(milliseconds: 150)); // 订阅生效 / The subscription takes effect
 
-      // 模拟 SDK history 把记录投影为 finalized。
+      // 模拟 SDK history 把记录投影为 finalized。 / Simulate SDK history to project the record as finalized.
       await LocalTxStore.applyExecution(
         record(CitizenTransactionHistoryStatus.finalizedSuccess),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 200)); // 通知送达
+      await Future<void>.delayed(const Duration(milliseconds: 200)); // 通知送达 / Notification delivery
 
       expect(seen, isNotEmpty, reason: 'finalized 写库应触发 watch 事件驱动 UI 重刷');
       await sub.cancel();
@@ -1116,7 +1116,7 @@ void suite33() {
 
       await UserIsar.instance.closeAndDeleteFromDisk();
 
-      // close 已取得同一个 single-flight 取消任务，调用方随后重复取消仍应幂等完成。
+      // close 已取得同一个 single-flight 取消任务，调用方随后重复取消仍应幂等完成。 / close already holds the same single-flight cancellation task; subsequent repeated cancellation by the caller must still complete idempotently.
       await sub.cancel();
       expect(() => UserIsar.instance.db(), throwsA(isA<StateError>()));
     });
@@ -1126,7 +1126,7 @@ void suite33() {
     await tester.runAsync(() async {
       final sub = LocalTxStore.listenAccountChanges(fromAccountId, () {});
 
-      // 不等待 db() 和原生 subscription 建立，直接同步发出关闭意图。
+      // 不等待 db() 和原生 subscription 建立，直接同步发出关闭意图。 / Without waiting for db() and native subscription to be established, the shutdown intention is sent directly synchronously.
       await UserIsar.instance.closeAndDeleteFromDisk();
       await sub.cancel();
 
@@ -1145,8 +1145,8 @@ void suite33() {
       attempt < 20 && UserIsar.instance.hasActiveOperation;
       attempt++
     ) {
-      // 原生 Future 先在真实事件循环前进，再回 widget fake-async Zone 收尾；打开、
-      // 查询是两个异步阶段，不能用一次固定延迟假定都已经完成。
+      // 原生 Future 先在真实事件循环前进，再回 widget fake-async Zone 收尾；打开、 / Let the native Future advance on the real event loop first, then return to the widget's fake-async Zone for completion; opening,
+      // 查询是两个异步阶段，不能用一次固定延迟假定都已经完成。 / The query is two asynchronous stages, and it cannot be assumed that it has been completed with a fixed delay.
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
@@ -1210,7 +1210,7 @@ void suite33() {
             ),
           );
 
-          // 失败保留 lease/subscription；同一句柄可在原生边界恢复后重试并真实释放。
+          // 失败保留 lease/subscription；同一句柄可在原生边界恢复后重试并真实释放。 / Failed to keep lease/subscription; the same handle can be retried and released after the native boundary is restored.
           shouldFail = false;
           await sub.cancel();
           await UserIsar.instance.closeAndDeleteFromDisk();

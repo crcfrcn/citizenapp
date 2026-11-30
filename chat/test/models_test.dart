@@ -1,4 +1,4 @@
-// 验证附件会员许可、到期及精确大小边界不影响基础聊天。
+// 验证附件会员许可、到期及精确大小边界不影响基础聊天。 / Verify that the attached membership license, expiration and exact size boundary do not affect the basic chat.
 
 import 'package:chat/chat.dart';
 import 'package:citizen_testing/membership.dart';
@@ -9,7 +9,7 @@ import 'package:citizen_user/identity/state.dart'
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证附件会员许可、到期及精确大小边界不影响基础聊天。
+// 验证附件会员许可、到期及精确大小边界不影响基础聊天。 / Verify that the attached membership license, expiration and exact size boundary do not affect the basic chat.
 
 const _cidNumber = 'CN220-CTZN2-100000001-2026';
 const _otherCidNumber = 'CN220-CTZN2-100000002-2026';

@@ -1,4 +1,4 @@
-// 展示通讯录及联系人选择、私聊、转账和备注操作。
+// 展示通讯录及联系人选择、私聊、转账和备注操作。 / Display address book and contact selection, private chat, transfer and note operations.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -19,10 +19,10 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/identity/badge.dart' show IdentityRegisterGuide;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 
-// 以本地优先通讯录展示联系人，提供主页、转账、私聊及备注和删除操作。
+// 以本地优先通讯录展示联系人，提供主页、转账、私聊及备注和删除操作。 / Display contacts with local priority address book, and provide home page, transfer, private chat, notes and deletion operations.
 
-/// “我的通讯录”唯一页面。联系人关系本地优先、关系变更逐条云端同步；公开头像、昵称、
-/// 签名与身份徽章复用统一用户资料，点击后进入现有 [UserProfilePage]。
+/// “我的通讯录”唯一页面。联系人关系本地优先、关系变更逐条云端同步；公开头像、昵称、 / The only page of "My Contacts". Local priority for contact relationships, and cloud synchronization of relationship changes one by one; public avatars, nicknames,
+/// 签名与身份徽章复用统一用户资料，点击后进入现有 [UserProfilePage]。 / Signature and identity badge reuse unified user information, click to enter the existing [UserProfilePage].
 class ContactBookPage extends StatefulWidget {
   const ContactBookPage({
     super.key,
@@ -41,10 +41,10 @@ class ContactBookPage extends StatefulWidget {
     this.selectionEnabled = true,
   });
 
-  /// 页面模式:浏览 / 选收款人 / 聊天多选;不改变通讯录所属身份账户。
+  /// 页面模式:浏览 / 选收款人 / 聊天多选;不改变通讯录所属身份账户。 / Page mode: browse / select the payee / chat multiple selection; do not change the identity account of the address book.
   final ContactPickMode mode;
 
-  /// 聊天多选模式只嵌入原列表，公开资料、搜索和缓存仍由本页统一管理。
+  /// 聊天多选模式只嵌入原列表，公开资料、搜索和缓存仍由本页统一管理。 / The chat multiple choice mode is only embedded in the original list, and public information, search and cache are still managed by this page.
   final ValueChanged<List<UserContact>>? onSelectionChanged;
   final bool selectionEnabled;
   final UserContactService? service;
@@ -57,7 +57,7 @@ class ContactBookPage extends StatefulWidget {
   final CurrentUserContext? currentUserContext;
   final Listenable? identityRevision;
 
-  /// 测试可替换页面打开器；正式运行始终进入现有链上支付页面。
+  /// 测试可替换页面打开器；正式运行始终进入现有链上支付页面。 / Test the replaceable page opener; the official run always enters the existing on-chain payment page.
   final Future<void> Function(
     BuildContext context, {
     required String cidNumber,
@@ -84,7 +84,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
 
   List<UserContact> _contacts = const <UserContact>[];
 
-  /// 公开资料按身份主键 身份CID号缓存（键 = cid_number，与资料接口寻址一致）。
+  /// 公开资料按身份主键 身份CID号缓存（键 = cid_number，与资料接口寻址一致）。 / Public information is cached according to the identity primary key identity CID number (key = cid_number, consistent with the address of the data interface).
   final Map<String, CitizenProfile> _profiles = <String, CitizenProfile>{};
   final Map<String, CitizenProfileMediaSnapshot> _profileMedia =
       <String, CitizenProfileMediaSnapshot>{};
@@ -98,8 +98,8 @@ class _ContactBookPageState extends State<ContactBookPage> {
   Future<void>? _localRead;
   bool _localReadAgain = false;
 
-  /// 当前钱包未注册 CID(合法状态,非故障)。置真时整页显示统一注册引导,
-  /// 且**不读通讯录**——通讯录属主就是 CID,没有 CID 连读都不该读。
+  /// 当前钱包未注册 CID(合法状态,非故障)。置真时整页显示统一注册引导, / The current wallet is not registered CID (legal status, non-fault). When it is true, the whole page displays a unified registration guide,
+  /// 且**不读通讯录**——通讯录属主就是 CID,没有 CID 连读都不该读。 / And **don't read the address book** - the address book belongs to the main one is CID. Without CID, you should not even read it.
   bool _unregistered = false;
   String _query = '';
   final Set<String> _selected = {};
@@ -224,8 +224,8 @@ class _ContactBookPageState extends State<ContactBookPage> {
     await task;
   }
 
-  /// CID finalized 后即使绑定账户没变也要退出“尚未注册”态；当前用户快照已在广播前
-  /// 失效，此处重读即可得到新的 cid_number，不依赖当前注册引导的局部回调。
+  /// CID finalized 后即使绑定账户没变也要退出“尚未注册”态；当前用户快照已在广播前 / After CID finalized, even if the binding account has not changed, you should exit the "not registered" state; the current user snapshot has been broadcast before
+  /// 失效，此处重读即可得到新的 cid_number，不依赖当前注册引导的局部回调。 / Invalid, reread here to get a new cid_number, without relying on the local callback of the current registration guide.
   void _onIdentityChanged() {
     if (mounted) {
       setState(() {
@@ -247,7 +247,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
   void _clearSelection() {
     if (_selected.isEmpty) return;
     _selected.clear();
-    // 身份广播可能发生于父级构建，延至帧末撤下父页的旧选择。
+    // 身份广播可能发生于父级构建，延至帧末撤下父页的旧选择。 / Identity broadcasting may occur in the parent-level construction, extending to the old option of removing the parent page at the end of the frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _notifySelection();
     });
@@ -281,7 +281,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
     if (widget.mode == ContactPickMode.pickForChat) _notifySelection();
   }
 
-  /// 只刷新通讯录中与事件 CID 匹配的公开资料，避免会员变化触发整本通讯录同步。
+  /// 只刷新通讯录中与事件 CID 匹配的公开资料，避免会员变化触发整本通讯录同步。 / Only refresh the public data in the address book that matches the event CID to avoid member changes triggering the synchronization of the entire address book.
   void _onMembershipChanged() {
     final event = MembershipRevision.instance.listenable.value;
     if (!mounted || event == null) return;
@@ -301,8 +301,8 @@ class _ContactBookPageState extends State<ContactBookPage> {
     if (matching.isNotEmpty) unawaited(_refreshMembershipProfiles(matching));
   }
 
-  // 恢复关系后后台补齐公开资料，跨页面复用十分钟限速；最多两个并发读取。
-  // 批次顺序排队，旧身份任务退出后才启动新批次，不让切换账户扩大并发。
+  // 恢复关系后后台补齐公开资料，跨页面复用十分钟限速；最多两个并发读取。 / After restoring relationships, fetch public profiles in the background. Share the ten-minute rate limit across pages, with at most two concurrent reads.
+  // 批次顺序排队，旧身份任务退出后才启动新批次，不让切换账户扩大并发。 / Queue batches in order and start a new batch only after tasks for the old identity exit, so changing accounts cannot increase concurrency.
   void _restoreProfiles(
     List<UserContact> contacts,
     IdentityBinding binding,
@@ -334,12 +334,12 @@ class _ContactBookPageState extends State<ContactBookPage> {
                 if (!current()) return;
                 _profileMedia[cid] = media;
               } on Object {
-                /* 单个媒体失败仍显示已恢复的昵称。 */
+                /* 单个媒体失败仍显示已恢复的昵称。 / A single media failure still shows the recovered nickname. */
               }
               if (current()) setState(() {});
             }
           } on Object {
-            // 单个资料失败保留本地展示，其余联系人继续恢复。
+            // 单个资料失败保留本地展示，其余联系人继续恢复。 / If a single data fails, the local display will be kept, and the remaining contacts will continue to be restored.
           }
         }
       }
@@ -361,11 +361,11 @@ class _ContactBookPageState extends State<ContactBookPage> {
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     try {
-      // 未注册 CID 必须在此短路:通讯录属主 = CID,`getContacts()` 第一步
-      // 身份未知或未注册返回精确门禁错误，catch 后
-      // `_contacts` 保持空,渲染会落到「空通讯录」——把"你没注册"显示成"你没有联系人",
-      // 与广场当初把权限态伪装成"加载失败"是同一类错误。
-      // 公开同步独立完成；页面只消费已核实状态，不借会话入口查链或登记设备。
+      // 未注册 CID 必须在此短路:通讯录属主 = CID,`getContacts()` 第一步 / Unregistered CID must be short-circuited here: address book belongs to the master = CID, `getContacts()` Step 1
+      // 身份未知或未注册返回精确门禁错误，catch 后 / The identity is unknown or unregistered returns an accurate access control error. After catch
+      // `_contacts` 保持空,渲染会落到「空通讯录」——把"你没注册"显示成"你没有联系人", / `_contacts` remains empty, and the rendering will fall into "empty address book" - display "you are not registered" as "you have no contact",
+      // 与广场当初把权限态伪装成"加载失败"是同一类错误。 / It is the same kind of error as the square disguised the permission state as "loading failure" at the beginning.
+      // 公开同步独立完成；页面只消费已核实状态，不借会话入口查链或登记设备。 / Public synchronization is completed independently; the page only consumes the verified status, and does not use the conversation entrance to check the chain or register the device.
       var identity = await _currentUserContext.resolve();
       if (!mounted || generation != _loadGeneration) return;
       if (identity == null) {
@@ -459,12 +459,12 @@ class _ContactBookPageState extends State<ContactBookPage> {
     }
   }
 
-  /// 联系人关系已强制携带永久 CID，公开资料无需再按 account_id 临时链读。
+  /// 联系人关系已强制携带永久 CID，公开资料无需再按 account_id 临时链读。 / The contact relationship has been forced to carry a permanent CID, and there is no need to read the public information according to the account_id temporary chain.
   CitizenProfile? _profileOf(UserContact contact) =>
       _profiles[contact.cidNumber];
 
-  /// 联系人关系和公开资料缓存先在内存中完成同一首帧装配，再一次性显示列表；资料尚未
-  /// 解析时保持中性占位，不能把“未知”误画成用户从未设置头像的内置照片。
+  /// 联系人关系和公开资料缓存先在内存中完成同一首帧装配，再一次性显示列表；资料尚未 / Contact relationship and public data cache first complete the same first-frame assembly in memory, and then display the list at one time; the data has not yet
+  /// 解析时保持中性占位，不能把“未知”误画成用户从未设置头像的内置照片。 / Maintain a neutral placeholder when parsing, and do not misdraw "unknown" as a built-in photo that the user has never set up an avatar.
   Future<void> _loadCachedProfiles(
     List<UserContact> contacts, {
     required int generation,
@@ -490,10 +490,10 @@ class _ContactBookPageState extends State<ContactBookPage> {
               if (!mounted || generation != _loadGeneration) continue;
               _profileMedia[cidNumber] = media;
             } on Object {
-              // 资料 JSON 已解析时仍可显示真实昵称和徽章；单个媒体文件故障不阻塞联系人。
+              // 资料 JSON 已解析时仍可显示真实昵称和徽章；单个媒体文件故障不阻塞联系人。 / When the data JSON is parsed, the real nickname and badge can still be displayed; a single media file failure does not block the contact.
             }
           } on Object {
-            // 单个公开资料缓存故障保持中性占位，不能阻塞整本本地通讯录。
+            // 单个公开资料缓存故障保持中性占位，不能阻塞整本本地通讯录。 / A single public data cache failure maintains a neutral placeholder and cannot block the entire local address book.
           }
         }
       }
@@ -505,7 +505,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
   }
 
   Future<void> _scanContactQr() async {
-    // 复用统一「扫码加好友」收口(写库与提示在扫码页内完成),扫毕本地刷新。
+    // 复用统一「扫码加好友」收口(写库与提示在扫码页内完成),扫毕本地刷新。 / Reuse the unified "scan the code to add friends" to close the mouth (the writing library and prompts are completed in the scanning page), and the local refresh after scanning.
     await scanAndAddContact(context, service: _service);
     if (!mounted) return;
     await _load();
@@ -666,17 +666,17 @@ class _ContactBookPageState extends State<ContactBookPage> {
   Future<void> _open(UserContact contact) async {
     switch (widget.mode) {
       case ContactPickMode.pickForTransfer:
-        // 交易发起:把选中的联系人返回给收款栏。
+        // 交易发起:把选中的联系人返回给收款栏。 / Transaction initiation: return the selected contact to the collection column.
         await _transfer(contact);
       case ContactPickMode.pickForChat:
         _toggleContact(contact);
       case ContactPickMode.browse:
-        // 资料页按通讯录关系主键 cid_number 直接寻址。
+        // 资料页按通讯录关系主键 cid_number 直接寻址。 / The information page is directly addressed according to the address book relationship primary key cid_number.
         await _openProfile(contact);
     }
   }
 
-  /// 打开联系人主页：通讯录只接受已经完成双向绑定解析的永久 CID。
+  /// 打开联系人主页：通讯录只接受已经完成双向绑定解析的永久 CID。 / Open the contact homepage: the address book only accepts permanent CIDs that have completed two-way binding analysis.
   Future<void> _openProfile(UserContact contact) async {
     final cidNumber = contact.cidNumber;
     await UserProfilePage.open(
@@ -749,8 +749,8 @@ class _ContactBookPageState extends State<ContactBookPage> {
             ),
         ],
       ),
-      // 未注册 = 合法状态,整页给统一注册引导(与广场/聊天/创作者同规),
-      // 不显示搜索框和假的「空通讯录」。
+      // 未注册 = 合法状态,整页给统一注册引导(与广场/聊天/创作者同规), / Unregistered = legal status, the whole page is given unified registration guidance (same as the square/chat/creator),
+      // 不显示搜索框和假的「空通讯录」。 / The search box and the fake "empty address book" are not displayed.
       body: body,
     );
   }
@@ -877,7 +877,7 @@ class _ContactCard extends StatelessWidget {
   final String? avatarPath;
   final String? avatarUrl;
 
-  /// 是否显示逐项操作菜单(转账/私信/改名/删除);纯选人模式为 false。
+  /// 是否显示逐项操作菜单(转账/私信/改名/删除);纯选人模式为 false。 / Whether to display the item-by-item operation menu (transfer/private message/name change/delete); the pure selection mode is false.
   final bool showActions;
   final VoidCallback? onTap;
   final bool? selected;
@@ -893,7 +893,7 @@ class _ContactCard extends StatelessWidget {
     ).resolveDisplayName(publicName: profile?.displayName);
     final remark = contact.contactRemark;
     final baselineHeight = AppLayout.scaled(context, 70).roundToDouble();
-    // 两种列表预留同样三行空间；放大文字时统一增高，避免截断资料。
+    // 两种列表预留同样三行空间；放大文字时统一增高，避免截断资料。 / The two lists reserve the same three-line space; when enlarging the text, the height is uniformly increased to avoid truncation of data.
     final contentHeight =
         AppLayout.scaledLineHeight(
           context,
@@ -1010,7 +1010,7 @@ class _ContactCard extends StatelessWidget {
                 if (showActions)
                   PopupMenuButton<_ContactMenuAction>(
                     tooltip: '联系人操作',
-                    // 显式指定竖向三点，避免框架在 iOS 使用横向自适应图标。
+                    // 显式指定竖向三点，避免框架在 iOS 使用横向自适应图标。 / Explicitly specify three vertical points to avoid the frame from using horizontal adaptive icons in iOS.
                     icon: const Icon(
                       Icons.more_vert,
                       size: AppLayout.iconStandard,
@@ -1176,10 +1176,10 @@ class _EmptyContacts extends StatelessWidget {
   }
 }
 
-/// 通讯录 / 聊天页共用的「扫码加好友」收口。
+/// 通讯录 / 聊天页共用的「扫码加好友」收口。 / "Scan the code to add friends" shared by the address book/chat page.
 ///
-/// 打开 contact 模式扫码页,扫到用户名片码即写入本机并同步本人云端通讯录
-/// (写库与「已加入/已在通讯录」提示均在扫码页内完成)。调用方返回后自行刷新列表。
+/// 打开 contact 模式扫码页,扫到用户名片码即写入本机并同步本人云端通讯录 / Open the contact mode scanning page, scan the user's business card code to write it to this machine and synchronize your cloud address book.
+/// (写库与「已加入/已在通讯录」提示均在扫码页内完成)。调用方返回后自行刷新列表。 / (The prompt of writing library and "added/in address book" are both completed in the scanning page). The caller refreshes the list by itself after returning.
 Future<void> scanAndAddContact(
   BuildContext context, {
   UserContactService? service,

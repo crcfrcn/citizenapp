@@ -1,4 +1,4 @@
-// 验证链进度顶栏的状态、失败恢复、布局及订阅清理。
+// 验证链进度顶栏的状态、失败恢复、布局及订阅清理。 / Verify the status, failure recovery, layout and subscription cleaning of the top bar of the chain progress.
 
 import 'dart:async';
 
@@ -8,7 +8,7 @@ import 'package:citizen_widgets/progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// 验证交易顶栏无障碍布局及其他页面不显示连接状态。
+// 验证交易顶栏无障碍布局及其他页面不显示连接状态。 / Verify that the barrier-free layout of the top bar of the transaction and other pages do not display the connection status.
 
 void _registerLayout() {
   testWidgets('交易顶栏在极大字体下不反向缩字且保留完整无障碍语义', (tester) async {
@@ -104,7 +104,7 @@ void _registerLayout() {
   });
 }
 
-// 验证高度更新、失败保留、状态配色及迟到订阅撤销。
+// 验证高度更新、失败保留、状态配色及迟到订阅撤销。 / Verify the high update, failed retention, status color matching and late subscription cancellation.
 
 void _registerProgress() {
   testWidgets('已验证最终高度持续更新，失败保留高度，恢复后仍按原状态呈现', (tester) async {
@@ -243,7 +243,7 @@ void _registerProgress() {
   });
 }
 
-// 提供不绑定真实创世版本的链状态界面测试夹具。
+// 提供不绑定真实创世版本的链状态界面测试夹具。 / Provide chain state interface test fixtures that do not bind the real creation version.
 
 CitizenChainSyncStatus chainSnapshot({
   required bool isSyncing,
@@ -251,7 +251,7 @@ CitizenChainSyncStatus chainSnapshot({
 }) {
   const finalizedHash =
       '0xe3985a35f8668d74f1552be80e1e4c5c01fcce7f7c757cc0cf254ec21a1d2d9c';
-  // UI 状态夹具使用合成哈希，不绑定任何真实创世版本。
+  // UI 状态夹具使用合成哈希，不绑定任何真实创世版本。 / UI status fixtures uses synthetic hash and does not bind any real creation version.
   final finalizedNumber = isUsable ? BigInt.from(33) : BigInt.zero;
   return CitizenChainSyncStatus(
     peerCount: BigInt.from(5),

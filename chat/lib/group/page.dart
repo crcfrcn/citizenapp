@@ -1,10 +1,10 @@
-// 展示创建群与管理群页面，保留原导航合同。
+// 展示创建群与管理群页面，保留原导航合同。 / Display the page of creating groups and managing groups, and keep the original navigation contract.
 
 part of '../chat.dart';
 
-// 选择聊天联系人并返回确定目标，由原入口复核身份后创建会话。
+// 选择聊天联系人并返回确定目标，由原入口复核身份后创建会话。 / Select the chat contact and return to determine the target. After reviewing the identity from the original entrance, create a session.
 
-/// 只传回已确定的聊天目标；原导航入口负责身份复核及打开会话。
+/// 只传回已确定的聊天目标；原导航入口负责身份复核及打开会话。 / Only send back the determined chat target; the original navigation entrance is responsible for identity review and opening the session.
 typedef ChatCreateResult = ({
   String targetId,
   String title,
@@ -66,7 +66,7 @@ class _ChatCreatePageState extends State<ChatCreatePage> {
   void _invalidateOwner() {
     if (_ownerInvalid) return;
     _ownerInvalid = true;
-    // 先同步禁用提交；移除旧选择页延到帧末，不能误弹出其上的其它页面。
+    // 先同步禁用提交；移除旧选择页延到帧末，不能误弹出其上的其它页面。 / Synchronously disable submission first; remove the old selection page to the end of the frame, and do not accidentally pop up other pages on it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
@@ -101,7 +101,7 @@ class _ChatCreatePageState extends State<ChatCreatePage> {
     super.dispose();
   }
 
-  /// 选择只由原通讯录页面交付；群名不作为发起条件。
+  /// 选择只由原通讯录页面交付；群名不作为发起条件。 / The selection is only delivered by the original address book page; the group name is not used as a condition for initiation.
   bool get _canCreate =>
       !_ownerInvalid && _owner != null && _selected.isNotEmpty;
 
@@ -202,7 +202,7 @@ String _shortCreateContact(String address) {
   return '${address.substring(0, 8)}…${address.substring(address.length - 6)}';
 }
 
-// 展示群成员和管理操作，并提供共用联系人选择界面。
+// 展示群成员和管理操作，并提供共用联系人选择界面。 / Display group members and management operations, and provide a shared contact selection interface.
 
 class GroupManagePage extends StatefulWidget {
   const GroupManagePage({
@@ -400,7 +400,7 @@ class ChatSelectableUser {
   final String? subtitle;
 }
 
-/// 统一聊天联系人选择表单；联系人和创建动作由App提供。
+/// 统一聊天联系人选择表单；联系人和创建动作由App提供。 / Unified chat contact selection form; contacts and creation actions are provided by the App.
 class ChatCreateView extends StatelessWidget {
   const ChatCreateView({
     super.key,
@@ -493,7 +493,7 @@ class ChatGroupMemberItem {
   final VoidCallback? onRemove;
 }
 
-/// 通用群成员列表及管理页面。
+/// 通用群成员列表及管理页面。 / General group member list and management page.
 class ChatGroupManageView extends StatelessWidget {
   const ChatGroupManageView({
     super.key,
