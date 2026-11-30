@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 /// A wrapper that applies a subtle scale-down animation on press (0.97 scale).
 ///
+/// 提供[onTap]时，由组件处理完整点击手势（缩放和回调）。 [onTap]为空时，只提供缩放动画，并让点击透传到子组件（例如InkWell）。
 /// When [onTap] is provided, it handles the full tap gesture (scale + callback).
 /// When [onTap] is null, it only provides the scale animation and lets taps
 /// pass through to child widgets (e.g. InkWell).
@@ -79,7 +80,7 @@ class _PressableCardState extends State<PressableCard>
       child: widget.child,
     );
 
-    // When onTap is provided, use GestureDetector for the full tap gesture.
+    // 提供onTap时，使用GestureDetector处理完整点击手势。 / When onTap is provided, use GestureDetector for the full tap gesture.
     if (widget.onTap != null) {
       return GestureDetector(
         onTapDown: _onTapDown,
@@ -89,7 +90,7 @@ class _PressableCardState extends State<PressableCard>
       );
     }
 
-    // When onTap is null, use Listener so taps pass through to children.
+    // onTap为空时，使用Listener，使点击可以透传到子组件。 / When onTap is null, use Listener so taps pass through to children.
     return Listener(
       onPointerDown: _onPointerDown,
       onPointerUp: _onPointerUp,

@@ -945,7 +945,7 @@ class _ProposalViewState extends State<ProposalTab> {
     widget.onPendingVoteCountChanged?.call(_pendingVoteCount);
   }
 
-  // ──── UI ────
+  // 用户界面 / ──── UI ────
 
   @override
   Widget build(BuildContext context) {

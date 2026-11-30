@@ -123,7 +123,7 @@ class CitizenIdentityTransaction {
 
   final Future<void> Function(Map<String, dynamic>)? _checkpoint;
 
-  /// CidNumberBound = `BoundedVec<u8, ConstU32<32>>`。
+  /// CidNumberBound是最多容纳32个u8的有界向量。 / CidNumberBound = `BoundedVec<u8, ConstU32<32>>`。
   static const int _cidMaxBytes = 32;
 
   /// sr25519 签名固定长度。 / Sr25519 Signature fixed length.
@@ -390,7 +390,7 @@ class CitizenIdentityTransaction {
 
   // ──── 内部：extrinsic 编码 ──── / ──── Internal: extrinsic coding ────
 
-  /// `self_occupy_cid` call data:`[10][5][BoundedVec<u8>(cid)]`。
+  /// self_occupy_cid的调用数据为模块10、调用5，后接CID的有界字节向量。 / `self_occupy_cid` call data:`[10][5][BoundedVec<u8>(cid)]`。
   @visibleForTesting
   static Uint8List buildSelfOccupyCidCall(
     String cidNumber, {

@@ -654,7 +654,7 @@ class CitizenIdentityChainReader {
   static bool cidRecordIsActive(Uint8List? data) {
     if (data == null) return false;
     var offset = _readBoundedBytes(data, 0, 32).nextOffset;
-    offset += 32; // commitment
+    offset += 32; // 身份承诺值 / commitment
     if (offset > data.length) {
       throw const FormatException('CidRecord commitment 越界');
     }
@@ -667,12 +667,12 @@ class CitizenIdentityChainReader {
     if (data[offset] != 0) return false; // CidRecordStatus::Revoked
     offset += 1 + 4;
     switch (data[offset]) {
-      case 0: // revoked_at = None
+      case 0: // 无撤销块号：revoked_at = None / revoked_at = None
         if (offset + 1 != data.length) {
           throw const FormatException('CidRecord 尾随字节非法');
         }
         return true;
-      case 1: // revoked_at = Some(BlockNumber)
+      case 1: // 存在撤销块号：revoked_at = Some(BlockNumber) / revoked_at = Some(BlockNumber)
         if (offset + 1 + 4 != data.length) {
           throw const FormatException('CidRecord 尾随字节非法');
         }

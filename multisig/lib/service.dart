@@ -221,7 +221,7 @@ class MultisigTransferService {
 
   // ──── 常量 ──── / ──── Constant ────
 
-  /// Multisig pallet index（runtime pallet_index=17）。
+  /// Multisig模块索引；运行时pallet_index为17。 / Multisig pallet index（runtime pallet_index=17）。
   ///
   /// 本 pallet 只保留 propose_X(0/1/2)；机构岗位选民/个人多签管理员投票一律走 / This pallet only retains propose_X(0/1/2); voters/individuals who sign more than administrators to vote will all leave.
   /// 与 runtime `multisig::MODULE_TAG` 唯一对齐的提案数据标签。 / The proposal data tag uniquely aligned with runtime `multisig::MODULE_TAG`.
@@ -451,7 +451,7 @@ class MultisigTransferService {
       proposalId,
     ]);
     if (data == null || data.length != 12) return null;
-    // SCALE: u32 LE (year) + u64 LE (seq_in_year) = 12 bytes
+    // SCALE编码为小端u32年份加小端u64年内序号，共12字节。 / SCALE: u32 LE (year) + u64 LE (seq_in_year) = 12 bytes
     return ProposalDisplayMeta(
       year: CitizenScale.readUnsigned(data, 0, 4).toInt(),
       seqInYear: CitizenScale.readUnsigned(data, 4, 8),
@@ -1022,7 +1022,7 @@ class MultisigTransferService {
   /// 返回 'rt-upg'、'res-iss'、'res-dst' 或 null。 / Return 'rt-upg', 'res-iss', 'res-dst' or null.
   static String? _detectJointProposalTag(Uint8List raw) {
     if (raw.length < 2) return null;
-    // BoundedVec<u8>：Compact<len> + bytes
+    // 有界字节向量BoundedVec<u8>：Compact编码的长度后接字节。 / BoundedVec<u8>：Compact<len> + bytes
     final int offset;
     try {
       final (_, width) = CitizenScale.readCompact(raw, 0);
@@ -1156,17 +1156,17 @@ class MultisigTransferService {
       final fundingAccountId = data.sublist(offset, offset + 32);
       offset += 32;
 
-      // beneficiary: AccountId32 (32 bytes)
+      // 受益人字段beneficiary：32字节AccountId32。 / beneficiary: AccountId32 (32 bytes)
       if (offset + 32 > data.length) return null;
       final beneficiaryBytes = data.sublist(offset, offset + 32);
       offset += 32;
 
-      // amount: u128 little-endian (16 bytes)
+      // 金额字段amount：小端u128，共16字节。 / amount: u128 little-endian (16 bytes)
       if (offset + 16 > data.length) return null;
       final amountBig = CitizenScale.readUnsigned(data, offset, 16);
       offset += 16;
 
-      // remark: Vec<u8> (Compact length + bytes)
+      // 备注字段remark：Vec<u8>，编码为Compact长度前缀加字节。 / remark: Vec<u8> (Compact length + bytes)
       final (remarkLen, remarkLenSize) = _decodeCompact(data, offset);
       offset += remarkLenSize;
       // remark 后必须只剩固定 32 字节 proposer，拒绝截断和尾随字段。 / After remark, there must be only a fixed 32-byte proposer left, rejecting truncation and tailing fields.
@@ -1175,7 +1175,7 @@ class MultisigTransferService {
       final remark = utf8.decode(remarkBytes, allowMalformed: true);
       offset += remarkLen;
 
-      // proposer: AccountId32 (32 bytes)
+      // 提案人字段proposer：32字节AccountId32。 / proposer: AccountId32 (32 bytes)
       final proposerBytes = data.sublist(offset, offset + 32);
 
       final beneficiaryCc58 = citizenCc58FromAccountIdBytes(beneficiaryBytes);

@@ -127,7 +127,7 @@ final class ChatContent {
   }
 }
 
-/// One canonical base64url wire target for basic and media protobuf payloads.
+/// 基础内容和媒体Protobuf载荷共用的规范base64url线上表示。 / One canonical base64url wire target for basic and media protobuf payloads.
 final class ChatPayloadCodec {
   const ChatPayloadCodec._();
 

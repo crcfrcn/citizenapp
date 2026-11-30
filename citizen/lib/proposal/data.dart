@@ -53,9 +53,9 @@ class ProposalMeta {
   });
 
   final BigInt proposalId;
-  final int kind; // 0=internal, 1=joint
-  final int stage; // 0=internal, 1=joint, 2=citizen
-  final int status; // 0=voting, 1=passed, 2=rejected
+  final int kind; // 0表示内部投票，1表示联合投票。 / 0=internal, 1=joint
+  final int stage; // 0表示内部投票，1表示联合投票，2表示公民投票。 / 0=internal, 1=joint, 2=citizen
+  final int status; // 0表示投票中，1表示通过，2表示否决。 / 0=voting, 1=passed, 2=rejected
   final String? internalCode;
 
   /// 链上 Proposal.actor_cid_number，发起机构身份唯一真源。 / Proposal.actor_cid_number on the chain, the only true source of the identity of the sponsoring institution.
@@ -117,8 +117,8 @@ class RuntimeUpgradeProposalInfo {
   final BigInt proposalId;
   final String actorCidNumber;
   final String proposer; // CC58 (cc58Format 走 citizenCc58Prefix 单源) / CC58 (cc58Format go citizenCc58Prefix single source)
-  final String reason; // UTF-8 decoded
-  final String codeHashHex; // 32-byte hash as hex
+  final String reason; // 已完成UTF-8解码。 / UTF-8 decoded
+  final String codeHashHex; // 以十六进制表示的32字节哈希。 / 32-byte hash as hex
   final String expectedPowParamsHashHex;
   final int paramsVersion;
   final int algorithmVersion;

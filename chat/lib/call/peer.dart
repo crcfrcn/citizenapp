@@ -21,9 +21,9 @@ CallPeerState callPeerStateFromRtc(
   RTCPeerConnectionState.RTCPeerConnectionStateClosed => CallPeerState.closed,
 };
 
-/// Flutter WebRTC peer for voice and video calls only.
+/// 仅用于语音和视频通话的Flutter WebRTC对端。 / Flutter WebRTC peer for voice and video calls only.
 ///
-/// It never creates a data channel and never configures TURN.
+/// 既不创建数据通道，也不配置TURN。 / It never creates a data channel and never configures TURN.
 class FlutterCallPeer implements CallPeer {
   final StreamController<CallIceCandidate> _candidates =
       StreamController<CallIceCandidate>.broadcast(sync: true);

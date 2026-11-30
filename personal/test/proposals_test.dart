@@ -112,10 +112,10 @@ void _registerPersonalproposalhistoryservice() {
           ...utf8.encode('multisig'),
           0, // actor_cid_number: None（个人多签） / actor_cid_number: None (personal multiple signatures)
           ...List.filled(32, 1), // funding_account_id
-          ...List.filled(32, 2), // beneficiary
-          ...List.filled(16, 0), // amount
-          0, // empty remark
-          ...List.filled(32, 3), // proposer
+          ...List.filled(32, 2), // 受益人 / beneficiary
+          ...List.filled(16, 0), // 金额。 / amount
+          0, // 空备注 / empty remark
+          ...List.filled(32, 3), // 提案人 / proposer
         ]),
       ),
       PersonalProposalAction.transfer,

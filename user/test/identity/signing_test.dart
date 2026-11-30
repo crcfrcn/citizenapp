@@ -684,7 +684,7 @@ Uint8List buildCandidatePayload() {
   pushVec('测');
   pushVec('试公民');
   out.add(1);
-  // birth_date: u32 YYYYMMDD(LE),20000131。
+  // 出生日期字段birth_date：小端u32，格式为YYYYMMDD，示例值20000131。 / birth_date: u32 YYYYMMDD(LE),20000131。
   const birthDate = 20000131;
   out.addAll([
     birthDate & 0xff,

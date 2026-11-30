@@ -179,7 +179,7 @@ class WalletIdentityCard extends StatefulWidget {
 
   final CitizenWalletStateAccount wallet;
 
-  /// Defaults to the SDK finalized receive-address check.
+  /// 默认使用SDK对已最终确认收款地址的校验。 / Defaults to the SDK finalized receive-address check.
   final Future<String> Function(String accountId)? evmAddressLoader;
 
   /// 仅展示调用方提供的名称，不提供详情页改名入口。 / Only the name provided by the caller is displayed, and the name change entrance on the details page is not provided.
@@ -192,7 +192,7 @@ class WalletIdentityCard extends StatefulWidget {
 class _WalletIdentityCardState extends State<WalletIdentityCard> {
   bool _copyDialogOpen = false;
 
-  /// One copy entry opens both address forms; only a confirmed EVM alias is copied.
+  /// 同一复制入口提供两种地址形式；仅允许复制已经确认的EVM别名。 / One copy entry opens both address forms; only a confirmed EVM alias is copied.
   Future<void> _copyAddress() async {
     if (_copyDialogOpen) return;
     _copyDialogOpen = true;
@@ -203,6 +203,7 @@ class _WalletIdentityCardState extends State<WalletIdentityCard> {
       final loader =
           widget.evmAddressLoader ??
           context.read<CitizenSdk>().getEvmReceiveAddress;
+      // 立即挂接失败处理：路由构建时读取可能早已完成，关闭路由不得泄漏Future错误。
       // Attach failure handling immediately: the route can build after an
       // already-completed read, and dismissing it must not leak a future error.
       final ready = Future<String>.sync(() => loader(accountId)).then<String?>(

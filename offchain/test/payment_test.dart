@@ -287,7 +287,7 @@ void _registerIntent() {
         nonce: BigInt.zero,
         expiresAt: 0,
       );
-      // 32(tx)+32(payer)+(1+26)+32(recipient)+(1+26)+16+16+8+4 = 194。
+      // 字节长度计算：交易标识32、付款人32、付款行1+26、收款人32、收款行1+26，再加16、16、8和4，共194字节。 / 32(tx)+32(payer)+(1+26)+32(recipient)+(1+26)+16+16+8+4 = 194。
       expect(
         intent.scaleEncode().length,
         32 + 32 + (1 + 26) + 32 + (1 + 26) + 16 + 16 + 8 + 4,

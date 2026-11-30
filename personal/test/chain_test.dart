@@ -139,10 +139,10 @@ void _registerPersonalmanageservice() {
       (2 << 2) & 0xff,
       ...adminBytes(admin1, familyName: '张', givenName: '三'),
       ...adminBytes(admin2, familyName: '李', givenName: '四'),
-      ...List<int>.filled(32, 0x44), // creator
+      ...List<int>.filled(32, 0x44), // 创建者 / creator
       ...u32Le(100), // created_at
       ...u32Le(101), // updated_at
-      1, // Active
+      1, // 有效状态 / Active
     ]);
   }
 

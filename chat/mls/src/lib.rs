@@ -52,10 +52,11 @@ pub(crate) fn string_into_raw(value: String, error_out: *mut *mut c_char) -> *mu
     }
 }
 
-/// Releases a string returned by any 公民聊天 native function.
+/// 释放任意公民聊天原生函数返回的字符串。 / Releases a string returned by any 公民聊天 native function.
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 ///
+/// value必须为空指针，或是本库返回且尚未释放的指针。
 /// `value` must be null or a pointer returned by this library that has not
 /// already been released.
 #[no_mangle]

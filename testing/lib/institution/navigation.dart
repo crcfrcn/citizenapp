@@ -47,9 +47,9 @@ PublicInstitutionDto seedDto(
 Future<PublicInstitutionRepository> buildSeededRepo({
   required List<String> provinceOrder,
   required List<PublicInstitutionDto> institutions,
-  Map<String, String>? subscriptions, // publicKey -> cid
-  Map<String, String>? cityNames, // "<pcode>|<ccode>" -> name
-  Map<String, String>? townNames, // "<pcode>|<ccode>|<tcode>" -> name
+  Map<String, String>? subscriptions, // 公钥到CID的映射 / publicKey -> cid
+  Map<String, String>? cityNames, // 省代码与市代码组合键到名称的映射 / "<pcode>|<ccode>" -> name
+  Map<String, String>? townNames, // 省代码、市代码与镇代码组合键到名称的映射 / "<pcode>|<ccode>|<tcode>" -> name
 }) async {
   final store = FakePublicInstitutionStore();
   final divisionStore = FakeAdminDivisionStore();

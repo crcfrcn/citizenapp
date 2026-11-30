@@ -400,7 +400,7 @@ class VotingIdentityConsentPayload {
   final int validFrom;
   final int validUntil;
 
-  /// true=NORMAL,false=REVOKED。
+  /// true表示正常，false表示已撤销。 / true=NORMAL,false=REVOKED。
   final bool statusNormal;
 
   final String provinceCode;
@@ -424,7 +424,7 @@ class VotingIdentityConsentPayload {
   /// 由调用方按"无法独立验证"拒签。 / The caller rejects the visa by pressing "Unable to verify independently".
   static VotingIdentityConsentPayload? decode(Uint8List bytes) {
     const genesisHashLen = 32;
-    const trailerLen = 16; // version(8) + expires_at(8)
+    const trailerLen = 16; // 版本号8字节加到期时间8字节。 / version(8) + expires_at(8)
     if (bytes.length <= genesisHashLen + trailerLen) return null;
 
     final inner = Uint8List.sublistView(

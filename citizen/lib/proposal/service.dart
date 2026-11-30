@@ -557,6 +557,7 @@ class ProposalQueryService {
   /// 任何业务服务需要提案元数据时必须调用本方法，禁止复制字段布局。 / This method must be called when any business service needs to propose metadata, and copying field layouts is prohibited.
   static ProposalMeta? decodeProposalMeta(BigInt proposalId, Uint8List data) {
     try {
+      // 提案结构依次包含类别、阶段、状态、可选内部代码、可选操作人CID和可选执行账户。
       // Proposal = kind + stage + status + internal_code Option
       //   + actor_cid_number Option + execution_account_id Option
       //   + subject CID 集合 + start(u32) + end(u32)。 / + subject CID set + start(u32) + end(u32).

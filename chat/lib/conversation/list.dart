@@ -20,7 +20,7 @@ class ChatHeaderAction<T> {
   final Widget icon;
 }
 
-/// Reusable title and anchored action menu for a chat overview.
+/// 聊天概览使用的可复用标题与锚定操作菜单。 / Reusable title and anchored action menu for a chat overview.
 class ChatSectionHeader<T> extends StatelessWidget {
   static const contentPadding = EdgeInsets.fromLTRB(20, 18, 24, 12);
 
@@ -132,7 +132,7 @@ class ChatConversationListItem {
   final VoidCallback? onVideo;
 }
 
-/// Reusable conversation list, search entry, status and unread UI.
+/// 可复用的会话列表、搜索入口、状态和未读界面。 / Reusable conversation list, search entry, status and unread UI.
 class ChatConversationOverview extends StatelessWidget {
   const ChatConversationOverview({
     super.key,

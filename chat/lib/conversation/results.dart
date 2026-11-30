@@ -29,7 +29,7 @@ class ChatSearchSection {
   final List<ChatSearchItem> items;
 }
 
-/// Reusable local search screen; hosts inject authorized data and navigation.
+/// 可复用的本地搜索页面；宿主注入已授权的数据和导航。 / Reusable local search screen; hosts inject authorized data and navigation.
 class ChatSearchView extends StatelessWidget {
   const ChatSearchView({
     super.key,

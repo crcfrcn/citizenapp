@@ -162,7 +162,7 @@ class PersonalManageService {
   )
   _consumePreparedTransactionQrResponse;
 
-  /// Personal ProposalData action。
+  /// 个人账户提案数据中的动作。 / Personal ProposalData action。
   static const actionCreate = 0;
   static const actionClose = 1;
 
@@ -175,7 +175,7 @@ class PersonalManageService {
     0x67,
     0x6d,
     0x74,
-  ]; // "per-mgmt"
+  ]; // 签名域字面量为per-mgmt。 / "per-mgmt"
 
   /// 提交 Personal::propose_create extrinsic（个人多签，无需 CID）。 / Submit Personal::propose_create extrinsic (personal multi-sign, no CID required).
   Future<

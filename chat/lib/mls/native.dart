@@ -338,7 +338,7 @@ typedef MlsJsonDart = Pointer<Utf8> Function(
 typedef MlsFreeStringNative = Void Function(Pointer<Utf8> ptr);
 typedef MlsFreeStringDart = void Function(Pointer<Utf8> ptr);
 
-/// Chat MLS native bindings。
+/// 聊天MLS的原生绑定。 / Chat MLS native bindings。
 class MlsBindings {
   MlsBindings._({
     required this.createKeyPackage,

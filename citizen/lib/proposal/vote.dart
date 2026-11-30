@@ -1075,10 +1075,10 @@ class InternalVoteService {
 
   // ──── 常量 ──── / ──── Constant ────
 
-  /// InternalVote sub-pallet。runtime pallet_index=20。
+  /// InternalVote子模块的运行时模块索引为20。 / InternalVote sub-pallet。runtime pallet_index=20。
   static const int internalVotePallet = PalletRegistry.internalVotePallet;
 
-  /// InternalVote::cast call_index=0。
+  /// InternalVote::cast的调用索引为0。 / InternalVote::cast call_index=0。
   static const int internalVoteCallIndex = PalletRegistry.internalVoteCastCall;
 
   // ──── 公开 API ──── / ──── Public API ────

@@ -282,7 +282,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
     }
   }
 
-  // ──── UI ────
+  // 用户界面 / ──── UI ────
 
   @override
   Widget build(BuildContext context) {

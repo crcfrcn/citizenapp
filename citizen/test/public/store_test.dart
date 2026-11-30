@@ -189,10 +189,10 @@ void main() {
     // 当前 manifest:provinces:[{code,ver}]。 / Current manifest:provinces:[{code,ver}].
     Map<String, String> bundleFiles({
       required String version,
-      required Map<String, String> provinceVers, // code -> ver
-      required List<Map<String, dynamic>> provinces, // [{code,name}]
-      required Map<String, List<Map<String, dynamic>>> cities, // pcode -> rows
-      required Map<String, List<Map<String, dynamic>>> towns, // pcode -> rows
+      required Map<String, String> provinceVers, // 代码到版本的映射 / code -> ver
+      required List<Map<String, dynamic>> provinces, // 由code和name组成的记录列表 / [{code,name}]
+      required Map<String, List<Map<String, dynamic>>> cities, // 省代码到记录列表的映射 / pcode -> rows
+      required Map<String, List<Map<String, dynamic>>> towns, // 省代码到记录列表的映射 / pcode -> rows
     }) {
       final files = <String, String>{
         'packages/citizen_assets/divisions/manifest.json': jsonEncode({

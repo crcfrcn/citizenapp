@@ -93,7 +93,7 @@ class ChainDataReader {
     for (final cid in {...citizens, ...creators}) {
       data[cid] = citizen(cid);
     }
-    // Attach error handlers immediately, including while the default CID is being discovered.
+    // 立即挂接错误处理器，包括发现默认CID期间。 / Attach error handlers immediately, including while the default CID is being discovered.
     final targets = Future.wait(data.values);
     final common = Future.wait<Object?>([
       ownFuture,

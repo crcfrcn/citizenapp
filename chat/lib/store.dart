@@ -2309,8 +2309,9 @@ List<String> _searchTokens(String text) {
   return tokens.toList(growable: false);
 }
 
-/// Storage operations required by the direct and group message state machines.
+/// 私聊和群聊消息状态机所需的存储操作。 / Storage operations required by the direct and group message state machines.
 ///
+/// 绑定令牌由宿主提供，因此公民聊天不依赖任何钱包、数据库引擎、账户格式或链专属的绑定模型。
 /// The binding token is supplied by the host so 公民聊天 does not depend on a
 /// wallet, database engine, account format, or chain-specific binding model.
 /// 重新验密当前组的缓冲消息。只有确认落库的原消息才能退出缓冲。 / Verify and decrypt buffered messages for the current group again. Remove an original message from the buffer only after confirming that it has been persisted.

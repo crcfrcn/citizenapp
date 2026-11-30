@@ -72,14 +72,14 @@ void _registerCodec() {
     const houseCid = 'LN001-NLG0G-123456789-2026';
     final raw = Uint8List.fromList([
       ..._u64(0), // law_id
-      0x00, // tier=Constitution
+      0x00, // 法律层级为宪法：tier=Constitution。 / tier=Constitution
       ..._u32(0), // 冻结全国四零字节，保留原金标 / Freeze 40 bytes nationwide and keep the original golden fixtures
-      _c(1), // houses len=1
+      _c(1), // 议院列表长度为1。 / houses len=1
       ..._s(houseCid), // houses 只保存机构 CID / Houses only save institutions CID
       ..._someU32(1), // effective_version
       ..._u32(1), // latest_version
-      0x00, // pending_version=None
-      0x01, // status=Effective
+      0x00, // 无待生效版本：pending_version=None。 / pending_version=None
+      0x01, // 状态为已生效：status=Effective。 / status=Effective
     ]);
     final law = decodeLaw(raw);
     expect(law.lawId, 0);
@@ -167,8 +167,8 @@ void _registerCodec() {
 
   test('decodeImmutableManifest: 不可修改条款', () {
     final raw = Uint8List.fromList([
-      _c(2), ..._u32(1), ..._u32(3), // numbers [1,3]
-      _c(2), ...List.filled(32, 0x11), ...List.filled(32, 0x22), // hashes
+      _c(2), ..._u32(1), ..._u32(3), // 编号列表为[1,3]。 / numbers [1,3]
+      _c(2), ...List.filled(32, 0x11), ...List.filled(32, 0x22), // 哈希列表 / hashes
     ]);
     final m = decodeImmutableManifest(raw);
     expect(m.articleNumbers, [1, 3]);
@@ -180,20 +180,20 @@ void _registerCodec() {
   test('decodeLawVersion: 章>节>条>款 嵌套树 + 时间戳/状态', () {
     final raw = Uint8List.fromList([
       ..._u64(0), // law_id
-      ..._u32(1), // version
-      ..._s('法'), // title
-      0x00, // title_en None
-      _c(1), // chapters len=1
-      ..._u32(1), ..._s('章'), 0x00, // chapter number/title/title_en
-      _c(1), // sections len=1
-      ..._u32(1), ..._s('节'), 0x00, // section
-      _c(1), // articles len=1
-      ..._u32(1), ..._s('条'), 0x00, // article number/title/title_en
-      ..._s('正文'), 0x00, // body / body_en None
-      _c(1), // clauses len=1
-      ..._u32(1), ..._s('款'), 0x00, // clause number/text/text_en
+      ..._u32(1), // 版本。 / version
+      ..._s('法'), // 标题。 / title
+      0x00, // 无英文标题：title_en=None。 / title_en None
+      _c(1), // 章列表长度为1。 / chapters len=1
+      ..._u32(1), ..._s('章'), 0x00, // 章的编号、标题和英文标题。 / chapter number/title/title_en
+      _c(1), // 节列表长度为1。 / sections len=1
+      ..._u32(1), ..._s('节'), 0x00, // 节 / section
+      _c(1), // 条列表长度为1。 / articles len=1
+      ..._u32(1), ..._s('条'), 0x00, // 条的编号、标题和英文标题。 / article number/title/title_en
+      ..._s('正文'), 0x00, // 正文，以及值为None的英文正文。 / body / body_en None
+      _c(1), // 款列表长度为1。 / clauses len=1
+      ..._u32(1), ..._s('款'), 0x00, // 款的编号、内容和英文内容。 / clause number/text/text_en
       ...List.filled(32, 0), // content_hash
-      0x04, // vote_type=Special
+      0x04, // 投票类型为特别案：vote_type=Special。 / vote_type=Special
       ...List.filled(16, 0), // proposal_id: u128
       ..._u64(10), // published_at
       ..._u64(20), // effective_at
@@ -220,7 +220,7 @@ void _registerCodec() {
   test('decodeLawVersionLabel: 创世版本标签', () {
     final raw = Uint8List.fromList([
       ..._s('创世版'),
-      0x01, ..._s('Genesis Edition'), // title_en=Some
+      0x01, ..._s('Genesis Edition'), // 存在英文标题：title_en=Some。 / title_en=Some
     ]);
     final label = decodeLawVersionLabel(raw);
     expect(label.title, '创世版');
@@ -231,15 +231,15 @@ void _registerCodec() {
     const firstCid = 'LN001-NLG0G-123456789-2026';
     const secondCid = 'LN001-NSE0G-987654321-2026';
     final raw = Uint8List.fromList([
-      0x01, // Sequential
+      0x01, // 按顺序推进各代表机构。 / Sequential
       _c(2),
       ..._s(firstCid),
       ..._s('HOUSE_MEMBER'),
       ..._s(secondCid),
       ..._s('SENATOR'),
       ..._u32(1), // current_body
-      0x02, // Special rule
-      0x01, // Legislation procedure
+      0x02, // 特别规则 / Special rule
+      0x01, // 立法程序 / Legislation procedure
     ]);
     final meta = LegislationVoteQueryService.debugDecodeRepresentativeMeta(raw);
     expect(meta, isNotNull);

@@ -471,7 +471,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     }
   }
 
-  // ──── UI ────
+  // 用户界面 / ──── UI ────
 
   @override
   Widget build(BuildContext context) {
@@ -1051,7 +1051,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
     return null;
   }
 
-  // ──── UI ────
+  // 用户界面 / ──── UI ────
 
   @override
   Widget build(BuildContext context) => ChainBalanceScope(

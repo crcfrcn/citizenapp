@@ -168,7 +168,7 @@ impl OpenMlsTraitsProvider for MlsProvider {
 
 /// 生成真实 OpenMLS KeyPackage，并以 JSON 返回 hex。 / Generate the real OpenMLS KeyPackage and return hex with JSON.
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// - `request_json` 必须是合法 UTF-8 C 字符串。 / - `request_json` must be a legal UTF-8 C string.
 /// - 返回字符串必须由 `mls_free_string` 释放。 / - The return string must be released by `mls_free_string`.
 #[no_mangle]
@@ -186,7 +186,7 @@ pub unsafe extern "C" fn mls_create_key_package_json(
 }
 
 /// 自动准备、读取公开身份或签受限认证证明；读取/认证永不生成密钥。 / Automatically prepare and read the public identity or sign the restricted authentication certificate; reading/authentication will never generate the key.
-/// # Safety
+/// # # 安全要求 / Safety
 /// 输入必须是UTF-8 C字符串，返回字符串由chat释放。 / The input must be a UTF-8 C string, and the return string is released by chat.
 #[no_mangle]
 pub unsafe extern "C" fn mls_identity_json(
@@ -576,7 +576,7 @@ struct StoreRequest {
     attachment: Option<serde_json::Value>,
 }
 /// 处理结果确认和早到密文队列；不接收或返回私钥。 / Process the result confirmation and early arrival cipheter queue; do not receive or return the private key.
-/// # Safety
+/// # # 安全要求 / Safety
 /// 输入必须是UTF-8 C字符串，返回字符串由chat释放。 / The input must be a UTF-8 C string, and the return string is released by chat.
 #[no_mangle]
 pub unsafe extern "C" fn mls_store_json(
@@ -1752,7 +1752,7 @@ struct GroupStateRequest {
 
 /// 创建 MLS 群(创建者为唯一成员,epoch 0)。 / Create an MLS group (the creator is the only member, epoch 0).
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_create_json(
@@ -1770,7 +1770,7 @@ pub unsafe extern "C" fn mls_group_create_json(
 
 /// 批量加人:产 1 个 Commit(发给现有成员)+ 1 个 Welcome(发给全部新人)。 / Add people in bulk: produce 1 Commit (send to existing members) + 1 Welcome (send to all newcomers).
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_add_members_json(
@@ -1788,7 +1788,7 @@ pub unsafe extern "C" fn mls_group_add_members_json(
 
 /// 删人:产 Commit(发给剩余成员 + 被删者)。 / Deleted person: Production Commit (sent to the remaining members + the deleted person).
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_remove_members_json(
@@ -1806,7 +1806,7 @@ pub unsafe extern "C" fn mls_group_remove_members_json(
 
 /// 群 application message:单次加密,Dart 侧按名册扇 N 信封。 / Group application message: single encryption, Dart side press the roster fan N envelope.
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_create_message_json(
@@ -1825,7 +1825,7 @@ pub unsafe extern "C" fn mls_group_create_message_json(
 /// 处理入站群消息(Welcome / Commit / Application)。收端唯一入口,按 epoch 判定 / Handle inbound group messages (Welcome / Commit / Application). The only entrance of the receiving end, determined by epoch
 /// applied / out_of_order / stale,乱序缓冲由 Dart 依此状态负责。 / Applied / out_of_order / stale, random order buffering is the responsibility of Dart according to this state.
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_process_json(
@@ -1843,7 +1843,7 @@ pub unsafe extern "C" fn mls_group_process_json(
 
 /// 只读群状态:当前 epoch + 成员名册(MLS 真源,供 Dart 镜像对账与上限守)。 / Read-only group status: current epoch + member roster (MLS true source, for Dart mirror reconciliation and upper limit).
 ///
-/// # Safety
+/// # # 安全要求 / Safety
 /// 见 `mls_create_key_package_json`。 / See `mls_create_key_package_json`.
 #[no_mangle]
 pub unsafe extern "C" fn mls_group_state_json(

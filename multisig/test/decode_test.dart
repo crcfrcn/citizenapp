@@ -1564,7 +1564,7 @@ void main() {
     final remarkBytes = utf8.encode(remark);
     final body = <int>[
       ...utf8.encode('multisig'),
-      0x01, // actor_cid_number: Some
+      0x01, // 操作人CID存在，编码为Some。 / actor_cid_number: Some
       ...compactU32(actorCidBytes.length),
       ...actorCidBytes,
       ...institutionAccountId,
@@ -1802,11 +1802,11 @@ void main() {
     const subjectCidNumber = 'LN001-CGOVC-000000002-2026';
     final executionAccountId = List<int>.filled(32, 0x61);
     final raw = Uint8List.fromList([
-      0, 0, 0, // kind / stage / status
-      1, ...utf8.encode('CGOV'), // internal_code Some
-      1, ...cid(actorCidNumber), // actor CID Some
-      1, ...executionAccountId, // execution account Some
-      4, ...cid(subjectCidNumber), // subject CID Vec len=1
+      0, 0, 0, // 类别、阶段和状态 / kind / stage / status
+      1, ...utf8.encode('CGOV'), // 内部代码存在，编码为Some。 / internal_code Some
+      1, ...cid(actorCidNumber), // 操作人CID存在，编码为Some。 / actor CID Some
+      1, ...executionAccountId, // 执行账户存在，编码为Some。 / execution account Some
+      4, ...cid(subjectCidNumber), // 主体CID字节向量长度为1。 / subject CID Vec len=1
       ...u32Le(10),
       ...u32Le(20),
     ]);

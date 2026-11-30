@@ -216,11 +216,11 @@ class RuntimeUpgradeService {
 
   /// 查询联合投票计数（JointTallies）。 / Check the count of joint voting (JointTallies).
   ///
-  /// Value: VoteCountU32 { yes: u32, no: u32 } = 8 bytes。
+  /// 存储值为VoteCountU32，包含yes和no两个u32字段，共8字节。 / Value: VoteCountU32 { yes: u32, no: u32 } = 8 bytes。
   Future<({int yes, int no})> fetchJointTally(BigInt proposalId) async {
     final data = await _readStorage('JointVote', 'JointTallies', [proposalId]);
     if (data == null || data.length != 8) return (yes: 0, no: 0);
-    // VoteCountU32: { yes: u32, no: u32 } — 4+4 bytes little-endian
+    // VoteCountU32按小端序编码yes和no两个u32字段，各4字节。 / VoteCountU32: { yes: u32, no: u32 } — 4+4 bytes little-endian
     final yes = _decodeU32(data, 0);
     final no = _decodeU32(data, 4);
     return (yes: yes, no: no);
@@ -392,13 +392,13 @@ class RuntimeUpgradeService {
 
   /// 查询联合公投计数（ReferendumTallies）。 / Query the count of the joint referendum (ReferendumTallies).
   ///
-  /// Value: VoteCountU64 { yes: u64, no: u64 } = 16 bytes。
+  /// 存储值为VoteCountU64，包含yes和no两个u64字段，共16字节。 / Value: VoteCountU64 { yes: u64, no: u64 } = 16 bytes。
   Future<({int yes, int no})> fetchReferendumTally(BigInt proposalId) async {
     final data = await _readStorage('JointVote', 'ReferendumTallies', [
       proposalId,
     ]);
     if (data == null || data.length != 16) return (yes: 0, no: 0);
-    // VoteCountU64: { yes: u64, no: u64 } — 8+8 bytes little-endian
+    // VoteCountU64按小端序编码yes和no两个u64字段，各8字节。 / VoteCountU64: { yes: u64, no: u64 } — 8+8 bytes little-endian
     final yes = _decodeU64(data.sublist(0, 8));
     final no = _decodeU64(data.sublist(8, 16));
     return (yes: yes, no: no);
@@ -430,12 +430,12 @@ class RuntimeUpgradeService {
       final actorCidNumber = actorCid.$1;
       offset = actorCid.$2;
 
-      // proposer: AccountId32 (32 bytes)
+      // 提案人字段proposer：32字节AccountId32。 / proposer: AccountId32 (32 bytes)
       if (offset + 32 > data.length) return null;
       final proposerBytes = data.sublist(offset, offset + 32);
       offset += 32;
 
-      // reason: Vec<u8> (Compact length + bytes)
+      // 原因字段reason：Vec<u8>，编码为Compact长度前缀加字节。 / reason: Vec<u8> (Compact length + bytes)
       final (reasonLen, reasonLenSize) = _decodeCompact(data, offset);
       offset += reasonLenSize;
       if (offset + reasonLen > data.length) return null;

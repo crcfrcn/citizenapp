@@ -190,7 +190,7 @@ class PalletRegistry {
   static const int selfOccupyCidCall = 5;
   static const int selfRebindCidAccountCall = 9;
 
-  // ---- Multisig (17) ----
+  // 多签模块（17）。 / ---- Multisig (17) ----
   static const int multisigPallet = 17;
 
   // ---- InternalVote (20) · 内部投票管理员一人一票 ---- / ---- InternalVote (20) · One vote per person for the internal voting administrator ----

@@ -4,6 +4,7 @@
 target/
 *.sst
 
+# 本地链状态 前端构建产物 Python缓存
 # Local chain state
 
 # Frontend build artifacts
@@ -15,18 +16,18 @@ target/
 # Local/generated backup files
 *.spec*-backup
 
-# OS / Editor junk
+# 操作系统与编辑器杂项 / OS / Editor junk
 .DS_Store
 **/.DS_Store
 *.swp
 *.tmp
 *.log
 
-# IDE local settings
+# IDE 本地设置 / IDE local settings
 .vscode/
 .idea/
 
-# JS/TS local artifacts
+# JS/TS 本地构建产物 / JS/TS local artifacts
 **/node_modules/
 **/*.tsbuildinfo
 
@@ -54,14 +55,14 @@ target/
 # Android 系统错误报告可能包含设备与网络诊断信息，禁止进入仓库。 / Android system error reports may contain device and network diagnostics and must not enter the repository.
 /bugreport-*.zip
 
-# Android signing secrets
+# Android 签名机密材料。 / Android signing secrets
 android/key.properties
 android/app/*.jks
 android/app/*.keystore
 
 # 注册局前端构建产物 / Registration Bureau frontend build artifacts
 
-# Flutter IDE user state
+# Flutter IDE 用户状态 / Flutter IDE user state
 **/ios/Runner.xcworkspace/xcuserdata/
 **/ios/Runner.xcodeproj/xcuserdata/
 

@@ -41,7 +41,7 @@ class StickerPack {
 
   /// 清单单源。**列表顺序即面板内展示顺序**;分类字段仅用于分组标题。 / List single source. **The list order is the display order in the panel**; the classification field is only used for group titles.
   static const List<StickerItem> items = [
-    // smileys (16)
+    // 笑脸表情（16个） / smileys (16)
     StickerItem('grinning_face', StickerCategory.smileys),
     StickerItem('face_with_tears_of_joy', StickerCategory.smileys),
     StickerItem('rolling_on_the_floor_laughing', StickerCategory.smileys),
@@ -58,7 +58,7 @@ class StickerPack {
     StickerItem('woozy_face', StickerCategory.smileys),
     StickerItem('smiling_face_with_halo', StickerCategory.smileys),
     StickerItem('zany_face', StickerCategory.smileys),
-    // gestures (12)
+    // 手势表情（12个） / gestures (12)
     StickerItem('thumbs_up', StickerCategory.gestures),
     StickerItem('thumbs_down', StickerCategory.gestures),
     StickerItem('waving_hand', StickerCategory.gestures),
@@ -71,7 +71,7 @@ class StickerPack {
     StickerItem('call_me_hand', StickerCategory.gestures),
     StickerItem('raised_fist', StickerCategory.gestures),
     StickerItem('ok_hand', StickerCategory.gestures),
-    // hearts (10)
+    // 爱心表情（10个） / hearts (10)
     StickerItem('red_heart', StickerCategory.hearts),
     StickerItem('sparkling_heart', StickerCategory.hearts),
     StickerItem('two_hearts', StickerCategory.hearts),
@@ -82,7 +82,7 @@ class StickerPack {
     StickerItem('blue_heart', StickerCategory.hearts),
     StickerItem('purple_heart', StickerCategory.hearts),
     StickerItem('revolving_hearts', StickerCategory.hearts),
-    // celebration (10)
+    // 庆祝表情（10个） / celebration (10)
     StickerItem('party_popper', StickerCategory.celebration),
     StickerItem('confetti_ball', StickerCategory.celebration),
     StickerItem('balloon', StickerCategory.celebration),

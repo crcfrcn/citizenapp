@@ -243,7 +243,7 @@ class _PersonalProposalListSectionState
   }
 
   /// 提案方块卡片：状态色边框、图标、标题及右侧状态徽章。 / Proposal card with a status-colored border, icon, title, and status badge on the right.
-  /// Card with statusColor border(alpha 0.2) + 36×36 statusColor icon container +
+  /// 卡片使用透明度为0.2的statusColor边框，并包含36×36、同样使用statusColor的图标容器。 / Card with statusColor border(alpha 0.2) + 36×36 statusColor icon container +
   /// 标题/子标题 + 右侧状态徽章。 / Title/subtitle + status badge on the right.
   Widget _buildProposalCard(PersonalAccountProposalView view) {
     final statusColor = _statusColor(view.proposalState);
@@ -853,7 +853,7 @@ class CreateProposalInfo {
   /// 创建手续费快照（分）。 / Create a snapshot of the handling fee (points).
   final BigInt feeAmount;
 
-  /// 0=voting, 1=passed, 2=rejected, null=unknown。
+  /// 0表示投票中，1表示通过，2表示否决，null表示未知。 / 0=voting, 1=passed, 2=rejected, null=unknown。
   final int? status;
 
   CreateProposalInfo copyWithStatus(int? newStatus) {
@@ -893,7 +893,7 @@ class CloseProposalInfo {
   /// 发起人 CC58 地址。 / The address of the promoter CC58.
   final String proposerCc58Address;
 
-  /// 0=voting, 1=passed, 2=rejected, null=unknown。
+  /// 0表示投票中，1表示通过，2表示否决，null表示未知。 / 0=voting, 1=passed, 2=rejected, null=unknown。
   final int? status;
 
   CloseProposalInfo copyWithStatus(int? newStatus) {

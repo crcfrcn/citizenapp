@@ -479,7 +479,7 @@ class LegislationVoteService {
 
   final LegislationVoteQueryService _query;
 
-  /// LegislationVote runtime pallet_index。
+  /// LegislationVote在运行时中的模块索引。 / LegislationVote runtime pallet_index。
   static const int legislationVotePallet = PalletRegistry.legislationVotePallet;
 
   static const int callCastRepresentativeVote =

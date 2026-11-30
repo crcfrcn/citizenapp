@@ -27,7 +27,7 @@ typedef ChatAvatarBuilder = Widget Function(
   String userId,
 );
 
-/// Reusable direct/group message viewport, including all message categories.
+/// 可复用的私聊与群聊消息视口，覆盖全部消息类别。 / Reusable direct/group message viewport, including all message categories.
 class ChatMessageListView extends StatelessWidget {
   const ChatMessageListView({
     super.key,

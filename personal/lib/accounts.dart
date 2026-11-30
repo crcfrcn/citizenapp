@@ -1231,7 +1231,7 @@ class _PersonalManageAccountInfoPageState
     }
   }
 
-  // ──── UI ────
+  // 用户界面 / ──── UI ────
 
   @override
   Widget build(BuildContext context) => ChainBalanceScope(

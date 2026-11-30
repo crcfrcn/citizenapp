@@ -762,7 +762,7 @@ void suite79() {
     test('Active 却带撤销块号 → 自相矛盾判非 Active', () {
       final record = Uint8List.fromList([
         ...hexToBytes(_genesisCidRecordHex).sublist(0, 66),
-        1, 9, 0, 0, 0, // revoked_at = Some(9)
+        1, 9, 0, 0, 0, // 撤销块号为Some(9)。 / revoked_at = Some(9)
       ]);
       expect(CitizenIdentityChainReader.cidRecordIsActive(record), isFalse);
     });
@@ -866,12 +866,12 @@ List<int> _bounded(String value) =>
 /// 「空 BoundedVec 解析」这条真实路径永远测不到。 / The real path of "empty BoundedVec analysis" can never be measured.
 Uint8List _activeCidRecord() => Uint8List.fromList([
   ..._bounded('FEDERAL_REGISTRY-CID'),
-  ...List<int>.filled(32, 7), // commitment
+  ...List<int>.filled(32, 7), // 身份承诺值 / commitment
   0, // residence_province_code 空 / residence_province_code empty
   0, // residence_city_code 空 / residence_city_code empty
-  0, // status = Active
+  0, // 状态为有效：status=Active。 / status = Active
   1, 0, 0, 0, // registered_at
-  0, // revoked_at = None
+  0, // 无撤销块号：revoked_at = None / revoked_at = None
 ]);
 
 String _identityKey(String storageName, Uint8List data) {
@@ -2397,7 +2397,7 @@ Uint8List _encodeCandidate({
   ]);
 }
 
-// ── Fakes ──
+// 测试替身 / ── Fakes ──
 
 class _FakeWalletManager extends TestWalletReads
     implements AccountSecurityService {

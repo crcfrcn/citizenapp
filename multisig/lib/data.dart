@@ -35,7 +35,7 @@ class TransferProposalInfo {
   final String remark;
   final String proposer; // CC58
 
-  /// 0=voting, 1=passed, 2=rejected, null=unknown
+  /// 0表示投票中，1表示通过，2表示否决，null表示未知。 / 0=voting, 1=passed, 2=rejected, null=unknown
   final int? status;
 
   TransferProposalInfo copyWithStatus(int? newStatus) {

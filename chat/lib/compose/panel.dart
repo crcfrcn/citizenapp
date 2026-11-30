@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 
 // 展示聊天功能面板及各动作图标和选择回调。 / Display the chat function panel and various action icons and select callback.
 
-/// Default action set for a direct or group conversation.
+/// 私聊或群聊的默认操作集合。 / Default action set for a direct or group conversation.
 enum ChatComposerAction {
   gallery,
   capture,
@@ -21,9 +21,9 @@ enum ChatComposerAction {
   file,
 }
 
-/// Allows a host to replace one icon without owning the panel layout.
+/// 允许宿主替换单个图标，无需接管面板布局。 / Allows a host to replace one icon without owning the panel layout.
 ///
-/// Return null to use 公民聊天's default Material icon.
+/// 返回null时使用公民聊天默认的Material图标。 / Return null to use 公民聊天's default Material icon.
 typedef ChatComposerActionIconBuilder = Widget? Function(
   BuildContext context,
   ChatComposerAction action,
@@ -31,7 +31,7 @@ typedef ChatComposerActionIconBuilder = Widget? Function(
   double size,
 );
 
-/// Four-column action grid. Group conversations hide transfer and disable calls.
+/// 四列操作网格；群聊隐藏转账操作并禁用通话。 / Four-column action grid. Group conversations hide transfer and disable calls.
 class ComposerActionPanel extends StatelessWidget {
   const ComposerActionPanel({
     super.key,
@@ -208,7 +208,7 @@ enum ChatComposerPanel { none, expression, actions }
 
 enum ChatExpressionTab { emoji, sticker }
 
-/// Reusable emoji/sticker panel. Product entitlement remains a host concern.
+/// 可复用的表情与贴纸面板；产品权益仍由宿主负责。 / Reusable emoji/sticker panel. Product entitlement remains a host concern.
 class ChatExpressionPanel extends StatelessWidget {
   const ChatExpressionPanel({
     super.key,

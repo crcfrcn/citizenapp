@@ -264,7 +264,7 @@ class AppTheme {
     }
   }
 
-  // ThemeData
+  // 主题数据 / ThemeData
   /// 1.0 基准主题，供 MaterialApp 启动和无 MediaQuery 的单元测试使用。 / 1.0 benchmark topic for MaterialApp startup and unit testing without MediaQuery.
   static ThemeData get lightTheme => _buildLightTheme(1);
 
@@ -359,7 +359,7 @@ class AppTheme {
           height: AppLayout.compactLineHeight,
         ),
       ),
-      // AppBar
+      // 顶部应用栏 / AppBar
       appBarTheme: AppBarTheme(
         toolbarHeight: scaled(AppLayout.appBarHeight),
         backgroundColor: surfaceCard,
@@ -388,7 +388,7 @@ class AppTheme {
       actionIconTheme: ActionIconThemeData(
         backButtonIconBuilder: (context) => const Icon(Icons.chevron_left),
       ),
-      // Card
+      // 卡片 / Card
       cardTheme: CardThemeData(
         color: surfaceCard,
         elevation: 0,
@@ -398,13 +398,13 @@ class AppTheme {
         ),
         margin: EdgeInsets.zero,
       ),
-      // Divider
+      // 分隔线 / Divider
       dividerTheme: const DividerThemeData(
         color: divider,
         thickness: 1,
         space: 1,
       ),
-      // Filled button
+      // 填充按钮 / Filled button
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: primary,
@@ -426,7 +426,7 @@ class AppTheme {
           ),
         ),
       ),
-      // Elevated button
+      // 立体按钮 / Elevated button
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
@@ -447,7 +447,7 @@ class AppTheme {
           ),
         ),
       ),
-      // Outlined button
+      // 描边按钮 / Outlined button
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primary,
@@ -467,7 +467,7 @@ class AppTheme {
           ),
         ),
       ),
-      // Text button
+      // 文本按钮 / Text button
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primary,
@@ -481,7 +481,7 @@ class AppTheme {
           ),
         ),
       ),
-      // Input decoration
+      // 输入框装饰 / Input decoration
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surfaceMuted,
@@ -524,7 +524,7 @@ class AppTheme {
           height: AppLayout.compactLineHeight,
         ),
       ),
-      // Dialog
+      // 对话框 / Dialog
       dialogTheme: DialogThemeData(
         backgroundColor: surfaceCard,
         elevation: 8,
@@ -543,7 +543,7 @@ class AppTheme {
           height: 1.5,
         ),
       ),
-      // Chip
+      // 标签块 / Chip
       chipTheme: ChipThemeData(
         backgroundColor: surfaceMuted,
         selectedColor: primary.withAlpha(25),
@@ -562,7 +562,7 @@ class AppTheme {
           height: AppLayout.compactLineHeight,
         ),
       ),
-      // SnackBar
+      // 底部提示条 / SnackBar
       snackBarTheme: SnackBarThemeData(
         backgroundColor: textPrimary,
         contentTextStyle: const TextStyle(
@@ -574,7 +574,7 @@ class AppTheme {
         ),
         behavior: SnackBarBehavior.floating,
       ),
-      // Switch
+      // 开关 / Switch
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return Colors.white;
@@ -591,7 +591,7 @@ class AppTheme {
           return border;
         }),
       ),
-      // ListTile
+      // 列表项 / ListTile
       listTileTheme: ListTileThemeData(
         iconColor: textSecondary,
         textColor: textPrimary,
@@ -613,7 +613,7 @@ class AppTheme {
           height: AppLayout.bodyLineHeight,
         ),
       ),
-      // Bottom Sheet
+      // 底部弹层 / Bottom Sheet
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surfaceCard,
         shape: RoundedRectangleBorder(
@@ -622,7 +622,7 @@ class AppTheme {
           ),
         ),
       ),
-      // Popup Menu
+      // 弹出菜单 / Popup Menu
       popupMenuTheme: PopupMenuThemeData(
         color: surfaceCard,
         elevation: 8,
@@ -630,7 +630,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(scaled(radiusMd)),
         ),
       ),
-      // Navigation Bar
+      // 导航栏 / Navigation Bar
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surfaceCard,
         elevation: 0,
@@ -665,7 +665,7 @@ class AppTheme {
           );
         }),
       ),
-      // TabBar
+      // 标签栏 / TabBar
       tabBarTheme: TabBarThemeData(
         labelColor: primary,
         unselectedLabelColor: textTertiary,
@@ -681,7 +681,7 @@ class AppTheme {
           height: AppLayout.compactLineHeight,
         ),
       ),
-      // Badge
+      // 徽标 / Badge
       badgeTheme: BadgeThemeData(
         backgroundColor: danger,
         textColor: Colors.white,

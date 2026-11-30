@@ -42,7 +42,7 @@ jobs:
           node --input-type=module >> "$GITHUB_OUTPUT" <<'NODE'
           import {execFileSync} from 'node:child_process';
           import {readFileSync} from 'node:fs';
-          // 仅由 GitHub Actions 的版本任务调用；控制台派发时不查询或计算版本。
+          // 仅由 GitHub Actions 的版本任务调用；控制台派发时不查询或计算版本。 / Only the GitHub Actions version job calls this function; console dispatch does not query or calculate versions.
           async function readVersion(platform,environment=process.env,{
            read=path=>JSON.parse(execFileSync('gh',['api','repos/'+environment.GITHUB_REPOSITORY+'/'+path],{env:environment,encoding:'utf8',maxBuffer:16*1024*1024})),
            readInitial=()=>readFileSync('pubspec.yaml','utf8')
@@ -370,7 +370,7 @@ jobs:
                   check(isCommit(api(environment,tag),proof.source_sha),'旧Tag归属不符');
                   gh(environment,['release','delete',name,'--repo',repo,'--yes','--cleanup-tag']);
               }
-              // 未登记的同名Tag不覆盖，失败仅撤销本轮创建的对象。
+              // 未登记的同名Tag不覆盖，失败仅撤销本轮创建的对象。 / Do not overwrite an unregistered tag with the same name; on failure, remove only objects created in this run.
               let created=false;
               try {
                   const tagReceipt=gh(environment,['api','-X','POST',repository(environment,'git/refs'),'-f','ref=refs/tags/'+name,'-f','sha='+sha]);
@@ -432,7 +432,7 @@ jobs:
           import {execFileSync} from 'node:child_process';
           import {existsSync,readFileSync,realpathSync,rmSync} from 'node:fs';
           import {basename,dirname,join} from 'node:path';
-          // 清理仅限本轮 Runner 现场及该现场登记的签名资源。
+          // 清理仅限本轮 Runner 现场及该现场登记的签名资源。 / Cleanup is limited to this run's Runner workspace and the signing resources registered to that workspace.
           function cleanupWork(environment=process.env){
            const {WORK:work,GITHUB_WORKSPACE:root,GITHUB_RUN_ID:id,GITHUB_RUN_ATTEMPT:attempt}=environment;
            if(!work)return;

@@ -680,7 +680,7 @@ void _registerAdminaccountstoragecodec() {
       final bytes = Uint8List.fromList([
         ...codeBytes('PMUL'),
         PersonalMemberStorageCodec.kindPersonal,
-        0x0C, // Compact(3): (3<<2) | 0 = 12
+        0x0C, // 对数值3进行Compact编码：(3<<2)|0等于12。 / Compact(3): (3<<2) | 0 = 12
         ...adminBytes('张', '三', a1),
         ...adminBytes('李', '四', a2),
         ...adminBytes('管理', '员', a3),

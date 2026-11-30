@@ -373,7 +373,7 @@ class ChatGroupFlow<TBindingToken> {
     );
   }
 
-  /// Returns the current group recipients for one encrypted cloud object.
+  /// 返回某个云端加密对象的当前群收件人。 / Returns the current group recipients for one encrypted cloud object.
   Future<List<String>> recipientUserIds({
     required String groupId,
     required String senderUserId,
