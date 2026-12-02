@@ -31,7 +31,12 @@ PublicInstitutionDto seedDto(
   String townCode = '',
 }) => PublicInstitutionDto.fromJson(<String, dynamic>{
   'cid_number': cid,
-  'cid_full_name': name ?? '$cityCode$code机构',
+  'full_name': name ?? '$cityCode$code机构',
+  'short_name': name ?? '$cityCode$code机构',
+  'full_name_zh': name ?? '$cityCode$code机构',
+  'short_name_zh': name ?? '$cityCode$code机构',
+  'full_name_en': 'Test $cityCode $code Institution',
+  'short_name_en': 'Test $code',
   'province_code': provinceCode,
   'city_code': cityCode,
   'town_code': townCode,
@@ -48,8 +53,10 @@ Future<PublicInstitutionRepository> buildSeededRepo({
   required List<String> provinceOrder,
   required List<PublicInstitutionDto> institutions,
   Map<String, String>? subscriptions, // 公钥到CID的映射 / publicKey -> cid
-  Map<String, String>? cityNames, // 省代码与市代码组合键到名称的映射 / "<pcode>|<ccode>" -> name
-  Map<String, String>? townNames, // 省代码、市代码与镇代码组合键到名称的映射 / "<pcode>|<ccode>|<tcode>" -> name
+  Map<String, String>?
+  cityNames, // 省代码与市代码组合键到名称的映射 / "<pcode>|<ccode>" -> name
+  Map<String, String>?
+  townNames, // 省代码、市代码与镇代码组合键到名称的映射 / "<pcode>|<ccode>|<tcode>" -> name
 }) async {
   final store = FakePublicInstitutionStore();
   final divisionStore = FakeAdminDivisionStore();

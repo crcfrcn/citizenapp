@@ -4,7 +4,14 @@ import 'package:flutter/widgets.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_user/identity/signing.dart' show CitizenIdentityConsentLevel, CitizenIdentitySignException, CitizenIdentitySignService, CitizenOccupySignException, CitizenOccupySignService, VotingIdentityConsentPayload;
+import 'package:citizen_user/identity/signing.dart'
+    show
+        CitizenIdentityConsentLevel,
+        CitizenIdentitySignException,
+        CitizenIdentitySignService,
+        CitizenOccupySignException,
+        CitizenOccupySignService,
+        VotingIdentityConsentPayload;
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:convert';
 
@@ -123,7 +130,10 @@ void suite112() {
 
   late CitizenIdentitySignService service;
   setUp(() {
-    service = CitizenIdentitySignService(qr: encoding.sdk);
+    service = CitizenIdentitySignService(
+      network: testCitizenNetwork,
+      qr: encoding.sdk,
+    );
   });
 
   test('公民身份确认文案由App保留，不由通用SDK提供', () async {
@@ -379,7 +389,10 @@ void suite113() {
 
   test('prepare 严格解出换绑当前账户、非零 revision 与 expires', () async {
     final prep = await service.prepare(
-      await _occupyRequest(encoding.sdk, action: CitizenQrActions.citizenRebind),
+      await _occupyRequest(
+        encoding.sdk,
+        action: CitizenQrActions.citizenRebind,
+      ),
       _account(),
     );
     expect(prep.isOccupy, isFalse);
@@ -469,7 +482,10 @@ void suite113() {
   test('换绑选择账户与 current_account_id 相同即拒', () async {
     await expectLater(
       service.prepare(
-        await _occupyRequest(encoding.sdk, action: CitizenQrActions.citizenRebind),
+        await _occupyRequest(
+          encoding.sdk,
+          action: CitizenQrActions.citizenRebind,
+        ),
         _account(accountByte: 0x55),
       ),
       throwsA(
@@ -485,7 +501,10 @@ void suite113() {
   test('账户卡锁定的子账户原位填入占号零槽后签名', () async {
     final account = _account(index: 5);
     final signing = _OccupyFakeSigning();
-    final prep = await service.prepare(await _occupyRequest(encoding.sdk), account);
+    final prep = await service.prepare(
+      await _occupyRequest(encoding.sdk),
+      account,
+    );
     await service.sign(prep, null, null, payloadSigner: (signing).sign);
     expect(prep.account.accountIndex, 5);
     expect(signing.signedAccountId, account.accountId);
@@ -512,7 +531,10 @@ void suite113() {
     final wallet = _OccupyFakeWallet(currentAccount: currentAccount);
     final signing = _OccupyFakeSigning();
     final prep = await service.prepare(
-      await _occupyRequest(encoding.sdk, action: CitizenQrActions.citizenRebind),
+      await _occupyRequest(
+        encoding.sdk,
+        action: CitizenQrActions.citizenRebind,
+      ),
       newAccount,
       null,
       (wallet).getWalletState,
@@ -565,7 +587,10 @@ void suite113() {
     final wallet = _OccupyFakeWallet();
     final signing = _OccupyFakeSigning();
     final prep = await service.prepare(
-      await _occupyRequest(encoding.sdk, action: CitizenQrActions.citizenRebind),
+      await _occupyRequest(
+        encoding.sdk,
+        action: CitizenQrActions.citizenRebind,
+      ),
       _account(accountByte: 0xab),
       null,
       (wallet).getWalletState,
@@ -698,7 +723,10 @@ Uint8List buildCandidatePayload() {
 void suite94() {
   group('VotingIdentityConsentPayload.decode', () {
     test('解码完整载荷并生成中文确认条目', () {
-      final decoded = VotingIdentityConsentPayload.decode(buildPayload());
+      final decoded = VotingIdentityConsentPayload.decode(
+        testCitizenNetwork,
+        buildPayload(),
+      );
 
       expect(decoded, isNotNull);
       expect(decoded!.cidLevel, CitizenIdentityConsentLevel.voting);
@@ -706,7 +734,10 @@ void suite94() {
       expect(decoded.accountId, '0x${'aa' * 32}');
       expect(
         decoded.accountAddress,
-        citizenCc58FromAccountIdBytes(List.filled(32, 0xaa)),
+        citizenCc58FromAccountIdBytes(
+          testCitizenNetwork,
+          List.filled(32, 0xaa),
+        ),
       );
       expect(decoded.statusNormal, isTrue);
       expect(decoded.provinceCode, '11');
@@ -725,6 +756,7 @@ void suite94() {
 
     test('解码参选身份载荷并展示额外公开档案字段', () {
       final decoded = VotingIdentityConsentPayload.decode(
+        testCitizenNetwork,
         buildCandidatePayload(),
       );
 
@@ -751,6 +783,7 @@ void suite94() {
 
     test('注销状态展示为注销', () {
       final decoded = VotingIdentityConsentPayload.decode(
+        testCitizenNetwork,
         buildPayload(status: 1),
       );
       expect(decoded, isNotNull);
@@ -759,7 +792,10 @@ void suite94() {
 
     test('拒绝未知状态值', () {
       expect(
-        VotingIdentityConsentPayload.decode(buildPayload(status: 2)),
+        VotingIdentityConsentPayload.decode(
+          testCitizenNetwork,
+          buildPayload(status: 2),
+        ),
         isNull,
       );
     });
@@ -767,6 +803,7 @@ void suite94() {
     test('拒绝有效期倒挂', () {
       expect(
         VotingIdentityConsentPayload.decode(
+          testCitizenNetwork,
           buildPayload(validFrom: 20360101, validUntil: 20260101),
         ),
         isNull,
@@ -775,7 +812,10 @@ void suite94() {
 
     test('拒绝非法日期', () {
       expect(
-        VotingIdentityConsentPayload.decode(buildPayload(validFrom: 20261301)),
+        VotingIdentityConsentPayload.decode(
+          testCitizenNetwork,
+          buildPayload(validFrom: 20261301),
+        ),
         isNull,
       );
     });
@@ -783,17 +823,26 @@ void suite94() {
     test('拒绝截断载荷', () {
       final full = buildPayload();
       final truncated = Uint8List.sublistView(full, 0, full.length - 1);
-      expect(VotingIdentityConsentPayload.decode(truncated), isNull);
+      expect(
+        VotingIdentityConsentPayload.decode(testCitizenNetwork, truncated),
+        isNull,
+      );
     });
 
     test('拒绝尾部残留字节', () {
       final withTrailing = Uint8List.fromList([...buildPayload(), 0x00]);
-      expect(VotingIdentityConsentPayload.decode(withTrailing), isNull);
+      expect(
+        VotingIdentityConsentPayload.decode(testCitizenNetwork, withTrailing),
+        isNull,
+      );
     });
 
     test('拒绝空 CID', () {
       final bytes = buildPayload(cidNumber: '');
-      expect(VotingIdentityConsentPayload.decode(bytes), isNull);
+      expect(
+        VotingIdentityConsentPayload.decode(testCitizenNetwork, bytes),
+        isNull,
+      );
     });
   });
 }

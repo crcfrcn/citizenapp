@@ -1,0 +1,12 @@
+{
+  "@@locale": "hy",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Հայերեն",
+  "languageSettings": "Լեզվի կարգավորումներ",
+  "setLanguage": "Ընտրել լեզուն",
+  "followSystem": "Օգտագործել համակարգի լեզուն",
+  "applicationSettings": "Հավելված",
+  "networkSettings": "Ցանցի կարգավորումներ",
+  "chinaCitizenChain": "Չինաստանի քաղաքացիական շղթա",
+  "citizenChain": "Քաղաքացիական շղթա՝ {country}"
+}

@@ -489,7 +489,7 @@ class _CreatorPageState extends State<CreatorPage> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           border: Border.all(
-            color: !enabled || atMax ? AppTheme.border : AppTheme.primaryLight,
+            color: !enabled || atMax ? AppTheme.border : AppTheme.primary,
             width: 1.5,
             style: BorderStyle.solid,
           ),
@@ -715,7 +715,7 @@ class CreatorOverviewCard extends StatelessWidget {
                   membershipActive ? '已开通' : '创作者',
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 11),
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
               ),
@@ -876,7 +876,7 @@ class CreatorTierCard extends StatelessWidget {
         label,
         style: TextStyle(
           fontSize: AppLayout.scaledValue(12),
-          color: has ? AppTheme.primaryDark : AppTheme.textTertiary,
+          color: has ? AppTheme.primary : AppTheme.textTertiary,
         ),
       ),
     );

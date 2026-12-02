@@ -11,10 +11,7 @@ environment:
 # 本包公开接口的真实依赖；上游约束沿用产品原锁。 / The real dependence of the public interface of this package; the upstream constraint follows the original lockfile of the product.
 dependencies:
   citizen_sdk:
-    git:
-      url: https://github.com/crcfrcn/citizensdk.git
-      path: .
-      ref: e8815d929a2c897481710d1c9563db8cae6fdc5a
+    path: ../../citizensdk
   citizen_system: any
   flutter:
     sdk: flutter
@@ -24,6 +21,8 @@ dependencies:
   isar_community_flutter_libs: ^3.3.2
 
 dev_dependencies:
+  build_runner: 2.15.0
+  isar_community_generator: 3.3.2
   citizen_testing: any
   flutter_test:
     sdk: flutter

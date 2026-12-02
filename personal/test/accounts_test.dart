@@ -30,7 +30,12 @@ void _registerPersonalaccountentry() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: PersonalAccountEntryCard())),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const MaterialApp(
+          home: Scaffold(body: PersonalAccountEntryCard()),
+        ),
+      ),
     );
 
     expect(find.text('多签账户'), findsOneWidget);
@@ -45,8 +50,13 @@ void _registerPersonalaccountentry() {
   testWidgets('整张卡片是点击区', (tester) async {
     var taps = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: PersonalAccountEntryCard(onTap: () => taps += 1)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: PersonalAccountEntryCard(onTap: () => taps += 1),
+          ),
+        ),
       ),
     );
 
@@ -105,7 +115,9 @@ void main() {
 
 void _registerRevokeInterface() {
   useIsolatedIsar();
-  final harness = TestCitizenSdkHarness();
+  final harness = TestCitizenSdkHarness(
+    modules: CitizenSdkModules.full,
+  );
   Future<void> settleIo(WidgetTester tester) async {
     for (var i = 0; i < 12; i++) {
       await tester.runAsync(
@@ -156,7 +168,10 @@ void _registerRevokeInterface() {
                 walletIndex: index,
                 accountIndex: 0,
                 accountId: walletIds[index],
-                cc58Address: citizenCc58FromAccountId(walletIds[index]),
+                cc58Address: citizenCc58FromAccountId(
+                  testCitizenNetwork,
+                  walletIds[index],
+                ),
                 name: '成员$index',
                 createdAtMillis: BigInt.one,
                 isDefault: index == 0,
@@ -205,33 +220,41 @@ void _registerRevokeInterface() {
         );
       });
       addTearDown(() async {
-        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: const SizedBox.shrink(),
+          ),
+        );
         await settleIo(tester);
       });
       await tester.runAsync(() async {
         await tester.pumpWidget(
-          Provider<CitizenSdk>.value(
-            value: harness.sdk,
-            child: MaterialApp(
-              home: PersonalManageAccountInfoPage(
-                account: PersonalAccountInfo(
-                  fullName: '待建账户',
-                  shortName: '待建账户',
-                  accountId: fixture.account,
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: Provider<CitizenSdk>.value(
+              value: harness.sdk,
+              child: MaterialApp(
+                home: PersonalManageAccountInfoPage(
+                  account: PersonalAccountInfo(
+                    fullName: '待建账户',
+                    shortName: '待建账户',
+                    accountId: fixture.account,
+                  ),
+                  manageService: fixture.service(),
+                  historyService: PersonalProposalHistoryService(
+                    getSyncStatus: PersonalproposalhistoryserviceOfflineChain()
+                        .getSyncStatus,
+                    getFinalizedHead: fixture.getFinalizedHead,
+                    getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                    getStorage: fixture.getStorage,
+                    getStorageBatch: fixture.getStorageBatch,
+                    getSystemEvents: fixture.getSystemEvents,
+                  ),
+                  walletStateLoader: () async => wallets,
+                  initialLocalStatus: 'pending',
+                  initialAdminAccountIds: [fixture.creator, fixture.peer],
                 ),
-                manageService: fixture.service(),
-                historyService: PersonalProposalHistoryService(
-                  getSyncStatus: PersonalproposalhistoryserviceOfflineChain()
-                      .getSyncStatus,
-                  getFinalizedHead: fixture.getFinalizedHead,
-                  getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
-                  getStorage: fixture.getStorage,
-                  getStorageBatch: fixture.getStorageBatch,
-                  getSystemEvents: fixture.getSystemEvents,
-                ),
-                walletStateLoader: () async => wallets,
-                initialLocalStatus: 'pending',
-                initialAdminAccountIds: [fixture.creator, fixture.peer],
               ),
             ),
           ),

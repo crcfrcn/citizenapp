@@ -22,7 +22,9 @@ Future<String?> showCitizenSdkQrResponse(
 }) async {
   final qr = context.read<CitizenSdk>();
   final document = await qr.parseQr(request);
-  if (!context.mounted) return null;
+  if (!context.mounted) {
+    return null;
+  }
   if (document.kind != CitizenQrKind.signRequest ||
       document.expiresAt == null ||
       BigInt.from(document.expiresAt!) != expiresAt) {
@@ -44,12 +46,13 @@ Future<String?> showCitizenSdkQrResponse(
 /// 热账户由 CitizenSDK 在本机安全签名；冷账户只生成 QR_V1 请求并等待独立公民钱包回扫。 / Hot accounts are securely signed by CitizenSDK on the machine; cold accounts only generate QR_V1 requests and wait for the independent CitizenWallet to scan back.
 /// 模式缺失、账户不完整或冷签取消都直接拒绝，不得降级到另一路径。 / Missing mode, incomplete account or cold signature cancellation will be directly rejected and must not be downgraded to another path.
 /// App业务的外部签名结果边界；SDK协议、密钥及真实授权仍由默认实现处理。 / The external signature result boundary of the App business; SDK protocol, key and real authorization are still handled by default.
-typedef PayloadSigner = Future<Uint8List> Function(
-  String accountId,
-  Uint8List payload,
-  int action,
-  BuildContext? context,
-);
+typedef PayloadSigner =
+    Future<Uint8List> Function(
+      String accountId,
+      Uint8List payload,
+      int action,
+      BuildContext? context,
+    );
 
 Future<Uint8List> signCitizenPayload({
   required CitizenSdk signing,
@@ -157,7 +160,9 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
     super.initState();
     _remainingSeconds = _secondsLeft();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _remainingSeconds = _secondsLeft();
       });
@@ -182,7 +187,9 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
         : await Navigator.of(context).push<CitizenQrScanResult>(
             MaterialPageRoute(builder: (_) => const _SimpleScanner()),
           );
-    if (result == null || !mounted) return;
+    if (result == null || !mounted) {
+      return;
+    }
     final response = result.canonicalText;
 
     try {
@@ -196,10 +203,14 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
         sessionId: widget.request.requestId!,
         response: response,
       );
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       Navigator.of(context).pop(response);
     } on CitizenSdkException catch (e) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -214,7 +225,9 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
         ),
       );
     } on FormatException catch (e) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -352,9 +365,13 @@ class _SimpleScannerState extends State<_SimpleScanner> {
   Future<void> _toggleTorch() async {
     try {
       final capture = _capture;
-      if (capture == null) return;
+      if (capture == null) {
+        return;
+      }
       await capture.setTorch(!_torchOn);
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       setState(() => _torchOn = !_torchOn);
     } on ScannerFailure catch (failure) {
       _showScannerFailure(failure);
@@ -368,7 +385,9 @@ class _SimpleScannerState extends State<_SimpleScanner> {
   Future<void> _scanFromGallery() async {
     final picker = ImagePicker();
     final image = await picker.pickImage(source: ImageSource.gallery);
-    if (image == null || !mounted || _closing) return;
+    if (image == null || !mounted || _closing) {
+      return;
+    }
     try {
       final results = await _qr.decodeImage(
         await image.readAsBytes(),
@@ -380,7 +399,9 @@ class _SimpleScannerState extends State<_SimpleScanner> {
           message: '图片中未识别到二维码',
         );
       }
-      if (!mounted || _closing) return;
+      if (!mounted || _closing) {
+        return;
+      }
       await _handleResult(results.first);
     } on ScannerFailure catch (failure) {
       _showScannerFailure(failure);
@@ -392,18 +413,24 @@ class _SimpleScannerState extends State<_SimpleScanner> {
   }
 
   Future<void> _handleResult(CitizenQrScanResult result) async {
-    if (_handled || _closing) return;
+    if (_handled || _closing) {
+      return;
+    }
     _handled = true;
     try {
       await _capture?.pause();
-      if (!mounted || _closing) return;
+      if (!mounted || _closing) {
+        return;
+      }
       if (result.document.kind != CitizenQrKind.signResponse) {
         throw const FormatException('请扫描签名响应二维码');
       }
       _closing = true;
       Navigator.of(context).pop(result);
     } on FormatException catch (error) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -438,12 +465,15 @@ class _SimpleScannerState extends State<_SimpleScanner> {
   }
 
   void _showScannerFailure(ScannerFailure failure) {
-    if (!mounted || _closing) return;
+    if (!mounted || _closing) {
+      return;
+    }
     final message = failure.kind == ScannerFailureKind.noQrCode
         ? '未识别到二维码'
         : failure.message;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -458,7 +488,9 @@ class _SimpleScannerState extends State<_SimpleScanner> {
             purpose: _purpose,
             onCapture: (capture) {
               _capture = capture;
-              if (_handled || _closing) unawaited(capture?.pause());
+              if (_handled || _closing) {
+                unawaited(capture?.pause());
+              }
             },
             onResult: (result) => unawaited(_handleResult(result)),
             onFailure: _showScannerFailure,
@@ -609,4 +641,197 @@ class _ScanCornerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 统一扫码签名结果，仅含公开审阅事实和响应；不持有任何密钥。
+/// Unified QR signing result containing public review facts and the response, never keys.
+class QrSigningResult {
+  const QrSigningResult({
+    required this.signed,
+    required this.review,
+    required this.entries,
+    required this.accountId,
+  });
+  final CitizenQrSigned signed;
+  final OfflineSignVerification review;
+  final List<(String, String)> entries;
+  final String accountId;
+}
+
+Future<QrSigningResult?> showQrSigningReview(
+  BuildContext context, {
+  required CitizenQrDocument request,
+  required String accountId,
+}) => Navigator.of(context).push<QrSigningResult>(
+  MaterialPageRoute(
+    builder: (_) =>
+        _QrSigningReviewPage(request: request, accountId: accountId),
+  ),
+);
+
+class _QrSigningReviewPage extends StatefulWidget {
+  const _QrSigningReviewPage({required this.request, required this.accountId});
+  final CitizenQrDocument request;
+  final String accountId;
+  @override
+  State<_QrSigningReviewPage> createState() => _QrSigningReviewPageState();
+}
+
+class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
+  CitizenQrSigningSession? _session;
+  OfflineSignVerification? _review;
+  Object? _error;
+  bool _signing = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_session != null) {
+      return;
+    }
+    final session = context.read<CitizenSdk>().openQrSigning(
+      widget.request,
+      accountId: widget.accountId,
+    );
+    _session = session;
+    unawaited(
+      session.ready.then(
+        (review) {
+          if (mounted) {
+            setState(() => _review = review);
+          }
+        },
+        onError: (Object error, StackTrace stack) {
+          if (mounted) {
+            setState(() => _error = error);
+          }
+        },
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    final session = _session;
+    if (session != null) {
+      unawaited(
+        session.close().catchError((Object _) {
+          /* SDK拥有者继续监督关闭。 / SDK owner continues supervising shutdown. */
+        }),
+      );
+    }
+    super.dispose();
+  }
+
+  Future<void> _sign() async {
+    if (_signing || _review == null || _error != null) {
+      return;
+    }
+    setState(() => _signing = true);
+    try {
+      final signed = await _session!.sign();
+      final entries = _session!.reviewEntries;
+      await _session!.close();
+      if (mounted) {
+        Navigator.of(context).pop(
+          QrSigningResult(
+            signed: signed,
+            review: _review!,
+            entries: entries,
+            accountId: widget.accountId,
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _signing = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = _error;
+    return PopScope(
+      canPop: !_signing,
+      child: Scaffold(
+        appBar: AppBar(title: Text(_review?.actionLabel ?? '签名审阅')),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                if (_review == null && error == null)
+                  const Expanded(
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                if (error != null)
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        error is CitizenSdkException
+                            ? error.message
+                            : '签名请求处理失败，请重新扫描',
+                        key: const ValueKey('qr-signing-error'),
+                        style: const TextStyle(color: AppTheme.danger),
+                      ),
+                    ),
+                  ),
+                if (_review != null && error == null)
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_review!.decoded != null)
+                            Text(
+                              _review!.decoded!.summary,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          const SizedBox(height: 16),
+                          for (final entry in _session!.reviewEntries)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: SelectableText('${entry.$1}：${entry.$2}'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _signing
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        child: const Text('取消'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        key: const ValueKey('qr-confirm-signing'),
+                        onPressed: _review != null && error == null && !_signing
+                            ? _sign
+                            : null,
+                        child: Text(_signing ? '正在签名…' : '确认签名'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

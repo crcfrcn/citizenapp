@@ -1,3 +1,7 @@
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
+import 'package:citizen_sdk/citizen_sdk.dart'
+    show CitizenNetwork, citizenCc58FromAccountId;
+import 'package:provider/provider.dart';
 // 验证交易记录页面。 / Verify the transaction record page.
 
 import 'dart:async';
@@ -10,7 +14,8 @@ import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
-import 'package:citizen_wallet/history/page.dart' show LocalTxRecordDetailPage, TransactionHistoryPage;
+import 'package:citizen_wallet/history/page.dart'
+    show LocalTxRecordDetailPage, TransactionHistoryPage;
 import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 
 // 验证本机流水分页、账户切换、充值回执及零远端读取。 / Verify the local flow paging, account switching, top-up receipt and zero remote reading.
@@ -36,7 +41,7 @@ wallet_store.Entry _record({String status = LocalTxStore.statusFinalized}) {
 
 void main() {
   useIsolatedIsar();
-  testWidgets('铸块奖励无交易哈希仍显示正向收入和链上发行来源', (tester) async {
+  testWidgets('奖励没有付款地址时只显示种类和真实记录事实', (tester) async {
     final row = _record()
       ..entryKind = 'reward'
       ..amountDelta = '999900'
@@ -45,17 +50,26 @@ void main() {
       ..toAddress = null
       ..txHash = null;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: LocalTxRecordTile(record: row)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(body: LocalTxRecordTile(record: row)),
+        ),
       ),
     );
-    expect(find.textContaining('链上发行'), findsOneWidget);
+    expect(find.textContaining('链上发行'), findsNothing);
+    expect(find.textContaining('来自：'), findsNothing);
+    expect(find.textContaining('去向：'), findsNothing);
     expect(find.text('奖励'), findsOneWidget);
     await tester.pumpWidget(
-      MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      ),
     );
     expect(find.text('铸块奖励'), findsOneWidget);
-    expect(find.text('链上发行'), findsOneWidget);
+    expect(find.text('链上发行'), findsNothing);
+    expect(find.text('付款地址'), findsNothing);
     expect(find.text('转账金额'), findsNothing);
   });
   TopupRecord order() => TopupRecord.signed(
@@ -96,7 +110,12 @@ void main() {
   }
 
   Future<void> closePage(WidgetTester tester) async {
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
     await settleLocal(tester);
   }
 
@@ -121,8 +140,18 @@ void main() {
           queryRecords: query,
         ),
       );
-      await tester.pumpWidget(page(accountA));
-      await tester.pumpWidget(page(accountB));
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: page(accountA),
+        ),
+      );
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: page(accountB),
+        ),
+      );
       await settleLocal(tester);
       expect(
         tester
@@ -174,7 +203,12 @@ void main() {
           queryRecords: query,
         ),
       );
-      await tester.pumpWidget(page(accountA));
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: page(accountA),
+        ),
+      );
       await settleLocal(tester);
       if (paging) {
         final list = tester.widget<ListView>(find.byType(ListView));
@@ -188,7 +222,12 @@ void main() {
       }
       await tester.pump();
       expect(callsA, 2);
-      await tester.pumpWidget(page(accountB));
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: page(accountB),
+        ),
+      );
       await settleLocal(tester);
       held.complete(rows(accountA, start: 20));
       await settleLocal(tester);
@@ -220,11 +259,14 @@ void main() {
     }
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: TransactionHistoryPage(
-          accountAddress: 'synthetic',
-          accountId: accountA,
-          queryRecords: query,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: TransactionHistoryPage(
+            accountAddress: 'synthetic',
+            accountId: accountA,
+            queryRecords: query,
+          ),
         ),
       ),
     );
@@ -268,11 +310,14 @@ void main() {
     }
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: TransactionHistoryPage(
-          accountAddress: 'synthetic',
-          accountId: value.payment.accountId,
-          queryRecords: query,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: TransactionHistoryPage(
+            accountAddress: 'synthetic',
+            accountId: value.payment.accountId,
+            queryRecords: query,
+          ),
         ),
       ),
     );
@@ -299,10 +344,13 @@ void main() {
     await HttpOverrides.runZoned(
       () async {
         await tester.pumpWidget(
-          MaterialApp(
-            home: TransactionHistoryPage(
-              accountAddress: 'synthetic',
-              accountId: value.payment.accountId,
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: MaterialApp(
+              home: TransactionHistoryPage(
+                accountAddress: 'synthetic',
+                accountId: value.payment.accountId,
+              ),
             ),
           ),
         );
@@ -331,7 +379,10 @@ void main() {
     final value = order();
     final row = TopupStore.toEntry(value);
     await tester.pumpWidget(
-      MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      ),
     );
     expect(find.text('充值订单详情'), findsOneWidget);
     expect(find.text('待支付'), findsOneWidget);
@@ -376,15 +427,21 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: LocalTxRecordTile(record: row)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(body: LocalTxRecordTile(record: row)),
+        ),
       ),
     );
     expect(find.text('已支付'), findsOneWidget);
     expect(find.text('已到账'), findsNothing);
     expect(row.amountDelta, '0');
     await tester.pumpWidget(
-      MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      ),
     );
     expect(find.text('已支付'), findsOneWidget);
     expect(find.text('预计公民币'), findsOneWidget);
@@ -398,7 +455,10 @@ void main() {
     ]) {
       final row = TopupStore.toEntry(order().update(failureCode: code));
       await tester.pumpWidget(
-        MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        ),
       );
       final reason = switch (code) {
         'payment_cancelled' => '本次付款已取消，未上传服务端',
@@ -417,13 +477,19 @@ void main() {
   testWidgets('充值明细损坏时列表和详情显示固定错误且仍有删除入口', (tester) async {
     final row = TopupStore.toEntry(order())..orderData = '{';
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: LocalTxRecordTile(record: row)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(body: LocalTxRecordTile(record: row)),
+        ),
       ),
     );
     expect(find.text('记录损坏'), findsOneWidget);
     await tester.pumpWidget(
-      MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      ),
     );
     expect(find.text('本地充值记录损坏，不能继续付款'), findsOneWidget);
     expect(find.byTooltip('删除本地记录'), findsOneWidget);
@@ -434,10 +500,13 @@ void main() {
     await tester.runAsync(() => store.save(value));
     try {
       await tester.pumpWidget(
-        MaterialApp(
-          home: TransactionHistoryPage(
-            accountAddress: 'synthetic',
-            accountId: value.payment.accountId,
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: TransactionHistoryPage(
+              accountAddress: 'synthetic',
+              accountId: value.payment.accountId,
+            ),
           ),
         ),
       );
@@ -466,7 +535,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('暂无交易记录'), findsOneWidget);
     } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       for (var i = 0; i < 20; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -484,15 +558,18 @@ void main() {
     );
     final row = rows!.single;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => LocalTxRecordDetailPage(record: row),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => LocalTxRecordDetailPage(record: row),
+                ),
               ),
+              child: const Text('打开原订单'),
             ),
-            child: const Text('打开原订单'),
           ),
         ),
       ),
@@ -505,7 +582,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 30));
     expect(find.text('打开原订单'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
 
   testWidgets('u128真实费用逐分显示，最佳链与预估费用明确标注', (tester) async {
@@ -514,7 +596,10 @@ void main() {
       ..eventIndex = null
       ..feeAmount = '10';
     await tester.pumpWidget(
-      MaterialApp(home: LocalTxRecordDetailPage(record: pending)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: pending)),
+      ),
     );
     expect(find.text('预估手续费'), findsOneWidget);
     expect(find.text('待链上核实'), findsOneWidget);
@@ -524,7 +609,10 @@ void main() {
       ..entrySource = 'sdk_finalized_event'
       ..feeAmount = '340282366920938463463374607431768211455';
     await tester.pumpWidget(
-      MaterialApp(home: LocalTxRecordDetailPage(record: actual)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: actual)),
+      ),
     );
     expect(find.text('真实手续费'), findsOneWidget);
     expect(
@@ -534,17 +622,95 @@ void main() {
     expect(find.text('最终链已确认'), findsOneWidget);
   });
 
+  testWidgets('实际收付款地址只展示一次，净额为负的收款仍标付款地址', (tester) async {
+    final row = _record()..amountDelta = '-1';
+    final own = citizenCc58FromAccountId(testCitizenNetwork, row.accountId);
+    final payer = citizenCc58FromAccountId(
+      testCitizenNetwork,
+      '0x${'bb' * 32}',
+    );
+    row
+      ..fromAddress = payer
+      ..toAddress = own;
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(body: LocalTxRecordTile(record: row)),
+        ),
+      ),
+    );
+    expect(find.textContaining('付款地址：'), findsOneWidget);
+    expect(find.textContaining('收款地址：'), findsNothing);
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      ),
+    );
+    expect(find.text('付款地址'), findsOneWidget);
+    expect(find.text('收款地址'), findsOneWidget);
+    expect(find.text(payer), findsOneWidget);
+    expect(find.text(own), findsOneWidget);
+    for (final label in ['来源地址', '去向地址', '对方地址']) {
+      expect(find.text(label), findsNothing);
+    }
+    row
+      ..fromAddress = own
+      ..toAddress = payer;
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(body: LocalTxRecordTile(record: row)),
+        ),
+      ),
+    );
+    expect(find.textContaining('收款地址：'), findsOneWidget);
+  });
+
+  testWidgets('没有实际付款地址的手续费不显示地址占位', (tester) async {
+    final row = _record()
+      ..entryKind = 'fee'
+      ..fromAddress = null
+      ..toAddress = null;
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(body: LocalTxRecordTile(record: row)),
+        ),
+      ),
+    );
+    expect(find.text('手续费'), findsOneWidget);
+    expect(find.textContaining('地址'), findsNothing);
+    expect(find.textContaining('来自：'), findsNothing);
+    expect(find.textContaining('去向：'), findsNothing);
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+      ),
+    );
+    expect(find.text('手续费'), findsOneWidget);
+    expect(find.text('付款地址'), findsNothing);
+    expect(find.text('收款地址'), findsNothing);
+  });
+
   testWidgets('收到和发出记录共用条目，SDK业务事件显示中文来源', (tester) async {
     final income = _record()..entrySource = 'sdk_finalized_event';
     final expense = _record()..amountDelta = '-120';
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              LocalTxRecordTile(record: income),
-              LocalTxRecordTile(record: expense),
-            ],
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                LocalTxRecordTile(record: income),
+                LocalTxRecordTile(record: expense),
+              ],
+            ),
           ),
         ),
       ),
@@ -552,7 +718,10 @@ void main() {
     expect(find.text('+1.20'), findsOneWidget);
     expect(find.text('-1.20'), findsOneWidget);
     await tester.pumpWidget(
-      MaterialApp(home: LocalTxRecordDetailPage(record: income)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(home: LocalTxRecordDetailPage(record: income)),
+      ),
     );
     expect(find.text('链上事件'), findsOneWidget);
     expect(find.text('sdk_finalized_event'), findsNothing);
@@ -560,8 +729,11 @@ void main() {
 
   testWidgets('交易记录条目显示 finalized 状态标签', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: LocalTxRecordTile(record: _record())),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(body: LocalTxRecordTile(record: _record())),
+        ),
       ),
     );
 
@@ -572,9 +744,12 @@ void main() {
 
   testWidgets('钱包详情最近记录可显示进入详情箭头', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: LocalTxRecordTile(record: _record(), showChevron: true),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: LocalTxRecordTile(record: _record(), showChevron: true),
+          ),
         ),
       ),
     );
@@ -585,18 +760,21 @@ void main() {
   testWidgets('点击交易记录条目进入交易详情页', (tester) async {
     final record = _record(status: LocalTxStore.statusInBlock);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => LocalTxRecordTile(
-              record: record,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => LocalTxRecordDetailPage(record: record),
-                  ),
-                );
-              },
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => LocalTxRecordTile(
+                record: record,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => LocalTxRecordDetailPage(record: record),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),

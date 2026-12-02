@@ -1,0 +1,12 @@
+{
+  "@@locale": "am",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "አማርኛ",
+  "languageSettings": "የቋንቋ ቅንብሮች",
+  "setLanguage": "ቋንቋ ይምረጡ",
+  "followSystem": "የስርዓቱን ቋንቋ ተከተል",
+  "applicationSettings": "መተግበሪያ",
+  "networkSettings": "የአውታረ መረብ ቅንብሮች",
+  "chinaCitizenChain": "የቻይና ዜጎች ሰንሰለት",
+  "citizenChain": "የ{country} ዜጎች ሰንሰለት"
+}

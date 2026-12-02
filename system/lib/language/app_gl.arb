@@ -1,0 +1,12 @@
+{
+  "@@locale": "gl",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Galego",
+  "languageSettings": "Configuración do idioma",
+  "setLanguage": "Seleccionar idioma",
+  "followSystem": "Usar o idioma do sistema",
+  "applicationSettings": "Aplicación",
+  "networkSettings": "Configuración de rede",
+  "chinaCitizenChain": "Cadea cidadá da China",
+  "citizenChain": "Cadea cidadá: {country}"
+}

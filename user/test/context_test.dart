@@ -1,18 +1,21 @@
 // 验证当前用户、公开绑定及按CID持久归属。 / Verify the current user, public binding and persistent attribution according to CID.
 
 import 'package:citizen_system/security/access.dart';
-import 'package:citizen_user/security.dart' show AccountSecurityService, PublicIdentityRecordStore, PublicIdentityStore;
+import 'package:citizen_user/security.dart'
+    show AccountSecurityService, PublicIdentityRecordStore, PublicIdentityStore;
 import 'package:citizen_testing/sdk.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/context.dart' show CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/identity/state.dart' show IdentityBadgeSnapshot;
 import 'dart:convert';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_storage/user.dart' as app_store show Entity;
-import 'package:citizen_citizen/public/store.dart' show IsarPublicInstitutionStore;
+import 'package:citizen_citizen/public/store.dart'
+    show IsarPublicInstitutionStore;
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
 import 'package:citizen_testing/database.dart';
 
@@ -35,8 +38,9 @@ void suite78() {
 
   setUp(() {
     security = AccountSecurityService(
-      getWalletState: _FakeWallet(_account(_hotId, CitizenWalletSignMode.hot))
-          .getWalletState,
+      getWalletState: _FakeWallet(
+        _account(_hotId, CitizenWalletSignMode.hot),
+      ).getWalletState,
       signing: core.sdk,
       blobStore: _MemoryStore(),
       mlsDeviceRegistrar: _registerNothing,
@@ -417,8 +421,14 @@ void suite123() {
     final store = IsarPublicInstitutionStore(isar: isar);
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': peerCid,
-        'cid_full_name': '广东省人民政府',
+        'full_name': '广东省人民政府',
         'province_code': 'GD',
         'city_code': '001',
         'institution_code': 'CGOV',

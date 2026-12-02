@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizenapp/main.dart' show AppShell;
-import 'package:citizen_user/contacts/service.dart' show UserContact, UserContactService;
+import 'package:citizen_user/contacts/service.dart'
+    show UserContact, UserContactService;
 import 'package:citizen_system/push.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
@@ -177,7 +178,11 @@ void _registerDuress() {
     final id = testCitizenAccountId;
     const wss = 'wss://clearing.example';
     await UserIsar.instance.writeClearingBalance(id, wss, BigInt.one);
-    final balance = ClearingBalances.instance.state(accountId: id, wssUrl: wss);
+    final balance = ClearingBalances.instance.state(
+      network: testCitizenNetwork,
+      accountId: id,
+      wssUrl: wss,
+    );
     addTearDown(ClearingBalances.instance.invalidateAll);
     await balance.load();
     expect(balance.value, BigInt.one);

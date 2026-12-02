@@ -4,7 +4,7 @@ import {spawnSync,execFileSync} from 'node:child_process';
 import {cpSync,existsSync,mkdirSync,readFileSync,writeFileSync,readdirSync,lstatSync,openSync,closeSync,unlinkSync,rmSync} from 'node:fs';
 import {join,resolve,relative,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {prepareBundledResources} from '../lib/test/run.mjs';
+import {prepareBundledResources,appThemeColor,prepareLanguages,verifyAppIcons} from '../lib/test/run.mjs';
 
 // 随包脚本必须在普通工程中按原锁生成，并先通过真实桥接回归。 / The package script must be generated according to the original lockfile in the general project, and first through the real bridge regression testing.
 export async function prepareTopup(project,{environment=process.env,execute}={}){
@@ -31,7 +31,9 @@ try{
  if(existsSync(project))throw Error('工程现场已存在，拒绝覆盖：'+project);mkdirSync(project);const sdkRoot=resolve(root,'../citizensdk'),sdk=JSON.parse(run(join(tool,'bin/node'),[join(sdkRoot,'scripts/build.mjs'),'native',platform==='ios'?'Apple':'Android'],root,{},true));
  copy(join(root,'pubspec.yaml'),join(project,'pubspec.yaml'));run(flutter,['create','--platforms='+platform,'--project-name=citizenapp','--org=com.crcfrcn','--empty','--no-pub','.']);
  for(const name of readdirSync(root))if(!['.git','target','build','android','ios','.dart_tool','.idea'].includes(name))copy(join(root,name),join(project,name));copy(sdk.output,join(project,'sdk'));put(join(project,'pubspec_overrides.yaml'),'dependency_overrides:\n  citizen_sdk:\n    path: sdk\n');
- const originalLock=readFileSync(join(project,'pubspec.lock'),'utf8'),records=s=>s.replace(/^  citizen_sdk:\n(?: {4}.*\n)*/m,'').split(/\r?\n/).filter(l=>l.trim()).join('\n');run(flutter,['pub','get','--offline']);if(records(readFileSync(join(project,'pubspec.lock'),'utf8'))!==records(originalLock))throw Error('本机SDK路径解析改变了其他锁定依赖');run(flutter,['pub','get','--offline','--enforce-lockfile']);
+ const originalLock=readFileSync(join(project,'pubspec.lock'),'utf8'),records=s=>s.replace(/^  (?:citizen_sdk|citizen_protocol):\n(?: {4}.*\n)*/gm,'').split(/\r?\n/).filter(l=>l.trim()).join('\n');run(flutter,['pub','get','--offline']);if(records(readFileSync(join(project,'pubspec.lock'),'utf8'))!==records(originalLock))throw Error('本机SDK路径解析改变了其他锁定依赖');run(flutter,['pub','get','--offline','--enforce-lockfile']);
+ await prepareLanguages(project,{environment:env,execute:async(cmd,args,cwd)=>run(cmd,args,cwd)});
+ verifyAppIcons(project,{source:root,flutterRoot:join(tool,'flutter')});
  await prepareTopup(project,{environment:env,execute:async(cmd,args,cwd,_sensitive,environment)=>run(cmd,args,cwd,environment)});
  const native=join(project,platform),inputs=JSON.parse(readFileSync(join(root,platform,'inputs.json'),'utf8')).files;for(const [name,text]of Object.entries(inputs)){const mapped=platform==='android'?name:name.replace('source/Info.plist','Runner/Info.plist').replace('project/Runner.xcscheme','Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme');put(join(native,mapped),text);}
  const chain=resolve(root,'../citizenchain'),paper=readFileSync(join(chain,'CitizenChainWhitepaper.md'),'utf8').replace(/\.\/icons\/([A-Za-z0-9._-]+\.svg)/g,(_,name)=>'data:image/svg+xml;base64,'+readFileSync(join(chain,'icons',name)).toString('base64'));put(join(project,'assets/documents/whitepaper.md'),paper);
@@ -40,7 +42,7 @@ try{
  if(platform==='android'){const generated=join(native,'app/src/main/kotlin/com/crcfrcn/citizenapp/MainActivity.kt');if(existsSync(generated))unlinkSync(generated);const settings=join(native,'settings.gradle.kts');put(settings,readFileSync(settings,'utf8').replace(/id\("com.android.application"\) version "[^"]+"/,'id("com.android.application") version "9.0.1"').replace(/id\("org.jetbrains.kotlin.android"\) version "[^"]+"/,'id("org.jetbrains.kotlin.android") version "2.2.20"'));const wrapper=join(native,'gradle/wrapper/gradle-wrapper.properties');put(wrapper,readFileSync(wrapper,'utf8').replace(/gradle-[0-9.]+-all.zip/,'gradle-9.1.0-bin.zip'));put(join(native,'app/build.gradle.kts'),readFileSync(join(root,'android/app.gradle.kts'),'utf8').replace('    id("org.jetbrains.kotlin.android")','').replace('namespace = "com.crcfrcn.citizenapp"','namespace = "com.crcfrcn.citizenapp"\n    sourceSets.getByName("main").manifest.srcFile("AndroidManifest.xml")'));for(const [src,dst]of [['main.kt','app/MainActivity.kt'],['chat.kt','app/ChatMediaChannel.kt'],['media.kt','square/SquareMediaChannel.kt'],['tests.kt','tests/Tests.kt']])copy(join(root,'android',src),join(native,dst));copy(join(rust,triple,'release/libmls.so'),join(native,'app/src/main/jniLibs/arm64-v8a/libmls.so'));put(join(native,'app/src/main/res/values/strings.xml'),'<resources><string name="app_name">公民</string></resources>');put(join(native,'app/src/main/res/xml/network_security_config.xml'),'<network-security-config><base-config cleartextTrafficPermitted="false" /></network-security-config>');
   const res=join(native,'app/src/main/res');
   const adaptive='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>';
-  put(join(res,'values/colors.xml'),'<resources><color name="ic_launcher_background">#18787D</color></resources>');
+  put(join(res,'values/colors.xml'),'<resources><color name="ic_launcher_background">'+appThemeColor(root)+'</color></resources>');
   for (const name of ['ic_launcher','ic_launcher_round']) {
    put(join(res,'mipmap-anydpi-v26',name+'.xml'),adaptive);
   }

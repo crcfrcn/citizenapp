@@ -1,0 +1,12 @@
+{
+  "@@locale": "as",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "অসমীয়া",
+  "languageSettings": "ভাষাৰ ছেটিংছ",
+  "setLanguage": "ভাষা বাছনি কৰক",
+  "followSystem": "ছিষ্টেমৰ ভাষা অনুসৰণ কৰক",
+  "applicationSettings": "এপ",
+  "networkSettings": "নেটৱৰ্ক ছেটিংছ",
+  "chinaCitizenChain": "চীনৰ নাগৰিক চেইন",
+  "citizenChain": "{country}ৰ নাগৰিক চেইন"
+}

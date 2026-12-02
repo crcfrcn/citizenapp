@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_citizen/institution/service.dart' show InstitutionChainService;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionChainService;
 import 'package:citizen_citizen/institution/data.dart' show InstitutionIdentity;
 
 // 验证人员CID任职、同块当前钱包绑定、岗位席位及失败闭环。 / Verification personnel CID position, current wallet binding in the same block, position seat and failure closed loop.
@@ -153,6 +154,7 @@ class Chain extends TestChainReads {
   }
 
   InstitutionChainService service() => InstitutionChainService(
+    network: testCitizenNetwork,
     getFinalizedHead: getFinalizedHead,
     getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
     getStorage: getStorage,

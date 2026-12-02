@@ -1,0 +1,12 @@
+{
+  "@@locale": "sv",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Svenska",
+  "languageSettings": "Språkinställningar",
+  "setLanguage": "Välj språk",
+  "followSystem": "Använd systemspråket",
+  "applicationSettings": "App",
+  "networkSettings": "Nätverksinställningar",
+  "chinaCitizenChain": "Kinas medborgarkedja",
+  "citizenChain": "Medborgarkedja: {country}"
+}

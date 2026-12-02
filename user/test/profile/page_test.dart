@@ -1,18 +1,49 @@
 // 验证主页、头像、菜单、用户码和刷新行为。 / Verify the homepage, avatar, menu, user code and refresh behavior.
 
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileApi, CitizenProfileCache, CitizenProfileLoadResult, CitizenProfileLoadStatus, CitizenProfileMediaCache, CitizenProfileMediaSnapshot, ProfileEntryRefreshResult, ProfilePresentation;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileApi,
+        CitizenProfileCache,
+        CitizenProfileLoadResult,
+        CitizenProfileLoadStatus,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot,
+        ProfileEntryRefreshResult,
+        ProfilePresentation;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareMembershipState, SquareSession;
+import 'package:citizen_user/api.dart'
+    show
+        SquareApiClient,
+        SquareApiException,
+        SquareMembershipState,
+        SquareSession;
 import 'dart:async';
 import 'package:citizen_square/post/models.dart';
-import 'package:citizen_user/profile/page.dart' show CollapsibleHeader, ProfileActionIcons, ProfileAvatar, ProfileCategoryTabs, ProfileHeaderCard, ProfileKebabMenu, ProfileTab, UserProfilePage, UserQrPage;
+import 'package:citizen_user/profile/page.dart'
+    show
+        CollapsibleHeader,
+        ProfileActionIcons,
+        ProfileAvatar,
+        ProfileCategoryTabs,
+        ProfileHeaderCard,
+        ProfileKebabMenu,
+        ProfileTab,
+        UserProfilePage,
+        UserQrPage;
 import 'package:flutter/foundation.dart';
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus, SquareSessionStatusText;
+import 'package:citizen_user/identity/session.dart'
+    show
+        SquareSessionProvider,
+        SquareSessionResolution,
+        SquareSessionStatus,
+        SquareSessionStatusText;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/membership/service.dart' show MembershipDisplayDecision, MembershipRevision, SubscriptionService;
+import 'package:citizen_user/membership/service.dart'
+    show MembershipDisplayDecision, MembershipRevision, SubscriptionService;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/profile.dart';
 import 'dart:io';
@@ -22,7 +53,8 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/rendering.dart';
 import 'package:citizen_user/identity/badge.dart' show IdentityBadge;
-import 'package:citizen_user/context.dart' show CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUserContext, IdentityBinding;
 import 'package:citizen_square/post/store.dart';
 import 'package:citizen_testing/chain.dart' as f;
 import 'package:citizen_testing/chat/authentication.dart';
@@ -150,7 +182,11 @@ class _PendingProfile extends FakeProfileApi {
 }
 
 class _RetryProfile extends FakeProfileApi {
-  _RetryProfile(super.result, {this.denyRefresh = false, this.blockRefresh = false});
+  _RetryProfile(
+    super.result, {
+    this.denyRefresh = false,
+    this.blockRefresh = false,
+  });
   final bool denyRefresh;
   final bool blockRefresh;
   @override
@@ -160,9 +196,14 @@ class _RetryProfile extends FakeProfileApi {
   }) async {
     calls++;
     if (blockRefresh && calls > 1) {
-      throw const SquareApiException('blocked', statusCode: 404, errorCode: 'user_not_found');
+      throw const SquareApiException(
+        'blocked',
+        statusCode: 404,
+        errorCode: 'user_not_found',
+      );
     }
-    if ((!denyRefresh && !blockRefresh && calls == 1) || (denyRefresh && calls > 1)) {
+    if ((!denyRefresh && !blockRefresh && calls == 1) ||
+        (denyRefresh && calls > 1)) {
       throw SquareApiException(
         'fixture failure',
         statusCode: denyRefresh ? 403 : 503,
@@ -289,14 +330,17 @@ void suite109() {
     testWidgets('取关成功资料503立即失效旧列表，主页拒绝=$denyHome', (tester) async {
       final api = _UnfollowProfile(denyHome: denyHome);
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: api.result.cidNumber!,
-            isSelf: false,
-            api: api,
-            cache: FakeProfileCache(api.result),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _NullMembershipSnapshotService(),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: api.result.cidNumber!,
+              isSelf: false,
+              api: api,
+              cache: FakeProfileCache(api.result),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _NullMembershipSnapshotService(),
+            ),
           ),
         ),
       );
@@ -319,28 +363,36 @@ void suite109() {
       } else {
         expect(find.byType(ProfileHeaderCard), findsOneWidget);
       }
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
     });
   }
   testWidgets('统一主页入口只检查一次，重新进入重新检查', (tester) async {
     final api = FakeProfileApi(sampleProfile());
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => UserProfilePage.open(
-                context,
-                UserProfilePage(
-                  cidNumber: api.result.cidNumber!,
-                  isSelf: false,
-                  api: api,
-                  cache: FakeProfileCache(api.result),
-                  sessionProvider: FakeSessionProvider(fakeSession()),
-                  subscriptionService: _NullMembershipSnapshotService(),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => UserProfilePage.open(
+                  context,
+                  UserProfilePage(
+                    cidNumber: api.result.cidNumber!,
+                    isSelf: false,
+                    api: api,
+                    cache: FakeProfileCache(api.result),
+                    sessionProvider: FakeSessionProvider(fakeSession()),
+                    subscriptionService: _NullMembershipSnapshotService(),
+                  ),
                 ),
+                child: const Text('打开主页'),
               ),
-              child: const Text('打开主页'),
             ),
           ),
         ),
@@ -360,15 +412,18 @@ void suite109() {
     final api = FakeProfileApi(sampleProfile())
       ..accessPending = Completer<void>();
     await tester.pumpWidget(
-      MaterialApp(
-        home: UserProfilePage(
-          cidNumber: sampleProfile().cidNumber!,
-          isSelf: false,
-          initialProfile: sampleProfile(displayName: '受保护的缓存'),
-          api: api,
-          cache: FakeProfileCache(sampleProfile(displayName: '受保护的缓存')),
-          sessionProvider: FakeSessionProvider(fakeSession()),
-          subscriptionService: _NullMembershipSnapshotService(),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: UserProfilePage(
+            cidNumber: sampleProfile().cidNumber!,
+            isSelf: false,
+            initialProfile: sampleProfile(displayName: '受保护的缓存'),
+            api: api,
+            cache: FakeProfileCache(sampleProfile(displayName: '受保护的缓存')),
+            sessionProvider: FakeSessionProvider(fakeSession()),
+            subscriptionService: _NullMembershipSnapshotService(),
+          ),
         ),
       ),
     );
@@ -390,15 +445,18 @@ void suite109() {
         errorCode: 'profile_private',
       );
     await tester.pumpWidget(
-      MaterialApp(
-        home: UserProfilePage(
-          cidNumber: sampleProfile().cidNumber!,
-          isSelf: false,
-          initialProfile: sampleProfile(displayName: '不能泄露的缓存'),
-          api: api,
-          cache: FakeProfileCache(sampleProfile(displayName: '不能泄露的缓存')),
-          sessionProvider: FakeSessionProvider(fakeSession()),
-          subscriptionService: _NullMembershipSnapshotService(),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: UserProfilePage(
+            cidNumber: sampleProfile().cidNumber!,
+            isSelf: false,
+            initialProfile: sampleProfile(displayName: '不能泄露的缓存'),
+            api: api,
+            cache: FakeProfileCache(sampleProfile(displayName: '不能泄露的缓存')),
+            sessionProvider: FakeSessionProvider(fakeSession()),
+            subscriptionService: _NullMembershipSnapshotService(),
+          ),
         ),
       ),
     );
@@ -416,20 +474,23 @@ void suite109() {
         errorCode: 'profile_private',
       );
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => UserProfilePage.open(
-                context,
-                UserProfilePage(
-                  cidNumber: sampleProfile().cidNumber!,
-                  isSelf: false,
-                  api: api,
-                  sessionProvider: FakeSessionProvider(fakeSession()),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => UserProfilePage.open(
+                  context,
+                  UserProfilePage(
+                    cidNumber: sampleProfile().cidNumber!,
+                    isSelf: false,
+                    api: api,
+                    sessionProvider: FakeSessionProvider(fakeSession()),
+                  ),
                 ),
+                child: const Text('主页入口'),
               ),
-              child: const Text('主页入口'),
             ),
           ),
         ),
@@ -446,15 +507,40 @@ void suite109() {
     await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
   });
-  for (final code in ['profile_followers_required', 'profile_mutual_required']) {
+  for (final code in [
+    'profile_followers_required',
+    'profile_mutual_required',
+  ]) {
     testWidgets('$code使用同一自动消失提示', (tester) async {
       final api = FakeProfileApi(sampleProfile())
-        ..accessError = SquareApiException('fixture', statusCode: 403, errorCode: code);
-      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
-        Scaffold(body: TextButton(onPressed: () => UserProfilePage.open(context,
-          UserProfilePage(cidNumber: api.result.cidNumber!, isSelf: false,
-            api: api, sessionProvider: FakeSessionProvider(fakeSession()))),
-          child: const Text('主页入口'))))));
+        ..accessError = SquareApiException(
+          'fixture',
+          statusCode: 403,
+          errorCode: code,
+        );
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => UserProfilePage.open(
+                    context,
+                    UserProfilePage(
+                      cidNumber: api.result.cidNumber!,
+                      isSelf: false,
+                      api: api,
+                      sessionProvider: FakeSessionProvider(fakeSession()),
+                    ),
+                  ),
+                  child: const Text('主页入口'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.tap(find.text('主页入口'));
       await tester.pumpAndSettle();
       expect(find.text('用户尚未开放主页访问，请稍后重试。'), findsOneWidget);
@@ -468,24 +554,51 @@ void suite109() {
     testWidgets('旧主页权限拒绝不提示到新${identityChanged ? '身份' : '路由'}', (tester) async {
       final security = _SecurityRevision();
       addTearDown(security.revision.dispose);
-      final api = FakeProfileApi(sampleProfile())..accessPending = Completer<void>();
-      await tester.pumpWidget(Provider<AccountSecurityService?>.value(value: security,
-        child: MaterialApp(home: Builder(builder: (context) => Scaffold(
-          body: TextButton(onPressed: () => UserProfilePage.open(context,
-            UserProfilePage(cidNumber: api.result.cidNumber!, isSelf: false,
-              api: api, sessionProvider: FakeSessionProvider(fakeSession()))),
-            child: const Text('主页入口')))))));
+      final api = FakeProfileApi(sampleProfile())
+        ..accessPending = Completer<void>();
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: Provider<AccountSecurityService?>.value(
+            value: security,
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => UserProfilePage.open(
+                      context,
+                      UserProfilePage(
+                        cidNumber: api.result.cidNumber!,
+                        isSelf: false,
+                        api: api,
+                        sessionProvider: FakeSessionProvider(fakeSession()),
+                      ),
+                    ),
+                    child: const Text('主页入口'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.tap(find.text('主页入口'));
       await tester.pump();
       if (identityChanged) {
         security.revision.value++;
       } else {
         Navigator.of(tester.element(find.text('主页入口'))).push<void>(
-          MaterialPageRoute(builder: (_) => const Scaffold(body: Text('其他页面'))));
+          MaterialPageRoute(builder: (_) => const Scaffold(body: Text('其他页面'))),
+        );
         await tester.pumpAndSettle();
       }
-      api.accessPending!.completeError(const SquareApiException('fixture',
-        statusCode: 403, errorCode: 'profile_private'));
+      api.accessPending!.completeError(
+        const SquareApiException(
+          'fixture',
+          statusCode: 403,
+          errorCode: 'profile_private',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
@@ -494,21 +607,58 @@ void suite109() {
   }
   final entryFailures = <Object>[
     const SquareApiException('fixture', statusCode: 503),
-    const SquareApiException('fixture', statusCode: 401, errorCode: 'invalid_session'),
-    const SquareApiException('fixture', statusCode: 403, errorCode: 'unknown_forbidden'),
-    const SquareApiException('fixture', statusCode: 404, errorCode: 'user_not_found'),
-    const SquareApiException('fixture', statusCode: 503, errorCode: 'profile_private'),
-    const FormatException('fixture'), TimeoutException('fixture'), StateError('fixture'),
+    const SquareApiException(
+      'fixture',
+      statusCode: 401,
+      errorCode: 'invalid_session',
+    ),
+    const SquareApiException(
+      'fixture',
+      statusCode: 403,
+      errorCode: 'unknown_forbidden',
+    ),
+    const SquareApiException(
+      'fixture',
+      statusCode: 404,
+      errorCode: 'user_not_found',
+    ),
+    const SquareApiException(
+      'fixture',
+      statusCode: 503,
+      errorCode: 'profile_private',
+    ),
+    const FormatException('fixture'),
+    TimeoutException('fixture'),
+    StateError('fixture'),
   ];
   for (var index = 0; index < entryFailures.length; index++) {
     testWidgets('非明确权限拒绝$index不弹窗也不放行缓存', (tester) async {
-      final api = FakeProfileApi(sampleProfile())..accessError = entryFailures[index];
-      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
-        Scaffold(body: TextButton(onPressed: () => UserProfilePage.open(context,
-          UserProfilePage(cidNumber: api.result.cidNumber!, isSelf: false,
-            initialProfile: sampleProfile(displayName: '未获准的缓存'),
-            api: api, sessionProvider: FakeSessionProvider(fakeSession()))),
-          child: const Text('主页入口'))))));
+      final api = FakeProfileApi(sampleProfile())
+        ..accessError = entryFailures[index];
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => UserProfilePage.open(
+                    context,
+                    UserProfilePage(
+                      cidNumber: api.result.cidNumber!,
+                      isSelf: false,
+                      initialProfile: sampleProfile(displayName: '未获准的缓存'),
+                      api: api,
+                      sessionProvider: FakeSessionProvider(fakeSession()),
+                    ),
+                  ),
+                  child: const Text('主页入口'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.tap(find.text('主页入口'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
@@ -533,7 +683,12 @@ void suite109() {
         'mutual_following': 0,
       },
     });
-    await tester.pumpWidget(_wrap(isSelf: true, localProfile: profile));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _wrap(isSelf: true, localProfile: profile),
+      ),
+    );
     await tester.pumpAndSettle();
     for (final label in ['0 关注', '0 关注者', '0 互关']) {
       expect(find.text(label), findsOneWidget);
@@ -545,15 +700,18 @@ void suite109() {
     final api = _ServerDeniedProfile();
     final denied = _DeniedMembership();
     await tester.pumpWidget(
-      MaterialApp(
-        home: UserProfilePage(
-          cidNumber: sampleProfile().cidNumber!,
-          isSelf: true,
-          initialProfile: sampleProfile(displayName: '应保留的缓存'),
-          api: api,
-          cache: FakeProfileCache(sampleProfile(displayName: '应保留的缓存')),
-          sessionProvider: FakeSessionProvider(fakeSession()),
-          subscriptionService: denied,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: UserProfilePage(
+            cidNumber: sampleProfile().cidNumber!,
+            isSelf: true,
+            initialProfile: sampleProfile(displayName: '应保留的缓存'),
+            api: api,
+            cache: FakeProfileCache(sampleProfile(displayName: '应保留的缓存')),
+            sessionProvider: FakeSessionProvider(fakeSession()),
+            subscriptionService: denied,
+          ),
         ),
       ),
     );
@@ -566,15 +724,18 @@ void suite109() {
   testWidgets('他人业务请求挂起仍显示旧缓存，失败也不补会员GET', (tester) async {
     final api = _PendingProfile(), service = _DeniedMembership();
     await tester.pumpWidget(
-      MaterialApp(
-        home: UserProfilePage(
-          cidNumber: sampleProfile().cidNumber!,
-          isSelf: false,
-          initialProfile: sampleProfile(displayName: '旧缓存直接显示'),
-          api: api,
-          cache: FakeProfileCache(sampleProfile(displayName: '旧缓存直接显示')),
-          sessionProvider: FakeSessionProvider(fakeSession()),
-          subscriptionService: service,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: UserProfilePage(
+            cidNumber: sampleProfile().cidNumber!,
+            isSelf: false,
+            initialProfile: sampleProfile(displayName: '旧缓存直接显示'),
+            api: api,
+            cache: FakeProfileCache(sampleProfile(displayName: '旧缓存直接显示')),
+            sessionProvider: FakeSessionProvider(fakeSession()),
+            subscriptionService: service,
+          ),
         ),
       ),
     );
@@ -599,17 +760,20 @@ void suite109() {
     final denied = _DeniedMembership();
     final api = FakeProfileApi(sampleProfile());
     await tester.pumpWidget(
-      MaterialApp(
-        home: UserProfilePage(
-          cidNumber: sampleProfile().cidNumber!,
-          isSelf: true,
-          api: api,
-          cache: FakeProfileCache(sampleProfile(displayName: '本人离线资料')),
-          sessionProvider: FakeSessionProvider(
-            null,
-            citizenId: sampleProfile().cidNumber,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: UserProfilePage(
+            cidNumber: sampleProfile().cidNumber!,
+            isSelf: true,
+            api: api,
+            cache: FakeProfileCache(sampleProfile(displayName: '本人离线资料')),
+            sessionProvider: FakeSessionProvider(
+              null,
+              citizenId: sampleProfile().cidNumber,
+            ),
+            subscriptionService: denied,
           ),
-          subscriptionService: denied,
         ),
       ),
     );
@@ -639,15 +803,18 @@ void suite109() {
       final cache = FakeProfileCache(local);
       final api = FakeProfileApi(_missingProfile());
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: local.cidNumber!,
-            isSelf: false,
-            initialProfile: local,
-            api: api,
-            cache: cache,
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _NonMemberProfileService(),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: local.cidNumber!,
+              isSelf: false,
+              initialProfile: local,
+              api: api,
+              cache: cache,
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _NonMemberProfileService(),
+            ),
           ),
         ),
       );
@@ -677,16 +844,19 @@ void suite109() {
       final cache = FakeProfileCache(local);
       final api = FakeProfileApi(_missingProfile());
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: local.cidNumber!,
-            isSelf: true,
-            api: api,
-            cache: cache,
-            sessionProvider: FakeSessionProvider(
-              fakeSession(cidNumber: local.cidNumber),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: local.cidNumber!,
+              isSelf: true,
+              api: api,
+              cache: cache,
+              sessionProvider: FakeSessionProvider(
+                fakeSession(cidNumber: local.cidNumber),
+              ),
+              subscriptionService: _NonMemberProfileService(),
             ),
-            subscriptionService: _NonMemberProfileService(),
           ),
         ),
       );
@@ -707,14 +877,17 @@ void suite109() {
       prepareView(tester);
       final api = _RetryProfile(sampleProfile());
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: sampleProfile().cidNumber!,
-            isSelf: false,
-            api: api,
-            cache: FakeProfileCache(),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _NonMemberProfileService(),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: sampleProfile().cidNumber!,
+              isSelf: false,
+              api: api,
+              cache: FakeProfileCache(),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _NonMemberProfileService(),
+            ),
           ),
         ),
       );
@@ -736,14 +909,17 @@ void suite109() {
         denyRefresh: true,
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: api.result.cidNumber!,
-            isSelf: false,
-            api: api,
-            cache: FakeProfileCache(),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _NonMemberProfileService(),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: api.result.cidNumber!,
+              isSelf: false,
+              api: api,
+              cache: FakeProfileCache(),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _NonMemberProfileService(),
+            ),
           ),
         ),
       );
@@ -760,15 +936,25 @@ void suite109() {
 
     testWidgets('${platform.name}拉黑拒绝会收起已经打开的主页', (tester) async {
       prepareView(tester);
-      final api = _RetryProfile(sampleProfile(displayName: '旧主页资料'), blockRefresh: true);
-      await tester.pumpWidget(MaterialApp(home: UserProfilePage(
-        cidNumber: api.result.cidNumber!,
-        isSelf: false,
-        api: api,
-        cache: FakeProfileCache(),
-        sessionProvider: FakeSessionProvider(fakeSession()),
-        subscriptionService: _NonMemberProfileService(),
-      )));
+      final api = _RetryProfile(
+        sampleProfile(displayName: '旧主页资料'),
+        blockRefresh: true,
+      );
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: api.result.cidNumber!,
+              isSelf: false,
+              api: api,
+              cache: FakeProfileCache(),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _NonMemberProfileService(),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('旧主页资料'), findsWidgets);
       await tester.drag(find.text('暂无公文内容，请在广场发布'), const Offset(0, 380));
@@ -784,14 +970,17 @@ void suite109() {
       prepareView(tester);
       final api = _UnsavedProfile(sampleProfile(displayName: '已获准远端资料'));
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: api.result.cidNumber!,
-            isSelf: false,
-            api: api,
-            cache: FakeProfileCache(),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _NonMemberProfileService(),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: api.result.cidNumber!,
+              isSelf: false,
+              api: api,
+              cache: FakeProfileCache(),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _NonMemberProfileService(),
+            ),
           ),
         ),
       );
@@ -812,14 +1001,17 @@ void suite109() {
       final api = FakeProfileApi(sampleProfile());
       final provider = _PendingRefreshSession();
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: sampleProfile().cidNumber!,
-            isSelf: true,
-            api: api,
-            cache: FakeProfileCache(sampleProfile()),
-            sessionProvider: provider,
-            subscriptionService: _NullMembershipSnapshotService(),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: sampleProfile().cidNumber!,
+              isSelf: true,
+              api: api,
+              cache: FakeProfileCache(sampleProfile()),
+              sessionProvider: provider,
+              subscriptionService: _NullMembershipSnapshotService(),
+            ),
           ),
         ),
       );
@@ -856,14 +1048,17 @@ void suite109() {
   ]) {
     testWidgets('关注列表保留真实会话状态：${status.name}', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: UserProfilePage(
-            cidNumber: fakeSession().cidNumber,
-            isSelf: true,
-            api: FakeProfileApi(sampleProfile()),
-            cache: FakeProfileCache(sampleProfile()),
-            sessionProvider: _UnavailableSession(status),
-            subscriptionService: _NullMembershipSnapshotService(),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: fakeSession().cidNumber,
+              isSelf: true,
+              api: FakeProfileApi(sampleProfile()),
+              cache: FakeProfileCache(sampleProfile()),
+              sessionProvider: _UnavailableSession(status),
+              subscriptionService: _NullMembershipSnapshotService(),
+            ),
           ),
         ),
       );
@@ -882,7 +1077,12 @@ void suite109() {
   testWidgets('renders 4 counted category tabs without a photo tab', (
     tester,
   ) async {
-    await tester.pumpWidget(_wrap(isSelf: true));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _wrap(isSelf: true),
+      ),
+    );
     await tester.pumpAndSettle();
 
     for (final tab in ['posts', 'campaign', 'videos', 'articles']) {
@@ -903,7 +1103,7 @@ void suite109() {
     expect(ProfileCategoryTabs.labelTopPadding, 8);
 
     final appBar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
-    expect(appBar.backgroundColor, AppTheme.primaryDark);
+    expect(appBar.backgroundColor, AppTheme.primary);
     expect(appBar.surfaceTintColor, Colors.transparent);
     expect(appBar.scrolledUnderElevation, 0);
     expect(appBar.forceMaterialTransparency, isFalse);
@@ -937,7 +1137,12 @@ void suite109() {
   });
 
   testWidgets('switching category shows the matching tab body', (tester) async {
-    await tester.pumpWidget(_wrap(isSelf: true));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _wrap(isSelf: true),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(
@@ -949,7 +1154,12 @@ void suite109() {
   });
 
   testWidgets('builds another user profile without exceptions', (tester) async {
-    await tester.pumpWidget(_wrap(isSelf: false));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _wrap(isSelf: false),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(UserProfilePage), findsOneWidget);
@@ -959,17 +1169,20 @@ void suite109() {
   testWidgets('会员镜像确认后只刷新同一公民号的已挂载主页', (tester) async {
     final api = FakeProfileApi(sampleProfile());
     await tester.pumpWidget(
-      MaterialApp(
-        home: UserProfilePage(
-          cidNumber: sampleProfile().cidNumber!,
-          isSelf: true,
-          api: api,
-          cache: FakeProfileCache(sampleProfile()),
-          sessionProvider: FakeSessionProvider(
-            fakeSession(),
-            citizenId: sampleProfile().cidNumber,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: UserProfilePage(
+            cidNumber: sampleProfile().cidNumber!,
+            isSelf: true,
+            api: api,
+            cache: FakeProfileCache(sampleProfile()),
+            sessionProvider: FakeSessionProvider(
+              fakeSession(),
+              citizenId: sampleProfile().cidNumber,
+            ),
+            subscriptionService: _NullMembershipSnapshotService(),
           ),
-          subscriptionService: _NullMembershipSnapshotService(),
         ),
       ),
     );
@@ -1048,8 +1261,7 @@ Widget _headerWrap({
             ),
         initialMembershipDecision: initialMembershipDecision,
         initialMembershipState: initialMembershipState,
-        subscriptionService:
-            subscriptionService ?? _HeaderEmptyMembership(),
+        subscriptionService: subscriptionService ?? _HeaderEmptyMembership(),
       ),
     ),
   );
@@ -1059,7 +1271,10 @@ class _DeferredProfileApi extends FakeProfileApi {
   _DeferredProfileApi(super.result, this.gate);
   final Future<void> gate;
   @override
-  Future<CitizenProfile> fetchProfile(String cidNumber, {SquareSession? session}) async {
+  Future<CitizenProfile> fetchProfile(
+    String cidNumber, {
+    SquareSession? session,
+  }) async {
     await gate;
     return super.fetchProfile(cidNumber, session: session);
   }
@@ -1133,7 +1348,13 @@ void suite105() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      _headerWrap(isSelf: false, api: FakeProfileApi(sampleProfile(displayName: ''))),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(sampleProfile(displayName: '')),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -1182,16 +1403,19 @@ void suite105() {
 
   testWidgets('本人主页首帧优先使用已确认会员快照而非普通资料镜像', (tester) async {
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: true,
-        api: FakeProfileApi(
-          sampleProfile(memberLevel: null, membergateActive: false),
-        ),
-        initialMembershipDecision: MembershipDisplayDecision.activeConfirmed,
-        initialMembershipState: const SquareMembershipState(
-          active: true,
-          paidUntil: 9999999999999,
-          memberLevel: 'democracy',
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: true,
+          api: FakeProfileApi(
+            sampleProfile(memberLevel: null, membergateActive: false),
+          ),
+          initialMembershipDecision: MembershipDisplayDecision.activeConfirmed,
+          initialMembershipState: const SquareMembershipState(
+            active: true,
+            paidUntil: 9999999999999,
+            memberLevel: 'democracy',
+          ),
         ),
       ),
     );
@@ -1208,9 +1432,12 @@ void suite105() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(sampleProfile(accountId: 'invalid-account-id')),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(sampleProfile(accountId: 'invalid-account-id')),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1227,11 +1454,14 @@ void suite105() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(sampleProfile()),
-        platform: TargetPlatform.iOS,
-        textScaler: const TextScaler.linear(53 / 17),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(sampleProfile()),
+          platform: TargetPlatform.iOS,
+          textScaler: const TextScaler.linear(53 / 17),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1260,17 +1490,20 @@ void suite105() {
 
   testWidgets('订阅入口固定在通知左侧且与三图标保持同一行', (tester) async {
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdkHarness.sdk,
-        child: const MaterialApp(
-          home: Scaffold(
-            body: ProfileActionIcons(
-              isSelf: false,
-              isFollowing: false,
-              leading: SizedBox(
-                key: ValueKey<String>('creator-subscribe-entry'),
-                width: 56,
-                height: 34,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdkHarness.sdk,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: ProfileActionIcons(
+                isSelf: false,
+                isFollowing: false,
+                leading: SizedBox(
+                  key: ValueKey<String>('creator-subscribe-entry'),
+                  width: 56,
+                  height: 34,
+                ),
               ),
             ),
           ),
@@ -1309,14 +1542,17 @@ void suite105() {
           addTearDown(tester.view.reset);
           expect(entry.value.length, 160);
           await tester.pumpWidget(
-            _headerWrap(
-              isSelf: true,
-              api: FakeProfileApi(sampleProfile(profileBio: entry.value)),
-              platform: platform,
-              textScaler: TextScaler.linear(scale),
-              padding: platform == TargetPlatform.iOS
-                  ? const EdgeInsets.only(top: 44, bottom: 34)
-                  : const EdgeInsets.only(top: 24),
+            Provider<CitizenNetwork>.value(
+              value: testCitizenNetwork,
+              child: _headerWrap(
+                isSelf: true,
+                api: FakeProfileApi(sampleProfile(profileBio: entry.value)),
+                platform: platform,
+                textScaler: TextScaler.linear(scale),
+                padding: platform == TargetPlatform.iOS
+                    ? const EdgeInsets.only(top: 44, bottom: 34)
+                    : const EdgeInsets.only(top: 24),
+              ),
             ),
           );
           await tester.pumpAndSettle();
@@ -1365,12 +1601,15 @@ void suite105() {
           : const EdgeInsets.only(top: 24);
       final text = '${'中文ABC\n' * 26}末尾四字';
       await tester.pumpWidget(
-        _headerWrap(
-          isSelf: true,
-          api: FakeProfileApi(sampleProfile(profileBio: text)),
-          platform: platform,
-          padding: padding,
-          textScaler: const TextScaler.linear(2),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _headerWrap(
+            isSelf: true,
+            api: FakeProfileApi(sampleProfile(profileBio: text)),
+            platform: platform,
+            padding: padding,
+            textScaler: const TextScaler.linear(2),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1424,13 +1663,21 @@ void suite105() {
       required EdgeInsets padding,
     }) async {
       // 先卸载旧 State，避免相同路由类型复用上一轮 late final API，确保三种签名独立装配。 / Uninstall the old State first, avoid the same routing type reusing the previous round of late final API, and ensure that the three signatures are assembled independently.
-      await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
-        _headerWrap(
-          isSelf: true,
-          api: FakeProfileApi(sampleProfile(profileBio: profileBio)),
-          platform: platform,
-          padding: padding,
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _headerWrap(
+            isSelf: true,
+            api: FakeProfileApi(sampleProfile(profileBio: profileBio)),
+            platform: platform,
+            padding: padding,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1488,31 +1735,34 @@ void suite105() {
         addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
-          Provider<CitizenSdk>.value(
-            value: _sdkHarness.sdk,
-            child: MaterialApp(
-              theme: AppTheme.lightTheme.copyWith(platform: platform),
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  // 真机 iPhone 当前为 Extra Large，Flutter 引擎映射为 19/17。 / The real iPhone is currently Extra Large, and the Flutter engine is mapped to 19/17.
-                  textScaler: platform == TargetPlatform.iOS
-                      ? const TextScaler.linear(19 / 17)
-                      : TextScaler.noScaling,
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: Provider<CitizenSdk>.value(
+              value: _sdkHarness.sdk,
+              child: MaterialApp(
+                theme: AppTheme.lightTheme.copyWith(platform: platform),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    // 真机 iPhone 当前为 Extra Large，Flutter 引擎映射为 19/17。 / The real iPhone is currently Extra Large, and the Flutter engine is mapped to 19/17.
+                    textScaler: platform == TargetPlatform.iOS
+                        ? const TextScaler.linear(19 / 17)
+                        : TextScaler.noScaling,
+                  ),
+                  child: child!,
                 ),
-                child: child!,
-              ),
-              home: const DefaultTabController(
-                length: 4,
-                child: Scaffold(
-                  body: Align(
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
-                      height: ProfileCategoryTabs.height,
-                      child: ProfileCategoryTabs(
-                        posts: 36,
-                        campaigns: 6,
-                        videos: 4,
-                        articles: 12,
+                home: const DefaultTabController(
+                  length: 4,
+                  child: Scaffold(
+                    body: Align(
+                      alignment: Alignment.topCenter,
+                      child: SizedBox(
+                        height: ProfileCategoryTabs.height,
+                        child: ProfileCategoryTabs(
+                          posts: 36,
+                          campaigns: 6,
+                          videos: 4,
+                          articles: 12,
+                        ),
                       ),
                     ),
                   ),
@@ -1556,16 +1806,19 @@ void suite105() {
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
-        _headerWrap(
-          isSelf: false,
-          api: FakeProfileApi(
-            sampleProfile(profileBio: '完整简介用于验证窄屏和不同平台字体度量下统计区仍完整可见'),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _headerWrap(
+            isSelf: false,
+            api: FakeProfileApi(
+              sampleProfile(profileBio: '完整简介用于验证窄屏和不同平台字体度量下统计区仍完整可见'),
+            ),
+            platform: platform,
+            textScaler: const TextScaler.linear(1.3),
+            padding: platform == TargetPlatform.iOS
+                ? const EdgeInsets.only(top: 44, bottom: 34)
+                : const EdgeInsets.only(top: 24),
           ),
-          platform: platform,
-          textScaler: const TextScaler.linear(1.3),
-          padding: platform == TargetPlatform.iOS
-              ? const EdgeInsets.only(top: 44, bottom: 34)
-              : const EdgeInsets.only(top: 24),
         ),
       );
       await tester.pumpAndSettle();
@@ -1588,7 +1841,13 @@ void suite105() {
     'self profile exposes follow and retains edit menu without private messaging',
     (tester) async {
       await tester.pumpWidget(
-        _headerWrap(isSelf: true, api: FakeProfileApi(sampleProfile())),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _headerWrap(
+            isSelf: true,
+            api: FakeProfileApi(sampleProfile()),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -1609,9 +1868,12 @@ void suite105() {
 
   testWidgets('other profile shows subscribe, chat and follow', (tester) async {
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(sampleProfile(following: false)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(sampleProfile(following: false)),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1646,14 +1908,17 @@ void suite105() {
       }),
     );
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(
-          sampleProfile(
-            avatarKey:
-                'i/$_profileCidNumber/avatar/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(
+            sampleProfile(
+              avatarKey:
+                  'i/$_profileCidNumber/avatar/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            ),
+            client: client,
           ),
-          client: client,
         ),
       ),
     );
@@ -1673,17 +1938,25 @@ void suite105() {
     expect(requests.single.headers['authorization'], 'Bearer tok');
     expect(requests.single.headers['x-mls-proof'], isNotEmpty);
     expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
 
   testWidgets('pure visitor shows an orange person badge (no membership)', (
     tester,
   ) async {
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(
-          sampleProfile(certified: false, cidNumber: _profileCidNumber),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(
+            sampleProfile(certified: false, cidNumber: _profileCidNumber),
+          ),
         ),
       ),
     );
@@ -1698,9 +1971,12 @@ void suite105() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(sampleProfile(cidLevel: 'voting')),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(sampleProfile(cidLevel: 'voting')),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1713,10 +1989,13 @@ void suite105() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(
-          sampleProfile(cidLevel: 'voting', memberLevel: 'democracy'),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(
+            sampleProfile(cidLevel: 'voting', memberLevel: 'democracy'),
+          ),
         ),
       ),
     );
@@ -1730,10 +2009,13 @@ void suite105() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(
-          sampleProfile(cidLevel: 'candidate', memberLevel: 'spark'),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(
+            sampleProfile(cidLevel: 'candidate', memberLevel: 'spark'),
+          ),
         ),
       ),
     );
@@ -1748,10 +2030,13 @@ void suite105() {
   ) async {
     // 会员徽章按会员档位着色，不复用竞选身份的红色。 / The membership badge is colored according to the membership gear, and the red of the campaign status is not reused.
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: FakeProfileApi(
-          sampleProfile(cidLevel: 'candidate', memberLevel: 'freedom'),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: FakeProfileApi(
+            sampleProfile(cidLevel: 'candidate', memberLevel: 'freedom'),
+          ),
         ),
       ),
     );
@@ -1763,9 +2048,17 @@ void suite105() {
 
   testWidgets('本人身份核实后先展示持久资料，后台刷新更新并保存', (tester) async {
     final gate = Completer<void>();
-    final api = _DeferredProfileApi(sampleProfile(displayName: '刷新名'), gate.future);
+    final api = _DeferredProfileApi(
+      sampleProfile(displayName: '刷新名'),
+      gate.future,
+    );
     final cache = FakeProfileCache(sampleProfile(displayName: '本地名'));
-    await tester.pumpWidget(_headerWrap(isSelf: true, api: api, cache: cache));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(isSelf: true, api: api, cache: cache),
+      ),
+    );
     expect(find.text('本地名'), findsNothing, reason: '本人提示不是访问许可，仍需核对当前CID');
     await tester.pumpAndSettle();
     expect(find.text('本地名'), findsWidgets);
@@ -1784,10 +2077,13 @@ void suite105() {
       before.copyWith(isFollowing: true, followers: 129, mutualFollowing: 9),
     );
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: api,
-        sessionProvider: FakeSessionProvider(fakeSession()),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: api,
+          sessionProvider: FakeSessionProvider(fakeSession()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1811,10 +2107,13 @@ void suite105() {
         before.copyWith(isFollowing: false, followers: 127, mutualFollowing: 7),
       );
       await tester.pumpWidget(
-        _headerWrap(
-          isSelf: false,
-          api: api,
-          sessionProvider: FakeSessionProvider(fakeSession()),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _headerWrap(
+            isSelf: false,
+            api: api,
+            sessionProvider: FakeSessionProvider(fakeSession()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1834,10 +2133,13 @@ void suite105() {
       throwOnFollow: true,
     );
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: api,
-        sessionProvider: FakeSessionProvider(fakeSession()),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: api,
+          sessionProvider: FakeSessionProvider(fakeSession()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1854,10 +2156,13 @@ void suite105() {
   testWidgets('tapping mutual following opens the mutual list', (tester) async {
     final api = FakeProfileApi(sampleProfile());
     await tester.pumpWidget(
-      _headerWrap(
-        isSelf: false,
-        api: api,
-        sessionProvider: FakeSessionProvider(fakeSession()),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(
+          isSelf: false,
+          api: api,
+          sessionProvider: FakeSessionProvider(fakeSession()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1875,21 +2180,25 @@ void suite105() {
     String? peer;
     String? chatTitle;
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdkHarness.sdk,
-        child: MaterialApp(
-          home: UserProfilePage(
-            cidNumber: _profileCidNumber,
-            isSelf: false,
-            api: FakeProfileApi(sampleProfile(displayName: '轻节点')),
-            cache: FakeProfileCache(),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _HeaderEmptyMembership(),
-            onOpenDirectChat: (context, {required peerUserId, required title}) {
-              peer = peerUserId;
-              chatTitle = title;
-              return Future<void>.value();
-            },
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdkHarness.sdk,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: _profileCidNumber,
+              isSelf: false,
+              api: FakeProfileApi(sampleProfile(displayName: '轻节点')),
+              cache: FakeProfileCache(),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _HeaderEmptyMembership(),
+              onOpenDirectChat:
+                  (context, {required peerUserId, required title}) {
+                    peer = peerUserId;
+                    chatTitle = title;
+                    return Future<void>.value();
+                  },
+            ),
           ),
         ),
       ),
@@ -1906,24 +2215,28 @@ void suite105() {
   testWidgets('他人视角识别本人后只保留通用关注入口', (tester) async {
     String? peer;
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdkHarness.sdk,
-        child: MaterialApp(
-          home: UserProfilePage(
-            cidNumber: _profileCidNumber,
-            isSelf: false,
-            api: FakeProfileApi(sampleProfile(displayName: '轻节点')),
-            cache: FakeProfileCache(sampleProfile()),
-            sessionProvider: FakeSessionProvider(
-              fakeSession(),
-              citizenId: _profileCidNumber,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdkHarness.sdk,
+          child: MaterialApp(
+            home: UserProfilePage(
+              cidNumber: _profileCidNumber,
+              isSelf: false,
+              api: FakeProfileApi(sampleProfile(displayName: '轻节点')),
+              cache: FakeProfileCache(sampleProfile()),
+              sessionProvider: FakeSessionProvider(
+                fakeSession(),
+                citizenId: _profileCidNumber,
+              ),
+              subscriptionService: _HeaderEmptyMembership(),
+              // 本机已确认公民号相同，隐藏私信等本人操作。 / This machine has confirmed that the citizen number is the same, and I can hide the private message and other personal operations.
+              onOpenDirectChat:
+                  (context, {required peerUserId, required title}) {
+                    peer = peerUserId;
+                    return Future<void>.value();
+                  },
             ),
-            subscriptionService: _HeaderEmptyMembership(),
-            // 本机已确认公民号相同，隐藏私信等本人操作。 / This machine has confirmed that the citizen number is the same, and I can hide the private message and other personal operations.
-            onOpenDirectChat: (context, {required peerUserId, required title}) {
-              peer = peerUserId;
-              return Future<void>.value();
-            },
           ),
         ),
       ),
@@ -1939,7 +2252,12 @@ void suite105() {
     tester,
   ) async {
     final api = FakeProfileApi(sampleProfile(following: false));
-    await tester.pumpWidget(_headerWrap(isSelf: false, api: api));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(isSelf: false, api: api),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // 未关注时铃铛为空心；点它提示先关注（通知归属挂在关注关系上），不发通知请求。 / When you don't follow, the bell is hollow; click it to prompt you to follow first (the notification attribution hangs on the follow-up relationship), and do not send a notification request.
@@ -1954,7 +2272,12 @@ void suite105() {
     tester,
   ) async {
     final api = FakeProfileApi(sampleProfile(following: true, notifying: true));
-    await tester.pumpWidget(_headerWrap(isSelf: false, api: api));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(isSelf: false, api: api),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // 已关注且开通知：铃铛为实心 active；点它静音（enabled=false）。 / Followed and turned on the notification: the bell is solid active; click it to mute (enabled=false).
@@ -1970,7 +2293,10 @@ void suite105() {
 
   testWidgets('用户码无法核验轻节点绑定时提示重试', (tester) async {
     await tester.pumpWidget(
-      _headerWrap(isSelf: true, api: FakeProfileApi(sampleProfile())),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(isSelf: true, api: FakeProfileApi(sampleProfile())),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -1999,13 +2325,16 @@ void suite105() {
       final cache = FakeProfileCache(before);
       final api = _FollowApi(before, confirmed, cache: cache);
       await tester.pumpWidget(
-        _headerWrap(
-          isSelf: true,
-          api: api,
-          cache: cache,
-          platform: platform,
-          sessionProvider: FakeSessionProvider(
-            fakeSession(cidNumber: _profileCidNumber),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _headerWrap(
+            isSelf: true,
+            api: api,
+            cache: cache,
+            platform: platform,
+            sessionProvider: FakeSessionProvider(
+              fakeSession(cidNumber: _profileCidNumber),
+            ),
           ),
         ),
       );
@@ -2018,10 +2347,23 @@ void suite105() {
       for (final label in ['13 关注', '77 关注者', '6 互关']) {
         expect(find.textContaining(label), findsOneWidget);
       }
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.pumpWidget(
-        _headerWrap(isSelf: true, api: api, cache: cache, platform: platform),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _headerWrap(
+            isSelf: true,
+            api: api,
+            cache: cache,
+            platform: platform,
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('13 关注'), findsOneWidget);
@@ -2037,7 +2379,12 @@ void suite105() {
   testWidgets('关注成功后资料回读失败不撤销关系或编造计数', (tester) async {
     final before = sampleProfile();
     final api = _FollowApi(before, before, failRead: true);
-    await tester.pumpWidget(_headerWrap(isSelf: false, api: api));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(isSelf: false, api: api),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.person_add_alt));
     await tester.pumpAndSettle();
@@ -2054,7 +2401,12 @@ void suite105() {
       before.copyWith(isFollowing: true),
       pending: done.future,
     );
-    await tester.pumpWidget(_headerWrap(isSelf: false, api: api));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _headerWrap(isSelf: false, api: api),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.person_add_alt));
     await tester.pump();
@@ -2331,7 +2683,12 @@ void suite104() {
   });
   testWidgets('本人核对本机身份后显示缓存，后台挂起不显示整页转圈，返回后只更新一次', (tester) async {
     api.pending = Completer<CitizenProfile>();
-    await tester.pumpWidget(page(initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(initial: cache.seed),
+      ),
+    );
     await tester.pump();
     expect(find.text('本地资料'), findsWidgets);
     expect(find.byType(ProfileHeaderCard), findsOneWidget);
@@ -2342,7 +2699,12 @@ void suite104() {
     expect(find.text('云端资料'), findsWidgets);
     expect(cache.seed!.displayName, '云端资料');
     expect(api.gets, 1);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
   testWidgets('他人每次进入独立校验权限，通过后资料刷新失败保留缓存', (tester) async {
     user.cidNumber = f.cidB;
@@ -2357,7 +2719,12 @@ void suite104() {
     );
     api.fail = true;
     api.accessPending = Completer<void>();
-    await tester.pumpWidget(page(self: false, initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(self: false, initial: cache.seed),
+      ),
+    );
     expect(find.text('本地资料'), findsNothing);
     await tester.pump();
     expect(api.accessChecks, 1);
@@ -2366,45 +2733,105 @@ void suite104() {
     expect(find.text('本地资料'), findsWidgets);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(api.gets, 1);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(page(self: false, initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(self: false, initial: cache.seed),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(api.gets, 1);
     expect(sessions.calls, 3);
     expect(api.accessChecks, 2);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
   testWidgets('重新进入不足十分钟不准备会话，也不重复读取云端资料', (tester) async {
-    await tester.pumpWidget(page(initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(initial: cache.seed),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
     now += 599999;
-    await tester.pumpWidget(page(initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(initial: cache.seed),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(api.gets, 1);
     expect(sessions.calls, 1);
     expect(find.text('云端资料'), findsWidgets);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
     now++;
-    await tester.pumpWidget(page(initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(initial: cache.seed),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(api.gets, 2);
     expect(sessions.calls, 2);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
   testWidgets('首个页面退出不取消同身份另一个页面的共享刷新', (tester) async {
     api.pending = Completer<CitizenProfile>();
-    await tester.pumpWidget(page(initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(initial: cache.seed),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.pumpWidget(page(initial: cache.seed));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(initial: cache.seed),
+      ),
+    );
     await tester.pumpAndSettle();
     api.pending!.complete(api.result);
     await tester.pumpAndSettle();
     expect(api.gets, 1);
     expect(find.text('云端资料'), findsWidgets);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
   testWidgets('旧图片缓存读取迟到不能覆盖本次已更新图片', (tester) async {
     cache.seed = cache.seed!.copyWith(
@@ -2412,7 +2839,12 @@ void suite104() {
     );
     api.result = cache.seed!;
     final media = _DelayedMedia();
-    await tester.pumpWidget(page(initial: cache.seed, media: media));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(initial: cache.seed, media: media),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       tester
@@ -2430,7 +2862,12 @@ void suite104() {
           .avatarPath,
       '/tmp/new-profile.png',
     );
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
 }
 
@@ -2453,16 +2890,19 @@ void suite102() {
     addTearDown(source.close);
     await source.start();
     await tester.pumpWidget(
-      ChangeNotifierProvider<ChainDataService>.value(
-        value: source,
-        child: const MaterialApp(
-          home: Scaffold(
-            body: ProfileAvatar(
-              seed: f.cidB,
-              size: 80,
-              cidLevel: 'candidate',
-              memberLevel: 'spark',
-              membergateActive: true,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: ChangeNotifierProvider<ChainDataService>.value(
+          value: source,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: ProfileAvatar(
+                seed: f.cidB,
+                size: 80,
+                cidLevel: 'candidate',
+                memberLevel: 'spark',
+                membergateActive: true,
+              ),
             ),
           ),
         ),
@@ -2475,7 +2915,12 @@ void suite102() {
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.checked, isTrue);
     expect(badge.tooltip, '访客 · 自由会员');
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets('$platform头像随最终块会员变更，不接受旧展示参数覆盖', (tester) async {
@@ -2497,17 +2942,20 @@ void suite102() {
       addTearDown(source.close);
       await source.start();
       await tester.pumpWidget(
-        ChangeNotifierProvider<ChainDataService>.value(
-          value: source,
-          child: MaterialApp(
-            theme: ThemeData(platform: platform),
-            home: const Scaffold(
-              body: ProfileAvatar(
-                seed: f.cidA,
-                size: 80,
-                cidLevel: 'candidate',
-                membergateActive: true,
-                memberLevel: 'spark',
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: ChangeNotifierProvider<ChainDataService>.value(
+            value: source,
+            child: MaterialApp(
+              theme: ThemeData(platform: platform),
+              home: const Scaffold(
+                body: ProfileAvatar(
+                  seed: f.cidA,
+                  size: 80,
+                  cidLevel: 'candidate',
+                  membergateActive: true,
+                  memberLevel: 'spark',
+                ),
               ),
             ),
           ),
@@ -2533,10 +2981,23 @@ void suite102() {
         tester.widget<IdentityBadge>(find.byType(IdentityBadge)).tooltip,
         '访客',
       );
-      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox(),
+        ),
+      );
     });
   }
-  for (final year in ['0000', '2026', '9999', '10000', '4294967295', '4294967296', '02026']) {
+  for (final year in [
+    '0000',
+    '2026',
+    '9999',
+    '10000',
+    '4294967295',
+    '4294967296',
+    '02026',
+  ]) {
     testWidgets('CID年份 $year 的头像身份订阅遵守u32边界', (tester) async {
       final cid = 'CN000-CTZN0-000000001-$year';
       final watched = <String>{};
@@ -2546,41 +3007,59 @@ void suite102() {
         return f.snapshot(b, a, citizens: citizens, creators: creators);
       };
       final source = ChainDataService(
-        reader: reader, getFinalizedHead: () async => f.block(103),
-        getGenesisHash: () async => f.hash(0), getAccount: () async => f.account(1),
+        reader: reader,
+        getFinalizedHead: () async => f.block(103),
+        getGenesisHash: () async => f.hash(0),
+        getAccount: () async => f.account(1),
       );
       addTearDown(source.close);
       await source.start();
       await tester.pumpWidget(
-        ChangeNotifierProvider<ChainDataService>.value(
-          value: source, child: MaterialApp(home: Scaffold(body: ProfileAvatar(seed: cid, size: 80))),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: ChangeNotifierProvider<ChainDataService>.value(
+            value: source,
+            child: MaterialApp(
+              home: Scaffold(body: ProfileAvatar(seed: cid, size: 80)),
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
       final accepted = !['4294967296', '02026'].contains(year);
       expect(watched.contains(cid), accepted);
-      expect(find.byType(IdentityBadge), accepted ? findsOneWidget : findsNothing);
-      await tester.pumpWidget(const SizedBox());
+      expect(
+        find.byType(IdentityBadge),
+        accepted ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox(),
+        ),
+      );
     });
   }
-
 }
 
 // 验证本人资料编辑注销及他人仅用户码菜单。 / Verify the cancellation of personal information editing and other people's only user code menu.
 
 Future<void> _openMenu(WidgetTester tester, {required bool isSelf}) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        appBar: AppBar(
-          actions: [
-            ProfileKebabMenu(
-              isSelf: isSelf,
-              onUserCode: () {},
-              onEditProfile: () {},
-              onDeleteAccount: () {},
-            ),
-          ],
+    Provider<CitizenNetwork>.value(
+      value: testCitizenNetwork,
+      child: MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(
+            actions: [
+              ProfileKebabMenu(
+                isSelf: isSelf,
+                onUserCode: () {},
+                onEditProfile: () {},
+                onDeleteAccount: () {},
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -2622,25 +3101,36 @@ void suite110() {
   const cidNumber = 'CN001-CTZN-000000001-2026';
   const displayName = '晨光寻路者';
   const qrData = '{"b":{"c":"$cidNumber","n":"$accountId"},"k":3,"p":"QR_V1"}';
-  final accountAddress = citizenCc58FromAccountId(accountId);
+  final accountAddress = citizenCc58FromAccountId(
+    testCitizenNetwork,
+    accountId,
+  );
 
   Future<void> openPage(WidgetTester tester, {bool isSelf = false}) async {
     final core = await openTestSdk();
     final sdk = core.sdk;
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox(),
+        ),
+      );
       await sdk.close();
     });
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: sdk,
-        child: MaterialApp(
-          home: UserQrPage(
-            qrData: qrData,
-            cidNumber: cidNumber,
-            displayName: displayName,
-            accountId: accountId,
-            isSelf: isSelf,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: sdk,
+          child: MaterialApp(
+            home: UserQrPage(
+              qrData: qrData,
+              cidNumber: cidNumber,
+              displayName: displayName,
+              accountId: accountId,
+              isSelf: isSelf,
+            ),
           ),
         ),
       ),
@@ -2731,12 +3221,15 @@ void suite108() {
     var cardTapped = false;
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SquarePostCard(
-            post: samplePost(text: '正文', displayName: '张三'),
-            onTap: () => cardTapped = true,
-            onAuthorTap: () => authorTapped = true,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SquarePostCard(
+              post: samplePost(text: '正文', displayName: '张三'),
+              onTap: () => cardTapped = true,
+              onAuthorTap: () => authorTapped = true,
+            ),
           ),
         ),
       ),
@@ -2753,9 +3246,12 @@ void suite108() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SquarePostCard(post: samplePost(displayName: '')),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SquarePostCard(post: samplePost(displayName: '')),
+          ),
         ),
       ),
     );
@@ -2764,8 +3260,9 @@ void suite108() {
     // 默认昵称稳定种子按身份主键 cid_number（samplePost 作者的 cid）。 / The default nickname stable seed is based on the identity main key cid_number (samplePost author's cid).
     expect(
       find.text(
-        ProfilePresentation.forIdentityKey('CN001-CTZN-000000001-2026')
-            .fallbackName,
+        ProfilePresentation.forIdentityKey(
+          'CN001-CTZN-000000001-2026',
+        ).fallbackName,
       ),
       findsOneWidget,
     );
@@ -2786,13 +3283,16 @@ void suite100() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ProfileHeaderCard(
-              cidNumber: full,
-              profile: null,
-              actions: const SizedBox.shrink(),
-              avatarImage: image,
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: ProfileHeaderCard(
+                cidNumber: full,
+                profile: null,
+                actions: const SizedBox.shrink(),
+                avatarImage: image,
+              ),
             ),
           ),
         ),

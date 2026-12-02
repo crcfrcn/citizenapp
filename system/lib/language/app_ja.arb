@@ -1,0 +1,12 @@
+{
+  "@@locale": "ja",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "日本語",
+  "languageSettings": "言語設定",
+  "setLanguage": "言語を選択",
+  "followSystem": "システムの言語に従う",
+  "applicationSettings": "アプリ",
+  "networkSettings": "ネットワーク設定",
+  "chinaCitizenChain": "中国公民チェーン",
+  "citizenChain": "{country}公民チェーン"
+}

@@ -1,3 +1,4 @@
+import 'package:provider/provider.dart';
 // 记录条目及显示格式。 / Record entries and display formats.
 
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
@@ -32,7 +33,7 @@ class LocalTxRecordTile extends StatelessWidget {
 
   Color get _iconColor {
     if (_isExpense) return AppTheme.danger;
-    if (_isIncome) return AppTheme.primaryDark;
+    if (_isIncome) return AppTheme.primary;
     return AppTheme.textTertiary;
   }
 
@@ -76,12 +77,20 @@ class LocalTxRecordTile extends StatelessWidget {
     final label = topup == null
         ? businessTypeLabel(record.entryKind)
         : '充值 · ${topup.payment.token}';
-    final counterpartyPrefix = _isExpense || !hasVerifiedDelta(record)
-        ? '去向'
-        : '来自';
-    final counterparty = record.entryKind == 'reward'
-        ? '链上发行'
-        : shortAddress(record.peerAddress);
+    // 用真实付款方判断地址角色，手续费导致净额为负时仍保持付款/收款事实。 / Derive the address role from the actual payer, independently of net fees.
+    String? addressLine;
+    if (record.fromAddress?.isNotEmpty == true) {
+      final network = context.read<CitizenNetwork>();
+      final address = record.peerAddress(network);
+      if (address?.isNotEmpty == true) {
+        final role =
+            record.fromAddress ==
+                citizenCc58FromAccountId(network, record.accountId)
+            ? '收款地址'
+            : '付款地址';
+        addressLine = '$role：${shortAddress(address)}';
+      }
+    }
     final timeStr = formatMillis(record.confirmedAt ?? record.createdAt);
 
     return ListTile(
@@ -129,11 +138,12 @@ class LocalTxRecordTile extends StatelessWidget {
         record.entryKind == 'topup' && topup == null
             ? '本地订单明细不可用\n$timeStr'
             : topup == null
-            ? '$counterpartyPrefix：$counterparty\n$timeStr'
+            ? (addressLine == null ? timeStr : '$addressLine\n$timeStr')
             : '${topup.payment.network.label}\n$timeStr',
         style: TextStyle(fontSize: AppLayout.scaled(context, 12), height: 1.5),
       ),
-      isThreeLine: true,
+      isThreeLine:
+          topup != null || addressLine != null || record.entryKind == 'topup',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

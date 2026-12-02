@@ -1,0 +1,12 @@
+{
+  "@@locale": "cs",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Čeština",
+  "languageSettings": "Nastavení jazyka",
+  "setLanguage": "Vybrat jazyk",
+  "followSystem": "Podle jazyka systému",
+  "applicationSettings": "Aplikace",
+  "networkSettings": "Nastavení sítě",
+  "chinaCitizenChain": "Čínský občanský řetězec",
+  "citizenChain": "Občanský řetězec: {country}"
+}

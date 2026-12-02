@@ -280,6 +280,7 @@ void _registerPersonalmanageservice() {
             replacementHash: null,
           ));
         final service = PersonalManageService(
+          network: testCitizenNetwork,
           buildCall: buildCall,
           getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           getSystemEvents: (ref) async {
@@ -316,6 +317,7 @@ void _registerPersonalmanageservice() {
         final reads0 = TestChainReads();
         final reads1 = TestTransactionCalls();
         return PersonalManageService(
+          network: testCitizenNetwork,
           buildCall: buildCall,
           getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           getSystemEvents: reads0.getSystemEvents,
@@ -355,6 +357,7 @@ void _registerPersonalmanageservice() {
       final service = (() {
         final reads0 = TestTransactionCalls();
         return PersonalManageService(
+          network: testCitizenNetwork,
           buildCall: buildCall,
           getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           getSystemEvents: rpc.getSystemEvents,
@@ -405,6 +408,7 @@ void _registerPersonalmanageservice() {
         final service = (() {
           final reads0 = TestTransactionCalls();
           return PersonalManageService(
+            network: testCitizenNetwork,
             buildCall: buildCall,
             getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
             getSystemEvents: rpc.getSystemEvents,
@@ -707,6 +711,7 @@ void main() {
       givenName: '乙',
     );
     final before = derivePersonalAccountId(
+      network: testCitizenNetwork,
       creatorAccount: creator,
       accountName: '共同账户',
     );
@@ -714,6 +719,7 @@ void main() {
     expect(renamed.accountId, member.accountId);
     expect(
       derivePersonalAccountId(
+        network: testCitizenNetwork,
         creatorAccount: citizenAccountIdBytes(renamed.accountId),
         accountName: '共同账户',
       ),
@@ -733,8 +739,13 @@ void _registerPersonalDerivation() {
     test('派生字节遵循个人多签账户合同', () {
       final creator = Uint8List.fromList(List<int>.generate(32, (i) => i));
       expect(
-        derivePersonalAccountId(creatorAccount: creator, accountName: '个人钱包'),
+        derivePersonalAccountId(
+          network: testCitizenNetwork,
+          creatorAccount: creator,
+          accountName: '个人钱包',
+        ),
         deriveAccountId(
+          network: testCitizenNetwork,
           opTag: kOpPersonal,
           payload: <int>[...creator, ...utf8.encode('个人钱包')],
         ),
@@ -744,6 +755,7 @@ void _registerPersonalDerivation() {
     test('creator 非 32 字节抛错', () {
       expect(
         () => derivePersonalAccountId(
+          network: testCitizenNetwork,
           creatorAccount: Uint8List(31),
           accountName: 'x',
         ),
@@ -776,6 +788,7 @@ void _registerPersonalDerivation() {
       expect(
         citizenAccountIdFromBytes(
           derivePersonalAccountId(
+            network: testCitizenNetwork,
             creatorAccount: creator,
             accountName: row['account_name'] as String,
           ),
@@ -1060,6 +1073,7 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
   }
 
   PersonalManageService service() => PersonalManageService(
+    network: testCitizenNetwork,
     buildCall: (pallet, method, fields) async =>
         (await CitizenSdkTestFixture.runtimeContext(
           block,
@@ -1229,7 +1243,10 @@ void _registerLifecycleConfirmation() {
       ));
       final result = fixture.service().submitProposeClosePersonal(
         accountId: fixture.account,
-        beneficiaryAddress: citizenCc58FromAccountId(fixture.beneficiary),
+        beneficiaryAddress: citizenCc58FromAccountId(
+          testCitizenNetwork,
+          fixture.beneficiary,
+        ),
         signerPublicKey: source,
         externalSigning: (_) async => null,
       );

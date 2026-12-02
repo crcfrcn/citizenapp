@@ -1,0 +1,12 @@
+{
+  "@@locale": "zh",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "简体中文",
+  "languageSettings": "语言设置",
+  "setLanguage": "设置语言",
+  "followSystem": "跟随系统",
+  "applicationSettings": "应用",
+  "networkSettings": "网络设置",
+  "chinaCitizenChain": "中国公民链",
+  "citizenChain": "{country}公民链"
+}

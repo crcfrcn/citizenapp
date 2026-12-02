@@ -742,7 +742,7 @@ class _MultisigTransferDetailPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
 
@@ -1040,7 +1040,7 @@ class _MultisigTransferDetailPageState
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),

@@ -1,0 +1,12 @@
+{
+  "@@locale": "eu",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Euskara",
+  "languageSettings": "Hizkuntza-ezarpenak",
+  "setLanguage": "Hautatu hizkuntza",
+  "followSystem": "Erabili sistemaren hizkuntza",
+  "applicationSettings": "Aplikazioa",
+  "networkSettings": "Sarearen ezarpenak",
+  "chinaCitizenChain": "Txinako herritarren katea",
+  "citizenChain": "Herritarren katea: {country}"
+}

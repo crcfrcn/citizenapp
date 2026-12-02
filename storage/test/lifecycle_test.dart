@@ -50,8 +50,9 @@ void _registerChat() {
     expect(records.single.ownerUserId, 'synthetic-owner');
     expect(records.single.generation, 7);
     expect(
-      File('${IsarCoreBootstrap.debugTestDirectoryOverride}/chat.isar')
-          .existsSync(),
+      File(
+        '${IsarCoreBootstrap.debugTestDirectoryOverride}/chat.isar',
+      ).existsSync(),
       isTrue,
     );
   });
@@ -123,8 +124,9 @@ void _registerSocial() {
 
       final walletValue = await UserIsar.instance
           .read<String?>((isar) async {
-            return (await isar.collection<wallet_store.Scan>().get(0))
-                ?.walletHash;
+            return (await isar.collection<wallet_store.Scan>().get(
+              0,
+            ))?.walletHash;
           })
           .timeout(const Duration(seconds: 1));
       final chatValue = await ChatIsar.instance
@@ -346,6 +348,10 @@ const _userColumns = <String, Set<String>>{
     'cid_number',
     'full_name',
     'short_name',
+    'full_name_zh',
+    'short_name_zh',
+    'full_name_en',
+    'short_name_en',
     'cid_state',
     'province_code',
     'city_code',
@@ -754,8 +760,9 @@ void _registerIsolation() {
     await Future.wait([first, second]).timeout(_timeout);
     final data = await user.UserIsar.instance.read(
       (db) async => (
-        profile: (await db.profiles.getByCidNumber('synthetic-owner'))
-            ?.profileData,
+        profile: (await db.profiles.getByCidNumber(
+          'synthetic-owner',
+        ))?.profileData,
         wallet: (await db.scans.get(0))?.walletHash,
       ),
     );

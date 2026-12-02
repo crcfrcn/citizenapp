@@ -1,5 +1,6 @@
 // 验证隐藏或覆盖页面释放余额订阅，恢复后补齐状态。 / Verify the hidden or overlay page to release the balance subscription, and make up for the status after recovery.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenScope;
 import 'dart:ffi';
 import 'dart:io';
 
@@ -27,6 +28,7 @@ void main() {
       var active = true;
       late StateSetter update;
       final store = CitizenBalances(
+        scope: testCitizenScope,
         getFinalizedHead: () async => block(height),
         getAccountBalances: (ids) async {
           reads++;
@@ -89,6 +91,7 @@ void main() {
   ) async {
     var height = 1, reads = 0;
     final store = CitizenBalances(
+      scope: testCitizenScope,
       getFinalizedHead: () async => block(height),
       getAccountBalances: (ids) async {
         reads++;

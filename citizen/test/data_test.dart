@@ -1,5 +1,6 @@
 // 验证账户派生及金标。 / Verify the account derivative and golden fixtures.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'package:citizen_sdk/citizen_sdk.dart';
 
 import 'dart:convert';
@@ -48,7 +49,7 @@ void _registerGolden() {
     test('fixture 域常量与本端 _domain 一致', () {
       // 域已改名 GMB(账户派生域),fixture 与 _domain 同步为 GMB。 / The domain has been renamed to GMB (account derived domain), and the fixture is synchronized with _domain to GMB.
       expect(root['domain'], 'GMB');
-      expect(cc58, citizenCc58Prefix);
+      expect(cc58, testCitizenNetwork.cc58Prefix);
     });
 
     for (final v in vectors) {
@@ -71,35 +72,50 @@ Uint8List _deriveForVector(Map<String, dynamic> v) {
   switch (kind) {
     case 'Personal':
       return deriveAccountId(
-        opTag: 0x06, // 链端 AccountKind::Personal，输入为创建账户32字节和账户名称。 / The chain accountKind::Personal, enter 32 bytes to create an account and the account name.
+        network: testCitizenNetwork,
+        opTag:
+            0x06, // 链端 AccountKind::Personal，输入为创建账户32字节和账户名称。 / The chain accountKind::Personal, enter 32 bytes to create an account and the account name.
         payload: [
           ...citizenAccountIdBytes(v['creator_account_id'] as String),
           ...utf8.encode(v['account_name'] as String),
         ],
       );
     case 'InstitutionMain':
-      return deriveInstitutionMainAccountId(v['cid_number'] as String);
+      return deriveInstitutionMainAccountId(
+        testCitizenNetwork,
+        v['cid_number'] as String,
+      );
     case 'InstitutionFee':
-      return deriveInstitutionFeeAccountId(v['cid_number'] as String);
+      return deriveInstitutionFeeAccountId(
+        testCitizenNetwork,
+        v['cid_number'] as String,
+      );
     case 'InstitutionStake':
       return deriveAccountId(
+        network: testCitizenNetwork,
         opTag: kOpStake,
         payload: utf8.encode(v['cid_number'] as String),
       );
     case 'InstitutionSafetyFund':
       return deriveAccountId(
+        network: testCitizenNetwork,
         opTag: kOpSafetyFund,
         payload: utf8.encode(v['cid_number'] as String),
       );
     case 'InstitutionHe':
       return deriveAccountId(
+        network: testCitizenNetwork,
         opTag: kOpHe,
         payload: utf8.encode(v['cid_number'] as String),
       );
     case 'InstitutionClearing':
-      return deriveInstitutionClearingAccountId(v['cid_number'] as String);
+      return deriveInstitutionClearingAccountId(
+        testCitizenNetwork,
+        v['cid_number'] as String,
+      );
     case 'InstitutionNamed':
       return deriveInstitutionCustomAccountId(
+        testCitizenNetwork,
         v['cid_number'] as String,
         v['account_name'] as String,
       );
@@ -135,25 +151,33 @@ void _registerAccounts() {
   group('机构账户派生 golden 向量(链上注册表交叉验证)', () {
     test('国家储委会主账户 OP_MAIN', () {
       expect(
-        citizenAccountIdFromBytes(deriveInstitutionMainAccountId(nrcCid)),
+        citizenAccountIdFromBytes(
+          deriveInstitutionMainAccountId(testCitizenNetwork, nrcCid),
+        ),
         nrcMain,
       );
     });
 
     test('国家储委会费用账户 OP_FEE', () {
       expect(
-        citizenAccountIdFromBytes(deriveInstitutionFeeAccountId(nrcCid)),
+        citizenAccountIdFromBytes(
+          deriveInstitutionFeeAccountId(testCitizenNetwork, nrcCid),
+        ),
         nrcFee,
       );
     });
 
     test('中枢省主账户 / 费用账户', () {
       expect(
-        citizenAccountIdFromBytes(deriveInstitutionMainAccountId(prcCid)),
+        citizenAccountIdFromBytes(
+          deriveInstitutionMainAccountId(testCitizenNetwork, prcCid),
+        ),
         prcMain,
       );
       expect(
-        citizenAccountIdFromBytes(deriveInstitutionFeeAccountId(prcCid)),
+        citizenAccountIdFromBytes(
+          deriveInstitutionFeeAccountId(testCitizenNetwork, prcCid),
+        ),
         prcFee,
       );
     });
@@ -161,13 +185,21 @@ void _registerAccounts() {
     test('名字路由:主账户/费用账户与显式派生一致', () {
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionAccountIdByName(nrcCid, kReservedNameMain),
+          deriveInstitutionAccountIdByName(
+            testCitizenNetwork,
+            nrcCid,
+            kReservedNameMain,
+          ),
         ),
         nrcMain,
       );
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionAccountIdByName(nrcCid, kReservedNameFee),
+          deriveInstitutionAccountIdByName(
+            testCitizenNetwork,
+            nrcCid,
+            kReservedNameFee,
+          ),
         ),
         nrcFee,
       );
@@ -176,13 +208,21 @@ void _registerAccounts() {
     test('名字路由:安全基金 OP_SAFETY / 两和基金 OP_HE', () {
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionAccountIdByName(nrcCid, kReservedNameSafetyFund),
+          deriveInstitutionAccountIdByName(
+            testCitizenNetwork,
+            nrcCid,
+            kReservedNameSafetyFund,
+          ),
         ),
         nrcSafety,
       );
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionAccountIdByName(nrcCid, kReservedNameHe),
+          deriveInstitutionAccountIdByName(
+            testCitizenNetwork,
+            nrcCid,
+            kReservedNameHe,
+          ),
         ),
         nrcHe,
       );
@@ -191,7 +231,11 @@ void _registerAccounts() {
     test('名字路由:联邦公民安全基金 OP_FCSF', () {
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionAccountIdByName(fscCid, kReservedNameFcsf),
+          deriveInstitutionAccountIdByName(
+            testCitizenNetwork,
+            fscCid,
+            kReservedNameFcsf,
+          ),
         ),
         fcsfAccountId,
       );
@@ -215,7 +259,7 @@ void _registerAccounts() {
       );
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionCustomAccountId(nrcCid, name),
+          deriveInstitutionCustomAccountId(testCitizenNetwork, nrcCid, name),
         ),
         citizenAccountIdFromBytes(expected),
       );
@@ -224,28 +268,38 @@ void _registerAccounts() {
     test('自定义账户不同于主账户', () {
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionCustomAccountId(nrcCid, '专户'),
+          deriveInstitutionCustomAccountId(testCitizenNetwork, nrcCid, '专户'),
         ),
         isNot(
-          citizenAccountIdFromBytes(deriveInstitutionMainAccountId(nrcCid)),
+          citizenAccountIdFromBytes(
+            deriveInstitutionMainAccountId(testCitizenNetwork, nrcCid),
+          ),
         ),
       );
     });
 
     test('空账户名抛错(对齐链端 EmptyAccountName)', () {
       expect(
-        () => deriveInstitutionCustomAccountId(nrcCid, ''),
+        () => deriveInstitutionCustomAccountId(testCitizenNetwork, nrcCid, ''),
         throwsArgumentError,
       );
     });
 
     test('自定义名命中受限保留名抛错', () {
       expect(
-        () => deriveInstitutionCustomAccountId(nrcCid, kReservedNameMain),
+        () => deriveInstitutionCustomAccountId(
+          testCitizenNetwork,
+          nrcCid,
+          kReservedNameMain,
+        ),
         throwsArgumentError,
       );
       expect(
-        () => deriveInstitutionCustomAccountId(fscCid, kReservedNameFcsf),
+        () => deriveInstitutionCustomAccountId(
+          testCitizenNetwork,
+          fscCid,
+          kReservedNameFcsf,
+        ),
         throwsArgumentError,
       );
     });

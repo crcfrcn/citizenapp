@@ -226,7 +226,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
 /// - USDT充值 / USDC充值 / 零钱包（[WalletActionCard]，链下清算行零钱包按账户独立绑定）； / - USDT recharge / USDC recharge / coin purse ([WalletActionCard], under-chain clearing bank coin purse is bound independently according to the account);
 /// - 清算行菜单当前只显示“暂未上线，敬请期待”，不进入尚未完成的设置页； / - The clearing line menu currently only shows "Not online for the time being, please look forward to it" and does not enter the unfinished setting page;
 /// - 交易记录（[TransactionHistoryPage]，按账户 `account_id` 查询）； / - Transaction record ([TransactionHistoryPage], query by account `account_id`);
-/// - 顶部完整 CC58 地址与该账户的账户码（`k=5`，只声明账户；身份码在用户主页）； / - The complete CC58 address at the top and the account code of the account (`k=5`, only declare the account; the identity code is on the user's homepage);
+/// - 顶部展示账户名称、链上余额与转账/收款；收款弹窗展示账户地址和固定k=5账户码。 / The header shows the account name, on-chain balance and transfer/receive actions; the receive dialog displays its address and fixed k=5 account code.
 /// - AppBar 菜单保留原私钥警告与显示框；SDK负责真实认证与短时资源，页面只呈现。 / - The AppBar menu retains the original private key warning and display box; SDK is responsible for real authentication and short-time resources, and the page is only displayed.
 ///
 /// 追加账户不在本页：收在「我的钱包」列表右上角「＋」的「添加下一个账户 / 添加指定账户」。 / Additional accounts are not on this page: "Add Next Account / Add Designated Account" in the upper right corner of the "My Wallet" list.

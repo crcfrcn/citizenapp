@@ -55,11 +55,15 @@ String defaultInstitutionProposerRoleCode(InstitutionInfo institution) {
 ///
 /// 负责 extrinsic 编码/提交 和 storage 查询。 / Responsible for extrinsic coding/submission and storage query.
 class MultisigTransferService {
+  final CitizenNetwork? _network;
+  CitizenNetwork get network => _network ?? (throw StateError("未提供所属网络"));
+
   /// 业务所属包提供过滤，通用列表不解码另一业务的私有载荷。 / The package to which the business belongs provides filtering, and the general list does not decode the private load of another service.
   final bool Function(BigInt proposalId, Uint8List raw)? skipBusinessData;
 
   MultisigTransferService({
     CitizenSdk? chain,
+    CitizenNetwork? network,
     this.skipBusinessData,
     CitizenSdk? transactions,
     CitizenCallBuilder? buildCall,
@@ -97,7 +101,8 @@ class MultisigTransferService {
     getRuntimeContext,
     Future<CitizenRuntimeContext> Function(CitizenBlockRef)?
     getStorageRuntimeContext,
-  }) : _buildCall =
+  }) : _network = network ?? chain?.network,
+       _buildCall =
            buildCall ??
            transactions?.buildCall ??
            chain?.buildCall ??
@@ -1178,8 +1183,14 @@ class MultisigTransferService {
       // 提案人字段proposer：32字节AccountId32。 / proposer: AccountId32 (32 bytes)
       final proposerBytes = data.sublist(offset, offset + 32);
 
-      final beneficiaryCc58 = citizenCc58FromAccountIdBytes(beneficiaryBytes);
-      final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
+      final beneficiaryCc58 = citizenCc58FromAccountIdBytes(
+        network,
+        beneficiaryBytes,
+      );
+      final proposerCc58 = citizenCc58FromAccountIdBytes(
+        network,
+        proposerBytes,
+      );
 
       return TransferProposalInfo(
         proposalId: proposalId,
@@ -1317,10 +1328,10 @@ class MultisigTransferService {
         proposalId: proposalId,
         actorCidNumber: actorCid.$1,
         institutionAccountId: institutionAccountId,
-        beneficiary: citizenCc58FromAccountIdBytes(beneficiaryBytes),
+        beneficiary: citizenCc58FromAccountIdBytes(network, beneficiaryBytes),
         amountFen: amountBig,
         remark: remark,
-        proposer: citizenCc58FromAccountIdBytes(proposerBytes),
+        proposer: citizenCc58FromAccountIdBytes(network, proposerBytes),
       );
     } catch (e) {
       // SCALE 解码失败必须留痕，与"确实不是安全基金提案"区分开。 / SCALE decoding failure must be marked to distinguish it from "it is indeed not a safety fund proposal".
@@ -1361,7 +1372,7 @@ class MultisigTransferService {
         actorCidNumber: actorCid.$1,
         institutionAccountId: institutionAccountId,
         amountFen: amountBig,
-        proposer: citizenCc58FromAccountIdBytes(proposerBytes),
+        proposer: citizenCc58FromAccountIdBytes(network, proposerBytes),
       );
     } catch (e) {
       // SCALE 解码失败必须留痕，与"确实不是手续费划转提案"区分开。 / SCALE decoding failure must leave a trace to distinguish it from "it is indeed not a handling fee transfer proposal".
@@ -1543,7 +1554,7 @@ class MultisigTransferService {
 
   Uint8List _cc58AddressToAccountId(String address, String fieldName) {
     try {
-      return citizenAccountIdBytesFromCc58(address);
+      return citizenAccountIdBytesFromCc58(network, address);
     } catch (_) {
       throw FormatException('$fieldName必须是CC58地址');
     }

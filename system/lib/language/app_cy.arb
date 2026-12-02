@@ -1,0 +1,12 @@
+{
+  "@@locale": "cy",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Cymraeg",
+  "languageSettings": "Gosodiadau iaith",
+  "setLanguage": "Dewis iaith",
+  "followSystem": "Dilyn iaith y system",
+  "applicationSettings": "Ap",
+  "networkSettings": "Gosodiadau rhwydwaith",
+  "chinaCitizenChain": "Cadwyn dinasyddion Tsieina",
+  "citizenChain": "Cadwyn dinasyddion: {country}"
+}

@@ -1,0 +1,12 @@
+{
+  "@@locale": "et",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Eesti",
+  "languageSettings": "Keele seaded",
+  "setLanguage": "Vali keel",
+  "followSystem": "Kasuta süsteemi keelt",
+  "applicationSettings": "Rakendus",
+  "networkSettings": "Võrguseaded",
+  "chinaCitizenChain": "Hiina kodanike ahel",
+  "citizenChain": "Kodanike ahel: {country}"
+}

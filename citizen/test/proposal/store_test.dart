@@ -1,5 +1,6 @@
 // 验证提案持久化。 / Verify the persistence of the proposal.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -301,7 +302,11 @@ void _registerDetail() {
       info.proposalId,
     ))!;
     expect(
-      InstitutionProposalInfo.fromJson(info.proposalId, saved.detail)?.toJson(),
+      InstitutionProposalInfo.fromJson(
+        testCitizenNetwork,
+        info.proposalId,
+        saved.detail,
+      )?.toJson(),
       info.toJson(),
     );
     final changed = saved.withState(

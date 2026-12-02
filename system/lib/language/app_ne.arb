@@ -1,0 +1,12 @@
+{
+  "@@locale": "ne",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "नेपाली",
+  "languageSettings": "भाषा सेटिङहरू",
+  "setLanguage": "भाषा छान्नुहोस्",
+  "followSystem": "प्रणालीको भाषा प्रयोग गर्नुहोस्",
+  "applicationSettings": "एप",
+  "networkSettings": "नेटवर्क सेटिङहरू",
+  "chinaCitizenChain": "चीनको नागरिक चेन",
+  "citizenChain": "{country} नागरिक चेन"
+}

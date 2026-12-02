@@ -390,7 +390,7 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(15),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             Text(

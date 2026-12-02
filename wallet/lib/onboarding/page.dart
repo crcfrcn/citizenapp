@@ -464,7 +464,7 @@ class _WordCountCard extends StatelessWidget {
                             fontSize: AppLayout.scaled(context, 15),
                             fontWeight: FontWeight.w600,
                             color: selected
-                                ? AppTheme.primaryDark
+                                ? AppTheme.primary
                                 : AppTheme.textPrimary,
                           ),
                         ),

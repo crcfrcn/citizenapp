@@ -3,8 +3,10 @@
 import 'dart:convert';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/data.dart' show deriveInstitutionFeeAccountId, deriveInstitutionMainAccountId;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
+import 'package:citizen_citizen/data.dart'
+    show deriveInstitutionFeeAccountId, deriveInstitutionMainAccountId;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,11 +44,15 @@ class ClearingBankNodeEndpoint {
 }
 
 /// 节点来自已验证区块。名称只供展示，不参与路由或授权。 / The node comes from the verified block. The name is for display only, and does not participate in routing or authorization.
-typedef ClearingBankBinding = ({ClearingBankNodeEndpoint endpoint, String title});
+typedef ClearingBankBinding = ({
+  ClearingBankNodeEndpoint endpoint,
+  String title,
+});
 
 /// 链上清算行声明与 finalized 机构快照的组合结果。 / The combination result of the on-chain clearing line statement and the finalized institutional snapshot.
 class ClearingBankCandidate {
   const ClearingBankCandidate({
+    required this.network,
     required this.cidNumber,
     required this.fullName,
     required this.shortName,
@@ -55,6 +61,7 @@ class ClearingBankCandidate {
   });
 
   final String cidNumber;
+  final CitizenNetwork network;
   final String fullName;
   final String? shortName;
   final String areaPath;
@@ -68,11 +75,13 @@ class ClearingBankCandidate {
   }
 
   /// 机构账户由链统一派生规则确定。 / Institutional accounts are determined by chain unified derived rules.
-  String get mainAccountId =>
-      citizenAccountIdFromBytes(deriveInstitutionMainAccountId(cidNumber));
+  String get mainAccountId => citizenAccountIdFromBytes(
+    deriveInstitutionMainAccountId(network, cidNumber),
+  );
 
-  String get feeAccountId =>
-      citizenAccountIdFromBytes(deriveInstitutionFeeAccountId(cidNumber));
+  String get feeAccountId => citizenAccountIdFromBytes(
+    deriveInstitutionFeeAccountId(network, cidNumber),
+  );
 }
 
 /// CitizenApp 清算行目录服务。 / CitizenApp clearing line directory service.
@@ -80,8 +89,11 @@ class ClearingBankCandidate {
 /// 搜索、端点和用户绑定状态全部来自 finalized 链状态；机构目录只补充名称与行政区 / The search, endpoint and user binding status all come from the finalized chain status; the institutional directory only supplements the name and administrative region.
 /// 展示，不参与清算行资格判断。关键操作每次重新读链，不保留长 TTL 权限缓存。 / Display, do not participate in the qualification judgment of the liquidation bank. The key operation rereads the chain every time, and does not keep the long TTL permission cache.
 class ClearingBankDirectory {
+  final CitizenNetwork? _network;
+  CitizenNetwork get network => _network ?? (throw StateError("未提供所属网络"));
   ClearingBankDirectory({
     CitizenSdk? chain,
+    CitizenNetwork? network,
     InstitutionRepository? institutionRepository,
     Future<CitizenBlockRef> Function()? getFinalizedHead,
     Future<CitizenRuntimeContext> Function(CitizenBlockRef)? getRuntimeContext,
@@ -99,13 +111,15 @@ class ClearingBankDirectory {
       List<Uint8List> keys,
     )?
     getStorageBatch,
-  }) : _institutionRepository =
-           institutionRepository ?? InstitutionRepository(),
+  }) : _network = network ?? chain?.network,
+       _repository = institutionRepository,
        _getFinalizedHead =
            getFinalizedHead ??
            chain?.getFinalizedHead ??
            (() => throw StateError('未配置getFinalizedHead')),
-       _getRuntimeContext = getRuntimeContext ?? chain?.getRuntimeContext ??
+       _getRuntimeContext =
+           getRuntimeContext ??
+           chain?.getRuntimeContext ??
            ((_) => throw StateError('未配置getRuntimeContext')),
        _getStorage =
            getStorage ??
@@ -127,7 +141,8 @@ class ClearingBankDirectory {
            ((CitizenBlockRef block, List<Uint8List> keys) =>
                throw StateError('未配置getStorageBatch'));
   final Future<CitizenBlockRef> Function() _getFinalizedHead;
-  final Future<CitizenRuntimeContext> Function(CitizenBlockRef) _getRuntimeContext;
+  final Future<CitizenRuntimeContext> Function(CitizenBlockRef)
+  _getRuntimeContext;
   final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
   _getStorage;
   final Future<List<Uint8List>> Function(
@@ -143,7 +158,9 @@ class ClearingBankDirectory {
   )
   _getStorageBatch;
 
-  final InstitutionRepository _institutionRepository;
+  InstitutionRepository? _repository;
+  InstitutionRepository get _institutionRepository =>
+      _repository ??= InstitutionRepository(network: network);
 
   static const int _pageSize = 256;
   static const int _batchSize = 100;
@@ -186,6 +203,7 @@ class ClearingBankDirectory {
       }
     }
     return ClearingBankCandidate(
+      network: network,
       cidNumber: endpoint.cidNumber,
       fullName: institution?.fullName ?? endpoint.cidNumber,
       shortName: institution?.shortName,
@@ -231,8 +249,9 @@ class ClearingBankDirectory {
     if (cid == null) return null;
     final endpoint = await _readEndpoint(finalized, runtime, cid);
     if (endpoint == null) throw StateError('当前清算行节点不可用');
-    final cached = await ClearingBankPrefs.loadSnapshot(accountId)
-        .onError((_, _) => null);
+    final cached = await ClearingBankPrefs.loadSnapshot(
+      accountId,
+    ).onError((_, _) => null);
     final title = cached != null && cached.cidNumber == cid
         ? cached.displayTitle
         : cid;
@@ -292,10 +311,7 @@ class ClearingBankDirectory {
     return out;
   }
 
-  static ClearingBankNodeEndpoint? _decodeEndpoint(
-    String cidNumber,
-    Uint8List raw,
-  ) {
+  ClearingBankNodeEndpoint? _decodeEndpoint(String cidNumber, Uint8List raw) {
     var offset = 0;
     final (peerId, peerNext) = _readUtf8Vec(raw, offset, maxLength: 64);
     if (peerId == null) return null;
@@ -309,6 +325,7 @@ class ClearingBankDirectory {
     final registeredAt = CitizenScale.readUnsigned(raw, offset, 4).toInt();
     offset += 4;
     final registeredBy = citizenCc58FromAccountIdBytes(
+      network,
       raw.sublist(offset, offset + 32),
     );
     return ClearingBankNodeEndpoint(
@@ -398,8 +415,8 @@ class ClearingBankBindingSnapshot {
 
   Map<String, dynamic> toJson() => {
     'cid_number': cidNumber,
-    'cid_full_name': fullName,
-    'cid_short_name': shortName,
+    'full_name': fullName,
+    'short_name': shortName,
     'main_account_id': mainAccountId,
     'fee_account_id': feeAccountId,
     'peer_id': peerId,
@@ -412,8 +429,8 @@ class ClearingBankBindingSnapshot {
   factory ClearingBankBindingSnapshot.fromJson(Map<String, dynamic> json) {
     return ClearingBankBindingSnapshot(
       cidNumber: (json['cid_number'] as String?) ?? '',
-      fullName: (json['cid_full_name'] as String?) ?? '',
-      shortName: (json['cid_short_name'] as String?) ?? '',
+      fullName: (json['full_name'] as String?) ?? '',
+      shortName: (json['short_name'] as String?) ?? '',
       mainAccountId: (json['main_account_id'] as String?) ?? '',
       feeAccountId: (json['fee_account_id'] as String?) ?? '',
       peerId: (json['peer_id'] as String?) ?? '',
@@ -440,7 +457,11 @@ class ClearingBankPrefs {
   debugRemoveForTest;
 
   @visibleForTesting
-  static Future<bool> Function(SharedPreferences prefs, String key, String value)?
+  static Future<bool> Function(
+    SharedPreferences prefs,
+    String key,
+    String value,
+  )?
   debugSetForTest;
 
   /// 写入完整绑定快照。[accountId] 为该绑定账户的链账户主键(0x+64hex)。 / Write to the complete binding snapshot. [ accountId] is the main key of the chain account of the binding account (0x+64hex).

@@ -6,11 +6,13 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, OrgType;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionInfo, OrgType;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
-import 'package:citizen_multisig/service.dart' show MultisigTransferService, defaultInstitutionProposerRoleCode;
+import 'package:citizen_multisig/service.dart'
+    show MultisigTransferService, defaultInstitutionProposerRoleCode;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_system/format.dart';
@@ -76,7 +78,10 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
       );
     }
     _safetyFundAccountId = hex;
-    _fromCc58 = citizenCc58FromAccountId(_safetyFundAccountId);
+    _fromCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      _safetyFundAccountId,
+    );
     _amountController.addListener(_onAmountChanged);
   }
 
@@ -126,7 +131,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
       return false;
     }
     try {
-      citizenAccountIdBytesFromCc58(address);
+      citizenAccountIdBytesFromCc58(context.read<CitizenNetwork>(), address);
     } on FormatException {
       setState(() => _addressError = '地址格式无效');
       return false;
@@ -317,7 +322,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -376,7 +381,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                     borderRadius: BorderRadius.circular(
                       AppLayout.scaledValue(8),
                     ),
-                    borderSide: const BorderSide(color: AppTheme.primaryDark),
+                    borderSide: const BorderSide(color: AppTheme.primary),
                   ),
                   errorBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
@@ -428,7 +433,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                     borderRadius: BorderRadius.circular(
                       AppLayout.scaledValue(8),
                     ),
-                    borderSide: const BorderSide(color: AppTheme.primaryDark),
+                    borderSide: const BorderSide(color: AppTheme.primary),
                   ),
                   errorBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
@@ -490,7 +495,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                     borderRadius: BorderRadius.circular(
                       AppLayout.scaledValue(8),
                     ),
-                    borderSide: const BorderSide(color: AppTheme.primaryDark),
+                    borderSide: const BorderSide(color: AppTheme.primary),
                   ),
                 ),
                 style: TextStyle(fontSize: AppLayout.scaled(context, 14)),
@@ -501,7 +506,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                 height: AppLayout.scaled(context, 48),
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primaryDark,
+                    backgroundColor: AppTheme.primary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(
                         AppLayout.scaledValue(10),
@@ -599,7 +604,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
         child: DropdownButton<int>(
           value: _selectedWallet.walletIndex,
           isExpanded: true,
-          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.primaryDark),
+          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.primary),
           items: wallets.map((w) {
             return DropdownMenuItem<int>(
               value: w.walletIndex,
@@ -661,7 +666,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
             style: TextStyle(
               fontSize: AppLayout.scaledValue(15),
               fontWeight: FontWeight.w600,
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
             ),
           ),
         ),
@@ -675,7 +680,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
       style: TextStyle(
         fontSize: AppLayout.scaledValue(13),
         fontWeight: FontWeight.w600,
-        color: AppTheme.primaryDark,
+        color: AppTheme.primary,
       ),
     );
   }
@@ -719,7 +724,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
           style: TextStyle(
             fontSize: AppLayout.scaledValue(13),
             fontWeight: FontWeight.w600,
-            color: AppTheme.primaryDark,
+            color: AppTheme.primary,
           ),
         ),
       ],

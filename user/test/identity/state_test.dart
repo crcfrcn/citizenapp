@@ -6,9 +6,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart';
-import 'package:citizen_user/identity/state.dart' show CidBusinessDecision, CidBusinessGate, CidBusinessStatus, FinalizedIdentity, FinalizedIdentityResolver, IdentityBadgeSnapshot, IdentityBadgeSnapshotStore, MyIdService, MyIdStatus, MyIdTier;
+import 'package:citizen_user/identity/state.dart'
+    show
+        CidBusinessDecision,
+        CidBusinessGate,
+        CidBusinessStatus,
+        FinalizedIdentity,
+        FinalizedIdentityResolver,
+        IdentityBadgeSnapshot,
+        IdentityBadgeSnapshotStore,
+        MyIdService,
+        MyIdStatus,
+        MyIdTier;
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/identity/badge.dart' show CitizenServiceGate;
 import 'package:citizen_network/auth.dart' show bytesToHex, hexToBytes;
 import 'package:citizen_sdk/test/fixture.dart';
@@ -22,9 +34,11 @@ import 'package:citizen_system/security/access.dart';
 import 'dart:convert';
 import 'package:citizen_user/api.dart' show SquareSession;
 import 'package:chat/chat.dart';
-import 'package:citizen_user/identity/registration.dart' show generateCitizenCid, kCidInstitutionCitizen;
+import 'package:citizen_user/identity/registration.dart'
+    show generateCitizenCid, kCidInstitutionCitizen;
 import 'package:citizen_citizen/public/store.dart' show AdminDivisionStore;
-import 'package:citizen_user/identity/transaction.dart' show CitizenIdentityTransaction, SelfRebindAuthorizationContext;
+import 'package:citizen_user/identity/transaction.dart'
+    show CitizenIdentityTransaction, SelfRebindAuthorizationContext;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 
@@ -1119,7 +1133,10 @@ void suite80() {
 
 const _validAccountId =
     '0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d';
-final _validAddress = citizenCc58FromAccountId(_validAccountId);
+final _validAddress = citizenCc58FromAccountId(
+  testCitizenNetwork,
+  _validAccountId,
+);
 
 CitizenWalletStateAccount _testAccount({
   required String accountId,
@@ -1575,7 +1592,7 @@ void suite85() {
     final nextId = '0x${'22' * 32}';
     wallet._wallet = _testAccount(
       accountId: nextId,
-      accountAddress: citizenCc58FromAccountId(nextId),
+      accountAddress: citizenCc58FromAccountId(testCitizenNetwork, nextId),
       accountIndex: 0,
       name: '新账户',
     );
@@ -1585,7 +1602,10 @@ void suite85() {
     final current = await service.refreshState();
     expect(current.status, isNot(MyIdStatus.queryFailed));
     expect(wallet.activeBinding!.accountId, nextId);
-    expect(current.votingAccountId, citizenCc58FromAccountId(nextId));
+    expect(
+      current.votingAccountId,
+      citizenCc58FromAccountId(testCitizenNetwork, nextId),
+    );
     expect(current.cidNumber, _registeredIdentity(nextId).snapshot!.cidNumber);
   });
 
@@ -1709,7 +1729,8 @@ void suite85() {
     final current = CurrentUser(
       account: _aliceWallet,
       binding: const IdentityBinding(
-        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        genesisHash:
+            '0x0000000000000000000000000000000000000000000000000000000000000000',
         cidNumber: 'CID-LOCAL-TEST',
         bindRev: 1,
         accountId: _validAccountId,
@@ -1863,8 +1884,9 @@ void suite85() {
     ).refreshState();
     expect(expired.status, MyIdStatus.expired);
 
-    final revoked = await buildService(voting: voting(status: 1))
-        .refreshState();
+    final revoked = await buildService(
+      voting: voting(status: 1),
+    ).refreshState();
     expect(revoked.status, MyIdStatus.revoked);
   });
 
@@ -1962,14 +1984,14 @@ void suite85() {
     final wallet = _FakeWalletManager(
       _testAccount(
         accountId: old,
-        accountAddress: citizenCc58FromAccountId(old),
+        accountAddress: citizenCc58FromAccountId(testCitizenNetwork, old),
         accountIndex: 0,
         name: '原账户',
       ),
       accounts: [
         _testAccount(
           accountId: target,
-          accountAddress: citizenCc58FromAccountId(target),
+          accountAddress: citizenCc58FromAccountId(testCitizenNetwork, target),
           accountIndex: 2,
           name: '目标账户',
         ),
@@ -2621,7 +2643,7 @@ FinalizedIdentity _registeredIdentity(
   int bindRev = 1,
 }) => FinalizedIdentity(
   accountId: accountId,
-  accountAddress: citizenCc58FromAccountId(accountId),
+  accountAddress: citizenCc58FromAccountId(testCitizenNetwork, accountId),
   snapshot: CitizenIdentityChainSnapshot(
     cidNumber: cidNumber,
     accountId: Uint8List.fromList(

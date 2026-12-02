@@ -1,5 +1,3 @@
-// 定义用户、目录、钱包及最终链快照的Isar结构及访问扩展。 / Define the Isar structure and access extension of users, directories, wallets and final chain snapshots.
-
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
 // ignore_for_file: experimental_member_use
@@ -1436,44 +1434,64 @@ const EntitySchema = CollectionSchema(
       name: r'full_name',
       type: IsarType.string,
     ),
-    r'given_name': PropertySchema(
+    r'full_name_en': PropertySchema(
       id: 7,
+      name: r'full_name_en',
+      type: IsarType.string,
+    ),
+    r'full_name_zh': PropertySchema(
+      id: 8,
+      name: r'full_name_zh',
+      type: IsarType.string,
+    ),
+    r'given_name': PropertySchema(
+      id: 9,
       name: r'given_name',
       type: IsarType.string,
     ),
-    r'is_legal': PropertySchema(id: 8, name: r'is_legal', type: IsarType.bool),
+    r'is_legal': PropertySchema(id: 10, name: r'is_legal', type: IsarType.bool),
     r'legal_account': PropertySchema(
-      id: 9,
+      id: 11,
       name: r'legal_account',
       type: IsarType.string,
     ),
     r'legal_cid': PropertySchema(
-      id: 10,
+      id: 12,
       name: r'legal_cid',
       type: IsarType.string,
     ),
     r'org_code': PropertySchema(
-      id: 11,
+      id: 13,
       name: r'org_code',
       type: IsarType.string,
     ),
     r'parent_cid': PropertySchema(
-      id: 12,
+      id: 14,
       name: r'parent_cid',
       type: IsarType.string,
     ),
     r'province_code': PropertySchema(
-      id: 13,
+      id: 15,
       name: r'province_code',
       type: IsarType.string,
     ),
     r'short_name': PropertySchema(
-      id: 14,
+      id: 16,
       name: r'short_name',
       type: IsarType.string,
     ),
+    r'short_name_en': PropertySchema(
+      id: 17,
+      name: r'short_name_en',
+      type: IsarType.string,
+    ),
+    r'short_name_zh': PropertySchema(
+      id: 18,
+      name: r'short_name_zh',
+      type: IsarType.string,
+    ),
     r'town_code': PropertySchema(
-      id: 15,
+      id: 19,
       name: r'town_code',
       type: IsarType.string,
     ),
@@ -1570,6 +1588,8 @@ int _entityEstimateSize(
     }
   }
   bytesCount += 3 + object.fullName.length * 3;
+  bytesCount += 3 + object.fullNameEn.length * 3;
+  bytesCount += 3 + object.fullNameZh.length * 3;
   {
     final value = object.givenName;
     if (value != null) {
@@ -1596,12 +1616,9 @@ int _entityEstimateSize(
     }
   }
   bytesCount += 3 + object.provinceCode.length * 3;
-  {
-    final value = object.shortName;
-    if (value != null) {
-      bytesCount += 3 + value.length * 3;
-    }
-  }
+  bytesCount += 3 + object.shortName.length * 3;
+  bytesCount += 3 + object.shortNameEn.length * 3;
+  bytesCount += 3 + object.shortNameZh.length * 3;
   bytesCount += 3 + object.townCode.length * 3;
   return bytesCount;
 }
@@ -1619,15 +1636,19 @@ void _entitySerialize(
   writer.writeString(offsets[4], object.cityCode);
   writer.writeString(offsets[5], object.familyName);
   writer.writeString(offsets[6], object.fullName);
-  writer.writeString(offsets[7], object.givenName);
-  writer.writeBool(offsets[8], object.isLegal);
-  writer.writeString(offsets[9], object.legalAccount);
-  writer.writeString(offsets[10], object.legalCid);
-  writer.writeString(offsets[11], object.orgCode);
-  writer.writeString(offsets[12], object.parentCid);
-  writer.writeString(offsets[13], object.provinceCode);
-  writer.writeString(offsets[14], object.shortName);
-  writer.writeString(offsets[15], object.townCode);
+  writer.writeString(offsets[7], object.fullNameEn);
+  writer.writeString(offsets[8], object.fullNameZh);
+  writer.writeString(offsets[9], object.givenName);
+  writer.writeBool(offsets[10], object.isLegal);
+  writer.writeString(offsets[11], object.legalAccount);
+  writer.writeString(offsets[12], object.legalCid);
+  writer.writeString(offsets[13], object.orgCode);
+  writer.writeString(offsets[14], object.parentCid);
+  writer.writeString(offsets[15], object.provinceCode);
+  writer.writeString(offsets[16], object.shortName);
+  writer.writeString(offsets[17], object.shortNameEn);
+  writer.writeString(offsets[18], object.shortNameZh);
+  writer.writeString(offsets[19], object.townCode);
 }
 
 Entity _entityDeserialize(
@@ -1644,16 +1665,20 @@ Entity _entityDeserialize(
   object.cityCode = reader.readString(offsets[4]);
   object.familyName = reader.readStringOrNull(offsets[5]);
   object.fullName = reader.readString(offsets[6]);
-  object.givenName = reader.readStringOrNull(offsets[7]);
+  object.fullNameEn = reader.readString(offsets[7]);
+  object.fullNameZh = reader.readString(offsets[8]);
+  object.givenName = reader.readStringOrNull(offsets[9]);
   object.rowId = id;
-  object.isLegal = reader.readBoolOrNull(offsets[8]);
-  object.legalAccount = reader.readStringOrNull(offsets[9]);
-  object.legalCid = reader.readStringOrNull(offsets[10]);
-  object.orgCode = reader.readString(offsets[11]);
-  object.parentCid = reader.readStringOrNull(offsets[12]);
-  object.provinceCode = reader.readString(offsets[13]);
-  object.shortName = reader.readStringOrNull(offsets[14]);
-  object.townCode = reader.readString(offsets[15]);
+  object.isLegal = reader.readBoolOrNull(offsets[10]);
+  object.legalAccount = reader.readStringOrNull(offsets[11]);
+  object.legalCid = reader.readStringOrNull(offsets[12]);
+  object.orgCode = reader.readString(offsets[13]);
+  object.parentCid = reader.readStringOrNull(offsets[14]);
+  object.provinceCode = reader.readString(offsets[15]);
+  object.shortName = reader.readString(offsets[16]);
+  object.shortNameEn = reader.readString(offsets[17]);
+  object.shortNameZh = reader.readString(offsets[18]);
+  object.townCode = reader.readString(offsets[19]);
   return object;
 }
 
@@ -1679,15 +1704,15 @@ P _entityDeserializeProp<P>(
     case 6:
       return (reader.readString(offset)) as P;
     case 7:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 8:
-      return (reader.readBoolOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 9:
       return (reader.readStringOrNull(offset)) as P;
     case 10:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readBoolOrNull(offset)) as P;
     case 11:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 12:
       return (reader.readStringOrNull(offset)) as P;
     case 13:
@@ -1695,6 +1720,14 @@ P _entityDeserializeProp<P>(
     case 14:
       return (reader.readStringOrNull(offset)) as P;
     case 15:
+      return (reader.readString(offset)) as P;
+    case 16:
+      return (reader.readString(offset)) as P;
+    case 17:
+      return (reader.readString(offset)) as P;
+    case 18:
+      return (reader.readString(offset)) as P;
+    case 19:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -3067,6 +3100,298 @@ extension EntityQueryFilter on QueryBuilder<Entity, Entity, QFilterCondition> {
     });
   }
 
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'full_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'full_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'full_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'full_name_en',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'full_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'full_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'full_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'full_name_en',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'full_name_en', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameEnIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'full_name_en', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'full_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'full_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'full_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'full_name_zh',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'full_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'full_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'full_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'full_name_zh',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'full_name_zh', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> fullNameZhIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'full_name_zh', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Entity, Entity, QAfterFilterCondition> givenNameIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -4090,24 +4415,8 @@ extension EntityQueryFilter on QueryBuilder<Entity, Entity, QFilterCondition> {
     });
   }
 
-  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameIsNull() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        const FilterCondition.isNull(property: r'short_name'),
-      );
-    });
-  }
-
-  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameIsNotNull() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        const FilterCondition.isNotNull(property: r'short_name'),
-      );
-    });
-  }
-
   QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEqualTo(
-    String? value, {
+    String value, {
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
@@ -4122,7 +4431,7 @@ extension EntityQueryFilter on QueryBuilder<Entity, Entity, QFilterCondition> {
   }
 
   QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameGreaterThan(
-    String? value, {
+    String value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
@@ -4139,7 +4448,7 @@ extension EntityQueryFilter on QueryBuilder<Entity, Entity, QFilterCondition> {
   }
 
   QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameLessThan(
-    String? value, {
+    String value, {
     bool include = false,
     bool caseSensitive = true,
   }) {
@@ -4156,8 +4465,8 @@ extension EntityQueryFilter on QueryBuilder<Entity, Entity, QFilterCondition> {
   }
 
   QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameBetween(
-    String? lower,
-    String? upper, {
+    String lower,
+    String upper, {
     bool includeLower = true,
     bool includeUpper = true,
     bool caseSensitive = true,
@@ -4248,6 +4557,298 @@ extension EntityQueryFilter on QueryBuilder<Entity, Entity, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'short_name', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'short_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'short_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'short_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'short_name_en',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'short_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'short_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'short_name_en',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'short_name_en',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'short_name_en', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameEnIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'short_name_en', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhEqualTo(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'short_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhGreaterThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'short_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhLessThan(
+    String value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'short_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhBetween(
+    String lower,
+    String upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'short_name_zh',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'short_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'short_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'short_name_zh',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'short_name_zh',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'short_name_zh', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterFilterCondition> shortNameZhIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'short_name_zh', value: ''),
       );
     });
   }
@@ -4476,6 +5077,30 @@ extension EntityQuerySortBy on QueryBuilder<Entity, Entity, QSortBy> {
     });
   }
 
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByFullNameEn() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_en', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByFullNameEnDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_en', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByFullNameZh() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_zh', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByFullNameZhDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_zh', Sort.desc);
+    });
+  }
+
   QueryBuilder<Entity, Entity, QAfterSortBy> sortByGivenName() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'given_name', Sort.asc);
@@ -4572,6 +5197,30 @@ extension EntityQuerySortBy on QueryBuilder<Entity, Entity, QSortBy> {
     });
   }
 
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByShortNameEn() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_en', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByShortNameEnDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_en', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByShortNameZh() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_zh', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> sortByShortNameZhDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_zh', Sort.desc);
+    });
+  }
+
   QueryBuilder<Entity, Entity, QAfterSortBy> sortByTownCode() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'town_code', Sort.asc);
@@ -4655,6 +5304,30 @@ extension EntityQuerySortThenBy on QueryBuilder<Entity, Entity, QSortThenBy> {
   QueryBuilder<Entity, Entity, QAfterSortBy> thenByFullNameDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'full_name', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByFullNameEn() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_en', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByFullNameEnDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_en', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByFullNameZh() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_zh', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByFullNameZhDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'full_name_zh', Sort.desc);
     });
   }
 
@@ -4766,6 +5439,30 @@ extension EntityQuerySortThenBy on QueryBuilder<Entity, Entity, QSortThenBy> {
     });
   }
 
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByShortNameEn() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_en', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByShortNameEnDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_en', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByShortNameZh() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_zh', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QAfterSortBy> thenByShortNameZhDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'short_name_zh', Sort.desc);
+    });
+  }
+
   QueryBuilder<Entity, Entity, QAfterSortBy> thenByTownCode() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'town_code', Sort.asc);
@@ -4829,6 +5526,22 @@ extension EntityQueryWhereDistinct on QueryBuilder<Entity, Entity, QDistinct> {
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'full_name', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QDistinct> distinctByFullNameEn({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'full_name_en', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QDistinct> distinctByFullNameZh({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'full_name_zh', caseSensitive: caseSensitive);
     });
   }
 
@@ -4900,6 +5613,28 @@ extension EntityQueryWhereDistinct on QueryBuilder<Entity, Entity, QDistinct> {
     });
   }
 
+  QueryBuilder<Entity, Entity, QDistinct> distinctByShortNameEn({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'short_name_en',
+        caseSensitive: caseSensitive,
+      );
+    });
+  }
+
+  QueryBuilder<Entity, Entity, QDistinct> distinctByShortNameZh({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'short_name_zh',
+        caseSensitive: caseSensitive,
+      );
+    });
+  }
+
   QueryBuilder<Entity, Entity, QDistinct> distinctByTownCode({
     bool caseSensitive = true,
   }) {
@@ -4958,6 +5693,18 @@ extension EntityQueryProperty on QueryBuilder<Entity, Entity, QQueryProperty> {
     });
   }
 
+  QueryBuilder<Entity, String, QQueryOperations> fullNameEnProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'full_name_en');
+    });
+  }
+
+  QueryBuilder<Entity, String, QQueryOperations> fullNameZhProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'full_name_zh');
+    });
+  }
+
   QueryBuilder<Entity, String?, QQueryOperations> givenNameProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'given_name');
@@ -5000,9 +5747,21 @@ extension EntityQueryProperty on QueryBuilder<Entity, Entity, QQueryProperty> {
     });
   }
 
-  QueryBuilder<Entity, String?, QQueryOperations> shortNameProperty() {
+  QueryBuilder<Entity, String, QQueryOperations> shortNameProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'short_name');
+    });
+  }
+
+  QueryBuilder<Entity, String, QQueryOperations> shortNameEnProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'short_name_en');
+    });
+  }
+
+  QueryBuilder<Entity, String, QQueryOperations> shortNameZhProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'short_name_zh');
     });
   }
 
@@ -16474,8 +17233,13 @@ const SettingSchema = CollectionSchema(
       name: r'guide_seen',
       type: IsarType.bool,
     ),
-    r'tab_order': PropertySchema(
+    r'language_code': PropertySchema(
       id: 4,
+      name: r'language_code',
+      type: IsarType.string,
+    ),
+    r'tab_order': PropertySchema(
+      id: 5,
       name: r'tab_order',
       type: IsarType.stringList,
     ),
@@ -16516,6 +17280,12 @@ int _settingEstimateSize(
       bytesCount += value.length * 3;
     }
   }
+  {
+    final value = object.languageCode;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.squareTabOrder.length * 3;
   {
     for (var i = 0; i < object.squareTabOrder.length; i++) {
@@ -16536,7 +17306,8 @@ void _settingSerialize(
   writer.writeBool(offsets[1], object.chatHome);
   writer.writeStringList(offsets[2], object.councilOrder);
   writer.writeBool(offsets[3], object.guideSeen);
-  writer.writeStringList(offsets[4], object.squareTabOrder);
+  writer.writeString(offsets[4], object.languageCode);
+  writer.writeStringList(offsets[5], object.squareTabOrder);
 }
 
 Setting _settingDeserialize(
@@ -16551,7 +17322,8 @@ Setting _settingDeserialize(
   object.councilOrder = reader.readStringList(offsets[2]) ?? [];
   object.guideSeen = reader.readBool(offsets[3]);
   object.rowId = id;
-  object.squareTabOrder = reader.readStringList(offsets[4]) ?? [];
+  object.languageCode = reader.readStringOrNull(offsets[4]);
+  object.squareTabOrder = reader.readStringList(offsets[5]) ?? [];
   return object;
 }
 
@@ -16571,6 +17343,8 @@ P _settingDeserializeProp<P>(
     case 3:
       return (reader.readBool(offset)) as P;
     case 4:
+      return (reader.readStringOrNull(offset)) as P;
+    case 5:
       return (reader.readStringList(offset) ?? []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -17138,6 +17912,170 @@ extension SettingQueryFilter
     });
   }
 
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'language_code'),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition>
+  languageCodeIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'language_code'),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'language_code',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'language_code',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'language_code',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'language_code',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'language_code',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'language_code',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'language_code',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'language_code',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition> languageCodeIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'language_code', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterFilterCondition>
+  languageCodeIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'language_code', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Setting, Setting, QAfterFilterCondition>
   squareTabOrderElementEqualTo(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
@@ -17363,6 +18301,18 @@ extension SettingQuerySortBy on QueryBuilder<Setting, Setting, QSortBy> {
       return query.addSortBy(r'guide_seen', Sort.desc);
     });
   }
+
+  QueryBuilder<Setting, Setting, QAfterSortBy> sortByLanguageCode() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'language_code', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterSortBy> sortByLanguageCodeDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'language_code', Sort.desc);
+    });
+  }
 }
 
 extension SettingQuerySortThenBy
@@ -17402,6 +18352,18 @@ extension SettingQuerySortThenBy
       return query.addSortBy(r'id', Sort.desc);
     });
   }
+
+  QueryBuilder<Setting, Setting, QAfterSortBy> thenByLanguageCode() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'language_code', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QAfterSortBy> thenByLanguageCodeDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'language_code', Sort.desc);
+    });
+  }
 }
 
 extension SettingQueryWhereDistinct
@@ -17427,6 +18389,17 @@ extension SettingQueryWhereDistinct
   QueryBuilder<Setting, Setting, QDistinct> distinctByGuideSeen() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'guide_seen');
+    });
+  }
+
+  QueryBuilder<Setting, Setting, QDistinct> distinctByLanguageCode({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'language_code',
+        caseSensitive: caseSensitive,
+      );
     });
   }
 
@@ -17466,6 +18439,12 @@ extension SettingQueryProperty
   QueryBuilder<Setting, bool, QQueryOperations> guideSeenProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'guide_seen');
+    });
+  }
+
+  QueryBuilder<Setting, String?, QQueryOperations> languageCodeProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'language_code');
     });
   }
 

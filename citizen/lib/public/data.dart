@@ -1,3 +1,4 @@
+import 'dart:convert';
 // 行政区、机构目录及地区展示模型。 / Administrative regions, institutional catalogs and regional display models.
 
 import 'package:citizen_storage/user.dart' as app_store show Region, Entity;
@@ -67,8 +68,12 @@ class PublicInstitutionDto {
     required this.cityCode,
     required this.orgCode,
     required this.accountCount,
-    this.fullName,
-    this.shortName,
+    required this.fullName,
+    required this.shortName,
+    required this.fullNameZh,
+    required this.shortNameZh,
+    required this.fullNameEn,
+    required this.shortNameEn,
     this.townCode = '',
     this.parentCid,
     this.isLegal,
@@ -80,8 +85,12 @@ class PublicInstitutionDto {
   });
 
   final String cidNumber;
-  final String? fullName;
-  final String? shortName;
+  final String fullName;
+  final String shortName;
+  final String fullNameZh;
+  final String shortNameZh;
+  final String fullNameEn;
+  final String shortNameEn;
   final String cidState;
 
   /// 所属省 code(行政区唯一真源键;名字由字典 join,见 行政区目录)。 / Province code (the only true source key of the administrative region; the name is joined by the dictionary, see the administrative region directory).
@@ -109,8 +118,12 @@ class PublicInstitutionDto {
         json['legal_representative'] as Map<String, dynamic>?;
     return PublicInstitutionDto(
       cidNumber: json['cid_number'] as String,
-      fullName: json['cid_full_name'] as String?,
-      shortName: json['cid_short_name'] as String?,
+      fullName: _name(json, 'full_name'),
+      shortName: _name(json, 'short_name'),
+      fullNameZh: _name(json, 'full_name_zh'),
+      shortNameZh: _name(json, 'short_name_zh'),
+      fullNameEn: _name(json, 'full_name_en'),
+      shortNameEn: _name(json, 'short_name_en'),
       cidState: json['status'] as String? ?? 'ACTIVE',
       // 行政区只吃 code(province_code/city_code/town_code);无名字 fallback / Administrative regions only eat code(province_code/city_code/town_code); no name fallback
       // (行政区目录 死规则:名字唯一来自字典,不留旧方案)。 / (Administrative District Directory Dead Rule: The name only comes from the dictionary, and the old plan is not left).
@@ -131,12 +144,28 @@ class PublicInstitutionDto {
     );
   }
 
+  static String _name(Map<String, dynamic> json, String key) {
+    final value = json[key];
+    if (value is! String ||
+        value.isEmpty ||
+        value.trim() != value ||
+        utf8.encode(value).length > 128 ||
+        RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(value)) {
+      throw FormatException('机构名称六字段无效：$key');
+    }
+    return value;
+  }
+
   /// 目录只保存实际展示事实；省级版本由province集合拥有。 / The catalog only saves the actual display facts; the provincial version is owned by the provincial collection.
   app_store.Entity toEntity() {
     return app_store.Entity()
       ..cidNumber = cidNumber
-      ..fullName = fullName ?? cidNumber
+      ..fullName = fullName
       ..shortName = shortName
+      ..fullNameZh = fullNameZh
+      ..shortNameZh = shortNameZh
+      ..fullNameEn = fullNameEn
+      ..shortNameEn = shortNameEn
       ..cidState = cidState
       ..provinceCode = provinceCode
       ..cityCode = cityCode

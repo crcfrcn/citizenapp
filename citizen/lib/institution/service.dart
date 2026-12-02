@@ -41,11 +41,14 @@ import 'package:citizen_citizen/public/service.dart'
 ///
 /// 任职人员投票一律走 `InternalVote::cast`（经 InternalVoteService），不在本服务。 / All employees vote through `InternalVote::cast` (via InternalVoteService), not in this service.
 class InstitutionChainService {
+  final CitizenNetwork? _network;
+
   /// 现行关闭账户动作，仍供机构管理调用方使用。 / The current account closure action is still available for the institutional management caller.
   static const actionClose = 2;
 
   InstitutionChainService({
     CitizenSdk? chain,
+    CitizenNetwork? network,
     Future<CitizenBlockRef> Function()? getFinalizedHead,
     Future<CitizenRuntimeContext> Function(CitizenBlockRef)? getRuntimeContext,
     Future<Uint8List?> Function(CitizenBlockRef, Uint8List)? getStorage,
@@ -58,7 +61,8 @@ class InstitutionChainService {
       int limit,
     })?
     getStorageKeysPaged,
-  }) : _head =
+  }) : _network = network ?? chain?.network,
+       _head =
            getFinalizedHead ??
            chain?.getFinalizedHead ??
            (() => throw StateError('未配置最终块读取')),
@@ -450,7 +454,11 @@ class InstitutionChainService {
   InstitutionProposalInfo? decodeManageProposalData(
     BigInt proposalId,
     Uint8List raw,
-  ) => InstitutionProposalCodec.decode(proposalId, raw);
+  ) => InstitutionProposalCodec.decode(
+    _network ?? (throw StateError("未提供所属网络")),
+    proposalId,
+    raw,
+  );
 }
 
 // 从本地最终链目录构造统一机构，并附加创世固定账户。 / Construct a unified institution from the local final chain catalog, and add a Genesis fixed account.
@@ -466,11 +474,14 @@ class InstitutionChainService {
 // - 订阅、行政区所属地 join 等读路径直接复用底层 [directory],不另造。 / - Subscription, administrative region join and other reading paths are directly reused at the bottom [directory], without creating separately.
 
 class InstitutionRepository {
-  InstitutionRepository({PublicInstitutionRepository? directory})
-    : directory = directory ?? PublicInstitutionRepository();
+  InstitutionRepository({
+    required this.network,
+    PublicInstitutionRepository? directory,
+  }) : directory = directory ?? PublicInstitutionRepository();
 
   /// 底层目录仓库(订阅 / 行政区所属地 join / 后台同步 直接复用)。 / Bottom directory repository (subscription / administrative region join / background synchronization direct reuse).
   final PublicInstitutionRepository directory;
+  final CitizenNetwork network;
 
   /// 创世治理机构按 cid_number 索引的静态账户项(构建一次)。 / The static account items indexed by cid_number of the Genesis governance agency (build once).
   /// 用途:① 取 china 固定账户附到统一机构上;② 发起提案/管理员页需要 `InstitutionInfo`。 / Purpose: 1 Take the china fixed account and attach it to the unified institution; 2 `InstitutionInfo` is required to initiate the proposal/administrator page.
@@ -494,7 +505,7 @@ class InstitutionRepository {
     final entity = await directory.getByCid(cidNumber);
     if (entity != null) return _toInstitution(entity);
     final gov = _governanceInfo[cidNumber];
-    if (gov != null) return Institution.fromGovernanceInfo(gov);
+    if (gov != null) return Institution.fromGovernanceInfo(network, gov);
     return null;
   }
 
@@ -551,7 +562,7 @@ class InstitutionRepository {
   }
 
   Institution _toInstitution(app_store.Entity e) {
-    final inst = Institution.fromPublicEntity(e);
+    final inst = Institution.fromPublicEntity(network, e);
     if (inst.isFixedGovernance) {
       final baked = _governanceInfo[inst.cidNumber]?.accounts;
       if (baked != null) return inst.withBuiltinAccounts(baked);

@@ -4,7 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:isar_community/isar.dart';
-import 'package:citizen_sdk/citizen_sdk.dart' show citizenCc58FromAccountId;
+import 'package:citizen_sdk/citizen_sdk.dart'
+    show citizenCc58FromAccountId, CitizenNetwork, CitizenStorageScope;
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_storage/core.dart';
 part 'user.g.dart';
@@ -51,7 +52,15 @@ class Entity {
   @Name('full_name')
   late String fullName;
   @Name('short_name')
-  String? shortName;
+  late String shortName;
+  @Name('full_name_zh')
+  late String fullNameZh;
+  @Name('short_name_zh')
+  late String shortNameZh;
+  @Name('full_name_en')
+  late String fullNameEn;
+  @Name('short_name_en')
+  late String shortNameEn;
   @Name('cid_state')
   late String cidState;
 
@@ -289,6 +298,8 @@ class Setting {
 
   @Name('guide_seen')
   bool guideSeen = false;
+  @Name('language_code')
+  String? languageCode;
   @Name('chat_home')
   bool chatHome = false;
   @Name('council_order')
@@ -761,9 +772,9 @@ class Entry {
   @Name('fee_amount')
   String? feeAmount;
 
-  /// 对方地址由真实收发双方和所属账户确定；净额含手续费，不能用正负号猜测。 / The address of the other party is determined by the real receiving and sending parties and the account to which it belongs; the net amount includes the handling fee, which cannot be guessed by positive and negative numbers.
-  @ignore
-  String? get peerAddress => fromAddress == citizenCc58FromAccountId(accountId)
+  /// 列表按真实收付款双方选择展示地址；净额含手续费，不能据此猜测地址角色。 / Select the displayed payment address from actual parties rather than the net balance delta.
+  String? peerAddress(CitizenNetwork network) =>
+      fromAddress == citizenCc58FromAccountId(network, accountId)
       ? toAddress
       : fromAddress;
 
@@ -1000,22 +1011,37 @@ class UserIsar {
         WalletCursorSchema,
       ];
 
-  /// SDK 的存储回调只读写原余额正文中的链上快照。 / The storage callback of SDK only reads and writes on-chain snapshots in the original balance body.
-  Future<String?> readBalance(String accountId) => read((isar) async {
-    final row = await isar.collection<Balance>().getByAccountId(accountId);
-    return _chainBalance(_balanceRecord(row?.bodyData));
-  });
+  /// SDK余额按网络和存储空间隔离；社交资料继续使用同一用户数据库。
+  Future<String?> readBalance(CitizenStorageScope scope, String accountId) =>
+      read((isar) async {
+        final row = await isar.collection<Balance>().getByAccountId(accountId);
+        final balances = _balanceRecord(row?.bodyData)['chains'];
+        final value = balances is Map ? balances[scope.value] : null;
+        return value is Map ? jsonEncode(value) : null;
+      });
 
   Future<void> writeBalance(
+    CitizenStorageScope scope,
     String accountId,
     String? Function(String?) update,
   ) => _writeBalanceRecord(accountId, (record) {
-    final body = update(_chainBalance(record));
+    final current = record['chains'];
+    final balances = current is Map<String, dynamic>
+        ? current
+        : <String, dynamic>{};
+    final value = balances[scope.value];
+    final body = update(value is Map ? jsonEncode(value) : null);
     if (body == null) {
-      record.remove('chain');
+      balances.remove(scope.value);
     } else {
-      final chain = jsonDecode(body) as Map<String, dynamic>;
-      record['chain'] = chain['chain'] as Map<String, dynamic>;
+      final data = jsonDecode(body) as Map<String, dynamic>;
+      if (data['scope'] != scope.value) throw StateError('余额缓存空间不匹配');
+      balances[scope.value] = data;
+    }
+    if (balances.isEmpty) {
+      record.remove('chains');
+    } else {
+      record['chains'] = balances;
     }
   });
 
@@ -1066,11 +1092,6 @@ class UserIsar {
     }
   });
 
-  static String? _chainBalance(Map<String, dynamic> record) {
-    final chain = record['chain'];
-    return chain is Map ? jsonEncode({'chain': chain}) : null;
-  }
-
   static Map<String, dynamic> _balanceRecord(String? body) {
     if (body == null) {
       return {};
@@ -1114,6 +1135,17 @@ class UserIsar {
     }
     _consumerRegistrations.remove(lease._id);
   }
+
+  Future<String?> readLanguageCode() => read((isar) async => (await isar.settings.get(0))?.languageCode);
+
+  /// 空值表示跟随系统；与其它App展示偏好在同一行原子保存。 / Null follows the system; persist atomically beside the other App display preferences.
+  Future<void> writeLanguageCode(String? value) => writeTxn((isar) async {
+    final settings = await isar.settings.get(0) ?? Setting();
+    settings
+      ..rowId = 0
+      ..languageCode = value;
+    await isar.settings.put(settings);
+  });
 
   /// 读取用户选择的 App 首页；缺省值固定为广场，不从其它存储推断。 / Read the App home page selected by the user; the default value is fixed as a square, not inferred from other storage.
   Future<bool> readOpenChatOnLaunch() {
@@ -1283,8 +1315,9 @@ class UserIsar {
     }
 
     try {
-      final deleted = await _deleteInstance(opened)
-          .timeout(_forcedDeleteTimeout);
+      final deleted = await _deleteInstance(
+        opened,
+      ).timeout(_forcedDeleteTimeout);
       if (!deleted) {
         throw StateError('统一用户数据库仍被其它实例持有，未实际关闭并删除。');
       }
@@ -1478,8 +1511,9 @@ class UserIsar {
       }
       deleteWasAttempted = true;
       try {
-        final deleted = await _deleteInstance(candidate)
-            .timeout(_forcedDeleteTimeout);
+        final deleted = await _deleteInstance(
+          candidate,
+        ).timeout(_forcedDeleteTimeout);
         if (!deleted) {
           failures.add('统一用户数据库仍被其它实例持有，未实际关闭并删除。');
         }

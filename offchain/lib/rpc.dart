@@ -164,20 +164,25 @@ final class ClearingBalances {
 
   static final instance = ClearingBalances();
   final OffchainClearingBankRpc Function(String) _rpc;
-  final _states = <(String, String), ClearingBalance>{};
+  final _states = <(String, String, String), ClearingBalance>{};
   final _removals = <String, Future<void>>{};
 
-  ClearingBalance state({required String accountId, required String wssUrl}) {
+  ClearingBalance state({
+    required CitizenNetwork network,
+    required String accountId,
+    required String wssUrl,
+  }) {
     if (!isCitizenAccountId(accountId)) {
       throw const FormatException('account_id 必须为小写十六进制账户');
     }
     if (_removals.containsKey(accountId)) {
-      return ClearingBalance._(accountId, wssUrl, _rpc).._invalidate();
+      return ClearingBalance._(network, accountId, wssUrl, _rpc).._invalidate();
     }
-    return _states.putIfAbsent(
-      (accountId, wssUrl),
-      () => ClearingBalance._(accountId, wssUrl, _rpc),
-    );
+    return _states.putIfAbsent((
+      accountId,
+      wssUrl,
+      network.genesisHash,
+    ), () => ClearingBalance._(network, accountId, wssUrl, _rpc));
   }
 
   Future<void> remove(Iterable<String> accountIds) async {
@@ -211,8 +216,9 @@ final class ClearingBalances {
 }
 
 final class ClearingBalance extends ChangeNotifier {
-  ClearingBalance._(this._accountId, this._wssUrl, this._rpc);
+  ClearingBalance._(this.network, this._accountId, this._wssUrl, this._rpc);
 
+  final CitizenNetwork network;
   final String _accountId;
   final String _wssUrl;
   final OffchainClearingBankRpc Function(String) _rpc;
@@ -259,7 +265,9 @@ final class ClearingBalance extends ChangeNotifier {
             : await store.readClearingBalance(_accountId, _wssUrl);
         _requireValid();
         if (_forceRefresh || fen == null) {
-          fen = await rpc.queryBalance(citizenCc58FromAccountId(_accountId));
+          fen = await rpc.queryBalance(
+            citizenCc58FromAccountId(network, _accountId),
+          );
           _requireValid();
           await store.writeClearingBalance(_accountId, _wssUrl, fen);
         }

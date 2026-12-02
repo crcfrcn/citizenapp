@@ -442,6 +442,7 @@ class _MultisigProposalDetailPageState
     ProposalDetailSnapshot snapshot,
   ) {
     final info = institution_models.InstitutionProposalInfo.fromJson(
+      context.read<CitizenNetwork>(),
       snapshot.proposalId,
       snapshot.detail,
     );
@@ -596,7 +597,7 @@ class _MultisigProposalDetailPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
 
@@ -697,8 +698,9 @@ class _MultisigProposalDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {
@@ -725,7 +727,7 @@ class _MultisigProposalDetailPageState
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -884,7 +886,7 @@ class _MultisigProposalDetailPageState
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),

@@ -5,7 +5,8 @@ import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_sdk/test/fixture.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/runtime/service.dart' show RuntimeUpgradeService;
+import 'package:citizen_citizen/runtime/service.dart'
+    show RuntimeUpgradeService;
 import 'package:citizen_testing/sdk.dart';
 import 'proposal/vote_test.dart' show voteEvents;
 
@@ -136,6 +137,7 @@ void main() {
       final tx = flow(cold: cold), chain = VoteChain();
       final result =
           await RuntimeUpgradeService(
+            network: testCitizenNetwork,
             buildCall: _buildCall,
             getFinalizedHead: chain.getFinalizedHead,
             getStorage: chain.getStorage,
@@ -148,7 +150,7 @@ void main() {
                 tx.consumePreparedTransactionQrResponse,
             getSystemEvents: chain.getSystemEvents,
             getRuntimeContext: chain.getRuntimeContext,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           ).submitJointVote(
             proposalId: BigInt.from(7),
             actorCidNumber: 'CID-A',
@@ -192,6 +194,7 @@ void main() {
         (() {
           final reads0 = flow();
           return RuntimeUpgradeService(
+            network: testCitizenNetwork,
             buildCall: _buildCall,
             getFinalizedHead: chain.getFinalizedHead,
             getStorage: chain.getStorage,
@@ -204,7 +207,7 @@ void main() {
                 reads0.consumePreparedTransactionQrResponse,
             getSystemEvents: chain.getSystemEvents,
             getRuntimeContext: chain.getRuntimeContext,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           );
         })().submitJointVote(
           proposalId: BigInt.from(7),
@@ -228,6 +231,7 @@ void main() {
         (() {
           final reads0 = VoteChain();
           return RuntimeUpgradeService(
+            network: testCitizenNetwork,
             buildCall: _buildCall,
             getFinalizedHead: reads0.getFinalizedHead,
             getStorage: reads0.getStorage,
@@ -240,7 +244,7 @@ void main() {
                 tx.consumePreparedTransactionQrResponse,
             getSystemEvents: reads0.getSystemEvents,
             getRuntimeContext: reads0.getRuntimeContext,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           );
         })().submitJointVote(
           proposalId: BigInt.from(7),
@@ -262,6 +266,7 @@ void main() {
         final reads0 = TestChainReads();
         final reads1 = TestTransactionCalls();
         return RuntimeUpgradeService(
+          network: testCitizenNetwork,
           buildCall: _buildCall,
           getFinalizedHead: reads0.getFinalizedHead,
           getStorage: reads0.getStorage,
@@ -274,7 +279,7 @@ void main() {
               reads1.consumePreparedTransactionQrResponse,
           getSystemEvents: reads0.getSystemEvents,
           getRuntimeContext: reads0.getRuntimeContext,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
         );
       })();
       final actorCid = Uint8List.fromList(
@@ -314,6 +319,7 @@ void main() {
         final reads0 = TestChainReads();
         final reads1 = TestTransactionCalls();
         return RuntimeUpgradeService(
+          network: testCitizenNetwork,
           buildCall: _buildCall,
           getFinalizedHead: reads0.getFinalizedHead,
           getStorage: reads0.getStorage,
@@ -326,7 +332,7 @@ void main() {
               reads1.consumePreparedTransactionQrResponse,
           getSystemEvents: reads0.getSystemEvents,
           getRuntimeContext: reads0.getRuntimeContext,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
         );
       })();
       final proposer = Uint8List.fromList(List<int>.filled(32, 1));
@@ -358,6 +364,7 @@ void main() {
         final reads0 = TestChainReads();
         final reads1 = TestTransactionCalls();
         return RuntimeUpgradeService(
+          network: testCitizenNetwork,
           buildCall: _buildCall,
           getFinalizedHead: reads0.getFinalizedHead,
           getStorage: reads0.getStorage,
@@ -370,7 +377,7 @@ void main() {
               reads1.consumePreparedTransactionQrResponse,
           getSystemEvents: reads0.getSystemEvents,
           getRuntimeContext: reads0.getRuntimeContext,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
         );
       })();
       final proposer = Uint8List.fromList(List<int>.generate(32, (i) => i));
@@ -400,11 +407,17 @@ void main() {
   });
 }
 
-Future<Uint8List> _buildCall(String pallet, String method, Object fields) async {
-  final runtime = await CitizenSdkTestFixture.runtimeContext(CitizenBlockRef(
-    hash: '0x${'11' * 32}',
-    number: BigInt.one,
-    finality: CitizenBlockFinality.finalized,
-  ));
+Future<Uint8List> _buildCall(
+  String pallet,
+  String method,
+  Object fields,
+) async {
+  final runtime = await CitizenSdkTestFixture.runtimeContext(
+    CitizenBlockRef(
+      hash: '0x${'11' * 32}',
+      number: BigInt.one,
+      finality: CitizenBlockFinality.finalized,
+    ),
+  );
   return runtime.encodeCall(pallet, method, fields);
 }

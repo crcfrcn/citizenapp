@@ -120,3 +120,6 @@ ios/smoldot/exported_symbols.txt
 /android/**/.cxx/
 /android/**/*.keystore
 /android/**/*.jks
+
+# Flutter语言访问类只在产品普通工程生成。
+/system/lib/language/strings*.dart

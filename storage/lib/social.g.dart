@@ -1,5 +1,3 @@
-// 定义广场帖子、草稿和媒体的Isar结构及访问扩展。 / Define the Isar structure and access extension of square posts, drafts and media.
-
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
 // ignore_for_file: experimental_member_use

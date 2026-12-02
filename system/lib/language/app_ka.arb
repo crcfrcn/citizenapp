@@ -1,0 +1,12 @@
+{
+  "@@locale": "ka",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "ქართული",
+  "languageSettings": "ენის პარამეტრები",
+  "setLanguage": "ენის არჩევა",
+  "followSystem": "სისტემის ენის გამოყენება",
+  "applicationSettings": "აპი",
+  "networkSettings": "ქსელის პარამეტრები",
+  "chinaCitizenChain": "ჩინეთის მოქალაქეთა ჯაჭვი",
+  "citizenChain": "მოქალაქეთა ჯაჭვი: {country}"
+}

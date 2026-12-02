@@ -3,18 +3,41 @@
 import 'package:flutter/widgets.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:chat/chat.dart' as chat_sdk;
-import 'package:citizen_user/security.dart' show AccountSecurityService, PublicIdentityRecordStore, deviceRegistrationProofKey;
+import 'package:citizen_user/security.dart'
+    show
+        AccountSecurityService,
+        PublicIdentityRecordStore,
+        deviceRegistrationProofKey;
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
-import 'package:citizen_user/identity/session.dart' show DeviceBindingSigner, MlsAuthenticationException, MlsAuthenticationIdentity, MlsAuthenticationSource, MlsDeviceRegistrar, SquareSessionProvider, SquareSessionResolution, SquareSessionStatus, SquareSessionStatusText, buildMlsDeviceBindingSigningMessage, encodeMlsDeviceBindingPayload;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/identity/session.dart'
+    show
+        DeviceBindingSigner,
+        MlsAuthenticationException,
+        MlsAuthenticationIdentity,
+        MlsAuthenticationSource,
+        MlsDeviceRegistrar,
+        SquareSessionProvider,
+        SquareSessionResolution,
+        SquareSessionStatus,
+        SquareSessionStatusText,
+        buildMlsDeviceBindingSigningMessage,
+        encodeMlsDeviceBindingPayload;
 import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:citizen_user/identity/state.dart' show CidBusinessDecision, CidBusinessGate, CidBusinessStatus, FinalizedIdentityResolver;
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareApiStage, SquareSession;
+import 'package:citizen_user/identity/state.dart'
+    show
+        CidBusinessDecision,
+        CidBusinessGate,
+        CidBusinessStatus,
+        FinalizedIdentityResolver;
+import 'package:citizen_user/api.dart'
+    show SquareApiClient, SquareApiException, SquareApiStage, SquareSession;
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:chat/chat.dart' as chat;
@@ -230,7 +253,10 @@ class _AttemptWallet extends TestWalletReads {
               walletIndex: 0,
               accountIndex: cold ? null : 0,
               accountId: _accountId,
-              cc58Address: citizenCc58FromAccountId(_accountId),
+              cc58Address: citizenCc58FromAccountId(
+                testCitizenNetwork,
+                _accountId,
+              ),
               name: '合成账户',
               createdAtMillis: BigInt.zero,
               isDefault: true,
@@ -263,15 +289,18 @@ void suite83() {
     );
     final records = _ProofStore(), wallet = _AttemptWallet();
     final source = FakeMlsAuthentication(bindRev: 2);
-    records.entries[deviceRegistrationProofKey(testMlsCidNumber, 2, _accountId)] =
-        jsonEncode({
-          'cid_number': testMlsCidNumber,
-          'bind_rev': 2,
-          'account_id': _accountId,
-          'public_key': source.identity.publicKey,
-          'issued_at': 1700000000000,
-          'signature': '0x${'bb' * 64}',
-        });
+    records.entries[deviceRegistrationProofKey(
+      testMlsCidNumber,
+      2,
+      _accountId,
+    )] = jsonEncode({
+      'cid_number': testMlsCidNumber,
+      'bind_rev': 2,
+      'account_id': _accountId,
+      'public_key': source.identity.publicKey,
+      'issued_at': 1700000000000,
+      'signature': '0x${'bb' * 64}',
+    });
     var fail = true;
     final bodies = <Map<String, dynamic>>[];
     final api = SquareApiClient(
@@ -286,24 +315,34 @@ void suite83() {
     addTearDown(api.close);
     Future<AccountSecurityService> factory() async {
       final registrar = MlsDeviceRegistrar(
-        authentication: source, apiClient: api, proofStore: records,
+        authentication: source,
+        apiClient: api,
+        proofStore: records,
       );
       final security = AccountSecurityService(
         getWalletState: wallet.getWalletState,
         payloadSigner: wallet.sign,
         blobStore: records,
         mlsDeviceRegistrar: registrar.register,
-        coldMlsDeviceBindingSigner: ({required binding, required payload,
-          required signingMessage, required publicKey, required issuedAtMillis})
-          async => throw StateError('不应要求冷签'),
+        coldMlsDeviceBindingSigner:
+            ({
+              required binding,
+              required payload,
+              required signingMessage,
+              required publicKey,
+              required issuedAtMillis,
+            }) async => throw StateError('不应要求冷签'),
       );
       addTearDown(security.dispose);
       await security.activateIdentityBinding(
-        genesisHash: binding.genesisHash, cidNumber: binding.cidNumber,
-        bindRev: binding.bindRev, accountId: binding.accountId,
+        genesisHash: binding.genesisHash,
+        cidNumber: binding.cidNumber,
+        bindRev: binding.bindRev,
+        accountId: binding.accountId,
       );
       return security;
     }
+
     expect(await (await factory()).synchronizeMlsBinding(binding), false);
     fail = false;
     final recovered = await factory();
@@ -1475,7 +1514,10 @@ void _preparationDiagnosticsTests() {
       );
       final attempts = code == 'device_not_registered' ? 2 : 1;
       expect(security.deviceRegistrations, attempts - 1);
-      expect(security.unexpected, isEmpty); // 零CID注册、零Turnstile、零其它钱包操作。 / Zero CID registration, zero Turnstile, zero other wallet operations.
+      expect(
+        security.unexpected,
+        isEmpty,
+      ); // 零CID注册、零Turnstile、零其它钱包操作。 / Zero CID registration, zero Turnstile, zero other wallet operations.
       expect(sessions, attempts);
       expect(source.proofCalls, attempts);
       expect(

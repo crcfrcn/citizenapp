@@ -1,0 +1,12 @@
+{
+  "@@locale": "az",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Azərbaycanca",
+  "languageSettings": "Dil parametrləri",
+  "setLanguage": "Dili seçin",
+  "followSystem": "Sistem dilini izlə",
+  "applicationSettings": "Tətbiq",
+  "networkSettings": "Şəbəkə ayarları",
+  "chinaCitizenChain": "Çin vətəndaş zənciri",
+  "citizenChain": "{country} vətəndaş zənciri"
+}

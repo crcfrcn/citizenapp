@@ -188,7 +188,9 @@ class _ProposalViewState extends State<ProposalTab> {
     final sdk = context.read<CitizenSdk>();
     _sdk = sdk;
     _wallet = sdk;
-    _institutionRepo = widget.repository ?? InstitutionRepository();
+    _institutionRepo =
+        widget.repository ??
+        InstitutionRepository(network: context.read<CitizenNetwork>());
     final multisigService = MultisigTransferService(
       skipBusinessData: context.read<GovernanceNavigation?>()?.skipBusinessData,
       chain: sdk,
@@ -772,9 +774,11 @@ class _ProposalViewState extends State<ProposalTab> {
     final fee = rows[1].accountId;
     return InstitutionInfo(
       fullName: inst.fullName,
-      shortName: inst.shortName?.trim() ?? '',
-      cidFullNameEn: inst.fullName,
-      cidShortNameEn: inst.cidShortNameOrFullName,
+      shortName: inst.shortName.trim(),
+      fullNameZh: inst.fullNameZh,
+      shortNameZh: inst.shortNameZh,
+      fullNameEn: inst.fullNameEn,
+      shortNameEn: inst.shortNameEn,
       cidNumber: inst.cidNumber,
       orgType: inst.orgType,
       accounts: InstitutionAccounts(mainAccountId: main, feeAccountId: fee),
@@ -1058,7 +1062,7 @@ class _ProposalViewState extends State<ProposalTab> {
     final statusColor = _statusColor(item.status);
     final statusLabel = _statusLabel(item.status);
     final directoryName = _directoryNames[item.summary.cidNumber]?.shortName
-        ?.trim();
+        .trim();
     final shortName = directoryName == null || directoryName.isEmpty
         ? item.shortName
         : directoryName;

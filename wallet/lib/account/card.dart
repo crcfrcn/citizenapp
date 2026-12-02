@@ -1,4 +1,4 @@
-// 身份、操作卡片及账户二维码。 / Identity, operation card and account QR code.
+// 账户详情卡片、操作及账户二维码。 / Account detail cards, actions and account QR codes.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
@@ -20,10 +20,10 @@ import 'package:citizen_offchain/bank.dart'
     show ClearingBankBinding, ClearingBankDirectory;
 import 'package:citizen_scanner/display.dart' show AppQrImage;
 
-// 展示冷热钱包身份、地址、账户码及最近交易记录。 / Display the identity, address, account code and recent transaction records of hot and cold wallets.
+// 以三张圆角卡片展示账户余额、付款收款、充值零钱包和最近交易。 / Three rounded cards present account balance, transfer/receive actions, top-ups, petty wallet and recent records.
 
 /// 冷热详情唯一展示布局；名称仅展示，余额刷新与私钥权限仍由原页面负责。 / The hot and cold details are uniquely displayed layout; the name is only displayed, and the balance refresh and private key permissions are still the responsibility of the original page.
-class WalletDetailBody extends StatelessWidget {
+class WalletDetailBody extends StatefulWidget {
   const WalletDetailBody({
     super.key,
     required this.account,
@@ -41,53 +41,155 @@ class WalletDetailBody extends StatelessWidget {
   final Future<CitizenAccountBalance> Function(String)? balanceLoader;
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-    onRefresh: onRefresh,
-    child: ListView(
-      padding: EdgeInsets.zero,
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        Container(
-          key: const ValueKey('wallet-detail-header'),
-          color: AppTheme.primary,
-          child: Column(
-            children: [
-              WalletIdentityCard(
-                key: ValueKey(account.accountId),
-                wallet: account,
-                name: name,
-              ),
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppLayout.scaled(context, 20),
-                ),
-                child: Divider(height: 1, color: Colors.white.withAlpha(55)),
-              ),
-              WalletOnchainBalanceCard(
-                wallet: account,
-                balanceLoader: balanceLoader,
-              ),
-            ],
-          ),
+  State<WalletDetailBody> createState() => _WalletDetailBodyState();
+}
+
+class _WalletDetailBodyState extends State<WalletDetailBody> {
+  bool _openingAction = false;
+
+  // 一次只打开一个操作；付款和收款始终绑定当前详情账户。 / Open one action at a time, always bound to this detail account.
+  Future<void> _openAction(Future<void> Function() open) async {
+    if (_openingAction) return;
+    setState(() => _openingAction = true);
+    try {
+      await open();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('操作暂不可用，请稍后重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _openingAction = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = AppLayout.scaled(context, AppLayout.spaceMd);
+    final buttonStyle = FilledButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: AppTheme.primary,
+      disabledBackgroundColor: Colors.white.withAlpha(180),
+      disabledForegroundColor: AppTheme.primary,
+      minimumSize: const Size(0, AppLayout.minimumButtonHeight),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(
+          AppLayout.scaled(context, AppTheme.radiusMd),
         ),
-        WalletActionCard(key: actionKey, accountId: account.accountId),
-        SizedBox(height: AppLayout.scaled(context, 24)),
-        Padding(
-          key: const ValueKey('wallet-transaction-section-padding'),
-          padding: EdgeInsets.symmetric(
-            horizontal: AppLayout.scaled(context, 4),
-          ),
-          child: Container(
-            key: const ValueKey('wallet-recent-records-card'),
-            clipBehavior: Clip.antiAlias,
-            decoration: AppTheme.cardDecoration(radius: AppTheme.radiusMd),
-            child: Column(children: _recordRows(context)),
-          ),
+      ),
+      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+        fontSize: AppLayout.scaled(context, 16),
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    return SafeArea(
+      top: false,
+      child: RefreshIndicator(
+        onRefresh: widget.onRefresh,
+        child: ListView(
+          key: const ValueKey('wallet-detail-cards'),
+          padding: EdgeInsets.all(gap),
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            Container(
+              key: const ValueKey('wallet-detail-header'),
+              clipBehavior: Clip.antiAlias,
+              decoration: AppTheme.cardDecoration(
+                radius: AppTheme.radiusLg,
+              ).copyWith(color: AppTheme.primary),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppLayout.scaled(context, 20),
+                      AppLayout.scaled(context, 20),
+                      AppLayout.scaled(context, 20),
+                      0,
+                    ),
+                    child: Text(
+                      widget.name,
+                      key: const ValueKey('wallet-detail-name'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: AppLayout.scaled(context, 20),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  WalletOnchainBalanceCard(
+                    wallet: widget.account,
+                    balanceLoader: widget.balanceLoader,
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppLayout.scaled(context, 20),
+                      0,
+                      AppLayout.scaled(context, 20),
+                      AppLayout.scaled(context, 20),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            key: const ValueKey('wallet-transfer-button'),
+                            style: buttonStyle,
+                            onPressed: _openingAction
+                                ? null
+                                : () => _openAction(
+                                    () => context
+                                        .read<WalletNavigation>()
+                                        .transfer(
+                                          context,
+                                          accountId: widget.account.accountId,
+                                        ),
+                                  ),
+                            child: const Text('转账'),
+                          ),
+                        ),
+                        SizedBox(width: gap),
+                        Expanded(
+                          child: FilledButton(
+                            key: const ValueKey('wallet-receive-button'),
+                            style: buttonStyle,
+                            onPressed: _openingAction
+                                ? null
+                                : () => _openAction(
+                                    () => showWalletQrDialog(
+                                      context,
+                                      accountId: widget.account.accountId,
+                                      accountName: widget.name,
+                                    ),
+                                  ),
+                            child: const Text('收款'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: gap),
+            WalletActionCard(
+              key: widget.actionKey,
+              accountId: widget.account.accountId,
+            ),
+            SizedBox(height: gap),
+            Container(
+              key: const ValueKey('wallet-recent-records-card'),
+              clipBehavior: Clip.antiAlias,
+              decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
+              child: Column(children: _recordRows(context)),
+            ),
+          ],
         ),
-        SizedBox(height: AppLayout.scaled(context, 24)),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   /// 交易记录区块:标题跳转 + 最近 5 条列表。 / Transaction record block: title jump + recent 5 lists.
   List<Widget> _recordRows(BuildContext context) {
@@ -97,8 +199,8 @@ class WalletDetailBody extends StatelessWidget {
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => context.read<WalletNavigation>().history(
-                accountAddress: account.cc58Address,
-                accountId: account.accountId,
+                accountAddress: widget.account.cc58Address,
+                accountId: widget.account.accountId,
               ),
             ),
           );
@@ -125,7 +227,7 @@ class WalletDetailBody extends StatelessWidget {
         ),
       ),
       const Divider(height: 1),
-      if (records.isEmpty)
+      if (widget.records.isEmpty)
         Padding(
           padding: EdgeInsets.symmetric(vertical: AppLayout.scaledValue(36)),
           child: const Center(
@@ -136,8 +238,8 @@ class WalletDetailBody extends StatelessWidget {
           ),
         )
       else
-        ...List.generate(records.length, (index) {
-          final record = records[index];
+        ...List.generate(widget.records.length, (index) {
+          final record = widget.records[index];
           return Column(
             children: [
               // 标题行进入完整列表；单条最近记录直接进入该笔交易详情。 / The title line enters the complete list; a single recent record directly enters the details of the transaction.
@@ -154,375 +256,11 @@ class WalletDetailBody extends StatelessWidget {
                   );
                 },
               ),
-              if (index < records.length - 1) const Divider(height: 1),
+              if (index < widget.records.length - 1) const Divider(height: 1),
             ],
           );
         }),
     ];
-  }
-}
-
-/// 钱包详情页主视觉中的身份区。 / The identity area in the main vision of the wallet details page.
-///
-/// - 与 [WalletOnchainBalanceCard] 共用外层纯色主视觉面板，本组件只负责身份内容。 / - Share the outer solid color main visual panel with [WalletOnchainBalanceCard], and this component is only responsible for the identity content.
-/// - 名称仅展示；重命名统一由“我的钱包”列表菜单处理。 / - The name is only displayed; the renaming is handled by the "My Wallet" list menu.
-/// - 地址完整展示，空间不足时从第二行左对齐换行；复制按钮独立位于分隔线左侧。 / - The address is displayed completely, and when there is not enough space, align the line from the left of the second row; the copy button is independently located on the left side of the dividing line.
-/// - 右侧 QR 入口打开账户二维码弹窗，内容为 QR_V1 `k=5` 账户码（只声明账户）。 / - The QR entrance on the right opens the account QR code pop-up window, and the content is the QR_V1 `k=5` account code (only declare the account).
-///   身份码(`k=3` 用户码)只在用户主页出示,本卡不做「该出哪种码」的运行时判断。 / The identity code (`k=3` user code) is only presented on the user's homepage, and this card does not make runtime judgment of "which code should be issued".
-class WalletIdentityCard extends StatefulWidget {
-  const WalletIdentityCard({
-    super.key,
-    required this.wallet,
-    required this.name,
-    this.evmAddressLoader,
-  });
-
-  final CitizenWalletStateAccount wallet;
-
-  /// 默认使用SDK对已最终确认收款地址的校验。 / Defaults to the SDK finalized receive-address check.
-  final Future<String> Function(String accountId)? evmAddressLoader;
-
-  /// 仅展示调用方提供的名称，不提供详情页改名入口。 / Only the name provided by the caller is displayed, and the name change entrance on the details page is not provided.
-  final String name;
-
-  @override
-  State<WalletIdentityCard> createState() => _WalletIdentityCardState();
-}
-
-class _WalletIdentityCardState extends State<WalletIdentityCard> {
-  bool _copyDialogOpen = false;
-
-  /// 同一复制入口提供两种地址形式；仅允许复制已经确认的EVM别名。 / One copy entry opens both address forms; only a confirmed EVM alias is copied.
-  Future<void> _copyAddress() async {
-    if (_copyDialogOpen) return;
-    _copyDialogOpen = true;
-    try {
-      final accountId = widget.wallet.accountId;
-      final cc58Address = widget.wallet.cc58Address;
-      final ethereum = citizenEvmAddressFromAccountId(accountId);
-      final loader =
-          widget.evmAddressLoader ??
-          context.read<CitizenSdk>().getEvmReceiveAddress;
-      // 立即挂接失败处理：路由构建时读取可能早已完成，关闭路由不得泄漏Future错误。
-      // Attach failure handling immediately: the route can build after an
-      // already-completed read, and dismissing it must not leak a future error.
-      final ready = Future<String>.sync(() => loader(accountId)).then<String?>(
-        (value) => value == ethereum ? value : null,
-        onError: (Object _, StackTrace stack) => null,
-      );
-      var copying = false;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => FutureBuilder<String?>(
-          future: ready,
-          builder: (context, snapshot) {
-            Future<void> copy(String value) async {
-              if (copying) return;
-              copying = true;
-              try {
-                await Clipboard.setData(ClipboardData(text: value));
-                if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                if (mounted) {
-                  ScaffoldMessenger.of(this.context)
-                      .showSnackBar(const SnackBar(content: Text('地址已复制')));
-                }
-              } catch (_) {
-                if (mounted) {
-                  ScaffoldMessenger.of(this.context)
-                      .showSnackBar(const SnackBar(content: Text('复制失败，请重试')));
-                }
-              } finally {
-                copying = false;
-              }
-            }
-
-            return AlertDialog(
-              key: const ValueKey('wallet-address-copy-dialog'),
-              title: const Text('复制'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('公民链地址'),
-                    Text(
-                      cc58Address,
-                      key: const ValueKey('wallet-copy-cc58-address'),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text('以太坊地址'),
-                    Text(
-                      ethereum,
-                      key: const ValueKey('wallet-copy-evm-address'),
-                    ),
-                    if (snapshot.connectionState == ConnectionState.done &&
-                        !snapshot.hasData)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text('以太坊地址尚未确认，请稍后重试'),
-                      )
-                    else if (!snapshot.hasData)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text('正在确认以太坊收款地址…'),
-                      ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  key: const ValueKey('wallet-copy-cc58-button'),
-                  onPressed: () => copy(cc58Address),
-                  child: const Text('公民链地址'),
-                ),
-                TextButton(
-                  key: const ValueKey('wallet-copy-evm-button'),
-                  onPressed: snapshot.hasData
-                      ? () => copy(snapshot.data!)
-                      : null,
-                  child: const Text('以太坊地址'),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('地址读取失败，请稍后重试')));
-      }
-    } finally {
-      _copyDialogOpen = false;
-    }
-  }
-
-  /// 按最终设计稿把完整地址拆成两行： / Split the complete address into two lines according to the final design:
-  /// 第一行预留复制按钮槽位，第二行使用全部可用宽度并保持左对齐。 / Reserve the copy button slot in the first line, and use all available widths and keep left alignment in the second line.
-  ({String firstLine, String secondLine}) _splitAddressForTwoLines(
-    double availableWidth,
-    TextStyle style,
-  ) {
-    final address = widget.wallet.cc58Address;
-    const copySlotWidth = 36.0;
-
-    bool fits(String text, double width) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      return painter.width <= width;
-    }
-
-    if (fits(address, availableWidth - copySlotWidth)) {
-      return (firstLine: address, secondLine: '');
-    }
-
-    var splitAt = 1;
-    for (var split = 1; split < address.length; split += 1) {
-      if (fits(address.substring(0, split), availableWidth - copySlotWidth)) {
-        // 第一行必须尽量排满，第二行只承接第一行确实放不下的剩余地址。 / The first line must be filled as much as possible, and the second line only accepts the remaining addresses that the first line really can't put.
-        splitAt = split;
-      } else {
-        break;
-      }
-    }
-
-    return (
-      firstLine: address.substring(0, splitAt),
-      secondLine: address.substring(splitAt),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      key: const ValueKey('wallet-identity-section'),
-      padding: EdgeInsets.symmetric(
-        horizontal: AppLayout.scaled(context, 20),
-        vertical: AppLayout.scaled(context, 12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // 左侧不放钱包装饰图标，账户信息直接与主视觉的左边距对齐。 / There is no wallet decoration icon on the left side, and the account information is directly aligned with the left distance of the main visual.
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: AppLayout.scaled(context, 44),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      widget.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppLayout.scaled(context, 18),
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        height: AppLayout.compactLineHeight,
-                      ),
-                    ),
-                  ),
-                ),
-                Material(
-                  color: Colors.transparent,
-                  child: SizedBox(
-                    height: AppLayout.scaled(context, 44),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final addressStyle = TextStyle(
-                          fontSize: AppLayout.scaled(context, 12),
-                          height: 1.35,
-                          color: Colors.white.withAlpha(190),
-                          fontFamily: 'monospace',
-                        );
-                        final lines = _splitAddressForTwoLines(
-                          constraints.maxWidth,
-                          addressStyle,
-                        );
-                        return Stack(
-                          children: [
-                            Positioned.fill(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(
-                                  AppTheme.radiusSm,
-                                ),
-                                onTap: _copyAddress,
-                              ),
-                            ),
-                            Positioned(
-                              left: 0,
-                              right: AppLayout.scaled(context, 36),
-                              top: 0,
-                              height: AppLayout.scaled(context, 28),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  lines.firstLine,
-                                  key: const ValueKey(
-                                    'wallet-identity-address-line-1',
-                                  ),
-                                  maxLines: 1,
-                                  textAlign: TextAlign.left,
-                                  style: addressStyle,
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: AppLayout.scaled(context, 22),
-                              height: AppLayout.scaled(context, 22),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  lines.secondLine,
-                                  key: const ValueKey(
-                                    'wallet-identity-address-line-2',
-                                  ),
-                                  maxLines: 1,
-                                  textAlign: TextAlign.left,
-                                  style: addressStyle,
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              // 向左校准 1.25 逻辑像素，使原子图形的可见右缘与 / Shift left by 1.25 logical pixels to align the atom symbol's visible right edge with
-                              // 二维码原子图形的可见左缘到分隔线完全等距。 / Keep the atom symbol's visible left edge at exactly the same distance from the separator.
-                              right: AppLayout.scaled(context, 1.25),
-                              top: 0,
-                              child: Semantics(
-                                key: const ValueKey(
-                                  'wallet-identity-copy-button',
-                                ),
-                                button: true,
-                                label: '复制钱包地址',
-                                child: Tooltip(
-                                  message: '复制钱包地址',
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(
-                                        AppTheme.radiusSm,
-                                      ),
-                                      onTap: _copyAddress,
-                                      child: SizedBox(
-                                        width: AppLayout.scaled(context, 28),
-                                        height: AppLayout.scaled(context, 28),
-                                        child: Transform.translate(
-                                          // 最终确认稿只下移可见图标，不改变原子形状、 / The final approved design moves only the visible icon downward, preserving the atom shape,
-                                          // 点击热区、横向位置或与竖线的视觉等距。 / Click on the hot area, horizontal position or visual equidistance from the vertical line.
-                                          offset: Offset(
-                                            0,
-                                            AppLayout.scaled(context, 4),
-                                          ),
-                                          child: Icon(
-                                            Icons.copy_outlined,
-                                            key: const ValueKey(
-                                              'wallet-identity-copy-icon',
-                                            ),
-                                            size: AppLayout.scaled(context, 12),
-                                            color: Colors.white.withAlpha(210),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // 按真机可见图形边缘校准：复制图标到竖线与竖线到二维码图标等距。 / Edge calibration according to the visible graphic of the real machine: copy the icon to the vertical line and the vertical line to the QR code icon at an equal distance.
-          SizedBox(width: AppLayout.scaled(context, 20)),
-          // 方案 2 明确使用竖线分开账户信息和二维码入口。 / Scheme 2 Clearly use the vertical line to separate the account information and the QR code entrance.
-          Container(
-            key: const ValueKey('wallet-identity-qr-divider'),
-            width: 1,
-            height: AppLayout.scaled(context, 48),
-            color: Colors.white.withAlpha(55),
-          ),
-          SizedBox(width: AppLayout.scaled(context, 16)),
-          // 右：冷热钱包共用二维码弹窗，48×48 满足点击目标。 / Right: Hot and cold wallets share the QR code pop-up window, 48×48 meets the click target.
-          Material(
-            key: const ValueKey('wallet-identity-qr-button'),
-            // 最终确认稿删除二维码白色底，只保留透明点击热区和白色原子图标。 / The final approved design removes the QR code's white background, leaving only the transparent tap target and the white atom icon.
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-              onTap: () => showWalletQrDialog(
-                context,
-                accountId: widget.wallet.accountId,
-                accountName: widget.name,
-              ),
-              child: SizedBox(
-                width: AppLayout.scaled(context, 48),
-                height: AppLayout.scaled(context, 48),
-                child: Icon(
-                  Icons.qr_code_rounded,
-                  key: const ValueKey('wallet-identity-qr-icon'),
-                  color: Colors.white,
-                  size: AppLayout.scaled(context, 24),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -612,6 +350,7 @@ class WalletActionCardState extends State<WalletActionCard> {
     final balance = bank == null
         ? null
         : ClearingBalances.instance.state(
+            network: context.read<CitizenNetwork>(),
             accountId: accountId,
             wssUrl: bank.endpoint.wssUrl,
           );
@@ -628,10 +367,8 @@ class WalletActionCardState extends State<WalletActionCard> {
   Widget build(BuildContext context) {
     return Container(
       key: const ValueKey('wallet-action-card'),
-      decoration: const BoxDecoration(
-        color: AppTheme.surfaceCard,
-        border: Border(bottom: BorderSide(color: AppTheme.divider)),
-      ),
+      clipBehavior: Clip.antiAlias,
+      decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
       padding: EdgeInsets.symmetric(
         vertical: AppLayout.scaled(context, 20),
         horizontal: AppLayout.scaled(context, 12),
@@ -764,7 +501,7 @@ class _RechargeAction extends StatelessWidget {
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 14),
               fontWeight: FontWeight.w600,
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
               height: AppLayout.compactLineHeight,
             ),
           ),
@@ -809,7 +546,7 @@ class _BalanceAction extends StatelessWidget {
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 14),
               fontWeight: FontWeight.w600,
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
               height: AppLayout.compactLineHeight,
             ),
           ),
@@ -851,10 +588,14 @@ Future<void> showWalletQrDialog(
 }) async {
   final String accountAddress;
   try {
-    accountAddress = citizenCc58FromAccountId(accountId);
+    accountAddress = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      accountId,
+    );
   } on FormatException {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('账户标识无效，无法生成二维码')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('账户标识无效，无法生成二维码')));
     return;
   }
   final qrData = await buildWalletAccountQrData(

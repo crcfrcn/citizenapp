@@ -1,3 +1,4 @@
+import 'package:citizen_sdk/citizen_sdk.dart' show CitizenNetwork;
 // 公共目录、城市机构及任职页面。 / Public directory, urban institutions and job pages.
 
 import 'package:citizen_storage/user.dart' as app_store show Entity;
@@ -59,6 +60,7 @@ class _PublicPageState extends State<PublicTab> {
 
   /// 统一详情页入口仓库门面(包装目录仓库;机构界面整合)。 / Unified details page entrance repository facade (packaging catalog repository; institutional interface integration).
   late final InstitutionRepository _institutionRepo = InstitutionRepository(
+    network: context.read<CitizenNetwork>(),
     directory: _repo,
   );
 
@@ -125,7 +127,8 @@ class _PublicPageState extends State<PublicTab> {
       return;
     }
     if (!mounted) return;
-    _cityCache.clear(); // 关键:清掉灌库未完成时缓存的脏市名(001)。 / Key: Clear the dirty market name (001) cached when the irrigation is not completed.
+    _cityCache
+        .clear(); // 关键:清掉灌库未完成时缓存的脏市名(001)。 / Key: Clear the dirty market name (001) cached when the irrigation is not completed.
     await _selectGroup(_selected);
   }
 
@@ -309,9 +312,7 @@ class _PublicPageState extends State<PublicTab> {
       itemBuilder: (context, i) {
         final inst = _subscribed[i];
         return _InstitutionTile(
-          title: inst.shortName?.isNotEmpty == true
-              ? inst.shortName!
-              : inst.fullName,
+          title: inst.shortName,
           // 预 join 的所属地(省名·市名),字典缺失回退 code(repo 已兜底)。 / Prejoined location text (province and city names); fall back to the code if dictionary data is missing, as the repository already does.
           subtitle: _subscribedArea[inst.cidNumber] ?? '',
           onTap: () => _openDetail(inst.cidNumber),
@@ -677,9 +678,7 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
           const Divider(height: 1, color: AppTheme.divider),
       itemBuilder: (context, i) {
         final inst = _items[i];
-        final title = inst.shortName?.isNotEmpty == true
-            ? inst.shortName!
-            : inst.fullName;
+        final title = inst.shortName;
         return ListTile(
           title: Text(
             title,
@@ -705,7 +704,10 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
             MaterialPageRoute<void>(
               builder: (_) => InstitutionDetailPage(
                 cidNumber: inst.cidNumber,
-                repository: InstitutionRepository(directory: widget.repository),
+                repository: InstitutionRepository(
+                  network: context.read<CitizenNetwork>(),
+                  directory: widget.repository,
+                ),
               ),
             ),
           ),

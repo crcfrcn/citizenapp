@@ -1,0 +1,12 @@
+{
+  "@@locale": "ps",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "پښتو",
+  "languageSettings": "د ژبې امستنې",
+  "setLanguage": "ژبه وټاکئ",
+  "followSystem": "د سیسټم ژبه وکاروئ",
+  "applicationSettings": "کاریال",
+  "networkSettings": "د شبکې امستنې",
+  "chinaCitizenChain": "د چین د اتباعو ځنځیر",
+  "citizenChain": "د {country} د اتباعو ځنځیر"
+}

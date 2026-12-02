@@ -1,0 +1,12 @@
+{
+  "@@locale": "bs",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Bosanski",
+  "languageSettings": "Postavke jezika",
+  "setLanguage": "Odaberi jezik",
+  "followSystem": "Prati jezik sistema",
+  "applicationSettings": "Aplikacija",
+  "networkSettings": "Postavke mreže",
+  "chinaCitizenChain": "Građanski lanac Kine",
+  "citizenChain": "Građanski lanac: {country}"
+}

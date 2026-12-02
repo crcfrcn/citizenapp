@@ -1,0 +1,12 @@
+{
+  "@@locale": "ru",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Русский",
+  "languageSettings": "Настройки языка",
+  "setLanguage": "Выбрать язык",
+  "followSystem": "Использовать язык системы",
+  "applicationSettings": "Приложение",
+  "networkSettings": "Настройки сети",
+  "chinaCitizenChain": "Гражданская цепь Китая",
+  "citizenChain": "Гражданская цепь: {country}"
+}

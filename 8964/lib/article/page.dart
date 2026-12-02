@@ -635,7 +635,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('已删除'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
       Navigator.of(context).pop(const SquarePostDetailResult(deleted: true));

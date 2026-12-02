@@ -61,6 +61,7 @@ void _registerService() {
     final reads0 = TestWalletReads();
     final reads1 = TestTransactionCalls();
     return OnchainPaymentService(
+      network: testCitizenNetwork,
       getWalletState: reads0.getWalletState,
       prepareTransaction: reads1.prepareTransaction,
       cancelPreparedTransaction: reads1.cancelPreparedTransaction,
@@ -69,9 +70,13 @@ void _registerService() {
   })();
   test('Ethereum已有映射优先使用同块32字节账户', () async {
     final mapped = Uint8List.fromList(List.filled(32, 0xbb));
-    final recipient = await _ethereumService(mapped: mapped)
-        .resolveRecipient(address: _ethereum);
-    expect(recipient.address, citizenCc58FromAccountIdBytes(mapped));
+    final recipient = await _ethereumService(
+      mapped: mapped,
+    ).resolveRecipient(address: _ethereum);
+    expect(
+      recipient.address,
+      citizenCc58FromAccountIdBytes(testCitizenNetwork, mapped),
+    );
     expect(recipient.blockHash, _block.hash);
   });
   test('无映射时补EE，0x与对应CC58生成完全相同的原交易调用', () async {
@@ -79,7 +84,7 @@ void _registerService() {
       ..._ethereumBytes,
       ...List.filled(12, 0xee),
     ]);
-    final cc58 = citizenCc58FromAccountIdBytes(expected);
+    final cc58 = citizenCc58FromAccountIdBytes(testCitizenNetwork, expected);
     for (final address in [
       _ethereum,
       _ethereum.toLowerCase(),
@@ -89,13 +94,14 @@ void _registerService() {
         address: ' $address ',
       );
       expect(recipient.address, cc58);
-      final native = await OnchainPaymentService().resolveRecipient(
-        address: cc58,
-      );
+      final native = await OnchainPaymentService(
+        network: testCitizenNetwork,
+      ).resolveRecipient(address: cc58);
       Future<Uint8List> encode(String address) async {
         late Uint8List captured;
-        await _transferService(onCall: (call) => captured = call)
-            .prepareTransfer(_draft(address, remark: '测试'));
+        await _transferService(
+          onCall: (call) => captured = call,
+        ).prepareTransfer(_draft(address, remark: '测试'));
         return captured;
       }
 
@@ -107,7 +113,10 @@ void _registerService() {
     late Uint8List call;
     final destination = Uint8List.fromList(List<int>.filled(32, 0x11));
     await _transferService(onCall: (value) => call = value).prepareTransfer(
-      _draft(citizenCc58FromAccountIdBytes(destination), remark: 'ab'),
+      _draft(
+        citizenCc58FromAccountIdBytes(testCitizenNetwork, destination),
+        remark: 'ab',
+      ),
     );
     expect(call, [
       4,
@@ -123,7 +132,10 @@ void _registerService() {
   });
 
   test('非法金额、地址和超长 UTF-8 备注在 SDK 准备前拒绝', () async {
-    final valid = citizenCc58FromAccountId('0x${'11' * 32}');
+    final valid = citizenCc58FromAccountId(
+      testCitizenNetwork,
+      '0x${'11' * 32}',
+    );
     final service = _transferService(onCall: (_) => fail('非法草稿不得准备'));
     for (final draft in [
       _draft(valid, amount: BigInt.zero),
@@ -147,7 +159,7 @@ void _registerService() {
     );
     await expectLater(
       service.prepareTransfer(
-        _draft(citizenCc58FromAccountId('0x${'11' * 32}')),
+        _draft(citizenCc58FromAccountId(testCitizenNetwork, '0x${'11' * 32}')),
       ),
       throwsA(isA<OnchainPaymentException>()),
     );
@@ -189,7 +201,9 @@ void _registerService() {
       '0x6d66a0cB155051055F3FB3Cc73d9230D3Fb4D5B5',
     ]) {
       await expectLater(
-        OnchainPaymentService().resolveRecipient(address: address),
+        OnchainPaymentService(
+          network: testCitizenNetwork,
+        ).resolveRecipient(address: address),
         throwsFormatException,
       );
     }
@@ -199,18 +213,21 @@ void _registerService() {
     for (final address in [
       '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
       'invalid',
-      '${citizenCc58FromAccountIdBytes(account)}1',
+      '${citizenCc58FromAccountIdBytes(testCitizenNetwork, account)}1',
     ]) {
       await expectLater(
-        OnchainPaymentService().resolveRecipient(address: address),
+        OnchainPaymentService(
+          network: testCitizenNetwork,
+        ).resolveRecipient(address: address),
         throwsFormatException,
       );
     }
   });
   test('历史映射回填期间缺映射不能降级到另一个账户', () async {
     await expectLater(
-      _ethereumService(migrationPending: true)
-          .resolveRecipient(address: _ethereum),
+      _ethereumService(
+        migrationPending: true,
+      ).resolveRecipient(address: _ethereum),
       throwsStateError,
     );
     final mapped = Uint8List.fromList(List.filled(32, 0xaa));
@@ -218,7 +235,10 @@ void _registerService() {
       mapped: mapped,
       migrationPending: true,
     ).resolveRecipient(address: _ethereum);
-    expect(recipient.address, citizenCc58FromAccountIdBytes(mapped));
+    expect(
+      recipient.address,
+      citizenCc58FromAccountIdBytes(testCitizenNetwork, mapped),
+    );
   });
 
   test('映射读取失败原样抛出，坏长度不降级补EE', () async {
@@ -229,8 +249,9 @@ void _registerService() {
     );
     for (final length in [0, 20, 31, 33]) {
       await expectLater(
-        _ethereumService(mapped: Uint8List(length))
-            .resolveRecipient(address: _ethereum),
+        _ethereumService(
+          mapped: Uint8List(length),
+        ).resolveRecipient(address: _ethereum),
         throwsFormatException,
       );
     }
@@ -293,11 +314,14 @@ void _registerService() {
     );
     final reader = _Reader(binding);
     final target = await service(reader).resolveRecipient(
-      address: citizenCc58FromAccountId('0x${'bb' * 32}'),
+      address: citizenCc58FromAccountId(testCitizenNetwork, '0x${'bb' * 32}'),
       cidNumber: _cid,
     );
     expect(reader.reads, 1);
-    expect(target.address, citizenCc58FromAccountId(binding.accountIdText));
+    expect(
+      target.address,
+      citizenCc58FromAccountId(testCitizenNetwork, binding.accountIdText),
+    );
     expect(target.cidNumber, _cid);
     expect(target.bindRev, 2);
     expect(target.blockHash, binding.block!.hash);
@@ -306,7 +330,7 @@ void _registerService() {
     final reader = _Reader(null);
     await expectLater(
       service(reader).resolveRecipient(
-        address: citizenCc58FromAccountId('0x${'bb' * 32}'),
+        address: citizenCc58FromAccountId(testCitizenNetwork, '0x${'bb' * 32}'),
         cidNumber: _cid,
       ),
       throwsStateError,
@@ -315,7 +339,10 @@ void _registerService() {
   });
   test('直接账户转账不解析CID', () async {
     final reader = _Reader(null);
-    final address = citizenCc58FromAccountId('0x${'bb' * 32}');
+    final address = citizenCc58FromAccountId(
+      testCitizenNetwork,
+      '0x${'bb' * 32}',
+    );
     expect(
       (await service(reader).resolveRecipient(address: address)).address,
       address,
@@ -368,6 +395,7 @@ OnchainPaymentService _transferService({
   Future<void> Function(String)? onCancel,
   int preparedSpec = 1,
 }) => OnchainPaymentService(
+  network: testCitizenNetwork,
   getBestHead: () async => _best,
   getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
   getWalletState: () => testCitizenOperation(testCitizenWalletState),
@@ -515,6 +543,7 @@ OnchainPaymentService _ethereumService({
   bool migrationPending = false,
   void Function()? onStorage,
 }) => OnchainPaymentService(
+  network: testCitizenNetwork,
   getFinalizedHead: () async => _block,
   getRuntimeContext: (block) async {
     expect(identical(block, _block), isTrue);

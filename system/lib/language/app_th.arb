@@ -1,0 +1,12 @@
+{
+  "@@locale": "th",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "ไทย",
+  "languageSettings": "การตั้งค่าภาษา",
+  "setLanguage": "เลือกภาษา",
+  "followSystem": "ใช้ภาษาของระบบ",
+  "applicationSettings": "แอป",
+  "networkSettings": "การตั้งค่าเครือข่าย",
+  "chinaCitizenChain": "เชนพลเมืองจีน",
+  "citizenChain": "เชนพลเมือง{country}"
+}

@@ -370,7 +370,7 @@ class PublicInstitutionBundleLoader {
     if (genesisHash.isNotEmpty &&
         snapshotBlockHash.isNotEmpty &&
         publicInstitutionRoot.isNotEmpty) {
-      return '$genesisHash:$snapshotBlockHash:$publicInstitutionRoot';
+      return '$genesisHash:$snapshotBlockHash:$publicInstitutionRoot:${manifest['version']}';
     }
     return manifest['version'] as String? ?? '0';
   }
@@ -422,8 +422,12 @@ class PublicInstitutionBundleLoader {
   ) {
     if (old == null) return false;
     return old.cidNumber == dto.cidNumber &&
-        old.fullName == (dto.fullName ?? dto.cidNumber) &&
+        old.fullName == dto.fullName &&
         old.shortName == dto.shortName &&
+        old.fullNameZh == dto.fullNameZh &&
+        old.shortNameZh == dto.shortNameZh &&
+        old.fullNameEn == dto.fullNameEn &&
+        old.shortNameEn == dto.shortNameEn &&
         old.cidState == dto.cidState &&
         old.provinceCode == dto.provinceCode &&
         old.cityCode == dto.cityCode &&

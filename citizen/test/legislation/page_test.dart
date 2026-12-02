@@ -1,3 +1,4 @@
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 // 验证原首帧行为。 / Verify the behavior of the original first frame.
 
 import 'dart:async';
@@ -30,7 +31,7 @@ import 'package:citizen_testing/institution/navigation.dart';
 
 class _PendingInstitutionRepository extends InstitutionRepository {
   _PendingInstitutionRepository(PublicInstitutionRepository directory)
-    : super(directory: directory);
+    : super(network: testCitizenNetwork, directory: directory);
 
   final Completer<List<Institution>> completer = Completer<List<Institution>>();
 

@@ -120,7 +120,8 @@ abstract final class AppLayout {
     final scale = visualScale(context);
     final verticalPadding = 14.0 * scale;
     final textGap = 3.0 * scale;
-    final textHeight = scaledLineHeight(
+    final textHeight =
+        scaledLineHeight(
           context,
           fontSize: rowTitleFontSize,
           height: compactLineHeight,
@@ -164,12 +165,9 @@ class AppTheme {
   static const Color surfaceMuted = Color(0xFFF5F7FA);
 
   /// 主色（翠绿品牌色） / Main color (emerald green brand color)
-  static const Color primaryLight = Color(0xFF4DB6AC);
-  static const Color primary = Color(0xFF007A74);
-  static const Color primaryDark = Color(0xFF005A55);
+  static const Color primary = Color(0xFF019473);
 
   /// 辅助色 / Auxiliary color
-  static const Color accent = Color(0xFF26A69A);
   static const Color gold = Color(0xFFE5A100);
 
   /// 文字色 / Text color
@@ -205,7 +203,7 @@ class AppTheme {
   static const Color rejected = Color(0xFFEF4444);
   // 渐变 / Change gradually
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF26A69A), Color(0xFF00796B)],
+    colors: [primary, primary],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -227,7 +225,7 @@ class AppTheme {
       ),
       boxShadow: [
         BoxShadow(
-          color: const Color(0xFF0B3D2E).withAlpha(selected ? 16 : 8),
+          color: primary.withAlpha(selected ? 16 : 8),
           blurRadius: AppLayout.scaledValue(selected ? 12 : 6),
           offset: Offset(0, AppLayout.scaledValue(2)),
         ),
@@ -239,9 +237,7 @@ class AppTheme {
   static BoxDecoration bannerDecoration(Color color) {
     return BoxDecoration(
       color: color.withAlpha(18),
-      borderRadius: BorderRadius.circular(
-        AppLayout.scaledValue(radiusMd),
-      ),
+      borderRadius: BorderRadius.circular(AppLayout.scaledValue(radiusMd)),
       border: Border.all(color: color.withAlpha(50)),
     );
   }
@@ -286,7 +282,7 @@ class AppTheme {
       colorScheme: const ColorScheme.light(
         primary: primary,
         onPrimary: Colors.white,
-        secondary: accent,
+        secondary: primary,
         onSecondary: Colors.white,
         surface: surfaceCard,
         onSurface: textPrimary,
@@ -697,27 +693,27 @@ class AppTheme {
 /// Fade + slide-up transition for secondary pages.
 class FadeSlideRoute<T> extends PageRouteBuilder<T> {
   FadeSlideRoute({required this.page})
-      : super(
-          pageBuilder: (context, animation, secondaryAnimation) => page,
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            );
-            return FadeTransition(
-              opacity: curved,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.05),
-                  end: Offset.zero,
-                ).animate(curved),
-                child: child,
-              ),
-            );
-          },
-          transitionDuration: const Duration(milliseconds: 300),
-          reverseTransitionDuration: const Duration(milliseconds: 250),
-        );
+    : super(
+        pageBuilder: (context, animation, secondaryAnimation) => page,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.05),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 250),
+      );
 
   final Widget page;
 }

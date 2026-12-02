@@ -103,7 +103,7 @@ class Current implements CurrentUserContext {
       walletIndex: 0,
       accountIndex: 0,
       accountId: ownerAccount,
-      cc58Address: citizenCc58FromAccountId(ownerAccount),
+      cc58Address: citizenCc58FromAccountId(testCitizenNetwork, ownerAccount),
       name: '测试',
       createdAtMillis: BigInt.one,
       isDefault: true,
@@ -320,7 +320,8 @@ void suite122() {
     sdk = opened.sdk;
     await sdk
         .importWallet(
-          mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+          mnemonic:
+              "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
         )
         .result;
     ownerAccount =

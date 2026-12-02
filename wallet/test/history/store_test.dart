@@ -1,8 +1,11 @@
 // 验证本地交易记录状态。 / Verify the status of local transaction records.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' show UserIsar;
-import 'package:citizen_storage/user.dart' as wallet_store show WalletCursor, Entry;
+import 'package:citizen_storage/user.dart'
+    as wallet_store
+    show WalletCursor, Entry;
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/database.dart';
@@ -21,30 +24,46 @@ void main() {
     String txHash = '0xabc',
     String executionId = 'execution-1',
     String? callHash,
-    CitizenTransactionHistoryStatus status = CitizenTransactionHistoryStatus.pending,
+    CitizenTransactionHistoryStatus status =
+        CitizenTransactionHistoryStatus.pending,
     String? blockHash,
     int? blockNumber,
     int? extrinsicIndex,
     String? failReason,
   }) {
     final inBlock = status == CitizenTransactionHistoryStatus.inBlock;
-    final block = blockHash == null ? null : CitizenBlockRef(
-      hash: blockHash,
-      number: BigInt.from(blockNumber ?? 0),
-      finality: inBlock ? CitizenBlockFinality.best : CitizenBlockFinality.finalized,
-    );
+    final block = blockHash == null
+        ? null
+        : CitizenBlockRef(
+            hash: blockHash,
+            number: BigInt.from(blockNumber ?? 0),
+            finality: inBlock
+                ? CitizenBlockFinality.best
+                : CitizenBlockFinality.finalized,
+          );
     return CitizenTransactionHistoryRecord(
-      executionId: executionId, sourceAccountId: fromAccountId,
-      callDataHash: callHash ?? '0x${'11' * 32}', transactionHash: txHash,
-      status: status, block: block,
-      execution: block == null || extrinsicIndex == null ? null : CitizenExecution(
-        status: status == CitizenTransactionHistoryStatus.finalizedFailed
-            ? CitizenExecutionStatus.failed : CitizenExecutionStatus.success,
-        block: block, extrinsicIndex: extrinsicIndex,
-        dispatchVariant: null, palletIndex: null, errorIndex: null,
-      ),
-      replacementHash: null, createdAtMillis: BigInt.one,
-      updatedAtMillis: BigInt.from(2), poolRejectionReason: failReason,
+      executionId: executionId,
+      sourceAccountId: fromAccountId,
+      callDataHash: callHash ?? '0x${'11' * 32}',
+      transactionHash: txHash,
+      status: status,
+      block: block,
+      execution: block == null || extrinsicIndex == null
+          ? null
+          : CitizenExecution(
+              status: status == CitizenTransactionHistoryStatus.finalizedFailed
+                  ? CitizenExecutionStatus.failed
+                  : CitizenExecutionStatus.success,
+              block: block,
+              extrinsicIndex: extrinsicIndex,
+              dispatchVariant: null,
+              palletIndex: null,
+              errorIndex: null,
+            ),
+      replacementHash: null,
+      createdAtMillis: BigInt.one,
+      updatedAtMillis: BigInt.from(2),
+      poolRejectionReason: failReason,
     );
   }
 
@@ -81,19 +100,19 @@ void main() {
     expect((await LocalTxStore.upgradeHistoryCursor(upgraded)).cursorBlock, 4);
   });
 
-  test('对方地址取真实收发双方，净余额因费用为负也不改变收款方向', () {
-    final owner = citizenCc58FromAccountId(fromAccountId);
-    final peer = citizenCc58FromAccountId('0x${'bb' * 32}');
+  test('收付款地址取真实双方，净余额因费用为负也不改变收款方向', () {
+    final owner = citizenCc58FromAccountId(testCitizenNetwork, fromAccountId);
+    final peer = citizenCc58FromAccountId(testCitizenNetwork, '0x${'bb' * 32}');
     final incoming = wallet_store.Entry()
       ..accountId = fromAccountId
       ..fromAddress = peer
       ..toAddress = owner
       ..amountDelta = '-1';
-    expect(incoming.peerAddress, peer);
+    expect(incoming.peerAddress(testCitizenNetwork), peer);
     incoming
       ..fromAddress = owner
       ..toAddress = peer;
-    expect(incoming.peerAddress, peer);
+    expect(incoming.peerAddress(testCitizenNetwork), peer);
   });
 
   // 只使用合成账户和金额，覆盖接入前后的同表数据及账户隔离。 / Only use synthetic accounts and amounts, covering the same table data and account isolation before and after access.
@@ -161,10 +180,14 @@ void main() {
         ..executionId = source == 'local_submit' ? '' : 'execution-1'
         ..callHash = source == 'local_submit' ? '' : '0x${'11' * 32}';
       await LocalTxStore.upsert(row);
-      await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.finalizedSuccess,        txHash: '0xabc',
-        executionId: row.executionId!,
-        callHash: row.callHash!,    ));
+      await LocalTxStore.applyExecution(
+        execution(
+          status: CitizenTransactionHistoryStatus.finalizedSuccess,
+          txHash: '0xabc',
+          executionId: row.executionId!,
+          callHash: row.callHash!,
+        ),
+      );
       expect(
         (await LocalTxStore.readEntry(row.rowId))?.entryState,
         LocalTxStore.statusPending,
@@ -172,14 +195,13 @@ void main() {
     }
   });
 
-  Future<void> insert({String txHash = '0xabc'}) =>
-      LocalTxStore.applyExecution(
-        execution(txHash: txHash),
-        amountFen: BigInt.from(100),
-        fromAddress: fromAddress,
-        toAddress: toAddress,
-        txNote: '备注',
-      );
+  Future<void> insert({String txHash = '0xabc'}) => LocalTxStore.applyExecution(
+    execution(txHash: txHash),
+    amountFen: BigInt.from(100),
+    fromAddress: fromAddress,
+    toAddress: toAddress,
+    txNote: '备注',
+  );
 
   test('App 业务字段与 SDK execution/hash 关联后只保留一条记录', () async {
     await insert();
@@ -199,27 +221,35 @@ void main() {
 
   test('inBlock 和 finalized 只投影 SDK 事实，原主键不变', () async {
     await insert();
-    final before = (await LocalTxStore.queryByAccountId(fromAccountId))
-        .single
-        .rowId;
+    final before = (await LocalTxStore.queryByAccountId(
+      fromAccountId,
+    )).single.rowId;
 
-    await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.inBlock,      txHash: '0xabc',
-      executionId: 'execution-1',
-      callHash: '0x${'11' * 32}',
-      blockHash: '0x${'22' * 32}',    ));
+    await LocalTxStore.applyExecution(
+      execution(
+        status: CitizenTransactionHistoryStatus.inBlock,
+        txHash: '0xabc',
+        executionId: 'execution-1',
+        callHash: '0x${'11' * 32}',
+        blockHash: '0x${'22' * 32}',
+      ),
+    );
     expect(
       (await LocalTxStore.queryByAccountId(fromAccountId)).single.entryState,
       LocalTxStore.statusInBlock,
     );
 
-    await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.finalizedSuccess,      txHash: '0xabc',
-      executionId: 'execution-1',
-      callHash: '0x${'11' * 32}',
-      blockHash: '0x${'22' * 32}',
-      blockNumber: 9,
-      extrinsicIndex: 2,    ));
+    await LocalTxStore.applyExecution(
+      execution(
+        status: CitizenTransactionHistoryStatus.finalizedSuccess,
+        txHash: '0xabc',
+        executionId: 'execution-1',
+        callHash: '0x${'11' * 32}',
+        blockHash: '0x${'22' * 32}',
+        blockNumber: 9,
+        extrinsicIndex: 2,
+      ),
+    );
     final after = (await LocalTxStore.queryByAccountId(fromAccountId)).single;
     expect(after.rowId, before);
     expect(after.entryState, LocalTxStore.statusFinalized);
@@ -229,11 +259,15 @@ void main() {
 
   test('SDK 交易池拒绝只更新失败展示，不丢失业务字段', () async {
     await insert(txHash: '0xdef');
-    await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.poolRejected,      txHash: '0xdef',
-      executionId: 'execution-1',
-      callHash: '0x${'11' * 32}',
-      failReason: 'pool rejected',    ));
+    await LocalTxStore.applyExecution(
+      execution(
+        status: CitizenTransactionHistoryStatus.poolRejected,
+        txHash: '0xdef',
+        executionId: 'execution-1',
+        callHash: '0x${'11' * 32}',
+        failReason: 'pool rejected',
+      ),
+    );
 
     final record = (await LocalTxStore.queryByAccountId(fromAccountId)).single;
     expect(record.entryState, LocalTxStore.statusFailed);
@@ -245,15 +279,23 @@ void main() {
   test('拒绝 executionId 或 callDataHash 不匹配的 SDK 状态投影', () async {
     await insert();
 
-    await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.finalizedSuccess,      txHash: '0xabc',
-      executionId: 'other-execution',
-      callHash: '0x${'11' * 32}',    ));
-    await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.poolRejected,      txHash: '0xabc',
-      executionId: 'execution-1',
-      callHash: '0x${'22' * 32}',
-      failReason: 'must-not-apply',    ));
+    await LocalTxStore.applyExecution(
+      execution(
+        status: CitizenTransactionHistoryStatus.finalizedSuccess,
+        txHash: '0xabc',
+        executionId: 'other-execution',
+        callHash: '0x${'11' * 32}',
+      ),
+    );
+    await LocalTxStore.applyExecution(
+      execution(
+        status: CitizenTransactionHistoryStatus.poolRejected,
+        txHash: '0xabc',
+        executionId: 'execution-1',
+        callHash: '0x${'22' * 32}',
+        failReason: 'must-not-apply',
+      ),
+    );
 
     final record = (await LocalTxStore.queryByAccountId(fromAccountId)).single;
     expect(record.entryState, LocalTxStore.statusPending);
@@ -262,9 +304,9 @@ void main() {
 
   test('finalized 业务事件合并后保留原主键 且不覆盖 SDK 状态', () async {
     await insert();
-    final rowId = (await LocalTxStore.queryByAccountId(fromAccountId))
-        .single
-        .rowId;
+    final rowId = (await LocalTxStore.queryByAccountId(
+      fromAccountId,
+    )).single.rowId;
 
     await LocalTxStore.upsertBlockTransferEvent(
       accountId: fromAccountId,
@@ -287,13 +329,17 @@ void main() {
     expect(records.single.executionId, 'execution-1');
     expect(records.single.entryState, LocalTxStore.statusPending);
 
-    await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.finalizedSuccess,      txHash: '0xabc',
-      executionId: 'execution-1',
-      callHash: '0x${'11' * 32}',
-      blockHash: '0x${'33' * 32}',
-      blockNumber: 10,
-      extrinsicIndex: 2,    ));
+    await LocalTxStore.applyExecution(
+      execution(
+        status: CitizenTransactionHistoryStatus.finalizedSuccess,
+        txHash: '0xabc',
+        executionId: 'execution-1',
+        callHash: '0x${'11' * 32}',
+        blockHash: '0x${'33' * 32}',
+        blockNumber: 10,
+        extrinsicIndex: 2,
+      ),
+    );
     expect(
       (await LocalTxStore.queryByAccountId(fromAccountId)).single.entryState,
       LocalTxStore.statusFinalized,
@@ -510,13 +556,17 @@ void main() {
     expect(record.feeAmount, '10');
     expect(record.entryState, LocalTxStore.statusPending);
     expect((await LocalTxStore.historyCursor(fromAccountId))!.cursorBlock, 10);
-    await LocalTxStore.applyExecution(execution(
-      status: CitizenTransactionHistoryStatus.finalizedFailed,      txHash: '0xabc',
-      executionId: 'execution-1',
-      callHash: '0x${'11' * 32}',
-      blockHash: '0x${'33' * 32}',
-      blockNumber: 10,
-      extrinsicIndex: 2,    ));
+    await LocalTxStore.applyExecution(
+      execution(
+        status: CitizenTransactionHistoryStatus.finalizedFailed,
+        txHash: '0xabc',
+        executionId: 'execution-1',
+        callHash: '0x${'11' * 32}',
+        blockHash: '0x${'33' * 32}',
+        blockNumber: 10,
+        extrinsicIndex: 2,
+      ),
+    );
     expect(
       (await LocalTxStore.queryByAccountId(fromAccountId)).single.entryState,
       LocalTxStore.statusFailed,

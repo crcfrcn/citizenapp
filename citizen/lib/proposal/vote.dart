@@ -1,3 +1,4 @@
+import 'package:provider/provider.dart';
 // 内部投票服务及投票组件。 / Internal voting service and voting components.
 
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -6,9 +7,11 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket;
 import 'dart:typed_data';
 import 'dart:convert';
-import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStorageCodec;
+import 'package:citizen_citizen/institution/codec.dart'
+    show InstitutionRoleStorageCodec;
 import 'package:citizen_citizen/data.dart' show PalletRegistry;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
 
 // 统一展示提案标题、展示号、计票进度、投票动作和状态。 / Uniformly display the title of the proposal, the display number, the progress of vote counting, the voting action and the status.
 
@@ -40,14 +43,14 @@ class ProposalCardHeader extends StatelessWidget {
                   vertical: 1,
                 ),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryDark.withValues(alpha: 0.08),
+                  color: AppTheme.primary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
                 ),
                 child: Text(
                   name,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(10),
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                   maxLines: 1,
                   softWrap: false,
@@ -63,7 +66,7 @@ class ProposalCardHeader extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(15),
                 fontWeight: FontWeight.w600,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
               maxLines: 1,
               softWrap: false,
@@ -114,7 +117,7 @@ class ProposalVoteProgress extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaled(context, 12)),
@@ -125,7 +128,7 @@ class ProposalVoteProgress extends StatelessWidget {
                 minHeight: AppLayout.scaled(context, 10),
                 backgroundColor: AppTheme.border,
                 valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppTheme.primaryDark,
+                  AppTheme.primary,
                 ),
               ),
             ),
@@ -138,7 +141,7 @@ class ProposalVoteProgress extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 14),
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
                 Text(
@@ -206,7 +209,7 @@ class ProposalAdminVoteList extends StatelessWidget {
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 16),
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.primaryDark,
+                  color: AppTheme.primary,
                 ),
               ),
             ),
@@ -224,14 +227,17 @@ class ProposalAdminVoteList extends StatelessWidget {
                 final vote = adminVotes[ticketKey];
                 final cc58 = accountId == null
                     ? null
-                    : citizenCc58FromAccountId(accountId);
+                    : citizenCc58FromAccountId(
+                        context.read<CitizenNetwork>(),
+                        accountId,
+                      );
                 final isProposer = proposerCc58 != null && proposerCc58 == cc58;
 
                 return ListTile(
                   dense: true,
                   leading: CircleAvatar(
                     radius: AppLayout.scaled(context, 16),
-                    backgroundColor: AppTheme.primaryDark.withValues(
+                    backgroundColor: AppTheme.primary.withValues(
                       alpha: 0.08,
                     ),
                     child: Text(
@@ -239,7 +245,7 @@ class ProposalAdminVoteList extends StatelessWidget {
                       style: TextStyle(
                         fontSize: AppLayout.scaled(context, 12),
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryDark,
+                        color: AppTheme.primary,
                       ),
                     ),
                   ),
@@ -475,7 +481,7 @@ class ProposalVoteActions extends StatelessWidget {
                     isExpanded: true,
                     icon: const Icon(
                       Icons.arrow_drop_down,
-                      color: AppTheme.primaryDark,
+                      color: AppTheme.primary,
                     ),
                     items: votableWallets.map((w) {
                       return DropdownMenuItem<int>(
@@ -1030,7 +1036,10 @@ class InternalVoteService {
       String response,
     )?
     consumePreparedTransactionQrResponse,
-  }) : _buildCall = buildCall ?? transactions?.buildCall ?? chain?.buildCall ??
+  }) : _buildCall =
+           buildCall ??
+           transactions?.buildCall ??
+           chain?.buildCall ??
            ((pallet, method, fields) => throw StateError('未配置buildCall')),
        _queryFactory =
            queryFactory ??
@@ -1150,7 +1159,9 @@ class InternalVoteService {
       ticket = (variant: 'Personal', fields: const []);
     } else {
       final bytes = Uint8List.fromList(utf8.encode(voterRoleCode));
-      if (voterRoleCode != voterRoleCode.trim() || bytes.isEmpty || bytes.length > 64) {
+      if (voterRoleCode != voterRoleCode.trim() ||
+          bytes.isEmpty ||
+          bytes.length > 64) {
         throw ArgumentError('voter_role_code 超过 64 字节');
       }
       ticket = (variant: 'InstitutionRole', fields: [bytes]);
@@ -1216,7 +1227,10 @@ class InternalVoteService {
     if (event.fieldUnsigned('proposal_id') != proposalId ||
         fields['approve'] != approve ||
         _hexEncode(event.fieldBytes('who')) != _hexEncode(signerPublicKey) ||
-        !ProposalQueryService.eventOptionalText(fields['voter_role_code'], voterRoleCode)) {
+        !ProposalQueryService.eventOptionalText(
+          fields['voter_role_code'],
+          voterRoleCode,
+        )) {
       throw StateError('内部投票事件与本次提案、签署人、岗位或方向不一致');
     }
     if (actorCidNumber != null) {

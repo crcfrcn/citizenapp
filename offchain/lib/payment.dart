@@ -79,7 +79,8 @@ class OffchainClearingPayPage extends StatefulWidget {
 enum _PageState { loading, ready, submitting, unverified, error }
 
 class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
-  static const int _expiresInBlocks = 100; // 仅按块高留余量，不承诺固定墙钟有效期 / Only leave the margin according to the height of the block, and do not promise to fix the validity period of the wall clock.
+  static const int _expiresInBlocks =
+      100; // 仅按块高留余量，不承诺固定墙钟有效期 / Only leave the margin according to the height of the block, and do not promise to fix the validity period of the wall clock.
 
   _PageState _state = _PageState.loading;
   String _errorMessage = '';
@@ -196,7 +197,10 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
     setState(() => _state = _PageState.submitting);
     try {
       final payer = citizenAccountIdBytes(widget.wallet.accountId);
-      final recipient = citizenAccountIdBytesFromCc58(widget.toAddress.trim());
+      final recipient = citizenAccountIdBytesFromCc58(
+        context.read<CitizenNetwork>(),
+        widget.toAddress.trim(),
+      );
       final nonce = await _nodeRpc.queryNextNonce(widget.wallet.cc58Address);
       final payerBankCidBytes = Uint8List.fromList(utf8.encode(_payerBankCid!));
       final recipientBankCidBytes = Uint8List.fromList(
@@ -454,19 +458,19 @@ Future<void> proceedOffchainPayment({
   required QrScanTransferResult result,
 }) async {
   if (result.bank == null || result.bank!.isEmpty) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('该收款码不支持扫码支付(未绑定清算行)')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('该收款码不支持扫码支付(未绑定清算行)')));
     return;
   }
 
-  final directory = ClearingBankDirectory(
-    chain: context.read<CitizenSdk>(),
-  );
+  final directory = ClearingBankDirectory(chain: context.read<CitizenSdk>());
   final endpoint = await directory.fetchEndpoint(result.bank!);
   if (!context.mounted) return;
   if (endpoint == null) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('收款方清算行尚未声明节点,无法扫码支付')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('收款方清算行尚未声明节点,无法扫码支付')));
     return;
   }
 

@@ -28,7 +28,11 @@ import 'package:citizen_citizen/institution/data.dart'
 class InstitutionProposalCodec {
   InstitutionProposalCodec._();
 
-  static InstitutionProposalInfo? decode(BigInt id, Uint8List raw) {
+  static InstitutionProposalInfo? decode(
+    CitizenNetwork network,
+    BigInt id,
+    Uint8List raw,
+  ) {
     try {
       final outer = _Reader(raw);
       final length = outer.count(102400);
@@ -43,10 +47,14 @@ class InstitutionProposalCodec {
       if (action == 2) {
         final cid = read.text(32);
         final account = citizenAccountIdFromBytes(read.take(32)).substring(2);
-        final beneficiary = citizenCc58FromAccountIdBytes(read.take(32));
-        final proposer = citizenCc58FromAccountIdBytes(read.take(32));
+        final beneficiary = citizenCc58FromAccountIdBytes(
+          network,
+          read.take(32),
+        );
+        final proposer = citizenCc58FromAccountIdBytes(network, read.take(32));
         read.finish();
         return CloseProposalInfo(
+          network: network,
           proposalId: id,
           actorCidNumber: cid,
           institutionAccountId: account,
@@ -119,7 +127,7 @@ class InstitutionProposalCodec {
           rows.add(
             InstitutionDetailRow(
               '新增账户：$name',
-              citizenCc58FromAccountIdBytes(bytes),
+              citizenCc58FromAccountIdBytes(network, bytes),
               copyable: true,
             ),
           );
@@ -127,7 +135,7 @@ class InstitutionProposalCodec {
         rows.add(
           InstitutionDetailRow(
             '发起账户',
-            citizenCc58FromAccountIdBytes(read.take(32)),
+            citizenCc58FromAccountIdBytes(network, read.take(32)),
             copyable: true,
           ),
         );

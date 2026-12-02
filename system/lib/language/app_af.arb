@@ -1,0 +1,12 @@
+{
+  "@@locale": "af",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Afrikaans",
+  "languageSettings": "Taalinstellings",
+  "setLanguage": "Stel taal",
+  "followSystem": "Volg stelseltaal",
+  "applicationSettings": "Toepassing",
+  "networkSettings": "Netwerkinstellings",
+  "chinaCitizenChain": "China se burgerketting",
+  "citizenChain": "Burgerketting van {country}"
+}

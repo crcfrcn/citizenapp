@@ -51,6 +51,7 @@ import 'package:citizenapp/security/pin.dart';
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
+import 'package:citizen_system/language.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_system/update/view.dart';
@@ -295,8 +296,9 @@ class _ProfilePageState extends State<MyTab> {
       session = await _sessionProvider.ensureSession();
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
       }
       return;
     }
@@ -310,8 +312,9 @@ class _ProfilePageState extends State<MyTab> {
       await _loadPublicProfile(session, generation);
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
       }
       return;
     }
@@ -338,8 +341,9 @@ class _ProfilePageState extends State<MyTab> {
     setState(() => _publicProfile = result.profile);
     await _loadPublicProfileMedia(result.profile, generation: generation);
     if (mounted && generation == _loadGeneration && result.hasWarning) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(result.refreshMessage!)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(result.refreshMessage!)));
     }
   }
 
@@ -383,8 +387,9 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   Future<void> _openContacts() async {
-    await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => const ContactBookPage()));
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const ContactBookPage()));
     await _loadState();
   }
 
@@ -394,8 +399,9 @@ class _ProfilePageState extends State<MyTab> {
   _resolveOwnedIdentity() async {
     final address = _communicationAccountId;
     if (address.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先在「我的 → 我的钱包」添加钱包账户')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先在「我的 → 我的钱包」添加钱包账户')));
       return null;
     }
     try {
@@ -429,8 +435,9 @@ class _ProfilePageState extends State<MyTab> {
       return (accountId: identity.accountId, cidNumber: cidNumber);
     } catch (_) {
       if (!mounted) return null;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('本地用户资料读取失败，请重试')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('本地用户资料读取失败，请重试')));
       return null;
     }
   }
@@ -1110,6 +1117,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _openChatOnLaunch = false;
   bool _savingHomeTab = false;
   bool _loading = true;
+  // 目录来自SDK公开接口，每次进入设置只读取一次。 / Read the public SDK catalogue once per settings page.
+  late final List<CitizenCountry> _networks = CitizenSdk.networks();
   SquareApiClient? _ownedPrivacyApi;
   SquareApiClient get _privacyApi =>
       widget.privacyApi ??
@@ -1322,8 +1331,9 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('黑名单读取失败，请重试')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('黑名单读取失败，请重试')));
       }
     }
   }
@@ -1416,6 +1426,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
+    AppLanguage.instance.addListener(_onLanguageChanged);
     _updateController.addListener(_handleUpdateStateChanged);
     _loadSettings();
     _updateController.check();
@@ -1423,6 +1434,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
+    AppLanguage.instance.removeListener(_onLanguageChanged);
     _privacyGeneration++;
     _privacyRevision?.removeListener(_loadPrivacy);
     _ownedPrivacyApi?.close();
@@ -1464,8 +1476,9 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() => _openChatOnLaunch = value);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('首页设置保存失败，请重试')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('首页设置保存失败，请重试')));
     } finally {
       if (mounted) setState(() => _savingHomeTab = false);
     }
@@ -1497,8 +1510,9 @@ class _SettingsPageState extends State<SettingsPage> {
         if (!authenticated) return;
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('身份验证失败：$e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('身份验证失败：$e')));
         return;
       }
     }
@@ -1558,14 +1572,16 @@ class _SettingsPageState extends State<SettingsPage> {
     final error = _updateController.state.errorMessage;
     if (!started) {
       if (error != null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error)));
       }
       return;
     }
 
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('已打开应用商店，请在商店中更新')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('已打开应用商店，请在商店中更新')));
   }
 
   @override
@@ -1649,7 +1665,55 @@ class _SettingsPageState extends State<SettingsPage> {
                 SizedBox(height: AppLayout.scaled(context, 28)),
                 _buildPrivacy(),
                 SizedBox(height: AppLayout.scaled(context, 28)),
-                _buildHomeTabTile(),
+                Padding(
+                  key: const ValueKey('application-settings-title'),
+                  padding: EdgeInsets.only(
+                    left: AppLayout.scaled(context, 4),
+                    bottom: AppLayout.scaled(context, 10),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.apps_rounded,
+                        size: AppLayout.scaled(context, 16),
+                        color: AppTheme.primary,
+                      ),
+                      SizedBox(width: AppLayout.scaled(context, 8)),
+                      Text(
+                        AppLanguage.of(context).applicationSettings,
+                        style: TextStyle(
+                          fontSize: AppLayout.scaled(context, 13),
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primary,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  key: const ValueKey('home-language-settings-card'),
+                  decoration: AppTheme.cardDecoration(
+                    radius: AppTheme.radiusLg,
+                  ),
+                  child: Column(
+                    children: [
+                      _buildHomeTabTile(),
+                      Divider(
+                        height: 1,
+                        indent: AppLayout.scaledValue(56),
+                        endIndent: AppLayout.scaledValue(16),
+                      ),
+                      _buildLanguageTile(),
+                      Divider(
+                        height: 1,
+                        indent: AppLayout.scaledValue(56),
+                        endIndent: AppLayout.scaledValue(16),
+                      ),
+                      _buildNetworkTile(),
+                    ],
+                  ),
+                ),
                 SizedBox(height: AppLayout.scaled(context, 28)),
                 // 关于区标题 / About the district title
                 Padding(
@@ -1820,13 +1884,200 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 首页偏好是一行展示设置：标题、当前首页和与安全设置同款的 Switch 同行显示。 / Home preference is a line display setting: title, current home page and Switch peer display with the same security settings.
+  // 根App和设置页共用同一语言状态。 / Root App and settings share one locale controller.
+  void _onLanguageChanged() {
+    if (mounted) setState(() {});
+  }
+
+  // 语言和网络共用同一选择行和菜单，箭头沿用隐私设置的向右线框图标。
+  // Language and network share row/menu geometry and the privacy row's right chevron.
+  Widget _buildChoiceTile<T>({
+    required String name,
+    required IconData icon,
+    required String title,
+    required T? value,
+    required List<DropdownMenuItem<T>> items,
+    required List<Widget> Function(BuildContext) selectedItemBuilder,
+    required ValueChanged<T?>? onChanged,
+  }) => SizedBox(
+    key: ValueKey('$name-setting-tile'),
+    height: AppLayout.serviceEntryHeight(context),
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppLayout.scaledValue(16),
+        vertical: AppLayout.scaledValue(4),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          _privacyIcon(icon),
+          SizedBox(width: AppLayout.scaledValue(14)),
+          Expanded(
+            child: Text(
+              title,
+              key: ValueKey('$name-setting-label'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppLayout.scaledValue(15),
+                fontWeight: FontWeight.w500,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+          ),
+          Flexible(
+            child: DropdownButton<T>(
+              key: ValueKey('$name-setting-dropdown'),
+              value: value,
+              menuMaxHeight: AppLayout.scaled(context, 700),
+              borderRadius: BorderRadius.circular(
+                AppLayout.scaledValue(AppTheme.radiusLg),
+              ),
+              icon: Icon(
+                Icons.chevron_right,
+                key: ValueKey('$name-setting-arrow'),
+              ),
+              underline: const SizedBox.shrink(),
+              isExpanded: true,
+              alignment: AlignmentDirectional.centerEnd,
+              style: _settingValueStyle,
+              items: items,
+              selectedItemBuilder: selectedItemBuilder,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _choiceValue(String name, String label, bool selected) => Align(
+    alignment: AlignmentDirectional.centerEnd,
+    child: Text(
+      label,
+      key: selected ? ValueKey('$name-setting-value') : null,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+
+  Widget _buildLanguageTile() {
+    final language = AppLanguage.instance;
+    final strings = AppLanguage.of(context);
+    final locales = AppLanguage.supportedLocales;
+    return _buildChoiceTile<String?>(
+      name: 'language',
+      icon: Icons.translate_rounded,
+      title: strings.languageSettings,
+      value: language.selectedTag,
+      items: [
+        DropdownMenuItem<String?>(
+          value: null,
+          child: Text(strings.followSystem),
+        ),
+        for (final locale in locales)
+          DropdownMenuItem<String?>(
+            value: locale.toLanguageTag(),
+            child: Text(lookupAppStrings(locale).languageName),
+          ),
+      ],
+      selectedItemBuilder: (_) => [
+        _choiceValue(
+          'language',
+          language.strings.languageName,
+          language.selectedTag == null,
+        ),
+        for (final locale in locales)
+          _choiceValue(
+            'language',
+            lookupAppStrings(locale).languageName,
+            language.selectedTag == locale.toLanguageTag(),
+          ),
+      ],
+      onChanged: language.saving
+          ? null
+          : (tag) async {
+              try {
+                await language.select(tag);
+              } catch (_) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Row(
+                      children: [
+                        const Icon(Icons.error_outline, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Text(AppLanguage.of(context).languageSettings),
+                      ],
+                    ),
+                  ),
+                );
+              }
+            },
+    );
+  }
+
+  String _networkLabel(CitizenCountry country) {
+    final strings = AppLanguage.of(context);
+    // 中国公民链是用户指定的界面文案，不改写链规中的国家六字段。
+    // The requested China chain label does not replace the specification's six country-name fields.
+    if (country.countryCode == 'CN') return strings.chinaCitizenChain;
+    final language = Localizations.localeOf(context).languageCode;
+    final key = language == 'zh'
+        ? 'short_name_zh'
+        : language == 'en'
+        ? 'short_name_en'
+        : 'short_name';
+    return strings.citizenChain(country.countryName[key]!);
+  }
+
+  Widget _buildNetworkTile() {
+    final current = context.read<CitizenNetwork?>();
+    final countries = [
+      ..._networks.where(
+        (country) => country.countryCode == current?.countryCode,
+      ),
+      ..._networks.where(
+        (country) => country.countryCode != current?.countryCode,
+      ),
+    ];
+    return _buildChoiceTile<String>(
+      name: 'network',
+      icon: Icons.language_rounded,
+      title: AppLanguage.of(context).networkSettings,
+      value: current?.countryCode,
+      items: [
+        for (final country in countries)
+          DropdownMenuItem<String>(
+            value: country.countryCode,
+            enabled: country.enabled,
+            child: Text(
+              _networkLabel(country),
+              style: country.enabled
+                  ? null
+                  : TextStyle(color: AppTheme.textTertiary),
+            ),
+          ),
+      ],
+      selectedItemBuilder: (_) => [
+        for (final country in countries)
+          _choiceValue(
+            'network',
+            _networkLabel(country),
+            country.countryCode == current?.countryCode,
+          ),
+      ],
+      // 当前目录只有CN启用；选择当前网络仅关闭菜单，当前值始终来自真实SDK实例。
+      // Only CN is enabled. Reselecting it closes the menu; the live SDK remains the sole selected-network source.
+      onChanged: current == null ? null : (_) {},
+    );
+  }
+
   Widget _buildHomeTabTile() {
-    return Container(
+    return SizedBox(
       key: const ValueKey('home-tab-setting-tile'),
       // 与“我的”主页的“设置”入口复用同一高度令牌，禁止两处随屏幕缩放后分叉。 / Reuse the same height token as the "Settings" entrance of the "My" homepage, and prohibit the two forks after scaling with the screen.
       height: AppLayout.serviceEntryHeight(context),
-      decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: AppLayout.scaledValue(16),
@@ -1991,8 +2242,9 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
       return mounted && !_changed;
     } on Object {
       if (mounted && !_changed) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('解除拉黑失败，请重试')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('解除拉黑失败，请重试')));
       }
       return false;
     }

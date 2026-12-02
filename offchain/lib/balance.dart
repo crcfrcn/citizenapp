@@ -1,8 +1,10 @@
 // 零钱账户、存款和取款页面。 / Change account, deposit and withdrawal page.
 
 import 'dart:async';
-import 'package:citizen_offchain/bank.dart' show ClearingBankBinding, ClearingBankDirectory;
-import 'package:citizen_offchain/rpc.dart' show ClearingBalance, ClearingBalances;
+import 'package:citizen_offchain/bank.dart'
+    show ClearingBankBinding, ClearingBankDirectory;
+import 'package:citizen_offchain/rpc.dart'
+    show ClearingBalance, ClearingBalances;
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -20,10 +22,7 @@ import 'package:citizen_offchain/chain.dart' show OnchainClearingBankChain;
 /// - 提现到链上(清算行 → 链上账户,`WithdrawPage`)。 / - Withdraw cash to the chain (clearing line → on-chain account, `WithdrawPage`).
 /// 一律按 `account_id` 键控,单钱包多账户下每账户独立零钱包。 / All are controlled by pressing `account_id`, and each account is independent coin purse under multiple accounts in a single wallet.
 class PettyWalletPage extends StatefulWidget {
-  const PettyWalletPage({
-    super.key,
-    required this.accountId,
-  });
+  const PettyWalletPage({super.key, required this.accountId});
 
   /// 该账户链账户主键(0x+64hex)。 / The primary key of the account chain (0x+64hex).
   final String accountId;
@@ -53,7 +52,8 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
   @override
   void initState() {
     super.initState();
-    _directory = context.read<ClearingBankDirectory?>() ??
+    _directory =
+        context.read<ClearingBankDirectory?>() ??
         ClearingBankDirectory(chain: context.read<CitizenSdk>());
     unawaited(_loadBalance());
   }
@@ -94,6 +94,7 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
     final balance = bank == null
         ? null
         : ClearingBalances.instance.state(
+            network: context.read<CitizenNetwork>(),
             accountId: accountId,
             wssUrl: bank.endpoint.wssUrl,
           );
@@ -136,7 +137,7 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 28),
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.primaryDark,
+                      color: AppTheme.primary,
                     ),
                   ),
                   SizedBox(height: AppLayout.scaled(context, 4)),
@@ -183,12 +184,10 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
       }
       final bank = _walletBinding;
       if (bank == null || _loading) {
-        final message = _failed || _loading
-            ? '无法核对当前清算行，请重试'
-            : '请先绑定清算行';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        final message = _failed || _loading ? '无法核对当前清算行，请重试' : '请先绑定清算行';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
         return;
       }
       final submitted = await Navigator.push<bool>(
@@ -249,7 +248,7 @@ class _ActionTile extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: AppLayout.scaled(context, 22),
-                  color: AppTheme.primaryDark,
+                  color: AppTheme.primary,
                 ),
               ),
               SizedBox(width: AppLayout.scaled(context, 14)),
@@ -399,14 +398,13 @@ class _DepositPageState extends State<DepositPage> {
     try {
       final latest = await widget.directory.fetchUserBank(widget.accountId);
       if (!mounted) return;
-      if (latest == null || _depositBinding?.endpoint.sameTarget(latest.endpoint) != true) {
+      if (latest == null ||
+          _depositBinding?.endpoint.sameTarget(latest.endpoint) != true) {
         setState(() => _depositBinding = latest);
-        final message = latest == null
-            ? '请先绑定清算行'
-            : '清算行已变化，请重新确认';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        final message = latest == null ? '请先绑定清算行' : '清算行已变化，请重新确认';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
         return;
       }
       final publicKeyBytes = citizenAccountIdBytes(widget.accountId);
@@ -492,6 +490,7 @@ class _WithdrawPageState extends State<WithdrawPage> {
     final balance = bank == null
         ? null
         : ClearingBalances.instance.state(
+            network: context.read<CitizenNetwork>(),
             accountId: widget.accountId,
             wssUrl: bank.endpoint.wssUrl,
           );
@@ -599,14 +598,13 @@ class _WithdrawPageState extends State<WithdrawPage> {
     try {
       final latest = await widget.directory.fetchUserBank(widget.accountId);
       if (!mounted) return;
-      if (latest == null || _withdrawBinding?.endpoint.sameTarget(latest.endpoint) != true) {
+      if (latest == null ||
+          _withdrawBinding?.endpoint.sameTarget(latest.endpoint) != true) {
         setState(() => _setBank(latest));
-        final message = latest == null
-            ? '请先绑定清算行'
-            : '清算行已变化，请重新确认';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message)),
-        );
+        final message = latest == null ? '请先绑定清算行' : '清算行已变化，请重新确认';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
         return;
       }
       final publicKeyBytes = citizenAccountIdBytes(widget.accountId);

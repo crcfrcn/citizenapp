@@ -1,12 +1,15 @@
 // 交易历史读取与自动刷新。 / Transaction history reading and automatic refresh.
 
-import 'package:citizen_storage/user.dart' as wallet_store show WalletCursor, Entry;
+import 'package:citizen_storage/user.dart'
+    as wallet_store
+    show WalletCursor, Entry;
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/log.dart';
-import 'package:citizen_wallet/history/store.dart' show LocalTxAccountChangeSubscription, LocalTxStore;
+import 'package:citizen_wallet/history/store.dart'
+    show LocalTxAccountChangeSubscription, LocalTxStore;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_topup/store.dart';
@@ -16,9 +19,11 @@ import 'package:citizen_topup/store.dart';
 /// 钱包业务流水的唯一同步入口；所有读取复用 SDK 已验证链。 / The only synchronous entrance to the wallet business flow; all reading reuse SDK has been verified chain.
 /// SDK history 决定本机提交状态，App 原子保存业务事件与逐账户进度。 / SDK history determines local submission status; the app atomically saves business events and progress for each account.
 final class WalletTransactionHistoryService {
+  final CitizenNetwork? _network;
   WalletTransactionHistoryService({
     CitizenSdk? history,
     CitizenSdk? chain,
+    CitizenNetwork? network,
     CitizenSdk? wallet,
     required Stream<CitizenSdkEvent> events,
     Stream<CitizenTransactionHistoryRecord> Function(
@@ -49,7 +54,8 @@ final class WalletTransactionHistoryService {
     getRuntimeContext,
     Future<CitizenBlockBody> Function(CitizenBlockRef block)? getBlockBody,
     CitizenSdkOperation<CitizenWalletState> Function()? getWalletState,
-  }) : _watchPreparedTransaction = watchPreparedTransaction,
+  }) : _network = network ?? chain?.network,
+       _watchPreparedTransaction = watchPreparedTransaction,
        _getPreparedTransactionRecord = getPreparedTransactionRecord,
        _sdkEvents = events,
        _syncTransactionHistory =
@@ -500,8 +506,9 @@ final class WalletTransactionHistoryService {
       final from = transfer.fromAccountId;
       final to = transfer.toAccountId;
       final index = transfer.extrinsicIndex;
-      final fromAddress = citizenCc58FromAccountId(from);
-      final toAddress = citizenCc58FromAccountId(to);
+      final network = _network ?? (throw StateError('未提供所属网络'));
+      final fromAddress = citizenCc58FromAccountId(network, from);
+      final toAddress = citizenCc58FromAccountId(network, to);
       for (final accountId in {from, to}) {
         if (!addresses.containsKey(accountId)) continue;
         final fee = index != null && attached.add((index, accountId))

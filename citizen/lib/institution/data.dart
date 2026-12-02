@@ -44,10 +44,15 @@ part 'registry.generated.dart';
 /// 单个机构的统一信息载体(不可变)。 / The unified information carrier of a single institution (immutable).
 class Institution {
   const Institution({
+    required this.network,
     required this.cidNumber,
     required this.fullName,
     required this.orgCode,
-    this.shortName,
+    required this.shortName,
+    required this.fullNameZh,
+    required this.shortNameZh,
+    required this.fullNameEn,
+    required this.shortNameEn,
     this.status = 'ACTIVE',
     this.provinceCode = '',
     this.cityCode = '',
@@ -62,14 +67,20 @@ class Institution {
     this.builtinAccounts,
   });
 
+  final CitizenNetwork network;
+
   /// 链上身份标识(CID 号,机构码内含于第二段)。 / On-chain identification (CID number, the institution code is included in the second paragraph).
   final String cidNumber;
 
-  /// 机构全称(与链端 `cid_full_name` 对齐)。 / The full name of the institution (aligned with the chain end `cid_full_name`).
+  /// 机构全称(与链端 `full_name` 对齐)。 / The full name of the institution (aligned with the chain end `full_name`).
   final String fullName;
 
-  /// 机构简称(与链端 `cid_short_name` 对齐;可空,展示回退全称)。 / The abbreviation of the institution (aligned with the chain end `cid_short_name`; can be empty, showing the full name of the return).
-  final String? shortName;
+  /// 机构本国语言简称；与链端 short_name 一致，必填且不以其它字段补值。
+  final String shortName;
+  final String fullNameZh;
+  final String shortNameZh;
+  final String fullNameEn;
+  final String shortNameEn;
 
   /// 机构码(CID 号第二段,如 NRC/PRC/PRB/CGOV/NLG…)。机构分类唯一依据。 / Agency code (the second paragraph of CID, such as NRC/PRC/PRB/CGOV/NLG...). The only basis for institutional classification.
   final String orgCode;
@@ -117,9 +128,7 @@ class Institution {
   /// 是否非法人机构(挂上级法人;详情页加显「所属上级法人全称」)。 / Whether it is an unincorporated organization (hang a superior legal person; add "the full name of the superior legal person" on the details page).
   bool get isUnincorporated => parentCid != null && parentCid!.isNotEmpty;
 
-  /// 详情页顶部标题用:简称优先,回退全称,只取 cid_short_name/cid_full_name。 / The title at the top of the detail page is used: the abbreviation is preferred, the full name is returned, and only cid_short_name/cid_full_name is taken.
-  String get cidShortNameOrFullName =>
-      (shortName != null && shortName!.isNotEmpty) ? shortName! : fullName;
+  /// 详情页直接显示机构本国语言简称；六字段已在读取时完整校验。
 
   /// 主账户 AccountId:创世治理机构用 china 固定 hex,其余本地派生。 / Main account AccountId: The creation governance agency uses china to fix the hex, and the rest is derived locally.
   Uint8List mainAccountIdBytes() {
@@ -127,7 +136,7 @@ class Institution {
     if (baked != null && baked.isNotEmpty) {
       return citizenAccountIdBytes(baked);
     }
-    return deriveInstitutionMainAccountId(cidNumber);
+    return deriveInstitutionMainAccountId(network, cidNumber);
   }
 
   /// 主账户 ID（小写 `0x` + 64 位 hex）。 / Main account ID (small `0x` + 64-bit hex).
@@ -135,6 +144,11 @@ class Institution {
 
   /// 附加创世固定账户集合。 / Additional Genesis fixed account collection.
   Institution withBuiltinAccounts(InstitutionAccounts accounts) => Institution(
+    network: network,
+    fullNameZh: fullNameZh,
+    shortNameZh: shortNameZh,
+    fullNameEn: fullNameEn,
+    shortNameEn: shortNameEn,
     cidNumber: cidNumber,
     fullName: fullName,
     orgCode: orgCode,
@@ -155,7 +169,10 @@ class Institution {
 
   /// 由创世静态账户项构造(回退路径:目录未同步时仍可展示)。 / Constructed by Genesis static account items (regress path: it can still be displayed when the directory is not synchronized).
   /// 地域 code 注册表项不带,留空 → 所属地按目录就绪后回填;账户用 baked 集合。 / The geographical code registration form item is not included, leave it blank → the place of affiliation is ready according to the directory and filled in; the account is collected with baked.
-  factory Institution.fromGovernanceInfo(InstitutionInfo info) {
+  factory Institution.fromGovernanceInfo(
+    CitizenNetwork network,
+    InstitutionInfo info,
+  ) {
     final code = switch (info.orgType) {
       OrgType.nrc => 'NRC',
       OrgType.prc => 'PRC',
@@ -163,20 +180,33 @@ class Institution {
       _ => info.adminCode ?? '',
     };
     return Institution(
+      network: network,
       cidNumber: info.cidNumber,
       fullName: info.fullName,
       shortName: info.shortName,
+      fullNameZh: info.fullNameZh,
+      shortNameZh: info.shortNameZh,
+      fullNameEn: info.fullNameEn,
+      shortNameEn: info.shortNameEn,
       orgCode: code,
       builtinAccounts: info.accounts,
     );
   }
 
   /// 由公权目录 Isar 实体构造(统一路径:全部机构身份来自目录)。 / Constructed by the public authority directory Isar entity (unified path: all institutional identities come from the directory).
-  factory Institution.fromPublicEntity(app_store.Entity e) {
+  factory Institution.fromPublicEntity(
+    CitizenNetwork network,
+    app_store.Entity e,
+  ) {
     return Institution(
+      network: network,
       cidNumber: e.cidNumber,
       fullName: e.fullName,
       shortName: e.shortName,
+      fullNameZh: e.fullNameZh,
+      shortNameZh: e.shortNameZh,
+      fullNameEn: e.fullNameEn,
+      shortNameEn: e.shortNameEn,
       orgCode: e.orgCode,
       status: e.cidState,
       provinceCode: e.provinceCode,
@@ -275,8 +305,10 @@ class InstitutionInfo {
   const InstitutionInfo({
     required this.fullName,
     required this.shortName,
-    required this.cidFullNameEn,
-    required this.cidShortNameEn,
+    required this.fullNameZh,
+    required this.shortNameZh,
+    required this.fullNameEn,
+    required this.shortNameEn,
     required this.cidNumber,
     required this.orgType,
     required this.accounts,
@@ -284,17 +316,19 @@ class InstitutionInfo {
     this.internalThresholdOverride,
   });
 
-  /// 机构全称,与后端/链端 `cid_full_name` 对齐。 / The full name of the institution is aligned with the back-end/chain end `cid_full_name`.
+  /// 机构全称,与后端/链端 `full_name` 对齐。 / The full name of the institution is aligned with the back-end/chain end `full_name`.
   final String fullName;
 
-  /// 机构简称,与后端/链端 `cid_short_name` 对齐。 / The abbreviation of the mechanism is aligned with the back-end/chain end `cid_short_name`.
+  /// 机构简称,与后端/链端 `short_name` 对齐。 / The abbreviation of the mechanism is aligned with the back-end/chain end `short_name`.
   final String shortName;
+  final String fullNameZh;
+  final String shortNameZh;
 
-  /// 机构英文全称,与后端/链端 `cid_full_name_en` 对齐。 / The full English name of the institution is aligned with the back-end/chain end `cid_full_name_en`.
-  final String cidFullNameEn;
+  /// 机构英文全称,与后端/链端 `full_name_en` 对齐。 / The full English name of the institution is aligned with the back-end/chain end `full_name_en`.
+  final String fullNameEn;
 
-  /// 机构英文简称,与后端/链端 `cid_short_name_en` 对齐。 / The English abbreviation of the institution is aligned with the back-end/chain end `cid_short_name_en`.
-  final String cidShortNameEn;
+  /// 机构英文简称,与后端/链端 `short_name_en` 对齐。 / The English abbreviation of the institution is aligned with the back-end/chain end `short_name_en`.
+  final String shortNameEn;
 
   /// 链上机构身份唯一主键（与 Rust `cid_number` 完全一致）。 / The unique primary key of the identity of the on-chain institution (exactly consistent with Rust `cid_number`).
   /// 任何主/费/安全基金/两和基金/质押/自定义账户都不得替代本字段。 / No main, fee, safety fund, Reconciliation Fund, staking, or custom account may substitute for this field.
@@ -360,8 +394,10 @@ class InstitutionInfo {
   InstitutionInfo copyWith({
     String? fullName,
     String? shortName,
-    String? cidFullNameEn,
-    String? cidShortNameEn,
+    String? fullNameZh,
+    String? shortNameZh,
+    String? fullNameEn,
+    String? shortNameEn,
     String? cidNumber,
     int? orgType,
     InstitutionAccounts? accounts,
@@ -371,8 +407,10 @@ class InstitutionInfo {
     return InstitutionInfo(
       fullName: fullName ?? this.fullName,
       shortName: shortName ?? this.shortName,
-      cidFullNameEn: cidFullNameEn ?? this.cidFullNameEn,
-      cidShortNameEn: cidShortNameEn ?? this.cidShortNameEn,
+      fullNameZh: fullNameZh ?? this.fullNameZh,
+      shortNameZh: shortNameZh ?? this.shortNameZh,
+      fullNameEn: fullNameEn ?? this.fullNameEn,
+      shortNameEn: shortNameEn ?? this.shortNameEn,
       cidNumber: cidNumber ?? this.cidNumber,
       orgType: orgType ?? this.orgType,
       accounts: accounts ?? this.accounts,
@@ -407,6 +445,7 @@ abstract interface class InstitutionProposalInfo {
   Map<String, Object?> toJson();
 
   static InstitutionProposalInfo? fromJson(
+    CitizenNetwork network,
     BigInt id,
     Map<String, Object?> json,
   ) {
@@ -426,6 +465,7 @@ abstract interface class InstitutionProposalInfo {
           return null;
         }
         return CloseProposalInfo(
+          network: network,
           proposalId: id,
           actorCidNumber: cid,
           institutionAccountId: account,
@@ -509,6 +549,7 @@ class InstitutionChangeInfo implements InstitutionProposalInfo {
 ///   + beneficiary: AccountId32(32) + proposer: AccountId32(32)
 class CloseProposalInfo implements InstitutionProposalInfo {
   const CloseProposalInfo({
+    required this.network,
     required this.proposalId,
     required this.actorCidNumber,
     required this.institutionAccountId,
@@ -521,6 +562,8 @@ class CloseProposalInfo implements InstitutionProposalInfo {
   final BigInt proposalId;
   @override
   final String actorCidNumber;
+
+  final CitizenNetwork network;
 
   /// 销户提案的公开结果及快照使用 64 位小写十六进制正文。 / The public results and snapshots of the cancellation proposal use 64-digit lowercase hexadecimal text.
   final String institutionAccountId;
@@ -540,7 +583,7 @@ class CloseProposalInfo implements InstitutionProposalInfo {
   List<InstitutionDetailRow> get rows => [
     InstitutionDetailRow(
       '机构账户',
-      citizenCc58FromAccountIdBytes(institutionBytes),
+      citizenCc58FromAccountIdBytes(network, institutionBytes),
       copyable: true,
     ),
     InstitutionDetailRow('受益账户', beneficiary, copyable: true),
@@ -561,6 +604,7 @@ class CloseProposalInfo implements InstitutionProposalInfo {
 
   CloseProposalInfo copyWithStatus(int? newStatus) {
     return CloseProposalInfo(
+      network: network,
       proposalId: proposalId,
       actorCidNumber: actorCidNumber,
       institutionAccountId: institutionAccountId,
@@ -974,20 +1018,22 @@ class InstitutionAccountRow {
 
 /// 由机构构造全部账户行:固定治理档用 china 固定账户,普通机构本地派生。 / All account lines are constructed by the institution: the fixed governance file uses china fixed account, and the ordinary institution is derived locally.
 List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
+  final network = inst.network;
   final baked = inst.builtinAccounts;
   if (baked != null) {
     final rows = <InstitutionAccountRow>[
-      _rowFromAccountId(kReservedNameMain, baked.mainAccountId),
-      _rowFromAccountId(kReservedNameFee, baked.feeAccountId),
+      _rowFromAccountId(network, kReservedNameMain, baked.mainAccountId),
+      _rowFromAccountId(network, kReservedNameFee, baked.feeAccountId),
     ];
     final safety = baked.safetyFundAccountId;
     if (safety != null) {
-      rows.add(_rowFromAccountId(kReservedNameSafetyFund, safety));
+      rows.add(_rowFromAccountId(network, kReservedNameSafetyFund, safety));
     }
     final he = baked.heAccountId;
-    if (he != null) rows.add(_rowFromAccountId(kReservedNameHe, he));
+    if (he != null) rows.add(_rowFromAccountId(network, kReservedNameHe, he));
     final stake = baked.stakeAccountId;
-    if (stake != null) rows.add(_rowFromAccountId(kReservedNameStake, stake));
+    if (stake != null)
+      rows.add(_rowFromAccountId(network, kReservedNameStake, stake));
     return rows;
   }
 
@@ -995,43 +1041,47 @@ List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
   // custom_account_names 是快照字段名，不代表其中每项都允许用户自定义注册： / custom_account_names is a snapshot field name, which does not mean that each of them allows users to customize registration:
   // 制度账户必须先按保留名路由到专用 op_tag，普通名称才回落 OP_NAME。 / The system account must first be routed to the dedicated op_tag according to the reserved name, and the ordinary name must return to OP_NAME.
   final rows = <InstitutionAccountRow>[];
-  final main = deriveInstitutionMainAccountId(inst.cidNumber);
+  final main = deriveInstitutionMainAccountId(network, inst.cidNumber);
   rows.add(
     InstitutionAccountRow(
       label: kReservedNameMain,
       accountId: citizenAccountIdFromBytes(main),
-      accountAddress: citizenCc58FromAccountIdBytes(main),
+      accountAddress: citizenCc58FromAccountIdBytes(network, main),
     ),
   );
-  final feeId = deriveInstitutionFeeAccountId(inst.cidNumber);
+  final feeId = deriveInstitutionFeeAccountId(network, inst.cidNumber);
   rows.add(
     InstitutionAccountRow(
       label: kReservedNameFee,
       accountId: citizenAccountIdFromBytes(feeId),
-      accountAddress: citizenCc58FromAccountIdBytes(feeId),
+      accountAddress: citizenCc58FromAccountIdBytes(network, feeId),
     ),
   );
   for (final name in inst.accountNames) {
     if (name.isEmpty || name == kReservedNameMain || name == kReservedNameFee) {
       continue;
     }
-    final id = deriveInstitutionAccountIdByName(inst.cidNumber, name);
+    final id = deriveInstitutionAccountIdByName(network, inst.cidNumber, name);
     rows.add(
       InstitutionAccountRow(
         label: name,
         accountId: citizenAccountIdFromBytes(id),
-        accountAddress: citizenCc58FromAccountIdBytes(id),
+        accountAddress: citizenCc58FromAccountIdBytes(network, id),
       ),
     );
   }
   return rows;
 }
 
-InstitutionAccountRow _rowFromAccountId(String label, String accountId) {
+InstitutionAccountRow _rowFromAccountId(
+  CitizenNetwork network,
+  String label,
+  String accountId,
+) {
   return InstitutionAccountRow(
     label: label,
     accountId: accountId,
-    accountAddress: citizenCc58FromAccountId(accountId),
+    accountAddress: citizenCc58FromAccountId(network, accountId),
   );
 }
 

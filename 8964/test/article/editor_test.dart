@@ -134,6 +134,15 @@ void _registerArticleRichTextView() {
 // 验证文章Delta样式白名单、规范换行及字号编辑。 / Verify the delta style whitelist of the article, standard line line change and font size editing.
 
 void _registerArticleSectionEditor() {
+  test('主题颜色由App主题提供，持久化仍使用primary协议令牌', () {
+    final controller = articleQuillController([
+      {'insert': '主题文字', 'attributes': {'color': 'primary'}},
+      {'insert': '\n'},
+    ]);
+    addTearDown(controller.dispose);
+    expect(controller.document.toDelta().toJson().first['attributes']['color'], '#019473');
+    expect(articleControllerDelta(controller).first['attributes'], {'color': 'primary'});
+  });
   test('资源包字体仅在Quill消费侧限定包名，持久协议不变', () {
     for (final entry in {
       'kaiti': 'LXGWWenKaiLite',

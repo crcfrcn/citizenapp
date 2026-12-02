@@ -13,8 +13,9 @@ Widget _wrap({required double textScale, required Widget child}) {
   return MaterialApp(
     theme: AppTheme.lightTheme,
     builder: (context, builtChild) => MediaQuery(
-      data: MediaQuery.of(context)
-          .copyWith(textScaler: TextScaler.linear(textScale)),
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(textScale)),
       child: Theme(data: AppTheme.lightThemeFor(context), child: builtChild!),
     ),
     home: Scaffold(body: child),
@@ -54,15 +55,23 @@ void _setViewport(WidgetTester tester, Size logicalSize) {
 }
 
 void main() {
+  test('App主题主色、强调色及品牌渐变统一为019473', () {
+    const expected = Color(0xFF019473);
+    expect(AppTheme.primary, expected);
+    expect(AppTheme.lightTheme.colorScheme.primary, expected);
+    expect(AppTheme.lightTheme.colorScheme.secondary, expected);
+    expect(AppTheme.primaryGradient.colors, everyElement(expected));
+  });
+
   final platform = Platform.environment['PLATFORM'];
 
   if (platform != 'android') {
     test('iOS 产品名称及系统弹窗本地化完整进入 Runner 资源配置', () {
       final infoPlist = platformInput('ios/source/Info.plist');
-      final project = File('ios/project.pbxproj').readAsStringSync();
-      final catalog = jsonDecode(
-        platformInput('ios/source/InfoPlist.xcstrings'),
-      ) as Map<String, dynamic>;
+      final project = File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
+      final catalog =
+          jsonDecode(platformInput('ios/source/InfoPlist.xcstrings'))
+              as Map<String, dynamic>;
       final strings = catalog['strings'] as Map<String, dynamic>;
       Map<String, String> language(String name) => strings.map(
         (key, value) => MapEntry(
@@ -112,26 +121,26 @@ void main() {
       );
       expect(androidEnglish, isNot(contains('>Citizen<')));
       expect(
-        RegExp(r'<string name="([^"]+)"')
-            .allMatches(androidChinese)
-            .map((match) => match.group(1))
-            .toSet(),
-        RegExp(r'<string name="([^"]+)"')
-            .allMatches(androidEnglish)
-            .map((match) => match.group(1))
-            .toSet(),
+        RegExp(
+          r'<string name="([^"]+)"',
+        ).allMatches(androidChinese).map((match) => match.group(1)).toSet(),
+        RegExp(
+          r'<string name="([^"]+)"',
+        ).allMatches(androidEnglish).map((match) => match.group(1)).toSet(),
       );
     });
 
     test('Android MainActivity 固定竖屏，不跟随系统自动旋转', () {
       final manifest = platformInput('android/app/AndroidManifest.xml');
-      final androidBuild = File('android/app.gradle.kts')
-          .readAsStringSync();
+      final androidBuild = File('android/app.gradle.kts').readAsStringSync();
       final androidEntry = File('android/main.kt').readAsStringSync();
 
       expect(manifest, contains('android:name=".MainActivity"'));
       expect(manifest, contains('android:screenOrientation="portrait"'));
-      expect(androidBuild, contains('applicationId = "com.crcfrcn.citizenapp"'));
+      expect(
+        androidBuild,
+        contains('applicationId = "com.crcfrcn.citizenapp"'),
+      );
       expect(androidBuild, contains('namespace = "com.crcfrcn.citizenapp"'));
       expect(androidEntry, contains('package com.crcfrcn.citizenapp'));
     });

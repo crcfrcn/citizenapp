@@ -7,7 +7,8 @@ import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
 import 'package:citizen_wallet/account/page.dart' show WalletTab;
-import 'package:citizen_onchain/page.dart' show TransactionNavigation;
+import 'package:citizen_onchain/page.dart'
+    show TransactionNavigation, showOnchainTransferDialog;
 import 'package:citizen_wallet/history/page.dart'
     show LocalTxRecordDetailPage, TransactionHistoryPage;
 import 'package:citizen_topup/page.dart';
@@ -29,19 +30,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:chat/chat.dart';
 import 'package:citizen_scanner/scan.dart';
+import 'package:citizen_scanner/sign.dart' show showQrSigningReview;
 import 'package:citizen_scanner/display.dart';
-import 'package:citizen_user/profile/action.dart'
-    show
-        SquareActionSignException,
-        SquareActionSignPrep,
-        SquareActionSignService;
-import 'package:citizen_user/identity/signing.dart'
-    show
-        CitizenIdentitySignException,
-        CitizenIdentitySignService,
-        CitizenOccupySignException,
-        CitizenOccupySignService;
-
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show IdentityBinding;
@@ -50,8 +40,10 @@ import 'package:citizen_system/theme.dart';
 
 // 提供跨业务页面工厂，保持导航装配集中于根应用。 / Provide a cross-business page factory to keep the navigation assembly concentrated in the root application.
 
-// 全部工厂仅构造原有页面，不保留账户、余额或业务授权副本。 / All factories only construct the original page and do not keep copies of accounts, balances or business authorizations.
+// 工厂只装配页面与弹窗，不保留账户、余额或业务授权副本。 / Factories compose pages and dialogs without retaining account, balance or authorization copies.
 final walletNavigation = WalletNavigation(
+  transfer: (context, {required accountId}) =>
+      showOnchainTransferDialog(context, accountId: accountId),
   history: ({required accountAddress, required accountId}) =>
       TransactionHistoryPage(
         accountAddress: accountAddress,
@@ -162,7 +154,9 @@ class AppScanDispatch implements ScanDispatch {
         builder: (_) => const QrScanPage(mode: QrScanMode.dispatch),
       ),
     );
-    if (scanned == null || !context.mounted) return;
+    if (scanned == null || !context.mounted) {
+      return;
+    }
 
     if (scanned is QrScanTransferResult) {
       // 支付分支：此处才要求付款钱包（签名分支不需要）。 / Payment branch: The payment wallet is required here (the signature branch is not required).
@@ -196,7 +190,9 @@ class AppScanDispatch implements ScanDispatch {
             const QrScanPage(mode: QrScanMode.signRequest, customTitle: '扫码签名'),
       ),
     );
-    if (scanned == null || !context.mounted) return;
+    if (scanned == null || !context.mounted) {
+      return;
+    }
     await _dispatchSignRequest(context, scanned.document, account);
   }
 }
@@ -206,229 +202,89 @@ Future<void> _dispatchSignRequest(
   CitizenQrDocument request,
   CitizenWalletStateAccount? requiredAccount,
 ) async {
-  final action = request.action;
-  if (request.kind != CitizenQrKind.signRequest || action == null) {
-    _snack(context, '请扫描公民 App 业务签名请求');
+  if (request.kind != CitizenQrKind.signRequest || request.action == null) {
+    _snack(context, '请扫描签名请求二维码');
     return;
   }
-  if (action == CitizenQrActions.citizenIdentity) {
-    await _handleCitizenIdentitySignRequest(context, request, requiredAccount);
-  } else if (CitizenQrActions.isSelfAccountDomainAction(action)) {
-    await _handleOccupySignRequest(context, request, requiredAccount);
-  } else {
-    await _handleSquareActionSignRequest(context, request, requiredAccount);
-  }
-}
-
-Future<void> _handleSquareActionSignRequest(
-  BuildContext context,
-  CitizenQrDocument request,
-  CitizenWalletStateAccount? requiredAccount,
-) async {
   final sdk = context.read<CitizenSdk>();
-  final service = SquareActionSignService(qr: sdk);
-
-  final SquareActionSignPrep prep;
   try {
-    prep = await service.prepare(
-      request,
-      sdk,
-      requiredAccount: requiredAccount,
-    );
-  } on SquareActionSignException catch (e) {
-    if (context.mounted) _snack(context, e.message);
-    return;
-  }
-  if (!context.mounted) return;
-
-  final confirmed = await _showActionConfirm(context, prep);
-  if (confirmed != true || !context.mounted) return;
-
-  final String responseData;
-  try {
-    // 动钱动权 → 读硬件金库、弹一次生物识别。 / Move money and move power → read the hardware vault and bounce biometric identification once.
-    responseData = await service.sign(prep, sdk, context);
-  } on AccountSecurityException catch (e) {
-    if (context.mounted) _snack(context, e.message);
-    return;
-  } on Exception catch (e) {
-    // 兜底：任何签名异常都必须有反馈，永不静默。 / Safety net: always surface signature errors; never fail silently.
-    if (context.mounted) _snack(context, '签名失败：$e');
-    return;
-  }
-  if (!context.mounted) return;
-
-  await Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => QrSignResponsePage(
-        responseData: responseData,
-        actionLabel: prep.actionLabel,
-        reviewEntries: prep.decoded.reviewFields!
-            .map((field) => (field.label, field.value))
-            .toList(),
-      ),
-    ),
-  );
-}
-
-Future<void> _handleCitizenIdentitySignRequest(
-  BuildContext context,
-  CitizenQrDocument request,
-  CitizenWalletStateAccount? signingAccount,
-) async {
-  final sdk = context.read<CitizenSdk>();
-  final service = CitizenIdentitySignService(qr: sdk);
-  try {
-    final prep = await service.prepare(
-      request,
-      sdk,
-      requiredAccount: signingAccount,
-    );
-    if (!context.mounted) return;
-    final fields = prep.decoded.reviewEntries;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(identityCidUiText(prep.actionLabel)),
-        content: Text(
-          fields
-              .map(
-                (field) =>
-                    '${identityCidUiText(field.$1)}：${identityCidReviewText(field.$1, field.$2)}',
-              )
-              .join('\n'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('确认签名'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    final response = await service.sign(prep, sdk, context);
-    if (!context.mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => QrSignResponsePage(
-          responseData: response,
-          actionLabel: prep.actionLabel,
-          reviewEntries: fields,
-        ),
-      ),
-    );
-  } on CitizenIdentitySignException catch (error) {
-    if (context.mounted) _snack(context, error.message);
-  } on AccountSecurityException catch (error) {
-    if (context.mounted) _snack(context, error.message);
-  } on Exception catch (error) {
-    if (context.mounted) _snack(context, '签名失败：$error');
-  }
-}
-
-/// 注册局占号/换绑：请求 b.u 留空，完整授权模板内的账户槽必须为零；用户选择本机 / Registration office account/change binding: request b.u to leave blank, the account slot in the complete authorization template must be zero; the user selects this machine
-/// 热账户后，服务把账户原位填入并签名。确认页展示全部防重放字段，禁止盲签。 / After the hot account, the service will fill in the account in place and sign it. The confirmation page displays all the anti-replay fields, and blind signature is prohibited.
-Future<void> _handleOccupySignRequest(
-  BuildContext context,
-  CitizenQrDocument request,
-  CitizenWalletStateAccount? requiredAccount,
-) async {
-  final sdk = context.read<CitizenSdk>();
-  final accountSecurity = context.read<AccountSecurityService>();
-  final service = CitizenOccupySignService(qr: sdk);
-
-  final selected = requiredAccount ?? await _pickBindingAccount(context, sdk);
-  if (selected == null || !context.mounted) return;
-
-  // 选择账户期间可能已过期，使用 SDK 给出的截止时间关闭原确认入口。 / The account selection period may have expired. Use the deadline given by the SDK to close the original confirmation entrance.
-  final expiresAt = request.expiresAt;
-  if (expiresAt == null ||
-      expiresAt <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
-    _snack(context, '签名请求已过期，请重新扫描');
-    return;
-  }
-
-  try {
-    final prep = await service.prepare(request, selected, sdk);
-    if (!context.mounted) return;
-    final reviewEntries = <(String, String)>[
-      ('创世哈希', prep.genesisHash),
-      ('身份CID号', prep.cidNumber),
-      if (prep.currentAccountId != null)
-        ('当前绑定账户', citizenCc58FromAccountId(prep.currentAccountId!)),
-      ('预期绑定版本', prep.expectedBindingRevision.toString()),
-      ('过期时间（Unix 秒）', prep.expiresAt.toString()),
-      (prep.isOccupy ? '绑定账户' : '新绑定账户', prep.account.cc58Address),
-    ];
-    final reviewText = reviewEntries
-        .map((entry) => '${identityCidUiText(entry.$1)}：${entry.$2}')
-        .join('\n');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(identityCidUiText(prep.actionLabel)),
-        content: SingleChildScrollView(
-          child: IdentityCidSelectableText(
-            '${prep.isOccupy ? '把此身份CID号占号绑定到你的账户' : '把此身份CID号换绑到你的新账户'}\n'
-            '$reviewText',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('确认签名'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    final response = await service.sign(prep, sdk, context);
-    if (!prep.isOccupy && prep.currentAccount != null) {
-      if (!context.mounted) return;
-      final chain = context.read<CitizenSdk>();
-      final chatRuntime = context.read<ChatRuntime>();
-      final target = IdentityBinding(
-        genesisHash: prep.genesisHash,
-        cidNumber: prep.cidNumber,
-        bindRev: prep.expectedBindingRevision.toInt() + 1,
-        accountId: prep.account.accountId,
-      );
-      // 钱包签署响应保持；随后只等待finalized公开绑定，不暂存或重加密私有数据。 / The wallet's signature response is maintained; then only wait for the finalized public binding, and the private data is not temporarily stored or re-encrypted.
-      unawaited(
-        _completeRegistryBinding(
-          chain: chain,
-          accountSecurity: accountSecurity,
-          chatRuntime: chatRuntime,
-          target: target,
-          expiresAt: prep.expiresAt.toInt(),
-        ),
-      );
+    CitizenWalletStateAccount? account = requiredAccount;
+    if (account == null) {
+      if (CitizenQrActions.isSelfAccountDomainAction(request.action!)) {
+        account = await _pickBindingAccount(context, sdk);
+      } else {
+        final state = await sdk.getWalletState().result;
+        for (final candidate in state.accounts) {
+          if (candidate.accountId == request.signerAccountId) {
+            account = candidate;
+            break;
+          }
+        }
+      }
     }
-    if (!context.mounted) return;
-    await Navigator.of(context).push(
+    if (!context.mounted) {
+      return;
+    }
+    if (account == null) {
+      _snack(context, '此签名请求的账户不在本机');
+      return;
+    }
+    final result = await showQrSigningReview(
+      context,
+      request: request,
+      accountId: account.accountId,
+    );
+    if (result == null || !context.mounted) {
+      return;
+    }
+    // 换绑仍按原流程等待finalized绑定；扫码审阅和签名已统一，不建立另一套签名实现。
+    // Preserve finalized binding observation after the common signing flow.
+    if (request.action == CitizenQrActions.citizenRebind) {
+      final response = await sdk.parseQr(result.signed.canonicalText);
+      final fields = result.review.decoded?.fields;
+      if (context.mounted &&
+          response.currentAccountSignature != null &&
+          fields != null) {
+        unawaited(
+          _completeRegistryBinding(
+            chain: sdk,
+            accountSecurity: context.read<AccountSecurityService>(),
+            chatRuntime: context.read<ChatRuntime>(),
+            target: IdentityBinding(
+              genesisHash: fields['genesis_hash']!,
+              cidNumber: fields['cid_number']!,
+              bindRev: int.parse(fields['expected_binding_revision']!) + 1,
+              accountId: result.accountId,
+            ),
+            expiresAt: request.expiresAt!,
+          ),
+        );
+      }
+    }
+    if (!context.mounted) {
+      return;
+    }
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => QrSignResponsePage(
-          responseData: response,
-          actionLabel: prep.actionLabel,
-          reviewEntries: reviewEntries,
+          responseData: result.signed.canonicalText,
+          actionLabel: result.review.actionLabel!,
+          reviewEntries: result.entries,
         ),
       ),
     );
-  } on CitizenOccupySignException catch (error) {
-    if (context.mounted) _snack(context, error.message);
+  } on CitizenSdkException catch (error) {
+    if (context.mounted) {
+      _snack(context, error.message);
+    }
   } on AccountSecurityException catch (error) {
-    if (context.mounted) _snack(context, error.message);
-  } on Exception catch (error) {
-    if (context.mounted) _snack(context, '签名失败：$error');
+    if (context.mounted) {
+      _snack(context, error.message);
+    }
+  } on Exception {
+    if (context.mounted) {
+      _snack(context, '扫码签名失败，请重新扫描');
+    }
   }
 }
 
@@ -479,7 +335,9 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
   CitizenSdk wallet,
 ) async {
   final accounts = (await wallet.getWalletState().result).accounts;
-  if (!context.mounted) return null;
+  if (!context.mounted) {
+    return null;
+  }
   if (accounts.isEmpty) {
     _snack(context, '本机没有可绑定的钱包账户');
     return null;
@@ -513,42 +371,10 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
   );
 }
 
-Future<bool?> _showActionConfirm(
-  BuildContext context,
-  SquareActionSignPrep prep,
-) {
-  final fieldLines = prep.decoded.reviewFields!
-      .map(
-        (field) =>
-            '${identityCidUiText(field.label)}：${identityCidFieldText(field.key, field.value)}',
-      )
-      .join('\n');
-  return showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('确认签名'),
-      content: Text(
-        '账户：${_shortAddress(prep.account.cc58Address)}\n'
-        '动作：${identityCidUiText(prep.actionLabel)}\n'
-        '$fieldLines\n\n'
-        '确认后将用本机钱包对此操作签名。',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('确认签名'),
-        ),
-      ],
-    ),
-  );
-}
-
 String _shortAddress(String address) {
-  if (address.length <= 12) return address;
+  if (address.length <= 12) {
+    return address;
+  }
   return '${address.substring(0, 6)}…${address.substring(address.length - 6)}';
 }
 

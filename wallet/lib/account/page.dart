@@ -431,7 +431,12 @@ class _WalletTabState extends State<WalletTab> {
         // 身份服务返回CC58展示地址；经SDK解码后再与目录AccountId比较。 / The identity service returns the CC58 display address; it is decoded by SDK and then compared with the directory AccountId.
         final address = identity.votingAccountId;
         _identityAccountId = identity.isCitizen && address != null
-            ? citizenAccountIdFromBytes(citizenAccountIdBytesFromCc58(address))
+            ? citizenAccountIdFromBytes(
+                citizenAccountIdBytesFromCc58(
+                  context.read<CitizenNetwork>(),
+                  address,
+                ),
+              )
             : null;
       });
     } catch (error) {
@@ -479,8 +484,9 @@ class _WalletTabState extends State<WalletTab> {
       }
     }
     if (mounted) {
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -505,8 +511,9 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(_errorMessage(error))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_errorMessage(error))));
     } finally {
       if (mounted) {
         setState(() {
@@ -666,8 +673,9 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('重命名失败：$e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('重命名失败：$e')));
     }
   }
 
@@ -716,14 +724,16 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('已验证为热钱包')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已验证为热钱包')));
     } catch (error) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('热钱包验证失败：$error')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('热钱包验证失败：$error')));
     } finally {
       if (mounted) {
         setState(() => _mutationInProgress = false);
@@ -767,8 +777,9 @@ class _WalletTabState extends State<WalletTab> {
       return;
     }
     final message = error == null ? '待清理缓存已全部处理' : '部分后续清理仍未完成：$error';
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _renameAccount(CitizenWalletStateAccount account) async {
@@ -1070,8 +1081,9 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted || error.code == CitizenSdkErrorCode.cancelled) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('导入冷钱包失败：${error.message}')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('导入冷钱包失败：${error.message}')));
     }
   }
 
@@ -1113,8 +1125,9 @@ class _WalletTabState extends State<WalletTab> {
         await _reload();
       }
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(_errorMessage(error))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_errorMessage(error))));
       }
     } finally {
       if (mounted) {
@@ -1845,7 +1858,7 @@ class WalletListTile extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: AppLayout.scaled(context, 18),
                                 fontWeight: FontWeight.w600,
-                                color: AppTheme.primaryDark,
+                                color: AppTheme.primary,
                               ),
                             ),
                           ),
@@ -1954,7 +1967,7 @@ class _WalletBadge extends StatelessWidget {
             Icon(
               icon,
               size: AppLayout.scaled(context, 12),
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
             ),
             SizedBox(width: AppLayout.scaled(context, 3)),
           ],
@@ -1963,7 +1976,7 @@ class _WalletBadge extends StatelessWidget {
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 11),
               fontWeight: FontWeight.w600,
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
             ),
           ),
         ],
@@ -1987,7 +2000,7 @@ class _DefaultAccountLabel extends StatelessWidget {
           fontSize: AppLayout.scaled(context, 11),
           height: 1,
           fontWeight: FontWeight.w600,
-          color: AppTheme.primaryDark,
+          color: AppTheme.primary,
         ),
       ),
     );
@@ -2089,7 +2102,7 @@ class WalletAccountTile extends StatelessWidget {
                             style: TextStyle(
                               fontSize: AppLayout.scaled(context, 18),
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.primaryDark,
+                              color: AppTheme.primary,
                             ),
                           ),
                         ),
@@ -2307,8 +2320,9 @@ class _WalletDetailPageState extends State<WalletDetailPage>
         );
       case 'clearing_bank':
         // 清算行设置尚未上线，冷热钱包统一只显示占位提示。 / The setting of the clearing bank has not been launched yet, and the hot and cold wallet only displays the place-occupying prompt.
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
       case 'seed':
         await revealPrivateKey(widget.wallet.accountId, wallet: true);
     }

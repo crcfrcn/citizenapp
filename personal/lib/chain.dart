@@ -31,8 +31,11 @@ import 'storage.dart';
 /// 只负责个人多签的创建、关闭、查询和 Personal ProposalData 解码； / Only responsible for the creation, closure, query and decoding of Personal ProposalData;
 /// 机构多签链访问由 `citizen/institution` 的 InstitutionChainService 处理。 / Institutional multi-signature chain access is handled by the InstitutionChainService of `citizen/institution`.
 class PersonalManageService {
+  final CitizenNetwork? _network;
+  CitizenNetwork get network => _network ?? (throw StateError("未提供所属网络"));
   PersonalManageService({
     CitizenSdk? chain,
+    CitizenNetwork? network,
     CitizenSdk? transactions,
     CitizenCallBuilder? buildCall,
     Future<CitizenRuntimeContext> Function(CitizenBlockRef)? getRuntimeContext,
@@ -59,7 +62,8 @@ class PersonalManageService {
       String response,
     )?
     consumePreparedTransactionQrResponse,
-  }) : _votes = InternalVoteService(
+  }) : _network = network ?? chain?.network,
+       _votes = InternalVoteService(
          chain: chain,
          transactions: transactions,
          buildCall: buildCall,
@@ -298,7 +302,7 @@ class PersonalManageService {
   }) async {
     final call = await _buildCall('Personal', 'propose_close', [
       citizenAccountIdBytes(accountId),
-      citizenAccountIdBytesFromCc58(beneficiaryAddress),
+      citizenAccountIdBytesFromCc58(network, beneficiaryAddress),
     ]);
     final result = await _execute(
       callData: call,
@@ -322,7 +326,7 @@ class PersonalManageService {
         ) ||
         !listEquals(
           event.fieldBytes('beneficiary_account_id'),
-          citizenAccountIdBytesFromCc58(beneficiaryAddress),
+          citizenAccountIdBytesFromCc58(network, beneficiaryAddress),
         ) ||
         !listEquals(event.fieldBytes('proposer_account_id'), signerPublicKey)) {
       throw StateError('注销提案事件与本次账户、受益账户或签名钱包不一致');
@@ -660,7 +664,7 @@ class PersonalManageService {
     offset += 32;
 
     final proposerBytes = data.sublist(offset, offset + 32);
-    final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
+    final proposerCc58 = citizenCc58FromAccountIdBytes(network, proposerBytes);
     offset += 32;
 
     final amountFen = _readU128Le(data.sublist(offset, offset + 16));
@@ -687,11 +691,14 @@ class PersonalManageService {
     offset += 32;
 
     final beneficiaryBytes = data.sublist(offset, offset + 32);
-    final beneficiaryCc58 = citizenCc58FromAccountIdBytes(beneficiaryBytes);
+    final beneficiaryCc58 = citizenCc58FromAccountIdBytes(
+      network,
+      beneficiaryBytes,
+    );
     offset += 32;
 
     final proposerBytes = data.sublist(offset, offset + 32);
-    final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
+    final proposerCc58 = citizenCc58FromAccountIdBytes(network, proposerBytes);
 
     return CloseProposalInfo(
       proposalId: proposalId,
@@ -1941,6 +1948,7 @@ class PersonalVoteQueryService {
 /// 个人派生op保持0x06，地址算法和字节不变。 / The personal derived op remains 0x06, and the address algorithm and byte remain unchanged.
 const int kOpPersonal = 0x06;
 Uint8List derivePersonalAccountId({
+  required CitizenNetwork network,
   required Uint8List creatorAccount,
   required String accountName,
 }) {
@@ -1948,6 +1956,7 @@ Uint8List derivePersonalAccountId({
     throw ArgumentError('creator account_id 必须为 32 字节');
   }
   return deriveAccountId(
+    network: network,
     opTag: kOpPersonal,
     payload: <int>[...creatorAccount, ...utf8.encode(accountName)],
   );

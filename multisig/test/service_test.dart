@@ -7,7 +7,8 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionAccounts, InstitutionInfo, OrgType;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionAccounts, InstitutionInfo, OrgType;
 
 // 验证多签冷热执行的真实交易事件、岗位及资金和备注绑定。 / Verify the real transaction events, positions, funds and notes binding of multi-signing cold and hot execution.
 
@@ -118,7 +119,10 @@ Future<Object> submit(MultisigTransferService service, {String remark = ''}) =>
       actorCidNumber: null,
       orgCode: 'PMUL',
       proposerRoleCode: null,
-      beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
+      beneficiaryAddress: citizenCc58FromAccountId(
+        testCitizenNetwork,
+        '0x${'02' * 32}',
+      ),
       amountFen: BigInt.from(100),
       remark: remark,
       signerPublicKey: signer,
@@ -131,6 +135,7 @@ void main() {
         final chain = Chain()..events = eventBytes(remark: remark);
         final tx = flow(cold: cold);
         final service = MultisigTransferService(
+          network: testCitizenNetwork,
           buildCall: _buildCall,
           getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
@@ -161,8 +166,10 @@ void main() {
     final institution = InstitutionInfo(
       fullName: '合成机构',
       shortName: '合成',
-      cidFullNameEn: 'Synthetic',
-      cidShortNameEn: 'SYN',
+      fullNameZh: '测试机构全称',
+      shortNameZh: '测试机构',
+      fullNameEn: 'Synthetic',
+      shortNameEn: 'SYN',
       cidNumber: 'CID-A',
       orgType: OrgType.nrc,
       adminCode: 'NRC',
@@ -186,6 +193,7 @@ void main() {
         service = (() {
           final reads0 = Chain()..events = payload;
           return MultisigTransferService(
+            network: testCitizenNetwork,
             buildCall: _buildCall,
             getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
@@ -206,7 +214,10 @@ void main() {
     Future<Object> run(String? role) => service.submitProposeTransfer(
       institution: institution,
       proposerRoleCode: role,
-      beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
+      beneficiaryAddress: citizenCc58FromAccountId(
+        testCitizenNetwork,
+        '0x${'02' * 32}',
+      ),
       amountFen: BigInt.from(100),
       remark: '',
       signerPublicKey: signer,
@@ -222,8 +233,10 @@ void main() {
     final institution = InstitutionInfo(
       fullName: '合成机构',
       shortName: '合成',
-      cidFullNameEn: 'Synthetic',
-      cidShortNameEn: 'SYN',
+      fullNameZh: '测试机构全称',
+      shortNameZh: '测试机构',
+      fullNameEn: 'Synthetic',
+      shortNameEn: 'SYN',
       cidNumber: 'CID-A',
       orgType: OrgType.nrc,
       adminCode: 'NRC',
@@ -267,6 +280,7 @@ void main() {
             ]);
           final tx = flow(cold: cold),
               service = MultisigTransferService(
+                network: testCitizenNetwork,
                 buildCall: _buildCall,
                 getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
@@ -288,6 +302,7 @@ void main() {
                   institution: institution,
                   proposerRoleCode: 'DIRECTOR',
                   beneficiaryAddress: citizenCc58FromAccountId(
+                    testCitizenNetwork,
                     '0x${'02' * 32}',
                   ),
                   amountFen: BigInt.from(100),
@@ -315,6 +330,7 @@ void main() {
           service = (() {
             final reads0 = Chain();
             return MultisigTransferService(
+              network: testCitizenNetwork,
               buildCall: _buildCall,
               getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
               getFinalizedHead: reads0.getFinalizedHead,
@@ -341,7 +357,10 @@ void main() {
           actorCidNumber: null,
           orgCode: 'PMUL',
           proposerRoleCode: null,
-          beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
+          beneficiaryAddress: citizenCc58FromAccountId(
+            testCitizenNetwork,
+            '0x${'02' * 32}',
+          ),
           amountFen: BigInt.from(100),
           remark: '',
           signerPublicKey: signer,
@@ -364,6 +383,7 @@ void main() {
       final tx = flow(cold: cold), chain = Chain();
       final result = await submit(
         MultisigTransferService(
+          network: testCitizenNetwork,
           buildCall: _buildCall,
           getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
@@ -400,6 +420,7 @@ void main() {
           (() {
             final reads0 = flow();
             return MultisigTransferService(
+              network: testCitizenNetwork,
               buildCall: _buildCall,
               getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
               getFinalizedHead: chain.getFinalizedHead,
@@ -435,6 +456,7 @@ void main() {
         tx.execute = (_) async => throw StateError('合成未知执行');
       }
       final service = MultisigTransferService(
+        network: testCitizenNetwork,
         buildCall: _buildCall,
         getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
         getFinalizedHead: chain.getFinalizedHead,
@@ -458,7 +480,10 @@ void main() {
             actorCidNumber: null,
             orgCode: 'PMUL',
             proposerRoleCode: null,
-            beneficiaryAddress: citizenCc58FromAccountId('0x${'02' * 32}'),
+            beneficiaryAddress: citizenCc58FromAccountId(
+              testCitizenNetwork,
+              '0x${'02' * 32}',
+            ),
             amountFen: BigInt.from(100),
             remark: '',
             signerPublicKey: signer,

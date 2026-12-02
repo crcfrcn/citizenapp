@@ -1,5 +1,6 @@
 // 验证机构模型、角色及编解码。 / Verify the institutional model, role and code.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/proposal/data.dart'
     show ProposalCapabilityRegistry, ProposalKind, ProposalSubject;
@@ -41,8 +42,10 @@ void _registerInfo() {
     final institution = InstitutionInfo(
       fullName: '机构',
       shortName: '机构',
-      cidFullNameEn: 'Institution',
-      cidShortNameEn: 'Institution',
+      fullNameZh: '测试机构全称',
+      shortNameZh: '测试机构',
+      fullNameEn: 'Institution',
+      shortNameEn: 'Institution',
       cidNumber: cidNumber,
       orgType: OrgType.institution,
       adminCode: 'CGOV',
@@ -60,8 +63,10 @@ void _registerInfo() {
     InstitutionInfo fixed(String code) => InstitutionInfo(
       fullName: code,
       shortName: code,
-      cidFullNameEn: code,
-      cidShortNameEn: code,
+      fullNameZh: '测试机构全称',
+      shortNameZh: '测试机构',
+      fullNameEn: code,
+      shortNameEn: code,
       cidNumber: 'ZS001-${code}00-123456789-2026',
       orgType: OrgType.institution,
       adminCode: code,
@@ -89,8 +94,10 @@ void _registerInfo() {
       return InstitutionInfo(
         fullName: code,
         shortName: code,
-        cidFullNameEn: code,
-        cidShortNameEn: code,
+        fullNameZh: '测试机构全称',
+        shortNameZh: '测试机构',
+        fullNameEn: code,
+        shortNameEn: code,
         cidNumber: cidNumber ?? 'GD001-${code}0-123456789-2026',
         orgType: orgType,
         adminCode: code,
@@ -102,9 +109,9 @@ void _registerInfo() {
     }
 
     Set<ProposalKind> kinds(ProposalSubject subject) {
-      return ProposalCapabilityRegistry.capabilitiesForSubject(subject)
-          .map((capability) => capability.kind)
-          .toSet();
+      return ProposalCapabilityRegistry.capabilitiesForSubject(
+        subject,
+      ).map((capability) => capability.kind).toSet();
     }
 
     test('NRC exposes governance-only proposal capabilities', () {
@@ -501,17 +508,18 @@ void _registerRoles() {
       ...List.filled(32, 0x23),
     ];
     final raw = Uint8List.fromList([...compact(body.length), ...body]);
-    final decoded = InstitutionChainService().decodeManageProposalData(
-      BigInt.from(7),
-      raw,
-    );
+    final decoded = InstitutionChainService(
+      network: testCitizenNetwork,
+    ).decodeManageProposalData(BigInt.from(7), raw);
     expect(decoded, isA<CloseProposalInfo>());
     final close = decoded! as CloseProposalInfo;
     expect(close.actorCidNumber, actorCidNumber);
     expect(close.institutionAccountId, '21' * 32);
 
     expect(
-      InstitutionChainService().decodeManageProposalData(
+      InstitutionChainService(
+        network: testCitizenNetwork,
+      ).decodeManageProposalData(
         BigInt.from(7),
         Uint8List.fromList([...raw, 0]),
       ),
@@ -531,23 +539,34 @@ Uint8List raw(Map<String, dynamic> row) {
 }
 
 void _registerProposal() {
-  final source = jsonDecode(
-    File('citizen/test/institution/institution_proposals.json')
-        .readAsStringSync(),
-  ) as Map<String, dynamic>;
+  final source =
+      jsonDecode(
+            File(
+              'citizen/test/institution/institution_proposals.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
   final cases = (source['cases'] as List).cast<Map<String, dynamic>>();
   test('八个公私权管理载荷完整解码，保留原始内容及缓存回读', () {
     expect(cases, hasLength(8));
     for (final row in cases) {
       final bytes = raw(row),
-          info = InstitutionProposalCodec.decode(BigInt.one, raw(row));
+          info = InstitutionProposalCodec.decode(
+            testCitizenNetwork,
+            BigInt.one,
+            raw(row),
+          );
       expect(bytes.length, row['byte_length']);
       expect(info, isNotNull, reason: row['name'] as String);
       expect(info!.actorCidNumber, row['cid_number']);
       expect(info.rows, isNotEmpty);
       final saved =
           jsonDecode(jsonEncode(info.toJson())) as Map<String, dynamic>;
-      final restored = InstitutionProposalInfo.fromJson(BigInt.one, saved);
+      final restored = InstitutionProposalInfo.fromJson(
+        testCitizenNetwork,
+        BigInt.one,
+        saved,
+      );
       expect(restored?.toJson(), info.toJson());
       final values = info.rows.map((r) => r.value).join('；');
       if (row['action'] == 3) {
@@ -577,6 +596,7 @@ void _registerProposal() {
       for (var length = 0; length < bytes.length; length++) {
         expect(
           InstitutionProposalCodec.decode(
+            testCitizenNetwork,
             BigInt.one,
             Uint8List.sublistView(bytes, 0, length),
           ),
@@ -585,6 +605,7 @@ void _registerProposal() {
       }
       expect(
         InstitutionProposalCodec.decode(
+          testCitizenNetwork,
           BigInt.one,
           Uint8List.fromList([...bytes, 0]),
         ),
@@ -593,10 +614,16 @@ void _registerProposal() {
       final bad = Uint8List.fromList(bytes),
           offset = CitizenScale.readCompact(bytes, 0).$2;
       bad[offset] = 0;
-      expect(InstitutionProposalCodec.decode(BigInt.one, bad), isNull);
+      expect(
+        InstitutionProposalCodec.decode(testCitizenNetwork, BigInt.one, bad),
+        isNull,
+      );
       bad.setAll(0, bytes);
       bad[offset + 8] = 255;
-      expect(InstitutionProposalCodec.decode(BigInt.one, bad), isNull);
+      expect(
+        InstitutionProposalCodec.decode(testCitizenNetwork, BigInt.one, bad),
+        isNull,
+      );
     }
   });
   test('治理未知枚举和机构码错配拒绝；缓存未知类型不成为权限', () {
@@ -604,23 +631,29 @@ void _registerProposal() {
     final offset = CitizenScale.readCompact(bytes, 0).$2;
     final bad = Uint8List.fromList(bytes);
     bad[offset + 9] = 0;
-    expect(InstitutionProposalCodec.decode(BigInt.one, bad), isNull);
+    expect(
+      InstitutionProposalCodec.decode(testCitizenNetwork, BigInt.one, bad),
+      isNull,
+    );
     bad.setAll(0, bytes);
     var cursor = offset + 13;
     final (length, size) = CitizenScale.readCompact(bytes, cursor);
     cursor += length + size;
     cursor += CitizenScale.readCompact(bytes, cursor).$2;
     bad[cursor] = 4;
-    expect(InstitutionProposalCodec.decode(BigInt.one, bad), isNull);
     expect(
-      InstitutionProposalInfo.fromJson(BigInt.one, {
+      InstitutionProposalCodec.decode(testCitizenNetwork, BigInt.one, bad),
+      isNull,
+    );
+    expect(
+      InstitutionProposalInfo.fromJson(testCitizenNetwork, BigInt.one, {
         'kind': 'unknown',
         'actor_cid_number': 'somewhere',
       }),
       isNull,
     );
     expect(
-      InstitutionProposalInfo.fromJson(BigInt.one, {
+      InstitutionProposalInfo.fromJson(testCitizenNetwork, BigInt.one, {
         'kind': 'institution_change',
         'action': 5,
         'actor_cid_number': 'somewhere',

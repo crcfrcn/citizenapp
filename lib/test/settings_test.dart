@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:provider/provider.dart';
+
 import 'package:citizenapp/user.dart';
 import 'package:citizen_user/api.dart'
     show
@@ -19,8 +21,11 @@ import 'package:citizen_user/context.dart'
 import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_sdk/test/fixture.dart' show CitizenSdkTestFixture;
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_testing/database.dart';
+import 'package:citizen_testing/language.dart';
+import 'package:citizen_system/language.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -177,7 +182,7 @@ void _registerPrivacy() {
     _Sessions? sessions,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: SettingsPage(
           homeTabPreferenceReader: () async => false,
           homeTabPreferenceWriter: (_) async {},
@@ -593,6 +598,11 @@ void _registerHome() {
   }
 
   test('UserIsar 首页偏好缺省为广场并可原子往返', () async {
+    expect(await UserIsar.instance.readLanguageCode(), isNull);
+    await UserIsar.instance.writeLanguageCode('en');
+    expect(await UserIsar.instance.readLanguageCode(), 'en');
+    await UserIsar.instance.writeLanguageCode(null);
+    expect(await UserIsar.instance.readLanguageCode(), isNull);
     expect(await UserIsar.instance.readOpenChatOnLaunch(), isFalse);
     await UserIsar.instance.writeOpenChatOnLaunch(true);
     expect(await UserIsar.instance.readOpenChatOnLaunch(), isTrue);
@@ -608,7 +618,7 @@ void _registerHome() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: SettingsPage(
           homeTabPreferenceReader: () async => false,
           homeTabPreferenceWriter: (_) async {},
@@ -616,6 +626,83 @@ void _registerHome() {
       ),
     );
     await pumpUntilSettingVisible(tester);
+
+    final languageTile = find.byKey(const ValueKey('language-setting-tile'));
+    expect(languageTile, findsOneWidget);
+    expect(find.byIcon(Icons.translate_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.language_rounded), findsOneWidget);
+    expect(
+      tester.getTopLeft(languageTile).dy,
+      greaterThan(tester.getTopLeft(find.text('首页设置')).dy),
+    );
+    final dropdown = tester.widget<DropdownButton<String?>>(
+      find.byKey(const ValueKey('language-setting-dropdown')),
+    );
+    final sharedCard = find.byKey(
+      const ValueKey('home-language-settings-card'),
+    );
+    expect(
+      find.descendant(of: sharedCard, matching: languageTile),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sharedCard,
+        matching: find.byKey(const ValueKey('home-tab-setting-tile')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSize(languageTile).height,
+      closeTo(
+        tester
+            .getSize(find.byKey(const ValueKey('home-tab-setting-tile')))
+            .height,
+        0.01,
+      ),
+    );
+    expect(
+      dropdown.menuMaxHeight,
+      AppLayout.scaled(tester.element(languageTile), 700),
+    );
+    expect(
+      dropdown.borderRadius,
+      BorderRadius.circular(AppLayout.scaledValue(AppTheme.radiusLg)),
+    );
+    final arrow = dropdown.icon as Icon;
+    expect(arrow.icon, Icons.chevron_right);
+    expect(
+      find.descendant(
+        of: languageTile,
+        matching: find.byIcon(Icons.arrow_drop_down),
+      ),
+      findsNothing,
+    );
+    expect(dropdown.items!.length, AppLanguage.supportedLocales.length + 1);
+    expect(dropdown.value, isNull);
+    expect(find.text('应用'), findsOneWidget);
+    expect(find.byIcon(Icons.apps_rounded), findsOneWidget);
+    expect(
+      tester
+          .getTopLeft(find.byKey(const ValueKey('application-settings-title')))
+          .dy,
+      lessThan(tester.getTopLeft(sharedCard).dy),
+    );
+    final centre = tester
+        .getCenter(find.byKey(const ValueKey('language-setting-label')))
+        .dy;
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('language-setting-value'))).dy,
+      closeTo(centre, 0.01),
+    );
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('language-setting-arrow'))).dy,
+      closeTo(centre, 0.01),
+    );
+    expect(
+      tester.getCenter(find.byIcon(Icons.translate_rounded)).dy,
+      closeTo(centre, 0.01),
+    );
 
     final homeSetting = find.text('首页设置');
     final tileFinder = find.byKey(const ValueKey('home-tab-setting-tile'));
@@ -647,10 +734,204 @@ void _registerHome() {
     );
   });
 
+  testWidgets('网络菜单读取真实195国目录，只能重选当前中国链且不更改语言或SDK网络', (tester) async {
+    tester.view.physicalSize = const Size(411, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final network = CitizenSdkTestFixture.network('CN');
+    final countries = CitizenSdk.networks();
+    expect(countries.length, 195);
+    expect(
+      countries
+          .where((country) => country.enabled)
+          .map((country) => country.countryCode),
+      ['CN'],
+    );
+    final language = AppLanguage.instance.selectedTag;
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: network,
+        child: TestLanguageApp(
+          home: SettingsPage(
+            homeTabPreferenceReader: () async => false,
+            homeTabPreferenceWriter: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await pumpUntilSettingVisible(tester);
+    final row = find.byKey(const ValueKey('network-setting-tile'));
+    final languageRow = find.byKey(const ValueKey('language-setting-tile'));
+    final dropdown = find.byKey(const ValueKey('network-setting-dropdown'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    expect(find.text('网络设置'), findsOneWidget);
+    expect(find.text('中国公民链'), findsOneWidget);
+    expect(
+      tester.getTopLeft(row).dy,
+      greaterThan(tester.getTopLeft(languageRow).dy),
+    );
+    expect(tester.getSize(row).height, tester.getSize(languageRow).height);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('home-language-settings-card')),
+        matching: row,
+      ),
+      findsOneWidget,
+    );
+    final menu = tester.widget<DropdownButton<String>>(dropdown);
+    final languageMenu = tester.widget<DropdownButton<String?>>(
+      find.byKey(const ValueKey('language-setting-dropdown')),
+    );
+    expect(menu.value, network.countryCode);
+    expect(menu.menuMaxHeight, languageMenu.menuMaxHeight);
+    expect(menu.borderRadius, languageMenu.borderRadius);
+    expect(menu.items!.length, countries.length);
+    expect(menu.items!.first.value, 'CN');
+    for (final item in menu.items!) {
+      expect(
+        item.enabled,
+        countries
+            .singleWhere((country) => country.countryCode == item.value)
+            .enabled,
+      );
+    }
+    final centre = tester
+        .getCenter(find.byKey(const ValueKey('network-setting-label')))
+        .dy;
+    for (final key in ['network-setting-value', 'network-setting-arrow']) {
+      expect(
+        tester.getCenter(find.byKey(ValueKey(key))).dy,
+        closeTo(centre, 0.01),
+      );
+    }
+    expect(
+      tester.getCenter(find.byIcon(Icons.language_rounded)).dy,
+      closeTo(centre, 0.01),
+    );
+    expect((menu.icon as Icon).icon, Icons.chevron_right);
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.arrow_drop_down)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: row, matching: find.byType(RotatedBox)),
+      findsNothing,
+    );
+    final disabled = menu.items!.firstWhere((item) => !item.enabled);
+    final disabledLabel = (disabled.child as Text).data!;
+    expect((disabled.child as Text).style!.color, AppTheme.textTertiary);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(disabledLabel).hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text(disabledLabel).hitTestable(), findsOneWidget);
+    expect(tester.widget<DropdownButton<String>>(dropdown).value, 'CN');
+    await tester.tap(find.text('中国公民链').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text(disabledLabel).hitTestable(), findsNothing);
+    expect(tester.element(row).read<CitizenNetwork>(), same(network));
+    expect(AppLanguage.instance.selectedTag, language);
+    for (final size in [const Size(375, 812), const Size(812, 375)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: network,
+          child: TestLanguageApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(2),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: SettingsPage(
+              homeTabPreferenceReader: () async => false,
+              homeTabPreferenceWriter: (_) async {},
+            ),
+          ),
+        ),
+      );
+      // 窄视口下应用卡片由ListView延迟创建，先等设置加载，再实际滚动到该行。
+      // Wait for settings, then scroll to build the application card in a small lazy viewport.
+      for (var i = 0; i < 100 && find.text('安全').evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(find.text('安全'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        row,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      expect(find.text('中国公民链').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('中国公民链').hitTestable());
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('语言下拉实际切换、保存并可恢复跟随系统', (tester) async {
+    String? saved;
+    await AppLanguage.instance.initialize(
+      read: () async => null,
+      write: (value) async => saved = value,
+    );
+    await tester.pumpWidget(
+      ListenableBuilder(
+        listenable: AppLanguage.instance,
+        builder: (_, _) => TestLanguageApp(
+          locale: AppLanguage.instance.effectiveLocale,
+          home: SettingsPage(
+            homeTabPreferenceReader: () async => false,
+            homeTabPreferenceWriter: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await pumpUntilSettingVisible(tester);
+    final dropdown = find.byKey(const ValueKey('language-setting-dropdown'));
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('English').hitTestable(),
+      160,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('English').hitTestable());
+    await tester.pumpAndSettle();
+    expect(saved, 'en');
+    expect(find.text('Language settings'), findsOneWidget);
+    expect(find.text('Network settings'), findsOneWidget);
+    expect(AppLanguage.instance.selectedTag, 'en');
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Follow system language').hitTestable(),
+      -160,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Follow system language').hitTestable());
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(AppLanguage.instance.selectedTag, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('打开后保存 true 并立即同行显示聊天', (tester) async {
     bool? savedValue;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: SettingsPage(
           homeTabPreferenceReader: () async => false,
           homeTabPreferenceWriter: (value) async => savedValue = value,
@@ -674,7 +955,7 @@ void _registerHome() {
 
   testWidgets('保存失败保持广场和关闭状态并给出重试提示', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: SettingsPage(
           homeTabPreferenceReader: () async => false,
           homeTabPreferenceWriter: (_) async => throw StateError('write fail'),

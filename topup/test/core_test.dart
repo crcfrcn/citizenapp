@@ -1,3 +1,4 @@
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 // 验证模型、接口、付款校验及链接策略。 / Verify the model, interface, payment verification and link strategy.
 
 import 'package:citizen_testing/fixture.dart';
@@ -15,7 +16,8 @@ import 'package:citizen_topup/api.dart';
 import 'package:citizen_topup/web.dart';
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_system/log.dart';
-import 'package:citizen_sdk/citizen_sdk.dart' show CitizenSdkErrorCode;
+import 'package:citizen_sdk/citizen_sdk.dart'
+    show CitizenNetwork, CitizenSdkErrorCode;
 
 // 验证精确充值报价、固定配置指纹及六条币轨的单轮验款。 / Verify the accurate recharge quotation, fixed configuration fingerprints and single-round verification of six currency tracks.
 
@@ -172,9 +174,11 @@ void main() {
     expect(lines.join(), isNot(contains('synthetic-private')));
   });
   test('配置指纹逐字匹配服务端公开12行规范，JSON/显示顺序不影响结果', () {
-    final fixture = jsonDecode(
-      fixtureFile('citizen_topup', 'contract.json').readAsStringSync(),
-    ) as Map<String, dynamic>;
+    final fixture =
+        jsonDecode(
+              fixtureFile('citizen_topup', 'contract.json').readAsStringSync(),
+            )
+            as Map<String, dynamic>;
     final value = TopupConfig.fromJson(
       fixture['config'] as Map<String, dynamic>,
     );
@@ -786,28 +790,32 @@ void _documentTests() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = size;
         await tester.pumpWidget(
-          MaterialApp(
-            theme: size.width > size.height
-                ? ThemeData.dark()
-                : ThemeData.light(),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(2),
-                disableAnimations: true,
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: MaterialApp(
+              theme: size.width > size.height
+                  ? ThemeData.dark()
+                  : ThemeData.light(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(2),
+                  disableAnimations: true,
+                ),
+                child: child!,
               ),
-              child: child!,
-            ),
-            home: Provider<TopupUpdates>.value(
-              value: updates,
-              child: Scaffold(
-                body: TopupDetails(
-                  record: entry,
-                  row: (
-                    context, {
-                    required label,
-                    required value,
-                    bool copyable = false,
-                  }) => Text('$label：$value'),
+              home: Provider<TopupUpdates>.value(
+                value: updates,
+                child: Scaffold(
+                  body: TopupDetails(
+                    record: entry,
+                    row:
+                        (
+                          context, {
+                          required label,
+                          required value,
+                          bool copyable = false,
+                        }) => Text('$label：$value'),
+                  ),
                 ),
               ),
             ),

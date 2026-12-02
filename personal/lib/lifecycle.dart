@@ -124,7 +124,9 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
       _admins.removeWhere((admin) => admin.accountId == _creatorAccountId);
     }
     _creatorAccountId = accountId;
-    _admins.removeWhere((admin) => admin.accountId == accountId); // 防重复 / Anti-duplication
+    _admins.removeWhere(
+      (admin) => admin.accountId == accountId,
+    ); // 防重复 / Anti-duplication
     _admins.insert(
       0,
       PersonalMember(accountId: accountId, familyName: '管理', givenName: '员'),
@@ -140,7 +142,9 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
 
     try {
       return citizenCc58FromAccountIdBytes(
+        context.read<CitizenNetwork>(),
         derivePersonalAccountId(
+          network: context.read<CitizenNetwork>(),
           creatorAccount: citizenAccountIdBytes(wallet.accountId),
           accountName: name,
         ),
@@ -457,7 +461,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
           content: Text(
             '提案已确认 #${result.proposalId}：${_truncateAddress(result.txHash)}',
           ),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
       Navigator.of(context).pop(accountId);
@@ -488,7 +492,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -516,7 +520,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
             Container(
               padding: EdgeInsets.all(AppLayout.scaled(context, 10)),
               decoration: BoxDecoration(
-                color: AppTheme.primaryDark.withValues(alpha: 0.06),
+                color: AppTheme.primary.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
               ),
               child: Column(
@@ -526,7 +530,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                     '派生多签账户：',
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 12),
-                      color: AppTheme.primaryDark,
+                      color: AppTheme.primary,
                     ),
                   ),
                   SizedBox(height: AppLayout.scaled(context, 4)),
@@ -546,20 +550,23 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
           SizedBox(height: AppLayout.scaled(context, 8)),
           ..._admins.asMap().entries.map((entry) {
             final admin = entry.value;
-            final cc58 = citizenCc58FromAccountId(admin.accountId);
+            final cc58 = citizenCc58FromAccountId(
+              context.read<CitizenNetwork>(),
+              admin.accountId,
+            );
             final isCreator = admin.accountId == _creatorAccountId;
             return ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(
                 radius: AppLayout.scaled(context, 14),
-                backgroundColor: AppTheme.primaryDark.withValues(alpha: 0.08),
+                backgroundColor: AppTheme.primary.withValues(alpha: 0.08),
                 child: Text(
                   '${entry.key + 1}',
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 11),
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
               ),
@@ -690,7 +697,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
             child: ElevatedButton(
               onPressed: _submitting ? null : _submit,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryDark,
+                backgroundColor: AppTheme.primary,
                 foregroundColor: Colors.white,
                 padding: EdgeInsets.symmetric(
                   vertical: AppLayout.scaled(context, 14),
@@ -731,7 +738,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
         style: TextStyle(
           fontSize: AppLayout.scaledValue(14),
           fontWeight: FontWeight.w600,
-          color: AppTheme.primaryDark,
+          color: AppTheme.primary,
         ),
       ),
       if (note != null) ...[
@@ -756,7 +763,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
           style: TextStyle(
             fontSize: AppLayout.scaledValue(14),
             fontWeight: FontWeight.w600,
-            color: AppTheme.primaryDark,
+            color: AppTheme.primary,
           ),
         ),
       ),
@@ -769,7 +776,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
           width: AppLayout.scaled(context, 20),
           height: AppLayout.scaled(context, 20),
           colorFilter: const ColorFilter.mode(
-            AppTheme.primaryDark,
+            AppTheme.primary,
             BlendMode.srcIn,
           ),
         ),
@@ -784,8 +791,8 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     return Container(
       padding: EdgeInsets.all(AppLayout.scaledValue(12)),
       decoration: BoxDecoration(
-        color: AppTheme.primaryDark.withValues(alpha: 0.04),
-        border: Border.all(color: AppTheme.primaryDark.withValues(alpha: 0.12)),
+        color: AppTheme.primary.withValues(alpha: 0.04),
+        border: Border.all(color: AppTheme.primary.withValues(alpha: 0.12)),
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
       ),
       child: Column(
@@ -835,7 +842,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
         style: TextStyle(
           fontSize: AppLayout.scaledValue(13),
           fontWeight: FontWeight.w700,
-          color: AppTheme.primaryDark,
+          color: AppTheme.primary,
         ),
       ),
     ],
@@ -883,7 +890,10 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
   void initState() {
     super.initState();
     _selectedWallet = widget.adminWallets.first;
-    _accountCc58 = citizenCc58FromAccountId(widget.account.accountId);
+    _accountCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      widget.account.accountId,
+    );
   }
 
   @override
@@ -917,7 +927,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
       return false;
     }
     try {
-      citizenAccountIdBytesFromCc58(address);
+      citizenAccountIdBytesFromCc58(context.read<CitizenNetwork>(), address);
     } catch (_) {
       setState(() => _addressError = '地址格式无效');
       return false;
@@ -1003,7 +1013,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('提案已提交：${_truncateAddress(result.txHash)}'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
       Navigator.of(context).pop(true);
@@ -1071,7 +1081,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -1126,7 +1136,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
                           color: _availableBalance != null
-                              ? AppTheme.primaryDark
+                              ? AppTheme.primary
                               : AppTheme.danger,
                         ),
                       ),
@@ -1258,7 +1268,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
           style: TextStyle(
             fontSize: AppLayout.scaledValue(14),
             fontWeight: FontWeight.w600,
-            color: AppTheme.primaryDark,
+            color: AppTheme.primary,
           ),
         ),
         if (note != null) ...[

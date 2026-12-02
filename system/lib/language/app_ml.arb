@@ -1,0 +1,12 @@
+{
+  "@@locale": "ml",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "മലയാളം",
+  "languageSettings": "ഭാഷാ ക്രമീകരണങ്ങൾ",
+  "setLanguage": "ഭാഷ തിരഞ്ഞെടുക്കുക",
+  "followSystem": "സിസ്റ്റം ഭാഷ ഉപയോഗിക്കുക",
+  "applicationSettings": "ആപ്പ്",
+  "networkSettings": "നെറ്റ്‌വർക്ക് ക്രമീകരണങ്ങൾ",
+  "chinaCitizenChain": "ചൈനയുടെ പൗര ശൃംഖല",
+  "citizenChain": "{country} പൗര ശൃംഖല"
+}

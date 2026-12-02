@@ -1,0 +1,12 @@
+{
+  "@@locale": "uz",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Oʻzbekcha",
+  "languageSettings": "Til sozlamalari",
+  "setLanguage": "Tilni tanlash",
+  "followSystem": "Tizim tilidan foydalanish",
+  "applicationSettings": "Ilova",
+  "networkSettings": "Tarmoq sozlamalari",
+  "chinaCitizenChain": "Xitoy fuqarolar zanjiri",
+  "citizenChain": "{country} fuqarolar zanjiri"
+}

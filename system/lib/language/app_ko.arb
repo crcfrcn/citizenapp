@@ -1,0 +1,12 @@
+{
+  "@@locale": "ko",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "한국어",
+  "languageSettings": "언어 설정",
+  "setLanguage": "언어 선택",
+  "followSystem": "시스템 언어 사용",
+  "applicationSettings": "앱",
+  "networkSettings": "네트워크 설정",
+  "chinaCitizenChain": "중국 시민체인",
+  "citizenChain": "{country} 시민체인"
+}

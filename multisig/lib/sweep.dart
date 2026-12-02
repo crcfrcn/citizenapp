@@ -8,7 +8,8 @@ import 'package:provider/provider.dart';
 import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
-import 'package:citizen_multisig/service.dart' show MultisigTransferService, defaultInstitutionProposerRoleCode;
+import 'package:citizen_multisig/service.dart'
+    show MultisigTransferService, defaultInstitutionProposerRoleCode;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_system/format.dart';
@@ -67,8 +68,14 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
     }
     _feeAccountId = feeHex;
     _mainAccountId = widget.institution.mainAccountId;
-    _fromCc58 = citizenCc58FromAccountId(_feeAccountId);
-    _toCc58 = citizenCc58FromAccountId(_mainAccountId);
+    _fromCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      _feeAccountId,
+    );
+    _toCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      _mainAccountId,
+    );
     _amountController.addListener(_onAmountChanged);
   }
 
@@ -252,7 +259,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -321,7 +328,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
                     borderRadius: BorderRadius.circular(
                       AppLayout.scaledValue(8),
                     ),
-                    borderSide: const BorderSide(color: AppTheme.primaryDark),
+                    borderSide: const BorderSide(color: AppTheme.primary),
                   ),
                   errorBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
@@ -360,7 +367,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
                 height: AppLayout.scaled(context, 48),
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primaryDark,
+                    backgroundColor: AppTheme.primary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(
                         AppLayout.scaledValue(10),
@@ -458,7 +465,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
         child: DropdownButton<int>(
           value: _selectedWallet.walletIndex,
           isExpanded: true,
-          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.primaryDark),
+          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.primary),
           items: wallets.map((w) {
             return DropdownMenuItem<int>(
               value: w.walletIndex,
@@ -520,7 +527,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
             style: TextStyle(
               fontSize: AppLayout.scaledValue(15),
               fontWeight: FontWeight.w600,
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
             ),
           ),
         ),
@@ -534,7 +541,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
       style: TextStyle(
         fontSize: AppLayout.scaledValue(13),
         fontWeight: FontWeight.w600,
-        color: AppTheme.primaryDark,
+        color: AppTheme.primary,
       ),
     );
   }
@@ -578,7 +585,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
           style: TextStyle(
             fontSize: AppLayout.scaledValue(13),
             fontWeight: FontWeight.w600,
-            color: AppTheme.primaryDark,
+            color: AppTheme.primary,
           ),
         ),
       ],

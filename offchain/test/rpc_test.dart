@@ -3,10 +3,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:citizen_offchain/rpc.dart' show ClearingBalances, OffchainClearingBankRpc;
+import 'package:citizen_offchain/rpc.dart'
+    show ClearingBalances, OffchainClearingBankRpc;
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart';
-import 'package:citizen_testing/sdk.dart' show testCitizenAccountId;
+import 'package:citizen_testing/sdk.dart'
+    show testCitizenNetwork, testCitizenAccountId;
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -70,14 +72,26 @@ void main() {
       final other = Rpc(44);
       final ok = Rpc(
         '300',
-        onCall: (args) => expect(args, [citizenCc58FromAccountId(id)]),
+        onCall: (args) =>
+            expect(args, [citizenCc58FromAccountId(testCitizenNetwork, id)]),
       );
       var primary = ok;
       final balances = ClearingBalances(
         rpc: (url) => url == first ? primary : other,
       );
-      final state = balances.state(accountId: id, wssUrl: first);
-      expect(balances.state(accountId: id, wssUrl: first), same(state));
+      final state = balances.state(
+        network: testCitizenNetwork,
+        accountId: id,
+        wssUrl: first,
+      );
+      expect(
+        balances.state(
+          network: testCitizenNetwork,
+          accountId: id,
+          wssUrl: first,
+        ),
+        same(state),
+      );
 
       final release = Completer<void>();
       final held = store.read((_) => release.future);
@@ -92,7 +106,11 @@ void main() {
       expect(ok.calls, ['offchain_queryBalance']);
       expect(state.value, BigInt.from(300));
 
-      final separate = balances.state(accountId: id, wssUrl: second);
+      final separate = balances.state(
+        network: testCitizenNetwork,
+        accountId: id,
+        wssUrl: second,
+      );
       expect(await separate.refresh(), BigInt.from(44));
       expect(await store.readClearingBalance(id, first), BigInt.from(300));
       expect(await store.readClearingBalance(id, second), BigInt.from(44));
@@ -113,7 +131,11 @@ void main() {
       );
       final store = UserIsar.instance;
       await store.writeClearingBalance(id, first, BigInt.one);
-      final state = balances.state(accountId: id, wssUrl: first);
+      final state = balances.state(
+        network: testCitizenNetwork,
+        accountId: id,
+        wssUrl: first,
+      );
       await state.load();
       expect(state.value, BigInt.one);
       final refreshing = expectLater(state.refresh(), throwsStateError);
@@ -123,7 +145,14 @@ void main() {
       await refreshing;
       expect(state.value, isNull);
       expect(await store.readClearingBalance(id, first), isNull);
-      expect(balances.state(accountId: id, wssUrl: first), isNot(same(state)));
+      expect(
+        balances.state(
+          network: testCitizenNetwork,
+          accountId: id,
+          wssUrl: first,
+        ),
+        isNot(same(state)),
+      );
     });
   });
 

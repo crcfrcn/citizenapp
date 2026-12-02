@@ -1,6 +1,7 @@
 // 共用链常量、账户派生及保留名称。 / Share chain constants, account derivation and retention names.
 
-library ;
+library;
+
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -38,11 +39,15 @@ const int kOpFcsf = 0x08;
 const String _domain = 'GMB';
 
 /// 派生 GMB account id(32 字节)。底层唯一实现,上层全部经此。 / Derived GMB account id (32 bytes). The bottom is the only realization, and the upper layer is all through this.
-Uint8List deriveAccountId({required int opTag, required List<int> payload}) {
+Uint8List deriveAccountId({
+  required CitizenNetwork network,
+  required int opTag,
+  required List<int> payload,
+}) {
   final input = <int>[
     ...utf8.encode(_domain),
     opTag & 0xFF,
-    ...CitizenScale.unsigned(BigInt.from(citizenCc58Prefix), 2),
+    ...CitizenScale.unsigned(BigInt.from(network.cc58Prefix), 2),
     ...payload,
   ];
   return CitizenScale.blake2b256(input);
@@ -51,18 +56,36 @@ Uint8List deriveAccountId({required int opTag, required List<int> payload}) {
 // ── 机构账户(payload 含 cid_number)── / ── Institutional account (payload including cid_number) ──
 
 /// 机构主账户 id(OP_MAIN,payload = cid_number,不含名字)。 / Institution main account id (OP_MAIN, payload = cid_number, without name).
-Uint8List deriveInstitutionMainAccountId(String cidNumber) =>
-    deriveAccountId(opTag: kOpMain, payload: utf8.encode(cidNumber));
+Uint8List deriveInstitutionMainAccountId(
+  CitizenNetwork network,
+  String cidNumber,
+) => deriveAccountId(
+  network: network,
+  opTag: kOpMain,
+  payload: utf8.encode(cidNumber),
+);
 
 /// 机构费用账户 id(OP_FEE,payload = cid_number,不含名字)。 / Institution fee account id (OP_FEE, payload = cid_number, without name).
-Uint8List deriveInstitutionFeeAccountId(String cidNumber) =>
-    deriveAccountId(opTag: kOpFee, payload: utf8.encode(cidNumber));
+Uint8List deriveInstitutionFeeAccountId(
+  CitizenNetwork network,
+  String cidNumber,
+) => deriveAccountId(
+  network: network,
+  opTag: kOpFee,
+  payload: utf8.encode(cidNumber),
+);
 
 /// 机构清算账户 id(OP_CLEARING,payload = cid_number,不含名字)。 / Institutional liquidation account id (OP_CLEARING, payload = cid_number, without name).
 ///
 /// 仅私法人股份公司(SFGF)自动拥有;地址派生与主/费同构,不参与自定义命名。 / Only private legal joint stock company (SFGF) is automatically owned; the address is derived from the master/fee, and does not participate in custom naming.
-Uint8List deriveInstitutionClearingAccountId(String cidNumber) =>
-    deriveAccountId(opTag: kOpClearing, payload: utf8.encode(cidNumber));
+Uint8List deriveInstitutionClearingAccountId(
+  CitizenNetwork network,
+  String cidNumber,
+) => deriveAccountId(
+  network: network,
+  opTag: kOpClearing,
+  payload: utf8.encode(cidNumber),
+);
 
 /// 机构自定义命名账户 id(OP_NAME,payload = cid_number || account_name)。 / The institution customizes the account id (OP_NAME, payload = cid_number || account_name).
 ///
@@ -70,6 +93,7 @@ Uint8List deriveInstitutionClearingAccountId(String cidNumber) =>
 /// (对齐链端注册策略 is_registrable_custom_name:空→EmptyAccountName, / (Align the chain registration policy is_registrable_custom_name: empty→EmptyAccountName,
 /// 主/费走各自 op_tag,其余协议账户名禁注册)。 / The owner/fee follows their respective op_tag, and the rest of the agreement account names are prohibited from registration).
 Uint8List deriveInstitutionCustomAccountId(
+  CitizenNetwork network,
   String cidNumber,
   String accountName,
 ) {
@@ -77,6 +101,7 @@ Uint8List deriveInstitutionCustomAccountId(
     throw ArgumentError('自定义账户名不可注册(空/主/费/制度专属): $accountName');
   }
   return deriveAccountId(
+    network: network,
     opTag: kOpName,
     payload: <int>[...utf8.encode(cidNumber), ...utf8.encode(accountName)],
   );
@@ -86,6 +111,7 @@ Uint8List deriveInstitutionCustomAccountId(
 /// 主/费/质押/安全基金/两和基金/清算账户/联邦公民安全基金 → 各自 op_tag / Main, fee, staking, safety fund, Reconciliation Fund, clearing, and Federal Citizen Safety Fund accounts each use their own op_tag.
 /// (payload 不含名字);其他非空名 → OP_NAME(payload 追加名字)。空名抛错。 / (Payload does not include name); other non-empty name → OP_NAME (payload additional name). Empty name is wrong.
 Uint8List deriveInstitutionAccountIdByName(
+  CitizenNetwork network,
   String cidNumber,
   String accountName,
 ) {
@@ -106,7 +132,7 @@ Uint8List deriveInstitutionAccountIdByName(
     ...utf8.encode(cidNumber),
     if (appendName) ...utf8.encode(accountName),
   ];
-  return deriveAccountId(opTag: opTag, payload: payload);
+  return deriveAccountId(network: network, opTag: opTag, payload: payload);
 }
 
 // ── 个人多签(payload = creator || account_name)── / ── Individual multi-sign (payload = creator || account_name)──

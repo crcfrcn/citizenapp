@@ -1,5 +1,6 @@
 // 验证通知缓存、分页、绑定切换及已读意图幂等持久化。 / Verify notification caching, pagination, binding changes, and idempotent persistence of mark-as-read intents.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'dart:async';
 import 'dart:convert';
 
@@ -31,7 +32,7 @@ class _User implements CurrentUserContext {
     return CurrentUser(
       account: CitizenWalletStateAccount(
         accountId: account,
-        cc58Address: citizenCc58FromAccountId(account),
+        cc58Address: citizenCc58FromAccountId(testCitizenNetwork, account),
         name: '测试',
         walletIndex: 0,
         accountIndex: 0,

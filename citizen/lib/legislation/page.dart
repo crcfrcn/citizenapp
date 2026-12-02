@@ -2,14 +2,18 @@
 
 import 'package:flutter/material.dart';
 import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/page.dart' show InstitutionDetailPage;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
-import 'package:citizen_citizen/public/data.dart' show PublicProvinceItem, publicProvinceItems;
+import 'package:citizen_citizen/institution/page.dart'
+    show InstitutionDetailPage;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
+import 'package:citizen_citizen/public/data.dart'
+    show PublicProvinceItem, publicProvinceItems;
 import 'package:citizen_citizen/legislation/reader.dart' show LawReaderPage;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_citizen/legislation/data.dart' show LawRegion, LawStatus, LawTier;
+import 'package:citizen_citizen/legislation/data.dart'
+    show LawRegion, LawStatus, LawTier;
 import 'package:citizen_citizen/legislation/api.dart' show LegislationApi;
 
 // 展示宪法和国家、省市立法机构目录及法律阅读入口。 / Display the constitution and the catalog of national, provincial and municipal legislative institutions and the legal reading portal.
@@ -34,7 +38,8 @@ const int _kConstitutionLawId = 0;
 
 // 国家级立法机构码(顶部卡)。 / National legislative body code (top card).
 const String _codeNlg = 'NLG'; // 国家立法院 / National Legislative Yuan
-const String _codeNed = 'NED'; // 国家公民教育委员会 / National Civic Education Commission
+const String _codeNed =
+    'NED'; // 国家公民教育委员会 / National Civic Education Commission
 const String _codeNrp = 'NRP'; // 国家众议会 / National Assembly
 const String _codeNsn = 'NSN'; // 国家参议会 / National Councilors
 
@@ -86,7 +91,8 @@ List<Institution> sortProvinceLegislationRows(List<Institution> rows) {
 
 class _LegislationTabState extends State<LegislationTab> {
   late final InstitutionRepository _repo =
-      widget.repository ?? InstitutionRepository();
+      widget.repository ??
+      InstitutionRepository(network: context.read<CitizenNetwork>());
 
   /// 国家级机构(code → Institution),缺失则该卡占位。 / National institution (code → Institution), if it is missing, the card will occupy the place.
   final Map<String, Institution> _national = {};
@@ -266,7 +272,7 @@ class _LegislationTabState extends State<LegislationTab> {
           color: AppTheme.surfaceCard,
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
           border: Border.all(
-            color: AppTheme.primaryDark.withValues(alpha: 0.22),
+            color: AppTheme.primary.withValues(alpha: 0.22),
           ),
         ),
         padding: EdgeInsets.symmetric(
@@ -294,7 +300,7 @@ class _LegislationTabState extends State<LegislationTab> {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(18),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
           ],
@@ -305,7 +311,7 @@ class _LegislationTabState extends State<LegislationTab> {
 
   Widget _nationalCard(String code, String fallbackLabel) {
     final inst = _national[code];
-    final label = inst != null ? inst.cidShortNameOrFullName : fallbackLabel;
+    final label = inst != null ? inst.shortName : fallbackLabel;
     final enabled = inst != null;
     final spec = _nationalIcons[code]!;
     return InkWell(
@@ -458,7 +464,7 @@ class _LegislationTabState extends State<LegislationTab> {
         return ListTile(
           dense: true,
           title: Text(
-            inst.cidShortNameOrFullName,
+            inst.shortName,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 14),
               fontWeight: FontWeight.w600,
@@ -504,8 +510,11 @@ class LawListPage extends StatefulWidget {
 }
 
 class _LawItem {
-  const _LawItem(
-      {required this.lawId, required this.title, required this.status});
+  const _LawItem({
+    required this.lawId,
+    required this.title,
+    required this.status,
+  });
   final int lawId;
   final String title;
   final LawStatus status;
@@ -545,18 +554,21 @@ class _LawListPageState extends State<LawListPage> {
     });
     try {
       final ids = await _api.listLaws(widget.tier, widget.region);
-      final items = await Future.wait(ids.map((id) async {
-        final law = await _api.law(id);
-        if (law == null) return null;
-        final versionId = law.readerVersion;
-        final v =
-            versionId == null ? null : await _api.lawVersion(id, versionId);
-        return _LawItem(
-          lawId: id,
-          title: (v?.title.isNotEmpty ?? false) ? v!.title : '法律 #$id',
-          status: law.status,
-        );
-      }));
+      final items = await Future.wait(
+        ids.map((id) async {
+          final law = await _api.law(id);
+          if (law == null) return null;
+          final versionId = law.readerVersion;
+          final v = versionId == null
+              ? null
+              : await _api.lawVersion(id, versionId);
+          return _LawItem(
+            lawId: id,
+            title: (v?.title.isNotEmpty ?? false) ? v!.title : '法律 #$id',
+            status: law.status,
+          );
+        }),
+      );
       if (!mounted) return;
       setState(() {
         _items = items.whereType<_LawItem>().toList(growable: false);
@@ -598,10 +610,7 @@ class _LawListPageState extends State<LawListPage> {
   Widget _buildBody() {
     if (_loading) {
       return const Center(
-        child: Text(
-          '正在读取法律列表',
-          style: TextStyle(color: AppTheme.textTertiary),
-        ),
+        child: Text('正在读取法律列表', style: TextStyle(color: AppTheme.textTertiary)),
       );
     }
     if (_error != null) {
@@ -609,10 +618,7 @@ class _LawListPageState extends State<LawListPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              _error!,
-              style: const TextStyle(color: AppTheme.textTertiary),
-            ),
+            Text(_error!, style: const TextStyle(color: AppTheme.textTertiary)),
             SizedBox(height: AppLayout.scaledValue(8)),
             TextButton(onPressed: _load, child: const Text('重试')),
           ],
@@ -624,13 +630,19 @@ class _LawListPageState extends State<LawListPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.menu_book_outlined,
-                size: AppLayout.scaledValue(44), color: AppTheme.textTertiary),
+            Icon(
+              Icons.menu_book_outlined,
+              size: AppLayout.scaledValue(44),
+              color: AppTheme.textTertiary,
+            ),
             SizedBox(height: AppLayout.scaledValue(12)),
-            Text('该机构暂无立法',
-                style: TextStyle(
-                    fontSize: AppLayout.scaledValue(14),
-                    color: AppTheme.textSecondary)),
+            Text(
+              '该机构暂无立法',
+              style: TextStyle(
+                fontSize: AppLayout.scaledValue(14),
+                color: AppTheme.textSecondary,
+              ),
+            ),
           ],
         ),
       );
@@ -664,39 +676,53 @@ class _LawListPageState extends State<LawListPage> {
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
         child: Padding(
           padding: EdgeInsets.symmetric(
-              horizontal: AppLayout.scaledValue(14),
-              vertical: AppLayout.scaledValue(12)),
+            horizontal: AppLayout.scaledValue(14),
+            vertical: AppLayout.scaledValue(12),
+          ),
           child: Row(
             children: [
-              Icon(Icons.menu_book_outlined,
-                  size: AppLayout.scaledValue(20), color: AppTheme.primaryDark),
+              Icon(
+                Icons.menu_book_outlined,
+                size: AppLayout.scaledValue(20),
+                color: AppTheme.primary,
+              ),
               SizedBox(width: AppLayout.scaledValue(12)),
               Expanded(
-                child: Text(item.title,
-                    style: TextStyle(
-                        fontSize: AppLayout.scaledValue(14.5),
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary)),
+                child: Text(
+                  item.title,
+                  style: TextStyle(
+                    fontSize: AppLayout.scaledValue(14.5),
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
               ),
               Container(
                 padding: EdgeInsets.symmetric(
-                    horizontal: AppLayout.scaledValue(8),
-                    vertical: AppLayout.scaledValue(2)),
+                  horizontal: AppLayout.scaledValue(8),
+                  vertical: AppLayout.scaledValue(2),
+                ),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.1),
-                  borderRadius:
-                      BorderRadius.circular(AppLayout.scaledValue(10)),
+                  borderRadius: BorderRadius.circular(
+                    AppLayout.scaledValue(10),
+                  ),
                 ),
-                child: Text(item.status.label,
-                    style: TextStyle(
-                        fontSize: AppLayout.scaledValue(11),
-                        fontWeight: FontWeight.w600,
-                        color: statusColor)),
+                child: Text(
+                  item.status.label,
+                  style: TextStyle(
+                    fontSize: AppLayout.scaledValue(11),
+                    fontWeight: FontWeight.w600,
+                    color: statusColor,
+                  ),
+                ),
               ),
               SizedBox(width: AppLayout.scaledValue(4)),
-              Icon(Icons.chevron_right,
-                  size: AppLayout.scaledValue(20),
-                  color: AppTheme.textTertiary),
+              Icon(
+                Icons.chevron_right,
+                size: AppLayout.scaledValue(20),
+                color: AppTheme.textTertiary,
+              ),
             ],
           ),
         ),

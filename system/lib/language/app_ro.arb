@@ -1,0 +1,12 @@
+{
+  "@@locale": "ro",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Română",
+  "languageSettings": "Setări de limbă",
+  "setLanguage": "Alege limba",
+  "followSystem": "Folosește limba sistemului",
+  "applicationSettings": "Aplicație",
+  "networkSettings": "Setări de rețea",
+  "chinaCitizenChain": "Lanțul cetățenilor Chinei",
+  "citizenChain": "Lanțul cetățenilor: {country}"
+}

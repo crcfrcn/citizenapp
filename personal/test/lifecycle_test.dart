@@ -30,20 +30,23 @@ void _registerPersonalaccountcreatepage() {
     PersonalAccountCreatePage? page,
   }) async {
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _personalaccountcreatepagesdkHarness.sdk,
-        child: MaterialApp(
-          home:
-              page ??
-              PersonalAccountCreatePage(
-                walletStateLoader: () async => CitizenWalletState(
-                  initializationState: CitizenWalletInitializationState.empty,
-                  cleanupPending: false,
-                  revision: BigInt.zero,
-                  hotProfile: null,
-                  accounts: const [],
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _personalaccountcreatepagesdkHarness.sdk,
+          child: MaterialApp(
+            home:
+                page ??
+                PersonalAccountCreatePage(
+                  walletStateLoader: () async => CitizenWalletState(
+                    initializationState: CitizenWalletInitializationState.empty,
+                    cleanupPending: false,
+                    revision: BigInt.zero,
+                    hotProfile: null,
+                    accounts: const [],
+                  ),
                 ),
-              ),
+          ),
         ),
       ),
     );
@@ -147,7 +150,7 @@ void _registerPersonalaccountcreatepage() {
         tester,
         page: PersonalAccountCreatePage(
           walletStateLoader: () async => testCitizenWalletState(),
-          manageService: PersonalManageService(),
+          manageService: PersonalManageService(network: testCitizenNetwork),
           amountReads: (
             quote: (fen) async {
               expect(fen, parseFen(amount));

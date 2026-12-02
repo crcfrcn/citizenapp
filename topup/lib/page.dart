@@ -12,7 +12,8 @@ import 'package:citizen_topup/web.dart';
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' show Entry;
-import 'package:citizen_wallet/history/item.dart' show formatMillisFull, recordStatusLabel, topupPaymentLabel;
+import 'package:citizen_wallet/history/item.dart'
+    show formatMillisFull, recordStatusLabel, topupPaymentLabel;
 
 // 采集充值金额和支付网络，签后建单并打开MetaMask付款。 / Collect the recharge amount and payment network, sign and make an order and open MetaMask to pay.
 
@@ -280,7 +281,10 @@ class _TopupSheetState extends State<TopupSheet> {
                 ),
               ),
               if (_sheetError != null)
-                Text(_sheetError!, style: const TextStyle(color: AppTheme.danger)),
+                Text(
+                  _sheetError!,
+                  style: const TextStyle(color: AppTheme.danger),
+                ),
             ],
           ),
         ),
@@ -492,7 +496,10 @@ class TopupDetails extends StatelessWidget {
         row(
           context,
           label: '目标账户',
-          value: citizenCc58FromAccountId(payment.accountId),
+          value: citizenCc58FromAccountId(
+            context.read<CitizenNetwork>(),
+            payment.accountId,
+          ),
           copyable: true,
         ),
         row(
@@ -527,8 +534,9 @@ class TopupDetails extends StatelessWidget {
                       _RecoverPayment(order: order, updates: updates),
                 );
                 if (found == true && context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(const SnackBar(content: Text('原付款已进入核验')));
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('原付款已进入核验')));
                 }
               },
               child: const Text('核验原付款'),

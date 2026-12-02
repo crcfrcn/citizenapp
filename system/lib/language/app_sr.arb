@@ -1,0 +1,12 @@
+{
+  "@@locale": "sr",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Српски",
+  "languageSettings": "Подешавања језика",
+  "setLanguage": "Изабери језик",
+  "followSystem": "Користи језик система",
+  "applicationSettings": "Апликација",
+  "networkSettings": "Мрежна подешавања",
+  "chinaCitizenChain": "Грађански ланац Кине",
+  "citizenChain": "Грађански ланац: {country}"
+}

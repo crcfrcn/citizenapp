@@ -629,7 +629,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('联合投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
       if (widget.resolveVoteContext == null) {
@@ -734,8 +734,9 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       await _submitJointVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {
@@ -770,7 +771,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -881,7 +882,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
@@ -1029,7 +1030,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
@@ -1040,7 +1041,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                 minHeight: AppLayout.scaledValue(10),
                 backgroundColor: AppTheme.border,
                 valueColor: const AlwaysStoppedAnimation<Color>(
-                  AppTheme.primaryDark,
+                  AppTheme.primary,
                 ),
               ),
             ),
@@ -1053,7 +1054,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(14),
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
                 Text(
@@ -1101,7 +1102,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
@@ -1114,7 +1115,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(14),
                 fontWeight: FontWeight.w600,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             ClipRRect(
@@ -1125,7 +1126,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                 backgroundColor: AppTheme.border,
                 valueColor: AlwaysStoppedAnimation<Color>(
                   _institutionVote == true
-                      ? AppTheme.primaryDark
+                      ? AppTheme.primary
                       : AppTheme.warning,
                 ),
               ),
@@ -1214,7 +1215,10 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           style: TextStyle(fontSize: AppLayout.scaledValue(13)),
         ),
         subtitle: Text(
-          citizenCc58FromAccountId(wallet.accountId),
+          citizenCc58FromAccountId(
+            context.read<CitizenNetwork>(),
+            wallet.accountId,
+          ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -1294,7 +1298,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
@@ -1306,7 +1310,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(14),
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
                 Text(

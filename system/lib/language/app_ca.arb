@@ -1,0 +1,12 @@
+{
+  "@@locale": "ca",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Català",
+  "languageSettings": "Configuració de l’idioma",
+  "setLanguage": "Tria l’idioma",
+  "followSystem": "Segueix l’idioma del sistema",
+  "applicationSettings": "Aplicació",
+  "networkSettings": "Configuració de xarxa",
+  "chinaCitizenChain": "Cadena ciutadana de la Xina",
+  "citizenChain": "Cadena ciutadana: {country}"
+}

@@ -1,6 +1,8 @@
 // 验证冷签响应预检、倒计时、取消及不提前消费或提交。 / Verify that cold signatures respond to pre-inspection, countdown, cancellation and do not consume or submit in advance.
 
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_scanner/display.dart';
@@ -48,20 +50,91 @@ CitizenQrDocument _request({int? expiresAt}) => CitizenQrDocument(
 
 void main() {
   final core = TestCitizenSdkHarness();
+  testWidgets('App二维码使用唯一主题绿且像素仍由SDK解出原文', (tester) async {
+    const message = 'public-app-theme-qr';
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: boundary,
+              child: SizedBox(
+                width: 240,
+                height: 240,
+                child: AppQrImage(data: message, size: 240, qr: core.sdk),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
+    await tester.runAsync(() async {
+      final image =
+          await (boundary.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary)
+              .toImage(pixelRatio: 1);
+      final bytes = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!.buffer.asUint8List();
+      final rgb = Uint8List(image.width * image.height * 3);
+      final colours = <int>{};
+      for (var i = 0; i < image.width * image.height; i++) {
+        rgb.setRange(i * 3, i * 3 + 3, bytes, i * 4);
+        colours.add(
+          (bytes[i * 4] << 16) | (bytes[i * 4 + 1] << 8) | bytes[i * 4 + 2],
+        );
+      }
+      expect(colours, contains(0x019473));
+      expect(colours, contains(0xffffff));
+      expect(
+        CitizenQrImage.decodeRgb(rgb, width: image.width, height: image.height),
+        contains(message),
+      );
+      image.dispose();
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('真实UR播放器每800毫秒原子换图，支持暂停、单帧和关闭', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppQrImage(
-      data: List.filled(400, 'public-signing-message').join(),
-      signing: true, qr: core.sdk, size: 320,
-    ))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppQrImage(
+            data: List.filled(400, 'public-signing-message').join(),
+            signing: true,
+            qr: core.sdk,
+            size: 320,
+          ),
+        ),
+      ),
+    );
     Future<void> flushImage() async {
       for (var attempt = 0; attempt < 10; attempt++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 2)),
+        );
         await tester.pump();
       }
     }
-    CustomPainter painter() => tester.widget<CustomPaint>(find.descendant(
-      of: find.byType(AppQrImage), matching: find.byType(CustomPaint),
-    ).first).painter!;
+
+    CustomPainter painter() => tester
+        .widget<CustomPaint>(
+          find
+              .descendant(
+                of: find.byType(AppQrImage),
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+        )
+        .painter!;
     await flushImage();
     expect(find.text('暂停'), findsOneWidget);
     final first = painter();
@@ -71,10 +144,12 @@ void main() {
     await flushImage();
     final second = painter();
     expect(second.shouldRepaint(first), isTrue);
-    await tester.tap(find.text('暂停')); await tester.pump();
+    await tester.tap(find.text('暂停'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 1600));
     expect(painter().shouldRepaint(second), isFalse);
-    await tester.tap(find.text('下一帧')); await flushImage();
+    await tester.tap(find.text('下一帧'));
+    await flushImage();
     expect(painter().shouldRepaint(second), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1600));
@@ -141,13 +216,20 @@ void main() {
     final before = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     await open(tester, validator, completed: (_) {});
     final after = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final request = tester.widget<QrSignSessionPage>(find.byType(QrSignSessionPage)).request;
+    final request = tester
+        .widget<QrSignSessionPage>(find.byType(QrSignSessionPage))
+        .request;
     // 真实设备时钟可能在路由动画期间跨秒；仍严格核对300秒期限及实际剩余时间。 / The real device clock may cross seconds during the routing animation; still strictly check the 300-second period and the actual remaining time.
     expect(request.expiresAt, inInclusiveRange(before + 300, after + 300));
     final label = tester.widget<Text>(find.textContaining('签名请求有效期剩余：')).data!;
-    final remaining = int.parse(RegExp(r'：(\d+)s$').firstMatch(label)!.group(1)!);
+    final remaining = int.parse(
+      RegExp(r'：(\d+)s$').firstMatch(label)!.group(1)!,
+    );
     expect(remaining, lessThanOrEqualTo(300));
-    expect(remaining, inInclusiveRange(request.expiresAt! - after, request.expiresAt! - before));
+    expect(
+      remaining,
+      inInclusiveRange(request.expiresAt! - after, request.expiresAt! - before),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

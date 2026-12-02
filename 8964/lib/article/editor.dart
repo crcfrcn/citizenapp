@@ -187,18 +187,18 @@ const _sizeToQuill = <String, String>{
   'subtitle': '20',
   'title': '24',
 };
-const _colorToQuill = <String, String>{
+final _colorToQuill = <String, String>{
   'default': '#1A2B3C',
   'secondary': '#5A6B7C',
-  'primary': '#007A74',
+  'primary': '#${AppTheme.primary.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
   'info': '#3B82F6',
   'success': '#22C55E',
   'warning': '#F59E0B',
   'danger': '#EF4444',
 };
-const _backgroundToQuill = <String, String>{
+final _backgroundToQuill = <String, String>{
   'neutral_soft': '#F0F4F8',
-  'primary_soft': '#D9F0EE',
+  'primary_soft': '#${Color.alphaBlend(AppTheme.primary.withAlpha(32), Colors.white).toARGB32().toRadixString(16).substring(2).toUpperCase()}',
   'info_soft': '#E1ECFE',
   'success_soft': '#E0F7E8',
   'warning_soft': '#FEF0D5',

@@ -1,0 +1,12 @@
+{
+  "@@locale": "pl",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Polski",
+  "languageSettings": "Ustawienia języka",
+  "setLanguage": "Wybierz język",
+  "followSystem": "Użyj języka systemu",
+  "applicationSettings": "Aplikacja",
+  "networkSettings": "Ustawienia sieci",
+  "chinaCitizenChain": "Obywatelski łańcuch Chin",
+  "citizenChain": "Łańcuch obywatelski: {country}"
+}

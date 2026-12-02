@@ -66,7 +66,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -106,7 +106,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryDark,
+                          color: AppTheme.primary,
                         ),
                       ),
                     ),
@@ -333,7 +333,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
           Icons.account_balance,
           '决议发行',
           '发起公民币发行决议,需联合投票:内部投票阶段+联合公投阶段',
-          AppTheme.primaryDark,
+          AppTheme.primary,
           enabled,
           () => _checkAndOpenProposal(
             context,
@@ -380,7 +380,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
           Icons.gavel_outlined,
           '发起立法',
           '立法 / 修法 / 废法在电脑节点端发起,本端查看 + 投票',
-          AppTheme.primaryDark,
+          AppTheme.primary,
           enabled,
           () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const LegislationIntroPage()),
@@ -391,7 +391,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
           Icons.how_to_vote_outlined,
           '发起选举',
           '发起选举提案',
-          AppTheme.accent,
+          AppTheme.primary,
           enabled,
           () => _checkAndOpenProposal(
             context,
@@ -641,7 +641,7 @@ class LegislationIntroPage extends StatelessWidget {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -716,7 +716,7 @@ class LegislationIntroPage extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(18),
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
                 SizedBox(height: AppLayout.scaledValue(4)),
@@ -753,7 +753,7 @@ class LegislationIntroPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon,
-              size: AppLayout.scaledValue(20), color: AppTheme.primaryDark),
+              size: AppLayout.scaledValue(20), color: AppTheme.primary),
           SizedBox(width: AppLayout.scaledValue(12)),
           Expanded(
             child: Column(
@@ -764,7 +764,7 @@ class LegislationIntroPage extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(15),
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
                 SizedBox(height: AppLayout.scaledValue(6)),

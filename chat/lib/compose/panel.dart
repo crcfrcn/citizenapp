@@ -261,9 +261,9 @@ class ChatExpressionPanel extends StatelessWidget {
                             ),
                             categoryViewConfig: CategoryViewConfig(
                               backgroundColor: AppTheme.surfaceCard,
-                              indicatorColor: AppTheme.accent,
-                              iconColorSelected: AppTheme.accent,
-                              backspaceColor: AppTheme.accent,
+                              indicatorColor: AppTheme.primary,
+                              iconColorSelected: AppTheme.primary,
+                              backspaceColor: AppTheme.primary,
                             ),
                             bottomActionBarConfig: const BottomActionBarConfig(
                               enabled: false,
@@ -304,7 +304,7 @@ class ChatExpressionPanel extends StatelessWidget {
               builder: (context, value, child) => IconButton(
                 key: const ValueKey('chat-emoji-send'),
                 tooltip: '发送',
-                color: AppTheme.accent,
+                color: AppTheme.primary,
                 disabledColor: AppTheme.textTertiary,
                 onPressed: value.text.trim().isEmpty ? null : _sendDraft,
                 icon: const Icon(Icons.send_rounded),
@@ -324,7 +324,7 @@ class ChatExpressionPanel extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          color: selected ? AppTheme.accent : AppTheme.textSecondary,
+          color: selected ? AppTheme.primary : AppTheme.textSecondary,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
       ),

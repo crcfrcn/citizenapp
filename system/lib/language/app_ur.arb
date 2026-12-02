@@ -1,0 +1,12 @@
+{
+  "@@locale": "ur",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "اردو",
+  "languageSettings": "زبان کی ترتیبات",
+  "setLanguage": "زبان منتخب کریں",
+  "followSystem": "سسٹم کی زبان استعمال کریں",
+  "applicationSettings": "ایپ",
+  "networkSettings": "نیٹ ورک کی ترتیبات",
+  "chinaCitizenChain": "چین کی شہری چین",
+  "citizenChain": "{country} کی شہری چین"
+}

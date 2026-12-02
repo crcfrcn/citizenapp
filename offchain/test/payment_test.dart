@@ -55,6 +55,7 @@ void _registerPayment() {
   var signFails = false;
   final harness = TestCitizenSdkHarness();
   final directory = ClearingBankDirectory(
+    network: testCitizenNetwork,
     getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
     getFinalizedHead: () async => CitizenBlockRef(
       hash: '0x${'ab' * 32}',
@@ -79,10 +80,15 @@ void _registerPayment() {
       ]);
     },
   );
-  setUp(() {
-    signFails = false;
-  }); // SDK纯编码仍走真实Core，不在App复制签名或SCALE算法。 / The pure coding of SDK still follows the real Core, and does not copy the signature or SCALE algorithm in the App.
-  final address = citizenCc58FromAccountIdBytes(List.filled(32, 2));
+  setUp(
+    () {
+      signFails = false;
+    },
+  ); // SDK纯编码仍走真实Core，不在App复制签名或SCALE算法。 / The pure coding of SDK still follows the real Core, and does not copy the signature or SCALE algorithm in the App.
+  final address = citizenCc58FromAccountIdBytes(
+    testCitizenNetwork,
+    List.filled(32, 2),
+  );
   final wallet = CitizenWalletStateAccount(
     signMode: CitizenWalletSignMode.hot,
     walletIndex: 0,
@@ -95,26 +101,29 @@ void _registerPayment() {
   );
   Future<void> open(WidgetTester tester, Rpc rpc) async {
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: harness.sdk,
-        child: MaterialApp(
-          home: OffchainClearingPayPage(
-            wallet: wallet,
-            toAddress: address,
-            recipientBankCidNumber: 'BANK',
-            clearingNodeWssUrl: rpc.wssUrl,
-            initialAmountYuan: '1',
-            nodeRpc: rpc,
-            directory: directory,
-            bestHeadReader: () async => CitizenBlockRef(
-              hash: '0x${'ab' * 32}',
-              number: BigInt.from(50),
-              finality: CitizenBlockFinality.best,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: harness.sdk,
+          child: MaterialApp(
+            home: OffchainClearingPayPage(
+              wallet: wallet,
+              toAddress: address,
+              recipientBankCidNumber: 'BANK',
+              clearingNodeWssUrl: rpc.wssUrl,
+              initialAmountYuan: '1',
+              nodeRpc: rpc,
+              directory: directory,
+              bestHeadReader: () async => CitizenBlockRef(
+                hash: '0x${'ab' * 32}',
+                number: BigInt.from(50),
+                finality: CitizenBlockFinality.best,
+              ),
+              payloadSigner: (id, payload, action, context) async {
+                if (signFails) throw StateError('合成签名取消');
+                return Uint8List(64);
+              },
             ),
-            payloadSigner: (id, payload, action, context) async {
-              if (signFails) throw StateError('合成签名取消');
-              return Uint8List(64);
-            },
           ),
         ),
       ),

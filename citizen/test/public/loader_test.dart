@@ -114,6 +114,13 @@ void _registerBundle() {
       final store = FakePublicInstitutionStore();
       await store.upsertInstitutions([
         PublicInstitutionDto.fromJson({
+          'full_name': '测试机构全称',
+          'short_name': '测试机构',
+          'full_name_zh': '测试机构全称',
+          'short_name_zh': '测试机构',
+          'full_name_en': 'Test Institution',
+          'short_name_en': 'Test Inst.',
+
           'cid_number': 'old',
           'province_code': 'ZS',
           'institution_code': 'PRC',
@@ -140,6 +147,13 @@ void _registerBundle() {
         'manifest_version': 'next',
         'institutions': [
           {
+            'full_name': '测试机构全称',
+            'short_name': '测试机构',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'new',
             'province_code': 'ZS',
             'institution_code': 'PRC',
@@ -158,6 +172,13 @@ void _registerBundle() {
     // 另一个省有数据，不能用全库非空判断失败省已完成。 / Another province has data, and the whole library cannot be used to judge that the failed province has been completed.
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson({
+        'full_name': '测试机构全称',
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'LN-kept',
         'province_code': 'LN',
         'institution_code': 'PRC',
@@ -188,6 +209,13 @@ void _registerBundle() {
       'manifest_version': 'same',
       'institutions': [
         {
+          'full_name': '测试机构全称',
+          'short_name': '测试机构',
+          'full_name_zh': '测试机构全称',
+          'short_name_zh': '测试机构',
+          'full_name_en': 'Test Institution',
+          'short_name_en': 'Test Inst.',
+
           'cid_number': 'ZS-restored',
           'province_code': 'ZS',
           'institution_code': 'PRC',
@@ -200,6 +228,13 @@ void _registerBundle() {
       'manifest_version': 'same',
       'institutions': [
         {
+          'full_name': '测试机构全称',
+          'short_name': '测试机构',
+          'full_name_zh': '测试机构全称',
+          'short_name_zh': '测试机构',
+          'full_name_en': 'Test Institution',
+          'short_name_en': 'Test Inst.',
+
           'cid_number': 'LN-kept',
           'province_code': 'LN',
           'institution_code': 'PRC',
@@ -214,6 +249,13 @@ void _registerBundle() {
     final store = FakePublicInstitutionStore();
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson({
+        'full_name': '测试机构全称',
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'stale',
         'province_code': 'ZS',
         'institution_code': 'PRC',
@@ -256,8 +298,14 @@ void _registerBundle() {
         'manifest_version': 'cz-1',
         'institutions': [
           {
+            'short_name': '测试机构',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'ZS001-ZF000-1-2026',
-            'cid_full_name': '中枢省人民政府',
+            'full_name': '中枢省人民政府',
             'province_code': 'ZS',
             'city_code': '001',
             'institution_code': 'ZF',
@@ -286,8 +334,14 @@ void _registerBundle() {
     final store = FakePublicInstitutionStore();
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'ZS001-ZF000-1-2026',
-        'cid_full_name': '旧名机构',
+        'full_name': '旧名机构',
         'province_code': 'ZS',
         'city_code': '001',
         'institution_code': 'ZF',
@@ -309,8 +363,14 @@ void _registerBundle() {
         'manifest_version': 'cz-new',
         'institutions': [
           {
+            'short_name': '测试机构',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'ZS001-ZF000-1-2026',
-            'cid_full_name': '新名机构',
+            'full_name': '新名机构',
             'province_code': 'ZS',
             'city_code': '001',
             'institution_code': 'ZF',
@@ -335,24 +395,42 @@ void _registerBundle() {
     final store = FakePublicInstitutionStore();
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'A',
-        'cid_full_name': '旧名机构',
+        'full_name': '旧名机构',
         'province_code': 'ZS',
         'city_code': '001',
         'institution_code': 'ZF',
         'account_count': 1,
       }),
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'B',
-        'cid_full_name': '待删机构',
+        'full_name': '待删机构',
         'province_code': 'ZS',
         'city_code': '001',
         'institution_code': 'ZF',
         'account_count': 1,
       }),
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'X',
-        'cid_full_name': '岭南机构',
+        'full_name': '岭南机构',
         'province_code': 'LN',
         'city_code': '001',
         'institution_code': 'ZF',
@@ -385,16 +463,28 @@ void _registerBundle() {
         'institutions': [
           // A 改名,B 不在(删),C 新增。 / A change the name, B is not there (delete), C add.
           {
+            'short_name': '测试机构',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'A',
-            'cid_full_name': '新名机构',
+            'full_name': '新名机构',
             'province_code': 'ZS',
             'city_code': '001',
             'institution_code': 'ZF',
             'account_count': 1,
           },
           {
+            'short_name': '测试机构',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'C',
-            'cid_full_name': '新增机构',
+            'full_name': '新增机构',
             'province_code': 'ZS',
             'city_code': '002',
             'institution_code': 'ZF',
@@ -412,8 +502,14 @@ void _registerBundle() {
     expect(store.byId['A']!.fullName, '新名机构'); // 改名 / Rename
     expect(store.byId.containsKey('B'), isFalse); // 删除 / Cut out
     expect(store.byId['C']!.fullName, '新增机构'); // 新增 / Add
-    expect(store.byId.containsKey('X'), isTrue); // 岭南省没动,X 仍在 / Lingnan Province has not moved, X is still
-    expect(store.lastUpsertCids, ['A', 'C']); // 只写改名/新增,不重写整省 / Only rename/add, do not rewrite the whole province.
+    expect(
+      store.byId.containsKey('X'),
+      isTrue,
+    ); // 岭南省没动,X 仍在 / Lingnan Province has not moved, X is still
+    expect(store.lastUpsertCids, [
+      'A',
+      'C',
+    ]); // 只写改名/新增,不重写整省 / Only rename/add, do not rewrite the whole province.
     expect(kv.globalVersion, 'after');
     expect(kv.provinceVersions, {'中枢省': 'cz-2', '岭南省': 'ln-1'});
   });
@@ -422,6 +518,13 @@ void _registerBundle() {
     final store = FakePublicInstitutionStore();
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'full_name': '测试机构全称',
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'X',
         'province_code': 'LN',
         'city_code': '001',
@@ -449,7 +552,10 @@ void _registerBundle() {
     final changed = await loader.ensureSynced();
 
     expect(changed, isFalse);
-    expect(store.upsertCalls, upsertBefore); // 没读分片、没 upsert / I didn't read the split film, I didn't upsert
+    expect(
+      store.upsertCalls,
+      upsertBefore,
+    ); // 没读分片、没 upsert / I didn't read the split film, I didn't upsert
     expect(store.deleteCalls, deleteBefore);
     // 但全局 version 仍落到 after(完成标记)。 / But the global version still falls into after (complete mark).
     expect(kv.globalVersion, 'after');
@@ -466,8 +572,14 @@ void _registerBundle() {
         'manifest_version': 'cz-1',
         'institutions': [
           {
+            'short_name': '测试机构',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'ZS001',
-            'cid_full_name': '新名机构',
+            'full_name': '新名机构',
             'province_code': 'ZS',
             'city_code': '001',
             'institution_code': 'ZF',
@@ -479,16 +591,28 @@ void _registerBundle() {
     final store = FakePublicInstitutionStore();
     await store.upsertInstitutions([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'ZS001',
-        'cid_full_name': '旧名机构',
+        'full_name': '旧名机构',
         'province_code': 'ZS',
         'city_code': '001',
         'institution_code': 'ZF',
         'account_count': 2,
       }),
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'STALE',
-        'cid_full_name': '旧残留机构',
+        'full_name': '旧残留机构',
         'province_code': 'ZS',
         'city_code': '001',
         'institution_code': 'ZF',

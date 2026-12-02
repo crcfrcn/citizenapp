@@ -821,7 +821,7 @@ class _SquareComposePageState extends State<SquareComposePage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(result.completionWarning ?? '已发布'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
       Navigator.of(context).pop(result.post);

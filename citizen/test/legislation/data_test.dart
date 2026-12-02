@@ -1,5 +1,6 @@
 // 验证法律编码及排序。 / Verify the legal code and sorting.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -73,7 +74,9 @@ void _registerCodec() {
     final raw = Uint8List.fromList([
       ..._u64(0), // law_id
       0x00, // 法律层级为宪法：tier=Constitution。 / tier=Constitution
-      ..._u32(0), // 冻结全国四零字节，保留原金标 / Freeze 40 bytes nationwide and keep the original golden fixtures
+      ..._u32(
+        0,
+      ), // 冻结全国四零字节，保留原金标 / Freeze 40 bytes nationwide and keep the original golden fixtures
       _c(1), // 议院列表长度为1。 / houses len=1
       ..._s(houseCid), // houses 只保存机构 CID / Houses only save institutions CID
       ..._someU32(1), // effective_version
@@ -119,7 +122,10 @@ void _registerCodec() {
         law.region.cityNumber,
         entry.$1 == LawTier.provincial ? 0 : int.parse(entry.$3),
       );
-      expect(law.latestVersion, 1); // 后续字段没有偏移。 / The subsequent fields are not offset.
+      expect(
+        law.latestVersion,
+        1,
+      ); // 后续字段没有偏移。 / The subsequent fields are not offset.
     }
     expect(encodeLawRegion(LawTier.constitution, LawRegion.national), _u32(0));
     expect(
@@ -168,7 +174,9 @@ void _registerCodec() {
   test('decodeImmutableManifest: 不可修改条款', () {
     final raw = Uint8List.fromList([
       _c(2), ..._u32(1), ..._u32(3), // 编号列表为[1,3]。 / numbers [1,3]
-      _c(2), ...List.filled(32, 0x11), ...List.filled(32, 0x22), // 哈希列表 / hashes
+      _c(2),
+      ...List.filled(32, 0x11),
+      ...List.filled(32, 0x22), // 哈希列表 / hashes
     ]);
     final m = decodeImmutableManifest(raw);
     expect(m.articleNumbers, [1, 3]);
@@ -184,14 +192,20 @@ void _registerCodec() {
       ..._s('法'), // 标题。 / title
       0x00, // 无英文标题：title_en=None。 / title_en None
       _c(1), // 章列表长度为1。 / chapters len=1
-      ..._u32(1), ..._s('章'), 0x00, // 章的编号、标题和英文标题。 / chapter number/title/title_en
+      ..._u32(1),
+      ..._s('章'),
+      0x00, // 章的编号、标题和英文标题。 / chapter number/title/title_en
       _c(1), // 节列表长度为1。 / sections len=1
       ..._u32(1), ..._s('节'), 0x00, // 节 / section
       _c(1), // 条列表长度为1。 / articles len=1
-      ..._u32(1), ..._s('条'), 0x00, // 条的编号、标题和英文标题。 / article number/title/title_en
+      ..._u32(1),
+      ..._s('条'),
+      0x00, // 条的编号、标题和英文标题。 / article number/title/title_en
       ..._s('正文'), 0x00, // 正文，以及值为None的英文正文。 / body / body_en None
       _c(1), // 款列表长度为1。 / clauses len=1
-      ..._u32(1), ..._s('款'), 0x00, // 款的编号、内容和英文内容。 / clause number/text/text_en
+      ..._u32(1),
+      ..._s('款'),
+      0x00, // 款的编号、内容和英文内容。 / clause number/text/text_en
       ...List.filled(32, 0), // content_hash
       0x04, // 投票类型为特别案：vote_type=Special。 / vote_type=Special
       ...List.filled(16, 0), // proposal_id: u128
@@ -314,8 +328,14 @@ void _registerCodec() {
 // 验证宪法标题布局及省市立法机构的准确顺序。 / Verify the layout of constitutional titles and the accurate order of provincial and municipal legislatures.
 
 Institution _inst(String code, {String cityCode = ''}) => Institution(
+  network: testCitizenNetwork,
   cidNumber: 'cid-$code-$cityCode',
   fullName: '$code$cityCode',
+  shortName: '测试机构',
+  fullNameZh: '测试机构全称',
+  shortNameZh: '测试机构',
+  fullNameEn: 'Test Institution',
+  shortNameEn: 'Test Inst.',
   orgCode: code,
   cityCode: cityCode,
 );
@@ -334,7 +354,10 @@ void _registerOrder() {
       MaterialApp(
         home: Scaffold(
           body: LegislationTab(
-            repository: InstitutionRepository(directory: directory),
+            repository: InstitutionRepository(
+              network: testCitizenNetwork,
+              directory: directory,
+            ),
           ),
         ),
       ),

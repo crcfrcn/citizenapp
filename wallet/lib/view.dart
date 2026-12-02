@@ -14,11 +14,14 @@ import 'package:citizen_system/theme.dart';
 final class WalletNavigation {
   const WalletNavigation({
     required this.history,
+    required this.transfer,
     required this.topup,
     required this.pettyWallet,
     required this.identity,
     required this.recordDetail,
   });
+  final Future<void> Function(BuildContext context, {required String accountId})
+  transfer;
   final Widget Function({
     required String accountAddress,
     required String accountId,
@@ -41,7 +44,7 @@ final class WalletNavigation {
 ///
 /// - SDK读取已验证finalized块，字段为totalFen（free + reserved），换算成元展示。 / - SDK reads the verified finalized block, the field is totalFen (free + reserved), and the conversion is displayed into elements.
 /// - 页面可见性由 ChainBalanceScope 登记，更新由 SDK 最终区块统一驱动。 / - Page visibility is registered by ChainBalanceScope, and updates are uniformly driven by the final block of SDK.
-/// - 与 [WalletIdentityCard] 共用外层纯色面板，单位只在金额行展示一次。 / - Share the outer solid color panel with [WalletIdentityCard], and the unit is only displayed once in the amount line.
+/// - 在账户详情绿色卡片内展示，金额行只显示一次小字“元”。 / Display inside the green account detail card with one smaller yuan unit.
 /// - 加载态:金额位显示「— 元」占位。 / - Loading status: the amount bit shows "- yuan" occupied.
 /// - 错误态:金额位显示「查询失败,点击刷新」,点击触发 [refresh()]。 / - Error state: The amount bit shows "query failed, click refresh", click to trigger [refresh()].
 class WalletOnchainBalanceCard extends StatefulWidget {
@@ -122,7 +125,7 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '链上余额',
+            '账户余额',
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 14),
               fontWeight: FontWeight.w500,

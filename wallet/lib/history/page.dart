@@ -383,8 +383,9 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     } on Object {
       if (mounted) {
         setState(() => _deleting = false);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('本地记录删除失败，请重试')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('本地记录删除失败，请重试')));
       }
     }
   }
@@ -396,8 +397,9 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
 
   void _copy(BuildContext context, String text) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('已复制')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('已复制')));
   }
 
   Widget _buildRow(
@@ -449,7 +451,7 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     final amountColor = _isExpense
         ? AppTheme.danger
         : _isIncome
-        ? AppTheme.primaryDark
+        ? AppTheme.primary
         : AppTheme.textSecondary;
     final label = businessTypeLabel(record.entryKind);
     final delta = recordDeltaLabel(record);
@@ -546,27 +548,18 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
                     value:
                         '${formatFen(BigInt.parse(record.feeAmount!).abs())} 元',
                   ),
-                if (record.entryKind == 'reward')
-                  _buildRow(context, label: '来源', value: '链上发行'),
-                if (record.fromAddress != null)
+                if (record.fromAddress?.isNotEmpty == true)
                   _buildRow(
                     context,
-                    label: '来源地址',
+                    label: '付款地址',
                     value: record.fromAddress!,
                     copyable: true,
                   ),
-                if (record.toAddress != null)
+                if (record.toAddress?.isNotEmpty == true)
                   _buildRow(
                     context,
-                    label: '去向地址',
+                    label: '收款地址',
                     value: record.toAddress!,
-                    copyable: true,
-                  ),
-                if (record.peerAddress != null)
-                  _buildRow(
-                    context,
-                    label: '对方地址',
-                    value: record.peerAddress!,
                     copyable: true,
                   ),
                 if (record.txNote != null && record.txNote!.isNotEmpty)

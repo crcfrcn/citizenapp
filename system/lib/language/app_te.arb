@@ -1,0 +1,12 @@
+{
+  "@@locale": "te",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "తెలుగు",
+  "languageSettings": "భాషా సెట్టింగ్‌లు",
+  "setLanguage": "భాషను ఎంచుకోండి",
+  "followSystem": "సిస్టమ్ భాషను ఉపయోగించండి",
+  "applicationSettings": "యాప్",
+  "networkSettings": "నెట్‌వర్క్ సెట్టింగ్‌లు",
+  "chinaCitizenChain": "చైనా పౌర గొలుసు",
+  "citizenChain": "{country} పౌర గొలుసు"
+}

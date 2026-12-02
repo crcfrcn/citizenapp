@@ -10,18 +10,46 @@ import 'package:chat/chat.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:citizen_square/article/page.dart';
 import 'package:citizen_square/post/page.dart';
-import 'package:citizen_user/profile/list.dart' show FollowsListPage, FollowsType, ProfilePostsTab;
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileApi, CitizenProfileCache, CitizenProfileCard, CitizenProfileLoadResult, CitizenProfileMediaCache, CitizenProfileMediaSnapshot, CitizenRemoteImage, ProfileEntryRefreshResult, ProfilePresentation, SquareAccountDeletionService, SquareAccountLocalCleanupException;
+import 'package:citizen_user/profile/list.dart'
+    show FollowsListPage, FollowsType, ProfilePostsTab;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileApi,
+        CitizenProfileCache,
+        CitizenProfileCard,
+        CitizenProfileLoadResult,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot,
+        CitizenRemoteImage,
+        ProfileEntryRefreshResult,
+        ProfilePresentation,
+        SquareAccountDeletionService,
+        SquareAccountLocalCleanupException;
 import 'package:citizen_user/profile/edit.dart' show CitizenProfileEditPage;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionStatus, SquareSessionStatusText;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionStatus, SquareSessionStatusText;
 import 'package:citizen_user/creator/button.dart' show CreatorSubscribeButton;
-import 'package:citizen_user/api.dart' show SquareAccountDeletionPendingException, SquareApiException, SquareMembershipState, SquareSession;
-import 'package:citizen_user/identity/badge.dart' show CitizenServiceGate, IdentityBadge, identityBadgeLabel, identityBadgeStyle;
+import 'package:citizen_user/api.dart'
+    show
+        SquareAccountDeletionPendingException,
+        SquareApiException,
+        SquareMembershipState,
+        SquareSession;
+import 'package:citizen_user/identity/badge.dart'
+    show
+        CitizenServiceGate,
+        IdentityBadge,
+        identityBadgeLabel,
+        identityBadgeStyle;
 import 'package:citizen_square/post/sync.dart';
-import 'package:citizen_user/context.dart' show CurrentUserContext, DirectChatOpener, IdentityBinding, UserNavigation;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver, IdentityBadgeSnapshotStore;
+import 'package:citizen_user/context.dart'
+    show CurrentUserContext, DirectChatOpener, IdentityBinding, UserNavigation;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentityResolver, IdentityBadgeSnapshotStore;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/membership/service.dart' show MembershipDisplayDecision, MembershipRevision, SubscriptionService;
+import 'package:citizen_user/membership/service.dart'
+    show MembershipDisplayDecision, MembershipRevision, SubscriptionService;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/log.dart';
@@ -212,6 +240,7 @@ class UserProfilePage extends StatefulWidget {
   /// 私聊入口，测试可注入 spy；默认交给本地 chat。 / Private chat entrance, the test can be injected spy; by default, it is given to the local chat.
   final DirectChatOpener? onOpenDirectChat;
   final CurrentUserContext? currentUserContext;
+
   /// 仅用于核对本人缓存展示，不能恢复绑定或授予业务操作资格。 / It is only used to check the cache display of the person, and cannot restore binding or grant business operation qualifications.
   final IdentityBadgeSnapshotStore? badgeSnapshotStore;
 
@@ -361,10 +390,14 @@ class _UserProfilePageState extends State<UserProfilePage>
       var cachedSelf = false;
       if (local != null && local.binding == null && !local.isUnregistered) {
         // 展示快照只能开放该账户本人的本地资料，不能补造绑定、会话或操作资格。 / The display snapshot can only open the local information of the account, and cannot supplement the binding, session or operation qualification.
-        final saved = await (widget.badgeSnapshotStore ?? IdentityBadgeSnapshotStore()).readForAccountId(local.accountId);
+        final saved =
+            await (widget.badgeSnapshotStore ?? IdentityBadgeSnapshotStore())
+                .readForAccountId(local.accountId);
         final identity = saved?.identity;
-        if (saved?.verified == true && saved?.accountId == local.accountId &&
-            identity != null && identity.cidNumber == widget.cidNumber &&
+        if (saved?.verified == true &&
+            saved?.accountId == local.accountId &&
+            identity != null &&
+            identity.cidNumber == widget.cidNumber &&
             citizenAccountIdFromBytes(identity.accountId) == local.accountId) {
           citizen = identity.cidNumber;
           cachedSelf = true;
@@ -397,12 +430,17 @@ class _UserProfilePageState extends State<UserProfilePage>
         if (!current()) return;
       }
       setState(() {
-        _selfStatus = isSelf ? (cachedSelf ? _SelfStatus.cached : _SelfStatus.verified) : _SelfStatus.other;
+        _selfStatus = isSelf
+            ? (cachedSelf ? _SelfStatus.cached : _SelfStatus.verified)
+            : _SelfStatus.other;
         _accessAllowed = true;
         _accessError = null;
       });
       if (cachedSelf) {
-        setState(() { _sessionResolved = true; _relationsReady = false; });
+        setState(() {
+          _sessionResolved = true;
+          _relationsReady = false;
+        });
         return;
       }
       if (!refreshOnEntry) return;
@@ -1347,7 +1385,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                       expandedHeight: expandedHeight,
                       // 品牌色只作为所有图片均失败时的最底层兜底；完全折叠态由 / Use the brand color only as the final fallback after every image fails; the fully collapsed state is handled by
                       // CollapsibleHeader 明确绘制真实背景，不再依赖透明 Material 透出页面。 / CollapsibleHeader clearly draws the real background and no longer relies on transparent Material to see the page.
-                      backgroundColor: AppTheme.primaryDark,
+                      backgroundColor: AppTheme.primary,
                       surfaceTintColor: Colors.transparent,
                       scrolledUnderElevation: 0,
                       foregroundColor: Colors.white,
@@ -1364,7 +1402,9 @@ class _UserProfilePageState extends State<UserProfilePage>
                       actions: [
                         ProfileKebabMenu(
                           isSelf: _isSelf,
-                          onUserCode: _accessAllowed && _verifiedSelf ? _openUserCode : null,
+                          onUserCode: _accessAllowed && _verifiedSelf
+                              ? _openUserCode
+                              : null,
                           onEditProfile: _accessAllowed && _verifiedSelf
                               ? _openEditProfile
                               : null,
@@ -1848,7 +1888,7 @@ class CollapsibleHeader extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     // 品牌色平铺兜底：无背景图或加载失败时透出。 / Flat brand-color fallback, visible when there is no background image or when loading fails.
-                    const ColoredBox(color: AppTheme.primaryDark),
+                    const ColoredBox(color: AppTheme.primary),
                     if (banner != null) Positioned.fill(child: banner!),
                     // 压暗层保证返回/菜单/标题白字在头图上可读。 / The dark layer ensures that the return/menu/title white characters are readable on the header picture.
                     const DecoratedBox(
@@ -1877,7 +1917,7 @@ class CollapsibleHeader extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    const ColoredBox(color: AppTheme.primaryDark),
+                    const ColoredBox(color: AppTheme.primary),
                     if (collapsedBanner != null)
                       Positioned.fill(child: collapsedBanner!),
                   ],
@@ -1996,18 +2036,18 @@ class ProfileCategoryTabs extends StatelessWidget
   Size get preferredSize => const Size.fromHeight(height);
 
   int _countOf(ProfileTab tab) => switch (tab) {
-        ProfileTab.posts => posts,
-        ProfileTab.campaign => campaigns,
-        ProfileTab.videos => videos,
-        ProfileTab.articles => articles,
-      };
+    ProfileTab.posts => posts,
+    ProfileTab.campaign => campaigns,
+    ProfileTab.videos => videos,
+    ProfileTab.articles => articles,
+  };
 
   TextSpan _labelSpan(ProfileTab tab) => TextSpan(
-        children: [
-          TextSpan(text: tab.label, style: _labelStyle),
-          TextSpan(text: '{${_countOf(tab)}}', style: _countStyle),
-        ],
-      );
+    children: [
+      TextSpan(text: tab.label, style: _labelStyle),
+      TextSpan(text: '{${_countOf(tab)}}', style: _countStyle),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -2387,7 +2427,8 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
           r'^[A-Z0-9]+-[A-Z0-9]+-[0-9]{9}-[0-9]{4,10}$',
         ).hasMatch(widget.seed) &&
         // CID 年份采用 u32 的规范十进制，旧四位年份保持不变。 / The CID year adopts the standard decimal system of u32, and the old four-digit year remains unchanged.
-        year != null && year <= 0xffffffff &&
+        year != null &&
+        year <= 0xffffffff &&
         year.toString().padLeft(4, '0') == yearText) {
       _release = _source?.watchCitizen(widget.seed);
     }
@@ -2567,7 +2608,6 @@ class UserQrPage extends StatelessWidget {
   final bool isSelf;
 
   /// 展示态 CC58 地址(account_id 为授权真源,cc58 仅用于展示与二维码载荷)。 / Display state CC58 address (account_id is the authorized source, cc58 is only used for display and QR code load).
-  String get _cc58Address => citizenCc58FromAccountId(accountId);
 
   @override
   Widget build(BuildContext context) {
@@ -2575,7 +2615,10 @@ class UserQrPage extends StatelessWidget {
       title: isSelf ? '我的用户码' : '用户码',
       headline: displayName,
       qrData: qrData,
-      accountAddress: _cc58Address,
+      accountAddress: citizenCc58FromAccountId(
+        context.read<CitizenNetwork>(),
+        accountId,
+      ),
       footerText: '扫描此二维码可加为联系人，或向其转账',
     );
   }

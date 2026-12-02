@@ -205,7 +205,7 @@ CitizenWalletStateAccount _makeColdWallet({
     walletIndex: walletIndex,
     accountIndex: null,
     accountId: id,
-    cc58Address: citizenCc58FromAccountId(id),
+    cc58Address: citizenCc58FromAccountId(testCitizenNetwork, id),
     name: name,
     createdAtMillis: BigInt.zero,
     isDefault: isDefault,
@@ -250,7 +250,12 @@ Widget _walletTabHost(
 
 void _disposeWidgetBeforeStores(WidgetTester tester) {
   addTearDown(() async {
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
     await tester.pump();
     await _drainStoreOperations(tester);
   });
@@ -376,7 +381,13 @@ void suite23() {
         };
         final identity = _identityGate = Completer<FinalizedIdentity?>();
         await tester.pumpWidget(
-          _walletTabHost(() async => snapshot, selectForTrade: selectForTrade),
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: _walletTabHost(
+              () async => snapshot,
+              selectForTrade: selectForTrade,
+            ),
+          ),
         );
         // 只等待钱包目录使卡片可见；不等待身份或余额从网络回来。 / Just wait for the wallet directory to make the card visible; don't wait for the identity or balance to come back from the network.
         await _pumpUntil(
@@ -389,9 +400,20 @@ void suite23() {
         expect(identity.isCompleted, isFalse);
         expect(find.text('1.00'), findsOneWidget);
         expect(queries, 0);
-        await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpWidget(
-          _walletTabHost(() async => snapshot, selectForTrade: selectForTrade),
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: const SizedBox.shrink(),
+          ),
+        );
+        await tester.pumpWidget(
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: _walletTabHost(
+              () async => snapshot,
+              selectForTrade: selectForTrade,
+            ),
+          ),
         );
         await _pumpUntil(
           tester,
@@ -451,7 +473,12 @@ void suite23() {
       expect(ids, [cold.accountId, hot.accounts.single.accountId]);
       state = orderedState(revision: 2, name: '新默认冷钱包');
     };
-    await tester.pumpWidget(_walletTabHost(() async => state));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => state),
+      ),
+    );
     await _settleWallet(tester);
     tester
         .widget<SliverReorderableList>(find.byType(SliverReorderableList))
@@ -481,7 +508,12 @@ void suite23() {
       state = _copyState(testCitizenWalletState(), revision: BigInt.two);
       return _copyState(state, removedAccountIds: [childId]);
     };
-    await tester.pumpWidget(_walletTabHost(() async => state));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => state),
+      ),
+    );
     await _settleWallet(tester);
     final row = find.ancestor(
       of: find.text('账户1'),
@@ -531,7 +563,12 @@ void suite23() {
     };
     /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
     /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
-    await tester.pumpWidget(_walletTabHost(() async => state));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => state),
+      ),
+    );
     await _settleWallet(tester);
     final reorder = tester
         .widget<SliverReorderableList>(find.byType(SliverReorderableList))
@@ -557,7 +594,12 @@ void suite23() {
     _scenario.orderAction = (ids, revision, same, prompt) async {
       await pending.future;
     };
-    await tester.pumpWidget(_walletTabHost(() async => state));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => state),
+      ),
+    );
     await _settleWallet(tester);
     tester
         .widget<SliverReorderableList>(find.byType(SliverReorderableList))
@@ -602,7 +644,12 @@ void suite23() {
         );
         return state;
       };
-      await tester.pumpWidget(_walletTabHost(() async => state));
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() async => state),
+        ),
+      );
       await _settleWallet(tester);
       await tester.tap(find.byTooltip('账户操作'));
       await _settleWallet(tester);
@@ -638,7 +685,12 @@ void suite23() {
       return state;
     };
     _security.cleanupError = const AccountSecurityException('等待SDK安全清理');
-    await tester.pumpWidget(_walletTabHost(() async => state));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => state),
+      ),
+    );
     await _settleWallet(tester);
     await tester.tap(find.byTooltip('账户操作'));
     await _settleWallet(tester);
@@ -710,7 +762,12 @@ void suite23() {
         );
     // 徽标读取User域已验真快照，不能再靠远端Resolver替身驱动普通页面展示。 / The logo reads the verified snapshot of the User domain, and can no longer rely on the remote Resolver stand-in to drive ordinary page display.
     await tester.runAsync(() => saveIdentity(identity(null).snapshot));
-    await tester.pumpWidget(_walletTabHost(() async => state));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => state),
+      ),
+    );
     await _settleWallet(tester);
     // 热账户行订阅本账户余额；后续身份徽标变化不得重复查询同块余额。 / The hot account line subscribes to the balance of this account; subsequent identity logo changes are not allowed to query the balance of the same block repeatedly.
     expect(find.text('1.00'), findsOneWidget);
@@ -748,7 +805,10 @@ void suite23() {
       );
       _scenario.syncAction = () => _syncStatus(syncing: true);
       await tester.pumpWidget(
-        _walletTabHost(() async => _coldWalletSnapshot()),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() async => _coldWalletSnapshot()),
+        ),
       );
       await _settleWallet(tester);
       final expected = switch (code) {
@@ -771,12 +831,15 @@ void suite23() {
     var calls = 0;
     /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
     await tester.pumpWidget(
-      _walletTabHost(() {
-        calls++;
-        return calls == 1
-            ? pending.future
-            : Future.value(_coldWalletSnapshot());
-      }, timeout: const Duration(milliseconds: 20)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() {
+          calls++;
+          return calls == 1
+              ? pending.future
+              : Future.value(_coldWalletSnapshot());
+        }, timeout: const Duration(milliseconds: 20)),
+      ),
     );
     await tester.pump(const Duration(milliseconds: 25));
     expect(find.text('本地钱包读取超时，请重试'), findsOneWidget);
@@ -809,10 +872,13 @@ void suite23() {
       ]),
     ];
     await tester.pumpWidget(
-      _walletTabHost(
-        () async => throw const CitizenSdkException(
-          code: CitizenSdkErrorCode.panic,
-          message: 'synthetic private panic text',
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(
+          () async => throw const CitizenSdkException(
+            code: CitizenSdkErrorCode.panic,
+            message: 'synthetic private panic text',
+          ),
         ),
       ),
     );
@@ -829,7 +895,12 @@ void suite23() {
       code: CitizenSdkErrorCode.panic,
       message: 'synthetic chain failure',
     );
-    await tester.pumpWidget(_walletTabHost(() async => _coldWalletSnapshot()));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => _coldWalletSnapshot()),
+      ),
+    );
     await _settleWallet(tester);
     expect(find.text('测试冷钱包'), findsOneWidget);
     expect(find.text('钱包加载失败'), findsNothing);
@@ -843,7 +914,12 @@ void suite23() {
       code: CitizenSdkErrorCode.network,
       message: '合成启动后错误',
     );
-    await tester.pumpWidget(_walletTabHost(() async => _coldWalletSnapshot()));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => _coldWalletSnapshot()),
+      ),
+    );
     await _settleWallet(tester);
     await _pumpUntil(
       tester,
@@ -862,7 +938,12 @@ void suite23() {
       code: CitizenSdkErrorCode.unavailable,
       message: '合成状态不可读',
     );
-    await tester.pumpWidget(_walletTabHost(() async => _coldWalletSnapshot()));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => _coldWalletSnapshot()),
+      ),
+    );
     await _settleWallet(tester);
     await _pumpUntil(
       tester,
@@ -881,7 +962,12 @@ void suite23() {
         submitted = [id, name];
         state = _renameState(state, id, name, revision: BigInt.two);
       };
-      await tester.pumpWidget(_walletTabHost(() async => state));
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() async => state),
+        ),
+      );
       await _settleWallet(tester);
       await tester.tap(find.byTooltip('账户操作'));
       await _settleWallet(tester);
@@ -918,20 +1004,23 @@ void suite23() {
       };
       bool? result;
       await tester.pumpWidget(
-        Provider<CitizenSdk>.value(
-          value: _sdk,
-          child: MaterialApp(
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () async {
-                    result = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => const ImportColdWalletPage(),
-                      ),
-                    );
-                  },
-                  child: const Text('打开冷导入'),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: Provider<CitizenSdk>.value(
+            value: _sdk,
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () async {
+                      result = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => const ImportColdWalletPage(),
+                        ),
+                      );
+                    },
+                    child: const Text('打开冷导入'),
+                  ),
                 ),
               ),
             ),
@@ -968,7 +1057,12 @@ void suite23() {
         expect(after.accounts.single.signMode, CitizenWalletSignMode.cold);
         expect(after.revision, before.revision + BigInt.one);
       }
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
   }
@@ -978,9 +1072,12 @@ void suite23() {
     final before = (await tester.runAsync(() => _sdk.getWalletState().result))!;
     expect(before.accounts, isEmpty);
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: const MaterialApp(home: ImportColdWalletPage()),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: const MaterialApp(home: ImportColdWalletPage()),
+        ),
       ),
     );
     final wallet = _makeColdWallet();
@@ -1023,7 +1120,12 @@ void suite23() {
     final after = (await tester.runAsync(() => _sdk.getWalletState().result))!;
     expect(after.accounts, isEmpty);
     expect(after.revision, before.revision);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
     await _settleWallet(tester);
   });
 
@@ -1035,7 +1137,8 @@ void suite23() {
       await tester.runAsync(
         () => _sdk
             .importWallet(
-              mnemonic: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+              mnemonic:
+                  'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
             )
             .result,
       );
@@ -1062,12 +1165,15 @@ void suite23() {
         );
       });
       await tester.pumpWidget(
-        Provider<CitizenSdk>.value(
-          value: _sdk,
-          child: MaterialApp(
-            home: accountPage
-                ? AccountDetailPage(account: account)
-                : WalletDetailPage(wallet: account, walletName: '原钱包'),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: Provider<CitizenSdk>.value(
+            value: _sdk,
+            child: MaterialApp(
+              home: accountPage
+                  ? AccountDetailPage(account: account)
+                  : WalletDetailPage(wallet: account, walletName: '原钱包'),
+            ),
           ),
         ),
       );
@@ -1098,7 +1204,12 @@ void suite23() {
         _physical.calls.where((m) => m == 'closePrivateKey'),
         hasLength(1),
       );
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
       expect(tester.takeException(), isNull);
     });
@@ -1108,10 +1219,13 @@ void suite23() {
     _disposeWidgetBeforeStores(tester);
     var fail = false;
     await tester.pumpWidget(
-      _walletTabHost(() async {
-        if (fail) throw StateError('合成钱包刷新失败');
-        return _coldWalletSnapshot();
-      }),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async {
+          if (fail) throw StateError('合成钱包刷新失败');
+          return _coldWalletSnapshot();
+        }),
+      ),
     );
     await _settleWallet(tester);
     Widget bodyContent() {
@@ -1150,11 +1264,16 @@ void suite23() {
     expect(tester.takeException(), isNull);
   });
 
-  // 以下七项详情布局/菜单/返回断言从历史原件恢复，仅替换SDK模型与注入。 / The following seven detailed layouts/menu/return assertions are restored from the historical original, replacing only the SDK model and injection.
-  testWidgets('热账户复用冷钱包纯色主视觉、只读名称、地址二维码与顶部余额', (tester) async {
+  // 按当前三卡片布局验证详情、菜单与返回，账户码仍复用SDK原协议。 / Verify the current three-card detail layout, menus and navigation while retaining the SDK account-code protocol.
+  testWidgets('热账户展示三卡片、只读名称、转账收款与顶部余额', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
     tester.view.physicalSize = const Size(1200, 3200);
@@ -1162,19 +1281,19 @@ void suite23() {
     addTearDown(tester.view.reset);
     final account = _makeAccount(name: '账户1');
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: MaterialApp(home: AccountDetailPage(account: account)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: MaterialApp(home: AccountDetailPage(account: account)),
+        ),
       ),
     );
     await tester.pump();
     expect(find.text('账户详情'), findsOneWidget);
-    expect(find.text(account.cc58Address), findsOneWidget);
+    expect(find.text(account.cc58Address), findsNothing);
     expect(find.byKey(const ValueKey('wallet-detail-header')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('wallet-identity-qr-button')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('wallet-receive-button')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('wallet-onchain-balance-section')),
       findsOneWidget,
@@ -1193,7 +1312,10 @@ void suite23() {
     final header = tester.widget<Container>(
       find.byKey(const ValueKey('wallet-detail-header')),
     );
-    expect(header.color, AppTheme.primary);
+    expect(
+      (header.decoration! as BoxDecoration).color,
+      const Color(0xFF019473),
+    );
     expect(find.text('点击查看私钥'), findsNothing);
     expect(find.text('删除账户'), findsNothing);
     expect(find.text('删除钱包'), findsNothing);
@@ -1203,14 +1325,24 @@ void suite23() {
   testWidgets('AppBar 右侧竖三点只有「清算行 / 查看私钥」', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: MaterialApp(
-          home: AccountDetailPage(account: _makeAccount(index: 0, name: '账户0')),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: MaterialApp(
+            home: AccountDetailPage(
+              account: _makeAccount(index: 0, name: '账户0'),
+            ),
+          ),
         ),
       ),
     );
@@ -1223,21 +1355,29 @@ void suite23() {
     expect(find.text('重命名'), findsNothing);
   });
 
-  testWidgets('账户右上角二维码打开固定账户码弹窗', (tester) async {
+  testWidgets('账户收款按钮打开固定账户码弹窗', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
     final account = _makeAccount(index: 5, name: '日常账户');
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: MaterialApp(home: AccountDetailPage(account: account)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: MaterialApp(home: AccountDetailPage(account: account)),
+        ),
       ),
     );
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('wallet-identity-qr-button')));
+    await tester.tap(find.byKey(const ValueKey('wallet-receive-button')));
     await _settleWallet(tester);
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
@@ -1254,14 +1394,22 @@ void suite23() {
   testWidgets('账户清算行入口只提示暂未上线', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: MaterialApp(
-          home: AccountDetailPage(account: _makeAccount(index: 0)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: MaterialApp(
+            home: AccountDetailPage(account: _makeAccount(index: 0)),
+          ),
         ),
       ),
     );
@@ -1278,24 +1426,32 @@ void suite23() {
   testWidgets('iOS 左边缘手势可从账户详情返回上一级', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.iOS),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        AccountDetailPage(account: _makeAccount(index: 1)),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.iOS),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          AccountDetailPage(account: _makeAccount(index: 1)),
+                    ),
                   ),
+                  child: const Text('打开账户详情'),
                 ),
-                child: const Text('打开账户详情'),
               ),
             ),
           ),
@@ -1316,26 +1472,34 @@ void suite23() {
   testWidgets('iOS 左边缘手势可从钱包详情返回上一级', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: MaterialApp(
-          theme: ThemeData(platform: TargetPlatform.iOS),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => WalletDetailPage(
-                      wallet: _makeColdWallet(),
-                      walletName: '冷钱包',
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.iOS),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => WalletDetailPage(
+                        wallet: _makeColdWallet(),
+                        walletName: '冷钱包',
+                      ),
                     ),
                   ),
+                  child: const Text('打开钱包详情'),
                 ),
-                child: const Text('打开钱包详情'),
               ),
             ),
           ),
@@ -1356,14 +1520,25 @@ void suite23() {
   testWidgets('冷钱包清算行入口只提示暂未上线', (tester) async {
     _disposeWidgetBeforeStores(tester);
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await _settleWallet(tester);
     });
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdk,
-        child: MaterialApp(
-          home: WalletDetailPage(wallet: _makeColdWallet(), walletName: '冷钱包'),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: MaterialApp(
+            home: WalletDetailPage(
+              wallet: _makeColdWallet(),
+              walletName: '冷钱包',
+            ),
+          ),
         ),
       ),
     );
@@ -1384,7 +1559,7 @@ void suite23() {
       walletIndex: 0,
       walletName: '原异常钱包',
       accountId: id,
-      cc58Address: citizenCc58FromAccountId(id),
+      cc58Address: citizenCc58FromAccountId(testCitizenNetwork, id),
       diagnosticReason: CitizenWalletDiagnosticReason.invalidSignMode,
       signMode: null,
       cleanupTargets: CitizenWalletCleanupTargets(
@@ -1406,7 +1581,12 @@ void suite23() {
       fields = [index];
       current = _hotWalletSnapshot();
     };
-    await tester.pumpWidget(_walletTabHost(() async => current));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => current),
+      ),
+    );
     await _settleWallet(tester);
     expect(find.text('钱包数据异常，请验证热钱包或重新导入冷钱包'), findsOneWidget);
     await tester.tap(find.text('原异常钱包'));
@@ -1467,7 +1647,12 @@ void suite23() {
       );
       return current;
     };
-    await tester.pumpWidget(_walletTabHost(() async => current));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => current),
+      ),
+    );
     await _settleWallet(tester);
     await tester.tap(find.byIcon(Icons.more_vert));
     await _settleWallet(tester);
@@ -1488,7 +1673,12 @@ void suite23() {
     _disposeWidgetBeforeStores(tester);
     _security.cleanupError = const AccountSecurityException('合成清理失败');
     _scenario.reconcileAction = () async {};
-    await tester.pumpWidget(_walletTabHost(() async => _coldWalletSnapshot()));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => _coldWalletSnapshot()),
+      ),
+    );
     await _settleWallet(tester);
     expect(find.text('钱包事实已移除，但部分后续缓存清理尚未完成'), findsOneWidget);
     await tester.tap(
@@ -1536,30 +1726,33 @@ void suite23() {
       _scenario.stateAction = () => current;
       PaymentAccountSelection? returned;
       await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<CitizenSdk>.value(value: _sdk),
-            Provider<AccountSecurityService>.value(value: _security),
-            Provider<CurrentUserContext>(create: (_) => _CurrentUser()),
-            Provider<FinalizedIdentityResolver>(create: (_) => _Resolver()),
-            Provider<SquareSessionProvider>(create: (_) => _Sessions()),
-          ],
-          child: MaterialApp(
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () async {
-                    returned = await Navigator.of(context)
-                        .push<PaymentAccountSelection>(
-                          MaterialPageRoute(
-                            builder: (_) => WalletTab(
-                              selectForTrade: true,
-                              actions: _scenario.actions,
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MultiProvider(
+            providers: [
+              Provider<CitizenSdk>.value(value: _sdk),
+              Provider<AccountSecurityService>.value(value: _security),
+              Provider<CurrentUserContext>(create: (_) => _CurrentUser()),
+              Provider<FinalizedIdentityResolver>(create: (_) => _Resolver()),
+              Provider<SquareSessionProvider>(create: (_) => _Sessions()),
+            ],
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () async {
+                      returned = await Navigator.of(context)
+                          .push<PaymentAccountSelection>(
+                            MaterialPageRoute(
+                              builder: (_) => WalletTab(
+                                selectForTrade: true,
+                                actions: _scenario.actions,
+                              ),
                             ),
-                          ),
-                        );
-                  },
-                  child: const Text('打开选择'),
+                          );
+                    },
+                    child: const Text('打开选择'),
+                  ),
                 ),
               ),
             ),
@@ -1588,14 +1781,16 @@ void suite23() {
       final payments = (() {
         final reads0 = TestTransactionCalls();
         return OnchainPaymentService(
+          network: testCitizenNetwork,
           getWalletState: _scenario.state,
           prepareTransaction: reads0.prepareTransaction,
           cancelPreparedTransaction: reads0.cancelPreparedTransaction,
         );
       })();
       expect(
-        (await payments.getCurrentWallet(accountId: returned!.accountId))!
-            .accountId,
+        (await payments.getCurrentWallet(
+          accountId: returned!.accountId,
+        ))!.accountId,
         selected.accountId,
       );
     });
@@ -1608,6 +1803,7 @@ void suite23() {
       _scenario.stateAction = () => raw;
       final transactions = _PaymentTransactions(wrongSource: wrongSource);
       final service = OnchainPaymentService(
+        network: testCitizenNetwork,
         getWalletState: _scenario.state,
         getBestHead: () async => _paymentBest,
         getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
@@ -1645,6 +1841,7 @@ void suite23() {
       throw original;
     };
     final payments = OnchainPaymentService(
+      network: testCitizenNetwork,
       getWalletState: _scenario.state,
       getBestHead: () async => _paymentBest,
       getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
@@ -1678,6 +1875,7 @@ void suite23() {
       throw StateError('不应提交');
     };
     final payments = OnchainPaymentService(
+      network: testCitizenNetwork,
       getWalletState: _scenario.state,
       prepareTransaction: _scenario.prepare,
       cancelPreparedTransaction: (_) async {},
@@ -1726,7 +1924,13 @@ void suite23() {
       cleanupPending: false,
     );
     await tester.pumpWidget(
-      _walletTabHost(() async => _coldWalletSnapshot(), selectForTrade: true),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(
+          () async => _coldWalletSnapshot(),
+          selectForTrade: true,
+        ),
+      ),
     );
     await _settleWallet(tester);
     await tester.tap(find.text('测试冷钱包'));
@@ -1742,6 +1946,7 @@ void suite23() {
     final payments = (() {
       final reads0 = TestTransactionCalls();
       return OnchainPaymentService(
+        network: testCitizenNetwork,
         getWalletState: _scenario.state,
         prepareTransaction: reads0.prepareTransaction,
         cancelPreparedTransaction: reads0.cancelPreparedTransaction,
@@ -1774,7 +1979,12 @@ void suite23() {
       );
       _snapshotLoader = () async => changed;
     };
-    await tester.pumpWidget(_walletTabHost(() async => _coldWalletSnapshot()));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => _coldWalletSnapshot()),
+      ),
+    );
     await _settleWallet(tester);
     await tester.tap(find.byIcon(Icons.more_vert));
     await _settleWallet(tester);
@@ -1798,16 +2008,19 @@ void suite23() {
       var nextQuantum = false;
       var specifyQuantum = false;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletEntryChooserSheet(
-              canAddAccount: true,
-              derivations: CitizenAccountDerivation.values,
-              onAddNextAccount: () => next = true,
-              onAddSpecifyAccount: () => specify = true,
-              onAddNextQuantumAccount: () => nextQuantum = true,
-              onAddSpecifyQuantumAccount: () => specifyQuantum = true,
-              onImportCold: () => cold = true,
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletEntryChooserSheet(
+                canAddAccount: true,
+                derivations: CitizenAccountDerivation.values,
+                onAddNextAccount: () => next = true,
+                onAddSpecifyAccount: () => specify = true,
+                onAddNextQuantumAccount: () => nextQuantum = true,
+                onAddSpecifyQuantumAccount: () => specifyQuantum = true,
+                onImportCold: () => cold = true,
+              ),
             ),
           ),
         ),
@@ -1845,16 +2058,19 @@ void suite23() {
     testWidgets('无热钱包时只有「导入冷钱包」', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletEntryChooserSheet(
-              canAddAccount: false,
-              derivations: CitizenAccountDerivation.values,
-              onAddNextAccount: () {},
-              onAddSpecifyAccount: () {},
-              onAddNextQuantumAccount: () {},
-              onAddSpecifyQuantumAccount: () {},
-              onImportCold: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletEntryChooserSheet(
+                canAddAccount: false,
+                derivations: CitizenAccountDerivation.values,
+                onAddNextAccount: () {},
+                onAddSpecifyAccount: () {},
+                onAddNextQuantumAccount: () {},
+                onAddSpecifyQuantumAccount: () {},
+                onImportCold: () {},
+              ),
             ),
           ),
         ),
@@ -1871,16 +2087,19 @@ void suite23() {
       var next = false;
       var specify = false;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletEntryChooserSheet(
-              canAddAccount: true,
-              derivations: const [CitizenAccountDerivation.mldsa65],
-              onAddNextAccount: () => fail('不应调用不可用的经典账户入口'),
-              onAddSpecifyAccount: () => fail('不应调用不可用的经典账户入口'),
-              onAddNextQuantumAccount: () => next = true,
-              onAddSpecifyQuantumAccount: () => specify = true,
-              onImportCold: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletEntryChooserSheet(
+                canAddAccount: true,
+                derivations: const [CitizenAccountDerivation.mldsa65],
+                onAddNextAccount: () => fail('不应调用不可用的经典账户入口'),
+                onAddSpecifyAccount: () => fail('不应调用不可用的经典账户入口'),
+                onAddNextQuantumAccount: () => next = true,
+                onAddSpecifyQuantumAccount: () => specify = true,
+                onImportCold: () {},
+              ),
             ),
           ),
         ),
@@ -1898,8 +2117,11 @@ void suite23() {
     testWidgets('WalletEmptyChoices 空态也只有「导入冷钱包」', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: WalletEmptyChoices(onImportCold: () {})),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(body: WalletEmptyChoices(onImportCold: () {})),
+          ),
         ),
       );
       expect(find.text('导入冷钱包'), findsOneWidget);
@@ -1912,7 +2134,12 @@ void suite23() {
     testWidgets('首次加载中保持骨架且右上角＋禁用，不打开冷钱包伪菜单', (tester) async {
       _disposeWidgetBeforeStores(tester);
       final pending = Completer<CitizenWalletState>();
-      await tester.pumpWidget(_walletTabHost(() => pending.future));
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() => pending.future),
+        ),
+      );
       await tester.pump();
 
       expect(find.byType(WalletCardSkeleton), findsNWidgets(3));
@@ -1935,13 +2162,16 @@ void suite23() {
       final retryPending = Completer<CitizenWalletState>();
       var calls = 0;
       await tester.pumpWidget(
-        _walletTabHost(() {
-          calls += 1;
-          if (calls == 1) {
-            return Future<CitizenWalletState>.error(StateError('首次读取失败'));
-          }
-          return retryPending.future;
-        }),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() {
+            calls += 1;
+            if (calls == 1) {
+              return Future<CitizenWalletState>.error(StateError('首次读取失败'));
+            }
+            return retryPending.future;
+          }),
+        ),
       );
       await _settleWallet(tester);
 
@@ -1982,7 +2212,12 @@ void suite23() {
 
     testWidgets('首次成功且存在热钱包时右上角＋显示完整三项', (tester) async {
       _disposeWidgetBeforeStores(tester);
-      await tester.pumpWidget(_walletTabHost(() async => _hotWalletSnapshot()));
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() async => _hotWalletSnapshot()),
+        ),
+      );
       await _settleWallet(tester);
 
       final addButton = tester.widget<IconButton>(
@@ -2000,7 +2235,10 @@ void suite23() {
     testWidgets('首次成功且明确无热钱包时右上角＋只显示导入冷钱包', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
-        _walletTabHost(() async => _coldWalletSnapshot()),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() async => _coldWalletSnapshot()),
+        ),
       );
       await _settleWallet(tester);
 
@@ -2015,13 +2253,16 @@ void suite23() {
       _disposeWidgetBeforeStores(tester);
       var calls = 0;
       await tester.pumpWidget(
-        _walletTabHost(() {
-          calls += 1;
-          if (calls == 1) {
-            return Future<CitizenWalletState>.value(_coldWalletSnapshot());
-          }
-          return Future<CitizenWalletState>.error(StateError('刷新读取失败'));
-        }),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() {
+            calls += 1;
+            if (calls == 1) {
+              return Future<CitizenWalletState>.value(_coldWalletSnapshot());
+            }
+            return Future<CitizenWalletState>.error(StateError('刷新读取失败'));
+          }),
+        ),
       );
       await _settleWallet(tester);
       expect(find.text('测试冷钱包'), findsOneWidget);
@@ -2057,25 +2298,28 @@ void suite23() {
       final newerRequest = Completer<CitizenWalletState>();
       var calls = 0;
       await tester.pumpWidget(
-        _walletTabHost(() {
-          calls += 1;
-          switch (calls) {
-            case 1:
-              return Future<CitizenWalletState>.value(
-                _coldWalletSnapshot(name: '基线钱包'),
-              );
-            case 2:
-              return Future<CitizenWalletState>.error(StateError('建立刷新失败态'));
-            case 3:
-              return olderRequest.future;
-            case 4:
-              return newerRequest.future;
-            default:
-              return Future<CitizenWalletState>.error(
-                StateError('出现非预期的第$calls次读取'),
-              );
-          }
-        }),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() {
+            calls += 1;
+            switch (calls) {
+              case 1:
+                return Future<CitizenWalletState>.value(
+                  _coldWalletSnapshot(name: '基线钱包'),
+                );
+              case 2:
+                return Future<CitizenWalletState>.error(StateError('建立刷新失败态'));
+              case 3:
+                return olderRequest.future;
+              case 4:
+                return newerRequest.future;
+              default:
+                return Future<CitizenWalletState>.error(
+                  StateError('出现非预期的第$calls次读取'),
+                );
+            }
+          }),
+        ),
       );
       await _settleWallet(tester);
 
@@ -2112,25 +2356,28 @@ void suite23() {
       final newerRequest = Completer<CitizenWalletState>();
       var calls = 0;
       await tester.pumpWidget(
-        _walletTabHost(() {
-          calls += 1;
-          switch (calls) {
-            case 1:
-              return Future<CitizenWalletState>.value(
-                _coldWalletSnapshot(name: '基线钱包'),
-              );
-            case 2:
-              return Future<CitizenWalletState>.error(StateError('建立刷新失败态'));
-            case 3:
-              return olderRequest.future;
-            case 4:
-              return newerRequest.future;
-            default:
-              return Future<CitizenWalletState>.error(
-                StateError('出现非预期的第$calls次读取'),
-              );
-          }
-        }),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: _walletTabHost(() {
+            calls += 1;
+            switch (calls) {
+              case 1:
+                return Future<CitizenWalletState>.value(
+                  _coldWalletSnapshot(name: '基线钱包'),
+                );
+              case 2:
+                return Future<CitizenWalletState>.error(StateError('建立刷新失败态'));
+              case 3:
+                return olderRequest.future;
+              case 4:
+                return newerRequest.future;
+              default:
+                return Future<CitizenWalletState>.error(
+                  StateError('出现非预期的第$calls次读取'),
+                );
+            }
+          }),
+        ),
       );
       await _settleWallet(tester);
 
@@ -2167,15 +2414,18 @@ void suite23() {
         () => balances.getAccountBalance(account.accountId),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletAccountTile(
-              account: account,
-              balanceState: balances.accountState(account.accountId),
-              onTap: () {},
-              onScan: () {},
-              onRename: () {},
-              onDelete: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletAccountTile(
+                account: account,
+                balanceState: balances.accountState(account.accountId),
+                onTap: () {},
+                onScan: () {},
+                onRename: () {},
+                onDelete: () {},
+              ),
             ),
           ),
         ),
@@ -2215,14 +2465,17 @@ void suite23() {
       _disposeWidgetBeforeStores(tester);
       var tapped = false;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletAccountTile(
-              account: _makeAccount(),
-              onTap: () => tapped = true,
-              onScan: () {},
-              onRename: () {},
-              onDelete: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletAccountTile(
+                account: _makeAccount(),
+                onTap: () => tapped = true,
+                onScan: () {},
+                onRename: () {},
+                onDelete: () {},
+              ),
             ),
           ),
         ),
@@ -2241,16 +2494,19 @@ void suite23() {
       const longName = '这是一个需要在窄屏省略的很长账户名称';
       Future<double> pumpDefaultTile(bool isDefault) async {
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: WalletAccountTile(
-                account: _makeAccount(name: longName),
-                isIdentity: true,
-                isDefault: isDefault,
-                onTap: () {},
-                onScan: () {},
-                onRename: () {},
-                onDelete: () {},
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: MaterialApp(
+              home: Scaffold(
+                body: WalletAccountTile(
+                  account: _makeAccount(name: longName),
+                  isIdentity: true,
+                  isDefault: isDefault,
+                  onTap: () {},
+                  onScan: () {},
+                  onRename: () {},
+                  onDelete: () {},
+                ),
               ),
             ),
           ),
@@ -2282,14 +2538,17 @@ void suite23() {
       var scanned = false;
       var cardTapped = false;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletAccountTile(
-              account: _makeAccount(),
-              onTap: () => cardTapped = true,
-              onScan: () => scanned = true,
-              onRename: () {},
-              onDelete: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletAccountTile(
+                account: _makeAccount(),
+                onTap: () => cardTapped = true,
+                onScan: () => scanned = true,
+                onRename: () {},
+                onDelete: () {},
+              ),
             ),
           ),
         ),
@@ -2316,14 +2575,17 @@ void suite23() {
     testWidgets('账户0菜单为扫一扫/重命名/删除钱包且不再显示账户详情', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletAccountTile(
-              account: _makeAccount(index: 0, name: '账户0'),
-              onTap: () {},
-              onScan: () {},
-              onRename: () {},
-              onDelete: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletAccountTile(
+                account: _makeAccount(index: 0, name: '账户0'),
+                onTap: () {},
+                onScan: () {},
+                onRename: () {},
+                onDelete: () {},
+              ),
             ),
           ),
         ),
@@ -2340,14 +2602,17 @@ void suite23() {
     testWidgets('非0账户菜单显示删除账户而不是删除钱包', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletAccountTile(
-              account: _makeAccount(index: 5, name: '账户5'),
-              onTap: () {},
-              onScan: () {},
-              onRename: () {},
-              onDelete: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletAccountTile(
+                account: _makeAccount(index: 5, name: '账户5'),
+                onTap: () {},
+                onScan: () {},
+                onRename: () {},
+                onDelete: () {},
+              ),
             ),
           ),
         ),
@@ -2361,27 +2626,30 @@ void suite23() {
     testWidgets('账户行与冷钱包行可在同一列表共存', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ListView(
-              children: [
-                WalletAccountTile(
-                  account: _makeAccount(index: 0, name: '账户0'),
-                  onTap: () {},
-                  onScan: () {},
-                  onRename: () {},
-                  onDelete: () {},
-                ),
-                WalletListTile(
-                  wallet: _makeColdWallet(name: '我的冷钱包'),
-                  walletName: '我的冷钱包',
-                  balanceFen: BigInt.zero,
-                  showActions: true,
-                  onTap: () {},
-                  onRename: () {},
-                  onDelete: () {},
-                ),
-              ],
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  WalletAccountTile(
+                    account: _makeAccount(index: 0, name: '账户0'),
+                    onTap: () {},
+                    onScan: () {},
+                    onRename: () {},
+                    onDelete: () {},
+                  ),
+                  WalletListTile(
+                    wallet: _makeColdWallet(name: '我的冷钱包'),
+                    walletName: '我的冷钱包',
+                    balanceFen: BigInt.zero,
+                    showActions: true,
+                    onTap: () {},
+                    onRename: () {},
+                    onDelete: () {},
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -2394,7 +2662,12 @@ void suite23() {
 
   testWidgets('冷钱包重命名保留原钱包标题与提示，取消不提交SDK', (tester) async {
     _disposeWidgetBeforeStores(tester);
-    await tester.pumpWidget(_walletTabHost(() async => _coldWalletSnapshot()));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(() async => _coldWalletSnapshot()),
+      ),
+    );
     await _settleWallet(tester);
     await tester.tap(find.byIcon(Icons.more_vert));
     await _settleWallet(tester);
@@ -2414,11 +2687,14 @@ void suite23() {
   testWidgets('SDK目录失败保持原重试页，不能伪装空钱包或开放菜单', (tester) async {
     _disposeWidgetBeforeStores(tester);
     await tester.pumpWidget(
-      _walletTabHost(
-        () => Future.error(
-          const CitizenSdkException(
-            code: CitizenSdkErrorCode.integrity,
-            message: '合成目录不一致',
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: _walletTabHost(
+          () => Future.error(
+            const CitizenSdkException(
+              code: CitizenSdkErrorCode.integrity,
+              message: '合成目录不一致',
+            ),
           ),
         ),
       ),
@@ -2438,21 +2714,24 @@ void suite23() {
     _disposeWidgetBeforeStores(tester);
     var actions = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: WalletAccountTile(
-            account: _makeAccount(),
-            actionsEnabled: false,
-            onTap: () {},
-            onScan: () {
-              actions++;
-            },
-            onRename: () {
-              actions++;
-            },
-            onDelete: () {
-              actions++;
-            },
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: WalletAccountTile(
+              account: _makeAccount(),
+              actionsEnabled: false,
+              onTap: () {},
+              onScan: () {
+                actions++;
+              },
+              onRename: () {
+                actions++;
+              },
+              onDelete: () {
+                actions++;
+              },
+            ),
           ),
         ),
       ),
@@ -2471,6 +2750,7 @@ class _WalletScenario {
   CitizenWalletState? last;
   late CitizenBalances balances;
   CitizenBalances balanceStore() => CitizenBalances(
+    scope: testCitizenScope,
     storage: (
       read: UserIsar.instance.readBalance,
       write: UserIsar.instance.writeBalance,
@@ -2639,7 +2919,7 @@ CitizenWalletState _copyState(
 );
 CitizenWalletState _withHotChild(String id, String name) {
   final s = testCitizenWalletState(), p = s.hotProfile!;
-  final address = citizenCc58FromAccountId(id);
+  final address = citizenCc58FromAccountId(testCitizenNetwork, id);
   final child = CitizenWalletStateAccount(
     signMode: CitizenWalletSignMode.hot,
     walletIndex: 0,
@@ -2759,32 +3039,37 @@ void suite24() {
       addTearDown(tester.view.reset);
       final calls = <String>[];
       await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(scenario.$2)),
-            child: child!,
-          ),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: TextButton(
-                  onPressed: () => unawaited(
-                    showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      builder: (_) => WalletEntryChooserSheet(
-                        canAddAccount: true,
-                        derivations: CitizenAccountDerivation.values,
-                        onAddNextAccount: () => calls.add(labels[0]),
-                        onAddSpecifyAccount: () => calls.add(labels[1]),
-                        onAddNextQuantumAccount: () => calls.add(labels[2]),
-                        onAddSpecifyQuantumAccount: () => calls.add(labels[3]),
-                        onImportCold: () => calls.add(labels[4]),
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scenario.$2)),
+              child: child!,
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () => unawaited(
+                      showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => WalletEntryChooserSheet(
+                          canAddAccount: true,
+                          derivations: CitizenAccountDerivation.values,
+                          onAddNextAccount: () => calls.add(labels[0]),
+                          onAddSpecifyAccount: () => calls.add(labels[1]),
+                          onAddNextQuantumAccount: () => calls.add(labels[2]),
+                          onAddSpecifyQuantumAccount: () =>
+                              calls.add(labels[3]),
+                          onImportCold: () => calls.add(labels[4]),
+                        ),
                       ),
                     ),
+                    child: const Text('添加账户'),
                   ),
-                  child: const Text('添加账户'),
                 ),
               ),
             ),
@@ -2847,7 +3132,7 @@ void suite25() {
       walletIndex: index,
       accountIndex: mode == CitizenWalletSignMode.hot ? index : null,
       accountId: accountId,
-      cc58Address: citizenCc58FromAccountId(accountId),
+      cc58Address: citizenCc58FromAccountId(testCitizenNetwork, accountId),
       name: name,
       createdAtMillis: BigInt.zero,
       isDefault: isDefault,
@@ -2860,18 +3145,21 @@ void suite25() {
     bool showActions = true,
     bool isBroken = false,
   }) => tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: WalletListTile(
-          wallet: wallet,
-          walletName: wallet.name,
-          balanceFen: BigInt.from(123456789),
-          showActions: showActions,
-          isDefault: wallet.isDefault,
-          isBroken: isBroken,
-          onTap: () {},
-          onRename: () {},
-          onDelete: () {},
+    Provider<CitizenNetwork>.value(
+      value: testCitizenNetwork,
+      child: MaterialApp(
+        home: Scaffold(
+          body: WalletListTile(
+            wallet: wallet,
+            walletName: wallet.name,
+            balanceFen: BigInt.from(123456789),
+            showActions: showActions,
+            isDefault: wallet.isDefault,
+            isBroken: isBroken,
+            onTap: () {},
+            onRename: () {},
+            onDelete: () {},
+          ),
         ),
       ),
     ),
@@ -2916,18 +3204,21 @@ void suite25() {
         cleanupTargets: null,
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: WalletListTile(
-              wallet: null,
-              diagnostic: diagnostic,
-              walletName: diagnostic.walletName,
-              balanceFen: BigInt.zero,
-              showActions: true,
-              isBroken: true,
-              onTap: () {},
-              onRename: () {},
-              onDelete: () {},
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: MaterialApp(
+            home: Scaffold(
+              body: WalletListTile(
+                wallet: null,
+                diagnostic: diagnostic,
+                walletName: diagnostic.walletName,
+                balanceFen: BigInt.zero,
+                showActions: true,
+                isBroken: true,
+                onTap: () {},
+                onRename: () {},
+                onDelete: () {},
+              ),
             ),
           ),
         ),
@@ -2968,18 +3259,21 @@ void suite25() {
     }
 
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: sdk,
-        child: MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => const ImportColdWalletPage(),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: sdk,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => const ImportColdWalletPage(),
+                    ),
                   ),
+                  child: const Text('打开导入页'),
                 ),
-                child: const Text('打开导入页'),
               ),
             ),
           ),

@@ -1,0 +1,12 @@
+{
+  "@@locale": "no",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Norsk",
+  "languageSettings": "Språkinnstillinger",
+  "setLanguage": "Velg språk",
+  "followSystem": "Bruk systemspråket",
+  "applicationSettings": "App",
+  "networkSettings": "Nettverksinnstillinger",
+  "chinaCitizenChain": "Kinas borgerkjede",
+  "citizenChain": "Borgerkjede: {country}"
+}

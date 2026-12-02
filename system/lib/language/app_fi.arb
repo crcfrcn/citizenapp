@@ -1,0 +1,12 @@
+{
+  "@@locale": "fi",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Suomi",
+  "languageSettings": "Kieliasetukset",
+  "setLanguage": "Valitse kieli",
+  "followSystem": "Käytä järjestelmän kieltä",
+  "applicationSettings": "Sovellus",
+  "networkSettings": "Verkkoasetukset",
+  "chinaCitizenChain": "Kiinan kansalaisketju",
+  "citizenChain": "Kansalaisketju: {country}"
+}

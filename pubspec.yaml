@@ -58,7 +58,6 @@ dependencies:
   # 业务事件按原始 metadata 的字段名、类型和显式索引解码；沿用锁定原件版本。 / Business events are decoded according to the field name, type and explicit index of the original metadata; follow the pinned original version.
   substrate_metadata: 1.6.0
   polkadart_scale_codec: 1.6.0
-  # cc58 2.x，会造成解依赖冲突。两款移动产品统一锁定同一兼容版本。 / Cc58 2.x, which will cause dedependence conflicts. The two mobile products are uniformly pinned to the same compatible version.
   # QR协议、图像编码/识别及采集只由CitizenSDK提供，App仅绘制原界面。 / QR protocol, image coding/identification and acquisition are only provided by CitizenSDK, and the App only draws the original interface.
   flutter_svg: ^2.3.0
   local_auth: ^3.0.2

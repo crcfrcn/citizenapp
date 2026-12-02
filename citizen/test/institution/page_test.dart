@@ -1,5 +1,7 @@
 // 验证机构详情。 / Verify the details of the institution.
 
+import 'package:citizen_testing/sdk.dart'
+    show testCitizenNetwork, testCitizenScope;
 import 'dart:async';
 
 import 'package:citizen_testing/database.dart';
@@ -106,6 +108,7 @@ class _FakeChainState implements InstitutionChainState {
   final Map<String, BigInt> balanceByAccountId;
   CitizenBalances? _balances;
   CitizenBalances get balances => _balances ??= CitizenBalances(
+    scope: testCitizenScope,
     getAccountBalances: (ids) async => [
       for (final id in ids)
         CitizenAccountBalance(
@@ -137,9 +140,14 @@ class _FakeChainState implements InstitutionChainState {
 
 app_store.Entity _fscEntity() =>
     PublicInstitutionDto.fromJson(<String, dynamic>{
+      'full_name_zh': '测试机构全称',
+      'short_name_zh': '测试机构',
+      'full_name_en': 'Test Institution',
+      'short_name_en': 'Test Inst.',
+
       'cid_number': _fscCid,
-      'cid_full_name': '总统府联邦安全局',
-      'cid_short_name': '联邦安全局',
+      'full_name': '总统府联邦安全局',
+      'short_name': '联邦安全局',
       'province_code': 'ZS',
       'city_code': '001',
       'institution_code': 'FSC',
@@ -155,7 +163,11 @@ Widget _wrap(Widget child) => MultiProvider(
       ).balances,
     ),
   ],
-  child: MaterialApp(home: child),
+  child: MaterialApp(
+    builder: (context, child) =>
+        Provider<CitizenNetwork>.value(value: testCitizenNetwork, child: child),
+    home: child,
+  ),
 );
 
 Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
@@ -163,8 +175,14 @@ Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
     provinceOrder: const ['LN'],
     institutions: [
       PublicInstitutionDto.fromJson({
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': _cid,
-        'cid_full_name': '合成机构',
+        'full_name': '合成机构',
         'province_code': 'LN',
         'city_code': '001',
         'institution_code': 'CREG',
@@ -176,9 +194,16 @@ Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
     MultiProvider(
       providers: [Provider<CitizenBalances>.value(value: chain.balances)],
       child: MaterialApp(
+        builder: (context, child) => Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: child,
+        ),
         home: InstitutionDetailPage(
           cidNumber: _cid,
-          repository: InstitutionRepository(directory: directory),
+          repository: InstitutionRepository(
+            network: testCitizenNetwork,
+            directory: directory,
+          ),
           chainState: chain,
           subscriberCidNumberProvider: () async => null,
         ),
@@ -196,8 +221,10 @@ void main() {
     final institution = InstitutionInfo(
       fullName: '测试机构',
       shortName: '测试',
-      cidFullNameEn: 'Test',
-      cidShortNameEn: 'Test',
+      fullNameZh: '测试机构全称',
+      shortNameZh: '测试机构',
+      fullNameEn: 'Test',
+      shortNameEn: 'Test',
       cidNumber: _cid,
       orgType: OrgType.institution,
       adminCode: 'CREG',
@@ -407,13 +434,24 @@ void main() {
     final result = Completer<List<InstitutionPersonView>>();
     final chain = _FakeChainState()..reader = (_) => result.future;
     await _openDetails(tester, chain);
-    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: child,
+        ),
+        home: SizedBox.shrink(),
+      ),
+    );
     result.complete([_person(null)]);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
   testWidgets('联邦安全局全部账户页显示 FCSF 正确余额', (tester) async {
-    final institution = Institution.fromPublicEntity(_fscEntity());
+    final institution = Institution.fromPublicEntity(
+      testCitizenNetwork,
+      _fscEntity(),
+    );
     await tester.pumpWidget(
       _wrap(InstitutionAccountsPage(institution: institution)),
     );
@@ -433,9 +471,14 @@ void main() {
       provinceOrder: const ['GD'],
       institutions: [
         PublicInstitutionDto.fromJson(<String, dynamic>{
+          'full_name_zh': '测试机构全称',
+          'short_name_zh': '测试机构',
+          'full_name_en': 'Test Institution',
+          'short_name_en': 'Test Inst.',
+
           'cid_number': _cid,
-          'cid_full_name': '辽宁省身份注册局',
-          'cid_short_name': '辽省注册局',
+          'full_name': '辽宁省身份注册局',
+          'short_name': '辽省注册局',
           'province_code': 'GD',
           'city_code': '001',
           'institution_code': 'CREG',
@@ -465,7 +508,10 @@ void main() {
       _wrap(
         InstitutionDetailPage(
           cidNumber: _cid,
-          repository: InstitutionRepository(directory: repo),
+          repository: InstitutionRepository(
+            network: testCitizenNetwork,
+            directory: repo,
+          ),
           chainState: chain,
           subscriberCidNumberProvider: () async => 'CID-USER',
         ),
@@ -473,7 +519,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('辽宁省身份注册局'), findsWidgets); // AppBar 简称回退全称 + 全称行 / AppBar abbreviation back full name + full name line
+    expect(
+      find.text('辽宁省身份注册局'),
+      findsWidgets,
+    ); // AppBar 简称回退全称 + 全称行 / AppBar abbreviation back full name + full name line
     expect(find.text('LN001-CREG0-944805165'), findsOneWidget);
     expect(find.text(_cid), findsNothing);
     expect(find.text('全称'), findsOneWidget);
@@ -512,8 +561,14 @@ void main() {
       provinceOrder: const ['LN'],
       institutions: [
         PublicInstitutionDto.fromJson(<String, dynamic>{
+          'short_name': '测试机构',
+          'full_name_zh': '测试机构全称',
+          'short_name_zh': '测试机构',
+          'full_name_en': 'Test Institution',
+          'short_name_en': 'Test Inst.',
+
           'cid_number': _cid,
-          'cid_full_name': '辽宁省身份注册局',
+          'full_name': '辽宁省身份注册局',
           'province_code': 'LN',
           'city_code': '001',
           'institution_code': 'CREG',
@@ -526,7 +581,10 @@ void main() {
       _wrap(
         InstitutionDetailPage(
           cidNumber: _cid,
-          repository: InstitutionRepository(directory: repo),
+          repository: InstitutionRepository(
+            network: testCitizenNetwork,
+            directory: repo,
+          ),
           chainState: _FakeChainState(wallets: const [_adminAccountId]),
           subscriberCidNumberProvider: () async => 'CID-USER',
         ),
@@ -547,8 +605,14 @@ void main() {
       provinceOrder: const ['LN'],
       institutions: [
         PublicInstitutionDto.fromJson(<String, dynamic>{
+          'short_name': '测试机构',
+          'full_name_zh': '测试机构全称',
+          'short_name_zh': '测试机构',
+          'full_name_en': 'Test Institution',
+          'short_name_en': 'Test Inst.',
+
           'cid_number': _cid,
-          'cid_full_name': '辽宁省身份注册局',
+          'full_name': '辽宁省身份注册局',
           'province_code': 'LN',
           'city_code': '001',
           'institution_code': 'CREG',
@@ -561,7 +625,10 @@ void main() {
       _wrap(
         InstitutionDetailPage(
           cidNumber: _cid,
-          repository: InstitutionRepository(directory: repo),
+          repository: InstitutionRepository(
+            network: testCitizenNetwork,
+            directory: repo,
+          ),
           chainState: _FakeChainState(),
           subscriberCidNumberProvider: () async => 'CID-USER',
         ),

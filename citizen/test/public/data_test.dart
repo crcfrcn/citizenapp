@@ -22,9 +22,14 @@ void _registerDto() {
   group('PublicInstitutionDto.fromJson', () {
     test('解析全字段(行政区只吃 code) + custom_account_names', () {
       final dto = PublicInstitutionDto.fromJson(<String, dynamic>{
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'AH001-ZF000-123456789-2026',
-        'cid_full_name': '安徽省人民政府',
-        'cid_short_name': '皖府',
+        'full_name': '安徽省人民政府',
+        'short_name': '皖府',
         'status': 'ACTIVE',
         'province_code': 'AH',
         'city_code': '001',
@@ -58,6 +63,13 @@ void _registerDto() {
 
     test('缺省行政区 code → 空串;缺省 custom/法定代表人 → 空/null(无名字 fallback)', () {
       final dto = PublicInstitutionDto.fromJson(<String, dynamic>{
+        'full_name': '测试机构全称',
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'X',
         'province_code': 'ZS',
         'city_code': '001',
@@ -66,15 +78,25 @@ void _registerDto() {
       });
       expect(dto.provinceCode, 'ZS');
       expect(dto.cityCode, '001');
-      expect(dto.townCode, ''); // 缺省镇 code → 空串 / Missing town code → empty string
+      expect(
+        dto.townCode,
+        '',
+      ); // 缺省镇 code → 空串 / Missing town code → empty string
       expect(dto.accountNames, isEmpty);
       expect(dto.cidState, 'ACTIVE');
       expect(dto.familyName, isNull);
       expect(dto.givenName, isNull);
     });
 
-    test('toEntity 保留真实目录事实和名称回退', () {
+    test('toEntity 保留六字段真实目录名称', () {
       final dto = PublicInstitutionDto.fromJson(<String, dynamic>{
+        'full_name': '测试机构全称',
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': 'Y',
         'province_code': 'ZS',
         'city_code': '001',
@@ -83,9 +105,39 @@ void _registerDto() {
       });
       final e = dto.toEntity();
       expect(e.cidNumber, 'Y');
-      expect(e.fullName, 'Y'); // 无名回退 cid_number / Announnamed back cid_number
+      expect(e.fullName, '测试机构全称');
+      expect(e.fullNameEn, 'Test Institution');
+      expect(e.shortNameZh, '测试机构');
       expect(e.orgCode, 'LF');
       expect(e.accountCount, 2);
+    });
+    test('六字段缺失、空白、超长或控制字符均拒绝，不以CID或其它语言填补', () {
+      final valid = <String, dynamic>{
+        'cid_number': 'test',
+        'institution_code': 'ZF',
+        'full_name': '本地全称',
+        'short_name': '本地简称',
+        'full_name_zh': '中文全称',
+        'short_name_zh': '中文简称',
+        'full_name_en': 'Full Name',
+        'short_name_en': 'Short Name',
+      };
+      for (final field in [
+        'full_name',
+        'short_name',
+        'full_name_zh',
+        'short_name_zh',
+        'full_name_en',
+        'short_name_en',
+      ]) {
+        for (final bad in [null, '', ' name ', 'x' * 129, 'bad\nname']) {
+          expect(
+            () => PublicInstitutionDto.fromJson({...valid, field: bad}),
+            throwsFormatException,
+            reason: field,
+          );
+        }
+      }
     });
   });
 }

@@ -1,5 +1,8 @@
+import 'package:provider/provider.dart';
+import 'package:citizen_sdk/citizen_sdk.dart' show CitizenNetwork;
 // 验证CID查找及目录就绪。 / Verify that CID search and directory are ready.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
 import 'package:citizen_citizen/public/service.dart'
@@ -47,8 +50,14 @@ void _registerLookup() {
   test('命中:反查出省/市/法定代表人(省名链上常量、市名字典 join)', () async {
     final lookup = await seedLookup([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': cid,
-        'cid_full_name': '广东省公民储备委员会',
+        'full_name': '广东省公民储备委员会',
         'province_code': 'GD',
         'city_code': '001',
         'institution_code': 'GCB',
@@ -72,8 +81,14 @@ void _registerLookup() {
   test('命中但无法定代表人:familyName/givenName 为 null', () async {
     final lookup = await seedLookup([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': cid,
-        'cid_full_name': '广东省公民储备委员会',
+        'full_name': '广东省公民储备委员会',
         'province_code': 'GD',
         'city_code': '001',
         'institution_code': 'GCB',
@@ -89,6 +104,13 @@ void _registerLookup() {
   test('反查不到未知机构 CID 时返回 null', () async {
     final lookup = await seedLookup([
       PublicInstitutionDto.fromJson(<String, dynamic>{
+        'full_name': '测试机构全称',
+        'short_name': '测试机构',
+        'full_name_zh': '测试机构全称',
+        'short_name_zh': '测试机构',
+        'full_name_en': 'Test Institution',
+        'short_name_en': 'Test Inst.',
+
         'cid_number': cid,
         'province_code': 'GD',
         'city_code': '001',
@@ -124,29 +146,53 @@ class _HeldBundle extends AssetBundle {
         'manifest_version': 'synthetic-shard',
         'institutions': [
           {
+            'short_name': '合成国家储委会',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'synthetic-nrc',
-            'cid_full_name': '合成国家储委会',
+            'full_name': '合成国家储委会',
             'institution_code': 'NRC',
             'province_code': 'ZS',
             'account_count': 2,
           },
           {
+            'short_name': '合成省储委会',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'synthetic-prc',
-            'cid_full_name': '合成省储委会',
+            'full_name': '合成省储委会',
             'institution_code': 'PRC',
             'province_code': 'ZS',
             'account_count': 2,
           },
           {
+            'short_name': '合成国家立法院',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'synthetic-nlg',
-            'cid_full_name': '合成国家立法院',
+            'full_name': '合成国家立法院',
             'institution_code': 'NLG',
             'province_code': 'ZS',
             'account_count': 2,
           },
           {
+            'short_name': '合成省立法院',
+            'full_name_zh': '测试机构全称',
+            'short_name_zh': '测试机构',
+            'full_name_en': 'Test Institution',
+            'short_name_en': 'Test Inst.',
+
             'cid_number': 'synthetic-plg',
-            'cid_full_name': '合成省立法院',
+            'full_name': '合成省立法院',
             'institution_code': 'PLG',
             'province_code': 'ZS',
             'account_count': 2,
@@ -236,11 +282,17 @@ void _registerReady() {
     final label = governance ? '治理' : '立法';
     Widget page(PublicInstitutionRepository directory) => governance
         ? GovernanceTab(
-            repository: InstitutionRepository(directory: directory),
+            repository: InstitutionRepository(
+              network: testCitizenNetwork,
+              directory: directory,
+            ),
             orderStore: _MemoryOrder(),
           )
         : LegislationTab(
-            repository: InstitutionRepository(directory: directory),
+            repository: InstitutionRepository(
+              network: testCitizenNetwork,
+              directory: directory,
+            ),
           );
 
     testWidgets('$label 在后台导入完成后显示机构，无需重新进入页面', (tester) async {
@@ -249,7 +301,13 @@ void _registerReady() {
       // 提案页已启动导入，切到另一个页面时复用同一任务。 / The proposal page has been imported, and the same task is reused when it is cut to another page.
       final proposalSync = directory.ensureSynced();
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: page(directory))),
+        MaterialApp(
+          builder: (context, child) => Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: child,
+          ),
+          home: Scaffold(body: page(directory)),
+        ),
       );
       await tester.pump();
       expect(find.text('正在读取$label机构'), findsOneWidget);
@@ -265,7 +323,13 @@ void _registerReady() {
     testWidgets('$label 同步失败后可用原重试按钮恢复', (tester) async {
       final bundle = _HeldBundle();
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: page(_directory(bundle)))),
+        MaterialApp(
+          builder: (context, child) => Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: child,
+          ),
+          home: Scaffold(body: page(_directory(bundle))),
+        ),
       );
       await tester.pump();
       bundle.manifest.completeError(StateError('synthetic import failure'));

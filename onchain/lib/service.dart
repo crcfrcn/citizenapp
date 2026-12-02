@@ -94,10 +94,13 @@ class OnchainPaymentDraft {
 // 核对准确付款账户及收款绑定，按Runtime编码并交SDK执行转账。 / Check the accurate payment account and collection binding, code according to Runtime and submit the SDK to execute the transfer.
 
 class OnchainPaymentService {
+  final CitizenNetwork? _network;
+  CitizenNetwork get network => _network ?? (throw StateError("未提供所属网络"));
   OnchainPaymentService({
     CitizenSdk? wallet,
     CitizenSdk? transactions,
     CitizenSdk? chain,
+    CitizenNetwork? network,
     CitizenIdentityChainReader? bindingReader,
     Future<CitizenBlockRef> Function()? getBestHead,
     Future<CitizenBlockRef> Function()? getFinalizedHead,
@@ -112,9 +115,11 @@ class OnchainPaymentService {
     )?
     prepareTransaction,
     Future<void> Function(String preparationId)? cancelPreparedTransaction,
-  }) : _chain = chain,
+  }) : _network = network ?? chain?.network,
+       _chain = chain,
        _getBestHead =
-           getBestHead ?? chain?.getBestHead ??
+           getBestHead ??
+           chain?.getBestHead ??
            (() => throw StateError('未配置getBestHead')),
        _getFinalizedHead =
            getFinalizedHead ??
@@ -176,10 +181,7 @@ class OnchainPaymentService {
   }
 
   static int _remarkLimit(CitizenRuntimeContext runtime) {
-    final limit = runtime.unsignedConstant(
-      'Onchain',
-      'MaxTransferRemarkLen',
-    );
+    final limit = runtime.unsignedConstant('Onchain', 'MaxTransferRemarkLen');
     if (limit.isNegative || limit.bitLength > 32) {
       throw StateError('链上备注长度上限无效');
     }
@@ -202,7 +204,7 @@ class OnchainPaymentService {
       final text = address.trim();
       if (text.startsWith('0x')) return _resolveEthereumRecipient(text);
       try {
-        citizenAccountIdBytesFromCc58(text);
+        citizenAccountIdBytesFromCc58(network, text);
       } on FormatException {
         throw const FormatException('公民链CC58地址无效');
       }
@@ -218,7 +220,7 @@ class OnchainPaymentService {
       throw StateError('收款人CID当前没有有效钱包绑定');
     }
     return OnchainRecipient(
-      address: citizenCc58FromAccountId(binding.accountIdText),
+      address: citizenCc58FromAccountId(network, binding.accountIdText),
       cidNumber: cidNumber,
       bindRev: binding.bindRev,
       blockHash: binding.block!.hash,
@@ -227,9 +229,16 @@ class OnchainPaymentService {
 
   Future<OnchainRecipient> _resolveEthereumRecipient(String address) async {
     final account = await resolveCitizenEvmAddress(
-      address, _getFinalizedHead, _getRuntimeContext, _getStorage,
+      network,
+      address,
+      _getFinalizedHead,
+      _getRuntimeContext,
+      _getStorage,
     );
-    return OnchainRecipient(address: account.cc58Address, blockHash: account.block.hash);
+    return OnchainRecipient(
+      address: account.cc58Address,
+      blockHash: account.block.hash,
+    );
   }
 
   /// 首次按默认账户初始化表单；选定后只核对该精确账户，缺失绝不回退账户0。 / Initialize the form according to the default account for the first time; after selection, only check the exact account, and never return the account 0 if it is missing.
@@ -290,7 +299,7 @@ class OnchainPaymentService {
     late final Uint8List callData;
     try {
       callData = runtime.encodeCall('Onchain', 'transfer_with_remark', [
-        citizenAccountIdBytesFromCc58(toAddress),
+        citizenAccountIdBytesFromCc58(network, toAddress),
         draft.amountFen,
         remark,
       ]);
@@ -326,5 +335,4 @@ class OnchainPaymentService {
     }
     return prepared;
   }
-
 }

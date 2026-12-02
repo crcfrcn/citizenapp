@@ -160,7 +160,7 @@ class _PersonalProposalListSectionState
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 16),
             fontWeight: FontWeight.w700,
-            color: AppTheme.primaryDark,
+            color: AppTheme.primary,
           ),
         ),
         SizedBox(height: AppLayout.scaled(context, 12)),
@@ -373,7 +373,7 @@ class _PersonalProposalListSectionState
   Color _statusColor(String status) {
     switch (status) {
       case PersonalProposalStatus.voting:
-        return AppTheme.primaryDark;
+        return AppTheme.primary;
       case PersonalProposalStatus.passed:
       case PersonalProposalStatus.executed:
         return AppTheme.success;
@@ -1488,7 +1488,7 @@ class _PersonalProposalDetailPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
 
@@ -1590,8 +1590,9 @@ class _PersonalProposalDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {
@@ -1618,7 +1619,7 @@ class _PersonalProposalDetailPageState
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -1778,7 +1779,7 @@ class _PersonalProposalDetailPageState
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
@@ -1792,7 +1793,10 @@ class _PersonalProposalDetailPageState
 
   List<Widget> _buildCreateInfoRows() {
     final info = _createInfo!;
-    final accountCc58 = citizenCc58FromAccountId(info.accountId);
+    final accountCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      info.accountId,
+    );
     return [
       _buildInfoRow(
         '多签账户',
@@ -1818,7 +1822,10 @@ class _PersonalProposalDetailPageState
 
   List<Widget> _buildCloseInfoRows() {
     final info = _closeInfo!;
-    final accountCc58 = citizenCc58FromAccountId(info.accountId);
+    final accountCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      info.accountId,
+    );
     return [
       _buildInfoRow(
         '多签账户',
@@ -2461,7 +2468,7 @@ class _PersonalTransferDetailPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
-          backgroundColor: AppTheme.primaryDark,
+          backgroundColor: AppTheme.primary,
         ),
       );
 
@@ -2554,8 +2561,9 @@ class _PersonalTransferDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
       }
     } finally {
       if (resolve != null && mounted) {
@@ -2745,7 +2753,7 @@ class _PersonalTransferDetailPageState
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
-                color: AppTheme.primaryDark,
+                color: AppTheme.primary,
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
@@ -2929,7 +2937,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -2969,7 +2977,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryDark,
+                          color: AppTheme.primary,
                         ),
                       ),
                     ),
@@ -3131,7 +3139,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
           Icons.swap_horiz,
           '换管理员',
           '提议更换个人多签成员',
-          AppTheme.accent,
+          AppTheme.primary,
           enabled,
           () => _checkAndOpenProposal(
             context,
@@ -3180,8 +3188,9 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
     final blockedReason = _proposalBlockedReason;
     if (blockedReason != null) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(blockedReason)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(blockedReason)));
       }
       return;
     }
@@ -3223,13 +3232,15 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
           Navigator.of(context).pop(true);
         }
       } else {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('${name ?? "该"}功能开发中')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('${name ?? "该"}功能开发中')));
       }
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('公民链状态暂时不可用')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('公民链状态暂时不可用')));
     }
   }
 

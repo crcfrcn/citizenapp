@@ -11,10 +11,12 @@ import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_system/format.dart';
 import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
-import 'package:citizen_multisig/service.dart' show MultisigTransferService, defaultInstitutionProposerRoleCode;
+import 'package:citizen_multisig/service.dart'
+    show MultisigTransferService, defaultInstitutionProposerRoleCode;
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_scanner/sign.dart';
-import 'package:citizen_citizen/proposal/service.dart' show ProposalLimitService;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalLimitService;
 
 // 采集机构转账目标、金额和备注，核价并发起提案。 / Collect the institution transfer's recipient, amount, and memo, verify the price, and initiate the proposal.
 
@@ -88,7 +90,10 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
           ? ''
           : defaultInstitutionProposerRoleCode(widget.institution!),
     );
-    _fromCc58 = citizenCc58FromAccountId(widget.fundingAccountId);
+    _fromCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      widget.fundingAccountId,
+    );
     _amountController.addListener(_onAmountChanged);
   }
 
@@ -138,7 +143,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       return false;
     }
     try {
-      citizenAccountIdBytesFromCc58(address);
+      citizenAccountIdBytesFromCc58(context.read<CitizenNetwork>(), address);
     } on FormatException {
       setState(() => _addressError = '地址格式无效');
       return false;
@@ -360,7 +365,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -429,7 +434,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                     borderRadius: BorderRadius.circular(
                       AppLayout.scaledValue(8),
                     ),
-                    borderSide: const BorderSide(color: AppTheme.primaryDark),
+                    borderSide: const BorderSide(color: AppTheme.primary),
                   ),
                   errorBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
@@ -483,7 +488,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                     borderRadius: BorderRadius.circular(
                       AppLayout.scaledValue(8),
                     ),
-                    borderSide: const BorderSide(color: AppTheme.primaryDark),
+                    borderSide: const BorderSide(color: AppTheme.primary),
                   ),
                   errorBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
@@ -551,7 +556,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                     borderRadius: BorderRadius.circular(
                       AppLayout.scaledValue(8),
                     ),
-                    borderSide: const BorderSide(color: AppTheme.primaryDark),
+                    borderSide: const BorderSide(color: AppTheme.primary),
                   ),
                 ),
                 style: TextStyle(fontSize: AppLayout.scaled(context, 14)),
@@ -564,7 +569,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                 height: AppLayout.scaled(context, 48),
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primaryDark,
+                    backgroundColor: AppTheme.primary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(
                         AppLayout.scaledValue(10),
@@ -666,7 +671,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
         child: DropdownButton<int>(
           value: _selectedWallet.walletIndex,
           isExpanded: true,
-          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.primaryDark),
+          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.primary),
           items: wallets.map((w) {
             return DropdownMenuItem<int>(
               value: w.walletIndex,
@@ -728,7 +733,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
             style: TextStyle(
               fontSize: AppLayout.scaledValue(15),
               fontWeight: FontWeight.w600,
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
             ),
           ),
         ),
@@ -743,7 +748,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       style: TextStyle(
         fontSize: AppLayout.scaledValue(13),
         fontWeight: FontWeight.w600,
-        color: AppTheme.primaryDark,
+        color: AppTheme.primary,
       ),
     );
   }
@@ -787,7 +792,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
           style: TextStyle(
             fontSize: AppLayout.scaledValue(13),
             fontWeight: FontWeight.w600,
-            color: AppTheme.primaryDark,
+            color: AppTheme.primary,
           ),
         ),
       ],
@@ -821,7 +826,7 @@ class MultisigTransferEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accentColor = enabled ? AppTheme.primaryDark : AppTheme.textTertiary;
+    final accentColor = enabled ? AppTheme.primary : AppTheme.textTertiary;
     final subtitle = enabled ? '从当前多签账户发起链上转账' : '账户尚未激活,无法发起转账';
 
     return Card(
@@ -838,8 +843,9 @@ class MultisigTransferEntryCard extends StatelessWidget {
           opacity: enabled ? 1.0 : 0.5,
           child: Padding(
             padding: EdgeInsets.symmetric(
-                horizontal: AppLayout.scaled(context, 14),
-                vertical: AppLayout.scaled(context, 12)),
+              horizontal: AppLayout.scaled(context, 14),
+              vertical: AppLayout.scaled(context, 12),
+            ),
             child: Row(
               children: [
                 Container(
@@ -847,8 +853,9 @@ class MultisigTransferEntryCard extends StatelessWidget {
                   height: AppLayout.scaled(context, 36),
                   decoration: BoxDecoration(
                     color: accentColor.withValues(alpha: 0.08),
-                    borderRadius:
-                        BorderRadius.circular(AppLayout.scaledValue(10)),
+                    borderRadius: BorderRadius.circular(
+                      AppLayout.scaledValue(10),
+                    ),
                   ),
                   child: Icon(
                     Icons.send_outlined,
@@ -866,7 +873,7 @@ class MultisigTransferEntryCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryDark,
+                          color: AppTheme.primary,
                         ),
                       ),
                       SizedBox(height: AppLayout.scaled(context, 2)),
@@ -897,9 +904,9 @@ class MultisigTransferEntryCard extends StatelessWidget {
     final wallets = await loadAdminWallets();
     if (!context.mounted || wallets.isEmpty) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('未找到此多签账户的管理员钱包')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('未找到此多签账户的管理员钱包')));
       }
       return;
     }
@@ -936,7 +943,7 @@ class MultisigTransferEntryCard extends StatelessWidget {
         builder: (_) => MultisigTransferPage(
           institution: institution,
           icon: isPersonal ? Icons.person : Icons.business,
-          badgeColor: isPersonal ? AppTheme.accent : AppTheme.info,
+          badgeColor: isPersonal ? AppTheme.primary : AppTheme.info,
           adminWallets: wallets,
         ),
       ),

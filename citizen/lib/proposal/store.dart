@@ -2,13 +2,26 @@
 
 import 'package:isar_community/isar.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_storage/user.dart' as wallet_store show Proposal, ProposalList, Summary;
+import 'package:citizen_storage/user.dart'
+    as wallet_store
+    show Proposal, ProposalList, Summary;
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, formatProposalId;
-import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket, ProposalDisplayMeta, ProposalMeta, ProposalWithDetail;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionInfo, formatProposalId;
+import 'package:citizen_citizen/proposal/data.dart'
+    show
+        EligibleVoterTicket,
+        ProposalDisplayMeta,
+        ProposalMeta,
+        ProposalWithDetail;
 import 'package:citizen_storage/user.dart' hide Group;
-import 'package:citizen_multisig/data.dart' show MultisigTransferProposalDetailKeys, SafetyFundProposalInfo, SweepProposalInfo, TransferProposalInfo;
+import 'package:citizen_multisig/data.dart'
+    show
+        MultisigTransferProposalDetailKeys,
+        SafetyFundProposalInfo,
+        SweepProposalInfo,
+        TransferProposalInfo;
 
 import 'dart:async';
 
@@ -499,7 +512,7 @@ class LocalProposalSummary {
     'display_year': displayYear,
     'display_seq_in_year': displaySeqInYear?.toString(),
     'cid_number': cidNumber,
-    'cid_full_name': fullName,
+    'full_name': fullName,
     'title': title,
     'subtitle': subtitle,
     'list_subtitle': listSubtitle,
@@ -551,7 +564,7 @@ class LocalProposalSummary {
           decoded['display_seq_in_year'].toString(),
         ),
         cidNumber: _toNullableString(decoded['cid_number']),
-        fullName: _toNullableString(decoded['cid_full_name']),
+        fullName: _toNullableString(decoded['full_name']),
         title: title,
         subtitle: subtitle,
         listSubtitle: listSubtitle,

@@ -1,0 +1,12 @@
+{
+  "@@locale": "lo",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "ລາວ",
+  "languageSettings": "ການຕັ້ງຄ່າພາສາ",
+  "setLanguage": "ເລືອກພາສາ",
+  "followSystem": "ໃຊ້ພາສາລະບົບ",
+  "applicationSettings": "ແອັບ",
+  "networkSettings": "ການຕັ້ງຄ່າເຄືອຂ່າຍ",
+  "chinaCitizenChain": "ຕ່ອງໂສ້ພົນລະເມືອງຈີນ",
+  "citizenChain": "ຕ່ອງໂສ້ພົນລະເມືອງ {country}"
+}

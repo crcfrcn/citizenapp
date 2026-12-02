@@ -4,21 +4,34 @@ import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_citizen/institution/page.dart' show InstitutionDetailPage;
+import 'package:citizen_citizen/institution/page.dart'
+    show InstitutionDetailPage;
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/governance/page.dart' show GovernanceInstitutionOrder, GovernanceInstitutionOrderStore, GovernanceTab, applyGovernanceInstitutionOrder, reorderGovernanceInstitutions;
-import 'package:citizen_citizen/governance/reader.dart' show citizenWhitepaperAsset, citizenWhitepaperHtml, isCitizenWhitepaperNavigationAllowed;
+import 'package:citizen_citizen/governance/page.dart'
+    show
+        GovernanceInstitutionOrder,
+        GovernanceInstitutionOrderStore,
+        GovernanceTab,
+        applyGovernanceInstitutionOrder,
+        reorderGovernanceInstitutions;
+import 'package:citizen_citizen/governance/reader.dart'
+    show
+        citizenWhitepaperAsset,
+        citizenWhitepaperHtml,
+        isCitizenWhitepaperNavigationAllowed;
 import 'package:citizen_citizen/page.dart' show CitizenTabPage;
 import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/service.dart' show InstitutionRepository;
+import 'package:citizen_citizen/institution/service.dart'
+    show InstitutionRepository;
 import 'package:citizen_citizen/legislation/page.dart' show LegislationTab;
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_citizen/public/service.dart' show PublicInstitutionRepository;
+import 'package:citizen_citizen/public/service.dart'
+    show PublicInstitutionRepository;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/institution/navigation.dart';
 import 'package:citizen_testing/database.dart';
@@ -57,20 +70,34 @@ class _ProposalProbeState extends State<_ProposalProbe> {
 /// 导航专用的目录失败夹具仍使用真实机构详情与生产路由，不开启另一套Isar。 / Navigation-specific directory failure fixtures still uses real institutional details and production routing, and does not open another set of Isar.
 class _UnavailableDetailRepository extends InstitutionRepository {
   _UnavailableDetailRepository(InstitutionRepository source)
-    : super(directory: source.directory);
+    : super(network: source.network, directory: source.directory);
   @override
   Future<Institution?> getByCid(String cidNumber) async => null;
 }
 
 /// 构造统一机构(helper 纯函数测试用)。 / Construct a unified mechanism (helper for pure function testing).
-Institution _inst(String name, String cid, String code) =>
-    Institution(cidNumber: cid, fullName: name, shortName: name, orgCode: code);
+Institution _inst(String name, String cid, String code) => Institution(
+  network: testCitizenNetwork,
+  cidNumber: cid,
+  fullName: name,
+  shortName: name,
+  fullNameZh: name,
+  shortNameZh: name,
+  fullNameEn: "Test Institution",
+  shortNameEn: "Test Inst.",
+  orgCode: code,
+);
 
 PublicInstitutionDto _dto(String name, String cid, String code) =>
     PublicInstitutionDto.fromJson(<String, dynamic>{
+      'full_name_zh': '测试机构全称',
+      'short_name_zh': '测试机构',
+      'full_name_en': 'Test Institution',
+      'short_name_en': 'Test Inst.',
+
       'cid_number': cid,
-      'cid_full_name': name,
-      'cid_short_name': name,
+      'full_name': name,
+      'short_name': name,
       'institution_code': code,
       'province_code': '',
       'city_code': '',
@@ -79,7 +106,7 @@ PublicInstitutionDto _dto(String name, String cid, String code) =>
 
 class _PendingInstitutionRepository extends InstitutionRepository {
   _PendingInstitutionRepository(PublicInstitutionRepository directory)
-    : super(directory: directory);
+    : super(network: testCitizenNetwork, directory: directory);
 
   final Completer<List<Institution>> completer = Completer<List<Institution>>();
 
@@ -125,7 +152,10 @@ Future<InstitutionRepository> _buildRepo({
       for (final b in banks) _dto(b.name, b.cid, 'PRB'),
     ],
   );
-  return InstitutionRepository(directory: directory);
+  return InstitutionRepository(
+    network: testCitizenNetwork,
+    directory: directory,
+  );
 }
 
 Future<void> _pumpPage(
@@ -146,9 +176,12 @@ Future<void> _pumpPage(
         Provider<CitizenSdk?>.value(value: sdk),
         if (sdk != null)
           // 本例只验导航；链读取明确失败，不留下未启动链服务的在途余额请求。 / This example only checks the navigation; the chain reading is clearly failed, leaving no in-tray balance request for the unstarted chain service.
-          Provider<CitizenBalances>.value(value: CitizenBalances(
-            getAccountBalances: (_) async => throw StateError('导航夹具链读不可用'),
-          )),
+          Provider<CitizenBalances>.value(
+            value: CitizenBalances(
+              scope: testCitizenScope,
+              getAccountBalances: (_) async => throw StateError('导航夹具链读不可用'),
+            ),
+          ),
       ],
       child: Provider<CurrentUserContext>.value(
         value: _GuestUserContext(),
@@ -355,47 +388,59 @@ void main() {
   });
 
   group('机构详情真实SDK导航', () {
-  final core = TestCitizenSdkHarness(
-    modules: CitizenSdkModules.wallet | CitizenSdkModules.qr,
-    initialize: (sdk) async { await sdk.getWalletState().result; },
-  );
-  testWidgets('iOS机构详情目录不可用时侧滑取消保留详情、完成返回治理列表', (tester) async {
-    final sdk = core.sdk;
-    await _pumpPage(
-      tester,
-      councils: councils,
-      banks: banks,
-      sdk: sdk,
-      unavailableDetail: true,
-      platform: TargetPlatform.iOS,
+    final core = TestCitizenSdkHarness(
+      modules: CitizenSdkModules.wallet | CitizenSdkModules.qr,
+      initialize: (sdk) async {
+        await sdk.getWalletState().result;
+      },
     );
-    await tester.tap(find.text('甲省储委会'));
-    await tester.pumpAndSettle();
-    expect(find.byType(InstitutionDetailPage), findsOneWidget);
-    final gesture = await tester.startGesture(const Offset(1, 300));
-    await gesture.moveBy(const Offset(80, 0));
-    await tester.pump();
-    await gesture.moveBy(const Offset(-80, 0));
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(find.byType(InstitutionDetailPage), findsOneWidget);
-    await tester.flingFrom(const Offset(1, 300), const Offset(700, 0), 1000);
-    await tester.pumpAndSettle();
-    expect(find.byType(InstitutionDetailPage), findsNothing);
-    expect(find.text('甲省储委会'), findsOneWidget);
-    var readDone = false;
-    Object? readError;
-    final reading = sdk.getWalletState().result.then<void>((_) { readDone = true; }, onError: (Object error) { readError = error; readDone = true; });
-    for (var i = 0; i < 150 && !readDone; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 2)));
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-    expect(readDone, isTrue, reason: '导航触发的真实目录读取必须在测试结束前完成');
-    expect(readError, isNull);
-    await reading;
-    // 页面在Widget测试绑定内释放；Core由既有夹具在测试结束后关闭并核验资源。 / The page is released in the widget test binding; Core is closed by existing fixtures after the test and the resources are verified.
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+    testWidgets('iOS机构详情目录不可用时侧滑取消保留详情、完成返回治理列表', (tester) async {
+      final sdk = core.sdk;
+      await _pumpPage(
+        tester,
+        councils: councils,
+        banks: banks,
+        sdk: sdk,
+        unavailableDetail: true,
+        platform: TargetPlatform.iOS,
+      );
+      await tester.tap(find.text('甲省储委会'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InstitutionDetailPage), findsOneWidget);
+      final gesture = await tester.startGesture(const Offset(1, 300));
+      await gesture.moveBy(const Offset(80, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-80, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(InstitutionDetailPage), findsOneWidget);
+      await tester.flingFrom(const Offset(1, 300), const Offset(700, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(find.byType(InstitutionDetailPage), findsNothing);
+      expect(find.text('甲省储委会'), findsOneWidget);
+      var readDone = false;
+      Object? readError;
+      final reading = sdk.getWalletState().result.then<void>(
+        (_) {
+          readDone = true;
+        },
+        onError: (Object error) {
+          readError = error;
+          readDone = true;
+        },
+      );
+      for (var i = 0; i < 150 && !readDone; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 2)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(readDone, isTrue, reason: '导航触发的真实目录读取必须在测试结束前完成');
+      expect(readError, isNull);
+      await reading;
+      // 页面在Widget测试绑定内释放；Core由既有夹具在测试结束后关闭并核验资源。 / The page is released in the widget test binding; Core is closed by existing fixtures after the test and the resources are verified.
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   testWidgets('点击白皮书卡在 App 内进入阅读页', (tester) async {
@@ -448,6 +493,8 @@ void main() {
 
 <img src="data:image/svg+xml;base64,PHN2Zy8+" alt="原图">
 ''');
+    expect(html, contains('a{color:#019473}'));
+    expect(html, contains('background:#019473;color:#fff'));
     expect(html, contains('id="21节点概览"'));
     final fragment = RegExp(r'href="#([^"]+)"').firstMatch(html)![1]!;
     expect(Uri.decodeComponent(fragment), '21节点概览');

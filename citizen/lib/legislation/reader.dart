@@ -682,7 +682,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(16),
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.primaryDark,
+                  color: AppTheme.primary,
                 ),
               ),
             ),

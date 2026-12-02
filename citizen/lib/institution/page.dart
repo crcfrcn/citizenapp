@@ -237,9 +237,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     final fee = rows[1].accountId;
     return InstitutionInfo(
       fullName: inst.fullName,
-      shortName: inst.cidShortNameOrFullName,
-      cidFullNameEn: inst.fullName, // 普通公权机构暂无英文名,中文兜底 / Ordinary public institutions currently have no English name; fall back to the Chinese name.
-      cidShortNameEn: inst.cidShortNameOrFullName,
+      shortName: inst.shortName,
+      fullNameZh: inst.fullNameZh,
+      shortNameZh: inst.shortNameZh,
+      fullNameEn: inst.fullNameEn,
+      shortNameEn: inst.shortNameEn,
       cidNumber: inst.cidNumber,
       orgType: inst.orgType,
       accounts: InstitutionAccounts(mainAccountId: main, feeAccountId: fee),
@@ -383,7 +385,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: Text(inst?.cidShortNameOrFullName ?? '机构'),
+        title: Text(inst?.shortName ?? '机构'),
         backgroundColor: AppTheme.surfaceCard,
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
@@ -577,7 +579,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           builder: (_) => LawListPage(
             tier: target.tier,
             region: target.region,
-            title: '${inst.cidShortNameOrFullName} · 法律原文',
+            title: '${inst.shortName} · 法律原文',
           ),
         ),
       ),
@@ -666,7 +668,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
             style: TextStyle(
               fontSize: AppLayout.scaledValue(16),
               fontWeight: FontWeight.w700,
-              color: AppTheme.primaryDark,
+              color: AppTheme.primary,
             ),
           ),
         ),
@@ -858,8 +860,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     final proposal = await _resolveProposalDetail(summary);
     if (!mounted) return;
     if (proposal == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('提案详情读取失败，请稍后重试')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('提案详情读取失败，请稍后重试')));
       return;
     }
     final proposalId = proposal.meta.proposalId;
@@ -885,8 +888,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         proposalContext: ctx,
       );
     } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('该联合提案详情页正在开发中')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('该联合提案详情页正在开发中')));
       return;
     }
     if (mounted) unawaited(_loadDynamics(force: true));
@@ -996,7 +1000,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
                 width: AppLayout.scaledValue(36),
                 height: AppLayout.scaledValue(36),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryDark.withValues(alpha: 0.08),
+                  color: AppTheme.primary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(
                     AppLayout.scaledValue(10),
                   ),
@@ -1004,7 +1008,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
                 child: Icon(
                   icon,
                   size: AppLayout.scaledValue(18),
-                  color: AppTheme.primaryDark,
+                  color: AppTheme.primary,
                 ),
               ),
               SizedBox(width: AppLayout.scaledValue(12)),
@@ -1017,7 +1021,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
                       style: TextStyle(
                         fontSize: AppLayout.scaledValue(15),
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryDark,
+                        color: AppTheme.primary,
                       ),
                     ),
                     SizedBox(height: AppLayout.scaledValue(2)),
@@ -1161,8 +1165,9 @@ class InstitutionAssignmentsPage extends StatelessWidget {
     final sdk = context.read<CitizenSdk>();
     final wallets = (await sdk.getWalletState().result).accounts;
     if (!wallets.any((wallet) => wallet.accountId == account)) return;
-    final payload = await InstitutionChainService(chain: sdk)
-        .buildRoleAccessPayload(identity: subject, accountId: account);
+    final payload = await InstitutionChainService(
+      chain: sdk,
+    ).buildRoleAccessPayload(identity: subject, accountId: account);
     if (!context.mounted) return;
     await signCitizenPayload(
       signing: sdk,
@@ -1329,7 +1334,10 @@ class InstitutionAssignmentCard extends StatelessWidget {
               '绑定账户：',
               current?.accountId == null
                   ? '暂无'
-                  : citizenCc58FromAccountId(current!.accountId!),
+                  : citizenCc58FromAccountId(
+                      context.read<CitizenNetwork>(),
+                      current!.accountId!,
+                    ),
             ),
           ],
         ),

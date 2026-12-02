@@ -1,4 +1,4 @@
-// 交易Tab、转账表单和确认交互。 / Transaction Tab, transfer form and confirmation interaction.
+// 交易Tab、共用转账表单、弹窗与确认交互。 / Transaction tab, shared transfer form, dialog and confirmation.
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_widgets/balance.dart';
@@ -86,9 +86,8 @@ class TransactionTabPage extends StatelessWidget {
   }
 }
 
-typedef OnchainPaymentExtraEntriesBuilder = List<Widget> Function(
-  BuildContext context,
-);
+typedef OnchainPaymentExtraEntriesBuilder =
+    List<Widget> Function(BuildContext context);
 
 /// 交易表单四个输入框(收款地址 / 金额 / 币种 / 备注)共用的装饰。 / The decoration shared by the four input boxes of the transaction form (collection address/amount/currency/remarks).
 ///
@@ -168,10 +167,8 @@ InputDecoration transactionFieldDecoration({
 typedef OnchainWalletPicker = Future<PaymentAccountSelection?> Function();
 typedef OnchainCurrentWalletLoader =
     Future<CitizenWalletStateAccount?> Function();
-typedef OnchainLocalRecordsLoader = Future<List<wallet_store.Entry>> Function(
-  String accountId, {
-  int limit,
-});
+typedef OnchainLocalRecordsLoader =
+    Future<List<wallet_store.Entry>> Function(String accountId, {int limit});
 typedef OnchainContactPageBuilder = Widget Function(ContactPickMode mode);
 
 class OnchainPaymentPage extends StatelessWidget {
@@ -195,11 +192,44 @@ class OnchainPaymentPage extends StatelessWidget {
   }
 }
 
+/// 钱包详情固定本次付款账户，以弹窗展示同一链上转账表单。 / Present the same transfer form in a dialog pinned to the detail account.
+Future<void> showOnchainTransferDialog(
+  BuildContext context, {
+  required String accountId,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (context) => Dialog(
+      key: const ValueKey('onchain-transfer-dialog'),
+      backgroundColor: AppTheme.surfaceCard,
+      clipBehavior: Clip.antiAlias,
+      insetPadding: EdgeInsets.all(
+        AppLayout.scaled(context, AppLayout.spaceMd),
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(
+          AppLayout.scaled(context, AppTheme.radiusLg),
+        ),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.all(AppLayout.scaled(context, AppLayout.spaceXl)),
+          child: OnchainPaymentPanel(accountId: accountId, dialog: true),
+        ),
+      ),
+    ),
+  );
+}
+
 class OnchainPaymentPanel extends StatefulWidget {
   const OnchainPaymentPanel({
     super.key,
     this.title,
     this.chainStatusInHeader = false,
+    this.accountId,
+    this.dialog = false,
     this.initialToAddress,
     this.initialRecipientCid,
     this.extraEntriesBuilder,
@@ -209,9 +239,19 @@ class OnchainPaymentPanel extends StatefulWidget {
     this.paymentService,
     this.balanceLoader,
     this.contactPageBuilder,
-  }) : assert(chainStatusInHeader || title != null, '非交易 Tab 的链上支付面板必须提供标题');
+  }) : assert(
+         dialog || chainStatusInHeader || title != null,
+         '非交易 Tab 的链上支付页面必须提供标题',
+       ),
+       assert(!dialog || accountId != null, '转账弹窗必须固定付款账户');
 
   final String? title;
+
+  /// 详情入口固定付款账户；目录变化时只重查该账户，不回退默认账户。 / A detail entry pins its payer and never falls back to the default account.
+  final String? accountId;
+
+  /// 只切换展示外壳，字段、校验、准备及签名流程保持同一实现。 / Change only presentation; fields, validation, preparation and signing share one implementation.
+  final bool dialog;
 
   /// 交易 Tab 将真实链状态放入原页面标题位置。 / Transaction Tab puts the real chain status into the title position of the original page.
   ///
@@ -301,6 +341,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
   @override
   void initState() {
     super.initState();
+    _selectedAccountId = widget.accountId;
     if (widget.initialToAddress != null) {
       _toController.text = widget.initialToAddress!;
     }
@@ -599,8 +640,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final blockedReason = _submitBlockedReason;
     if (blockedReason != null) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(blockedReason)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(blockedReason)));
       }
       return;
     }
@@ -608,8 +650,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       return;
     }
     if (_currentWallet == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先创建或导入钱包')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先创建或导入钱包')));
       await _openWalletTab();
       return;
     }
@@ -620,16 +663,18 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final amountRaw = _amountController.text.trim();
     if ((requestedCid == null && requestedAddress.isEmpty) ||
         amountRaw.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先选择收款人或填写收款地址，再填写金额')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先选择收款人或填写收款地址，再填写金额')));
       return;
     }
     final amountFen = parseFen(amountRaw);
     if (amountFen == null ||
         amountFen <= BigInt.zero ||
         amountFen.bitLength > 128) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('金额格式不正确')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('金额格式不正确')));
       return;
     }
     final remark = _remarkController.text;
@@ -668,8 +713,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('余额校验失败，请刷新后重试')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('余额校验失败，请刷新后重试')));
       }
       return;
     } finally {
@@ -692,14 +738,16 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
     } on FormatException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
       }
       return;
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('无法确认收款人当前账户，请重试')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('无法确认收款人当前账户，请重试')));
       }
       return;
     } finally {
@@ -780,8 +828,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     if (confirmed != true) return;
     if (!mounted) return;
     if (_currentWallet?.accountId != balanceAccountId) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('付款账户已变化，请重新确认')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('付款账户已变化，请重新确认')));
       return;
     }
 
@@ -798,8 +847,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       );
       if (feedback == null) return false;
       if (feedback.succeeded) _clearTransferForm();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(feedback.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(feedback.message)));
       return true;
     }
 
@@ -864,14 +914,16 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
     } on OnchainPaymentException catch (e) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
     } on CitizenSdkException catch (e) {
       // 诊断仅含固定步骤和SDK枚举；不得记录错误描述、账户或交易载荷。 / The diagnosis only includes fixed steps and SDK enumerations; error descriptions, accounts or transaction loads shall not be recorded.
       final method = switch (e.method) {
@@ -898,8 +950,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       AppLog.d('[链上交易] 未分类异常类型: ${e.runtimeType}');
       if (_currentWallet?.accountId != balanceAccountId) return;
       if (showReconciled()) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('交易异常，请稍后重试')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('交易异常，请稍后重试')));
     } finally {
       if (mounted) {
         setState(() {
@@ -958,15 +1011,101 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     );
   }
 
+  // 大字体或窄弹窗将金额与币种纵排，字段及输入控制器仍与交易Tab共用。 / Stack amount and currency for large text or narrow dialogs, keeping the same fields and controllers.
+  Widget _buildAmountFields() {
+    final amount = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildFieldLabel('金额'),
+        TextField(
+          controller: _amountController,
+          focusNode: _amountFocus,
+          onTapOutside: (_) => _dismissKeyboard(),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _dismissKeyboard(),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [ThousandSeparatorFormatter()],
+          style: TextStyle(
+            color: AppTheme.textPrimary,
+            fontSize: AppLayout.scaledValue(14),
+          ),
+          decoration: transactionFieldDecoration(hintText: '请输入金额'),
+        ),
+      ],
+    );
+    final currency = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildFieldLabel('币种'),
+        InputDecorator(
+          decoration: transactionFieldDecoration(hintText: ''),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // 标志只辅助识别，GMB文本保留币种语义。 / The mark is decorative; GMB retains the currency semantics.
+              ExcludeSemantics(
+                child: Image.asset(
+                  'packages/citizen_assets/logo/mark256.png',
+                  width: 18,
+                  height: 18,
+                  color: AppTheme.primary,
+                  colorBlendMode: BlendMode.srcIn,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+              SizedBox(width: AppLayout.scaledValue(6)),
+              Text(
+                'GMB',
+                style: TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: AppLayout.scaledValue(14),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < AppLayout.scaledValue(280) ||
+            MediaQuery.textScalerOf(context).scale(14) > 18) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              amount,
+              SizedBox(height: AppLayout.scaledValue(16)),
+              currency,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: amount),
+            SizedBox(width: AppLayout.scaledValue(12)),
+            SizedBox(width: AppLayout.scaledValue(112), child: currency),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildSubmitCard() {
     return Container(
-      decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
+      decoration: widget.dialog
+          ? null
+          : AppTheme.cardDecoration(radius: AppTheme.radiusLg),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        padding: widget.dialog
+            ? EdgeInsets.zero
+            : const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_currentWallet != null)
+            if (!widget.dialog && _currentWallet != null)
               Padding(
                 padding: EdgeInsets.only(bottom: AppLayout.scaledValue(18)),
                 child: Row(
@@ -1025,76 +1164,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                   ),
             ),
             SizedBox(height: AppLayout.scaledValue(16)),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildFieldLabel('金额'),
-                      TextField(
-                        controller: _amountController,
-                        focusNode: _amountFocus,
-                        onTapOutside: (_) => _dismissKeyboard(),
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _dismissKeyboard(),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [ThousandSeparatorFormatter()],
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: AppLayout.scaledValue(14),
-                        ),
-                        decoration: transactionFieldDecoration(
-                          hintText: '请输入金额',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: AppLayout.scaledValue(12)),
-                SizedBox(
-                  width: AppLayout.scaledValue(112),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildFieldLabel('币种'),
-                      InputDecorator(
-                        decoration: transactionFieldDecoration(hintText: ''),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            // 公民币标志只辅助识别；GMB 文本继续承担币种语义与无障碍朗读。 / The citizen currency logo only assists in identification; GMB text continues to undertake currency semantics and barrier-free reading.
-                            ExcludeSemantics(
-                              child: Image.asset(
-                                'packages/citizen_assets/logo/mark256.png',
-                                width: 18,
-                                height: 18,
-                                color: AppTheme.primary,
-                                colorBlendMode: BlendMode.srcIn,
-                                filterQuality: FilterQuality.high,
-                              ),
-                            ),
-                            SizedBox(width: AppLayout.scaledValue(6)),
-                            Text(
-                              'GMB',
-                              style: TextStyle(
-                                color: AppTheme.textPrimary,
-                                fontSize: AppLayout.scaledValue(14),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            _buildAmountFields(),
             SizedBox(height: AppLayout.scaledValue(16)),
             _buildFieldLabel('转账备注（选填）'),
             Stack(
@@ -1110,15 +1180,16 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                     fontSize: AppLayout.scaledValue(14),
                   ),
                   decoration:
-                      transactionFieldDecoration(hintText: '输入备注收1.00元备注手续费。')
-                          .copyWith(
-                            contentPadding: const EdgeInsets.fromLTRB(
-                              14,
-                              14,
-                              14,
-                              32,
-                            ),
-                          ),
+                      transactionFieldDecoration(
+                        hintText: '输入备注收1.00元备注手续费。',
+                      ).copyWith(
+                        contentPadding: const EdgeInsets.fromLTRB(
+                          14,
+                          14,
+                          14,
+                          32,
+                        ),
+                      ),
                 ),
                 Positioned(
                   right: AppLayout.scaledValue(12),
@@ -1141,67 +1212,71 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                 child: Text(_submitting ? '签名中' : '签名交易'),
               ),
             ),
-            // 链状态决定表单是否可提交，备注在报价块上校验。 / The chain status determines whether the form can be submitted, and the notes are checked on the quotation block.
-            Padding(
-              padding: EdgeInsets.only(
-                top: AppLayout.scaledValue(18),
-                bottom: AppLayout.scaledValue(12),
+            if (!widget.dialog) ...[
+              // 链状态决定表单是否可提交，备注在报价块上校验。 / The chain status determines whether the form can be submitted, and the notes are checked on the quotation block.
+              Padding(
+                padding: EdgeInsets.only(
+                  top: AppLayout.scaledValue(18),
+                  bottom: AppLayout.scaledValue(12),
+                ),
+                child: const Divider(color: AppTheme.divider),
               ),
-              child: const Divider(color: AppTheme.divider),
-            ),
-            // 展示口径只有三态；inBlock 未获最终性确认，归入“待确认”。 / The UI exposes only three states; inBlock is not finalized and is displayed as pending confirmation.
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _buildStatusMetric(label: '待确认', count: _waitingCount),
-                SizedBox(
-                  height: AppLayout.scaledValue(18),
-                  child: const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: AppTheme.divider,
-                  ),
-                ),
-                _buildStatusMetric(
-                  label: '已确认',
-                  count: _countByStatus(LocalTxStore.statusFinalized),
-                ),
-                SizedBox(
-                  height: AppLayout.scaledValue(18),
-                  child: const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: AppTheme.divider,
-                  ),
-                ),
-                _buildStatusMetric(
-                  label: '失败',
-                  count: _countByStatus(LocalTxStore.statusFailed),
-                ),
-                InkWell(
-                  onTap: _currentWallet != null
-                      ? () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => TransactionHistoryPage(
-                                accountAddress: _currentWallet!.cc58Address,
-                                accountId: _currentWallet!.accountId,
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                  borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
-                  child: Padding(
-                    padding: EdgeInsets.all(AppLayout.scaledValue(6)),
-                    child: Icon(
-                      Icons.chevron_right,
-                      size: AppLayout.scaledValue(22),
+              // 展示口径只有三态；inBlock 未获最终性确认，归入“待确认”。 / The UI exposes only three states; inBlock is not finalized and is displayed as pending confirmation.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _buildStatusMetric(label: '待确认', count: _waitingCount),
+                  SizedBox(
+                    height: AppLayout.scaledValue(18),
+                    child: const VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: AppTheme.divider,
                     ),
                   ),
-                ),
-              ],
-            ),
+                  _buildStatusMetric(
+                    label: '已确认',
+                    count: _countByStatus(LocalTxStore.statusFinalized),
+                  ),
+                  SizedBox(
+                    height: AppLayout.scaledValue(18),
+                    child: const VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: AppTheme.divider,
+                    ),
+                  ),
+                  _buildStatusMetric(
+                    label: '失败',
+                    count: _countByStatus(LocalTxStore.statusFailed),
+                  ),
+                  InkWell(
+                    onTap: _currentWallet != null
+                        ? () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => TransactionHistoryPage(
+                                  accountAddress: _currentWallet!.cc58Address,
+                                  accountId: _currentWallet!.accountId,
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    borderRadius: BorderRadius.circular(
+                      AppLayout.scaledValue(8),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(AppLayout.scaledValue(6)),
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: AppLayout.scaledValue(22),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -1220,6 +1295,23 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
   }
 
   Widget _buildBalanceView(BuildContext context) {
+    if (widget.dialog) {
+      return PopScope(
+        canPop: !_submitting && !_checkingBalance,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 不显示链状态栏，但仍订阅同一SDK状态并执行原提交门禁。 / Keep the same SDK status subscription and submit gates without a visible banner.
+            ChainProgressBanner(
+              onProgressChanged: _handleChainProgressChanged,
+              onErrorChanged: _handleChainProgressErrorChanged,
+            ),
+            _buildSubmitCard(),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       body: SafeArea(
         child: Column(

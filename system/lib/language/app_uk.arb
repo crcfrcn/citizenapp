@@ -1,0 +1,12 @@
+{
+  "@@locale": "uk",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Українська",
+  "languageSettings": "Налаштування мови",
+  "setLanguage": "Вибрати мову",
+  "followSystem": "Використовувати мову системи",
+  "applicationSettings": "Застосунок",
+  "networkSettings": "Налаштування мережі",
+  "chinaCitizenChain": "Громадянський ланцюг Китаю",
+  "citizenChain": "Громадянський ланцюг: {country}"
+}

@@ -1,0 +1,12 @@
+{
+  "@@locale": "id",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Bahasa Indonesia",
+  "languageSettings": "Pengaturan bahasa",
+  "setLanguage": "Pilih bahasa",
+  "followSystem": "Ikuti bahasa sistem",
+  "applicationSettings": "Aplikasi",
+  "networkSettings": "Setelan jaringan",
+  "chinaCitizenChain": "Rantai warga Tiongkok",
+  "citizenChain": "Rantai warga {country}"
+}

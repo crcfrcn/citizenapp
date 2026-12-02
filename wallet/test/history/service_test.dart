@@ -97,6 +97,7 @@ WalletTransactionHistoryService _submissionHistory({
   )
   read,
 }) => WalletTransactionHistoryService(
+  network: testCitizenNetwork,
   events: const Stream.empty(),
   watchPreparedTransaction: watch,
   getPreparedTransactionRecord: read,
@@ -485,6 +486,7 @@ void suite32() {
       final reads1 = TestChainReads();
       final reads2 = _HistoryWallet();
       return WalletTransactionHistoryService(
+        network: testCitizenNetwork,
         syncTransactionHistory: reads0.syncTransactionHistory,
         getTransactionHistory: reads0.getTransactionHistory,
         getGenesisHash: reads1.getGenesisHash,
@@ -762,6 +764,7 @@ WalletTransactionHistoryService _service(
 ) => (() {
   final reads0 = _EmptyHistory();
   return WalletTransactionHistoryService(
+    network: testCitizenNetwork,
     syncTransactionHistory: reads0.syncTransactionHistory,
     getTransactionHistory: reads0.getTransactionHistory,
     getGenesisHash: chain.getGenesisHash,
@@ -998,6 +1001,7 @@ void suite33() {
 
   testWidgets('重复主动刷新共用一次完成任务及本机重读', (tester) async {
     final service = WalletTransactionHistoryService(
+      network: testCitizenNetwork,
       events: const Stream<CitizenSdkEvent>.empty(),
     );
     final key = GlobalKey<_TxWatcherHostState>();
@@ -1020,6 +1024,7 @@ void suite33() {
   testWidgets('主动同步在途切账户，旧刷新完成不重复重读新账户', (tester) async {
     final held = Completer<CitizenTransactionHistoryPage>();
     final service = WalletTransactionHistoryService(
+      network: testCitizenNetwork,
       events: const Stream<CitizenSdkEvent>.empty(),
       syncTransactionHistory: () => held.future,
       getWalletState: () => testCitizenOperation(
@@ -1096,13 +1101,17 @@ void suite33() {
         fromAccountId,
         () => seen.add(null),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 150)); // 订阅生效 / The subscription takes effect
+      await Future<void>.delayed(
+        const Duration(milliseconds: 150),
+      ); // 订阅生效 / The subscription takes effect
 
       // 模拟 SDK history 把记录投影为 finalized。 / Simulate SDK history to project the record as finalized.
       await LocalTxStore.applyExecution(
         record(CitizenTransactionHistoryStatus.finalizedSuccess),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 200)); // 通知送达 / Notification delivery
+      await Future<void>.delayed(
+        const Duration(milliseconds: 200),
+      ); // 通知送达 / Notification delivery
 
       expect(seen, isNotEmpty, reason: 'finalized 写库应触发 watch 事件驱动 UI 重刷');
       await sub.cancel();

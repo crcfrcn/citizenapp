@@ -1,13 +1,17 @@
 // 提供创作者、会员和主页测试共用的夹具。 / Provide fixtures shared by creators, members and homepage tests.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_testing/chain.dart' as f;
-import 'package:citizen_user/creator/service.dart' show CreatorOverview, CreatorPageData, CreatorService;
+import 'package:citizen_user/creator/service.dart'
+    show CreatorOverview, CreatorPageData, CreatorService;
 import 'package:citizen_user/creator/page.dart' show CreatorPage;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/identity/state.dart' show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/identity/state.dart'
+    show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -23,7 +27,7 @@ class CreatorTestUser extends Fake implements CurrentUserContext {
   Future<CurrentUser?> resolve() async => CurrentUser(
     account: CitizenWalletStateAccount(
       accountId: ownerAccountId,
-      cc58Address: citizenCc58FromAccountId(ownerAccountId),
+      cc58Address: citizenCc58FromAccountId(testCitizenNetwork, ownerAccountId),
       name: '测试',
       walletIndex: 0,
       accountIndex: 0,

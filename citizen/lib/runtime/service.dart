@@ -3,9 +3,12 @@
 import 'dart:convert';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/foundation.dart';
-import 'package:citizen_citizen/proposal/data.dart' show ProposalMeta, RuntimeUpgradeProposalInfo;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
-import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStorageCodec;
+import 'package:citizen_citizen/proposal/data.dart'
+    show ProposalMeta, RuntimeUpgradeProposalInfo;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
+import 'package:citizen_citizen/institution/codec.dart'
+    show InstitutionRoleStorageCodec;
 
 // 读取运行时升级提案摘要，协调已有详情页联合投票。 / Read the summary of the runtime upgrade proposal and coordinate the joint voting on the existing details page.
 
@@ -13,8 +16,11 @@ import 'package:citizen_citizen/institution/codec.dart' show InstitutionRoleStor
 ///
 /// 负责协议升级提案详情查询，并保留现有详情页投票提交能力。 / Responsible for the detailed inquiry of the agreement escalation proposal, and retain the ability to vote and submit on the existing details page.
 class RuntimeUpgradeService {
+  final CitizenNetwork? _network;
+  CitizenNetwork get network => _network ?? (throw StateError("未提供所属网络"));
   RuntimeUpgradeService({
     CitizenSdk? chain,
+    CitizenNetwork? network,
     CitizenSdk? transactions,
     CitizenCallBuilder? buildCall,
     Future<CitizenBlockRef> Function()? getFinalizedHead,
@@ -44,7 +50,8 @@ class RuntimeUpgradeService {
     getRuntimeContext,
     Future<CitizenRuntimeContext> Function(CitizenBlockRef)?
     getStorageRuntimeContext,
-  }) : _buildCall =
+  }) : _network = network ?? chain?.network,
+       _buildCall =
            buildCall ??
            transactions?.buildCall ??
            chain?.buildCall ??
@@ -467,7 +474,10 @@ class RuntimeUpgradeService {
       // 协议升级摘要不保存业务状态，避免与投票引擎终态脱节。 / The protocol upgrade summary does not save the business status to avoid disconnecting from the final state of the voting engine.
       if (offset != data.length) return null;
 
-      final proposerCc58 = citizenCc58FromAccountIdBytes(proposerBytes);
+      final proposerCc58 = citizenCc58FromAccountIdBytes(
+        network,
+        proposerBytes,
+      );
       final codeHashHex = _hexEncode(Uint8List.fromList(codeHashBytes));
 
       return RuntimeUpgradeProposalInfo(

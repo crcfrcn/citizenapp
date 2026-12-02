@@ -306,6 +306,7 @@ void _registerSettings() {
     final bytes = utf8.encode(_bankA);
     Uint8List? raw;
     final directory = ClearingBankDirectory(
+      network: testCitizenNetwork,
       getFinalizedHead: () async {
         heads++;
         return block;
@@ -374,6 +375,7 @@ void _registerSettings() {
       ...List.filled(32, 3),
     ]);
     final directory = ClearingBankDirectory(
+      network: testCitizenNetwork,
       getFinalizedHead: () async {
         heads++;
         return block;
@@ -450,6 +452,7 @@ void _registerSettings() {
           directory: (() {
             final reads0 = TestChainReads();
             return ClearingBankDirectory(
+              network: testCitizenNetwork,
               getFinalizedHead: reads0.getFinalizedHead,
               getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
               getStorage: reads0.getStorage,
@@ -715,6 +718,7 @@ class _SettingsDirectory extends ClearingBankDirectory {
   final banks = [
     for (final cid in [_bankA, _bankB])
       ClearingBankCandidate(
+        network: testCitizenNetwork,
         cidNumber: cid,
         fullName: '清算行 $cid',
         shortName: null,

@@ -102,6 +102,11 @@ void _registerFollow() {
       const PublicInstitutionDto(
         cidNumber: 'synthetic-institution',
         fullName: '合成机构',
+        shortName: '合成机构',
+        fullNameZh: '合成机构',
+        shortNameZh: '合成机构',
+        fullNameEn: 'Synthetic Institution',
+        shortNameEn: 'Synthetic Inst.',
         cidState: 'ACTIVE',
         provinceCode: 'ZS',
         cityCode: '001',
@@ -404,21 +409,24 @@ void _registerProfile() {
     final resolver = _BackgroundRegistrationResolver();
     final registration = _BackgroundRegistrationService();
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
-          Provider<MyIdService>.value(value: registration),
-          Provider<FinalizedIdentityResolver>.value(value: resolver),
-        ],
-        child: MaterialApp(
-          home: MyTab(
-            walletStateReader: _FakeWallet(_testWallet).getWalletState,
-            currentUserContext: _UnregisteredLocalUser(),
-            badgeSnapshotStore: _UnregisteredBadgeStore(),
-            profileCache: FakeProfileCache(sampleProfile()),
-            profileApi: FakeProfileApi(sampleProfile()),
-            sessionProvider: _ForbiddenSessionProvider(),
-            subscriptionService: _ConfirmedMembershipSnapshotService(),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MultiProvider(
+          providers: [
+            Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
+            Provider<MyIdService>.value(value: registration),
+            Provider<FinalizedIdentityResolver>.value(value: resolver),
+          ],
+          child: MaterialApp(
+            home: MyTab(
+              walletStateReader: _FakeWallet(_testWallet).getWalletState,
+              currentUserContext: _UnregisteredLocalUser(),
+              badgeSnapshotStore: _UnregisteredBadgeStore(),
+              profileCache: FakeProfileCache(sampleProfile()),
+              profileApi: FakeProfileApi(sampleProfile()),
+              sessionProvider: _ForbiddenSessionProvider(),
+              subscriptionService: _ConfirmedMembershipSnapshotService(),
+            ),
           ),
         ),
       ),
@@ -449,7 +457,12 @@ void _registerProfile() {
     expect(find.byType(RegisterIdentitySheet), findsNothing);
     expect(find.byType(UserProfilePage), findsNothing);
     expect(find.text('本地尚未保存身份CID号，请主动刷新身份'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
   testWidgets('本地展示CID绑定尚未恢复仍显示本人资料，分类不抢跑会话', (tester) async {
     final session = _ForbiddenSessionProvider();
@@ -459,19 +472,22 @@ void _registerProfile() {
       throwOnAuthorPosts: true,
     );
     await tester.pumpWidget(
-      Provider<CidBusinessGate>.value(
-        value: _ReadyBusinessGate(),
-        child: Provider<CitizenSdk>.value(
-          value: _sdkHarness.sdk,
-          child: MaterialApp(
-            home: MyTab(
-              walletStateReader: _FakeWallet(_testWallet).getWalletState,
-              currentUserContext: _UnboundLocalUser(),
-              badgeSnapshotStore: _VerifiedLocalBadgeStore(),
-              profileCache: FakeProfileCache(sampleProfile()),
-              profileApi: api,
-              sessionProvider: session,
-              subscriptionService: _ConfirmedMembershipSnapshotService(),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CidBusinessGate>.value(
+          value: _ReadyBusinessGate(),
+          child: Provider<CitizenSdk>.value(
+            value: _sdkHarness.sdk,
+            child: MaterialApp(
+              home: MyTab(
+                walletStateReader: _FakeWallet(_testWallet).getWalletState,
+                currentUserContext: _UnboundLocalUser(),
+                badgeSnapshotStore: _VerifiedLocalBadgeStore(),
+                profileCache: FakeProfileCache(sampleProfile()),
+                profileApi: api,
+                sessionProvider: session,
+                subscriptionService: _ConfirmedMembershipSnapshotService(),
+              ),
             ),
           ),
         ),
@@ -493,7 +509,12 @@ void _registerProfile() {
     expect(api.calls, 0);
     expect(api.authorPostCalls, 0);
     expect(api.localPostCalls, 0);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
   testWidgets('我的创作者真实入口反复进入命中共享缓存，无额外链读或会话请求', (tester) async {
     final reader = light.Reader();
@@ -519,22 +540,25 @@ void _registerProfile() {
     addTearDown(source.close);
     await source.start();
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ChainDataService>.value(value: source),
-          Provider<CidBusinessGate>.value(value: _ReadyBusinessGate()),
-          Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
-        ],
-        child: MaterialApp(
-          home: MyTab(
-            walletStateReader: _FakeWallet(_testWallet).getWalletState,
-            currentUserContext: _CachedIdentityCache(),
-            badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
-            profileCache: FakeProfileCache(sampleProfile()),
-            profileApi: FakeProfileApi(sampleProfile(), throwOnProfile: true),
-            sessionProvider: session,
-            subscriptionService: _ConfirmedMembershipSnapshotService(),
-            creatorService: creator,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ChainDataService>.value(value: source),
+            Provider<CidBusinessGate>.value(value: _ReadyBusinessGate()),
+            Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
+          ],
+          child: MaterialApp(
+            home: MyTab(
+              walletStateReader: _FakeWallet(_testWallet).getWalletState,
+              currentUserContext: _CachedIdentityCache(),
+              badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
+              profileCache: FakeProfileCache(sampleProfile()),
+              profileApi: FakeProfileApi(sampleProfile(), throwOnProfile: true),
+              sessionProvider: session,
+              subscriptionService: _ConfirmedMembershipSnapshotService(),
+              creatorService: creator,
+            ),
           ),
         ),
       ),
@@ -562,7 +586,12 @@ void _registerProfile() {
     expect(reader.calls.length, before);
     expect(creator.loadCalls, 0);
     expect(session.calls, 0);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
 
   testWidgets('我的会员订阅真实入口反复进入命中会员价格用量缓存', (tester) async {
@@ -621,19 +650,22 @@ void _registerProfile() {
     );
     await service.authorizeResources(session);
     await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<ChainDataService>.value(value: source),
-          Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
-        ],
-        child: MaterialApp(
-          home: MyTab(
-            walletStateReader: _FakeWallet(_testWallet).getWalletState,
-            currentUserContext: _CachedIdentityCache(),
-            badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
-            profileCache: FakeProfileCache(sampleProfile()),
-            sessionProvider: sessions,
-            subscriptionService: service,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ChainDataService>.value(value: source),
+            Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
+          ],
+          child: MaterialApp(
+            home: MyTab(
+              walletStateReader: _FakeWallet(_testWallet).getWalletState,
+              currentUserContext: _CachedIdentityCache(),
+              badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
+              profileCache: FakeProfileCache(sampleProfile()),
+              sessionProvider: sessions,
+              subscriptionService: service,
+            ),
           ),
         ),
       ),
@@ -652,7 +684,12 @@ void _registerProfile() {
     }
     expect((headReads, gets, reader.priceCalls.length), before);
     expect(sessions.calls, 0);
-    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox(),
+      ),
+    );
   });
 
   testWidgets('我的页面只读徽章快照且不启动轻节点', (tester) async {
@@ -663,17 +700,20 @@ void _registerProfile() {
     final snapshotStore = _FakeIdentityBadgeSnapshotStore();
     final wallet = _testWallet;
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdkHarness.sdk,
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: MyTab(
-            walletStateReader: _FakeWallet(wallet).getWalletState,
-            currentUserContext: _CachedIdentityCache(),
-            badgeSnapshotStore: snapshotStore,
-            profileCache: FakeProfileCache(sampleProfile()),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _ConfirmedMembershipSnapshotService(),
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdkHarness.sdk,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MyTab(
+              walletStateReader: _FakeWallet(wallet).getWalletState,
+              currentUserContext: _CachedIdentityCache(),
+              badgeSnapshotStore: snapshotStore,
+              profileCache: FakeProfileCache(sampleProfile()),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              subscriptionService: _ConfirmedMembershipSnapshotService(),
+            ),
           ),
         ),
       ),
@@ -741,7 +781,12 @@ void _registerProfile() {
     expect(find.byType(UserQrPage), findsOneWidget);
     expect(find.widgetWithText(AppBar, '我的用户码'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
 
   testWidgets('我的页面展示公开昵称且钱包改名广播不重复刷新资料', (tester) async {
@@ -753,21 +798,24 @@ void _registerProfile() {
     final membershipService = _ConfirmedMembershipSnapshotService();
     final snapshotStore = _FakeIdentityBadgeSnapshotStore();
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdkHarness.sdk,
-        child: MaterialApp(
-          home: MyTab(
-            walletStateReader: () {
-              reads.add('wallet');
-              return _FakeWallet(wallet).getWalletState();
-            },
-            currentUserContext: _TrackedIdentityCache(reads),
-            badgeSnapshotStore: snapshotStore,
-            profileApi: profileApi,
-            profileCache: profileCache,
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            squareApi: squareApi,
-            subscriptionService: membershipService,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdkHarness.sdk,
+          child: MaterialApp(
+            home: MyTab(
+              walletStateReader: () {
+                reads.add('wallet');
+                return _FakeWallet(wallet).getWalletState();
+              },
+              currentUserContext: _TrackedIdentityCache(reads),
+              badgeSnapshotStore: snapshotStore,
+              profileApi: profileApi,
+              profileCache: profileCache,
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              squareApi: squareApi,
+              subscriptionService: membershipService,
+            ),
           ),
         ),
       ),
@@ -787,7 +835,12 @@ void _registerProfile() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(membershipService.authorizeCalls, 0);
 
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
 
   testWidgets('我的首页展示公开头像背景并等待轻节点会员数据', (tester) async {
@@ -811,22 +864,25 @@ void _registerProfile() {
     );
     final remoteMembership = _ActiveMembershipSquareApi();
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: _sdkHarness.sdk,
-        child: MaterialApp(
-          home: MyTab(
-            walletStateReader: _FakeWallet(wallet).getWalletState,
-            currentUserContext: _CachedIdentityCache(),
-            badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
-            profileApi: FakeProfileApi(profile),
-            profileCache: FakeProfileCache(profile),
-            profileMediaCache: _StaticProfileMediaCache(
-              avatarPath: avatar.path,
-              bannerPath: banner.path,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdkHarness.sdk,
+          child: MaterialApp(
+            home: MyTab(
+              walletStateReader: _FakeWallet(wallet).getWalletState,
+              currentUserContext: _CachedIdentityCache(),
+              badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
+              profileApi: FakeProfileApi(profile),
+              profileCache: FakeProfileCache(profile),
+              profileMediaCache: _StaticProfileMediaCache(
+                avatarPath: avatar.path,
+                bannerPath: banner.path,
+              ),
+              sessionProvider: FakeSessionProvider(fakeSession()),
+              squareApi: remoteMembership,
+              subscriptionService: _ConfirmedMembershipSnapshotService(),
             ),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            squareApi: remoteMembership,
-            subscriptionService: _ConfirmedMembershipSnapshotService(),
           ),
         ),
       ),
@@ -856,6 +912,11 @@ void _registerProfile() {
     expect(badgeRect.bottom, greaterThan(avatarRect.bottom));
     expect(find.text('竞选身份 · 民主会员'), findsNothing);
 
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
 }

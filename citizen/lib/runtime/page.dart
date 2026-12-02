@@ -29,7 +29,7 @@ class RuntimeUpgradePage extends StatelessWidget {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -102,7 +102,7 @@ class RuntimeUpgradePage extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(18),
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
                 SizedBox(height: AppLayout.scaledValue(4)),
@@ -141,7 +141,7 @@ class RuntimeUpgradePage extends StatelessWidget {
           Icon(
             icon,
             size: AppLayout.scaledValue(20),
-            color: AppTheme.primaryDark,
+            color: AppTheme.primary,
           ),
           SizedBox(width: AppLayout.scaledValue(12)),
           Expanded(
@@ -153,7 +153,7 @@ class RuntimeUpgradePage extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(15),
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
                 SizedBox(height: AppLayout.scaledValue(6)),

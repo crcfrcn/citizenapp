@@ -167,7 +167,8 @@ class GovernanceTab extends StatefulWidget {
 
 class _GovernanceTabState extends State<GovernanceTab> {
   late final InstitutionRepository _repo =
-      widget.repository ?? InstitutionRepository();
+      widget.repository ??
+      InstitutionRepository(network: context.read<CitizenNetwork>());
   late final GovernanceInstitutionOrderStore _orderStore =
       widget.orderStore ?? const GovernanceInstitutionOrderStore();
 
@@ -330,8 +331,9 @@ class _GovernanceTabState extends State<GovernanceTab> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('保存治理机构顺序失败：$e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('保存治理机构顺序失败：$e')));
     }
   }
 
@@ -363,7 +365,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
       iconAsset: isCouncil
           ? _governanceProvincialCouncilIconAsset
           : _governanceProvincialBankIconAsset,
-      badgeColor: isCouncil ? AppTheme.primary : AppTheme.accent,
+      badgeColor: isCouncil ? AppTheme.primary : AppTheme.primary,
       institutionCount: isCouncil
           ? _provincialCouncils.length
           : _provincialBanks.length,
@@ -382,7 +384,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
       icon: isCouncil
           ? Icons.groups_2_outlined
           : Icons.account_balance_wallet_outlined,
-      badgeColor: isCouncil ? AppTheme.primary : AppTheme.accent,
+      badgeColor: isCouncil ? AppTheme.primary : AppTheme.primary,
       institutions: isCouncil ? _provincialCouncils : _provincialBanks,
       onReorder: (fromIndex, toIndex) =>
           _reorderInstitution(sectionKind, fromIndex, toIndex),
@@ -496,7 +498,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
           color: AppTheme.surfaceCard,
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
           border: Border.all(
-            color: AppTheme.primaryDark.withValues(alpha: 0.22),
+            color: AppTheme.primary.withValues(alpha: 0.22),
           ),
         ),
         padding: EdgeInsets.symmetric(horizontal: AppLayout.scaledValue(10)),
@@ -529,7 +531,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
                     fontSize: AppLayout.scaledValue(14),
                     height: 1.15,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryDark,
+                    color: AppTheme.primary,
                   ),
                 ),
               ),
@@ -581,14 +583,14 @@ class _GovernanceTabState extends State<GovernanceTab> {
               children: [
                 _GovernanceIconBadge(
                   icon: Icons.account_balance,
-                  color: enabled ? AppTheme.primaryDark : AppTheme.textTertiary,
+                  color: enabled ? AppTheme.primary : AppTheme.textTertiary,
                   boxSize: AppLayout.scaled(context, 30),
                   iconSize: AppLayout.scaled(context, 16),
                 ),
                 SizedBox(width: AppLayout.scaled(context, 8)),
                 Expanded(
                   child: Text(
-                    institution?.cidShortNameOrFullName ?? '国家储委会',
+                    institution?.shortName ?? '国家储委会',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -882,7 +884,7 @@ class _GovernanceCard extends StatelessWidget {
                 Expanded(
                   // 机构卡片不再显示名称左侧图标，只保留名称和右箭头。 / The institution card no longer displays the left icon of the name, but only the name and right arrow are retained.
                   child: Text(
-                    institution.cidShortNameOrFullName,
+                    institution.shortName,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

@@ -103,6 +103,8 @@ class _QrScanPageState extends State<QrScanPage> {
   CitizenQrScanPurpose get _capturePurpose =>
       widget.mode == QrScanMode.coldAccountImport
       ? CitizenQrScanPurpose.coldAccountImport
+      : widget.mode == QrScanMode.signRequest
+      ? CitizenQrScanPurpose.signingRequest
       : CitizenQrScanPurpose.generalScan;
   bool _handled = false;
   bool _torchOn = false;
@@ -115,7 +117,9 @@ class _QrScanPageState extends State<QrScanPage> {
     final code = widget.initialCode;
     if (code != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_handleResult(_parseInitialCode(code)));
+        if (mounted) {
+          unawaited(_handleResult(_parseInitialCode(code)));
+        }
       });
     }
   }
@@ -154,7 +158,9 @@ class _QrScanPageState extends State<QrScanPage> {
     // 本页私有ScaffoldMessenger子树已自行销毁；不能再反调其已释放的动画控制器。 / The private ScaffoldMessenger subtree on this page has been destroyed by itself; it can no longer reverse the released animation controller.
     _failureNotice = null;
     final sdk = _scanSdk;
-    if (sdk != null) unawaited(_resetImageFrames(sdk));
+    if (sdk != null) {
+      unawaited(_resetImageFrames(sdk));
+    }
     super.dispose();
   }
 
@@ -162,7 +168,9 @@ class _QrScanPageState extends State<QrScanPage> {
   Future<void> _scanFromGallery() async {
     final picker = ImagePicker();
     final image = await picker.pickImage(source: ImageSource.gallery);
-    if (image == null || !mounted || _closing) return;
+    if (image == null || !mounted || _closing) {
+      return;
+    }
     try {
       final results = await _qr.decodeImage(
         await image.readAsBytes(),
@@ -174,7 +182,9 @@ class _QrScanPageState extends State<QrScanPage> {
           message: '图片中未识别到二维码',
         );
       }
-      if (!mounted || _closing) return;
+      if (!mounted || _closing) {
+        return;
+      }
       await _handleResult(results.first);
     } on ScannerFailure catch (failure) {
       _showScannerFailure(failure);
@@ -189,9 +199,13 @@ class _QrScanPageState extends State<QrScanPage> {
   Future<void> _toggleTorch() async {
     try {
       final capture = _capture;
-      if (capture == null) return;
+      if (capture == null) {
+        return;
+      }
       await capture.setTorch(!_torchOn);
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       setState(() => _torchOn = !_torchOn);
     } on ScannerFailure catch (failure) {
       _showScannerFailure(failure);
@@ -219,9 +233,13 @@ class _QrScanPageState extends State<QrScanPage> {
 
     try {
       await _capture?.pause();
-      if (!mounted || _closing) return;
+      if (!mounted || _closing) {
+        return;
+      }
       final result = await input;
-      if (!mounted || _closing) return;
+      if (!mounted || _closing) {
+        return;
+      }
       // SDK 已识别码型。这里只决定当前页面的交互和返回值。 / SDK has been identified. Only the interaction and return value of the current page are determined here.
       switch ((widget.mode, result?.document.kind)) {
         case (
@@ -238,7 +256,7 @@ class _QrScanPageState extends State<QrScanPage> {
           QrScanMode.signRequest || QrScanMode.dispatch,
           CitizenQrKind.signRequest,
         ):
-          _popPage(result);
+          await _popPage(result);
         case (QrScanMode.coldAccountImport, _):
           await _showExpectedCode('请扫描账户码');
         case (QrScanMode.wallet, _):
@@ -247,12 +265,16 @@ class _QrScanPageState extends State<QrScanPage> {
           QrScanMode.transfer || QrScanMode.dispatch,
           CitizenQrKind.accountId || CitizenQrKind.userContact,
         ):
-          _popPage(QrScanTransferResult(toAddress: result!.cc58Address!));
+          await _popPage(
+            QrScanTransferResult(
+              toAddress: result!.cc58Address(context.read<CitizenNetwork>())!,
+            ),
+          );
         case (
           QrScanMode.transfer || QrScanMode.dispatch,
           CitizenQrKind.userTransfer,
         ):
-          _handleTransfer(result!);
+          await _handleTransfer(result!);
         case (QrScanMode.transfer, CitizenQrKind.signRequest):
           await _showSignRequestNotHere();
         case (QrScanMode.contact, CitizenQrKind.userContact):
@@ -303,9 +325,13 @@ class _QrScanPageState extends State<QrScanPage> {
 
   /// 设备层只报告相机、权限或图片识别失败；码型错误仍由当前业务入口解释。 / The device layer only reports the failure of camera, permission or picture recognition; the code type error is still explained by the current business entrance.
   void _showScannerFailure(ScannerFailure failure) {
-    if (!mounted || _closing || _failureNotice != null) return;
+    if (!mounted || _closing || _failureNotice != null) {
+      return;
+    }
     final messenger = _failureMessenger.currentState;
-    if (messenger == null) return;
+    if (messenger == null) {
+      return;
+    }
     final message = failure.kind == ScannerFailureKind.noQrCode
         ? '未识别到二维码'
         : failure.message;
@@ -327,18 +353,23 @@ class _QrScanPageState extends State<QrScanPage> {
 
   /// 页级返回：先置 _closing，让结果处理结束后不再重启相机 / Page-level return: set _closing first, so that the camera will not be restarted after the result processing.
   /// （本页正在 pop/dispose，重启相机会与 dispose 竞争抛错）。 / (This page is pop/dispose, and restarting the camera will compete with dispose to throw errors).
-  void _popPage([Object? result]) {
+  Future<void> _popPage([Object? result]) async {
     _closing = true;
     _clearScannerFailure();
-    Navigator.of(context).pop(result);
+    // 归还相机后再进入签名审阅，不能以页面销毁代替资源关闭回执。
+    // Drain the capture before showing signing review.
+    await _capture?.close();
+    if (mounted) {
+      Navigator.of(context).pop(result);
+    }
   }
 
   // 收款码 / Collection code
-  void _handleTransfer(CitizenQrScanResult result) {
+  Future<void> _handleTransfer(CitizenQrScanResult result) async {
     final body = result.document;
-    _popPage(
+    await _popPage(
       QrScanTransferResult(
-        toAddress: result.cc58Address!,
+        toAddress: result.cc58Address(context.read<CitizenNetwork>())!,
         amount: body.amount!.isEmpty ? null : body.amount,
         symbol: body.symbol!.isEmpty ? null : body.symbol,
         memo: body.memo!.isEmpty ? null : body.memo,
@@ -351,9 +382,13 @@ class _QrScanPageState extends State<QrScanPage> {
   Future<void> _handleContact(CitizenQrDocument body) async {
     try {
       final importer = widget.importContact;
-      if (importer == null) throw StateError('联系人导入动作未装配');
+      if (importer == null) {
+        throw StateError('联系人导入动作未装配');
+      }
       final created = await importer(body);
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -364,9 +399,11 @@ class _QrScanPageState extends State<QrScanPage> {
           ),
         ),
       );
-      _popPage();
+      await _popPage();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -416,7 +453,9 @@ class _QrScanPageState extends State<QrScanPage> {
 
   /// 扫到不能加联系人的码时给明确原因,不用「无法识别」含糊过去。 / When you scan the code that can't add a contact person, give a clear reason, and don't use "unrecognizable" vagueness.
   Future<void> _showNotAContactCode() async {
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -436,7 +475,9 @@ class _QrScanPageState extends State<QrScanPage> {
   }
 
   Future<void> _showExpectedCode(String message) async {
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -454,7 +495,9 @@ class _QrScanPageState extends State<QrScanPage> {
 
   /// 扫码填地址时扫到签名请求：只指路，不解释。 / Scan the code to fill in the address and scan the signature request: only show the way, no explanation.
   Future<void> _showSignRequestNotHere() async {
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -508,12 +551,16 @@ class _QrScanPageState extends State<QrScanPage> {
               purpose: _capturePurpose,
               onCapture: (capture) {
                 _capture = capture;
-                if (_handled || _closing) unawaited(capture?.pause());
+                if (_handled || _closing) {
+                  unawaited(capture?.pause());
+                }
               },
               onResult: (result) => unawaited(_handleResult(result)),
               // 已接收码后，设备的延迟错误不能覆盖当前业务处理结果。 / After receiving the code, the delay error of the device cannot overwrite the current business processing results.
               onFailure: (failure) {
-                if (!_handled) _showScannerFailure(failure);
+                if (!_handled) {
+                  _showScannerFailure(failure);
+                }
               },
             ),
 
@@ -722,7 +769,9 @@ class AddressScanButton extends StatelessWidget {
         ),
       ),
     );
-    if (result == null || !context.mounted) return;
+    if (result == null || !context.mounted) {
+      return;
+    }
     onAddressScanned(result.toAddress);
   }
 }

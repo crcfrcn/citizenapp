@@ -1,6 +1,7 @@
 // 验证交易页面、账户切换及输入框布局。 / Verify the transaction page, account switching and input box layout.
 
 import 'package:citizen_user/context.dart' show ContactPickMode;
+import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 
 import 'dart:async';
@@ -26,6 +27,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_onchain/page.dart'
     show
         OnchainPaymentPanel,
+        showOnchainTransferDialog,
         TransactionTabPage,
         onchainTransactionFeedback,
         transactionFieldDecoration;
@@ -37,6 +39,7 @@ import 'package:citizen_scanner/scan.dart';
 void main() {
   group('transaction_tab_page_test', _registerPage);
   group('transaction_field_decoration_test', _registerFields);
+  group('transaction_dialog_test', _registerDialog);
 }
 
 // 验证转账步骤反馈、单笔状态回读及键盘和表单交互。 / Verify the feedback of transfer steps, single-stroke status rereading, and keyboard and form interaction.
@@ -302,9 +305,10 @@ void _registerPage() {
       final core = await openTestSdk();
       var reads = 0, watches = 0;
       final service = _FeedbackService(
-        citizenCc58FromAccountId(_walletBAccountId),
+        citizenCc58FromAccountId(testCitizenNetwork, _walletBAccountId),
       );
       final history = WalletTransactionHistoryService(
+        network: testCitizenNetwork,
         events: const Stream.empty(),
         watchPreparedTransaction: (_) {
           watches++;
@@ -348,7 +352,10 @@ void _registerPage() {
               currentWalletLoader: () async => _wallet(
                 index: 0,
                 name: '测试钱包',
-                address: citizenCc58FromAccountId(_walletAAccountId),
+                address: citizenCc58FromAccountId(
+                  testCitizenNetwork,
+                  _walletAAccountId,
+                ),
                 accountId: _walletAAccountId,
               ),
               balanceLoader: (_) async => BigInt.from(10000),
@@ -379,7 +386,7 @@ void _registerPage() {
       final fields = find.byType(TextField);
       await tester.enterText(
         fields.at(0),
-        citizenCc58FromAccountId(_walletBAccountId),
+        citizenCc58FromAccountId(testCitizenNetwork, _walletBAccountId),
       );
       await tester.enterText(fields.at(1), '1');
       await tester.ensureVisible(find.text('签名交易'));
@@ -593,7 +600,8 @@ void _registerPage() {
       await tester.pumpAndSettle();
     }
     await tester.enterText(remark, '测');
-    balanceFen = 491; // 本金203 + 手续费154 + ED135，差一分。 / The principal is 203 + the handling fee is 154 + ED135, one point difference.
+    balanceFen =
+        491; // 本金203 + 手续费154 + ED135，差一分。 / The principal is 203 + the handling fee is 154 + ED135, one point difference.
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await _pumpUntilFound(tester, find.textContaining('余额不足，可用余额：'));
@@ -1300,5 +1308,279 @@ void _registerFields() {
 
     // 装饰被收款地址、金额、币种、备注四个字段共用,尾部图标只能逐字段传入。 / The four fields of decoration are shared by the collection address, amount, currency and notes, and the tail icon can only be passed in field by field.
     expect(find.byType(IconButton), findsNothing);
+  });
+}
+
+// 验证弹窗与Tab复用同一转账状态，付款账户固定且不绕过链状态门禁。 / Verify one transfer implementation, a pinned payer and unchanged chain readiness gates.
+class _DialogSecurity implements AccountSecurityService {
+  @override
+  final revision = ValueNotifier<int>(0);
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('$invocation');
+}
+
+class _DialogService extends _RecipientService {
+  _DialogService(super.recipient);
+  final requested = <String?>[];
+  bool available = true;
+  OnchainPaymentDraft? submitted;
+  Completer<CitizenPreparedTransaction>? preparing;
+  @override
+  Future<CitizenWalletStateAccount?> getCurrentWallet({
+    String? accountId,
+  }) async {
+    requested.add(accountId);
+    if (!available || accountId != _walletBAccountId) {
+      throw StateError('详情账户不可用，禁止回退默认账户');
+    }
+    return _wallet(
+      index: 5,
+      name: '非默认账户',
+      address: citizenCc58FromAccountId(testCitizenNetwork, _walletBAccountId),
+      accountId: _walletBAccountId,
+    );
+  }
+
+  @override
+  Future<CitizenPreparedTransaction> prepareTransfer(
+    OnchainPaymentDraft draft,
+  ) {
+    submitted = draft;
+    return preparing!.future;
+  }
+}
+
+void _registerDialog() {
+  useIsolatedIsar();
+  final core = TestCitizenSdkHarness();
+  Future<_DialogSecurity> pumpDialog(
+    WidgetTester tester,
+    _DialogService service,
+  ) async {
+    final security = _DialogSecurity();
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      security.revision.dispose();
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<CitizenSdk>.value(value: core.sdk),
+          Provider<AccountSecurityService>.value(value: security),
+          Provider<WalletTransactionHistoryService>.value(
+            value: WalletTransactionHistoryService(
+              network: testCitizenNetwork,
+              events: const Stream.empty(),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: OnchainPaymentPanel(
+              dialog: true,
+              accountId: _walletBAccountId,
+              paymentService: service,
+              balanceLoader: (_) async => BigInt.from(10000),
+              localRecordsLoader: (_, {limit = 100}) async => const [],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return security;
+  }
+
+  void ready(WidgetTester tester, {bool usable = true}) {
+    final block = CitizenBlockRef(
+      hash: _walletBAccountId,
+      number: BigInt.one,
+      finality: CitizenBlockFinality.finalized,
+    );
+    tester
+        .widget<ChainProgressBanner>(find.byType(ChainProgressBanner))
+        .onProgressChanged!(
+      CitizenChainSyncStatus(
+        peerCount: usable ? BigInt.one : BigInt.zero,
+        isSyncing: false,
+        isUsable: usable,
+        best: block,
+        finalized: block,
+      ),
+    );
+  }
+
+  testWidgets('弹窗只有六项内容，非默认付款账户及隐藏链状态门禁保持', (tester) async {
+    final service = _DialogService(
+      citizenCc58FromAccountId(testCitizenNetwork, _walletAAccountId),
+    );
+    final security = await pumpDialog(tester, service);
+    expect(find.text('收款地址'), findsOneWidget);
+    expect(find.byType(AddressScanButton), findsOneWidget);
+    expect(find.text('金额'), findsOneWidget);
+    expect(find.text('币种'), findsOneWidget);
+    expect(find.text('转账备注（选填）'), findsOneWidget);
+    expect(find.text('签名交易'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(3));
+    expect(find.textContaining('钱包可用余额'), findsNothing);
+    expect(find.byTooltip('选择交易钱包'), findsNothing);
+    expect(find.byTooltip('我的通讯录'), findsNothing);
+    expect(find.textContaining('待确认 '), findsNothing);
+    expect(find.text('交易记录'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('transaction-chain-status-inline')),
+      findsNothing,
+    );
+    ready(tester, usable: false);
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '签名交易'))
+          .onPressed,
+      isNull,
+    );
+    ready(tester);
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '签名交易'))
+          .onPressed,
+      isNotNull,
+    );
+    security.revision.value++;
+    await tester.pumpAndSettle();
+    expect(service.requested, everyElement(_walletBAccountId));
+    service.available = false;
+    security.revision.value++;
+    await tester.pumpAndSettle();
+    expect(service.requested, everyElement(_walletBAccountId));
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '签名交易'))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('同一表单校验后确认准确付款账户，准备中禁止重复签名及退出', (tester) async {
+    final service = _DialogService(
+      citizenCc58FromAccountId(testCitizenNetwork, _walletAAccountId),
+    );
+    service.preparing = Completer<CitizenPreparedTransaction>();
+    await pumpDialog(tester, service);
+    ready(tester);
+    await tester.pump();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), service.recipient);
+    await tester.enterText(fields.at(1), '1.00');
+    await tester.enterText(fields.at(2), 'abc');
+    await tester.ensureVisible(find.text('签名交易'));
+    await tester.tap(find.text('签名交易'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认交易'), findsOneWidget);
+    expect(find.text('付款账户：非默认账户'), findsOneWidget);
+    expect(find.text('转账金额：1.00 GMB'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '确认'));
+    await tester.pump();
+    expect(service.submitted!.sourceAccountId, _walletBAccountId);
+    expect(service.submitted!.toAddress, service.recipient);
+    expect(service.submitted!.amountFen, BigInt.from(100));
+    expect(service.submitted!.remark, 'abc');
+    expect(
+      tester.widget<PopScope>(find.byType(PopScope).first).canPop,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '签名中'))
+          .onPressed,
+      isNull,
+    );
+    service.preparing!.completeError(
+      const CitizenSdkException(
+        code: CitizenSdkErrorCode.cancelled,
+        message: 'test cancelled before native preparation',
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('公开转账入口弹出可滚动圆角Dialog，键盘和大字体不溢出', (tester) async {
+    // 真实Core响应经ReceivePort归还，使用有界真实I/O等待而非冻结测试时钟。 / Drain real Core ReceivePort responses with bounded real I/O waits.
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    final security = _DialogSecurity();
+    final balances = CitizenBalances(
+      scope: testCitizenScope,
+      getAccountBalances: (_) async => const [],
+    );
+    addTearDown(balances.close);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      security.revision.dispose();
+    });
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<CitizenSdk>.value(value: core.sdk),
+          Provider<CitizenBalances>.value(value: balances),
+          Provider<AccountSecurityService>.value(value: security),
+        ],
+        child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(2),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showOnchainTransferDialog(
+                  context,
+                  accountId: _walletBAccountId,
+                ),
+                child: const Text('打开转账'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开转账'));
+    await settle();
+    expect(
+      find.byKey(const ValueKey('onchain-transfer-dialog')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<OnchainPaymentPanel>(find.byType(OnchainPaymentPanel))
+          .accountId,
+      _walletBAccountId,
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await settle();
+    await tester.ensureVisible(find.text('签名交易'));
+    await settle();
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    await settle();
+    await tester.tapAt(const Offset(2, 2));
+    await settle();
+    expect(find.byType(Dialog), findsNothing);
   });
 }

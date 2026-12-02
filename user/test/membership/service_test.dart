@@ -1,5 +1,6 @@
 // 验证会员缓存、核价、并发及失效处理。 / Verify membership caching, price checks, concurrency, and invalidation handling.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'dart:async';
 import 'dart:convert';
 import 'package:citizen_chain/service.dart';
@@ -8,12 +9,21 @@ import 'package:citizen_testing/chain.dart' as f;
 import 'package:citizen_testing/membership.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentity, FinalizedIdentityResolver;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/membership/page.dart' show MembershipPage;
-import 'package:citizen_user/membership/service.dart' show SubscriptionException, SubscriptionService;
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareResourceAuthorization, SquareSession;
+import 'package:citizen_user/membership/service.dart'
+    show SubscriptionException, SubscriptionService;
+import 'package:citizen_user/api.dart'
+    show
+        SquareApiClient,
+        SquareApiException,
+        SquareResourceAuthorization,
+        SquareSession;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -128,7 +138,7 @@ class _ChangedIdentity extends Fake implements FinalizedIdentityResolver {
   @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
     accountId: f.account(1),
-    accountAddress: citizenCc58FromAccountId(f.account(1)),
+    accountAddress: citizenCc58FromAccountId(testCitizenNetwork, f.account(1)),
     snapshot: CitizenIdentityChainSnapshot(
       cidNumber: f.cidB,
       accountId: citizenAccountIdBytes(f.account(1)),

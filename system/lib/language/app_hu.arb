@@ -1,0 +1,12 @@
+{
+  "@@locale": "hu",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Magyar",
+  "languageSettings": "Nyelvi beállítások",
+  "setLanguage": "Nyelv kiválasztása",
+  "followSystem": "Rendszernyelv használata",
+  "applicationSettings": "Alkalmazás",
+  "networkSettings": "Hálózati beállítások",
+  "chinaCitizenChain": "Kínai polgári lánc",
+  "citizenChain": "Polgári lánc: {country}"
+}

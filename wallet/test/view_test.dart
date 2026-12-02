@@ -8,7 +8,8 @@ import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_wallet/view.dart' show WalletOnchainBalanceCard, WalletOnchainBalanceCardState;
+import 'package:citizen_wallet/view.dart'
+    show WalletOnchainBalanceCard, WalletOnchainBalanceCardState;
 
 // 验证持久余额共享、账户隔离、并发刷新及失败保留。 / Verify shared persistent balances, account isolation, concurrent refreshes, and preservation after failures.
 
@@ -19,6 +20,7 @@ void main() {
     final initial = (() {
       final reads = _BalanceChain();
       return CitizenBalances(
+        scope: testCitizenScope,
         storage: (
           read: UserIsar.instance.readBalance,
           write: UserIsar.instance.writeBalance,
@@ -29,6 +31,7 @@ void main() {
     await initial.getAccountBalance(_balanceAccount);
     final chain = _BalanceChain()..gate = Completer<void>();
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -57,6 +60,7 @@ void main() {
   test('显示状态合并刷新，失败保留旧值，已确认删除排空并清掉内存', () async {
     final chain = _BalanceChain();
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -84,6 +88,7 @@ void main() {
   test('跨页面和新SDK实例读取同一持久快照，展示没有TTL', () async {
     final chain = _BalanceChain();
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -102,6 +107,7 @@ void main() {
     ]);
     final nextChain = _BalanceChain();
     final restored = await CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -116,6 +122,7 @@ void main() {
   test('主动刷新合并在途请求，成功后通知订阅者一次', () async {
     final chain = _BalanceChain()..gate = Completer<void>();
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -140,6 +147,7 @@ void main() {
   test('刷新失败保留持久成功余额，另一账户不能读到该余额', () async {
     final chain = _BalanceChain();
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -164,6 +172,7 @@ void main() {
   test('展示读取不等待在途刷新；最终确认只刷新落后快照', () async {
     final chain = _BalanceChain();
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -206,6 +215,7 @@ void main() {
   test('未最终确认或总数不一致的余额不进入持久快照', () async {
     final chain = _BalanceChain()..invalidTotal = true;
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -230,6 +240,7 @@ void main() {
   test('旧块不能覆盖新块，同高度不同证明和错误账户被拒绝', () async {
     final chain = _BalanceChain()..height = 20;
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -262,6 +273,7 @@ void main() {
   test('批量缺失一次读取且保留重复顺序，非法账户先拒绝', () async {
     final chain = _BalanceChain();
     final store = CitizenBalances(
+      scope: testCitizenScope,
       storage: (
         read: UserIsar.instance.readBalance,
         write: UserIsar.instance.writeBalance,
@@ -344,6 +356,7 @@ void main() {
     var failRead = true;
     final base = await loadBalance(wallet.accountId);
     final store = CitizenBalances(
+      scope: testCitizenScope,
       getAccountBalances: (ids) async {
         if (failRead) throw StateError('合成余额失败');
         return [
@@ -400,7 +413,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('链上余额'), findsOneWidget);
+    expect(find.text('账户余额'), findsOneWidget);
     expect(find.text('元'), findsOneWidget);
     expect(find.byType(IconButton), findsNothing);
   });

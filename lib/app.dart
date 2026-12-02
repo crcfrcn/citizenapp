@@ -241,9 +241,14 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
 
   late final _registrationCoordinator =
       widget.registrationCoordinator ?? RegistrationCoordinator();
+  void _onLanguageChanged() {
+    if (mounted && !_closing) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    AppLanguage.instance.addListener(_onLanguageChanged);
     _chainData.addListener(_onChainData);
     _startTopupUpdates();
     WidgetsBinding.instance.addObserver(this);
@@ -281,6 +286,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    AppLanguage.instance.removeListener(_onLanguageChanged);
     WidgetsBinding.instance.removeObserver(this);
     widget.squareSessionProvider.closeAuthentication();
     _registrationCoordinator.api.close();
@@ -316,6 +322,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
           value: _registrationCoordinator,
         ),
         Provider<CitizenSdk>.value(value: widget.sdk),
+        Provider<CitizenNetwork>.value(value: widget.sdk.network!),
         ChangeNotifierProvider<ChainDataService>.value(value: _chainData),
         if (widget.identityService != null)
           Provider<MyIdService>.value(value: widget.identityService!),
@@ -347,6 +354,9 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         Provider<chat.ChatRuntime>(create: (_) => widget.chatRuntimeFactory()),
       ],
       child: MaterialApp(
+        locale: AppLanguage.instance.effectiveLocale,
+        supportedLocales: AppLanguage.supportedLocales,
+        localizationsDelegates: AppLanguage.delegates,
         navigatorKey: appNavigatorKey,
         navigatorObservers: [chainBalanceRoutes],
         title: '公民',
@@ -431,8 +441,9 @@ class _LaunchFadeState extends State<_LaunchFade> {
 
   Future<void> _fadeAfterAndroidHandoff() async {
     try {
-      await const MethodChannel('citizenapp/launch')
-          .invokeMethod<void>('awaitHandoff');
+      await const MethodChannel(
+        'citizenapp/launch',
+      ).invokeMethod<void>('awaitHandoff');
     } on MissingPluginException {
       // 没有 Android 宿主时继续正常完成淡出。 / Continue to complete the fade-out normally when there is no Android host.
     } on PlatformException {

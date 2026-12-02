@@ -1,5 +1,7 @@
+import 'package:citizen_sdk/citizen_sdk.dart' show CitizenStorageScope;
 // 验证用户库关闭、重开及恢复。 / Verify the closure, reopening and recovery of the user library.
 
+import 'package:citizen_testing/sdk.dart' show testCitizenScope;
 import 'dart:convert';
 
 import 'package:citizen_storage/core.dart';
@@ -75,33 +77,74 @@ void main() {
         app_store.Balance()
           ..accountId = id
           ..bodyData = jsonEncode({
-            'chain': chain,
+            'chains': {
+              testCitizenScope.value: {
+                'scope': testCitizenScope.value,
+                'chain': chain,
+              },
+            },
             'clearing_balances': {wss: '10'},
           }),
       );
     });
     final next = {...chain, 'free_fen': '102'};
     await Future.wait<void>([
-      store.writeBalance(id, (old) {
-        expect(jsonDecode(old!), {'chain': chain});
-        return jsonEncode({'chain': next});
+      store.writeBalance(testCitizenScope, id, (old) {
+        expect(jsonDecode(old!), {
+          'scope': testCitizenScope.value,
+          'chain': chain,
+        });
+        return jsonEncode({'scope': testCitizenScope.value, 'chain': next});
       }),
       store.writeClearingBalance(id, wss, BigInt.from(15)),
     ]);
     final row = await store.read((isar) => isar.balances.getByAccountId(id));
     expect(jsonDecode(row!.bodyData), {
-      'chain': next,
+      'chains': {
+        testCitizenScope.value: {
+          'scope': testCitizenScope.value,
+          'chain': next,
+        },
+      },
       'clearing_balances': {wss: '15'},
     });
 
-    await store.writeBalance(id, (_) => null);
-    expect(await store.readBalance(id), isNull);
+    await store.writeBalance(testCitizenScope, id, (_) => null);
+    expect(await store.readBalance(testCitizenScope, id), isNull);
     expect(await store.readClearingBalance(id, wss), BigInt.from(15));
     await store.removeClearingBalances(id);
     expect(
       await store.read((isar) => isar.balances.getByAccountId(id)),
       isNull,
     );
+  });
+
+  test('同一账户的不同SDK空间余额互不覆盖，错误归属原子拒绝', () async {
+    final store = app_store.UserIsar.instance;
+    const id =
+        '0x1111111111111111111111111111111111111111111111111111111111111111';
+    final first = testCitizenScope;
+    final second = CitizenStorageScope(
+      first.network,
+      '${first.value.substring(0, first.value.lastIndexOf('/') + 1)}${'b' * 32}',
+    );
+    String body(CitizenStorageScope scope, String free) => jsonEncode({
+      'scope': scope.value,
+      'chain': {'free_fen': free},
+    });
+    await store.writeBalance(first, id, (_) => body(first, '1'));
+    await store.writeBalance(second, id, (_) => body(second, '2'));
+    expect(await store.readBalance(first, id), body(first, '1'));
+    expect(await store.readBalance(second, id), body(second, '2'));
+    await expectLater(
+      store.writeBalance(first, id, (_) => body(second, '3')),
+      throwsStateError,
+    );
+    expect(await store.readBalance(first, id), body(first, '1'));
+    expect(await store.readBalance(second, id), body(second, '2'));
+    await store.writeBalance(first, id, (_) => null);
+    expect(await store.readBalance(first, id), isNull);
+    expect(await store.readBalance(second, id), body(second, '2'));
   });
 
   test('当前四类提案格式关闭重开后完整保留且可重复打开', () async {

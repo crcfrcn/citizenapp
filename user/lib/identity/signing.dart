@@ -32,7 +32,10 @@ class CitizenIdentitySignPrep {
 
 /// 公民签名统一服务：完整解码、请求/载荷/本机钱包三方公钥一致后才允许签名。 / Unified service of citizen signature: Signature is only allowed after the complete decoding, request/load/naket of the local wallet is consistent with the three public key.
 class CitizenIdentitySignService {
-  CitizenIdentitySignService({required CitizenSdk qr}) : _qr = qr;
+  CitizenIdentitySignService({required CitizenSdk qr, CitizenNetwork? network})
+    : _qr = qr,
+      _network = network ?? qr.network;
+  final CitizenNetwork? _network;
   final CitizenSdk _qr;
 
   Future<CitizenIdentitySignPrep> prepare(
@@ -51,7 +54,10 @@ class CitizenIdentitySignService {
     }
     // 原确认页文案归App所有；协议与期限只由SDK验证。 / The copy on the original confirmation page belongs to the App; the agreement and term are only verified by SDK.
     const actionLabel = '公民签名确认';
-    final decoded = VotingIdentityConsentPayload.decode(payload);
+    final decoded = VotingIdentityConsentPayload.decode(
+      _network ?? (throw StateError("未提供所属网络")),
+      payload,
+    );
     if (decoded == null) {
       throw const CitizenIdentitySignException('签名内容无法完整中文展示，已拒绝签名');
     }
@@ -422,7 +428,10 @@ class VotingIdentityConsentPayload {
   ///
   /// 任何字段越界、长度非法、日期非法、状态未知都返回 null, / Any field that crosses the boundary, the length is illegal, the date is illegal, and the status is unknown will return null.
   /// 由调用方按"无法独立验证"拒签。 / The caller rejects the visa by pressing "Unable to verify independently".
-  static VotingIdentityConsentPayload? decode(Uint8List bytes) {
+  static VotingIdentityConsentPayload? decode(
+    CitizenNetwork network,
+    Uint8List bytes,
+  ) {
     const genesisHashLen = 32;
     const trailerLen = 16; // 版本号8字节加到期时间8字节。 / version(8) + expires_at(8)
     if (bytes.length <= genesisHashLen + trailerLen) return null;
@@ -432,7 +441,8 @@ class VotingIdentityConsentPayload {
       genesisHashLen,
       bytes.length - trailerLen,
     );
-    final decoded = _decodeCandidate(inner) ?? _decodeVotingRoot(inner);
+    final decoded =
+        _decodeCandidate(network, inner) ?? _decodeVotingRoot(network, inner);
     if (decoded == null) return null;
 
     return decoded.withAuthorization(
@@ -462,14 +472,20 @@ class VotingIdentityConsentPayload {
       ('授权有效期至', _formatUnixSeconds(authorizationExpiresAt!)),
   ];
 
-  static VotingIdentityConsentPayload? _decodeVotingRoot(Uint8List bytes) {
-    final decoded = _readVotingIdentityPayload(bytes, 0);
+  static VotingIdentityConsentPayload? _decodeVotingRoot(
+    CitizenNetwork network,
+    Uint8List bytes,
+  ) {
+    final decoded = _readVotingIdentityPayload(network, bytes, 0);
     if (decoded == null || decoded.next != bytes.length) return null;
     return decoded.payload;
   }
 
-  static VotingIdentityConsentPayload? _decodeCandidate(Uint8List bytes) {
-    final voting = _readVotingIdentityPayload(bytes, 0);
+  static VotingIdentityConsentPayload? _decodeCandidate(
+    CitizenNetwork network,
+    Uint8List bytes,
+  ) {
+    final voting = _readVotingIdentityPayload(network, bytes, 0);
     if (voting == null) return null;
     var offset = voting.next;
 
@@ -547,7 +563,11 @@ class VotingIdentityConsentPayload {
   }
 
   static ({VotingIdentityConsentPayload payload, int next})?
-  _readVotingIdentityPayload(Uint8List bytes, int offset) {
+  _readVotingIdentityPayload(
+    CitizenNetwork network,
+    Uint8List bytes,
+    int offset,
+  ) {
     final (cidNumber, afterCid) = _readUtf8Vec(bytes, offset, maxLen: 32);
     if (cidNumber == null) return null;
     offset = afterCid;
@@ -589,7 +609,7 @@ class VotingIdentityConsentPayload {
         cidLevel: CitizenIdentityConsentLevel.voting,
         cidNumber: cidNumber,
         accountId: citizenAccountIdFromBytes(walletBytes),
-        accountAddress: citizenCc58FromAccountIdBytes(walletBytes),
+        accountAddress: citizenCc58FromAccountIdBytes(network, walletBytes),
         validFrom: validFrom,
         validUntil: validUntil,
         statusNormal: status == 0,

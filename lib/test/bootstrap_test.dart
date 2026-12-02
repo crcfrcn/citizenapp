@@ -167,6 +167,7 @@ void main() {
         final reads0 = _History();
         final reads1 = TestChainReads();
         return WalletTransactionHistoryService(
+          network: testCitizenNetwork,
           syncTransactionHistory: reads0.syncTransactionHistory,
           getTransactionHistory: reads0.getTransactionHistory,
           getGenesisHash: reads1.getGenesisHash,
@@ -274,6 +275,41 @@ void main() {
       );
     });
   }
+
+  testWidgets('首帧先显示启动状态，失败可见且单次重试后才显示业务', (tester) async {
+    final pending = Completer<Widget>();
+    var calls = 0;
+    await tester.pumpWidget(
+      AppStartup(
+        initialize: () {
+          calls++;
+          return calls == 1
+              ? pending.future
+              : Future.value(const MaterialApp(home: Text('ready')));
+        },
+      ),
+    );
+    expect(find.text('正在启动公民…'), findsOneWidget);
+    expect(find.text('ready'), findsNothing);
+    pending.completeError(StateError('synthetic startup failure'));
+    await tester.pump();
+    expect(find.text('应用启动失败'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('ready'), findsOneWidget);
+  });
+
+  testWidgets('启动未完成时销毁界面，迟到结果不更新已销毁状态', (tester) async {
+    final pending = Completer<Widget>();
+    await tester.pumpWidget(AppStartup(initialize: () => pending.future));
+    await tester.pumpWidget(const SizedBox());
+    pending.complete(const SizedBox());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 
   test('根实例只打开并启动一个完整 CitizenSDK session', () {
     final source = File('lib/main.dart').readAsStringSync();

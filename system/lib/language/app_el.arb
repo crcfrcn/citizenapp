@@ -1,0 +1,12 @@
+{
+  "@@locale": "el",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Ελληνικά",
+  "languageSettings": "Ρυθμίσεις γλώσσας",
+  "setLanguage": "Επιλογή γλώσσας",
+  "followSystem": "Χρήση γλώσσας συστήματος",
+  "applicationSettings": "Εφαρμογή",
+  "networkSettings": "Ρυθμίσεις δικτύου",
+  "chinaCitizenChain": "Αλυσίδα πολιτών Κίνας",
+  "citizenChain": "Αλυσίδα πολιτών: {country}"
+}

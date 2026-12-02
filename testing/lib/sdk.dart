@@ -11,6 +11,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 // 以真实Core会话提供测试装配，只替换明确的业务及系统资源边界。 / Test assembly is provided with real Core sessions, and only clear business and system resource boundaries are replaced.
 
+// 测试读取SDK正式链规，不维护国家名称或链参数副本。
+CitizenNetwork? _testNetwork;
+CitizenNetwork get testCitizenNetwork =>
+    _testNetwork ??= CitizenSdkTestFixture.network('CN');
+CitizenStorageScope get testCitizenScope => CitizenStorageScope(
+  testCitizenNetwork,
+  '${testCitizenNetwork.chainId}-${testCitizenNetwork.genesisHash.substring(2)}/${'a' * 32}',
+);
+
 // 同一用例可顺序打开多个真实SDK；物理通道只安装一次，最后一个会话关闭后归还。 / The same use case can open multiple real SDKs sequentially; the physical channel is only installed once, and the last session is closed and returned.
 CitizenSdkTestFixture? _activeFixture;
 int _fixtureUsers = 0;
@@ -152,20 +161,24 @@ class TestChainReads {
     Uint8List prefix, {
     Uint8List? startKey,
     int limit = 1000,
-  }) => noSuchMethod(
-    Invocation.method(
-      #getStorageKeysPaged,
-      [block, prefix],
-      {#startKey: startKey, #limit: limit},
-    ),
-  ) as Future<List<Uint8List>>;
+  }) =>
+      noSuchMethod(
+            Invocation.method(
+              #getStorageKeysPaged,
+              [block, prefix],
+              {#startKey: startKey, #limit: limit},
+            ),
+          )
+          as Future<List<Uint8List>>;
   Future<Uint8List> callRuntimeApi(
     CitizenBlockRef block,
     String method,
     Uint8List arguments,
-  ) => noSuchMethod(
-    Invocation.method(#callRuntimeApi, [block, method, arguments]),
-  ) as Future<Uint8List>;
+  ) =>
+      noSuchMethod(
+            Invocation.method(#callRuntimeApi, [block, method, arguments]),
+          )
+          as Future<Uint8List>;
   Future<Uint8List?> getSystemEvents(CitizenBlockRef block) =>
       noSuchMethod(Invocation.method(#getSystemEvents, [block]))
           as Future<Uint8List?>;
@@ -199,29 +212,39 @@ class TestTransactionCalls {
   Future<CitizenPreparedTransaction> prepareTransaction(
     Uint8List sourceAccountId,
     Uint8List callData,
-  ) => noSuchMethod(
-    Invocation.method(#prepareTransaction, [sourceAccountId, callData]),
-  ) as Future<CitizenPreparedTransaction>;
-  Future<void> cancelPreparedTransaction(String preparationId) => noSuchMethod(
-    Invocation.method(#cancelPreparedTransaction, [preparationId]),
-  ) as Future<void>;
+  ) =>
+      noSuchMethod(
+            Invocation.method(#prepareTransaction, [sourceAccountId, callData]),
+          )
+          as Future<CitizenPreparedTransaction>;
+  Future<void> cancelPreparedTransaction(String preparationId) =>
+      noSuchMethod(
+            Invocation.method(#cancelPreparedTransaction, [preparationId]),
+          )
+          as Future<void>;
   Future<CitizenTransactionExecution> executePreparedTransaction(
     String preparationId,
-  ) => noSuchMethod(
-    Invocation.method(#executePreparedTransaction, [preparationId]),
-  ) as Future<CitizenTransactionExecution>;
+  ) =>
+      noSuchMethod(
+            Invocation.method(#executePreparedTransaction, [preparationId]),
+          )
+          as Future<CitizenTransactionExecution>;
   Future<CitizenTransactionExecutionCompleted>
   consumePreparedTransactionQrResponse(String executionId, String response) =>
       noSuchMethod(
-        Invocation.method(#consumePreparedTransactionQrResponse, [
-          executionId,
-          response,
-        ]),
-      ) as Future<CitizenTransactionExecutionCompleted>;
+            Invocation.method(#consumePreparedTransactionQrResponse, [
+              executionId,
+              response,
+            ]),
+          )
+          as Future<CitizenTransactionExecutionCompleted>;
   Future<void> cancelPreparedTransactionExecution(String executionId) =>
       noSuchMethod(
-        Invocation.method(#cancelPreparedTransactionExecution, [executionId]),
-      ) as Future<void>;
+            Invocation.method(#cancelPreparedTransactionExecution, [
+              executionId,
+            ]),
+          )
+          as Future<void>;
 }
 
 /// 业务函数输入夹具，不实现或冒充SDK；未配置读取立即失败。 / Business function input fixtures, does not implement or impersonate SDK; unconfigured reading will fail immediately.
@@ -233,12 +256,14 @@ class TestHistoryReads {
   Future<CitizenTransactionHistoryPage> getTransactionHistory({
     String? beforeExecutionId,
     int limit = 100,
-  }) => noSuchMethod(
-    Invocation.method(#getTransactionHistory, [], {
-      #beforeExecutionId: beforeExecutionId,
-      #limit: limit,
-    }),
-  ) as Future<CitizenTransactionHistoryPage>;
+  }) =>
+      noSuchMethod(
+            Invocation.method(#getTransactionHistory, [], {
+              #beforeExecutionId: beforeExecutionId,
+              #limit: limit,
+            }),
+          )
+          as Future<CitizenTransactionHistoryPage>;
   Future<CitizenTransactionHistoryPage> syncTransactionHistory() =>
       noSuchMethod(Invocation.method(#syncTransactionHistory, []))
           as Future<CitizenTransactionHistoryPage>;
@@ -268,7 +293,10 @@ CitizenWalletProfile testCitizenWalletProfile() => CitizenWalletProfile(
     CitizenAccount(
       index: 0,
       accountId: testCitizenAccountId,
-      cc58Address: citizenCc58FromAccountId(testCitizenAccountId),
+      cc58Address: citizenCc58FromAccountId(
+        testCitizenNetwork,
+        testCitizenAccountId,
+      ),
       name: '钱包0',
       createdAtMillis: BigInt.one,
       isActive: true,
@@ -285,7 +313,10 @@ CitizenWalletState testCitizenWalletState() => CitizenWalletState(
       walletIndex: 0,
       accountIndex: 0,
       accountId: testCitizenAccountId,
-      cc58Address: citizenCc58FromAccountId(testCitizenAccountId),
+      cc58Address: citizenCc58FromAccountId(
+        testCitizenNetwork,
+        testCitizenAccountId,
+      ),
       name: '钱包0',
       createdAtMillis: BigInt.one,
       isDefault: true,

@@ -1,0 +1,12 @@
+{
+  "@@locale": "lt",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "Lietuvių",
+  "languageSettings": "Kalbos nustatymai",
+  "setLanguage": "Pasirinkti kalbą",
+  "followSystem": "Naudoti sistemos kalbą",
+  "applicationSettings": "Programa",
+  "networkSettings": "Tinklo nustatymai",
+  "chinaCitizenChain": "Kinijos piliečių grandinė",
+  "citizenChain": "Piliečių grandinė: {country}"
+}

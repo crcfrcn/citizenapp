@@ -3,7 +3,8 @@
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalQueryService;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_storage/user.dart' as wallet_store;
 import 'package:citizen_storage/user.dart' hide Group;
@@ -461,7 +462,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
         actions: [
@@ -490,7 +491,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
   Widget _buildScanBanner() {
     return Container(
       width: double.infinity,
-      color: AppTheme.primaryDark.withValues(alpha: 0.06),
+      color: AppTheme.primary.withValues(alpha: 0.06),
       padding: EdgeInsets.symmetric(
         horizontal: AppLayout.scaledValue(16),
         vertical: AppLayout.scaledValue(8),
@@ -579,7 +580,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
-        side: BorderSide(color: AppTheme.accent.withValues(alpha: 0.15)),
+        side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.15)),
       ),
       child: InkWell(
         onTap: () => _onCardTap(item),
@@ -595,7 +596,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
                 width: AppLayout.scaledValue(40),
                 height: AppLayout.scaledValue(40),
                 decoration: BoxDecoration(
-                  color: AppTheme.accent.withValues(alpha: 0.08),
+                  color: AppTheme.primary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(
                     AppLayout.scaledValue(10),
                   ),
@@ -603,7 +604,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
                 child: Icon(
                   Icons.person,
                   size: AppLayout.scaledValue(20),
-                  color: AppTheme.accent,
+                  color: AppTheme.primary,
                 ),
               ),
               SizedBox(width: AppLayout.scaledValue(12)),
@@ -619,7 +620,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
                             vertical: AppLayout.scaledValue(2),
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.accent.withValues(alpha: 0.12),
+                            color: AppTheme.primary.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(
                               AppLayout.scaledValue(4),
                             ),
@@ -629,7 +630,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
                             style: TextStyle(
                               fontSize: AppLayout.scaledValue(11),
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.accent,
+                              color: AppTheme.primary,
                             ),
                           ),
                         ),
@@ -665,7 +666,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
                             style: TextStyle(
                               fontSize: AppLayout.scaledValue(15),
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.primaryDark,
+                              color: AppTheme.primary,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -697,7 +698,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
 
   String _accountAddressLabel(String hex) {
     try {
-      return citizenCc58FromAccountId(hex);
+      return citizenCc58FromAccountId(context.read<CitizenNetwork>(), hex);
     } on FormatException {
       return '地址无效';
     }
@@ -1253,7 +1254,7 @@ class _PersonalManageAccountInfoPageState
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
         // 个人多签菜单: / Individual multi-sign menu:
@@ -1327,7 +1328,10 @@ class _PersonalManageAccountInfoPageState
   }
 
   Widget _buildContent() {
-    final accountCc58 = citizenCc58FromAccountId(widget.account.accountId);
+    final accountCc58 = citizenCc58FromAccountId(
+      context.read<CitizenNetwork>(),
+      widget.account.accountId,
+    );
     final info = _accountInfo;
     final statusLabel = _isClosed
         ? '已注销'
@@ -1365,7 +1369,7 @@ class _PersonalManageAccountInfoPageState
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(16),
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.primaryDark,
+                      color: AppTheme.primary,
                     ),
                   ),
                   SizedBox(height: AppLayout.scaledValue(12)),
@@ -1466,7 +1470,7 @@ class _PersonalManageAccountInfoPageState
                 width: AppLayout.scaledValue(36),
                 height: AppLayout.scaledValue(36),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryDark.withValues(alpha: 0.08),
+                  color: AppTheme.primary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(
                     AppLayout.scaledValue(10),
                   ),
@@ -1474,7 +1478,7 @@ class _PersonalManageAccountInfoPageState
                 child: Icon(
                   Icons.group_outlined,
                   size: AppLayout.scaledValue(18),
-                  color: AppTheme.primaryDark,
+                  color: AppTheme.primary,
                 ),
               ),
               SizedBox(width: AppLayout.scaledValue(12)),
@@ -1487,7 +1491,7 @@ class _PersonalManageAccountInfoPageState
                       style: TextStyle(
                         fontSize: AppLayout.scaledValue(15),
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.primaryDark,
+                        color: AppTheme.primary,
                       ),
                     ),
                     SizedBox(height: AppLayout.scaledValue(2)),
@@ -1712,7 +1716,7 @@ class PersonalTransferEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accentColor = enabled ? AppTheme.primaryDark : AppTheme.textTertiary;
+    final accentColor = enabled ? AppTheme.primary : AppTheme.textTertiary;
     final subtitle = enabled ? '从当前多签账户发起链上转账' : '账户尚未激活,无法发起转账';
 
     return Card(
@@ -1759,7 +1763,7 @@ class PersonalTransferEntryCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryDark,
+                          color: AppTheme.primary,
                         ),
                       ),
                       SizedBox(height: AppLayout.scaled(context, 2)),
@@ -1829,7 +1833,7 @@ class PersonalTransferEntryCard extends StatelessWidget {
         builder: (_) => context.read<PersonalNavigation>().transfer(
           account: account,
           icon: Icons.person,
-          badgeColor: AppTheme.accent,
+          badgeColor: AppTheme.primary,
           adminWallets: wallets,
           onCreated: (id) async {
             await PersonalProposalHistoryService(

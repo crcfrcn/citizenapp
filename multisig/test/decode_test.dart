@@ -240,7 +240,7 @@ class _FeedVoteQuery extends ProposalQueryService {
 
 class _NamedProposalRepository extends InstitutionRepository {
   _NamedProposalRepository(PublicInstitutionRepository directory, this.known)
-    : super(directory: directory);
+    : super(network: testCitizenNetwork, directory: directory);
   final InstitutionInfo known;
 
   @override
@@ -249,7 +249,8 @@ class _NamedProposalRepository extends InstitutionRepository {
 }
 
 class _FailingScopeRepository extends InstitutionRepository {
-  _FailingScopeRepository({required super.directory});
+  _FailingScopeRepository({required super.directory})
+    : super(network: testCitizenNetwork);
   @override
   InstitutionInfo? governanceInfo(String cidNumber) =>
       throw StateError('synthetic private scope detail');
@@ -263,6 +264,7 @@ class _PageFeed extends MultisigTransferProposalFeed {
           final reads0 = TestChainReads();
           final reads1 = TestTransactionCalls();
           return MultisigTransferService(
+            network: testCitizenNetwork,
             buildCall: _buildCall,
             getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
@@ -357,7 +359,12 @@ class _PageFeed extends MultisigTransferProposalFeed {
 }
 
 class _PageContext extends ProposalContextResolver {
-  _PageContext() : super(institutionService: InstitutionChainService());
+  _PageContext()
+    : super(
+        institutionService: InstitutionChainService(
+          network: testCitizenNetwork,
+        ),
+      );
   Object? failure;
   InstitutionInfo? institution;
   int voteChecks = 0;
@@ -502,7 +509,12 @@ Future<_PageReads> _openProposal(
   final sdk = await transport.open();
   addTearDown(() async {
     await _flush(tester);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
     await tester.runAsync(() async {
       await sdk.close();
       await transport.dispose();
@@ -514,31 +526,38 @@ Future<_PageReads> _openProposal(
     institutions: const [],
   );
   await tester.pumpWidget(
-    Provider<CitizenSdk>.value(
-      value: sdk,
-      child: MaterialApp(
-        home: Scaffold(
-          body: ProposalTab(
-            feed: feed,
-            query: query,
-            genesisReader: () async => "test-chain",
-            finalizedBlockReader: blockReader,
-            finalizedHeadReader:
-                headReader ??
-                () async => CitizenBlockRef(
-                  hash: '0x${'11' * 32}',
-                  number: BigInt.from(height),
-                  finality: CitizenBlockFinality.finalized,
-                ),
-            capabilitiesReader: transport.read,
-            walletStateReader: () =>
-                testCitizenOperation(testCitizenWalletState),
-            sdkEvents: transport.controller.stream,
-            lifecycleReader: () => transport.state,
-            repository:
-                repository ?? InstitutionRepository(directory: directory),
-            contextResolver: resolver ?? _PageContext(),
-            onPendingVoteCountChanged: counts.add,
+    Provider<CitizenNetwork>.value(
+      value: testCitizenNetwork,
+      child: Provider<CitizenSdk>.value(
+        value: sdk,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ProposalTab(
+              feed: feed,
+              query: query,
+              genesisReader: () async => "test-chain",
+              finalizedBlockReader: blockReader,
+              finalizedHeadReader:
+                  headReader ??
+                  () async => CitizenBlockRef(
+                    hash: '0x${'11' * 32}',
+                    number: BigInt.from(height),
+                    finality: CitizenBlockFinality.finalized,
+                  ),
+              capabilitiesReader: transport.read,
+              walletStateReader: () =>
+                  testCitizenOperation(testCitizenWalletState),
+              sdkEvents: transport.controller.stream,
+              lifecycleReader: () => transport.state,
+              repository:
+                  repository ??
+                  InstitutionRepository(
+                    network: testCitizenNetwork,
+                    directory: directory,
+                  ),
+              contextResolver: resolver ?? _PageContext(),
+              onPendingVoteCountChanged: counts.add,
+            ),
           ),
         ),
       ),
@@ -619,7 +638,12 @@ void main() {
     final transport = _PageReads();
     final sdk = await transport.open();
     addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: const SizedBox.shrink(),
+        ),
+      );
       await tester.runAsync(() async {
         await sdk.close();
         await transport.dispose();
@@ -673,15 +697,18 @@ void main() {
       () => ProposalDetailLocalStore.instance.put(snapshot),
     );
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: sdk,
-        child: MaterialApp(
-          home: RuntimeUpgradeDetailPage(
-            proposalId: BigInt.one,
-            proposalContext: ProposalContext(
-              institution: institution,
-              role: ProposalRole.admin,
-              adminWallets: [wallet],
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: sdk,
+          child: MaterialApp(
+            home: RuntimeUpgradeDetailPage(
+              proposalId: BigInt.one,
+              proposalContext: ProposalContext(
+                institution: institution,
+                role: ProposalRole.admin,
+                adminWallets: [wallet],
+              ),
             ),
           ),
         ),
@@ -808,25 +835,28 @@ void main() {
     var blocks = 0;
     final seenBlocks = <CitizenBlockRef>[];
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: opened.sdk,
-        child: MaterialApp(
-          home: MultisigTransferDetailPage(
-            institution: kNrc.first,
-            proposalId: BigInt.from(60001),
-            proposalContext: ProposalContext(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: opened.sdk,
+          child: MaterialApp(
+            home: MultisigTransferDetailPage(
               institution: kNrc.first,
-              adminWallets: [wallet],
-              role: ProposalRole.admin,
+              proposalId: BigInt.from(60001),
+              proposalContext: ProposalContext(
+                institution: kNrc.first,
+                adminWallets: [wallet],
+                role: ProposalRole.admin,
+              ),
+              readBlock: (_) async {
+                blocks++;
+                return block;
+              },
+              readService: (at) {
+                seenBlocks.add(at);
+                return reads;
+              },
             ),
-            readBlock: (_) async {
-              blocks++;
-              return block;
-            },
-            readService: (at) {
-              seenBlocks.add(at);
-              return reads;
-            },
           ),
         ),
       ),
@@ -875,7 +905,12 @@ void main() {
           .canVote,
       isFalse,
     );
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
 
   testWidgets('多签详情直接点投票，连点只校验一次，取消和已投票均不提交', (tester) async {
@@ -898,28 +933,31 @@ void main() {
     var roleChecks = 0;
     final gate = Completer<void>();
     await tester.pumpWidget(
-      Provider<CitizenSdk>.value(
-        value: opened.sdk,
-        child: MaterialApp(
-          home: MultisigTransferDetailPage(
-            institution: institution,
-            proposalId: id,
-            proposalContext: ProposalContext(institution: institution),
-            resolveVoteContext: () async {
-              roleChecks++;
-              await gate.future;
-              return ProposalContext(
-                institution: institution,
-                adminWallets: [wallet],
-                role: ProposalRole.admin,
-              );
-            },
-            readBlock: (_) async => CitizenBlockRef(
-              hash: '0x${'11' * 32}',
-              number: BigInt.one,
-              finality: CitizenBlockFinality.finalized,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: opened.sdk,
+          child: MaterialApp(
+            home: MultisigTransferDetailPage(
+              institution: institution,
+              proposalId: id,
+              proposalContext: ProposalContext(institution: institution),
+              resolveVoteContext: () async {
+                roleChecks++;
+                await gate.future;
+                return ProposalContext(
+                  institution: institution,
+                  adminWallets: [wallet],
+                  role: ProposalRole.admin,
+                );
+              },
+              readBlock: (_) async => CitizenBlockRef(
+                hash: '0x${'11' * 32}',
+                number: BigInt.one,
+                finality: CitizenBlockFinality.finalized,
+              ),
+              readService: (_) => reads,
             ),
-            readService: (_) => reads,
           ),
         ),
       ),
@@ -943,7 +981,12 @@ void main() {
     expect(roleChecks, 2);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.textContaining('投票校验未通过'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
 
   testWidgets('详情退出后的迟到成功不能写回快照或覆盖新页面', (tester) async {
@@ -970,7 +1013,12 @@ void main() {
         ),
       ),
     );
-    await tester.pumpWidget(page(60002, old));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(60002, old),
+      ),
+    );
     await _flush(tester);
     await tester.pumpAndSettle();
     final pending = Completer<Map<String, bool?>>();
@@ -979,7 +1027,12 @@ void main() {
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await _flush(tester);
-    await tester.pumpWidget(page(60003, next));
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: page(60003, next),
+      ),
+    );
     await _flush(tester);
     await tester.pumpAndSettle();
     pending.complete({old.ticket.ticketKey: true});
@@ -995,7 +1048,12 @@ void main() {
       ),
     );
     expect(stored!.adminVotes.values, everyElement(isNull));
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
   testWidgets('票据展示人员CID与岗位，保留序号、单行账户、发起人和逐岗状态', (tester) async {
     final account = '0x${'07' * 32}';
@@ -1009,18 +1067,21 @@ void main() {
           voterRoleName: '委员',
         ),
     ];
-    final cc58 = citizenCc58FromAccountId(account);
+    final cc58 = citizenCc58FromAccountId(testCitizenNetwork, account);
     final address =
         '${cc58.substring(0, 6)}...${cc58.substring(cc58.length - 6)}';
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ProposalAdminVoteList(
-            admins: [account],
-            voterTickets: tickets,
-            adminVotes: {tickets.first.ticketKey: true},
-            pendingPublicKeys: {tickets.last.ticketKey},
-            proposerCc58: cc58,
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ProposalAdminVoteList(
+              admins: [account],
+              voterTickets: tickets,
+              adminVotes: {tickets.first.ticketKey: true},
+              pendingPublicKeys: {tickets.last.ticketKey},
+              proposerCc58: cc58,
+            ),
           ),
         ),
       ),
@@ -1054,7 +1115,12 @@ void main() {
       expect(wallet.overflow, TextOverflow.ellipsis);
     }
     expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
   });
   _proposalReadinessTests();
   _proposalReadResultTests();
@@ -1063,6 +1129,7 @@ void main() {
   test('机构上下文保留actor CID优先，不从执行钱包反推机构', () async {
     final reads = TestChainReads();
     final admins = InstitutionChainService(
+      network: testCitizenNetwork,
       getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
       getFinalizedHead: reads.getFinalizedHead,
       getStorageKeysPaged: reads.getStorageKeysPaged,
@@ -1471,7 +1538,12 @@ void main() {
       store.readSummariesForIds([BigInt.one, BigInt.from(2)]),
     );
     expect(pending.map((item) => item.detailPending), [true, false]);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
     feed.failedBodies.clear();
     await _openProposal(tester, feed, <int>[]);
     for (var i = 0; i < 8; i++) {
@@ -1504,7 +1576,12 @@ void main() {
     await _flush(tester);
     expect(find.text('2026000001'), findsOneWidget);
     expect(feed.forced, [false]);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
     await _openProposal(tester, feed, <int>[]);
     expect(find.text('2026000001'), findsOneWidget);
     expect(feed.forced, [false]);
@@ -1586,6 +1663,7 @@ void main() {
     final reads0 = TestChainReads();
     final reads1 = TestTransactionCalls();
     return MultisigTransferService(
+      network: testCitizenNetwork,
       buildCall: _buildCall,
       getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
       getFinalizedHead: reads0.getFinalizedHead,
@@ -1621,9 +1699,15 @@ void main() {
     expect(decoded, isNotNull, reason: '短备注机构提案必须进入提案列表和详情页');
     expect(decoded!.actorCidNumber, 'LN001-CGOVC-000000001-2026');
     expect(decoded.fundingAccountId, institutionAccountId);
-    expect(decoded.amountFen, BigInt.from(10000000)); // 100,000.00 元 / 100,000.00 yuan
+    expect(
+      decoded.amountFen,
+      BigInt.from(10000000),
+    ); // 100,000.00 元 / 100,000.00 yuan
     expect(decoded.remark, '转账测试');
-    expect(decoded.beneficiary, citizenCc58FromAccountIdBytes(beneficiary));
+    expect(
+      decoded.beneficiary,
+      citizenCc58FromAccountIdBytes(testCitizenNetwork, beneficiary),
+    );
   });
 
   test('机构 propose_transfer 当前 SCALE payload 的空备注必须可解码', () {
@@ -1681,6 +1765,7 @@ void main() {
       final reads0 = _RawStorageChain(raw);
       final reads1 = TestTransactionCalls();
       return MultisigTransferService(
+        network: testCitizenNetwork,
         buildCall: _buildCall,
         getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
         getFinalizedHead: reads0.getFinalizedHead,
@@ -1703,7 +1788,10 @@ void main() {
     expect(decoded!.actorCidNumber, actorCidNumber);
     expect(decoded.institutionAccountId, institutionAccountId);
     expect(decoded.amountFen, BigInt.from(500));
-    expect(decoded.proposer, citizenCc58FromAccountIdBytes(proposer));
+    expect(
+      decoded.proposer,
+      citizenCc58FromAccountIdBytes(testCitizenNetwork, proposer),
+    );
 
     final trailing = Uint8List.fromList([...raw, 0]);
     expect(
@@ -1711,6 +1799,7 @@ void main() {
         final reads0 = _RawStorageChain(trailing);
         final reads1 = TestTransactionCalls();
         return MultisigTransferService(
+          network: testCitizenNetwork,
           buildCall: _buildCall,
           getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           getFinalizedHead: reads0.getFinalizedHead,
@@ -1746,6 +1835,7 @@ void main() {
       final reads0 = _RawStorageChain(raw);
       final reads1 = TestTransactionCalls();
       return MultisigTransferService(
+        network: testCitizenNetwork,
         buildCall: _buildCall,
         getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
         getFinalizedHead: reads0.getFinalizedHead,
@@ -1768,7 +1858,10 @@ void main() {
     expect(decoded!.actorCidNumber, actorCidNumber);
     expect(decoded.institutionAccountId, institutionAccountId);
     expect(decoded.amountFen, BigInt.from(800));
-    expect(decoded.proposer, citizenCc58FromAccountIdBytes(proposer));
+    expect(
+      decoded.proposer,
+      citizenCc58FromAccountIdBytes(testCitizenNetwork, proposer),
+    );
 
     final trailing = Uint8List.fromList([...raw, 0]);
     expect(
@@ -1776,6 +1869,7 @@ void main() {
         final reads0 = _RawStorageChain(trailing);
         final reads1 = TestTransactionCalls();
         return MultisigTransferService(
+          network: testCitizenNetwork,
           buildCall: _buildCall,
           getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
           getFinalizedHead: reads0.getFinalizedHead,
@@ -1835,8 +1929,10 @@ void main() {
     final institution = InstitutionInfo(
       fullName: '测试机构',
       shortName: '测试机构',
-      cidFullNameEn: 'Test Institution',
-      cidShortNameEn: 'TI',
+      fullNameZh: '测试机构全称',
+      shortNameZh: '测试机构',
+      fullNameEn: 'Test Institution',
+      shortNameEn: 'TI',
       cidNumber: peerCid,
       orgType: OrgType.institution,
       accounts: InstitutionAccounts(
@@ -1904,8 +2000,10 @@ void main() {
     final institution = InstitutionInfo(
       fullName: '测试机构',
       shortName: '测试机构',
-      cidFullNameEn: 'Test Institution',
-      cidShortNameEn: 'TI',
+      fullNameZh: '测试机构全称',
+      shortNameZh: '测试机构',
+      fullNameEn: 'Test Institution',
+      shortNameEn: 'TI',
       cidNumber: 'LN001-CGOVC-000000001-2026',
       orgType: OrgType.institution,
       accounts: InstitutionAccounts(
@@ -2130,7 +2228,12 @@ void _proposalReadinessTests() {
       waitForTerminal: false,
     );
     await _flush(tester);
-    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: const SizedBox.shrink(),
+      ),
+    );
     transport.capability(isReady: true);
     await _flush(tester);
     expect(feed.forced, isEmpty);
@@ -2248,6 +2351,7 @@ void _proposalDiagnosticsTests() {
         service: (() {
           final reads0 = TestTransactionCalls();
           return MultisigTransferService(
+            network: testCitizenNetwork,
             buildCall: _buildCall,
             getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
             getFinalizedHead: chain.getFinalizedHead,
@@ -2301,6 +2405,7 @@ void _proposalDiagnosticsTests() {
         service: (() {
           final reads0 = TestTransactionCalls();
           return MultisigTransferService(
+            network: testCitizenNetwork,
             buildCall: _buildCall,
             getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
             getFinalizedHead: chain.getFinalizedHead,
@@ -2340,6 +2445,7 @@ void _proposalDiagnosticsTests() {
       final reads0 = _ProposalChain(failureAt: 'year', failure: failure);
       final reads1 = TestTransactionCalls();
       return MultisigTransferService(
+        network: testCitizenNetwork,
         buildCall: _buildCall,
         getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
         getFinalizedHead: reads0.getFinalizedHead,
@@ -2521,7 +2627,12 @@ void _proposalReadResultTests() {
           waitForTerminal: false,
         );
         await _flush(tester);
-        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: const SizedBox.shrink(),
+          ),
+        );
         transport.capability(isReady: true);
         lateRead.complete([]);
         await _flush(tester);

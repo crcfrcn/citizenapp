@@ -1,0 +1,12 @@
+{
+  "@@locale": "bo",
+  "@@reviewStatus": "machine-draft",
+  "languageName": "བོད་སྐད་",
+  "languageSettings": "སྐད་ཡིག་སྒྲིག་འགོད།",
+  "setLanguage": "སྐད་ཡིག་འདེམས།",
+  "followSystem": "མ་ལག་གི་སྐད་ཡིག་ལྟར།",
+  "applicationSettings": "མཉེན་ཆས།",
+  "networkSettings": "དྲ་རྒྱའི་སྒྲིག་འགོད།",
+  "chinaCitizenChain": "ཀྲུང་གོའི་སྤྱི་དམངས་འབྲེལ་ཐག",
+  "citizenChain": "{country} སྤྱི་དམངས་འབྲེལ་ཐག"
+}

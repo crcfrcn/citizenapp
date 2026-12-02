@@ -298,7 +298,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: AppTheme.primaryDark,
+        foregroundColor: AppTheme.primary,
         elevation: 0,
         scrolledUnderElevation: 0.5,
       ),
@@ -360,7 +360,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
         padding: EdgeInsets.all(AppLayout.scaledValue(16)),
         child: Row(
           children: [
-            const Icon(Icons.person, color: AppTheme.accent),
+            const Icon(Icons.person, color: AppTheme.primary),
             SizedBox(width: AppLayout.scaledValue(10)),
             Expanded(
               child: Column(
@@ -371,7 +371,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(15),
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.primaryDark,
+                      color: AppTheme.primary,
                     ),
                   ),
                   SizedBox(height: AppLayout.scaledValue(2)),
@@ -416,13 +416,13 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
               ListTile(
                 leading: CircleAvatar(
                   radius: AppLayout.scaledValue(16),
-                  backgroundColor: AppTheme.primaryDark.withValues(alpha: 0.08),
+                  backgroundColor: AppTheme.primary.withValues(alpha: 0.08),
                   child: Text(
                     '${index + 1}',
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(12),
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.primaryDark,
+                      color: AppTheme.primary,
                     ),
                   ),
                 ),
@@ -432,7 +432,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(11),
                     fontFamily: 'monospace',
-                    color: isCreator ? AppTheme.accent : null,
+                    color: isCreator ? AppTheme.primary : null,
                   ),
                 ),
                 trailing: _buildActivateButton(state),
@@ -452,8 +452,8 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
         return TextButton(
           onPressed: _onActivatePressed,
           style: TextButton.styleFrom(
-            foregroundColor: AppTheme.primaryDark,
-            backgroundColor: AppTheme.primaryDark.withValues(alpha: 0.08),
+            foregroundColor: AppTheme.primary,
+            backgroundColor: AppTheme.primary.withValues(alpha: 0.08),
             padding: EdgeInsets.symmetric(
               horizontal: AppLayout.scaledValue(14),
               vertical: AppLayout.scaledValue(6),
@@ -476,7 +476,10 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
   /// 截断 SDK 返回的公民链地址，适配当前列表行宽。 / Truncate the CitizenChain address returned by SDK to adapt to the current list row width.
   String _accountIdToCc58(String accountId) {
     try {
-      final address = citizenCc58FromAccountId(accountId);
+      final address = citizenCc58FromAccountId(
+        context.read<CitizenNetwork>(),
+        accountId,
+      );
       if (address.length <= 24) return address;
       return '${address.substring(0, 12)}…${address.substring(address.length - 8)}';
     } on FormatException {
@@ -922,7 +925,14 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
             children: [
               Text('${index + 1}'),
               SizedBox(width: AppLayout.scaledValue(8)),
-              Expanded(child: Text(citizenCc58FromAccountId(admin.accountId))),
+              Expanded(
+                child: Text(
+                  citizenCc58FromAccountId(
+                    context.read<CitizenNetwork>(),
+                    admin.accountId,
+                  ),
+                ),
+              ),
               IconButton(
                 padding: EdgeInsets.zero,
                 tooltip: '移除',
@@ -1048,18 +1058,22 @@ class PersonalMembersDiffCard extends StatelessWidget {
               ),
             ),
             SizedBox(height: AppLayout.scaled(context, 8)),
-            _buildAccountList('新增', added),
+            _buildAccountList(context, '新增', added),
             SizedBox(height: AppLayout.scaled(context, 8)),
-            _buildAccountList('移除', removed),
+            _buildAccountList(context, '移除', removed),
             SizedBox(height: AppLayout.scaled(context, 8)),
-            _buildAccountList('姓名调整', renamed),
+            _buildAccountList(context, '姓名调整', renamed),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildAccountList(String title, List<PersonalMember> admins) {
+  Widget _buildAccountList(
+    BuildContext context,
+    String title,
+    List<PersonalMember> admins,
+  ) {
     if (admins.isEmpty) return Text('$title：无');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1071,7 +1085,7 @@ class PersonalMembersDiffCard extends StatelessWidget {
             dense: true,
             title: Text('${admin.familyName}${admin.givenName}'),
             subtitle: Text(
-              '${citizenCc58FromAccountId(admin.accountId)}\n'
+              '${citizenCc58FromAccountId(context.read<CitizenNetwork>(), admin.accountId)}\n'
               '余额：${(balances[admin.accountId] == null ? '--' : formatFen(balances[admin.accountId]!))} 元',
             ),
           ),
