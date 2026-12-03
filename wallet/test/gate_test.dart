@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
@@ -35,7 +36,7 @@ void main() {
     NavigatorObserver? observer,
   }) => Provider<CitizenSdk>.value(
     value: core.sdk,
-    child: MaterialApp(
+    child: TestLanguageApp(
       navigatorObservers: [?observer],
       home: WalletGate(
         walletStateLoader: loader,
@@ -100,7 +101,8 @@ void main() {
         for (final error in [
           const CitizenSdkException(
             code: CitizenSdkErrorCode.integrity,
-            message: 'integrity: public database schema differs synthetic-private-content',
+            message:
+                'integrity: public database schema differs synthetic-private-content',
             method: 'synthetic-private-method',
             sessionId: 'synthetic-private-session',
             requestSequence: 99881,

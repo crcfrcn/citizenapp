@@ -1013,6 +1013,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.4.16"
+  language:
+    dependency: "direct main"
+    description:
+      path: "../citizenchain/crates/language"
+      relative: true
+    source: path
+    version: "1.0.0"
   leak_tracker:
     dependency: transitive
     description:

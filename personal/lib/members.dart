@@ -15,6 +15,7 @@ import 'accounts.dart';
 import 'proposals.dart';
 import 'chain.dart';
 import 'storage.dart';
+import 'package:language/language.dart';
 
 /// 个人成员以钱包账户识别；姓、名仅为备注，不参与地址派生或授权。 / Individual members are identified by the wallet account; the surname and first name are only notes, and do not participate in address derivation or authorization.
 class PersonalMember {
@@ -290,7 +291,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '管理员列表',
+          Language.of(context).uiAdministratorList,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -328,7 +329,10 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
             textAlign: TextAlign.center,
           ),
           SizedBox(height: AppLayout.scaledValue(16)),
-          OutlinedButton(onPressed: _load, child: const Text('重试')),
+          OutlinedButton(
+            onPressed: _load,
+            child: Text(Language.of(context).retry),
+          ),
         ],
       ),
     );
@@ -377,8 +381,12 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
                   SizedBox(height: AppLayout.scaledValue(2)),
                   Text(
                     widget.multisigStatus == MultisigStatus.active
-                        ? '已激活 · ${widget.admins.length} 位管理员'
-                        : '待激活 · ${widget.admins.length} 位管理员需逐一签名',
+                        ? Language.of(context).activeAdministrators(
+                            (widget.admins.length).toString(),
+                          )
+                        : Language.of(context).awaitingActivationEachOf(
+                            (widget.admins.length).toString(),
+                          ),
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(12),
                       color: AppTheme.textTertiary,
@@ -428,7 +436,9 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
                 ),
                 title: Text('${admin.familyName}${admin.givenName}'),
                 subtitle: Text(
-                  isCreator ? '$cc58\n创建者' : cc58,
+                  isCreator
+                      ? Language.of(context).creator((cc58).toString())
+                      : cc58,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(11),
                     fontFamily: 'monospace',
@@ -462,7 +472,7 @@ class _PersonalAdminListPageState extends State<PersonalAdminListPage> {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           child: Text(
-            '激活',
+            Language.of(context).uiActivate,
             style: TextStyle(fontSize: AppLayout.scaledValue(13)),
           ),
         );
@@ -616,11 +626,17 @@ class _AdminsChangePageState extends State<PersonalMembersPage> {
               .freeFen,
     };
     return Scaffold(
-      appBar: AppBar(title: const Text('更换管理员')),
+      appBar: AppBar(
+        title: Text(Language.of(context).uiChangeAdministrator),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : account == null
-          ? Center(child: Text(_error ?? '未查询到管理员账户'))
+          ? Center(
+              child: Text(
+                _error ?? Language.of(context).administratorAccountNotFound,
+              ),
+            )
           : ListView(
               padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
               children: [
@@ -660,7 +676,9 @@ class _AdminsChangePageState extends State<PersonalMembersPage> {
   Widget _buildWalletSelector() {
     return DropdownButtonFormField<CitizenWalletStateAccount>(
       initialValue: _selectedWallet,
-      decoration: const InputDecoration(labelText: '发起管理员钱包'),
+      decoration: InputDecoration(
+        labelText: Language.of(context).uiLaunchAnAdministratorWallet,
+      ),
       items: widget.adminWallets
           .map(
             (wallet) =>
@@ -693,7 +711,7 @@ class _AdminsChangePageState extends State<PersonalMembersPage> {
           controller: _thresholdController,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: '通过阈值',
+            labelText: Language.of(context).uiPassThreshold,
             helperText: _admins.isEmpty
                 ? '请先添加管理员'
                 : '范围：$min ~ ${_admins.length}',
@@ -778,7 +796,9 @@ class PersonalMembersConfirmPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('管理员更换')),
+      appBar: AppBar(
+        title: Text(Language.of(context).uiAdministratorReplacement),
+      ),
       body: Center(
         child: Padding(
           padding: EdgeInsets.all(AppLayout.scaled(context, 24)),
@@ -791,13 +811,13 @@ class PersonalMembersConfirmPage extends StatelessWidget {
                 color: Colors.green,
               ),
               SizedBox(height: AppLayout.scaled(context, 12)),
-              const Text('管理员更换提案已提交'),
+              Text(Language.of(context).uiAdminReplacementProposalHas),
               SizedBox(height: AppLayout.scaled(context, 8)),
               SelectableText(txHash, textAlign: TextAlign.center),
               SizedBox(height: AppLayout.scaled(context, 16)),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('完成'),
+                child: Text(Language.of(context).done),
               ),
             ],
           ),
@@ -829,7 +849,11 @@ class PersonalMembersActionBar extends StatelessWidget {
         padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
         child: FilledButton(
           onPressed: busy || !enabled ? null : onSubmit,
-          child: Text(busy ? '提交中…' : '发起管理员更换'),
+          child: Text(
+            busy
+                ? Language.of(context).submitting
+                : Language.of(context).proposeChangingAdministrators,
+          ),
         ),
       ),
     );
@@ -882,7 +906,9 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
             ],
             TextField(
               controller: _accountController,
-              decoration: const InputDecoration(labelText: '管理员公钥 hex'),
+              decoration: InputDecoration(
+                labelText: Language.of(context).uiAdministratorPublicKeyHex,
+              ),
             ),
             SizedBox(height: AppLayout.scaled(context, 8)),
             Row(
@@ -890,18 +916,25 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
                 Expanded(
                   child: TextField(
                     controller: _familyNameController,
-                    decoration: const InputDecoration(labelText: '姓'),
+                    decoration: InputDecoration(
+                      labelText: Language.of(context).uiLastName,
+                    ),
                   ),
                 ),
                 SizedBox(width: AppLayout.scaled(context, 8)),
                 Expanded(
                   child: TextField(
                     controller: _givenNameController,
-                    decoration: const InputDecoration(labelText: '名'),
+                    decoration: InputDecoration(
+                      labelText: Language.of(context).uiName,
+                    ),
                   ),
                 ),
                 SizedBox(width: AppLayout.scaled(context, 8)),
-                FilledButton(onPressed: _add, child: const Text('添加')),
+                FilledButton(
+                  onPressed: _add,
+                  child: Text(Language.of(context).uiAdd),
+                ),
               ],
             ),
           ],
@@ -935,7 +968,7 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
               ),
               IconButton(
                 padding: EdgeInsets.zero,
-                tooltip: '移除',
+                tooltip: Language.of(context).uiRemove,
                 icon: const Icon(Icons.remove_circle_outline),
                 onPressed: () => widget.onChanged([
                   for (var i = 0; i < widget.admins.length; i++)
@@ -945,7 +978,12 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
             ],
           ),
           Text(
-            '余额：${(widget.balances[admin.accountId] == null ? '--' : formatFen(widget.balances[admin.accountId]!))} 元',
+            Language.of(context).balanceYuan(
+              ((widget.balances[admin.accountId] == null
+                      ? '--'
+                      : formatFen(widget.balances[admin.accountId]!)))
+                  .toString(),
+            ),
           ),
           SizedBox(height: AppLayout.scaledValue(8)),
           Row(
@@ -954,7 +992,9 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
                 child: TextFormField(
                   key: ValueKey('${admin.accountId}-$index-family'),
                   initialValue: admin.familyName,
-                  decoration: const InputDecoration(labelText: '姓'),
+                  decoration: InputDecoration(
+                    labelText: Language.of(context).uiLastName,
+                  ),
                   onChanged: (value) =>
                       _updateName(index, admin.copyWith(familyName: value)),
                 ),
@@ -964,7 +1004,9 @@ class _AdminSetEditorState extends State<PersonalMembersEditor> {
                 child: TextFormField(
                   key: ValueKey('${admin.accountId}-$index-given'),
                   initialValue: admin.givenName,
-                  decoration: const InputDecoration(labelText: '名'),
+                  decoration: InputDecoration(
+                    labelText: Language.of(context).uiName,
+                  ),
                   onChanged: (value) =>
                       _updateName(index, admin.copyWith(givenName: value)),
                 ),
@@ -1051,7 +1093,7 @@ class PersonalMembersDiffCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '变更差异',
+              Language.of(context).uiChangeDifference,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 15),
                 fontWeight: FontWeight.w700,
@@ -1074,7 +1116,8 @@ class PersonalMembersDiffCard extends StatelessWidget {
     String title,
     List<PersonalMember> admins,
   ) {
-    if (admins.isEmpty) return Text('$title：无');
+    if (admins.isEmpty)
+      return Text(Language.of(context).uiNone((title).toString()));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1085,8 +1128,16 @@ class PersonalMembersDiffCard extends StatelessWidget {
             dense: true,
             title: Text('${admin.familyName}${admin.givenName}'),
             subtitle: Text(
-              '${citizenCc58FromAccountId(context.read<CitizenNetwork>(), admin.accountId)}\n'
-              '余额：${(balances[admin.accountId] == null ? '--' : formatFen(balances[admin.accountId]!))} 元',
+              Language.of(context).balanceYuan15(
+                (citizenCc58FromAccountId(
+                  context.read<CitizenNetwork>(),
+                  admin.accountId,
+                )).toString(),
+                ((balances[admin.accountId] == null
+                        ? '--'
+                        : formatFen(balances[admin.accountId]!)))
+                    .toString(),
+              ),
             ),
           ),
           SizedBox(height: AppLayout.scaledValue(6)),
@@ -1125,7 +1176,10 @@ class PersonalMembersCard extends StatelessWidget {
                   ),
                   SizedBox(height: AppLayout.scaled(context, 4)),
                   Text(
-                    '管理员 ${account.admins.length} 人，阈值 ${account.threshold}',
+                    Language.of(context).uiAdminPersonThreshold(
+                      (account.admins.length).toString(),
+                      (account.threshold).toString(),
+                    ),
                     style: const TextStyle(color: AppTheme.textSecondary),
                   ),
                 ],

@@ -8,6 +8,8 @@ environment:
 
 # 只声明本包源码的直接依赖；版本沿用拆分前产品约束。 / Only declare the direct dependence of the source code of this package; the version follows the product constraints before splitting.
 dependencies:
+  language:
+    path: ../../citizenchain/crates/language
   citizen_assets: any
   citizen_citizen: any
   citizen_multisig: any

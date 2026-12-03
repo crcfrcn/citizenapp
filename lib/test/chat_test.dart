@@ -16,6 +16,7 @@ import 'package:citizen_user/context.dart'
     show IdentityBinding, CurrentUser, CurrentUserContext;
 import 'package:citizen_testing/database.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -113,7 +114,7 @@ void main() {
           Provider<SquareSessionProvider>.value(value: sessions),
           Provider<AccountSecurityService>.value(value: security),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: AppShell(
             openedPushData: const Stream<Map<String, dynamic>>.empty(),
             chatRuntimeFactory: () {
@@ -164,7 +165,7 @@ void main() {
     const accountId =
         '0x1111111111111111111111111111111111111111111111111111111111111111';
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: _FakeChatStore(),
@@ -212,7 +213,7 @@ void main() {
               ),
               Provider<SquareSessionProvider>.value(value: sessions),
             ],
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Scaffold(
                 body: ChatTab(
                   runtime: _FakeRuntime(address: testMlsAccountId),
@@ -255,7 +256,7 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
@@ -375,7 +376,7 @@ void main() {
     const accountId =
         '0x1111111111111111111111111111111111111111111111111111111111111111';
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: _FakeRuntime(address: accountId),
@@ -394,13 +395,14 @@ void main() {
   testWidgets('本地会话未返回时直接显示聊天页面且不使用整页转圈', (tester) async {
     final store = _PendingChatStore();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
           ),
         ),
       ),
@@ -452,7 +454,7 @@ void main() {
           ),
           Provider<SquareSessionProvider>.value(value: sessions),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: ChatTab(
               runtime: _FakeRuntime(
@@ -483,13 +485,14 @@ void main() {
   testWidgets('未注册身份显示统一注册引导,不读加密存储不报底层异常', (tester) async {
     final store = _FakeChatStore();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: '',
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
           ),
         ),
       ),
@@ -517,12 +520,13 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: _FakeChatStore(),
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
             selectedTab: selectedTab,
             tabIndex: 2,
@@ -601,7 +605,7 @@ void main() {
           Provider<CurrentUserContext>.value(value: user),
           Provider<AccountSecurityService>.value(value: security),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -677,7 +681,7 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ChatConversationPage(
           runtime: _AvatarRuntime(store),
           conversationId: _directConversationId,
@@ -754,7 +758,7 @@ void main() {
     final api = _FakeProfileApi(_peerProfile),
         sessions = _FakeProfileSessionProvider();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: _FakeRuntime(address: testMlsAccountId, store: store),
@@ -800,7 +804,7 @@ void main() {
     final api = _FakeProfileApi(_peerProfile), network = _ChatNetworkCounter();
     await HttpOverrides.runZoned(() async {
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: ChatTab(
               runtime: _FakeRuntime(address: testMlsAccountId),
@@ -848,7 +852,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CurrentUserContext>.value(
         value: _LocalChatIdentity(registered: true),
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: ChatTab(
               runtime: _FakeRuntime(address: testMlsAccountId),
@@ -901,7 +905,7 @@ void main() {
     media.available = true;
     final runtime = _FakeRuntime(address: testMlsAccountId);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: runtime,
@@ -949,7 +953,7 @@ void main() {
       );
       Widget page(String cid) => Provider<CurrentUserContext>.value(
         value: _LocalChatIdentity(registered: true),
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: ChatTab(
               key: const ValueKey('avatar-identity'),
@@ -994,7 +998,7 @@ void main() {
           ? old.future
           : Future.value([preview('new-owner', '新身份会话')]);
       final runtime = _FakeRuntime(address: testMlsAccountId);
-      Widget page(String cid, String account) => MaterialApp(
+      Widget page(String cid, String account) => TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             key: const ValueKey('scope'),
@@ -1028,7 +1032,7 @@ void main() {
     final delayed = _DelayedContacts(),
         store = _FakeChatStore(conversations: [preview('same-peer', '公开称呼')]);
     final runtime = _FakeRuntime(address: testMlsAccountId);
-    Widget page(String cid, UserContactService contacts) => MaterialApp(
+    Widget page(String cid, UserContactService contacts) => TestLanguageApp(
       home: Scaffold(
         body: ChatTab(
           key: const ValueKey('remark-scope'),
@@ -1074,7 +1078,7 @@ void main() {
     final delayed = _DelayedProfileCache();
     final store = _FakeChatStore(conversations: [preview('same-peer', '本机预览')]);
     final runtime = _FakeRuntime(address: testMlsAccountId);
-    Widget page(String cid, CitizenProfileCache profiles) => MaterialApp(
+    Widget page(String cid, CitizenProfileCache profiles) => TestLanguageApp(
       home: Scaffold(
         body: ChatTab(
           key: const ValueKey('profile-scope'),
@@ -1108,7 +1112,7 @@ void main() {
         store: store,
         onDeleteConversation: (_) => deletion.future,
       );
-      Widget page(String cid) => MaterialApp(
+      Widget page(String cid) => TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             key: const ValueKey('delete-scope'),
@@ -1158,13 +1162,14 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
           ),
         ),
       ),
@@ -1210,13 +1215,14 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: _FakeRuntime(address: _peerAccountId),
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             profileApi: _FakeProfileApi(_peerProfile),
             profileCache: const _MemoryProfileCache(_peerProfile),
             profileMediaCache: _MemoryProfileMediaCache(
@@ -1272,12 +1278,13 @@ void main() {
       store: store,
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1287,7 +1294,9 @@ void main() {
 
     // 点会话进入 SDK 完整会话页。 / Click the session to enter the full session page of SDK.
     await tester.tap(find.text('Bob'));
-    await tester.pump(const Duration(milliseconds: 400)); // 路由转场 / Route transfer
+    await tester.pump(
+      const Duration(milliseconds: 400),
+    ); // 路由转场 / Route transfer
     await tester.pump(const Duration(milliseconds: 100));
 
     // 点贴纸开关 → 面板 → 选 grinning_face。 / Click Sticker Switch → Panel → Select grinning_face.
@@ -1347,8 +1356,10 @@ void main() {
           bindingToken: const ChatBindingFenceToken(
             ownerUserId: _ownerUserId,
             bindingRevision: 1,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
-            bindingScope: '0x4242424242424242424242424242424242424242424242424242424242424242',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            bindingScope:
+                '0x4242424242424242424242424242424242424242424242424242424242424242',
             generation: 1,
           ),
         );
@@ -1356,12 +1367,13 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1428,8 +1440,10 @@ void main() {
           bindingToken: const ChatBindingFenceToken(
             ownerUserId: _ownerUserId,
             bindingRevision: 1,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
-            bindingScope: '0x4242424242424242424242424242424242424242424242424242424242424242',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
+            bindingScope:
+                '0x4242424242424242424242424242424242424242424242424242424242424242',
             generation: 1,
           ),
         );
@@ -1437,12 +1451,13 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1527,7 +1542,7 @@ void main() {
     await tester.pumpWidget(
       Provider<SquareApiClient>.value(
         value: api,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
@@ -1567,7 +1582,7 @@ void main() {
 
   testWidgets('聊天 Tab 鉴权仍要求当前绑定钱包账户', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: _FakeRuntime(address: _peerAccountId),
@@ -1591,12 +1606,13 @@ void main() {
     final store = _FakeChatStore();
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1629,12 +1645,13 @@ void main() {
     final store = _FakeChatStore();
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1694,12 +1711,13 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),
@@ -1741,12 +1759,13 @@ void main() {
     final store = _FakeChatStore();
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             store: store,
             cidNumber: _ownerUserId,
-            accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+            accountId:
+                '0x1111111111111111111111111111111111111111111111111111111111111111',
             runtime: runtime,
           ),
         ),

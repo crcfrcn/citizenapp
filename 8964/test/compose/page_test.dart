@@ -15,6 +15,7 @@ import 'package:citizen_user/identity/state.dart'
     show SquareIdentityService, SquareIdentityState;
 import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -98,7 +99,7 @@ void main() {
     LocalDrafts? store,
     String? initial,
     SquarePublishService? publisher,
-  }) => MaterialApp(
+  }) => TestLanguageApp(
     home: SquareComposePage(
       key: const ValueKey('compose'),
       postType: type,

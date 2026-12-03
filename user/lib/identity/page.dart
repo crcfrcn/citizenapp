@@ -7,12 +7,23 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:chat/chat.dart';
 import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver, IdentityBadgeSnapshotStore, MyIdService, MyIdState, MyIdStatus, MyIdSync, MyIdTier;
+import 'package:citizen_user/identity/state.dart'
+    show
+        FinalizedIdentityResolver,
+        IdentityBadgeSnapshotStore,
+        MyIdService,
+        MyIdState,
+        MyIdStatus,
+        MyIdSync,
+        MyIdTier;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/identity/registration.dart' show startCidRegistrationFlow;
+import 'package:citizen_user/identity/registration.dart'
+    show startCidRegistrationFlow;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_user/identity/badge.dart' show IdentityBadge, identityBadgeStyle;
+import 'package:citizen_user/identity/badge.dart'
+    show IdentityBadge, identityBadgeStyle;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
+import 'package:language/language.dart';
 
 // 展示访客、投票和竞选三档身份卡及当前身份操作。 / Display the three identity cards and current identity operations of visitors, voting and campaigning.
 
@@ -362,7 +373,7 @@ class _MyIdPageState extends State<MyIdPage> {
     final tiers = _orderedTiers();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('身份'),
+        title: Text(Language.of(context).uiIdentity),
         centerTitle: true,
         actions: [
           if (_actionLabel != null)
@@ -711,7 +722,7 @@ class _PassportIdentityCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppLayout.scaledValue(7)),
                 ),
                 child: Text(
-                  '当前身份',
+                  Language.of(context).uiCurrentStatus,
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: AppLayout.scaled(context, 11),
@@ -933,7 +944,7 @@ class RebindAccountSheet extends StatelessWidget {
               ),
             ),
             Text(
-              '更换身份CID号绑定的账户',
+              Language.of(context).uiChangeTheAccountBound,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 17),
                 fontWeight: FontWeight.w700,
@@ -942,11 +953,11 @@ class RebindAccountSheet extends StatelessWidget {
             ),
             SizedBox(height: AppLayout.scaled(context, 6)),
             Text(
-              '更换身份CID号绑定的签名账户为以下选中的账户，更换绑定需当前钱包账户与目标钱包账户'
-              '各签名一次（共两次生物识别授权）。',
+              Language.of(context).changeTheSigningAccount,
               style: TextStyle(
-                  fontSize: AppLayout.scaled(context, 12),
-                  color: AppTheme.textSecondary),
+                fontSize: AppLayout.scaled(context, 12),
+                color: AppTheme.textSecondary,
+              ),
             ),
             SizedBox(height: AppLayout.scaled(context, 16)),
             if (targets.isEmpty)
@@ -955,7 +966,7 @@ class RebindAccountSheet extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                 decoration: AppTheme.bannerDecoration(AppTheme.warning),
                 child: Text(
-                  '暂无可换绑的其他账户。请先在钱包里添加账户,再来更换。',
+                  Language.of(context).uiThereIsCurrentlyNo,
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 12),
                     height: 1.5,
@@ -967,8 +978,9 @@ class RebindAccountSheet extends StatelessWidget {
             else
               ...targets.map(
                 (account) => Padding(
-                  padding:
-                      EdgeInsets.only(bottom: AppLayout.scaled(context, 10)),
+                  padding: EdgeInsets.only(
+                    bottom: AppLayout.scaled(context, 10),
+                  ),
                   child: _AccountOption(
                     account: account,
                     shortAddress: _rebindShortAddress(account.cc58Address),

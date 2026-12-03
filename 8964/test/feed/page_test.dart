@@ -56,6 +56,7 @@ import 'package:citizen_user/profile/data.dart'
 import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -489,7 +490,7 @@ class _ReadyBusinessGate implements CidBusinessGate {
 Widget _wrap(Widget child) {
   return Provider<CidBusinessGate>.value(
     value: _ReadyBusinessGate(),
-    child: MaterialApp(
+    child: TestLanguageApp(
       theme: AppTheme.lightTheme,
       home: Scaffold(body: child),
     ),
@@ -629,7 +630,7 @@ void main() {
   testWidgets('广场RPC限额展示固定原因并沿用原下拉重试', (tester) async {
     final sessions = _GateMlsSessions(quotaExceeded: true);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: MembershipBusinessGate(
           sessionProvider: sessions,
           child: const Text('合成广场内容'),
@@ -650,7 +651,7 @@ void main() {
   testWidgets('真实广场门禁只显示固定MLS原因，下拉重试成功后挂载内容且不增加按钮', (tester) async {
     final sessions = _GateMlsSessions();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: MembershipBusinessGate(
           sessionProvider: sessions,
           child: const Text('合成广场内容'),
@@ -840,19 +841,21 @@ void main() {
       security = AccountSecurityService(
         getWalletState: readWallet,
         signing: sdk,
-        mlsDeviceRegistrar: ({
-          required cidNumber,
-          required bindRev,
-          required accountId,
-          required signBinding,
-        }) async => throw StateError('主页回归禁止登记MLS设备'),
-        coldMlsDeviceBindingSigner: ({
-          required binding,
-          required payload,
-          required signingMessage,
-          required publicKey,
-          required issuedAtMillis,
-        }) async => throw StateError('主页回归禁止钱包签名'),
+        mlsDeviceRegistrar:
+            ({
+              required cidNumber,
+              required bindRev,
+              required accountId,
+              required signBinding,
+            }) async => throw StateError('主页回归禁止登记MLS设备'),
+        coldMlsDeviceBindingSigner:
+            ({
+              required binding,
+              required payload,
+              required signingMessage,
+              required publicKey,
+              required issuedAtMillis,
+            }) async => throw StateError('主页回归禁止钱包签名'),
       );
       registered = CurrentUser(
         account: account,
@@ -1061,7 +1064,7 @@ void main() {
       await tester.pumpWidget(
         Provider<CidBusinessGate>.value(
           value: gate,
-          child: MaterialApp(
+          child: TestLanguageApp(
             theme: AppTheme.lightTheme,
             home: CitizenServiceGate(
               title: '广场',
@@ -1190,7 +1193,8 @@ void main() {
       identity.requests[1].complete(
         registered
             ? const SquareIdentityState(
-                accountId: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                accountId:
+                    '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
                 cidNumber: 'CN220-CTZN2-100000002-2026',
                 signMode: CitizenWalletSignMode.hot,
               )
@@ -1481,8 +1485,9 @@ void main() {
     expect(
       pageSize.height -
           documentBottom -
-          MediaQuery.paddingOf(tester.element(find.byType(SquareHomePage)))
-              .bottom,
+          MediaQuery.paddingOf(
+            tester.element(find.byType(SquareHomePage)),
+          ).bottom,
       closeTo(pageSize.width - videoRight, 1),
     );
 
@@ -1667,7 +1672,8 @@ void main() {
 
     identityService.completer.complete(
       const SquareIdentityState(
-        accountId: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        accountId:
+            '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         cidNumber: 'CN220-CTZN2-100000001-2026',
         signMode: CitizenWalletSignMode.hot,
       ),
@@ -1948,8 +1954,9 @@ void _squareOrderPersistenceTests() {
       expect(tabs.order.first, SquareFeedKind.circle);
       expect(tabs.selected, SquareFeedKind.recommended);
       expect(
-        (await tester.runAsync(() => const SquareTabOrderStore().read()))!
-            .first,
+        (await tester.runAsync(
+          () => const SquareTabOrderStore().read(),
+        ))!.first,
         SquareFeedKind.circle,
       );
       await tester.pumpWidget(const SizedBox.shrink());
@@ -2087,19 +2094,21 @@ void _squareTabGateTests() {
       security = AccountSecurityService(
         getWalletState: sdk.getWalletState,
         signing: sdk,
-        mlsDeviceRegistrar: ({
-          required cidNumber,
-          required bindRev,
-          required accountId,
-          required signBinding,
-        }) async => throw StateError('测试禁止登记设备'),
-        coldMlsDeviceBindingSigner: ({
-          required binding,
-          required payload,
-          required signingMessage,
-          required publicKey,
-          required issuedAtMillis,
-        }) async => throw StateError('测试禁止钱包签名'),
+        mlsDeviceRegistrar:
+            ({
+              required cidNumber,
+              required bindRev,
+              required accountId,
+              required signBinding,
+            }) async => throw StateError('测试禁止登记设备'),
+        coldMlsDeviceBindingSigner:
+            ({
+              required binding,
+              required payload,
+              required signingMessage,
+              required publicKey,
+              required issuedAtMillis,
+            }) async => throw StateError('测试禁止钱包签名'),
       );
       gate = _TabGate(CidBusinessStatus.ready);
       sessions = _UnavailableTabSessions();
@@ -2133,7 +2142,7 @@ void _squareTabGateTests() {
             Provider<SquareSessionProvider>.value(value: sessions),
             Provider<CidBusinessGate>.value(value: gate),
           ],
-          child: MaterialApp(
+          child: TestLanguageApp(
             theme: AppTheme.lightTheme,
             home: const SquareTab(),
           ),

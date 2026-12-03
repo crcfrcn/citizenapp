@@ -18,6 +18,7 @@ import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizenapp/security/pin.dart';
 import 'dart:io';
 import 'package:citizen_system/security/storage.dart';
+import 'package:citizen_testing/language.dart';
 
 void main() {
   group('contact_backup_lifecycle_test', _registerBackup);
@@ -71,7 +72,7 @@ void _registerBackup() {
           Provider<UserContactService>.value(value: contacts),
           Provider<AppPushService>.value(value: push),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: AppShell(
             openedPushData: const Stream<Map<String, dynamic>>.empty(),
             tabBuilder: (index, _) => Center(child: Text('page:$index')),
@@ -243,7 +244,7 @@ void _registerDuress() {
 
   testWidgets('防共匪密码两个输入框保持独立间距', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => showDuressModeSetupDialog(context),
@@ -273,7 +274,7 @@ void _registerDuress() {
       },
     );
     await tester.pumpWidget(
-      const MaterialApp(home: PinInputPage(mode: PinInputMode.verify)),
+      const TestLanguageApp(home: PinInputPage(mode: PinInputMode.verify)),
     );
     await tester.pump();
 
@@ -334,7 +335,7 @@ void _registerDuress() {
     });
 
     await tester.pumpWidget(
-      const MaterialApp(home: PinInputPage(mode: PinInputMode.verify)),
+      const TestLanguageApp(home: PinInputPage(mode: PinInputMode.verify)),
     );
     await tester.pump();
     await _enterSixDigitPin(tester, <int>[6, 5, 4, 3, 2, 1]);
@@ -378,7 +379,7 @@ void _registerDuress() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(home: PinInputPage(mode: PinInputMode.verify)),
+      const TestLanguageApp(home: PinInputPage(mode: PinInputMode.verify)),
     );
     await tester.pump();
     await _enterSixDigitPin(tester, <int>[6, 5, 4, 3, 2, 1]);

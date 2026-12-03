@@ -20,6 +20,7 @@ import 'package:citizen_user/profile/data.dart'
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player/video_player.dart';
@@ -74,7 +75,7 @@ SquarePost _post({
 
 Future<void> _pump(WidgetTester tester, Widget child, {double textScale = 1}) {
   return tester.pumpWidget(
-    MaterialApp(
+    TestLanguageApp(
       home: Scaffold(
         body: MediaQuery(
           data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
@@ -123,7 +124,7 @@ void _registerSquareFeedCards() {
       url: 'https://media.crcfrcn.com/square/CID1/posts/p1/media/0/source.webp',
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquarePostCard(post: _post(media: [media])),
         ),
@@ -133,7 +134,7 @@ void _registerSquareFeedCards() {
     expect(find.byType(SquareMediaImage), findsOneWidget);
     expect(find.byType(CitizenRemoteImage), findsOneWidget);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareArticleCard(
             post: _post(postType: SquarePostType.article, media: [media]),
@@ -770,7 +771,7 @@ void _registerSquareFeedCards() {
 void _registerSquareMediaCarousel() {
   testWidgets('图集保留每张圆点并可左右滑动', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: Scaffold(
           body: Center(
             child: SizedBox(
@@ -822,7 +823,7 @@ void _registerSquareMediaCarousel() {
 
   testWidgets('单张图片仍显示一个圆点', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: SquareMediaCarousel(children: [ColoredBox(color: Colors.black)]),
       ),
     );

@@ -6,16 +6,25 @@ import 'dart:convert';
 import 'dart:async';
 import 'package:citizen_testing/membership.dart';
 import 'package:citizen_testing/chat/authentication.dart';
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentityResolver;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/membership/page.dart' show MembershipPage;
 import '../fixtures.dart' show CreatorTestUser;
-import 'package:citizen_user/membership/service.dart' show SubscriptionException, SubscriptionService;
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareResourceAuthorization, SquareSession;
+import 'package:citizen_user/membership/service.dart'
+    show SubscriptionException, SubscriptionService;
+import 'package:citizen_user/api.dart'
+    show
+        SquareApiClient,
+        SquareApiException,
+        SquareResourceAuthorization,
+        SquareSession;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证资源规则和用量严格解析、许可并发合并及拒绝边界。 / Verify strict parsing of resource rules and usage, coalescing concurrent grant requests, and rejection boundaries.
 
@@ -247,7 +256,7 @@ void main() {
       );
       addTearDown(source.close);
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: MembershipPage(
             currentUserContext: CreatorTestUser()
               ..ownerAccountId = sessions.session.accountId
@@ -289,7 +298,7 @@ void main() {
     );
     addTearDown(source.close);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: MembershipPage(
           currentUserContext: CreatorTestUser()
             ..ownerAccountId = sessions.session.accountId

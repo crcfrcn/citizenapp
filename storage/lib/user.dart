@@ -42,6 +42,16 @@ class Region {
 @Name('entity')
 @collection
 class Entity {
+  /// 仅交付同一人员的公开机构候选键，姓名仍由调用方从当前链块读取。
+  static Future<List<String>> nameSources(String personCid) =>
+      UserIsar.instance.read((db) async {
+        final rows = await db
+            .collection<Entity>()
+            .filter()
+            .legalCidEqualTo(personCid)
+            .findAll();
+        return rows.map((row) => row.cidNumber).toList();
+      });
   @Name('id')
   Id rowId = Isar.autoIncrement;
 
@@ -285,6 +295,37 @@ class Notice {
   String? pendingData;
   @Name('list_data')
   String? listData;
+}
+
+/// 管理员本机激活记录；不保存私钥、签名或节点访问状态。
+@Name('admin')
+@collection
+class Admin {
+  @Name('id')
+  Id rowId = 0;
+  @Name('body_data')
+  String bodyData = '[]';
+
+  static Set<String> _keys(String raw) {
+    final value = jsonDecode(raw);
+    if (value is! List || value.any((item) => item is! String)) {
+      throw const FormatException('管理员本机激活记录无效');
+    }
+    return value.cast<String>().toSet();
+  }
+
+  static Future<Set<String>> load() => UserIsar.instance.read((db) async {
+    final row = await db.collection<Admin>().get(0);
+    return row == null ? <String>{} : _keys(row.bodyData);
+  });
+
+  static Future<void> activate(String key) =>
+      UserIsar.instance.writeTxn((db) async {
+        final row = await db.collection<Admin>().get(0) ?? Admin();
+        final keys = _keys(row.bodyData)..add(key);
+        row.bodyData = jsonEncode(keys.toList());
+        await db.collection<Admin>().put(row);
+      });
 }
 
 /// 通用用户设置和 App 展示状态。 / General user settings and App display status.
@@ -995,6 +1036,7 @@ class UserIsar {
         ContactDeleteBatchSchema,
         NoticeSchema,
         SettingSchema,
+        AdminSchema,
         FollowSchema,
         BalanceSchema,
         GroupSchema,
@@ -1136,7 +1178,8 @@ class UserIsar {
     _consumerRegistrations.remove(lease._id);
   }
 
-  Future<String?> readLanguageCode() => read((isar) async => (await isar.settings.get(0))?.languageCode);
+  Future<String?> readLanguageCode() =>
+      read((isar) async => (await isar.settings.get(0))?.languageCode);
 
   /// 空值表示跟随系统；与其它App展示偏好在同一行原子保存。 / Null follows the system; persist atomically beside the other App display preferences.
   Future<void> writeLanguageCode(String? value) => writeTxn((isar) async {

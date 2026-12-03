@@ -48,6 +48,7 @@ import 'package:citizen_multisig/proposal.dart'
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_citizen/proposal/service.dart'
     show ProposalQueryService;
+import 'package:language/language.dart';
 
 // 合并默认及关注机构的本地提案列表，按真实范围和编号展示。 / Combine the list of local proposals of default and focus institutions, and display them according to the real scope and number.
 
@@ -967,7 +968,10 @@ class _ProposalViewState extends State<ProposalTab> {
                   ),
                 ),
               ),
-              TextButton(onPressed: _refresh, child: const Text('重试')),
+              TextButton(
+                onPressed: _refresh,
+                child: Text(Language.of(context).retry),
+              ),
             ],
           ),
         Expanded(child: _buildForeground()),
@@ -1005,7 +1009,7 @@ class _ProposalViewState extends State<ProposalTab> {
               ),
               SizedBox(height: AppLayout.scaledValue(12)),
               Text(
-                '加载失败',
+                Language.of(context).uiLoadingFailed,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(16),
                   color: AppTheme.textSecondary,
@@ -1023,7 +1027,10 @@ class _ProposalViewState extends State<ProposalTab> {
                 overflow: TextOverflow.ellipsis,
               ),
               SizedBox(height: AppLayout.scaledValue(16)),
-              OutlinedButton(onPressed: _refresh, child: const Text('重试')),
+              OutlinedButton(
+                onPressed: _refresh,
+                child: Text(Language.of(context).retry),
+              ),
             ],
           ),
         ),

@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:chat/chat.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证语音通话页面显示真实状态并完成挂断清理。 / Verify that the voice call page shows the real status and completes the hang-up cleanup.
 
@@ -23,7 +24,7 @@ void main() {
       title: '测试用户',
       video: false,
     );
-    await tester.pumpWidget(MaterialApp(home: CallPage(handle: handle)));
+    await tester.pumpWidget(TestLanguageApp(home: CallPage(handle: handle)));
     await tester.pump();
     expect(find.text('测试用户'), findsOneWidget);
     expect(find.byKey(const ValueKey('call-hangup')), findsOneWidget);

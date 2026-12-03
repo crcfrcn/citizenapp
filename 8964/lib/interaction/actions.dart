@@ -9,6 +9,7 @@ import 'package:citizen_user/notifications.dart'
     show NotificationScope, Notifications;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 按浏览者CID读写点赞、收藏等互动状态。 / Read, write, like, favorite and other interactive status according to the viewer's CID.
 
@@ -251,7 +252,13 @@ class _SquarePostActionsState extends State<SquarePostActions> {
                       } on Object {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('点赞操作失败，请重试')),
+                            SnackBar(
+                              content: Text(
+                                Language.of(
+                                  context,
+                                ).uiLikeOperationFailedPlease,
+                              ),
+                            ),
                           );
                         }
                       }
@@ -271,7 +278,7 @@ class _SquarePostActionsState extends State<SquarePostActions> {
           ),
           SizedBox(width: AppLayout.scaled(context, 18)),
           Tooltip(
-            message: '评论',
+            message: Language.of(context).uiComment,
             child: InkResponse(
               onTap: widget.onComment,
               radius: AppLayout.scaled(context, 24),

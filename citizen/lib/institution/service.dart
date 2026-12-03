@@ -25,7 +25,7 @@ import 'package:citizen_citizen/institution/data.dart'
 import 'package:citizen_citizen/institution/codec.dart'
     show InstitutionProposalCodec, InstitutionRoleStorageCodec;
 
-import 'package:citizen_storage/user.dart' as app_store show Entity;
+import 'package:citizen_storage/user.dart' as app_store show Entity, Admin;
 
 import 'package:citizen_citizen/public/data.dart'
     show formatAreaPath, provinceFullNameByCode;
@@ -61,6 +61,7 @@ class InstitutionChainService {
       int limit,
     })?
     getStorageKeysPaged,
+    Future<List<String>> Function(String)? getNameInstitutions,
   }) : _network = network ?? chain?.network,
        _head =
            getFinalizedHead ??
@@ -78,6 +79,7 @@ class InstitutionChainService {
            getStorageBatch ??
            chain?.getStorageBatch ??
            ((_, _) => throw StateError('未配置链批读')),
+       _nameInstitutions = getNameInstitutions ?? app_store.Entity.nameSources,
        _keys =
            getStorageKeysPaged ??
            chain?.getStorageKeysPaged ??
@@ -86,6 +88,7 @@ class InstitutionChainService {
   final Future<CitizenBlockRef> Function() _head;
   final Future<CitizenRuntimeContext> Function(CitizenBlockRef) _runtime;
   final Future<Uint8List?> Function(CitizenBlockRef, Uint8List) _storage;
+  final Future<List<String>> Function(String) _nameInstitutions;
   final Future<List<Uint8List?>> Function(CitizenBlockRef, List<Uint8List>)
   _batch;
   final Future<List<Uint8List>> Function(
@@ -308,11 +311,65 @@ class InstitutionChainService {
         Uint8List.fromList(utf8.encode(person.key)),
       ]);
       final raw = await _storage(runtime.block, key);
-      final profile = raw == null
+      var profile = raw == null
           ? null
           : runtime.decodeStorage('Identity', 'CandidateIdentityByCid', raw);
       if (profile != null && profile is! Map<String, dynamic>) {
         throw const FormatException('人员姓名资料无效');
+      }
+      if (profile == null) {
+        final sources = (await _nameInstitutions(person.key)).toSet();
+        Map<String, dynamic>? found;
+        for (final cid in sources) {
+          for (final pallet in ['PublicEntity', 'PrivateEntity']) {
+            final key = runtime.storageKey(pallet, 'Institutions', [
+              Uint8List.fromList(utf8.encode(cid)),
+            ]);
+            final bytes = await _storage(runtime.block, key);
+            if (bytes == null) continue;
+            final info = runtime.decodeStorage(pallet, 'Institutions', bytes);
+            if (info is! Map<String, dynamic>)
+              throw const FormatException('机构姓名来源无效');
+            final option = info['legal_representative'];
+            if (option is Map && option['variant'] == 'None') continue;
+            if (option is! Map ||
+                option['variant'] != 'Some' ||
+                option['fields'] is! List ||
+                (option['fields'] as List).length != 1) {
+              throw const FormatException('法代公开资料编码无效');
+            }
+            final representative = (option['fields'] as List).single;
+            if (representative is! Map<String, dynamic>) {
+              throw const FormatException('法代公开资料无效');
+            }
+            String text(dynamic value) {
+              while (value is List &&
+                  value.length == 1 &&
+                  value.first is List) {
+                value = value.first;
+              }
+              if (value is! List) throw const FormatException('法代公开字段无效');
+              return utf8.decode(
+                value.map((item) => int.parse(item as String)).toList(),
+              );
+            }
+
+            if (text(representative['person_cid']) != person.key) continue;
+            if (text(representative['family_name']).isEmpty ||
+                text(representative['given_name']).isEmpty) {
+              throw const FormatException('法代姓名不完整');
+            }
+            if (found != null &&
+                (text(found['family_name']) !=
+                        text(representative['family_name']) ||
+                    text(found['given_name']) !=
+                        text(representative['given_name']))) {
+              throw const FormatException('同一人员公开姓名不一致');
+            }
+            found = representative;
+          }
+        }
+        profile = found;
       }
       // SDK元数据解码保留BoundedVec的单字段包装，整数按十进制字符串交付。 / SDK metadata decoding retains the single-field packaging of BoundedVec, and integers are delivered according to decimal strings.
       String name(String field) {
@@ -412,17 +469,34 @@ class InstitutionChainService {
     return names;
   }
 
-  /// 节点访问仍签原0x18载荷；任职资格来自当前链读，不写激活缓存。 / Node access still signs the original 0x18 load; the qualification comes from the current chain reading, and does not write the activation cache.
+  String _activationKey(InstitutionIdentity identity, String accountId) =>
+      '${(_network ?? (throw StateError('未配置所属网络'))).genesisHash}/${identity.cidNumber}/$accountId';
+
+  /// 本机启用状态与当前钱包、当前有效任职相交，不把本地记录当成链上权限。
+  Future<Set<String>> activatedAccounts(
+    InstitutionIdentity identity,
+    Iterable<String> accounts,
+  ) async {
+    final keys = await app_store.Admin.load();
+    return accounts
+        .where((account) => keys.contains(_activationKey(identity, account)))
+        .toSet();
+  }
+
+  /// 只在SDK签名成功后调用；激活仅写App本机记录，不发送节点请求或链上交易。
+  Future<void> activate(InstitutionIdentity identity, String accountId) async {
+    await app_store.Admin.activate(_activationKey(identity, accountId));
+  }
+
+  /// 编码本机激活使用的0x18账户控制证明，冷热签名继续归SDK原流程。
   Future<Uint8List> buildRoleAccessPayload({
     required InstitutionIdentity identity,
     required String accountId,
   }) async {
-    if (!(await walletAssignments(identity, [
-      accountId,
-    ])).containsKey(accountId)) {
-      throw StateError('当前钱包没有有效人员任职');
+    // 非法人机构码不区分公私权，缺失分类时沿用现有机构资料读取。
+    if (identity.kind == null) {
+      identity = await _resolveIdentity(identity, await finalizedRuntime());
     }
-    identity = await _resolveIdentity(identity, await finalizedRuntime());
     final random = Random.secure();
     return CitizenSdk.encodePayload(
       CitizenSigningPayload.roleAccess(

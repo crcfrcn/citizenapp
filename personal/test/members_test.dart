@@ -2,6 +2,7 @@ import 'package:provider/provider.dart';
 // 个人多签members功能回归，保留迁入用例和断言。 / Personal multi-sign members function regression testing, keep moving in use cases and assertions.
 
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -783,7 +784,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: PersonalMembersEditor(

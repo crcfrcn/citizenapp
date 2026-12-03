@@ -21,6 +21,7 @@ import 'members.dart';
 import 'proposals.dart';
 import 'chain.dart';
 import 'storage.dart';
+import 'package:language/language.dart';
 
 // 选择管理员及阈值，准备无需CID的个人多签创建提案。 / Select the administrator and threshold to prepare a personal multi-sign to create a proposal without CID.
 
@@ -168,9 +169,9 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
 
     final accountId = result.accountId;
     if (result.document.kind != CitizenQrKind.accountId || accountId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请扫描钱包码')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiPleaseScanTheWallet)),
+      );
       return;
     }
     await _promptAdminNamesAndAdd(accountId);
@@ -190,15 +191,19 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
 
   void _addAdmin(PersonalMember admin) {
     if (_admins.any((item) => item.accountId == admin.accountId)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('该管理员已在列表中')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiTheAdministratorIsAlready),
+        ),
+      );
       return;
     }
     if (_admins.length >= 64) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('管理员数量已达上限（64）')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiTheNumberOfAdministrators),
+        ),
+      );
       return;
     }
     setState(() {
@@ -226,20 +231,24 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     final result = await showDialog<(String, String)>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('管理员姓名'),
+        title: Text(Language.of(dialogContext).uiAdministratorName),
         content: Row(
           children: [
             Expanded(
               child: TextField(
                 controller: familyController,
-                decoration: const InputDecoration(labelText: '姓'),
+                decoration: InputDecoration(
+                  labelText: Language.of(dialogContext).uiLastName,
+                ),
               ),
             ),
             SizedBox(width: AppLayout.scaledValue(8)),
             Expanded(
               child: TextField(
                 controller: givenController,
-                decoration: const InputDecoration(labelText: '名'),
+                decoration: InputDecoration(
+                  labelText: Language.of(dialogContext).uiName,
+                ),
               ),
             ),
           ],
@@ -247,7 +256,9 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           FilledButton(
             onPressed: () {
@@ -258,7 +269,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                 given.isEmpty ? '员' : given,
               ));
             },
-            child: const Text('确定'),
+            child: Text(MaterialLocalizations.of(dialogContext).okButtonLabel),
           ),
         ],
       ),
@@ -380,7 +391,13 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
       if (!mounted) return;
       if (initialAmountFen < minimumFen) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('初始资金不能低于 ${formatFen(minimumFen)} 元')),
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiTheInitialCapitalCannot((formatFen(minimumFen)).toString()),
+            ),
+          ),
         );
         return;
       }
@@ -394,9 +411,10 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '发起钱包余额不足，不能创建个人多签。当前余额 '
-              '${formatFen(balance.freeFen)} 元，至少需要 ${formatFen(requiredFen)} 元'
-              '（含初始资金、操作费、执行费和 ED）。',
+              Language.of(context).theInitiatingWalletHas(
+                (formatFen(balance.freeFen)).toString(),
+                (formatFen(requiredFen)).toString(),
+              ),
             ),
             backgroundColor: AppTheme.danger,
           ),
@@ -459,7 +477,10 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '提案已确认 #${result.proposalId}：${_truncateAddress(result.txHash)}',
+            Language.of(context).uiProposalConfirmed(
+              (result.proposalId).toString(),
+              (_truncateAddress(result.txHash)).toString(),
+            ),
           ),
           backgroundColor: AppTheme.primary,
         ),
@@ -468,7 +489,12 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('提交失败：$e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text(
+            Language.of(context).uiSubmissionFailed((e).toString()),
+          ),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -484,7 +510,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '创建个人多签',
+          Language.of(context).uiCreateAPersonalMulti,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -505,7 +531,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
             controller: _nameController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: '输入名称（如：家庭基金）',
+              hintText: Language.of(context).uiEnterANameE,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
               ),
@@ -527,7 +553,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '派生多签账户：',
+                    Language.of(context).uiDeriveAMultiSignature,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 12),
                       color: AppTheme.primary,
@@ -592,7 +618,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                         ),
                       ),
                       child: Text(
-                        '创建人',
+                        Language.of(context).uiCreator,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 10),
                           fontWeight: FontWeight.w600,
@@ -608,7 +634,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: '编辑姓名',
+                    tooltip: Language.of(context).uiEditName,
                     icon: Icon(
                       Icons.edit_outlined,
                       size: AppLayout.scaled(context, 18),
@@ -640,7 +666,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [ThousandSeparatorFormatter()],
             decoration: InputDecoration(
-              hintText: '输入初始资金',
+              hintText: Language.of(context).uiEnterInitialFunds,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
               ),
@@ -718,7 +744,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
                       ),
                     )
                   : Text(
-                      '发起创建提案',
+                      Language.of(context).uiInitiateAProposal,
                       style: TextStyle(
                         fontSize: AppLayout.scaled(context, 16),
                         fontWeight: FontWeight.w600,
@@ -759,7 +785,9 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
     children: [
       Expanded(
         child: Text(
-          '管理员列表（${_admins.length}/64）',
+          Language.of(
+            context,
+          ).uiAdministratorList81((_admins.length).toString()),
           style: TextStyle(
             fontSize: AppLayout.scaledValue(14),
             fontWeight: FontWeight.w600,
@@ -769,7 +797,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
       ),
       IconButton(
         key: const ValueKey('personal-admin-scan-button'),
-        tooltip: '扫码添加管理员',
+        tooltip: Language.of(context).uiScanTheQrCode,
         onPressed: _addAdminByQr,
         icon: SvgPicture.asset(
           'packages/citizen_assets/icons/scan-line.svg',
@@ -805,7 +833,7 @@ class _PersonalAccountCreatePageState extends State<PersonalAccountCreatePage> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             onChanged: (_) => setState(() => _thresholdEdited = true),
             decoration: InputDecoration(
-              labelText: '普通提案阈值',
+              labelText: Language.of(context).uiNormalProposalThreshold,
               hintText: min == null ? '至少添加 2 名管理员' : '$min 到 $count',
               helperText: min == null
                   ? '至少添加 2 名管理员'
@@ -977,7 +1005,11 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
       if (balanceFen < requiredFen) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('账户余额不足（执行费和 ED 至少需要 ${formatFen(requiredFen)} 元）'),
+            content: Text(
+              Language.of(context).insufficientAccountBalanceThe(
+                (formatFen(requiredFen)).toString(),
+              ),
+            ),
           ),
         );
         return;
@@ -1012,7 +1044,11 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('提案已提交：${_truncateAddress(result.txHash)}'),
+          content: Text(
+            Language.of(
+              context,
+            ).uiProposalSubmitted((_truncateAddress(result.txHash)).toString()),
+          ),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -1020,7 +1056,12 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('提交失败：$e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text(
+            Language.of(context).uiSubmissionFailed((e).toString()),
+          ),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -1073,7 +1114,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '关闭个人多签',
+          Language.of(context).uiClosePersonalMultiSignature,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -1130,8 +1171,10 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
                       )
                     : Text(
                         _availableBalance != null
-                            ? '${formatFen(_availableBalance!)} 元'
-                            : '查询失败',
+                            ? Language.of(
+                                context,
+                              ).yuan((formatFen(_availableBalance!)).toString())
+                            : Language.of(context).lookupFailed,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
@@ -1150,7 +1193,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
               TextField(
                 controller: _beneficiaryController,
                 decoration: InputDecoration(
-                  hintText: '输入或扫码',
+                  hintText: Language.of(context).uiEnterOrScanThe,
                   errorText: _addressError,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
@@ -1229,7 +1272,7 @@ class _PersonalAccountClosePageState extends State<PersonalAccountClosePage> {
                           ),
                         )
                       : Text(
-                          '发起关闭个人多签提案',
+                          Language.of(context).uiInitiateAndClosePersonal,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 16),
                             fontWeight: FontWeight.w600,

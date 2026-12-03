@@ -35,6 +35,7 @@ import 'package:citizen_citizen/public/service.dart'
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/institution/navigation.dart';
 import 'package:citizen_testing/database.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证治理分组排序持久化、公民导航惰性装配及首帧结构。 / Verify the persistence of governance grouping sorting, the lazy assembly of citizen navigation and the first frame structure.
 
@@ -185,7 +186,7 @@ Future<void> _pumpPage(
       ],
       child: Provider<CurrentUserContext>.value(
         value: _GuestUserContext(),
-        child: MaterialApp(
+        child: TestLanguageApp(
           theme: platform == null ? null : ThemeData(platform: platform),
           home: Scaffold(
             body: SizedBox(
@@ -239,7 +240,7 @@ void main() {
 
   testWidgets('公民首页删除重复标题并把五段导航上移', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: SizedBox(
           width: 390,
           height: 844,
@@ -261,7 +262,7 @@ void main() {
 
   testWidgets('公民子页首次访问才创建，切回保留原状态且隐藏页不交互', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: CitizenTabPage(proposalContent: _ProposalProbe()),
       ),
     );
@@ -316,7 +317,7 @@ void main() {
       await buildSeededRepo(provinceOrder: const [], institutions: const []),
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SizedBox(
             width: 420,
@@ -639,7 +640,7 @@ citizenchain/
     );
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SizedBox(
             width: 420,

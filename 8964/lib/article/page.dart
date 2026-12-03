@@ -25,6 +25,7 @@ import 'package:citizen_user/notifications.dart' show Notifications;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 展示文章及竞选文章卡片的标题、摘要、横屏首图和互动。 / Display the title, summary, horizontal banner header and interactive of articles and campaign cards.
 
@@ -223,7 +224,8 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
   }
 
   void _recheckDetail() {
-    if (!_hasContent || _verifiedLocal || _post.author.cidNumber == _viewerCid) return;
+    if (!_hasContent || _verifiedLocal || _post.author.cidNumber == _viewerCid)
+      return;
     // 回到他人详情先隐藏旧正文，沿同一个读取入口校验当前权限。 / When returning to the details of another person, first hide the old main text, and verify the current permissions by following the same reading entry.
     _hasContent = false;
     unawaited(_loadDetail(refresh: true));
@@ -391,8 +393,11 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       if (denied) _hasContent = false;
       final keepContent = refresh && _hasContent && !denied;
       if (keepContent) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地内容')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiRefreshFailedLocalContent),
+          ),
+        );
       }
       setState(() {
         _loadError = keepContent ? null : error;
@@ -409,30 +414,34 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
 
     final content = Scaffold(
       appBar: AppBar(
-        title: const Text('文章'),
+        title: Text(Language.of(context).uiArticle),
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: '刷新',
+            tooltip: MaterialLocalizations.of(
+              context,
+            ).refreshIndicatorSemanticLabel,
             icon: const Icon(Icons.refresh),
             onPressed: _loading ? null : () => _loadDetail(refresh: true),
           ),
           PopupMenuButton<_ArticleDetailAction>(
             enabled: !_deleting && !_loading && _loadError == null,
             onSelected: _handleAction,
-            itemBuilder: (context) => const [
+            itemBuilder: (context) => [
               PopupMenuItem(
                 value: _ArticleDetailAction.edit,
                 child: ListTile(
                   leading: Icon(Icons.edit_outlined),
-                  title: Text('修改'),
+                  title: Text(Language.of(context).uiModify),
                 ),
               ),
               PopupMenuItem(
                 value: _ArticleDetailAction.delete,
                 child: ListTile(
                   leading: Icon(Icons.delete_outline),
-                  title: Text('删除'),
+                  title: Text(
+                    MaterialLocalizations.of(context).deleteButtonTooltip,
+                  ),
                 ),
               ),
             ],
@@ -599,17 +608,21 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('删除文章'),
-        content: const Text('删除后将清理本地及远端的正文和媒体。链上发布记录保持不变。'),
+        title: Text(Language.of(dialogContext).uiDeleteArticle),
+        content: Text(Language.of(dialogContext).uiAfterDeletionTheLocal),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           FilledButton.icon(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             icon: const Icon(Icons.delete_outline),
-            label: const Text('删除'),
+            label: Text(
+              MaterialLocalizations.of(dialogContext).deleteButtonTooltip,
+            ),
           ),
         ],
       ),
@@ -633,8 +646,8 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('已删除'),
+        SnackBar(
+          content: Text(Language.of(context).uiDeleted),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -643,7 +656,9 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('删除失败：$error'),
+          content: Text(
+            Language.of(context).uiDeleteFailed((error).toString()),
+          ),
           backgroundColor: AppTheme.danger,
         ),
       );
@@ -668,9 +683,15 @@ class _DetailLoadError extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('文章加载失败：$error', textAlign: TextAlign.center),
+          Text(
+            Language.of(context).uiArticleLoadingFailed((error).toString()),
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: const Text('重试')),
+          FilledButton(
+            onPressed: onRetry,
+            child: Text(Language.of(context).retry),
+          ),
         ],
       ),
     ),

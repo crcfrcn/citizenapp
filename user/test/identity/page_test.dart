@@ -4,15 +4,30 @@ import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/format.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_user/identity/registration.dart' show FinalizedRegistration, RegisterIdentitySheet, RegistrationCoordinator;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext, IdentityBinding;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver, IdentityBadgeSnapshotStore, MyIdService, MyIdState, MyIdStatus, MyIdSync, MyIdTier;
-import 'registration_test.dart' show Api, MemoryStore, VerifiedCoordinator, registrationContext;
-import 'package:citizen_user/identity/page.dart' show MyIdPage, RebindAccountSheet, showRebindAccountSheet;
+import 'package:citizen_user/identity/registration.dart'
+    show FinalizedRegistration, RegisterIdentitySheet, RegistrationCoordinator;
+import 'package:citizen_user/context.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/identity/state.dart'
+    show
+        FinalizedIdentity,
+        FinalizedIdentityResolver,
+        IdentityBadgeSnapshotStore,
+        MyIdService,
+        MyIdState,
+        MyIdStatus,
+        MyIdSync,
+        MyIdTier;
+import 'registration_test.dart'
+    show Api, MemoryStore, VerifiedCoordinator, registrationContext;
+import 'package:citizen_user/identity/page.dart'
+    show MyIdPage, RebindAccountSheet, showRebindAccountSheet;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_user/identity/badge.dart' show IdentityBadgeStyle, identityBadgeLabel, identityBadgeStyle;
+import 'package:citizen_user/identity/badge.dart'
+    show IdentityBadgeStyle, identityBadgeLabel, identityBadgeStyle;
 
 void main() {
   group('myid_page_test', suite84);
@@ -59,7 +74,7 @@ void suite84() {
       final pending = Completer<MyIdState>();
       service.pending = pending.future;
       await tester.pumpWidget(
-        MaterialApp(home: MyIdPage(myIdService: service)),
+        TestLanguageApp(home: MyIdPage(myIdService: service)),
       );
       await tester.pump();
       expect(find.textContaining('正在同步'), findsNothing);
@@ -95,14 +110,16 @@ void suite84() {
       addTearDown(tester.view.resetDevicePixelRatio);
     }
     await tester.pumpWidget(
-      MaterialApp(home: MyIdPage(myIdService: _FakeMyIdService(state))),
+      TestLanguageApp(home: MyIdPage(myIdService: _FakeMyIdService(state))),
     );
     await tester.pumpAndSettle();
   }
 
   testWidgets('身份页没有独立恢复入口，打开与下拉复用公开同步', (tester) async {
     final service = _FakeMyIdService(_votingState);
-    await tester.pumpWidget(MaterialApp(home: MyIdPage(myIdService: service)));
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
     await tester.pumpAndSettle();
     expect(find.text('恢复服务'), findsNothing);
     expect(service.refreshes, 1);
@@ -120,7 +137,7 @@ void suite84() {
     await tester.pumpWidget(
       Provider<CurrentUserContext>.value(
         value: current,
-        child: MaterialApp(home: MyIdPage(myIdService: service)),
+        child: TestLanguageApp(home: MyIdPage(myIdService: service)),
       ),
     );
     await tester.pumpAndSettle();
@@ -151,7 +168,9 @@ void suite84() {
       cidNumber: 'CN583-CTZN2-763721825-2026',
     );
     final service = _RebindPageService(initial);
-    await tester.pumpWidget(MaterialApp(home: MyIdPage(myIdService: service)));
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, '更换'));
     await tester.pumpAndSettle();
@@ -178,7 +197,9 @@ void suite84() {
     expect(find.text(identityCidUiText('身份 CID 已换绑到所选账户')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    await tester.pumpWidget(MaterialApp(home: MyIdPage(myIdService: service)));
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
     await tester.pumpAndSettle();
     expect(
       find.text(formatIdentityCidText(initial.cidNumber!)),
@@ -512,7 +533,7 @@ void suite84() {
             value: _UnregisteredIdentity(),
           ),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: MyIdPage(
             myIdService: service,
             openRegistrationTopup: (_, accountId) async =>
@@ -708,7 +729,9 @@ void suite84() {
         votingAccountId: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
       ),
     );
-    await tester.pumpWidget(MaterialApp(home: MyIdPage(myIdService: service)));
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
     await tester.pumpAndSettle();
     expect(
       find.descendant(
@@ -826,7 +849,9 @@ void suite84() {
 
   testWidgets('打开先读本地并同步，主动刷新失败保留已显示公民号', (tester) async {
     final service = _FakeMyIdService(_votingState);
-    await tester.pumpWidget(MaterialApp(home: MyIdPage(myIdService: service)));
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
     await tester.pumpAndSettle();
     expect(service.localReads, 1);
     expect(service.refreshes, 1);
@@ -847,7 +872,9 @@ void suite84() {
 
   testWidgets('失败与缓存广播均不显示提示，后台完整同步仍交付身份', (tester) async {
     final service = _FakeMyIdService(_votingState)..refreshFails = true;
-    await tester.pumpWidget(MaterialApp(home: MyIdPage(myIdService: service)));
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
     await tester.pumpAndSettle();
     expect(find.text('身份验证失败，请重试'), findsNothing);
     IdentityBadgeSnapshotStore.revision.value++;
@@ -864,7 +891,9 @@ void suite84() {
     final service = _FakeMyIdService(_votingState);
     final pending = Completer<MyIdState>();
     service.pending = pending.future;
-    await tester.pumpWidget(MaterialApp(home: MyIdPage(myIdService: service)));
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
     await tester.pump();
     service.publish(_candidateState);
     pending.complete(
@@ -889,7 +918,7 @@ void suite84() {
     await tester.pumpWidget(
       Provider<CurrentUserContext>.value(
         value: current,
-        child: MaterialApp(home: MyIdPage(myIdService: service)),
+        child: TestLanguageApp(home: MyIdPage(myIdService: service)),
       ),
     );
     await tester.pumpAndSettle();
@@ -1145,7 +1174,7 @@ CitizenWalletStateAccount _account({
 void suite86() {
   testWidgets('空 targets 显示「暂无可换绑」提示', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: Scaffold(body: RebindAccountSheet(targets: [])),
       ),
     );
@@ -1164,7 +1193,7 @@ void suite86() {
     String? picked = 'UNSET';
     final account = _account();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: Builder(
             builder: (context) => Center(

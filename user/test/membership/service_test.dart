@@ -30,6 +30,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import '../fixtures.dart' show CreatorTestSecurity, CreatorTestUser;
+import 'package:citizen_testing/language.dart';
 
 // 验证会员页面缓存、当前身份核对及价格按需刷新。 / Verify the cache of the member page, check the current identity and refresh the price on demand.
 
@@ -217,7 +218,7 @@ void main() {
           Provider<CurrentUserContext>.value(value: user),
           Provider<AccountSecurityService>.value(value: security),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: route
               ? Builder(
                   builder: (context) => TextButton(
@@ -325,7 +326,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('当前会员'), findsNothing);
       expect(tester.widget<FilledButton>(frontButton()).onPressed, isNotNull);
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
     }
     expect((heads, reader.priceCalls.length), before);
@@ -337,7 +338,7 @@ void main() {
     await tester.pumpWidget(app(route: true));
     await tester.tap(find.text('打开会员'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     head = f.block(104);
     await source.refresh();
@@ -535,7 +536,7 @@ void main() {
           findsNothing,
         );
         expect(find.text('重试'), findsNothing);
-        await tester.pageBack();
+        await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
       }
       expect(resources.calls, failure == '云端请求异常' ? 2 : 0);
@@ -566,7 +567,7 @@ void main() {
       await tester.tap(find.text('打开会员'));
       await tester.pumpAndSettle();
       expect(find.text('当前会员'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
     }
     expect((heads, gets), before);

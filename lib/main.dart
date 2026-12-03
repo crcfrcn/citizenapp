@@ -65,7 +65,7 @@ import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_wallet/gate.dart' show WalletGate;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_system/language.dart';
+import 'package:language/language.dart';
 part 'app.dart';
 
 // 初始化唯一完整SDK会话和本机数据，处理启动清理与擦除恢复。 / Initialize the unique complete SDK session and local data, and process startup cleaning and erase recovery.
@@ -118,45 +118,57 @@ class _AppStartupState extends State<AppStartup> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_starting)
-                    const CircularProgressIndicator()
-                  else
-                    const Icon(
-                      Icons.error_outline,
-                      size: 48,
-                      color: AppTheme.danger,
-                    ),
-                  const SizedBox(height: 16),
+      localizationsDelegates: Language.delegates,
+      supportedLocales: Language.supportedLocales,
+      localeListResolutionCallback: (locales, _) =>
+          Language.resolveDeviceLocales(locales ?? const []),
+      home: Builder(builder: _buildStartupStatus),
+    );
+  }
+
+  Widget _buildStartupStatus(BuildContext context) {
+    final strings = Language.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_starting)
+                  const CircularProgressIndicator()
+                else
+                  const Icon(
+                    Icons.error_outline,
+                    size: 48,
+                    color: AppTheme.danger,
+                  ),
+                const SizedBox(height: 16),
+                Text(
+                  _starting ? strings.appStarting : strings.appStartFailed,
+                  textAlign: TextAlign.center,
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
                   Text(
-                    _starting ? '正在启动公民…' : '应用启动失败',
+                    _error is _StartupCleanupFailure
+                        ? strings.appStartupCleanupFailed
+                        : strings.appStartupRetry,
                     textAlign: TextAlign.center,
                   ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _error is _StartupCleanupFailure
-                          ? '资源尚未安全关闭，请退出后重新打开。'
-                          : '初始化未完成，请重试。',
-                      textAlign: TextAlign.center,
+                  const SizedBox(height: 16),
+                  if (_error is! _StartupCleanupFailure)
+                    FilledButton(
+                      onPressed: _start,
+                      child: Text(Language.of(context).retry),
                     ),
-                    const SizedBox(height: 16),
-                    if (_error is! _StartupCleanupFailure)
-                      FilledButton(onPressed: _start, child: const Text('重试')),
-                    TextButton(
-                      onPressed: SystemNavigator.pop,
-                      child: const Text('退出'),
-                    ),
-                  ],
+                  TextButton(
+                    onPressed: SystemNavigator.pop,
+                    child: Text(Language.of(context).exitApp),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         ),
@@ -187,6 +199,10 @@ Future<Widget> _initializeApplication() async {
     ),
   );
   try {
+    await BiometricAuthText.setWalletPrompt(
+      citizenSdk,
+      AppLanguage.instance.effectiveLocale,
+    );
     late final CurrentUserContext currentUserContext;
     late final chat.ChatRuntime Function() readChatRuntime;
     final registrationCoordinator = RegistrationCoordinator();
@@ -429,6 +445,10 @@ class _DataWipeRecoveryApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      localizationsDelegates: Language.delegates,
+      supportedLocales: Language.supportedLocales,
+      localeListResolutionCallback: (locales, _) =>
+          Language.resolveDeviceLocales(locales ?? const []),
       title: '公民',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
@@ -519,20 +539,20 @@ class _DataWipeRecoveryPageState extends State<_DataWipeRecoveryPage> {
                   color: AppTheme.danger,
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  '安全状态无法确认',
+                Text(
+                  Language.of(context).securityStateUnknown,
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  '应用不会擅自清理任何数据。请退出后重新启动。',
+                Text(
+                  Language.of(context).restartWithoutWipe,
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 24),
                 TextButton(
                   onPressed: () => SystemNavigator.pop(),
-                  child: const Text('退出'),
+                  child: Text(Language.of(context).exitApp),
                 ),
               ],
             ),

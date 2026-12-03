@@ -4,6 +4,7 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 提供由SDK词表驱动的助记词输入和单词补全。 / Provide mnemonic phrase input and word complement driven by SDK word list.
 
@@ -106,9 +107,12 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
           controller: widget.controller,
           maxLines: 4,
           decoration: InputDecoration(
-            hintText: '输入助记词，选择匹配的单词',
-            counterText:
-                '$_enteredWordCount / ${widget.wordCount > 0 ? widget.wordCount : "12、18 或 24"} 个单词',
+            hintText: Language.of(context).walletEnterTheRecoveryPhrase,
+            counterText: Language.of(context).ofWords(
+              (_enteredWordCount).toString(),
+              (widget.wordCount > 0 ? widget.wordCount : "12、18 或 24")
+                  .toString(),
+            ),
           ),
           textInputAction: TextInputAction.done,
           autocorrect: false,
@@ -120,15 +124,19 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
           Wrap(
             spacing: AppLayout.scaled(context, 8),
             runSpacing: AppLayout.scaled(context, 4),
-            children: _suggestions.map((word) {
-              return ActionChip(
-                label:
-                    Text(word, style: const TextStyle(color: AppTheme.primary)),
-                backgroundColor: AppTheme.primary.withAlpha(15),
-                side: BorderSide(color: AppTheme.primary.withAlpha(40)),
-                onPressed: () => _selectWord(word),
-              );
-            }).toList(growable: false),
+            children: _suggestions
+                .map((word) {
+                  return ActionChip(
+                    label: Text(
+                      word,
+                      style: const TextStyle(color: AppTheme.primary),
+                    ),
+                    backgroundColor: AppTheme.primary.withAlpha(15),
+                    side: BorderSide(color: AppTheme.primary.withAlpha(40)),
+                    onPressed: () => _selectWord(word),
+                  );
+                })
+                .toList(growable: false),
           ),
         ],
       ],
@@ -139,11 +147,15 @@ class _Bip39InputFieldState extends State<Bip39InputField> {
 // 呈现可选钱包密码输入和风险确认，映射SDK校验结果。 / Present optional wallet password input and risk confirmation, and map the SDK verification results.
 
 /// 这里只映射原提示文案；密码校验、字符集和规范化均由SDK完成。 / Only the original prompt copy is mapped here; password verification, character set and normalization are all completed by SDK.
-Future<void> validateWalletPasswordInput(BuildContext context, String raw) async {
+Future<void> validateWalletPasswordInput(
+  BuildContext context,
+  String raw,
+) async {
   final result = await context.read<CitizenSdk>().validatePassword(raw);
   if (result.isValid) return;
   final message = switch (result.reason) {
-    CitizenWalletInputReason.passwordLength || CitizenWalletInputReason.inputTooLong => '密码长度必须为 6–30 位',
+    CitizenWalletInputReason.passwordLength ||
+    CitizenWalletInputReason.inputTooLong => '密码长度必须为 6–30 位',
     CitizenWalletInputReason.passwordNormalization => '密码包含规范化后无法安全恢复的字符',
     _ => '密码只能使用大写字母、小写字母、数字、指定符号或汉字',
   };
@@ -178,8 +190,8 @@ class _WalletPasswordFieldState extends State<WalletPasswordField> {
       enableSuggestions: false,
       enableIMEPersonalizedLearning: false,
       decoration: InputDecoration(
-        labelText: '钱包密码（选填）',
-        helperText: '6–30 位；可用大小写字母、数字、符号或汉字',
+        labelText: Language.of(context).walletWalletPasswordOptional,
+        helperText: Language.of(context).uiCharactersUppercaseAndLowercase,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(
           tooltip: _obscure ? '显示密码' : '隐藏密码',
@@ -204,11 +216,11 @@ Future<bool> confirmWalletPasswordUse(
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('确认钱包密码', textAlign: TextAlign.center),
-          content: const Text(
-            '钱包密码将用于派生钱包账户，不同的密码会派生完全不同的账户，'
-            '请务必牢记密码，忘记密码将无法恢复钱包。',
+          title: Text(
+            Language.of(context).walletConfirmWalletPassword,
+            textAlign: TextAlign.center,
           ),
+          content: Text(Language.of(context).walletThisPasswordIsUsed),
           actions: [
             // 两个决定具有同等布局权重，固定等宽并左右对齐，避免文字宽度影响按钮位置。 / The two decisions have the same layout weight, fixed equal width and left and right alignment to avoid the text width affecting the button position.
             Row(
@@ -216,14 +228,16 @@ Future<bool> confirmWalletPasswordUse(
                 Expanded(
                   child: TextButton(
                     onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text('取消'),
+                    child: Text(
+                      MaterialLocalizations.of(context).cancelButtonLabel,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton(
                     onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('确认'),
+                    child: Text(Language.of(context).confirmTransfer),
                   ),
                 ),
               ],

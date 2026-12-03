@@ -16,6 +16,7 @@ import 'package:citizen_multisig/service.dart'
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_system/format.dart';
+import 'package:language/language.dart';
 
 // 为有权岗位准备从国家储委会安全基金发起的转账提案。 / Prepare a transfer proposal launched from the safety fund of the National Reserve Commission for the competent position.
 
@@ -149,7 +150,13 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
     final bytes = utf8.encode(remark);
     if (bytes.length > 256) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('备注超过 256 字节限制（当前 ${bytes.length} 字节）')),
+        SnackBar(
+          content: Text(
+            Language.of(
+              context,
+            ).uiCommentExceedsByteLimit((bytes.length).toString()),
+          ),
+        ),
       );
       return false;
     }
@@ -175,9 +182,11 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
     if (!_validateAddress() || !_validateRemark()) return;
     final proposerRoleCode = _proposerRoleCodeController.text.trim();
     if (proposerRoleCode.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请输入提案发起岗位码')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiPleaseEnterTheProposal),
+        ),
+      );
       return;
     }
 
@@ -251,7 +260,13 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('提案已创建（#${result.proposalId}），等待岗位选民投票')),
+        SnackBar(
+          content: Text(
+            Language.of(
+              context,
+            ).uiProposalCreatedWaitingFor((result.proposalId).toString()),
+          ),
+        ),
       );
       Navigator.of(context).pop(true);
     } on AccountSecurityException catch (e) {
@@ -261,9 +276,13 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
       ).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('提交失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).uiSubmissionFailed((e).toString()),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -314,7 +333,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '发起安全基金转账提案',
+          Language.of(context).proposeASafetyFund,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -347,8 +366,10 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
               TextField(
                 controller: _proposerRoleCodeController,
                 maxLength: 64,
-                decoration: const InputDecoration(
-                  hintText: '国家储委会委员岗位码',
+                decoration: InputDecoration(
+                  hintText: Language.of(
+                    context,
+                  ).uiStateReserveCommitteeMember,
                   filled: true,
                   fillColor: AppTheme.surfaceMuted,
                   border: OutlineInputBorder(),
@@ -364,7 +385,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
               TextField(
                 controller: _beneficiaryController,
                 decoration: InputDecoration(
-                  hintText: '输入 CC58 格式地址',
+                  hintText: Language.of(context).uiEnterAddressInCc,
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -416,7 +437,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                 ),
                 inputFormatters: [ThousandSeparatorFormatter()],
                 decoration: InputDecoration(
-                  hintText: '输入金额',
+                  hintText: Language.of(context).enterTheAmount,
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -448,7 +469,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                     borderSide: const BorderSide(color: AppTheme.danger),
                   ),
                   errorText: _amountError,
-                  suffixText: '元',
+                  suffixText: Language.of(context).uiYuan547,
                 ),
                 style: TextStyle(fontSize: AppLayout.scaled(context, 14)),
               ),
@@ -478,7 +499,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                 }),
                 maxLines: 3,
                 decoration: InputDecoration(
-                  hintText: '输入备注收1.00元备注手续费。',
+                  hintText: Language.of(context).memoFeeNotice,
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -524,7 +545,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                           ),
                         )
                       : Text(
-                          '提交安全基金转账提案',
+                          Language.of(context).submitSafetyFundTransfer,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 16),
                             fontWeight: FontWeight.w600,
@@ -662,7 +683,9 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
         SizedBox(width: AppLayout.scaledValue(10)),
         Expanded(
           child: Text(
-            '${widget.institution.shortName}（安全基金）',
+            Language.of(
+              context,
+            ).safetyFund((widget.institution.shortName).toString()),
             style: TextStyle(
               fontSize: AppLayout.scaledValue(15),
               fontWeight: FontWeight.w600,

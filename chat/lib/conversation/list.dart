@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:citizen_system/theme.dart';
 
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 呈现会话概览、搜索和滑动操作，协调菜单布局及防重复动作。 / Present session overview, search and sliding operations, and coordinate menu layout and anti-duplication actions.
 
@@ -82,7 +83,7 @@ class ChatSectionHeader<T> extends StatelessWidget {
                 border: Border.all(color: AppTheme.primary, width: 1.25),
               ),
               child: IconButton(
-                tooltip: '新建',
+                tooltip: Language.of(buttonContext).uiNew,
                 padding: EdgeInsets.zero,
                 iconSize: AppLayout.scaled(context, 16),
                 constraints: BoxConstraints.tightFor(
@@ -462,7 +463,9 @@ class _ConversationTileState extends State<_ConversationTile> {
                                               ),
                                             ),
                                             Tooltip(
-                                              message: '已置顶',
+                                              message: Language.of(
+                                                context,
+                                              ).uiPinned,
                                               child: Icon(
                                                 Icons.push_pin_rounded,
                                                 key: ValueKey(
@@ -483,7 +486,9 @@ class _ConversationTileState extends State<_ConversationTile> {
                                       ),
                                       Text(
                                         item.subtitle.trim().isEmpty
-                                            ? '暂无消息'
+                                            ? Language.of(
+                                                context,
+                                              ).noMessagesYet
                                             : item.subtitle.trim(),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -577,7 +582,7 @@ class _SearchEntry extends StatelessWidget {
                 SizedBox(width: AppLayout.scaled(context, 8)),
                 Expanded(
                   child: Text(
-                    '搜索会话、联系人和聊天记录',
+                    Language.of(context).uiSearchConversationsContactsAnd,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -616,8 +621,10 @@ class _ChatEntryMenu<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     // 按实际字形、文字倍率和图标测量，保留原基准最小宽度及屏幕边界。 / According to the actual glyph, text magnification and icon measurement, the original minimum width and screen boundary are retained.
-    final labelStyle = Theme.of(context).textTheme.bodyMedium!
-        .copyWith(color: Colors.white, fontSize: AppLayout.scaled(context, 15));
+    final labelStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
+      color: Colors.white,
+      fontSize: AppLayout.scaled(context, 15),
+    );
     final maximumWidth = math.max(0.0, screenWidth - _edgeGap * 2);
     final contentInset =
         38 + AppLayout.scaled(context, 20) + AppLayout.scaled(context, 12);
@@ -791,7 +798,10 @@ class _ChatConnectionIndicatorState extends State<ChatConnectionIndicator>
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(width: 23),
-          const Text('连接中', style: TextStyle(color: AppTheme.primary)),
+          Text(
+            Language.of(context).uiConnecting,
+            style: TextStyle(color: AppTheme.primary),
+          ),
           const SizedBox(width: 2),
           ExcludeSemantics(
             child: Row(

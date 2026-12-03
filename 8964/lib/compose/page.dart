@@ -28,6 +28,7 @@ import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 装配固定类型发布编辑器，按CID隔离草稿、媒体和发布生命周期。 / Install a fixed type publishing editor that isolates drafts, media, and publishing lifecycle by CID.
 
@@ -515,7 +516,9 @@ class _SquareComposePageState extends State<SquareComposePage>
                       maintainState: true,
                       replacement: Center(
                         child: Text(
-                          snapshot.hasError ? '本机身份读取失败，请返回重试' : '正在读取本机身份',
+                          snapshot.hasError
+                              ? Language.of(context).couldNotReadThe
+                              : Language.of(context).readingTheIdentityOn,
                         ),
                       ),
                       child: IgnorePointer(
@@ -607,7 +610,7 @@ class _SquareComposePageState extends State<SquareComposePage>
     final selected = await showDialog<SquarePostVisibility>(
       context: context,
       builder: (dialog) => SimpleDialog(
-        title: const Text('选择可见'),
+        title: Text(Language.of(context).uiSelectVisible),
         children: [
           RadioGroup<SquarePostVisibility>(
             groupValue: owner.visibility,
@@ -661,8 +664,12 @@ class _SquareComposePageState extends State<SquareComposePage>
             final cid = draft?.cid;
             if (cid == null || cid.isEmpty) {
               return Scaffold(
-                appBar: AppBar(title: const Text('草稿箱')),
-                body: const Center(child: Text('本机身份信息暂不可用')),
+                appBar: AppBar(title: Text(Language.of(context).uiDraftBox)),
+                body: Center(
+                  child: Text(
+                    Language.of(context).uiLocalIdentityInformationIs,
+                  ),
+                ),
               );
             }
             return DraftsPage(
@@ -820,7 +827,9 @@ class _SquareComposePageState extends State<SquareComposePage>
       _autosaveTimer?.cancel();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.completionWarning ?? '已发布'),
+          content: Text(
+            result.completionWarning ?? Language.of(context).published,
+          ),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -903,7 +912,11 @@ class _TopBar extends StatelessWidget {
               padding: EdgeInsets.only(left: AppLayout.scaled(context, 8)),
               child: TextButton(
                 onPressed: canCancel ? onCancel : null,
-                child: Text(publishing ? '停止' : '取消'),
+                child: Text(
+                  publishing
+                      ? Language.of(context).stop
+                      : MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
               ),
             ),
           ),
@@ -916,7 +929,7 @@ class _TopBar extends StatelessWidget {
                 children: [
                   TextButton(
                     onPressed: publishing ? null : onDrafts,
-                    child: const Text('草稿'),
+                    child: Text(Language.of(context).uiDraft),
                   ),
                   SizedBox(width: AppLayout.scaled(context, 2)),
                   Tooltip(
@@ -946,7 +959,7 @@ class _TopBar extends StatelessWidget {
                       ),
                       child: Text(
                         publishing
-                            ? '发布中'
+                            ? Language.of(context).publishing
                             : recovering
                             ? '恢复'
                             : '发布',
@@ -1007,8 +1020,9 @@ class _IdentityBar extends StatelessWidget {
                   onPressed: onVisibility,
                   style: TextButton.styleFrom(
                     backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                    disabledBackgroundColor: Theme.of(context)
-                        .scaffoldBackgroundColor,
+                    disabledBackgroundColor: Theme.of(
+                      context,
+                    ).scaffoldBackgroundColor,
                     foregroundColor: AppTheme.primary,
                     disabledForegroundColor: AppTheme.primary,
                     side: const BorderSide(color: AppTheme.primary),
@@ -1028,10 +1042,9 @@ class _IdentityBar extends StatelessWidget {
                                         .inputDecorationTheme
                                         .hintStyle
                                         ?.fontSize ??
-                                    Theme.of(context)
-                                        .textTheme
-                                        .bodyLarge
-                                        ?.fontSize,
+                                    Theme.of(
+                                      context,
+                                    ).textTheme.bodyLarge?.fontSize,
                               )
                             : null,
                       ),
@@ -1060,9 +1073,8 @@ class _IdentityBar extends StatelessWidget {
 // 定义编辑器提交载荷、不可变快照及草稿媒体保存接口。 / Define the editor submission load, immutable snapshot, and draft media storage interface.
 
 /// 选中媒体后把临时文件持久化到当前 CID 草稿目录；null 时沿用原路径。 / After selecting a media, the temporary file is persisted to the current CID draft directory; otherwise, it is used with the original path.
-typedef ComposeMediaPersistor = Future<SquareLocalMediaDraft> Function(
-  SquareLocalMediaDraft media,
-);
+typedef ComposeMediaPersistor =
+    Future<SquareLocalMediaDraft> Function(SquareLocalMediaDraft media);
 
 /// 各模式子编辑器交给发布壳的统一载荷：校验失败带 [error]，否则带发布所需字段。 / Each mode sub-editor is given a unified payload to the release shell: error message [error] if validation fails, otherwise include the fields required for release.
 class ComposePayload {

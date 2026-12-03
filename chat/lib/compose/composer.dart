@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 统一文本、语音、表情和功能输入，管理录音手势及面板布局。 / Unify text, voice, expression and function input, and manage recording gestures and panel layout.
 
@@ -230,7 +231,7 @@ class _ComposerBarState extends State<ComposerBar> {
         onEditingComplete: () {},
         onSubmitted: _submit,
         decoration: InputDecoration(
-          hintText: '输入消息',
+          hintText: Language.of(context).uiEnterMessage,
           isDense: true,
           isCollapsed: true,
           // 聊天输入栏必须覆盖全局表单 52px 最小高度，否则正式主题会把 / The chat input bar must cover the minimum height of the global form 52px, otherwise the official theme will
@@ -300,8 +301,9 @@ class _ComposerBarState extends State<ComposerBar> {
           color: widget.recording
               ? _cancelBySlide
                     ? Colors.red.withValues(alpha: 0.14)
-                    : Theme.of(context).colorScheme.secondary
-                          .withValues(alpha: 0.14)
+                    : Theme.of(
+                        context,
+                      ).colorScheme.secondary.withValues(alpha: 0.14)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(AppLayout.scaled(context, 10)),
         ),

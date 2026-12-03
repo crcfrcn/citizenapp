@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_scanner/display.dart' show AppQrImage;
@@ -95,7 +96,7 @@ void suite26() {
           Provider<WalletNavigation>.value(value: navigation),
           Provider<ClearingBankDirectory>.value(value: _BankDirectory()),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           theme: AppTheme.lightTheme,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
@@ -336,7 +337,7 @@ void suite27() {
               value: directory ?? _BankDirectory(),
             ),
           ],
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: ListView(
                 children: [WalletActionCard(accountId: accountId)],
@@ -551,7 +552,7 @@ void suite27() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: WithdrawPage(
             accountId: accountId,
             directory: directory,
@@ -611,7 +612,7 @@ void suite27() {
 
     Widget host(Widget body) => RepaintBoundary(
       key: boundaryKey,
-      child: MaterialApp(
+      child: TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(body: body),
       ),

@@ -1,15 +1,20 @@
 // 发起入口、说明及原占位页面。 / Launch the entrance, description and the original place-occupying page.
 
-import 'package:citizen_citizen/page.dart' show GovernanceNavigation, InstitutionPayment;
+import 'package:citizen_citizen/page.dart'
+    show GovernanceNavigation, InstitutionPayment;
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_citizen/proposal/data.dart' show ProposalCapabilityRegistry, ProposalKind, ProposalSubject;
+import 'package:citizen_citizen/proposal/data.dart'
+    show ProposalCapabilityRegistry, ProposalKind, ProposalSubject;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo, OrgType;
-import 'package:citizen_citizen/proposal/service.dart' show ProposalLimitService;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionInfo, OrgType;
+import 'package:citizen_citizen/proposal/service.dart'
+    show ProposalLimitService;
 import 'package:citizen_citizen/runtime/page.dart' show RuntimeUpgradePage;
+import 'package:language/language.dart';
 
 // 将机构转换为提案主体，按统一能力清单展示发起入口。 / Convert the institution into the main body of the proposal, and display the launch entrance according to the unified capacity list.
 
@@ -58,7 +63,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '发起提案',
+          Language.of(context).uiInitiateProposal,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -164,7 +169,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
                         SizedBox(width: AppLayout.scaled(context, 8)),
                         Expanded(
                           child: Text(
-                            '请先激活机构签名钱包；能否发起由链上身份CID号 与岗位码共同校验',
+                            Language.of(context).activateTheInstitutionS,
                             style: TextStyle(
                               fontSize: AppLayout.scaled(context, 12),
                               color: AppTheme.textTertiary,
@@ -258,7 +263,7 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
         Padding(
           padding: EdgeInsets.only(top: AppLayout.scaledValue(8)),
           child: Text(
-            '本机构暂无可发起的提案',
+            Language.of(context).uiThisOrganizationCurrentlyHas,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(13),
               color: AppTheme.textTertiary,
@@ -449,16 +454,17 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('提案数量已达上限'),
+            title: Text(Language.of(context).uiTheNumberOfProposals),
             content: Text(
-              '本机构当前有 ${activeIds.length} 个活跃提案，'
-              '已达上限 ${ProposalLimitService.maxActiveProposalsPerSubject} 个。'
-              '请等待现有提案完成后再发起新提案。',
+              Language.of(context).uiTheOrganizationCurrentlyHas(
+                (activeIds.length).toString(),
+                (ProposalLimitService.maxActiveProposalsPerSubject).toString(),
+              ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('知道了'),
+                child: Text(Language.of(context).uiGotIt),
               ),
             ],
           ),
@@ -475,15 +481,21 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
           Navigator.of(context).pop(true);
         }
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('${name ?? "该"}功能开发中')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiFunctionIsUnderDevelopment((name ?? "该").toString()),
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('公民链状态暂时不可用')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiCitizenChainStatusIs)),
+      );
     }
   }
 
@@ -634,10 +646,11 @@ class LegislationIntroPage extends StatelessWidget {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '发起立法',
+          Language.of(context).uiInitiateLegislation,
           style: TextStyle(
-              fontSize: AppLayout.scaled(context, 17),
-              fontWeight: FontWeight.w700),
+            fontSize: AppLayout.scaled(context, 17),
+            fontWeight: FontWeight.w700,
+          ),
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
@@ -648,33 +661,37 @@ class LegislationIntroPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          _buildHeader(),
+          _buildHeader(context),
           SizedBox(height: AppLayout.scaled(context, 18)),
           _buildInfoCard(
             icon: Icons.gavel_outlined,
             title: '立法是什么',
-            body: '法律以「章 > 节 > 条 > 款」结构化上链。立法、修法、废法都通过提案 + 投票通过后生效，'
+            body:
+                '法律以「章 > 节 > 条 > 款」结构化上链。立法、修法、废法都通过提案 + 投票通过后生效，'
                 '不再修改链上代码。公民可在本端查看全部法律与历史版本。',
           ),
           SizedBox(height: AppLayout.scaled(context, 12)),
           _buildInfoCard(
             icon: Icons.desktop_windows_outlined,
             title: '发起位置',
-            body: '立法 / 修法 / 废法提案只在电脑节点端发起——条款结构化编辑在手机上不便操作。'
+            body:
+                '立法 / 修法 / 废法提案只在电脑节点端发起——条款结构化编辑在手机上不便操作。'
                 'citizenapp 端只负责说明、查看法律和参与表决。',
           ),
           SizedBox(height: AppLayout.scaled(context, 12)),
           _buildInfoCard(
             icon: Icons.how_to_vote_outlined,
             title: '表决流程',
-            body: '提案创建后出现在立法机构详情页。管理员按代表机构席位表决；通过后由行政首长签署，'
+            body:
+                '提案创建后出现在立法机构详情页。管理员按代表机构席位表决；通过后由行政首长签署，'
                 '否决或超时进入三人会签；修宪还需护宪大法官终审；特别案叠加公民公投。',
           ),
           SizedBox(height: AppLayout.scaled(context, 12)),
           _buildInfoCard(
             icon: Icons.verified_outlined,
             title: '生效结果',
-            body: '表决通过并完成签署后写入链上法律，到生效区块自动转为生效版本。'
+            body:
+                '表决通过并完成签署后写入链上法律，到生效区块自动转为生效版本。'
                 '真实状态以投票引擎记录为准（投票中、已否决、已生效）。',
           ),
         ],
@@ -682,7 +699,7 @@ class LegislationIntroPage extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(AppLayout.scaledValue(16)),
@@ -712,7 +729,7 @@ class LegislationIntroPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '发起立法',
+                  Language.of(context).uiInitiateLegislation,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(18),
                     fontWeight: FontWeight.w700,
@@ -721,7 +738,7 @@ class LegislationIntroPage extends StatelessWidget {
                 ),
                 SizedBox(height: AppLayout.scaledValue(4)),
                 Text(
-                  '请在电脑节点端发起，本端查看法律并参与表决。',
+                  Language.of(context).submitTheProposalIn,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(13),
                     height: 1.4,
@@ -752,8 +769,7 @@ class LegislationIntroPage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon,
-              size: AppLayout.scaledValue(20), color: AppTheme.primary),
+          Icon(icon, size: AppLayout.scaledValue(20), color: AppTheme.primary),
           SizedBox(width: AppLayout.scaledValue(12)),
           Expanded(
             child: Column(
@@ -815,14 +831,21 @@ class ProposalPlaceholderPage extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.construction_outlined,
-                size: AppLayout.scaled(context, 44),
-                color: AppTheme.textTertiary),
+            Icon(
+              Icons.construction_outlined,
+              size: AppLayout.scaled(context, 44),
+              color: AppTheme.textTertiary,
+            ),
             SizedBox(height: AppLayout.scaled(context, 12)),
-            Text('「$kind」提案功能开发中',
-                style: TextStyle(
-                    fontSize: AppLayout.scaled(context, 14),
-                    color: AppTheme.textSecondary)),
+            Text(
+              Language.of(
+                context,
+              ).uiProposalFunctionIsUnder((kind).toString()),
+              style: TextStyle(
+                fontSize: AppLayout.scaled(context, 14),
+                color: AppTheme.textSecondary,
+              ),
+            ),
           ],
         ),
       ),

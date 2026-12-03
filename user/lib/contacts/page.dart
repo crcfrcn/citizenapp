@@ -3,21 +3,45 @@
 import 'package:citizen_system/format.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_scanner/sign.dart' show signCitizenPayload;
-import 'package:citizen_user/contacts/service.dart' show ContactSyncPhase, ContactSyncState, UserContact, UserContactService, addUserQrContact, compareContactKeys, contactImportFailure;
+import 'package:citizen_user/contacts/service.dart'
+    show
+        ContactSyncPhase,
+        ContactSyncState,
+        UserContact,
+        UserContactService,
+        addUserQrContact,
+        compareContactKeys,
+        contactImportFailure;
 import 'package:provider/provider.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileApi, CitizenProfileCache, CitizenProfileMediaCache, CitizenProfileMediaSnapshot, ProfilePresentation;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution;
-import 'package:citizen_user/profile/page.dart' show ProfileAvatar, UserProfilePage;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileApi,
+        CitizenProfileCache,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot,
+        ProfilePresentation;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution;
+import 'package:citizen_user/profile/page.dart'
+    show ProfileAvatar, UserProfilePage;
 import 'package:citizen_user/api.dart' show SquareApiException, SquareApiStage;
-import 'package:citizen_user/context.dart' show ContactPickMode, CurrentUserContext, DirectChatOpener, IdentityBinding, UserNavigation;
+import 'package:citizen_user/context.dart'
+    show
+        ContactPickMode,
+        CurrentUserContext,
+        DirectChatOpener,
+        IdentityBinding,
+        UserNavigation;
 import 'package:citizen_user/membership/service.dart' show MembershipRevision;
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/identity/badge.dart' show IdentityRegisterGuide;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
+import 'package:language/language.dart';
 
 // 以本地优先通讯录展示联系人，提供主页、转账、私聊及备注和删除操作。 / Display contacts with local priority address book, and provide home page, transfer, private chat, notes and deletion operations.
 
@@ -518,7 +542,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
     final remark = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('修改私人备注'),
+        title: Text(Language.of(dialogContext).uiModifyPrivateNote),
         content: Form(
           key: formKey,
           child: TextFormField(
@@ -533,21 +557,27 @@ class _ContactBookPageState extends State<ContactBookPage> {
                 return '备注只能输入中英文，可留空';
               }
             },
-            decoration: const InputDecoration(hintText: '可留空'),
+            decoration: InputDecoration(
+              hintText: Language.of(dialogContext).uiCanBeLeftBlank,
+            ),
             onChanged: (value) => draftRemark = value,
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           FilledButton(
             onPressed: () {
               if (formKey.currentState?.validate() != true) return;
               Navigator.of(dialogContext).pop(draftRemark.trim());
             },
-            child: const Text('保存'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).saveButtonLabel,
+            ),
           ),
         ],
       ),
@@ -589,11 +619,15 @@ class _ContactBookPageState extends State<ContactBookPage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, update) => AlertDialog(
-          title: const Text('删除联系人'),
+          title: Text(Language.of(dialogContext).uiDeleteContact),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('确定从通讯录删除“${_contactDisplayName(contact)}”？'),
+              Text(
+                Language.of(dialogContext).uiAreYouSureYou1177(
+                  (_contactDisplayName(contact)).toString(),
+                ),
+              ),
               if (_contacts.length > 1)
                 SizedBox(
                   height: 240,
@@ -622,7 +656,9 @@ class _ContactBookPageState extends State<ContactBookPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
             ),
             TextButton(
               style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
@@ -631,7 +667,9 @@ class _ContactBookPageState extends State<ContactBookPage> {
                   : () => Navigator.of(
                       dialogContext,
                     ).pop(Set<String>.of(selected)),
-              child: const Text('删除'),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).deleteButtonTooltip,
+              ),
             ),
           ],
         ),
@@ -734,12 +772,12 @@ class _ContactBookPageState extends State<ContactBookPage> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: const Text('我的通讯录'),
+        title: Text(Language.of(context).uiMyAddressBook),
         centerTitle: true,
         actions: [
           if (!_unregistered)
             IconButton(
-              tooltip: '扫码添加联系人',
+              tooltip: Language.of(context).uiScanTheQrCode1179,
               onPressed: _scanContactQr,
               icon: SvgPicture.asset(
                 'packages/citizen_assets/icons/scan-line.svg',
@@ -776,7 +814,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
             controller: _searchController,
             onChanged: (value) => setState(() => _query = value),
             decoration: InputDecoration(
-              hintText: '搜索昵称、备注或身份CID号',
+              hintText: Language.of(context).uiSearchForNicknameRemarks,
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _query.isEmpty
                   ? null
@@ -805,7 +843,9 @@ class _ContactBookPageState extends State<ContactBookPage> {
               padding: EdgeInsets.symmetric(
                 vertical: AppLayout.scaledValue(56),
               ),
-              child: const Center(child: Text('没有匹配的联系人')),
+              child: Center(
+                child: Text(Language.of(context).uiNoMatchingContacts),
+              ),
             )
           else
             for (final contact in visible) ...[
@@ -983,7 +1023,9 @@ class _ContactCard extends StatelessWidget {
                       if (remark.isNotEmpty) ...[
                         SizedBox(height: AppLayout.scaled(context, 3)),
                         Text(
-                          '备注：$remark',
+                          Language.of(
+                            context,
+                          ).uiNote1183((remark).toString()),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -995,7 +1037,9 @@ class _ContactCard extends StatelessWidget {
                       ],
                       SizedBox(height: AppLayout.scaled(context, 3)),
                       Text(
-                        '身份CID号：${formatIdentityCidText(contact.cidNumber)}',
+                        Language.of(context).uiIdentityCidNumber(
+                          (formatIdentityCidText(contact.cidNumber)).toString(),
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1021,23 +1065,23 @@ class _ContactCard extends StatelessWidget {
                       _ContactMenuAction.rename => onRename(),
                       _ContactMenuAction.delete => onDelete(),
                     },
-                    itemBuilder: (_) => const [
+                    itemBuilder: (_) => [
                       PopupMenuItem(
                         value: _ContactMenuAction.transfer,
-                        child: Text('转账'),
+                        child: Text(Language.of(context).transferMoney),
                       ),
                       PopupMenuItem(
                         value: _ContactMenuAction.message,
-                        child: Text('私信'),
+                        child: Text(Language.of(context).uiPrivateMessage),
                       ),
                       PopupMenuItem(
                         value: _ContactMenuAction.rename,
-                        child: Text('修改备注'),
+                        child: Text(Language.of(context).uiModifyRemarks),
                       ),
                       PopupMenuItem(
                         value: _ContactMenuAction.delete,
                         child: Text(
-                          '删除联系人',
+                          Language.of(context).uiDeleteContact,
                           style: TextStyle(color: AppTheme.danger),
                         ),
                       ),
@@ -1088,7 +1132,7 @@ class _SyncBanner extends StatelessWidget {
             SizedBox(width: AppLayout.scaled(context, 6)),
             Text(
               state.retryByPull
-                  ? '同步失败，请下拉重试'
+                  ? Language.of(context).syncFailedPullDown
                   : state.stage == SquareApiStage.identity ||
                         state.stage == SquareApiStage.registration ||
                         state.errorCode == 'device_not_registered' ||
@@ -1127,7 +1171,7 @@ class _ContactsLoadingNotice extends StatelessWidget {
           ),
           SizedBox(height: AppLayout.scaled(context, 16)),
           Text(
-            '正在读取本地通讯录',
+            Language.of(context).uiReadingLocalAddressBook,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 17),
               fontWeight: FontWeight.w700,
@@ -1158,15 +1202,15 @@ class _EmptyContacts extends StatelessWidget {
           ),
           SizedBox(height: AppLayout.scaled(context, 16)),
           Text(
-            '通讯录还是空的',
+            Language.of(context).uiTheAddressBookIs,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 19),
               fontWeight: FontWeight.w700,
             ),
           ),
           SizedBox(height: AppLayout.scaled(context, 8)),
-          const Text(
-            '扫描其他用户的二维码添加联系人，云端同步后换设备也能恢复。',
+          Text(
+            Language.of(context).uiScanOtherUsersQr,
             textAlign: TextAlign.center,
             style: TextStyle(color: AppTheme.textSecondary, height: 1.5),
           ),

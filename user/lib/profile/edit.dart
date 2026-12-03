@@ -6,10 +6,20 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileApi, CitizenProfileCache, CitizenProfileMediaCache, CitizenProfileMediaSnapshot, ProfileAssetService, ProfilePresentation;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileApi,
+        CitizenProfileCache,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot,
+        ProfileAssetService,
+        ProfilePresentation;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/api.dart' show SquareApiException, SquarePreflightException, SquareSession;
+import 'package:citizen_user/api.dart'
+    show SquareApiException, SquarePreflightException, SquareSession;
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 编辑本人公开昵称、签名、头像及背景并提交资料更新。 / Edit your own nickname, signature, avatar and background and submit information updates.
 
@@ -185,16 +195,18 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
         final resume = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('恢复上次修改'),
-            content: const Text('远端资料与上次待保存内容不同，是否继续保存上次修改？'),
+            title: Text(Language.of(context).uiRevertLastModification),
+            content: Text(Language.of(context).uiTheRemoteDataIs),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('取消'),
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('继续保存'),
+                child: Text(Language.of(context).uiContinueToSave),
               ),
             ],
           ),
@@ -346,7 +358,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
     final defaults = ProfilePresentation.forIdentityKey(widget.cidNumber);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('编辑资料'),
+        title: Text(Language.of(context).uiEditProfile),
         centerTitle: true,
         actions: [
           TextButton(
@@ -357,7 +369,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
                     height: AppLayout.scaled(context, 18),
                     child: const CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('保存'),
+                : Text(MaterialLocalizations.of(context).saveButtonLabel),
           ),
         ],
       ),
@@ -393,9 +405,9 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
             TextField(
               controller: _nameController,
               maxLength: _displayNameMax,
-              decoration: const InputDecoration(
-                labelText: '公开昵称',
-                hintText: '给自己起个名字',
+              decoration: InputDecoration(
+                labelText: Language.of(context).uiPublicNickname,
+                hintText: Language.of(context).uiGiveYourselfAName,
               ),
             ),
             SizedBox(height: AppLayout.scaled(context, 16)),
@@ -405,7 +417,7 @@ class _CitizenProfileEditPageState extends State<CitizenProfileEditPage> {
                 controller: _bioController,
                 maxLines: 4,
                 decoration: InputDecoration(
-                  labelText: '个性签名',
+                  labelText: Language.of(context).bio,
                   alignLabelWithHint: true,
                   counterText: '${value.text.length}/$_bioMax',
                   errorText: _bioError(value.text),
@@ -466,14 +478,14 @@ class _AssetRow extends StatelessWidget {
               border: Border.all(color: AppTheme.border),
             ),
             clipBehavior: Clip.antiAlias,
-            child: _buildContent(),
+            child: _buildContent(context),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildContent() {
+  Widget _buildContent(BuildContext context) {
     final bytes = preview;
     if (bytes != null) {
       return Image.memory(bytes, fit: BoxFit.cover);
@@ -483,10 +495,12 @@ class _AssetRow extends StatelessWidget {
       return Image.file(
         File(path),
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const Center(child: Text('本地图片读取失败')),
+        errorBuilder: (_, _, _) =>
+            Center(child: Text(Language.of(context).couldNotReadThe74)),
       );
     }
-    if (userImageSet) return const Center(child: Text('本地尚未保存图片'));
+    if (userImageSet)
+      return Center(child: Text(Language.of(context).theImageHasNot));
     return _fallback();
   }
 

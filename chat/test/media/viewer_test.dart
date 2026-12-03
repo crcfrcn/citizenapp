@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证拍摄页手势提示及三分钟录像上限。 / Verify the gesture prompts on the shooting page and the upper limit of three-minute video recording.
 
@@ -14,7 +15,7 @@ void _registerCameraCapture() {
   });
 
   testWidgets('拍摄页明确展示点按拍照和长按录像手势', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: CameraCapturePage()));
+    await tester.pumpWidget(const TestLanguageApp(home: CameraCapturePage()));
     await tester.pump();
     expect(find.text('点按拍照，长按录像'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-camera-shutter')), findsOneWidget);
@@ -32,7 +33,7 @@ void _registerImageViewerPage() {
     String? savedPath;
     String? savedName;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ImageViewerPage(
           filePath: '/tmp/gmb-viewer-none.png',
           fileName: 'photo.png',
@@ -59,7 +60,7 @@ void _registerImageViewerPage() {
 
   testWidgets('ImageViewerPage 保存失败时提示失败', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ImageViewerPage(
           filePath: '/tmp/gmb-viewer-none2.png',
           fileName: 'none.png',
@@ -84,7 +85,7 @@ void _registerMediaPicker() {
   ) async {
     late BuildContext context;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Builder(
           builder: (value) {
             context = value;
@@ -158,14 +159,16 @@ void _registerVoiceMessagePlayer() {
 
   testWidgets('未到达的语音气泡显示下载入口并走既有附件回调', (tester) async {
     var downloads = 0;
-    const message = Message.audio(
-      id: 'audio-1',
-      authorId: 'peer',
-      source: '',
-      duration: Duration(seconds: 12),
-    ) as AudioMessage;
+    const message =
+        Message.audio(
+              id: 'audio-1',
+              authorId: 'peer',
+              source: '',
+              duration: Duration(seconds: 12),
+            )
+            as AudioMessage;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: VoiceMessagePlayer(
             message: message,

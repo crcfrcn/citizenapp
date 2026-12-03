@@ -57,6 +57,7 @@ import 'package:citizen_network/auth.dart' show bytesToHex;
 import 'package:citizen_system/format.dart';
 import 'dart:ui';
 import 'package:citizen_scanner/display.dart';
+import 'package:language/language.dart';
 
 // 按当前身份和访问结果呈现用户主页、分类内容及关系操作。 / Present the user's homepage, classified content and relationship operation according to the current identity and access results.
 
@@ -1007,17 +1008,21 @@ class _UserProfilePageState extends State<UserProfilePage>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('注销用户'),
-        content: const Text('注销将立即硬删除你在公民广场/私信的全部数据，无冷静期、不可恢复，链上数据不受注销影响。'),
+        title: Text(Language.of(dialogContext).uiLogOutUser),
+        content: Text(
+          Language.of(dialogContext).uiLoggingOutWillImmediately,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('确认注销'),
+            child: Text(Language.of(dialogContext).uiConfirmLogout),
           ),
         ],
       ),
@@ -1255,7 +1260,9 @@ class _UserProfilePageState extends State<UserProfilePage>
 
   Widget _tabBody(ProfileTab tab) {
     if (_selfStatus == _SelfStatus.cached) {
-      return const Center(child: Text('身份核验完成后显示动态'));
+      return Center(
+        child: Text(Language.of(context).uiDisplayUpdatesAfterIdentity),
+      );
     }
     final session = _session;
     final revision = _postsRevision;
@@ -1339,7 +1346,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     // 他人缓存不能作为访问许可；直接构造页面也必须经过同一服务端检查。 / Other people's caches cannot be used as access permission; direct construction pages must also be checked by the same server.
     if (!_accessAllowed) {
       return Scaffold(
-        appBar: AppBar(title: const Text('用户主页')),
+        appBar: AppBar(title: Text(Language.of(context).uiUserHomepage)),
         body: Center(
           child: _accessError == null
               ? const CircularProgressIndicator()
@@ -1349,7 +1356,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                     Text(_accessError!),
                     TextButton(
                       onPressed: () => _resolvePageAccess(),
-                      child: const Text('重试'),
+                      child: Text(Language.of(context).retry),
                     ),
                   ],
                 ),
@@ -1750,7 +1757,9 @@ class _IdentityDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final cid = formatIdentityCidText(cidNumber.trim());
     return Text(
-      cid.isEmpty ? '身份CID号：暂不可用' : '身份CID号：$cid',
+      cid.isEmpty
+          ? Language.of(context).cidUnavailable
+          : Language.of(context).uiIdentityCidNumber((cid).toString()),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(

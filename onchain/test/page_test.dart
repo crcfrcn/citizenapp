@@ -22,6 +22,7 @@ import 'package:citizen_onchain/service.dart'
 
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_onchain/page.dart'
@@ -345,7 +346,7 @@ void _registerPage() {
             Provider<CitizenSdk>.value(value: core.sdk),
             Provider<WalletTransactionHistoryService>.value(value: history),
           ],
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: OnchainPaymentPanel(
               title: '交易',
               paymentService: service,
@@ -424,7 +425,7 @@ void _registerPage() {
 
   Future<void> openKeyboardForm(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(
           body: OnchainPaymentPanel(
@@ -514,7 +515,7 @@ void _registerPage() {
     final service = _RecipientService(recipient, FLAT_FEE: 137);
     var balanceFen = 10000;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: OnchainPaymentPanel(
           title: '交易',
@@ -621,7 +622,7 @@ void _registerPage() {
     const recipient = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT';
     final service = _RecipientService(recipient);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: OnchainPaymentPanel(
           title: '交易',
@@ -673,7 +674,7 @@ void _registerPage() {
 
   testWidgets('隐藏底层错误行但保留未就绪禁用与同步恢复', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: OnchainPaymentPanel(
           title: '交易',
@@ -726,7 +727,7 @@ void _registerPage() {
   testWidgets('交易页顶栏显示链状态，入口只剩多签账户卡片，扫码收进收款地址框', (tester) async {
     ContactPickMode? openedContactMode;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: TransactionTabPage(
           currentWalletLoader: () async => null,
@@ -806,7 +807,7 @@ void _registerPage() {
     const address = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT';
     final service = _RecipientService(address);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: OnchainPaymentPanel(
           title: '交易',
@@ -874,7 +875,7 @@ void _registerPage() {
         },
       );
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           theme: AppTheme.lightTheme,
           home: OnchainPaymentPanel(
             title: '交易',
@@ -968,7 +969,7 @@ void _registerPage() {
       var current = wallets.first;
       int? pick = 1;
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: OnchainPaymentPanel(
             title: '交易',
             currentWalletLoader: () async => current,
@@ -1062,7 +1063,7 @@ void _registerPage() {
     ];
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: OnchainPaymentPanel(
           title: '交易',
@@ -1121,7 +1122,7 @@ void _registerPage() {
     final balanceAccounts = <String>[];
     final recordAccounts = <String>[];
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: OnchainPaymentPanel(
           title: '交易',
           currentWalletLoader: () {
@@ -1164,7 +1165,7 @@ void _registerPage() {
     const recipient = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT';
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: OnchainPaymentPanel(
           title: '交易',
@@ -1197,6 +1198,13 @@ void _registerPage() {
       ),
     );
     expect(gmbMark.width, 18);
+    final currency = find
+        .ancestor(of: find.text('GMB'), matching: find.byType(SizedBox))
+        .first;
+    expect(
+      tester.getSize(currency).width,
+      closeTo(AppLayout.scaledValue(90), 0.01),
+    );
     expect(gmbMark.height, 18);
     expect(gmbMark.color, AppTheme.primary);
     expect(gmbMark.colorBlendMode, BlendMode.srcIn);
@@ -1215,7 +1223,7 @@ void _registerPage() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: OnchainPaymentPanel(
           title: '交易',
@@ -1275,7 +1283,7 @@ void _registerPage() {
 void _registerFields() {
   Future<Size> fieldSize(WidgetTester tester, {Widget? suffixIcon}) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SizedBox(
             width: 320,
@@ -1375,7 +1383,7 @@ void _registerDialog() {
             ),
           ),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: OnchainPaymentPanel(
               dialog: true,
@@ -1538,7 +1546,7 @@ void _registerDialog() {
           Provider<CitizenBalances>.value(value: balances),
           Provider<AccountSecurityService>.value(value: security),
         ],
-        child: MaterialApp(
+        child: TestLanguageApp(
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(2),

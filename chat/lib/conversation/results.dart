@@ -3,6 +3,7 @@
 import 'package:citizen_system/theme.dart';
 
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 按分区展示聊天搜索结果及提示。 / Display chat search results and prompts by subdivision.
 
@@ -60,9 +61,13 @@ class ChatSearchView extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: const Text('搜索'),
+        title: Text(MaterialLocalizations.of(context).searchFieldLabel),
         actions: [
-          if (hasQuery) TextButton(onPressed: onClear, child: const Text('清除')),
+          if (hasQuery)
+            TextButton(
+              onPressed: onClear,
+              child: Text(Language.of(context).uiClear),
+            ),
         ],
       ),
       body: Column(
@@ -75,7 +80,9 @@ class ChatSearchView extends StatelessWidget {
               autofocus: true,
               onChanged: onQueryChanged,
               decoration: InputDecoration(
-                hintText: '搜索会话、联系人、聊天记录',
+                hintText: Language.of(
+                  context,
+                ).uiSearchConversationsContactsChat,
                 prefixIcon: Icon(
                   Icons.search_rounded,
                   size: AppLayout.scaled(context, 20),
@@ -97,9 +104,17 @@ class ChatSearchView extends StatelessWidget {
             child: !hasQuery
                 ? _SearchHint()
                 : (loading || searching) && noHit
-                ? const Center(child: Text('正在搜索本地内容'))
+                ? Center(
+                    child: Text(
+                      Language.of(context).uiSearchingLocalContent,
+                    ),
+                  )
                 : noHit
-                ? const Center(child: Text('没有找到相关内容'))
+                ? Center(
+                    child: Text(
+                      Language.of(context).uiNoRelevantContentFound,
+                    ),
+                  )
                 : ListView(
                     padding: EdgeInsets.only(
                       bottom: AppLayout.scaled(context, 24),
@@ -168,7 +183,7 @@ class _SearchHint extends StatelessWidget {
           horizontal: AppLayout.scaled(context, 32),
         ),
         child: Text(
-          '输入关键词，搜索会话、联系人与聊天记录',
+          Language.of(context).uiEnterKeywordsToSearch,
           textAlign: TextAlign.center,
           style: TextStyle(color: AppTheme.textTertiary),
         ),

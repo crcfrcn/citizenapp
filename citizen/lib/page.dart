@@ -15,6 +15,7 @@ import 'dart:typed_data';
 
 import 'institution/data.dart' show InstitutionInfo;
 import 'proposal/data.dart' show ProposalContext;
+import 'package:language/language.dart';
 
 // 装配公民域二级导航，惰性创建并保留各业务页面状态。 / Assemble the second-level navigation of the citizen domain, and create and keep the status of each business page.
 
@@ -65,7 +66,7 @@ class _CitizenTabPageState extends State<CitizenTabPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      '提案动态',
+                      Language.of(context).uiProposalDynamics,
                       style: TextStyle(
                         color: AppTheme.textPrimary,
                         fontSize: AppLayout.scaled(context, 17),
@@ -84,7 +85,9 @@ class _CitizenTabPageState extends State<CitizenTabPage> {
                       border: Border.all(color: AppTheme.primary),
                     ),
                     child: Text(
-                      '待我投票 $_pendingVoteCount',
+                      Language.of(
+                        context,
+                      ).uiWaitForMyVote((_pendingVoteCount).toString()),
                       style: TextStyle(
                         color: AppTheme.primary,
                         fontSize: AppLayout.scaled(context, 12),

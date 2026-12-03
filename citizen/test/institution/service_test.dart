@@ -3,12 +3,16 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/database.dart';
+import 'package:citizen_citizen/proposal/data.dart'
+    show ProposalContextResolver;
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_citizen/institution/service.dart'
     show InstitutionChainService;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionIdentity;
+import 'package:citizen_citizen/institution/data.dart'
+    show InstitutionIdentity, InstitutionInfo, InstitutionAccounts;
 
 // 验证人员CID任职、同块当前钱包绑定、岗位席位及失败闭环。 / Verification personnel CID position, current wallet binding in the same block, position seat and failure closed loop.
 
@@ -153,8 +157,11 @@ class Chain extends TestChainReads {
         : sorted;
   }
 
-  InstitutionChainService service() => InstitutionChainService(
+  InstitutionChainService service({
+    Future<List<String>> Function(String)? nameSources,
+  }) => InstitutionChainService(
     network: testCitizenNetwork,
+    getNameInstitutions: nameSources ?? (_) async => [],
     getFinalizedHead: getFinalizedHead,
     getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
     getStorage: getStorage,
@@ -170,6 +177,66 @@ class Chain extends TestChainReads {
 
 void main() {
   TestCitizenSdkHarness();
+  useIsolatedIsar();
+  test('管理员激活仅存本机，提案只使用已激活且仍持有的钱包', () async {
+    final c = Chain();
+    await c.seed();
+    final service = c.service();
+    final resolver = ProposalContextResolver(
+      institutionService: service,
+      getWalletState: () => testCitizenOperation(testCitizenWalletState),
+    );
+    final info = InstitutionInfo(
+      fullName: '测试',
+      shortName: '测试',
+      fullNameZh: '测试',
+      shortNameZh: '测试',
+      fullNameEn: 'Test',
+      shortNameEn: 'Test',
+      cidNumber: institution,
+      orgType: 0,
+      adminCode: 'NRC',
+      accounts: InstitutionAccounts(
+        mainAccountId: testCitizenAccountId,
+        feeAccountId: testCitizenAccountId,
+      ),
+    );
+    expect(
+      (await resolver.resolve(
+        actorCidNumber: institution,
+        knownInstitution: info,
+      )).isAdmin,
+      isFalse,
+    );
+    final reads = c.calls.length, heads = c.heads;
+    await service.activate(c.identity, testCitizenAccountId);
+    expect(c.calls.length, reads);
+    expect(c.heads, heads);
+    expect(
+      (await resolver.resolve(
+        actorCidNumber: institution,
+        knownInstitution: info,
+      )).isAdmin,
+      isTrue,
+    );
+    expect(
+      await service.activatedAccounts(c.identity, [testCitizenAccountId]),
+      {testCitizenAccountId},
+    );
+    await c.seed(owner: 2);
+    expect(
+      (await resolver.resolve(
+        actorCidNumber: institution,
+        knownInstitution: info,
+      )).isAdmin,
+      isFalse,
+    );
+    // 本机激活记录仍存在；已失去任职的钱包不能因此发起提案。
+    expect(
+      await service.activatedAccounts(c.identity, [testCitizenAccountId]),
+      {testCitizenAccountId},
+    );
+  });
   test('名册保留链上总席位和姓名，空席不伪造成任职', () async {
     final c = Chain();
     await c.seed();
@@ -207,7 +274,49 @@ void main() {
     expect(empty.persons, isEmpty);
   });
 
-  test('同轮SDK原节点访问授权仍编码0x18，失去绑定或任职时拒绝', () async {
+  test('缺少个人档案时只显示同块同一人员的法代姓名，冲突拒绝', () async {
+    final c = Chain();
+    await c.seed();
+    List<int> info({String who = person, String given = '明'}) => [
+      for (final value in ['机构', '简称', '机构', '简称', 'Test', 'Test', ''])
+        ...vec(value),
+      1,
+      ...vec('张'),
+      ...vec(given),
+      ...vec(who),
+      78,
+      82,
+      67,
+      0,
+      ...uint(1, 4),
+    ];
+    final service = c.service(
+      nameSources: (cid) async {
+        expect(cid, person);
+        return [institution];
+      },
+    );
+    c.put('PublicEntity', 'Institutions', [text(institution)], info());
+    var roster = await service.fetchRoster(c.identity);
+    expect(roster.persons.single.familyName, '张');
+    expect(roster.persons.single.givenName, '明');
+    expect(c.calls.every((at) => identical(at, c.block)), isTrue);
+
+    c.put('PublicEntity', 'Institutions', [
+      text(institution),
+    ], info(who: resident));
+    roster = await service.fetchRoster(c.identity);
+    expect(roster.persons.single.familyName, isEmpty);
+    expect(roster.persons.single.givenName, isEmpty);
+
+    c.put('PublicEntity', 'Institutions', [text(institution)], info());
+    c.put('PrivateEntity', 'Institutions', [
+      text(institution),
+    ], info(given: '华'));
+    await expectLater(service.fetchRoster(c.identity), throwsFormatException);
+  });
+
+  test('本机激活沿用SDK的0x18签名载荷，已知机构分类时不请求节点', () async {
     final c = Chain();
     await c.seed();
     final account = '0x${'01' * 32}';
@@ -219,14 +328,8 @@ void main() {
     expect(payload.take(4), [0x47, 0x4d, 0x42, 0x18]);
     expect(payload.sublist(36, 40), [78, 82, 67, 0]);
     expect(payload[40], 0);
-    c.rows.remove(hex(c.key('Identity', 'AccountIdByCid', [text(person)])));
-    await expectLater(
-      c.service().buildRoleAccessPayload(
-        identity: c.identity,
-        accountId: account,
-      ),
-      throwsA(isA<StateError>()),
-    );
+    expect(c.calls, isEmpty);
+    expect(c.heads, 0);
   });
 
   test('当前链上人员绑定匹配任职，所有读固定同一最终块', () async {

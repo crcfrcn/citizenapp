@@ -21,6 +21,7 @@ import 'package:citizen_citizen/governance/reader.dart'
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/card.dart';
+import 'package:language/language.dart';
 
 // 展示治理机构分组，支持拖动排序并持久保存本机偏好。 / Display the grouping of governance institutions, support dragging sorting and persistently save local preferences.
 
@@ -331,9 +332,13 @@ class _GovernanceTabState extends State<GovernanceTab> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('保存治理机构顺序失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).uiFailedToSaveGovernance((e).toString()),
+          ),
+        ),
+      );
     }
   }
 
@@ -426,8 +431,8 @@ class _GovernanceTabState extends State<GovernanceTab> {
               ),
               if (_loading) ...[
                 SizedBox(height: AppLayout.scaled(context, 8)),
-                const Text(
-                  '正在读取治理机构',
+                Text(
+                  Language.of(context).uiReadingGovernanceBody,
                   style: TextStyle(color: AppTheme.textTertiary),
                 ),
               ] else if (_loadError != null) ...[
@@ -442,7 +447,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
                     ),
                     TextButton(
                       onPressed: _loadInstitutions,
-                      child: const Text('重试'),
+                      child: Text(Language.of(context).retry),
                     ),
                   ],
                 ),
@@ -497,9 +502,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
         decoration: BoxDecoration(
           color: AppTheme.surfaceCard,
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
-          border: Border.all(
-            color: AppTheme.primary.withValues(alpha: 0.22),
-          ),
+          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.22)),
         ),
         padding: EdgeInsets.symmetric(horizontal: AppLayout.scaledValue(10)),
         child: Row(
@@ -523,7 +526,7 @@ class _GovernanceTabState extends State<GovernanceTab> {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '《公民链白皮书》',
+                  Language.of(context).uiCitizenChainWhitePaper,
                   key: const ValueKey<String>('citizen-whitepaper-title'),
                   maxLines: 1,
                   softWrap: false,
@@ -590,7 +593,8 @@ class _GovernanceTabState extends State<GovernanceTab> {
                 SizedBox(width: AppLayout.scaled(context, 8)),
                 Expanded(
                   child: Text(
-                    institution?.shortName ?? '国家储委会',
+                    institution?.shortName ??
+                        Language.of(context).stateReserveCommittee,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -978,7 +982,7 @@ class ElectionTab extends StatelessWidget {
             ),
             SizedBox(height: AppLayout.scaled(context, 14)),
             Text(
-              '选举',
+              Language.of(context).uiElection,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 17),
                 fontWeight: FontWeight.w700,
@@ -987,7 +991,7 @@ class ElectionTab extends StatelessWidget {
             ),
             SizedBox(height: AppLayout.scaled(context, 8)),
             Text(
-              '具体公权选举业务模块尚未接入，当前不开放选举入口',
+              Language.of(context).uiTheSpecificPublicElection,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 13),

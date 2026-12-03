@@ -104,7 +104,9 @@ Future<void> openGroupChat(
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            accountId.isEmpty ? '请先在「我的 → 我的钱包」添加钱包账户' : '当前默认账户尚未注册身份CID号',
+            accountId.isEmpty
+                ? Language.of(context).uiPleaseAddAWallet
+                : Language.of(context).theDefaultAccountHas,
           ),
         ),
       );
@@ -166,7 +168,11 @@ Future<void> openDirectChat(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(accountId.isEmpty ? '请先添加钱包账户' : '当前默认账户尚未注册身份CID号'),
+          content: Text(
+            accountId.isEmpty
+                ? Language.of(context).addAWalletAccount
+                : Language.of(context).theDefaultAccountHas,
+          ),
         ),
       );
     }
@@ -174,16 +180,18 @@ Future<void> openDirectChat(
   }
   if (peerUserId.trim() == currentUserId) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('不能和自己发起聊天')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiCanTStartA)),
+      );
     }
     return;
   }
   final api = context.read<SquareApiClient?>();
   if (!context.mounted) return;
   if (api?.isBlocked(currentUserId, peerUserId) == true) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('请先在黑名单解除拉黑')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Language.of(context).uiUnblockThisPersonIn)),
+    );
     return;
   }
   await Navigator.of(context).push<void>(

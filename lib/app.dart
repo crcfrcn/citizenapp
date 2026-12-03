@@ -241,13 +241,28 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
 
   late final _registrationCoordinator =
       widget.registrationCoordinator ?? RegistrationCoordinator();
+  Locale? _walletPromptLocale;
+
   void _onLanguageChanged() {
-    if (mounted && !_closing) setState(() {});
+    if (!mounted || _closing) return;
+    setState(() {});
+    final locale = AppLanguage.instance.effectiveLocale;
+    if (_walletPromptLocale == locale) return;
+    _walletPromptLocale = locale;
+    unawaited(
+      BiometricAuthText.setWalletPrompt(widget.sdk, locale).catchError((
+        Object error,
+      ) {
+        if (_walletPromptLocale == locale) _walletPromptLocale = null;
+        debugPrint('wallet_prompt_localization: ${error.runtimeType}');
+      }),
+    );
   }
 
   @override
   void initState() {
     super.initState();
+    _walletPromptLocale = AppLanguage.instance.effectiveLocale;
     AppLanguage.instance.addListener(_onLanguageChanged);
     _chainData.addListener(_onChainData);
     _startTopupUpdates();
@@ -355,8 +370,8 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
       ],
       child: MaterialApp(
         locale: AppLanguage.instance.effectiveLocale,
-        supportedLocales: AppLanguage.supportedLocales,
-        localizationsDelegates: AppLanguage.delegates,
+        supportedLocales: Language.supportedLocales,
+        localizationsDelegates: Language.delegates,
         navigatorKey: appNavigatorKey,
         navigatorObservers: [chainBalanceRoutes],
         title: '公民',
@@ -677,11 +692,8 @@ class _AppLockGateState extends State<_AppLockGate>
     AppLog.d('[AppLock] 弹出设备锁验证');
     try {
       final success = await _localAuth.authenticate(
-        localizedReason: BiometricAuthText.pick(
-          zh: '请验证身份以进入应用',
-          en: 'Verify your identity to open CitizenApp',
-        ),
-        authMessages: BiometricAuthText.messages(),
+        localizedReason: Language.of(context).authenticateToOpen,
+        authMessages: BiometricAuthText.messages(context),
         biometricOnly: false,
         persistAcrossBackgrounding: true,
         sensitiveTransaction: true,
@@ -747,7 +759,7 @@ class _AppLockGateState extends State<_AppLockGate>
               ),
               SizedBox(height: AppLayout.scaled(context, 32)),
               Text(
-                '应用已锁定',
+                Language.of(context).appLocked,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 22),
                   fontWeight: FontWeight.w700,
@@ -757,7 +769,7 @@ class _AppLockGateState extends State<_AppLockGate>
               ),
               SizedBox(height: AppLayout.scaled(context, 8)),
               Text(
-                '请验证身份以继续',
+                Language.of(context).authenticateToContinue,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 14),
                   color: AppTheme.textSecondary,
@@ -772,7 +784,7 @@ class _AppLockGateState extends State<_AppLockGate>
                     Icons.fingerprint,
                     size: AppLayout.scaled(context, 22),
                   ),
-                  label: const Text('验证身份'),
+                  label: Text(Language.of(context).verifyIdentity),
                 ),
               ),
             ],
@@ -863,7 +875,7 @@ class _HomeTabGateState extends State<HomeTabGate> {
               FilledButton(
                 key: const ValueKey('home-tab-gate-retry'),
                 onPressed: _load,
-                child: const Text('重试'),
+                child: Text(Language.of(context).retry),
               ),
             ],
           ),
@@ -1266,7 +1278,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                     SizedBox(width: AppLayout.scaled(context, 8)),
                     Expanded(
                       child: Text(
-                        '检测到设备已 root/越狱，密钥安全无法保障',
+                        Language.of(context).rootedDeviceWarning,
                         style: TextStyle(
                           color: AppTheme.danger,
                           fontSize: AppLayout.scaled(context, 13),
@@ -1334,7 +1346,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              label: '广场',
+              label: Language.of(context).squareTab,
             ),
             NavigationDestination(
               icon: Badge(
@@ -1353,7 +1365,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 ),
                 child: const Icon(Icons.how_to_vote),
               ),
-              label: '公民',
+              label: Language.of(context).citizenTab,
             ),
             NavigationDestination(
               icon: Icon(
@@ -1364,7 +1376,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 Icons.textsms_rounded,
                 size: AppLayout.scaled(context, 22),
               ),
-              label: '聊天',
+              label: Language.of(context).chatTab,
             ),
             NavigationDestination(
               icon: SvgPicture.asset(
@@ -1385,7 +1397,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   BlendMode.srcIn,
                 ),
               ),
-              label: '交易',
+              label: Language.of(context).transactionTab,
             ),
             NavigationDestination(
               icon: UpdateDotBadge(
@@ -1398,7 +1410,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 dotKey: const Key('my-tab-selected-update-dot'),
                 child: const Icon(Icons.person),
               ),
-              label: '我的',
+              label: Language.of(context).myTab,
             ),
           ],
         ),
@@ -1409,5 +1421,99 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       value: AppShell.systemUiOverlayStyleForTab(_currentIndex),
       child: scaffold,
     );
+  }
+}
+
+// 本产品语言偏好、保存失败处理及UI刷新绑定保持原行为；译文由language提供。
+class AppLanguage extends ChangeNotifier with WidgetsBindingObserver {
+  AppLanguage({List<Locale> Function()? deviceLocales})
+    : _deviceLocales =
+          deviceLocales ??
+          (() => WidgetsBinding.instance.platformDispatcher.locales);
+  static final instance = AppLanguage();
+  final List<Locale> Function() _deviceLocales;
+  Future<String?> Function()? _read;
+  Future<void> Function(String?)? _write;
+  String? _selectedTag;
+  bool _observing = false, _saving = false, _initialized = false;
+  int _generation = 0;
+  Object? _error;
+  String? get selectedTag => _selectedTag;
+  bool get saving => _saving;
+  bool get initialized => _initialized;
+  Object? get error => _error;
+  AppStrings get strings => lookupAppStrings(effectiveLocale);
+
+  Locale get effectiveLocale {
+    final selected = _selectedTag;
+    if (selected != null) return Language.parseTag(selected);
+    return Language.resolveDeviceLocales(_deviceLocales());
+  }
+
+  Future<void> initialize({
+    required Future<String?> Function() read,
+    required Future<void> Function(String?) write,
+  }) async {
+    _read = read;
+    _write = write;
+    if (!_observing) {
+      WidgetsBinding.instance.addObserver(this);
+      _observing = true;
+    }
+    await restore();
+  }
+
+  Future<void> restore() async {
+    final generation = ++_generation;
+    try {
+      final value = await _read!();
+      if (value != null &&
+          !Language.supportedLocales.any((locale) => locale.toLanguageTag() == value)) {
+        throw FormatException('Unsupported saved locale', value);
+      }
+      if (generation != _generation) return;
+      _selectedTag = value;
+      _error = null;
+    } catch (error) {
+      if (generation != _generation) return;
+      _error = error;
+    }
+    _initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> select(String? tag) async {
+    if (_saving) return;
+    if (tag != null &&
+        !Language.supportedLocales.any((locale) => locale.toLanguageTag() == tag)) {
+      throw ArgumentError.value(tag, 'tag', 'Unsupported App locale');
+    }
+    if (_write == null) throw StateError('Language storage is not configured');
+    ++_generation;
+    _saving = true;
+    notifyListeners();
+    try {
+      await _write!(tag);
+      _selectedTag = tag;
+      _error = null;
+    } catch (error) {
+      _error = error;
+      rethrow;
+    } finally {
+      _saving = false;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (_selectedTag == null) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    ++_generation;
+    if (_observing) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 }

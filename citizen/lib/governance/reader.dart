@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 读取随包白皮书和原图，提供离线目录及章节跳转。 / Read the package white paper and original drawings, and provide offline catalogs and chapter jumps.
 
@@ -83,7 +84,8 @@ String citizenWhitepaperHtml(String markdown) {
     extensionSet: md.ExtensionSet.gitHubFlavored,
     blockSyntaxes: const [_WhitepaperHeading(), _WhitepaperCodeBlock()],
   );
-  final primary = '#${AppTheme.primary.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+  final primary =
+      '#${AppTheme.primary.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
   return '''<!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
@@ -182,7 +184,10 @@ class _CitizenWhitepaperPageState extends State<CitizenWhitepaperPage> {
   Widget build(BuildContext context) {
     final error = _loadError;
     return Scaffold(
-      appBar: AppBar(title: const Text('公民链白皮书'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).uiCitizenChainWhitePaper1792),
+        centerTitle: true,
+      ),
       body: Stack(
         children: [
           if (error == null)
@@ -206,7 +211,10 @@ class _CitizenWhitepaperPageState extends State<CitizenWhitepaperPage> {
                       style: const TextStyle(color: AppTheme.textSecondary),
                     ),
                     SizedBox(height: AppLayout.scaled(context, 12)),
-                    FilledButton(onPressed: _load, child: const Text('重试')),
+                    FilledButton(
+                      onPressed: _load,
+                      child: Text(Language.of(context).retry),
+                    ),
                   ],
                 ),
               ),

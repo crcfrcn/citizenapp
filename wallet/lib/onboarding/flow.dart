@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 协调SDK钱包准备和提交及原备份界面的保护生命周期。 / Coordinate the preparation and submission of SDK wallets and the protection lifecycle of the original backup interface.
 
@@ -124,17 +125,12 @@ Future<CitizenWalletProfile> runCreateWalletFlow(
         // showDialog接纳与首次build之间也可能退后台；不得再展示迟到秘密。 / ShowDialog may also withdraw from the background between acceptance and the first build; do not show the late secret anymore.
         if (revoked) scheduleMicrotask(revoke);
         return AlertDialog(
-          title: const Text('请备份助记词'),
+          title: Text(Language.of(context).walletBackUpYourRecovery),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '公民不保存助记词，关闭本弹窗后将无法再次显示。\n'
-                '请立即手抄备份，或在「公民钱包」中妥善保管——这是恢复钱包'
-                '与追加其他账户的唯一凭证。设置过钱包密码时，还必须单独备份密码。\n'
-                '不支持复制，不支持截屏。',
-              ),
+              Text(Language.of(context).walletCitizenappDoesNotStore),
               SizedBox(height: AppLayout.scaled(context, 12)),
               Text(
                 mnemonic,
@@ -145,7 +141,7 @@ Future<CitizenWalletProfile> runCreateWalletFlow(
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('我已备份'),
+              child: Text(Language.of(context).uiIHaveBackedUp),
             ),
           ],
         );

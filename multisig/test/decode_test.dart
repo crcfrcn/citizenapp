@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_citizen/proposal/page.dart' show ProposalTab;
 import 'package:citizen_citizen/proposal/vote.dart'
@@ -530,7 +531,7 @@ Future<_PageReads> _openProposal(
       value: testCitizenNetwork,
       child: Provider<CitizenSdk>.value(
         value: sdk,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: ProposalTab(
               feed: feed,
@@ -701,7 +702,7 @@ void main() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: RuntimeUpgradeDetailPage(
               proposalId: BigInt.one,
               proposalContext: ProposalContext(
@@ -839,7 +840,7 @@ void main() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: opened.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: MultisigTransferDetailPage(
               institution: kNrc.first,
               proposalId: BigInt.from(60001),
@@ -937,7 +938,7 @@ void main() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: opened.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: MultisigTransferDetailPage(
               institution: institution,
               proposalId: id,
@@ -1002,7 +1003,7 @@ void main() {
     );
     Widget page(int id, _DetailReads reads) => Provider<CitizenSdk>.value(
       value: opened.sdk,
-      child: MaterialApp(
+      child: TestLanguageApp(
         home: MultisigTransferDetailPage(
           key: ValueKey(id),
           institution: kNrc.first,
@@ -1073,7 +1074,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: ProposalAdminVoteList(
               admins: [account],
@@ -1353,7 +1354,7 @@ void main() {
       await _flush(tester);
     }
     expect(find.textContaining('赞成 4 票 / 通过阈值'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await _flush(tester);
     expect(find.text('2026000001'), findsOneWidget);
     expect(query.metaReads, 0);

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:language/language.dart';
 
 // 介绍运行时升级发起和投票流程，保留移动端只读入口。 / Introduce the launch-time upgrade launch and voting process, and keep the mobile read-only entrance.
 
@@ -21,7 +22,7 @@ class RuntimeUpgradePage extends StatelessWidget {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '协议升级',
+          Language.of(context).uiProtocolUpgrade,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -36,7 +37,7 @@ class RuntimeUpgradePage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          _buildHeader(),
+          _buildHeader(context),
           SizedBox(height: AppLayout.scaled(context, 18)),
           _buildInfoCard(
             icon: Icons.info_outline,
@@ -68,7 +69,7 @@ class RuntimeUpgradePage extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(AppLayout.scaledValue(16)),
@@ -98,7 +99,7 @@ class RuntimeUpgradePage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '协议升级',
+                  Language.of(context).uiProtocolUpgrade,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(18),
                     fontWeight: FontWeight.w700,
@@ -107,7 +108,7 @@ class RuntimeUpgradePage extends StatelessWidget {
                 ),
                 SizedBox(height: AppLayout.scaledValue(4)),
                 Text(
-                  '查看流程说明，后续在提案详情页参与投票。',
+                  Language.of(context).readTheProcessThen,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(13),
                     height: 1.4,
@@ -138,11 +139,7 @@ class RuntimeUpgradePage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size: AppLayout.scaledValue(20),
-            color: AppTheme.primary,
-          ),
+          Icon(icon, size: AppLayout.scaledValue(20), color: AppTheme.primary),
           SizedBox(width: AppLayout.scaledValue(12)),
           Expanded(
             child: Column(

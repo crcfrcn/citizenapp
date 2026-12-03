@@ -32,6 +32,7 @@ import 'package:citizen_citizen/runtime/service.dart'
 
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_citizen/proposal/vote.dart' show ProposalStatusBadge;
+import 'package:language/language.dart';
 
 // 展示运行时升级详情，并按机构岗位资格提供联合投票。 / Display the details of the upgrade during operation, and provide joint voting according to the qualifications of institutional positions.
 
@@ -628,7 +629,11 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('联合投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
+          content: Text(
+            Language.of(context).uiJointVoteConfirmedBy(
+              (_truncateAddress(result.txHash)).toString(),
+            ),
+          ),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -647,7 +652,10 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('投票失败：$e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text(Language.of(context).uiVotingFailed((e).toString())),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     } finally {
       if (mounted) {
@@ -686,12 +694,20 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, updateDialog) {
             return AlertDialog(
-              title: Text('确认提交$label票'),
+              title: Text(
+                Language.of(
+                  context,
+                ).uiConfirmSubmissionOfTicket((label).toString()),
+              ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('将使用所选岗位选民钱包直接提交$label票。投票后不可修改。'),
+                  Text(
+                    Language.of(
+                      context,
+                    ).uiVotesWillBeSubmitted((label).toString()),
+                  ),
                   if (choices.isNotEmpty)
                     DropdownButton<int>(
                       isExpanded: true,
@@ -717,7 +733,9 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('取消'),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
@@ -734,9 +752,15 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       await _submitJointVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiVotingVerificationFailed((error).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       if (resolve != null && mounted) {
@@ -763,7 +787,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '协议升级详情',
+          Language.of(context).uiProtocolUpgradeDetails,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -798,7 +822,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
             Text(
-              '加载失败',
+              Language.of(context).uiLoadingFailed,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 color: AppTheme.textSecondary,
@@ -820,7 +844,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               onPressed: widget.resolveVoteContext == null
                   ? _load
                   : _readLocalDetail,
-              child: const Text('重试'),
+              child: Text(Language.of(context).retry),
             ),
           ],
         ),
@@ -878,7 +902,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '提案信息',
+              Language.of(context).uiProposalInformation,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -899,8 +923,8 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                 onCopy: () {
                   Clipboard.setData(ClipboardData(text: info.proposer));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('地址已复制'),
+                    SnackBar(
+                      content: Text(Language.of(context).uiAddressCopied),
                       duration: Duration(seconds: 1),
                     ),
                   );
@@ -913,8 +937,8 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                 onCopy: () {
                   Clipboard.setData(ClipboardData(text: info.codeHashHex));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Code Hash 已复制'),
+                    SnackBar(
+                      content: Text(Language.of(context).uiCodeHashcopied),
                       duration: Duration(seconds: 1),
                     ),
                   );
@@ -1026,7 +1050,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '联合投票进度',
+              Language.of(context).uiJointVotingProgress,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -1050,7 +1074,10 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '赞成 ${_jointTally.yes} 票 / 通过阈值 $jointVotePassThreshold',
+                  Language.of(context).uiUpVotePassThreshold(
+                    (_jointTally.yes).toString(),
+                    (jointVotePassThreshold).toString(),
+                  ),
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(14),
                     fontWeight: FontWeight.w600,
@@ -1058,7 +1085,9 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                   ),
                 ),
                 Text(
-                  '反对 ${_jointTally.no} 票',
+                  Language.of(
+                    context,
+                  ).uiVoteAgainst((_jointTally.no).toString()),
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(13),
                     color: AppTheme.danger,
@@ -1068,7 +1097,9 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
             ),
             SizedBox(height: AppLayout.scaledValue(6)),
             Text(
-              '联合投票总权重 $jointVoteTotal，国家储委会权重 19，省储委会/省储行各权重 1',
+              Language.of(
+                context,
+              ).uiTheTotalWeightOf((jointVoteTotal).toString()),
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(12),
                 color: AppTheme.textTertiary,
@@ -1098,7 +1129,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '本机构投票',
+              Language.of(context).uiThisOrganizationVotes,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -1111,7 +1142,10 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
             _buildInfoRow('投票状态', _institutionVoteLabel()),
             Divider(height: AppLayout.scaledValue(20)),
             Text(
-              '岗位选民赞成 ${_institutionAdminTally.yes} 票 / $_requiredAdminThreshold',
+              Language.of(context).uiPostVoterAgreeVotes(
+                (_institutionAdminTally.yes).toString(),
+                (_requiredAdminThreshold).toString(),
+              ),
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(14),
                 fontWeight: FontWeight.w600,
@@ -1136,14 +1170,18 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '岗位选民反对 ${_institutionAdminTally.no} 票',
+                  Language.of(context).uiPostVoterObjectedTo(
+                    (_institutionAdminTally.no).toString(),
+                  ),
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(13),
                     color: AppTheme.danger,
                   ),
                 ),
                 Text(
-                  '提案岗位快照 ${_voterTickets.length} 人',
+                  Language.of(context).uiProposalPositionSnapshotPerson(
+                    (_voterTickets.length).toString(),
+                  ),
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(12),
                     color: AppTheme.textTertiary,
@@ -1156,7 +1194,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
             if (_voterTickets.isNotEmpty) ...[
               SizedBox(height: AppLayout.scaledValue(8)),
               Text(
-                '本机构仅提案创建时冻结的岗位有效选民可直接上链投票；赞成达到机构阈值会形成机构赞成结果，剩余选民已不足以达到阈值时会形成机构反对结果。',
+                Language.of(context).uiInThisOrganizationOnly,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(12),
                   color: AppTheme.textTertiary,
@@ -1179,7 +1217,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
         ),
         child: Text(
-          '当前未导入属于本机构岗位快照的选民钱包',
+          Language.of(context).uiVoterWalletsBelongingTo,
           style: TextStyle(
             fontSize: AppLayout.scaledValue(13),
             color: AppTheme.warning,
@@ -1197,7 +1235,9 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
         ),
         child: Text(
-          _allImportedVotersVoted ? '已导入岗位选民钱包均已完成投票' : '当前没有可用的岗位选民钱包',
+          _allImportedVotersVoted
+              ? Language.of(context).allImportedWalletsEligible
+              : Language.of(context).noEligibleWalletIs,
           style: TextStyle(
             fontSize: AppLayout.scaledValue(13),
             color: AppTheme.textSecondary,
@@ -1294,7 +1334,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '联合公投进度',
+              Language.of(context).uiUnionReferendumProgress,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -1306,7 +1346,9 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '赞成 ${_referendumTally.yes} 票',
+                  Language.of(
+                    context,
+                  ).uiUpVote((_referendumTally.yes).toString()),
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(14),
                     fontWeight: FontWeight.w600,
@@ -1314,7 +1356,9 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                   ),
                 ),
                 Text(
-                  '反对 ${_referendumTally.no} 票',
+                  Language.of(
+                    context,
+                  ).uiVoteAgainst((_referendumTally.no).toString()),
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(13),
                     color: AppTheme.danger,
@@ -1375,7 +1419,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Text(
-              '联合公投',
+              Language.of(context).uiJointReferendum,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(13),
                 color: AppTheme.textSecondary,
@@ -1414,7 +1458,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('反对'),
+                      : Text(Language.of(context).uiObject),
                 ),
               ),
               SizedBox(width: AppLayout.scaledValue(12)),
@@ -1447,7 +1491,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('赞成'),
+                      : Text(Language.of(context).uiAgree),
                 ),
               ),
             ],
@@ -1462,12 +1506,16 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('确认联合公投$label'),
-        content: Text('将对此协议升级提案投"$label"票。投票后不可修改。'),
+        title: Text(
+          Language.of(context).uiConfirmJointReferendum((label).toString()),
+        ),
+        content: Text(
+          Language.of(context).uiWillVoteOnThis((label).toString()),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             onPressed: () {
@@ -1487,8 +1535,8 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('联合公投功能开发中'),
+      SnackBar(
+        content: Text(Language.of(context).uiTheJointReferendumFunction),
         backgroundColor: AppTheme.warning,
       ),
     );
@@ -1563,7 +1611,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('反对'),
+                      : Text(Language.of(context).uiObject),
                 ),
               ),
               SizedBox(width: AppLayout.scaledValue(12)),
@@ -1594,7 +1642,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text('赞成'),
+                      : Text(Language.of(context).uiAgree),
                 ),
               ),
             ],

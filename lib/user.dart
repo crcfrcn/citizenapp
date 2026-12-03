@@ -1,3 +1,4 @@
+import 'package:citizenapp/main.dart' show AppLanguage;
 // 我的页面、设置及账号交互。 / My page, settings and account interaction.
 
 import 'package:citizen_system/format.dart';
@@ -51,7 +52,7 @@ import 'package:citizenapp/security/pin.dart';
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
-import 'package:citizen_system/language.dart';
+import 'package:language/language.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_system/update/view.dart';
@@ -296,9 +297,11 @@ class _ProfilePageState extends State<MyTab> {
       session = await _sessionProvider.ensureSession();
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiRefreshFailedLocalData),
+          ),
+        );
       }
       return;
     }
@@ -312,9 +315,11 @@ class _ProfilePageState extends State<MyTab> {
       await _loadPublicProfile(session, generation);
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('刷新失败，已保留本地资料')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiRefreshFailedLocalData),
+          ),
+        );
       }
       return;
     }
@@ -399,9 +404,9 @@ class _ProfilePageState extends State<MyTab> {
   _resolveOwnedIdentity() async {
     final address = _communicationAccountId;
     if (address.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先在「我的 → 我的钱包」添加钱包账户')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiPleaseAddAWallet)),
+      );
       return null;
     }
     try {
@@ -435,9 +440,11 @@ class _ProfilePageState extends State<MyTab> {
       return (accountId: identity.accountId, cidNumber: cidNumber);
     } catch (_) {
       if (!mounted) return null;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('本地用户资料读取失败，请重试')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiFailedToReadLocal2266),
+        ),
+      );
       return null;
     }
   }
@@ -764,7 +771,7 @@ class _ProfilePageState extends State<MyTab> {
       ),
     );
     final myTitlePainter = TextPainter(
-      text: TextSpan(text: '我的', style: myTitleStyle),
+      text: TextSpan(text: Language.of(context).myTab, style: myTitleStyle),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
@@ -834,7 +841,12 @@ class _ProfilePageState extends State<MyTab> {
                       top: topPadding + 10,
                       left: 0,
                       right: 0,
-                      child: Center(child: Text('我的', style: myTitleStyle)),
+                      child: Center(
+                        child: Text(
+                          Language.of(context).myTab,
+                          style: myTitleStyle,
+                        ),
+                      ),
                     ),
                     Positioned(
                       // 整个点击区随可见二维码下移；不能只挪图标造成点击位置错位。 / The whole click area moves down with the visible QR code; you can't just move the icon to cause the click position to be misaligned.
@@ -846,7 +858,7 @@ class _ProfilePageState extends State<MyTab> {
                         height: userCodeButtonSize,
                         child: IconButton(
                           key: const ValueKey('my-header-user-code-button'),
-                          tooltip: '我的用户码',
+                          tooltip: Language.of(context).uiMyUserCode,
                           padding: EdgeInsets.zero,
                           onPressed: _openMyUserCode,
                           icon: Icon(
@@ -925,7 +937,7 @@ class _ProfilePageState extends State<MyTab> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
                 child: Text(
-                  '个人服务',
+                  Language.of(context).personalServices,
                   style: TextStyle(
                     color: AppTheme.textPrimary,
                     fontSize: AppLayout.scaled(context, 17),
@@ -1211,7 +1223,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final policy = await showDialog<DmPolicy>(
       context: context,
       builder: (dialog) => SimpleDialog(
-        title: const Text('私信权限'),
+        title: Text(Language.of(context).directMessagePrivacy),
         children: [
           RadioGroup<DmPolicy>(
             groupValue: _dmPolicy,
@@ -1250,7 +1262,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final selected = await showDialog<ProfileVisibility>(
       context: context,
       builder: (dialog) => SimpleDialog(
-        title: const Text('主页可见'),
+        title: Text(Language.of(context).profileVisibility),
         children: [
           RadioGroup<ProfileVisibility>(
             groupValue: _profileVisibility,
@@ -1331,9 +1343,13 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('黑名单读取失败，请重试')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(context).uiBlacklistReadingFailedPlease,
+            ),
+          ),
+        );
       }
     }
   }
@@ -1365,7 +1381,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             SizedBox(width: AppLayout.scaled(context, 8)),
             Text(
-              '隐私',
+              Language.of(context).privacy,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 13),
                 fontWeight: FontWeight.w600,
@@ -1384,7 +1400,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 key: const ValueKey('blocked-users-setting'),
                 leading: _privacyIcon(Icons.block_outlined),
-                title: const Text('黑名单'),
+                title: Text(Language.of(context).blockedUsers),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openBlocks,
               ),
@@ -1392,7 +1408,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 key: const ValueKey('dm-policy-setting'),
                 leading: _privacyIcon(Icons.textsms_outlined),
-                title: const Text('私信权限'),
+                title: Text(Language.of(context).directMessagePrivacy),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1406,7 +1422,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 key: const ValueKey('profile-visibility-setting'),
                 leading: _privacyIcon(Icons.public),
-                title: const Text('主页可见'),
+                title: Text(Language.of(context).profileVisibility),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1476,9 +1492,9 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() => _openChatOnLaunch = value);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('首页设置保存失败，请重试')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiFailedToSaveHomepage)),
+      );
     } finally {
       if (mounted) setState(() => _savingHomeTab = false);
     }
@@ -1491,18 +1507,16 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!canCheck && !isDeviceSupported) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('您的设备不支持生物识别或设备密码，无法开启设备锁')),
+          SnackBar(content: Text(Language.of(context).yourDeviceDoesNot)),
         );
         return;
       }
 
+      if (!mounted) return;
       try {
         final authenticated = await _localAuth.authenticate(
-          localizedReason: BiometricAuthText.pick(
-            zh: '验证身份以开启设备锁',
-            en: 'Verify your identity to enable the device lock',
-          ),
-          authMessages: BiometricAuthText.messages(),
+          localizedReason: Language.of(context).authenticateToEnableLock,
+          authMessages: BiometricAuthText.messages(context),
           biometricOnly: false,
           persistAcrossBackgrounding: true,
           sensitiveTransaction: true,
@@ -1510,9 +1524,13 @@ class _SettingsPageState extends State<SettingsPage> {
         if (!authenticated) return;
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('身份验证失败：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(context).authenticationFailed((e).toString()),
+            ),
+          ),
+        );
         return;
       }
     }
@@ -1579,15 +1597,18 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('已打开应用商店，请在商店中更新')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Language.of(context).uiTheAppStoreHas)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('设置'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).settings),
+        centerTitle: true,
+      ),
       body: _loading
           ? const Center(
               child: CircularProgressIndicator(color: AppTheme.primary),
@@ -1610,7 +1631,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                       SizedBox(width: AppLayout.scaled(context, 8)),
                       Text(
-                        '安全',
+                        Language.of(context).security,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 13),
                           fontWeight: FontWeight.w600,
@@ -1680,7 +1701,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                       SizedBox(width: AppLayout.scaled(context, 8)),
                       Text(
-                        AppLanguage.of(context).applicationSettings,
+                        Language.of(context).applicationSettings,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 13),
                           fontWeight: FontWeight.w600,
@@ -1730,7 +1751,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                       SizedBox(width: AppLayout.scaled(context, 8)),
                       Text(
-                        '关于',
+                        Language.of(context).about,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 13),
                           fontWeight: FontWeight.w600,
@@ -1767,7 +1788,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                           SizedBox(width: AppLayout.scaled(context, 12)),
                           Text(
-                            '公民',
+                            Language.of(context).citizenTab,
                             style: TextStyle(
                               color: AppTheme.textPrimary,
                               fontWeight: FontWeight.w600,
@@ -1791,7 +1812,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         children: [
                           SizedBox(width: AppLayout.scaled(context, 48)),
                           Text(
-                            '公民治理，链上投票',
+                            Language.of(context).uiCitizenGovernanceOnChain,
                             style: TextStyle(
                               color: AppTheme.textTertiary,
                               fontSize: AppLayout.scaled(context, 12),
@@ -1961,10 +1982,48 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
+  // 两种菜单共用同一旗帜槽位，不改变原选项行高；CN使用仓库的宪法旗图。
+  Widget _flagLabel(
+    String? country,
+    String label, {
+    bool enabled = true,
+  }) => Row(
+    children: [
+      ExcludeSemantics(
+        child: SizedBox(
+          width: 20,
+          height: 14,
+          child: country == null
+              ? const Icon(Icons.devices, size: 14)
+              : country == 'CN'
+              ? ClipRect(
+                  child: Image.asset(
+                    'packages/language/flags/cn.png',
+                    fit: BoxFit.cover,
+                  ),
+                )
+              : SvgPicture.asset(
+                  'packages/language/flags/${country.toLowerCase()}.svg',
+                  fit: BoxFit.contain,
+                ),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: enabled ? null : const TextStyle(color: AppTheme.textTertiary),
+        ),
+      ),
+    ],
+  );
+
   Widget _buildLanguageTile() {
     final language = AppLanguage.instance;
-    final strings = AppLanguage.of(context);
-    final locales = AppLanguage.supportedLocales;
+    final strings = Language.of(context);
+    final locales = Language.supportedLocales;
     return _buildChoiceTile<String?>(
       name: 'language',
       icon: Icons.translate_rounded,
@@ -1973,12 +2032,15 @@ class _SettingsPageState extends State<SettingsPage> {
       items: [
         DropdownMenuItem<String?>(
           value: null,
-          child: Text(strings.followSystem),
+          child: _flagLabel(null, strings.followSystem),
         ),
         for (final locale in locales)
           DropdownMenuItem<String?>(
             value: locale.toLanguageTag(),
-            child: Text(lookupAppStrings(locale).languageName),
+            child: _flagLabel(
+              Language.countryOf(locale),
+              lookupAppStrings(locale).languageName,
+            ),
           ),
       ],
       selectedItemBuilder: (_) => [
@@ -2007,7 +2069,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: [
                         const Icon(Icons.error_outline, color: Colors.white),
                         const SizedBox(width: 8),
-                        Text(AppLanguage.of(context).languageSettings),
+                        Text(Language.of(context).languageSettings),
                       ],
                     ),
                   ),
@@ -2018,7 +2080,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   String _networkLabel(CitizenCountry country) {
-    final strings = AppLanguage.of(context);
+    final strings = Language.of(context);
     // 中国公民链是用户指定的界面文案，不改写链规中的国家六字段。
     // The requested China chain label does not replace the specification's six country-name fields.
     if (country.countryCode == 'CN') return strings.chinaCitizenChain;
@@ -2033,29 +2095,27 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _buildNetworkTile() {
     final current = context.read<CitizenNetwork?>();
-    final countries = [
-      ..._networks.where(
-        (country) => country.countryCode == current?.countryCode,
-      ),
-      ..._networks.where(
-        (country) => country.countryCode != current?.countryCode,
-      ),
-    ];
+    final countries = [..._networks]
+      ..sort((a, b) {
+        if (a.countryCode == 'CN') return b.countryCode == 'CN' ? 0 : -1;
+        if (b.countryCode == 'CN') return 1;
+        final order = (a.cc58Format ?? 65535).compareTo(b.cc58Format ?? 65535);
+        return order == 0 ? a.countryCode.compareTo(b.countryCode) : order;
+      });
     return _buildChoiceTile<String>(
       name: 'network',
       icon: Icons.language_rounded,
-      title: AppLanguage.of(context).networkSettings,
+      title: Language.of(context).networkSettings,
       value: current?.countryCode,
       items: [
         for (final country in countries)
           DropdownMenuItem<String>(
             value: country.countryCode,
             enabled: country.enabled,
-            child: Text(
+            child: _flagLabel(
+              country.countryCode,
               _networkLabel(country),
-              style: country.enabled
-                  ? null
-                  : TextStyle(color: AppTheme.textTertiary),
+              enabled: country.enabled,
             ),
           ),
       ],
@@ -2103,7 +2163,7 @@ class _SettingsPageState extends State<SettingsPage> {
             SizedBox(width: AppLayout.scaledValue(14)),
             Expanded(
               child: Text(
-                '首页设置',
+                Language.of(context).homeSettings,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(15),
                   fontWeight: FontWeight.w500,
@@ -2112,7 +2172,9 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             Text(
-              _openChatOnLaunch ? '聊天' : '广场',
+              _openChatOnLaunch
+                  ? Language.of(context).chatTab
+                  : Language.of(context).squareTab,
               key: const ValueKey('home-tab-setting-value'),
               style: _settingValueStyle,
             ),
@@ -2141,7 +2203,11 @@ class _SettingsPageState extends State<SettingsPage> {
       child: FilledButton.icon(
         onPressed: opening ? null : _openUpdateStore,
         icon: const Icon(Icons.system_update_alt_rounded),
-        label: Text(opening ? '打开中' : '更新'),
+        label: Text(
+          opening
+              ? Language.of(context).opening
+              : Language.of(context).update,
+        ),
         style: FilledButton.styleFrom(
           padding: EdgeInsets.symmetric(horizontal: AppLayout.scaledValue(10)),
           textStyle: TextStyle(
@@ -2221,15 +2287,15 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('解除拉黑'),
+        title: Text(Language.of(context).uiUnblock),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(false),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(true),
-            child: const Text('解除拉黑'),
+            child: Text(Language.of(context).uiUnblock),
           ),
         ],
       ),
@@ -2242,9 +2308,11 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
       return mounted && !_changed;
     } on Object {
       if (mounted && !_changed) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('解除拉黑失败，请重试')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiUnblockingFailedPleaseTry),
+          ),
+        );
       }
       return false;
     }
@@ -2254,17 +2322,20 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
   Widget build(BuildContext context) {
     final users = _users;
     return Scaffold(
-      appBar: AppBar(title: const Text('黑名单')),
+      appBar: AppBar(title: Text(Language.of(context).blockedUsers)),
       body: _changed
-          ? const Center(child: Text('身份已切换，请返回'))
+          ? Center(child: Text(Language.of(context).uiTheIdentityHasBeen))
           : _failed
           ? Center(
-              child: TextButton(onPressed: _load, child: const Text('读取失败，重试')),
+              child: TextButton(
+                onPressed: _load,
+                child: Text(Language.of(context).uiFailedToReadTry),
+              ),
             )
           : users == null
           ? const Center(child: CircularProgressIndicator())
           : users.isEmpty
-          ? const Center(child: Text('黑名单为空'))
+          ? Center(child: Text(Language.of(context).uiBlacklistIsEmpty))
           : ListView.builder(
               itemCount: users.length,
               itemBuilder: (_, index) {
@@ -2276,8 +2347,8 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
                     color: AppTheme.danger,
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: const Text(
-                      '解除拉黑',
+                    child: Text(
+                      Language.of(context).uiUnblock,
                       style: TextStyle(color: Colors.white),
                     ),
                   ),

@@ -7,6 +7,7 @@ import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -41,7 +42,10 @@ void _registerScan() {
     QrScanTransferResult? popped;
     final navigatorKey = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
-      MaterialApp(navigatorKey: navigatorKey, home: const SizedBox.shrink()),
+      TestLanguageApp(
+        navigatorKey: navigatorKey,
+        home: const SizedBox.shrink(),
+      ),
     );
 
     unawaitedPush(navigatorKey, signRequestCode).then((value) {
@@ -166,7 +170,7 @@ void _registerScan() {
       final nav = GlobalKey<NavigatorState>();
       final messenger = GlobalKey<ScaffoldMessengerState>();
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           navigatorKey: nav,
           scaffoldMessengerKey: messenger,
           theme: ThemeData(platform: platform),
@@ -235,7 +239,7 @@ void _registerScan() {
     final nav = GlobalKey<NavigatorState>();
     final messenger = GlobalKey<ScaffoldMessengerState>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         navigatorKey: nav,
         scaffoldMessengerKey: messenger,
         home: const Scaffold(body: Text('调用页')),
@@ -278,7 +282,7 @@ void _registerScan() {
 Future<GlobalKey<NavigatorState>> pumpScannerHost(WidgetTester tester) async {
   final navigatorKey = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
-    MaterialApp(navigatorKey: navigatorKey, home: const SizedBox.shrink()),
+    TestLanguageApp(navigatorKey: navigatorKey, home: const SizedBox.shrink()),
   );
   return navigatorKey;
 }
@@ -338,7 +342,7 @@ void _registerAddress() {
   Widget host({required ValueChanged<String> onAddressScanned}) {
     return Provider<CitizenSdk>.value(
       value: sdk,
-      child: MaterialApp(
+      child: TestLanguageApp(
         home: Scaffold(
           body: TextField(
             decoration: InputDecoration(
@@ -375,7 +379,7 @@ void _registerAddress() {
     await tester.pumpWidget(
       Provider<CitizenSdk>.value(
         value: sdk,
-        child: MaterialApp(
+        child: TestLanguageApp(
           navigatorKey: navigatorKey,
           home: Scaffold(
             body: TextField(
@@ -411,7 +415,7 @@ void _registerAddress() {
     await tester.pumpWidget(
       Provider<CitizenSdk>.value(
         value: sdk,
-        child: MaterialApp(
+        child: TestLanguageApp(
           navigatorKey: navigatorKey,
           home: Scaffold(
             body: TextField(

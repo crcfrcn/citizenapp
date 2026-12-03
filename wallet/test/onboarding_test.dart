@@ -7,6 +7,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_wallet/onboarding/page.dart'
     show CreateWalletOnboardingPage, ImportWalletPage;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -71,7 +72,7 @@ Future<void> _tapCreate(WidgetTester t) async {
 Widget _host(CitizenSdk sdk, CreateWalletOnboardingPage page) =>
     Provider<CitizenSdk>.value(
       value: sdk,
-      child: MaterialApp(theme: AppTheme.lightTheme, home: page),
+      child: TestLanguageApp(theme: AppTheme.lightTheme, home: page),
     );
 void suite29() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,7 +159,7 @@ void suite29() {
   });
   testWidgets('原12和24词选项保留，18词为已批准增量，冷导入不受热设备门禁影响', (t) async {
     await t.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: CreateWalletOnboardingPage(
           onCreated: () {},
@@ -415,7 +416,7 @@ void suite30() {
       await tester.pumpWidget(
         Provider<CitizenSdk>.value(
           value: sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Builder(
               builder: (context) => Scaffold(
                 body: TextButton(
@@ -474,7 +475,7 @@ void suite30() {
     await tester.pumpWidget(
       Provider<CitizenSdk>.value(
         value: sdk,
-        child: MaterialApp(
+        child: TestLanguageApp(
           theme: AppTheme.lightTheme,
           home: ImportWalletPage(importWallet: importAction),
         ),
@@ -514,7 +515,7 @@ void suite30() {
     await tester.pumpWidget(
       Provider<CitizenSdk>.value(
         value: sdk,
-        child: MaterialApp(
+        child: TestLanguageApp(
           theme: AppTheme.lightTheme,
           home: ImportWalletPage(importWallet: importAction),
         ),

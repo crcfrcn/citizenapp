@@ -12,6 +12,7 @@ import 'package:citizen_citizen/institution/codec.dart'
 import 'package:citizen_citizen/data.dart' show PalletRegistry;
 import 'package:citizen_citizen/proposal/service.dart'
     show ProposalQueryService;
+import 'package:language/language.dart';
 
 // 统一展示提案标题、展示号、计票进度、投票动作和状态。 / Uniformly display the title of the proposal, the display number, the progress of vote counting, the voting action and the status.
 
@@ -113,7 +114,7 @@ class ProposalVoteProgress extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '投票进度',
+              Language.of(context).uiVotingProgress,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 16),
                 fontWeight: FontWeight.w700,
@@ -137,7 +138,10 @@ class ProposalVoteProgress extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '赞成 $yesCount 票 / 阈值 $threshold',
+                  Language.of(context).uiUpvoteVotesThreshold(
+                    (yesCount).toString(),
+                    (threshold).toString(),
+                  ),
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 14),
                     fontWeight: FontWeight.w600,
@@ -145,7 +149,7 @@ class ProposalVoteProgress extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '反对 $noCount 票',
+                  Language.of(context).uiVoteAgainst((noCount).toString()),
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 13),
                     color: AppTheme.danger,
@@ -205,7 +209,10 @@ class ProposalAdminVoteList extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Text(
-                '合格投票票据明细（共 ${voterTickets.isEmpty ? admins.length : voterTickets.length} 票）',
+                Language.of(context).uiDetailsOfEligibleVoting(
+                  (voterTickets.isEmpty ? admins.length : voterTickets.length)
+                      .toString(),
+                ),
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 16),
                   fontWeight: FontWeight.w700,
@@ -237,9 +244,7 @@ class ProposalAdminVoteList extends StatelessWidget {
                   dense: true,
                   leading: CircleAvatar(
                     radius: AppLayout.scaled(context, 16),
-                    backgroundColor: AppTheme.primary.withValues(
-                      alpha: 0.08,
-                    ),
+                    backgroundColor: AppTheme.primary.withValues(alpha: 0.08),
                     child: Text(
                       '${index + 1}',
                       style: TextStyle(
@@ -286,7 +291,7 @@ class ProposalAdminVoteList extends StatelessWidget {
                             ),
                           ),
                           child: Text(
-                            '发起人',
+                            Language.of(context).uiInitiator,
                             style: TextStyle(
                               fontSize: AppLayout.scaled(context, 10),
                               fontWeight: FontWeight.w600,
@@ -300,13 +305,15 @@ class ProposalAdminVoteList extends StatelessWidget {
                   subtitle: ticket?.isInstitution == true
                       ? Text(
                           cc58 == null
-                              ? '当前无有效钱包绑定，不能签名'
+                              ? Language.of(
+                                  context,
+                                ).signingUnavailableNoValid
                               : _truncateAddress(cc58),
                           maxLines: cc58 == null ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                         )
                       : null,
-                  trailing: _buildVoteStatusChip(vote, ticketKey),
+                  trailing: _buildVoteStatusChip(context, vote, ticketKey),
                 );
               },
             ),
@@ -316,7 +323,11 @@ class ProposalAdminVoteList extends StatelessWidget {
     );
   }
 
-  Widget _buildVoteStatusChip(bool? vote, String publicKey) {
+  Widget _buildVoteStatusChip(
+    BuildContext context,
+    bool? vote,
+    String publicKey,
+  ) {
     if (vote == true) {
       return Container(
         padding: EdgeInsets.symmetric(
@@ -328,7 +339,7 @@ class ProposalAdminVoteList extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
         ),
         child: Text(
-          '赞成 \u2713',
+          Language.of(context).inFavor,
           style: TextStyle(
             fontSize: AppLayout.scaledValue(12),
             fontWeight: FontWeight.w600,
@@ -347,7 +358,7 @@ class ProposalAdminVoteList extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
         ),
         child: Text(
-          '反对 \u2717',
+          Language.of(context).against,
           style: TextStyle(
             fontSize: AppLayout.scaledValue(12),
             fontWeight: FontWeight.w600,
@@ -378,7 +389,7 @@ class ProposalAdminVoteList extends StatelessWidget {
             ),
             SizedBox(width: AppLayout.scaledValue(4)),
             Text(
-              '投票中',
+              Language.of(context).voting,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(12),
                 fontWeight: FontWeight.w600,
@@ -399,7 +410,7 @@ class ProposalAdminVoteList extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
         ),
         child: Text(
-          '未投票 -',
+          Language.of(context).notVoted,
           style: TextStyle(
             fontSize: AppLayout.scaledValue(12),
             fontWeight: FontWeight.w500,
@@ -523,7 +534,7 @@ class ProposalVoteActions extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 10)),
               child: Text(
-                '你已导入的合格投票钱包均已投票',
+                Language.of(context).uiAllQualifiedVotingWallets,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 13),
                   color: AppTheme.textTertiary,
@@ -563,7 +574,7 @@ class ProposalVoteActions extends StatelessWidget {
                           ),
                         )
                       : Text(
-                          '反对',
+                          Language.of(context).uiObject,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 16),
                             fontWeight: FontWeight.w600,
@@ -603,7 +614,7 @@ class ProposalVoteActions extends StatelessWidget {
                           ),
                         )
                       : Text(
-                          '赞成',
+                          Language.of(context).uiAgree,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 16),
                             fontWeight: FontWeight.w600,
@@ -686,7 +697,7 @@ class ProposalStatusBadge extends StatelessWidget {
         ),
         const Spacer(),
         Text(
-          '提案 #$proposalId',
+          Language.of(context).uiProposal((proposalId).toString()),
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 13),
             color: AppTheme.textTertiary,

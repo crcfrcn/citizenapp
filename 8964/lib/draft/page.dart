@@ -7,6 +7,7 @@ import 'package:citizen_square/draft/store.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 按更新时间展示本人草稿，支持恢复、滑动删除和清理重试。 / Display your own draft based on the update time, supporting recovery, sliding delete and cleanup retry.
 
@@ -102,7 +103,7 @@ class _DraftsPageState extends State<DraftsPage> {
       _reloadAfterDelete(generation);
       _message(
         SnackBar(
-          content: const Text('草稿已删除，但本地媒体仍待清理'),
+          content: Text(Language.of(context).uiDraftDeletedButLocal),
           action: SnackBarAction(
             label: '重试清理',
             onPressed: () => _retryFileCleanup(generation, store, cid),
@@ -112,7 +113,11 @@ class _DraftsPageState extends State<DraftsPage> {
       return true;
     } on Object {
       if (_current(generation)) {
-        _message(const SnackBar(content: Text('草稿删除失败，请重试')));
+        _message(
+          SnackBar(
+            content: Text(Language.of(context).uiDraftDeletionFailedPlease),
+          ),
+        );
       }
       return false;
     }
@@ -129,12 +134,22 @@ class _DraftsPageState extends State<DraftsPage> {
         .then<void>(
           (_) {
             if (_current(generation)) {
-              _message(const SnackBar(content: Text('本地媒体清理完成')));
+              _message(
+                SnackBar(
+                  content: Text(
+                    Language.of(context).uiLocalMediaCleanupCompleted,
+                  ),
+                ),
+              );
             }
           },
           onError: (Object _) {
             if (_current(generation)) {
-              _message(const SnackBar(content: Text('本地媒体仍未清理，请稍后重试')));
+              _message(
+                SnackBar(
+                  content: Text(Language.of(context).uiTheLocalMediaHas),
+                ),
+              );
             }
           },
         );
@@ -150,7 +165,10 @@ class _DraftsPageState extends State<DraftsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('草稿箱'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).uiDraftBox),
+        centerTitle: true,
+      ),
       body: FutureBuilder<List<SquareComposeDraft>>(
         key: ValueKey(_generation),
         future: _future,
@@ -159,23 +177,23 @@ class _DraftsPageState extends State<DraftsPage> {
           final drafts = snapshot.data ?? const <SquareComposeDraft>[];
           final Widget content;
           if (loading && drafts.isEmpty) {
-            content = const Center(
+            content = Center(
               child: Text(
-                '正在读取本地草稿',
+                Language.of(context).uiReadingLocalDraft,
                 style: TextStyle(color: AppTheme.textTertiary),
               ),
             );
           } else if (snapshot.hasError) {
-            content = const Center(
+            content = Center(
               child: Text(
-                '草稿读取失败，请返回重试',
+                Language.of(context).uiDraftReadingFailedPlease,
                 style: TextStyle(color: AppTheme.textTertiary),
               ),
             );
           } else if (drafts.isEmpty) {
-            content = const Center(
+            content = Center(
               child: Text(
-                '还没有草稿',
+                Language.of(context).uiNoDraftYet,
                 style: TextStyle(color: AppTheme.textTertiary),
               ),
             );
@@ -283,7 +301,9 @@ class _DraftCard extends StatelessWidget {
                   ),
                   SizedBox(height: AppLayout.scaled(context, 4)),
                   Text(
-                    draft.summary.isEmpty ? '（无正文）' : draft.summary,
+                    draft.summary.isEmpty
+                        ? Language.of(context).noText
+                        : draft.summary,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

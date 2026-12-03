@@ -12,6 +12,7 @@ import 'package:citizen_topup/data.dart';
 import 'package:citizen_wallet/history/item.dart' show LocalTxRecordTile;
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_wallet/history/page.dart'
@@ -52,7 +53,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: LocalTxRecordTile(record: row)),
         ),
       ),
@@ -64,7 +65,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
       ),
     );
     expect(find.text('铸块奖励'), findsOneWidget);
@@ -132,7 +133,7 @@ void main() {
         return account == accountA ? held.future : Future.value(rows(accountB));
       }
 
-      Widget page(String account) => MaterialApp(
+      Widget page(String account) => TestLanguageApp(
         home: TransactionHistoryPage(
           key: const ValueKey('scope'),
           accountAddress: 'synthetic',
@@ -195,7 +196,7 @@ void main() {
             : held.future;
       }
 
-      Widget page(String account) => MaterialApp(
+      Widget page(String account) => TestLanguageApp(
         home: TransactionHistoryPage(
           key: const ValueKey('scope'),
           accountAddress: 'synthetic',
@@ -261,7 +262,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: TransactionHistoryPage(
             accountAddress: 'synthetic',
             accountId: accountA,
@@ -312,7 +313,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: TransactionHistoryPage(
             accountAddress: 'synthetic',
             accountId: value.payment.accountId,
@@ -346,7 +347,7 @@ void main() {
         await tester.pumpWidget(
           Provider<CitizenNetwork>.value(
             value: testCitizenNetwork,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: TransactionHistoryPage(
                 accountAddress: 'synthetic',
                 accountId: value.payment.accountId,
@@ -381,7 +382,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
       ),
     );
     expect(find.text('充值订单详情'), findsOneWidget);
@@ -429,7 +430,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: LocalTxRecordTile(record: row)),
         ),
       ),
@@ -440,7 +441,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
       ),
     );
     expect(find.text('已支付'), findsOneWidget);
@@ -457,7 +458,7 @@ void main() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+          child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
         ),
       );
       final reason = switch (code) {
@@ -479,7 +480,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: LocalTxRecordTile(record: row)),
         ),
       ),
@@ -488,7 +489,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
       ),
     );
     expect(find.text('本地充值记录损坏，不能继续付款'), findsOneWidget);
@@ -502,7 +503,7 @@ void main() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: TransactionHistoryPage(
               accountAddress: 'synthetic',
               accountId: value.payment.accountId,
@@ -560,7 +561,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () => Navigator.of(context).push(
@@ -598,7 +599,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: pending)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: pending)),
       ),
     );
     expect(find.text('预估手续费'), findsOneWidget);
@@ -611,7 +612,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: actual)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: actual)),
       ),
     );
     expect(find.text('真实手续费'), findsOneWidget);
@@ -635,7 +636,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: LocalTxRecordTile(record: row)),
         ),
       ),
@@ -645,7 +646,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
       ),
     );
     expect(find.text('付款地址'), findsOneWidget);
@@ -661,7 +662,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: LocalTxRecordTile(record: row)),
         ),
       ),
@@ -677,7 +678,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: LocalTxRecordTile(record: row)),
         ),
       ),
@@ -689,7 +690,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: row)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
       ),
     );
     expect(find.text('手续费'), findsOneWidget);
@@ -703,7 +704,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: Column(
               children: [
@@ -720,7 +721,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(home: LocalTxRecordDetailPage(record: income)),
+        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: income)),
       ),
     );
     expect(find.text('链上事件'), findsOneWidget);
@@ -731,7 +732,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: LocalTxRecordTile(record: _record())),
         ),
       ),
@@ -746,7 +747,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: LocalTxRecordTile(record: _record(), showChevron: true),
           ),
@@ -762,7 +763,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: Builder(
               builder: (context) => LocalTxRecordTile(

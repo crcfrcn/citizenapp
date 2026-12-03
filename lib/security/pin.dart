@@ -9,6 +9,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizenapp/security/lock.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_system/security/access.dart';
+import 'package:language/language.dart';
 
 // 提供六位PIN设置与验证及独立防共匪密码输入。 / Provide six-digit PIN setting and verification and independent anti-communit bandit password input.
 
@@ -118,7 +119,7 @@ class _DuressModeSetupDialogState extends State<_DuressModeSetupDialog> {
         actions: [
           TextButton(
             onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           FilledButton(
             onPressed: _saving ? null : _save,
@@ -161,7 +162,8 @@ class _PinInputPageState extends State<PinInputPage> {
   static const int pinLength = 6;
 
   String _pin = '';
-  String? _firstPin; // setup 模式下第一次输入的 PIN / The PIN entered for the first time in setup mode
+  String?
+  _firstPin; // setup 模式下第一次输入的 PIN / The PIN entered for the first time in setup mode
   String _title = '';
   String _subtitle = '';
   String? _error;
@@ -430,12 +432,12 @@ class _PinInputPageState extends State<PinInputPage> {
       builder: (_) => PopScope(
         canPop: false,
         child: AlertDialog(
-          title: const Text('数据已清空'),
-          content: const Text('应用数据已全部清空。请退出并重新启动应用。'),
+          title: Text(Language.of(context).dataErased),
+          content: Text(Language.of(context).restartAfterErasure),
           actions: [
             TextButton(
               onPressed: () => SystemNavigator.pop(),
-              child: const Text('退出'),
+              child: Text(Language.of(context).exitApp),
             ),
           ],
         ),
@@ -460,8 +462,8 @@ class _PinInputPageState extends State<PinInputPage> {
         builder: (dialogContext) => PopScope(
           canPop: false,
           child: AlertDialog(
-            title: const Text('数据清理未完成'),
-            content: const Text('为保护本机数据，只能重试擦除或退出应用。'),
+            title: Text(Language.of(dialogContext).dataErasureIncomplete),
+            content: Text(Language.of(dialogContext).erasureRetryOrExit),
             actions: [
               TextButton(
                 onPressed: _submitting
@@ -471,7 +473,7 @@ class _PinInputPageState extends State<PinInputPage> {
                         choiceMade = true;
                         Navigator.of(dialogContext).pop(false);
                       },
-                child: const Text('退出'),
+                child: Text(Language.of(dialogContext).exitApp),
               ),
               FilledButton(
                 onPressed: _submitting
@@ -481,7 +483,7 @@ class _PinInputPageState extends State<PinInputPage> {
                         choiceMade = true;
                         Navigator.of(dialogContext).pop(true);
                       },
-                child: const Text('重试擦除'),
+                child: Text(Language.of(dialogContext).retryDataErasure),
               ),
             ],
           ),
@@ -560,7 +562,7 @@ class _PinInputPageState extends State<PinInputPage> {
             ),
             SizedBox(height: AppLayout.scaledValue(24)),
             Text(
-              '应用已锁定',
+              Language.of(context).appLocked,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(20),
                 fontWeight: FontWeight.w700,
@@ -619,7 +621,7 @@ class _PinInputPageState extends State<PinInputPage> {
             ),
             decoration: AppTheme.bannerDecoration(AppTheme.warning),
             child: Text(
-              '请牢记密码。忘记密码将清空所有数据。',
+              Language.of(context).pinLossWarning,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(12),

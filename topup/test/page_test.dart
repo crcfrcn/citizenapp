@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -56,7 +57,7 @@ void main() {
     session.addListener(() => preparations++);
     Widget app() => ChangeNotifierProvider<TopupWalletSession>.value(
       value: session,
-      child: MaterialApp(
+      child: TestLanguageApp(
         home: Scaffold(
           body: TopupSheet(
             accountId: '0x${'04' * 32}',
@@ -89,7 +90,7 @@ void main() {
     var starts = 0;
     session.addListener(() => starts++);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Builder(
           builder: (value) {
             return const SizedBox.shrink();
@@ -125,7 +126,7 @@ void main() {
     final key = GlobalKey();
     for (final name in ['ethereum', 'base', 'bnb', 'metamask']) {
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Center(
             child: RepaintBoundary(
               key: key,
@@ -178,7 +179,7 @@ void main() {
     final api = FakeApi(), store = MemoryStore();
     var opened = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: TopupSheet(
           accountId: '0x${'04' * 32}',
           token: 'USDT',
@@ -261,7 +262,7 @@ void main() {
     for (final scale in [1.0, 1.4]) {
       for (final token in ['USDT', 'USDC']) {
         await tester.pumpWidget(
-          MaterialApp(
+          TestLanguageApp(
             key: UniqueKey(),
             home: MediaQuery(
               data: MediaQueryData(
@@ -320,7 +321,7 @@ void main() {
   });
   testWidgets('真实底部弹窗随键盘避让，输入框不被遮挡', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -360,7 +361,7 @@ void main() {
           final api = FakeApi(), opened = <TopupSelection>[];
           final waiting = Completer<TopupRecord?>();
           await tester.pumpWidget(
-            MaterialApp(
+            TestLanguageApp(
               key: UniqueKey(),
               home: TopupSheet(
                 accountId: '0x${'04' * 32}',
@@ -401,7 +402,7 @@ void main() {
   testWidgets('签名或本地保存失败停留原弹窗、取消链选中，不创建付款页面', (tester) async {
     final api = FakeApi();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: TopupSheet(
           accountId: '0x${'04' * 32}',
           token: 'USDC',
@@ -438,7 +439,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: MediaQuery(
           data: const MediaQueryData(
             size: Size(320, 568),
@@ -470,7 +471,7 @@ void main() {
     final api = FakeApi();
     var opened = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Builder(
           builder: (context) => Scaffold(
             appBar: AppBar(title: const Text('原账户详情')),

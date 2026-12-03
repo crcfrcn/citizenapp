@@ -1,3 +1,4 @@
+import 'package:citizenapp/main.dart' show AppLanguage;
 // 验证隐私及首页设置。 / Verify privacy and home page settings.
 
 import 'dart:async';
@@ -25,10 +26,12 @@ import 'package:citizen_sdk/test/fixture.dart' show CitizenSdkTestFixture;
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/language.dart';
-import 'package:citizen_system/language.dart';
+import 'package:language/language.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:citizen_storage/user.dart';
@@ -37,6 +40,7 @@ import 'package:citizen_system/theme.dart';
 void main() {
   group('privacy_setting_test', _registerPrivacy);
   group('user_home_tab_setting_test', _registerHome);
+  group('language_preferences', _registerLanguagePreferences);
 }
 
 // 验证主页私信隐私保存、身份切换隔离及黑名单解除。 / Verify the privacy preservation of private messages on the homepage, identity switching isolation and blacklist removal.
@@ -678,7 +682,7 @@ void _registerHome() {
       ),
       findsNothing,
     );
-    expect(dropdown.items!.length, AppLanguage.supportedLocales.length + 1);
+    expect(dropdown.items!.length, Language.supportedLocales.length + 1);
     expect(dropdown.value, isNull);
     expect(find.text('应用'), findsOneWidget);
     expect(find.byIcon(Icons.apps_rounded), findsOneWidget);
@@ -766,7 +770,7 @@ void _registerHome() {
     final dropdown = find.byKey(const ValueKey('network-setting-dropdown'));
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    expect(find.text('网络设置'), findsOneWidget);
+    expect(find.text('选择网络'), findsOneWidget);
     expect(find.text('中国公民链'), findsOneWidget);
     expect(
       tester.getTopLeft(row).dy,
@@ -789,7 +793,39 @@ void _registerHome() {
     expect(menu.borderRadius, languageMenu.borderRadius);
     expect(menu.items!.length, countries.length);
     expect(menu.items!.first.value, 'CN');
+    expect(
+      menu.items!
+          .skip(1)
+          .map(
+            (item) => countries
+                .singleWhere((c) => c.countryCode == item.value)
+                .cc58Format,
+          )
+          .toList(),
+      orderedEquals(
+        (countries
+            .where((c) => c.countryCode != 'CN')
+            .map((c) => c.cc58Format!)
+            .toList()
+          ..sort()),
+      ),
+    );
     for (final item in menu.items!) {
+      final code = item.value!;
+      final asset =
+          'packages/language/flags/${code == 'CN' ? 'cn.png' : '${code.toLowerCase()}.svg'}';
+      expect(
+        (await rootBundle.load(asset)).lengthInBytes,
+        greaterThan(0),
+        reason: code,
+      );
+      if (code != 'CN') {
+        await tester.runAsync(() async {
+          final picture = await vg.loadPicture(SvgAssetLoader(asset), null);
+          expect(picture.size.isEmpty, isFalse, reason: code);
+          picture.picture.dispose();
+        });
+      }
       expect(
         item.enabled,
         countries
@@ -820,10 +856,18 @@ void _registerHome() {
       findsNothing,
     );
     final disabled = menu.items!.firstWhere((item) => !item.enabled);
-    final disabledLabel = (disabled.child as Text).data!;
-    expect((disabled.child as Text).style!.color, AppTheme.textTertiary);
+    final disabledCountry = countries.singleWhere(
+      (country) => country.countryCode == disabled.value,
+    );
+    final disabledLabel = Language.of(
+      tester.element(row),
+    ).citizenChain(disabledCountry.countryName['short_name_zh']!);
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text(disabledLabel).hitTestable()).style!.color,
+      AppTheme.textTertiary,
+    );
     await tester.tap(find.text(disabledLabel).hitTestable());
     await tester.pumpAndSettle();
     expect(find.text(disabledLabel).hitTestable(), findsOneWidget);
@@ -912,7 +956,7 @@ void _registerHome() {
     await tester.pumpAndSettle();
     expect(saved, 'en');
     expect(find.text('Language settings'), findsOneWidget);
-    expect(find.text('Network settings'), findsOneWidget);
+    expect(find.text('Select network'), findsOneWidget);
     expect(AppLanguage.instance.selectedTag, 'en');
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
@@ -975,5 +1019,96 @@ void _registerHome() {
           .value,
       isFalse,
     );
+  });
+}
+
+// 本产品偏好保存、失败隔离和页面刷新行为继续在产品测试中验证。
+void _registerLanguagePreferences() {
+  test('默认跟随系统，手动选择保存，恢复及失败保持当前语言', () async {
+    var device = const [Locale('zh', 'CN')];
+    String? saved;
+    var fail = false;
+    final language = AppLanguage(deviceLocales: () => device);
+    addTearDown(language.dispose);
+    await language.initialize(
+      read: () async => saved,
+      write: (value) async {
+        if (fail) throw StateError('synthetic write failure');
+        saved = value;
+      },
+    );
+    expect(language.selectedTag, isNull);
+    expect(language.effectiveLocale.languageCode, 'zh');
+    await language.select('en');
+    expect(saved, 'en');
+    device = const [Locale('fr')];
+    language.didChangeLocales(device);
+    expect(language.effectiveLocale, const Locale('en'));
+    await language.restore();
+    expect(language.selectedTag, 'en');
+    fail = true;
+    await expectLater(language.select('de'), throwsStateError);
+    expect(language.selectedTag, 'en');
+    expect(language.saving, isFalse);
+    fail = false;
+    await language.select(null);
+    expect(saved, isNull);
+    expect(language.effectiveLocale, const Locale('fr'));
+    device = const [Locale('zz')];
+    expect(language.effectiveLocale, const Locale('en'));
+    await expectLater(language.select('zz'), throwsArgumentError);
+  });
+  test('迟到读取不能覆盖手动选择，无效存储不启用不支持的语言', () async {
+    var pending = Completer<String?>();
+    final language = AppLanguage(deviceLocales: () => const [Locale('zh')]);
+    addTearDown(language.dispose);
+    final restore = language.initialize(
+      read: () => pending.future,
+      write: (_) async {},
+    );
+    await language.select('fr');
+    pending.complete('en');
+    await restore;
+    expect(language.selectedTag, 'fr');
+    pending = Completer<String?>()..complete('zz');
+    await language.restore();
+    expect(language.selectedTag, 'fr');
+    expect(language.error, isFormatException);
+  });
+  testWidgets('实际页面即时切换并更新RTL方向，全部官方语言可装载', (tester) async {
+    final language = AppLanguage(deviceLocales: () => const [Locale('zh')]);
+    addTearDown(language.dispose);
+    await language.initialize(read: () async => null, write: (_) async {});
+    await tester.pumpWidget(
+      ListenableBuilder(
+        listenable: language,
+        builder: (_, _) => MaterialApp(
+          locale: language.effectiveLocale,
+          supportedLocales: Language.supportedLocales,
+          localizationsDelegates: Language.delegates,
+          home: Builder(
+            builder: (context) =>
+                Scaffold(body: Text(Language.of(context).setLanguage)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('设置语言'), findsOneWidget);
+    for (final tag in Language.supportedLocales.map(
+      (locale) => locale.toLanguageTag(),
+    )) {
+      await language.select(tag);
+      await tester.pumpAndSettle();
+      expect(find.text(language.strings.setLanguage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      if (tag == 'ar' || tag == 'ps') {
+        expect(
+          Directionality.of(tester.element(find.byType(Scaffold))),
+          TextDirection.rtl,
+        );
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 }

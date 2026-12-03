@@ -9,6 +9,7 @@ import 'package:chat/media/processor.dart';
 import 'package:chat/models.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 提供应用内拍照和限时录像，并在取消或退出时清理媒体。 / Provide in-app photos and time-limited videos, and clean up the media when canceling or exiting.
 
@@ -255,7 +256,7 @@ class _CameraCapturePageState extends State<CameraCapturePage>
               left: AppLayout.scaled(context, 8),
               top: AppLayout.scaled(context, 8),
               child: IconButton(
-                tooltip: '关闭',
+                tooltip: MaterialLocalizations.of(context).closeButtonLabel,
                 color: Colors.white,
                 onPressed: _capturing ? null : () => unawaited(_close()),
                 icon: const Icon(Icons.close_rounded),
@@ -266,7 +267,7 @@ class _CameraCapturePageState extends State<CameraCapturePage>
                 right: AppLayout.scaled(context, 8),
                 top: AppLayout.scaled(context, 8),
                 child: IconButton(
-                  tooltip: '切换摄像头',
+                  tooltip: Language.of(context).uiSwitchCamera,
                   color: Colors.white,
                   onPressed: _switchCamera,
                   icon: const Icon(Icons.cameraswitch_rounded),
@@ -305,7 +306,9 @@ class _CameraCapturePageState extends State<CameraCapturePage>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _recording ? '松开结束录像' : '点按拍照，长按录像',
+                    _recording
+                        ? Language.of(context).releaseToStopRecording
+                        : Language.of(context).tapToTakeA,
                     style: const TextStyle(color: Colors.white70),
                   ),
                   SizedBox(height: AppLayout.scaled(context, 14)),

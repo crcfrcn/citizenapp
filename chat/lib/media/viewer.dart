@@ -6,14 +6,13 @@ import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:video_player/video_player.dart';
+import 'package:language/language.dart';
 
 // 将已接收的本机图片或视频保存到系统相册。 / Save the received local pictures or videos to the system album.
 
 /// 把已收到的本机媒体文件保存到系统相册。相册写入权限已在采集步骤声明。 / Save the received local media files to the system album. The album write permission has been declared in the capture step.
-typedef GallerySaveFn = Future<bool> Function({
-  required String filePath,
-  required String fileName,
-});
+typedef GallerySaveFn =
+    Future<bool> Function({required String filePath, required String fileName});
 
 class MediaGallerySaver {
   const MediaGallerySaver();
@@ -54,8 +53,15 @@ class ImageViewerPage extends StatelessWidget {
     final saver = _onSaveToGallery ?? const MediaGallerySaver().saveToGallery;
     final ok = await saver(filePath: filePath, fileName: fileName);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(ok ? '已保存到相册' : '保存失败')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? Language.of(context).savedToPhotoLibrary
+              : Language.of(context).couldNotSave,
+        ),
+      ),
+    );
   }
 
   @override
@@ -70,7 +76,7 @@ class ImageViewerPage extends StatelessWidget {
         elevation: 0,
         actions: [
           IconButton(
-            tooltip: '保存到相册',
+            tooltip: Language.of(context).uiSaveToAlbum,
             icon: const Icon(Icons.download_rounded),
             onPressed: () => _save(context),
           ),
@@ -158,8 +164,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       fileName: widget.fileName,
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(ok ? '已保存到相册' : '保存失败')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? Language.of(context).savedToPhotoLibrary
+              : Language.of(context).couldNotSave,
+        ),
+      ),
+    );
   }
 
   void _togglePlay() {
@@ -178,7 +191,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         elevation: 0,
         actions: [
           IconButton(
-            tooltip: '保存到相册',
+            tooltip: Language.of(context).uiSaveToAlbum,
             icon: const Icon(Icons.download_rounded),
             onPressed: _save,
           ),

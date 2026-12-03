@@ -17,6 +17,7 @@ import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/members.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 原用例所属：personal/test/personal_account_entry_test.dart / Original use case: personal/test/personal_account_entry_test.dart
@@ -32,7 +33,7 @@ void _registerPersonalaccountentry() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: const MaterialApp(
+        child: const TestLanguageApp(
           home: Scaffold(body: PersonalAccountEntryCard()),
         ),
       ),
@@ -52,7 +53,7 @@ void _registerPersonalaccountentry() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: PersonalAccountEntryCard(onTap: () => taps += 1),
           ),
@@ -115,9 +116,7 @@ void main() {
 
 void _registerRevokeInterface() {
   useIsolatedIsar();
-  final harness = TestCitizenSdkHarness(
-    modules: CitizenSdkModules.full,
-  );
+  final harness = TestCitizenSdkHarness(modules: CitizenSdkModules.full);
   Future<void> settleIo(WidgetTester tester) async {
     for (var i = 0; i < 12; i++) {
       await tester.runAsync(
@@ -234,7 +233,7 @@ void _registerRevokeInterface() {
             value: testCitizenNetwork,
             child: Provider<CitizenSdk>.value(
               value: harness.sdk,
-              child: MaterialApp(
+              child: TestLanguageApp(
                 home: PersonalManageAccountInfoPage(
                   account: PersonalAccountInfo(
                     fullName: '待建账户',

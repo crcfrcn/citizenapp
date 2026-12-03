@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:citizen_scanner/display.dart' show AppQrImage;
+import 'package:citizen_scanner/display.dart' show AppQrImage, QrReviewFields;
 import 'package:citizen_scanner/scanner.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/security/access.dart';
@@ -11,6 +11,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 复用冷热签名流程，展示冷签请求并预检响应及设备期限。 / Reuse the hot and cold signature process to display the cold signature request and pre-check the response and equipment period.
 
@@ -214,12 +215,12 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('签名响应解析失败'),
+          title: Text(Language.of(context).signingResponseInvalid),
           content: Text(e.message),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('确定'),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
             ),
           ],
         ),
@@ -231,12 +232,12 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('签名响应解析失败'),
+          title: Text(Language.of(context).signingResponseInvalid),
           content: Text(e.message),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('确定'),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
             ),
           ],
         ),
@@ -248,7 +249,10 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
   Widget build(BuildContext context) {
     final expired = _remainingSeconds <= 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('公民钱包签名'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).walletSignature),
+        centerTitle: true,
+      ),
       body: ListView(
         padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
         children: [
@@ -273,8 +277,10 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
                 Expanded(
                   child: Text(
                     expired
-                        ? '签名请求已过期，请返回重新提交'
-                        : '签名请求有效期剩余：${_remainingSeconds}s',
+                        ? Language.of(context).signingRequestExpired
+                        : Language.of(
+                            context,
+                          ).signingSecondsLeft(_remainingSeconds),
                     style: TextStyle(
                       color: expired ? AppTheme.danger : AppTheme.success,
                       fontWeight: FontWeight.w600,
@@ -299,9 +305,9 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
                   height: AppLayout.scaled(context, 240),
                   padding: EdgeInsets.all(AppLayout.scaled(context, 10)),
                   decoration: AppTheme.bannerDecoration(AppTheme.danger),
-                  child: const Center(
+                  child: Center(
                     child: Text(
-                      '二维码渲染失败',
+                      Language.of(context).qrRenderFailed,
                       style: TextStyle(color: AppTheme.danger),
                     ),
                   ),
@@ -312,8 +318,8 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
           SizedBox(height: AppLayout.scaled(context, 16)),
 
           // 提示文字 / Prompt text
-          const Text(
-            '请用离线设备扫描此二维码完成签名，\n然后点击下方按钮扫描签名响应二维码。',
+          Text(
+            Language.of(context).walletScanThisQrCode,
             textAlign: TextAlign.center,
             style: TextStyle(color: AppTheme.textSecondary),
           ),
@@ -325,14 +331,16 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('取消'),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
                 ),
               ),
               SizedBox(width: AppLayout.scaled(context, 12)),
               Expanded(
                 child: FilledButton(
                   onPressed: expired ? null : _scanResponse,
-                  child: const Text('扫描响应'),
+                  child: Text(Language.of(context).scanResponse),
                 ),
               ),
             ],
@@ -434,12 +442,12 @@ class _SimpleScannerState extends State<_SimpleScanner> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('二维码类型不符'),
+          title: Text(Language.of(context).qrTypeMismatch),
           content: Text(error.message),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('继续扫描'),
+              child: Text(Language.of(context).scanAgain),
             ),
           ],
         ),
@@ -479,7 +487,10 @@ class _SimpleScannerState extends State<_SimpleScanner> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('扫描签名响应'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).scanSignatureResponse),
+        centerTitle: true,
+      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -516,7 +527,7 @@ class _SimpleScannerState extends State<_SimpleScanner> {
             child: Transform.translate(
               offset: const Offset(0, scanBoxOffsetY + scanBoxSize / 2 + 24),
               child: Text(
-                '扫描离线设备上的签名响应二维码',
+                Language.of(context).walletScanTheSignatureResponse,
                 style: TextStyle(
                   color: Colors.white70,
                   fontSize: AppLayout.scaled(context, 14),
@@ -545,7 +556,7 @@ class _SimpleScannerState extends State<_SimpleScanner> {
                         color: Colors.white,
                       ),
                       Text(
-                        '相册',
+                        Language.of(context).gallery,
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: AppLayout.scaled(context, 12),
@@ -567,7 +578,9 @@ class _SimpleScannerState extends State<_SimpleScanner> {
                         color: _torchOn ? Colors.amber : Colors.white,
                       ),
                       Text(
-                        _torchOn ? '关闭' : '手电筒',
+                        _torchOn
+                            ? MaterialLocalizations.of(context).closeButtonLabel
+                            : Language.of(context).flashlight,
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: AppLayout.scaled(context, 12),
@@ -688,9 +701,12 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
     if (_session != null) {
       return;
     }
+    final strings = Language.of(context);
     final session = context.read<CitizenSdk>().openQrSigning(
       widget.request,
       accountId: widget.accountId,
+      translate: (message, values) =>
+          Language.reviewText(strings, message, values),
     );
     _session = session;
     unawaited(
@@ -758,10 +774,14 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
     return PopScope(
       canPop: !_signing,
       child: Scaffold(
-        appBar: AppBar(title: Text(_review?.actionLabel ?? '签名审阅')),
+        appBar: AppBar(
+          title: Text(
+            _review?.actionLabel ?? Language.of(context).signingReview,
+          ),
+        ),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(AppLayout.scaled(context, 20)),
             child: Column(
               children: [
                 if (_review == null && error == null)
@@ -774,7 +794,7 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
                       child: Text(
                         error is CitizenSdkException
                             ? error.message
-                            : '签名请求处理失败，请重新扫描',
+                            : Language.of(context).signingRequestFailed,
                         key: const ValueKey('qr-signing-error'),
                         style: const TextStyle(color: AppTheme.danger),
                       ),
@@ -795,11 +815,7 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
                               ),
                             ),
                           const SizedBox(height: 16),
-                          for (final entry in _session!.reviewEntries)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: SelectableText('${entry.$1}：${entry.$2}'),
-                            ),
+                          QrReviewFields(entries: _session!.reviewEntries),
                         ],
                       ),
                     ),
@@ -812,7 +828,9 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
                         onPressed: _signing
                             ? null
                             : () => Navigator.of(context).pop(),
-                        child: const Text('取消'),
+                        child: Text(
+                          MaterialLocalizations.of(context).cancelButtonLabel,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -822,7 +840,11 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
                         onPressed: _review != null && error == null && !_signing
                             ? _sign
                             : null,
-                        child: Text(_signing ? '正在签名…' : '确认签名'),
+                        child: Text(
+                          _signing
+                              ? Language.of(context).signingInProgress
+                              : Language.of(context).confirmSignature,
+                        ),
                       ),
                     ),
                   ],

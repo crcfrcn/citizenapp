@@ -9,7 +9,7 @@ import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_offchain/rpc.dart' show OffchainClearingBankRpc;
 import 'package:citizen_offchain/payment.dart' show OffchainClearingPayPage;
-import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_offchain/data.dart' show NodePaymentIntent;
@@ -105,7 +105,7 @@ void _registerPayment() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: harness.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: OffchainClearingPayPage(
               wallet: wallet,
               toAddress: address,

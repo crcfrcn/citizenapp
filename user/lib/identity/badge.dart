@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_user/identity/state.dart' show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
-import 'package:citizen_user/identity/registration.dart' show startCidRegistrationFlow;
+import 'package:citizen_user/identity/state.dart'
+    show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
+import 'package:citizen_user/identity/registration.dart'
+    show startCidRegistrationFlow;
+import 'package:language/language.dart';
 
 // 按已知身份及有效会员展示统一颜色和图形的身份徽章。 / Display identity badges with unified colors and graphics according to known identities and valid members.
 
@@ -269,7 +272,7 @@ class _IdentityRegisterGuideState extends State<IdentityRegisterGuide> {
             ),
             SizedBox(height: AppLayout.scaled(context, 18)),
             Text(
-              '尚未注册',
+              Language.of(context).uiNotRegisteredYet,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 17),
                 fontWeight: FontWeight.w600,
@@ -295,7 +298,7 @@ class _IdentityRegisterGuideState extends State<IdentityRegisterGuide> {
                   padding: EdgeInsets.symmetric(
                     horizontal: AppLayout.scaled(context, 22),
                   ),
-                  child: const Text('注册'),
+                  child: Text(Language.of(context).uiRegister),
                 ),
               ),
             ),
@@ -391,13 +394,16 @@ class _CitizenServiceGateState extends State<CitizenServiceGate> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('暂时无法核实身份CID号，请重试'),
-              TextButton(onPressed: _onRevision, child: const Text('重试')),
+              Text(Language.of(context).uiUnableToVerifyIdentity),
+              TextButton(
+                onPressed: _onRevision,
+                child: Text(Language.of(context).retry),
+              ),
             ],
           ),
         ),
-        CidBusinessStatus.noWallet => const Center(
-          child: Text('钱包状态已变化，正在返回初始化页'),
+        CidBusinessStatus.noWallet => Center(
+          child: Text(Language.of(context).uiTheWalletStatusHas),
         ),
         _ => const Center(child: CircularProgressIndicator()),
       },

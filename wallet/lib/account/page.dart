@@ -38,6 +38,7 @@ import 'package:citizen_wallet/onboarding/flow.dart'
 
 import 'package:citizen_wallet/account/card.dart'
     show WalletActionCardState, WalletDetailBody;
+import 'package:language/language.dart';
 
 // 读取SDK真实目录，展示并管理钱包账户及名称、默认选择和入口。 / Read the real directory of the SDK, display and manage the wallet account and name, default selection and entrance.
 
@@ -607,25 +608,25 @@ class _WalletTabState extends State<WalletTab> {
       builder: (context) {
         dialogRoute = ModalRoute.of(context);
         return AlertDialog(
-          title: const Text('重命名钱包'),
+          title: Text(Language.of(context).uiRenameWallet),
           content: TextField(
             controller: controller,
             autofocus: true,
             maxLength: 10,
-            decoration: const InputDecoration(
-              hintText: '输入新的钱包名称',
+            decoration: InputDecoration(
+              hintText: Language.of(context).uiEnterNewWalletName,
               border: OutlineInputBorder(),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
             ),
             FilledButton(
               onPressed: () =>
                   Navigator.of(context).pop(controller.text.trim()),
-              child: const Text('保存'),
+              child: Text(MaterialLocalizations.of(context).saveButtonLabel),
             ),
           ],
         );
@@ -673,9 +674,11 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('重命名失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiRenameFailed((e).toString())),
+        ),
+      );
     }
   }
 
@@ -692,19 +695,18 @@ class _WalletTabState extends State<WalletTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('验证热钱包'),
-        content: const Text(
-          '仅当该账户私钥保存在本机时才能验证为热钱包。'
-          '如果这是冷钱包，请取消并从“导入冷钱包”重新扫描同一账户。',
-        ),
+        title: Text(Language.of(dialogContext).uiVerifyHotWallet),
+        content: Text(Language.of(dialogContext).walletThisAccountCanBe),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('验证'),
+            child: Text(Language.of(dialogContext).uiVerify1955),
           ),
         ],
       ),
@@ -724,16 +726,22 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('已验证为热钱包')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiVerifiedAsAHot)),
+      );
     } catch (error) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('热钱包验证失败：$error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(
+              context,
+            ).uiHotWalletVerificationFailed((error).toString()),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _mutationInProgress = false);
@@ -790,25 +798,29 @@ class _WalletTabState extends State<WalletTab> {
       builder: (dialogContext) {
         dialogRoute = ModalRoute.of(dialogContext);
         return AlertDialog(
-          title: const Text('重命名账户'),
+          title: Text(Language.of(dialogContext).uiRenameAccount),
           content: TextField(
             controller: controller,
             autofocus: true,
             maxLength: 10,
-            decoration: const InputDecoration(
-              hintText: '输入新的账户名称',
+            decoration: InputDecoration(
+              hintText: Language.of(dialogContext).uiEnterNewAccountName,
               border: OutlineInputBorder(),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
             ),
             FilledButton(
               onPressed: () =>
                   Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: const Text('保存'),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).saveButtonLabel,
+              ),
             ),
           ],
         );
@@ -833,9 +845,15 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('重命名失败：${_errorMessage(error)}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(
+              context,
+            ).uiRenameFailed((_errorMessage(error)).toString()),
+          ),
+        ),
+      );
     }
   }
 
@@ -863,20 +881,24 @@ class _WalletTabState extends State<WalletTab> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('删除钱包'),
+          title: Text(Language.of(dialogContext).uiDeleteWallet),
           content: Text(
-            '删除「$accountName」会从本设备移除该钱包下全部 ${targets.accountIds.length} 个账户、'
-            '私钥、交易记录和清算行缓存。\n\n请确认已经备份助记词，此操作无法撤销。',
+            Language.of(dialogContext).walletDeletingRemovesAllAccounts(
+              (accountName).toString(),
+              (targets.accountIds.length).toString(),
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('签名并删除'),
+              child: Text(Language.of(dialogContext).walletSignAndDelete),
             ),
           ],
         ),
@@ -889,17 +911,23 @@ class _WalletTabState extends State<WalletTab> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('删除钱包'),
-          content: Text('确认删除「$accountName」？此操作无法撤销。'),
+          title: Text(Language.of(context).uiDeleteWallet),
+          content: Text(
+            Language.of(
+              context,
+            ).uiAreYouSureYou1965((accountName).toString()),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('取消'),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('删除'),
+              child: Text(
+                MaterialLocalizations.of(context).deleteButtonTooltip,
+              ),
             ),
           ],
         ),
@@ -1081,9 +1109,15 @@ class _WalletTabState extends State<WalletTab> {
       if (!mounted || error.code == CitizenSdkErrorCode.cancelled) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('导入冷钱包失败：${error.message}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(
+              context,
+            ).uiFailedToImportCold((error.message).toString()),
+          ),
+        ),
+      );
     }
   }
 
@@ -1240,7 +1274,9 @@ class _WalletTabState extends State<WalletTab> {
     if (!mounted) {
       return;
     }
-    messenger.showSnackBar(const SnackBar(content: Text('已添加账户')));
+    messenger.showSnackBar(
+      SnackBar(content: Text(Language.of(context).uiAccountAdded)),
+    );
   }
 
   Widget _buildEmptyWalletChoices() =>
@@ -1257,13 +1293,17 @@ class _WalletTabState extends State<WalletTab> {
   Widget _buildBalanceView(BuildContext context, CitizenBalances balances) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.selectForTrade ? '选择交易钱包' : '我的钱包'),
+        title: Text(
+          widget.selectForTrade
+              ? Language.of(context).uiChooseATradingWallet
+              : Language.of(context).myWallet,
+        ),
         centerTitle: true,
         actions: [
           if (!_isSelectionMode)
             IconButton(
               key: const ValueKey('wallet-add-entry'),
-              tooltip: '添加账户 / 导入冷钱包',
+              tooltip: Language.of(context).uiAddAccountImportCold,
               onPressed: _canOpenWalletEntryChooser
                   ? _showWalletEntryChooser
                   : null,
@@ -1311,8 +1351,8 @@ class _WalletTabState extends State<WalletTab> {
           children: [
             const Icon(Icons.error_outline, color: AppTheme.danger, size: 40),
             const SizedBox(height: 12),
-            const Text(
-              '钱包加载失败',
+            Text(
+              Language.of(context).uiWalletLoadingFailed,
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -1326,9 +1366,12 @@ class _WalletTabState extends State<WalletTab> {
               key: const ValueKey('wallet-initial-load-retry'),
               onPressed: _reload,
               icon: const Icon(Icons.refresh),
-              label: const Text('重试'),
+              label: Text(Language.of(context).retry),
             ),
-            TextButton(onPressed: _showDiagnostics, child: const Text('查看诊断')),
+            TextButton(
+              onPressed: _showDiagnostics,
+              child: Text(Language.of(context).uiViewDiagnostics),
+            ),
           ],
         ),
       ),
@@ -1346,11 +1389,15 @@ class _WalletTabState extends State<WalletTab> {
             children: [
               const Icon(Icons.info_outline, color: AppTheme.warning),
               const SizedBox(width: 8),
-              const Expanded(child: Text('钱包刷新失败，正在显示上次成功加载的数据')),
+              Expanded(
+                child: Text(
+                  Language.of(context).uiWalletRefreshFailedDisplaying,
+                ),
+              ),
               TextButton(
                 key: const ValueKey('wallet-refresh-retry'),
                 onPressed: _reload,
-                child: const Text('重试'),
+                child: Text(Language.of(context).retry),
               ),
             ],
           ),
@@ -1362,7 +1409,9 @@ class _WalletTabState extends State<WalletTab> {
   Widget _buildSelectionList() {
     final accounts = _accounts;
     if (accounts.isEmpty) {
-      return const Center(child: Text('没有可用的付款账户'));
+      return Center(
+        child: Text(Language.of(context).walletNoPayingAccountIs),
+      );
     }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -1433,7 +1482,11 @@ class _WalletTabState extends State<WalletTab> {
                     padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                     child: Row(
                       children: [
-                        const Expanded(child: Text('钱包事实已移除，但部分后续缓存清理尚未完成')),
+                        Expanded(
+                          child: Text(
+                            Language.of(context).uiWalletFactsHaveBeen,
+                          ),
+                        ),
                         TextButton(
                           key: const ValueKey('wallet-pending-cleanup-retry'),
                           onPressed: _pendingWalletCleanupInProgress
@@ -1441,7 +1494,7 @@ class _WalletTabState extends State<WalletTab> {
                               : () => unawaited(
                                   _retryPendingWalletCleanup(explicit: true),
                                 ),
-                          child: const Text('重试'),
+                          child: Text(Language.of(context).retry),
                         ),
                       ],
                     ),
@@ -1681,7 +1734,7 @@ class WalletEmptyChoices extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '还没有可展示的钱包。热钱包在首启时创建，这里可导入只读的冷钱包。',
+          Language.of(context).uiThereAreNoWallets,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 16),
             fontWeight: FontWeight.w600,
@@ -1709,7 +1762,7 @@ class WalletEmptyChoices extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '导入冷钱包',
+                            Language.of(context).uiImportColdWallet,
                             style: TextStyle(
                               fontSize: AppLayout.scaled(context, 15),
                               fontWeight: FontWeight.w700,
@@ -1717,7 +1770,7 @@ class WalletEmptyChoices extends StatelessWidget {
                           ),
                           SizedBox(height: AppLayout.scaled(context, 4)),
                           Text(
-                            '仅导入公钥，签名在外部设备',
+                            Language.of(context).walletOnlyThePublicKey,
                             style: TextStyle(
                               fontSize: AppLayout.scaled(context, 12),
                               height: 1.45,
@@ -1875,7 +1928,7 @@ class WalletListTile extends StatelessWidget {
                       // 坏行的余额没有意义（读不到身份就对不上链），改显警示。 / The balance of the bad line is meaningless (if you can't read the identity, it won't match the chain), and the warning will be changed.
                       if (isBroken)
                         Text(
-                          '钱包数据异常，请验证热钱包或重新导入冷钱包',
+                          Language.of(context).uiWalletDataIsAbnormal,
                           maxLines: 2,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 13),
@@ -1922,12 +1975,15 @@ class WalletListTile extends StatelessWidget {
                           onDelete();
                       }
                     },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'rename', child: Text('重命名')),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'rename',
+                        child: Text(Language.of(context).uiRename),
+                      ),
                       PopupMenuItem(
                         value: 'delete',
                         child: Text(
-                          '删除钱包',
+                          Language.of(context).uiDeleteWallet,
                           style: TextStyle(color: AppTheme.danger),
                         ),
                       ),
@@ -1994,7 +2050,7 @@ class _DefaultAccountLabel extends StatelessWidget {
     // 标记属于名称行，只负责展示，不占用任何独立点击区域。 / The tag belongs to the name line, which is only responsible for display and does not occupy any independent click area.
     return IgnorePointer(
       child: Text(
-        '默认',
+        Language.of(context).uiDefault,
         maxLines: 1,
         style: TextStyle(
           fontSize: AppLayout.scaled(context, 11),
@@ -2171,7 +2227,7 @@ class WalletAccountTile extends StatelessWidget {
                             ),
                           ),
                           SizedBox(width: AppLayout.scaled(context, 10)),
-                          const Text('扫一扫'),
+                          Text(Language.of(context).uiScanAQrCode),
                         ],
                       ),
                     ),
@@ -2185,7 +2241,7 @@ class WalletAccountTile extends StatelessWidget {
                             color: AppTheme.textSecondary,
                           ),
                           SizedBox(width: AppLayout.scaled(context, 10)),
-                          const Text('重命名'),
+                          Text(Language.of(context).uiRename),
                         ],
                       ),
                     ),
@@ -2200,7 +2256,9 @@ class WalletAccountTile extends StatelessWidget {
                           ),
                           SizedBox(width: AppLayout.scaled(context, 10)),
                           Text(
-                            account.accountIndex == 0 ? '删除钱包' : '删除账户',
+                            account.accountIndex == 0
+                                ? Language.of(context).uiDeleteWallet
+                                : Language.of(context).deleteAccount,
                             style: const TextStyle(color: AppTheme.danger),
                           ),
                         ],
@@ -2320,9 +2378,9 @@ class _WalletDetailPageState extends State<WalletDetailPage>
         );
       case 'clearing_bank':
         // 清算行设置尚未上线，冷热钱包统一只显示占位提示。 / The setting of the clearing bank has not been launched yet, and the hot and cold wallet only displays the place-occupying prompt.
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Language.of(context).uiComingSoon)),
+        );
       case 'seed':
         await revealPrivateKey(widget.wallet.accountId, wallet: true);
     }
@@ -2334,7 +2392,7 @@ class _WalletDetailPageState extends State<WalletDetailPage>
     // 都走同一 Navigator 路径，上一页在路由完成后统一刷新钱包列表。 / They all follow the same Navigator path, and the previous page refreshes the wallet list after the routing is completed.
     return Scaffold(
       appBar: AppBar(
-        title: const Text('钱包详情'),
+        title: Text(Language.of(context).uiWalletDetails),
         centerTitle: true,
         actions: [
           PopupMenuButton<String>(
@@ -2342,10 +2400,19 @@ class _WalletDetailPageState extends State<WalletDetailPage>
             onSelected: _onMenuAction,
             itemBuilder: (_) => [
               if (widget.wallet.signMode == CitizenWalletSignMode.hot)
-                const PopupMenuItem(value: 'scan_sign', child: Text('扫一扫')),
-              const PopupMenuItem(value: 'clearing_bank', child: Text('清算行')),
+                PopupMenuItem(
+                  value: 'scan_sign',
+                  child: Text(Language.of(context).uiScanAQrCode),
+                ),
+              PopupMenuItem(
+                value: 'clearing_bank',
+                child: Text(Language.of(context).uiClearingBank),
+              ),
               if (widget.wallet.signMode == CitizenWalletSignMode.hot)
-                const PopupMenuItem(value: 'seed', child: Text('查看私钥')),
+                PopupMenuItem(
+                  value: 'seed',
+                  child: Text(Language.of(context).walletViewPrivateKey),
+                ),
             ],
           ),
         ],
@@ -2487,10 +2554,10 @@ class _ImportColdWalletPageState extends State<ImportColdWalletPage> {
     const prompt = '请输入 AccountId 或公民链 CC58 地址';
     return Scaffold(
       appBar: AppBar(
-        title: const Text('导入冷钱包'),
+        title: Text(Language.of(context).uiImportColdWallet),
         actions: [
           IconButton(
-            tooltip: '扫码填入账户',
+            tooltip: Language.of(context).uiScanTheCodeTo,
             onPressed: _isImporting ? null : _scanAccount,
             icon: SvgPicture.asset(
               'packages/citizen_assets/icons/scan-line.svg',
@@ -2508,7 +2575,7 @@ class _ImportColdWalletPageState extends State<ImportColdWalletPage> {
             const Text(prompt),
             SizedBox(height: AppLayout.scaled(context, 8)),
             Text(
-              '私钥保存在 公民钱包 签名设备上，签名请通过 公民钱包 扫码完成。',
+              Language.of(context).walletThePrivateKeyIs,
               style: TextStyle(
                 color: AppTheme.textSecondary,
                 fontSize: AppLayout.scaled(context, 13),
@@ -2529,7 +2596,11 @@ class _ImportColdWalletPageState extends State<ImportColdWalletPage> {
               Text(_error!, style: const TextStyle(color: AppTheme.danger)),
             FilledButton(
               onPressed: _isImporting ? null : _import,
-              child: Text(_isImporting ? '导入中...' : '确认导入'),
+              child: Text(
+                _isImporting
+                    ? Language.of(context).importing
+                    : Language.of(context).confirmImport,
+              ),
             ),
           ],
         ),

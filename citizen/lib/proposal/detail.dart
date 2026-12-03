@@ -32,6 +32,7 @@ import 'package:citizen_citizen/institution/data.dart'
     show InstitutionChangeInfo, InstitutionProposalInfo;
 import 'package:citizen_citizen/institution/service.dart'
     show InstitutionChainService;
+import 'package:language/language.dart';
 
 // 展示多签账户管理提案详情、计票和当前可用投票动作。 / Display the details of the multi-sign account management proposal, vote counting and current available voting actions.
 
@@ -499,12 +500,17 @@ class _MultisigProposalDetailPageState
     return showDialog<EligibleVoterTicket>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('选择本次投票岗位'),
+        title: Text(Language.of(dialogContext).uiSelectThisVotingPosition),
         children: tickets
             .map(
               (ticket) => SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialogContext, ticket),
-                child: Text(ticket.voterRoleCode ?? '个人多签管理员'),
+                child: Text(
+                  ticket.voterRoleCode ??
+                      Language.of(
+                        dialogContext,
+                      ).personalMultisigAdministrator,
+                ),
               ),
             )
             .toList(growable: false),
@@ -596,7 +602,11 @@ class _MultisigProposalDetailPageState
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
+          content: Text(
+            Language.of(context).uiVotesConfirmedByRuntime(
+              (_truncateAddress(result.txHash)).toString(),
+            ),
+          ),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -608,7 +618,10 @@ class _MultisigProposalDetailPageState
       AppLog.d('[VoteDetail] _submitVote catch 异常: $e\n$st');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('投票失败：$e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text(Language.of(context).uiVotingFailed((e).toString())),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     } finally {
       AppLog.d('[VoteDetail] finally setState(_submitting=false)');
@@ -650,12 +663,16 @@ class _MultisigProposalDetailPageState
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, updateDialog) {
             return AlertDialog(
-              title: Text('确认$label'),
+              title: Text(
+                Language.of(context).uiConfirm((label).toString()),
+              ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('确定要对此提案投"$label"票吗？投票后不可更改。'),
+                  Text(
+                    Language.of(context).uiAreYouSureYou((label).toString()),
+                  ),
                   if (choices.isNotEmpty)
                     DropdownButton<int>(
                       isExpanded: true,
@@ -681,7 +698,9 @@ class _MultisigProposalDetailPageState
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('取消'),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
@@ -698,9 +717,15 @@ class _MultisigProposalDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiVotingVerificationFailed((error).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       if (resolve != null && mounted) {
@@ -719,7 +744,7 @@ class _MultisigProposalDetailPageState
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '提案详情',
+          Language.of(context).uiProposalDetails,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -768,7 +793,7 @@ class _MultisigProposalDetailPageState
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
             Text(
-              '加载失败',
+              Language.of(context).uiLoadingFailed,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 color: AppTheme.textSecondary,
@@ -790,7 +815,7 @@ class _MultisigProposalDetailPageState
               onPressed: widget.resolveVoteContext == null
                   ? _load
                   : _readLocalDetail,
-              child: const Text('重试'),
+              child: Text(Language.of(context).retry),
             ),
           ],
         ),
@@ -882,7 +907,8 @@ class _MultisigProposalDetailPageState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _institutionInfo?.title ?? '机构管理提案信息',
+              _institutionInfo?.title ??
+                  Language.of(context).institutionManagementProposalDetails,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -911,8 +937,8 @@ class _MultisigProposalDetailPageState
               : () {
                   Clipboard.setData(ClipboardData(text: row.value));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('内容已复制'),
+                    SnackBar(
+                      content: Text(Language.of(context).uiContentCopied),
                       duration: Duration(seconds: 1),
                     ),
                   );
@@ -920,9 +946,9 @@ class _MultisigProposalDetailPageState
         ),
       ],
       if (info is institution_models.InstitutionChangeInfo && info.action == 5)
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 12),
-          child: Text('表决通过后仍须执行；业务完成以最终执行结果为准。'),
+          child: Text(Language.of(context).uiItMustStillBe),
         ),
     ];
   }

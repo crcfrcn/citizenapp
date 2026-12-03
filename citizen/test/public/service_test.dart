@@ -27,6 +27,7 @@ import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/institution/store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:citizen_testing/language.dart';
 
 void main() {
   group('cid_directory_lookup_test', _registerLookup);
@@ -301,7 +302,7 @@ void _registerReady() {
       // 提案页已启动导入，切到另一个页面时复用同一任务。 / The proposal page has been imported, and the same task is reused when it is cut to another page.
       final proposalSync = directory.ensureSynced();
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           builder: (context, child) => Provider<CitizenNetwork>.value(
             value: testCitizenNetwork,
             child: child,
@@ -323,7 +324,7 @@ void _registerReady() {
     testWidgets('$label 同步失败后可用原重试按钮恢复', (tester) async {
       final bundle = _HeldBundle();
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           builder: (context, child) => Provider<CitizenNetwork>.value(
             value: testCitizenNetwork,
             child: child,

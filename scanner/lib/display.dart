@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:saver_gallery/saver_gallery.dart';
+import 'package:language/language.dart';
 
 // 绘制SDK二维码图像及用户、账户和收款码共用展示外壳。 / Draw the SDK QR code image and the shared display shell of user, account and collection code.
 
@@ -54,9 +55,9 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
 
   void _copyAddress() {
     Clipboard.setData(ClipboardData(text: widget.accountAddress));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('CC58 地址已复制')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Language.of(context).uiCcAddressCopied)),
+    );
   }
 
   Future<void> _saveQr() async {
@@ -77,13 +78,23 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.isSuccess ? '已保存到相册' : '保存失败')),
+        SnackBar(
+          content: Text(
+            result.isSuccess
+                ? Language.of(context).savedToPhotoLibrary
+                : Language.of(context).couldNotSave,
+          ),
+        ),
       );
     } on Exception catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('保存失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).uiSaveFailed995((e).toString()),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -97,7 +108,7 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: '保存二维码',
+            tooltip: Language.of(context).uiSaveQrCode,
             onPressed: _saving ? null : _saveQr,
             icon: _saving
                 ? SizedBox(
@@ -158,7 +169,7 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
                 child: IconButton(
                   icon: Icon(Icons.copy, size: AppLayout.scaled(context, 16)),
                   color: AppTheme.textTertiary,
-                  tooltip: '复制地址',
+                  tooltip: Language.of(context).uiCopyAddress,
                   padding: EdgeInsets.zero,
                   constraints: BoxConstraints(
                     minWidth: AppLayout.scaled(context, 24),
@@ -358,7 +369,7 @@ class _AppQrImageState extends State<AppQrImage> {
   Widget build(BuildContext context) {
     if (_error != null) {
       return widget.errorStateBuilder?.call(context, _error) ??
-          const Text('二维码渲染失败');
+          Text(Language.of(context).qrRenderFailed);
     }
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -392,7 +403,7 @@ class _AppQrImageState extends State<AppQrImage> {
               ),
             ),
             if (_animated) ...[
-              const Text('请持续扫码，接收端会显示进度'),
+              Text(Language.of(context).uiPleaseContinueToScan),
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 8,
@@ -405,11 +416,17 @@ class _AppQrImageState extends State<AppQrImage> {
                             _index--;
                             unawaited(_render(_history[_index], _generation));
                           },
-                    child: const Text('上一帧'),
+                    child: Text(Language.of(context).uiPreviousFrame),
                   ),
                   TextButton(
                     onPressed: () => setState(() => _paused = !_paused),
-                    child: Text(_paused ? '继续' : '暂停'),
+                    child: Text(
+                      _paused
+                          ? MaterialLocalizations.of(
+                              context,
+                            ).continueButtonLabel
+                          : Language.of(context).pause,
+                    ),
                   ),
                   TextButton(
                     onPressed: _rendering
@@ -418,7 +435,7 @@ class _AppQrImageState extends State<AppQrImage> {
                             _paused = true;
                             unawaited(_next());
                           },
-                    child: const Text('下一帧'),
+                    child: Text(Language.of(context).uiNextFrame),
                   ),
                 ],
               ),
@@ -452,6 +469,46 @@ class _SdkQrPixels extends CustomPainter {
 // 展示账户动作的统一签名响应二维码供发起方扫回。 / Display the unified signature response QR code of the account action for the initiator to scan back.
 
 /// 广场账户动作签名响应页：展示 QR_V1 signResponse 二维码，供发起方（官网）扫回完成。 / Square account action signature response page: display QR_V1 signResponse QR code for the initiator (official website) to scan back to complete.
+/// 审阅与签名结果共用字段网格；名称和值各自左对齐，长值保留完整换行。
+class QrReviewFields extends StatelessWidget {
+  const QrReviewFields({super.key, required this.entries});
+  final List<(String, String)> entries;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final entry in entries)
+        Padding(
+          padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 14)),
+          child: Row(
+            textDirection: TextDirection.ltr,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: AppLayout.scaled(context, 84),
+                child: Text(
+                  identityCidUiText(entry.$1),
+                  textAlign: TextAlign.left,
+                  style: TextStyle(color: AppTheme.textSecondary),
+                ),
+              ),
+              SizedBox(width: AppLayout.scaled(context, 16)),
+              Expanded(
+                child: identityCidUiText(entry.$1).contains(identityCidLabel)
+                    ? IdentityCidSelectableText(
+                        entry.$2,
+                        textAlign: TextAlign.left,
+                      )
+                    : SelectableText(entry.$2, textAlign: TextAlign.left),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
 class QrSignResponsePage extends StatelessWidget {
   const QrSignResponsePage({
     super.key,
@@ -468,28 +525,24 @@ class QrSignResponsePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fieldLines = reviewEntries
-        .map(
-          (field) =>
-              '${identityCidUiText(field.$1)}：${identityCidReviewText(field.$1, field.$2)}',
-        )
-        .join('\n');
     return Scaffold(
-      appBar: AppBar(title: const Text('签名结果')),
+      appBar: AppBar(title: Text(Language.of(context).signingResponse)),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(AppLayout.scaled(context, 24)),
+          padding: EdgeInsets.all(AppLayout.scaled(context, 20)),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${identityCidUiText(actionLabel)}\n$fieldLines',
+                identityCidUiText(actionLabel),
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 18),
                   fontWeight: FontWeight.w600,
                 ),
-                textAlign: TextAlign.center,
+                textAlign: TextAlign.left,
               ),
+              SizedBox(height: AppLayout.scaled(context, 16)),
+              QrReviewFields(entries: reviewEntries),
               SizedBox(height: AppLayout.scaled(context, 24)),
               Center(
                 child: AppQrImage(
@@ -502,9 +555,9 @@ class QrSignResponsePage extends StatelessWidget {
                       height: AppLayout.scaled(context, 240),
                       padding: EdgeInsets.all(AppLayout.scaled(context, 10)),
                       decoration: AppTheme.bannerDecoration(AppTheme.danger),
-                      child: const Center(
+                      child: Center(
                         child: Text(
-                          '二维码渲染失败',
+                          Language.of(context).qrRenderFailed,
                           style: TextStyle(color: AppTheme.danger),
                         ),
                       ),
@@ -513,17 +566,17 @@ class QrSignResponsePage extends StatelessWidget {
                 ),
               ),
               SizedBox(height: AppLayout.scaled(context, 24)),
-              const Text(
-                '已完成签名。请在发起方扫描此二维码以继续。',
+              Text(
+                Language.of(context).showSignatureToRequester,
                 style: TextStyle(color: AppTheme.textSecondary),
-                textAlign: TextAlign.center,
+                textAlign: TextAlign.left,
               ),
               SizedBox(height: AppLayout.scaled(context, 24)),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('完成'),
+                  child: Text(Language.of(context).done),
                 ),
               ),
             ],

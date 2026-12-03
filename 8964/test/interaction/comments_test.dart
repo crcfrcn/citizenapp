@@ -17,6 +17,7 @@ import 'package:citizen_user/context.dart'
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/notifications.dart' show Notifications;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 验证评论缓存、分页、幂等重试、回复关联及身份切换。 / Verify comment caching, pagination, idempotent retries, reply associations, and identity changes.
@@ -251,8 +252,9 @@ void main() {
       expect(() => SquareComment.fromJson(value), throwsFormatException);
     }
     expect(
-      SquareComment.fromJson(_comment(replyText: '', state: 'deleted'))
-          .replyState,
+      SquareComment.fromJson(
+        _comment(replyText: '', state: 'deleted'),
+      ).replyState,
       'deleted',
     );
   });
@@ -262,7 +264,7 @@ void main() {
       final api = _Api()..failSend = true;
       addTearDown(api.close);
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -340,7 +342,7 @@ void main() {
         addTearDown(api.close);
         var writes = 0;
         await tester.pumpWidget(
-          MaterialApp(
+          TestLanguageApp(
             home: Scaffold(
               body: SingleChildScrollView(
                 child: Comments(
@@ -451,7 +453,7 @@ void main() {
       final api = _Api();
       addTearDown(api.close);
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -492,7 +494,7 @@ void main() {
         };
       addTearDown(api.close);
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -580,7 +582,7 @@ void main() {
         };
       addTearDown(api.close);
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -617,7 +619,7 @@ void main() {
       );
       await _complete(tester, () => Notifications.instance.accept(_notice(5)));
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -715,7 +717,7 @@ void main() {
       final api = _Api()..failSend = true;
       addTearDown(api.close);
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -768,7 +770,7 @@ void main() {
         user: user,
       );
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -846,7 +848,7 @@ void main() {
       await _drain(tester, () => held);
       try {
         await tester.pumpWidget(
-          MaterialApp(
+          TestLanguageApp(
             home: Scaffold(
               body: SingleChildScrollView(
                 child: Comments(
@@ -896,7 +898,7 @@ void main() {
         };
         api.onRead = (n) async => n == 2 ? await stale.future : page(n > 2);
         await tester.pumpWidget(
-          MaterialApp(
+          TestLanguageApp(
             home: Scaffold(
               body: SingleChildScrollView(
                 child: Comments(
@@ -955,7 +957,7 @@ void main() {
       addTearDown(api.close);
       var fail = true;
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(
@@ -1040,7 +1042,7 @@ void main() {
         user: user,
       );
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: Comments(

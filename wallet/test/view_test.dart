@@ -7,6 +7,7 @@ import 'package:citizen_testing/database.dart';
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_wallet/view.dart'
     show WalletOnchainBalanceCard, WalletOnchainBalanceCardState;
@@ -328,7 +329,7 @@ void main() {
     addTearDown(tester.view.reset);
     final pending = Completer<CitizenAccountBalance>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: Align(
             alignment: Alignment.topCenter,
@@ -375,7 +376,7 @@ void main() {
     await tester.pumpWidget(
       Provider<CitizenBalances>.value(
         value: store,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(body: WalletOnchainBalanceCard(wallet: wallet)),
         ),
       ),
@@ -404,7 +405,7 @@ void main() {
 
   testWidgets('余额卡保留标题、单一单位且没有内部刷新按钮', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: WalletOnchainBalanceCard(
             wallet: wallet,
@@ -433,7 +434,7 @@ void main() {
     final key = GlobalKey<WalletOnchainBalanceCardState>();
     Future<CitizenAccountBalance> loader(String id) =>
         id == wallet.accountId ? first.future : loadBalance(id);
-    Widget page(CitizenWalletStateAccount value) => MaterialApp(
+    Widget page(CitizenWalletStateAccount value) => TestLanguageApp(
       home: Scaffold(
         body: WalletOnchainBalanceCard(
           key: key,

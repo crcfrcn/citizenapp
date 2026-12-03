@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:language/language.dart';
 
 // 编辑文章标题、首图及富文本段落的图集或视频。 / Edit images or videos for article titles, thumbnails and rich text paragraphs.
 
@@ -483,16 +484,20 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('删除这一段？'),
-            content: const Text('段落已有文字，删除后关联的图片或视频也会一并删除。'),
+            title: Text(Language.of(context).uiDeleteThisParagraph),
+            content: Text(Language.of(context).uiTheParagraphAlreadyHas),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('取消'),
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
               ),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('删除'),
+                child: Text(
+                  MaterialLocalizations.of(context).deleteButtonTooltip,
+                ),
               ),
             ],
           ),
@@ -565,8 +570,9 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
   }
 
   void _showMediaError(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// 只响应用户在图文框区域的拖动。连续上滑超过阈值收起标题、首图和分隔线， / Only responds to user dragging in the text box area. When the continuous sliding exceeds the threshold, the title, first image and separator line will be hidden,
@@ -652,20 +658,23 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
                                         articleTitleMax,
                                       ),
                                     ],
-                                    buildCounter: (
-                                      _, {
-                                      required currentLength,
-                                      required isFocused,
-                                      maxLength,
-                                    }) => null,
-                                    decoration: const InputDecoration(
+                                    buildCounter:
+                                        (
+                                          _, {
+                                          required currentLength,
+                                          required isFocused,
+                                          maxLength,
+                                        }) => null,
+                                    decoration: InputDecoration(
                                       isDense: true,
                                       filled: false,
                                       fillColor: Colors.transparent,
                                       border: InputBorder.none,
                                       enabledBorder: InputBorder.none,
                                       focusedBorder: InputBorder.none,
-                                      hintText: '请输入文章标题',
+                                      hintText: Language.of(
+                                        context,
+                                      ).uiPleaseEnterTheArticle,
                                     ),
                                     style: TextStyle(
                                       color: AppTheme.textPrimary,
@@ -710,7 +719,10 @@ class SquareArticleComposeBodyState extends State<SquareArticleComposeBody>
                 child: Row(
                   children: [
                     Text(
-                      '正文 $_bodyLength/$articleBodyMax',
+                      Language.of(context).uiText(
+                        (_bodyLength).toString(),
+                        (articleBodyMax).toString(),
+                      ),
                       key: const ValueKey('article-body-counter'),
                       style: TextStyle(
                         color: AppTheme.textTertiary,

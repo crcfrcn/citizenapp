@@ -33,6 +33,7 @@ import 'package:citizen_multisig/data.dart'
 
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_scanner/sign.dart';
+import 'package:language/language.dart';
 
 // 展示转账、安全基金或归集提案详情，协调就绪、刷新和投票。 / Display the details of the transfer, safety fund or collection proposal, and coordinate readiness, refresh and voting.
 
@@ -632,12 +633,17 @@ class _MultisigTransferDetailPageState
     return showDialog<EligibleVoterTicket>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('选择本次投票岗位'),
+        title: Text(Language.of(dialogContext).uiSelectThisVotingPosition),
         children: tickets
             .map(
               (ticket) => SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialogContext, ticket),
-                child: Text(ticket.voterRoleCode ?? '个人多签管理员'),
+                child: Text(
+                  ticket.voterRoleCode ??
+                      Language.of(
+                        dialogContext,
+                      ).personalMultisigAdministrator,
+                ),
               ),
             )
             .toList(growable: false),
@@ -741,7 +747,11 @@ class _MultisigTransferDetailPageState
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
+          content: Text(
+            Language.of(context).uiVotesConfirmedByRuntime(
+              (_truncateAddress(result.txHash)).toString(),
+            ),
+          ),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -754,7 +764,10 @@ class _MultisigTransferDetailPageState
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('投票失败：$e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text(Language.of(context).uiVotingFailed((e).toString())),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -792,12 +805,16 @@ class _MultisigTransferDetailPageState
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, updateDialog) {
             return AlertDialog(
-              title: Text('确认$label'),
+              title: Text(
+                Language.of(context).uiConfirm((label).toString()),
+              ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('确定要对此提案投"$label"票吗？投票后不可更改。'),
+                  Text(
+                    Language.of(context).uiAreYouSureYou((label).toString()),
+                  ),
                   if (choices.isNotEmpty)
                     DropdownButton<int>(
                       isExpanded: true,
@@ -823,7 +840,9 @@ class _MultisigTransferDetailPageState
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('取消'),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
@@ -840,8 +859,15 @@ class _MultisigTransferDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiVotingVerificationFailed((error).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       if (resolve != null && mounted) {
@@ -860,7 +886,7 @@ class _MultisigTransferDetailPageState
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
         title: Text(
-          '$_kindLabel详情',
+          Language.of(context).uiDetails((_kindLabel).toString()),
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -906,7 +932,7 @@ class _MultisigTransferDetailPageState
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
             Text(
-              '加载失败',
+              Language.of(context).uiLoadingFailed,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 color: AppTheme.textSecondary,
@@ -928,7 +954,7 @@ class _MultisigTransferDetailPageState
               onPressed: widget.resolveVoteContext == null
                   ? _load
                   : _readLocalDetail,
-              child: const Text('重试'),
+              child: Text(Language.of(context).retry),
             ),
           ],
         ),
@@ -1036,7 +1062,7 @@ class _MultisigTransferDetailPageState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '提案信息',
+              Language.of(context).uiProposalInformation,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -1126,7 +1152,10 @@ class _MultisigTransferDetailPageState
   void _copyToClipboard(String value) {
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('地址已复制'), duration: Duration(seconds: 1)),
+      SnackBar(
+        content: Text(Language.of(context).uiAddressCopied),
+        duration: Duration(seconds: 1),
+      ),
     );
   }
 
@@ -1144,7 +1173,7 @@ class _MultisigTransferDetailPageState
             SizedBox(
               width: AppLayout.scaledValue(80),
               child: Text(
-                '备注',
+                Language.of(context).uiNote,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(13),
                   color: AppTheme.textSecondary,

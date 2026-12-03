@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_offchain/chain.dart' show OnchainClearingBankChain;
+import 'package:language/language.dart';
 
 // 展示清算零钱包余额及充值、提现和清算行管理入口。 / Display the clearing coin purse balance and the top-up, withdrawal and clearing bank management entrance.
 
@@ -111,7 +112,10 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('零钱包'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).pettyWallet),
+        centerTitle: true,
+      ),
       body: RefreshIndicator(
         onRefresh: () => _loadBalance(forceRefresh: true),
         child: ListView(
@@ -125,7 +129,8 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _walletBinding?.title ?? '清算行',
+                    _walletBinding?.title ??
+                        Language.of(context).uiClearingBank,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 13),
                       color: AppTheme.textSecondary,
@@ -142,7 +147,7 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
                   ),
                   SizedBox(height: AppLayout.scaled(context, 4)),
                   Text(
-                    '零钱包余额（链下清算行）',
+                    Language.of(context).walletPettyWalletBalanceOff,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 12),
                       color: AppTheme.textTertiary,
@@ -329,7 +334,9 @@ class _DepositPageState extends State<DepositPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('充值到清算行')),
+      appBar: AppBar(
+        title: Text(Language.of(context).reviewDepositToClearingBank),
+      ),
       body: Padding(
         padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
         child: Column(
@@ -337,8 +344,10 @@ class _DepositPageState extends State<DepositPage> {
           children: [
             Text(
               _depositBinding == null
-                  ? '请先绑定清算行后再充值。'
-                  : '转入 ${_depositBinding!.title}',
+                  ? Language.of(context).linkAClearingBank
+                  : Language.of(
+                      context,
+                    ).transferFundsInto((_depositBinding!.title).toString()),
               style: const TextStyle(color: Colors.grey),
             ),
             SizedBox(height: AppLayout.scaled(context, 16)),
@@ -349,9 +358,9 @@ class _DepositPageState extends State<DepositPage> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: '充值金额(元)',
-                hintText: '例如 100.00',
+              decoration: InputDecoration(
+                labelText: Language.of(context).walletDepositAmountYuan,
+                hintText: Language.of(context).uiForExample,
               ),
             ),
             SizedBox(height: AppLayout.scaled(context, 24)),
@@ -363,13 +372,15 @@ class _DepositPageState extends State<DepositPage> {
                       height: AppLayout.scaled(context, 20),
                       child: const CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('确认充值'),
+                  : Text(Language.of(context).walletConfirmDeposit),
             ),
             SizedBox(height: AppLayout.scaled(context, 12)),
             Text(
               _depositFeeFen == null
-                  ? '提交前读取链上手续费'
-                  : '预估链上手续费：${formatFen(_depositFeeFen!)} 元',
+                  ? Language.of(context).readTheOnChain
+                  : Language.of(context).estimatedOnChainFee(
+                      (formatFen(_depositFeeFen!)).toString(),
+                    ),
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 12),
                 color: Colors.grey,
@@ -385,9 +396,11 @@ class _DepositPageState extends State<DepositPage> {
     if (_depositSubmitting) return;
     final amountFen = parseFen(_depositAmountCtrl.text);
     if (amountFen == null || amountFen <= BigInt.zero) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请输入有效的充值金额(元)')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).walletEnterAValidDeposit),
+        ),
+      );
       return;
     }
 
@@ -427,14 +440,24 @@ class _DepositPageState extends State<DepositPage> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('充值已提交,tx=${_depositShort(result.txHash)}')),
+        SnackBar(
+          content: Text(
+            Language.of(context).walletDepositSubmittedTransaction(
+              (_depositShort(result.txHash)).toString(),
+            ),
+          ),
+        ),
       );
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('充值失败:$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).walletDepositFailed((e).toString()),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _depositSubmitting = false);
     }
@@ -513,7 +536,9 @@ class _WithdrawPageState extends State<WithdrawPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('从清算行提现')),
+      appBar: AppBar(
+        title: Text(Language.of(context).reviewWithdrawFromClearingBank),
+      ),
       body: Padding(
         padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
         child: Column(
@@ -529,9 +554,9 @@ class _WithdrawPageState extends State<WithdrawPage> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: '提现金额(元)',
-                hintText: '例如 50.00',
+              decoration: InputDecoration(
+                labelText: Language.of(context).walletWithdrawalAmountYuan,
+                hintText: Language.of(context).uiForExample2158,
               ),
             ),
             SizedBox(height: AppLayout.scaled(context, 24)),
@@ -543,13 +568,15 @@ class _WithdrawPageState extends State<WithdrawPage> {
                       height: AppLayout.scaled(context, 20),
                       child: const CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('确认提现'),
+                  : Text(Language.of(context).walletConfirmWithdrawal),
             ),
             SizedBox(height: AppLayout.scaled(context, 12)),
             Text(
               _withdrawFeeFen == null
-                  ? '提交前读取链上手续费'
-                  : '预估链上手续费：${formatFen(_withdrawFeeFen!)} 元',
+                  ? Language.of(context).readTheOnChain
+                  : Language.of(context).estimatedOnChainFee(
+                      (formatFen(_withdrawFeeFen!)).toString(),
+                    ),
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 12),
                 color: Colors.grey,
@@ -564,19 +591,27 @@ class _WithdrawPageState extends State<WithdrawPage> {
   Widget _buildBalanceLine() {
     final balance = _withdrawBalance;
     if (balance == null) {
-      return const Text(
-        '当前清算行存款余额:未连接节点',
+      return Text(
+        Language.of(context).walletClearingBankDepositBalance,
         style: TextStyle(color: Colors.grey),
       );
     }
     if (balance.hasError && balance.value == null) {
-      return const Text('查询余额失败:节点不可达', style: TextStyle(color: Colors.red));
+      return Text(
+        Language.of(context).walletBalanceLookupFailedThe,
+        style: TextStyle(color: Colors.red),
+      );
     }
     if (balance.value == null) {
-      return const Text('正在查询清算行存款余额...', style: TextStyle(color: Colors.grey));
+      return Text(
+        Language.of(context).walletLookingUpTheClearing,
+        style: TextStyle(color: Colors.grey),
+      );
     }
     return Text(
-      '当前清算行存款余额:¥${formatFen(balance.value!)}',
+      Language.of(context).walletCurrentClearingBankDeposit(
+        (formatFen(balance.value!)).toString(),
+      ),
       style: TextStyle(fontSize: AppLayout.scaledValue(14)),
     );
   }
@@ -585,9 +620,11 @@ class _WithdrawPageState extends State<WithdrawPage> {
     if (_withdrawSubmitting) return;
     final amountFen = parseFen(_withdrawAmountCtrl.text);
     if (amountFen == null || amountFen <= BigInt.zero) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请输入有效的提现金额(元)')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).walletEnterAValidWithdrawal),
+        ),
+      );
       return;
     }
 
@@ -630,14 +667,24 @@ class _WithdrawPageState extends State<WithdrawPage> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('提现已提交,tx=${_withdrawShort(result.txHash)}')),
+        SnackBar(
+          content: Text(
+            Language.of(context).walletWithdrawalSubmittedTransaction(
+              (_withdrawShort(result.txHash)).toString(),
+            ),
+          ),
+        ),
       );
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('提现失败:$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).walletWithdrawalFailed((e).toString()),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _withdrawSubmitting = false);
     }

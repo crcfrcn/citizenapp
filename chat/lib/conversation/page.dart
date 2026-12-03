@@ -689,8 +689,9 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       if (mounted) Navigator.of(context).pop();
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('拉黑用户失败，请重试')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Language.of(context).uiFailedToBlockUser)),
+        );
       }
     } finally {
       if (mounted) setState(() => _blocking = false);
@@ -702,16 +703,20 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('删除聊天记录'),
-            content: const Text('确定删除这台设备上的聊天记录？'),
+            title: Text(Language.of(context).uiDeleteChatHistory),
+            content: Text(Language.of(context).uiAreYouSureYou449),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('取消'),
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
               ),
               TextButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('删除'),
+                child: Text(
+                  MaterialLocalizations.of(context).deleteButtonTooltip,
+                ),
               ),
             ],
           ),
@@ -801,7 +806,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         ),
         actions: [
           PopupMenuButton<_ChatMenuAction>(
-            tooltip: '更多',
+            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
             icon: const Icon(Icons.more_vert_rounded),
             enabled: !_deleting && !_blocking,
             onSelected: (action) => unawaited(
@@ -811,23 +816,23 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
             ),
             itemBuilder: (_) => [
               if (!widget.isGroup && context.read<SquareApiClient?>() != null)
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: _ChatMenuAction.blockUser,
                   child: Row(
                     children: [
                       Icon(Icons.block_outlined, size: 18),
                       SizedBox(width: 10),
-                      Text('拉黑用户'),
+                      Text(Language.of(context).uiBlockUsers),
                     ],
                   ),
                 ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: _ChatMenuAction.deleteConversation,
                 child: Row(
                   children: [
                     Icon(Icons.delete_outline_rounded, size: 18),
                     SizedBox(width: 10),
-                    Text('删除聊天记录'),
+                    Text(Language.of(context).uiDeleteChatHistory),
                   ],
                 ),
               ),
@@ -1015,8 +1020,9 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
     if (widget.isGroup) {
       return Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis);
     }
-    final name = ProfilePresentation.forIdentityKey(widget.peerUserId)
-        .resolveDisplayName(publicName: _profile?.displayName ?? widget.title);
+    final name = ProfilePresentation.forIdentityKey(
+      widget.peerUserId,
+    ).resolveDisplayName(publicName: _profile?.displayName ?? widget.title);
     return InkWell(
       key: const ValueKey('chat-peer-profile-entry'),
       borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
@@ -1051,7 +1057,9 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
                   ),
                 ),
                 Text(
-                  '身份CID号：${formatIdentityCidText(widget.peerUserId)}',
+                  Language.of(context).uiIdentityCidNumber(
+                    (formatIdentityCidText(widget.peerUserId)).toString(),
+                  ),
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 12),
                     color: AppTheme.textSecondary,

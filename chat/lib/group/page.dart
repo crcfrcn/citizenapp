@@ -425,7 +425,7 @@ class ChatCreateView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('发起聊天'),
+        title: Text(Language.of(context).uiStartAChat),
         actions: [
           TextButton(
             onPressed: canCreate && !creating ? onCreate : null,
@@ -435,7 +435,7 @@ class ChatCreateView extends StatelessWidget {
                     height: AppLayout.scaled(context, 18),
                     child: const CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('确定'),
+                : Text(MaterialLocalizations.of(context).okButtonLabel),
           ),
         ],
       ),
@@ -447,8 +447,8 @@ class ChatCreateView extends StatelessWidget {
               child: TextField(
                 controller: nameController,
                 maxLength: 40,
-                decoration: const InputDecoration(
-                  labelText: '群名称（选填）',
+                decoration: InputDecoration(
+                  labelText: Language.of(context).uiGroupNameOptional,
                   counterText: '',
                 ),
               ),
@@ -459,9 +459,16 @@ class ChatCreateView extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Text('选择联系人', style: Theme.of(context).textTheme.titleSmall),
+                Text(
+                  Language.of(context).uiSelectContact,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
                 const Spacer(),
-                Text('已选 $selectedCount'),
+                Text(
+                  Language.of(
+                    context,
+                  ).uiSelected((selectedCount).toString()),
+                ),
               ],
             ),
           ),
@@ -530,7 +537,7 @@ class ChatGroupManageView extends StatelessWidget {
         actions: [
           if (isAdmin)
             IconButton(
-              tooltip: '改群名',
+              tooltip: Language.of(context).uiRenameGroup,
               icon: const Icon(Icons.edit_outlined),
               onPressed: busy ? null : onRename,
             ),
@@ -553,7 +560,10 @@ class ChatGroupManageView extends StatelessWidget {
             child: Row(
               children: [
                 Text(
-                  '成员 ${groupAvailable ? members.length : '--'} / $memberLimit',
+                  Language.of(context).uiMembers(
+                    (groupAvailable ? members.length : '--').toString(),
+                    (memberLimit).toString(),
+                  ),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const Spacer(),
@@ -561,14 +571,20 @@ class ChatGroupManageView extends StatelessWidget {
                   TextButton.icon(
                     onPressed: busy ? null : onAddMembers,
                     icon: const Icon(Icons.person_add_alt_1),
-                    label: const Text('添加'),
+                    label: Text(Language.of(context).uiAdd),
                   ),
               ],
             ),
           ),
           Expanded(
             child: !groupAvailable
-                ? Center(child: Text(loading ? '正在读取群聊信息' : '群不存在或已退出'))
+                ? Center(
+                    child: Text(
+                      loading
+                          ? Language.of(context).loadingGroupInformation
+                          : Language.of(context).theGroupNoLonger,
+                    ),
+                  )
                 : ListView(
                     children: [
                       for (final member in members)
@@ -581,10 +597,12 @@ class ChatGroupManageView extends StatelessWidget {
                             ),
                           ),
                           title: Text(member.displayName),
-                          subtitle: member.isAdmin ? const Text('管理员') : null,
+                          subtitle: member.isAdmin
+                              ? Text(Language.of(context).uiAdministrator)
+                              : null,
                           trailing: member.canRemove
                               ? IconButton(
-                                  tooltip: '移除',
+                                  tooltip: Language.of(context).uiRemove,
                                   icon: const Icon(Icons.remove_circle_outline),
                                   onPressed: busy ? null : member.onRemove,
                                 )
@@ -599,7 +617,7 @@ class ChatGroupManageView extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: loading || !groupAvailable || busy ? null : onLeave,
                 icon: const Icon(Icons.exit_to_app),
-                label: const Text('退出群聊'),
+                label: Text(Language.of(context).uiExitGroupChat),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppTheme.danger,
                 ),
@@ -621,7 +639,7 @@ Future<String?> showChatRenameGroupDialog(
     return await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('修改群名'),
+        title: Text(Language.of(context).uiModifyGroupName),
         content: TextField(
           controller: controller,
           maxLength: 40,
@@ -630,11 +648,11 @@ Future<String?> showChatRenameGroupDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-            child: const Text('保存'),
+            child: Text(MaterialLocalizations.of(context).saveButtonLabel),
           ),
         ],
       ),
@@ -648,16 +666,16 @@ Future<bool> showChatLeaveGroupDialog(BuildContext context) async {
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('退出群聊'),
-          content: const Text('退群后将收不到后续消息。确定退出？'),
+          title: Text(Language.of(context).uiExitGroupChat),
+          content: Text(Language.of(context).uiAfterLeavingTheGroup),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('取消'),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('退出'),
+              child: Text(Language.of(context).exitApp),
             ),
           ],
         ),
@@ -674,11 +692,11 @@ Future<List<String>?> showChatUserPickerDialog(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) => AlertDialog(
-        title: const Text('添加成员'),
+        title: Text(Language.of(context).uiAddMember),
         content: SizedBox(
           width: double.maxFinite,
           child: users.isEmpty
-              ? const Text('没有可添加的联系人')
+              ? Text(Language.of(context).uiNoContactsToAdd)
               : ListView(
                   shrinkWrap: true,
                   children: [
@@ -703,12 +721,12 @@ Future<List<String>?> showChatUserPickerDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             onPressed: () =>
                 Navigator.of(context).pop(selected.toList(growable: false)),
-            child: const Text('添加'),
+            child: Text(Language.of(context).uiAdd),
           ),
         ],
       ),

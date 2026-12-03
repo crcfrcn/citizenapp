@@ -20,6 +20,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/format.dart';
 import 'package:citizen_citizen/institution/data.dart'
     show InstitutionIdentity, InstitutionPersonView, InstitutionRole;
+import 'package:language/language.dart';
 
 // 展示关注及省市公权目录，连接城市列表和机构详情。 / Display the directory of public rights of concern and provinces and cities, and connect the list of cities and the details of institutions.
 
@@ -248,7 +249,7 @@ class _PublicPageState extends State<PublicTab> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: Text(
-            '公权机构',
+            Language.of(context).uiPublicInstitutions,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 22),
               fontWeight: FontWeight.w700,
@@ -276,9 +277,9 @@ class _PublicPageState extends State<PublicTab> {
 
   Widget _buildContent() {
     if (_contentLoading) {
-      return const Center(
+      return Center(
         child: Text(
-          '正在读取公权机构目录',
+          Language.of(context).uiReadingPublicAuthorityDirectory,
           style: TextStyle(color: AppTheme.textTertiary),
         ),
       );
@@ -627,7 +628,11 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: Text('${widget.cityName}公权机构'),
+        title: Text(
+          Language.of(
+            context,
+          ).uiPublicAuthorities((widget.cityName).toString()),
+        ),
         backgroundColor: AppTheme.surfaceCard,
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
@@ -647,8 +652,11 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(
-        child: Text('正在读取公权机构', style: TextStyle(color: AppTheme.textTertiary)),
+      return Center(
+        child: Text(
+          Language.of(context).uiReadingPublicAuthority,
+          style: TextStyle(color: AppTheme.textTertiary),
+        ),
       );
     }
     if (_error != null) {
@@ -658,7 +666,10 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
           children: [
             Text(_error!, style: const TextStyle(color: AppTheme.textTertiary)),
             SizedBox(height: AppLayout.scaledValue(8)),
-            TextButton(onPressed: _load, child: const Text('重试')),
+            TextButton(
+              onPressed: _load,
+              child: Text(Language.of(context).retry),
+            ),
           ],
         ),
       );
@@ -666,7 +677,9 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
     if (_items.isEmpty) {
       return Center(
         child: Text(
-          '${widget.cityName}暂无公权机构数据',
+          Language.of(
+            context,
+          ).uiNoPublicAuthorityData((widget.cityName).toString()),
           style: const TextStyle(color: AppTheme.textTertiary),
         ),
       );
@@ -689,7 +702,9 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
             ),
           ),
           subtitle: Text(
-            '身份CID号 ${formatIdentityCidText(inst.cidNumber)}',
+            Language.of(context).uiIdentityCidNumber1781(
+              (formatIdentityCidText(inst.cidNumber)).toString(),
+            ),
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 12.5),
               color: AppTheme.textTertiary,
@@ -717,7 +732,7 @@ class _CityInstitutionListPageState extends State<CityInstitutionListPage> {
   }
 }
 
-// 展示公权机构人员任职，复用同一链上绑定与节点访问授权入口。 / Show the position of the personnel of the public authority, and reuse the binding and node on the same chain to access the authorized entrance.
+// 公权机构复用同一人员任职卡片、本机管理员激活及链上绑定读取。
 
 class PublicInstitutionAssignmentsPage extends StatelessWidget {
   const PublicInstitutionAssignmentsPage({

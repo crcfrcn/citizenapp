@@ -7,6 +7,7 @@ import 'package:chat/chat.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/chat/runtime.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
@@ -18,7 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 void _registerChatViews() {
   testWidgets('连接点仅在挂载时按1至3循环且居中', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: Scaffold(body: Center(child: ChatConnectionIndicator())),
       ),
     );
@@ -39,7 +40,7 @@ void _registerChatViews() {
           .opacity,
       0,
     );
-    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    await tester.pumpWidget(const TestLanguageApp(home: SizedBox.shrink()));
     expect(tester.binding.transientCallbackCount, 0);
   });
 
@@ -97,10 +98,11 @@ void _registerChatViews() {
               messages: [entry.value(author)],
             );
             await tester.pumpWidget(
-              MaterialApp(
+              TestLanguageApp(
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(scale)),
                   child: child!,
                 ),
                 home: Scaffold(
@@ -163,7 +165,7 @@ void _registerChatViews() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatMessageListView(
             currentUserId: 'local',
@@ -206,10 +208,11 @@ void _registerChatViews() {
       const labels = ['扫一扫', '收付款', '发起聊天', '加好友'];
       int? selected;
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(scenario.textScale)),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scenario.textScale)),
             child: child!,
           ),
           home: Scaffold(
@@ -465,7 +468,7 @@ void _registerChatViews() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatConversationOverview(
             header: const SizedBox(height: 20),
@@ -500,7 +503,7 @@ void _registerChatViews() {
     var pins = 0, deletes = 0, voices = 0, videos = 0;
     var pinned = false;
     Future<void> show() => tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatConversationOverview(
             header: const SizedBox(height: 20),
@@ -585,7 +588,7 @@ void _registerChatViews() {
     for (final name in ['用户昵称', '这是一个很长很长需要省略但仍必须完整显示置顶标志的群聊名称']) {
       for (final pinned in [true, false]) {
         await tester.pumpWidget(
-          MaterialApp(
+          TestLanguageApp(
             home: Scaffold(
               body: ChatConversationOverview(
                 header: const SizedBox(),
@@ -628,7 +631,7 @@ void _registerChatViews() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     const captureKey = ValueKey('swipe-capture');
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: RepaintBoundary(
             key: captureKey,
@@ -703,7 +706,7 @@ void _registerChatViews() {
     final confirmation = Completer<void>();
     var deletes = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChatConversationOverview(
             header: const SizedBox(height: 20),
@@ -749,7 +752,7 @@ void _registerChatViews() {
     final controller = TextEditingController(text: 'hello');
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ChatSearchView(
           controller: controller,
           query: 'hello',
@@ -785,7 +788,7 @@ void _registerChatViews() {
       child: const Text('原通讯录行'),
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ChatCreateView(
           nameController: controller,
           contacts: contacts,
@@ -802,10 +805,11 @@ void _registerChatViews() {
   });
 }
 
-typedef _RealtimeStart = Future<Future<void> Function()?> Function({
-  required Future<void> Function() onNotice,
-  Future<void> Function(bool ready)? onConnectionChanged,
-});
+typedef _RealtimeStart =
+    Future<Future<void> Function()?> Function({
+      required Future<void> Function() onNotice,
+      Future<void> Function(bool ready)? onConnectionChanged,
+    });
 
 class _Runtime extends TestChatRuntime {
   _Runtime({required this.onStart}) : super(host: _Host());

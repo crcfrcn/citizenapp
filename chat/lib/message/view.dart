@@ -15,17 +15,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_blurhash/flutter_blurhash.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
+import 'package:language/language.dart';
 
 // 将本机消息转换为聊天气泡模型，连接头像和媒体缓存展示。 / Convert local messages into chat bubble models, and connect avatars and media cache display.
 
-typedef ChatGroupSenderBuilder = Widget Function(
-  BuildContext context,
-  String userId,
-);
-typedef ChatAvatarBuilder = Widget Function(
-  BuildContext context,
-  String userId,
-);
+typedef ChatGroupSenderBuilder =
+    Widget Function(BuildContext context, String userId);
+typedef ChatAvatarBuilder =
+    Widget Function(BuildContext context, String userId);
 
 /// 可复用的私聊与群聊消息视口，覆盖全部消息类别。 / Reusable direct/group message viewport, including all message categories.
 class ChatMessageListView extends StatelessWidget {
@@ -243,7 +240,7 @@ class ChatMessageListView extends StatelessWidget {
                       right: 0,
                       bottom: AppLayout.scaled(context, 8),
                       child: Text(
-                        '[视频]',
+                        Language.of(context).uiVideo,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 12),
@@ -555,8 +552,9 @@ Message storedMessageToChatMessage(
   ChatMediaLimits mediaLimits = const ChatMediaLimits(),
   ChatMediaPathResolver? resolveLocalMediaPath,
 }) {
-  final createdAt = DateTime.fromMillisecondsSinceEpoch(message.createdAtMillis)
-      .toUtc();
+  final createdAt = DateTime.fromMillisecondsSinceEpoch(
+    message.createdAtMillis,
+  ).toUtc();
   final content = ChatPayloadCodec.decode(message.plaintext ?? '');
   final metadata = <String, dynamic>{
     'conversation_id': message.conversationId,

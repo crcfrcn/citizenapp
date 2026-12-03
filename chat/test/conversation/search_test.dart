@@ -8,6 +8,7 @@ import 'package:citizen_user/contacts/service.dart'
 import 'package:citizen_user/context.dart' show DirectChatOpener;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证三类本地搜索、空查询及CID切换的迟到结果隔离。 / Verify the late result isolation of three types of local search, empty query and CID switching.
 
@@ -87,9 +88,9 @@ class _FakeChatStore extends ChatStore {
     return messages
         .where((item) {
           try {
-            return ChatPayloadCodec.decode(item.plaintext ?? '').summary
-                .toLowerCase()
-                .contains(needle);
+            return ChatPayloadCodec.decode(
+              item.plaintext ?? '',
+            ).summary.toLowerCase().contains(needle);
           } on FormatException {
             return false;
           }
@@ -136,7 +137,7 @@ void main() {
       messages: messages,
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ChatSearchPage(
           store: store,
           contactService: _FakeContacts(contacts),
@@ -161,7 +162,7 @@ void main() {
     await tester.pump();
   }
 
-  Widget scoped(_ScopedSearchStore store, String cid) => MaterialApp(
+  Widget scoped(_ScopedSearchStore store, String cid) => TestLanguageApp(
     home: ChatSearchPage(
       key: const ValueKey('search-scope'),
       cidNumber: cid,
@@ -237,7 +238,7 @@ void main() {
   testWidgets('本地搜索数据未返回时直接显示输入框与提示', (tester) async {
     final store = _PendingSearchStore();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ChatSearchPage(
           store: store,
           contactService: _FakeContacts(const <UserContact>[]),

@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
+import 'package:language/language.dart';
 
 // 展示信息流图片和视频，并提供受控本地或远端媒体读取。 / Display information flow images and videos and provide controlled local or remote media reading.
 
@@ -603,7 +604,9 @@ class _SquareMediaImageState extends State<SquareMediaImage> {
     }
     final limit = role == 'main'
         ? SquareMediaPolicy.localImageBytes
-        : 4 * 1024 * 1024; // 与显式同步的衍生图接收上限一致。 / It is consistent with the upper limit of explicitly synchronized derivative diagram reception.
+        : 4 *
+              1024 *
+              1024; // 与显式同步的衍生图接收上限一致。 / It is consistent with the upper limit of explicitly synchronized derivative diagram reception.
     if (media.byteSize > limit) {
       throw StateError('图片大小无效');
     }
@@ -976,7 +979,9 @@ class _SquareRemoteVideoState extends State<_SquareRemoteVideo>
         creationParamsCodec: const StandardMessageCodec(),
       );
     }
-    return const Center(child: Text('当前平台不支持原生视频'));
+    return Center(
+      child: Text(Language.of(context).uiTheCurrentPlatformDoes),
+    );
   }
 }
 

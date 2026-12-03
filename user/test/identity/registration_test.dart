@@ -1,16 +1,38 @@
 // 验证CID生成、人验、注册流程及注册界面。 / Verify CID generation, human verification, registration process and registration interface.
 
-import 'package:citizen_user/identity/registration.dart' show FinalizedRegistration, RegisterChoice, RegisterIdentitySheet, RegistrationApi, RegistrationContext, RegistrationCoordinator, RegistrationException, RegistrationPage, RegistrationRecord, RegistrationStore, RegistrationSubmitOutcome, RegistrationVerification, ensureCidRegisteredOrPrompt, generateCitizenCid, kCidInstitutionCitizen, kCidInstitutionResident, showRegisterIdentitySheet, startCidRegistrationFlow;
+import 'package:citizen_user/identity/registration.dart'
+    show
+        FinalizedRegistration,
+        RegisterChoice,
+        RegisterIdentitySheet,
+        RegistrationApi,
+        RegistrationContext,
+        RegistrationCoordinator,
+        RegistrationException,
+        RegistrationPage,
+        RegistrationRecord,
+        RegistrationStore,
+        RegistrationSubmitOutcome,
+        RegistrationVerification,
+        ensureCidRegisteredOrPrompt,
+        generateCitizenCid,
+        kCidInstitutionCitizen,
+        kCidInstitutionResident,
+        showRegisterIdentitySheet,
+        startCidRegistrationFlow;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_user/context.dart' show IdentityBinding;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/api.dart' show SquareSession;
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver, MyIdService;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentity, FinalizedIdentityResolver, MyIdService;
 import 'package:citizen_system/theme.dart';
 import 'dart:async';
 import 'package:citizen_topup/page.dart';
@@ -309,7 +331,7 @@ Widget _harness(
       Provider<RegistrationCoordinator>.value(value: _FlowCoordinator()),
       Provider<SquareSessionProvider>.value(value: sessions ?? _ReadySession()),
     ],
-    child: MaterialApp(
+    child: TestLanguageApp(
       theme: AppTheme.lightTheme,
       home: Scaffold(
         body: Builder(
@@ -485,7 +507,7 @@ void suite88() {
     submit,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: Builder(
             builder: (context) => Center(

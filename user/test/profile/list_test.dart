@@ -8,17 +8,21 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_square/post/models.dart';
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/profile/page.dart' show UserProfilePage;
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:citizen_user/api.dart' show SquareSession;
 import 'package:citizen_square/post/store.dart';
 import 'package:citizen_testing/profile.dart';
 import 'package:citizen_testing/database.dart';
-import 'package:citizen_user/profile/list.dart' show FollowsListPage, FollowsType;
-import 'package:citizen_user/profile/data.dart' show ProfilePresentation, SquareFollowEntry;
+import 'package:citizen_user/profile/list.dart'
+    show FollowsListPage, FollowsType;
+import 'package:citizen_user/profile/data.dart'
+    show ProfilePresentation, SquareFollowEntry;
 
 void main() {
   group('profile_posts_tab_test', suite107);
@@ -32,7 +36,7 @@ Widget _page(
   bool withSession = true,
   bool isSelf = false,
   SquareSessionProvider? sessionProvider,
-}) => MaterialApp(
+}) => TestLanguageApp(
   home: UserProfilePage(
     cidNumber: isSelf ? fakeSession().cidNumber : api.result.cidNumber!,
     isSelf: isSelf,
@@ -526,7 +530,7 @@ void suite99() {
   testWidgets('关注关系未返回时直接显示列表页且不使用整页转圈', (tester) async {
     final api = _PendingFollowsApi();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: FollowsListPage(
           cidNumber: kOwner,
           type: FollowsType.following,
@@ -561,7 +565,7 @@ void suite99() {
       throwOnProfile: true,
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: FollowsListPage(
           cidNumber: kOwner,
           type: FollowsType.following,
@@ -586,7 +590,7 @@ void suite99() {
 
   testWidgets('shows empty state when there are no followers', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: FollowsListPage(
           cidNumber: kOwner,
           type: FollowsType.followers,
@@ -605,7 +609,7 @@ void suite99() {
     (tester) async {
       final api = FakeProfileApi(sampleProfile());
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: FollowsListPage(
             cidNumber: kOwner,
             type: FollowsType.mutualFollowing,

@@ -10,6 +10,7 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 验证冷签倒计时、响应预检、取消及不提前消费或提交。 / Verify the countdown of cold signatures, respond to pre-inspection, cancellation and do not consume or submit in advance.
@@ -50,11 +51,38 @@ CitizenQrDocument _request({int? expiresAt}) => CitizenQrDocument(
 
 void main() {
   final core = TestCitizenSdkHarness();
+  testWidgets('审阅名称和值各自左对齐，长值完整换行', (tester) async {
+    await tester.pumpWidget(
+      TestLanguageApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            child: QrReviewFields(
+              entries: [('签名账户', 'a' * 100), ('金额', '100.00 GMB')],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text('签名账户')).dx,
+      tester.getTopLeft(find.text('金额')).dx,
+    );
+    expect(
+      tester.getTopLeft(find.text('a' * 100)).dx,
+      tester.getTopLeft(find.text('100.00 GMB')).dx,
+    );
+    expect(
+      tester.getSize(find.text('a' * 100)).height,
+      greaterThan(tester.getSize(find.text('100.00 GMB')).height),
+    );
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('App二维码使用唯一主题绿且像素仍由SDK解出原文', (tester) async {
     const message = 'public-app-theme-qr';
     final boundary = GlobalKey();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
@@ -105,7 +133,7 @@ void main() {
 
   testWidgets('真实UR播放器每800毫秒原子换图，支持暂停、单帧和关闭', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: AppQrImage(
             data: List.filled(400, 'public-signing-message').join(),
@@ -180,7 +208,7 @@ void main() {
     Future<CitizenQrScanResult?> Function(BuildContext)? scan,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: Builder(
           builder: (context) => Scaffold(

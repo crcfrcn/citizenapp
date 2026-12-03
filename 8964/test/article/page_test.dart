@@ -20,6 +20,7 @@ import 'package:citizen_user/api.dart'
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -108,7 +109,7 @@ void main() {
       }),
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: SquareArticleDetailPage(
           post: samplePost(
             postType: SquarePostType.article,
@@ -173,7 +174,7 @@ void main() {
           ..error = SquareApiException('fixture', statusCode: status);
         final sessions = _DetailSessions();
         await tester.pumpWidget(
-          MaterialApp(
+          TestLanguageApp(
             home: detail(
               content(),
               api,
@@ -187,7 +188,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(api.calls, 0); // 通知预读绑定相同，不重复GET。 / The notification pre-read binding is the same, and the GET is not repeated.
+        expect(
+          api.calls,
+          0,
+        ); // 通知预读绑定相同，不重复GET。 / The notification pre-read binding is the same, and the GET is not repeated.
         expect(
           find.textContaining('已经获准读取的受保护正文', findRichText: true),
           findsWidgets,
@@ -222,7 +226,7 @@ void main() {
       await tester.pumpWidget(
         Provider<AccountSecurityService>.value(
           value: security,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: detail(
               content(),
               api,
@@ -258,7 +262,7 @@ void main() {
       final sessions = _DetailSessions()
         ..active = fakeSession(cidNumber: 'CN002');
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: detail(
             content(),
             api,
@@ -288,7 +292,7 @@ void main() {
     testWidgets('${article ? "文章" : "动态"}通知预读不能跨身份复用', (tester) async {
       final api = _DetailApi(), sessions = _DetailSessions();
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: detail(
             content(),
             api,
@@ -375,7 +379,7 @@ void main() {
       );
       final wrongSession = FakeSessionProvider(null, citizenId: 'CN002');
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: type == 'article'
               ? SquareArticleDetailPage(
                   post: post,
@@ -402,7 +406,7 @@ void main() {
         citizenId: post.author.cidNumber,
       );
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: type == 'article'
               ? SquareArticleDetailPage(
                   post: post,
@@ -460,7 +464,7 @@ void main() {
   testWidgets('renders the article title and body', (tester) async {
     var detailRequests = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: SquareArticleDetailPage(
           post: samplePost(
             postType: SquarePostType.article,
@@ -496,7 +500,7 @@ void main() {
     var detailRequests = 0;
     final hash = List<String>.filled(64, '2').join();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: SquareArticleDetailPage(
           post: samplePost(
             postType: SquarePostType.article,

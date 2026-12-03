@@ -19,6 +19,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:citizen_offchain/bank.dart'
     show ClearingBankBinding, ClearingBankDirectory;
 import 'package:citizen_scanner/display.dart' show AppQrImage;
+import 'package:language/language.dart';
 
 // 以三张圆角卡片展示账户余额、付款收款、充值零钱包和最近交易。 / Three rounded cards present account balance, transfer/receive actions, top-ups, petty wallet and recent records.
 
@@ -55,9 +56,11 @@ class _WalletDetailBodyState extends State<WalletDetailBody> {
       await open();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(const SnackBar(content: Text('操作暂不可用，请稍后重试')));
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiTheOperationIsTemporarily),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _openingAction = false);
@@ -147,7 +150,7 @@ class _WalletDetailBodyState extends State<WalletDetailBody> {
                                           accountId: widget.account.accountId,
                                         ),
                                   ),
-                            child: const Text('转账'),
+                            child: Text(Language.of(context).transferMoney),
                           ),
                         ),
                         SizedBox(width: gap),
@@ -164,7 +167,7 @@ class _WalletDetailBodyState extends State<WalletDetailBody> {
                                       accountName: widget.name,
                                     ),
                                   ),
-                            child: const Text('收款'),
+                            child: Text(Language.of(context).receiveMoney),
                           ),
                         ),
                       ],
@@ -210,7 +213,7 @@ class _WalletDetailBodyState extends State<WalletDetailBody> {
           child: Row(
             children: [
               Text(
-                '交易记录',
+                Language.of(context).transactionHistory,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(16),
                   fontWeight: FontWeight.w700,
@@ -230,9 +233,9 @@ class _WalletDetailBodyState extends State<WalletDetailBody> {
       if (widget.records.isEmpty)
         Padding(
           padding: EdgeInsets.symmetric(vertical: AppLayout.scaledValue(36)),
-          child: const Center(
+          child: Center(
             child: Text(
-              '暂无交易记录',
+              Language.of(context).noTransactions,
               style: TextStyle(color: AppTheme.textTertiary),
             ),
           ),
@@ -496,7 +499,7 @@ class _RechargeAction extends StatelessWidget {
           ),
           SizedBox(height: AppLayout.scaled(context, 8)),
           Text(
-            '充值/$token',
+            Language.of(context).walletTopUp((token).toString()),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 14),
@@ -542,7 +545,7 @@ class _BalanceAction extends StatelessWidget {
           ),
           SizedBox(height: AppLayout.scaled(context, 8)),
           Text(
-            '零钱包',
+            Language.of(context).pettyWallet,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 14),
               fontWeight: FontWeight.w600,
@@ -593,9 +596,9 @@ Future<void> showWalletQrDialog(
       accountId,
     );
   } on FormatException {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('账户标识无效，无法生成二维码')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Language.of(context).uiTheAccountIdIs)),
+    );
     return;
   }
   final qrData = await buildWalletAccountQrData(
@@ -661,7 +664,9 @@ Future<void> showWalletQrDialog(
                 Expanded(
                   child: TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('关闭'),
+                    child: Text(
+                      MaterialLocalizations.of(dialogContext).closeButtonLabel,
+                    ),
                   ),
                 ),
                 SizedBox(width: AppLayout.scaled(dialogContext, 8)),
@@ -673,13 +678,17 @@ Future<void> showWalletQrDialog(
                       );
                       if (!dialogContext.mounted) return;
                       ScaffoldMessenger.of(dialogContext).showSnackBar(
-                        const SnackBar(
-                          content: Text('账户地址已复制'),
+                        SnackBar(
+                          content: Text(
+                            Language.of(dialogContext).addressCopied,
+                          ),
                           duration: Duration(seconds: 1),
                         ),
                       );
                     },
-                    child: const Text('复制'),
+                    child: Text(
+                      MaterialLocalizations.of(dialogContext).copyButtonLabel,
+                    ),
                   ),
                 ),
               ],

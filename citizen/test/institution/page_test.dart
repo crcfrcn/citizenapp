@@ -1,10 +1,13 @@
 // 验证机构详情。 / Verify the details of the institution.
 
 import 'package:citizen_testing/sdk.dart'
-    show testCitizenNetwork, testCitizenScope;
+    show testCitizenNetwork, testCitizenScope, openTestSdk;
+import 'package:citizen_scanner/sign.dart' show QrSignSessionPage;
 import 'dart:async';
 
 import 'package:citizen_testing/database.dart';
+import 'package:citizen_system/format.dart' show formatIdentityCidText;
+import 'package:citizen_system/theme.dart' show AppLayout;
 import 'package:citizen_citizen/institution/data.dart'
     show
         InstitutionChangeInfo,
@@ -29,6 +32,7 @@ import 'package:citizen_citizen/proposal/store.dart'
     show ProposalDetailLocalStore, ProposalDetailSnapshot;
 import 'package:citizen_citizen/proposal/data.dart' show ProposalContext;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -42,7 +46,7 @@ import 'package:citizen_citizen/institution/page.dart'
         InstitutionAssignmentsPage;
 
 import 'package:citizen_citizen/institution/service.dart'
-    show InstitutionRepository;
+    show InstitutionRepository, InstitutionChainService;
 
 import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
 import 'package:citizen_citizen/public/page.dart'
@@ -163,7 +167,7 @@ Widget _wrap(Widget child) => MultiProvider(
       ).balances,
     ),
   ],
-  child: MaterialApp(
+  child: TestLanguageApp(
     builder: (context, child) =>
         Provider<CitizenNetwork>.value(value: testCitizenNetwork, child: child),
     home: child,
@@ -193,7 +197,7 @@ Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
   await tester.pumpWidget(
     MultiProvider(
       providers: [Provider<CitizenBalances>.value(value: chain.balances)],
-      child: MaterialApp(
+      child: TestLanguageApp(
         builder: (context, child) => Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
           child: child,
@@ -217,6 +221,125 @@ Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
 
 void main() {
   useIsolatedIsar();
+  const localIdentity = InstitutionIdentity(
+    cidNumber: _cid,
+    orgCode: 'CREG',
+    kind: 0,
+  );
+  Future<void> waitFor(
+    WidgetTester tester,
+    Finder finder, {
+    bool multiple = false,
+  }) async {
+    for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(finder, multiple ? findsWidgets : findsOneWidget);
+  }
+
+  Future<String> createAccount(WidgetTester tester, CitizenSdk sdk) async =>
+      (await tester.runAsync(() async {
+        final prepared = await sdk
+            .prepareWalletCreation(wordCount: CitizenWalletWordCount.words12)
+            .result;
+        try {
+          await prepared.commit().result;
+        } finally {
+          await prepared.release();
+        }
+        return (await sdk.getWalletState().result).accounts.first.accountId;
+      }))!;
+
+  testWidgets('本机钱包匹配管理员，真实热签成功后显示已激活且不请求节点', (tester) async {
+    final core = (await tester.runAsync(
+      () => openTestSdk(
+        modules:
+            CitizenSdkModules.wallet |
+            CitizenSdkModules.signing |
+            CitizenSdkModules.qr,
+        vaultMode: 1,
+      ),
+    ))!;
+    final account = await createAccount(tester, core.sdk);
+    await tester.pumpWidget(
+      Provider<CitizenSdk>.value(
+        value: core.sdk,
+        child: _wrap(
+          InstitutionAssignmentsPage(
+            persons: [_person(account)],
+            roles: [_role()],
+            identity: localIdentity,
+          ),
+        ),
+      ),
+    );
+    await waitFor(tester, find.text('激活'));
+    await tester.tap(find.text('激活'));
+    await waitFor(tester, find.text('已激活'));
+    expect(find.text('激活'), findsNothing);
+    final active = await tester.runAsync(
+      () => InstitutionChainService(
+        chain: core.sdk,
+      ).activatedAccounts(localIdentity, [account]),
+    );
+    expect(active, {account});
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  for (final cancel in [true, false]) {
+    testWidgets('冷签取消或SDK拒绝无效签名回执均不激活：取消=$cancel', (tester) async {
+      final core = (await tester.runAsync(
+        () => openTestSdk(
+          modules:
+              CitizenSdkModules.wallet |
+              CitizenSdkModules.qr |
+              CitizenSdkModules.signing,
+          vaultMode: 1,
+        ),
+      ))!;
+      const account = _adminAccountId;
+      await tester.runAsync(() => core.sdk.importColdAccount(account).result);
+      await tester.pumpWidget(
+        Provider<CitizenSdk>.value(
+          value: core.sdk,
+          child: _wrap(
+            InstitutionAssignmentsPage(
+              persons: [_person(account)],
+              roles: [_role()],
+              identity: localIdentity,
+            ),
+          ),
+        ),
+      );
+      await waitFor(tester, find.text('激活'));
+      await tester.tap(find.text('激活'));
+      await waitFor(tester, find.byType(QrSignSessionPage));
+      if (cancel) {
+        await tester.tap(find.text('取消'));
+      } else {
+        // 只替代扫码路由交付的外部文本，回执拒绝与会话消费仍由真实SDK执行。
+        Navigator.of(
+          tester.element(find.byType(QrSignSessionPage)),
+        ).pop('invalid-signature-response');
+      }
+      await waitFor(tester, find.text('激活失败'), multiple: true);
+      await tester.pumpAndSettle();
+      expect(find.text('激活失败'), findsOneWidget);
+      expect(find.text('已激活'), findsNothing);
+      final active = await tester.runAsync(
+        () => InstitutionChainService(
+          chain: core.sdk,
+        ).activatedAccounts(localIdentity, [account]),
+      );
+      expect(active, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
   testWidgets('政策缓存展示完整权限及指纹，错误机构正文不能出现投票按钮', (tester) async {
     final institution = InstitutionInfo(
       fullName: '测试机构',
@@ -312,12 +435,13 @@ void main() {
     await tester.pumpWidget(
       _wrap(InstitutionAssignmentCard(person: person, role: _role(), index: 1)),
     );
-    expect(find.text(person.personCid), findsOneWidget);
+    expect(find.text(formatIdentityCidText(person.personCid)), findsOneWidget);
+    expect(find.text(person.personCid), findsNothing);
     expect(find.text('任期：无固定任期'), findsOneWidget);
     expect(find.textContaining('主任'), findsNothing);
     expect(find.text('来源：创世'), findsOneWidget);
   });
-  testWidgets('人员缺当前绑定仍显示任职，但不能发起节点访问授权', (tester) async {
+  testWidgets('人员缺当前绑定仍显示任职，但不能激活本机管理员', (tester) async {
     final person = _person(null);
     await tester.pumpWidget(
       _wrap(
@@ -333,7 +457,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text(person.personCid), findsOneWidget);
+    expect(find.text(formatIdentityCidText(person.personCid)), findsOneWidget);
     expect(find.text('共 1 席'), findsOneWidget);
     expect(find.text('节点访问授权'), findsNothing);
     expect(find.text('激活'), findsNothing);
@@ -398,6 +522,19 @@ void main() {
       ),
     );
     expect(find.text('董事 · 张明'), findsOneWidget);
+    expect(find.byType(Divider), findsNWidgets(2));
+    final cards = find.byType(Card);
+    final firstSurface = find
+        .descendant(of: cards.first, matching: find.byType(Material))
+        .first;
+    final secondSurface = find
+        .descendant(of: cards.at(1), matching: find.byType(Material))
+        .first;
+    expect(
+      tester.getTopLeft(secondSurface).dy -
+          tester.getBottomLeft(firstSurface).dy,
+      closeTo(AppLayout.scaled(tester.element(cards.first), 16), 0.1),
+    );
     expect(find.text('董事 · 暂无任职'), findsOneWidget);
     expect(find.text('读取失败'), findsOneWidget);
     expect(
@@ -435,7 +572,7 @@ void main() {
     final chain = _FakeChainState()..reader = (_) => result.future;
     await _openDetails(tester, chain);
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         builder: (context, child) => Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
           child: child,

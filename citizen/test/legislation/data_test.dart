@@ -29,6 +29,7 @@ import 'package:citizen_citizen/legislation/page.dart'
     show LegislationTab, sortProvinceLegislationRows;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/institution/navigation.dart';
+import 'package:citizen_testing/language.dart';
 
 void main() {
   group('legislation_codec_test', _registerCodec);
@@ -351,7 +352,7 @@ void _registerOrder() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: LegislationTab(
             repository: InstitutionRepository(

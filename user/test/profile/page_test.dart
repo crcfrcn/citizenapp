@@ -41,6 +41,7 @@ import 'package:citizen_user/identity/session.dart'
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_user/membership/service.dart'
     show MembershipDisplayDecision, MembershipRevision, SubscriptionService;
@@ -93,7 +94,7 @@ class _NullMembershipSnapshotService implements SubscriptionService {
 }
 
 Widget _wrap({required bool isSelf, CitizenProfile? localProfile}) =>
-    MaterialApp(
+    TestLanguageApp(
       home: UserProfilePage(
         cidNumber: sampleProfile().cidNumber!,
         isSelf: isSelf,
@@ -332,7 +333,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: api.result.cidNumber!,
               isSelf: false,
@@ -376,7 +377,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -414,7 +415,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: UserProfilePage(
             cidNumber: sampleProfile().cidNumber!,
             isSelf: false,
@@ -447,7 +448,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: UserProfilePage(
             cidNumber: sampleProfile().cidNumber!,
             isSelf: false,
@@ -476,7 +477,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -521,7 +522,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Builder(
               builder: (context) => Scaffold(
                 body: TextButton(
@@ -561,7 +562,7 @@ void suite109() {
           value: testCitizenNetwork,
           child: Provider<AccountSecurityService?>.value(
             value: security,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Builder(
                 builder: (context) => Scaffold(
                   body: TextButton(
@@ -638,7 +639,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Builder(
               builder: (context) => Scaffold(
                 body: TextButton(
@@ -702,7 +703,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: UserProfilePage(
             cidNumber: sampleProfile().cidNumber!,
             isSelf: true,
@@ -726,7 +727,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: UserProfilePage(
             cidNumber: sampleProfile().cidNumber!,
             isSelf: false,
@@ -762,7 +763,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: UserProfilePage(
             cidNumber: sampleProfile().cidNumber!,
             isSelf: true,
@@ -805,7 +806,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: local.cidNumber!,
               isSelf: false,
@@ -846,7 +847,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: local.cidNumber!,
               isSelf: true,
@@ -879,7 +880,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: sampleProfile().cidNumber!,
               isSelf: false,
@@ -911,7 +912,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: api.result.cidNumber!,
               isSelf: false,
@@ -943,7 +944,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: api.result.cidNumber!,
               isSelf: false,
@@ -972,7 +973,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: api.result.cidNumber!,
               isSelf: false,
@@ -1003,7 +1004,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: sampleProfile().cidNumber!,
               isSelf: true,
@@ -1050,7 +1051,7 @@ void suite109() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: fakeSession().cidNumber,
               isSelf: true,
@@ -1171,7 +1172,7 @@ void suite109() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: UserProfilePage(
             cidNumber: sampleProfile().cidNumber!,
             isSelf: true,
@@ -1235,7 +1236,7 @@ Widget _headerWrap({
 }) {
   return Provider<CitizenSdk>.value(
     value: _sdkHarness.sdk,
-    child: MaterialApp(
+    child: TestLanguageApp(
       theme: ThemeData(platform: platform),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(
@@ -1494,7 +1495,7 @@ void suite105() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
-          child: const MaterialApp(
+          child: const TestLanguageApp(
             home: Scaffold(
               body: ProfileActionIcons(
                 isSelf: false,
@@ -1739,7 +1740,7 @@ void suite105() {
             value: testCitizenNetwork,
             child: Provider<CitizenSdk>.value(
               value: _sdkHarness.sdk,
-              child: MaterialApp(
+              child: TestLanguageApp(
                 theme: AppTheme.lightTheme.copyWith(platform: platform),
                 builder: (context, child) => MediaQuery(
                   data: MediaQuery.of(context).copyWith(
@@ -2184,7 +2185,7 @@ void suite105() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: _profileCidNumber,
               isSelf: false,
@@ -2219,7 +2220,7 @@ void suite105() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserProfilePage(
               cidNumber: _profileCidNumber,
               isSelf: false,
@@ -2572,7 +2573,7 @@ void suite104() {
       Provider<CurrentUserContext>.value(value: user),
       Provider<AccountSecurityService>.value(value: security),
     ],
-    child: MaterialApp(
+    child: TestLanguageApp(
       home: UserProfilePage(
         key: UniqueKey(),
         cidNumber: target ?? f.cidA,
@@ -2894,7 +2895,7 @@ void suite102() {
         value: testCitizenNetwork,
         child: ChangeNotifierProvider<ChainDataService>.value(
           value: source,
-          child: const MaterialApp(
+          child: const TestLanguageApp(
             home: Scaffold(
               body: ProfileAvatar(
                 seed: f.cidB,
@@ -2946,7 +2947,7 @@ void suite102() {
           value: testCitizenNetwork,
           child: ChangeNotifierProvider<ChainDataService>.value(
             value: source,
-            child: MaterialApp(
+            child: TestLanguageApp(
               theme: ThemeData(platform: platform),
               home: const Scaffold(
                 body: ProfileAvatar(
@@ -3019,7 +3020,7 @@ void suite102() {
           value: testCitizenNetwork,
           child: ChangeNotifierProvider<ChainDataService>.value(
             value: source,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Scaffold(body: ProfileAvatar(seed: cid, size: 80)),
             ),
           ),
@@ -3048,7 +3049,7 @@ Future<void> _openMenu(WidgetTester tester, {required bool isSelf}) async {
   await tester.pumpWidget(
     Provider<CitizenNetwork>.value(
       value: testCitizenNetwork,
-      child: MaterialApp(
+      child: TestLanguageApp(
         home: Scaffold(
           appBar: AppBar(
             actions: [
@@ -3100,7 +3101,7 @@ void suite110() {
       '0x0000000000000000000000000000000000000000000000000000000000000000';
   const cidNumber = 'CN001-CTZN-000000001-2026';
   const displayName = '晨光寻路者';
-  const qrData = '{"b":{"c":"$cidNumber","n":"$accountId"},"k":3,"p":"QR_V1"}';
+  const qrData = '{"p":"QR_V1","k":3,"b":{"c":"$cidNumber","n":"$accountId"}}';
   final accountAddress = citizenCc58FromAccountId(
     testCitizenNetwork,
     accountId,
@@ -3123,7 +3124,7 @@ void suite110() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: UserQrPage(
               qrData: qrData,
               cidNumber: cidNumber,
@@ -3223,7 +3224,7 @@ void suite108() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: SquarePostCard(
               post: samplePost(text: '正文', displayName: '张三'),
@@ -3248,7 +3249,7 @@ void suite108() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: SquarePostCard(post: samplePost(displayName: '')),
           ),
@@ -3285,7 +3286,7 @@ void suite100() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: ProfileHeaderCard(
                 cidNumber: full,

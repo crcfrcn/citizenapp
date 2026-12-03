@@ -13,6 +13,7 @@ import 'package:citizen_multisig/service.dart'
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_system/format.dart';
+import 'package:language/language.dart';
 
 // 准备机构费用账户向固定主账户归集的治理提案。 / The governance proposal of the preparation agency fee account to the fixed main account.
 
@@ -134,9 +135,11 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
     }
     final proposerRoleCode = _proposerRoleCodeController.text.trim();
     if (proposerRoleCode.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请输入提案发起岗位码')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiPleaseEnterTheProposal),
+        ),
+      );
       return;
     }
 
@@ -188,7 +191,13 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('提案已创建（#${result.proposalId}），等待岗位选民投票')),
+        SnackBar(
+          content: Text(
+            Language.of(
+              context,
+            ).uiProposalCreatedWaitingFor((result.proposalId).toString()),
+          ),
+        ),
       );
       Navigator.of(context).pop(true);
     } on AccountSecurityException catch (e) {
@@ -198,9 +207,13 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
       ).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('提交失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).uiSubmissionFailed((e).toString()),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -251,7 +264,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '发起手续费划转提案',
+          Language.of(context).proposeTransferringFees,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -284,8 +297,8 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
               TextField(
                 controller: _proposerRoleCodeController,
                 maxLength: 64,
-                decoration: const InputDecoration(
-                  hintText: 'NRC/PRC 委员，PRB 董事；动态机构填写链上岗位码',
+                decoration: InputDecoration(
+                  hintText: Language.of(context).uiNrcPrcMemberPrb,
                   filled: true,
                   fillColor: AppTheme.surfaceMuted,
                   border: OutlineInputBorder(),
@@ -311,7 +324,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
                 ),
                 inputFormatters: [ThousandSeparatorFormatter()],
                 decoration: InputDecoration(
-                  hintText: '输入金额',
+                  hintText: Language.of(context).enterTheAmount,
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -343,7 +356,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
                     borderSide: const BorderSide(color: AppTheme.danger),
                   ),
                   errorText: _amountError,
-                  suffixText: '元',
+                  suffixText: Language.of(context).uiYuan547,
                 ),
                 style: TextStyle(fontSize: AppLayout.scaled(context, 14)),
               ),
@@ -385,7 +398,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
                           ),
                         )
                       : Text(
-                          '提交手续费划转提案',
+                          Language.of(context).submitFeeTransferProposal,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 16),
                             fontWeight: FontWeight.w600,
@@ -523,7 +536,9 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
         SizedBox(width: AppLayout.scaledValue(10)),
         Expanded(
           child: Text(
-            '${widget.institution.shortName}（手续费划转）',
+            Language.of(
+              context,
+            ).feeTransfer((widget.institution.shortName).toString()),
             style: TextStyle(
               fontSize: AppLayout.scaledValue(15),
               fontWeight: FontWeight.w600,

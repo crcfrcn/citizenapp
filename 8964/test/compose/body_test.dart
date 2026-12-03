@@ -6,6 +6,7 @@ import 'package:citizen_square/post/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证公文字数、非空及图片上限和删除后补选。 / Verify the number of public characters, non-empty and the upper limit of pictures and make-up selection after deletion.
 
@@ -40,7 +41,7 @@ void _registerDocumentComposeBody() {
   testWidgets('公文支持纯文字并固定300字上限', (tester) async {
     final key = GlobalKey<SquareDocumentComposeBodyState>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareDocumentComposeBody(key: key, initialText: '公文正文'),
         ),
@@ -54,7 +55,7 @@ void _registerDocumentComposeBody() {
 
     final overflowKey = GlobalKey<SquareDocumentComposeBodyState>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareDocumentComposeBody(
             key: overflowKey,
@@ -69,7 +70,7 @@ void _registerDocumentComposeBody() {
   testWidgets('公文不允许空内容', (tester) async {
     final key = GlobalKey<SquareDocumentComposeBodyState>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(body: SquareDocumentComposeBody(key: key)),
       ),
     );
@@ -84,7 +85,7 @@ void _registerDocumentComposeBody() {
     );
     final counts = <int>[];
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareDocumentComposeBody(
             key: key,
@@ -117,7 +118,7 @@ void _registerDocumentComposeBody() {
       List<XFile>.generate(12, (index) => XFile('/tmp/image-$index.jpg')),
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareDocumentComposeBody(
             key: key,
@@ -162,7 +163,7 @@ void _registerVideoComposeBody() {
   testWidgets('视频发布必须且只带一个视频', (tester) async {
     final key = GlobalKey<SquareVideoComposeBodyState>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareVideoComposeBody(
             key: key,
@@ -183,7 +184,7 @@ void _registerVideoComposeBody() {
   testWidgets('视频缺失或配文超过300字时拒绝', (tester) async {
     final emptyKey = GlobalKey<SquareVideoComposeBodyState>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(body: SquareVideoComposeBody(key: emptyKey)),
       ),
     );
@@ -192,7 +193,7 @@ void _registerVideoComposeBody() {
 
     final overflowKey = GlobalKey<SquareVideoComposeBodyState>();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareVideoComposeBody(
             key: overflowKey,
@@ -210,7 +211,7 @@ void _registerVideoComposeBody() {
     final key = GlobalKey<SquareVideoComposeBodyState>();
     final changes = <SquareLocalMediaDraft?>[];
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SquareVideoComposeBody(
             key: key,

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/widgets.dart';
+import 'package:language/language.dart';
 
 /// 公民App原扫码页面的显示组件与错误文案；设备资源与协议实现只属于SDK。 / The display components and error copy of the original scanning page of CitizenApp; device resources and protocol implementation only belong to SDK.
 
@@ -232,7 +233,11 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  _progress > 0 && _progress < 100 ? '正在接收二维码 $_progress%' : '',
+                  _progress > 0 && _progress < 100
+                      ? Language.of(
+                          context,
+                        ).receivingQrCode((_progress).toString())
+                      : '',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 13,

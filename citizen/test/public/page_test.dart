@@ -13,6 +13,7 @@ import 'package:citizen_citizen/public/service.dart'
 import 'package:citizen_testing/institution/store.dart';
 
 import 'package:citizen_testing/institution/navigation.dart';
+import 'package:citizen_testing/language.dart';
 
 void main() {
   group('city_institution_list_page_test', _registerCity);
@@ -37,7 +38,7 @@ class _PendingCityRepository extends PublicInstitutionRepository {
 void _registerCity() {
   testWidgets('城市目录未返回时直接显示列表页且不使用整页转圈', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: CityInstitutionListPage(
           provinceCode: 'ZS',
           cityCode: '001',
@@ -64,7 +65,7 @@ void _registerCity() {
 //
 // 行政区目录:机构只存 code(中枢省=ZS,链上常量派生);省名走链上常量、市名走字典。 / Administrative region directory: the institution only stores code (central province = ZS, constants on the chain); the province name goes to the constant on the chain, and the city name goes to the dictionary.
 
-Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
+Widget _wrap(Widget child) => TestLanguageApp(home: Scaffold(body: child));
 
 class _PendingPublicRepository extends PublicInstitutionRepository {
   _PendingPublicRepository() : super(store: FakePublicInstitutionStore());

@@ -26,6 +26,7 @@ import 'package:citizen_onchain/page.dart';
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/format.dart';
+import 'package:language/language.dart';
 import 'package:citizen_system/theme.dart';
 
 import 'package:citizen_user/api.dart'

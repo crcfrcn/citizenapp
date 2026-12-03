@@ -1,6 +1,7 @@
 // 个人多签proposals功能回归，保留迁入用例和断言。 / Personal multi-sign proposals function regression testing, keep moving in use cases and assertions.
 
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -374,7 +375,7 @@ void _registerMovedPersonalViews() {
   ]) {
     testWidgets('个人多签统一首行保留前6个可见字符：${names.$1}', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: SizedBox(
               width: 260,

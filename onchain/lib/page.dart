@@ -37,6 +37,7 @@ import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_user/context.dart' show ContactPickMode;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_wallet/history/page.dart' show TransactionHistoryPage;
+import 'package:language/language.dart';
 
 // 展示交易表单，协调钱包或通讯录选择及SDK执行结果反馈。 / Display the transaction form, coordinate the selection of wallet or address book and the feedback of SDK execution results.
 
@@ -650,9 +651,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       return;
     }
     if (_currentWallet == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先创建或导入钱包')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiPleaseCreateOrImport)),
+      );
       await _openWalletTab();
       return;
     }
@@ -663,18 +664,20 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final amountRaw = _amountController.text.trim();
     if ((requestedCid == null && requestedAddress.isEmpty) ||
         amountRaw.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先选择收款人或填写收款地址，再填写金额')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).walletSelectARecipientOr),
+        ),
+      );
       return;
     }
     final amountFen = parseFen(amountRaw);
     if (amountFen == null ||
         amountFen <= BigInt.zero ||
         amountFen.bitLength > 128) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('金额格式不正确')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).invalidAmount)),
+      );
       return;
     }
     final remark = _remarkController.text;
@@ -703,7 +706,12 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       if (remarkBytes > remarkLimit) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('转账备注不能超过 $remarkLimit 字节，当前 $remarkBytes 字节'),
+            content: Text(
+              Language.of(context).walletTheTransferMemoCannot(
+                (remarkLimit).toString(),
+                (remarkBytes).toString(),
+              ),
+            ),
           ),
         );
         return;
@@ -713,9 +721,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('余额校验失败，请刷新后重试')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Language.of(context).balanceCheckFailed)),
+        );
       }
       return;
     } finally {
@@ -745,9 +753,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       return;
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('无法确认收款人当前账户，请重试')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).walletTheRecipientSCurrent),
+          ),
+        );
       }
       return;
     } finally {
@@ -758,9 +768,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         requestedAddress.isNotEmpty &&
         recipient.address != requestedAddress) {
       setState(() => _toController.text = recipient.address);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('收款人钱包绑定已变更，请核对新地址后重新确认')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).recipientAccountChanged),
+        ),
+      );
       return;
     }
     final toAddress = recipient.address;
@@ -773,8 +785,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '余额不足，可用余额：${formatFen(availableBalance)} GMB'
-            '（已扣除 ED ${formatFen(fees.existentialDepositFen)} GMB）',
+            Language.of(context).walletInsufficientBalanceAvailableGmb(
+              (formatFen(availableBalance)).toString(),
+              (formatFen(fees.existentialDepositFen)).toString(),
+            ),
           ),
         ),
       );
@@ -788,27 +802,49 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('确认交易'),
+        title: Text(Language.of(dialogContext).confirmTransaction),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('付款账户：$payerName'),
+            Text(Language.of(dialogContext).payerAccountValue(payerName)),
             if (recipient.cidNumber != null)
-              Text('收款身份CID号：${formatIdentityCidText(recipient.cidNumber!)}'),
+              Text(
+                Language.of(dialogContext).recipientCidValue(
+                  formatIdentityCidText(recipient.cidNumber!),
+                ),
+              ),
             if (requestedCid == null && requestedAddress.startsWith('0x'))
-              Text('以太坊地址：$requestedAddress'),
-            Text('收款账户：${recipient.address}'),
-            Text('转账金额：${formatFen(amountFen)} $symbol'),
+              Text(
+                Language.of(
+                  dialogContext,
+                ).ethereumAddressValue(requestedAddress),
+              ),
+            Text(
+              Language.of(
+                dialogContext,
+              ).recipientAccountValue(recipient.address),
+            ),
+            Text(
+              Language.of(
+                dialogContext,
+              ).transferAmountValue(formatFen(amountFen), symbol),
+            ),
             if (remark.isNotEmpty) ...[
               SizedBox(height: AppLayout.scaledValue(4)),
-              Text('转账备注：$remark'),
+              Text(Language.of(dialogContext).transferMemoValue(remark)),
             ],
             SizedBox(height: AppLayout.scaledValue(4)),
-            Text('预估手续费：${formatFen(feeFen)} $symbol'),
+            Text(
+              Language.of(
+                dialogContext,
+              ).estimatedFeeValue(formatFen(feeFen), symbol),
+            ),
             Divider(height: AppLayout.scaledValue(16)),
             Text(
-              '合计：${formatFen(amountFen + feeFen)} $symbol',
+              Language.of(
+                dialogContext,
+              ).transferTotalValue(formatFen(amountFen + feeFen), symbol),
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ],
@@ -816,11 +852,13 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('确认'),
+            child: Text(Language.of(dialogContext).confirmTransfer),
           ),
         ],
       ),
@@ -828,9 +866,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     if (confirmed != true) return;
     if (!mounted) return;
     if (_currentWallet?.accountId != balanceAccountId) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('付款账户已变化，请重新确认')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).payerAccountChanged)),
+      );
       return;
     }
 
@@ -950,9 +988,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       AppLog.d('[链上交易] 未分类异常类型: ${e.runtimeType}');
       if (_currentWallet?.accountId != balanceAccountId) return;
       if (showReconciled()) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('交易异常，请稍后重试')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiTransactionAbnormalPleaseTry),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -1016,7 +1056,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     final amount = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildFieldLabel('金额'),
+        _buildFieldLabel(Language.of(context).amount),
         TextField(
           controller: _amountController,
           focusNode: _amountFocus,
@@ -1029,19 +1069,27 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
             color: AppTheme.textPrimary,
             fontSize: AppLayout.scaledValue(14),
           ),
-          decoration: transactionFieldDecoration(hintText: '请输入金额'),
+          decoration: transactionFieldDecoration(
+            hintText: Language.of(context).amountHint,
+          ),
         ),
       ],
     );
     final currency = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildFieldLabel('币种'),
+        _buildFieldLabel(Language.of(context).currency),
         InputDecorator(
-          decoration: transactionFieldDecoration(hintText: ''),
+          decoration: transactionFieldDecoration(hintText: '').copyWith(
+            // 缩窄币种区时只收紧左右留白，保留图标尺寸和输入框高度。
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: AppLayout.scaledValue(6),
+              vertical: AppLayout.scaledValue(14),
+            ),
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
               // 标志只辅助识别，GMB文本保留币种语义。 / The mark is decorative; GMB retains the currency semantics.
               ExcludeSemantics(
@@ -1086,7 +1134,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           children: [
             Expanded(child: amount),
             SizedBox(width: AppLayout.scaledValue(12)),
-            SizedBox(width: AppLayout.scaledValue(112), child: currency),
+            SizedBox(width: AppLayout.scaledValue(90), child: currency),
           ],
         );
       },
@@ -1126,7 +1174,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                     ),
                     SizedBox(width: AppLayout.scaledValue(6)),
                     Text(
-                      '钱包可用余额：$_balanceText GMB',
+                      Language.of(
+                        context,
+                      ).walletBalanceValue(_balanceText, 'GMB'),
                       style: TextStyle(
                         fontSize: AppLayout.scaledValue(14),
                         color: AppTheme.textSecondary,
@@ -1137,8 +1187,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               ),
             _buildFieldLabel(
               _recipientCid == null
-                  ? '收款地址'
-                  : '收款身份CID号：${formatIdentityCidText(_recipientCid!)}',
+                  ? Language.of(context).recipientAddress
+                  : Language.of(
+                      context,
+                    ).recipientCidValue(formatIdentityCidText(_recipientCid!)),
             ),
             TextField(
               controller: _toController,
@@ -1151,7 +1203,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               ),
               decoration:
                   transactionFieldDecoration(
-                    hintText: '请输入 公民链CC58地址 或 以太坊0x地址',
+                    hintText: Language.of(context).recipientAddressHint,
                     suffixIcon: AddressScanButton(
                       onAddressScanned: (accountAddress) => setState(() {
                         _toController.text = accountAddress;
@@ -1159,14 +1211,16 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                       }),
                     ),
                   ).copyWith(
-                    helperText: _resolvingRecipient ? '正在读取收款账户…' : null,
+                    helperText: _resolvingRecipient
+                        ? Language.of(context).resolvingRecipient
+                        : null,
                     errorText: _recipientError,
                   ),
             ),
             SizedBox(height: AppLayout.scaledValue(16)),
             _buildAmountFields(),
             SizedBox(height: AppLayout.scaledValue(16)),
-            _buildFieldLabel('转账备注（选填）'),
+            _buildFieldLabel(Language.of(context).memoOptional),
             Stack(
               children: [
                 TextField(
@@ -1181,7 +1235,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                   ),
                   decoration:
                       transactionFieldDecoration(
-                        hintText: '输入备注收1.00元备注手续费。',
+                        hintText: Language.of(context).memoFeeNotice,
                       ).copyWith(
                         contentPadding: const EdgeInsets.fromLTRB(
                           14,
@@ -1195,7 +1249,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                   right: AppLayout.scaledValue(12),
                   bottom: AppLayout.scaledValue(10),
                   child: Text(
-                    '$_transferRemarkBytes 字节',
+                    Language.of(context).memoBytes(_transferRemarkBytes),
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(12),
                       color: AppTheme.textSecondary,
@@ -1209,7 +1263,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               width: double.infinity,
               child: FilledButton(
                 onPressed: _canSubmit ? _submit : null,
-                child: Text(_submitting ? '签名中' : '签名交易'),
+                child: Text(
+                  _submitting
+                      ? Language.of(context).signingTransaction
+                      : Language.of(context).signTransaction,
+                ),
               ),
             ),
             if (!widget.dialog) ...[
@@ -1322,7 +1380,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   IconButton(
-                    tooltip: '我的通讯录',
+                    tooltip: Language.of(context).uiMyAddressBook,
                     onPressed: _openContactsPage,
                     icon: SvgPicture.asset(
                       'packages/citizen_assets/icons/contact-round.svg',
@@ -1360,7 +1418,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                           ? null
                           : '当前付款账户：#${_currentWallet!.accountIndex}',
                       child: IconButton(
-                        tooltip: '选择交易钱包',
+                        tooltip: Language.of(context).uiChooseATradingWallet,
                         onPressed: _openWalletTab,
                         icon: SvgPicture.asset(
                           'packages/citizen_assets/icons/wallet.svg',
@@ -1406,11 +1464,17 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('未检测到钱包，无法执行链上签名与交易广播'),
+                                Text(
+                                  Language.of(
+                                    context,
+                                  ).walletNoWalletIsAvailable,
+                                ),
                                 SizedBox(height: AppLayout.scaled(context, 8)),
                                 FilledButton(
                                   onPressed: _openWalletTab,
-                                  child: const Text('去创建/导入钱包'),
+                                  child: Text(
+                                    Language.of(context).uiGoToCreateImport,
+                                  ),
                                 ),
                               ],
                             ),
@@ -1431,7 +1495,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                   key: const ValueKey('transaction-hide-keyboard'),
                   onPressed: _dismissKeyboard,
                   icon: const Icon(Icons.keyboard_hide_outlined),
-                  label: const Text('收起键盘'),
+                  label: Text(Language.of(context).uiHideKeyboard),
                 ),
               ),
           ],

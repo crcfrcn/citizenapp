@@ -7,6 +7,7 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 订阅同一SDK链状态，仅在交易页显示统一状态顶栏。 / Subscribe to the same SDK chain status, and only display the top bar of the unified status on the transaction page.
 
@@ -201,7 +202,7 @@ class _ChainProgressBannerState extends State<ChainProgressBanner>
                     SizedBox(width: AppLayout.scaledValue(6)),
                     Flexible(
                       child: Text(
-                        '公民链',
+                        Language.of(context).uiCitizenChain,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

@@ -10,6 +10,7 @@ import 'package:citizen_wallet/account/card.dart' show buildWalletAccountQrData;
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -34,7 +35,7 @@ void _registerPersonalaccountcreatepage() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _personalaccountcreatepagesdkHarness.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home:
                 page ??
                 PersonalAccountCreatePage(

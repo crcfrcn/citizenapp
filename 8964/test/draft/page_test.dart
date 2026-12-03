@@ -7,6 +7,7 @@ import 'package:citizen_square/draft/store.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证草稿列表立即呈现、身份切换和删除清理重试。 / Verify that the draft list is presented immediately, identity switching and deletion, cleaning and retry.
 
@@ -79,7 +80,7 @@ void main() {
     String cid,
     SquarePostType type,
     SquareComposeDraftRepository store,
-  ) => MaterialApp(
+  ) => TestLanguageApp(
     home: DraftsPage(
       key: const ValueKey('box'),
       cidNumber: cid,
@@ -153,7 +154,7 @@ void main() {
   testWidgets('本地草稿未返回时直接显示草稿箱且不使用整页转圈', (tester) async {
     final store = _PendingDraftStore();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: DraftsPage(
           cidNumber: 'CN220-CTZN2-100000001-2026',
           postType: SquarePostType.document,
@@ -177,7 +178,7 @@ void main() {
   testWidgets('草稿事实已删但媒体失败时显示可重试终态', (tester) async {
     final store = _CleanupFailureDraftStore();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: DraftsPage(
           cidNumber: _CleanupFailureDraftStore.draft.cidNumber,
           postType: SquarePostType.document,

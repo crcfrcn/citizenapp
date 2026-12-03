@@ -618,8 +618,9 @@ class _ChatTabState extends State<ChatTab> {
       return false;
     }
     final visible = _withoutDeletingConversations(conversations);
-    final refreshProfiles = _directPeerCidNumbers(visible)
-        .any((peer) => !_resolvedPeerCidNumbers.contains(peer));
+    final refreshProfiles = _directPeerCidNumbers(
+      visible,
+    ).any((peer) => !_resolvedPeerCidNumbers.contains(peer));
     setState(() {
       _conversations = visible;
     });
@@ -975,10 +976,11 @@ class _ChatTabState extends State<ChatTab> {
     final resolved = _resolvedPeerCidNumbers.contains(preview.peerUserId);
     final publicName = preview.isGroup
         ? preview.title
-        : ProfilePresentation.forIdentityKey(preview.peerUserId)
-              .resolveDisplayName(
-                publicName: profile?.displayName ?? preview.title,
-              );
+        : ProfilePresentation.forIdentityKey(
+            preview.peerUserId,
+          ).resolveDisplayName(
+            publicName: profile?.displayName ?? preview.title,
+          );
     final remark = _peerContactRemarks[preview.peerUserId]?.trim() ?? '';
     final title = !preview.isGroup && remark.isNotEmpty
         ? '$remark（$publicName）'
@@ -1108,16 +1110,16 @@ Future<bool> _confirmDeleteConversationList(BuildContext context) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('删除聊天记录'),
-      content: const Text('确定删除这台设备上的聊天记录？'),
+      title: Text(Language.of(context).uiDeleteChatHistory),
+      content: Text(Language.of(context).uiAreYouSureYou449),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('取消'),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('删除'),
+          child: Text(MaterialLocalizations.of(context).deleteButtonTooltip),
         ),
       ],
     ),

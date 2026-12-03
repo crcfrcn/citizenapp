@@ -6,6 +6,7 @@ import 'package:citizen_storage/user.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 维护首次启动权限策略及通知权限申请状态。 / Maintain the first start-up permission policy and notify the permission application status.
 
@@ -106,9 +107,10 @@ class _AppPermissionGateState extends State<AppPermissionGate> {
   Future<void> _loadGuideState() async {
     final generation = ++_loadGeneration;
     try {
-      final shouldShow = await (widget.guideStateLoader ??
-              AppPermissionBootstrap.shouldShowGuide)()
-          .timeout(widget.operationTimeout);
+      final shouldShow =
+          await (widget.guideStateLoader ??
+                  AppPermissionBootstrap.shouldShowGuide)()
+              .timeout(widget.operationTimeout);
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _showGuide = shouldShow;
@@ -121,7 +123,8 @@ class _AppPermissionGateState extends State<AppPermissionGate> {
       final kind = error is TimeoutException ? 'timeout' : error.runtimeType;
       final code = error is PlatformException
           ? switch (error.code) {
-              'system_protection_unavailable' => 'system_protection_unavailable',
+              'system_protection_unavailable' =>
+                'system_protection_unavailable',
               'channel-error' => 'channel-error',
               _ => 'other',
             }
@@ -194,7 +197,7 @@ class _AppPermissionGateState extends State<AppPermissionGate> {
               FilledButton(
                 key: const ValueKey('permission-gate-retry'),
                 onPressed: _retry,
-                child: const Text('重试'),
+                child: Text(Language.of(context).retry),
               ),
             ],
           ),
@@ -229,8 +232,9 @@ class _AppPermissionGateState extends State<AppPermissionGate> {
                 height: AppLayout.scaled(context, 56),
                 decoration: BoxDecoration(
                   gradient: AppTheme.primaryGradient,
-                  borderRadius:
-                      BorderRadius.circular(AppLayout.scaledValue(16)),
+                  borderRadius: BorderRadius.circular(
+                    AppLayout.scaledValue(16),
+                  ),
                 ),
                 child: Icon(
                   Icons.notifications_active_outlined,
@@ -334,8 +338,11 @@ class _PermissionRow extends StatelessWidget {
             color: AppTheme.primary.withAlpha(20),
             borderRadius: BorderRadius.circular(AppLayout.scaledValue(10)),
           ),
-          child: Icon(icon,
-              color: AppTheme.primary, size: AppLayout.scaled(context, 20)),
+          child: Icon(
+            icon,
+            color: AppTheme.primary,
+            size: AppLayout.scaled(context, 20),
+          ),
         ),
         SizedBox(width: AppLayout.scaled(context, 12)),
         Expanded(

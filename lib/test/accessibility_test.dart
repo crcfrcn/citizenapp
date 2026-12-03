@@ -6,11 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/fixture.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证系统名称本地化、竖屏、视觉倍率和统一入口布局。 / Verify the system name localization, vertical screen, visual magnification and unified entrance layout.
 
 Widget _wrap({required double textScale, required Widget child}) {
-  return MaterialApp(
+  return TestLanguageApp(
     theme: AppTheme.lightTheme,
     builder: (context, builtChild) => MediaQuery(
       data: MediaQuery.of(
@@ -23,7 +24,7 @@ Widget _wrap({required double textScale, required Widget child}) {
 }
 
 Widget _platformGeometryApp(TargetPlatform platform) {
-  return MaterialApp(
+  return TestLanguageApp(
     theme: AppTheme.lightTheme,
     builder: (context, child) => Theme(
       data: AppTheme.lightThemeFor(context).copyWith(platform: platform),
@@ -68,7 +69,9 @@ void main() {
   if (platform != 'android') {
     test('iOS 产品名称及系统弹窗本地化完整进入 Runner 资源配置', () {
       final infoPlist = platformInput('ios/source/Info.plist');
-      final project = File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
+      final project = File(
+        'ios/Runner.xcodeproj/project.pbxproj',
+      ).readAsStringSync();
       final catalog =
           jsonDecode(platformInput('ios/source/InfoPlist.xcstrings'))
               as Map<String, dynamic>;
@@ -100,6 +103,26 @@ void main() {
       expect(iosEnglish['CFBundleDisplayName'], 'CitizenApp');
       expect(iosEnglish['CFBundleName'], 'CitizenApp');
       expect(iosEnglish.values, isNot(contains('Citizen')));
+      for (final locale in [
+        'ar',
+        'de',
+        'es',
+        'fr',
+        'ja',
+        'ko',
+        'pt',
+        'ru',
+        'zh-Hant',
+      ]) {
+        expect(infoPlist, contains('<string>$locale</string>'));
+        final copy = language(locale);
+        expect(keys(copy), keys(iosEnglish));
+        expect(copy['NSFaceIDUsageDescription'], contains('Face ID'));
+        expect(
+          copy['NSFaceIDUsageDescription'],
+          isNot(iosEnglish['NSFaceIDUsageDescription']),
+        );
+      }
     });
   }
 

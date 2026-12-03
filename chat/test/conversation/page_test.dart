@@ -8,6 +8,7 @@ import 'package:citizen_testing/chat/runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。 / Verify the runtime boundaries of complete session input, sending and attachment pre-checking and media interaction.
 
@@ -43,7 +44,7 @@ void main() {
           recorder ?? (_) async => null,
         );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ChatConversationPage(
           runtime: runtime,
           conversationId: 'conversation',

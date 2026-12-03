@@ -2,7 +2,13 @@
 
 import 'dart:typed_data';
 import 'package:citizen_system/security/access.dart';
-import 'package:citizen_user/context.dart' show ContactPickMode, CurrentUser, CurrentUserContext, DirectChatOpener, IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show
+        ContactPickMode,
+        CurrentUser,
+        CurrentUserContext,
+        DirectChatOpener,
+        IdentityBinding;
 import 'package:http/http.dart' as http;
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/chat/authentication.dart';
@@ -12,15 +18,32 @@ import 'package:citizen_user/identity/badge.dart' show IdentityBadge;
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileApi, CitizenProfileCache, CitizenProfileCard, CitizenProfileLoadResult, CitizenProfileLoadStatus, CitizenProfileMediaCache, CitizenProfileMediaSnapshot, CitizenProfileRevisionEvent, ProfileEntryRefreshResult, ProfilePresentation;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
-import 'package:citizen_user/profile/page.dart' show ProfileAvatar, UserProfilePage;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileApi,
+        CitizenProfileCache,
+        CitizenProfileCard,
+        CitizenProfileLoadResult,
+        CitizenProfileLoadStatus,
+        CitizenProfileMediaCache,
+        CitizenProfileMediaSnapshot,
+        CitizenProfileRevisionEvent,
+        ProfileEntryRefreshResult,
+        ProfilePresentation;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/profile/page.dart'
+    show ProfileAvatar, UserProfilePage;
 import 'package:citizen_user/api.dart' show SquareApiException, SquareSession;
-import 'package:citizen_user/identity/state.dart' show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
+import 'package:citizen_user/identity/state.dart'
+    show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
 import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
-import 'package:citizen_user/contacts/service.dart' show ContactSyncPhase, ContactSyncState, UserContact, UserContactService;
+import 'package:citizen_user/contacts/service.dart'
+    show ContactSyncPhase, ContactSyncState, UserContact, UserContactService;
 import 'package:citizen_system/theme.dart';
 
 // 验证通讯录统一卡片、资料并发恢复、身份隔离及唯一主页入口。 / Verify shared contact cards, concurrent profile recovery, identity isolation, and the sole profile-page entry point.
@@ -343,7 +366,7 @@ Widget _page({
   );
   return Provider<CidBusinessGate>.value(
     value: _ReadyBusinessGate(),
-    child: MaterialApp(
+    child: TestLanguageApp(
       theme: AppTheme.lightTheme.copyWith(platform: platform),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: textScaler),

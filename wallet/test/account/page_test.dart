@@ -49,6 +49,7 @@ import 'package:citizen_onchain/service.dart'
         PaymentAccountSelection;
 
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
@@ -238,7 +239,7 @@ Widget _walletTabHost(
       Provider<FinalizedIdentityResolver>(create: (_) => _Resolver()),
       Provider<SquareSessionProvider>(create: (_) => _Sessions()),
     ],
-    child: MaterialApp(
+    child: TestLanguageApp(
       home: WalletTab(
         selectForTrade: selectForTrade,
         loadTimeout: timeout,
@@ -1008,7 +1009,7 @@ void suite23() {
           value: testCitizenNetwork,
           child: Provider<CitizenSdk>.value(
             value: _sdk,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Builder(
                 builder: (context) => Scaffold(
                   body: TextButton(
@@ -1076,7 +1077,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: const MaterialApp(home: ImportColdWalletPage()),
+          child: const TestLanguageApp(home: ImportColdWalletPage()),
         ),
       ),
     );
@@ -1169,7 +1170,7 @@ void suite23() {
           value: testCitizenNetwork,
           child: Provider<CitizenSdk>.value(
             value: _sdk,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: accountPage
                   ? AccountDetailPage(account: account)
                   : WalletDetailPage(wallet: account, walletName: '原钱包'),
@@ -1285,7 +1286,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: MaterialApp(home: AccountDetailPage(account: account)),
+          child: TestLanguageApp(home: AccountDetailPage(account: account)),
         ),
       ),
     );
@@ -1338,7 +1339,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: AccountDetailPage(
               account: _makeAccount(index: 0, name: '账户0'),
             ),
@@ -1372,7 +1373,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: MaterialApp(home: AccountDetailPage(account: account)),
+          child: TestLanguageApp(home: AccountDetailPage(account: account)),
         ),
       ),
     );
@@ -1407,7 +1408,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: AccountDetailPage(account: _makeAccount(index: 0)),
           ),
         ),
@@ -1439,7 +1440,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             theme: ThemeData(platform: TargetPlatform.iOS),
             home: Builder(
               builder: (context) => Scaffold(
@@ -1485,7 +1486,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             theme: ThemeData(platform: TargetPlatform.iOS),
             home: Builder(
               builder: (context) => Scaffold(
@@ -1533,7 +1534,7 @@ void suite23() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: WalletDetailPage(
               wallet: _makeColdWallet(),
               walletName: '冷钱包',
@@ -1736,7 +1737,7 @@ void suite23() {
               Provider<FinalizedIdentityResolver>(create: (_) => _Resolver()),
               Provider<SquareSessionProvider>(create: (_) => _Sessions()),
             ],
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Builder(
                 builder: (context) => Scaffold(
                   body: TextButton(
@@ -2010,7 +2011,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletEntryChooserSheet(
                 canAddAccount: true,
@@ -2060,7 +2061,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletEntryChooserSheet(
                 canAddAccount: false,
@@ -2089,7 +2090,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletEntryChooserSheet(
                 canAddAccount: true,
@@ -2119,7 +2120,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(body: WalletEmptyChoices(onImportCold: () {})),
           ),
         ),
@@ -2416,7 +2417,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletAccountTile(
                 account: account,
@@ -2467,7 +2468,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletAccountTile(
                 account: _makeAccount(),
@@ -2496,7 +2497,7 @@ void suite23() {
         await tester.pumpWidget(
           Provider<CitizenNetwork>.value(
             value: testCitizenNetwork,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Scaffold(
                 body: WalletAccountTile(
                   account: _makeAccount(name: longName),
@@ -2540,7 +2541,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletAccountTile(
                 account: _makeAccount(),
@@ -2577,7 +2578,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletAccountTile(
                 account: _makeAccount(index: 0, name: '账户0'),
@@ -2604,7 +2605,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletAccountTile(
                 account: _makeAccount(index: 5, name: '账户5'),
@@ -2628,7 +2629,7 @@ void suite23() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: ListView(
                 children: [
@@ -2716,7 +2717,7 @@ void suite23() {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
-        child: MaterialApp(
+        child: TestLanguageApp(
           home: Scaffold(
             body: WalletAccountTile(
               account: _makeAccount(),
@@ -3041,7 +3042,7 @@ void suite24() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(
                 context,
@@ -3147,7 +3148,7 @@ void suite25() {
   }) => tester.pumpWidget(
     Provider<CitizenNetwork>.value(
       value: testCitizenNetwork,
-      child: MaterialApp(
+      child: TestLanguageApp(
         home: Scaffold(
           body: WalletListTile(
             wallet: wallet,
@@ -3206,7 +3207,7 @@ void suite25() {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
           value: testCitizenNetwork,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: WalletListTile(
                 wallet: null,
@@ -3263,7 +3264,7 @@ void suite25() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Builder(
               builder: (context) => Scaffold(
                 body: TextButton(

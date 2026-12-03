@@ -4,7 +4,12 @@ import 'package:citizen_square/post/store.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:citizen_square/post/models.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileApi, ProfilePresentation, SquareFollowEntry;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileApi,
+        ProfilePresentation,
+        SquareFollowEntry;
 import 'package:citizen_user/api.dart' show SquareApiException, SquareSession;
 
 import 'package:citizen_square/article/page.dart';
@@ -12,8 +17,10 @@ import 'package:citizen_square/post/card.dart';
 import 'package:citizen_square/media/view.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/format.dart';
-import 'package:citizen_user/profile/page.dart' show ProfileAvatar, UserProfilePage;
+import 'package:citizen_user/profile/page.dart'
+    show ProfileAvatar, UserProfilePage;
 import 'package:citizen_user/membership/service.dart' show MembershipRevision;
+import 'package:language/language.dart';
 
 // 按作者和内容分类分页读取帖子并触底续页。 / Read the post by author and content classification and click the bottom to continue the page.
 
@@ -164,9 +171,13 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
         if (mounted && generation == _loadGeneration) {
           setState(() => _failedFirst = true);
           if (_posts.isNotEmpty) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('内容加载失败，请下拉刷新')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  Language.of(context).uiContentLoadingFailedPlease,
+                ),
+              ),
+            );
           }
         }
       }
@@ -687,14 +698,17 @@ class _FollowsListPageState extends State<FollowsListPage> {
 
   Widget _body() {
     if (_followsLoading && _entries.isEmpty) {
-      return const Center(
-        child: Text('正在读取关注关系', style: TextStyle(color: AppTheme.textTertiary)),
+      return Center(
+        child: Text(
+          Language.of(context).uiReadingTheFollowingRelationship,
+          style: TextStyle(color: AppTheme.textTertiary),
+        ),
       );
     }
     if (_followsFailedFirst) {
-      return const Center(
+      return Center(
         child: Text(
-          '加载失败，请返回重试',
+          Language.of(context).uiLoadingFailedPleaseGo,
           style: TextStyle(color: AppTheme.textTertiary),
         ),
       );

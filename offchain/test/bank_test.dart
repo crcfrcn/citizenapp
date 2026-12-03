@@ -22,6 +22,7 @@ import 'package:citizen_offchain/settings.dart'
     show BindClearingBankPage, ClearingBankSettingsPage;
 import 'package:citizen_offchain/balance.dart' show DepositPage;
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:citizen_testing/language.dart';
 import 'package:flutter/material.dart';
 
 import 'package:citizen_testing/sdk.dart';
@@ -446,7 +447,7 @@ void _registerSettings() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ClearingBankSettingsPage(
           accountId: accountId,
           directory: (() {
@@ -490,7 +491,7 @@ void _registerSettings() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ClearingBankSettingsPage(
           accountId: accountId,
           directory: directory,
@@ -522,7 +523,7 @@ void _registerSettings() {
   testWidgets('链上无绑定时可绑定，确认前读取失败时停止', (tester) async {
     final directory = _SettingsDirectory();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ClearingBankSettingsPage(
           accountId: accountId,
           directory: directory,
@@ -558,7 +559,7 @@ void _registerSettings() {
         expect(id, accountId);
         return ++readCount == 1 ? _bankA : await previous.future;
       };
-    Widget page(String id) => MaterialApp(
+    Widget page(String id) => TestLanguageApp(
       home: ClearingBankSettingsPage(accountId: id, directory: directory),
     );
     await tester.pumpWidget(page(accountId));
@@ -582,7 +583,7 @@ void _registerSettings() {
     final directory = _SettingsDirectory()..boundCid = _bankB;
     final bank = directory.banks.first;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: DepositPage(
           accountId: accountId,
           directory: directory,
@@ -656,7 +657,7 @@ void _registerSettings() {
       };
       bool? result;
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(

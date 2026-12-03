@@ -20,6 +20,7 @@ import 'members.dart';
 import 'proposals.dart';
 import 'chain.dart';
 import 'storage.dart';
+import 'package:language/language.dart';
 
 // 个人账户的展示与导航主体，不是机构CID或InstitutionInfo。 / The display and navigation body of personal accounts is not the institution CID or InstitutionInfo.
 class PersonalAccountInfo {
@@ -102,7 +103,7 @@ class PersonalAccountEntryCard extends StatelessWidget {
                 SizedBox(width: AppLayout.scaled(context, 12)),
                 Expanded(
                   child: Text(
-                    '多签账户',
+                    Language.of(context).uiMultiSignatureAccount,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -454,7 +455,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '多签账户',
+          Language.of(context).uiMultiSignatureAccount,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -468,7 +469,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
-            tooltip: '新增个人多签',
+            tooltip: Language.of(context).uiAddPersonalMultiSignature,
             onPressed: _openCreatePersonal,
           ),
         ],
@@ -532,7 +533,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
           SizedBox(height: AppLayout.scaledValue(12)),
           Center(
             child: Text(
-              '暂无多签账户',
+              Language.of(context).uiThereAreCurrentlyNo,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 color: AppTheme.textTertiary,
@@ -542,7 +543,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
           SizedBox(height: AppLayout.scaledValue(6)),
           Center(
             child: Text(
-              '点击右上角 + 新增个人多签;\n你作为管理员参与的个人多签会自动出现在此',
+              Language.of(context).uiClickInTheUpper,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(13),
@@ -626,7 +627,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
                             ),
                           ),
                           child: Text(
-                            '个人',
+                            Language.of(context).uiPersonal,
                             style: TextStyle(
                               fontSize: AppLayout.scaledValue(11),
                               fontWeight: FontWeight.w600,
@@ -650,7 +651,7 @@ class _PersonalAccountListPageState extends State<PersonalAccountListPage> {
                               ),
                             ),
                             child: Text(
-                              '已注销',
+                              Language.of(context).uiAccountClosed,
                               style: TextStyle(
                                 fontSize: AppLayout.scaledValue(11),
                                 fontWeight: FontWeight.w600,
@@ -1021,12 +1022,12 @@ class _PersonalManageAccountInfoPageState
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('关闭个人多签'),
-        content: const Text('关闭个人多签将发起链上关闭提案，需要其他管理员投票通过后才会真正关闭。\n\n确定要发起关闭吗？'),
+        title: Text(Language.of(context).uiClosePersonalMultiSignature),
+        content: Text(Language.of(context).uiClosingPersonalMultiSignature),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             onPressed: () {
@@ -1034,7 +1035,7 @@ class _PersonalManageAccountInfoPageState
               _openClosePage();
             },
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('发起关闭'),
+            child: Text(Language.of(context).uiInitiateClosure),
           ),
         ],
       ),
@@ -1049,9 +1050,13 @@ class _PersonalManageAccountInfoPageState
     }
     if (!mounted || wallets.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('请先导入此账户的管理员钱包')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(context).uiPleaseImportTheAdministrator,
+            ),
+          ),
+        );
       }
       return;
     }
@@ -1121,17 +1126,17 @@ class _PersonalManageAccountInfoPageState
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除'),
-        content: const Text('确认删除该已注销个人多签账户在本机的所有数据？'),
+        title: Text(MaterialLocalizations.of(context).deleteButtonTooltip),
+        content: Text(Language.of(context).uiAreYouSureTo),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('删除'),
+            child: Text(MaterialLocalizations.of(context).deleteButtonTooltip),
           ),
         ],
       ),
@@ -1169,7 +1174,7 @@ class _PersonalManageAccountInfoPageState
       final wallet = await showDialog<CitizenWalletStateAccount>(
         context: context,
         builder: (dialogContext) => SimpleDialog(
-          title: const Text('选择撤销投票钱包'),
+          title: Text(Language.of(dialogContext).uiSelectRevocationWallet),
           children: [
             for (final wallet in wallets)
               SimpleDialogOption(
@@ -1185,16 +1190,20 @@ class _PersonalManageAccountInfoPageState
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('撤销创建'),
-          content: const Text('使用所选成员钱包提交反对票。链上确认否决并清理待建记录后，创建资金释放，再清理本机记录。'),
+          title: Text(Language.of(dialogContext).uiUndoCreation),
+          content: Text(Language.of(dialogContext).uiSubmitANegativeVote),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('取消'),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('提交反对票'),
+              child: Text(
+                Language.of(dialogContext).uiSubmitANegativeVote22,
+              ),
             ),
           ],
         ),
@@ -1215,7 +1224,9 @@ class _PersonalManageAccountInfoPageState
       if (!mounted) return;
       if (!cleared) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('反对票已确认，待同步到链上否决及清理结果后再删除本机记录')),
+          SnackBar(
+            content: Text(Language.of(context).uiTheObjectionVoteHas),
+          ),
         );
         return;
       }
@@ -1223,9 +1234,15 @@ class _PersonalManageAccountInfoPageState
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('撤销未完成：$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiRevocationIncomplete((error).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _revoking = false);
@@ -1246,7 +1263,7 @@ class _PersonalManageAccountInfoPageState
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '个人多签账户',
+          Language.of(context).uiPersonalMultiSignatureAccount,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -1285,18 +1302,20 @@ class _PersonalManageAccountInfoPageState
                             color: AppTheme.danger,
                           ),
                           SizedBox(width: AppLayout.scaled(context, 8)),
-                          const Text(
-                            '删除',
+                          Text(
+                            MaterialLocalizations.of(
+                              context,
+                            ).deleteButtonTooltip,
                             style: TextStyle(color: AppTheme.danger),
                           ),
                         ],
                       ),
                     )
                   else if (isActive)
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'close',
                       child: Text(
-                        '关闭个人多签',
+                        Language.of(context).uiClosePersonalMultiSignature,
                         style: TextStyle(color: AppTheme.danger),
                       ),
                     )
@@ -1311,8 +1330,8 @@ class _PersonalManageAccountInfoPageState
                             color: AppTheme.danger,
                           ),
                           SizedBox(width: AppLayout.scaled(context, 8)),
-                          const Text(
-                            '撤销创建',
+                          Text(
+                            Language.of(context).uiUndoCreation,
                             style: TextStyle(color: AppTheme.danger),
                           ),
                         ],
@@ -1365,7 +1384,7 @@ class _PersonalManageAccountInfoPageState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '账户信息',
+                    Language.of(context).uiAccountInformation,
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(16),
                       fontWeight: FontWeight.w700,
@@ -1381,8 +1400,10 @@ class _PersonalManageAccountInfoPageState
                     onCopy: () {
                       Clipboard.setData(ClipboardData(text: accountCc58));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('地址已复制'),
+                        SnackBar(
+                          content: Text(
+                            Language.of(context).uiAddressCopied,
+                          ),
                           duration: Duration(seconds: 1),
                         ),
                       );
@@ -1487,7 +1508,7 @@ class _PersonalManageAccountInfoPageState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '管理员列表',
+                      Language.of(context).uiAdministratorList,
                       style: TextStyle(
                         fontSize: AppLayout.scaledValue(15),
                         fontWeight: FontWeight.w600,
@@ -1572,7 +1593,7 @@ class _PersonalManageAccountInfoPageState
         SizedBox(
           width: AppLayout.scaledValue(80),
           child: Text(
-            '账户余额',
+            Language.of(context).accountBalance,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(13),
               color: AppTheme.textSecondary,
@@ -1605,7 +1626,7 @@ class _PersonalManageAccountInfoPageState
                     ),
                   ),
                   child: Text(
-                    '不可用',
+                    Language.of(context).uiNotAvailable,
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(11),
                       color: AppTheme.textTertiary,
@@ -1759,7 +1780,7 @@ class PersonalTransferEntryCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '发起转账',
+                        Language.of(context).startTransfer,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
@@ -1794,9 +1815,11 @@ class PersonalTransferEntryCard extends StatelessWidget {
     final wallets = await loadAdminWallets();
     if (!context.mounted || wallets.isEmpty) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('未找到此多签账户的管理员钱包')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiNoAdministratorWalletFound),
+          ),
+        );
       }
       return;
     }
@@ -1810,16 +1833,17 @@ class PersonalTransferEntryCard extends StatelessWidget {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('提案数量已达上限'),
+          title: Text(Language.of(context).uiTheNumberOfProposals),
           content: Text(
-            '本账户当前有 ${activeIds.length} 个活跃提案，'
-            '已达上限 ${ProposalQueryService.maxActiveProposalsPerSubject} 个。'
-            '请等待现有提案完成后再发起新提案。',
+            Language.of(context).uiThisAccountCurrentlyHas(
+              (activeIds.length).toString(),
+              (ProposalQueryService.maxActiveProposalsPerSubject).toString(),
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('知道了'),
+              child: Text(Language.of(context).uiGotIt),
             ),
           ],
         ),

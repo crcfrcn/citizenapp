@@ -6,17 +6,32 @@ import 'package:provider/provider.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:citizen_user/creator/service.dart' show BillingPeriod, BillingPeriodKey, CreatorException, CreatorMembershipStatus, CreatorOverview, CreatorPageData, CreatorPlan, CreatorService, CreatorTier, creatorPlanFromChain;
+import 'package:citizen_user/creator/service.dart'
+    show
+        BillingPeriod,
+        BillingPeriodKey,
+        CreatorException,
+        CreatorMembershipStatus,
+        CreatorOverview,
+        CreatorPageData,
+        CreatorPlan,
+        CreatorService,
+        CreatorTier,
+        creatorPlanFromChain;
 import 'package:citizen_user/membership/page.dart' show MembershipPage;
 import 'package:citizen_user/membership/service.dart' show MembershipRevision;
-import 'package:citizen_user/identity/state.dart' show CidBusinessGate, CidBusinessStatus, FinalizedIdentityResolver;
-import 'package:citizen_user/context.dart' show CurrentUserContext, IdentityBinding;
-import 'package:citizen_user/identity/badge.dart' show IdentityBadge, IdentityRegisterGuide, identityBadgeStyle;
+import 'package:citizen_user/identity/state.dart'
+    show CidBusinessGate, CidBusinessStatus, FinalizedIdentityResolver;
+import 'package:citizen_user/context.dart'
+    show CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/identity/badge.dart'
+    show IdentityBadge, IdentityRegisterGuide, identityBadgeStyle;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_system/theme.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:language/language.dart';
 
 // 展示当前创作者会员、档位及统计，并复用按身份隔离的链缓存。 / Display the current creator members, files and statistics, and reuse the chain cache isolated by identity.
 
@@ -282,7 +297,7 @@ class _CreatorPageState extends State<CreatorPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('创作者'),
+      title: Text(Language.of(context).uiCreator930),
       actions: [
         if (_data.membershipStatus == CreatorMembershipStatus.active)
           Padding(
@@ -313,7 +328,7 @@ class _CreatorPageState extends State<CreatorPage> {
                     _data.membershipStatus == CreatorMembershipStatus.inactive
                 ? _openMembership
                 : null,
-            child: const Text('订阅'),
+            child: Text(Language.of(context).uiSubscribe),
           ),
       ],
     ),
@@ -377,7 +392,7 @@ class _CreatorPageState extends State<CreatorPage> {
               child: Row(
                 children: [
                   Text(
-                    '我的会员档',
+                    Language.of(context).uiMyMemberProfile,
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(14),
                       fontWeight: FontWeight.w600,
@@ -414,7 +429,7 @@ class _CreatorPageState extends State<CreatorPage> {
           SizedBox(height: AppLayout.scaledValue(14)),
           Center(
             child: Text(
-              '价格以公民币结算 · 订阅款全额进你的钱包 · 保存只签名一次',
+              Language.of(context).pricesAreInCitizencoin,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(11),
@@ -452,7 +467,9 @@ class _CreatorPageState extends State<CreatorPage> {
           ),
           SizedBox(height: AppLayout.scaledValue(12)),
           Text(
-            resolved ? '还没有会员档' : '会员档',
+            resolved
+                ? Language.of(context).noMembershipTiersYet
+                : Language.of(context).membershipTiers,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(15),
               fontWeight: FontWeight.w600,
@@ -461,7 +478,9 @@ class _CreatorPageState extends State<CreatorPage> {
           ),
           SizedBox(height: AppLayout.scaledValue(6)),
           Text(
-            resolved ? '创建第一个会员档，粉丝就能用公民币订阅你。' : '创建和管理你的会员档。',
+            resolved
+                ? Language.of(context).createYourFirstMembership
+                : Language.of(context).createAndManageYour,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(13),
@@ -473,7 +492,7 @@ class _CreatorPageState extends State<CreatorPage> {
           FilledButton.icon(
             onPressed: canManage ? () => _openEdit(null) : null,
             icon: Icon(Icons.add, size: AppLayout.scaledValue(19)),
-            label: const Text('创建会员档'),
+            label: Text(Language.of(context).uiCreateMembershipProfile),
           ),
         ],
       ),
@@ -506,7 +525,11 @@ class _CreatorPageState extends State<CreatorPage> {
             ),
             SizedBox(width: AppLayout.scaledValue(6)),
             Text(
-              atMax ? '已达 ${CreatorPlan.maxTiers} 档上限' : '新增会员档',
+              atMax
+                  ? Language.of(
+                      context,
+                    ).youHaveReachedThe((CreatorPlan.maxTiers).toString())
+                  : Language.of(context).addAMembershipTier,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(14),
                 fontWeight: FontWeight.w600,
@@ -528,9 +551,13 @@ class _CreatorPageState extends State<CreatorPage> {
   }) {
     return InkWell(
       onTap: enabled
-          ? () =>
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('订阅者明细即将上线')))
+          ? () => ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  Language.of(context).uiSubscriberDetailsWillBe,
+                ),
+              ),
+            )
           : null,
       borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       child: Container(
@@ -558,7 +585,7 @@ class _CreatorPageState extends State<CreatorPage> {
             SizedBox(width: AppLayout.scaledValue(10)),
             Expanded(
               child: Text(
-                '谁订阅了我',
+                Language.of(context).uiWhoSubscribedToMe,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(14),
                   fontWeight: FontWeight.w600,
@@ -567,7 +594,9 @@ class _CreatorPageState extends State<CreatorPage> {
               ),
             ),
             Text(
-              resolved ? '$count 位' : '--',
+              resolved
+                  ? Language.of(context).people((count).toString())
+                  : '--',
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(13),
                 color: AppTheme.textSecondary,
@@ -606,7 +635,7 @@ class _CreatorPageState extends State<CreatorPage> {
             onPressed: _refreshing
                 ? null
                 : () => _businessReady ? _refresh() : _bootstrap(),
-            child: const Text('重试'),
+            child: Text(Language.of(context).retry),
           ),
         ],
       ),
@@ -643,8 +672,9 @@ class _CreatorPageState extends State<CreatorPage> {
         _data.membershipStatus != CreatorMembershipStatus.inactive) {
       return;
     }
-    await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => const MembershipPage()));
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const MembershipPage()));
     if (mounted) _onChainData();
   }
 }
@@ -692,7 +722,7 @@ class CreatorOverviewCard extends StatelessWidget {
               ),
               SizedBox(width: AppLayout.scaled(context, 8)),
               Text(
-                '我的创作者会员',
+                Language.of(context).uiMyCreatorMembership,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 14),
                   fontWeight: FontWeight.w600,
@@ -712,7 +742,9 @@ class CreatorOverviewCard extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  membershipActive ? '已开通' : '创作者',
+                  membershipActive
+                      ? Language.of(context).active
+                      : Language.of(context).uiCreator930,
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 11),
                     color: AppTheme.primary,
@@ -745,7 +777,7 @@ class CreatorOverviewCard extends StatelessWidget {
           ),
           SizedBox(height: AppLayout.scaled(context, 10)),
           Text(
-            '按已登记订阅的最终块状态估算，不代表结算收入',
+            Language.of(context).uiEstimatedBasedOnFinal,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 11),
               color: AppTheme.textTertiary,
@@ -815,7 +847,9 @@ class CreatorTierCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  tier.tierName.isEmpty ? '未命名档位' : tier.tierName,
+                  tier.tierName.isEmpty
+                      ? Language.of(context).unnamedTier
+                      : tier.tierName,
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 15),
                     fontWeight: FontWeight.w600,
@@ -926,7 +960,9 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
       final fen = editing?.priceFenOf(period);
       _enabled[period] = fen != null;
       _priceControllers[period] = TextEditingController(
-        text: fen != null ? formatFen(BigInt.from(fen), group: false, trimZeros: true) : '',
+        text: fen != null
+            ? formatFen(BigInt.from(fen), group: false, trimZeros: true)
+            : '',
       );
     }
   }
@@ -967,7 +1003,9 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
               ),
               SizedBox(height: AppLayout.scaled(context, 14)),
               Text(
-                _isNew ? '新增会员档' : '编辑会员档',
+                _isNew
+                    ? Language.of(context).addAMembershipTier
+                    : Language.of(context).editMembershipTier,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 16),
                   fontWeight: FontWeight.w700,
@@ -976,7 +1014,7 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
               ),
               SizedBox(height: AppLayout.scaled(context, 14)),
               Text(
-                '会员档名',
+                Language.of(context).uiMemberFileName,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 12),
                   color: AppTheme.textSecondary,
@@ -986,8 +1024,8 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
               TextField(
                 controller: _tierNameController,
                 maxLength: 20,
-                decoration: const InputDecoration(
-                  hintText: '如「铁杆粉丝」',
+                decoration: InputDecoration(
+                  hintText: Language.of(context).uiLikeAHardcoreFan,
                   counterText: '',
                 ),
               ),
@@ -995,14 +1033,14 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
               Row(
                 children: [
                   Text(
-                    '订阅周期与价格',
+                    Language.of(context).uiSubscriptionPeriodAndPrice,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 12),
                       color: AppTheme.textSecondary,
                     ),
                   ),
                   Text(
-                    '（可只开部分周期，单位：元）',
+                    Language.of(context).uiOnlyPartOfThe,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 12),
                       color: AppTheme.textTertiary,
@@ -1024,7 +1062,7 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('保存'),
+                    : Text(MaterialLocalizations.of(context).saveButtonLabel),
               ),
               if (!_isNew) ...[
                 SizedBox(height: AppLayout.scaled(context, 6)),
@@ -1034,7 +1072,7 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
                     style: TextButton.styleFrom(
                       foregroundColor: AppTheme.danger,
                     ),
-                    child: const Text('删除此档'),
+                    child: Text(Language.of(context).uiDeleteThisFile),
                   ),
                 ),
               ],
@@ -1079,8 +1117,8 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
               ],
-              decoration: const InputDecoration(
-                suffixText: '元',
+              decoration: InputDecoration(
+                suffixText: Language.of(context).uiYuan547,
                 hintText: '0.00',
                 isDense: true,
               ),
@@ -1114,7 +1152,12 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
     final prices = <BillingPeriod, int>{};
     for (final period in BillingPeriod.values) {
       if (_enabled[period] != true) continue;
-      final fen = parseFen(_priceControllers[period]!.text.trim().replaceFirst(RegExp(r'^[¥￥]'), ''));
+      final fen = parseFen(
+        _priceControllers[period]!.text.trim().replaceFirst(
+          RegExp(r'^[¥￥]'),
+          '',
+        ),
+      );
       if (fen == null || fen <= BigInt.zero || !fen.isValidInt) {
         _toast('${period.label}价格无效');
         return;
@@ -1168,17 +1211,21 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('删除此档'),
-        content: const Text('删除后已订阅该档的用户不再续费，确定删除？'),
+        title: Text(Language.of(dialogContext).uiDeleteThisFile),
+        content: Text(Language.of(dialogContext).uiUsersWhoHaveSubscribed),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('删除'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).deleteButtonTooltip,
+            ),
           ),
         ],
       ),
@@ -1218,7 +1265,8 @@ class _CreatorPlanEditSheetState extends State<CreatorPlanEditSheet> {
   String _newTierId() => 't_${DateTime.now().microsecondsSinceEpoch}';
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }

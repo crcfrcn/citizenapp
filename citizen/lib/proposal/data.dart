@@ -116,7 +116,8 @@ class RuntimeUpgradeProposalInfo {
 
   final BigInt proposalId;
   final String actorCidNumber;
-  final String proposer; // CC58 (cc58Format 走 citizenCc58Prefix 单源) / CC58 (cc58Format go citizenCc58Prefix single source)
+  final String
+  proposer; // CC58 (cc58Format 走 citizenCc58Prefix 单源) / CC58 (cc58Format go citizenCc58Prefix single source)
   final String reason; // 已完成UTF-8解码。 / UTF-8 decoded
   final String codeHashHex; // 以十六进制表示的32字节哈希。 / 32-byte hash as hex
   final String expectedPowParamsHashHex;
@@ -215,17 +216,28 @@ class ProposalContextResolver {
       wallet.accounts.map((account) => account.accountId),
       at: runtime,
     );
+    final activated = await _institutionService.activatedAccounts(
+      identity,
+      assignments.keys,
+    );
     final current = await _getWalletState().result;
     if (current.revision != wallet.revision) {
       throw StateError('任职读取期间钱包目录已变化');
     }
     final matches = wallet.accounts
-        .where((account) => assignments.containsKey(account.accountId))
+        .where(
+          (account) =>
+              assignments.containsKey(account.accountId) &&
+              activated.contains(account.accountId),
+        )
         .toList(growable: false);
     return ProposalContext(
       institution: institution,
       adminWallets: matches,
-      assignments: assignments,
+      assignments: {
+        for (final entry in assignments.entries)
+          if (activated.contains(entry.key)) entry.key: entry.value,
+      },
       role: matches.isEmpty ? ProposalRole.viewer : ProposalRole.admin,
     );
   }
@@ -544,7 +556,8 @@ class ProposalCapabilityRegistry {
       kind: ProposalKind.grandpaKey,
       enabled: true,
       pallet: 'GrandpaKey',
-      call: 'schedule_grandpa_key_rotation/propose_emergency_grandpa_key_recovery',
+      call:
+          'schedule_grandpa_key_rotation/propose_emergency_grandpa_key_recovery',
       voteEngine: 'Normal=None;Emergency=InternalVote',
       allows: (subject) => _jointGovernanceCodes.contains(subject.orgCode),
     ),

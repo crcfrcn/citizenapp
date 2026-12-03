@@ -51,6 +51,7 @@ import 'package:citizen_multisig/proposal.dart'
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_scanner/sign.dart';
+import 'package:language/language.dart';
 
 // 组合机构资料、账户、管理员、提案和关注等统一详情。 / Combine institutional information, accounts, administrators, proposals and concerns and other unified details.
 
@@ -385,7 +386,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: Text(inst?.shortName ?? '机构'),
+        title: Text(inst?.shortName ?? Language.of(context).institution),
         backgroundColor: AppTheme.surfaceCard,
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
@@ -410,8 +411,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
     if (inst == null) {
-      return const Center(
-        child: Text('未找到该机构', style: TextStyle(color: AppTheme.textTertiary)),
+      return Center(
+        child: Text(
+          Language.of(context).uiTheOrganizationWasNot,
+          style: TextStyle(color: AppTheme.textTertiary),
+        ),
       );
     }
     return ListView(
@@ -622,11 +626,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         : _openPublicAdminList,
   );
 
-  void _openGovernanceAdminList() {
+  Future<void> _openGovernanceAdminList() async {
     final govInfo = _govInfo;
     final identity = _accountIdentity;
     if (govInfo == null || identity == null) return;
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => InstitutionAssignmentsPage(
           institution: govInfo,
@@ -636,10 +640,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         ),
       ),
     );
+    if (mounted) await _loadRole(force: true);
   }
 
-  void _openPublicAdminList() {
-    Navigator.of(context).push(
+  Future<void> _openPublicAdminList() async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PublicInstitutionAssignmentsPage(
           persons: _adminViews,
@@ -648,6 +653,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         ),
       ),
     );
+    if (mounted) await _loadRole(force: true);
   }
 
   // ──── ⑤ 提案列表 ──── / ──── 5 List of proposals ────
@@ -664,7 +670,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
             bottom: AppLayout.scaledValue(12),
           ),
           child: Text(
-            '提案列表',
+            Language.of(context).uiProposalList,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(16),
               fontWeight: FontWeight.w700,
@@ -719,7 +725,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           ),
           SizedBox(height: AppLayout.scaledValue(8)),
           Text(
-            '暂无提案',
+            Language.of(context).uiNoProposalsYet,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(14),
               color: AppTheme.textSecondary,
@@ -860,9 +866,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     final proposal = await _resolveProposalDetail(summary);
     if (!mounted) return;
     if (proposal == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('提案详情读取失败，请稍后重试')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiFailedToReadProposal)),
+      );
       return;
     }
     final proposalId = proposal.meta.proposalId;
@@ -888,9 +894,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         proposalContext: ctx,
       );
     } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('该联合提案详情页正在开发中')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiTheJointProposalDetails),
+        ),
+      );
       return;
     }
     if (mounted) unawaited(_loadDynamics(force: true));
@@ -1073,7 +1081,7 @@ class _InstitutionAccountsPageState extends State<InstitutionAccountsPage> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: const Text('全部账户'),
+        title: Text(Language.of(context).uiAllAccounts),
         backgroundColor: AppTheme.surfaceCard,
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
@@ -1141,9 +1149,9 @@ class _AccountCard extends StatelessWidget {
   }
 }
 
-// 展示机构人员任职，节点访问授权独立验真且不保存本机资格。 / The personnel of the display institution are in office, and the node access is authorized to verify the authenticity independently and do not save the local machine's qualifications.
+// 展示机构任职；本机管理员钱包签名后写入本地激活记录，提案入口消费同一记录。
 
-class InstitutionAssignmentsPage extends StatelessWidget {
+class InstitutionAssignmentsPage extends StatefulWidget {
   const InstitutionAssignmentsPage({
     super.key,
     required this.persons,
@@ -1156,26 +1164,116 @@ class InstitutionAssignmentsPage extends StatelessWidget {
   final InstitutionIdentity? identity;
   final InstitutionInfo? institution;
 
-  Future<void> _roleAccess(
-    BuildContext context,
-    InstitutionPersonView person,
-  ) async {
-    final subject = identity, account = person.accountId;
-    if (subject == null || account == null) return;
-    final sdk = context.read<CitizenSdk>();
-    final wallets = (await sdk.getWalletState().result).accounts;
-    if (!wallets.any((wallet) => wallet.accountId == account)) return;
-    final payload = await InstitutionChainService(
-      chain: sdk,
-    ).buildRoleAccessPayload(identity: subject, accountId: account);
-    if (!context.mounted) return;
-    await signCitizenPayload(
-      signing: sdk,
-      context: context,
-      accountId: account,
-      payload: payload,
-      action: CitizenQrActions.roleAccess,
-    );
+  @override
+  State<InstitutionAssignmentsPage> createState() =>
+      _InstitutionAssignmentsPageState();
+}
+
+class _InstitutionAssignmentsPageState
+    extends State<InstitutionAssignmentsPage> {
+  Set<String> _walletAccounts = {};
+  Set<String> _activatedAccounts = {};
+  String? _activating;
+  int _activationGeneration = 0;
+  StreamSubscription<CitizenSdkEvent>? _walletEvents;
+
+  InstitutionChainService get _service =>
+      InstitutionChainService(chain: context.read<CitizenSdk>());
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sdk = context.read<CitizenSdk?>();
+    if (sdk != null && _walletEvents == null) {
+      unawaited(_loadActivation());
+      _walletEvents = sdk.events.listen((event) {
+        if (event is CitizenSdkWalletChanged) unawaited(_loadActivation());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_walletEvents?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _loadActivation() async {
+    if (!mounted) return;
+    final identity = widget.identity;
+    final sdk = context.read<CitizenSdk?>();
+    if (identity == null || sdk == null) return;
+    final generation = ++_activationGeneration;
+    setState(() {
+      _walletAccounts = {};
+      _activatedAccounts = {};
+    });
+    try {
+      final state = await sdk.getWalletState().result;
+      final accounts = state.accounts.map((wallet) => wallet.accountId).toSet();
+      if (!mounted || generation != _activationGeneration) return;
+      setState(() => _walletAccounts = accounts);
+      final activated = await _service.activatedAccounts(identity, accounts);
+      if (!mounted || generation != _activationGeneration) return;
+      setState(() {
+        _walletAccounts = accounts;
+        _activatedAccounts = activated;
+      });
+    } on Object {
+      if (!mounted || generation != _activationGeneration) return;
+      setState(() {
+        _activatedAccounts = {};
+      });
+    }
+  }
+
+  Future<void> _activate(InstitutionPersonView person) async {
+    final subject = widget.identity, account = person.accountId;
+    if (subject == null ||
+        account == null ||
+        _activating != null ||
+        !_walletAccounts.contains(account)) {
+      return;
+    }
+    setState(() => _activating = account);
+    try {
+      final sdk = context.read<CitizenSdk>();
+      final service = InstitutionChainService(chain: sdk);
+      final wallets = (await sdk.getWalletState().result).accounts;
+      if (!wallets.any((wallet) => wallet.accountId == account)) return;
+      final payload = await service.buildRoleAccessPayload(
+        identity: subject,
+        accountId: account,
+      );
+      if (!mounted) return;
+      final signature = await signCitizenPayload(
+        signing: sdk,
+        context: context,
+        accountId: account,
+        payload: payload,
+        action: CitizenQrActions.roleAccess,
+      );
+      if (!mounted) return;
+      if (signature.isEmpty) throw StateError('管理员激活签名为空');
+      final current = await sdk.getWalletState().result;
+      if (!current.accounts.any((wallet) => wallet.accountId == account)) {
+        throw StateError('签名期间本机钱包已变化');
+      }
+      if (!mounted) return;
+      if (!identical(context.read<CitizenSdk>(), sdk))
+        throw StateError('签名期间所属网络已变化');
+      await service.activate(subject, account);
+      if (!mounted) return;
+      await _loadActivation();
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Language.of(context).uiActivationFailed)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _activating = null);
+    }
   }
 
   List<Widget> _cards(
@@ -1183,7 +1281,7 @@ class InstitutionAssignmentsPage extends StatelessWidget {
     InstitutionRole role,
     CitizenBalances balances,
   ) {
-    final assigned = persons
+    final assigned = widget.persons
         .where((p) => p.assignments.any((a) => a.roleCode == role.roleCode))
         .toList();
     return List.generate(role.seats, (index) {
@@ -1196,11 +1294,22 @@ class InstitutionAssignmentsPage extends StatelessWidget {
         index: index + 1,
         balanceFen: balance?.value?.freeFen,
         balanceError: balance?.hasError ?? false,
-        trailing: identity == null || account == null || person == null
+        trailing:
+            widget.identity == null ||
+                account == null ||
+                person == null ||
+                !_walletAccounts.contains(account)
             ? null
+            : _activatedAccounts.contains(account)
+            ? Text(
+                Language.of(context).uiActivated,
+                style: const TextStyle(color: AppTheme.primary),
+              )
             : TextButton(
-                onPressed: () => unawaited(_roleAccess(context, person)),
-                child: const Text('节点访问授权'),
+                onPressed: _activating == null
+                    ? () => unawaited(_activate(person))
+                    : null,
+                child: Text(Language.of(context).uiActivate),
               ),
       );
     });
@@ -1208,14 +1317,16 @@ class InstitutionAssignmentsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChainBalanceScope(
-    accountIds: persons.map((p) => p.accountId).whereType<String>(),
+    accountIds: widget.persons.map((p) => p.accountId).whereType<String>(),
     builder: (context, balances) => Scaffold(
-      appBar: AppBar(title: const Text('人员任职')),
+      appBar: AppBar(
+        title: Text(Language.of(context).uiPersonnelAppointment),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (institution != null) Text(institution!.fullName),
-          for (final role in roles) ...[
+          if (widget.institution != null) Text(widget.institution!.fullName),
+          for (final role in widget.roles) ...[
             Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 12),
               child: Row(
@@ -1223,12 +1334,14 @@ class InstitutionAssignmentsPage extends StatelessWidget {
                 textBaseline: TextBaseline.alphabetic,
                 children: [
                   Text(
-                    '${role.roleName}列表',
+                    Language.of(context).uiList((role.roleName).toString()),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    '共 ${role.seats} 席',
+                    Language.of(
+                      context,
+                    ).uiTotalSeats((role.seats).toString()),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -1284,6 +1397,7 @@ class InstitutionAssignmentCard extends StatelessWidget {
       ],
     );
     return Card(
+      margin: EdgeInsets.only(bottom: AppLayout.scaled(context, 16)),
       child: Padding(
         padding: EdgeInsets.all(AppLayout.scaled(context, 12)),
         child: Column(
@@ -1307,13 +1421,23 @@ class InstitutionAssignmentCard extends StatelessWidget {
                 if (current != null && trailing != null) trailing!,
               ],
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: AppLayout.scaled(context, 8)),
+            const Divider(height: 1, thickness: 1),
+            SizedBox(height: AppLayout.scaled(context, 12)),
             Wrap(
               spacing: 16,
               runSpacing: 6,
               children: [
-                Text('来源：${assignment?.source.label ?? '暂无'}'),
-                Text('任期：${assignment?.termLabel ?? '暂无'}'),
+                Text(
+                  Language.of(
+                    context,
+                  ).uiSource((assignment?.source.label ?? '暂无').toString()),
+                ),
+                Text(
+                  Language.of(
+                    context,
+                  ).uiTerm((assignment?.termLabel ?? '暂无').toString()),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -1328,7 +1452,7 @@ class InstitutionAssignmentCard extends StatelessWidget {
                   : '${formatFen(balanceFen!)} 元',
             ),
             const SizedBox(height: 10),
-            field('身份CID号：', current?.personCid ?? '暂无'),
+            field('身份CID号：', formatIdentityCidText(current?.personCid ?? '暂无')),
             const SizedBox(height: 10),
             field(
               '绑定账户：',

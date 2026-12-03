@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:citizen_scanner/scanner.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -128,9 +129,8 @@ Widget _view(
   ValueChanged<CitizenQrCapture?>? capture,
   ValueChanged<ScannerFailure>? failure,
   CitizenQrScanPurpose purpose = CitizenQrScanPurpose.generalScan,
-}) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: ScannerView(
+}) => TestLanguageApp(
+  home: ScannerView(
     qr: sdk,
     purpose: purpose,
     onResult: result ?? (_) {},

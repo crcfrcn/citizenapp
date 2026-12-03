@@ -9,9 +9,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:chat/chat.dart';
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver, MyIdService;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
-import 'package:citizen_user/context.dart' show CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentity, FinalizedIdentityResolver, MyIdService;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/context.dart'
+    show CurrentUserContext, IdentityBinding;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_topup/page.dart';
@@ -19,6 +22,7 @@ import 'package:http/http.dart' as http;
 import 'package:citizen_network/http.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:citizen_system/security/storage.dart';
+import 'package:language/language.dart';
 
 // 按链原语的人主体协议生成公民或居民CID号码。 / Generate a citizen or resident CID number according to the human subject agreement of the chain original language.
 
@@ -553,7 +557,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                           top: AppLayout.scaled(context, 16),
                         ),
                         child: Text(
-                          '注册身份',
+                          Language.of(context).uiRegisterIdentity,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 17),
                             fontWeight: FontWeight.w700,
@@ -576,13 +580,15 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                       onPressed: _submitted
                           ? null
                           : () => Navigator.of(context).pop(false),
-                      child: const Text('取消'),
+                      child: Text(
+                        MaterialLocalizations.of(context).cancelButtonLabel,
+                      ),
                     ),
                   ],
                 ),
                 SizedBox(height: AppLayout.scaled(context, 2)),
                 Text(
-                  '身份CID号是公民App的唯一用户账号，所绑定的钱包是唯一登录与控制凭证，请妥善保存。',
+                  Language.of(context).uiTheIdentityCidNumber,
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 12),
                     height: 1.5,
@@ -640,13 +646,13 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                           onPressed: _submitted
                               ? null
                               : () => _openTopup('USDT'),
-                          child: const Text('充值/USDT'),
+                          child: Text(Language.of(context).topUpUsdt),
                         ),
                         TextButton(
                           onPressed: _submitted
                               ? null
                               : () => _openTopup('USDC'),
-                          child: const Text('充值/USDC'),
+                          child: Text(Language.of(context).topUpUsdc),
                         ),
                       ],
                     ),
@@ -659,7 +665,11 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                     onPressed: _submitted || _sortedAccounts.isEmpty
                         ? null
                         : _submit,
-                    child: Text(_submitted ? '注册中…' : '确认注册'),
+                    child: Text(
+                      _submitted
+                          ? Language.of(context).registering
+                          : Language.of(context).confirmRegistration,
+                    ),
                   ),
                 ),
               ],
@@ -1253,8 +1263,9 @@ class RegistrationRecord {
           checkpoint.values.any((v) => v is! String || v.length > 200) ||
           checkpoint['account_id'] != context.accountId ||
           checkpoint['call_data_hash'] is! String ||
-          !RegExp(r'^0x[0-9a-f]{64}$')
-              .hasMatch(checkpoint['call_data_hash'] as String) ||
+          !RegExp(
+            r'^0x[0-9a-f]{64}$',
+          ).hasMatch(checkpoint['call_data_hash'] as String) ||
           !{
             'prepared',
             'executing',
@@ -1352,7 +1363,9 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('注册安全验证')),
+    appBar: AppBar(
+      title: Text(Language.of(context).securityCheckForRegistration),
+    ),
     body: SafeArea(
       child: error == null
           ? WebViewWidget(controller: controller)

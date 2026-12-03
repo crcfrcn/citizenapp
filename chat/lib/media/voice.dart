@@ -10,6 +10,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'package:language/language.dart';
 
 // 播放本机已解密语音，缺失时触发原附件下载。 / Play the decrypted voice of the machine, and trigger the original attachment download when it is missing.
 
@@ -98,8 +99,9 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('语音无法播放，请重试')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Language.of(context).uiTheVoiceCannotBe)),
+        );
       }
     }
   }
@@ -165,10 +167,9 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
                     AppLayout.scaled(context, 2),
                   ),
                   color: Theme.of(context).colorScheme.secondary,
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .onSurfaceVariant
-                      .withValues(alpha: 0.18),
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.onSurfaceVariant.withValues(alpha: 0.18),
                 ),
               ),
               SizedBox(width: AppLayout.scaled(context, 8)),

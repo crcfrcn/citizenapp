@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_topup/page.dart';
 import 'package:http/http.dart' as http;
@@ -792,7 +793,7 @@ void _documentTests() {
         await tester.pumpWidget(
           Provider<CitizenNetwork>.value(
             value: testCitizenNetwork,
-            child: MaterialApp(
+            child: TestLanguageApp(
               theme: size.width > size.height
                   ? ThemeData.dark()
                   : ThemeData.light(),

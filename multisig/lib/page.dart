@@ -17,6 +17,7 @@ import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_citizen/proposal/service.dart'
     show ProposalLimitService;
+import 'package:language/language.dart';
 
 // 采集机构转账目标、金额和备注，核价并发起提案。 / Collect the institution transfer's recipient, amount, and memo, verify the price, and initiate the proposal.
 
@@ -161,7 +162,13 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
     final bytes = utf8.encode(remark);
     if (bytes.length > 256) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('备注超过 256 字节限制（当前 ${bytes.length} 字节）')),
+        SnackBar(
+          content: Text(
+            Language.of(
+              context,
+            ).uiCommentExceedsByteLimit((bytes.length).toString()),
+          ),
+        ),
       );
       return false;
     }
@@ -188,9 +195,9 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
     final isAccountOnly = (widget.institution == null);
     final proposerRoleCode = _proposerRoleCodeController.text.trim();
     if (!isAccountOnly && proposerRoleCode.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请输入当前任职且拥有转账提案权限的岗位码')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).enterTheCodeOf)),
+      );
       return;
     }
 
@@ -283,9 +290,11 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('提案创建成功')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).uiProposalCreatedSuccessfully),
+        ),
+      );
       Navigator.of(context).pop(true);
     } on AccountSecurityException catch (e) {
       if (!mounted) return;
@@ -294,14 +303,22 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       ).showSnackBar(SnackBar(content: Text(e.message)));
     } on FormatException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('提交失败：${e.message}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).uiSubmissionFailed((e.message).toString()),
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('提交失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).uiSubmissionFailed((e).toString()),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -357,7 +374,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '发起转账提案',
+          Language.of(context).proposeATransfer,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -395,8 +412,8 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                 TextField(
                   controller: _proposerRoleCodeController,
                   maxLength: 64,
-                  decoration: const InputDecoration(
-                    hintText: '填写当前任职且拥有本业务提案权限的岗位码',
+                  decoration: InputDecoration(
+                    hintText: Language.of(context).uiFillInThePosition,
                     filled: true,
                     fillColor: AppTheme.surfaceMuted,
                     border: OutlineInputBorder(),
@@ -417,7 +434,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               TextField(
                 controller: _beneficiaryController,
                 decoration: InputDecoration(
-                  hintText: '输入 CC58 格式地址',
+                  hintText: Language.of(context).uiEnterAddressInCc,
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -471,7 +488,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                 ),
                 inputFormatters: [ThousandSeparatorFormatter()],
                 decoration: InputDecoration(
-                  hintText: '输入金额',
+                  hintText: Language.of(context).enterTheAmount,
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -503,7 +520,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                     borderSide: const BorderSide(color: AppTheme.danger),
                   ),
                   errorText: _amountError,
-                  suffixText: '元',
+                  suffixText: Language.of(context).uiYuan547,
                 ),
                 style: TextStyle(fontSize: AppLayout.scaled(context, 14)),
               ),
@@ -539,7 +556,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                 }),
                 maxLines: 3,
                 decoration: InputDecoration(
-                  hintText: '输入备注收1.00元备注手续费。',
+                  hintText: Language.of(context).memoFeeNotice,
                   hintStyle: TextStyle(
                     color: AppTheme.textTertiary,
                     fontSize: AppLayout.scaled(context, 14),
@@ -587,7 +604,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                           ),
                         )
                       : Text(
-                          '提交转账提案',
+                          Language.of(context).submitTransferProposal,
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 16),
                             fontWeight: FontWeight.w600,
@@ -869,7 +886,7 @@ class MultisigTransferEntryCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '发起转账',
+                        Language.of(context).startTransfer,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 15),
                           fontWeight: FontWeight.w600,
@@ -904,9 +921,11 @@ class MultisigTransferEntryCard extends StatelessWidget {
     final wallets = await loadAdminWallets();
     if (!context.mounted || wallets.isEmpty) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('未找到此多签账户的管理员钱包')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiNoAdministratorWalletFound),
+          ),
+        );
       }
       return;
     }
@@ -920,16 +939,17 @@ class MultisigTransferEntryCard extends StatelessWidget {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('提案数量已达上限'),
+          title: Text(Language.of(context).uiTheNumberOfProposals),
           content: Text(
-            '本账户当前有 ${activeIds.length} 个活跃提案，'
-            '已达上限 ${ProposalLimitService.maxActiveProposalsPerSubject} 个。'
-            '请等待现有提案完成后再发起新提案。',
+            Language.of(context).uiThisAccountCurrentlyHas(
+              (activeIds.length).toString(),
+              (ProposalLimitService.maxActiveProposalsPerSubject).toString(),
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('知道了'),
+              child: Text(Language.of(context).uiGotIt),
             ),
           ],
         ),

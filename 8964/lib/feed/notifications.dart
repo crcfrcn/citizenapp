@@ -8,6 +8,7 @@ import 'package:citizen_user/notifications.dart'
     show NotificationListSnapshot, NotificationScope, Notifications;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 展示广场通知，协调分页、当前身份缓存和独立已读范围。 / Display Square notification, coordinate paging, current identity cache and independent read range.
 
@@ -350,7 +351,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
         if (_loading) const LinearProgressIndicator(),
         if (_error != null) ListTile(title: Text(_error!), onTap: refresh),
         if ((_owner == null || _rows.isEmpty) && !_loading && _error == null)
-          const ListTile(title: Text('暂无评论互动')),
+          ListTile(title: Text(Language.of(context).uiNoCommentsYet)),
         for (final row in _owner == null ? <Map<String, dynamic>>[] : _rows)
           Card(
             child: ListTile(
@@ -361,7 +362,11 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text('收到 ${row['notice_count']} 条评论互动'),
+              subtitle: Text(
+                Language.of(context).uiReceivedCommentInteractions(
+                  (row['notice_count']).toString(),
+                ),
+              ),
               trailing: Badge(
                 isLabelVisible: (row['comment_unread'] as int) > 0,
                 label: Text(
@@ -378,7 +383,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
         if (_next != null)
           TextButton(
             onPressed: _loading ? null : () => _load(),
-            child: const Text('更多互动'),
+            child: Text(Language.of(context).uiMoreInteractions),
           ),
       ],
     ),

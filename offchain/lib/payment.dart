@@ -11,6 +11,7 @@ import 'package:citizen_offchain/bank.dart' show ClearingBankDirectory;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_scanner/scan.dart';
+import 'package:language/language.dart';
 
 // 审阅清算付款并签发原支付意图，保留发送后的未知结果。 / Review the liquidation payment and issue the original payment intention, and keep the unknown results after sending.
 
@@ -261,7 +262,9 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('扫码付款(清算行)')),
+      appBar: AppBar(
+        title: Text(Language.of(context).walletScanToPayThrough),
+      ),
       body: _body(),
     );
   }
@@ -279,7 +282,7 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
             children: [
               const CircularProgressIndicator(),
               SizedBox(height: AppLayout.scaledValue(12)),
-              const Text('正在签名并提交到清算行...'),
+              Text(Language.of(context).walletSigningAndSubmittingTo),
             ],
           ),
         );
@@ -307,7 +310,7 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
             SizedBox(height: AppLayout.scaledValue(16)),
             ElevatedButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('返回'),
+              child: Text(MaterialLocalizations.of(context).backButtonTooltip),
             ),
           ],
         ),
@@ -328,7 +331,7 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
               color: Colors.orange,
             ),
             SizedBox(height: AppLayout.scaledValue(16)),
-            const Text('付款结果未核实，请勿重复付款。请核对本笔交易记录。'),
+            Text(Language.of(context).walletThePaymentResultIs),
             SizedBox(height: AppLayout.scaledValue(8)),
             SelectableText(
               'tx_id: ${_resultTxId ?? ''}',
@@ -340,7 +343,7 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
             SizedBox(height: AppLayout.scaledValue(16)),
             ElevatedButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('完成'),
+              child: Text(Language.of(context).done),
             ),
           ],
         ),
@@ -373,8 +376,8 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
                 widget.initialAmountYuan == null ||
                 widget.initialAmountYuan!.isEmpty,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: '金额(元)',
+            decoration: InputDecoration(
+              labelText: Language.of(context).walletAmountYuan,
               border: OutlineInputBorder(),
             ),
             onChanged: (_) => setState(() {}),
@@ -394,7 +397,7 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
             onPressed: (amountFen != null && feeAmount != null)
                 ? _confirmAndSubmit
                 : null,
-            child: const Text('确认并签名付款'),
+            child: Text(Language.of(context).walletConfirmAndSignPayment),
           ),
         ],
       ),
@@ -458,9 +461,9 @@ Future<void> proceedOffchainPayment({
   required QrScanTransferResult result,
 }) async {
   if (result.bank == null || result.bank!.isEmpty) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('该收款码不支持扫码支付(未绑定清算行)')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Language.of(context).walletThisQrCodeDoes)),
+    );
     return;
   }
 
@@ -468,9 +471,11 @@ Future<void> proceedOffchainPayment({
   final endpoint = await directory.fetchEndpoint(result.bank!);
   if (!context.mounted) return;
   if (endpoint == null) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('收款方清算行尚未声明节点,无法扫码支付')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(Language.of(context).walletTheRecipientSClearing),
+      ),
+    );
     return;
   }
 

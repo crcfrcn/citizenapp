@@ -24,6 +24,7 @@ import 'package:citizen_user/identity/state.dart'
 import 'package:citizen_user/notifications.dart'
     show NotificationListSnapshot, Notifications;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -389,7 +390,7 @@ void main() {
       Provider<SquareSessionProvider>.value(value: sessions),
       Provider<CurrentUserContext>.value(value: user),
     ],
-    child: MaterialApp(home: Scaffold(body: child)),
+    child: TestLanguageApp(home: Scaffold(body: child)),
   );
   testWidgets('文章分类连续三页只读取新展示卡片的互动', (tester) async {
     tester.view.physicalSize = const Size(1000, 4000);
@@ -832,7 +833,7 @@ void main() {
     await drain(tester);
     expect(find.byType(SquareLikesPage), findsOneWidget);
     expect(find.text('点赞公民'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await drain(tester);
     await tester.tap(find.byTooltip('取消点赞'));
     await drain(tester);

@@ -41,6 +41,7 @@ import 'accounts.dart';
 import 'members.dart';
 import 'chain.dart';
 import 'storage.dart';
+import 'package:language/language.dart';
 
 // 个人上下文只持有个人账户及真实可签名钱包。 / Personal context only holds personal accounts and real signable wallets.
 class PersonalProposalContext {
@@ -156,7 +157,7 @@ class _PersonalProposalListSectionState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '提案列表',
+          Language.of(context).uiProposalList,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 16),
             fontWeight: FontWeight.w700,
@@ -195,7 +196,7 @@ class _PersonalProposalListSectionState
                 ),
                 SizedBox(height: AppLayout.scaled(context, 8)),
                 Text(
-                  '暂无提案',
+                  Language.of(context).uiNoProposalsYet,
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 14),
                     color: AppTheme.textSecondary,
@@ -290,7 +291,11 @@ class _PersonalProposalListSectionState
                     ),
                     SizedBox(height: AppLayout.scaledValue(2)),
                     Text(
-                      '${_actionLabel(view.actionKind)} · 赞成 ${view.yesCount} · 反对 ${view.noCount}',
+                      Language.of(context).uiForAgainst(
+                        (_actionLabel(view.actionKind)).toString(),
+                        (view.yesCount).toString(),
+                        (view.noCount).toString(),
+                      ),
                       style: TextStyle(
                         fontSize: AppLayout.scaledValue(12),
                         color: AppTheme.textTertiary,
@@ -1390,12 +1395,17 @@ class _PersonalProposalDetailPageState
     return showDialog<EligibleVoterTicket>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('选择本次投票岗位'),
+        title: Text(Language.of(dialogContext).uiSelectThisVotingPosition),
         children: tickets
             .map(
               (ticket) => SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialogContext, ticket),
-                child: Text(ticket.voterRoleCode ?? '个人多签管理员'),
+                child: Text(
+                  ticket.voterRoleCode ??
+                      Language.of(
+                        dialogContext,
+                      ).personalMultisigAdministrator,
+                ),
               ),
             )
             .toList(growable: false),
@@ -1487,7 +1497,11 @@ class _PersonalProposalDetailPageState
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
+          content: Text(
+            Language.of(context).uiVotesConfirmedByRuntime(
+              (_truncateAddress(result.txHash)).toString(),
+            ),
+          ),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -1500,7 +1514,10 @@ class _PersonalProposalDetailPageState
       AppLog.d('[VoteDetail] _submitVote catch 异常: $e\n$st');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('投票失败：$e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text(Language.of(context).uiVotingFailed((e).toString())),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     } finally {
       AppLog.d('[VoteDetail] finally setState(_submitting=false)');
@@ -1542,12 +1559,16 @@ class _PersonalProposalDetailPageState
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, updateDialog) {
             return AlertDialog(
-              title: Text('确认$label'),
+              title: Text(
+                Language.of(context).uiConfirm((label).toString()),
+              ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('确定要对此提案投"$label"票吗？投票后不可更改。'),
+                  Text(
+                    Language.of(context).uiAreYouSureYou((label).toString()),
+                  ),
                   if (choices.isNotEmpty)
                     DropdownButton<int>(
                       isExpanded: true,
@@ -1573,7 +1594,9 @@ class _PersonalProposalDetailPageState
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('取消'),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
@@ -1590,9 +1613,15 @@ class _PersonalProposalDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiVotingVerificationFailed((error).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       if (resolve != null && mounted) {
@@ -1611,7 +1640,7 @@ class _PersonalProposalDetailPageState
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '提案详情',
+          Language.of(context).uiProposalDetails,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -1660,7 +1689,7 @@ class _PersonalProposalDetailPageState
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
             Text(
-              '加载失败',
+              Language.of(context).uiLoadingFailed,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 color: AppTheme.textSecondary,
@@ -1682,7 +1711,7 @@ class _PersonalProposalDetailPageState
               onPressed: widget.resolveVoteContext == null
                   ? _load
                   : _readLocalDetail,
-              child: const Text('重试'),
+              child: Text(Language.of(context).retry),
             ),
           ],
         ),
@@ -1775,7 +1804,9 @@ class _PersonalProposalDetailPageState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _isCreateProposal ? '创建多签提案信息' : '关闭多签提案信息',
+              _isCreateProposal
+                  ? Language.of(context).multisigCreationProposalDetails
+                  : Language.of(context).multisigClosureProposalDetails,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -1804,8 +1835,8 @@ class _PersonalProposalDetailPageState
         onCopy: () {
           Clipboard.setData(ClipboardData(text: accountCc58));
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('地址已复制'),
+            SnackBar(
+              content: Text(Language.of(context).uiAddressCopied),
               duration: Duration(seconds: 1),
             ),
           );
@@ -1833,8 +1864,8 @@ class _PersonalProposalDetailPageState
         onCopy: () {
           Clipboard.setData(ClipboardData(text: accountCc58));
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('地址已复制'),
+            SnackBar(
+              content: Text(Language.of(context).uiAddressCopied),
               duration: Duration(seconds: 1),
             ),
           );
@@ -1847,8 +1878,8 @@ class _PersonalProposalDetailPageState
         onCopy: () {
           Clipboard.setData(ClipboardData(text: info.beneficiaryCc58Address));
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('地址已复制'),
+            SnackBar(
+              content: Text(Language.of(context).uiAddressCopied),
               duration: Duration(seconds: 1),
             ),
           );
@@ -2367,12 +2398,17 @@ class _PersonalTransferDetailPageState
     return showDialog<EligibleVoterTicket>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
-        title: const Text('选择本次投票岗位'),
+        title: Text(Language.of(dialogContext).uiSelectThisVotingPosition),
         children: tickets
             .map(
               (ticket) => SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialogContext, ticket),
-                child: Text(ticket.voterRoleCode ?? '个人多签管理员'),
+                child: Text(
+                  ticket.voterRoleCode ??
+                      Language.of(
+                        dialogContext,
+                      ).personalMultisigAdministrator,
+                ),
               ),
             )
             .toList(growable: false),
@@ -2467,7 +2503,11 @@ class _PersonalTransferDetailPageState
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('投票已由 runtime 确认：${_truncateAddress(result.txHash)}'),
+          content: Text(
+            Language.of(context).uiVotesConfirmedByRuntime(
+              (_truncateAddress(result.txHash)).toString(),
+            ),
+          ),
           backgroundColor: AppTheme.primary,
         ),
       );
@@ -2479,7 +2519,10 @@ class _PersonalTransferDetailPageState
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('投票失败：$e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text(Language.of(context).uiVotingFailed((e).toString())),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -2513,12 +2556,16 @@ class _PersonalTransferDetailPageState
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, updateDialog) {
             return AlertDialog(
-              title: Text('确认$label'),
+              title: Text(
+                Language.of(context).uiConfirm((label).toString()),
+              ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('确定要对此提案投"$label"票吗？投票后不可更改。'),
+                  Text(
+                    Language.of(context).uiAreYouSureYou((label).toString()),
+                  ),
                   if (choices.isNotEmpty)
                     DropdownButton<int>(
                       isExpanded: true,
@@ -2544,7 +2591,9 @@ class _PersonalTransferDetailPageState
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('取消'),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
@@ -2561,9 +2610,15 @@ class _PersonalTransferDetailPageState
       await _submitVote(approve);
     } on Object catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('投票校验未通过：$error')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiVotingVerificationFailed((error).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       if (resolve != null && mounted) {
@@ -2582,7 +2637,7 @@ class _PersonalTransferDetailPageState
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
         title: Text(
-          '$_kindLabel详情',
+          Language.of(context).uiDetails((_kindLabel).toString()),
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -2628,7 +2683,7 @@ class _PersonalTransferDetailPageState
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
             Text(
-              '加载失败',
+              Language.of(context).uiLoadingFailed,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 color: AppTheme.textSecondary,
@@ -2650,7 +2705,7 @@ class _PersonalTransferDetailPageState
               onPressed: widget.resolveVoteContext == null
                   ? _load
                   : _readLocalDetail,
-              child: const Text('重试'),
+              child: Text(Language.of(context).retry),
             ),
           ],
         ),
@@ -2749,7 +2804,7 @@ class _PersonalTransferDetailPageState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '提案信息',
+              Language.of(context).uiProposalInformation,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(16),
                 fontWeight: FontWeight.w700,
@@ -2793,7 +2848,10 @@ class _PersonalTransferDetailPageState
   void _copyToClipboard(String value) {
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('地址已复制'), duration: Duration(seconds: 1)),
+      SnackBar(
+        content: Text(Language.of(context).uiAddressCopied),
+        duration: Duration(seconds: 1),
+      ),
     );
   }
 
@@ -2811,7 +2869,7 @@ class _PersonalTransferDetailPageState
             SizedBox(
               width: AppLayout.scaledValue(80),
               child: Text(
-                '备注',
+                Language.of(context).uiNote,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(13),
                   color: AppTheme.textSecondary,
@@ -2929,7 +2987,7 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(
-          '发起提案',
+          Language.of(context).uiInitiateProposal,
           style: TextStyle(
             fontSize: AppLayout.scaled(context, 17),
             fontWeight: FontWeight.w700,
@@ -2993,7 +3051,9 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
                         ),
                       ),
                       child: Text(
-                        '个人多签',
+                        Language.of(
+                          context,
+                        ).uiMultipleSignaturesForIndividuals,
                         style: TextStyle(
                           fontSize: AppLayout.scaled(context, 11),
                           color: widget.badgeColor,
@@ -3035,7 +3095,9 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
                         SizedBox(width: AppLayout.scaled(context, 8)),
                         Expanded(
                           child: Text(
-                            '请先完成个人多签激活，使用成员钱包发起提案',
+                            Language.of(
+                              context,
+                            ).uiPleaseCompletePersonalMulti,
                             style: TextStyle(
                               fontSize: AppLayout.scaled(context, 12),
                               color: AppTheme.textTertiary,
@@ -3206,16 +3268,17 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('提案数量已达上限'),
+            title: Text(Language.of(context).uiTheNumberOfProposals),
             content: Text(
-              '本账户当前有 ${activeIds.length} 个活跃提案，'
-              '已达上限 ${ProposalLimitService.maxActiveProposalsPerSubject} 个。'
-              '请等待现有提案完成后再发起新提案。',
+              Language.of(context).uiThisAccountCurrentlyHas(
+                (activeIds.length).toString(),
+                (ProposalLimitService.maxActiveProposalsPerSubject).toString(),
+              ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('知道了'),
+                child: Text(Language.of(context).uiGotIt),
               ),
             ],
           ),
@@ -3232,15 +3295,21 @@ class _PersonalProposalEntryPageState extends State<PersonalProposalEntryPage> {
           Navigator.of(context).pop(true);
         }
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('${name ?? "该"}功能开发中')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(
+                context,
+              ).uiFunctionIsUnderDevelopment((name ?? "该").toString()),
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('公民链状态暂时不可用')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiCitizenChainStatusIs)),
+      );
     }
   }
 

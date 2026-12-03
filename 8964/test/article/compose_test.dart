@@ -24,6 +24,7 @@ import 'package:citizen_user/api.dart'
         SquareSession,
         SquareVideoQuota;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -124,7 +125,7 @@ Widget _articleEditor({
   required GlobalKey<SquareArticleComposeBodyState> key,
   required _ArticleMediaPickerFake picker,
   String initialText = '这是满足十个字的正文内容',
-}) => MaterialApp(
+}) => TestLanguageApp(
   home: Scaffold(
     body: SquareArticleComposeBody(
       key: key,
@@ -196,7 +197,8 @@ void main() {
           sessionToken: 'token',
           cidNumber: 'CN220-CTZN2-198805200-2026',
           bindRev: 1,
-          accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+          accountId:
+              '0x1111111111111111111111111111111111111111111111111111111111111111',
           expiresAt: 9999999999999,
           // MockClient 只验证响应解析，不校验设备请求签名头。 / MockClient only verifies response parsing and does not check the device request signature header.
           authenticateRequest: fakeMlsRequestHeaders,

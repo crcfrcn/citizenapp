@@ -19,6 +19,7 @@ import 'package:citizen_wallet/account/card.dart'
 import 'package:flutter/services.dart';
 import 'package:citizen_wallet/onboarding/input.dart'
     show WalletPasswordField, validateWalletPasswordInput, Bip39InputField;
+import 'package:language/language.dart';
 
 // 展示账户详情并通过SDK受控资源查看和清理私钥。 / Display account details and view and clean up private key through SDK controlled resources.
 
@@ -55,21 +56,21 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('查看私钥'),
+        title: Text(Language.of(context).walletViewPrivateKey),
         content: Text(
           wallet
-              ? '私钥是核心机密信息，泄露将导致资产被盗。\n\n确认要查看吗？'
-              : '私钥泄露将导致该账户资产被盗（仅该账户，不影响本钱包其他账户）。\n\n确认要查看吗？',
+              ? Language.of(context).anyoneWhoObtainsThis
+              : Language.of(context).anyoneWhoObtainsThis110,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('查看'),
+            child: Text(Language.of(context).uiView),
           ),
         ],
       ),
@@ -117,7 +118,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
         themes: InheritedTheme.capture(from: context, to: navigator.context),
         traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('私钥'),
+          title: Text(Language.of(dialogContext).walletPrivateKey),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,7 +144,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
               ),
               SizedBox(height: AppLayout.scaledValue(10)),
               Text(
-                '请手抄备份，不支持复制；导出即等于该账户控制权',
+                Language.of(dialogContext).uiPleaseMakeABackup,
                 style: TextStyle(
                   color: AppTheme.danger,
                   fontSize: AppLayout.scaledValue(12),
@@ -155,7 +156,9 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('关闭'),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).closeButtonLabel,
+              ),
             ),
           ],
         ),
@@ -169,12 +172,20 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
           e.code == CitizenSdkErrorCode.cancelled) {
         return;
       }
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('验证失败：${e.message}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(Language.of(context).verificationFailed(e.message)),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('验证失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).verificationFailed(e.toString()),
+          ),
+        ),
+      );
     } finally {
       _dismissPrivateDisplay();
       key = null;
@@ -315,8 +326,9 @@ class _AccountDetailPageState extends State<AccountDetailPage>
 
   /// 清算行设置尚未上线；入口保留产品位置，但不得进入未完成页面。 / The clearing line setting has not been launched yet; the product location is retained at the entrance, but the incomplete page is not allowed.
   void _showClearingBankUnavailable() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('暂未上线，敬请期待')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(Language.of(context).uiComingSoon)),
+    );
   }
 
   Future<void> _onMenuAction(String action) async {
@@ -334,7 +346,7 @@ class _AccountDetailPageState extends State<AccountDetailPage>
     // 普通详情页交给路由自身处理返回，保留 iOS 左边缘交互式返回手势。 / The general details page is left to the route itself for processing and return, and the interactive return gesture on the left edge of iOS is retained.
     return Scaffold(
       appBar: AppBar(
-        title: const Text('账户详情'),
+        title: Text(Language.of(context).accountDetails),
         centerTitle: true,
         actions: [
           PopupMenuButton<String>(
@@ -352,7 +364,7 @@ class _AccountDetailPageState extends State<AccountDetailPage>
                       color: AppTheme.textSecondary,
                     ),
                     SizedBox(width: AppLayout.scaled(context, 10)),
-                    const Text('清算行'),
+                    Text(Language.of(context).uiClearingBank),
                   ],
                 ),
               ),
@@ -366,7 +378,7 @@ class _AccountDetailPageState extends State<AccountDetailPage>
                       color: AppTheme.textSecondary,
                     ),
                     SizedBox(width: AppLayout.scaled(context, 10)),
-                    const Text('查看私钥'),
+                    Text(Language.of(context).walletViewPrivateKey),
                   ],
                 ),
               ),
@@ -605,8 +617,12 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
               Text(
                 widget.mode == AddAccountMode.next
-                    ? '添加下一个$accountType'
-                    : '添加指定$accountType',
+                    ? Language.of(
+                        context,
+                      ).addTheNext((accountType).toString())
+                    : Language.of(
+                        context,
+                      ).addASpecific((accountType).toString()),
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 17),
                   fontWeight: FontWeight.w700,
@@ -615,7 +631,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
               SizedBox(height: AppLayout.scaled(context, 6)),
               Text(
-                '无根设备不保存助记词或密码，追加账户需重新录入两者校验归属。',
+                Language.of(context).walletARootlessDeviceStores,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 12),
                   color: AppTheme.textSecondary,
@@ -628,7 +644,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               SizedBox(height: AppLayout.scaled(context, 16)),
               if (widget.mode == AddAccountMode.next)
                 Text(
-                  '按所选签名方式派生下一个账户',
+                  Language.of(context).walletDeriveTheNextAccount,
                   style: TextStyle(
                     fontSize: AppLayout.scaled(context, 12),
                     color: AppTheme.textSecondary,
@@ -644,11 +660,12 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9 ]')),
                   ],
-                  decoration: const InputDecoration(
-                    labelText: '账户序号',
-                    hintText: '空格分隔，如 1 5 9',
-                    helperText:
-                        '连续或断续均可，范围 1–${CitizenWalletProfile.maxAccountIndex}',
+                  decoration: InputDecoration(
+                    labelText: Language.of(context).accountIndex,
+                    hintText: Language.of(context).separateWithSpacesFor,
+                    helperText: Language.of(context).indicesCanBeConsecutive(
+                      (CitizenWalletProfile.maxAccountIndex).toString(),
+                    ),
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -668,7 +685,11 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
                 height: AppLayout.scaled(context, 46),
                 child: FilledButton(
                   onPressed: _submitting ? null : _submit,
-                  child: Text(_submitting ? '添加中…' : '确认添加'),
+                  child: Text(
+                    _submitting
+                        ? Language.of(context).adding
+                        : Language.of(context).confirmAddition,
+                  ),
                 ),
               ),
             ],

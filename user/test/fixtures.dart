@@ -12,6 +12,7 @@ import 'package:citizen_user/identity/state.dart'
     show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
 import 'package:citizen_user/context.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_testing/language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -96,5 +97,5 @@ Widget creatorTestApp({
     if (security != null)
       Provider<AccountSecurityService>.value(value: security),
   ],
-  child: MaterialApp(home: home ?? CreatorPage(service: service)),
+  child: TestLanguageApp(home: home ?? CreatorPage(service: service)),
 );

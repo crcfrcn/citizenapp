@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -83,12 +84,14 @@ class LocalTxRecordTile extends StatelessWidget {
       final network = context.read<CitizenNetwork>();
       final address = record.peerAddress(network);
       if (address?.isNotEmpty == true) {
-        final role =
+        final strings = Language.of(context);
+        final isPayer =
             record.fromAddress ==
-                citizenCc58FromAccountId(network, record.accountId)
-            ? '收款地址'
-            : '付款地址';
-        addressLine = '$role：${shortAddress(address)}';
+            citizenCc58FromAccountId(network, record.accountId);
+        final displayAddress = shortAddress(address!);
+        addressLine = isPayer
+            ? strings.recipientAddressValue(displayAddress)
+            : strings.payerAddressValue(displayAddress);
       }
     }
     final timeStr = formatMillis(record.confirmedAt ?? record.createdAt);
@@ -136,7 +139,7 @@ class LocalTxRecordTile extends StatelessWidget {
       ),
       subtitle: Text(
         record.entryKind == 'topup' && topup == null
-            ? '本地订单明细不可用\n$timeStr'
+            ? Language.of(context).localOrderDetailsAre((timeStr).toString())
             : topup == null
             ? (addressLine == null ? timeStr : '$addressLine\n$timeStr')
             : '${topup.payment.network.label}\n$timeStr',

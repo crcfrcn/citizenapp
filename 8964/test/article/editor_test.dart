@@ -7,14 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证规范Delta、字号和登记字体的真实只读渲染。 / Verify the real read-only rendering of Delta, font size and registered font.
 
 void _registerArticleRichTextView() {
   testWidgets('字体真实登记名与消费者文本样式一致', (tester) async {
-    final manifest = (jsonDecode(
-      await rootBundle.loadString('FontManifest.json'),
-    ) as List).cast<Map>();
+    final manifest =
+        (jsonDecode(await rootBundle.loadString('FontManifest.json')) as List)
+            .cast<Map>();
     for (final entry in {
       'kaiti': 'LXGWWenKaiLite',
       'jinglei': 'FZJingLeiS',
@@ -22,7 +23,7 @@ void _registerArticleRichTextView() {
       final family = 'packages/citizen_assets/${entry.value}';
       expect(manifest.where((row) => row['family'] == family), hasLength(1));
       await tester.pumpWidget(
-        MaterialApp(
+        TestLanguageApp(
           home: Scaffold(
             body: ArticleRichTextView(
               delta: [
@@ -57,7 +58,7 @@ void _registerArticleRichTextView() {
   });
   testWidgets('只读文章富文本渲染规范 Delta', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: Scaffold(
           body: ArticleRichTextView(
             delta: [
@@ -78,7 +79,7 @@ void _registerArticleRichTextView() {
 
   testWidgets('五档规范字号按14至24像素真实渲染', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      const TestLanguageApp(
         home: Scaffold(
           body: ArticleRichTextView(
             delta: [
@@ -136,12 +137,20 @@ void _registerArticleRichTextView() {
 void _registerArticleSectionEditor() {
   test('主题颜色由App主题提供，持久化仍使用primary协议令牌', () {
     final controller = articleQuillController([
-      {'insert': '主题文字', 'attributes': {'color': 'primary'}},
+      {
+        'insert': '主题文字',
+        'attributes': {'color': 'primary'},
+      },
       {'insert': '\n'},
     ]);
     addTearDown(controller.dispose);
-    expect(controller.document.toDelta().toJson().first['attributes']['color'], '#019473');
-    expect(articleControllerDelta(controller).first['attributes'], {'color': 'primary'});
+    expect(
+      controller.document.toDelta().toJson().first['attributes']['color'],
+      '#019473',
+    );
+    expect(articleControllerDelta(controller).first['attributes'], {
+      'color': 'primary',
+    });
   });
   test('资源包字体仅在Quill消费侧限定包名，持久协议不变', () {
     for (final entry in {
@@ -235,7 +244,7 @@ void _registerArticleSectionEditor() {
       ChangeSource.local,
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(body: ArticleRichTextToolbar(controller: controller)),
       ),
     );

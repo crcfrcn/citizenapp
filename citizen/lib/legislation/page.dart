@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import 'package:citizen_citizen/legislation/data.dart'
     show LawRegion, LawStatus, LawTier;
 import 'package:citizen_citizen/legislation/api.dart' show LegislationApi;
+import 'package:language/language.dart';
 
 // 展示宪法和国家、省市立法机构目录及法律阅读入口。 / Display the constitution and the catalog of national, provincial and municipal legislative institutions and the legal reading portal.
 
@@ -223,7 +224,9 @@ class _LegislationTabState extends State<LegislationTab> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '省市立法机构',
+                      Language.of(
+                        context,
+                      ).uiProvincialAndMunicipalLegislative,
                       style: TextStyle(
                         fontSize: AppLayout.scaled(context, 15),
                         fontWeight: FontWeight.w700,
@@ -271,9 +274,7 @@ class _LegislationTabState extends State<LegislationTab> {
         decoration: BoxDecoration(
           color: AppTheme.surfaceCard,
           borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
-          border: Border.all(
-            color: AppTheme.primary.withValues(alpha: 0.22),
-          ),
+          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.22)),
         ),
         padding: EdgeInsets.symmetric(
           horizontal: AppLayout.scaledValue(12),
@@ -294,7 +295,7 @@ class _LegislationTabState extends State<LegislationTab> {
               ],
             ),
             Text(
-              '《公民宪法》',
+              Language.of(context).uiCivilConstitution,
               key: const ValueKey<String>('citizen-constitution-title'),
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -419,8 +420,11 @@ class _LegislationTabState extends State<LegislationTab> {
 
   Widget _provinceContentView() {
     if (_contentLoading) {
-      return const Center(
-        child: Text('正在读取立法机构', style: TextStyle(color: AppTheme.textTertiary)),
+      return Center(
+        child: Text(
+          Language.of(context).uiReadingTheLegislature,
+          style: TextStyle(color: AppTheme.textTertiary),
+        ),
       );
     }
     if (_contentError != null) {
@@ -437,7 +441,7 @@ class _LegislationTabState extends State<LegislationTab> {
               onPressed: _selectedProvince == null
                   ? null
                   : () => _selectProvince(_selectedProvince!),
-              child: const Text('重试'),
+              child: Text(Language.of(context).retry),
             ),
           ],
         ),
@@ -446,7 +450,7 @@ class _LegislationTabState extends State<LegislationTab> {
     if (_provinceContent.isEmpty) {
       return Center(
         child: Text(
-          '该省暂无立法机构数据',
+          Language.of(context).uiThereIsCurrentlyNo1801,
           style: TextStyle(
             fontSize: AppLayout.scaledValue(13),
             color: AppTheme.textTertiary,
@@ -609,8 +613,11 @@ class _LawListPageState extends State<LawListPage> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(
-        child: Text('正在读取法律列表', style: TextStyle(color: AppTheme.textTertiary)),
+      return Center(
+        child: Text(
+          Language.of(context).uiReadingLegalList,
+          style: TextStyle(color: AppTheme.textTertiary),
+        ),
       );
     }
     if (_error != null) {
@@ -620,7 +627,10 @@ class _LawListPageState extends State<LawListPage> {
           children: [
             Text(_error!, style: const TextStyle(color: AppTheme.textTertiary)),
             SizedBox(height: AppLayout.scaledValue(8)),
-            TextButton(onPressed: _load, child: const Text('重试')),
+            TextButton(
+              onPressed: _load,
+              child: Text(Language.of(context).retry),
+            ),
           ],
         ),
       );
@@ -637,7 +647,7 @@ class _LawListPageState extends State<LawListPage> {
             ),
             SizedBox(height: AppLayout.scaledValue(12)),
             Text(
-              '该机构暂无立法',
+              Language.of(context).uiThisAgencyHasNo,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(14),
                 color: AppTheme.textSecondary,

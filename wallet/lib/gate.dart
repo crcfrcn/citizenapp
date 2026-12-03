@@ -13,6 +13,7 @@ import 'package:citizen_wallet/onboarding/flow.dart'
 import 'package:citizen_wallet/onboarding/page.dart'
     show CreateWalletOnboardingPage;
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
+import 'package:language/language.dart';
 
 // 根据SDK真实目录决定初始化、就绪或恢复界面，等待原备份流程结束。 / Decide to initialize, prepare or restore the interface according to the real directory of the SDK, and wait for the end of the original backup process.
 
@@ -298,11 +299,14 @@ class _WalletGateState extends State<WalletGate> {
                 ),
               ),
               SizedBox(height: AppLayout.scaled(context, 24)),
-              FilledButton(onPressed: _retry, child: const Text('重试')),
+              FilledButton(
+                onPressed: _retry,
+                child: Text(Language.of(context).retry),
+              ),
               TextButton(
                 key: const ValueKey('wallet-gate-diagnostics'),
                 onPressed: _diagnosticsLoading ? null : _showDiagnostics,
-                child: const Text('查看诊断'),
+                child: Text(Language.of(context).uiViewDiagnostics),
               ),
             ],
           ),

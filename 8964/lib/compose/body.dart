@@ -10,6 +10,7 @@ import 'package:citizen_square/post/models.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:language/language.dart';
 
 // 编辑最多300字和9张图片的公文，校验非空内容。 / Edit a document with up to 300 characters and 9 pictures, and check the non-empty content.
 
@@ -156,7 +157,9 @@ class SquareDocumentComposeBodyState extends State<SquareDocumentComposeBody>
           minLines: 5,
           maxLines: 10,
           maxLength: documentTextMax,
-          decoration: const InputDecoration(hintText: '写下你的公文…'),
+          decoration: InputDecoration(
+            hintText: Language.of(context).uiWriteYourOfficialDocument,
+          ),
         ),
         if (_media.isNotEmpty) ...[
           SizedBox(height: AppLayout.scaled(context, 10)),
@@ -323,7 +326,9 @@ class SquareVideoComposeBodyState extends State<SquareVideoComposeBody>
           minLines: 4,
           maxLines: 8,
           maxLength: videoTextMax,
-          decoration: const InputDecoration(hintText: '添加视频配文…'),
+          decoration: InputDecoration(
+            hintText: Language.of(context).uiAddVideoCaptions,
+          ),
         ),
         SizedBox(height: AppLayout.scaled(context, 12)),
         if (video != null)

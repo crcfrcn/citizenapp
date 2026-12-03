@@ -13,6 +13,7 @@ import 'package:citizen_user/profile/data.dart'
 
 import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 按信息流或详情模式展示公文和视频及其竞选变体。 / Display official documents and videos and their campaign variants in information flow or details mode.
 
@@ -396,7 +397,7 @@ class _SquarePostHeaderState extends State<SquarePostHeader> {
             minHeight: AppLayout.scaled(context, 20),
           ),
           visualDensity: VisualDensity.compact,
-          tooltip: '更多',
+          tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
         ),
       ],
     );
@@ -437,7 +438,7 @@ class _CampaignPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(20)),
       ),
       child: Text(
-        '竞选',
+        Language.of(context).uiCampaign,
         style: TextStyle(
           color: AppTheme.danger,
           fontSize: AppLayout.scaled(context, 11),

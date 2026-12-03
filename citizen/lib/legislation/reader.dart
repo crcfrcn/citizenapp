@@ -3,9 +3,21 @@
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_citizen/legislation/data.dart' show ImmutableManifest, Law, LawArticle, LawChapter, LawSection, LawStatus, LawTier, LawVersion, LawVersionLabel, VoteType;
+import 'package:citizen_citizen/legislation/data.dart'
+    show
+        ImmutableManifest,
+        Law,
+        LawArticle,
+        LawChapter,
+        LawSection,
+        LawStatus,
+        LawTier,
+        LawVersion,
+        LawVersionLabel,
+        VoteType;
 import 'package:citizen_citizen/legislation/api.dart' show LegislationApi;
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 读取并展示宪法或普通法律的生效版本、历史版和双语条款。 / Read and display the effective version, historical version and bilingual provisions of the Constitution or ordinary law.
 
@@ -354,7 +366,9 @@ class _LawReaderPageState extends State<LawReaderPage> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: Text(v == null ? '法律' : _t(v.title, v.titleEn)),
+        title: Text(
+          v == null ? Language.of(context).law : _t(v.title, v.titleEn),
+        ),
         backgroundColor: AppTheme.surfaceCard,
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
@@ -408,7 +422,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '正在读取法律正文',
+                  Language.of(context).uiReadingLegalText,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(15),
                     fontWeight: FontWeight.w600,
@@ -416,8 +430,8 @@ class _LawReaderPageState extends State<LawReaderPage> {
                   ),
                 ),
                 SizedBox(height: AppLayout.scaledValue(6)),
-                const Text(
-                  '正文将在本地快照或 finalized 链数据返回后显示',
+                Text(
+                  Language.of(context).uiTheMainTextWill,
                   style: TextStyle(color: AppTheme.textTertiary),
                 ),
               ],
@@ -435,14 +449,16 @@ class _LawReaderPageState extends State<LawReaderPage> {
             SizedBox(height: AppLayout.scaledValue(8)),
             TextButton(
               onPressed: _retry,
-              child: Text(_showEn ? 'Retry' : '重试'),
+              child: Text(_showEn ? 'Retry' : Language.of(context).retry),
             ),
           ],
         ),
       );
     }
     if (v == null || law == null) {
-      return Center(child: Text(_showEn ? 'No content' : '暂无正文'));
+      return Center(
+        child: Text(_showEn ? 'No content' : Language.of(context).noTextYet),
+      );
     }
     return CustomScrollView(
       slivers: [
@@ -460,7 +476,9 @@ class _LawReaderPageState extends State<LawReaderPage> {
                   ),
                   TextButton(
                     onPressed: _retry,
-                    child: Text(_showEn ? 'Retry' : '重试'),
+                    child: Text(
+                      _showEn ? 'Retry' : Language.of(context).retry,
+                    ),
                   ),
                 ],
               ),
@@ -594,7 +612,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
           ),
           SizedBox(width: AppLayout.scaledValue(2)),
           Text(
-            _showEn ? 'History' : '版本史',
+            _showEn ? 'History' : Language.of(context).versionHistory,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(12),
               color: AppTheme.textSecondary,
@@ -810,7 +828,9 @@ class _LawReaderPageState extends State<LawReaderPage> {
                     ),
                   ),
                   child: Text(
-                    _showEn ? 'Immutable Clause' : '不可修改条款',
+                    _showEn
+                        ? 'Immutable Clause'
+                        : Language.of(context).unamendableProvisions,
                     style: TextStyle(
                       fontSize: AppLayout.scaledValue(10),
                       fontWeight: FontWeight.w600,

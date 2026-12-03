@@ -20,6 +20,7 @@ import 'package:citizen_citizen/legislation/service.dart'
         LegislationMeta,
         LegislationVoteQueryService,
         LegislationVoteService;
+import 'package:language/language.dart';
 
 // 按当前立法阶段提供代表表决、签署、会签或护宪终审。 / Provide representative voting, signing, signing or constitutional protection final judgment according to the current legislative stage.
 
@@ -188,13 +189,19 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('提交成功')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiSubmissionSuccessful)),
+      );
       await _load(showSpinner: false);
     } on Object catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('提交失败：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              Language.of(context).uiSubmissionFailed((e).toString()),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -282,7 +289,11 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
     return Scaffold(
       backgroundColor: AppTheme.scaffoldBg,
       appBar: AppBar(
-        title: Text('立法提案 #${widget.proposalId}'),
+        title: Text(
+          Language.of(
+            context,
+          ).uiLegislativeProposal((widget.proposalId).toString()),
+        ),
         backgroundColor: AppTheme.surfaceCard,
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
@@ -310,7 +321,7 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
     if (_error != null || state == null) {
       return Center(
         child: Text(
-          _error ?? '提案不存在',
+          _error ?? Language.of(context).proposalNotFound,
           style: const TextStyle(color: AppTheme.textTertiary),
         ),
       );
@@ -386,7 +397,7 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              '当前计票',
+              Language.of(context).uiCurrentVoteCount,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(15),
                 fontWeight: FontWeight.w700,
@@ -394,7 +405,9 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
               ),
             ),
             Text(
-              '赞成 ${t.yes} 票　反对 ${t.no} 票',
+              Language.of(
+                context,
+              ).uiVoteForVoteAgainst((t.yes).toString(), (t.no).toString()),
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(14),
                 fontWeight: FontWeight.w600,
@@ -415,7 +428,7 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
         border: Border.all(color: AppTheme.info.withValues(alpha: 0.18)),
       ),
       child: Text(
-        '特别案需立法公投表决。请在「立法投票」入口凭身份CID号资格参与，本页仅展示进度。',
+        Language.of(context).uiSpecialCasesRequireA,
         style: TextStyle(
           fontSize: AppLayout.scaledValue(13),
           height: 1.5,

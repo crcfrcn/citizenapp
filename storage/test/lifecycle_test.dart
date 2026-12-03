@@ -406,6 +406,7 @@ const _userColumns = <String, Set<String>>{
   'setting': {
     'id',
     'guide_seen',
+    'language_code',
     'chat_home',
     'council_order',
     'bank_order',

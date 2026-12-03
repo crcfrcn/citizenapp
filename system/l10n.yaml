@@ -1,8 +1,0 @@
-arb-dir: lib/language
-template-arb-file: app_en.arb
-output-dir: lib/language
-output-localization-file: strings.dart
-output-class: AppStrings
-nullable-getter: false
-untranslated-messages-file: ../build/language-untranslated.json
-use-escaping: true

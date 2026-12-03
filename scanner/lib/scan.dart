@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 按扫码用途展示SDK采集预览并交付受限文档或收款目标。 / Display the SDK collection preview and deliver restricted documents or collection targets according to the purpose of scanning the code.
 
@@ -299,12 +300,12 @@ class _QrScanPageState extends State<QrScanPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('扫码处理异常'),
+          title: Text(Language.of(context).uiScanCodeToHandle),
           content: Text('$e'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('确定'),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
             ),
           ],
         ),
@@ -394,8 +395,12 @@ class _QrScanPageState extends State<QrScanPage> {
           content: Text(
             // 扫码只识别 CID，通讯录展示本机已有资料。 / Scan the code to identify only CID, and the address book shows the existing information on the machine.
             created
-                ? '已加入通讯录：${formatIdentityCidText(body.cidNumber!)}'
-                : '已在通讯录：${formatIdentityCidText(body.cidNumber!)}',
+                ? Language.of(context).addedToContacts(
+                    (formatIdentityCidText(body.cidNumber!)).toString(),
+                  )
+                : Language.of(context).alreadyInContacts(
+                    (formatIdentityCidText(body.cidNumber!)).toString(),
+                  ),
           ),
         ),
       );
@@ -407,16 +412,20 @@ class _QrScanPageState extends State<QrScanPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(e is FormatException ? '无法识别二维码' : '添加联系人失败'),
+          title: Text(
+            e is FormatException
+                ? Language.of(context).qrNotRecognized
+                : Language.of(context).couldNotAddThe,
+          ),
           content: Text(
             e is FormatException
-                ? '用户码或其身份绑定无效，请使用对方最新的用户码'
+                ? Language.of(context).theUserCodeOr
                 : widget.contactErrorMessage?.call(e) ?? '联系人身份验证或保存失败，请稍后重试',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('继续扫描'),
+              child: Text(Language.of(context).scanAgain),
             ),
           ],
         ),
@@ -459,15 +468,12 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('这不是用户码'),
-        content: const Text(
-          '通讯录关系必须锚定对方的永久身份CID号，只有「用户主页」出示的用户码携带身份CID号。'
-          '账户码和收款码只声明账户，不能加为联系人。',
-        ),
+        title: Text(Language.of(context).uiThisIsNotA),
+        content: Text(Language.of(context).walletAContactIsIdentified),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('确定'),
+            child: Text(MaterialLocalizations.of(context).okButtonLabel),
           ),
         ],
       ),
@@ -481,12 +487,12 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('二维码类型不符'),
+        title: Text(Language.of(context).qrTypeMismatch),
         content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('继续扫描'),
+            child: Text(Language.of(context).scanAgain),
           ),
         ],
       ),
@@ -501,12 +507,14 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('这是签名请求'),
-        content: const Text('此处只扫收款地址。请到「聊天 → 扫一扫」。'),
+        title: Text(Language.of(context).walletThisIsASigning),
+        content: Text(
+          Language.of(context).walletThisScannerAcceptsRecipient,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('确定'),
+            child: Text(MaterialLocalizations.of(context).okButtonLabel),
           ),
         ],
       ),
@@ -520,12 +528,12 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('无法识别二维码'),
-        content: Text('请$_hintText。'),
+        title: Text(Language.of(context).qrNotRecognized),
+        content: Text(Language.of(context).uiPlease((_hintText).toString())),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('确定'),
+            child: Text(MaterialLocalizations.of(context).okButtonLabel),
           ),
         ],
       ),
@@ -622,7 +630,7 @@ class _QrScanPageState extends State<QrScanPage> {
                           color: Colors.white,
                         ),
                         Text(
-                          '相册',
+                          Language.of(context).gallery,
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: AppLayout.scaled(context, 12),
@@ -645,7 +653,11 @@ class _QrScanPageState extends State<QrScanPage> {
                           color: _torchOn ? Colors.amber : Colors.white,
                         ),
                         Text(
-                          _torchOn ? '关闭' : '手电筒',
+                          _torchOn
+                              ? MaterialLocalizations.of(
+                                  context,
+                                ).closeButtonLabel
+                              : Language.of(context).flashlight,
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: AppLayout.scaled(context, 12),
@@ -749,7 +761,7 @@ class AddressScanButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      tooltip: '扫码填入收款地址',
+      tooltip: Language.of(context).walletScanToEnterRecipient,
       onPressed: () => _scan(context),
       icon: SvgPicture.asset(
         // 全仓扫码图标唯一资产。 / The only asset of the whole warehouse scanning icon.

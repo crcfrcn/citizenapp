@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart';
@@ -190,7 +191,7 @@ void suite75() {
       await tester.pumpWidget(
         Provider<CidBusinessGate>.value(
           value: _FixedGate(CidBusinessDecision(status)),
-          child: const MaterialApp(
+          child: const TestLanguageApp(
             home: CitizenServiceGate(
               title: '用户主页',
               description: '注册后即可查看用户主页。',
@@ -218,7 +219,7 @@ void suite75() {
     await tester.pumpWidget(
       Provider<CidBusinessGate>.value(
         value: gate,
-        child: const MaterialApp(
+        child: const TestLanguageApp(
           home: CitizenServiceGate(
             title: '内容详情',
             description: '注册后即可查看内容。',

@@ -5,6 +5,7 @@ import 'package:citizen_widgets/balance.dart';
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
 
@@ -125,7 +126,7 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '账户余额',
+            Language.of(context).accountBalance,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 14),
               fontWeight: FontWeight.w500,
@@ -135,7 +136,10 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
           SizedBox(height: AppLayout.scaled(context, 8)),
           _buildAmountSection(),
           if (_balance.hasError && _balance.value != null)
-            const Text('更新失败，显示最近余额', style: TextStyle(color: Colors.white70)),
+            Text(
+              Language.of(context).walletRefreshFailedShowingThe,
+              style: TextStyle(color: Colors.white70),
+            ),
         ],
       ),
     );
@@ -155,7 +159,7 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '查询失败，点击刷新',
+                Language.of(context).uiQueryFailedClickRefresh,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(15),
                   fontWeight: FontWeight.w600,
@@ -183,7 +187,7 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
           ),
           SizedBox(width: AppLayout.scaledValue(6)),
           Text(
-            '元',
+            Language.of(context).uiYuan547,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(22),
               fontWeight: FontWeight.w700,
@@ -211,7 +215,7 @@ class WalletOnchainBalanceCardState extends State<WalletOnchainBalanceCard> {
           ),
           SizedBox(width: AppLayout.scaledValue(6)),
           Text(
-            '元',
+            Language.of(context).uiYuan547,
             style: TextStyle(
               fontSize: AppLayout.scaledValue(22),
               fontWeight: FontWeight.w700,

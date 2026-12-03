@@ -27,6 +27,7 @@ import 'package:flutter/services.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证唯一SDK实例启动及根关闭的有序撤销、检查点和排空。 / Verify the orderly undo, checkpoint and emptying of the unique SDK instance startup and root closure.
 
@@ -277,6 +278,8 @@ void main() {
   }
 
   testWidgets('首帧先显示启动状态，失败可见且单次重试后才显示业务', (tester) async {
+    tester.binding.platformDispatcher.localesTestValue = const [Locale('zh')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     final pending = Completer<Widget>();
     var calls = 0;
     await tester.pumpWidget(
@@ -285,7 +288,7 @@ void main() {
           calls++;
           return calls == 1
               ? pending.future
-              : Future.value(const MaterialApp(home: Text('ready')));
+              : Future.value(const TestLanguageApp(home: Text('ready')));
         },
       ),
     );

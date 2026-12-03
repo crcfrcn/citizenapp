@@ -3,6 +3,7 @@
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:language/language.dart';
 
 // 规范文章Delta及允许样式，并提供段落编辑和工具栏。 / Standardize the Delta article and allow styles, and provide paragraph editing and toolbar.
 
@@ -190,7 +191,8 @@ const _sizeToQuill = <String, String>{
 final _colorToQuill = <String, String>{
   'default': '#1A2B3C',
   'secondary': '#5A6B7C',
-  'primary': '#${AppTheme.primary.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+  'primary':
+      '#${AppTheme.primary.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
   'info': '#3B82F6',
   'success': '#22C55E',
   'warning': '#F59E0B',
@@ -198,7 +200,8 @@ final _colorToQuill = <String, String>{
 };
 final _backgroundToQuill = <String, String>{
   'neutral_soft': '#F0F4F8',
-  'primary_soft': '#${Color.alphaBlend(AppTheme.primary.withAlpha(32), Colors.white).toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+  'primary_soft':
+      '#${Color.alphaBlend(AppTheme.primary.withAlpha(32), Colors.white).toARGB32().toRadixString(16).substring(2).toUpperCase()}',
   'info_soft': '#E1ECFE',
   'success_soft': '#E0F7E8',
   'warning_soft': '#FEF0D5',
@@ -354,10 +357,10 @@ class ArticleSectionEditor extends StatelessWidget {
                     ),
                   ),
                   if (invalid)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(top: 4),
                       child: Text(
-                        '输入内容后至少需要 10 个字',
+                        Language.of(context).uiAtLeastCharactersAre,
                         style: TextStyle(color: AppTheme.danger, fontSize: 12),
                       ),
                     ),
@@ -495,7 +498,7 @@ class _ArticleRichTextToolbarState extends State<ArticleRichTextToolbar> {
           _toggleButton(Icons.format_list_bulleted, Attribute.ul),
           _toggleButton(Icons.format_list_numbered, Attribute.ol),
           IconButton(
-            tooltip: '清除格式',
+            tooltip: Language.of(context).uiClearFormat,
             onPressed: () {
               for (final key in <String>{
                 ..._inlineBooleanAttributes,

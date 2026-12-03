@@ -25,6 +25,7 @@ import 'package:flutter/services.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 按账户分页展示本机流水和详情，合并变更并隔离迟到查询。 / Display the local flow and details by account paging, merge changes and isolate late inquiries.
 
@@ -215,7 +216,10 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('交易记录'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).transactionHistory),
+        centerTitle: true,
+      ),
       body: _buildBody(),
     );
   }
@@ -230,14 +234,17 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              '加载失败: $_error',
+              Language.of(context).uiLoadingFailed1883((_error).toString()),
               style: TextStyle(
                 color: AppTheme.textSecondary,
                 fontSize: AppLayout.scaledValue(12),
               ),
             ),
             SizedBox(height: AppLayout.scaledValue(8)),
-            TextButton(onPressed: _loadFirstPage, child: const Text('重试')),
+            TextButton(
+              onPressed: _loadFirstPage,
+              child: Text(Language.of(context).retry),
+            ),
           ],
         ),
       );
@@ -251,9 +258,9 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage>
             children: [
               SizedBox(
                 height: constraints.maxHeight,
-                child: const Center(
+                child: Center(
                   child: Text(
-                    '暂无交易记录',
+                    Language.of(context).noTransactions,
                     style: TextStyle(color: AppTheme.textTertiary),
                   ),
                 ),
@@ -362,16 +369,20 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('删除本地充值记录'),
-        content: const Text('删除本机订单记录。已提交的付款及服务端处理不会因此撤销。'),
+        title: Text(Language.of(dialogContext).walletDeleteLocalTopUp),
+        content: Text(Language.of(dialogContext).walletDeleteTheOrderRecord),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('取消'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('删除'),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).deleteButtonTooltip,
+            ),
           ),
         ],
       ),
@@ -383,9 +394,11 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     } on Object {
       if (mounted) {
         setState(() => _deleting = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('本地记录删除失败，请重试')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(Language.of(context).uiLocalRecordDeletionFailed),
+          ),
+        );
       }
     }
   }
@@ -399,7 +412,7 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('已复制')));
+    ).showSnackBar(SnackBar(content: Text(Language.of(context).uiCopied)));
   }
 
   Widget _buildRow(
@@ -458,13 +471,17 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(record.entryKind == 'topup' ? '充值订单详情' : '交易详情'),
+        title: Text(
+          record.entryKind == 'topup'
+              ? Language.of(context).topUpOrderDetails
+              : Language.of(context).transactionDetails,
+        ),
         centerTitle: true,
         actions: [
           if (record.entryKind == 'topup')
             IconButton(
               onPressed: _deleting ? null : _deleteOrder,
-              tooltip: '删除本地记录',
+              tooltip: Language.of(context).uiDeleteLocalRecord,
               icon: const Icon(Icons.delete_outline),
             ),
         ],
@@ -476,7 +493,9 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
               children: [
                 Center(
                   child: Text(
-                    delta == null ? '—' : '$delta 元',
+                    delta == null
+                        ? '—'
+                        : Language.of(context).yuan((delta).toString()),
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 28),
                       fontWeight: FontWeight.w700,
@@ -533,7 +552,9 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
                 if (record.transferAmount != null)
                   _buildRow(
                     context,
-                    label: hasVerifiedDelta(record) ? '转账金额' : '申请转账金额',
+                    label: hasVerifiedDelta(record)
+                        ? Language.of(context).transferAmount
+                        : '申请转账金额',
                     value:
                         '${formatFen(BigInt.parse(record.transferAmount!).abs())} 元',
                   ),
@@ -551,21 +572,23 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
                 if (record.fromAddress?.isNotEmpty == true)
                   _buildRow(
                     context,
-                    label: '付款地址',
+                    label: Language.of(context).payerAddress,
                     value: record.fromAddress!,
                     copyable: true,
                   ),
                 if (record.toAddress?.isNotEmpty == true)
                   _buildRow(
                     context,
-                    label: '收款地址',
+                    label: Language.of(context).recipientAddress,
                     value: record.toAddress!,
                     copyable: true,
                   ),
                 if (record.txNote != null && record.txNote!.isNotEmpty)
                   _buildRow(
                     context,
-                    label: record.entryKind == 'reward' ? '说明' : '转账备注',
+                    label: record.entryKind == 'reward'
+                        ? '说明'
+                        : Language.of(context).transferMemo,
                     value: record.txNote!,
                     copyable: true,
                   ),

@@ -5,11 +5,22 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/creator/subscription.dart' show CreatorSubscribeException, CreatorSubscribeService;
-import 'package:citizen_user/creator/service.dart' show BillingPeriod, BillingPeriodKey, CreatorPlan, CreatorSubscriptionState, CreatorTier, creatorPlanFromChain;
-import 'package:citizen_user/identity/registration.dart' show ensureCidRegisteredOrPrompt;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentityResolver;
+import 'package:citizen_user/creator/subscription.dart'
+    show CreatorSubscribeException, CreatorSubscribeService;
+import 'package:citizen_user/creator/service.dart'
+    show
+        BillingPeriod,
+        BillingPeriodKey,
+        CreatorPlan,
+        CreatorSubscriptionState,
+        CreatorTier,
+        creatorPlanFromChain;
+import 'package:citizen_user/identity/registration.dart'
+    show ensureCidRegisteredOrPrompt;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentityResolver;
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 在他人主页展示创作者订阅、取消和换档交互。 / Show the creator's subscription, cancellation and file change interaction on other people's homepages.
 
@@ -195,7 +206,7 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
           visualDensity: VisualDensity.compact,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        child: const Text('订阅', maxLines: 1),
+        child: Text(Language.of(context).uiSubscribe, maxLines: 1),
       ),
     );
   }
@@ -210,7 +221,7 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
           children: [
             ListTile(
               leading: const Icon(Icons.swap_horiz),
-              title: const Text('更换会员档'),
+              title: Text(Language.of(sheetContext).uiChangeMembershipTier),
               onTap: () =>
                   Navigator.of(sheetContext).pop(_SubscribedAction.changePlan),
             ),
@@ -219,8 +230,8 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
                 Icons.cancel_outlined,
                 color: AppTheme.danger,
               ),
-              title: const Text(
-                '取消订阅',
+              title: Text(
+                Language.of(sheetContext).uiUnsubscribe,
                 style: TextStyle(color: AppTheme.danger),
               ),
               onTap: () =>
@@ -292,17 +303,17 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('取消订阅'),
-        content: const Text('取消后区块链不再按月从你的钱包扣款，确定取消？'),
+        title: Text(Language.of(dialogContext).uiUnsubscribe),
+        content: Text(Language.of(dialogContext).cancelThisSubscriptionThe),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('再想想'),
+            child: Text(Language.of(dialogContext).uiThinkAgain),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
-            child: const Text('取消订阅'),
+            child: Text(Language.of(dialogContext).uiUnsubscribe),
           ),
         ],
       ),
@@ -379,7 +390,7 @@ class _TierPeriodPicker extends StatelessWidget {
             ),
             SizedBox(height: AppLayout.scaled(context, 14)),
             Text(
-              '选择会员档与周期',
+              Language.of(context).uiSelectMembershipProfileAnd,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 16),
                 fontWeight: FontWeight.w700,
@@ -388,7 +399,7 @@ class _TierPeriodPicker extends StatelessWidget {
             ),
             SizedBox(height: AppLayout.scaled(context, 4)),
             Text(
-              '订阅后区块链按所选周期自动扣公民币；款项全额进创作者钱包。',
+              Language.of(context).uiAfterSubscribingTheBlockchain,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 12),
                 color: AppTheme.textSecondary,
@@ -412,7 +423,9 @@ class _TierPeriodPicker extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            tier.tierName.isEmpty ? '未命名档位' : tier.tierName,
+            tier.tierName.isEmpty
+                ? Language.of(context).unnamedTier
+                : tier.tierName,
             style: TextStyle(
               fontSize: AppLayout.scaled(context, 15),
               fontWeight: FontWeight.w600,
@@ -436,7 +449,14 @@ class _TierPeriodPicker extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  '${period.label} ${formatFen(BigInt.from(fen), group: false, trimZeros: true)} 元',
+                  Language.of(context).uiYuan958(
+                    (period.label).toString(),
+                    (formatFen(
+                      BigInt.from(fen),
+                      group: false,
+                      trimZeros: true,
+                    )).toString(),
+                  ),
                 ),
               );
             }).toList(),

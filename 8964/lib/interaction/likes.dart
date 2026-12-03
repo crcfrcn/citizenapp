@@ -10,6 +10,7 @@ import 'package:citizen_user/notifications.dart'
 import 'package:citizen_user/profile/data.dart' show CitizenProfileApi;
 import 'package:citizen_user/profile/page.dart' show UserProfilePage;
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 展示帖子点赞用户列表并连接主页入口。 / Display the list of users who like the post and connect to the homepage entrance.
 
@@ -107,7 +108,9 @@ class _SquareLikesPageState extends State<SquareLikesPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('点赞（$_total）')),
+    appBar: AppBar(
+      title: Text(Language.of(context).uiLike((_total).toString())),
+    ),
     body: RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: ListView(
@@ -120,14 +123,14 @@ class _SquareLikesPageState extends State<SquareLikesPage> {
               onTap: () => _load(reset: _rows.isEmpty),
             ),
           if (_rows.isEmpty && !_loading && _error == null)
-            const ListTile(title: Text('暂无点赞')),
+            ListTile(title: Text(Language.of(context).uiNoLikesYet)),
           for (final row in _rows)
             ListTile(
               leading: squareLikerAvatar(row, widget.api, _session),
               title: Text(
                 (row['display_name'] as String?)?.isNotEmpty == true
                     ? row['display_name'] as String
-                    : '公民',
+                    : Language.of(context).citizenTab,
               ),
               onTap: () => openSquareLiker(
                 context,
@@ -138,7 +141,7 @@ class _SquareLikesPageState extends State<SquareLikesPage> {
           if (_next != null)
             TextButton(
               onPressed: _loading ? null : () => _load(),
-              child: const Text('更多点赞用户'),
+              child: Text(Language.of(context).uiMoreUsersWhoLike),
             ),
         ],
       ),
@@ -292,7 +295,7 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
       children: [
         Row(
           children: [
-            Text('点赞 $_total'),
+            Text(Language.of(context).uiLike824((_total).toString())),
             if (widget.showLikeButton)
               IconButton(
                 tooltip: _liked == true ? '取消点赞' : '点赞',
@@ -308,7 +311,13 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
                         } on Object {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('点赞操作失败，请重试')),
+                              SnackBar(
+                                content: Text(
+                                  Language.of(
+                                    context,
+                                  ).uiLikeOperationFailedPlease,
+                                ),
+                              ),
                             );
                           }
                         }
@@ -346,7 +355,8 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
                       ),
                     ),
                   ),
-                if (_rows.isEmpty && _error == null) const Text('暂无点赞'),
+                if (_rows.isEmpty && _error == null)
+                  Text(Language.of(context).uiNoLikesYet),
                 const Spacer(),
                 TextButton(
                   onPressed: () async {
@@ -361,7 +371,9 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
                     );
                     if (mounted) unawaited(_load());
                   },
-                  child: const Text('更多'),
+                  child: Text(
+                    MaterialLocalizations.of(context).moreButtonTooltip,
+                  ),
                 ),
               ],
             );

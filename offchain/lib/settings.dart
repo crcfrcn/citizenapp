@@ -16,6 +16,7 @@ import 'package:citizen_offchain/bank.dart'
 import 'package:citizen_system/theme.dart';
 
 import 'dart:async';
+import 'package:language/language.dart';
 
 // 展示并确认按机构CID绑定或切换清算行。 / Display and confirm the binding or switching of the liquidation line according to the CID of the institution.
 
@@ -54,21 +55,30 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
     final b = widget.bank;
     final title = b.displayTitle.isEmpty ? '(未设置全称)' : b.displayTitle;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.switchMode ? '切换清算行' : '绑定清算行')),
+      appBar: AppBar(
+        title: Text(
+          widget.switchMode
+              ? Language.of(context).reviewSwitchClearingBank
+              : Language.of(context).reviewLinkClearingBank,
+        ),
+      ),
       body: ListView(
         padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
         children: [
-          ListTile(title: const Text('清算行'), subtitle: Text(title)),
           ListTile(
-            title: const Text('所在地'),
+            title: Text(Language.of(context).uiClearingBank),
+            subtitle: Text(title),
+          ),
+          ListTile(
+            title: Text(Language.of(context).uiLocation),
             subtitle: Text(b.areaPath.isEmpty ? '-' : b.areaPath),
           ),
           ListTile(
-            title: const Text('身份CID号'),
+            title: Text(Language.of(context).uiIdentityCidNumber1016),
             subtitle: IdentityCidSelectableText(b.cidNumber),
           ),
           ListTile(
-            title: const Text('主账户'),
+            title: Text(Language.of(context).uiMasterAccount),
             subtitle: SelectableText('0x${b.mainAccountId}'),
           ),
           SizedBox(height: AppLayout.scaled(context, 12)),
@@ -76,11 +86,12 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
             child: Padding(
               padding: EdgeInsets.all(AppLayout.scaledValue(12)),
               child: Text(
-                '说明:\n'
-                '· 绑定即开户,无需预存\n'
-                '${_feeFen == null ? '· 提交前读取链上手续费' : '· 预估链上手续费：${formatFen(_feeFen!)} 元'}\n'
-                '· 同一时间只能绑定一家清算行\n'
-                '· 切换前需把当前清算行存款全部提现',
+                Language.of(context).walletNotesLinkingOpensAn(
+                  (_feeFen == null
+                          ? '· 提交前读取链上手续费'
+                          : '· 预估链上手续费：${formatFen(_feeFen!)} 元')
+                      .toString(),
+                ),
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 13),
                   color: Colors.grey,
@@ -97,7 +108,11 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
                     height: AppLayout.scaled(context, 20),
                     child: const CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text(widget.switchMode ? '确认切换' : '确认绑定'),
+                : Text(
+                    widget.switchMode
+                        ? Language.of(context).confirmSwitch
+                        : Language.of(context).confirmLinking,
+                  ),
           ),
         ],
       ),
@@ -175,20 +190,31 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${widget.switchMode ? '切换' : '绑定'}已确认，交易 ${_short(result.txHash)}'
-            '${cacheFailed ? '（本地缓存未更新）' : ''}',
+            Language.of(context).uiConfirmedTransaction(
+              (widget.switchMode ? '切换' : '绑定').toString(),
+              (_short(result.txHash)).toString(),
+              (cacheFailed ? '（本地缓存未更新）' : '').toString(),
+            ),
           ),
         ),
       );
       Navigator.pop(context, true);
     } on AccountSecurityException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${widget.switchMode ? '切换' : '绑定'}失败：$e')),
+        SnackBar(
+          content: Text(
+            Language.of(context).uiFailed(
+              (widget.switchMode ? '切换' : '绑定').toString(),
+              (e).toString(),
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -290,8 +316,9 @@ class _ClearingBankSettingsPageState extends State<ClearingBankSettingsPage> {
       if (!isCurrent()) return;
       final snapshot = cid == null
           ? null
-          : await ClearingBankPrefs.loadSnapshot(accountId)
-                .onError((_, _) => null);
+          : await ClearingBankPrefs.loadSnapshot(
+              accountId,
+            ).onError((_, _) => null);
       if (!isCurrent()) return;
       setState(() {
         _currentCid = cid;
@@ -353,7 +380,10 @@ class _ClearingBankSettingsPageState extends State<ClearingBankSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('设置清算行'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).uiSetUpClearingBank),
+        centerTitle: true,
+      ),
       body: RefreshIndicator(
         onRefresh: _loadCurrent,
         child: ListView(
@@ -372,9 +402,9 @@ class _ClearingBankSettingsPageState extends State<ClearingBankSettingsPage> {
             else if (_items.isEmpty)
               Padding(
                 padding: EdgeInsets.only(top: AppLayout.scaled(context, 48)),
-                child: const Center(
+                child: Center(
                   child: Text(
-                    '暂无结果',
+                    Language.of(context).uiNoResultYet,
                     style: TextStyle(color: AppTheme.textTertiary),
                   ),
                 ),
@@ -389,30 +419,35 @@ class _ClearingBankSettingsPageState extends State<ClearingBankSettingsPage> {
 
   Widget _currentCard() {
     if (_loadingCurrent) {
-      return const ListTile(
+      return ListTile(
         leading: CircularProgressIndicator(),
-        title: Text('正在读取当前绑定'),
+        title: Text(Language.of(context).uiReadingCurrentBinding),
       );
     }
     final error = _bindingError;
     if (error != null) {
       return ListTile(
         title: Text(error),
-        trailing: TextButton(onPressed: _loadCurrent, child: const Text('重试')),
+        trailing: TextButton(
+          onPressed: _loadCurrent,
+          child: Text(Language.of(context).retry),
+        ),
       );
     }
     final cid = _currentCid;
     if (cid == null) {
-      return const ListTile(
+      return ListTile(
         leading: Icon(Icons.account_balance_outlined),
-        title: Text('尚未绑定清算行'),
-        subtitle: Text('搜索已加入清算网络的机构后绑定'),
+        title: Text(Language.of(context).uiClearingBankNotYet),
+        subtitle: Text(Language.of(context).uiSearchForInstitutionsThat),
       );
     }
     final current = _current;
     return ListTile(
       leading: const Icon(Icons.account_balance),
-      title: Text(current?.displayTitle ?? '当前清算行'),
+      title: Text(
+        current?.displayTitle ?? Language.of(context).currentClearingBank,
+      ),
       subtitle: Text(formatIdentityCidText(cid)),
       trailing: current == null
           ? null
@@ -424,7 +459,7 @@ class _ClearingBankSettingsPageState extends State<ClearingBankSettingsPage> {
                   await _loadCurrent();
                 }
               },
-              child: const Text('清除缓存'),
+              child: Text(Language.of(context).uiClearCache),
             ),
     );
   }
@@ -436,7 +471,7 @@ class _ClearingBankSettingsPageState extends State<ClearingBankSettingsPage> {
           child: TextField(
             controller: _searchCtrl,
             decoration: InputDecoration(
-              hintText: '搜索清算行',
+              hintText: Language.of(context).uiSearchClearingBank,
               prefixIcon: const Icon(Icons.search),
               isDense: true,
               border: OutlineInputBorder(

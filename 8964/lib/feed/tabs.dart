@@ -6,6 +6,7 @@ import 'package:citizen_square/post/models.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 展示广场分类及通知红点，支持全部分类拖动排序。 / Display the classification of the exhibition square and notification red points, supporting full classification and dragging sort.
 
@@ -52,7 +53,7 @@ class SquareFeedTabs extends StatelessWidget {
         builder: (context, constraints) {
           final text = TextPainter(
             text: TextSpan(
-              text: '公民圈',
+              text: Language.of(context).uiCitizenCircle,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 12),
                 fontWeight: FontWeight.w700,

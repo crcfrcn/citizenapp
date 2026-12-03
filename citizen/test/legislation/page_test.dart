@@ -26,6 +26,7 @@ import 'package:citizen_citizen/legislation/reader.dart' show LawReaderPage;
 import 'package:citizen_citizen/public/service.dart'
     show PublicInstitutionRepository;
 import 'package:citizen_testing/institution/navigation.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证法律生效正文、历史版选择和链失败后的首帧及重试。 / Verify the effective text of the law, the selection of the historical version and the first frame and retry after the chain failure.
 
@@ -143,7 +144,9 @@ class _ReaderApi extends LegislationApi {
 }
 
 Future<void> _openReader(WidgetTester tester, _ReaderApi api) async {
-  await tester.pumpWidget(MaterialApp(home: LawReaderPage(lawId: 0, api: api)));
+  await tester.pumpWidget(
+    TestLanguageApp(home: LawReaderPage(lawId: 0, api: api)),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -294,7 +297,7 @@ void main() {
     final repository = _PendingInstitutionRepository(directory);
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: SizedBox(
             width: 420,
@@ -320,7 +323,7 @@ void main() {
 
   testWidgets('法律列表未返回时直接显示标题和内容区且不使用整页转圈', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: LawListPage(
           tier: LawTier.national,
           region: LawRegion.national,
@@ -342,7 +345,9 @@ void main() {
 
   testWidgets('法律正文未返回时直接显示阅读壳且不使用整页转圈', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: LawReaderPage(lawId: 0, api: _PendingLawReaderApi())),
+      TestLanguageApp(
+        home: LawReaderPage(lawId: 0, api: _PendingLawReaderApi()),
+      ),
     );
     await tester.pump();
 

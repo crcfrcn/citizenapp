@@ -34,6 +34,7 @@ import 'package:citizen_user/profile/page.dart' show UserProfilePage;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 组织广场信息流、身份、分页、刷新及发布入口和未读状态。 / Organize the information flow, identity, pagination, refresh and publish entry and unread status of the plaza.
 
@@ -344,9 +345,9 @@ class _SquareHomePageState extends State<SquareHomePage> {
     } on Object catch (error) {
       AppLog.d('square tab order save failed: $error');
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('子 tab 顺序保存失败，请重新拖动保存')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Language.of(context).uiFailedToSaveSubtab)),
+        );
       }
     }
   }
@@ -588,7 +589,13 @@ class _SquareHomePageState extends State<SquareHomePage> {
                                 error.errorCode == 'identity_unregistered') {
                               // 当前本地身份已存在时，服务端缺项只能显示同步状态。 / When the current local identity exists, the server-side missing item can only display the synchronization status.
                               if (_identityCidNumber?.isNotEmpty == true) {
-                                return const Center(child: Text('身份同步中，请稍后重试'));
+                                return Center(
+                                  child: Text(
+                                    Language.of(
+                                      context,
+                                    ).uiIdentitySynchronizationInProgress,
+                                  ),
+                                );
                               }
                               return IdentityRegisterGuide(
                                 description: '注册后即可浏览广场、发布内容。',
@@ -598,7 +605,13 @@ class _SquareHomePageState extends State<SquareHomePage> {
                             if (error is SquareApiException &&
                                 (error.errorCode == 'device_not_registered' ||
                                     error.errorCode == 'invalid_signature')) {
-                              return const Center(child: Text('公民服务准备未完成，请重试'));
+                              return Center(
+                                child: Text(
+                                  Language.of(
+                                    context,
+                                  ).uiCitizenServicePreparationIs,
+                                ),
+                              );
                             }
                             final posts = _composeFeed(
                               snapshot.data ?? const <SquarePost>[],
@@ -607,8 +620,9 @@ class _SquareHomePageState extends State<SquareHomePage> {
                               ..clear()
                               ..addAll(posts.map((post) => post.postId));
                             final errorMessage = error is SquareApiException
-                                ? SquareSessionResolution.fromError(error)
-                                      .message
+                                ? SquareSessionResolution.fromError(
+                                    error,
+                                  ).message
                                 : snapshot.hasError
                                 ? '广场内容加载失败'
                                 : null;
@@ -913,7 +927,7 @@ class _FeedBody extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
         children: [
           if (errorMessage != null) _errorBanner(errorMessage!),
-          if (onLoadMore != null) _moreButton(),
+          if (onLoadMore != null) _moreButton(context),
         ],
       );
     }
@@ -932,7 +946,7 @@ class _FeedBody extends StatelessWidget {
           return _errorBanner(errorMessage!);
         }
         final postIndex = errorMessage == null ? index : index - 1;
-        if (postIndex == posts.length) return _moreButton();
+        if (postIndex == posts.length) return _moreButton(context);
         final post = posts[postIndex];
         final avatarImage = post.isLocal ? null : _avatarImage(post.author);
         // 文章走标题/正文在上、强制横屏首图在下的文章卡；其余走图文卡。 / The article card with the title/main text at the top and the mandatory horizontal banner header image at the bottom; the rest of the articles are shown in image-text cards.
@@ -962,11 +976,15 @@ class _FeedBody extends StatelessWidget {
     );
   }
 
-  Widget _moreButton() => Center(
+  Widget _moreButton(BuildContext context) => Center(
     child: TextButton(
       key: const ValueKey('square-feed-more'),
       onPressed: loadingMore ? null : onLoadMore,
-      child: Text(loadingMore ? '加载中' : '加载更多'),
+      child: Text(
+        loadingMore
+            ? Language.of(context).loading
+            : Language.of(context).loadMore,
+      ),
     ),
   );
 
@@ -1236,8 +1254,13 @@ Future<void> openSquareNotification(
     );
   } on Object {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('通知内容暂时不可用或已删除')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            Language.of(context).uiNotificationContentIsTemporarily,
+          ),
+        ),
+      );
     }
   }
 }

@@ -7,17 +7,19 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证交易顶栏无障碍布局及其他页面不显示连接状态。 / Verify that the barrier-free layout of the top bar of the transaction and other pages do not display the connection status.
 
 void _registerLayout() {
   testWidgets('交易顶栏在极大字体下不反向缩字且保留完整无障碍语义', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(53 / 17)),
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(53 / 17)),
           child: child!,
         ),
         home: Scaffold(
@@ -47,7 +49,7 @@ void _registerLayout() {
     CitizenChainSyncStatus? receivedProgress;
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(
           body: ChainProgressBanner(
@@ -75,7 +77,7 @@ void _registerLayout() {
     addTearDown(progress.close);
     final received = <CitizenChainSyncStatus?>[];
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(
           body: ChainProgressBanner(
@@ -130,7 +132,7 @@ void _registerProgress() {
     }
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ChainProgressBanner(
             showInlineStatus: true,
@@ -167,7 +169,7 @@ void _registerProgress() {
     addTearDown(progress.close);
     var callbacks = 0;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: ChainProgressBanner(
           showInlineStatus: true,
           progress: progress.stream,
@@ -189,7 +191,7 @@ void _registerProgress() {
     addTearDown(progress.close);
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(
           body: ChainProgressBanner(
@@ -221,7 +223,7 @@ void _registerProgress() {
 
   testWidgets('交易顶栏读取失败时整组变红但不显示失败文字', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         theme: AppTheme.lightTheme,
         home: Scaffold(
           body: ChainProgressBanner(

@@ -14,6 +14,7 @@ import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -140,7 +141,7 @@ Future<void> _open(
         Provider<AccountSecurityService>.value(value: _Security(notifier)),
         Provider<SquareSessionProvider>.value(value: _Sessions()),
       ],
-      child: MaterialApp(
+      child: TestLanguageApp(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -438,7 +439,7 @@ void _registerGroupCreatePage() {
     await _select(tester, '联系人乙');
     await tester.tap(find.text('确定'));
     await tester.pump();
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     runtime.pending!.complete(_group('群聊'));
     await tester.pumpAndSettle();
@@ -485,7 +486,7 @@ ChatGroup _manageGroup() => const ChatGroup(
 
 Future<void> _pump(WidgetTester tester, String cidNumber) async {
   await tester.pumpWidget(
-    MaterialApp(
+    TestLanguageApp(
       home: GroupManagePage(
         groupId: 'grp:CN220-CTZN2-100000003-2026:n',
         store: _FakeStore(_manageGroup()),
@@ -500,7 +501,7 @@ void _registerGroupManagePage() {
   testWidgets('群信息未返回时直接显示管理页结构并禁用退出', (tester) async {
     final store = _PendingStore();
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: GroupManagePage(
           groupId: 'grp:CN220-CTZN2-100000003-2026:n',
           store: store,
@@ -531,8 +532,14 @@ void _registerGroupManagePage() {
   testWidgets('admin 可见 添加 / 移除 / 改群名', (tester) async {
     await _pump(tester, 'CN220-CTZN2-100000003-2026');
     expect(find.text('添加'), findsOneWidget);
-    expect(find.byIcon(Icons.remove_circle_outline), findsWidgets); // 可移除 acctB / Removeable acctB
-    expect(find.byIcon(Icons.edit_outlined), findsOneWidget); // 改群名 / Change the group name
+    expect(
+      find.byIcon(Icons.remove_circle_outline),
+      findsWidgets,
+    ); // 可移除 acctB / Removeable acctB
+    expect(
+      find.byIcon(Icons.edit_outlined),
+      findsOneWidget,
+    ); // 改群名 / Change the group name
     expect(find.text('退出群聊'), findsOneWidget);
   });
 
@@ -541,7 +548,10 @@ void _registerGroupManagePage() {
     expect(find.text('添加'), findsNothing);
     expect(find.byIcon(Icons.remove_circle_outline), findsNothing);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
-    expect(find.text('退出群聊'), findsOneWidget); // 退群任何人可 / Anyone can leave the group.
+    expect(
+      find.text('退出群聊'),
+      findsOneWidget,
+    ); // 退群任何人可 / Anyone can leave the group.
   });
 }
 

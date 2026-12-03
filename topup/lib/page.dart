@@ -14,6 +14,7 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_storage/user.dart' show Entry;
 import 'package:citizen_wallet/history/item.dart'
     show formatMillisFull, recordStatusLabel, topupPaymentLabel;
+import 'package:language/language.dart';
 
 // 采集充值金额和支付网络，签后建单并打开MetaMask付款。 / Collect the recharge amount and payment network, sign and make an order and open MetaMask to pay.
 
@@ -150,7 +151,7 @@ class _TopupSheetState extends State<TopupSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text('使用 '),
+                  Text(Language.of(context).uiUse),
                   SvgPicture.string(
                     TopupWallet.logo,
                     key: const ValueKey('topup-metamask-logo'),
@@ -158,7 +159,11 @@ class _TopupSheetState extends State<TopupSheet> {
                     height: 24,
                     semanticsLabel: 'MetaMask',
                   ),
-                  const Flexible(child: Text(' MetaMask 钱包支付')),
+                  Flexible(
+                    child: Text(
+                      Language.of(context).walletPayWithMetamaskWallet,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -173,7 +178,9 @@ class _TopupSheetState extends State<TopupSheet> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(hintText: '请输入充值金额'),
+                  decoration: InputDecoration(
+                    hintText: Language.of(context).walletEnterTheTopUp,
+                  ),
                   onChanged: (_) => setState(() => _sheetError = null),
                   onEditingComplete: () {
                     final quote = _quote;
@@ -190,10 +197,10 @@ class _TopupSheetState extends State<TopupSheet> {
                   left: 80 + MediaQuery.textScalerOf(context).scale(12),
                   bottom: 8,
                 ),
-                child: const Align(
+                child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '充值1美元获得1000元公民币，充值仅限1000的整数倍。',
+                    Language.of(context).walletEachUsDollarBuys,
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textTertiary,
@@ -457,7 +464,7 @@ class TopupDetails extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('本地充值记录损坏，不能继续付款'),
+          Text(Language.of(context).walletTheLocalTopUp),
           if (record.orderId != null)
             row(context, label: '订单号', value: record.orderId!),
         ],
@@ -534,12 +541,18 @@ class TopupDetails extends StatelessWidget {
                       _RecoverPayment(order: order, updates: updates),
                 );
                 if (found == true && context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('原付款已进入核验')));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        Language.of(context).walletTheOriginalPaymentIs,
+                      ),
+                    ),
+                  );
                 }
               },
-              child: const Text('核验原付款'),
+              child: Text(
+                Language.of(context).walletVerifyTheOriginalPayment,
+              ),
             ),
           ),
         if (order.requestAt != null)
@@ -632,7 +645,7 @@ class _RecoverPaymentState extends State<_RecoverPayment> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_resultBusy,
     child: AlertDialog(
-      title: const Text('核验原付款'),
+      title: Text(Language.of(context).walletVerifyTheOriginalPayment),
       content: SingleChildScrollView(
         child: Form(
           key: _form,
@@ -640,7 +653,7 @@ class _RecoverPaymentState extends State<_RecoverPayment> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('已在 MetaMask 付款但订单未更新时，填写原付款的交易哈希进行核验。'),
+              Text(Language.of(context).walletIfYouPaidWith),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _input,
@@ -651,8 +664,8 @@ class _RecoverPaymentState extends State<_RecoverPayment> {
                 autocorrect: false,
                 enableSuggestions: false,
                 textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
-                  labelText: '交易哈希',
+                decoration: InputDecoration(
+                  labelText: Language.of(context).uiTransactionHash,
                   hintText: '0x…',
                   errorMaxLines: 3,
                 ),
@@ -680,13 +693,13 @@ class _RecoverPaymentState extends State<_RecoverPayment> {
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
           onPressed: _resultBusy ? null : () => Navigator.pop(context, false),
-          child: const Text('取消'),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
           onPressed: _resultBusy ? null : _verify,
           child: _resultBusy
-              ? const Row(
+              ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
@@ -695,10 +708,10 @@ class _RecoverPaymentState extends State<_RecoverPayment> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     SizedBox(width: 8),
-                    Text('核验中'),
+                    Text(Language.of(context).uiUnderVerification),
                   ],
                 )
-              : const Text('核验'),
+              : Text(Language.of(context).uiVerify),
         ),
       ],
     ),

@@ -7,6 +7,7 @@ import 'package:citizen_system/theme.dart';
 
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart';
+import 'package:language/language.dart';
 
 // 展示聊天功能面板及各动作图标和选择回调。 / Display the chat function panel and various action icons and select callback.
 
@@ -24,12 +25,13 @@ enum ChatComposerAction {
 /// 允许宿主替换单个图标，无需接管面板布局。 / Allows a host to replace one icon without owning the panel layout.
 ///
 /// 返回null时使用公民聊天默认的Material图标。 / Return null to use 公民聊天's default Material icon.
-typedef ChatComposerActionIconBuilder = Widget? Function(
-  BuildContext context,
-  ChatComposerAction action,
-  Color color,
-  double size,
-);
+typedef ChatComposerActionIconBuilder =
+    Widget? Function(
+      BuildContext context,
+      ChatComposerAction action,
+      Color color,
+      double size,
+    );
 
 /// 四列操作网格；群聊隐藏转账操作并禁用通话。 / Four-column action grid. Group conversations hide transfer and disable calls.
 class ComposerActionPanel extends StatelessWidget {
@@ -303,7 +305,7 @@ class ChatExpressionPanel extends StatelessWidget {
               valueListenable: controller,
               builder: (context, value, child) => IconButton(
                 key: const ValueKey('chat-emoji-send'),
-                tooltip: '发送',
+                tooltip: Language.of(context).uiSend,
                 color: AppTheme.primary,
                 disabledColor: AppTheme.textTertiary,
                 onPressed: value.text.trim().isEmpty ? null : _sendDraft,

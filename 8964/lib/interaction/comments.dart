@@ -15,16 +15,18 @@ import 'package:citizen_user/notifications.dart'
     show NotificationScope, Notifications;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:language/language.dart';
 
 // 展示本地优先的评论区，协调分页、回复和当前身份草稿。 / Display locally prioritized comment sections, coordinate pagination, replies, and current identity drafts.
 
-typedef CommentCacheWriter = Future<void> Function(
-  String cid,
-  String post,
-  String page,
-  String? pending, {
-  required bool Function() isCurrent,
-});
+typedef CommentCacheWriter =
+    Future<void> Function(
+      String cid,
+      String post,
+      String page,
+      String? pending, {
+      required bool Function() isCurrent,
+    });
 
 /// 所有帖子详情共用评论区；先读本地，缺失、主动刷新及相关新通知才获取远端。 / All post details share the comment area; read the local first, missing, active refresh and relevant new notifications to get the remote end.
 class Comments extends StatefulWidget {
@@ -645,9 +647,9 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
     children: [
       Row(
         children: [
-          const Expanded(child: Text('评论')),
+          Expanded(child: Text(Language.of(context).uiComment)),
           IconButton(
-            tooltip: '刷新评论',
+            tooltip: Language.of(context).uiRefreshComments,
             onPressed: _loading
                 ? null
                 : () =>
@@ -658,11 +660,12 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       ),
       if (_loading) const LinearProgressIndicator(),
       if (_error != null) Text(_error!),
-      if (_rows.isEmpty && !_loading && _error == null) const Text('暂无评论'),
+      if (_rows.isEmpty && !_loading && _error == null)
+        Text(Language.of(context).uiNoCommentsYet836),
       if (_notifiedNext != null)
         TextButton(
           onPressed: _loading ? null : _moreNotified,
-          child: const Text('更多收到的评论'),
+          child: Text(Language.of(context).uiMoreCommentsReceived),
         ),
       for (final row in _rows)
         ListTile(
@@ -680,8 +683,16 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-          title: Text(row.displayName.trim().isEmpty ? '公民' : row.displayName),
-          subtitle: Text(row.replyState == 'deleted' ? '评论已删除' : row.replyText),
+          title: Text(
+            row.displayName.trim().isEmpty
+                ? Language.of(context).citizenTab
+                : row.displayName,
+          ),
+          subtitle: Text(
+            row.replyState == 'deleted'
+                ? Language.of(context).commentDeleted
+                : row.replyText,
+          ),
           trailing: row.replyState == 'active'
               ? PopupMenuButton<String>(
                   onSelected: (action) {
@@ -692,9 +703,17 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
                     }
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'reply', child: Text('回复')),
+                    PopupMenuItem(
+                      value: 'reply',
+                      child: Text(Language.of(context).uiReply),
+                    ),
                     if (row.authorCid == _cid)
-                      const PopupMenuItem(value: 'delete', child: Text('删除')),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text(
+                          MaterialLocalizations.of(context).deleteButtonTooltip,
+                        ),
+                      ),
                   ],
                 )
               : null,
@@ -702,14 +721,23 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       if (_next != null)
         TextButton(
           onPressed: _loading ? null : () => unawaited(_load()),
-          child: Text(widget.threadId == null ? '更早评论' : '更多对话'),
+          child: Text(
+            widget.threadId == null
+                ? Language.of(context).earlierComments
+                : Language.of(context).moreReplies,
+          ),
         ),
       if (_reply != null)
         Row(
           children: [
             Expanded(
               child: Text(
-                '回复 ${_reply!.displayName.trim().isEmpty ? '公民' : _reply!.displayName}',
+                Language.of(context).uiReply842(
+                  (_reply!.displayName.trim().isEmpty
+                          ? '公民'
+                          : _reply!.displayName)
+                      .toString(),
+                ),
               ),
             ),
             IconButton(
@@ -723,7 +751,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
           onPressed: _cid.isEmpty || _sending
               ? null
               : () => unawaited(_abandon()),
-          child: const Text('放弃本机待发'),
+          child: Text(Language.of(context).uiAbandonTheLocalMachine),
         ),
       TextField(
         key: const ValueKey('comment-input'),
@@ -732,14 +760,16 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
         maxLength: 2000,
         minLines: 1,
         maxLines: 5,
-        decoration: const InputDecoration(hintText: '发表评论'),
+        decoration: InputDecoration(
+          hintText: Language.of(context).uiLeaveAComment,
+        ),
       ),
       FilledButton(
         key: const ValueKey('comment-send'),
         onPressed: _cid.isEmpty || _sending ? null : () => unawaited(_send()),
         child: Text(
           _abandoning
-              ? '保存中'
+              ? Language.of(context).saving
               : _sending
               ? '发送中'
               : _pending == null
@@ -767,7 +797,7 @@ class SquareCommentThreadPage extends StatelessWidget {
   final SquareSessionProvider sessions;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('评论对话')),
+    appBar: AppBar(title: Text(Language.of(context).uiCommentConversation)),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [

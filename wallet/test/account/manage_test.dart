@@ -3,8 +3,10 @@
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_wallet/account/manage.dart' show AddAccountMode, AddAccountSheet, showAddAccountSheet;
+import 'package:citizen_wallet/account/manage.dart'
+    show AddAccountMode, AddAccountSheet, showAddAccountSheet;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -39,7 +41,7 @@ void main() {
       await tester.pumpWidget(
         Provider<CitizenSdk>.value(
           value: sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: Scaffold(
               body: AddAccountSheet(
                 masterId: testCitizenAccountId,
@@ -120,7 +122,7 @@ void main() {
         await tester.pumpWidget(
           Provider<CitizenSdk>.value(
             value: sdk,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Builder(
                 builder: (context) => Scaffold(
                   body: TextButton(
@@ -196,7 +198,7 @@ void main() {
       await tester.pumpWidget(
         Provider<CitizenSdk>.value(
           value: sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             theme: AppTheme.lightTheme,
             home: Scaffold(
               body: AddAccountSheet(
@@ -270,7 +272,7 @@ void main() {
         await tester.pumpWidget(
           Provider<CitizenSdk>.value(
             value: sdk,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: Scaffold(
                 body: AddAccountSheet(
                   masterId: testCitizenAccountId,

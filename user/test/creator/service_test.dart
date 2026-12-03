@@ -5,9 +5,28 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_user/api.dart' show SquareSession;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
-import 'package:citizen_user/creator/service.dart' show BillingPeriod, CreatorApiException, CreatorApiHttp, CreatorException, CreatorOverview, CreatorPageData, CreatorPlan, CreatorService, CreatorTier, FakeCreatorApi;
-import 'package:citizen_user/identity/state.dart' show CidBusinessDecision, CidBusinessGate, CidBusinessStatus, FinalizedIdentity, FinalizedIdentityResolver, IdentityBadgeSnapshotStore;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/creator/service.dart'
+    show
+        BillingPeriod,
+        CreatorApiException,
+        CreatorApiHttp,
+        CreatorException,
+        CreatorOverview,
+        CreatorPageData,
+        CreatorPlan,
+        CreatorService,
+        CreatorTier,
+        FakeCreatorApi;
+import 'package:citizen_user/identity/state.dart'
+    show
+        CidBusinessDecision,
+        CidBusinessGate,
+        CidBusinessStatus,
+        FinalizedIdentity,
+        FinalizedIdentityResolver,
+        IdentityBadgeSnapshotStore;
 import 'package:citizen_chain/service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -16,16 +35,25 @@ import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'dart:async';
 import 'package:citizen_testing/chain.dart' as f;
-import 'package:citizen_user/creator/page.dart' show CreatorPage, CreatorTierCard;
-import 'package:citizen_user/identity/badge.dart' show IdentityBadge, identityBadgeStyle;
+import 'package:citizen_user/creator/page.dart'
+    show CreatorPage, CreatorTierCard;
+import 'package:citizen_user/identity/badge.dart'
+    show IdentityBadge, identityBadgeStyle;
 import 'package:citizen_user/membership/page.dart' show MembershipPage;
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:provider/provider.dart';
-import '../fixtures.dart' show CreatorTestSecurity, CreatorTestService, CreatorTestUser, creatorTestApp;
+import '../fixtures.dart'
+    show
+        CreatorTestSecurity,
+        CreatorTestService,
+        CreatorTestUser,
+        creatorTestApp;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/identity/registration.dart' show RegisterIdentitySheet;
+import 'package:citizen_user/identity/registration.dart'
+    show RegisterIdentitySheet;
 
 void main() {
   group('creator_api_test', suite70);
@@ -490,7 +518,7 @@ void suite71() {
     expect(find.byType(MembershipPage), findsOneWidget);
     expect(find.widgetWithText(AppBar, '会员｜订阅'), findsOneWidget);
     final before = reader.calls.length;
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(getSubscribe(), findsOneWidget);
     expect(reader.calls.length, before);
@@ -512,7 +540,7 @@ void suite71() {
     await tester.tap(find.text('进入'));
     await tester.pumpAndSettle();
     final before = reader.calls.length;
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     head = f.block(104);
     await source.refresh();
@@ -775,7 +803,7 @@ Widget _creatorApp({required Widget home, CidBusinessGate? gate}) =>
               ),
             ),
           ),
-      child: MaterialApp(home: home),
+      child: TestLanguageApp(home: home),
     );
 
 class _PendingCreatorService implements CreatorService {
@@ -847,7 +875,7 @@ void suite73() {
             ),
             Provider<CidBusinessGate>.value(value: gate),
           ],
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: CreatorPage(service: _PendingCreatorService()),
           ),
         ),
@@ -975,7 +1003,7 @@ void suite73() {
           Provider<SquareSessionProvider>.value(value: sessions),
           Provider<CidBusinessGate>.value(value: gate),
         ],
-        child: const MaterialApp(home: CreatorPage()),
+        child: const TestLanguageApp(home: CreatorPage()),
       ),
     );
     await tester.pumpAndSettle();

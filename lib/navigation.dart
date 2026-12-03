@@ -22,7 +22,6 @@ import 'package:citizen_citizen/proposal/detail.dart'
     show MultisigProposalDetailPage;
 import 'package:citizen_user/identity/page.dart' show MyIdPage;
 import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/security/access.dart';
 
 import 'dart:async';
@@ -37,6 +36,7 @@ import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show IdentityBinding;
 import 'package:citizen_offchain/payment.dart' show proceedOffchainPayment;
 import 'package:citizen_system/theme.dart';
+import 'package:language/language.dart';
 
 // 提供跨业务页面工厂，保持导航装配集中于根应用。 / Provide a cross-business page factory to keep the navigation assembly concentrated in the root application.
 
@@ -351,7 +351,7 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
           Padding(
             padding: EdgeInsets.all(AppLayout.scaledValue(16)),
             child: Text(
-              '选择要绑定到该身份CID号的账户',
+              Language.of(sheetContext).uiSelectTheAccountTo,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 16),
                 fontWeight: FontWeight.w600,

@@ -8,6 +8,7 @@ import 'package:chat/call/protocol.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:language/language.dart';
 
 // 展示语音或视频通话状态，并提供接听、挂断和媒体控制。 / Display the status of voice or video calls, and provide answering, hanging up and media control.
 
@@ -35,8 +36,9 @@ Future<void> openOutgoingCallPage(
     ).push<void>(MaterialPageRoute(builder: (_) => CallPage(handle: handle)));
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('当前无法发起通话')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Language.of(context).uiUnableToInitiateA)),
+      );
     }
   }
 }
@@ -44,8 +46,9 @@ Future<void> openOutgoingCallPage(
 Future<void> openIncomingCallPage(
   BuildContext context,
   ChatCallHandle handle,
-) => Navigator.of(context)
-    .push<void>(MaterialPageRoute(builder: (_) => CallPage(handle: handle)));
+) => Navigator.of(
+  context,
+).push<void>(MaterialPageRoute(builder: (_) => CallPage(handle: handle)));
 
 class CallPage extends StatefulWidget {
   const CallPage({super.key, required this.handle});

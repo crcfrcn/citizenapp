@@ -68,6 +68,7 @@ import 'package:citizen_user/identity/badge.dart' show IdentityBadge;
 import 'package:citizen_user/identity/registration.dart'
     show RegisterIdentitySheet;
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:citizen_testing/profile.dart' hide sampleProfile;
 import 'package:citizen_testing/profile.dart' as fixtures;
 
@@ -417,7 +418,7 @@ void _registerProfile() {
             Provider<MyIdService>.value(value: registration),
             Provider<FinalizedIdentityResolver>.value(value: resolver),
           ],
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: MyTab(
               walletStateReader: _FakeWallet(_testWallet).getWalletState,
               currentUserContext: _UnregisteredLocalUser(),
@@ -478,7 +479,7 @@ void _registerProfile() {
           value: _ReadyBusinessGate(),
           child: Provider<CitizenSdk>.value(
             value: _sdkHarness.sdk,
-            child: MaterialApp(
+            child: TestLanguageApp(
               home: MyTab(
                 walletStateReader: _FakeWallet(_testWallet).getWalletState,
                 currentUserContext: _UnboundLocalUser(),
@@ -548,7 +549,7 @@ void _registerProfile() {
             Provider<CidBusinessGate>.value(value: _ReadyBusinessGate()),
             Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
           ],
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: MyTab(
               walletStateReader: _FakeWallet(_testWallet).getWalletState,
               currentUserContext: _CachedIdentityCache(),
@@ -574,7 +575,7 @@ void _registerProfile() {
       findsOneWidget,
     );
     expect(find.text('去订阅平台会员'), findsNothing);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     head = light.block(104);
     await source.refresh();
@@ -657,7 +658,7 @@ void _registerProfile() {
             ChangeNotifierProvider<ChainDataService>.value(value: source),
             Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
           ],
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: MyTab(
               walletStateReader: _FakeWallet(_testWallet).getWalletState,
               currentUserContext: _CachedIdentityCache(),
@@ -679,7 +680,7 @@ void _registerProfile() {
       await tester.pumpAndSettle();
       expect(find.byType(MembershipPage), findsOneWidget);
       expect(find.text('当前会员'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
     }
     expect((headReads, gets, reader.priceCalls.length), before);
@@ -704,7 +705,7 @@ void _registerProfile() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             theme: AppTheme.lightTheme,
             home: MyTab(
               walletStateReader: _FakeWallet(wallet).getWalletState,
@@ -802,7 +803,7 @@ void _registerProfile() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: MyTab(
               walletStateReader: () {
                 reads.add('wallet');
@@ -868,7 +869,7 @@ void _registerProfile() {
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
-          child: MaterialApp(
+          child: TestLanguageApp(
             home: MyTab(
               walletStateReader: _FakeWallet(wallet).getWalletState,
               currentUserContext: _CachedIdentityCache(),

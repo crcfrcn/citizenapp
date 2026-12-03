@@ -3,10 +3,16 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
-import 'package:citizen_user/profile/data.dart' show CitizenProfile, CitizenProfileCache, ProfileAssetResult, ProfileAssetService;
+import 'package:citizen_user/profile/data.dart'
+    show
+        CitizenProfile,
+        CitizenProfileCache,
+        ProfileAssetResult,
+        ProfileAssetService;
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:flutter/material.dart';
+import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_user/profile/edit.dart' show CitizenProfileEditPage;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
@@ -49,7 +55,7 @@ Widget _wrap(
   _FakeProfileCache? cache,
   ProfileAssetService? assetService,
 }) {
-  return MaterialApp(
+  return TestLanguageApp(
     home: CitizenProfileEditPage(
       cidNumber: sampleProfile().cidNumber!,
       initialProfile: sampleProfile(displayName: '旧名', profileBio: '旧签名'),

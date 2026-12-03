@@ -4,6 +4,7 @@ import 'package:chat/compose/panel.dart';
 import 'package:chat/compose/sticker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证私聊功能动作及群聊转账和通话限制。 / Verify the action of private chat function and group chat transfer and call restrictions.
 
@@ -11,7 +12,7 @@ void _registerComposerActionPanel() {
   testWidgets('direct chat exposes seven actions', (tester) async {
     final actions = <ChatComposerAction>[];
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ComposerActionPanel(isGroup: false, onAction: actions.add),
         ),
@@ -25,7 +26,7 @@ void _registerComposerActionPanel() {
   testWidgets('group chat hides transfer and disables calls', (tester) async {
     final actions = <ChatComposerAction>[];
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: ComposerActionPanel(isGroup: true, onAction: actions.add),
         ),
@@ -47,7 +48,7 @@ void _registerStickerPanel() {
     String? pickedPack;
     String? pickedId;
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: StickerPanel(
             onPick: (packId, stickerId) {
@@ -58,7 +59,8 @@ void _registerStickerPanel() {
         ),
       ),
     );
-    await tester.pump(); // 不 settle:Image.asset 异步解码不阻塞交互 / Not settle: Image.asset asynchronous decoding does not block interaction
+    await tester
+        .pump(); // 不 settle:Image.asset 异步解码不阻塞交互 / Not settle: Image.asset asynchronous decoding does not block interaction
 
     // 首个分类(表情)默认展示,点第一个贴纸 grinning_face。 / The first category (emoji) is displayed by default, and click the first sticker grinning_face.
     await tester.tap(find.byKey(const ValueKey('sticker-grinning_face')));
@@ -70,7 +72,7 @@ void _registerStickerPanel() {
 
   testWidgets('渲染四个分类 Tab', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(body: StickerPanel(onPick: (_, _) {})),
       ),
     );

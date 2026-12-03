@@ -4,17 +4,27 @@ import 'dart:async';
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_testing/chain.dart' as f;
 import 'package:citizen_testing/database.dart';
-import 'package:citizen_user/creator/service.dart' show CreatorApiException, CreatorOverview, CreatorPageData, CreatorPlan, CreatorSubscriptionState, CreatorView;
+import 'package:citizen_user/creator/service.dart'
+    show
+        CreatorApiException,
+        CreatorOverview,
+        CreatorPageData,
+        CreatorPlan,
+        CreatorSubscriptionState,
+        CreatorView;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/membership/service.dart' show MembershipRevision;
 import 'package:citizen_user/notifications.dart' show Notifications;
 import 'package:citizen_user/api.dart' show SquareApiClient, SquareSession;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../fixtures.dart' show CreatorTestService, CreatorTestUser, creatorTestApp;
+import '../fixtures.dart'
+    show CreatorTestService, CreatorTestUser, creatorTestApp;
 import 'package:citizen_user/creator/button.dart' show CreatorSubscribeButton;
-import 'package:citizen_user/creator/subscription.dart' show CreatorSubscribeService;
+import 'package:citizen_user/creator/subscription.dart'
+    show CreatorSubscribeService;
 import 'package:citizen_testing/profile.dart';
+import 'package:citizen_testing/language.dart';
 
 void main() {
   group('creator_notification_refresh_test', suite72);
@@ -137,7 +147,7 @@ void suite98() {
     bool throwCreator = false,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestLanguageApp(
         home: Scaffold(
           body: CreatorSubscribeButton(
             creatorCid: 'CN001-CTZN-000000001-2026',

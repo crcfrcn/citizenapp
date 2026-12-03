@@ -18,6 +18,7 @@ import 'package:citizen_wallet/onboarding/input.dart'
 import 'dart:async';
 
 import 'package:citizen_system/security/access.dart';
+import 'package:language/language.dart';
 
 // 提供首次钱包词数选择、创建及冷账户导入入口并等待备份完成。 / Provide the first wallet word selection, creation and cold account import entrance and wait for the backup to be completed.
 
@@ -156,12 +157,12 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
         await showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('创建钱包失败'),
+            title: Text(Language.of(context).uiFailedToCreateWallet),
             content: Text(walletOperationErrorMessage(e)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('重试'),
+                child: Text(Language.of(context).retry),
               ),
             ],
           ),
@@ -227,7 +228,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
                   ),
                   SizedBox(height: AppLayout.scaled(context, 16)),
                   Text(
-                    '创建钱包',
+                    Language.of(context).uiCreateWallet,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 20),
@@ -237,8 +238,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
                   ),
                   SizedBox(height: AppLayout.scaled(context, 8)),
                   Text(
-                    '钱包账户是 公民App 唯一的账户，请务必妥善保存助记词和钱包密码（如设置），'
-                    '若丢失或遗忘将永久无法找回。',
+                    Language.of(context).walletWalletAccountsAreThe,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 13),
@@ -252,7 +252,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
                     SizedBox(height: AppLayout.scaled(context, 16)),
                   ],
                   Text(
-                    '助记词长度',
+                    Language.of(context).walletRecoveryPhraseLength,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 12),
                       color: AppTheme.textTertiary,
@@ -314,13 +314,17 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
                     height: AppLayout.scaled(context, 48),
                     child: FilledButton(
                       onPressed: canCreate ? _create : null,
-                      child: Text(_creating ? '创建中…' : '创建钱包'),
+                      child: Text(
+                        _creating
+                            ? Language.of(context).creating
+                            : Language.of(context).uiCreateWallet,
+                      ),
                     ),
                   ),
                   if (_deviceSecure == false) ...[
                     SizedBox(height: AppLayout.scaled(context, 10)),
                     Text(
-                      '开启系统锁屏后可创建',
+                      Language.of(context).uiYouCanCreateIt,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: AppLayout.scaled(context, 11),
@@ -339,13 +343,19 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
                         Expanded(
                           child: TextButton(
                             onPressed: canCreate ? _openImport : null,
-                            child: const Text('导入助记词'),
+                            child: Text(
+                              Language.of(
+                                context,
+                              ).walletImportRecoveryPhrase,
+                            ),
                           ),
                         ),
                         Expanded(
                           child: TextButton(
                             onPressed: _creating ? null : _openColdImport,
-                            child: const Text('导入冷钱包'),
+                            child: Text(
+                              Language.of(context).uiImportColdWallet,
+                            ),
                           ),
                         ),
                       ],
@@ -378,7 +388,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
               SizedBox(width: AppLayout.scaledValue(8)),
               Expanded(
                 child: Text(
-                  '未检测到系统锁屏',
+                  Language.of(context).uiSystemLockScreenNot,
                   style: TextStyle(
                     fontSize: AppLayout.scaledValue(13),
                     fontWeight: FontWeight.w600,
@@ -392,8 +402,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
           Padding(
             padding: EdgeInsets.only(left: AppLayout.scaledValue(26)),
             child: Text(
-              '钱包密钥依赖系统锁屏保护。请先在系统设置中开启屏幕锁定'
-              '（数字密码、图案或生物识别），再返回创建。',
+              Language.of(context).walletWalletKeysDependOn,
               style: TextStyle(
                 fontSize: AppLayout.scaledValue(12),
                 height: 1.55,
@@ -406,7 +415,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
             padding: EdgeInsets.only(left: AppLayout.scaledValue(26)),
             child: OutlinedButton(
               onPressed: _probeDeviceSecure,
-              child: const Text('重新检测'),
+              child: Text(Language.of(context).uiRetest),
             ),
           ),
         ],
@@ -459,7 +468,9 @@ class _WordCountCard extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          '$wordCount 个助记词',
+                          Language.of(
+                            context,
+                          ).walletRecoveryWords((wordCount).toString()),
                           style: TextStyle(
                             fontSize: AppLayout.scaled(context, 15),
                             fontWeight: FontWeight.w600,
@@ -482,7 +493,7 @@ class _WordCountCard extends StatelessWidget {
                               ),
                             ),
                             child: Text(
-                              '推荐',
+                              Language.of(context).uiRecommended,
                               style: TextStyle(
                                 fontSize: AppLayout.scaled(context, 10.5),
                                 fontWeight: FontWeight.w500,
@@ -627,12 +638,12 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('导入失败'),
+          title: Text(Language.of(context).uiImportFailed),
           content: Text(walletOperationErrorMessage(e)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('重试'),
+              child: Text(Language.of(context).retry),
             ),
           ],
         ),
@@ -669,7 +680,9 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('输入助记词')),
+      appBar: AppBar(
+        title: Text(Language.of(context).walletEnterRecoveryPhrase),
+      ),
       body: ListView(
         padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
         children: [
@@ -681,7 +694,11 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
             Text(_importError!, style: const TextStyle(color: AppTheme.danger)),
           FilledButton(
             onPressed: _isImporting ? null : _import,
-            child: Text(_isImporting ? '导入中...' : '确认导入'),
+            child: Text(
+              _isImporting
+                  ? Language.of(context).importing
+                  : Language.of(context).confirmImport,
+            ),
           ),
         ],
       ),

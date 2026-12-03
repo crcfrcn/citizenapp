@@ -1,20 +1,32 @@
 // 展示会员状态、价格、用量、权益详情及操作界面。 / Display membership status, price, usage, details of rights and interests and operation interface.
 
 import 'package:citizen_system/format.dart';
-import 'package:citizen_user/identity/registration.dart' show startCidRegistrationFlow;
+import 'package:citizen_user/identity/registration.dart'
+    show startCidRegistrationFlow;
 import 'package:citizen_chain/service.dart';
 import 'dart:async';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, SquareSessionStatus, SquareSessionStatusText;
-import 'package:citizen_user/api.dart' show SquareMembershipPlan, SquareMembershipState, SquareMembershipUsageState, SquareResourceAuthorization;
-import 'package:citizen_user/membership/service.dart' show SubscriptionException, SubscriptionService;
-import 'package:citizen_user/identity/state.dart' show CidBusinessGate, FinalizedIdentityResolver;
-import 'package:citizen_user/identity/badge.dart' show IdentityBadge, identityBadgeStyle;
+import 'package:citizen_user/identity/session.dart'
+    show SquareSessionProvider, SquareSessionStatus, SquareSessionStatusText;
+import 'package:citizen_user/api.dart'
+    show
+        SquareMembershipPlan,
+        SquareMembershipState,
+        SquareMembershipUsageState,
+        SquareResourceAuthorization;
+import 'package:citizen_user/membership/service.dart'
+    show SubscriptionException, SubscriptionService;
+import 'package:citizen_user/identity/state.dart'
+    show CidBusinessGate, FinalizedIdentityResolver;
+import 'package:citizen_user/identity/badge.dart'
+    show IdentityBadge, identityBadgeStyle;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/context.dart' show CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/context.dart'
+    show CurrentUserContext, IdentityBinding;
+import 'package:language/language.dart';
 
 // 展示会员链上状态、价格及独立云端额度用量和订阅操作。 / Display the status, price and independent cloud quota usage and subscription operation on the membership chain.
 
@@ -533,7 +545,7 @@ class _MembershipPageState extends State<MembershipPage>
     // 随后的链上交易继续执行最终状态校验。 / Subsequent on-chain transactions continue to perform the final status check.
     return Scaffold(
       appBar: AppBar(
-        title: const Text('会员｜订阅'),
+        title: Text(Language.of(context).uiMemberSubscription),
         centerTitle: true,
         actions: [
           if (_unregistered)
@@ -545,12 +557,14 @@ class _MembershipPageState extends State<MembershipPage>
                     await _load(forceRefresh: true);
                   }
                 },
-                child: const Text('注册'),
+                child: Text(Language.of(context).uiRegister),
               ),
             )
           else
             IconButton(
-              tooltip: '刷新',
+              tooltip: MaterialLocalizations.of(
+                context,
+              ).refreshIndicatorSemanticLabel,
               onPressed: _chainLoading || _busy ? null : _retryLoad,
               icon: const Icon(Icons.refresh),
             ),
@@ -586,9 +600,18 @@ class _MembershipPageState extends State<MembershipPage>
           ),
         if (state.cleanupAfter case final deadline?)
           ListTile(
-            title: const Text('会员存储超额'),
+            title: Text(Language.of(context).uiMemberStorageExcess),
             subtitle: Text(
-              '请在 ${MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(deadline))} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(deadline)))} 前降低存储用量或恢复会员，届时服务端将回收超额内容。',
+              Language.of(context).uiPleaseReduceStorageUsage(
+                (MaterialLocalizations.of(context).formatMediumDate(
+                  DateTime.fromMillisecondsSinceEpoch(deadline),
+                )).toString(),
+                (MaterialLocalizations.of(context).formatTimeOfDay(
+                  TimeOfDay.fromDateTime(
+                    DateTime.fromMillisecondsSinceEpoch(deadline),
+                  ),
+                )).toString(),
+              ),
             ),
           ),
         if (state.hasSubscriptionWindow) _ActiveMembershipBanner(state: state),
@@ -643,7 +666,7 @@ class _MembershipPageState extends State<MembershipPage>
         ),
         SizedBox(height: AppLayout.scaledValue(10)),
         Text(
-          '左右滑动切换会员档',
+          Language.of(context).uiSwipeLeftOrRight,
           style: TextStyle(
             color: AppTheme.textTertiary,
             fontSize: AppLayout.scaledValue(12),
@@ -814,7 +837,14 @@ class _MembershipTierCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildHeader(level, tierColor, onTier, isCurrentTier, priceFen),
+          _buildHeader(
+            context,
+            level,
+            tierColor,
+            onTier,
+            isCurrentTier,
+            priceFen,
+          ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -892,7 +922,7 @@ class _MembershipTierCard extends StatelessWidget {
                       child: Row(
                         children: [
                           Text(
-                            '查看详细权益',
+                            Language.of(context).uiViewDetailedBenefits,
                             style: TextStyle(
                               color: tierColor,
                               fontSize: AppLayout.scaled(context, 13),
@@ -934,6 +964,7 @@ class _MembershipTierCard extends StatelessWidget {
   }
 
   Widget _buildHeader(
+    BuildContext context,
     String level,
     Color tierColor,
     Color onTier,
@@ -954,7 +985,7 @@ class _MembershipTierCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '会员订阅',
+          Language.of(context).membershipSubscription,
           style: TextStyle(
             color: onTier.withValues(alpha: 0.82),
             fontSize: AppLayout.scaledValue(12),
@@ -1006,7 +1037,7 @@ class _MembershipTierCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppLayout.scaledValue(999)),
             ),
             child: Text(
-              '当前会员',
+              Language.of(context).currentMembership,
               style: TextStyle(
                 color: onTier,
                 fontSize: AppLayout.scaledValue(11),
@@ -1038,7 +1069,11 @@ class _MembershipTierCard extends StatelessWidget {
             ),
             SizedBox(width: AppLayout.scaledValue(6)),
             Text(
-              priceFen == null ? '—' : '${formatFen(BigInt.from(priceFen))} 元',
+              priceFen == null
+                  ? '—'
+                  : Language.of(
+                      context,
+                    ).yuan(formatFen(BigInt.from(priceFen))),
               style: TextStyle(
                 color: onTier,
                 fontSize: AppLayout.scaledValue(17),
@@ -1049,7 +1084,7 @@ class _MembershipTierCard extends StatelessWidget {
         ),
         if (priceFen != null)
           Text(
-            '/月',
+            Language.of(context).month,
             style: TextStyle(
               color: onTier.withValues(alpha: 0.82),
               fontSize: AppLayout.scaledValue(11),
@@ -1367,7 +1402,10 @@ class _LoadFailureBanner extends StatelessWidget {
               ),
             ),
           ),
-          TextButton(onPressed: onRetry, child: const Text('重试')),
+          TextButton(
+            onPressed: onRetry,
+            child: Text(Language.of(context).retry),
+          ),
         ],
       ),
     );
@@ -1516,11 +1554,14 @@ class MembershipDetailPage extends StatelessWidget {
     final tierColor = _detailTierColor(level);
     final onTier = _detailOnColor(level);
     return Scaffold(
-      appBar: AppBar(title: const Text('会员详情'), centerTitle: true),
+      appBar: AppBar(
+        title: Text(Language.of(context).uiMemberDetails),
+        centerTitle: true,
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          _header(level, tierColor, onTier),
+          _header(context, level, tierColor, onTier),
           SizedBox(height: AppLayout.scaled(context, 16)),
           _section(tierColor, Icons.chat_bubble_outline, '聊天', [
             _row('消息', '文字、表情、贴纸、图片'),
@@ -1629,7 +1670,12 @@ class MembershipDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _header(String level, Color tierColor, Color onTier) {
+  Widget _header(
+    BuildContext context,
+    String level,
+    Color tierColor,
+    Color onTier,
+  ) {
     // 与三档会员卡一致：自由金底使用主文字色，深色档位使用纯白公民币标志。 / Consistent with the three-speed membership card: the free gold bottom uses the main text color, and the dark gear uses the pure white citizen coin logo.
     final gmbMarkColor = level == 'freedom'
         ? AppTheme.textPrimary
@@ -1649,7 +1695,7 @@ class MembershipDetailPage extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '会员订阅',
+                  Language.of(context).membershipSubscription,
                   style: TextStyle(
                     color: onTier.withValues(alpha: 0.82),
                     fontSize: AppLayout.scaledValue(12),
@@ -1691,7 +1737,9 @@ class MembershipDetailPage extends StatelessWidget {
                   Text(
                     priceFen == null
                         ? '—'
-                        : '${formatFen(BigInt.from(priceFen!))} 元',
+                        : Language.of(
+                            context,
+                          ).yuan(formatFen(BigInt.from(priceFen!))),
                     style: TextStyle(
                       color: onTier,
                       fontSize: AppLayout.scaledValue(18),
@@ -1702,7 +1750,7 @@ class MembershipDetailPage extends StatelessWidget {
               ),
               if (priceFen != null)
                 Text(
-                  '/月',
+                  Language.of(context).month,
                   style: TextStyle(
                     color: onTier.withValues(alpha: 0.82),
                     fontSize: AppLayout.scaledValue(11),

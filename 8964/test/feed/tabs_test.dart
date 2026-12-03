@@ -8,6 +8,7 @@ import 'package:citizen_testing/database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
+import 'package:citizen_testing/language.dart';
 
 // 验证分类顺序规范及真实重开后保留最后拖动结果。 / Verify the classification sequence specification and keep the last drag result after real reopening.
 
@@ -78,7 +79,7 @@ void _registerSquareTabOrderStore() {
 // 验证分类交互、未读计数、窄屏及拖动完成后提交。 / Verify the classification interaction, unread count, narrow screen and submit after dragging.
 
 void _registerSquareFeedTabs() {
-  Widget wrap(Widget child) => MaterialApp(
+  Widget wrap(Widget child) => TestLanguageApp(
     theme: AppTheme.lightTheme,
     home: Scaffold(body: child),
   );
