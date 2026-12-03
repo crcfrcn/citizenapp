@@ -738,36 +738,38 @@ void _registerHome() {
     );
   });
 
-  testWidgets('网络菜单读取真实195国目录，只能重选当前中国链且不更改语言或SDK网络', (tester) async {
+  testWidgets('网络搜索弹层读取195国，保留真实SDK网络与启用限制', (tester) async {
     tester.view.physicalSize = const Size(411, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final network = CitizenSdkTestFixture.network('CN');
     final countries = CitizenSdk.networks();
-    expect(countries.length, 195);
-    expect(
-      countries
-          .where((country) => country.enabled)
-          .map((country) => country.countryCode),
-      ['CN'],
-    );
+    expect(countries, hasLength(195));
+    expect(countries.where((v) => v.enabled).map((v) => v.countryCode), ['CN']);
     final language = AppLanguage.instance.selectedTag;
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: network,
-        child: TestLanguageApp(
-          home: SettingsPage(
-            homeTabPreferenceReader: () async => false,
-            homeTabPreferenceWriter: (_) async {},
-          ),
+    Widget page({bool large = false}) => Provider<CitizenNetwork>.value(
+      value: network,
+      child: TestLanguageApp(
+        builder: large
+            ? (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(2),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              )
+            : null,
+        home: SettingsPage(
+          homeTabPreferenceReader: () async => false,
+          homeTabPreferenceWriter: (_) async {},
         ),
       ),
     );
+    await tester.pumpWidget(page());
     await pumpUntilSettingVisible(tester);
     final row = find.byKey(const ValueKey('network-setting-tile'));
     final languageRow = find.byKey(const ValueKey('language-setting-tile'));
-    final dropdown = find.byKey(const ValueKey('network-setting-dropdown'));
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     expect(find.text('选择网络'), findsOneWidget);
@@ -784,34 +786,65 @@ void _registerHome() {
       ),
       findsOneWidget,
     );
-    final menu = tester.widget<DropdownButton<String>>(dropdown);
-    final languageMenu = tester.widget<DropdownButton<String?>>(
-      find.byKey(const ValueKey('language-setting-dropdown')),
-    );
-    expect(menu.value, network.countryCode);
-    expect(menu.menuMaxHeight, languageMenu.menuMaxHeight);
-    expect(menu.borderRadius, languageMenu.borderRadius);
-    expect(menu.items!.length, countries.length);
-    expect(menu.items!.first.value, 'CN');
+    final centre = tester
+        .getCenter(find.byKey(const ValueKey('network-setting-label')))
+        .dy;
+    for (final key in ['network-setting-value', 'network-setting-arrow']) {
+      expect(
+        tester.getCenter(find.byKey(ValueKey(key))).dy,
+        closeTo(centre, 0.01),
+      );
+    }
     expect(
-      menu.items!
-          .skip(1)
-          .map(
-            (item) => countries
-                .singleWhere((c) => c.countryCode == item.value)
-                .cc58Format,
-          )
-          .toList(),
-      orderedEquals(
-        (countries
-            .where((c) => c.countryCode != 'CN')
-            .map((c) => c.cc58Format!)
-            .toList()
-          ..sort()),
-      ),
+      tester.getCenter(find.byIcon(Icons.language_rounded)).dy,
+      closeTo(centre, 0.01),
     );
-    for (final item in menu.items!) {
-      final code = item.value!;
+    expect(
+      find.byKey(const ValueKey('network-setting-dropdown')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: row, matching: find.byIcon(Icons.arrow_drop_down)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: row, matching: find.byType(RotatedBox)),
+      findsNothing,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('network-search-field'));
+    expect(find.text('选择网络'), findsOneWidget);
+    expect(find.text('请输入国家或编号搜索'), findsOneWidget);
+    expect(
+      tester
+          .widget<SizedBox>(find.byKey(const ValueKey('network-picker')))
+          .height,
+      closeTo(1400 * 0.7 + 72, 0.01),
+    );
+    final list = find.byKey(const ValueKey('network-options'));
+    final delegate =
+        tester.widget<ListView>(list).childrenDelegate
+            as SliverChildBuilderDelegate;
+    expect(delegate.childCount, 195);
+    final prefixes = <int>[];
+    for (var i = 0; i < countries.length; i++) {
+      final tile = delegate.builder(tester.element(list), i)! as ListTile;
+      final code = (tile.key! as ValueKey<String>).value.substring(
+        'network-option-'.length,
+      );
+      final country = countries.singleWhere((v) => v.countryCode == code);
+      prefixes.add(country.cc58Format!);
+      expect(tile.subtitle, isNull);
+      expect(tile.minTileHeight, kMinInteractiveDimension);
+      expect(
+        tile.contentPadding,
+        const EdgeInsetsDirectional.only(start: 16, end: 24),
+      );
+      expect(tile.horizontalTitleGap, 16);
+      expect(tile.enabled, country.enabled);
+      expect(tile.onTap == null, !country.enabled);
+      expect(tile.trailing != null, code == 'CN');
       final asset =
           'packages/language/flags/${code == 'CN' ? 'cn.png' : '${code.toLowerCase()}.svg'}';
       expect(
@@ -826,80 +859,50 @@ void _registerHome() {
           picture.picture.dispose();
         });
       }
-      expect(
-        item.enabled,
-        countries
-            .singleWhere((country) => country.countryCode == item.value)
-            .enabled,
-      );
     }
-    final centre = tester
-        .getCenter(find.byKey(const ValueKey('network-setting-label')))
-        .dy;
-    for (final key in ['network-setting-value', 'network-setting-arrow']) {
-      expect(
-        tester.getCenter(find.byKey(ValueKey(key))).dy,
-        closeTo(centre, 0.01),
-      );
-    }
+    expect(prefixes.take(4), [2027, 1, 2, 3]);
+    expect(prefixes.skip(1), orderedEquals(prefixes.skip(1).toList()..sort()));
+    final cn = find.byKey(const ValueKey('network-option-CN'));
     expect(
-      tester.getCenter(find.byIcon(Icons.language_rounded)).dy,
-      closeTo(centre, 0.01),
+      tester.getSize(
+        find.descendant(of: cn, matching: find.byType(ClipRect)).first,
+      ),
+      const Size(20, 14),
     );
-    expect((menu.icon as Icon).icon, Icons.chevron_right);
-    expect(
-      find.descendant(of: row, matching: find.byIcon(Icons.arrow_drop_down)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: row, matching: find.byType(RotatedBox)),
-      findsNothing,
-    );
-    final disabled = menu.items!.firstWhere((item) => !item.enabled);
-    final disabledCountry = countries.singleWhere(
-      (country) => country.countryCode == disabled.value,
-    );
-    final disabledLabel = Language.of(
-      tester.element(row),
-    ).citizenChain(disabledCountry.countryName['short_name_zh']!);
-    await tester.tap(dropdown);
+    await tester.enterText(search, '  uS  ');
     await tester.pumpAndSettle();
+    final us = find.byKey(const ValueKey('network-option-US'));
+    expect(us, findsOneWidget);
+    expect(tester.widget<ListTile>(us).enabled, isFalse);
+    await tester.tap(us, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(search, findsOneWidget);
+    expect(tester.element(row).read<CitizenNetwork>(), same(network));
+    await tester.enterText(search, '不存在的国家');
+    await tester.pumpAndSettle();
+    expect(find.text('未找到匹配网络'), findsOneWidget);
+    await tester.enterText(search, '2027');
+    await tester.pumpAndSettle();
+    expect(cn, findsOneWidget);
     expect(
-      tester.widget<Text>(find.text(disabledLabel).hitTestable()).style!.color,
-      AppTheme.textTertiary,
+      tester
+          .widget<ListView>(find.byKey(const ValueKey('network-options')))
+          .childrenDelegate
+          .estimatedChildCount,
+      1,
     );
-    await tester.tap(find.text(disabledLabel).hitTestable());
+    await tester.enterText(search, '中国');
     await tester.pumpAndSettle();
-    expect(find.text(disabledLabel).hitTestable(), findsOneWidget);
-    expect(tester.widget<DropdownButton<String>>(dropdown).value, 'CN');
-    await tester.tap(find.text('中国公民链').hitTestable());
+    expect(cn, findsOneWidget);
+    await tester.tap(cn);
     await tester.pumpAndSettle();
-    expect(find.text(disabledLabel).hitTestable(), findsNothing);
+    expect(search, findsNothing);
     expect(tester.element(row).read<CitizenNetwork>(), same(network));
     expect(AppLanguage.instance.selectedTag, language);
     for (final size in [const Size(375, 812), const Size(812, 375)]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(
-        Provider<CitizenNetwork>.value(
-          value: network,
-          child: TestLanguageApp(
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(2),
-                disableAnimations: true,
-              ),
-              child: child!,
-            ),
-            home: SettingsPage(
-              homeTabPreferenceReader: () async => false,
-              homeTabPreferenceWriter: (_) async {},
-            ),
-          ),
-        ),
-      );
-      // 窄视口下应用卡片由ListView延迟创建，先等设置加载，再实际滚动到该行。
-      // Wait for settings, then scroll to build the application card in a small lazy viewport.
+      await tester.pumpWidget(page(large: true));
       for (var i = 0; i < 100 && find.text('安全').evaluate().isEmpty; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -914,11 +917,15 @@ void _registerHome() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(dropdown);
+      await tester.tap(row);
       await tester.pumpAndSettle();
-      expect(find.text('中国公民链').hitTestable(), findsOneWidget);
+      expect(cn.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('中国公民链').hitTestable());
+      await tester.enterText(search, 'CN');
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(cn);
       await tester.pumpAndSettle();
     }
     await tester.pumpWidget(const SizedBox.shrink());

@@ -35,7 +35,10 @@ class AppLog {
 
   /// 钱包门禁失败只记录SDK枚举和精确命中的固定原因；未知文本绝不回显。 / The failure of wallet access control only records the fixed reasons for SDK enumeration and precise hit; unknown text will never be echoed.
   /// 同一安全行供设备日志及门禁诊断页使用，不读取或保存钱包记录。 / The same security line is used for the device log and access control diagnosis page, and the wallet records are not read or saved.
-  static String walletFailure(Object error) {
+  static String walletFailure(
+    Object error, {
+    String method = 'getWalletState',
+  }) {
     const reasons = <(CitizenSdkErrorCode, String), String>{
       (
         CitizenSdkErrorCode.integrity,
@@ -120,6 +123,15 @@ class AppLog {
       code = error.code.name;
       stage = error.stage.name;
       reason = reasons[(error.code, error.message)] ?? 'other';
+    } else if (error is MissingPluginException) {
+      code = 'missing_plugin';
+      stage = 'platform';
+      reason = 'channel_missing';
+    } else if (error is PlatformException &&
+        error.code == 'system_protection_unavailable') {
+      code = 'system_protection';
+      stage = 'platform';
+      reason = 'unavailable';
     } else if (error is TimeoutException) {
       code = 'timeout';
       stage = 'provider';
@@ -127,8 +139,16 @@ class AppLog {
     } else {
       code = stage = reason = 'other';
     }
+    const methods = {
+      'getWalletState',
+      'startup',
+      'startup_cleanup',
+      'startup_language',
+      'startup_sdk',
+    };
+    final safeMethod = methods.contains(method) ? method : 'other';
     final line =
-        '[CitizenWallet] method=getWalletState code=$code stage=$stage reason=$reason';
+        '[CitizenWallet] method=$safeMethod code=$code stage=$stage reason=$reason';
     try {
       debugPrintSynchronously(line);
     } on Object {

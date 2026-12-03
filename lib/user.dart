@@ -441,9 +441,7 @@ class _ProfilePageState extends State<MyTab> {
     } catch (_) {
       if (!mounted) return null;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).uiFailedToReadLocal2266),
-        ),
+        SnackBar(content: Text(Language.of(context).uiFailedToReadLocal2266)),
       );
       return null;
     }
@@ -1345,9 +1343,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              Language.of(context).uiBlacklistReadingFailedPlease,
-            ),
+            content: Text(Language.of(context).uiBlacklistReadingFailedPlease),
           ),
         );
       }
@@ -1910,20 +1906,15 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() {});
   }
 
-  // 语言和网络共用同一选择行和菜单，箭头沿用隐私设置的向右线框图标。
-  // Language and network share row/menu geometry and the privacy row's right chevron.
-  Widget _buildChoiceTile<T>({
+  // 语言下拉和网络弹层共用设置行；菜单交互分别由各自入口持有。
+  Widget _buildChoiceRow({
     required String name,
     required IconData icon,
     required String title,
-    required T? value,
-    required List<DropdownMenuItem<T>> items,
-    required List<Widget> Function(BuildContext) selectedItemBuilder,
-    required ValueChanged<T?>? onChanged,
-  }) => SizedBox(
-    key: ValueKey('$name-setting-tile'),
-    height: AppLayout.serviceEntryHeight(context),
-    child: Padding(
+    required Widget trailing,
+    VoidCallback? onTap,
+  }) {
+    final row = Padding(
       padding: EdgeInsets.symmetric(
         horizontal: AppLayout.scaledValue(16),
         vertical: AppLayout.scaledValue(4),
@@ -1946,29 +1937,44 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          Flexible(
-            child: DropdownButton<T>(
-              key: ValueKey('$name-setting-dropdown'),
-              value: value,
-              menuMaxHeight: AppLayout.scaled(context, 700),
-              borderRadius: BorderRadius.circular(
-                AppLayout.scaledValue(AppTheme.radiusLg),
-              ),
-              icon: Icon(
-                Icons.chevron_right,
-                key: ValueKey('$name-setting-arrow'),
-              ),
-              underline: const SizedBox.shrink(),
-              isExpanded: true,
-              alignment: AlignmentDirectional.centerEnd,
-              style: _settingValueStyle,
-              items: items,
-              selectedItemBuilder: selectedItemBuilder,
-              onChanged: onChanged,
-            ),
-          ),
+          Flexible(child: trailing),
         ],
       ),
+    );
+    return SizedBox(
+      key: ValueKey('$name-setting-tile'),
+      height: AppLayout.serviceEntryHeight(context),
+      child: onTap == null ? row : InkWell(onTap: onTap, child: row),
+    );
+  }
+
+  Widget _buildChoiceTile<T>({
+    required String name,
+    required IconData icon,
+    required String title,
+    required T? value,
+    required List<DropdownMenuItem<T>> items,
+    required List<Widget> Function(BuildContext) selectedItemBuilder,
+    required ValueChanged<T?>? onChanged,
+  }) => _buildChoiceRow(
+    name: name,
+    icon: icon,
+    title: title,
+    trailing: DropdownButton<T>(
+      key: ValueKey('$name-setting-dropdown'),
+      value: value,
+      menuMaxHeight: AppLayout.scaled(context, 700),
+      borderRadius: BorderRadius.circular(
+        AppLayout.scaledValue(AppTheme.radiusLg),
+      ),
+      icon: Icon(Icons.chevron_right, key: ValueKey('$name-setting-arrow')),
+      underline: const SizedBox.shrink(),
+      isExpanded: true,
+      alignment: AlignmentDirectional.centerEnd,
+      style: _settingValueStyle,
+      items: items,
+      selectedItemBuilder: selectedItemBuilder,
+      onChanged: onChanged,
     ),
   );
 
@@ -1983,42 +1989,44 @@ class _SettingsPageState extends State<SettingsPage> {
   );
 
   // 两种菜单共用同一旗帜槽位，不改变原选项行高；CN使用仓库的宪法旗图。
-  Widget _flagLabel(
-    String? country,
-    String label, {
-    bool enabled = true,
-  }) => Row(
-    children: [
-      ExcludeSemantics(
-        child: SizedBox(
-          width: 20,
-          height: 14,
-          child: country == null
-              ? const Icon(Icons.devices, size: 14)
-              : country == 'CN'
-              ? ClipRect(
-                  child: Image.asset(
-                    'packages/language/flags/cn.png',
-                    fit: BoxFit.cover,
-                  ),
-                )
-              : SvgPicture.asset(
-                  'packages/language/flags/${country.toLowerCase()}.svg',
-                  fit: BoxFit.contain,
-                ),
-        ),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: enabled ? null : const TextStyle(color: AppTheme.textTertiary),
-        ),
-      ),
-    ],
-  );
+  Widget _flagLabel(String? country, String label, {bool enabled = true}) =>
+      Row(
+        children: [
+          ExcludeSemantics(
+            child: SizedBox(
+              width: 20,
+              height: 14,
+              child: country == null
+                  ? const Icon(Icons.devices, size: 14)
+                  : country == 'CN'
+                  ? ClipRect(
+                      child: Transform.scale(
+                        scale: 1.6,
+                        child: Image.asset(
+                          'packages/language/flags/cn.png',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    )
+                  : SvgPicture.asset(
+                      'packages/language/flags/${country.toLowerCase()}.svg',
+                      fit: BoxFit.contain,
+                    ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: enabled
+                  ? null
+                  : const TextStyle(color: AppTheme.textTertiary),
+            ),
+          ),
+        ],
+      );
 
   Widget _buildLanguageTile() {
     final language = AppLanguage.instance;
@@ -2093,43 +2101,188 @@ class _SettingsPageState extends State<SettingsPage> {
     return strings.citizenChain(country.countryName[key]!);
   }
 
+  Future<void> _chooseNetwork(CitizenNetwork current) async {
+    var query = '';
+    final strings = Language.of(context);
+    await showModalBottomSheet<CitizenCountry>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, updateSearch) {
+          final countries =
+              _networks
+                  .where(
+                    (country) =>
+                        query.isEmpty ||
+                        _networkLabel(country).toLowerCase().contains(query) ||
+                        country.countryName.values.any(
+                          (name) => name.toLowerCase().contains(query),
+                        ) ||
+                        country.name.toLowerCase().contains(query) ||
+                        country.countryCode.toLowerCase().contains(query) ||
+                        (country.cc58Format?.toString().contains(query) ??
+                            false),
+                  )
+                  .toList()
+                ..sort((a, b) {
+                  if (a.cc58Format == 2027) {
+                    return b.cc58Format == 2027 ? 0 : -1;
+                  }
+                  if (b.cc58Format == 2027) return 1;
+                  return (a.cc58Format ?? 65535).compareTo(
+                    b.cc58Format ?? 65535,
+                  );
+                });
+          return SafeArea(
+            child: SizedBox(
+              key: const ValueKey('network-picker'),
+              height: (MediaQuery.sizeOf(sheetContext).height * 0.7 + 72).clamp(
+                0.0,
+                MediaQuery.sizeOf(sheetContext).height * 0.95,
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppTheme.textTertiary,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: TextField(
+                      key: const ValueKey('network-search-field'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        height: 1.5,
+                        letterSpacing: 0.5,
+                        fontWeight: FontWeight.w400,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: strings.networkSearchHint,
+                        prefixIcon: const Icon(Icons.search_rounded, size: 24),
+                        constraints: const BoxConstraints(minHeight: 0),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        hintStyle: const TextStyle(
+                          fontSize: 16,
+                          height: 1.5,
+                          letterSpacing: 0.5,
+                          fontWeight: FontWeight.w400,
+                          color: AppTheme.textTertiary,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppTheme.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppTheme.primary,
+                            width: 1.5,
+                          ),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (value) => updateSearch(() {
+                        query = value.trim().toLowerCase();
+                      }),
+                    ),
+                  ),
+                  if (countries.isEmpty)
+                    Expanded(child: Center(child: Text(strings.networkNoMatch)))
+                  else
+                    Expanded(
+                      child: ListView.builder(
+                        key: const ValueKey('network-options'),
+                        itemCount: countries.length,
+                        itemBuilder: (_, index) {
+                          final country = countries[index];
+                          final selected =
+                              country.countryCode == current.countryCode;
+                          return ListTile(
+                            key: ValueKey(
+                              'network-option-${country.countryCode}',
+                            ),
+                            minTileHeight: kMinInteractiveDimension,
+                            contentPadding: const EdgeInsetsDirectional.only(
+                              start: 16,
+                              end: 24,
+                            ),
+                            horizontalTitleGap: 16,
+                            titleTextStyle: const TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
+                            ),
+                            title: _flagLabel(
+                              country.countryCode,
+                              _networkLabel(country),
+                              enabled: country.enabled,
+                            ),
+                            selected: selected,
+                            trailing: selected
+                                ? const Icon(Icons.check_rounded, size: 24)
+                                : null,
+                            enabled: country.enabled,
+                            // 保留实际SDK网络和启用限制；当前可用项只关闭弹层。
+                            onTap: country.enabled
+                                ? () => Navigator.of(sheetContext).pop(country)
+                                : null,
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildNetworkTile() {
     final current = context.read<CitizenNetwork?>();
-    final countries = [..._networks]
-      ..sort((a, b) {
-        if (a.countryCode == 'CN') return b.countryCode == 'CN' ? 0 : -1;
-        if (b.countryCode == 'CN') return 1;
-        final order = (a.cc58Format ?? 65535).compareTo(b.cc58Format ?? 65535);
-        return order == 0 ? a.countryCode.compareTo(b.countryCode) : order;
-      });
-    return _buildChoiceTile<String>(
+    final country = current == null
+        ? null
+        : _networks
+              .where((v) => v.countryCode == current.countryCode)
+              .firstOrNull;
+    return _buildChoiceRow(
       name: 'network',
       icon: Icons.language_rounded,
       title: Language.of(context).networkSettings,
-      value: current?.countryCode,
-      items: [
-        for (final country in countries)
-          DropdownMenuItem<String>(
-            value: country.countryCode,
-            enabled: country.enabled,
-            child: _flagLabel(
-              country.countryCode,
-              _networkLabel(country),
-              enabled: country.enabled,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: DefaultTextStyle(
+              style: _settingValueStyle,
+              child: _choiceValue(
+                'network',
+                country == null ? '' : _networkLabel(country),
+                true,
+              ),
             ),
           ),
-      ],
-      selectedItemBuilder: (_) => [
-        for (final country in countries)
-          _choiceValue(
-            'network',
-            _networkLabel(country),
-            country.countryCode == current?.countryCode,
+          Icon(
+            Icons.chevron_right,
+            key: const ValueKey('network-setting-arrow'),
           ),
-      ],
-      // 当前目录只有CN启用；选择当前网络仅关闭菜单，当前值始终来自真实SDK实例。
-      // Only CN is enabled. Reselecting it closes the menu; the live SDK remains the sole selected-network source.
-      onChanged: current == null ? null : (_) {},
+        ],
+      ),
+      onTap: current == null ? null : () => _chooseNetwork(current),
     );
   }
 
@@ -2204,9 +2357,7 @@ class _SettingsPageState extends State<SettingsPage> {
         onPressed: opening ? null : _openUpdateStore,
         icon: const Icon(Icons.system_update_alt_rounded),
         label: Text(
-          opening
-              ? Language.of(context).opening
-              : Language.of(context).update,
+          opening ? Language.of(context).opening : Language.of(context).update,
         ),
         style: FilledButton.styleFrom(
           padding: EdgeInsets.symmetric(horizontal: AppLayout.scaledValue(10)),

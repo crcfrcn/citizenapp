@@ -7,6 +7,28 @@ import 'package:flutter_test/flutter_test.dart';
 // 验证资料和提案日志只包含闭集结果、版本及固定失败阶段。 / Verification materials and proposal logs only contain closed set results, versions and fixed failure stages.
 
 void main() {
+  test('启动阶段诊断只输出闭集类别，方法名和异常正文不能泄露', () {
+    final lines = <String>[];
+    runZoned(
+      () {
+        final error = StateError('SYNTHETIC_PRIVATE_CONTENT');
+        expect(
+          AppLog.walletFailure(error, method: 'startup_sdk'),
+          '[CitizenWallet] method=startup_sdk code=other stage=other reason=other',
+        );
+        expect(
+          AppLog.walletFailure(error, method: 'SYNTHETIC_PRIVATE_METHOD'),
+          '[CitizenWallet] method=other code=other stage=other reason=other',
+        );
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => lines.add(line),
+      ),
+    );
+    expect(lines, hasLength(2));
+    expect(lines.join(), isNot(contains('SYNTHETIC_PRIVATE')));
+  });
+
   test('提案详情固定失败阶段在正式日志可用，不泄露异常正文或身份', () async {
     final lines = <String>[];
     runZoned(
@@ -93,9 +115,7 @@ void main() {
       );
       expect(
         lines.last,
-        contains(
-          'package:citizen_user/profile/data.dart:276:11',
-        ),
+        contains('package:citizen_user/profile/data.dart:276:11'),
       );
     },
   );

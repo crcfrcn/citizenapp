@@ -105,6 +105,7 @@ class _AppStartupState extends State<AppStartup> {
       final application = await widget.initialize();
       if (mounted) setState(() => _application = application);
     } catch (error, stack) {
+      AppLog.walletFailure(error, method: 'startup');
       AppLog.d('[Startup] 初始化失败：$error\n$stack');
       if (mounted) setState(() => _error = error);
     } finally {
@@ -181,21 +182,40 @@ class _StartupCleanupFailure implements Exception {
   const _StartupCleanupFailure();
 }
 
+// 启动失败只输出固定阶段和SDK闭集原因，不记录异常正文、路径或业务数据。
+Future<T> _startupStep<T>(String method, Future<T> Function() operation) async {
+  try {
+    return await operation();
+  } catch (error) {
+    AppLog.walletFailure(error, method: method);
+    rethrow;
+  }
+}
+
 Future<Widget> _initializeApplication() async {
   // 只删除App明确拥有的旧非钱包材料，删除失败终止启动。 / Only delete the old non-wallet materials clearly owned by the App, and terminate the start-up if the deletion fails.
-  await SystemProtectedStorage.eraseObsoleteDataMaterial();
-  await AppLanguage.instance.initialize(
-    read: UserIsar.instance.readLanguageCode,
-    write: UserIsar.instance.writeLanguageCode,
+  await _startupStep(
+    'startup_cleanup',
+    SystemProtectedStorage.eraseObsoleteDataMaterial,
+  );
+  await _startupStep(
+    'startup_language',
+    () => AppLanguage.instance.initialize(
+      read: UserIsar.instance.readLanguageCode,
+      write: UserIsar.instance.writeLanguageCode,
+    ),
   );
 
   // CitizenApp 只打开一个完整 CitizenSDK session。钱包、签名、QR_V1、 / CitizenApp only opens a complete CitizenSDK session. Wallet, signature, QR_V1,
   // 轻节点、交易与 execution history 共用同一个 Engine generation。 / Light nodes, transactions and execution history share the same Engine generation.
-  final citizenSdk = await CitizenSdk.open(
-    modules: CitizenSdkModules.full,
-    balanceStorage: (
-      read: UserIsar.instance.readBalance,
-      write: UserIsar.instance.writeBalance,
+  final citizenSdk = await _startupStep(
+    'startup_sdk',
+    () => CitizenSdk.open(
+      modules: CitizenSdkModules.full,
+      balanceStorage: (
+        read: UserIsar.instance.readBalance,
+        write: UserIsar.instance.writeBalance,
+      ),
     ),
   );
   try {
