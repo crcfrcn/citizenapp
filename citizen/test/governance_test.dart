@@ -545,7 +545,7 @@ void main() {
     final markdown = await rootBundle.loadString(citizenWhitepaperAsset);
     final html = citizenWhitepaperHtml(markdown);
     expect(markdown, contains('《公民链白皮书》'));
-    expect(markdown, isNot(contains('./icons/whitepaper-')));
+    expect(markdown, isNot(contains('./assets/icons/whitepaper-')));
     expect('data:image/svg+xml;base64,'.allMatches(markdown), hasLength(2));
     expect('<table>'.allMatches(html).length, greaterThan(5));
     final ids = RegExp(
