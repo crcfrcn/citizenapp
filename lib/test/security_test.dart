@@ -10,11 +10,15 @@ import 'package:citizen_user/contacts/service.dart'
     show UserContact, UserContactService;
 import 'package:citizen_system/push.dart';
 import 'package:citizen_testing/sdk.dart';
+import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
 import 'package:citizen_storage/user.dart';
 import 'package:citizenapp/security/lock.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
+import 'package:citizen_system/security/access.dart'
+    show AccountSecurityException;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizenapp/security/pin.dart';
 import 'dart:io';
 import 'package:citizen_system/security/storage.dart';
@@ -173,6 +177,85 @@ void _registerDuress() {
     await service.wipeAllDeviceMaterial();
     expect(await SystemProtectedRecordStore.registration.readAll(), isEmpty);
     service.dispose();
+  });
+
+  test('激活记录仅在钱包删除完成后清理，准备、取消和未完成均保留', () async {
+    SharedPreferences.setMockInitialValues({});
+    final id = '0x${'11' * 32}', other = '0x${'22' * 32}';
+    final key = 'network/institution/$id',
+        otherKey = 'network/institution/$other';
+    await Admin.activate(key);
+    await Admin.activate(otherKey);
+    final wallet = _StorageOnlyWallet();
+    final service = AccountSecurityService(
+      getWalletState: wallet.getWalletState,
+      mlsDeviceRegistrar:
+          ({
+            required cidNumber,
+            required bindRev,
+            required accountId,
+            required signBinding,
+          }) async => throw StateError('unexpected registration'),
+      coldMlsDeviceBindingSigner:
+          ({
+            required binding,
+            required payload,
+            required signingMessage,
+            required publicKey,
+            required issuedAtMillis,
+          }) async => throw StateError('unexpected signing'),
+    );
+    addTearDown(service.dispose);
+    CitizenWalletState receipt({required bool removed, bool pending = false}) =>
+        CitizenWalletState(
+          revision: BigInt.one,
+          hotProfile: null,
+          accounts: removed
+              ? []
+              : [
+                  CitizenWalletStateAccount(
+                    signMode: CitizenWalletSignMode.hot,
+                    walletIndex: 0,
+                    accountIndex: 0,
+                    accountId: id,
+                    cc58Address: 'synthetic-address',
+                    name: '合成测试钱包',
+                    createdAtMillis: BigInt.one,
+                    isDefault: true,
+                  ),
+                ],
+          initializationState: removed
+              ? CitizenWalletInitializationState.empty
+              : CitizenWalletInitializationState.ready,
+          cleanupPending: pending,
+        );
+    Future<void> prepare() => service.prepareAccountCleanup(
+      accountIds: [id],
+      walletIndexes: {0},
+      deleteWalletWideKey: false,
+    );
+    await prepare();
+    expect(await Admin.load(), {key, otherKey});
+    await expectLater(
+      service.reconcileAccountCleanup(receipt: receipt(removed: false)),
+      throwsA(isA<AccountSecurityException>()),
+    );
+    expect(await Admin.load(), {key, otherKey});
+    await service.cancelAccountCleanup();
+    expect(await Admin.load(), {key, otherKey});
+    await prepare();
+    await expectLater(
+      service.reconcileAccountCleanup(
+        receipt: receipt(removed: true, pending: true),
+      ),
+      throwsA(isA<AccountSecurityException>()),
+    );
+    expect(await Admin.load(), {key, otherKey});
+    await service.reconcileAccountCleanup(receipt: receipt(removed: true));
+    expect(await Admin.load(), {otherKey});
+    expect(await service.hasPendingAccountCleanup, isFalse);
+    await service.reconcileAccountCleanup(receipt: receipt(removed: true));
+    expect(await Admin.load(), {otherKey});
   });
 
   test('全量擦除令已打开的清算余额失效', () async {

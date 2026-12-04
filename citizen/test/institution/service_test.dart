@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/database.dart';
+import 'package:citizen_storage/user.dart' show Admin, UserIsar;
 import 'package:citizen_citizen/proposal/data.dart'
     show ProposalContextResolver;
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -229,12 +230,34 @@ void main() {
         actorCidNumber: institution,
         knownInstitution: info,
       )).isAdmin,
-      isFalse,
+      isTrue,
     );
-    // 本机激活记录仍存在；已失去任职的钱包不能因此发起提案。
+    // 本机入口激活不随链上名册读取变化；实际业务操作仍走各自提案流程。
     expect(
       await service.activatedAccounts(c.identity, [testCitizenAccountId]),
       {testCitizenAccountId},
+    );
+    expect(c.calls.length, reads);
+    expect(c.heads, heads);
+    await (await UserIsar.instance.db()).close();
+    final reopened = ProposalContextResolver(
+      institutionService: service,
+      getWalletState: () => testCitizenOperation(testCitizenWalletState),
+    );
+    expect(
+      (await reopened.resolve(
+        actorCidNumber: institution,
+        knownInstitution: info,
+      )).isAdmin,
+      isTrue,
+    );
+    await Admin.removeAccounts([testCitizenAccountId]);
+    expect(
+      (await reopened.resolve(
+        actorCidNumber: institution,
+        knownInstitution: info,
+      )).isAdmin,
+      isFalse,
     );
   });
   test('名册保留链上总席位和姓名，空席不伪造成任职', () async {

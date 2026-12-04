@@ -863,6 +863,7 @@ void _registerHome() {
     expect(prefixes.take(4), [2027, 1, 2, 3]);
     expect(prefixes.skip(1), orderedEquals(prefixes.skip(1).toList()..sort()));
     final cn = find.byKey(const ValueKey('network-option-CN'));
+    expect(find.text('中国公民链（#2027）'), findsOneWidget);
     expect(
       tester.getSize(
         find.descendant(of: cn, matching: find.byType(ClipRect)).first,
@@ -881,7 +882,7 @@ void _registerHome() {
     await tester.enterText(search, '不存在的国家');
     await tester.pumpAndSettle();
     expect(find.text('未找到匹配网络'), findsOneWidget);
-    await tester.enterText(search, '2027');
+    await tester.enterText(search, '#2027');
     await tester.pumpAndSettle();
     expect(cn, findsOneWidget);
     expect(

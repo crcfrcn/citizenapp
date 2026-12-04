@@ -15,6 +15,33 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   useIsolatedIsar();
 
+  test('管理员激活重开仍保留，按完整账户精确清理且可重复执行', () async {
+    final first = '0x${'11' * 32}', second = '0x${'22' * 32}';
+    final keys = {
+      'network-a/institution-a/$first',
+      'network-b/institution-b/$first',
+      'network-a/institution-a/$second',
+      'network-a/institution-a/${first}x',
+    };
+    for (final key in keys) {
+      await app_store.Admin.activate(key);
+    }
+    await (await app_store.UserIsar.instance.db()).close();
+    expect(await app_store.Admin.load(), keys);
+    await app_store.Admin.removeAccounts([]);
+    expect(await app_store.Admin.load(), keys);
+    await app_store.Admin.removeAccounts([first]);
+    final remaining = {
+      'network-a/institution-a/$second',
+      'network-a/institution-a/${first}x',
+    };
+    expect(await app_store.Admin.load(), remaining);
+    await app_store.Admin.removeAccounts([first]);
+    expect(await app_store.Admin.load(), remaining);
+    await (await app_store.UserIsar.instance.db()).close();
+    expect(await app_store.Admin.load(), remaining);
+  });
+
   test('当前游标格式关闭重开后原进度完整保留', () async {
     final opened = await app_store.UserIsar.instance.db();
     await opened.writeTxn(() async {

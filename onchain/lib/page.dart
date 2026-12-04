@@ -665,9 +665,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     if ((requestedCid == null && requestedAddress.isEmpty) ||
         amountRaw.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).walletSelectARecipientOr),
-        ),
+        SnackBar(content: Text(Language.of(context).walletSelectARecipientOr)),
       );
       return;
     }
@@ -769,9 +767,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         recipient.address != requestedAddress) {
       setState(() => _toController.text = recipient.address);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).recipientAccountChanged),
-        ),
+        SnackBar(content: Text(Language.of(context).recipientAccountChanged)),
       );
       return;
     }
@@ -1087,31 +1083,33 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               vertical: AppLayout.scaledValue(14),
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              // 标志只辅助识别，GMB文本保留币种语义。 / The mark is decorative; GMB retains the currency semantics.
-              ExcludeSemantics(
-                child: Image.asset(
-                  'packages/citizen_assets/logo/mark256.png',
-                  width: 18,
-                  height: 18,
-                  color: AppTheme.primary,
-                  colorBlendMode: BlendMode.srcIn,
-                  filterQuality: FilterQuality.high,
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                // 标志只辅助识别，GMB文本保留币种语义。 / The mark is decorative; GMB retains the currency semantics.
+                ExcludeSemantics(
+                  child: Image.asset(
+                    'packages/citizen_assets/logo/mark256.png',
+                    width: 18,
+                    height: 18,
+                    color: AppTheme.primary,
+                    colorBlendMode: BlendMode.srcIn,
+                    filterQuality: FilterQuality.high,
+                  ),
                 ),
-              ),
-              SizedBox(width: AppLayout.scaledValue(6)),
-              Text(
-                'GMB',
-                style: TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontSize: AppLayout.scaledValue(14),
-                  fontWeight: FontWeight.w500,
+                SizedBox(width: AppLayout.scaledValue(6)),
+                Text(
+                  'GMB',
+                  style: TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: AppLayout.scaledValue(14),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

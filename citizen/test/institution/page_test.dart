@@ -7,7 +7,7 @@ import 'dart:async';
 
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_system/format.dart' show formatIdentityCidText;
-import 'package:citizen_system/theme.dart' show AppLayout;
+import 'package:citizen_system/theme.dart' show AppLayout, AppTheme;
 import 'package:citizen_citizen/institution/data.dart'
     show
         InstitutionChangeInfo,
@@ -159,7 +159,7 @@ app_store.Entity _fscEntity() =>
       'custom_account_names': [kReservedNameFcsf],
     }).toEntity();
 
-Widget _wrap(Widget child) => MultiProvider(
+Widget _wrap(Widget child, {ThemeData? theme}) => MultiProvider(
   providers: [
     Provider<CitizenBalances>.value(
       value: _FakeChainState(
@@ -168,6 +168,7 @@ Widget _wrap(Widget child) => MultiProvider(
     ),
   ],
   child: TestLanguageApp(
+    theme: theme,
     builder: (context, child) =>
         Provider<CitizenNetwork>.value(value: testCitizenNetwork, child: child),
     home: child,
@@ -277,6 +278,10 @@ void main() {
       ),
     );
     await waitFor(tester, find.text('激活'));
+    expect(
+      tester.getSize(find.widgetWithText(TextButton, '激活')).height,
+      lessThanOrEqualTo(24),
+    );
     await tester.tap(find.text('激活'));
     await waitFor(tester, find.text('已激活'));
     expect(find.text('激活'), findsNothing);
@@ -440,7 +445,67 @@ void main() {
     expect(find.text('任期：无固定任期'), findsOneWidget);
     expect(find.textContaining('主任'), findsNothing);
     expect(find.text('来源：创世'), findsOneWidget);
+    final card = tester.getRect(find.byType(Card));
+    expect(
+      tester.getTopLeft(find.text('任期：无固定任期')).dx,
+      closeTo(card.center.dx + 8, 0.1),
+    );
+    final address = citizenCc58FromAccountId(
+      testCitizenNetwork,
+      person.accountId!,
+    );
+    expect(
+      tester.getTopLeft(find.text(address)).dx,
+      closeTo(tester.getTopRight(find.text('绑定账户：')).dx, 0.1),
+    );
+    expect(
+      tester.getTopLeft(find.text(formatIdentityCidText(person.personCid))).dx,
+      closeTo(tester.getTopRight(find.text('身份CID号：')).dx, 0.1),
+    );
   });
+  for (final dark in [false, true]) {
+    for (final size in [
+      const Size(375, 812),
+      const Size(812, 375),
+      const Size(320, 900),
+    ]) {
+      testWidgets('任职卡片窄屏横屏及大字号保持完整：$dark/$size', (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          _wrap(
+            Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  textScaler: const TextScaler.linear(3),
+                  disableAnimations: true,
+                ),
+                child: SingleChildScrollView(
+                  child: InstitutionAssignmentCard(
+                    person: _person(_adminAccountId),
+                    role: _role(),
+                    index: 1,
+                    balanceFen: BigInt.from(123),
+                  ),
+                ),
+              ),
+            ),
+            theme: dark ? ThemeData.dark() : AppTheme.lightTheme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('来源：创世'), findsOneWidget);
+        expect(find.text('任期：无固定任期'), findsOneWidget);
+        expect(
+          find.text(formatIdentityCidText(_person(_adminAccountId).personCid)),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets('人员缺当前绑定仍显示任职，但不能激活本机管理员', (tester) async {
     final person = _person(null);
     await tester.pumpWidget(

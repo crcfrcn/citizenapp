@@ -1206,6 +1206,10 @@ void _registerPage() {
       closeTo(AppLayout.scaledValue(90), 0.01),
     );
     expect(gmbMark.height, 18);
+    final outer = tester.getRect(currency);
+    final mark = tester.getRect(find.byWidget(gmbMark));
+    final symbol = tester.getRect(find.text('GMB'));
+    expect(mark.left - outer.left, closeTo(outer.right - symbol.right, 0.1));
     expect(gmbMark.color, AppTheme.primary);
     expect(gmbMark.colorBlendMode, BlendMode.srcIn);
     expect(find.text('CNY'), findsNothing);

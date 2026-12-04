@@ -7,7 +7,6 @@ import 'package:citizen_citizen/institution/service.dart'
     show InstitutionChainService;
 import 'package:citizen_citizen/institution/data.dart'
     show
-        InstitutionAssignment,
         InstitutionIdentity,
         InstitutionInfo,
         OrgType,
@@ -155,19 +154,17 @@ class ProposalWithDetail {
   final String? resolutionDestroySummary;
 }
 
-// 以人员CID任职和同块钱包绑定解析机构资格，个人多签保持独立。 / With the qualification of personnel CID and binding analysis agency with the same yuan package, individuals can sign more to maintain independence.
+// 机构入口读取本机激活记录和钱包目录，实际提案操作沿用各业务原流程。
 
-/// 钱包只承接当前有效人员绑定，不从激活缓存获得机构权限。 / The wallet only undertakes the binding of the current valid personnel, and does not obtain institutional permissions from the activation cache.
+/// 本机已激活且仍持有的钱包可进入机构提案操作。
 class ProposalContext {
   const ProposalContext({
     this.institution,
     this.adminWallets = const [],
-    this.assignments = const {},
     this.role = ProposalRole.viewer,
   });
   final InstitutionInfo? institution;
   final List<CitizenWalletStateAccount> adminWallets;
-  final Map<String, List<InstitutionAssignment>> assignments;
   final ProposalRole role;
   bool get hasInstitutionContext => institution != null;
   bool get isAdmin => role == ProposalRole.admin;
@@ -177,7 +174,7 @@ class ProposalContext {
 
 enum ProposalRole { admin, citizen, viewer }
 
-/// 每次解析重新读取最终块任职和当前钱包目录，不保存资格缓存。 / Each time it is parsed, the final block position and the current wallet directory are re-read, and the qualification cache is not saved.
+/// 只解析本机持久激活记录，不为入口状态请求链上任职。
 class ProposalContextResolver {
   ProposalContextResolver({
     CitizenSdk? wallet,
@@ -209,35 +206,21 @@ class ProposalContextResolver {
     if (wallet.accounts.isEmpty) {
       return ProposalContext(institution: institution);
     }
-    final runtime = await _institutionService.finalizedRuntime();
     final identity = InstitutionIdentity.fromInstitution(institution);
-    final assignments = await _institutionService.walletAssignments(
-      identity,
-      wallet.accounts.map((account) => account.accountId),
-      at: runtime,
-    );
     final activated = await _institutionService.activatedAccounts(
       identity,
-      assignments.keys,
+      wallet.accounts.map((account) => account.accountId),
     );
     final current = await _getWalletState().result;
     if (current.revision != wallet.revision) {
-      throw StateError('任职读取期间钱包目录已变化');
+      throw StateError('激活状态读取期间钱包目录已变化');
     }
     final matches = wallet.accounts
-        .where(
-          (account) =>
-              assignments.containsKey(account.accountId) &&
-              activated.contains(account.accountId),
-        )
+        .where((account) => activated.contains(account.accountId))
         .toList(growable: false);
     return ProposalContext(
       institution: institution,
       adminWallets: matches,
-      assignments: {
-        for (final entry in assignments.entries)
-          if (activated.contains(entry.key)) entry.key: entry.value,
-      },
       role: matches.isEmpty ? ProposalRole.viewer : ProposalRole.admin,
     );
   }

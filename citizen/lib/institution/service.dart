@@ -328,8 +328,9 @@ class InstitutionChainService {
             final bytes = await _storage(runtime.block, key);
             if (bytes == null) continue;
             final info = runtime.decodeStorage(pallet, 'Institutions', bytes);
-            if (info is! Map<String, dynamic>)
+            if (info is! Map<String, dynamic>) {
               throw const FormatException('机构姓名来源无效');
+            }
             final option = info['legal_representative'];
             if (option is Map && option['variant'] == 'None') continue;
             if (option is! Map ||
@@ -472,7 +473,7 @@ class InstitutionChainService {
   String _activationKey(InstitutionIdentity identity, String accountId) =>
       '${(_network ?? (throw StateError('未配置所属网络'))).genesisHash}/${identity.cidNumber}/$accountId';
 
-  /// 本机启用状态与当前钱包、当前有效任职相交，不把本地记录当成链上权限。
+  /// 本机激活记录按所属网络、机构和当前钱包匹配，实际提案沿用原业务处理。
   Future<Set<String>> activatedAccounts(
     InstitutionIdentity identity,
     Iterable<String> accounts,

@@ -121,6 +121,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   int _roleGeneration = 0;
   bool _roleLoading = false;
   bool _roleFailed = false;
+  StreamSubscription<CitizenSdkEvent>? _roleEvents;
 
   // 治理路径专用(管理员角色 / 激活 / 富提案列表)。 / Dedicated to governance path (administrator role / activation / rich proposal list).
   List<CitizenWalletStateAccount> _adminWallets = const [];
@@ -186,8 +187,17 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           wallet: wallet,
           institutionService: adminService,
         );
+    _roleEvents = sdk.events.listen((event) {
+      if (event is CitizenSdkWalletChanged) unawaited(_loadRole());
+    });
     _dependenciesReady = true;
     _load();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_roleEvents?.cancel());
+    super.dispose();
   }
 
   Future<String?> _resolveSubscriberCidNumber() async {
@@ -289,7 +299,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     }
   }
 
-  /// 当前钱包角色独立核对；失败或重查期间撤销旧操作状态，不影响人员展示。 / The current wallet role is checked independently; the old operation status is canceled during failure or re-examination, which does not affect the display of personnel.
+  /// 从本机激活记录恢复入口；刷新过程中保留已读状态，钱包删除事件会重新读取。
   Future<void> _loadRole({bool force = false}) async {
     final identity = _accountIdentity;
     final govInfo = _govInfo;
@@ -301,8 +311,6 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     setState(() {
       _roleLoading = true;
       _roleFailed = false;
-      _adminWallets = const [];
-      _isCurrentUserAdmin = false;
     });
     try {
       final ctx = await resolver.resolve(
@@ -539,12 +547,12 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     return _entryCard(
       icon: Icons.how_to_vote_outlined,
       title: '发起提案',
-      subtitle: _roleFailed
+      subtitle: _isCurrentUserAdmin
+          ? '转账 / 管理员更换 / …（链上按岗位授权）'
+          : _roleFailed
           ? '当前钱包权限暂不可用，请重试'
           : _roleLoading
-          ? '正在核实当前钱包权限'
-          : _isCurrentUserAdmin
-          ? '转账 / 管理员更换 / …（链上按岗位授权）'
+          ? '正在读取本机激活状态'
           : '激活机构签名钱包后按岗位授权发起',
       onTap: _openProposalTypes,
     );
@@ -895,9 +903,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).uiTheJointProposalDetails),
-        ),
+        SnackBar(content: Text(Language.of(context).uiTheJointProposalDetails)),
       );
       return;
     }
@@ -1204,10 +1210,6 @@ class _InstitutionAssignmentsPageState
     final sdk = context.read<CitizenSdk?>();
     if (identity == null || sdk == null) return;
     final generation = ++_activationGeneration;
-    setState(() {
-      _walletAccounts = {};
-      _activatedAccounts = {};
-    });
     try {
       final state = await sdk.getWalletState().result;
       final accounts = state.accounts.map((wallet) => wallet.accountId).toSet();
@@ -1221,9 +1223,6 @@ class _InstitutionAssignmentsPageState
       });
     } on Object {
       if (!mounted || generation != _activationGeneration) return;
-      setState(() {
-        _activatedAccounts = {};
-      });
     }
   }
 
@@ -1260,8 +1259,9 @@ class _InstitutionAssignmentsPageState
         throw StateError('签名期间本机钱包已变化');
       }
       if (!mounted) return;
-      if (!identical(context.read<CitizenSdk>(), sdk))
+      if (!identical(context.read<CitizenSdk>(), sdk)) {
         throw StateError('签名期间所属网络已变化');
+      }
       await service.activate(subject, account);
       if (!mounted) return;
       await _loadActivation();
@@ -1306,6 +1306,11 @@ class _InstitutionAssignmentsPageState
                 style: const TextStyle(color: AppTheme.primary),
               )
             : TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: Size.zero,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: _activating == null
                     ? () => unawaited(_activate(person))
                     : null,
@@ -1319,9 +1324,7 @@ class _InstitutionAssignmentsPageState
   Widget build(BuildContext context) => ChainBalanceScope(
     accountIds: widget.persons.map((p) => p.accountId).whereType<String>(),
     builder: (context, balances) => Scaffold(
-      appBar: AppBar(
-        title: Text(Language.of(context).uiPersonnelAppointment),
-      ),
+      appBar: AppBar(title: Text(Language.of(context).uiPersonnelAppointment)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -1339,9 +1342,7 @@ class _InstitutionAssignmentsPageState
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    Language.of(
-                      context,
-                    ).uiTotalSeats((role.seats).toString()),
+                    Language.of(context).uiTotalSeats((role.seats).toString()),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -1386,16 +1387,23 @@ class InstitutionAssignmentCard extends StatelessWidget {
         ? '暂无任职'
         : '${current.familyName}${current.givenName}'.trim();
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    Widget field(String label, String value) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 88,
-          child: Text(label, style: TextStyle(color: muted)),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    );
+    Widget field(String label, String value) {
+      final title = Text(label, style: TextStyle(color: muted));
+      if (MediaQuery.textScalerOf(context).scale(14) > 18) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [title, Text(value)],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          Expanded(child: Text(value)),
+        ],
+      );
+    }
+
     return Card(
       margin: EdgeInsets.only(bottom: AppLayout.scaled(context, 16)),
       child: Padding(
@@ -1424,19 +1432,23 @@ class InstitutionAssignmentCard extends StatelessWidget {
             SizedBox(height: AppLayout.scaled(context, 8)),
             const Divider(height: 1, thickness: 1),
             SizedBox(height: AppLayout.scaled(context, 12)),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  Language.of(
-                    context,
-                  ).uiSource((assignment?.source.label ?? '暂无').toString()),
+                Expanded(
+                  child: Text(
+                    Language.of(
+                      context,
+                    ).uiSource((assignment?.source.label ?? '暂无').toString()),
+                  ),
                 ),
-                Text(
-                  Language.of(
-                    context,
-                  ).uiTerm((assignment?.termLabel ?? '暂无').toString()),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    Language.of(
+                      context,
+                    ).uiTerm((assignment?.termLabel ?? '暂无').toString()),
+                  ),
                 ),
               ],
             ),

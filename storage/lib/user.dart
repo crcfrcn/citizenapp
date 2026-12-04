@@ -326,6 +326,20 @@ class Admin {
         row.bodyData = jsonEncode(keys.toList());
         await db.collection<Admin>().put(row);
       });
+
+  /// 钱包删除完成后，只清理这些账户的本机激活记录。
+  static Future<void> removeAccounts(Iterable<String> accountIds) async {
+    final accounts = accountIds.toSet();
+    if (accounts.isEmpty) return;
+    await UserIsar.instance.writeTxn((db) async {
+      final row = await db.collection<Admin>().get(0);
+      if (row == null) return;
+      final keys = _keys(row.bodyData);
+      keys.removeWhere((key) => accounts.contains(key.split('/').last));
+      row.bodyData = jsonEncode(keys.toList());
+      await db.collection<Admin>().put(row);
+    });
+  }
 }
 
 /// 通用用户设置和 App 展示状态。 / General user settings and App display status.

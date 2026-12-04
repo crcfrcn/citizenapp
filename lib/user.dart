@@ -2101,6 +2101,11 @@ class _SettingsPageState extends State<SettingsPage> {
     return strings.citizenChain(country.countryName[key]!);
   }
 
+  String _networkOptionLabel(CitizenCountry country) {
+    final label = _networkLabel(country), number = country.cc58Format;
+    return number == null ? label : '$label（#$number）';
+  }
+
   Future<void> _chooseNetwork(CitizenNetwork current) async {
     var query = '';
     final strings = Language.of(context);
@@ -2117,7 +2122,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   .where(
                     (country) =>
                         query.isEmpty ||
-                        _networkLabel(country).toLowerCase().contains(query) ||
+                        _networkOptionLabel(
+                          country,
+                        ).toLowerCase().contains(query) ||
                         country.countryName.values.any(
                           (name) => name.toLowerCase().contains(query),
                         ) ||
@@ -2227,7 +2234,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                             title: _flagLabel(
                               country.countryCode,
-                              _networkLabel(country),
+                              _networkOptionLabel(country),
                               enabled: country.enabled,
                             ),
                             selected: selected,

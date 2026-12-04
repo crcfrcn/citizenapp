@@ -7,6 +7,7 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:citizen_network/auth.dart';
 import 'package:citizen_user/context.dart' show IdentityBinding;
+import 'package:citizen_storage/user.dart' show Admin;
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
 import 'package:citizen_offchain/bank.dart' show ClearingBankPrefs;
@@ -366,6 +367,7 @@ interface class AccountSecurityService {
       await LocalTxStore.deleteWalletLocalHistory(id);
       await ClearingBankPrefs.clear(id);
     }
+    await Admin.removeAccounts(ids);
     if (!await _records.compareAndSet(_pendingCleanup, expected: raw)) {
       throw const AccountSecurityException('清理范围已变化');
     }
@@ -428,7 +430,8 @@ final class SystemPublicIdentityRecordStore
   @override
   Future<String?> read(String key) => _publicRecords.read(key);
   @override
-  Future<void> write(String key, String value) => _publicRecords.write(key, value);
+  Future<void> write(String key, String value) =>
+      _publicRecords.write(key, value);
   @override
   Future<void> delete(String key) => _publicRecords.delete(key);
   @override
