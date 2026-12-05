@@ -339,7 +339,7 @@ class _Scale {
     throw FormatException('Option tag 非法: $tag');
   }
 
-  /// Vec<T>和BoundedVec<T>的编码均为Compact长度前缀加各元素。 / `Vec<T>`/`BoundedVec<T>`:Compact(len)+items。
+  /// `Vec<T>` 和 `BoundedVec<T>` 均使用 Compact 长度前缀及各元素。 / Both types encode a compact length followed by the items.
   List<T> vec<T>(T Function() item) {
     final n = compact();
     return [for (var k = 0; k < n; k++) item()];

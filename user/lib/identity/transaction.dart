@@ -3,7 +3,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:citizen_chain/service.dart' show CitizenIdentityChainReader;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 
 // 读取准确最终绑定上下文，执行匿名CID自助占号及换绑交易。 / Read the accurate final binding context and execute anonymous CID self-service number occupation and rebinding transactions.
 
@@ -13,11 +14,16 @@ class SelfRebindAuthorizationContext {
     required this.genesisHash,
     required this.currentAccountId,
     required this.expectedBindingRevision,
+    this.backups = const [],
+    this.expiresAt,
   });
 
   final Uint8List genesisHash;
   final String currentAccountId;
   final BigInt expectedBindingRevision;
+  final List<String> backups;
+  final BigInt? expiresAt;
+  List<String> get accounts => [currentAccountId, ...backups];
 }
 
 /// Identity(pallet 10)匿名 CID 自助占号／换绑的业务 RuntimeCall 与执行入口。 / Identity(pallet 10) Anonymous CID self-service accounting/rebinding business RuntimeCall and execution entrance.
@@ -127,7 +133,8 @@ class CitizenIdentityTransaction {
   static const int _cidMaxBytes = 32;
 
   /// sr25519 签名固定长度。 / Sr25519 Signature fixed length.
-  static const int _signatureBytes = 64;
+  static bool _validSignature(Uint8List value) =>
+      value.length == 64 || value.length == 5261;
 
   static final BigInt _u64Max = (BigInt.one << 64) - BigInt.one;
 
@@ -142,6 +149,9 @@ class CitizenIdentityTransaction {
   Future<({String txHash, int usedNonce, String blockHash})> selfOccupyCid({
     required String cidNumber,
     required String accountId,
+    List<String> backups = const [],
+    List<Uint8List> signatures = const [],
+    BigInt? expiresAt,
     required Future<String?> Function(
       CitizenTransactionExternalSigningPending pending,
     )
@@ -150,6 +160,9 @@ class CitizenIdentityTransaction {
     final callData = buildSelfOccupyCidCall(
       cidNumber,
       runtime: await _getRuntimeContext(await _getBestHead()),
+      backups: backups,
+      signatures: signatures,
+      expiresAt: expiresAt,
     );
     final execution = await _execute(
       accountId: accountId,
@@ -161,6 +174,7 @@ class CitizenIdentityTransaction {
     await verifyFinalizedBindingState(
       cidNumber: cidNumber,
       expectedAccountId: accountId,
+      expectedBackups: backups,
       expectedBindingRevision: BigInt.one,
       finalizedBlock: execution.completed.execution!.block,
     );
@@ -184,22 +198,23 @@ class CitizenIdentityTransaction {
     required String currentAccountId,
     required SelfRebindAuthorizationContext context,
     required Uint8List currentAccountSignature,
+    int slot = 0,
     required Future<String?> Function(
       CitizenTransactionExternalSigningPending pending,
     )
     externalSigning,
   }) async {
-    if (context.currentAccountId != currentAccountId) {
+    if (slot < 0 || slot >= context.accounts.length ||
+        context.accounts[slot] != currentAccountId) {
       throw StateError('CID 当前绑定账户已经变化，请刷新身份后重试');
     }
-    if (currentAccountSignature.length != _signatureBytes) {
-      throw StateError(
-        '当前账户换绑授权签名长度必须为 $_signatureBytes 字节,当前 ${currentAccountSignature.length}',
-      );
+    if (!_validSignature(currentAccountSignature)) {
+      throw StateError('当前账户换绑授权签名格式不正确');
     }
     final callData = buildSelfRebindCidAccountCall(
       runtime: await _getRuntimeContext(await _getBestHead()),
       cidNumber: cidNumber,
+      slot: slot,
       expectedBindingRevision: context.expectedBindingRevision,
       currentAccountSignature: currentAccountSignature,
     );
@@ -210,9 +225,11 @@ class CitizenIdentityTransaction {
     );
     // 交易即使 Dispatch Failed 也会进入 finalized 区块；必须按该精确区块的存储确认 / Even if the transaction is Dispatch Failed, it will enter the finalized block; it must be confirmed according to the storage of the exact block.
     // 新账户与revision+1已生效，MyIdService才能激活当前绑定并同步MLS认证上下文。 / The new account and revision+1 have taken effect, and MyIdService can activate the current binding and synchronize the MLS authentication context.
+    final expected = [...context.accounts]..[slot] = newAccountId;
     await verifyFinalizedBindingState(
       cidNumber: cidNumber,
-      expectedAccountId: newAccountId,
+      expectedAccountId: expected.first,
+      expectedBackups: expected.skip(1).toList(),
       expectedBindingRevision: context.expectedBindingRevision + BigInt.one,
       finalizedBlock: execution.completed.execution!.block,
     );
@@ -231,42 +248,95 @@ class CitizenIdentityTransaction {
     String cidNumber,
   ) async {
     final finalized = await _getFinalizedHead();
-    final context = await _getRuntimeContext(finalized);
-    final cid = _cidBytes(cidNumber);
-    final accountKey = context.storageKey('Identity', 'AccountIdByCid', [
-      cid,
-    ]);
-    final revisionKey = context.storageKey(
-      'Identity',
-      'BindingRevisionByCid',
-      [cid],
-    );
-    final rows = await Future.wait<Object?>([
-      _getGenesisHash(),
-      _getStorageBatch(finalized, [accountKey, revisionKey]),
-    ]);
-    final genesisHash = _decodeHex32(rows[0] as String, '创世块哈希');
-    // 绑定账户和版本来自同一次准确块批读，不能混用本地时间或缓存绑定。 / The binding account and version come from the same accurate block batch reading, and local time or cache binding cannot be mixed.
-    final storage = rows[1] as List<Uint8List?>;
-    final currentAccountId = storage[0];
-    final revisionRaw = storage[1];
-    if (genesisHash.length != 32) {
-      throw const FormatException('创世块哈希必须为 32 字节');
-    }
-    if (currentAccountId == null || currentAccountId.length != 32) {
-      throw StateError('CID 当前没有有效绑定账户');
-    }
-    final revision = _decodeU64(revisionRaw, 'BindingRevisionByCid');
-    if (revision <= BigInt.zero) {
-      throw const FormatException('BindingRevisionByCid 必须大于 0');
-    }
-    if (revision == _u64Max) {
-      throw StateError('CID 绑定 revision 已达 u64 上限，禁止继续签署换绑授权');
+    final current = await _bindingReader.readBindingByCidNumber(cidNumber, at: finalized);
+    if (current == null) throw StateError('CID 当前没有有效绑定账户');
+    final revision = BigInt.from(current.bindRev);
+    if (revision <= BigInt.zero || revision >= _u64Max) {
+      throw StateError('CID 绑定版本不能签名');
     }
     return SelfRebindAuthorizationContext(
-      genesisHash: Uint8List.fromList(genesisHash),
-      currentAccountId: citizenAccountIdFromBytes(currentAccountId),
+      genesisHash: _decodeHex32(await _getGenesisHash(), '创世块哈希'),
+      currentAccountId: current.accountIdText,
       expectedBindingRevision: revision,
+      backups: current.backups.map(citizenAccountIdFromBytes).toList(growable: false),
+      expiresAt: _authorizationExpiry(),
+    );
+  }
+
+  CitizenIdentityChainReader get _bindingReader => CitizenIdentityChainReader(
+    getFinalizedHead: _getFinalizedHead,
+    getRuntimeContext: _getRuntimeContext,
+    getStorageBatch: _getStorageBatch,
+    getStorage: (block, key) async => (await _getStorageBatch(block, [key])).single,
+  );
+
+  Future<SelfRebindAuthorizationContext> registrationContext(String main) async =>
+      SelfRebindAuthorizationContext(
+        genesisHash: _decodeHex32(await _getGenesisHash(), '创世块哈希'),
+        currentAccountId: main,
+        expectedBindingRevision: BigInt.zero,
+        expiresAt: _authorizationExpiry(),
+      );
+
+  static BigInt _authorizationExpiry() =>
+      BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000 + 300);
+
+  Future<void> bindBackups({
+    required String cidNumber,
+    required SelfRebindAuthorizationContext binding,
+    required List<String> backups,
+    required List<Uint8List> signatures,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending) externalSigning,
+  }) async {
+    _validateBackups(backups, signatures, binding.expiresAt);
+    if (binding.backups.isNotEmpty || binding.expectedBindingRevision <= BigInt.zero) {
+      throw StateError('当前 CID 不可补绑');
+    }
+    final runtime = await _getRuntimeContext(await _getBestHead());
+    final result = await _execute(
+      accountId: binding.currentAccountId,
+      callData: runtime.encodeCall('Identity', 'bind_backups', [
+        _cidBytes(cidNumber), backups.map(_accountArgument).toList(),
+        binding.expectedBindingRevision, binding.expiresAt!, signatures,
+      ]),
+      externalSigning: externalSigning,
+    );
+    await verifyFinalizedBindingState(
+      cidNumber: cidNumber, expectedAccountId: binding.currentAccountId,
+      expectedBackups: backups, expectedBindingRevision: binding.expectedBindingRevision + BigInt.one,
+      finalizedBlock: result.completed.execution!.block,
+    );
+  }
+
+  Future<void> dualRebind({
+    required String cidNumber,
+    required SelfRebindAuthorizationContext binding,
+    required int slot,
+    required String submitter,
+    required String newAccountId,
+    required Uint8List otherSignature,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending) externalSigning,
+  }) async {
+    if (binding.accounts.length != 3 || slot < 0 || slot > 2 ||
+        !binding.accounts.contains(submitter) || binding.accounts[slot] == submitter ||
+        binding.accounts.contains(newAccountId) || !_validSignature(otherSignature)) {
+      throw StateError('双签换绑账户或授权不正确');
+    }
+    final runtime = await _getRuntimeContext(await _getBestHead());
+    final result = await _execute(
+      accountId: submitter,
+      callData: runtime.encodeCall('Identity', 'dual_rebind_cid_account_id', [
+        _cidBytes(cidNumber), _slotArgument(slot), _accountArgument(newAccountId),
+        binding.expectedBindingRevision, otherSignature,
+      ]),
+      externalSigning: externalSigning,
+    );
+    final expected = [...binding.accounts]..[slot] = newAccountId;
+    await verifyFinalizedBindingState(
+      cidNumber: cidNumber, expectedAccountId: expected.first,
+      expectedBackups: expected.skip(1).toList(),
+      expectedBindingRevision: binding.expectedBindingRevision + BigInt.one,
+      finalizedBlock: result.completed.execution!.block,
     );
   }
 
@@ -278,42 +348,20 @@ class CitizenIdentityTransaction {
   Future<void> verifyFinalizedBindingState({
     required String cidNumber,
     required String expectedAccountId,
+    List<String> expectedBackups = const [],
     required BigInt expectedBindingRevision,
     required CitizenBlockRef finalizedBlock,
   }) async {
-    final expectedAccount = _accountArgument(expectedAccountId);
-    if (expectedBindingRevision <= BigInt.zero ||
-        expectedBindingRevision > _u64Max) {
+    if (expectedBindingRevision <= BigInt.zero || expectedBindingRevision > _u64Max) {
       throw ArgumentError('目标绑定 revision 必须是合法的非零 u64');
     }
-    final context = await _getRuntimeContext(finalizedBlock);
-    final cid = _cidBytes(cidNumber);
-    final accountKey = context.storageKey('Identity', 'AccountIdByCid', [
-      cid,
-    ]);
-    final revisionKey = context.storageKey(
-      'Identity',
-      'BindingRevisionByCid',
-      [cid],
-    );
-    final rows = await _getStorageBatch(finalizedBlock, [
-      accountKey,
-      revisionKey,
-    ]);
-    final actualAccount = rows[0];
-    final actualRevision = rows[1] == null
-        ? null
-        : _decodeU64(rows[1], 'BindingRevisionByCid');
-    if (actualAccount == null ||
-        actualAccount.length != expectedAccount.length ||
-        !_sameBytes(actualAccount, expectedAccount) ||
-        actualRevision != expectedBindingRevision) {
-      throw StateError('交易已 finalized，但 CID 目标账户或绑定 revision 未生效');
+    final actual = await _bindingReader.readBindingByCidNumber(cidNumber, at: finalizedBlock);
+    if (actual == null || actual.accountIdText != expectedAccountId ||
+        BigInt.from(actual.bindRev) != expectedBindingRevision ||
+        !listEquals(actual.backups.map(citizenAccountIdFromBytes).toList(), expectedBackups)) {
+      throw StateError('交易已确认，但 CID 账户、反向索引或绑定版本未匹配');
     }
   }
-
-  /// 身份业务只提供 RuntimeCall；nonce、热签、冷签、extrinsic、 / Identity business only provides RuntimeCall; nonce, hot sign, cold sign, extransic,
-  /// 提交、观察和 System execution 核验全部由 CitizenSDK 完成。 / Submission, observation and System execution verification are all completed by CitizenSDK.
   Future<({BigInt nonce, CitizenTransactionExecutionCompleted completed})>
   _execute({
     required String accountId,
@@ -383,7 +431,7 @@ class CitizenIdentityTransaction {
     }
     if (completed.resolution != CitizenTransactionResolution.finalizedSuccess ||
         completed.execution == null) {
-      throw StateError(completed.poolRejectionReason ?? '身份交易未成功执行');
+      throw StateError('交易失败：${completed.poolRejectionReason ?? '身份交易未成功执行'}');
     }
     return (nonce: prepared.nonce, completed: completed);
   }
@@ -395,9 +443,47 @@ class CitizenIdentityTransaction {
   static Uint8List buildSelfOccupyCidCall(
     String cidNumber, {
     required CitizenRuntimeContext runtime,
-  }) => runtime.encodeCall('Identity', 'self_occupy_cid', [
-    _cidBytes(cidNumber),
-  ]);
+    List<String> backups = const [],
+    List<Uint8List> signatures = const [],
+    BigInt? expiresAt,
+  }) {
+    _validateBackups(backups, signatures, expiresAt);
+    return runtime.encodeCall('Identity', 'self_occupy_cid', [
+      _cidBytes(cidNumber), backups.map(_accountArgument).toList(),
+      expiresAt!, signatures,
+    ]);
+  }
+
+  static void _validateBackups(List<String> backups, List<Uint8List> signatures, BigInt? expiresAt) {
+    if (backups.length != 2 || backups.toSet().length != 2 ||
+        signatures.length != 2 || signatures.any((signature) => !_validSignature(signature)) ||
+        expiresAt == null) {
+      throw ArgumentError('必须提供两个不同副账户及其有效授权');
+    }
+  }
+
+
+  static ({String variant, List<Object> fields}) _slotArgument(int slot) =>
+      (variant: ['Main', 'First', 'Second'][slot], fields: const []);
+
+  static Uint8List buildBindingAuthorization({
+    required String cidNumber,
+    required SelfRebindAuthorizationContext binding,
+    required List<String> backups,
+  }) {
+    if (backups.length != 2 ||
+        {binding.currentAccountId, ...backups}.length != 3 ||
+        binding.expiresAt == null) {
+      throw ArgumentError('主账户及两副账户必须各不相同');
+    }
+    return Uint8List.fromList([
+      ...binding.genesisHash, ..._encodedCid(cidNumber),
+      ..._accountArgument(binding.currentAccountId),
+      for (final backup in backups) ..._accountArgument(backup),
+      ..._u64LittleEndian(binding.expectedBindingRevision),
+      ..._u64LittleEndian(binding.expiresAt!),
+    ]);
+  }
 
   @visibleForTesting
   static Uint8List buildSelfRebindCidAccountCall({
@@ -405,9 +491,10 @@ class CitizenIdentityTransaction {
     required String cidNumber,
     required BigInt expectedBindingRevision,
     required Uint8List currentAccountSignature,
+    int slot = 0,
   }) {
-    if (currentAccountSignature.length != _signatureBytes) {
-      throw ArgumentError('sr25519 当前账户签名必须为 $_signatureBytes 字节');
+    if (!_validSignature(currentAccountSignature)) {
+      throw ArgumentError('当前账户签名格式不正确');
     }
     if (expectedBindingRevision.isNegative ||
         expectedBindingRevision > _u64Max) {
@@ -415,6 +502,7 @@ class CitizenIdentityTransaction {
     }
     return runtime.encodeCall('Identity', 'self_rebind_cid_account_id', [
       _cidBytes(cidNumber),
+      _slotArgument(slot),
       expectedBindingRevision,
       currentAccountSignature,
     ]);
@@ -433,13 +521,17 @@ class CitizenIdentityTransaction {
     required String currentAccountId,
     required String newAccountId,
     required BigInt expectedBindingRevision,
+    int slot = 0,
+    bool dual = false,
   }) {
     if (genesisHash.length != 32) {
       throw ArgumentError('genesis_hash 必须为 32 字节');
     }
     return Uint8List.fromList([
+      dual ? 2 : 1,
       ...genesisHash,
       ..._encodedCid(cidNumber),
+      slot,
       ..._accountArgument(currentAccountId),
       ..._accountArgument(newAccountId),
       ..._u64LittleEndian(expectedBindingRevision),
@@ -485,20 +577,7 @@ class CitizenIdentityTransaction {
     ]);
   }
 
-  static BigInt _decodeU64(Uint8List? value, String fieldName) {
-    if (value == null || value.length != 8) {
-      throw FormatException('$fieldName 必须为 8 字节 u64 SCALE');
-    }
-    return CitizenScale.readUnsigned(value, 0, 8);
-  }
 
   static Uint8List _u64LittleEndian(BigInt value) => CitizenScale.unsigned(value, 8);
 
-  static bool _sameBytes(Uint8List left, Uint8List right) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      if (left[index] != right[index]) return false;
-    }
-    return true;
-  }
 }

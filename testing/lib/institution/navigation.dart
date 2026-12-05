@@ -127,7 +127,7 @@ class LateDictRepo extends PublicInstitutionRepository {
   /// 字典灌库完成信号:打开前 `cityNameMap` 查空 → 市名回退 code。 / Dictionary library completion signal: before opening `cityNameMap` check empty → city name back code.
   final Future<void> gate;
 
-  /// `"<pcode>|<ccode>" -> 市名`,在 [gate] 打开后才 seed(模拟字典刚灌完)。 / ``<pcode>|<ccode>" -> City name`, seed only after [gate] is opened (simulating the dictionary has just been filled).
+  /// `<pcode>|<ccode>` 对应的市名在 [gate] 打开后写入。 / Seed city names keyed by `<pcode>|<ccode>` only after [gate] opens.
   final Map<String, String> lateCityNames;
   final FakeAdminDivisionStore _ds;
 

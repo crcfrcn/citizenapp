@@ -780,6 +780,7 @@ class _FakePublicationConfirmer implements SquarePublicationConfirmer {
     required String postId,
     required String blockHash,
     required String txHash,
+    String? signerAccountId,
   }) async {
     order?.add('confirm');
     if (throwOnConfirm) throw StateError('远端确认暂不可用');

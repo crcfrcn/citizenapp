@@ -19,7 +19,7 @@ import 'package:citizen_user/api.dart'
         SquarePublicationConfirmer,
         SquareSession;
 import 'package:citizen_user/identity/state.dart'
-    show FinalizedIdentityResolver, SquareIdentityState;
+    show FinalizedIdentity, FinalizedIdentityResolver, SquareIdentityState;
 
 // 协调身份验真、媒体上传、链确认和本地收尾及发布恢复。 / Coordinate identity verification, media uploads, chain confirmation, local completion, and publication recovery.
 
@@ -165,6 +165,7 @@ class SquarePublishService {
     String? title,
     List<Map<String, Object?>>? contentSections,
     String? replaceId,
+    Future<String> Function(FinalizedIdentity identity)? chooseSigner,
     void Function(SquarePublishStage stage)? onStage,
   }) async {
     final trimmedText = text.trim();
@@ -203,6 +204,12 @@ class SquarePublishService {
       throw const SquarePublishException('身份已变化，请重新进入发布');
     }
     final snapshot = verified.snapshot!;
+    final signer =
+        pending?.accountId ?? await chooseSigner?.call(verified) ?? verified.accountId;
+    if (!(snapshot.binding?.accounts.map(citizenAccountIdFromBytes).contains(signer) ??
+        (signer == verified.accountId)) && pending == null) {
+      throw const SquarePublishException('签名钱包不是当前 CID 的绑定账户');
+    }
     identity = SquareIdentityState(
       accountId: verified.accountId,
       cidNumber: snapshot.cidNumber,
@@ -224,7 +231,7 @@ class SquarePublishService {
         sessionForAccount,
       );
       if (session.cidNumber != pending.cidNumber ||
-          session.accountId != pending.accountId) {
+          session.accountId != verified.accountId) {
         throw const SquarePublishException('发布恢复会话与原发布归属不一致');
       }
       final evidence = pending.blockHash == null
@@ -288,12 +295,12 @@ class SquarePublishService {
         throw const SquarePublishException('发布准备与当前身份或范围不一致，请重新操作');
       }
       onStage?.call(SquarePublishStage.checkingBalance);
-      await _ensurePublishBalance(identity.accountId);
+      await _ensurePublishBalance(signer);
       await _identityResolver.assertCurrent(verified);
       final row = social_store.Publish()
         ..cidNumber = prepared.session.cidNumber
         ..draftId = draftId
-        ..accountId = identity.accountId
+        ..accountId = signer
         ..postId = prepared.postId
         ..postType = postType.workerValue
         ..postVisibility = postVisibility.name
@@ -328,7 +335,7 @@ class SquarePublishService {
       final chain =
           Future.sync(
             () => _chainService.publishPost(
-              signerPublicKey: citizenAccountIdBytes(identity.accountId),
+              signerPublicKey: citizenAccountIdBytes(signer),
               postId: prepared.postId,
               postType: postType,
               contentHashHex: prepared.contentHash,
@@ -400,6 +407,7 @@ class SquarePublishService {
         postId: row.postId,
         blockHash: evidence.blockHash,
         txHash: evidence.txHash,
+        signerAccountId: row.accountId,
       );
     } on SquareApiException catch (e) {
       if (e.errorCode == 'post_chain_failed') {

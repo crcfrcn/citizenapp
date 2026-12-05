@@ -48,16 +48,29 @@ void main() {
   const compactCid = 26 << 2; // 0x68
 
   group('self_occupy_cid call data', () {
-    test('布局 [10,5, compact(len), ...cid.utf8]', () async {
+    final backupOne = Uint8List.fromList(List<int>.filled(32, 0x33));
+    final backupTwo = Uint8List.fromList(List<int>.filled(32, 0x44));
+    final backups = ['0x${'33' * 32}', '0x${'44' * 32}'];
+    final sigOne = Uint8List.fromList(List<int>.filled(64, 0xAB));
+    final sigTwo = Uint8List.fromList(List<int>.filled(64, 0xCD));
+    final signatures = [sigOne, sigTwo];
+    final expires = BigInt.from(0x01020304);
+
+    test('主账户一次提交两个副账户地址、期限和签名', () async {
       final call = CitizenIdentityTransaction.buildSelfOccupyCidCall(
         cid,
         runtime: runtime,
+        backups: backups,
+        signatures: signatures,
+        expiresAt: expires,
       );
-      expect(call[0], 10);
-      expect(call[1], 5);
-      expect(call[2], compactCid);
-      expect(call.sublist(3), cidBytes);
-      expect(call.length, 3 + 26);
+      expect(call, <int>[
+        10, 5, compactCid, ...cidBytes,
+        ...backupOne, ...backupTwo,
+        4, 3, 2, 1, 0, 0, 0, 0,
+        1, 1, ...sigOne,
+        1, 1, ...sigTwo,
+      ]);
     });
 
     test('空 / 超 32 字节 cid 被拒', () async {
@@ -65,6 +78,9 @@ void main() {
         () => CitizenIdentityTransaction.buildSelfOccupyCidCall(
           '',
           runtime: runtime,
+          backups: backups,
+          signatures: signatures,
+          expiresAt: expires,
         ),
         throwsArgumentError,
       );
@@ -72,6 +88,9 @@ void main() {
         () => CitizenIdentityTransaction.buildSelfOccupyCidCall(
           'X' * 33,
           runtime: runtime,
+          backups: backups,
+          signatures: signatures,
+          expiresAt: expires,
         ),
         throwsArgumentError,
       );
@@ -82,18 +101,19 @@ void main() {
     final sig = Uint8List(64)..fillRange(0, 64, 0xAB);
     final revision = BigInt.from(0x01020304);
 
-    test('布局 [10,9,cid,revision:u64LE,expires:u64LE,sig]', () async {
+    test('布局 [10,9,cid,slot,revision:u64LE,sig]', () async {
       final call = CitizenIdentityTransaction.buildSelfRebindCidAccountCall(
         runtime: runtime,
         cidNumber: cid,
         expectedBindingRevision: revision,
-
+        slot: 2,
         currentAccountSignature: sig,
       );
       expect(call.sublist(0, 2), <int>[10, 9]);
       expect(call[2], compactCid);
       expect(call.sublist(3, 3 + 26), cidBytes);
-      const revisionStart = 3 + 26;
+      expect(call[3 + 26], 2);
+      const revisionStart = 4 + 26;
       expect(call.sublist(revisionStart, revisionStart + 8), <int>[
         0x04,
         0x03,
@@ -107,7 +127,7 @@ void main() {
       const sigStart = revisionStart + 8;
       expect(call.sublist(sigStart, sigStart + 2), <int>[0x01, 0x01]);
       expect(call.sublist(sigStart + 2), sig);
-      expect(call.length, sigStart + 2 + 64); // 111
+      expect(call.length, sigStart + 2 + 64);
     });
 
     test('非 64 字节签名或越界 u64 被拒', () async {
@@ -153,12 +173,14 @@ void main() {
         expectedBindingRevision: revision,
       );
       expect(kOpSignCidRebind, 0x11);
-      expect(authorization.length, 131);
+      expect(authorization.length, 133);
 
       final payload = <int>[
+        1,
         ...genesisHash,
         compactCid,
         ...cidBytes,
+        0,
         ...currentAccountBytes,
         ...newAccountBytes,
         0x04,
@@ -186,7 +208,7 @@ void main() {
       expect(digest, expected);
       expect(
         digest.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join(),
-        '648df90f231b32d1e0665fd54a9dca94381a739689a665a69d83857941520d4d',
+        '4b6fc09ba6ff144008ed1e729f9488cbc8f1c33791f53a8bdbd8645bcf13d77d',
       );
     });
 
@@ -236,9 +258,9 @@ void main() {
     expect(context.genesisHash, Uint8List.fromList(List<int>.filled(32, 0x22)));
     expect(context.currentAccountId, '0x${'33' * 32}');
     expect(context.expectedBindingRevision, BigInt.from(7));
-    expect(rpc.readBlockHashes, List<String>.filled(2, '0x${'55' * 32}'));
-    expect(rpc.storageKeys.toSet().length, 2);
-    expect(rpc.batchCalls, 1);
+    expect(rpc.readBlockHashes, List<String>.filled(5, '0x${'55' * 32}'));
+    expect(rpc.storageKeys.toSet().length, 5);
+    expect(rpc.batchCalls, 2);
   });
 
   test('revision=u64::MAX 在生成签名前 fail-closed', () async {
@@ -266,8 +288,8 @@ void main() {
         ),
         completes,
       );
-      expect(rpc.readBlockHashes, <String>[blockHash, blockHash]);
-      expect(rpc.batchCalls, 1);
+      expect(rpc.readBlockHashes, List<String>.filled(5, blockHash));
+      expect(rpc.batchCalls, 2);
     });
 
     test('extrinsic 已 finalized 但绑定仍是此前账户/此前 revision 时拒绝', () async {
@@ -296,12 +318,17 @@ void main() {
       );
     });
 
-    test('首次占号只接受目标账户 + revision=1', () async {
-      final rpc = _FinalizedBindingChain(accountByte: 0x11, revision: 1);
+    test('首次占号核对主账户、两个副账户和 revision=1', () async {
+      final rpc = _FinalizedBindingChain(
+        accountByte: 0x11,
+        revision: 1,
+        backupBytes: [0x33, 0x44],
+      );
       await expectLater(
         _transaction(rpc).verifyFinalizedBindingState(
           cidNumber: cid,
           expectedAccountId: newAccount,
+          expectedBackups: ['0x${'33' * 32}', '0x${'44' * 32}'],
           expectedBindingRevision: BigInt.one,
           finalizedBlock: _finalized(blockHash),
         ),
@@ -310,6 +337,20 @@ void main() {
     });
   });
 }
+
+const _fixtureCid = 'CN951-CTZN1-539598435-2026';
+
+Uint8List _activeCidRecord() => Uint8List.fromList([
+  4, 0x41, // 单字节注册局代号。 / One-byte registrar code.
+  ...List<int>.filled(32, 0),
+  0, 0, // 空地区码。 / Empty area codes.
+  0, 1, 0, 0, 0, 0, // Active，登记块 1，无撤销。 / Active, block 1, no revocation.
+]);
+
+Uint8List _reverseCid() => Uint8List.fromList([
+  _fixtureCid.length << 2,
+  ..._fixtureCid.codeUnits,
+]);
 
 class _RebindContextChain extends TestChainReads {
   _RebindContextChain({BigInt? revision})
@@ -346,7 +387,10 @@ class _RebindContextChain extends TestChainReads {
     readBlockHashes.add(block.hash);
     return switch (_readIndex++) {
       0 => Uint8List.fromList(List<int>.filled(32, 0x33)),
-      1 => _u64(revision),
+      1 => _activeCidRecord(),
+      2 => _u64(revision),
+      3 => null,
+      4 => _reverseCid(),
       _ => throw StateError('unexpected storage read'),
     };
   }
@@ -366,10 +410,15 @@ class _RebindContextChain extends TestChainReads {
 }
 
 class _FinalizedBindingChain extends TestChainReads {
-  _FinalizedBindingChain({required this.accountByte, required this.revision});
+  _FinalizedBindingChain({
+    required this.accountByte,
+    required this.revision,
+    this.backupBytes = const [],
+  });
 
   final int accountByte;
   final int revision;
+  final List<int> backupBytes;
   int _readIndex = 0;
   final List<String> readBlockHashes = <String>[];
   int batchCalls = 0;
@@ -391,7 +440,14 @@ class _FinalizedBindingChain extends TestChainReads {
     readBlockHashes.add(block.hash);
     return switch (_readIndex++) {
       0 => Uint8List.fromList(List<int>.filled(32, accountByte)),
-      1 => _RebindContextChain._u64(BigInt.from(revision)),
+      1 => _activeCidRecord(),
+      2 => _RebindContextChain._u64(BigInt.from(revision)),
+      3 => backupBytes.isEmpty
+          ? null
+          : Uint8List.fromList([
+              for (final byte in backupBytes) ...List<int>.filled(32, byte),
+            ]),
+      final index when index < 5 + backupBytes.length => _reverseCid(),
       _ => throw StateError('unexpected storage read: $storageKey'),
     };
   }

@@ -1,5 +1,7 @@
 // 展示本人身份卡和钱包换绑交互。 / Show the interaction between your identity card and wallet.
 
+import 'dart:typed_data';
+
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_sdk/citizen_sdk.dart';
@@ -19,6 +21,9 @@ import 'package:citizen_user/identity/state.dart'
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/identity/registration.dart'
     show startCidRegistrationFlow;
+import 'package:citizen_user/identity/transaction.dart'
+    show SelfRebindAuthorizationContext;
+import 'package:citizen_scanner/scan.dart' show AddressScanButton;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/identity/badge.dart'
     show IdentityBadge, identityBadgeStyle;
@@ -65,14 +70,13 @@ class _MyIdPageState extends State<MyIdPage> {
 
   bool get _isQueryFailed => _state.status == MyIdStatus.queryFailed;
 
-  /// 右上主操作按钮文案:状态未知(链读失败)不给操作;纯访客「注册」;其余(匿名已 / Copy of the main operation button in the upper right corner: the status is unknown (chain reading failed) and the operation is not allowed; the pure visitor "registers"; the rest (anonymous has
-  /// 注册 / 投票 / 竞选)「更换」。civic 的「更换」点击后只提示走注册局。 / Register / Vote / Campaign) "Replace". After clicking "Replace" of civic, it only prompts you to go to the registry.
+  /// 纯访客从右上角注册，已注册账户在绑定行旁操作。 / Visitors register at the top right; registered wallets have actions beside their rows.
   String? get _actionLabel {
     if (_isQueryFailed || _state.status == MyIdStatus.unknown) return null;
     if (_state.tier == MyIdTier.visitor && !_state.isAnonymousRegistered) {
       return '注册';
     }
-    return '更换';
+    return null;
   }
 
   @override
@@ -201,7 +205,10 @@ class _MyIdPageState extends State<MyIdPage> {
         return;
       }
       setState(() {
-        if (result.status != MyIdStatus.queryFailed) _state = result;
+        if (result.status != MyIdStatus.queryFailed &&
+            result.status != MyIdStatus.unknown) {
+          _state = result;
+        }
       });
     } catch (_) {
       // 核实失败保留当前身份展示，不新增提示。 / If the verification fails, the current identity will be displayed and no new prompts will be added.
@@ -242,18 +249,10 @@ class _MyIdPageState extends State<MyIdPage> {
     });
   }
 
-  /// 右上按钮总入口:civic 提示走注册局;匿名已注册→换绑;纯访客→注册。 / The main entrance of the upper right button: civic prompts to go to the registry; anonymously registered → change the binding; pure visitor → registration.
+  /// 右上角注册入口。 / Registration from the top right of the page.
   Future<void> _onPrimaryAction() async {
     if (_submitting || _loading) return;
-    if (_state.isCitizen) {
-      _showSnack('投票 / 竞选身份只能在对应注册局线下更换。');
-      return;
-    }
-    if (_state.isAnonymousRegistered) {
-      await _onRebind();
-    } else {
-      await _onRegister();
-    }
+    await _onRegister();
   }
 
   /// 注册走全 App 唯一共享流程(弹窗、余额闸、占号提交、缓存失效、成败提示全在 / Register for the only sharing process of the whole App (pop-up window, balance gate, number submission, cache invalidation, success or failure prompts are all in
@@ -273,14 +272,41 @@ class _MyIdPageState extends State<MyIdPage> {
     if (registered && mounted) await _loadState();
   }
 
-  Future<void> _onRebind() async {
+  Future<void> _onRebind(int slot) async {
     final cid = _state.cidNumber;
-    if (cid == null || cid.trim().isEmpty) return;
+    if (cid == null || cid.trim().isEmpty || _submitting || _loading) return;
+    final method = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('选择更换方式'),
+        content: const Text('自签更换：旧钱包与新钱包签名。\n双签更换：另外两个绑定钱包共同签名。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('自签更换')),
+          TextButton(
+            onPressed: _state.accounts.length == 3 ? () => Navigator.pop(context, true) : null,
+            child: const Text('双签更换'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || method == null) return;
+    if (method) {
+      final message = await Navigator.of(context).push<String>(MaterialPageRoute(
+        builder: (_) => _DualRebindPage(
+          service: _myIdService!, cid: cid, slot: slot,
+          accounts: _state.accounts, network: context.read<CitizenNetwork>(),
+        ),
+      ));
+      if (!mounted || message == null) return;
+      await _refreshState();
+      if (mounted) _showSnack(message);
+      return;
+    }
     final targets = await _myIdService!.listRebindTargets();
     if (!mounted) return;
     final newAccountId = await showRebindAccountSheet(
       context,
-      targets: targets,
+      targets: targets.where((account) => !_state.accounts.contains(account.accountId)).toList(),
     );
     if (newAccountId == null || !mounted) return;
     await _runSubmit(() async {
@@ -288,9 +314,71 @@ class _MyIdPageState extends State<MyIdPage> {
         buildContext: context,
         cidNumber: cid,
         newAccountId: newAccountId,
+        slot: slot,
       );
-      return '身份CID号 已换绑到所选账户';
+      return '换绑完成';
     });
+  }
+
+  Future<void> _onBindBackups() async {
+    final cid = _state.cidNumber;
+    if (cid == null || _state.accounts.length != 1 || _submitting || _loading) return;
+    final targets = (await _myIdService!.listBindableAccounts())
+        .where((account) => account.accountId != _state.accounts.first).toList();
+    if (!mounted) return;
+    final first = await showRebindAccountSheet(context, targets: targets, title: '选择副账户 2');
+    if (!mounted || first == null) return;
+    final second = await showRebindAccountSheet(
+      context, targets: targets.where((account) => account.accountId != first).toList(),
+      title: '选择副账户 3',
+    );
+    if (!mounted || second == null) return;
+    await _runSubmit(() async {
+      await _myIdService!.bindBackupsTo(context, cid, [first, second]);
+      return '绑定完成';
+    });
+  }
+
+  Widget? _bindingRows(MyIdTier tier) {
+    if (tier != _state.tier || (_state.cidNumber?.trim().isEmpty ?? true)) {
+      return null;
+    }
+    final accounts = _state.accounts;
+    final canAct = _isCurrent(tier) && !_submitting && !_loading;
+    final network = context.read<CitizenNetwork?>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('绑定账户'),
+        ...List.generate(3, (slot) {
+          final accountId = slot < accounts.length ? accounts[slot] : null;
+          final address = accountId != null
+              ? (network == null
+                    ? accountId
+                    : citizenCc58FromAccountId(network, accountId))
+              : (accounts.isEmpty ? '待核对' : '未绑定');
+          final action = accountId == null
+              ? _onBindBackups
+              : () => _onRebind(slot);
+          return Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${slot + 1}. $address',
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                ),
+              ),
+              if (accounts.isNotEmpty)
+                TextButton(
+                  onPressed: canAct ? action : null,
+                  child: Text(accountId == null ? '绑定' : '更换'),
+                ),
+            ],
+          );
+        }),
+      ],
+    );
   }
 
   /// 统一提交外壳：动作与本地身份回刷均完成后才报告成功;不吞异常。 / Unified submission of the shell: the action and the local identity flashback are completed before the success is reported; do not swallow the abnormality.
@@ -300,11 +388,11 @@ class _MyIdPageState extends State<MyIdPage> {
       final message = await action();
       if (!mounted) return;
       final cid = _state.cidNumber;
-      await _loadState();
+      final updated = await _myIdService!.refreshState();
       if (!mounted) return;
+      setState(() => _state = updated);
       if (_state.status == MyIdStatus.queryFailed ||
-          _state.cidNumber != cid ||
-          !_state.isAnonymousRegistered) {
+          _state.cidNumber != cid) {
         throw const AccountSecurityException('链上已换绑，身份显示尚未同步，请勿重复换绑');
       }
       _showSnack(message);
@@ -345,9 +433,6 @@ class _MyIdPageState extends State<MyIdPage> {
       !_isQueryFailed &&
       _state.status != MyIdStatus.unknown &&
       tier == _state.tier;
-
-  bool _showActualValues(MyIdTier tier) =>
-      _isCurrent(tier) && tier != MyIdTier.visitor;
 
   String get _visitorTitle {
     final cid = _state.cidNumber?.trim() ?? '';
@@ -429,17 +514,10 @@ class _MyIdPageState extends State<MyIdPage> {
                         ),
                         tier: tiers[index],
                         current: _isCurrent(tiers[index]),
-                        showActualValues: _showActualValues(tiers[index]),
+                        showActualValues: _isCurrent(tiers[index]),
                         fields: _fieldsFor(tiers[index]),
                         visitorTitle: _visitorTitle,
-                        registeredCid:
-                            tiers[index] == MyIdTier.visitor &&
-                                _state.isAnonymousRegistered
-                            ? _state.cidNumber
-                            : null,
-                        registeredAccount: _shortAddress(
-                          _state.votingAccountId,
-                        ),
+                        bindingRows: _bindingRows(tiers[index]),
                       ),
                       if (index != tiers.length - 1)
                         SizedBox(height: AppLayout.scaled(context, 14)),
@@ -455,8 +533,10 @@ class _MyIdPageState extends State<MyIdPage> {
   }
 
   List<_PassportField> _fieldsFor(MyIdTier tier) {
-    if (tier == MyIdTier.visitor) return const <_PassportField>[];
-    final showValues = _showActualValues(tier);
+    if (tier == MyIdTier.visitor && !_state.isAnonymousRegistered) {
+      return const <_PassportField>[];
+    }
+    final showValues = _isCurrent(tier);
     final fields = <_PassportField>[
       _PassportField(
         label: '身份CID号',
@@ -466,11 +546,9 @@ class _MyIdPageState extends State<MyIdPage> {
         mono: true,
         singleLine: true,
       ),
-      _PassportField(
-        label: '绑定账户',
-        value: showValues ? _shortAddress(_state.votingAccountId) : null,
-        mono: true,
-      ),
+    ];
+    if (tier == MyIdTier.visitor) return fields;
+    fields.addAll([
       _PassportField(
         label: '居住选区',
         value: showValues ? _displayValue(_state.residenceDistrict) : null,
@@ -483,7 +561,7 @@ class _MyIdPageState extends State<MyIdPage> {
         label: '身份有效期',
         value: showValues ? _validityText() : null,
       ),
-    ];
+    ]);
     if (tier == MyIdTier.candidate) {
       fields.addAll(<_PassportField>[
         _PassportField(
@@ -525,13 +603,6 @@ class _MyIdPageState extends State<MyIdPage> {
     return value.isEmpty ? '—' : value;
   }
 
-  static String _shortAddress(String? input) {
-    final value = input?.trim() ?? '';
-    if (value.isEmpty) return '—';
-    if (value.length <= 20) return value;
-    return '${value.substring(0, 8)}......${value.substring(value.length - 12)}';
-  }
-
   static String _statusText(MyIdStatus? status) => switch (status) {
     MyIdStatus.normal => '正常',
     MyIdStatus.notYetValid => '未生效',
@@ -563,8 +634,7 @@ class _PassportIdentityCard extends StatelessWidget {
     required this.showActualValues,
     required this.fields,
     required this.visitorTitle,
-    required this.registeredAccount,
-    this.registeredCid,
+    this.bindingRows,
   });
 
   final MyIdTier tier;
@@ -572,10 +642,7 @@ class _PassportIdentityCard extends StatelessWidget {
   final bool showActualValues;
   final List<_PassportField> fields;
   final String visitorTitle;
-  final String registeredAccount;
-
-  /// 访客卡专用:已占匿名 CID 时的 身份CID号(非空则在卡内补显「身份CID号」)。 / Dedicated to the visitor card: the identity CID number when the anonymous CID has been occupied (if it is not empty, the "identity CID number" will be displayed in the card).
-  final String? registeredCid;
+  final Widget? bindingRows;
 
   String get _title => switch (tier) {
     MyIdTier.visitor => visitorTitle,
@@ -594,16 +661,8 @@ class _PassportIdentityCard extends StatelessWidget {
     MyIdTier.candidate => 'candidate',
   };
 
-  /// 是否在右上角挂「当前身份」徽章。 / Whether to hang the "Current Identity" badge in the upper right corner.
-  ///
-  /// 当前卡才挂，且**纯访客（无 CID）不挂**：投票/竞选必有 CID，匿名已注册有 CID / The current card is only hung, and **pure visitors (no CID) do not hang**: voting/election must have CID, anonymously registered with CID
-  /// （`registeredCid` 非空），只有从未占号的纯访客不挂。链读失败时 `current` 恒 false， / (`registeredCid` is not empty), only pure visitors who have never occupied the number will not hang up. When the chain reading fails, `current` is always false,
-  /// 天然不挂——「不挂徽章」绝不能把「没读到链」冒充成「没注册」。 / Natural non-hanging - "non-hanging badge" must not pretend to "not read the chain" as "not registered".
-  bool get _showsCurrentBadge {
-    if (!current) return false;
-    if (tier != MyIdTier.visitor) return true;
-    return registeredCid != null && registeredCid!.trim().isNotEmpty;
-  }
+  /// 已注册的当前身份卡显示徽章。 / Show the badge on the current registered identity card.
+  bool get _showsCurrentBadge => current && fields.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -667,42 +726,19 @@ class _PassportIdentityCard extends StatelessWidget {
                   ],
                 ),
               ),
-              // 普通卡:已注册时依次显示 CID、绑定账户；纯访客只留标题行。 / Ordinary card: CID and binding account are displayed in order when registered; pure visitors only leave the title line.
-              if (tier == MyIdTier.visitor) ...[
-                if (registeredCid != null &&
-                    registeredCid!.trim().isNotEmpty) ...[
-                  SizedBox(height: AppLayout.scaled(context, 14)),
-                  _PassportFieldRow(
-                    field: _PassportField(
-                      label: '身份CID号',
-                      value: formatIdentityCidText(registeredCid!),
-                      mono: true,
-                      singleLine: true,
-                    ),
-                    color: _color,
-                    showValue: true,
-                  ),
-                  SizedBox(height: AppLayout.scaled(context, 6)),
-                  _PassportFieldRow(
-                    field: _PassportField(
-                      label: '绑定账户',
-                      value: registeredAccount,
-                      mono: true,
-                    ),
-                    color: _color,
-                    showValue: true,
-                  ),
-                ],
-              ] else ...[
+              if (fields.isNotEmpty) ...[
                 SizedBox(height: AppLayout.scaled(context, 14)),
                 for (var index = 0; index < fields.length; index++) ...[
+                  if (index > 0) SizedBox(height: AppLayout.scaled(context, 6)),
                   _PassportFieldRow(
                     field: fields[index],
                     color: _color,
                     showValue: showActualValues,
                   ),
-                  if (index != fields.length - 1)
-                    SizedBox(height: AppLayout.scaled(context, 6)),
+                  if (index == 0 && bindingRows != null) ...[
+                    SizedBox(height: AppLayout.scaled(context, 8)),
+                    bindingRows!,
+                  ],
                 ],
               ],
             ],
@@ -901,21 +937,142 @@ class _PassportFieldValue extends StatelessWidget {
 ///
 /// 返回选定账户的 `accountId`;取消 / 无可选账户返回 `null`。授权与提交由调用方 / Return the `accountId` of the selected account; cancel / return `null` without optional account. Authorization and submission are made by the caller
 /// ([MyIdService.rebindCidTo])承接;目标账户已由调用方过滤掉当前身份账户。 / ([MyIdService.rebindCidTo]) Undertake; The target account has been filtered out of the current identity account by the caller.
+class _DualRebindPage extends StatefulWidget {
+  const _DualRebindPage({
+    required this.service, required this.cid, required this.slot,
+    required this.accounts, required this.network,
+  });
+
+  final MyIdService service;
+  final String cid;
+  final int slot;
+  final List<String> accounts;
+  final CitizenNetwork network;
+
+  @override
+  State<_DualRebindPage> createState() => _DualRebindPageState();
+}
+
+class _DualRebindPageState extends State<_DualRebindPage> {
+  final _address = TextEditingController();
+  ({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature})? _proof;
+  String? _error;
+  bool _busy = false;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _changed() => setState(() {
+    _proof = null;
+    _error = null;
+  });
+
+  Future<void> _sign(String signer) async {
+    if (_busy) return;
+    final String target;
+    try {
+      target = citizenAccountIdFromBytes(
+        citizenAccountIdBytesFromCc58(widget.network, _address.text.trim()),
+      );
+      if (widget.accounts.contains(target)) throw const FormatException('新地址不能是当前绑定账户');
+    } on FormatException catch (error) {
+      setState(() => _error = error.message);
+      return;
+    }
+    final pending = _proof;
+    setState(() { _busy = true; _error = null; });
+    if (pending == null) {
+      try {
+        final proof = await widget.service.authorizeDualRebind(
+          context, widget.cid, widget.slot, target, signer,
+        );
+        if (mounted) setState(() => _proof = proof);
+      } on Object {
+        if (mounted) setState(() => _error = '未完成签名，请重试');
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
+    if (signer != pending.submitter) {
+      setState(() => _busy = false);
+      return;
+    }
+    setState(() => _submitting = true);
+    var result = '换绑完成';
+    try {
+      await widget.service.submitDualRebind(context, widget.cid, widget.slot, target, pending);
+    } on Object catch (error) {
+      result = error.toString().contains('交易失败')
+          ? '换绑失败'
+          : '换绑未确认：${error.toString()}';
+    }
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final retained = [...widget.accounts]..removeAt(widget.slot);
+    return PopScope(
+      canPop: !_submitting,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('双签更换')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text('新地址'),
+            TextField(
+              controller: _address,
+              enabled: !_busy,
+              onChanged: (_) => _changed(),
+              decoration: InputDecoration(
+                errorText: _error,
+                suffixIcon: _busy ? null : AddressScanButton(onAddressScanned: (value) {
+                  _address.text = value;
+                  _changed();
+                }),
+              ),
+            ),
+            for (final account in retained)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(citizenCc58FromAccountId(widget.network, account)),
+                trailing: TextButton(
+                  onPressed: _busy || (_proof != null && _proof!.submitter != account)
+                      ? null : () => _sign(account),
+                  child: Text(_proof != null && _proof!.submitter != account ? '已签名' : '签名'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 Future<String?> showRebindAccountSheet(
   BuildContext context, {
   required List<CitizenWalletStateAccount> targets,
+  String? title,
 }) {
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => RebindAccountSheet(targets: targets),
+    builder: (_) => RebindAccountSheet(targets: targets, title: title),
   );
 }
 
 class RebindAccountSheet extends StatelessWidget {
-  const RebindAccountSheet({super.key, required this.targets});
+  const RebindAccountSheet({super.key, required this.targets, this.title});
 
   final List<CitizenWalletStateAccount> targets;
+  final String? title;
 
   static String _rebindShortAddress(String value) {
     if (value.length <= 18) return value;
@@ -944,7 +1101,7 @@ class RebindAccountSheet extends StatelessWidget {
               ),
             ),
             Text(
-              Language.of(context).uiChangeTheAccountBound,
+              title ?? Language.of(context).uiChangeTheAccountBound,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 17),
                 fontWeight: FontWeight.w700,

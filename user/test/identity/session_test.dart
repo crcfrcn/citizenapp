@@ -119,6 +119,7 @@ class _SessionWalletManager implements AccountSecurityService {
     required int bindRev,
     required String accountId,
     bool notify = true,
+    List<String> finalizedAccounts = const [],
   }) async {}
 
   @override

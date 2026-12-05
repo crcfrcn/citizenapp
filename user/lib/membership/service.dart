@@ -11,7 +11,8 @@ import 'package:citizen_user/identity/session.dart' show SquareSessionProvider, 
 import 'package:citizen_user/identity/badge.dart' show IdentityRegisterGuide;
 import 'package:citizen_user/identity/registration.dart' show resolveCitizenSessionForAction;
 import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareMembershipPlan, SquarePreflightException, SquareResourceAuthorization, SquareResourceGate, SquareResourceLease, SquareSession;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentity, FinalizedIdentityResolver, selectCidSigner;
 import 'package:citizen_user/context.dart' show IdentityBinding;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_chain/service.dart';
@@ -406,11 +407,14 @@ class SubscriptionService {
     IdentityBinding? expectedBinding,
   }) async {
     final identity = await _requireIdentity(expectedBinding: expectedBinding);
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const SubscriptionException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     final cidNumber = identity.snapshot!.cidNumber;
     try {
       await _subscriptionChain.subscribePlatform(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         level: level,
         expectedPriceFen: BigInt.from(expectedPriceFen),
         externalSigning: (pending) => _showExternalSigning(context, pending),
@@ -428,11 +432,14 @@ class SubscriptionService {
     IdentityBinding? expectedBinding,
   }) async {
     final identity = await _requireIdentity(expectedBinding: expectedBinding);
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const SubscriptionException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     final cidNumber = identity.snapshot!.cidNumber;
     try {
       await _subscriptionChain.cancelPlatform(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         externalSigning: (pending) => _showExternalSigning(context, pending),
       );
       MembershipRevision.instance.notifyChanged(cidNumber);
@@ -450,11 +457,14 @@ class SubscriptionService {
     IdentityBinding? expectedBinding,
   }) async {
     final identity = await _requireIdentity(expectedBinding: expectedBinding);
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const SubscriptionException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     final cidNumber = identity.snapshot!.cidNumber;
     try {
       await _subscriptionChain.changePlatformPlan(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         level: level,
         expectedPriceFen: BigInt.from(expectedPriceFen),
         externalSigning: (pending) => _showExternalSigning(context, pending),
@@ -467,13 +477,16 @@ class SubscriptionService {
   }
 
   Future<CitizenWalletStateAccount> _requireSigningAccount(
-    String accountId,
+    FinalizedIdentity identity,
+    BuildContext? context,
   ) async {
-    final account = (await _getWalletState().result).defaultAccount;
-    if (account == null || account.accountId != accountId) {
-      throw const SubscriptionException('当前身份与默认钱包账户不一致，已拒绝签名');
+    final wallet = await _getWalletState().result;
+    if (context != null && !context.mounted) {
+      throw const SubscriptionException('签名页已关闭');
     }
-    return account;
+    final signer = await selectCidSigner(identity, wallet, context);
+    await _identityResolver.assertCurrent(identity);
+    return signer;
   }
 
   Future<String?> _showExternalSigning(

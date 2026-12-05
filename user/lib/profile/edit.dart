@@ -499,8 +499,9 @@ class _AssetRow extends StatelessWidget {
             Center(child: Text(Language.of(context).couldNotReadThe74)),
       );
     }
-    if (userImageSet)
+    if (userImageSet) {
       return Center(child: Text(Language.of(context).theImageHasNot));
+    }
     return _fallback();
   }
 

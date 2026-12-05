@@ -210,7 +210,8 @@ Future<void> _dispatchSignRequest(
   try {
     CitizenWalletStateAccount? account = requiredAccount;
     if (account == null) {
-      if (CitizenQrActions.isSelfAccountDomainAction(request.action!)) {
+      if (CitizenQrActions.isSelfAccountDomainAction(request.action!) &&
+          request.signerAccountId == null) {
         account = await _pickBindingAccount(context, sdk);
       } else {
         final state = await sdk.getWalletState().result;
@@ -239,7 +240,7 @@ Future<void> _dispatchSignRequest(
     }
     // 换绑仍按原流程等待finalized绑定；扫码审阅和签名已统一，不建立另一套签名实现。
     // Preserve finalized binding observation after the common signing flow.
-    if (request.action == CitizenQrActions.citizenRebind) {
+    if (request.action == CitizenQrActions.citizenRebind && request.signerAccountId == null) {
       final response = await sdk.parseQr(result.signed.canonicalText);
       final fields = result.review.decoded?.fields;
       if (context.mounted &&

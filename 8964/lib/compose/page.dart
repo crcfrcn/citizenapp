@@ -19,7 +19,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/context.dart' show CurrentUserContext;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/identity/state.dart'
-    show FinalizedIdentityResolver, SquareIdentityService, SquareIdentityState;
+    show FinalizedIdentityResolver, SquareIdentityService, SquareIdentityState, selectCidSigner;
 
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:citizen_user/profile/data.dart'
@@ -792,6 +792,20 @@ class _SquareComposePageState extends State<SquareComposePage>
       final result = await service.publish(
         draftId: draft.id,
         identity: identity,
+        chooseSigner: (verified) async {
+          if (!mounted || !_current(draft) || _changingIdentity) {
+            throw StateError('发布身份已变化');
+          }
+          final wallet = await context.read<CitizenSdk>().getWalletState().result;
+          if (!mounted || !_current(draft) || _changingIdentity) {
+            throw StateError('发布身份已变化');
+          }
+          final signer = await selectCidSigner(verified, wallet, context);
+          if (!mounted || !_current(draft) || _changingIdentity) {
+            throw StateError('发布身份已变化');
+          }
+          return signer.accountId;
+        },
         postType: draft.type,
         postVisibility: draft.visibility,
         text: payload.text,

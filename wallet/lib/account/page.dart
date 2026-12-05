@@ -141,6 +141,7 @@ class _WalletTabState extends State<WalletTab> {
   CitizenBalances get _balanceStore =>
       widget.actions?.balances ?? context.read<CitizenSdk>().balances;
   String? _identityAccountId;
+  String? _identityMainAccountId;
   DateTime? _lastWalletStoreSnackAt;
   bool _mutationInProgress = false;
   int _loadGeneration = 0;
@@ -430,6 +431,7 @@ class _WalletTabState extends State<WalletTab> {
       }
       setState(() {
         // 身份服务返回CC58展示地址；经SDK解码后再与目录AccountId比较。 / The identity service returns the CC58 display address; it is decoded by SDK and then compared with the directory AccountId.
+        _identityMainAccountId = identity.accounts.firstOrNull;
         final address = identity.votingAccountId;
         _identityAccountId = identity.isCitizen && address != null
             ? citizenAccountIdFromBytes(
@@ -445,7 +447,10 @@ class _WalletTabState extends State<WalletTab> {
         return;
       }
       AppLog.d('wallet identity marker load failed: $error');
-      setState(() => _identityAccountId = null);
+      setState(() {
+        _identityAccountId = null;
+        _identityMainAccountId = null;
+      });
     }
   }
 
@@ -1451,6 +1456,8 @@ class _WalletTabState extends State<WalletTab> {
 
   Widget _buildMyWalletList() {
     final accounts = _accounts;
+    final mainMissing = _identityMainAccountId != null &&
+        !accounts.any((account) => account.accountId == _identityMainAccountId);
     final brokenWallets = _state!.diagnostics;
     final cleanupPending = _state!.cleanupPending || _pendingAccountCleanup;
     if (accounts.isEmpty && brokenWallets.isEmpty && !cleanupPending) {
@@ -1502,6 +1509,15 @@ class _WalletTabState extends State<WalletTab> {
                 ),
               ),
             ),
+          if (mainMissing)
+            SliverToBoxAdapter(
+              child: ListTile(
+                title: Text(citizenCc58FromAccountId(
+                  context.read<CitizenNetwork>(), _identityMainAccountId!,
+                )),
+                subtitle: const Text('默认主账户 · 钱包不在本机'),
+              ),
+            ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             sliver: SliverReorderableList(
@@ -1513,7 +1529,12 @@ class _WalletTabState extends State<WalletTab> {
                   key: ValueKey('default_account_${account.accountId}'),
                   index: index,
                   enabled: !_mutationInProgress,
-                  child: _buildAccountRow(account, isDefault: index == 0),
+                  child: _buildAccountRow(
+                    account,
+                    isDefault: _identityMainAccountId == null
+                        ? index == 0
+                        : account.accountId == _identityMainAccountId,
+                  ),
                 );
               },
             ),

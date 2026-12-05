@@ -146,7 +146,19 @@ class InstitutionChainService {
     }
     final cid = utf8.decode(raw.sublist(offset));
     if (!InstitutionRoleStorageCodec.isPersonCid(cid)) return null;
-    return await personAccount(cid, runtime) == accountId ? cid : null;
+    final main = await personAccount(cid, runtime);
+    if (main == null) return null;
+    if (main == accountId) return cid;
+    final backups = await _storage(
+      runtime.block,
+      runtime.storageKey('Identity', 'BackupAccountsByCid', [Uint8List.fromList(utf8.encode(cid))]),
+    );
+    if (backups == null) return null;
+    if (backups.length != 64) throw const FormatException('人员副账户编码无效');
+    final first = citizenAccountIdFromBytes(Uint8List.sublistView(backups, 0, 32));
+    final second = citizenAccountIdFromBytes(Uint8List.sublistView(backups, 32));
+    if ({main, first, second}.length != 3) throw const FormatException('人员绑定账户重复');
+    return accountId == first || accountId == second ? cid : null;
   }
 
   /// 正向绑定、登记状态及钱包反向绑定必须同时有效。 / Forward binding, registration status and wallet reverse binding must be valid at the same time.

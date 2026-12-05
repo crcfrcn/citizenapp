@@ -683,6 +683,11 @@ void _registerHome() {
       findsNothing,
     );
     expect(dropdown.items!.length, Language.supportedLocales.length + 1);
+    expect(
+      dropdown.items!.skip(1).map((item) => item.value),
+      Language.menuLocales.map((locale) => locale.toLanguageTag()),
+    );
+    expect(dropdown.items![1].value, 'zh');
     expect(dropdown.value, isNull);
     expect(find.text('应用'), findsOneWidget);
     expect(find.byIcon(Icons.apps_rounded), findsOneWidget);

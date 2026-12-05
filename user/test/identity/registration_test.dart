@@ -184,18 +184,7 @@ class _FlowService implements MyIdService {
 
   @override
   Future<List<CitizenWalletStateAccount>> listBindableAccounts() async =>
-      <CitizenWalletStateAccount>[
-        CitizenWalletStateAccount(
-          signMode: CitizenWalletSignMode.hot,
-          walletIndex: 0,
-          accountIndex: 0,
-          accountId: _accountId,
-          cc58Address: 'cc58-demo',
-          name: '账户0',
-          createdAtMillis: BigInt.zero,
-          isDefault: true,
-        ),
-      ];
+      registrationTestAccounts(mainId: _accountId);
 
   @override
   Future<({BigInt balanceFen, BigInt requiredFen})>
@@ -207,6 +196,7 @@ class _FlowService implements MyIdService {
     required BuildContext? context,
     required String institution,
     String? bindAccountId,
+    List<String> backups = const [],
   }) async {
     registerCalls++;
     return 'CN220-CTZN2-100000009-2026';
@@ -215,7 +205,7 @@ class _FlowService implements MyIdService {
   @override
   Future<String> registrationChainScope() async => '0x${'22' * 32}';
   @override
-  Future<Future<void> Function()> registrationGuard(String accountId) async {
+  Future<Future<void> Function()> registrationGuard(String accountId, {List<String> backups = const []}) async {
     if (guardFailure != null) throw guardFailure!;
     return () async {};
   }
@@ -225,12 +215,14 @@ class _FlowService implements MyIdService {
     required BuildContext? context,
     required String institution,
     required String accountId,
+    List<String> backups = const [],
     required Future<void> Function(Map<String, dynamic>) onCheckpoint,
   }) async {
     final cid = await registerAnonymousCid(
       context: context,
       institution: institution,
       bindAccountId: accountId,
+      backups: backups,
     );
     return FinalizedRegistration(
       binding: IdentityBinding(
@@ -245,7 +237,7 @@ class _FlowService implements MyIdService {
 
   @override
   Future<FinalizedRegistration?> readRegistrationIdentity(
-    String accountId,
+    String accountId, {List<String> backups = const []}
   ) async => null;
   @override
   Future<bool> canRetryRegistration(Map<String, dynamic>? checkpoint) async =>
@@ -425,6 +417,7 @@ void suite87() {
 
     await tester.tap(find.text('触发动作'));
     await tester.pumpAndSettle();
+    await chooseRegistrationBackups(tester, mainId: _accountId);
     await tester.tap(find.text('确认注册'));
     await tester.pumpAndSettle();
 
@@ -455,6 +448,7 @@ void suite87() {
       );
       await tester.tap(find.text('触发动作'));
       await tester.pumpAndSettle();
+      await chooseRegistrationBackups(tester, mainId: _accountId);
       await tester.tap(find.text('确认注册'));
       await tester.pumpAndSettle();
       expect(find.textContaining(failure.$2), findsOneWidget);
@@ -487,11 +481,29 @@ CitizenWalletStateAccount _account({int index = 0, String? id}) =>
       walletIndex: 0,
       accountIndex: index,
       accountId: id ?? '0x${index.toRadixString(16).padLeft(64, '0')}',
-      cc58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
+      cc58Address: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E-$index',
       name: '账户$index',
       createdAtMillis: BigInt.zero,
       isDefault: index == 0,
     );
+
+List<CitizenWalletStateAccount> registrationTestAccounts({String? mainId}) =>
+    [_account(id: mainId), _account(index: 1), _account(index: 2)];
+
+Future<void> chooseRegistrationBackups(
+  WidgetTester tester, {
+  required String mainId,
+  List<int> indices = const [1, 2],
+}) async {
+  for (final (slot, index) in indices.indexed) {
+    final field = find.byKey(ValueKey('register-backup-$slot-$mainId'));
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_account(index: index).cc58Address).last);
+    await tester.pumpAndSettle();
+  }
+}
 
 void suite88() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -500,6 +512,7 @@ void suite88() {
     WidgetTester tester,
     void Function(RegisterChoice) sink, {
     List<CitizenWalletStateAccount>? accounts,
+    bool selectBackups = true,
     RegistrationSubmitOutcome outcome = const RegistrationSubmitOutcome.success(
       '已注册',
     ),
@@ -515,7 +528,7 @@ void suite88() {
                 onPressed: () async {
                   await showRegisterIdentitySheet(
                     context,
-                    accounts: accounts ?? [_account()],
+                    accounts: accounts ?? registrationTestAccounts(),
                     onSubmit: (sheetContext, choice) async {
                       sink(choice);
                       if (submit != null) {
@@ -534,21 +547,27 @@ void suite88() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    if (selectBackups) {
+      await chooseRegistrationBackups(tester, mainId: _account().accountId);
+    }
   }
 
   testWidgets('默认选公民 + 默认绑账户0,确认返回 CTZN', (tester) async {
     RegisterChoice? picked;
-    await openSheet(tester, (v) => picked = v);
+    await openSheet(tester, (v) => picked = v, selectBackups: false);
 
     expect(find.text('公民'), findsOneWidget);
     expect(find.text('居民'), findsOneWidget);
-    // 单账户不露出绑定账户选择。 / A single account does not reveal the binding account selection.
-    expect(find.text('绑定钱包账户'), findsNothing);
+    expect(find.text('绑定钱包账户'), findsOneWidget);
+    final confirm = find.widgetWithText(FilledButton, '确认注册');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await chooseRegistrationBackups(tester, mainId: _account().accountId);
 
     await tester.tap(find.text('确认注册'));
     await tester.pumpAndSettle();
     expect(picked?.institution, kCidInstitutionCitizen);
     expect(picked?.bindAccountId, _account().accountId);
+    expect(picked?.backups, [_account(index: 1).accountId, _account(index: 2).accountId]);
   });
 
   testWidgets('确认按钮连续点击只提交一个选择', (tester) async {
@@ -614,17 +633,21 @@ void suite88() {
     await openSheet(
       tester,
       (_) {},
-      accounts: [_account(), target],
+      accounts: [...registrationTestAccounts(), target],
+      selectBackups: false,
       outcome: const RegistrationSubmitOutcome.failure(
         '注册失败：钱包余额不足',
         recharge: true,
       ),
     );
+    await tester.ensureVisible(find.text('账户5'));
     await tester.tap(find.text('账户5'));
     await tester.pump();
+    await chooseRegistrationBackups(tester, mainId: target.accountId);
     await tester.tap(find.text('确认注册'));
     await tester.pump();
     expect(find.byType(TopupSheet), findsNothing);
+    await tester.ensureVisible(find.text('充值/USDC'));
     await tester.tap(find.text('充值/USDC'));
     await tester.pumpAndSettle();
     final topup = tester.widget<TopupSheet>(find.byType(TopupSheet));
@@ -640,16 +663,22 @@ void suite88() {
 
   testWidgets('多账户时露出绑定账户选择,可选非0账户', (tester) async {
     RegisterChoice? picked;
-    final a0 = _account(index: 0);
     final a5 = _account(
       index: 5,
       id: '0x5555555555555555555555555555555555555555555555555555555555555555',
     );
-    await openSheet(tester, (v) => picked = v, accounts: [a0, a5]);
+    await openSheet(
+      tester,
+      (v) => picked = v,
+      accounts: [...registrationTestAccounts(), a5],
+      selectBackups: false,
+    );
 
     expect(find.text('绑定钱包账户'), findsOneWidget);
+    await tester.ensureVisible(find.text('账户5'));
     await tester.tap(find.text('账户5'));
     await tester.pump();
+    await chooseRegistrationBackups(tester, mainId: a5.accountId);
     await tester.tap(find.text('确认注册'));
     await tester.pumpAndSettle();
     expect(picked?.bindAccountId, a5.accountId);
@@ -657,7 +686,7 @@ void suite88() {
 
   testWidgets('新说明和身份类型标题，取消在标题行右侧且不提交注册', (tester) async {
     var submits = 0;
-    await openSheet(tester, (_) => submits++);
+    await openSheet(tester, (_) => submits++, selectBackups: false);
     expect(
       find.text('身份CID号是公民App的唯一用户账号，所绑定的钱包是唯一登录与控制凭证，请妥善保存。'),
       findsOneWidget,

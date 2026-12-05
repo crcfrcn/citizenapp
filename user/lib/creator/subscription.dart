@@ -6,7 +6,8 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/api.dart' show SquareSession;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentity, FinalizedIdentityResolver, selectCidSigner;
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_storage/user.dart' show Member;
@@ -132,14 +133,17 @@ class CreatorSubscribeService {
     required int priceFen,
   }) async {
     final identity = await _requireIdentity();
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const CreatorSubscribeException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     final cid = identity.snapshot!.cidNumber;
     if (cid == creatorCid) {
       throw const CreatorSubscribeException('不能订阅自己');
     }
     try {
       final result = await _subscriptionChain.subscribeCreator(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         creatorCid: creatorCid,
         tierId: tierId,
         billingPeriod: period,
@@ -162,10 +166,13 @@ class CreatorSubscribeService {
     required String creatorCid,
   }) async {
     final identity = await _requireIdentity();
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const CreatorSubscribeException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     try {
       await _subscriptionChain.cancelCreator(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         creatorCid: creatorCid,
         externalSigning: (pending) => _showExternalSigning(context, pending),
       );
@@ -183,14 +190,17 @@ class CreatorSubscribeService {
     required int priceFen,
   }) async {
     final identity = await _requireIdentity();
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const CreatorSubscribeException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     final cid = identity.snapshot!.cidNumber;
     if (cid == creatorCid) {
       throw const CreatorSubscribeException('不能订阅自己');
     }
     try {
       await _subscriptionChain.changeCreatorPlan(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         creatorCid: creatorCid,
         tierId: tierId,
         billingPeriod: period,
@@ -203,13 +213,16 @@ class CreatorSubscribeService {
   }
 
   Future<CitizenWalletStateAccount> _requireSigningAccount(
-    String accountId,
+    FinalizedIdentity identity,
+    BuildContext? context,
   ) async {
-    final account = (await _getWalletState().result).defaultAccount;
-    if (account == null || account.accountId != accountId) {
-      throw const CreatorSubscribeException('当前身份与默认钱包账户不一致，已拒绝签名');
+    final wallet = await _getWalletState().result;
+    if (context != null && !context.mounted) {
+      throw const CreatorSubscribeException('签名页已关闭');
     }
-    return account;
+    final signer = await selectCidSigner(identity, wallet, context);
+    await _identityResolver.assertCurrent(identity);
+    return signer;
   }
 
   Future<String?> _showExternalSigning(

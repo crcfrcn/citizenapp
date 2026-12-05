@@ -185,6 +185,12 @@ class _FakeSessionProvider implements SquareSessionProvider {
 /// 身份账户单源 fake：身份=账户0（与钱包/会话同账户），offline、不链读。 / Identity account single source fake: identity = account 0 (the same account as the wallet/session), offline, no chain reading.
 class _FakeIdentityCache implements FinalizedIdentityResolver {
   @override
+  Future<void> assertCurrent(FinalizedIdentity identity) async {
+    expect(identity.accountId, _accountId);
+    expect(identity.snapshot?.cidNumber, _creatorCid);
+  }
+
+  @override
   Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
     accountId: _accountId,
     accountAddress: _signerCc58Address,

@@ -377,6 +377,7 @@ class CitizenIdentityChainSnapshot {
     required this.bindRev,
     required this.votingIdentity,
     this.candidateIdentity,
+    this.binding,
   });
 
   /// 已注册且绑定闭环的匿名 CID(无投票身份)。 / An anonymous CID (no voting identity) that has been registered and bound a closed loop.
@@ -389,6 +390,7 @@ class CitizenIdentityChainSnapshot {
   final int bindRev;
   final Uint8List? votingIdentity;
   final Uint8List? candidateIdentity;
+  final CitizenBindingChainSnapshot? binding;
 }
 
 /// 某 CID 在同一 finalized 区块上的有效钱包绑定。 / A CID is a valid wallet binding on the same finalized block.
@@ -400,11 +402,14 @@ class CitizenBindingChainSnapshot {
     required this.cidNumber,
     required this.accountId,
     required this.bindRev,
+    this.backups = const [],
   });
 
   final String cidNumber;
   final Uint8List accountId;
   final int bindRev;
+  final List<Uint8List> backups;
+  List<Uint8List> get accounts => [accountId, ...backups];
 
   final CitizenBlockRef? block;
 
@@ -466,6 +471,7 @@ class CitizenIdentityChainReader {
       context.storageKey('Identity', 'AccountIdByCid', [key]),
       context.storageKey('Identity', 'CidRegistry', [key]),
       context.storageKey('Identity', 'BindingRevisionByCid', [key]),
+      _backupAccountsKey(key.scale),
     ]);
     final account = rows[0], revision = _decodeU64(rows[2]);
     if (account == null ||
@@ -474,16 +480,21 @@ class CitizenIdentityChainReader {
         revision <= 0) {
       return null;
     }
-    final reverse = await _getStorage(
-      block,
-      context.storageKey('Identity', 'CidByAccountId', [account]),
-    );
-    if (decodeCidNumber(reverse) != cid) return null;
+    final backups = _decodeBackups(account, rows[3]);
+    final reverse = await _getStorageBatch(block, [
+      for (final member in [account, ...backups])
+        context.storageKey('Identity', 'CidByAccountId', [member]),
+    ]);
+    if (reverse.length != backups.length + 1 ||
+        reverse.any((value) => decodeCidNumber(value) != cid)) {
+      return null;
+    }
     return CitizenBindingChainSnapshot(
       cidNumber: cid,
       accountId: account,
       bindRev: revision,
       block: block,
+      backups: backups,
     );
   }
 
@@ -548,6 +559,7 @@ class CitizenIdentityChainReader {
       votingKey,
       candidateKey,
       bindingRevisionKey,
+      _backupAccountsKey(cidScale.scale),
     ];
     final rows = await _getStorageBatch(finalized, keys);
     final boundAccountId = rows[0];
@@ -559,11 +571,28 @@ class CitizenIdentityChainReader {
     // 非 Active)= 该账户没有有效 CID → 纯访客兜底(可重新占号,链上残留绑定占号时再拒)。 / a non-Active status means this account has no valid CID, so use the guest fallback. It may claim a CID again; residual on-chain bindings are rejected during claiming.
     if (boundAccountId == null ||
         boundAccountId.length != accountId.length ||
-        !_sameBytes(boundAccountId, accountId) ||
         !cidRecordIsActive(cidRecord) ||
         bindRev <= 0) {
       return null;
     }
+    final backups = _decodeBackups(boundAccountId, rows[5]);
+    final accounts = [boundAccountId, ...backups];
+    if (!accounts.any((member) => _sameBytes(member, accountId))) return null;
+    final others = accounts.where((member) => !_sameBytes(member, accountId));
+    if (others.isNotEmpty) {
+      final reverse = await _getStorageBatch(finalized, [
+        for (final member in others)
+          context.storageKey('Identity', 'CidByAccountId', [member]),
+      ]);
+      if (reverse.length != others.length ||
+          reverse.any((value) => decodeCidNumber(value) != cidNumber)) {
+        return null;
+      }
+    }
+    final binding = CitizenBindingChainSnapshot(
+      cidNumber: cidNumber, accountId: boundAccountId, bindRev: bindRev,
+      block: finalized, backups: backups,
+    );
 
     // CID 闭环成立。VotingIdentity 键不存在或布局损坏 → 匿名已注册(安全降级,只暴露 CID)。 / CID closed loop is established. VotingIdentity key does not exist or the layout is damaged → Anonymous has been registered (secure downgrade, only CID is exposed).
     if (votingIdentity == null ||
@@ -574,6 +603,7 @@ class CitizenIdentityChainReader {
         bindRev: bindRev,
         votingIdentity: null,
         candidateIdentity: null,
+        binding: binding,
       );
     }
 
@@ -583,6 +613,7 @@ class CitizenIdentityChainReader {
       accountId: accountId,
       bindRev: bindRev,
       votingIdentity: votingIdentity,
+      binding: binding,
       candidateIdentity:
           candidateIdentity != null &&
               candidateIdentityLayoutIsValid(candidateIdentity)
@@ -601,6 +632,25 @@ class CitizenIdentityChainReader {
     final identity = await readByAccountId(binding.accountIdText, at: block);
     if (identity?.cidNumber != cid) return null;
     return identity;
+  }
+
+  // 查询固定的 Blake2_128Concat 存储键；旧区块没有副账户存储时返回空值。 / Query the fixed storage key; older blocks without backup storage return null.
+  static Uint8List _backupAccountsKey(Uint8List cidScale) => Uint8List.fromList([
+    ...CitizenScale.storagePrefix('Identity', 'BackupAccountsByCid'),
+    ...CitizenScale.blake2b128(cidScale),
+    ...cidScale,
+  ]);
+
+  static List<Uint8List> _decodeBackups(Uint8List main, Uint8List? raw) {
+    if (raw == null) return const [];
+    if (raw.length != 64) throw const FormatException('CID 副账户编码无效');
+    final first = Uint8List.sublistView(raw, 0, 32);
+    final second = Uint8List.sublistView(raw, 32);
+    if (_sameBytes(main, first) || _sameBytes(main, second) ||
+        _sameBytes(first, second)) {
+      throw const FormatException('CID 绑定账户重复');
+    }
+    return [first, second];
   }
 
   static Uint8List encodeBoundedBytes(List<int> value) {

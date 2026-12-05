@@ -554,7 +554,7 @@ void _registerPage() {
       find.byWidgetPredicate(
         (w) =>
             w is TextField &&
-            w.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
+            w.decoration?.hintText == '请输入公民链或以太坊地址',
       ),
       address,
     );
@@ -854,7 +854,7 @@ void _registerPage() {
     expect(service.preparations, 0);
     final field = find.byWidgetPredicate(
       (w) =>
-          w is TextField && w.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
+          w is TextField && w.decoration?.hintText == '请输入公民链或以太坊地址',
     );
     expect(tester.widget<TextField>(field).controller!.text, address);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -904,7 +904,7 @@ void _registerPage() {
       final field = find.byWidgetPredicate(
         (w) =>
             w is TextField &&
-            w.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
+            w.decoration?.hintText == '请输入公民链或以太坊地址',
       );
       await select(cid);
       expect(reads, 1);
@@ -1182,7 +1182,7 @@ void _registerPage() {
       find.byWidgetPredicate(
         (widget) =>
             widget is TextField &&
-            widget.decoration?.hintText == '请输入 公民链CC58地址 或 以太坊0x地址',
+            widget.decoration?.hintText == '请输入公民链或以太坊地址',
       ),
     );
     expect(addressField.controller?.text, recipient);

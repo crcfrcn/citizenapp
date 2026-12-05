@@ -488,6 +488,7 @@ abstract class SquarePublicationConfirmer {
     required String postId,
     required String blockHash,
     required String txHash,
+    String? signerAccountId,
   });
 
   /// 删除没有形成 finalized 发布事实的当前 CID 上传；服务端必须再次查链后决定。 / Delete the current CID upload that has not formed the finalized release fact; the server must check the chain again and make a decision.
@@ -1580,11 +1581,14 @@ class SquareApiClient
     required String postId,
     required String blockHash,
     required String txHash,
+    String? signerAccountId,
   }) async {
     final data = await _postJson('/8964/posts/confirm', {
       'post_id': postId,
       'block_hash': blockHash,
       'tx_hash': txHash,
+      if (signerAccountId != null && signerAccountId != session.accountId)
+        'signer_account_id': signerAccountId,
     }, session: session);
     if (data['state'] == 'failed') {
       throw const SquareApiException(

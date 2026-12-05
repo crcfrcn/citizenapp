@@ -170,11 +170,12 @@ Future<bool> startCidRegistrationFlow(
       onSubmitting?.call(true);
       try {
         final coordinator = context.read<RegistrationCoordinator>();
-        final guard = await service.registrationGuard(choice.bindAccountId);
+        final guard = await service.registrationGuard(choice.bindAccountId, backups: choice.backups);
         final registration = RegistrationContext(
           accountId: choice.bindAccountId,
           orgCode: choice.institution,
           chainScope: await service.registrationChainScope(),
+          backups: choice.backups,
         );
         await guard();
         final result = await coordinator.run(
@@ -189,12 +190,13 @@ Future<bool> startCidRegistrationFlow(
           requireAffordable: () =>
               _requireAffordable(service, choice.bindAccountId),
           readFinalized: () =>
-              service.readRegistrationIdentity(choice.bindAccountId),
+              service.readRegistrationIdentity(choice.bindAccountId, backups: choice.backups),
           registerCid: (saveCheckpoint) => service.registerCid(
             context: sheetContext,
             onCheckpoint: saveCheckpoint,
             institution: choice.institution,
             accountId: choice.bindAccountId,
+            backups: choice.backups,
           ),
           canRetryChain: service.canRetryRegistration,
         );
@@ -392,6 +394,7 @@ class RegisterChoice {
   const RegisterChoice({
     required this.institution,
     required this.bindAccountId,
+    this.backups = const [],
   });
 
   /// [kCidInstitutionCitizen](公民)/ [kCidInstitutionResident](居民)。 / [kCidInstitutionCitizen] (Citizen)/ [kCidInstitutionResident] (Resident).
@@ -399,6 +402,7 @@ class RegisterChoice {
 
   /// CID 绑定的钱包账户 account_id(鉴权凭证,可任意 `//n`;私钥泄漏可换绑)。 / The wallet account account_id bound by CID (the authentication certificate can be arbitrary `//n`; private key leakage can be changed).
   final String bindAccountId;
+  final List<String> backups;
 }
 
 /// 提交结果只携带安全的页面状态；余额不足的充值目标始终取本页所选账户。 / The submission result only carries the secure page status; the recharge target with insufficient balance will always take the account selected on this page.
@@ -467,6 +471,11 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   String _institution = kCidInstitutionCitizen;
   late final List<CitizenWalletStateAccount> _sortedAccounts;
   late String _bindAccountId;
+  final List<String?> _backups = [null, null];
+
+  bool get _ready =>
+      _bindAccountId.isNotEmpty && _backups.every((account) => account != null) &&
+      {_bindAccountId, ..._backups}.length == 3;
 
   @override
   void initState() {
@@ -484,7 +493,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   }
 
   Future<void> _submit() async {
-    if (_submitted || _sortedAccounts.isEmpty) return;
+    if (_submitted || !_ready) return;
     setState(() {
       _submitted = true;
       _error = null;
@@ -492,6 +501,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
     final choice = RegisterChoice(
       institution: _institution,
       bindAccountId: _bindAccountId,
+      backups: _backups.whereType<String>().toList(growable: false),
     );
     try {
       final outcome = await widget.onSubmit(context, choice);
@@ -627,12 +637,37 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                       child: _AccountRadio(
                         account: account,
                         selected: _bindAccountId == account.accountId,
-                        onTap: () =>
-                            setState(() => _bindAccountId = account.accountId),
+                        onTap: () {
+                          if (_submitted) return;
+                          setState(() {
+                            _bindAccountId = account.accountId;
+                            for (var slot = 0; slot < _backups.length; slot++) {
+                              if (_backups[slot] == account.accountId) _backups[slot] = null;
+                            }
+                          });
+                        },
                       ),
                     ),
                   ),
                 ],
+                for (var slot = 0; slot < _backups.length; slot++)
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('register-backup-$slot-$_bindAccountId'),
+                    initialValue: _backups[slot],
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: '副账户 ${slot + 2}'),
+                    items: [
+                      for (final account in _sortedAccounts)
+                        if (account.accountId != _bindAccountId &&
+                            account.accountId != _backups[1 - slot])
+                          DropdownMenuItem(
+                            value: account.accountId,
+                            child: Text(account.cc58Address, overflow: TextOverflow.ellipsis),
+                          ),
+                    ],
+                    onChanged: _submitted ? null : (value) =>
+                        setState(() => _backups[slot] = value),
+                  ),
                 SizedBox(height: AppLayout.scaled(context, 16)),
                 if (_error != null) ...[
                   Text(
@@ -662,7 +697,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                   width: double.infinity,
                   height: AppLayout.scaled(context, 46),
                   child: FilledButton(
-                    onPressed: _submitted || _sortedAccounts.isEmpty
+                    onPressed: _submitted || !_ready
                         ? null
                         : _submit,
                     child: Text(
@@ -1114,6 +1149,7 @@ class RegistrationContext {
     required this.accountId,
     required this.orgCode,
     required this.chainScope,
+    this.backups = const [],
     String? baseUrl,
   }) : baseUrl = CitizenServeApiConfig.normalize(
          baseUrl ?? CitizenServeApiConfig.baseUrl,
@@ -1125,12 +1161,14 @@ class RegistrationContext {
     }
   }
   final String accountId, orgCode, chainScope, baseUrl;
+  final List<String> backups;
   String get recordKey => jsonEncode([chainScope, accountId]);
   Map<String, Object> toRecord() => {
     'base_url': baseUrl,
     'chain_scope': chainScope,
     'account_id': accountId,
     'org_code': orgCode,
+    'backups': backups,
   };
   factory RegistrationContext.fromRecord(Map<String, dynamic> value) {
     registrationFields(value, {
@@ -1138,12 +1176,14 @@ class RegistrationContext {
       'chain_scope',
       'account_id',
       'org_code',
+      'backups',
     });
     return RegistrationContext(
       baseUrl: registrationText(value, 'base_url'),
       chainScope: registrationText(value, 'chain_scope'),
       accountId: registrationText(value, 'account_id'),
       orgCode: registrationText(value, 'org_code'),
+      backups: (value['backups'] as List<dynamic>).cast<String>(),
     );
   }
 }

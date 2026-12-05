@@ -9,9 +9,10 @@ class ReferenceKeyring {
   ReferencePair fromSeed(Uint8List seed) =>
       ReferencePair(reference.MiniSecretKey.fromRawKey(seed).expandEd25519());
   Future<ReferencePair> fromUri(String uri) async {
-    if (uri.startsWith('//'))
+    if (uri.startsWith('//')) {
       uri =
           'bottom drive obey lake curtain smoke basket hold race lonely fit walk$uri';
+    }
     final parsed = SecretUri.fromStr(uri);
     final entropy = Mnemonic.fromSentence(
       parsed.phrase,

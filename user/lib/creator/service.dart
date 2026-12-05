@@ -11,7 +11,8 @@ import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/identity/state.dart' show FinalizedIdentity, FinalizedIdentityResolver;
+import 'package:citizen_user/identity/state.dart'
+    show FinalizedIdentity, FinalizedIdentityResolver, selectCidSigner;
 import 'package:citizen_scanner/sign.dart';
 
 // 发现云端登记订阅关系，连接创作者链状态及统计读取。 / Discover the registration subscription relationship in the cloud, connect the creator chain status and statistical reading.
@@ -586,7 +587,10 @@ class CreatorService {
       throw const CreatorException('最多 ${CreatorPlan.maxTiers} 个会员档');
     }
     final identity = await _requireIdentity();
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const CreatorException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     try {
       final data = await _chainData?.refresh();
       if (data == null ||
@@ -600,7 +604,7 @@ class CreatorService {
         throw const CreatorException('需要当前有效的平台会员才能设置创作者会员档');
       }
       await _subscriptionChain.setCreatorPlans(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         tiers: tiers
             .map(
               (tier) => CreatorTierInput(
@@ -636,14 +640,17 @@ class CreatorService {
     required String tierName,
   }) async {
     final identity = await _requireIdentity();
-    await _requireSigningAccount(identity.accountId);
+    if (context != null && !context.mounted) {
+      throw const CreatorException('签名页已关闭');
+    }
+    final signer = await _requireSigningAccount(identity, context);
     final index = currentTiers.indexWhere((tier) => tier.tierId == tierId);
     if (index < 0) {
       throw const CreatorException('要改名的会员档不存在');
     }
     try {
       await _subscriptionChain.updateCreatorTierName(
-        signerPublicKey: citizenAccountIdBytes(identity.accountId),
+        signerPublicKey: citizenAccountIdBytes(signer.accountId),
         tierId: tierId,
         tierName: tierName,
         externalSigning: (pending) => _showExternalSigning(context, pending),
@@ -682,12 +689,15 @@ class CreatorService {
   }
 
   Future<CitizenWalletStateAccount> _requireSigningAccount(
-    String accountId,
+    FinalizedIdentity identity,
+    BuildContext? context,
   ) async {
-    final account = (await _getWalletState().result).defaultAccount;
-    if (account == null || account.accountId != accountId) {
-      throw const CreatorException('当前身份与默认钱包账户不一致，已拒绝签名');
+    final wallet = await _getWalletState().result;
+    if (context != null && !context.mounted) {
+      throw const CreatorException('签名页已关闭');
     }
-    return account;
+    final signer = await selectCidSigner(identity, wallet, context);
+    await _identityResolver.assertCurrent(identity);
+    return signer;
   }
 }

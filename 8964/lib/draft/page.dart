@@ -77,9 +77,11 @@ class _DraftsPageState extends State<DraftsPage> {
     }
   }
 
-  void _message(SnackBar bar) {
+  void _message(String Function(BuildContext) message, {SnackBarAction? action}) {
     _snack?.close();
-    final handle = ScaffoldMessenger.of(context).showSnackBar(bar);
+    final handle = ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message(context)), action: action),
+    );
     _snack = handle;
     unawaited(
       handle.closed.then((_) {
@@ -102,22 +104,16 @@ class _DraftsPageState extends State<DraftsPage> {
       if (!_current(generation)) return false;
       _reloadAfterDelete(generation);
       _message(
-        SnackBar(
-          content: Text(Language.of(context).uiDraftDeletedButLocal),
-          action: SnackBarAction(
-            label: '重试清理',
-            onPressed: () => _retryFileCleanup(generation, store, cid),
-          ),
+        (context) => Language.of(context).uiDraftDeletedButLocal,
+        action: SnackBarAction(
+          label: '重试清理',
+          onPressed: () => _retryFileCleanup(generation, store, cid),
         ),
       );
       return true;
     } on Object {
       if (_current(generation)) {
-        _message(
-          SnackBar(
-            content: Text(Language.of(context).uiDraftDeletionFailedPlease),
-          ),
-        );
+        _message((context) => Language.of(context).uiDraftDeletionFailedPlease);
       }
       return false;
     }
@@ -134,22 +130,12 @@ class _DraftsPageState extends State<DraftsPage> {
         .then<void>(
           (_) {
             if (_current(generation)) {
-              _message(
-                SnackBar(
-                  content: Text(
-                    Language.of(context).uiLocalMediaCleanupCompleted,
-                  ),
-                ),
-              );
+              _message((context) => Language.of(context).uiLocalMediaCleanupCompleted);
             }
           },
           onError: (Object _) {
             if (_current(generation)) {
-              _message(
-                SnackBar(
-                  content: Text(Language.of(context).uiTheLocalMediaHas),
-                ),
-              );
+              _message((context) => Language.of(context).uiTheLocalMediaHas);
             }
           },
         );

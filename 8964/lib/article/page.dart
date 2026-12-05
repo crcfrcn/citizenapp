@@ -224,8 +224,9 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
   }
 
   void _recheckDetail() {
-    if (!_hasContent || _verifiedLocal || _post.author.cidNumber == _viewerCid)
+    if (!_hasContent || _verifiedLocal || _post.author.cidNumber == _viewerCid) {
       return;
+    }
     // 回到他人详情先隐藏旧正文，沿同一个读取入口校验当前权限。 / When returning to the details of another person, first hide the old main text, and verify the current permissions by following the same reading entry.
     _hasContent = false;
     unawaited(_loadDetail(refresh: true));

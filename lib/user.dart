@@ -2031,7 +2031,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _buildLanguageTile() {
     final language = AppLanguage.instance;
     final strings = Language.of(context);
-    final locales = Language.supportedLocales;
+    final locales = Language.menuLocales;
     return _buildChoiceTile<String?>(
       name: 'language',
       icon: Icons.translate_rounded,

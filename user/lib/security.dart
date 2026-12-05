@@ -85,6 +85,7 @@ interface class AccountSecurityService {
     required int bindRev,
     required String accountId,
     bool notify = true,
+    List<String> finalizedAccounts = const [],
   }) async {
     final next = IdentityBinding(
       genesisHash: genesisHash,
@@ -100,7 +101,7 @@ interface class AccountSecurityService {
     if (old != null && jsonEncode(old.toJson()) == jsonEncode(next.toJson())) {
       return;
     }
-    await _bindings.activate(next);
+    await _bindings.activate(next, finalizedAccounts: finalizedAccounts);
     if (notify) notifyIdentityBindingChanged();
   }
 
@@ -535,15 +536,23 @@ final class PublicIdentityStore {
     throw StateError('公开绑定并发提交失败');
   }
 
-  Future<void> activate(IdentityBinding next) async {
+  Future<void> activate(
+    IdentityBinding next, {
+    List<String> finalizedAccounts = const [],
+  }) async {
     next.validate();
     await _update((values) {
       final current = values[next.cidNumber];
       if (current != null) {
+        final bothStillBound = finalizedAccounts.length == 3 &&
+            finalizedAccounts.toSet().length == 3 &&
+            finalizedAccounts.contains(current.accountId) &&
+            finalizedAccounts.contains(next.accountId);
         if (current.genesisHash != next.genesisHash ||
             current.bindRev > next.bindRev ||
             (current.bindRev == next.bindRev &&
-                current.accountId != next.accountId)) {
+                current.accountId != next.accountId &&
+                !bothStillBound)) {
           throw StateError('公开绑定版本或链不一致');
         }
       }

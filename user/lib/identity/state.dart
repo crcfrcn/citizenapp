@@ -11,7 +11,8 @@ import 'package:citizen_sdk/citizen_sdk.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show BuildContext;
+import 'package:flutter/material.dart'
+    show BuildContext, ListTile, Navigator, SimpleDialog, Text, showDialog;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_user/api.dart' show SquareApiClient;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
@@ -21,7 +22,7 @@ import 'package:citizen_citizen/public/data.dart'
     show formatAreaPath, provinceDisplayNameByCode;
 
 import 'package:citizen_user/identity/transaction.dart'
-    show CitizenIdentityTransaction;
+    show CitizenIdentityTransaction, SelfRebindAuthorizationContext;
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
@@ -74,6 +75,7 @@ class MyIdState {
     this.birthDistrict,
     this.citizenBirthDate,
     this.errorMessage,
+    this.accounts = const [],
   });
 
   final MyIdTier tier;
@@ -84,6 +86,7 @@ class MyIdState {
   /// CID 当前绑定账户的 CC58 展示地址；未注册时为 null。 / CID The CC58 display address of the current binding account; null when not registered.
   final String? votingAccountId;
   final String? cidNumber;
+  final List<String> accounts;
 
   /// 预 join 的居住选区「省·市·镇」(service 层查字典拼好,UI 直接展示)。 / Pre-join residential constituency "provinces, cities and towns" (service level check the dictionary and spells well, UI is displayed directly).
   final String? residenceDistrict;
@@ -197,9 +200,15 @@ class MyIdService {
              payload: payload,
              action: action,
              // 自助换绑二维码交付完整授权；热/冷两端都只在签名端计算原0x11摘要。 / Self-service binding QR code delivery complete authorization; both hot/cold ends only calculate the original 0x11 summary at the signature end.
-             transform: action == CitizenQrActions.cidRebind
+             transform: action == CitizenQrActions.cidRebind ||
+                     action == CitizenQrActions.citizenOccupy
                  ? CitizenSigningTransform.blake2Domain(
-                     Uint8List.fromList([...kGmbSignDomain, kOpSignCidRebind]),
+                     Uint8List.fromList([
+                       ...kGmbSignDomain,
+                       action == CitizenQrActions.cidRebind
+                           ? kOpSignCidRebind
+                           : kOpSignCidOccupy,
+                     ]),
                    )
                  : null,
            )),
@@ -323,6 +332,11 @@ class MyIdService {
       );
     }
     final badge = await _badgeSnapshotStore.read(cid);
+    // 同一绑定版本的已核实名单可以供当前成员展示。 / A verified roster for the same binding revision can be shown to the current member.
+    final binding = badge?.identity?.binding;
+    final accounts =
+        binding?.accounts.map(citizenAccountIdFromBytes).toList(growable: false) ??
+        const <String>[];
     return MyIdState(
       tier: switch (badge?.cidLevel) {
         'candidate' => MyIdTier.candidate,
@@ -331,6 +345,11 @@ class MyIdService {
       },
       votingAccountId: account.cc58Address,
       cidNumber: cid,
+      accounts:
+          binding?.bindRev == current?.bindRev &&
+              accounts.contains(account.accountId)
+          ? accounts
+          : const [],
     );
   }
 
@@ -479,6 +498,9 @@ class MyIdService {
     if (chainIdentity == null) {
       return const MyIdState(tier: MyIdTier.visitor);
     }
+    final accounts = chainIdentity.binding?.accounts
+            .map(citizenAccountIdFromBytes).toList(growable: false) ??
+        const <String>[];
 
     if (chainIdentity.isAnonymous) {
       // 匿名已注册:访客卡 + 展示 CID;徽章仍访客色(决策:不新增卡/色)。 / Anonymously registered: visitor card + display CID; badge still visitor color (decision: no new card/color).
@@ -486,6 +508,7 @@ class MyIdService {
         tier: MyIdTier.visitor,
         votingAccountId: identityAccountAddress,
         cidNumber: chainIdentity.cidNumber,
+        accounts: accounts,
       );
     }
 
@@ -525,6 +548,7 @@ class MyIdService {
       status: status,
       votingAccountId: identityAccountAddress,
       cidNumber: chainIdentity.cidNumber,
+      accounts: accounts,
       residenceDistrict: residence,
       passportValidFrom: _formatDateInt(voting.passportValidFrom),
       passportValidUntil: _formatDateInt(voting.passportValidUntil),
@@ -552,6 +576,7 @@ class MyIdService {
     required BuildContext? context,
     required String institution,
     String? bindAccountId,
+    List<String> backups = const [],
   }) async {
     final state = await _getWalletState().result;
     final defaultAccount = state.defaultAccount;
@@ -574,9 +599,20 @@ class MyIdService {
       institution: institution,
       year: _cidYearProvider(),
     );
+    final registration = await _identityTransaction.registrationContext(resolvedBindAccountId);
+    if (context != null && !context.mounted) {
+      throw const AccountSecurityException('签名页已关闭');
+    }
+    final signatures = await _authorizeBackups(cid, registration, backups, context);
+    if (context != null && !context.mounted) {
+      throw const AccountSecurityException('签名页已关闭');
+    }
     final transaction = await _identityTransaction.selfOccupyCid(
       cidNumber: cid,
       accountId: resolvedBindAccountId,
+      backups: backups,
+      signatures: signatures,
+      expiresAt: registration.expiresAt,
       externalSigning: (pending) => context == null || !context.mounted
           ? Future<String?>.value()
           : showCitizenSdkQrResponse(
@@ -591,6 +627,9 @@ class MyIdService {
       cidNumber: cid,
       accountId: resolvedBindAccountId,
     );
+    if (!listEquals(finalized.snapshot?.binding?.backups.map(citizenAccountIdFromBytes).toList(), backups)) {
+      throw const AccountSecurityException('链上注册副账户与本次授权不一致');
+    }
     _registrationFinalized[resolvedBindAccountId] = FinalizedRegistration(
       binding: await _bindingForFinalizedIdentity(finalized),
       blockHash: transaction.blockHash,
@@ -620,12 +659,12 @@ class MyIdService {
     required BuildContext? buildContext,
     required String cidNumber,
     required String newAccountId,
+    int slot = 0,
   }) async {
     final resolved = await _identityResolver.resolve();
     if (resolved == null || !resolved.isRegistered) {
       throw const AccountSecurityException('当前无已注册身份,无法换绑');
     }
-    final currentAccountId = resolved.accountId;
     final resolvedCidNumber = resolved.snapshot?.cidNumber;
     if (resolvedCidNumber == null || resolvedCidNumber != cidNumber) {
       throw const AccountSecurityException('当前链上身份与待换绑 CID 不一致');
@@ -637,13 +676,18 @@ class MyIdService {
     if (newAccount == null) {
       throw const AccountSecurityException('目标账户不存在');
     }
-    if (newAccount.accountId == currentAccountId) {
+    if (newAccount.accountId == resolved.accountId) {
       throw const AccountSecurityException('目标账户与当前身份账户相同');
     }
     final context = await _identityTransaction
         .fetchSelfRebindAuthorizationContext(cidNumber);
-    if (context.currentAccountId != currentAccountId) {
+    if (slot < 0 || slot >= context.accounts.length ||
+        !context.accounts.contains(resolved.accountId)) {
       throw const AccountSecurityException('CID 当前绑定账户已经变化，请刷新后重试');
+    }
+    final currentAccountId = context.accounts[slot];
+    if (context.accounts.contains(newAccount.accountId)) {
+      throw const AccountSecurityException('目标账户与当前身份账户相同');
     }
     final source = IdentityBinding(
       genesisHash: '0x${_bytesToHex(context.genesisHash)}',
@@ -655,7 +699,7 @@ class MyIdService {
       genesisHash: source.genesisHash,
       cidNumber: cidNumber,
       bindRev: source.bindRev + 1,
-      accountId: newAccount.accountId,
+      accountId: slot == 0 ? newAccount.accountId : resolved.accountId,
     );
     final currentAccountAuthorization =
         CitizenIdentityTransaction.buildRebindAuthorization(
@@ -664,6 +708,7 @@ class MyIdService {
           currentAccountId: currentAccountId,
           newAccountId: newAccount.accountId,
           expectedBindingRevision: context.expectedBindingRevision,
+          slot: slot,
         );
     if (buildContext != null && !buildContext.mounted) {
       throw const AccountSecurityException('当前页面已经关闭');
@@ -679,6 +724,7 @@ class MyIdService {
       newAccountId: newAccount.accountId,
       currentAccountId: currentAccountId,
       context: context,
+      slot: slot,
       currentAccountSignature: currentAccountSignature,
       externalSigning: (pending) =>
           buildContext == null || !buildContext.mounted
@@ -693,11 +739,111 @@ class MyIdService {
     );
     // SDK 已用同次换绑证明提交默认目录；展示不能先于该真实提交接管。 / The SDK has submitted the default directory with the same binding certificate; the display cannot be taken over before the real submission.
     final wallet = await _getWalletState().result;
-    if (wallet.defaultAccount?.accountId != newAccount.accountId) {
+    if (slot == 0 && wallet.defaultAccount?.accountId != newAccount.accountId) {
       throw const AccountSecurityException('链上已换绑，本机默认账户尚未同步，请勿重复换绑');
     }
-    await _finishFinalizedBinding(target);
+    final identity = await _chainReader.readByAccountId(target.accountId);
+    await _finishFinalizedBinding(target, identity: identity);
     await _accountSecurity.synchronizeMlsBinding(target);
+  }
+
+  Future<List<Uint8List>> _authorizeBackups(
+    String cid, SelfRebindAuthorizationContext binding, List<String> backups,
+    BuildContext? context,
+  ) async {
+    final payload = CitizenIdentityTransaction.buildBindingAuthorization(
+      cidNumber: cid, binding: binding, backups: backups,
+    );
+    final signatures = <Uint8List>[];
+    for (final account in backups) {
+      if (context != null && !context.mounted) {
+        throw const AccountSecurityException('签名页已关闭');
+      }
+      signatures.add(await _payloadSigner(account, payload, CitizenQrActions.citizenOccupy, context));
+    }
+    return signatures;
+  }
+
+  Future<void> bindBackupsTo(BuildContext context, String cid, List<String> backups) async {
+    final binding = await _identityTransaction.fetchSelfRebindAuthorizationContext(cid);
+    final current = await _identityResolver.resolve();
+    if (binding.backups.isNotEmpty || current?.snapshot?.cidNumber != cid ||
+        current?.accountId != binding.currentAccountId) {
+      throw const AccountSecurityException('主账户或绑定状态已变化');
+    }
+    if (!context.mounted) return;
+    final signatures = await _authorizeBackups(cid, binding, backups, context);
+    if (!context.mounted) return;
+    await _identityTransaction.bindBackups(
+      cidNumber: cid, binding: binding, backups: backups, signatures: signatures,
+      externalSigning: (pending) => _identityQr(context, pending),
+    );
+    await _refreshCidBinding(cid);
+  }
+
+  Future<({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature})>
+  authorizeDualRebind(BuildContext context, String cid, int slot, String address, String signer) async {
+    final binding = await _identityTransaction.fetchSelfRebindAuthorizationContext(cid);
+    final current = await _identityResolver.resolve();
+    if (current?.snapshot?.cidNumber != cid || binding.accounts.length != 3 ||
+        slot < 0 || slot > 2 || binding.accounts.contains(address)) {
+      throw const AccountSecurityException('当前绑定或新地址不正确');
+    }
+    final remaining = [...binding.accounts]..removeAt(slot);
+    if (!remaining.remove(signer)) {
+      throw const AccountSecurityException('必须由另外两个绑定账户签名');
+    }
+    final payload = CitizenIdentityTransaction.buildRebindAuthorization(
+      genesisHash: binding.genesisHash, cidNumber: cid,
+      currentAccountId: binding.accounts[slot], newAccountId: address,
+      expectedBindingRevision: binding.expectedBindingRevision, slot: slot, dual: true,
+    );
+    if (!context.mounted) throw const AccountSecurityException('签名页已关闭');
+    final signature = await _payloadSigner(signer, payload, CitizenQrActions.cidRebind, context);
+    return (binding: binding, submitter: remaining.single, signature: signature);
+  }
+
+  Future<void> submitDualRebind(
+    BuildContext context, String cid, int slot, String address,
+    ({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature}) proof,
+  ) async {
+    final current = await _identityTransaction.fetchSelfRebindAuthorizationContext(cid);
+    if (current.expectedBindingRevision != proof.binding.expectedBindingRevision ||
+        !listEquals(current.accounts, proof.binding.accounts)) {
+      throw const AccountSecurityException('CID 绑定已变化，请重新签名');
+    }
+    if (!context.mounted) return;
+    await _identityTransaction.dualRebind(
+      cidNumber: cid, binding: proof.binding, slot: slot, submitter: proof.submitter,
+      newAccountId: address, otherSignature: proof.signature,
+      externalSigning: (pending) => _identityQr(context, pending),
+    );
+    await _refreshCidBinding(cid);
+  }
+
+  Future<String?> _identityQr(BuildContext context, CitizenTransactionExternalSigningPending pending) =>
+      !context.mounted ? Future<String?>.value() : showCitizenSdkQrResponse(
+        context, request: pending.qrRequest,
+        expiresAt: BigInt.from(pending.expiresAt.millisecondsSinceEpoch ~/ 1000),
+      );
+
+  Future<void> _refreshCidBinding(String cid) async {
+    final wallet = await _getWalletState().result;
+    final binding = await _chainReader.readBindingByCidNumber(cid);
+    final defaultId = wallet.defaultAccount?.accountId;
+    if (binding == null || defaultId == null ||
+        !binding.accounts.map(citizenAccountIdFromBytes).contains(defaultId)) {
+      return;
+    }
+    final identity = await _chainReader.readByAccountId(defaultId, at: binding.block);
+    if (identity == null) return;
+    await _finishFinalizedBinding(
+      IdentityBinding(
+        genesisHash: '0x${_bytesToHex((await _identityTransaction.fetchSelfRebindAuthorizationContext(cid)).genesisHash)}',
+        cidNumber: cid, bindRev: identity.bindRev, accountId: defaultId,
+      ),
+      identity: identity,
+    );
   }
 
   /// 注册身份前的自付能力测算:返回门槛与该账户当前余额(均为**分**)。 / Self-payment capacity measurement before registration: return threshold and the current balance of the account (both ** points**).
@@ -859,6 +1005,9 @@ class MyIdService {
         cidNumber: current.cidNumber,
         bindRev: current.bindRev,
         accountId: current.accountId,
+        finalizedAccounts:
+            identity?.binding?.accounts.map(citizenAccountIdFromBytes).toList() ??
+            const [],
         // 展示写入后由本次完整同步统一广播，避免中途被视为未注册。 / After the display is written, it will be broadcasted completely synchronously to avoid being considered unregistered in the middle.
         notify: false,
       );
@@ -923,13 +1072,22 @@ class MyIdService {
   final Map<String, FinalizedRegistration> _registrationFinalized = {};
 
   /// 锁定钱包代际及默认账户；切换或移除账户后不借其他账户继续签名。 / Pinned wallet intergenerational and default accounts; after switching or removing the account, do not use other accounts to continue to sign.
-  Future<Future<void> Function()> registrationGuard(String accountId) async {
+  Future<Future<void> Function()> registrationGuard(String accountId, {List<String> backups = const []}) async {
     final initial = await _getWalletState().result;
     if (_findAccount(initial, accountId) == null) {
       throw const AccountSecurityException('注册账户不存在');
     }
     return () async {
       final state = await _getWalletState().result;
+      if (state.revision == initial.revision + BigInt.one &&
+          state.defaultAccount?.accountId == accountId &&
+          initial.defaultAccount?.accountId != accountId) {
+        final binding = await _chainReader.readByAccountId(accountId);
+        if (binding?.binding?.accountIdText == accountId &&
+            listEquals(binding?.binding?.backups.map(citizenAccountIdFromBytes).toList(), backups)) {
+          return;
+        }
+      }
       if (state.revision != initial.revision ||
           state.defaultAccount?.accountId !=
               initial.defaultAccount?.accountId ||
@@ -943,13 +1101,18 @@ class MyIdService {
 
   /// 恢复只查询finalized双向绑定；链读失败直接上抛，不伪装未注册。 / Restore only query finalized two-way binding; chain reading failure directly up, no disguise unregistered.
   Future<FinalizedRegistration?> readRegistrationIdentity(
-    String accountId,
+    String accountId, {List<String> backups = const []}
   ) async {
     final state = await _getWalletState().result;
     final account = _findAccount(state, accountId);
     if (account == null) throw const AccountSecurityException('注册账户已移除');
     final snapshot = await _chainReader.readByAccountId(accountId);
     if (snapshot == null) return null;
+    if (backups.isNotEmpty &&
+        (snapshot.binding?.accountIdText != accountId ||
+            !listEquals(snapshot.binding?.backups.map(citizenAccountIdFromBytes).toList(), backups))) {
+      throw const AccountSecurityException('已有 CID 与本次注册的三账户名单不一致');
+    }
     final binding = await _bindingForFinalizedIdentity(
       FinalizedIdentity(
         accountId: accountId,
@@ -974,6 +1137,7 @@ class MyIdService {
     required BuildContext? context,
     required String institution,
     required String accountId,
+    List<String> backups = const [],
     required Future<void> Function(Map<String, dynamic>) onCheckpoint,
   }) async {
     var executionStarted = false;
@@ -987,6 +1151,7 @@ class MyIdService {
         context: context,
         institution: institution,
         bindAccountId: accountId,
+        backups: backups,
       );
       return _registrationFinalized[accountId] ??
           (throw const AccountSecurityException('finalized注册证据未保存'));
@@ -1459,6 +1624,43 @@ class FinalizedIdentity {
 /// 非链功能唯一身份主键 = CID 号；当前绑定 `account_id` 只承担控制与签名授权， / The unique identity primary key of the non-chain function = CID number; the current binding `account_id` only undertakes control and signature authorization,
 /// 钱包账户只是与该 CID 绑定的鉴权凭证;鉴权授权取决于 CID 当前绑定了哪个账户。 / The wallet account is only the authentication certificate bound to the CID; the authentication authorization depends on which account the CID is currently bound to.
 /// 私钥泄漏可换绑到新账户而 CID(及其通讯录/公文/文章/视频/粉丝)永不丢失。 / Private key leakage can be tied to a new account and CID (and its address book/official document/article/video/fan) will never be lost.
+Future<CitizenWalletStateAccount> selectCidSigner(
+  FinalizedIdentity identity,
+  CitizenWalletState wallet,
+  BuildContext? context,
+) async {
+  final binding = identity.snapshot?.binding;
+  final permitted = binding?.accounts.map(citizenAccountIdFromBytes).toSet() ??
+      {identity.accountId};
+  final available = wallet.accounts.where((account) => permitted.contains(account.accountId)).toList();
+  if (available.isEmpty) throw const AccountSecurityException('没有可签名的当前绑定账户');
+  if (available.length == 1) return available.single;
+  if (context == null) {
+    for (final account in available) {
+      if (account.accountId == identity.accountId) return account;
+    }
+    throw const AccountSecurityException('请选择签名账户');
+  }
+  if (!context.mounted) throw const AccountSecurityException('签名页已关闭');
+  final selected = await showDialog<CitizenWalletStateAccount>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('选择签名账户'),
+      children: [
+        for (final account in available)
+          ListTile(
+            title: Text(account.cc58Address),
+            onTap: () => Navigator.of(context).pop(account),
+          ),
+      ],
+    ),
+  );
+  if (selected == null) {
+    throw const AccountSecurityException('已取消选择签名账户', code: 'authenticationCancelled');
+  }
+  return selected;
+}
+
 class FinalizedIdentityResolver {
   FinalizedIdentityResolver({
     ChainDataService? chainData,
@@ -1673,12 +1875,30 @@ class IdentityBadgeSnapshotStore {
           const fields = {'bind_rev', 'voting_identity', 'candidate_identity'};
           if (value is! Map<String, dynamic> ||
               row.cidNumber.isEmpty ||
-              value.length != fields.length ||
-              !value.keys.every(fields.contains)) {
+              !fields.every(value.containsKey) ||
+              value.keys.any((key) => !fields.contains(key) && key != 'binding_accounts')) {
             return null;
           }
           final version = value['bind_rev'];
           if (version is! int || version <= 0) return null;
+          final storedAccounts = value['binding_accounts'];
+          CitizenBindingChainSnapshot? binding;
+          if (value.containsKey('binding_accounts')) {
+            if (storedAccounts is! List ||
+                (storedAccounts.length != 1 && storedAccounts.length != 3) ||
+                !storedAccounts.every((item) => item is String && isCitizenAccountId(item)) ||
+                storedAccounts.toSet().length != storedAccounts.length ||
+                !storedAccounts.contains(account)) {
+              return null;
+            }
+            final members = storedAccounts.cast<String>().map(citizenAccountIdBytes).toList();
+            binding = CitizenBindingChainSnapshot(
+              cidNumber: row.cidNumber,
+              accountId: members.first,
+              bindRev: version,
+              backups: members.skip(1).toList(growable: false),
+            );
+          }
           Uint8List? bytes(String field) {
             final input = value[field];
             if (input == null) return null;
@@ -1711,6 +1931,7 @@ class IdentityBadgeSnapshotStore {
             bindRev: version,
             votingIdentity: voting,
             candidateIdentity: candidate,
+            binding: binding,
           );
         }
         cidLevel = identity?.votingIdentity == null
@@ -1772,6 +1993,16 @@ class IdentityBadgeSnapshotStore {
         citizenAccountIdFromBytes(identity.accountId) != accountId) {
       throw StateError('身份快照与账户不一致');
     }
+    final confirmedBinding = identity?.binding;
+    final accounts = confirmedBinding?.accounts.map(citizenAccountIdFromBytes).toList();
+    if (confirmedBinding != null &&
+        (confirmedBinding.cidNumber != identity!.cidNumber ||
+            confirmedBinding.bindRev != identity.bindRev ||
+            (accounts!.length != 1 && accounts.length != 3) ||
+            accounts.toSet().length != accounts.length ||
+            !accounts.contains(accountId))) {
+      throw StateError('已核实身份的账户名单不一致');
+    }
     await UserIsar.instance.writeTxn((isar) async {
       if (!isCurrent()) throw StateError('身份上下文已变化');
       final rows = isar.collection<user_store.Identity>();
@@ -1786,13 +2017,19 @@ class IdentityBadgeSnapshotStore {
             .findAll();
         for (final old in previous) {
           final known = _decode(old)?.identity;
+          final knownAccounts = known?.binding?.accounts.map(citizenAccountIdFromBytes).toList();
+          final sameRevision = known?.bindRev == identity.bindRev;
+          final alsoBound = sameRevision &&
+              accounts?.contains(old.accountId) == true &&
+              (knownAccounts == null || listEquals(knownAccounts, accounts));
           if (known != null &&
               (known.bindRev > identity.bindRev ||
-                  (known.bindRev == identity.bindRev &&
-                      old.accountId != accountId))) {
+                  (sameRevision && old.accountId != accountId && !alsoBound) ||
+                  (sameRevision && knownAccounts != null && accounts != null &&
+                      !listEquals(knownAccounts, accounts)))) {
             throw StateError('身份绑定版本禁止回退或改写');
           }
-          if (old.rowId == row.rowId) continue;
+          if (old.rowId == row.rowId || alsoBound) continue;
           if (old.accountId == null) {
             await rows.delete(old.rowId);
           } else {
@@ -1814,6 +2051,7 @@ class IdentityBadgeSnapshotStore {
                   'bind_rev': identity.bindRev,
                   'voting_identity': identity.votingIdentity?.toList(),
                   'candidate_identity': identity.candidateIdentity?.toList(),
+                  'binding_accounts': ?accounts,
                 },
         )
         ..updatedAt = _badgeNowProvider().millisecondsSinceEpoch;

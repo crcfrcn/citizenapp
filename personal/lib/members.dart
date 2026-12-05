@@ -1116,8 +1116,9 @@ class PersonalMembersDiffCard extends StatelessWidget {
     String title,
     List<PersonalMember> admins,
   ) {
-    if (admins.isEmpty)
+    if (admins.isEmpty) {
       return Text(Language.of(context).uiNone((title).toString()));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

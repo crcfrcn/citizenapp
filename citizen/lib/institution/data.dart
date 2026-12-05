@@ -1032,8 +1032,9 @@ List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
     final he = baked.heAccountId;
     if (he != null) rows.add(_rowFromAccountId(network, kReservedNameHe, he));
     final stake = baked.stakeAccountId;
-    if (stake != null)
+    if (stake != null) {
       rows.add(_rowFromAccountId(network, kReservedNameStake, stake));
+    }
     return rows;
   }
 

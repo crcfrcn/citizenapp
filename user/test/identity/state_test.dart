@@ -1002,6 +1002,38 @@ void suite80() {
 
   useIsolatedIsar();
 
+  test('同一 CID 代次保留主账户和副账户的已核实展示', () async {
+    final members = [
+      for (final byte in [0xaa, 0xbb, 0xcc])
+        Uint8List.fromList(List<int>.filled(32, byte)),
+    ];
+    final binding = CitizenBindingChainSnapshot(
+      cidNumber: cidA,
+      accountId: members.first,
+      bindRev: 7,
+      backups: members.skip(1).toList(),
+    );
+    final store = IdentityBadgeSnapshotStore();
+    for (final account in members) {
+      await store.writeVerified(
+        accountId: citizenAccountIdFromBytes(account),
+        identity: CitizenIdentityChainSnapshot(
+          cidNumber: cidA,
+          accountId: account,
+          bindRev: 7,
+          votingIdentity: null,
+          binding: binding,
+        ),
+        isCurrent: () => true,
+      );
+    }
+    await (await UserIsar.instance.db()).close();
+    for (final account in members) {
+      final saved = await store.readForAccountId(citizenAccountIdFromBytes(account));
+      expect(saved?.identity?.binding?.accounts, members);
+    }
+  });
+
   test('完整身份持久化、未注册和换绑结果按账户隔离', () async {
     final a =
             '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
@@ -1949,7 +1981,11 @@ void suite85() {
       chain: _FakeChain(),
       identityTransaction: fakeRpc,
       identityResolver: _FakeIdentityResolver(
-        _registeredIdentity(_validAccountId, cidNumber: expected),
+        _registeredIdentity(
+          _validAccountId,
+          cidNumber: expected,
+          backups: _registrationBackups,
+        ),
       ),
       currentUserContext: identityCache,
       cidYearProvider: () => 2026,
@@ -1958,12 +1994,15 @@ void suite85() {
     final cid = await service.registerAnonymousCid(
       context: null,
       institution: kCidInstitutionCitizen,
+      backups: _registrationBackups,
     );
 
     // 与 cid_generator 金标同源:account_id=_validAccountId, CTZN, 2026。 / Same source as cid_generator golden fixtures: account_id=_validAccountId, CTZN, 2026.
     expect(cid, expected);
     expect(fakeRpc.occupiedCid, expected);
     expect(fakeRpc.occupiedAccountId, _validAccountId);
+    expect(fakeRpc.occupiedBackups, _registrationBackups);
+    expect(fakeRpc.occupySignatures, hasLength(2));
     // 公开绑定激活前与finally广播前各失效一次；身份通知仍仅发送一次。 / It fails once before the public binding is activated and before the finally broadcast; the identity notification is still only sent once.
     expect(identityCache.invalidateCalls, 2);
     expect(fakeWallet.identityNotifications, 1);
@@ -2334,6 +2373,7 @@ void suite85() {
         hasCid: true,
         registeredCid: expected,
         boundAccountId: acc5.accountId,
+        backups: _registrationBackups,
       ),
       identityTransaction: fakeRpc,
       identityResolver: _FakeIdentityResolver(
@@ -2346,6 +2386,7 @@ void suite85() {
       context: null,
       institution: kCidInstitutionCitizen,
       bindAccountId: acc5.accountId,
+      backups: _registrationBackups,
     );
 
     expect(cid, expected);
@@ -2488,6 +2529,7 @@ class _FakeWalletManager extends TestWalletReads
     required int bindRev,
     required String accountId,
     bool notify = true,
+    List<String> finalizedAccounts = const [],
   }) async {
     expect(genesisHash, '0x${'42' * 32}');
     events.add('activate');
@@ -2543,6 +2585,7 @@ class _NotifyingWalletManager extends _FakeWalletManager {
     required int bindRev,
     required String accountId,
     bool notify = true,
+    List<String> finalizedAccounts = const [],
   }) async {
     await super.activateIdentityBinding(
       genesisHash: genesisHash,
@@ -2550,6 +2593,7 @@ class _NotifyingWalletManager extends _FakeWalletManager {
       bindRev: bindRev,
       accountId: accountId,
       notify: notify,
+      finalizedAccounts: finalizedAccounts,
     );
     if (notify) notifyIdentityBindingChanged();
   }
@@ -2637,11 +2681,14 @@ class _MutableResolver implements FinalizedIdentityResolver {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+final _registrationBackups = ['0x${'66' * 32}', '0x${'77' * 32}'];
+
 /// 造一个「已注册(匿名)身份账户」解析结果:account_id 绑了 CID(snapshot 非空)。 / Create a "registered (anonymous) identity account" analysis result: account_id binds CID (snapshot non-empty).
 FinalizedIdentity _registeredIdentity(
   String accountId, {
   String cidNumber = 'GD-CTZN1-8F3A2B',
   int bindRev = 1,
+  List<String> backups = const [],
 }) => FinalizedIdentity(
   accountId: accountId,
   accountAddress: citizenCc58FromAccountId(testCitizenNetwork, accountId),
@@ -2656,6 +2703,12 @@ FinalizedIdentity _registeredIdentity(
     bindRev: bindRev,
     votingIdentity: null,
     candidateIdentity: null,
+    binding: CitizenBindingChainSnapshot(
+      cidNumber: cidNumber,
+      accountId: citizenAccountIdBytes(accountId),
+      bindRev: bindRev,
+      backups: backups.map(citizenAccountIdBytes).toList(),
+    ),
   ),
 );
 
@@ -2675,15 +2728,29 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
   void Function(String)? onSdkDefaultCommitted;
   String? occupiedCid;
   String? occupiedAccountId;
+  List<String>? occupiedBackups;
+  List<Uint8List>? occupySignatures;
   String? reboundCid;
   String? reboundOld;
   String? reboundNew;
   int fetchRebindContextCalls = 0;
 
   @override
+  Future<SelfRebindAuthorizationContext> registrationContext(String main) async =>
+      SelfRebindAuthorizationContext(
+        genesisHash: Uint8List.fromList(List<int>.filled(32, 0x42)),
+        currentAccountId: main,
+        expectedBindingRevision: BigInt.zero,
+        expiresAt: BigInt.from(1800000000),
+      );
+
+  @override
   Future<({String txHash, int usedNonce, String blockHash})> selfOccupyCid({
     required String cidNumber,
     required String accountId,
+    List<String> backups = const [],
+    List<Uint8List> signatures = const [],
+    BigInt? expiresAt,
     required Future<String?> Function(
       CitizenTransactionExternalSigningPending pending,
     )
@@ -2691,6 +2758,8 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
   }) async {
     occupiedCid = cidNumber;
     occupiedAccountId = accountId;
+    occupiedBackups = backups;
+    occupySignatures = signatures;
     return (txHash: '0xtx', usedNonce: 0, blockHash: '0xblk');
   }
 
@@ -2702,6 +2771,7 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
     required String currentAccountId,
     required SelfRebindAuthorizationContext context,
     required Uint8List currentAccountSignature,
+    int slot = 0,
     required Future<String?> Function(
       CitizenTransactionExternalSigningPending pending,
     )
@@ -2714,7 +2784,7 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
     reboundOld = currentAccountId;
     reboundSignature = Uint8List.fromList(currentAccountSignature);
     onRebound?.call();
-    onSdkDefaultCommitted?.call(newAccountId);
+    if (slot == 0) onSdkDefaultCommitted?.call(newAccountId);
     return (txHash: '0xtx', usedNonce: 0, blockHash: '0xblk');
   }
 
@@ -2741,6 +2811,7 @@ class _FakeChain extends TestChainReads {
     this.hasCid = false,
     this.registeredCid,
     this.boundAccountId,
+    this.backups = const [],
   });
   final Uint8List? voting;
   final Uint8List? candidate;
@@ -2754,6 +2825,7 @@ class _FakeChain extends TestChainReads {
   final bool hasCid;
   final String? registeredCid;
   final String? boundAccountId;
+  final List<String> backups;
   int _readIndex = 0;
 
   /// 链上下发的自付门槛(分)与账户余额(分),供注册前余额闸用例驱动三分支。 / The self-payment threshold (points) and account balance (points) issued on and off the chain are provided for the pre-registration balance gate use case to drive the three branches.
@@ -2825,6 +2897,14 @@ class _FakeChain extends TestChainReads {
     if (current == 3) return voting;
     if (current == 4) return candidate;
     if (current == 5) return Uint8List.fromList(<int>[1, 0, 0, 0, 0, 0, 0, 0]);
+    if (current == 6) {
+      return backups.isEmpty
+          ? null
+          : Uint8List.fromList(backups.expand(citizenAccountIdBytes).toList());
+    }
+    if (current >= 7 && current < 7 + backups.length) {
+      return Uint8List.fromList(_vec(registeredCid ?? cidNumber));
+    }
     throw StateError('读取次数超出身份闭环');
   }
 
