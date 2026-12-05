@@ -890,7 +890,7 @@ class ResolutionDestroyPage extends StatelessWidget {
 
 // 展示尚未接入的决议发行提案发起说明。 / Display the initiation instructions for the resolution issuance proposal that has not been accessed.
 
-/// 决议发行提案(占位,链端 onchain-issuance 客户端待接)。 / Resolution issuance proposal (occupy, chain-end onchain-issue client to be connected).
+/// 决议发行提案占位页，待接入 resolutionissue 客户端。 / Placeholder for resolution issuance, pending the resolutionissue client.
 class ResolutionIssuancePage extends StatelessWidget {
   const ResolutionIssuancePage({super.key});
 

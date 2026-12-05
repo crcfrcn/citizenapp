@@ -1176,8 +1176,9 @@ CitizenWalletStateAccount _testAccount({
   required String accountAddress,
   required int accountIndex,
   required String name,
+  CitizenWalletSignMode mode = CitizenWalletSignMode.hot,
 }) => CitizenWalletStateAccount(
-  signMode: CitizenWalletSignMode.hot,
+  signMode: mode,
   walletIndex: 1,
   accountIndex: accountIndex,
   accountId: accountId,
@@ -1969,7 +1970,9 @@ void suite85() {
 
   test('注册匿名 CID:用账户0 accountId + UTC 年生成金标 CID 并提交自签占号', () async {
     final identityCache = _InvalidationCountingIdentityCache();
-    final fakeWallet = _FakeWalletManager(_aliceWallet);
+    final fakeWallet = _FakeWalletManager(
+      _aliceWallet, accounts: _coldRegistrationAccounts(),
+    );
     final fakeRpc = _FakeIdentityTransaction();
     final expected = generateCitizenCid(
       accountId: _validAccountId,
@@ -2368,7 +2371,9 @@ void suite85() {
       year: 2026,
     );
     final service = testService(
-      wallet: _FakeWalletManager(_aliceWallet, accounts: [acc5]),
+      wallet: _FakeWalletManager(
+        _aliceWallet, accounts: [acc5, ..._coldRegistrationAccounts()],
+      ),
       chain: _FakeChain(
         hasCid: true,
         registeredCid: expected,
@@ -2682,6 +2687,17 @@ class _MutableResolver implements FinalizedIdentityResolver {
 }
 
 final _registrationBackups = ['0x${'66' * 32}', '0x${'77' * 32}'];
+
+List<CitizenWalletStateAccount> _coldRegistrationAccounts() => [
+  for (final (index, id) in _registrationBackups.indexed)
+    _testAccount(
+      accountId: id,
+      accountAddress: 'cold-$index',
+      accountIndex: index + 1,
+      name: '副账户',
+      mode: CitizenWalletSignMode.cold,
+    ),
+];
 
 /// 造一个「已注册(匿名)身份账户」解析结果:account_id 绑了 CID(snapshot 非空)。 / Create a "registered (anonymous) identity account" analysis result: account_id binds CID (snapshot non-empty).
 FinalizedIdentity _registeredIdentity(

@@ -49,6 +49,8 @@ void main() {
 
 const _mainAccount = '0x1111111111111111111111111111111111111111111111111111111111111111';
 const _nextAccount = '0x2222222222222222222222222222222222222222222222222222222222222222';
+const _mainAddressLabel = '1.主 0x1111.....1111111111';
+const _slotLabels = ['1.主', '2.副', '3.副'];
 
 const MyIdState _votingState = MyIdState(
   tier: MyIdTier.voting,
@@ -188,12 +190,32 @@ void suite84() {
       TestLanguageApp(home: MyIdPage(myIdService: service)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, '更换'));
+    await tester.tap(find.widgetWithText(TextButton, '更换').first);
     await tester.pumpAndSettle();
     expect(find.text('选择更换方式'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('选择更换方式')).textAlign,
+      TextAlign.center,
+    );
+    final dialog = find.byType(AlertDialog);
+    expect(find.descendant(of: dialog, matching: find.byType(Divider)), findsOneWidget);
+    final selfButton = find.widgetWithText(TextButton, '自签更换');
+    final dualButton = find.widgetWithText(TextButton, '双签更换');
+    final buttonRow = find.ancestor(
+      of: selfButton,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Row &&
+            widget.mainAxisAlignment == MainAxisAlignment.spaceEvenly,
+      ),
+    );
+    final row = tester.getRect(buttonRow);
+    final self = tester.getRect(selfButton);
+    final dual = tester.getRect(dualButton);
+    expect(dual.left - self.right, closeTo(self.left - row.left, 0.01));
+    expect(row.right - dual.right, closeTo(self.left - row.left, 0.01));
     await tester.tap(find.text('自签更换'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('目标冷账户'));
+    await tester.tap(find.text('目标热账户'));
     await tester.pump();
     expect(service.calls, 1);
     expect(find.text('换绑完成'), findsNothing);
@@ -233,7 +255,7 @@ void suite84() {
     );
   });
 
-  testWidgets('仅主账户时两个副位显示绑定，补齐后只显示更换', (tester) async {
+  testWidgets('三张卡显示账户槽位，只有当前卡显示截断地址和按钮', (tester) async {
     final main = '0x${'11' * 32}';
     final service = _FakeMyIdService(MyIdState(
       tier: MyIdTier.visitor, cidNumber: 'CN583-CTZN2-763721825-2026',
@@ -243,6 +265,8 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextButton, '绑定'), findsNWidgets(2));
     expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
+    expect(find.text('2.副'), findsNWidgets(3));
+    expect(find.text('3.副'), findsNWidgets(3));
     service.state = MyIdState(
       tier: MyIdTier.visitor, cidNumber: 'CN583-CTZN2-763721825-2026',
       accounts: [main, '0x${'22' * 32}', '0x${'33' * 32}'],
@@ -250,7 +274,42 @@ void suite84() {
     await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
-    expect(find.widgetWithText(TextButton, '更换'), findsNWidgets(3));
+    const addresses = [
+      _mainAddressLabel,
+      '2.副 0x2222.....2222222222',
+      '3.副 0x3333.....3333333333',
+    ];
+    for (final tier in MyIdTier.values) {
+      final identityCard = card(tier);
+      final current = tier == MyIdTier.visitor;
+      expect(
+        find.descendant(
+          of: identityCard,
+          matching: find.text('绑定账户'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: identityCard,
+          matching: find.widgetWithText(TextButton, '更换'),
+        ),
+        current ? findsNWidgets(3) : findsNothing,
+      );
+      for (var slot = 0; slot < _slotLabels.length; slot++) {
+        expect(
+          find.descendant(of: identityCard, matching: find.text(addresses[slot])),
+          current ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: identityCard,
+            matching: find.text(_slotLabels[slot]),
+          ),
+          current ? findsNothing : findsOneWidget,
+        );
+      }
+    }
   });
 
   for (final cancel in [true, false]) {
@@ -370,12 +429,15 @@ void suite84() {
       find.byKey(const ValueKey<String>('current-identity-visitor')),
       findsNothing,
     );
-    expect(find.text('绑定账户'), findsNothing);
+    expect(find.text('绑定账户'), findsNWidgets(3));
+    for (final label in _slotLabels) {
+      expect(find.text(label), findsNWidgets(3));
+    }
     expect(find.text('公民姓名'), findsOneWidget);
     expect(find.text('—'), findsNothing);
   });
 
-  testWidgets('投票身份卡置顶并且只有该卡显示真实值', (tester) async {
+  testWidgets('投票身份卡置顶，蓝卡显示实际绑定和投票属性', (tester) async {
     await pumpPage(tester, _votingState);
 
     expect(
@@ -391,7 +453,14 @@ void suite84() {
       findsOneWidget,
     );
     expect(find.text('当前身份'), findsOneWidget);
-    expect(find.text('1. $_mainAccount'), findsOneWidget);
+    expect(find.text(_mainAddressLabel), findsOneWidget);
+    expect(
+      find.descendant(
+        of: card(MyIdTier.voting),
+        matching: find.text(_mainAddressLabel),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('CID-2026-0715'), findsOneWidget);
     expect(
       tester
@@ -428,7 +497,7 @@ void suite84() {
     );
   });
 
-  testWidgets('竞选身份卡置顶并显示九项真实字段，投票卡不重复数据', (tester) async {
+  testWidgets('竞选身份卡显示实际绑定，蓝红字段名称沿用黄卡颜色', (tester) async {
     await pumpPage(tester, _candidateState);
 
     expect(
@@ -444,7 +513,14 @@ void suite84() {
       findsOneWidget,
     );
     expect(find.text('当前身份'), findsOneWidget);
-    expect(find.text('1. $_mainAccount'), findsOneWidget);
+    expect(find.text(_mainAddressLabel), findsOneWidget);
+    expect(
+      find.descendant(
+        of: card(MyIdTier.candidate),
+        matching: find.text(_mainAddressLabel),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('CID-2026-0715'), findsOneWidget);
     expect(find.text('张三'), findsOneWidget);
     expect(find.text('男'), findsOneWidget);
@@ -473,10 +549,10 @@ void suite84() {
     final votingCard = card(MyIdTier.voting);
     expect(
       find.descendant(of: votingCard, matching: find.text('绑定账户')),
-      findsNothing,
+      findsOneWidget,
     );
-    expect(find.text('2. 未绑定'), findsOneWidget);
-    expect(find.text('3. 未绑定'), findsOneWidget);
+    expect(find.text('2.副'), findsNWidgets(3));
+    expect(find.text('3.副'), findsNWidgets(3));
     expect(
       find.descendant(of: votingCard, matching: find.text('CID-2026-0715')),
       findsNothing,
@@ -484,10 +560,29 @@ void suite84() {
     expect(
       find.descendant(
         of: votingCard,
-        matching: find.text('1. $_mainAccount'),
+        matching: find.text(_mainAddressLabel),
       ),
       findsNothing,
     );
+
+    final yellowLabel = tester.widget<Text>(
+      find.descendant(of: card(MyIdTier.visitor), matching: find.text('绑定账户')),
+    );
+    for (final tier in [MyIdTier.voting, MyIdTier.candidate]) {
+      for (final label in [
+        '身份CID号',
+        '绑定账户',
+        '居住选区',
+        '身份状态',
+        '身份有效期',
+        if (tier == MyIdTier.candidate) ...['公民姓名', '性别', '出生日期', '出生地'],
+      ]) {
+        final field = tester.widget<Text>(
+          find.descendant(of: card(tier), matching: find.text(label)),
+        );
+        expect(field.style?.color, yellowLabel.style?.color, reason: label);
+      }
+    }
   });
 
   testWidgets('链读失败不降级访客，三卡都没有当前身份和真实值', (tester) async {
@@ -712,7 +807,7 @@ void suite84() {
     );
     expect(
       find.descendant(of: card(MyIdTier.visitor), matching: find.text('绑定账户')),
-      findsNothing,
+      findsOneWidget,
     );
   });
 
@@ -743,7 +838,7 @@ void suite84() {
     expect(
       find.descendant(
         of: visitorCard,
-        matching: find.text('1. $_mainAccount'),
+        matching: find.text(_mainAddressLabel),
       ),
       findsOneWidget,
     );
@@ -785,7 +880,7 @@ void suite84() {
     expect(find.widgetWithText(TextButton, '注册'), findsNothing);
   });
 
-  testWidgets('已注册居民的名单未核对时保留三行待核对状态', (tester) async {
+  testWidgets('已注册居民的名单未核对时仅显示三行槽位名称', (tester) async {
     await pumpPage(
       tester,
       const MyIdState(
@@ -803,9 +898,9 @@ void suite84() {
       find.descendant(of: visitorCard, matching: find.text('绑定账户')),
       findsOneWidget,
     );
-    for (var slot = 1; slot <= 3; slot++) {
+    for (final label in _slotLabels) {
       expect(
-        find.descendant(of: visitorCard, matching: find.text('$slot. 待核对')),
+        find.descendant(of: visitorCard, matching: find.text(label)),
         findsOneWidget,
       );
     }
@@ -847,7 +942,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(find.text('身份 · 居民'), findsOneWidget);
     expect(find.text('1. $_nextAccount'), findsOneWidget);
-    expect(find.text('1. $_mainAccount'), findsNothing);
+    expect(find.text(_mainAddressLabel), findsNothing);
     service.state = const MyIdState(
       tier: MyIdTier.visitor,
       status: MyIdStatus.unknown,
@@ -963,7 +1058,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(service.refreshes, 3);
     expect(find.text('CID-2026-0715'), findsOneWidget);
-    expect(find.text('1. $_mainAccount'), findsOneWidget);
+    expect(find.text(_mainAddressLabel), findsOneWidget);
     expect(find.widgetWithText(TextButton, '绑定'), findsNWidgets(2));
     expect(find.text('身份验证失败，请重试'), findsNothing);
   });
@@ -1219,12 +1314,12 @@ class _RebindPageService extends _FakeMyIdService {
   @override
   Future<List<CitizenWalletStateAccount>> listRebindTargets() async => [
     CitizenWalletStateAccount(
-      signMode: CitizenWalletSignMode.cold,
+      signMode: CitizenWalletSignMode.hot,
       walletIndex: 2,
       accountIndex: 0,
       accountId: '0x${'22' * 32}',
       cc58Address: 'target-cc58',
-      name: '目标冷账户',
+      name: '目标热账户',
       createdAtMillis: BigInt.zero,
       isDefault: false,
     ),
@@ -1235,6 +1330,7 @@ class _RebindPageService extends _FakeMyIdService {
     required String cidNumber,
     required String newAccountId,
     int slot = 0,
+    ValueChanged<String>? onProgress,
   }) async {
     calls++;
     expect(newAccountId, '0x${'22' * 32}');
@@ -1255,8 +1351,9 @@ class _DualRebindPageService extends _FakeMyIdService {
     String submitter,
     Uint8List signature,
   })> authorizeDualRebind(
-    BuildContext context, String cid, int slot, String address, String signer,
-  ) async {
+    BuildContext context, String cid, int slot, String address, String signer, {
+    ValueChanged<String>? onProgress,
+  }) async {
     expect(cid, state.cidNumber);
     expect(slot, 0);
     firstSigner = signer;
@@ -1278,8 +1375,9 @@ class _DualRebindPageService extends _FakeMyIdService {
     String cid,
     int slot,
     String address,
-    ({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature}) proof,
-  ) async {
+    ({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature}) proof, {
+    ValueChanged<String>? onProgress,
+  }) async {
     expect(cid, state.cidNumber);
     expect(slot, 0);
     expect(proof.submitter, state.accounts.last);

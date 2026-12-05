@@ -462,10 +462,16 @@ class CitizenIdentityChainReader {
   Future<CitizenBindingChainSnapshot?> readBindingByCidNumber(
     String cidNumber, {
     CitizenBlockRef? at,
+    CitizenRuntimeContext? runtime,
   }) async {
     final cid = _normalizeCidNumber(cidNumber);
-    final block = at ?? await _getFinalizedHead();
-    final context = await _getRuntimeContext(block);
+    final block = at ?? runtime?.block ?? await _getFinalizedHead();
+    final context = runtime ?? await _getRuntimeContext(block);
+    if (block.finality != CitizenBlockFinality.finalized ||
+        context.block.hash != block.hash ||
+        context.block.number != block.number) {
+      throw StateError('CID 绑定读取需要同一最终区块的 Runtime');
+    }
     final key = (scale: encodeBoundedBytes(utf8.encode(cid)));
     final rows = await _getStorageBatch(block, [
       context.storageKey('Identity', 'AccountIdByCid', [key]),

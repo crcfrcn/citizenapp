@@ -22,7 +22,7 @@ import 'package:citizen_citizen/public/data.dart'
     show formatAreaPath, provinceDisplayNameByCode;
 
 import 'package:citizen_user/identity/transaction.dart'
-    show CitizenIdentityTransaction, SelfRebindAuthorizationContext;
+    show CitizenIdentityTransaction, IdentityWalletCall, SelfRebindAuthorizationContext;
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
@@ -579,31 +579,30 @@ class MyIdService {
     List<String> backups = const [],
   }) async {
     final state = await _getWalletState().result;
-    final defaultAccount = state.defaultAccount;
-    if (defaultAccount == null) {
+    final resolvedBindAccountId = bindAccountId ?? state.defaultAccount?.accountId;
+    if (resolvedBindAccountId == null) {
       throw const AccountSecurityException('无钱包账户,请先创建钱包');
     }
-    // 绑定账户为当前默认账户，或用户从 SDK 统一热／冷账户目录中选择的账户。 / The binding account is the current default account, or the account selected by the user from the SDK unified hot/cold account directory.
-    final String resolvedBindAccountId;
-    if (bindAccountId == null || bindAccountId == defaultAccount.accountId) {
-      resolvedBindAccountId = defaultAccount.accountId;
-    } else {
-      final account = _findAccount(state, bindAccountId);
-      if (account == null) {
-        throw const AccountSecurityException('绑定账户不存在');
-      }
-      resolvedBindAccountId = account.accountId;
-    }
+    _requireBindingWallets(state, resolvedBindAccountId, backups);
     final cid = generateCitizenCid(
       accountId: resolvedBindAccountId,
       institution: institution,
       year: _cidYearProvider(),
     );
     final registration = await _identityTransaction.registrationContext(resolvedBindAccountId);
+    _identityTransaction.checkWalletCall(
+      registration, IdentityWalletCall.register, cid, backups: backups,
+    );
     if (context != null && !context.mounted) {
       throw const AccountSecurityException('签名页已关闭');
     }
     final signatures = await _authorizeBackups(cid, registration, backups, context);
+    if (context != null && !context.mounted) {
+      throw const AccountSecurityException('签名页已关闭');
+    }
+    _requireBindingWallets(
+      await _getWalletState().result, resolvedBindAccountId, backups,
+    );
     if (context != null && !context.mounted) {
       throw const AccountSecurityException('签名页已关闭');
     }
@@ -648,47 +647,41 @@ class MyIdService {
     return cid;
   }
 
-  /// 把当前身份 CID [cidNumber] 换绑到另一本地账户 [newAccountId]。 / Change the current identity CID [cidNumber] to another local account [newAccountId].
-  ///
-  /// 当前账户 = **当前 CID 绑定账户**(经 [FinalizedIdentityResolver] 解析,可为任意 `//n`, / Current account = **Current CID binding account** (parsed by [FinalizedIdentityResolver], it can be arbitrary `//n`,
-  /// 非恒账户0),对含创世、当前绑定、revision 的授权载荷签名;新账户自签 / Non-permanent account 0), signature of the authorized payload including creation, current binding and revision; new account self-signature
-  /// 提交 `self_rebind_cid_account_id`(当前、新账户各签名一次)。换绑成功后 CID 归 / Submit `self_rebind_cid_account_id` (sign once for current and new accounts). After the binding is successful, CID returns
-  /// 新账户、广播身份绑定变化,常驻页/身份页跟随。 / New account, broadcast identity binding changes, resident page/identity page follow.
-  /// 仅**匿名 CID** 可自助换绑;投票/竞选链端强制走注册局(`CivicRebindRequiresRegistrar`)。 / Only **Anonymous CID** can self-service change the binding; the voting/election chain is forced to go to the registry (`CivicRebindRequiresRegistrar`).
+  /// 所选槽位的旧钱包授权，新钱包签名提交。 / The old wallet in the selected slot authorizes and the new wallet submits.
   Future<void> rebindCidTo({
     required BuildContext? buildContext,
     required String cidNumber,
     required String newAccountId,
     int slot = 0,
+    ValueChanged<String>? onProgress,
   }) async {
-    final resolved = await _identityResolver.resolve();
-    if (resolved == null || !resolved.isRegistered) {
-      throw const AccountSecurityException('当前无已注册身份,无法换绑');
-    }
-    final resolvedCidNumber = resolved.snapshot?.cidNumber;
-    if (resolvedCidNumber == null || resolvedCidNumber != cidNumber) {
-      throw const AccountSecurityException('当前链上身份与待换绑 CID 不一致');
-    }
-    final newAccount = _findAccount(
-      await _getWalletState().result,
-      newAccountId,
-    );
-    if (newAccount == null) {
-      throw const AccountSecurityException('目标账户不存在');
-    }
-    if (newAccount.accountId == resolved.accountId) {
+    onProgress?.call('正在核对链上绑定');
+    final before = await _getWalletState().result;
+    final selectedAccountId = before.defaultAccount?.accountId;
+    final newAccount = _requireBindingWallet(before, newAccountId, slot);
+    if (newAccount.accountId == selectedAccountId) {
       throw const AccountSecurityException('目标账户与当前身份账户相同');
     }
     final context = await _identityTransaction
         .fetchSelfRebindAuthorizationContext(cidNumber);
+    final currentWallet = await _getWalletState().result;
     if (slot < 0 || slot >= context.accounts.length ||
-        !context.accounts.contains(resolved.accountId)) {
+        selectedAccountId == null ||
+        !context.accounts.contains(selectedAccountId) ||
+        currentWallet.revision != before.revision ||
+        currentWallet.defaultAccount?.accountId != selectedAccountId) {
       throw const AccountSecurityException('CID 当前绑定账户已经变化，请刷新后重试');
     }
     final currentAccountId = context.accounts[slot];
+    _requireWalletsAfterRebind(
+      currentWallet, context.accounts, slot, newAccountId,
+    );
     if (context.accounts.contains(newAccount.accountId)) {
       throw const AccountSecurityException('目标账户与当前身份账户相同');
     }
+    _identityTransaction.checkWalletCall(
+      context, IdentityWalletCall.selfRebind, cidNumber, slot: slot,
+    );
     final source = IdentityBinding(
       genesisHash: '0x${_bytesToHex(context.genesisHash)}',
       cidNumber: cidNumber,
@@ -699,7 +692,7 @@ class MyIdService {
       genesisHash: source.genesisHash,
       cidNumber: cidNumber,
       bindRev: source.bindRev + 1,
-      accountId: slot == 0 ? newAccount.accountId : resolved.accountId,
+      accountId: slot == 0 ? newAccount.accountId : selectedAccountId,
     );
     final currentAccountAuthorization =
         CitizenIdentityTransaction.buildRebindAuthorization(
@@ -713,12 +706,24 @@ class MyIdService {
     if (buildContext != null && !buildContext.mounted) {
       throw const AccountSecurityException('当前页面已经关闭');
     }
+    onProgress?.call('等待旧钱包签名');
     final currentAccountSignature = await _payloadSigner(
       currentAccountId,
       currentAccountAuthorization,
       CitizenQrActions.cidRebind,
       buildContext,
     );
+    if (buildContext != null && !buildContext.mounted) {
+      throw const AccountSecurityException('当前页面已经关闭');
+    }
+    final signingWallet = await _getWalletState().result;
+    _requireWalletsAfterRebind(
+      signingWallet, context.accounts, slot, newAccountId,
+    );
+    if (buildContext != null && !buildContext.mounted) {
+      throw const AccountSecurityException('当前页面已经关闭');
+    }
+    onProgress?.call('等待新钱包签名并提交');
     await _identityTransaction.selfRebindCidAccount(
       cidNumber: cidNumber,
       newAccountId: newAccount.accountId,
@@ -729,14 +734,13 @@ class MyIdService {
       externalSigning: (pending) =>
           buildContext == null || !buildContext.mounted
           ? Future<String?>.value()
-          : showCitizenSdkQrResponse(
+          : _identityQr(
               buildContext,
-              request: pending.qrRequest,
-              expiresAt: BigInt.from(
-                pending.expiresAt.millisecondsSinceEpoch ~/ 1000,
-              ),
+              pending,
+              onProgress: onProgress,
             ),
     );
+    onProgress?.call('交易已确认，正在更新绑定');
     // SDK 已用同次换绑证明提交默认目录；展示不能先于该真实提交接管。 / The SDK has submitted the default directory with the same binding certificate; the display cannot be taken over before the real submission.
     final wallet = await _getWalletState().result;
     if (slot == 0 && wallet.defaultAccount?.accountId != newAccount.accountId) {
@@ -749,85 +753,137 @@ class MyIdService {
 
   Future<List<Uint8List>> _authorizeBackups(
     String cid, SelfRebindAuthorizationContext binding, List<String> backups,
-    BuildContext? context,
-  ) async {
+    BuildContext? context, {
+    ValueChanged<String>? onProgress,
+  }) async {
     final payload = CitizenIdentityTransaction.buildBindingAuthorization(
       cidNumber: cid, binding: binding, backups: backups,
     );
     final signatures = <Uint8List>[];
-    for (final account in backups) {
+    for (final (index, account) in backups.indexed) {
       if (context != null && !context.mounted) {
         throw const AccountSecurityException('签名页已关闭');
       }
+      onProgress?.call('等待账户 ${index + 2} 扫码签名');
       signatures.add(await _payloadSigner(account, payload, CitizenQrActions.citizenOccupy, context));
     }
     return signatures;
   }
 
-  Future<void> bindBackupsTo(BuildContext context, String cid, List<String> backups) async {
+  Future<void> bindBackupsTo(
+    BuildContext context,
+    String cid,
+    List<String> backups, {
+    ValueChanged<String>? onProgress,
+  }) async {
+    onProgress?.call('正在核对链上绑定');
     final binding = await _identityTransaction.fetchSelfRebindAuthorizationContext(cid);
-    final current = await _identityResolver.resolve();
-    if (binding.backups.isNotEmpty || current?.snapshot?.cidNumber != cid ||
-        current?.accountId != binding.currentAccountId) {
+    final wallet = await _getWalletState().result;
+    if (binding.backups.isNotEmpty ||
+        wallet.defaultAccount?.accountId != binding.currentAccountId) {
       throw const AccountSecurityException('主账户或绑定状态已变化');
     }
+    _requireBindingWallets(wallet, binding.currentAccountId, backups);
+    _identityTransaction.checkWalletCall(
+      binding, IdentityWalletCall.bindBackups, cid, backups: backups,
+    );
     if (!context.mounted) return;
-    final signatures = await _authorizeBackups(cid, binding, backups, context);
+    final signatures = await _authorizeBackups(
+      cid, binding, backups, context, onProgress: onProgress,
+    );
     if (!context.mounted) return;
+    final signingWallet = await _getWalletState().result;
+    if (signingWallet.defaultAccount?.accountId != binding.currentAccountId) {
+      throw const AccountSecurityException('主账户已变化，请重新选择');
+    }
+    _requireBindingWallets(signingWallet, binding.currentAccountId, backups);
+    if (!context.mounted) return;
+    onProgress?.call('等待主账户签名并提交');
     await _identityTransaction.bindBackups(
       cidNumber: cid, binding: binding, backups: backups, signatures: signatures,
-      externalSigning: (pending) => _identityQr(context, pending),
+      externalSigning: (pending) =>
+          _identityQr(context, pending, onProgress: onProgress),
     );
-    await _refreshCidBinding(cid);
+    onProgress?.call('交易已确认，正在更新绑定');
+    await _refreshCidBinding(cid, binding.genesisHash);
   }
 
   Future<({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature})>
-  authorizeDualRebind(BuildContext context, String cid, int slot, String address, String signer) async {
+  authorizeDualRebind(
+    BuildContext context, String cid, int slot, String address, String signer, {
+    ValueChanged<String>? onProgress,
+  }) async {
+    onProgress?.call('正在核对链上绑定');
     final binding = await _identityTransaction.fetchSelfRebindAuthorizationContext(cid);
-    final current = await _identityResolver.resolve();
-    if (current?.snapshot?.cidNumber != cid || binding.accounts.length != 3 ||
+    final wallet = await _getWalletState().result;
+    if (!binding.accounts.contains(wallet.defaultAccount?.accountId) || binding.accounts.length != 3 ||
         slot < 0 || slot > 2 || binding.accounts.contains(address)) {
       throw const AccountSecurityException('当前绑定或新地址不正确');
     }
+    _requireWalletsAfterRebind(wallet, binding.accounts, slot, address);
     final remaining = [...binding.accounts]..removeAt(slot);
     if (!remaining.remove(signer)) {
       throw const AccountSecurityException('必须由另外两个绑定账户签名');
     }
+    _identityTransaction.checkWalletCall(
+      binding, IdentityWalletCall.dualRebind, cid, slot: slot, target: address,
+    );
     final payload = CitizenIdentityTransaction.buildRebindAuthorization(
       genesisHash: binding.genesisHash, cidNumber: cid,
       currentAccountId: binding.accounts[slot], newAccountId: address,
       expectedBindingRevision: binding.expectedBindingRevision, slot: slot, dual: true,
     );
     if (!context.mounted) throw const AccountSecurityException('签名页已关闭');
+    onProgress?.call('等待第一个钱包签名');
     final signature = await _payloadSigner(signer, payload, CitizenQrActions.cidRebind, context);
     return (binding: binding, submitter: remaining.single, signature: signature);
   }
 
   Future<void> submitDualRebind(
     BuildContext context, String cid, int slot, String address,
-    ({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature}) proof,
-  ) async {
+    ({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature}) proof, {
+    ValueChanged<String>? onProgress,
+  }) async {
+    onProgress?.call('正在复核链上绑定');
     final current = await _identityTransaction.fetchSelfRebindAuthorizationContext(cid);
     if (current.expectedBindingRevision != proof.binding.expectedBindingRevision ||
         !listEquals(current.accounts, proof.binding.accounts)) {
       throw const AccountSecurityException('CID 绑定已变化，请重新签名');
     }
+    final wallet = await _getWalletState().result;
+    if (!current.accounts.contains(wallet.defaultAccount?.accountId)) {
+      throw const AccountSecurityException('当前钱包已变化，请重新签名');
+    }
+    _requireWalletsAfterRebind(wallet, current.accounts, slot, address);
     if (!context.mounted) return;
+    onProgress?.call('等待第二个钱包签名并提交');
     await _identityTransaction.dualRebind(
       cidNumber: cid, binding: proof.binding, slot: slot, submitter: proof.submitter,
       newAccountId: address, otherSignature: proof.signature,
-      externalSigning: (pending) => _identityQr(context, pending),
+      externalSigning: (pending) =>
+          _identityQr(context, pending, onProgress: onProgress),
     );
-    await _refreshCidBinding(cid);
+    onProgress?.call('交易已确认，正在更新绑定');
+    await _refreshCidBinding(cid, current.genesisHash);
   }
 
-  Future<String?> _identityQr(BuildContext context, CitizenTransactionExternalSigningPending pending) =>
-      !context.mounted ? Future<String?>.value() : showCitizenSdkQrResponse(
-        context, request: pending.qrRequest,
-        expiresAt: BigInt.from(pending.expiresAt.millisecondsSinceEpoch ~/ 1000),
-      );
+  Future<String?> _identityQr(
+    BuildContext context,
+    CitizenTransactionExternalSigningPending pending, {
+    ValueChanged<String>? onProgress,
+  }) async {
+    if (!context.mounted) return null;
+    onProgress?.call('等待交易钱包扫码签名');
+    final response = await showCitizenSdkQrResponse(
+      context,
+      request: pending.qrRequest,
+      expiresAt: BigInt.from(pending.expiresAt.millisecondsSinceEpoch ~/ 1000),
+    );
+    if (response != null) onProgress?.call('正在提交交易，等待链上确认');
+    return response;
+  }
 
-  Future<void> _refreshCidBinding(String cid) async {
+  Future<void> _refreshCidBinding(String cid, Uint8List genesisHash) async {
     final wallet = await _getWalletState().result;
     final binding = await _chainReader.readBindingByCidNumber(cid);
     final defaultId = wallet.defaultAccount?.accountId;
@@ -839,7 +895,7 @@ class MyIdService {
     if (identity == null) return;
     await _finishFinalizedBinding(
       IdentityBinding(
-        genesisHash: '0x${_bytesToHex((await _identityTransaction.fetchSelfRebindAuthorizationContext(cid)).genesisHash)}',
+        genesisHash: '0x${_bytesToHex(genesisHash)}',
         cidNumber: cid, bindRev: identity.bindRev, accountId: defaultId,
       ),
       identity: identity,
@@ -1210,9 +1266,50 @@ class MyIdService {
         .toList(growable: false);
   }
 
-  /// 列出注册 CID 时可选的绑定账户(当前热钱包下全部本地账户,含账户0)。 / List the binding accounts that can be selected when registering CID (all local accounts under the current hot wallet, including account 0).
+  /// 返回本机目录，由每个绑定槽位筛选所需类型。 / Read the local catalog for filtering by binding slot.
   Future<List<CitizenWalletStateAccount>> listBindableAccounts() async {
     return (await _getWalletState().result).accounts;
+  }
+
+  static CitizenWalletStateAccount _requireBindingWallet(
+    CitizenWalletState state,
+    String accountId,
+    int slot,
+  ) {
+    final account = _findAccount(state, accountId);
+    final mode = slot == 0
+        ? CitizenWalletSignMode.hot
+        : CitizenWalletSignMode.cold;
+    if (account == null || account.signMode != mode) {
+      throw AccountSecurityException(
+        slot == 0 ? '主账户必须是本机热钱包' : '副账户必须是已导入的冷钱包',
+      );
+    }
+    return account;
+  }
+
+  static void _requireBindingWallets(
+    CitizenWalletState state,
+    String main,
+    List<String> backups,
+  ) {
+    if (backups.length != 2 || {main, ...backups}.length != 3) {
+      throw const AccountSecurityException('主账户和两个副账户必须各不相同');
+    }
+    _requireBindingWallet(state, main, 0);
+    _requireBindingWallet(state, backups[0], 1);
+    _requireBindingWallet(state, backups[1], 2);
+  }
+
+  static void _requireWalletsAfterRebind(
+    CitizenWalletState state,
+    List<String> accounts,
+    int slot,
+    String target,
+  ) {
+    for (final (index, account) in accounts.indexed) {
+      _requireBindingWallet(state, index == slot ? target : account, index);
+    }
   }
 
   static CitizenWalletStateAccount? _findAccount(

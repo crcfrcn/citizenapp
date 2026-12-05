@@ -227,20 +227,6 @@ class PalletRegistry {
   static const int jointVotePallet = 21;
   static const int jointVoteCastAdminCall = 0;
 
-  // ---- OnchainIssue (23) · 链上发行代币(Plain FT, 链上资产发行) ---- / ---- OnchainIssue (23) · Plain FT (Plain FT, on-chain asset issuance) ----
-  // call_index 5..=9 / 15+ 留洞不复用(永久 ABI)。 / call_index 5.. =9 / 15+ Leave a hole and do not reuse (permanent ABI).
-  static const int onchainIssuePallet = 23;
-  static const int proposeIssueCall = 0;
-  static const int proposeMintCall = 1;
-  static const int proposeBurnCall = 2;
-  static const int proposeCloseAssetCall = 3;
-  static const int proposeAssetTransferCall = 4;
-  static const int proposeMonitorFreezeCall = 10;
-  static const int proposeMonitorUnfreezeCall = 11;
-  static const int proposeMonitorConfiscateCall = 12;
-  static const int proposeMonitorForceTransferCall = 13;
-  static const int proposeMonitorForceCloseCall = 14;
-
   // ---- Assets (24) · pallet_assets 内核(原生 extrinsic 全被 RuntimeCallFilter reject) ---- / ---- Assets (24) · pallet_assets kernel (native extrinsic is all rejected by RuntimeCallFilter) ----
   static const int assetsPallet = 24;
 

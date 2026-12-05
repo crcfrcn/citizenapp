@@ -34,13 +34,10 @@ import 'package:language/language.dart';
 
 /// 身份页(原电子护照)。 / Identity page (original electronic passport).
 ///
-/// 页面始终展示访客、投票身份、竞选身份三张卡。只有当前身份对应的卡片排在 / The page always displays three cards: visitor, voting identity and campaign identity. Only the cards corresponding to the current identity are in the queue.
-/// 首位、标记"当前身份"并展示持久快照;非当前公民卡只展示该身份涉及的字段名称, / First, mark "current identity" and display persistent snapshots; non-current citizen cards only display the field names involved in the identity,
-/// 不能重复泄露当前用户数据。链读取失败时不静默降级成访客。 / The current user data cannot be disclosed repeatedly. When the chain reading fails, do not silently downgrade to a visitor.
+/// 三张卡均显示主、副账户槽位，只有当前卡展示实际 CID、地址和账户操作。 / All three cards show the main and backup slots; the current card shows the CID, addresses and account actions.
+/// 当前卡排在首位；链读取失败时保留核实失败状态。 / The current card appears first; failed chain reads retain the failure state.
 ///
-/// 右上角按钮随状态切换:纯访客→「注册」(自助占一个匿名 CID);匿名已注册→「更换」 / The button in the upper right corner switches with the status: pure visitor → "registration" (self-occupy an anonymous CID); anonymous has been registered → "replace"
-/// (把 CID 换绑到另一个本地账户);投票/竞选→「更换」但只提示须去注册局。访客卡在 / (Change CID to another local account); Vote/Election → "Replace" but only prompts to go to the registry. The visitor is stuck in
-/// 已占匿名 CID 时按公民/居民显示标题，并补显 CID 和绑定账户，徽章色沿用。 / When the anonymous CID has been occupied, the title is displayed by citizen/resident, and the CID and binding account are supplemented, and the badge color is used.
+/// 纯访客从右上角注册；已注册身份从绑定行绑定或更换账户。 / Visitors register from the top right; registered users bind or replace wallets from the account rows.
 /// 顶部支持下拉刷新。 / The top supports drop-down refresh.
 class MyIdPage extends StatefulWidget {
   const MyIdPage({super.key, this.myIdService, this.openRegistrationTopup});
@@ -66,9 +63,11 @@ class _MyIdPageState extends State<MyIdPage> {
   MyIdState _state = const MyIdState(tier: MyIdTier.visitor);
   bool _loading = true;
   bool _submitting = false;
+  String? _bindingProgress;
   int _loadGeneration = 0;
 
   bool get _isQueryFailed => _state.status == MyIdStatus.queryFailed;
+  bool get _hasCid => _state.cidNumber?.trim().isNotEmpty ?? false;
 
   /// 纯访客从右上角注册，已注册账户在绑定行旁操作。 / Visitors register at the top right; registered wallets have actions beside their rows.
   String? get _actionLabel {
@@ -277,17 +276,76 @@ class _MyIdPageState extends State<MyIdPage> {
     if (cid == null || cid.trim().isEmpty || _submitting || _loading) return;
     final method = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('选择更换方式'),
-        content: const Text('自签更换：旧钱包与新钱包签名。\n双签更换：另外两个绑定钱包共同签名。'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('自签更换')),
-          TextButton(
-            onPressed: _state.accounts.length == 3 ? () => Navigator.pop(context, true) : null,
-            child: const Text('双签更换'),
+      builder: (context) {
+        final inset = AppLayout.scaled(context, 24);
+        final methodButtonStyle = TextButton.styleFrom(
+          foregroundColor: AppTheme.textOnPrimary,
+          backgroundColor: Color.lerp(
+            AppTheme.primary,
+            AppTheme.textPrimary,
+            0.18,
           ),
-        ],
-      ),
+          disabledForegroundColor: AppTheme.textOnPrimary,
+          disabledBackgroundColor: AppTheme.textSecondary,
+          side: const BorderSide(color: AppTheme.primary),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppLayout.scaled(context, 7)),
+          ),
+        );
+        return AlertDialog(
+          scrollable: true,
+          titlePadding: EdgeInsets.symmetric(horizontal: inset),
+          title: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: AppLayout.scaled(context, 12),
+            ),
+            child: const Text('选择更换方式', textAlign: TextAlign.center),
+          ),
+          contentPadding: EdgeInsets.zero,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Divider(height: 1, thickness: 1),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  AppLayout.scaled(context, 16),
+                  inset,
+                  AppLayout.scaled(context, 20),
+                ),
+                child: const Text(
+                  '自签更换：旧钱包与新钱包签名。\n双签更换：另外两个绑定钱包共同签名。',
+                ),
+              ),
+            ],
+          ),
+          actionsPadding: EdgeInsets.only(bottom: AppLayout.scaled(context, 6)),
+          actions: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                Flexible(
+                  child: TextButton(
+                    style: methodButtonStyle,
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('自签更换'),
+                  ),
+                ),
+                Flexible(
+                  child: TextButton(
+                    style: methodButtonStyle,
+                    onPressed: _state.accounts.length == 3
+                        ? () => Navigator.pop(context, true)
+                        : null,
+                    child: const Text('双签更换'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
     );
     if (!mounted || method == null) return;
     if (method) {
@@ -304,17 +362,24 @@ class _MyIdPageState extends State<MyIdPage> {
     }
     final targets = await _myIdService!.listRebindTargets();
     if (!mounted) return;
+    final mode = slot == 0 ? CitizenWalletSignMode.hot : CitizenWalletSignMode.cold;
     final newAccountId = await showRebindAccountSheet(
       context,
-      targets: targets.where((account) => !_state.accounts.contains(account.accountId)).toList(),
+      targets: targets
+          .where(
+            (account) => account.signMode == mode &&
+                !_state.accounts.contains(account.accountId),
+          )
+          .toList(growable: false),
     );
     if (newAccountId == null || !mounted) return;
-    await _runSubmit(() async {
+    await _runSubmit((onProgress) async {
       await _myIdService!.rebindCidTo(
         buildContext: context,
         cidNumber: cid,
         newAccountId: newAccountId,
         slot: slot,
+        onProgress: onProgress,
       );
       return '换绑完成';
     });
@@ -323,9 +388,18 @@ class _MyIdPageState extends State<MyIdPage> {
   Future<void> _onBindBackups() async {
     final cid = _state.cidNumber;
     if (cid == null || _state.accounts.length != 1 || _submitting || _loading) return;
+    final main = _state.accounts.single;
     final targets = (await _myIdService!.listBindableAccounts())
-        .where((account) => account.accountId != _state.accounts.first).toList();
+        .where(
+          (account) => account.signMode == CitizenWalletSignMode.cold &&
+              account.accountId != main,
+        )
+        .toList(growable: false);
     if (!mounted) return;
+    if (targets.length < 2) {
+      _showSnack('请先导入两个不同的冷钱包账户', isError: true);
+      return;
+    }
     final first = await showRebindAccountSheet(context, targets: targets, title: '选择副账户 2');
     if (!mounted || first == null) return;
     final second = await showRebindAccountSheet(
@@ -333,59 +407,88 @@ class _MyIdPageState extends State<MyIdPage> {
       title: '选择副账户 3',
     );
     if (!mounted || second == null) return;
-    await _runSubmit(() async {
-      await _myIdService!.bindBackupsTo(context, cid, [first, second]);
+    await _runSubmit((onProgress) async {
+      await _myIdService!.bindBackupsTo(
+        context, cid, [first, second], onProgress: onProgress,
+      );
       return '绑定完成';
     });
   }
 
-  Widget? _bindingRows(MyIdTier tier) {
-    if (tier != _state.tier || (_state.cidNumber?.trim().isEmpty ?? true)) {
-      return null;
-    }
-    final accounts = _state.accounts;
-    final canAct = _isCurrent(tier) && !_submitting && !_loading;
+  Widget _bindingRows({required bool current}) {
+    const slotLabels = ['1.主', '2.副', '3.副'];
+    final accounts = current && _hasCid ? _state.accounts : const <String>[];
+    final canAct = !_submitting && !_loading;
     final network = context.read<CitizenNetwork?>();
+    final rowHeight = AppLayout.scaled(context, 28);
+    final buttonStyle = TextButton.styleFrom(
+      minimumSize: Size(0, rowHeight),
+      padding: EdgeInsets.only(
+        left: AppLayout.scaled(context, 8),
+        right: AppLayout.scaled(context, 4),
+      ),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('绑定账户'),
-        ...List.generate(3, (slot) {
+        ...List.generate(slotLabels.length, (slot) {
+          final label = slotLabels[slot];
           final accountId = slot < accounts.length ? accounts[slot] : null;
-          final address = accountId != null
-              ? (network == null
-                    ? accountId
-                    : citizenCc58FromAccountId(network, accountId))
-              : (accounts.isEmpty ? '待核对' : '未绑定');
+          final address = accountId == null || network == null
+              ? accountId
+              : citizenCc58FromAccountId(network, accountId);
+          final displayAddress = address != null && address.length > 21
+              ? '${address.substring(0, 6)}.....${address.substring(address.length - 10)}'
+              : address;
           final action = accountId == null
               ? _onBindBackups
               : () => _onRebind(slot);
-          return Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${slot + 1}. $address',
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
+          return ConstrainedBox(
+            constraints: BoxConstraints(minHeight: rowHeight),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _PassportFieldValue(
+                    semanticsLabel: address == null ? null : '$label $address',
+                    field: _PassportField(
+                      label: '绑定账户',
+                      value: displayAddress == null
+                          ? label
+                          : '$label $displayAddress',
+                      mono: true,
+                      singleLine: true,
+                    ),
+                  ),
                 ),
-              ),
-              if (accounts.isNotEmpty)
-                TextButton(
-                  onPressed: canAct ? action : null,
-                  child: Text(accountId == null ? '绑定' : '更换'),
-                ),
-            ],
+                if (accountId != null || (slot > 0 && accounts.length == 1))
+                  TextButton(
+                    style: buttonStyle,
+                    onPressed: canAct ? action : null,
+                    child: Text(accountId == null ? '绑定' : '更换'),
+                  ),
+              ],
+            ),
           );
         }),
+        if (current && _bindingProgress != null)
+          _BindingProgress(_bindingProgress!),
       ],
     );
   }
 
   /// 统一提交外壳：动作与本地身份回刷均完成后才报告成功;不吞异常。 / Unified submission of the shell: the action and the local identity flashback are completed before the success is reported; do not swallow the abnormality.
-  Future<void> _runSubmit(Future<String> Function() action) async {
-    setState(() => _submitting = true);
+  Future<void> _runSubmit(
+    Future<String> Function(ValueChanged<String> onProgress) action,
+  ) async {
+    setState(() {
+      _submitting = true;
+      _bindingProgress = '正在核对链上绑定';
+    });
     try {
-      final message = await action();
+      final message = await action((progress) {
+        if (mounted) setState(() => _bindingProgress = progress);
+      });
       if (!mounted) return;
       final cid = _state.cidNumber;
       final updated = await _myIdService!.refreshState();
@@ -400,7 +503,12 @@ class _MyIdPageState extends State<MyIdPage> {
       if (!mounted) return;
       _showSnack(_describeError(error), isError: true);
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _bindingProgress = null;
+        });
+      }
     }
   }
 
@@ -456,6 +564,9 @@ class _MyIdPageState extends State<MyIdPage> {
   @override
   Widget build(BuildContext context) {
     final tiers = _orderedTiers();
+    final fieldLabelColor = _isCurrent(MyIdTier.visitor)
+        ? AppTheme.textSecondary
+        : AppTheme.textPrimary;
     return Scaffold(
       appBar: AppBar(
         title: Text(Language.of(context).uiIdentity),
@@ -517,7 +628,10 @@ class _MyIdPageState extends State<MyIdPage> {
                         showActualValues: _isCurrent(tiers[index]),
                         fields: _fieldsFor(tiers[index]),
                         visitorTitle: _visitorTitle,
-                        bindingRows: _bindingRows(tiers[index]),
+                        fieldLabelColor: fieldLabelColor,
+                        bindingRows: _bindingRows(
+                          current: _isCurrent(tiers[index]),
+                        ),
                       ),
                       if (index != tiers.length - 1)
                         SizedBox(height: AppLayout.scaled(context, 14)),
@@ -634,7 +748,8 @@ class _PassportIdentityCard extends StatelessWidget {
     required this.showActualValues,
     required this.fields,
     required this.visitorTitle,
-    this.bindingRows,
+    required this.fieldLabelColor,
+    required this.bindingRows,
   });
 
   final MyIdTier tier;
@@ -642,7 +757,8 @@ class _PassportIdentityCard extends StatelessWidget {
   final bool showActualValues;
   final List<_PassportField> fields;
   final String visitorTitle;
-  final Widget? bindingRows;
+  final Color fieldLabelColor;
+  final Widget bindingRows;
 
   String get _title => switch (tier) {
     MyIdTier.visitor => visitorTitle,
@@ -726,20 +842,31 @@ class _PassportIdentityCard extends StatelessWidget {
                   ],
                 ),
               ),
+              SizedBox(height: AppLayout.scaled(context, 14)),
               if (fields.isNotEmpty) ...[
-                SizedBox(height: AppLayout.scaled(context, 14)),
-                for (var index = 0; index < fields.length; index++) ...[
-                  if (index > 0) SizedBox(height: AppLayout.scaled(context, 6)),
-                  _PassportFieldRow(
-                    field: fields[index],
-                    color: _color,
-                    showValue: showActualValues,
-                  ),
-                  if (index == 0 && bindingRows != null) ...[
-                    SizedBox(height: AppLayout.scaled(context, 8)),
-                    bindingRows!,
-                  ],
-                ],
+                _PassportFieldRow(
+                  field: fields.first,
+                  color: _color,
+                  labelColor: fieldLabelColor,
+                  showValue: showActualValues,
+                ),
+                SizedBox(height: AppLayout.scaled(context, 8)),
+              ],
+              _PassportFieldRow(
+                field: const _PassportField(label: '绑定账户'),
+                color: _color,
+                labelColor: fieldLabelColor,
+                showValue: showActualValues,
+                details: bindingRows,
+              ),
+              for (final field in fields.skip(1)) ...[
+                SizedBox(height: AppLayout.scaled(context, 6)),
+                _PassportFieldRow(
+                  field: field,
+                  color: _color,
+                  labelColor: fieldLabelColor,
+                  showValue: showActualValues,
+                ),
               ],
             ],
           ),
@@ -850,15 +977,46 @@ class _PassportFieldRow extends StatelessWidget {
   const _PassportFieldRow({
     required this.field,
     required this.color,
+    required this.labelColor,
     required this.showValue,
+    this.details,
   });
 
   final _PassportField field;
   final Color color;
+  final Color labelColor;
   final bool showValue;
+  final Widget? details;
 
   @override
   Widget build(BuildContext context) {
+    final label = Text(
+      field.label,
+      style: TextStyle(
+        fontSize: AppLayout.scaled(context, 12),
+        height: showValue ? 1.4 : 1.35,
+        color: labelColor,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final Widget content;
+    if (details != null) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [label, details!],
+      );
+    } else if (showValue) {
+      content = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          label,
+          SizedBox(width: AppLayout.scaled(context, 6)),
+          Expanded(child: _PassportFieldValue(field: field)),
+        ],
+      );
+    } else {
+      content = label;
+    }
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(
@@ -870,46 +1028,22 @@ class _PassportFieldRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
         border: Border.all(color: color.withAlpha(24)),
       ),
-      child: showValue
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 名称按自身宽度占位，值紧随其后；不再为短名称保留固定列空白。 / The name occupies the place according to its own width, followed by the value; there is no fixed column blank space for the short name.
-                Text(
-                  field.label,
-                  style: TextStyle(
-                    fontSize: AppLayout.scaled(context, 12),
-                    height: 1.4,
-                    color: AppTheme.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(width: AppLayout.scaled(context, 6)),
-                Expanded(child: _PassportFieldValue(field: field)),
-              ],
-            )
-          : Text(
-              field.label,
-              style: TextStyle(
-                fontSize: AppLayout.scaled(context, 12),
-                height: 1.35,
-                color: AppTheme.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+      child: content,
     );
   }
 }
 
 class _PassportFieldValue extends StatelessWidget {
-  const _PassportFieldValue({required this.field});
+  const _PassportFieldValue({required this.field, this.semanticsLabel});
 
   final _PassportField field;
+  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
     final value = Text(
       field.value ?? '—',
+      semanticsLabel: semanticsLabel,
       maxLines: field.singleLine ? 1 : null,
       softWrap: !field.singleLine,
       textAlign: TextAlign.left,
@@ -922,7 +1056,7 @@ class _PassportFieldValue extends StatelessWidget {
       ),
     );
     if (!field.singleLine) return value;
-    // 身份CID号必须完整保持一行；窄屏只在必要时等比缩小，不用换行或省略破坏号码。 / The identity CID number must be kept intact; the narrow screen can only be reduced proportionally when necessary, and there is no need to break the line or omit the destruction number.
+    // 窄屏只缩小显示值，保留完整 CID 或已截断地址的首尾。 / Scale the display text to fit narrow screens, preserving the CID or both ends of the shortened address.
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -957,6 +1091,7 @@ class _DualRebindPageState extends State<_DualRebindPage> {
   final _address = TextEditingController();
   ({SelfRebindAuthorizationContext binding, String submitter, Uint8List signature})? _proof;
   String? _error;
+  String? _progress;
   bool _busy = false;
   bool _submitting = false;
 
@@ -984,28 +1119,50 @@ class _DualRebindPageState extends State<_DualRebindPage> {
       return;
     }
     final pending = _proof;
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+      _progress = '正在核对链上绑定';
+    });
     if (pending == null) {
       try {
         final proof = await widget.service.authorizeDualRebind(
           context, widget.cid, widget.slot, target, signer,
+          onProgress: _showProgress,
         );
         if (mounted) setState(() => _proof = proof);
-      } on Object {
-        if (mounted) setState(() => _error = '未完成签名，请重试');
+      } on Object catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error is AccountSecurityException
+                ? error.message
+                : error.toString();
+          });
+        }
       } finally {
-        if (mounted) setState(() => _busy = false);
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _progress = null;
+          });
+        }
       }
       return;
     }
     if (signer != pending.submitter) {
-      setState(() => _busy = false);
+      setState(() {
+        _busy = false;
+        _progress = null;
+      });
       return;
     }
     setState(() => _submitting = true);
     var result = '换绑完成';
     try {
-      await widget.service.submitDualRebind(context, widget.cid, widget.slot, target, pending);
+      await widget.service.submitDualRebind(
+        context, widget.cid, widget.slot, target, pending,
+        onProgress: _showProgress,
+      );
     } on Object catch (error) {
       result = error.toString().contains('交易失败')
           ? '换绑失败'
@@ -1014,6 +1171,10 @@ class _DualRebindPageState extends State<_DualRebindPage> {
     if (!mounted) return;
     setState(() => _submitting = false);
     Navigator.of(context).pop(result);
+  }
+
+  void _showProgress(String progress) {
+    if (mounted) setState(() => _progress = progress);
   }
 
   @override
@@ -1039,6 +1200,7 @@ class _DualRebindPageState extends State<_DualRebindPage> {
                 }),
               ),
             ),
+            if (_progress != null) _BindingProgress(_progress!),
             for (final account in retained)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1054,6 +1216,30 @@ class _DualRebindPageState extends State<_DualRebindPage> {
       ),
     );
   }
+}
+
+class _BindingProgress extends StatelessWidget {
+  const _BindingProgress(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          const SizedBox.square(
+            dimension: 15,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(message)),
+        ],
+      ),
+    ),
+  );
 }
 
 Future<String?> showRebindAccountSheet(

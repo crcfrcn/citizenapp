@@ -1,10 +1,22 @@
 // 构造及执行身份占号和换绑的链上交易。 / Construct and execute the on-chain transactions of identity account and re-binding.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_sdk/citizen_sdk.dart';
 import 'package:citizen_chain/service.dart' show CitizenIdentityChainReader;
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
+
+enum IdentityWalletCall {
+  register('self_occupy_cid'),
+  bindBackups('bind_backups'),
+  selfRebind('self_rebind_cid_account_id'),
+  dualRebind('dual_rebind_cid_account_id');
+
+  const IdentityWalletCall(this.method);
+
+  final String method;
+}
 
 // 读取准确最终绑定上下文，执行匿名CID自助占号及换绑交易。 / Read the accurate final binding context and execute anonymous CID self-service number occupation and rebinding transactions.
 
@@ -16,6 +28,7 @@ class SelfRebindAuthorizationContext {
     required this.expectedBindingRevision,
     this.backups = const [],
     this.expiresAt,
+    this.runtime,
   });
 
   final Uint8List genesisHash;
@@ -23,6 +36,7 @@ class SelfRebindAuthorizationContext {
   final BigInt expectedBindingRevision;
   final List<String> backups;
   final BigInt? expiresAt;
+  final CitizenRuntimeContext? runtime;
   List<String> get accounts => [currentAccountId, ...backups];
 }
 
@@ -248,18 +262,27 @@ class CitizenIdentityTransaction {
     String cidNumber,
   ) async {
     final finalized = await _getFinalizedHead();
-    final current = await _bindingReader.readBindingByCidNumber(cidNumber, at: finalized);
+    final (runtime, genesisHash) = await (
+      _getRuntimeContext(finalized),
+      _getGenesisHash(),
+    ).wait;
+    final current = await _bindingReader.readBindingByCidNumber(
+      cidNumber,
+      at: finalized,
+      runtime: runtime,
+    );
     if (current == null) throw StateError('CID 当前没有有效绑定账户');
     final revision = BigInt.from(current.bindRev);
     if (revision <= BigInt.zero || revision >= _u64Max) {
       throw StateError('CID 绑定版本不能签名');
     }
     return SelfRebindAuthorizationContext(
-      genesisHash: _decodeHex32(await _getGenesisHash(), '创世块哈希'),
+      genesisHash: _decodeHex32(genesisHash, '创世块哈希'),
       currentAccountId: current.accountIdText,
       expectedBindingRevision: revision,
       backups: current.backups.map(citizenAccountIdFromBytes).toList(growable: false),
       expiresAt: _authorizationExpiry(),
+      runtime: runtime,
     );
   }
 
@@ -270,13 +293,61 @@ class CitizenIdentityTransaction {
     getStorage: (block, key) async => (await _getStorageBatch(block, [key])).single,
   );
 
-  Future<SelfRebindAuthorizationContext> registrationContext(String main) async =>
-      SelfRebindAuthorizationContext(
-        genesisHash: _decodeHex32(await _getGenesisHash(), '创世块哈希'),
-        currentAccountId: main,
-        expectedBindingRevision: BigInt.zero,
-        expiresAt: _authorizationExpiry(),
-      );
+  Future<SelfRebindAuthorizationContext> registrationContext(String main) async {
+    final (genesisHash, runtime) = await (
+      _getGenesisHash(),
+      _getBestHead().then(_getRuntimeContext),
+    ).wait;
+    return SelfRebindAuthorizationContext(
+      genesisHash: _decodeHex32(genesisHash, '创世块哈希'),
+      currentAccountId: main,
+      expectedBindingRevision: BigInt.zero,
+      expiresAt: _authorizationExpiry(),
+      runtime: runtime,
+    );
+  }
+
+  /// 在弹出签名之前用链端 metadata 核对调用布局。占位签名仅用于本地编码检查。 / Check the call against chain metadata before requesting signatures. Placeholder signatures are only used for local encoding.
+  void checkWalletCall(
+    SelfRebindAuthorizationContext binding,
+    IdentityWalletCall call,
+    String cid, {
+    List<String> backups = const [],
+    int slot = 0,
+    String? target,
+  }) {
+    final runtime = binding.runtime;
+    if (runtime == null) return;
+    final cidBytes = _cidBytes(cid);
+    final proof = Uint8List(64);
+    final revision = binding.expectedBindingRevision;
+    final arguments = switch (call) {
+      IdentityWalletCall.register => [
+        cidBytes,
+        backups.map(_accountArgument).toList(),
+        binding.expiresAt!,
+        [proof, proof],
+      ],
+      IdentityWalletCall.bindBackups => [
+        cidBytes,
+        backups.map(_accountArgument).toList(),
+        revision,
+        binding.expiresAt!,
+        [proof, proof],
+      ],
+      IdentityWalletCall.selfRebind => [
+        cidBytes, _slotArgument(slot), revision, proof,
+      ],
+      IdentityWalletCall.dualRebind => [
+        cidBytes, _slotArgument(slot), _accountArgument(target!), revision, proof,
+      ],
+    };
+    try {
+      runtime.encodeCall('Identity', call.method, arguments);
+    } on CitizenSdkException {
+      throw StateError('当前链版本暂不支持此绑定操作，请刷新链状态后重试');
+    }
+  }
 
   static BigInt _authorizationExpiry() =>
       BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000 + 300);
@@ -295,7 +366,7 @@ class CitizenIdentityTransaction {
     final runtime = await _getRuntimeContext(await _getBestHead());
     final result = await _execute(
       accountId: binding.currentAccountId,
-      callData: runtime.encodeCall('Identity', 'bind_backups', [
+      callData: runtime.encodeCall('Identity', IdentityWalletCall.bindBackups.method, [
         _cidBytes(cidNumber), backups.map(_accountArgument).toList(),
         binding.expectedBindingRevision, binding.expiresAt!, signatures,
       ]),
@@ -325,7 +396,7 @@ class CitizenIdentityTransaction {
     final runtime = await _getRuntimeContext(await _getBestHead());
     final result = await _execute(
       accountId: submitter,
-      callData: runtime.encodeCall('Identity', 'dual_rebind_cid_account_id', [
+      callData: runtime.encodeCall('Identity', IdentityWalletCall.dualRebind.method, [
         _cidBytes(cidNumber), _slotArgument(slot), _accountArgument(newAccountId),
         binding.expectedBindingRevision, otherSignature,
       ]),
@@ -448,7 +519,7 @@ class CitizenIdentityTransaction {
     BigInt? expiresAt,
   }) {
     _validateBackups(backups, signatures, expiresAt);
-    return runtime.encodeCall('Identity', 'self_occupy_cid', [
+    return runtime.encodeCall('Identity', IdentityWalletCall.register.method, [
       _cidBytes(cidNumber), backups.map(_accountArgument).toList(),
       expiresAt!, signatures,
     ]);
@@ -500,7 +571,7 @@ class CitizenIdentityTransaction {
         expectedBindingRevision > _u64Max) {
       throw ArgumentError('u64 字段超出范围');
     }
-    return runtime.encodeCall('Identity', 'self_rebind_cid_account_id', [
+    return runtime.encodeCall('Identity', IdentityWalletCall.selfRebind.method, [
       _cidBytes(cidNumber),
       _slotArgument(slot),
       expectedBindingRevision,

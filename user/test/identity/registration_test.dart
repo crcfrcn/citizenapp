@@ -475,9 +475,13 @@ void suite87() {
 
 // 验证主体账户选择、单次提交、失败留页及余额不足充值交互。 / Verify the main account selection, single submission, failed page retention and insufficient balance recharge interaction.
 
-CitizenWalletStateAccount _account({int index = 0, String? id}) =>
+CitizenWalletStateAccount _account({
+  int index = 0,
+  String? id,
+  CitizenWalletSignMode mode = CitizenWalletSignMode.hot,
+}) =>
     CitizenWalletStateAccount(
-      signMode: CitizenWalletSignMode.hot,
+      signMode: mode,
       walletIndex: 0,
       accountIndex: index,
       accountId: id ?? '0x${index.toRadixString(16).padLeft(64, '0')}',
@@ -488,7 +492,11 @@ CitizenWalletStateAccount _account({int index = 0, String? id}) =>
     );
 
 List<CitizenWalletStateAccount> registrationTestAccounts({String? mainId}) =>
-    [_account(id: mainId), _account(index: 1), _account(index: 2)];
+    [
+      _account(id: mainId),
+      _account(index: 1, mode: CitizenWalletSignMode.cold),
+      _account(index: 2, mode: CitizenWalletSignMode.cold),
+    ];
 
 Future<void> chooseRegistrationBackups(
   WidgetTester tester, {
@@ -558,7 +566,7 @@ void suite88() {
 
     expect(find.text('公民'), findsOneWidget);
     expect(find.text('居民'), findsOneWidget);
-    expect(find.text('绑定钱包账户'), findsOneWidget);
+    expect(find.text('主账户（本机热钱包）'), findsOneWidget);
     final confirm = find.widgetWithText(FilledButton, '确认注册');
     expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
     await chooseRegistrationBackups(tester, mainId: _account().accountId);
@@ -674,7 +682,7 @@ void suite88() {
       selectBackups: false,
     );
 
-    expect(find.text('绑定钱包账户'), findsOneWidget);
+    expect(find.text('主账户（本机热钱包）'), findsOneWidget);
     await tester.ensureVisible(find.text('账户5'));
     await tester.tap(find.text('账户5'));
     await tester.pump();

@@ -469,7 +469,8 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   String? _error;
   bool _needsTopup = false;
   String _institution = kCidInstitutionCitizen;
-  late final List<CitizenWalletStateAccount> _sortedAccounts;
+  late final List<CitizenWalletStateAccount> _hotAccounts;
+  late final List<CitizenWalletStateAccount> _coldAccounts;
   late String _bindAccountId;
   final List<String?> _backups = [null, null];
 
@@ -480,16 +481,22 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   @override
   void initState() {
     super.initState();
-    _sortedAccounts = [...widget.accounts]
+    final sortedAccounts = [...widget.accounts]
       ..sort(
         (a, b) => (a.accountIndex ?? 0x7fffffff).compareTo(
           b.accountIndex ?? 0x7fffffff,
         ),
       );
-    // 默认绑账户0(序号最小者);列表为空是异常兜底,留空由 service 拒。 / Bind account 0, the lowest account index, by default; an empty list is an exceptional fallback, left empty for the service to reject.
-    _bindAccountId = _sortedAccounts.isEmpty
-        ? ''
-        : _sortedAccounts.first.accountId;
+    _hotAccounts = sortedAccounts
+        .where((account) => account.signMode == CitizenWalletSignMode.hot)
+        .toList(growable: false);
+    _coldAccounts = sortedAccounts
+        .where((account) => account.signMode == CitizenWalletSignMode.cold)
+        .toList(growable: false);
+    final main =
+        _hotAccounts.where((account) => account.isDefault).firstOrNull ??
+        _hotAccounts.firstOrNull;
+    _bindAccountId = main?.accountId ?? '';
   }
 
   Future<void> _submit() async {
@@ -625,31 +632,28 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                   onTap: () =>
                       setState(() => _institution = kCidInstitutionResident),
                 ),
-                if (_sortedAccounts.length > 1) ...[
-                  SizedBox(height: AppLayout.scaled(context, 16)),
-                  const _SectionLabel('绑定钱包账户'),
-                  SizedBox(height: AppLayout.scaled(context, 8)),
-                  ..._sortedAccounts.map(
-                    (account) => Padding(
-                      padding: EdgeInsets.only(
-                        bottom: AppLayout.scaled(context, 8),
-                      ),
-                      child: _AccountRadio(
-                        account: account,
-                        selected: _bindAccountId == account.accountId,
-                        onTap: () {
-                          if (_submitted) return;
-                          setState(() {
-                            _bindAccountId = account.accountId;
-                            for (var slot = 0; slot < _backups.length; slot++) {
-                              if (_backups[slot] == account.accountId) _backups[slot] = null;
-                            }
-                          });
-                        },
-                      ),
+                SizedBox(height: AppLayout.scaled(context, 16)),
+                const _SectionLabel('主账户（本机热钱包）'),
+                SizedBox(height: AppLayout.scaled(context, 8)),
+                if (_hotAccounts.isEmpty)
+                  const Text('请先创建本机热钱包账户'),
+                ..._hotAccounts.map(
+                  (account) => Padding(
+                    padding: EdgeInsets.only(
+                      bottom: AppLayout.scaled(context, 8),
+                    ),
+                    child: _AccountRadio(
+                      account: account,
+                      selected: _bindAccountId == account.accountId,
+                      onTap: () {
+                        if (_submitted) return;
+                        setState(() => _bindAccountId = account.accountId);
+                      },
                     ),
                   ),
-                ],
+                ),
+                if (_coldAccounts.length < 2)
+                  const Text('请先导入两个不同的冷钱包账户'),
                 for (var slot = 0; slot < _backups.length; slot++)
                   DropdownButtonFormField<String>(
                     key: ValueKey('register-backup-$slot-$_bindAccountId'),
@@ -657,7 +661,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                     isExpanded: true,
                     decoration: InputDecoration(labelText: '副账户 ${slot + 2}'),
                     items: [
-                      for (final account in _sortedAccounts)
+                      for (final account in _coldAccounts)
                         if (account.accountId != _bindAccountId &&
                             account.accountId != _backups[1 - slot])
                           DropdownMenuItem(
@@ -665,8 +669,9 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                             child: Text(account.cc58Address, overflow: TextOverflow.ellipsis),
                           ),
                     ],
-                    onChanged: _submitted ? null : (value) =>
-                        setState(() => _backups[slot] = value),
+                    onChanged: _submitted || _coldAccounts.isEmpty
+                        ? null
+                        : (value) => setState(() => _backups[slot] = value),
                   ),
                 SizedBox(height: AppLayout.scaled(context, 16)),
                 if (_error != null) ...[
