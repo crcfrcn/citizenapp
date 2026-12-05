@@ -417,10 +417,17 @@ class _MyIdPageState extends State<MyIdPage> {
 
   Widget _bindingRows({required bool current}) {
     const slotLabels = ['1.主', '2.副', '3.副'];
+    const addressHeadLength = 10;
+    const addressTailLength = 15;
+    const addressEllipsis = '.....';
+    final shortenedLength =
+        addressHeadLength + addressEllipsis.length + addressTailLength;
     final accounts = current && _hasCid ? _state.accounts : const <String>[];
     final canAct = !_submitting && !_loading;
     final network = context.read<CitizenNetwork?>();
     final rowHeight = AppLayout.scaled(context, 28);
+    final rowIndent = AppLayout.scaled(context, 6);
+    final rowGap = AppLayout.scaled(context, AppLayout.spaceXs);
     final buttonStyle = TextButton.styleFrom(
       minimumSize: Size(0, rowHeight),
       padding: EdgeInsets.only(
@@ -438,13 +445,18 @@ class _MyIdPageState extends State<MyIdPage> {
           final address = accountId == null || network == null
               ? accountId
               : citizenCc58FromAccountId(network, accountId);
-          final displayAddress = address != null && address.length > 21
-              ? '${address.substring(0, 6)}.....${address.substring(address.length - 10)}'
+          final displayAddress = address != null && address.length > shortenedLength
+              ? '${address.substring(0, addressHeadLength)}$addressEllipsis'
+                  '${address.substring(address.length - addressTailLength)}'
               : address;
           final action = accountId == null
               ? _onBindBackups
               : () => _onRebind(slot);
-          return ConstrainedBox(
+          return Container(
+            margin: EdgeInsets.only(
+              left: rowIndent,
+              bottom: slot < slotLabels.length - 1 ? rowGap : 0,
+            ),
             constraints: BoxConstraints(minHeight: rowHeight),
             child: Row(
               children: [
@@ -843,16 +855,8 @@ class _PassportIdentityCard extends StatelessWidget {
                 ),
               ),
               SizedBox(height: AppLayout.scaled(context, 14)),
-              if (fields.isNotEmpty) ...[
-                _PassportFieldRow(
-                  field: fields.first,
-                  color: _color,
-                  labelColor: fieldLabelColor,
-                  showValue: showActualValues,
-                ),
-                SizedBox(height: AppLayout.scaled(context, 8)),
-              ],
               _PassportFieldRow(
+                topField: fields.firstOrNull,
                 field: const _PassportField(label: '绑定账户'),
                 color: _color,
                 labelColor: fieldLabelColor,
@@ -980,6 +984,7 @@ class _PassportFieldRow extends StatelessWidget {
     required this.labelColor,
     required this.showValue,
     this.details,
+    this.topField,
   });
 
   final _PassportField field;
@@ -987,36 +992,41 @@ class _PassportFieldRow extends StatelessWidget {
   final Color labelColor;
   final bool showValue;
   final Widget? details;
+  final _PassportField? topField;
 
   @override
   Widget build(BuildContext context) {
-    final label = Text(
-      field.label,
-      style: TextStyle(
-        fontSize: AppLayout.scaled(context, 12),
-        height: showValue ? 1.4 : 1.35,
-        color: labelColor,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-    final Widget content;
-    if (details != null) {
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [label, details!],
+    Widget contentFor(_PassportField field, {Widget? details}) {
+      final label = Text(
+        field.label,
+        style: TextStyle(
+          fontSize: AppLayout.scaled(context, 12),
+          height: showValue ? 1.4 : 1.35,
+          color: labelColor,
+          fontWeight: FontWeight.w600,
+        ),
       );
-    } else if (showValue) {
-      content = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          label,
-          SizedBox(width: AppLayout.scaled(context, 6)),
-          Expanded(child: _PassportFieldValue(field: field)),
-        ],
-      );
-    } else {
-      content = label;
+      final Widget content;
+      if (details != null) {
+        content = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [label, details],
+        );
+      } else if (showValue) {
+        content = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            label,
+            SizedBox(width: AppLayout.scaled(context, 6)),
+            Expanded(child: _PassportFieldValue(field: field)),
+          ],
+        );
+      } else {
+        content = label;
+      }
+      return content;
     }
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.symmetric(
@@ -1028,7 +1038,17 @@ class _PassportFieldRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
         border: Border.all(color: color.withAlpha(24)),
       ),
-      child: content,
+      child: topField == null
+          ? contentFor(field, details: details)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                contentFor(topField!),
+                SizedBox(height: AppLayout.scaled(context, 8)),
+                contentFor(field, details: details),
+              ],
+            ),
     );
   }
 }

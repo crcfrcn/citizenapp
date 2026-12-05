@@ -49,7 +49,7 @@ void main() {
 
 const _mainAccount = '0x1111111111111111111111111111111111111111111111111111111111111111';
 const _nextAccount = '0x2222222222222222222222222222222222222222222222222222222222222222';
-const _mainAddressLabel = '1.主 0x1111.....1111111111';
+const _mainAddressLabel = '1.主 0x11111111.....111111111111111';
 const _slotLabels = ['1.主', '2.副', '3.副'];
 
 const MyIdState _votingState = MyIdState(
@@ -276,8 +276,8 @@ void suite84() {
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
     const addresses = [
       _mainAddressLabel,
-      '2.副 0x2222.....2222222222',
-      '3.副 0x3333.....3333333333',
+      '2.副 0x22222222.....222222222222222',
+      '3.副 0x33333333.....333333333333333',
     ];
     for (final tier in MyIdTier.values) {
       final identityCard = card(tier);
@@ -941,7 +941,7 @@ void suite84() {
         .onRefresh();
     await tester.pumpAndSettle();
     expect(find.text('身份 · 居民'), findsOneWidget);
-    expect(find.text('1. $_nextAccount'), findsOneWidget);
+    expect(find.text('1.主 0x22222222.....222222222222222'), findsOneWidget);
     expect(find.text(_mainAddressLabel), findsNothing);
     service.state = const MyIdState(
       tier: MyIdTier.visitor,
@@ -952,7 +952,8 @@ void suite84() {
         .onRefresh();
     await tester.pumpAndSettle();
     expect(find.text('身份 · 访客'), findsNothing);
-    expect(find.text('身份 · 居民'), findsNothing);
+    expect(find.text('身份 · 居民'), findsOneWidget);
+    expect(find.text('1.主 0x22222222.....222222222222222'), findsOneWidget);
   });
 
   testWidgets('链读失败态右上不显示注册/更换按钮', (tester) async {
