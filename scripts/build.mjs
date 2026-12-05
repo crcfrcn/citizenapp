@@ -4,7 +4,7 @@ import {spawnSync,execFileSync} from 'node:child_process';
 import {cpSync,existsSync,mkdirSync,readFileSync,writeFileSync,readdirSync,lstatSync,openSync,closeSync,unlinkSync,rmSync} from 'node:fs';
 import {join,resolve,relative,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {prepareBundledResources,appThemeColor,prepareLanguages,verifyAppIcons} from '../lib/test/run.mjs';
+import {prepareBundledResources,appThemeColor,prepareLanguages,verifyAppIcons,prepareSDK,mapSdkSource} from '../lib/test/run.mjs';
 
 // 随包脚本必须在普通工程中按原锁生成，并先通过真实桥接回归。 / The package script must be generated according to the original lockfile in the general project, and first through the real bridge regression testing.
 export async function prepareTopup(project,{environment=process.env,execute}={}){
@@ -28,9 +28,9 @@ const project=join(root,'build',platform),env={...process.env,FLUTTER_ROOT:join(
 const put=(p,s)=>{mkdirSync(dirname(p),{recursive:true});writeFileSync(p,s);},copy=(a,b)=>{mkdirSync(dirname(b),{recursive:true});cpSync(a,b,{recursive:true});},run=(cmd,args,cwd=project,extra={},capture=false)=>{const r=spawnSync(cmd,args,{cwd,env:{...env,...extra},encoding:'utf8',maxBuffer:64*1024*1024,stdio:capture?['ignore','pipe','inherit']:['ignore',1,2]});if(r.error)throw r.error;if(r.status!==0){if(r.stderr)writeFileSync(join(project,'build-error.log'),r.stderr);throw Error(cmd+'退出码：'+r.status+(r.stderr?'\n'+r.stderr.slice(-10000):''));}return r.stdout?.trim();};
 mkdirSync(join(root,'build'),{recursive:true});const marker=join(root,'build',platform+'.lock'),lock=openSync(marker,'wx');
 try{
- if(existsSync(project))throw Error('工程现场已存在，拒绝覆盖：'+project);mkdirSync(project);const sdkRoot=resolve(root,'../citizensdk'),sdk=JSON.parse(run(join(tool,'bin/node'),[join(sdkRoot,'scripts/build.mjs'),'native',platform==='ios'?'Apple':'Android'],root,{},true));
+ if(existsSync(project))throw Error('工程现场已存在，拒绝覆盖：'+project);mkdirSync(project);const sdk=await prepareSDK({root,work:project,environment:{...env,PLATFORM:platform}});
  copy(join(root,'pubspec.yaml'),join(project,'pubspec.yaml'));run(flutter,['create','--platforms='+platform,'--project-name=citizenapp','--org=com.crcfrcn','--empty','--no-pub','.']);
- for(const name of readdirSync(root))if(!['.git','target','build','android','ios','.dart_tool','.idea'].includes(name))copy(join(root,name),join(project,name));copy(sdk.output,join(project,'sdk'));put(join(project,'pubspec_overrides.yaml'),'dependency_overrides:\n  citizen_sdk:\n    path: sdk\n');
+ for(const name of readdirSync(root))if(!['.git','target','build','android','ios','.dart_tool','.idea'].includes(name))copy(join(root,name),join(project,name));mapSdkSource(project,sdk.name,sdk.output);
  await prepareLanguages(project,{environment:env,execute:async(cmd,args,cwd)=>run(cmd,args,cwd)});
  const originalLock=readFileSync(join(project,'pubspec.lock'),'utf8'),records=s=>s.replace(/^  (?:citizen_sdk|citizen_protocol|language):\n(?: {4}.*\n)*/gm,'').split(/\r?\n/).filter(l=>l.trim()).join('\n');run(flutter,['pub','get','--offline']);if(records(readFileSync(join(project,'pubspec.lock'),'utf8'))!==records(originalLock))throw Error('本机SDK路径解析改变了其他锁定依赖');run(flutter,['pub','get','--offline','--enforce-lockfile']);
  verifyAppIcons(project,{source:root,flutterRoot:join(tool,'flutter')});
