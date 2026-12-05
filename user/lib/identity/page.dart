@@ -277,8 +277,11 @@ class _MyIdPageState extends State<MyIdPage> {
     final method = await showDialog<bool>(
       context: context,
       builder: (context) {
+        const buttonHeight = 32.0;
         final inset = AppLayout.scaled(context, 24);
         final methodButtonStyle = TextButton.styleFrom(
+          minimumSize: const Size(AppLayout.minimumTapTarget, buttonHeight),
+          fixedSize: const Size.fromHeight(buttonHeight),
           foregroundColor: AppTheme.textOnPrimary,
           backgroundColor: Color.lerp(
             AppTheme.primary,
