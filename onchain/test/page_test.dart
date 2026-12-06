@@ -39,6 +39,7 @@ import 'package:citizen_scanner/scan.dart';
 
 void main() {
   group('transaction_tab_page_test', _registerPage);
+  group('最终确认后复核 CID', _registerRecipientConfirmation);
   group('transaction_field_decoration_test', _registerFields);
   group('transaction_dialog_test', _registerDialog);
 }
@@ -60,6 +61,7 @@ class _RecipientService extends OnchainPaymentService {
   String? inputCid;
   BigInt? quotedAmountFen;
   int preparations = 0;
+  OnchainPaymentDraft? preparedDraft;
   CitizenBlockRef? remarkBlock;
 
   @override
@@ -102,7 +104,8 @@ class _RecipientService extends OnchainPaymentService {
     OnchainPaymentDraft draft,
   ) async {
     preparations++;
-    throw StateError('确认取消后不得准备交易');
+    preparedDraft = draft;
+    throw StateError('测试在交易准备入口停止');
   }
 }
 
@@ -226,6 +229,128 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
     if (finder.evaluate().isNotEmpty) {
       return;
     }
+  }
+}
+
+// 验证真实确认按钮与复核顺序，测试在准备入口停止。
+class _RecipientConfirmationSdk implements CitizenSdk {
+  @override
+  Stream<CitizenChainSyncStatus> watchSyncStatus() => const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void _registerRecipientConfirmation() {
+  const cid = 'CN220-CTZN2-100000002-2026';
+  const address = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT';
+  const newAddress = 'new-main-account';
+  for (final (name, currentAddress, currentRevision) in [
+    ('地址变化', newAddress, 1),
+    ('仅版本变化', address, 2),
+    ('绑定失效', address, null),
+    ('绑定一致', address, 1),
+  ]) {
+    testWidgets(name, (tester) async {
+      var reads = 0;
+      final service = _RecipientService(
+        address,
+        onResolve: (cidNumber) async {
+          expect(cidNumber, cid);
+          if (++reads == 1) {
+            return const OnchainRecipient(
+              address: address,
+              cidNumber: cid,
+              bindRev: 1,
+            );
+          }
+          if (currentRevision == null) throw StateError('CID 没有有效绑定');
+          return OnchainRecipient(
+            address: currentAddress,
+            cidNumber: cid,
+            bindRev: currentRevision,
+            blockHash: '后续最终区块',
+          );
+        },
+      );
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<CitizenSdk>.value(value: _RecipientConfirmationSdk()),
+            Provider<WalletTransactionHistoryService>.value(
+              value: WalletTransactionHistoryService(
+                events: const Stream.empty(),
+              ),
+            ),
+          ],
+          child: TestLanguageApp(
+            theme: AppTheme.lightTheme,
+            home: OnchainPaymentPanel(
+              title: '交易',
+              paymentService: service,
+              initialRecipientCid: cid,
+              initialToAddress: address,
+              currentWalletLoader: () async => _wallet(
+                index: 0,
+                name: '测试钱包',
+                address: 'wallet_a',
+                accountId: _walletAAccountId,
+              ),
+              balanceLoader: (_) async => BigInt.from(10000),
+              localRecordsLoader: (_, {limit = 100}) async => const [],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final block = CitizenBlockRef(
+        hash: _walletAAccountId,
+        number: BigInt.one,
+        finality: CitizenBlockFinality.finalized,
+      );
+      tester
+          .widget<ChainProgressBanner>(find.byType(ChainProgressBanner))
+          .onProgressChanged!(
+        CitizenChainSyncStatus(
+          peerCount: BigInt.one,
+          isSyncing: false,
+          isUsable: true,
+          best: block,
+          finalized: block,
+        ),
+      );
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, '请输入金额'), '2.03');
+      final submit = find.widgetWithText(FilledButton, '签名交易');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('确认交易'), findsOneWidget);
+      expect((reads, service.preparations), (1, 0));
+      await tester.tap(find.widgetWithText(FilledButton, '确认'));
+      await tester.pumpAndSettle();
+
+      expect(reads, 2);
+      expect(find.text('确认交易'), findsNothing);
+      final unchanged = currentAddress == address && currentRevision == 1;
+      expect(service.preparations, unchanged ? 1 : 0);
+      if (unchanged) {
+        expect(service.preparedDraft?.toAddress, address);
+        expect(service.preparedDraft?.recipient?.bindRev, 1);
+      } else if (currentRevision == null) {
+        expect(find.text('无法确认收款人当前账户，请重试'), findsOneWidget);
+      } else {
+        expect(find.text('收款人钱包绑定已变更，请核对新地址后重新确认'), findsOneWidget);
+        final field = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == '请输入公民链或以太坊地址',
+        );
+        expect(
+          tester.widget<TextField>(field).controller!.text,
+          currentAddress,
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
 }
 

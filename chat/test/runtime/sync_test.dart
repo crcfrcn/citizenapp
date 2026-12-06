@@ -168,6 +168,8 @@ final class _Crypto implements MlsGroupCrypto {
 }
 
 final class _Message implements ChatMailboxMessage {
+  _Message.frame(this.message);
+
   _Message(int index, {bool poison = false})
     : message = EncryptedMessage(
         messageId: 'message-$index',
@@ -206,11 +208,12 @@ final class _Message implements ChatMailboxMessage {
 
 final class _Transport implements ChatServiceTransport {
   _Transport(this.provider, this.store, {this.directGroup = const []});
-  final List<int> directGroup;
+  List<int> directGroup;
   final ChatAccessProvider provider;
   final ChatStore store;
   final messages = <ChatMailboxMessage>[];
   final acknowledged = <List<String>>[];
+  final handshakeIds = <String>{};
   final published = <MlsKeyPackage>[];
   final _commits = <String, SubmitCommit>{};
   final submittedCommits = <SubmitCommit>[];
@@ -316,7 +319,10 @@ final class _Transport implements ChatServiceTransport {
     );
     // 真实 Isar 查询证明 ACK 时已经落库，不以字符串合同替代。 / Use real Isar queries to prove persistence has completed at ACK time; string-based contract checks are not a substitute.
     expect(
-      stored.map((message) => message.messageId).toSet().containsAll(ids),
+      {
+        ...stored.map((message) => message.messageId),
+        ...handshakeIds,
+      }.containsAll(ids),
       isTrue,
     );
     expect(ids.length, lessThanOrEqualTo(100));
@@ -952,6 +958,117 @@ void main() {
       text: 'ordinary',
     );
     expect(f.host.checks, isEmpty);
+  });
+  test('绑定缺组时保留待发，原 Welcome 入邮箱后恢复原组并发送', () async {
+    final temporary = await Directory.systemTemp.createTemp('chat-rejoin-');
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    final selfStore = MlsStateStore(
+      await Directory('${root.path}/self').create(),
+      ownerUserId: _account.userId,
+    );
+    final peerStore = MlsStateStore(
+      await Directory('${root.path}/peer').create(),
+      ownerUserId: 'user-b',
+    );
+    final self = await selfStore.prepareIdentity();
+    final peer = await peerStore.prepareIdentity();
+    final crypto = MlsCrypto(identity: self, stateStore: selfStore);
+    final peerCrypto = MlsCrypto(identity: peer, stateStore: peerStore);
+    final package = await crypto.createKeyPackage(self);
+    final peerPackage = await peerCrypto.createKeyPackage(peer);
+    const operation = 'recoverable-welcome';
+    final initial = await peerCrypto.withMessage(operation, () async {
+      final group = await peerCrypto.createGroup('');
+      return (
+        id: group.groupId,
+        commit: await peerCrypto.addMembers(group.groupId, [package]),
+      );
+    });
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final group = mlsGroupIdBytes(initial.id);
+    final welcome = mlsCommitMessages(
+      operationId: operation,
+      conversationId: _conversation,
+      groupId: group,
+      senderUserId: peer.userId,
+      senderDeviceId: peer.deviceId,
+      createdAtMillis: now,
+      commit: initial.commit.commit.wireBytes,
+      priorMembers: initial.commit.priorMemberIdentities,
+      welcome: initial.commit.welcome!.wireBytes,
+      invitees: initial.commit.welcomeMemberIdentities,
+    ).single;
+    final store = ChatStore();
+    late _Transport transport;
+    final runtime = TestChatRuntime(
+      host: _Host(),
+      store: store,
+      documentsDirectoryProvider: () async => root,
+      stateStoreFactory: (_) async => selfStore,
+      transportFactory: ({required identity, required accessProvider}) =>
+          transport = _Transport(accessProvider, store)
+            ..emptyMailbox = Completer<void>()
+            ..remotePackages = [peerPackage],
+    );
+    addTearDown(() async {
+      await runtime.close();
+      await root.delete(recursive: true);
+    });
+    await runtime.ensureReady(_account.accountId);
+    final stop = await runtime.startRealtimeSync(onNotice: () async {});
+    expect(stop, isNotNull);
+    addTearDown(stop!);
+    await transport.emptyMailbox!.future;
+    final incoming = _Message.frame(welcome);
+    await transport.onEvent!(ChatMessageAvailableEvent(message: incoming));
+    expect(transport.acknowledged, isEmpty);
+    await expectLater(
+      crypto.groupState(initial.id),
+      throwsA(isA<MlsException>()),
+    );
+    transport.directGroup = group;
+    final token = await store.captureBindingFenceToken(_binding);
+    const pendingId = 'pending:recoverable-welcome';
+    await store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _account.userId,
+      currentAccountId: _account.accountId,
+      localMessageId: pendingId,
+      conversationId: _conversation,
+      recipientUserId: peer.userId,
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(ChatContent.text('keep pending')),
+      createdAtMillis: now,
+    );
+    Future<List<ChatPendingOutgoingMessage>> pending() =>
+        store.readPendingOutgoingMessages(
+          bindingToken: token,
+          ownerUserId: _account.userId,
+          currentAccountId: _account.accountId,
+        );
+    var sends = 0;
+    transport.beforeSend = () async => sends++;
+    await expectLater(
+      runtime.retryOutgoing(),
+      throwsA(isA<ChatConnectionException>()),
+    );
+    expect((await pending()).single.localMessageId, pendingId);
+    expect(transport.submittedCommits, isEmpty);
+    expect(sends, 0);
+
+    transport
+      ..messages.add(incoming)
+      ..handshakeIds.add(welcome.messageId)
+      ..beforeMailboxAck = () async {
+        expect((await crypto.groupState(initial.id)).groupId, initial.id);
+      };
+    expect(await runtime.retryOutgoing(), 1);
+    expect(transport.acknowledged, [
+      [welcome.messageId],
+    ]);
+    expect(transport.submittedCommits, isEmpty);
+    expect(await pending(), isEmpty);
+    expect(sends, 1);
   });
   test('真实MLS长处理后再次授权，拒绝不落待发记录且清理未提交密文', () async {
     final temp = await Directory.systemTemp.createTemp('runtime-auth-real-'),

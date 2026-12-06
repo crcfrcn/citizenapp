@@ -477,11 +477,13 @@ class LocalTxStore {
   static LocalTxAccountChangeSubscription listenAccountChanges(
     String accountId,
     void Function() onChanged, {
+    int? rowId,
     void Function(Object error, StackTrace stackTrace)? onError,
   }) {
     final normalizedAccountId = requireAccountId(accountId);
     return LocalTxAccountChangeSubscription._listen(
       accountId: normalizedAccountId,
+      rowId: rowId,
       onChanged: onChanged,
       onError: onError,
     );
@@ -566,6 +568,7 @@ class LocalTxAccountChangeSubscription {
 
   static LocalTxAccountChangeSubscription _listen({
     required String accountId,
+    required int? rowId,
     required void Function() onChanged,
     required void Function(Object error, StackTrace stackTrace)? onError,
   }) {
@@ -584,6 +587,7 @@ class LocalTxAccountChangeSubscription {
       listener._startup = Zone.root.run(
         () => listener._start(
           accountId: accountId,
+          rowId: rowId,
           onChanged: onChanged,
           onError: onError,
           callbackZone: callbackZone,
@@ -621,6 +625,7 @@ class LocalTxAccountChangeSubscription {
 
   Future<void> _start({
     required String accountId,
+    required int? rowId,
     required void Function() onChanged,
     required void Function(Object error, StackTrace stackTrace)? onError,
     required Zone callbackZone,
@@ -629,15 +634,19 @@ class LocalTxAccountChangeSubscription {
       final isar = await UserIsar.instance.db();
       if (_cancelRequested) return;
 
-      final subscription = isar
-          .collection<wallet_store.Entry>()
-          .where()
-          .accountIdEqualTo(accountId)
-          .filter()
-          .not()
-          .entryKindEqualTo('topup')
-          .watchLazy()
-          .listen((_) => callbackZone.runGuarded(onChanged));
+      final entries = isar.collection<wallet_store.Entry>();
+      final changes = rowId == null
+          ? entries
+                .where()
+                .accountIdEqualTo(accountId)
+                .filter()
+                .not()
+                .entryKindEqualTo('topup')
+                .watchLazy()
+          : entries.watchObjectLazy(rowId, fireImmediately: true);
+      final subscription = changes.listen(
+        (_) => callbackZone.runGuarded(onChanged),
+      );
       _subscription = subscription;
 
       // 覆盖 lease 已取得、subscription 尚未赋值时收到关闭请求的竞态。 / Cover the race in which a close request arrives after acquiring the lease but before assigning the subscription.

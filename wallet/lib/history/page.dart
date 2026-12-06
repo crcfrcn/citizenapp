@@ -22,7 +22,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
-import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
+import 'package:citizen_wallet/history/store.dart'
+    show LocalTxAccountChangeSubscription, LocalTxStore;
 import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';
@@ -319,12 +320,14 @@ class LocalTxRecordDetailPage extends StatefulWidget {
 class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
   late wallet_store.Entry record;
   StreamSubscription<TopupChange>? _changes;
+  LocalTxAccountChangeSubscription? _entryChanges;
+  int _entryRead = 0;
   bool _deleting = false;
   @override
   void initState() {
     super.initState();
     record = widget.record;
-    _observeOrder();
+    _observeRecord();
   }
 
   @override
@@ -332,13 +335,16 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.record, oldWidget.record)) {
       record = widget.record;
-      _observeOrder();
+      _observeRecord();
     }
   }
 
-  void _observeOrder() {
+  void _observeRecord() {
     unawaited(_changes?.cancel());
     _changes = null;
+    unawaited(_entryChanges?.cancel());
+    _entryChanges = null;
+    _entryRead++;
     if (record.entryKind == 'topup') {
       _changes = TopupStore.changes.listen((change) {
         if (!mounted ||
@@ -355,12 +361,42 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
           setState(() => record = next);
         }
       });
+    } else if (record.entryKind == 'transfer' && record.rowId > 0) {
+      final rowId = record.rowId;
+      final accountId = record.accountId;
+      const logFailure = '[TransactionHistory] detail_refresh_failed';
+      _entryChanges = LocalTxStore.listenAccountChanges(
+        accountId,
+        () async {
+          if (!mounted ||
+              record.rowId != rowId ||
+              record.accountId != accountId) {
+            return;
+          }
+          final read = ++_entryRead;
+          try {
+            final next = await LocalTxStore.readEntry(rowId);
+            if (!mounted ||
+                read != _entryRead ||
+                next == null ||
+                next.accountId != accountId) {
+              return;
+            }
+            setState(() => record = next);
+          } on Object {
+            AppLog.d(logFailure);
+          }
+        },
+        rowId: rowId,
+        onError: (_, _) => AppLog.d(logFailure),
+      );
     }
   }
 
   @override
   void dispose() {
     unawaited(_changes?.cancel());
+    unawaited(_entryChanges?.cancel());
     super.dispose();
   }
 
@@ -552,9 +588,7 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
                 if (record.transferAmount != null)
                   _buildRow(
                     context,
-                    label: hasVerifiedDelta(record)
-                        ? Language.of(context).transferAmount
-                        : '申请转账金额',
+                    label: Language.of(context).transferAmount,
                     value:
                         '${formatFen(BigInt.parse(record.transferAmount!).abs())} 元',
                   ),

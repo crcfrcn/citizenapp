@@ -615,7 +615,7 @@ Future<void> showWalletQrDialog(
           AppLayout.scaled(dialogContext, 16),
         ),
       ),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.all(AppLayout.scaled(dialogContext, 24)),
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -868,6 +868,75 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
     private fun ready(value:Any?):CompletableFuture<Any?> = CompletableFuture.completedFuture(value)
     private fun tracked(value:CompletableFuture<Any?>):CompletableFuture<Any?> {queries.add(value);value.whenComplete {_,_->queries.remove(value)};return value}
     private fun future(value:CompletableFuture<*>):CompletableFuture<Any?> = tracked(value.thenApply { wire(it) })
+    // 按设备日志标签启用。只记录字段名、固定错误、错误枚举和单调时钟，不输出参数值或异常堆栈。
+    private fun prepareTransaction(args: Map<*, *>): CompletableFuture<Any?> {
+        val tag = "CitizenTxPrepare"
+        if (!Log.isLoggable(tag, Log.DEBUG)) {
+            return future(sdk(args).prepareTransaction(data(args, "sourceAccountId"), data(args, "callData")))
+        }
+        val start = System.nanoTime()
+        var step = "input"
+        var field = "session"
+        fun elapsed(since: Long) = (System.nanoTime() - since) / 1000
+        fun failure(thrown: Throwable, at: String, inputField: String, since: Long) {
+            var error = thrown
+            while (error is java.util.concurrent.CompletionException || error is java.util.concurrent.ExecutionException || error is java.lang.reflect.InvocationTargetException) {
+                error = error.cause ?: break
+            }
+            val native = error as? CitizenSdkException
+            val message = error.message.orEmpty()
+            val safeMessage = when (message) {
+                "App SDK session is closed",
+                "sourceAccountId must contain exactly 32 bytes",
+                "callData must contain 1..1 MiB bytes",
+                "Core返回不匹配或重复的交易准备",
+                "callData 缺少 pallet/call index",
+                "callData 的 pallet index 不存在",
+                "callData 的 call index 不存在" -> message
+                else -> if (native?.code == CitizenSdkErrorCode.INVALID_ARGUMENT &&
+                    message.startsWith("callData 无法按当前 metadata 完整解码：")
+                ) "callData 无法按当前 metadata 完整解码" else "unclassified"
+            }
+            val failedField = when {
+                inputField != "unknown" -> inputField
+                safeMessage.startsWith("sourceAccountId") -> "sourceAccountId"
+                safeMessage.startsWith("callData") -> "callData"
+                else -> "unknown"
+            }
+            Log.d(tag, "step=$at request=$start result=error field=$failedField type=${error.javaClass.simpleName} code=${native?.code ?: "none"} sdk_stage=${native?.stage ?: "none"} reason=$safeMessage elapsed_us=${elapsed(since)} total_us=${elapsed(start)}")
+        }
+        Log.d(tag, "step=entry request=$start")
+        try {
+            val sdk = sdk(args)
+            field = "sourceAccountId"
+            val source = data(args, field)
+            field = "callData"
+            val call = data(args, field)
+            Log.d(tag, "step=input request=$start result=ok elapsed_us=${elapsed(start)}")
+            step = "sdk_admission"
+            field = "unknown"
+            val nativeStart = System.nanoTime()
+            val request = sdk.prepareTransaction(source, call)
+            Log.d(tag, "step=sdk_admission request=$start result=ok elapsed_us=${elapsed(nativeStart)}")
+            return tracked(request.whenComplete { _, error ->
+                if (error != null) failure(error, "sdk_result", "unknown", nativeStart)
+                else Log.d(tag, "step=sdk_result request=$start result=ok elapsed_us=${elapsed(nativeStart)}")
+            }.thenApply { result ->
+                val wireStart = System.nanoTime()
+                try {
+                    wire(result).also {
+                        Log.d(tag, "step=return request=$start result=ok elapsed_us=${elapsed(wireStart)} total_us=${elapsed(start)}")
+                    }
+                } catch (error: Throwable) {
+                    failure(error, "return", "unknown", wireStart)
+                    throw error
+                }
+            })
+        } catch (error: Throwable) {
+            failure(error, step, field, start)
+            throw error
+        }
+    }
     private fun resourceFuture(owner:String,value:CompletableFuture<*>):CompletableFuture<Any?> = tracked(value.thenApply { pack(owner,it) })
     private fun pack(owner:String,value:Any?):Any? = when(value){
         is CitizenSdkPreparedWallet,is CitizenWalletInspection,is CitizenQrReview,is CitizenSdkPrivateKey,is CitizenQrTransport -> {
@@ -913,6 +982,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         }
         if(method=="verify")return ready(CitizenSdk.verify(data(a,"accountId"),data(a,"signature"),data(a,"message")))
         if(method=="encodeSigningPayload")return ready(CitizenSdk.encodePayload(payload(a)))
+        if(method=="prepareTransaction")return prepareTransaction(a)
         val owner=text(a,"session");val s=sdk(a)
         if(method=="operation") {
             val request=text(a,"request");val name=text(a,"name")
@@ -975,7 +1045,6 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "getFeeSnapshot"->future(s.estimateFee(CitizenU128(text(a,"amountFen"))))
             "exportState"->future(s.exportState())
             "importState"->{val value=a["state"] as Map<*,*>;val finalized=value["finalized"] as Map<*,*>;future(s.importState(CitizenChainState(number(value,"formatVersion"),CitizenBlockRef(data(finalized,"hash"),text(finalized,"number"),CitizenFinality.FINALIZED),data(value,"database"))))}
-            "prepareTransaction"->future(s.prepareTransaction(data(a,"sourceAccountId"),data(a,"callData")))
             "cancelPreparedTransaction"->{s.cancelPreparedTransaction(text(a,"preparationId"));ready(null)}
             "executePreparedTransaction"->future(s.executePreparedTransaction(text(a,"preparationId")))
             "consumePreparedTransactionQrResponse"->future(s.consumePreparedTransactionQrResponse(text(a,"executionId"),text(a,"response")))
@@ -1073,6 +1142,8 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
     private fun json(value:org.json.JSONObject):Map<String,Any?> = value.keys().asSequence().associateWith {key->jsonValue(value.get(key))}
     private fun jsonValue(value:Any):Any? = when(value){org.json.JSONObject.NULL->null;is org.json.JSONObject->json(value);is org.json.JSONArray->(0 until value.length()).map {jsonValue(value.get(it))};else->value}
     private fun hex(value:String):ByteArray {require(value.startsWith("0x")&&value.length%2==0);return value.substring(2).chunked(2).map {it.toInt(16).toByte()}.toByteArray()}
+    private fun ByteArray.toExecutionId(): String =
+        "0x" + joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
     private fun wire(value:Any?):Any? = when(value){
         null,Unit->null
         is String,is Boolean,is ByteArray,is Int,is Double->value
@@ -1083,9 +1154,37 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         is List<*>->value.map {wire(it)}
         is Map<*,*>->value.entries.associate {it.key.toString() to wire(it.value)}
         is CitizenSignature->value.bytes()
+        is CitizenTransactionHistoryPage -> mapOf(
+            "revision" to value.revision,
+            "records" to value.records.map { wire(it) },
+            "nextBeforeExecutionId" to value.nextBeforeExecutionId()?.toExecutionId(),
+        )
+        is CitizenTransactionHistoryRecord -> mapOf(
+            "executionId" to value.executionId().toExecutionId(),
+            "sourceAccountId" to value.sourceAccountId(),
+            "callDataHash" to value.callDataHash(),
+            "transactionHash" to value.transactionHash(),
+            "status" to wire(value.status),
+            "block" to wire(value.block),
+            "execution" to wire(value.execution),
+            "replacementHash" to value.replacementHash(),
+            "createdAtMillis" to value.createdAtMillis,
+            "updatedAtMillis" to value.updatedAtMillis,
+            "poolRejectionReason" to value.poolRejectionReason,
+        )
+        // 只投影 Dart 所需的公开字段，SDK 管理自己的准备资源。
+        is CitizenPreparedTransaction->mapOf(
+            "preparationId" to value.preparationId,
+            "sourceAccountId" to value.sourceAccountId(),
+            "callDataHash" to value.callDataHash(),
+            "bestBlock" to wire(value.bestBlock),
+            "runtimeSpecNumber" to value.runtimeSpecNumber.toString(),
+            "transactionFormatNumber" to value.transactionFormatNumber.toString(),
+            "nonce" to value.nonce,
+        )
         else->{
             val name=value.javaClass.simpleName
-            require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","CitizenPreparedTransaction","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenTransactionHistoryRecord","CitizenTransactionHistoryPage","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","ExternalPending","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
+            require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","ExternalPending","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
             val getters=value.javaClass.methods.filter {Modifier.isPublic(it.modifiers)&&!it.isSynthetic&&it.parameterCount==0&&it.name!="getClass"&&it.returnType!=Void.TYPE&&(it.name.startsWith("get")||it.name.startsWith("is")||it.name in setOf("hash","accountId","parentHash","stateRoot","extrinsicsRoot","digest","extrinsics","metadata","database","masterAccountId","activeAccountId","accountIds","removedAccountIds","payloadHash","signature","signerAccountId","currentAccountId","currentAccountSignature","currentDefaultAccountId","callDataHash","sourceAccountId","transactionHash","replacementHash","luminance","reviewPayload","currentAccountSignature"))}
             val map=getters.associate {m->val raw=if(m.name.startsWith("get"))m.name.substring(3) else m.name;val key=if(raw.take(2).all {it.isUpperCase()})raw else raw.replaceFirstChar {it.lowercase()};key to wire(m.invoke(value))}.toMutableMap();map["_type"]=name.replaceFirstChar {it.lowercase()};map
         }

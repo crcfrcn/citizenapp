@@ -873,6 +873,20 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     });
     var paymentStep = OnchainPaymentStep.preparation;
     CitizenTransactionHistoryRecord? observedRecord;
+    var dialogClosed = false;
+    bool canCloseSignedDialog() =>
+        !dialogClosed &&
+        mounted &&
+        widget.dialog &&
+        _currentWallet?.accountId == balanceAccountId &&
+        ModalRoute.of(context)?.isCurrent == true;
+
+    void closeSignedDialog() {
+      if (!canCloseSignedDialog()) return;
+      dialogClosed = true;
+      Navigator.of(context).pop();
+    }
+
     bool showReconciled([CitizenSdkErrorCode? code]) {
       final feedback = onchainTransactionFeedback(
         step: paymentStep,
@@ -888,6 +902,44 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     }
 
     try {
+      final recipientCid = recipient.cidNumber;
+      if (recipientCid != null) {
+        final OnchainRecipient current;
+        try {
+          current = await _paymentService!.resolveRecipient(
+            address: recipient.address,
+            cidNumber: recipientCid,
+          );
+        } on Object {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(Language.of(context).walletTheRecipientSCurrent),
+              ),
+            );
+          }
+          return;
+        }
+        if (!mounted ||
+            _recipientCid != recipientCid ||
+            _toController.text.trim() != requestedAddress ||
+            _amountController.text.trim() != amountRaw ||
+            _remarkController.text != remark ||
+            _currentWallet?.accountId != balanceAccountId) {
+          return;
+        }
+        // 确认期间换绑也必须重新审阅，包括同地址的绑定版本变化。
+        if (current.address != recipient.address ||
+            current.bindRev != recipient.bindRev) {
+          setState(() => _toController.text = current.address);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(Language.of(context).recipientAccountChanged),
+            ),
+          );
+          return;
+        }
+      }
       final wallet = _currentWallet!;
       final sdk = context.read<CitizenSdk>();
       final history = context.read<WalletTransactionHistoryService>();
@@ -916,7 +968,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         fromAddress: wallet.cc58Address,
         toAddress: toAddress,
         remark: remark,
-        onRecord: (record) => observedRecord = record,
+        onRecord: (record) {
+          observedRecord = record;
+          // SDK 按本次准备标识匹配的历史记录已经持久化签名，可关闭转账弹窗。
+          if (canCloseSignedDialog() && showReconciled()) closeSignedDialog();
+        },
         execute: () async => completeCitizenTransaction(
           await sdk.executePreparedTransaction(prepared.preparationId),
           requestResponse: (pending) {
@@ -934,7 +990,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           cancelExecution: sdk.cancelPreparedTransactionExecution,
         ),
       );
-      if (!mounted || _currentWallet?.accountId != balanceAccountId) return;
+      if (!mounted ||
+          dialogClosed ||
+          _currentWallet?.accountId != balanceAccountId) {
+        return;
+      }
       if (completed == null) {
         throw const AccountSecurityException('交易签名已取消');
       }
@@ -944,6 +1004,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         SnackBar(content: Text(_executionMessage(completed, txHash))),
       );
       _clearTransferForm();
+      closeSignedDialog();
     } on AccountSecurityException catch (e) {
       if (!mounted) {
         return;
@@ -971,26 +1032,36 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         '[链上交易] step=${paymentStep.name} code=${e.code.name} '
         'stage=${e.stage.name} method=$method',
       );
-      if (!mounted || _currentWallet?.accountId != balanceAccountId) return;
-      if (showReconciled(e.code)) return;
+      if (!mounted ||
+          dialogClosed ||
+          _currentWallet?.accountId != balanceAccountId) {
+        return;
+      }
+      if (showReconciled(e.code)) {
+        if (observedRecord != null) closeSignedDialog();
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(onchainPaymentFailureText(paymentStep, e.code))),
       );
     } catch (e) {
-      if (!mounted) {
+      if (!mounted || dialogClosed) {
         return;
       }
       // 未分类异常不得把可能携带交易内容的原始描述写入日志或弹窗。 / Unclassified anomalies shall not write the original description that may carry the transaction content into the log or pop-up window.
       AppLog.d('[链上交易] 未分类异常类型: ${e.runtimeType}');
       if (_currentWallet?.accountId != balanceAccountId) return;
-      if (showReconciled()) return;
+      if (showReconciled()) {
+        if (observedRecord != null) closeSignedDialog();
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(Language.of(context).uiTransactionAbnormalPleaseTry),
         ),
       );
     } finally {
-      if (mounted) {
+      if (mounted && !dialogClosed) {
         setState(() {
           _submitting = false;
         });

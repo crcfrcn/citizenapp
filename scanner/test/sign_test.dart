@@ -266,7 +266,7 @@ void main() {
     await open(tester, qr, completed: (_) => completed = true);
     expect(find.text('公民钱包签名'), findsOneWidget);
     expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
-    expect(find.text('请用离线设备扫描此二维码完成签名，\n然后点击下方按钮扫描签名响应二维码。'), findsOneWidget);
+    expect(find.text('用离线设备扫此码，再扫描签名响应。'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
     await tester.tap(find.text('扫描响应'));
     await tester.pumpAndSettle();

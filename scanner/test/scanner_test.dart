@@ -6,7 +6,10 @@ import 'package:citizen_scanner/scanner.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:citizen_scanner/display.dart';
+import 'package:citizen_scanner/sign.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 验证迟到采集关闭、真实排空和更换SDK时的资源隔离。 / Verify the resource isolation when late collection is closed, real emptying and replacing the SDK.
@@ -217,15 +220,12 @@ void _registerPreview() {
   testWidgets('前后台只转发SDK暂停恢复，退出等待真实资源close', (tester) async {
     await tester.pumpWidget(_view(core.sdk));
     await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);
-    final before = core.fixture.calls
-        .where((m) => m == 'pauseCapture')
-        .length;
+    final before = core.fixture.calls.where((m) => m == 'pauseCapture').length;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await _until(
       tester,
       () =>
-          core.fixture.calls.where((m) => m == 'pauseCapture').length >
-          before,
+          core.fixture.calls.where((m) => m == 'pauseCapture').length > before,
     );
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await _until(tester, () => core.fixture.calls.contains('resumeCapture'));
@@ -292,7 +292,122 @@ void _registerPreview() {
   });
 }
 
+// 布局用例使用失败占位保留二维码区域，独立于相机和原生渲染。
+class _LayoutSdk implements CitizenSdk {
+  @override
+  Never get qrProfile => throw StateError('layout fixture');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('$platform 扫码卡片小屏大字体', (tester) async {
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var galleries = 0;
+      var torch = false;
+      await tester.pumpWidget(
+        TestLanguageApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2),
+              padding: const EdgeInsets.only(bottom: 34),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (_, setState) => ScanTools(
+                onGallery: () => galleries++,
+                onTorch: () => setState(() => torch = !torch),
+                torchOn: torch,
+              ),
+            ),
+          ),
+        ),
+      );
+      final gallery = find.widgetWithText(TextButton, '相册');
+      final flashlight = find.widgetWithText(TextButton, '手电筒');
+      expect(
+        tester.getCenter(gallery).dx,
+        lessThan(tester.getCenter(flashlight).dx),
+      );
+      expect(tester.getRect(flashlight).bottom, lessThanOrEqualTo(446));
+      expect(tester.getSize(gallery).width, tester.getSize(flashlight).width);
+      await tester.tap(gallery);
+      expect(galleries, 1);
+      await tester.tap(flashlight);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextButton, '关闭'), findsOneWidget);
+      expect(
+        tester.widget<Icon>(find.byIcon(Icons.flashlight_on_rounded)).color,
+        const Color(0xfff0b429),
+      );
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant({platform}));
+
+    testWidgets('$platform 小屏大字体下二维码区域和主要操作可见', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final sdk = _LayoutSdk();
+      Future<void> pump(Widget page) => tester.pumpWidget(
+        Provider<CitizenSdk>.value(
+          value: sdk,
+          child: TestLanguageApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                padding: EdgeInsets.only(
+                  bottom: platform == TargetPlatform.iOS ? 34 : 24,
+                ),
+              ),
+              child: child!,
+            ),
+            home: page,
+          ),
+        ),
+      );
+
+      await pump(
+        QrSignSessionPage(
+          request: CitizenQrDocument(
+            kind: CitizenQrKind.signRequest,
+            canonicalText: 'fixture-request',
+            expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+          ),
+          requestData: 'fixture-request',
+          qr: sdk,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AppQrImage).hitTestable(), findsOneWidget);
+      expect(find.text('扫描响应').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await pump(
+        const QrSignResponsePage(
+          responseData: 'fixture-response',
+          actionLabel: '签名动作',
+          reviewEntries: [('签名账户', '公开账户标识'), ('金额', '123.00 GMB')],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AppQrImage).hitTestable(), findsOneWidget);
+      expect(find.text('完成').hitTestable(), findsOneWidget);
+      expect(find.text('123.00 GMB'), findsNothing);
+      await tester.ensureVisible(find.text('签名动作'));
+      await tester.tap(find.text('签名动作'));
+      await tester.pumpAndSettle();
+      expect(find.text('123.00 GMB'), findsOneWidget);
+      expect(find.text('完成').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant({platform}));
+  }
+
   group('采集关闭', _registerController);
   group('采集预览', _registerPreview);
 }

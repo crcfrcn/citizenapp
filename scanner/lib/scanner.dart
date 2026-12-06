@@ -4,8 +4,116 @@ import 'dart:async';
 
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:language/language.dart';
+
+/// 扫码页共用的相册和手电筒工具卡片。
+class ScanTools extends StatelessWidget {
+  const ScanTools({
+    super.key,
+    required this.onGallery,
+    required this.onTorch,
+    required this.torchOn,
+  });
+
+  final VoidCallback onGallery;
+  final VoidCallback onTorch;
+  final bool torchOn;
+
+  static const _surface = Color(0xff1c2333);
+  static const _border = Color(0xff30363d);
+  static const _active = Color(0xfff0b429);
+
+  Widget _button(
+    IconData icon,
+    String label,
+    VoidCallback onPressed, {
+    bool active = false,
+  }) => Expanded(
+    child: TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: active ? _active : Colors.white,
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 26, color: active ? _active : Colors.white),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: active ? _active : Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final language = Language.of(context);
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppLayout.scaled(context, 48),
+            0,
+            AppLayout.scaled(context, 48),
+            12,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: _surface.withAlpha(220),
+                borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                border: Border.all(color: _border),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    _button(
+                      Icons.photo_library_outlined,
+                      language.gallery,
+                      onGallery,
+                    ),
+                    const SizedBox(
+                      width: 1,
+                      height: 32,
+                      child: ColoredBox(color: _border),
+                    ),
+                    _button(
+                      torchOn
+                          ? Icons.flashlight_on_rounded
+                          : Icons.flashlight_off_outlined,
+                      torchOn
+                          ? MaterialLocalizations.of(context).closeButtonLabel
+                          : language.flashlight,
+                      onTorch,
+                      active: torchOn,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// 公民App原扫码页面的显示组件与错误文案；设备资源与协议实现只属于SDK。 / The display components and error copy of the original scanning page of CitizenApp; device resources and protocol implementation only belong to SDK.
 

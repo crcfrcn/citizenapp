@@ -3,7 +3,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, debugPrintSynchronously;
 import 'dart:ffi' as native;
 import 'dart:io' show Platform;
 import 'package:ffi/ffi.dart' as memory;
@@ -2935,8 +2936,11 @@ class CitizenSdk {
     });
   }
 
-  CitizenSdkOperation<CitizenWalletState> getWalletState() =>
-      _operation('getWalletState', {}, _readWallet);
+  CitizenSdkOperation<CitizenWalletState> getWalletState() => _operation(
+    'getWalletState',
+    {},
+    (raw) => _readWallet(raw, diagnose: Platform.isIOS),
+  );
   CitizenSdkOperation<CitizenWalletInspection> inspectWallets() =>
       _operation('inspectWallets', {}, (raw) {
         final v = _map(raw);
@@ -4522,45 +4526,93 @@ CitizenWalletStateAccount _readStateAccount(Object? raw) {
   );
 }
 
-CitizenWalletState _readWallet(Object? raw) {
-  final v = _map(raw);
-  return CitizenWalletState(
-    revision: _big(v['revision']),
-    activeWalletIndex: v['activeWalletIndex'] == null
-        ? null
-        : _integer(v['activeWalletIndex']),
-    hotProfile: v['hotProfile'] == null ? null : _readProfile(v['hotProfile']),
-    accounts: (v['accounts'] as List).map(_readStateAccount).toList(),
-    initializationState: CitizenWalletInitializationState
-        .values[_integer(v['initializationState'])],
-    cleanupPending: v['cleanupPending'] as bool,
-    diagnostics: (v['diagnostics'] as List).map((raw) {
-      final d = _map(raw),
-          cleanup = d['cleanupTargets'] == null
+CitizenWalletState _readWallet(Object? raw, {bool diagnose = false}) {
+  var field = 'result';
+  Object? read(Map<String, Object?> values, String key, [String prefix = '']) {
+    field = '$prefix$key';
+    return values[key];
+  }
+
+  try {
+    final v = _map(raw);
+    final result = CitizenWalletState(
+      revision: _big(read(v, 'revision')),
+      activeWalletIndex: read(v, 'activeWalletIndex') == null
+          ? null
+          : _integer(read(v, 'activeWalletIndex')),
+      hotProfile: read(v, 'hotProfile') == null
+          ? null
+          : _readProfile(read(v, 'hotProfile')),
+      accounts: (read(v, 'accounts') as List).map(_readStateAccount).toList(),
+      initializationState: CitizenWalletInitializationState
+          .values[_integer(read(v, 'initializationState'))],
+      cleanupPending: read(v, 'cleanupPending') as bool,
+      diagnostics: (read(v, 'diagnostics') as List).map((raw) {
+        final d = _map(raw),
+            cleanup = read(d, 'cleanupTargets', 'diagnostics.') == null
+                ? null
+                : _map(read(d, 'cleanupTargets', 'diagnostics.'));
+        return CitizenWalletDiagnostic(
+          walletIndex: _integer(read(d, 'walletIndex', 'diagnostics.')),
+          walletName: read(d, 'walletName', 'diagnostics.') as String,
+          accountId: _hexText(read(d, 'accountId', 'diagnostics.')),
+          cc58Address: read(d, 'cc58Address', 'diagnostics.') as String?,
+          diagnosticReason:
+              CitizenWalletDiagnosticReason.values[_integer(
+                    read(d, 'diagnosticReason', 'diagnostics.'),
+                  ) -
+                  1],
+          signMode: read(d, 'signMode', 'diagnostics.') == null
               ? null
-              : _map(d['cleanupTargets']);
-      return CitizenWalletDiagnostic(
-        walletIndex: _integer(d['walletIndex']),
-        walletName: d['walletName'] as String,
-        accountId: _hexText(d['accountId']),
-        cc58Address: d['cc58Address'] as String?,
-        diagnosticReason: CitizenWalletDiagnosticReason
-            .values[_integer(d['diagnosticReason']) - 1],
-        signMode: d['signMode'] == null
-            ? null
-            : _choice(CitizenWalletSignMode.values, d['signMode']),
-        cleanupTargets: cleanup == null
-            ? null
-            : CitizenWalletCleanupTargets(
-                accountIds: (cleanup['accountIds'] as List)
-                    .map(_hexText)
-                    .toList(),
-                deleteWalletWideKey: cleanup['deleteWalletWideKey'] as bool,
-              ),
+              : _choice(
+                  CitizenWalletSignMode.values,
+                  read(d, 'signMode', 'diagnostics.'),
+                ),
+          cleanupTargets: cleanup == null
+              ? null
+              : CitizenWalletCleanupTargets(
+                  accountIds:
+                      (read(
+                                cleanup,
+                                'accountIds',
+                                'diagnostics.cleanupTargets.',
+                              )
+                              as List)
+                          .map(_hexText)
+                          .toList(),
+                  deleteWalletWideKey:
+                      read(
+                            cleanup,
+                            'deleteWalletWideKey',
+                            'diagnostics.cleanupTargets.',
+                          )
+                          as bool,
+                ),
+        );
+      }).toList(),
+      removedAccountIds: (read(v, 'removedAccountIds') as List)
+          .map(_hexText)
+          .toList(),
+    );
+    if (diagnose) {
+      debugPrintSynchronously('[CitizenWalletRead] step=dart_decode result=ok');
+    }
+    return result;
+  } catch (error) {
+    if (diagnose) {
+      final reason = switch (error) {
+        TypeError() => 'unexpected_type',
+        FormatException() => 'invalid_encoding',
+        RangeError() => 'out_of_range',
+        StateError() => 'unexpected_state',
+        _ => 'unclassified',
+      };
+      debugPrintSynchronously(
+        '[CitizenWalletRead] step=dart_decode result=error field=$field reason=$reason',
       );
-    }).toList(),
-    removedAccountIds: (v['removedAccountIds'] as List).map(_hexText).toList(),
-  );
+    }
+    rethrow;
+  }
 }
 
 CitizenWalletInputValidation _readValidation(Object? raw) {

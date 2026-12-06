@@ -37,7 +37,7 @@ import 'package:citizen_wallet/onboarding/flow.dart'
     show walletLocalStoreErrorMessage, walletOperationErrorMessage;
 
 import 'package:citizen_wallet/account/card.dart'
-    show WalletActionCardState, WalletDetailBody;
+    show WalletActionCardState, WalletDetailBody, showWalletQrDialog;
 import 'package:language/language.dart';
 
 // 读取SDK真实目录，展示并管理钱包账户及名称、默认选择和入口。 / Read the real directory of the SDK, display and manage the wallet account and name, default selection and entrance.
@@ -2227,6 +2227,14 @@ class WalletAccountTile extends StatelessWidget {
                     switch (value) {
                       case 'scan':
                         onScan();
+                      case 'account_code':
+                        unawaited(
+                          showWalletQrDialog(
+                            context,
+                            accountId: account.accountId,
+                            accountName: account.name,
+                          ),
+                        );
                       case 'rename':
                         onRename();
                       case 'delete':
@@ -2249,6 +2257,22 @@ class WalletAccountTile extends StatelessWidget {
                           ),
                           SizedBox(width: AppLayout.scaled(context, 10)),
                           Text(Language.of(context).uiScanAQrCode),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'account_code',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.qr_code,
+                            size: AppLayout.scaled(context, 18),
+                            color: AppTheme.textSecondary,
+                          ),
+                          SizedBox(width: AppLayout.scaled(context, 10)),
+                          Flexible(
+                            child: Text(Language.of(context).walletAccountQr),
+                          ),
                         ],
                       ),
                     ),

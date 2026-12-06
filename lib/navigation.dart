@@ -240,7 +240,8 @@ Future<void> _dispatchSignRequest(
     }
     // 换绑仍按原流程等待finalized绑定；扫码审阅和签名已统一，不建立另一套签名实现。
     // Preserve finalized binding observation after the common signing flow.
-    if (request.action == CitizenQrActions.citizenRebind && request.signerAccountId == null) {
+    if (request.action == CitizenQrActions.citizenRebind &&
+        request.signerAccountId == null) {
       final response = await sdk.parseQr(result.signed.canonicalText);
       final fields = result.review.decoded?.fields;
       if (context.mounted &&
@@ -346,8 +347,8 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
   return showModalBottomSheet<CitizenWalletStateAccount>(
     context: context,
     builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: ListView(
+        shrinkWrap: true,
         children: [
           Padding(
             padding: EdgeInsets.all(AppLayout.scaledValue(16)),
@@ -362,7 +363,7 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
           for (final account in accounts)
             ListTile(
               title: Text(account.name),
-              subtitle: Text(_shortAddress(account.cc58Address)),
+              subtitle: Text(account.cc58Address),
               onTap: () => Navigator.of(sheetContext).pop(account),
             ),
           SizedBox(height: AppLayout.scaled(context, 8)),
@@ -370,13 +371,6 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
       ),
     ),
   );
-}
-
-String _shortAddress(String address) {
-  if (address.length <= 12) {
-    return address;
-  }
-  return '${address.substring(0, 6)}…${address.substring(address.length - 6)}';
 }
 
 void _snack(BuildContext context, String message) {

@@ -483,7 +483,7 @@ class QrReviewFields extends StatelessWidget {
     children: [
       for (final entry in entries)
         Padding(
-          padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 14)),
+          padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 8)),
           child: Row(
             textDirection: TextDirection.ltr,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -528,64 +528,66 @@ class QrSignResponsePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final language = Language.of(context);
+    final signer = reviewEntries.firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(Language.of(context).signingResponse)),
+      appBar: AppBar(title: Text(language.signingResponse)),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(language.done),
+        ),
+      ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(AppLayout.scaled(context, 20)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                identityCidUiText(actionLabel),
-                style: TextStyle(
-                  fontSize: AppLayout.scaled(context, 18),
-                  fontWeight: FontWeight.w600,
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final size = signingQrSize(context, constraints);
+            return ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              children: [
+                Center(
+                  child: AppQrImage(
+                    data: responseData,
+                    signing: true,
+                    size: size,
+                    errorStateBuilder: (context, error) => SizedBox(
+                      width: size,
+                      height: size,
+                      child: Center(child: Text(language.qrRenderFailed)),
+                    ),
+                  ),
                 ),
-                textAlign: TextAlign.left,
-              ),
-              SizedBox(height: AppLayout.scaled(context, 16)),
-              QrReviewFields(entries: reviewEntries),
-              SizedBox(height: AppLayout.scaled(context, 24)),
-              Center(
-                child: AppQrImage(
-                  data: responseData,
-                  signing: true,
-                  size: AppLayout.scaled(context, 240),
-                  errorStateBuilder: (context, error) {
-                    return Container(
-                      width: AppLayout.scaled(context, 240),
-                      height: AppLayout.scaled(context, 240),
-                      padding: EdgeInsets.all(AppLayout.scaled(context, 10)),
-                      decoration: AppTheme.bannerDecoration(AppTheme.danger),
-                      child: Center(
-                        child: Text(
-                          Language.of(context).qrRenderFailed,
-                          style: TextStyle(color: AppTheme.danger),
+                const SizedBox(height: 8),
+                Text(
+                  language.showSignatureToRequester,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppTheme.textSecondary),
+                ),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: 4),
+                  title: Text(identityCidUiText(actionLabel)),
+                  subtitle: signer == null
+                      ? null
+                      : Text(
+                          '${signer.$1} ${signer.$2.length <= 18 ? signer.$2 : '${signer.$2.substring(0, 8)}…${signer.$2.substring(signer.$2.length - 8)}'}',
                         ),
-                      ),
-                    );
-                  },
+                  children: [QrReviewFields(entries: reviewEntries)],
                 ),
-              ),
-              SizedBox(height: AppLayout.scaled(context, 24)),
-              Text(
-                Language.of(context).showSignatureToRequester,
-                style: TextStyle(color: AppTheme.textSecondary),
-                textAlign: TextAlign.left,
-              ),
-              SizedBox(height: AppLayout.scaled(context, 24)),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(Language.of(context).done),
-                ),
-              ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
+
+/// 优先给二维码和操作留出空间，极小视口仍可纵向查看完整内容。
+double signingQrSize(BuildContext context, BoxConstraints constraints) =>
+    (constraints.maxHeight * 0.55)
+        .clamp(144.0, AppLayout.scaled(context, 240).clamp(144.0, 240.0))
+        .clamp(0.0, (constraints.maxWidth - 32).clamp(0.0, 240.0))
+        .toDouble();

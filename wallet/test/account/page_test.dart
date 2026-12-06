@@ -2564,7 +2564,16 @@ void suite23() {
       final scan = find.text('扫一扫');
       final rename = find.text('重命名');
       expect(scan, findsOneWidget);
-      expect(tester.getCenter(scan).dy, lessThan(tester.getCenter(rename).dy));
+      final accountCode = find.text('账户码');
+      expect(accountCode, findsOneWidget);
+      expect(
+        tester.getCenter(scan).dy,
+        lessThan(tester.getCenter(accountCode).dy),
+      );
+      expect(
+        tester.getCenter(accountCode).dy,
+        lessThan(tester.getCenter(rename).dy),
+      );
 
       await tester.tap(scan);
       await _settleWallet(tester);
@@ -2572,7 +2581,7 @@ void suite23() {
       expect(cardTapped, isFalse);
     });
 
-    testWidgets('账户0菜单为扫一扫/重命名/删除钱包且不再显示账户详情', (tester) async {
+    testWidgets('账户0菜单为扫一扫/账户码/重命名/删除钱包且不再显示账户详情', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(

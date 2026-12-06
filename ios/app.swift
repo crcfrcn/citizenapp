@@ -881,16 +881,71 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     default: return try wire(value)
     }
   }
-  private func operation<T>(_ owner: String, _ request: String, _ operation: CitizenSDKOperation<T>) {
+  // 钱包读取诊断只输出固定字段名、错误码和已知原因，不输出返回值或任意错误正文。
+  private func walletReadFailure(_ error: Error, step: String) {
+    let known: [String: String] = [
+      "Core wallet state descriptor is inconsistent": "accounts:catalog_descriptor",
+      "Core wallet state account is inconsistent": "accounts:account_descriptor",
+      "Core wallet state account index exceeds the limit": "accounts.accountIndex:index_limit",
+      "Core wallet state account ID is duplicated": "accounts.accountId:duplicate",
+      "Core wallet state cold wallet index is duplicated": "accounts.walletIndex:duplicate_cold_index",
+      "Core wallet state hot account index appears more than twice": "accounts.accountIndex:hot_index_count",
+      "Core wallet state default account differs from the first account": "defaultAccountId:first_account_mismatch",
+      "Core wallet state profile descriptor is invalid": "hotProfile:profile_descriptor",
+      "Core wallet state hot profile closure drifted": "hotProfile:profile_accounts",
+      "Core exposes hot wallet accounts without a profile": "hotProfile:profile_missing",
+      "wallet name size is invalid": "hotProfile.walletName:invalid_length",
+      "诊断数量越界": "diagnostics:count",
+      "诊断事实不一致": "diagnostics:descriptor",
+      "诊断名称无效": "diagnostics:invalid_name",
+      "清理账户目标顺序或唯一性无效": "diagnostics:cleanup_order",
+      "wallet initialization facts disagree with the catalog": "initializationState:catalog_flags",
+      "wallet selection is outside the catalog": "activeWalletIndex:selection",
+      "删除回执与钱包目录不一致": "removedAccountIds:catalog_mismatch",
+      "Unknown SDK public value": "result:unsupported_type",
+      "Unnamed SDK public field": "result:unsupported_field",
+      "integrity: SQLite resource operation failed": "storage:sqlite_operation",
+      "integrity: SQLite job was not executed": "storage:sqlite_job",
+      "integrity: public database schema version differs": "storage:schema_version",
+      "integrity: public database object set differs": "storage:schema_objects",
+      "integrity: public database schema differs": "storage:schema_definition",
+      "integrity: host wallet profile load failed": "hotProfile:host_wallet_load",
+      "integrity: host encrypted blob load failed": "storage:host_secret_load",
+      "integrity: wallet profile revision disagrees with its typed payload": "revision:wallet_revision",
+      "integrity: host record corruption digest does not match": "storage:record_digest",
+      "integrity: host record belongs to a different typed store": "storage:record_domain",
+      "integrity: persisted wallet state is invalid": "storage:wallet_state",
+      "integrity: persisted wallet profile is invalid": "hotProfile:wallet_profile",
+    ]
+    let sdk = error as? CitizenSDKError
+    let detail = (sdk.flatMap { known[$0.message] } ?? "unknown:unclassified").split(separator: ":")
+    NSLog("[CitizenWalletRead] step=\(step) result=error field=\(detail[0]) reason=\(detail[1]) code=\(sdk?.code.rawValue ?? 0) stage=\(sdk?.stage.rawValue ?? 0)")
+  }
+  private func operation<T>(_ owner: String, _ request: String, _ operation: CitizenSDKOperation<T>, walletRead: Bool) {
     let key = owner + ":" + request
     cancellations[key] = operation.cancel
     Task { @MainActor in
-      do { let value = try await operation.value(); cancellations.removeValue(forKey: key); emit(owner, "operation", ["request": request, "value": try pack(owner, value)]) }
-      catch { cancellations.removeValue(forKey: key); let failure = failure(error); emit(owner, "operation", ["request": request, "error": ["code": failure.code.replacingOccurrences(of: "citizensdk.", with: ""), "message": failure.message ?? "SDK operation failed", "stage": (failure.details as? [String: Any])?["stage"] ?? "teardown"]]) }
+      var step = "sdk_result"
+      do {
+        let value = try await operation.value()
+        cancellations.removeValue(forKey: key)
+        if walletRead { NSLog("[CitizenWalletRead] step=sdk_result result=ok") }
+        step = "swift_encode"
+        let payload = try pack(owner, value)
+        if walletRead { NSLog("[CitizenWalletRead] step=swift_encode result=ok") }
+        emit(owner, "operation", ["request": request, "value": payload])
+      } catch {
+        cancellations.removeValue(forKey: key)
+        if walletRead { walletReadFailure(error, step: step) }
+        let failure = failure(error)
+        emit(owner, "operation", ["request": request, "error": ["code": failure.code.replacingOccurrences(of: "citizensdk.", with: ""), "message": failure.message ?? "SDK operation failed", "stage": (failure.details as? [String: Any])?["stage"] ?? "teardown"]])
+      }
     }
   }
   private func accept<T>(_ owner: String, _ a: [String: Any], _ value: CitizenSDKOperation<T>) throws -> Any {
-    let request = try text(a, "request"); operation(owner, request, value); return request
+    let request = try text(a, "request")
+    operation(owner, request, value, walletRead: a["name"] as? String == "getWalletState")
+    return request
   }
   private func config(_ country: String) throws -> (Data, [String: Any]) {
     guard country.range(of: "^[A-Z]{2}$", options: .regularExpression) != nil else { throw CitizenSDKError(.invalidArgument, "Invalid country") }
@@ -931,7 +986,11 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     guard let sdk = sessions[owner] else { throw CitizenSDKError(.invalidHandle, "App SDK session closed") }
     if method == "operation" {
       switch try text(a, "name") {
-      case "getWalletState": return try accept(owner, a, sdk.walletState())
+      case "getWalletState":
+        let value: CitizenSDKOperation<CitizenWalletState>
+        do { value = try sdk.walletState() }
+        catch { walletReadFailure(error, step: "sdk_admission"); throw error }
+        return try accept(owner, a, value)
       case "inspectWallets": return try accept(owner, a, sdk.inspectWallets())
       case "prepareWalletCreation": return try accept(owner, a, sdk.prepareCreation(wordCount: UInt32(number(a, "wordCount")), password: text(a, "password")))
       case "importWallet": return try accept(owner, a, sdk.importWallet(mnemonic: text(a, "mnemonic"), password: text(a, "password")))
@@ -1143,7 +1202,19 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     for child in mirror.children {
       guard let label = child.label, !label.hasPrefix("_") else { throw CitizenSDKError(.integrity, "Unnamed SDK public field") }
       let key = label.replacingOccurrences(of: "IDs", with: "Ids").replacingOccurrences(of: "ID", with: "Id")
-      result[key] = try wire(child.value)
+      do { result[key] = try wire(child.value) }
+      catch {
+        let walletFields = ["revision", "hotProfile", "accounts", "initializationState", "cleanupPending",
+                            "activeWalletIndex", "removedAccountIds", "diagnostics", "walletName",
+                            "origin", "walletIndex", "createdAtMillis", "masterAccountId", "activeAccountId",
+                            "index", "accountId", "cc58Address", "name", "active", "signMode",
+                            "accountIndex", "isDefault", "diagnosticReason", "cleanupTargets",
+                            "accountIds", "deleteWalletWideKey"]
+        if name.hasPrefix("CitizenWallet"), walletFields.contains(key) {
+          NSLog("[CitizenWalletRead] step=swift_encode_field result=error field=\(key) reason=invalid_projection")
+        }
+        throw error
+      }
     }
     return result
   }

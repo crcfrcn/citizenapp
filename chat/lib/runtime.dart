@@ -4369,7 +4369,9 @@ class ChatRuntime {
       staged = null;
     }
     if (staged == null) {
-      final state = local == null ? null : await crypto.groupState(local);
+      final state = local == null
+          ? null
+          : await _readDirectGroupState(context, local);
       if (state != null && !refreshDevices) return state;
       final existing = state?.memberIdentities.toSet() ?? const <String>{};
       final packages = (await _resolveKeyPackages(context, peer))
@@ -4439,7 +4441,21 @@ class ChatRuntime {
     context._groupBindings[conversationId] = List<int>.unmodifiable(groupBytes);
     await crypto.acknowledgeMessage(operation);
     context._checkedDirectDevices.add(conversationId);
-    return crypto.groupState(id);
+    return _readDirectGroupState(context, id);
+  }
+
+  Future<GroupState> _readDirectGroupState(
+    ChatRuntimeAccountContext context,
+    String groupId,
+  ) async {
+    try {
+      return await context.crypto.groupState(groupId);
+    } on MlsException catch (error) {
+      if (error.code != MlsErrorCode.groupMissing) rethrow;
+      // 现有绑定缺组时先应用本设备邮箱中的 Welcome，再读同一群。 / Apply this device's mailbox Welcome before rereading the same bound group.
+      await _drainMailbox(context.account, context.transport);
+      return context.crypto.groupState(groupId);
+    }
   }
 
   static List<int> _wireFromHex(String hex) => [
@@ -6055,6 +6071,10 @@ class ChatRuntime {
     validateChatEnvelope(message);
     if (message.conversationId.startsWith('dm:')) {
       final id = await _readDirectGroup(context, message.conversationId);
+      if (id.isEmpty) {
+        // 首次 Welcome 可能先于群绑定开放到达，保留邮箱原件等待补拉。 / The first Welcome may arrive before the binding is published; leave it in the mailbox for retry.
+        return (ids: const <String>[], waitingForGroup: true);
+      }
       if (!listEquals(id, message.groupId)) {
         throw const ChatConnectionException('group_binding_invalid');
       }

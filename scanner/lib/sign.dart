@@ -3,7 +3,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:citizen_scanner/display.dart' show AppQrImage, QrReviewFields;
+import 'package:citizen_scanner/display.dart'
+    show AppQrImage, QrReviewFields, signingQrSize;
 import 'package:citizen_scanner/scanner.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security/access.dart';
@@ -248,104 +249,85 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
   @override
   Widget build(BuildContext context) {
     final expired = _remainingSeconds <= 0;
+    final language = Language.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(Language.of(context).walletSignature),
-        centerTitle: true,
-      ),
-      body: ListView(
-        padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
-        children: [
-          // 倒计时状态栏 / Countdown status bar
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.symmetric(
-              horizontal: AppLayout.scaled(context, 12),
-              vertical: AppLayout.scaled(context, 8),
-            ),
-            decoration: AppTheme.bannerDecoration(
-              expired ? AppTheme.danger : AppTheme.success,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  expired ? Icons.timer_off : Icons.timer_outlined,
-                  size: AppLayout.scaled(context, 18),
-                  color: expired ? AppTheme.danger : AppTheme.success,
+      appBar: AppBar(title: Text(language.walletSignature), centerTitle: true),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
                 ),
-                SizedBox(width: AppLayout.scaled(context, 8)),
-                Expanded(
-                  child: Text(
-                    expired
-                        ? Language.of(context).signingRequestExpired
-                        : Language.of(
-                            context,
-                          ).signingSecondsLeft(_remainingSeconds),
-                    style: TextStyle(
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: expired ? null : _scanResponse,
+                child: Text(language.scanResponse),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final size = signingQrSize(context, constraints);
+            return ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      expired ? Icons.timer_off : Icons.timer_outlined,
                       color: expired ? AppTheme.danger : AppTheme.success,
-                      fontWeight: FontWeight.w600,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        expired
+                            ? language.signingRequestExpired
+                            : language.signingSecondsLeft(_remainingSeconds),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: expired ? AppTheme.danger : AppTheme.success,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Center(
+                  child: AppQrImage(
+                    data: widget.requestData,
+                    signing: true,
+                    qr: widget.qr,
+                    size: size,
+                    errorStateBuilder: (context, error) => SizedBox(
+                      width: size,
+                      height: size,
+                      child: Center(child: Text(language.qrRenderFailed)),
                     ),
                   ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  language.walletScanThisQrCode,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppTheme.textSecondary),
                 ),
               ],
-            ),
-          ),
-          SizedBox(height: AppLayout.scaled(context, 16)),
-
-          // 请求二维码 / Request the QR code
-          Center(
-            child: AppQrImage(
-              data: widget.requestData,
-              signing: true,
-              qr: widget.qr,
-              size: AppLayout.scaled(context, 240),
-              errorStateBuilder: (cxt, err) {
-                return Container(
-                  width: AppLayout.scaled(context, 240),
-                  height: AppLayout.scaled(context, 240),
-                  padding: EdgeInsets.all(AppLayout.scaled(context, 10)),
-                  decoration: AppTheme.bannerDecoration(AppTheme.danger),
-                  child: Center(
-                    child: Text(
-                      Language.of(context).qrRenderFailed,
-                      style: TextStyle(color: AppTheme.danger),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          SizedBox(height: AppLayout.scaled(context, 16)),
-
-          // 提示文字 / Prompt text
-          Text(
-            Language.of(context).walletScanThisQrCode,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppTheme.textSecondary),
-          ),
-          SizedBox(height: AppLayout.scaled(context, 24)),
-
-          // 操作按钮 / Operation button
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(
-                    MaterialLocalizations.of(context).cancelButtonLabel,
-                  ),
-                ),
-              ),
-              SizedBox(width: AppLayout.scaled(context, 12)),
-              Expanded(
-                child: FilledButton(
-                  onPressed: expired ? null : _scanResponse,
-                  child: Text(Language.of(context).scanResponse),
-                ),
-              ),
-            ],
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -360,9 +342,6 @@ class _SimpleScanner extends StatefulWidget {
 }
 
 class _SimpleScannerState extends State<_SimpleScanner> {
-  static const double scanBoxSize = 260;
-  static const double scanBoxOffsetY = -40;
-
   CitizenQrCapture? _capture;
   CitizenSdk get _qr => context.read<CitizenSdk>();
   CitizenQrScanPurpose get _purpose => CitizenQrScanPurpose.externalSignature;
@@ -491,108 +470,65 @@ class _SimpleScannerState extends State<_SimpleScanner> {
         title: Text(Language.of(context).scanSignatureResponse),
         centerTitle: true,
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          ScannerView(
-            qr: _qr,
-            purpose: _purpose,
-            onCapture: (capture) {
-              _capture = capture;
-              if (_handled || _closing) {
-                unawaited(capture?.pause());
-              }
-            },
-            onResult: (result) => unawaited(_handleResult(result)),
-            onFailure: _showScannerFailure,
-          ),
-          CustomPaint(
-            painter: _ScanOverlayPainter(
-              scanBoxSize: scanBoxSize,
-              offsetY: scanBoxOffsetY,
-            ),
-            child: const SizedBox.expand(),
-          ),
-          Center(
-            child: Transform.translate(
-              offset: const Offset(0, scanBoxOffsetY),
-              child: SizedBox(
-                width: scanBoxSize,
-                height: scanBoxSize,
-                child: CustomPaint(painter: _ScanCornerPainter()),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final scanBoxSize = (constraints.biggest.shortestSide * 0.63)
+              .clamp(0.0, 240.0)
+              .toDouble();
+          final scanBoxOffsetY = -(constraints.maxHeight * 0.13);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              ScannerView(
+                qr: _qr,
+                purpose: _purpose,
+                onCapture: (capture) {
+                  _capture = capture;
+                  if (_handled || _closing) {
+                    unawaited(capture?.pause());
+                  }
+                },
+                onResult: (result) => unawaited(_handleResult(result)),
+                onFailure: _showScannerFailure,
               ),
-            ),
-          ),
-          Center(
-            child: Transform.translate(
-              offset: const Offset(0, scanBoxOffsetY + scanBoxSize / 2 + 24),
-              child: Text(
-                Language.of(context).walletScanTheSignatureResponse,
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: AppLayout.scaled(context, 14),
+              CustomPaint(
+                painter: _ScanOverlayPainter(
+                  scanBoxSize: scanBoxSize,
+                  offsetY: scanBoxOffsetY,
+                ),
+                child: const SizedBox.expand(),
+              ),
+              Center(
+                child: Transform.translate(
+                  offset: Offset(0, scanBoxOffsetY),
+                  child: SizedBox(
+                    width: scanBoxSize,
+                    height: scanBoxSize,
+                    child: CustomPaint(painter: _ScanCornerPainter()),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: AppLayout.scaled(context, 60),
-                left: AppLayout.scaled(context, 48),
-                right: AppLayout.scaled(context, 48),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        onPressed: _scanFromGallery,
-                        icon: const Icon(Icons.photo_library_outlined),
-                        iconSize: AppLayout.scaled(context, 32),
-                        color: Colors.white,
-                      ),
-                      Text(
-                        Language.of(context).gallery,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: AppLayout.scaled(context, 12),
-                        ),
-                      ),
-                    ],
+              Center(
+                child: Transform.translate(
+                  offset: Offset(0, scanBoxOffsetY + scanBoxSize / 2 + 24),
+                  child: Text(
+                    Language.of(context).walletScanTheSignatureResponse,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: AppLayout.scaled(context, 14),
+                    ),
                   ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        onPressed: _toggleTorch,
-                        icon: Icon(
-                          _torchOn
-                              ? Icons.flashlight_on
-                              : Icons.flashlight_off_outlined,
-                        ),
-                        iconSize: AppLayout.scaled(context, 32),
-                        color: _torchOn ? Colors.amber : Colors.white,
-                      ),
-                      Text(
-                        _torchOn
-                            ? MaterialLocalizations.of(context).closeButtonLabel
-                            : Language.of(context).flashlight,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: AppLayout.scaled(context, 12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ],
+              ScanTools(
+                onGallery: _scanFromGallery,
+                onTorch: _toggleTorch,
+                torchOn: _torchOn,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -806,7 +742,9 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (_review!.decoded != null)
+                          if (widget.request.action !=
+                                  CitizenQrActions.transferWithRemark &&
+                              _review!.decoded != null) ...[
                             Text(
                               _review!.decoded!.summary,
                               style: const TextStyle(
@@ -814,7 +752,8 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                          const SizedBox(height: 16),
+                            const SizedBox(height: 8),
+                          ],
                           QrReviewFields(entries: _session!.reviewEntries),
                         ],
                       ),

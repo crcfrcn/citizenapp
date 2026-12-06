@@ -508,9 +508,7 @@ class _QrScanPageState extends State<QrScanPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(Language.of(context).walletThisIsASigning),
-        content: Text(
-          Language.of(context).walletThisScannerAcceptsRecipient,
-        ),
+        content: Text(Language.of(context).walletThisScannerAcceptsRecipient),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -542,134 +540,83 @@ class _QrScanPageState extends State<QrScanPage> {
 
   @override
   Widget build(BuildContext context) {
-    const double scanBoxSize = 240;
-    // 扫描框偏移：向上移动 80 像素 / Scan frame offset: move up 80 pixels
-    const double scanBoxOffsetY = -80;
-
     return ScaffoldMessenger(
       key: _failureMessenger,
       child: Scaffold(
         appBar: AppBar(title: Text(_titleText), centerTitle: true),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            // 摄像头画面 / Camera picture
-            ScannerView(
-              qr: _qr,
-              purpose: _capturePurpose,
-              onCapture: (capture) {
-                _capture = capture;
-                if (_handled || _closing) {
-                  unawaited(capture?.pause());
-                }
-              },
-              onResult: (result) => unawaited(_handleResult(result)),
-              // 已接收码后，设备的延迟错误不能覆盖当前业务处理结果。 / After receiving the code, the delay error of the device cannot overwrite the current business processing results.
-              onFailure: (failure) {
-                if (!_handled) {
-                  _showScannerFailure(failure);
-                }
-              },
-            ),
-
-            // 扫描框 + 半透明遮罩 / Scan frame + translucent mask
-            CustomPaint(
-              painter: _ScanOverlayPainter(
-                scanBoxSize: scanBoxSize,
-                offsetY: scanBoxOffsetY,
-              ),
-              child: const SizedBox.expand(),
-            ),
-
-            // 扫描框四角装饰（与遮罩使用相同像素偏移） / Scan frame four-corner decoration (use the same pixel offset as the mask)
-            Center(
-              child: Transform.translate(
-                offset: const Offset(0, scanBoxOffsetY),
-                child: SizedBox(
-                  width: scanBoxSize,
-                  height: scanBoxSize,
-                  child: CustomPaint(painter: _ScanCornerPainter()),
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final scanBoxSize = (constraints.biggest.shortestSide * 0.63)
+                .clamp(0.0, 240.0)
+                .toDouble();
+            final scanBoxOffsetY = -(constraints.maxHeight * 0.13);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                // 摄像头画面 / Camera picture
+                ScannerView(
+                  qr: _qr,
+                  purpose: _capturePurpose,
+                  onCapture: (capture) {
+                    _capture = capture;
+                    if (_handled || _closing) {
+                      unawaited(capture?.pause());
+                    }
+                  },
+                  onResult: (result) => unawaited(_handleResult(result)),
+                  // 已接收码后，设备的延迟错误不能覆盖当前业务处理结果。 / After receiving the code, the delay error of the device cannot overwrite the current business processing results.
+                  onFailure: (failure) {
+                    if (!_handled) {
+                      _showScannerFailure(failure);
+                    }
+                  },
                 ),
-              ),
-            ),
 
-            // 提示文字（扫描框下方） / Prompt text (below the scan box)
-            Center(
-              child: Transform.translate(
-                offset: const Offset(0, scanBoxOffsetY + scanBoxSize / 2 + 24),
-                child: Text(
-                  _hintText,
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: AppLayout.scaled(context, 14),
+                // 扫描框 + 半透明遮罩 / Scan frame + translucent mask
+                CustomPaint(
+                  painter: _ScanOverlayPainter(
+                    scanBoxSize: scanBoxSize,
+                    offsetY: scanBoxOffsetY,
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+
+                // 扫描框四角装饰（与遮罩使用相同像素偏移） / Scan frame four-corner decoration (use the same pixel offset as the mask)
+                Center(
+                  child: Transform.translate(
+                    offset: Offset(0, scanBoxOffsetY),
+                    child: SizedBox(
+                      width: scanBoxSize,
+                      height: scanBoxSize,
+                      child: CustomPaint(painter: _ScanCornerPainter()),
+                    ),
                   ),
                 ),
-              ),
-            ),
 
-            // 底部工具栏：相册 + 手电筒 / Toolbar at the bottom: album + flashlight
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: AppLayout.scaled(context, 60),
-                  left: AppLayout.scaled(context, 48),
-                  right: AppLayout.scaled(context, 48),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // 相册图标 / Album icon
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          onPressed: _scanFromGallery,
-                          icon: const Icon(Icons.photo_library_outlined),
-                          iconSize: AppLayout.scaled(context, 32),
-                          color: Colors.white,
-                        ),
-                        Text(
-                          Language.of(context).gallery,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: AppLayout.scaled(context, 12),
-                          ),
-                        ),
-                      ],
+                // 提示文字（扫描框下方） / Prompt text (below the scan box)
+                Center(
+                  child: Transform.translate(
+                    offset: Offset(0, scanBoxOffsetY + scanBoxSize / 2 + 24),
+                    child: Text(
+                      _hintText,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: AppLayout.scaled(context, 14),
+                      ),
                     ),
-                    // 手电筒图标 / Flashlight icon
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          onPressed: _toggleTorch,
-                          icon: Icon(
-                            _torchOn
-                                ? Icons.flashlight_on
-                                : Icons.flashlight_off_outlined,
-                          ),
-                          iconSize: AppLayout.scaled(context, 32),
-                          color: _torchOn ? Colors.amber : Colors.white,
-                        ),
-                        Text(
-                          _torchOn
-                              ? MaterialLocalizations.of(
-                                  context,
-                                ).closeButtonLabel
-                              : Language.of(context).flashlight,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: AppLayout.scaled(context, 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ],
+
+                // 底部工具栏：相册 + 手电筒 / Toolbar at the bottom: album + flashlight
+                ScanTools(
+                  onGallery: _scanFromGallery,
+                  onTorch: _toggleTorch,
+                  torchOn: _torchOn,
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
