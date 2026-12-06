@@ -7,8 +7,7 @@ import 'package:citizen_testing/database.dart';
 import 'package:citizen_storage/user.dart' show Admin, UserIsar;
 import 'package:citizen_citizen/proposal/data.dart'
     show ProposalContextResolver;
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_citizen/institution/service.dart'
     show InstitutionChainService;
@@ -50,7 +49,7 @@ class Chain extends TestChainReads {
     int termEnd = 0,
     bool term = false,
   }) async {
-    runtime = await CitizenSdkTestFixture.runtimeContext(block);
+    runtime = await TestSdkBoundary.runtimeContext(block);
     pallet = private ? 'PrivateEntity' : 'PublicEntity';
     roles.clear();
     rows.clear();
@@ -164,7 +163,7 @@ class Chain extends TestChainReads {
     network: testCitizenNetwork,
     getNameInstitutions: nameSources ?? (_) async => [],
     getFinalizedHead: getFinalizedHead,
-    getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+    getRuntimeContext: TestSdkBoundary.runtimeContext,
     getStorage: getStorage,
     getStorageBatch: getStorageBatch,
     getStorageKeysPaged: getStorageKeysPaged,

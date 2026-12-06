@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:isar_community/isar.dart';
-import 'package:citizen_sdk/citizen_sdk.dart'
+import 'package:citizen_system/sdk.dart'
     show citizenCc58FromAccountId, CitizenNetwork, CitizenStorageScope;
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_storage/core.dart';

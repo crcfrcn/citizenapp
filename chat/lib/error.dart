@@ -2,7 +2,7 @@
 
 import 'package:chat/transport/attachment.dart';
 import 'package:citizen_network/auth.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/api.dart'
     show SquareApiException, SquarePreflightException;
 

@@ -1,7 +1,7 @@
 // 验证治理页面。 / Verify the governance page.
 
 import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_citizen/institution/page.dart'

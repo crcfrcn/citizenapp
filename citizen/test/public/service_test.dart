@@ -1,5 +1,5 @@
 import 'package:provider/provider.dart';
-import 'package:citizen_sdk/citizen_sdk.dart' show CitizenNetwork;
+import 'package:citizen_system/sdk.dart' show CitizenNetwork;
 // 验证CID查找及目录就绪。 / Verify that CID search and directory are ready.
 
 import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;

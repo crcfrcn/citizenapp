@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_scanner/sign.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/article/compose.dart';
 import 'package:citizen_square/compose/body.dart';
 import 'package:citizen_square/compose/media.dart';

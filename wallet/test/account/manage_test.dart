@@ -1,7 +1,7 @@
 // 验证添加账户交互。 / Verify and add account interaction.
 
 import 'dart:async';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_wallet/account/manage.dart'
     show AddAccountMode, AddAccountSheet, showAddAccountSheet;

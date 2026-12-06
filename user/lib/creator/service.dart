@@ -8,7 +8,7 @@ import 'package:citizen_chain/service.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Creator;
 import 'dart:async';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/identity/state.dart'

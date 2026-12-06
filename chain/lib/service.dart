@@ -1,7 +1,7 @@
 // 统一调度同步、关注、缓存复核与生命周期，并导出包接口。 / Unified scheduling synchronization, attention, cache review and lifecycle, and export packet interface.
 
 import 'dart:async';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'data.dart';
 import 'reader.dart';

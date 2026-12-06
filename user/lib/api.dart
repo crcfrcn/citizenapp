@@ -2,7 +2,7 @@
 
 import 'package:citizen_network/frame.dart' as wire;
 import 'package:citizen_network/http.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

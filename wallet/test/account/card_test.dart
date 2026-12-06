@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';

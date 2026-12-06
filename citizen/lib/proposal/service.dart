@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/log.dart';
 import 'package:citizen_citizen/institution/service.dart'
     show InstitutionChainService;

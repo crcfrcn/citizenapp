@@ -26,7 +26,7 @@ import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
 import 'package:citizen_user/api.dart' show SquareSession;
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:provider/provider.dart';

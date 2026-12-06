@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:citizen_sdk/citizen_sdk.dart'
+import 'package:citizen_system/sdk.dart'
     show
         CitizenSdk,
         isCitizenAccountId,

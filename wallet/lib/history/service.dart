@@ -5,7 +5,7 @@ import 'package:citizen_storage/user.dart'
     show WalletCursor, Entry;
 import 'dart:async';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_wallet/history/store.dart'

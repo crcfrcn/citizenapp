@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
@@ -90,9 +90,7 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            Language.of(context).uiSaveFailed995((e).toString()),
-          ),
+          content: Text(Language.of(context).uiSaveFailed995((e).toString())),
         ),
       );
     } finally {
@@ -270,8 +268,13 @@ class _AppQrImageState extends State<AppQrImage> {
       _profile = qr.qrProfile;
       late final String first;
       if (widget.signing) {
-        _transport = qr.qrEncoder(widget.data);
-        final frame = _transport!.next();
+        final transport = await qr.qrEncoder(widget.data);
+        if (!mounted || generation != _generation) {
+          await transport.close();
+          return;
+        }
+        _transport = transport;
+        final frame = await _transport!.next();
         first = frame.text;
         _animated = frame.animated;
       } else {
@@ -299,7 +302,7 @@ class _AppQrImageState extends State<AppQrImage> {
       if (_index + 1 < _history.length) {
         _index++;
       } else {
-        _history.add(_transport!.next().text);
+        _history.add((await _transport!.next()).text);
         if (_history.length > 64) _history.removeAt(0);
         _index = _history.length - 1;
       }

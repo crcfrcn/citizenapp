@@ -7,7 +7,7 @@ import 'package:citizen_storage/user.dart' as store show WalletCursor;
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_wallet/history/store.dart'
     show LocalTxAccountChangeSubscription, LocalTxStore;
 import 'package:citizen_wallet/history/service.dart'

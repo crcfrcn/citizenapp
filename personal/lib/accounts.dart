@@ -1,6 +1,6 @@
 // 个人账户模型、入口、列表、详情及导航合同。 / Personal account model, entrance, list, details and navigation contract.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:citizen_citizen/proposal/service.dart'

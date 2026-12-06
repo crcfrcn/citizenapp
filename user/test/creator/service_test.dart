@@ -3,7 +3,7 @@
 import 'package:citizen_testing/chat/authentication.dart';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/api.dart' show SquareSession;
 import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;

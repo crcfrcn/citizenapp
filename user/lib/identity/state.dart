@@ -6,7 +6,7 @@ import 'package:citizen_user/identity/registration.dart'
         FinalizedRegistration,
         RegistrationBeforeBroadcastException,
         generateCitizenCid;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:convert';
 

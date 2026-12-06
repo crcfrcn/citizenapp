@@ -5,7 +5,7 @@ import 'package:citizen_user/identity/registration.dart'
     show startCidRegistrationFlow;
 import 'package:citizen_chain/service.dart';
 import 'dart:async';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_user/identity/session.dart'

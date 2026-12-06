@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/compose/page.dart';
 import 'package:citizen_square/compose/service.dart';
 import 'package:citizen_square/draft/page.dart';

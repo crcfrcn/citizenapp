@@ -51,7 +51,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/rendering.dart';
 import 'package:citizen_user/identity/badge.dart' show IdentityBadge;
 import 'package:citizen_user/context.dart'

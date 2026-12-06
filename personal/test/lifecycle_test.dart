@@ -5,7 +5,7 @@ import 'package:citizen_personal/lifecycle.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_personal/storage.dart';
 import 'package:citizen_scanner/scan.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_wallet/account/card.dart' show buildWalletAccountQrData;
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';

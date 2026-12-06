@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/article/page.dart';
 import 'package:citizen_square/compose/page.dart';
 import 'package:citizen_square/feed/notifications.dart';

@@ -4,7 +4,7 @@ import 'package:citizen_storage/user.dart' as wallet_store show LawSnapshot;
 
 import 'dart:typed_data';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_citizen/legislation/data.dart'
     show
         ImmutableManifest,

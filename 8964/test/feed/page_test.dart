@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:chat/chat.dart' as chat_sdk;
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/compose/body.dart';
 import 'package:citizen_square/compose/media.dart';
 import 'package:citizen_square/compose/page.dart';

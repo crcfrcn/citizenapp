@@ -5,7 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
 import 'package:flutter/foundation.dart';
 import 'package:pointycastle/digests/sha256.dart';

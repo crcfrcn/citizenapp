@@ -2,7 +2,7 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 // 编解码会员和创作者订阅状态、方案及带当前价格的链调用。 / Code and decode the subscription status of members and creators, plans and chain calls with current prices.
 

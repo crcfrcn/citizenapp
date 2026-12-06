@@ -2,12 +2,11 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_citizen/runtime/service.dart'
     show RuntimeUpgradeService;
-import 'package:citizen_testing/sdk.dart';
 import 'proposal/vote_test.dart' show voteEvents;
 
 // 验证升级摘要严格解码及联合投票准确事件和取消边界。 / Verify the upgrade summary to strictly decode and jointly vote for accurate events and cancel the boundary.
@@ -90,7 +89,7 @@ class VoteChain extends TestChainReads {
 
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) =>
-      CitizenSdkTestFixture.runtimeContext(ref);
+      TestSdkBoundary.runtimeContext(ref);
 }
 
 void main() {
@@ -150,7 +149,7 @@ void main() {
                 tx.consumePreparedTransactionQrResponse,
             getSystemEvents: chain.getSystemEvents,
             getRuntimeContext: chain.getRuntimeContext,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           ).submitJointVote(
             proposalId: BigInt.from(7),
             actorCidNumber: 'CID-A',
@@ -207,7 +206,7 @@ void main() {
                 reads0.consumePreparedTransactionQrResponse,
             getSystemEvents: chain.getSystemEvents,
             getRuntimeContext: chain.getRuntimeContext,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           );
         })().submitJointVote(
           proposalId: BigInt.from(7),
@@ -244,7 +243,7 @@ void main() {
                 tx.consumePreparedTransactionQrResponse,
             getSystemEvents: reads0.getSystemEvents,
             getRuntimeContext: reads0.getRuntimeContext,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           );
         })().submitJointVote(
           proposalId: BigInt.from(7),
@@ -279,7 +278,7 @@ void main() {
               reads1.consumePreparedTransactionQrResponse,
           getSystemEvents: reads0.getSystemEvents,
           getRuntimeContext: reads0.getRuntimeContext,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         );
       })();
       final actorCid = Uint8List.fromList(
@@ -332,7 +331,7 @@ void main() {
               reads1.consumePreparedTransactionQrResponse,
           getSystemEvents: reads0.getSystemEvents,
           getRuntimeContext: reads0.getRuntimeContext,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         );
       })();
       final proposer = Uint8List.fromList(List<int>.filled(32, 1));
@@ -377,7 +376,7 @@ void main() {
               reads1.consumePreparedTransactionQrResponse,
           getSystemEvents: reads0.getSystemEvents,
           getRuntimeContext: reads0.getRuntimeContext,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         );
       })();
       final proposer = Uint8List.fromList(List<int>.generate(32, (i) => i));
@@ -412,7 +411,7 @@ Future<Uint8List> _buildCall(
   String method,
   Object fields,
 ) async {
-  final runtime = await CitizenSdkTestFixture.runtimeContext(
+  final runtime = await TestSdkBoundary.runtimeContext(
     CitizenBlockRef(
       hash: '0x${'11' * 32}',
       number: BigInt.one,

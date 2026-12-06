@@ -1,6 +1,6 @@
 // 机构链状态读取及仓库接口。 / Mechanism chain status reading and repository interface.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:convert';
 import 'dart:math';

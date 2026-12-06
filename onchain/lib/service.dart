@@ -1,6 +1,6 @@
 // 付款模型、错误解释及转账准备服务。 / Payment model, error interpretation and transfer preparation service.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_chain/service.dart';
 import 'dart:convert';
 import 'dart:typed_data';

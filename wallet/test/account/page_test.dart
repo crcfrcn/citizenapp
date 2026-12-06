@@ -1,6 +1,6 @@
 // 验证多账户、入口选择及列表。 / Verify multi-account, entrance selection and list.
 
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_system/security/access.dart';
 
 import 'dart:async';
@@ -24,7 +24,7 @@ import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_testing/database.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 
 import 'package:citizen_system/theme.dart';
@@ -52,7 +52,6 @@ import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_testing/sdk.dart';
 
 void main() {
   group('wallet_multi_account_ui_test', suite23);
@@ -176,7 +175,7 @@ class _PaymentTransactions extends TestTransactionCalls {
 }
 
 late _WalletScenario _scenario;
-late CitizenSdkTestFixture _physical;
+late TestSdkBoundary _physical;
 late _Security _security;
 late Future<CitizenWalletState> Function() _snapshotLoader;
 
@@ -1807,7 +1806,7 @@ void suite23() {
         network: testCitizenNetwork,
         getWalletState: _scenario.state,
         getBestHead: () async => _paymentBest,
-        getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
         prepareTransaction: transactions.prepareTransaction,
         cancelPreparedTransaction: transactions.cancelPreparedTransaction,
       );
@@ -1845,7 +1844,7 @@ void suite23() {
       network: testCitizenNetwork,
       getWalletState: _scenario.state,
       getBestHead: () async => _paymentBest,
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       prepareTransaction: _scenario.prepare,
       cancelPreparedTransaction: (_) async {},
     );

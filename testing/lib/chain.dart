@@ -1,7 +1,7 @@
 // 提供链数据读模型和存储的受控测试输入。 / Provide chain data reading model and stored controlled test input.
 
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 // 提供链数据读模型和存储的受控测试输入。 / Provide chain data reading model and stored controlled test input.
 

@@ -1,6 +1,6 @@
 // 认证文案、异常及原生安全保护。 / Authentication copywriting, abnormal and native security protection.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart'
     show BuildContext, Locale, MaterialLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart';

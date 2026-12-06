@@ -2,7 +2,7 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'subscription.dart';
 
 // 定义带最终块锚点的公民绑定、会员、创作者及独立价格展示快照。 / Define citizen binding, membership, creator and independent price display snapshots with the final block anchor point.

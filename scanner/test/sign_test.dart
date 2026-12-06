@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart';
 
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_scanner/display.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/material.dart';
@@ -41,7 +41,6 @@ class _Validation {
 CitizenQrDocument _request({int? expiresAt}) => CitizenQrDocument(
   kind: CitizenQrKind.signRequest,
   canonicalText: 'synthetic-request',
-  scanPurposeMask: 80,
   requestId: _requestId,
   expiresAt: expiresAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000 + 300,
   action: 0x0400,
@@ -123,7 +122,7 @@ void main() {
       expect(colours, contains(0x019473));
       expect(colours, contains(0xffffff));
       expect(
-        CitizenQrImage.decodeRgb(rgb, width: image.width, height: image.height),
+        core.fixture.decodeRgb(rgb, width: image.width, height: image.height),
         contains(message),
       );
       image.dispose();

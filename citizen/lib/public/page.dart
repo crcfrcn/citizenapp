@@ -1,4 +1,4 @@
-import 'package:citizen_sdk/citizen_sdk.dart' show CitizenNetwork;
+import 'package:citizen_system/sdk.dart' show CitizenNetwork;
 // 公共目录、城市机构及任职页面。 / Public directory, urban institutions and job pages.
 
 import 'package:citizen_storage/user.dart' as app_store show Entity;

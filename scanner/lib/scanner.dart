@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/widgets.dart';
 import 'package:language/language.dart';

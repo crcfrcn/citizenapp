@@ -6,7 +6,7 @@ import 'package:chat/error.dart';
 import 'package:chat/mls/protocol.dart';
 import 'package:chat/mls/store.dart';
 import 'package:chat/transport/attachment.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/chat/native.dart';
 import 'package:citizen_user/api.dart' show SquareApiException;
 import 'package:flutter/services.dart';

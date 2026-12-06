@@ -3,8 +3,7 @@
 import 'dart:typed_data';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'dart:convert';
 import 'package:citizen_citizen/proposal/service.dart' show ProposalQueryService;
@@ -115,7 +114,7 @@ class Chain extends TestChainReads {
 
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) =>
-      CitizenSdkTestFixture.runtimeContext(contextBlock ?? ref);
+      TestSdkBoundary.runtimeContext(contextBlock ?? ref);
 }
 
 void main() {
@@ -128,7 +127,7 @@ void main() {
     var fail = false;
     var calls = 0;
     final query = ProposalQueryService(
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getStorageBatch: (at, keys) async {
         expect(at, same(block));
         expect(keys, hasLength(2));
@@ -148,7 +147,7 @@ void main() {
   });
 
   test('立法和选举计票只读事件涉及的键及同一最终块', () async {
-    final runtime = await CitizenSdkTestFixture.runtimeContext(block);
+    final runtime = await TestSdkBoundary.runtimeContext(block);
     final id = BigInt.from(7);
     final cid = utf8.encode('CN220');
     final data = <String, Uint8List>{
@@ -177,7 +176,7 @@ void main() {
     };
     final read = <String>[];
     final query = ProposalQueryService(
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getStorage: (at, key) async {
         expect(at, same(block));
         read.add(key.join(','));
@@ -238,7 +237,7 @@ void main() {
       ...utf8.encode(value),
     ];
     final institution = kNrc.first;
-    final runtime = await CitizenSdkTestFixture.runtimeContext(block);
+    final runtime = await TestSdkBoundary.runtimeContext(block);
     final planKey = base64.encode(
       runtime.storageKey('VotingEngine', 'ProposalVotePlans', [BigInt.one]),
     );
@@ -289,7 +288,7 @@ void main() {
       var roleReads = 0;
       final query = ProposalQueryService(
         block: block,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         getStorage: (at, key) async {
           expect(at.hash, block.hash);
           final id = base64.encode(key);
@@ -414,7 +413,7 @@ void main() {
           return ProposalQueryService(
             getSystemEvents: reads0.getSystemEvents,
             getRuntimeContext: reads0.getRuntimeContext,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
             getStorage: reads0.getStorage,
             getStorageBatch: reads0.getStorageBatch,
@@ -435,7 +434,7 @@ void main() {
     final anchored = ProposalQueryService(
       getSystemEvents: chain.getSystemEvents,
       getRuntimeContext: chain.getRuntimeContext,
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: chain.getFinalizedHead,
       getStorage: chain.getStorage,
       getStorageBatch: chain.getStorageBatch,
@@ -463,7 +462,7 @@ void main() {
           return ProposalQueryService(
             getSystemEvents: reads0.getSystemEvents,
             getRuntimeContext: reads0.getRuntimeContext,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
             getStorage: reads0.getStorage,
             getStorageBatch: reads0.getStorageBatch,
@@ -474,7 +473,7 @@ void main() {
     final anchored = ProposalQueryService(
       getSystemEvents: chain.getSystemEvents,
       getRuntimeContext: chain.getRuntimeContext,
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: chain.getFinalizedHead,
       getStorage: chain.getStorage,
       getStorageBatch: chain.getStorageBatch,
@@ -495,7 +494,7 @@ void main() {
     final events = await ProposalQueryService(
       getSystemEvents: chain.getSystemEvents,
       getRuntimeContext: chain.getRuntimeContext,
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: chain.getFinalizedHead,
       getStorage: chain.getStorage,
       getStorageBatch: chain.getStorageBatch,
@@ -516,7 +515,7 @@ void main() {
         ProposalQueryService(
           getSystemEvents: chain.getSystemEvents,
           getRuntimeContext: chain.getRuntimeContext,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
           getStorage: chain.getStorage,
           getStorageBatch: chain.getStorageBatch,
@@ -535,7 +534,7 @@ void main() {
       ProposalQueryService(
         getSystemEvents: chain.getSystemEvents,
         getRuntimeContext: chain.getRuntimeContext,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         getFinalizedHead: chain.getFinalizedHead,
         getStorage: chain.getStorage,
         getStorageBatch: chain.getStorageBatch,

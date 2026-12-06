@@ -2,7 +2,7 @@
 
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/security/access.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_scanner/sign.dart';

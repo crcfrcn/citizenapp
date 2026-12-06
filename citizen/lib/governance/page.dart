@@ -15,7 +15,7 @@ import 'package:citizen_citizen/institution/service.dart'
     show InstitutionRepository, InstitutionChainService;
 
 import 'package:provider/provider.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_citizen/governance/reader.dart'
     show CitizenWhitepaperPage;
 import 'package:citizen_storage/user.dart';

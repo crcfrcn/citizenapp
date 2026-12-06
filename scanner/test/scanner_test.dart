@@ -3,7 +3,7 @@
 import 'dart:async';
 
 import 'package:citizen_scanner/scanner.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/widgets.dart';
@@ -40,16 +40,13 @@ void _registerController() {
     await tester.pumpWidget(_controllerView(core.sdk, value: values.add));
     await _controllerUntil(
       tester,
-      () => core.fixture.calls.contains('openQrCapture'),
+      () => core.fixture.calls.contains('openCapture'),
     );
     await tester.pumpWidget(const SizedBox());
     expect(core.fixture.nativeResources, isNotEmpty);
     opening.complete();
     await _controllerUntil(tester, () => core.fixture.nativeResources.isEmpty);
-    expect(
-      core.fixture.calls.where((m) => m == 'closeQrCapture'),
-      hasLength(1),
-    );
+    expect(core.fixture.resourceCalls('camera', 'closeResource'), hasLength(1));
     expect(values, isEmpty);
     expect(find.byType(Texture), findsNothing);
   });
@@ -64,15 +61,12 @@ void _registerController() {
     await tester.pumpWidget(const SizedBox());
     await _controllerUntil(
       tester,
-      () => core.fixture.calls.contains('closeQrCapture'),
+      () => core.fixture.resourceCalls('camera', 'closeResource').isNotEmpty,
     );
     expect(core.fixture.nativeResources, isNotEmpty);
     drain.complete();
     await _controllerUntil(tester, () => core.fixture.nativeResources.isEmpty);
-    expect(
-      core.fixture.calls.where((m) => m == 'closeQrCapture'),
-      hasLength(1),
-    );
+    expect(core.fixture.resourceCalls('camera', 'closeResource'), hasLength(1));
   });
   testWidgets('更换SDK前先关闭前一个预览，不向新页面交付旧流', (tester) async {
     final peer = await CitizenSdk.open(modules: CitizenSdkModules.qr);
@@ -89,17 +83,14 @@ void _registerController() {
       await tester.pumpWidget(_controllerView(peer));
       await _controllerUntil(
         tester,
-        () => core.fixture.calls.contains('closeQrCapture'),
+        () => core.fixture.resourceCalls('camera', 'closeResource').isNotEmpty,
       );
-      expect(
-        core.fixture.calls.where((m) => m == 'openQrCapture'),
-        hasLength(1),
-      );
+      expect(core.fixture.calls.where((m) => m == 'openCapture'), hasLength(1));
       expect(core.fixture.nativeResources, contains('$oldHost:camera'));
       drain.complete();
       await _controllerUntil(
         tester,
-        () => core.fixture.calls.where((m) => m == 'openQrCapture').length == 2,
+        () => core.fixture.calls.where((m) => m == 'openCapture').length == 2,
       );
       expect(core.fixture.nativeResources, isNot(contains('$oldHost:camera')));
       expect(core.fixture.nativeResources, contains('$newHost:camera'));
@@ -109,7 +100,7 @@ void _registerController() {
         () => core.fixture.nativeResources.isEmpty,
       );
       expect(
-        core.fixture.calls.where((m) => m == 'closeQrCapture'),
+        core.fixture.resourceCalls('camera', 'closeResource'),
         hasLength(2),
       );
     } finally {
@@ -190,13 +181,10 @@ void _registerPreview() {
       expect(size.height, 640);
       expect((size.child! as Texture).textureId, 4);
     }
-    expect(core.fixture.calls.where((m) => m == 'openQrCapture'), hasLength(1));
+    expect(core.fixture.calls.where((m) => m == 'openCapture'), hasLength(1));
     await tester.pumpWidget(const SizedBox());
     await _until(tester, () => core.fixture.nativeResources.isEmpty);
-    expect(
-      core.fixture.calls.where((m) => m == 'closeQrCapture'),
-      hasLength(1),
-    );
+    expect(core.fixture.resourceCalls('camera', 'closeResource'), hasLength(1));
   });
   testWidgets('SDK纹理与结构化扫码结果原样转发', (tester) async {
     final values = <CitizenQrScanResult>[];
@@ -230,23 +218,20 @@ void _registerPreview() {
     await tester.pumpWidget(_view(core.sdk));
     await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);
     final before = core.fixture.calls
-        .where((m) => m == 'pauseQrCapture')
+        .where((m) => m == 'pauseCapture')
         .length;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await _until(
       tester,
       () =>
-          core.fixture.calls.where((m) => m == 'pauseQrCapture').length >
+          core.fixture.calls.where((m) => m == 'pauseCapture').length >
           before,
     );
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await _until(tester, () => core.fixture.calls.contains('resumeQrCapture'));
+    await _until(tester, () => core.fixture.calls.contains('resumeCapture'));
     await tester.pumpWidget(const SizedBox());
     await _until(tester, () => core.fixture.nativeResources.isEmpty);
-    expect(
-      core.fixture.calls.where((m) => m == 'closeQrCapture'),
-      hasLength(1),
-    );
+    expect(core.fixture.resourceCalls('camera', 'closeResource'), hasLength(1));
   });
   testWidgets('换轮排空旧资源时不投递旧错误，新轮真实错误仍投递', (tester) async {
     final failures = <ScannerFailure>[];
@@ -275,7 +260,7 @@ void _registerPreview() {
     drain.complete();
     await _until(
       tester,
-      () => core.fixture.calls.where((x) => x == 'openQrCapture').length == 2,
+      () => core.fixture.calls.where((x) => x == 'openCapture').length == 2,
     );
     await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);
     core.fixture.emit('qrCaptureError', [

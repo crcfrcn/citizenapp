@@ -1,5 +1,7 @@
 // 配置App Android正式身份、Release构建及设备测试和原生依赖。 / Configure App Android official identity, Release build and device testing and native dependency.
 
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // 当前原锁使用Flutter官方支持的KGP配置。 / The current original lockfile uses the KGP configuration officially supported by Flutter.
@@ -7,6 +9,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+
+// 正式SDK的版本和Maven路径来自本轮选版回执，两个构建入口共用。
+val citizenSdk = Properties().apply {
+    rootProject.file("../native/citizensdk.properties").inputStream().use { load(it) }
+}
+repositories { maven { url = uri(citizenSdk.getProperty("repository")) } }
 
 android {
     namespace = "com.crcfrcn.citizenapp"
@@ -68,6 +76,7 @@ android {
 }
 
 dependencies {
+    implementation("org.citizen.sdk:citizensdk:" + citizenSdk.getProperty("version"))
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("androidx.core:core:1.13.1")
     // 广场视频只走系统硬件 MediaCodec；Media3 提供受控的解码、缩放和 HEVC 编码帧管线。 / Square video only uses the system hardware MediaCodec; Media3 provides controlled decoding, scaling and HEVC encoding frame pipelines.

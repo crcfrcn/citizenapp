@@ -5,7 +5,7 @@ import 'package:citizen_offchain/bank.dart'
     show ClearingBankBinding, ClearingBankDirectory;
 import 'package:citizen_offchain/rpc.dart'
     show ClearingBalance, ClearingBalances;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';

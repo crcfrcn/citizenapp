@@ -3,7 +3,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/draft/store.dart';
 import 'package:citizen_square/media/store.dart';
 import 'package:citizen_square/post/models.dart';

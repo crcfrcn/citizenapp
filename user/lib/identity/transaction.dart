@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_chain/service.dart' show CitizenIdentityChainReader;
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 

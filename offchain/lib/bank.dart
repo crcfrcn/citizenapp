@@ -1,7 +1,7 @@
 // 清算行目录、绑定快照及本地缓存。 / Clearing line directory, binding snapshot and local cache.
 
 import 'dart:convert';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_citizen/institution/data.dart' show Institution;
 import 'package:citizen_citizen/institution/service.dart'
     show InstitutionRepository;

@@ -20,7 +20,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' as store;
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
@@ -374,7 +374,6 @@ void suite122() {
       body: CitizenQrDocument(
         kind: CitizenQrKind.userContact,
         canonicalText: '',
-        scanPurposeMask: 0,
         cidNumber: 'CID-2',
         accountId: accountId,
       ),

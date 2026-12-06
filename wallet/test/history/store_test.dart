@@ -1,7 +1,7 @@
 // 验证本地交易记录状态。 / Verify the status of local transaction records.
 
 import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' show UserIsar;
 import 'package:citizen_storage/user.dart'
     as wallet_store

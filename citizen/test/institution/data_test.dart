@@ -25,7 +25,7 @@ import 'package:citizen_citizen/institution/codec.dart'
 import 'package:citizen_citizen/institution/service.dart'
     show InstitutionChainService;
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 void main() {
   group('institution_info_test', _registerInfo);

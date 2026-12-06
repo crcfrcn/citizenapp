@@ -2,7 +2,7 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 // 按Runtime metadata构造清算绑定、存取款及切换调用并交SDK执行。 / According to Runtime metadata to construct settlement binding, deposit and withdrawal and switch calls and submit to SDK for execution.
 

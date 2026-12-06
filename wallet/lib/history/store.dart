@@ -1,6 +1,6 @@
 // 本地交易记录及状态存储。 / Local transaction records and status storage.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show WalletCursor, Entry;
 import 'dart:async';
 import 'package:flutter/foundation.dart';

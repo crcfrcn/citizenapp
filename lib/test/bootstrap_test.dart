@@ -5,7 +5,7 @@ import 'package:chat/chat.dart' as chat;
 import 'dart:io';
 import 'dart:async';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizenapp/main.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
@@ -340,7 +340,7 @@ void main() {
       final source = File(path).readAsStringSync();
       expect(
         source,
-        contains('package:citizen_sdk/citizen_sdk.dart'),
+        contains('package:citizen_system/sdk.dart'),
         reason: path,
       );
       expect(source, isNot(contains('WalletManager')), reason: path);

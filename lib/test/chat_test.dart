@@ -19,7 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/identity/state.dart'
     show FinalizedIdentity, FinalizedIdentityResolver, CidBusinessGate;
 import 'package:citizen_testing/sdk.dart';

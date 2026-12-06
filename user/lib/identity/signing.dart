@@ -1,6 +1,6 @@
 // 审阅身份授权载荷并核验、准备签名响应。 / Review the identity authorization payload and verify and prepare the signature response.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:citizen_scanner/sign.dart';
 import 'dart:typed_data';

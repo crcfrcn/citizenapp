@@ -3,8 +3,7 @@
 import 'dart:typed_data';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_citizen/institution/data.dart'
@@ -105,7 +104,7 @@ class Chain extends TestChainReads {
   Uint8List? events = eventBytes();
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) =>
-      CitizenSdkTestFixture.runtimeContext(ref);
+      TestSdkBoundary.runtimeContext(ref);
   @override
   Future<Uint8List?> getSystemEvents(CitizenBlockRef ref) async {
     expect(ref, same(block));
@@ -137,7 +136,7 @@ void main() {
         final service = MultisigTransferService(
           network: testCitizenNetwork,
           buildCall: _buildCall,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
           getStorageKeysPaged: chain.getStorageKeysPaged,
           getStorage: chain.getStorage,
@@ -195,7 +194,7 @@ void main() {
           return MultisigTransferService(
             network: testCitizenNetwork,
             buildCall: _buildCall,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
             getStorageKeysPaged: reads0.getStorageKeysPaged,
             getStorage: reads0.getStorage,
@@ -282,7 +281,7 @@ void main() {
               service = MultisigTransferService(
                 network: testCitizenNetwork,
                 buildCall: _buildCall,
-                getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
                 getStorageKeysPaged: chain.getStorageKeysPaged,
                 getStorage: chain.getStorage,
@@ -332,7 +331,7 @@ void main() {
             return MultisigTransferService(
               network: testCitizenNetwork,
               buildCall: _buildCall,
-              getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: reads0.getFinalizedHead,
               getStorageKeysPaged: reads0.getStorageKeysPaged,
               getStorage: reads0.getStorage,
@@ -385,7 +384,7 @@ void main() {
         MultisigTransferService(
           network: testCitizenNetwork,
           buildCall: _buildCall,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
           getStorageKeysPaged: chain.getStorageKeysPaged,
           getStorage: chain.getStorage,
@@ -422,7 +421,7 @@ void main() {
             return MultisigTransferService(
               network: testCitizenNetwork,
               buildCall: _buildCall,
-              getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: chain.getFinalizedHead,
               getStorageKeysPaged: chain.getStorageKeysPaged,
               getStorage: chain.getStorage,
@@ -458,7 +457,7 @@ void main() {
       final service = MultisigTransferService(
         network: testCitizenNetwork,
         buildCall: _buildCall,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         getFinalizedHead: chain.getFinalizedHead,
         getStorageKeysPaged: chain.getStorageKeysPaged,
         getStorage: chain.getStorage,
@@ -506,7 +505,7 @@ Future<Uint8List> _buildCall(
   String method,
   Object fields,
 ) async {
-  final runtime = await CitizenSdkTestFixture.runtimeContext(
+  final runtime = await TestSdkBoundary.runtimeContext(
     CitizenBlockRef(
       hash: '0x${'11' * 32}',
       number: BigInt.one,

@@ -1,7 +1,7 @@
 import 'package:provider/provider.dart';
 // 内部投票服务及投票组件。 / Internal voting service and voting components.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_citizen/proposal/data.dart' show EligibleVoterTicket;

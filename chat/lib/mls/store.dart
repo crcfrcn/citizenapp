@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:chat/mls/native.dart';
 import 'package:chat/mls/protocol.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';

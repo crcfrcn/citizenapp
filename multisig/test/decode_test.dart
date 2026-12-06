@@ -2,13 +2,13 @@
 
 import 'package:citizen_citizen/runtime/detail.dart'
     show RuntimeUpgradeDetailPage;
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_testing/sdk.dart';
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
@@ -57,7 +57,6 @@ import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_multisig/detail.dart' show MultisigTransferDetailPage;
 import 'package:citizen_multisig/data.dart' show TransferProposalInfo;
 
-import 'package:citizen_testing/sdk.dart';
 
 // 验证多签详情解码、就绪及重试，并覆盖分页和投票时序。 / Verify the decoding, readiness and retry of multi-sign details, and cover the page and voting timing.
 
@@ -267,7 +266,7 @@ class _PageFeed extends MultisigTransferProposalFeed {
           return MultisigTransferService(
             network: testCitizenNetwork,
             buildCall: _buildCall,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
             getStorageKeysPaged: reads0.getStorageKeysPaged,
             getStorage: reads0.getStorage,
@@ -398,7 +397,7 @@ class _PageContext extends ProposalContextResolver {
 
 // 业务只读事实夹具；SDK会话本身仍来自真实Core，不实现SDK平台接口。 / Read-only business-fact fixtures; the SDK session still comes from the actual Core, without implementing the SDK platform interface.
 class _PageReads {
-  final physical = CitizenSdkTestFixture();
+  final physical = TestSdkBoundary();
   final controller = StreamController<CitizenSdkEvent>.broadcast();
   int sequence = 1, revision = 1;
   bool ready = true;
@@ -1131,7 +1130,7 @@ void main() {
     final reads = TestChainReads();
     final admins = InstitutionChainService(
       network: testCitizenNetwork,
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: reads.getFinalizedHead,
       getStorageKeysPaged: reads.getStorageKeysPaged,
       getStorageBatch: reads.getStorageBatch,
@@ -1666,7 +1665,7 @@ void main() {
     return MultisigTransferService(
       network: testCitizenNetwork,
       buildCall: _buildCall,
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: reads0.getFinalizedHead,
       getStorageKeysPaged: reads0.getStorageKeysPaged,
       getStorage: reads0.getStorage,
@@ -1768,7 +1767,7 @@ void main() {
       return MultisigTransferService(
         network: testCitizenNetwork,
         buildCall: _buildCall,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         getFinalizedHead: reads0.getFinalizedHead,
         getStorageKeysPaged: reads0.getStorageKeysPaged,
         getStorage: reads0.getStorage,
@@ -1802,7 +1801,7 @@ void main() {
         return MultisigTransferService(
           network: testCitizenNetwork,
           buildCall: _buildCall,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: reads0.getFinalizedHead,
           getStorageKeysPaged: reads0.getStorageKeysPaged,
           getStorage: reads0.getStorage,
@@ -1838,7 +1837,7 @@ void main() {
       return MultisigTransferService(
         network: testCitizenNetwork,
         buildCall: _buildCall,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         getFinalizedHead: reads0.getFinalizedHead,
         getStorageKeysPaged: reads0.getStorageKeysPaged,
         getStorage: reads0.getStorage,
@@ -1872,7 +1871,7 @@ void main() {
         return MultisigTransferService(
           network: testCitizenNetwork,
           buildCall: _buildCall,
-          getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: reads0.getFinalizedHead,
           getStorageKeysPaged: reads0.getStorageKeysPaged,
           getStorage: reads0.getStorage,
@@ -1991,7 +1990,7 @@ void main() {
     ]);
     final rpc = _RawStorageChain(raw);
     final query = ProposalQueryService(
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getSystemEvents: rpc.getSystemEvents,
       getRuntimeContext: rpc.getRuntimeContext,
       getFinalizedHead: rpc.getFinalizedHead,
@@ -2022,7 +2021,7 @@ void main() {
       [person],
     );
 
-    final runtime = await CitizenSdkTestFixture.runtimeContext(
+    final runtime = await TestSdkBoundary.runtimeContext(
       await rpc.getFinalizedHead(),
     );
     final key = runtime.storageKey('VotingEngine', 'RoleVoters', [
@@ -2354,7 +2353,7 @@ void _proposalDiagnosticsTests() {
           return MultisigTransferService(
             network: testCitizenNetwork,
             buildCall: _buildCall,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: chain.getFinalizedHead,
             getStorageKeysPaged: chain.getStorageKeysPaged,
             getStorage: chain.getStorage,
@@ -2408,7 +2407,7 @@ void _proposalDiagnosticsTests() {
           return MultisigTransferService(
             network: testCitizenNetwork,
             buildCall: _buildCall,
-            getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: chain.getFinalizedHead,
             getStorageKeysPaged: chain.getStorageKeysPaged,
             getStorage: chain.getStorage,
@@ -2448,7 +2447,7 @@ void _proposalDiagnosticsTests() {
       return MultisigTransferService(
         network: testCitizenNetwork,
         buildCall: _buildCall,
-        getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         getFinalizedHead: reads0.getFinalizedHead,
         getStorageKeysPaged: reads0.getStorageKeysPaged,
         getStorage: reads0.getStorage,
@@ -2657,7 +2656,7 @@ Future<Uint8List> _buildCall(
   String method,
   Object fields,
 ) async {
-  final runtime = await CitizenSdkTestFixture.runtimeContext(
+  final runtime = await TestSdkBoundary.runtimeContext(
     CitizenBlockRef(
       hash: '0x${'11' * 32}',
       number: BigInt.one,

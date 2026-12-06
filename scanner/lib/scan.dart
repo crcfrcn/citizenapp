@@ -3,7 +3,7 @@
 import 'dart:async';
 
 import 'package:citizen_scanner/scanner.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';

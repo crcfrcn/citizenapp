@@ -4,8 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_citizen/proposal/vote.dart'
     show InternalVoteQueryService, InternalVoteService;
@@ -64,7 +63,7 @@ void _registerQuery() {
           final reads0 = QueryChain();
           return InternalVoteQueryService(
             getFinalizedHead: reads0.getFinalizedHead,
-            getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.runtimeContext,
             getStorage: reads0.getStorage,
             getStorageBatch: reads0.getStorageBatch,
             block: queryBlock,
@@ -76,7 +75,7 @@ void _registerQuery() {
       expect(
         await InternalVoteQueryService(
           getFinalizedHead: chain.getFinalizedHead,
-          getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getRuntimeContext: TestSdkBoundary.runtimeContext,
           getStorage: chain.getStorage,
           getStorageBatch: chain.getStorageBatch,
           block: queryBlock,
@@ -97,7 +96,7 @@ void _registerQuery() {
       await expectLater(
         InternalVoteQueryService(
           getFinalizedHead: chain.getFinalizedHead,
-          getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getRuntimeContext: TestSdkBoundary.runtimeContext,
           getStorage: chain.getStorage,
           getStorageBatch: chain.getStorageBatch,
         ).fetchAdminVote(BigInt.from(7), account),
@@ -109,7 +108,7 @@ void _registerQuery() {
     final chain = QueryChain();
     await InternalVoteQueryService(
       getFinalizedHead: chain.getFinalizedHead,
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       getStorage: chain.getStorage,
       getStorageBatch: chain.getStorageBatch,
     ).fetchInstitutionTicketVote(
@@ -138,7 +137,7 @@ void _registerQuery() {
     );
     final result = await InternalVoteQueryService(
       getFinalizedHead: chain.getFinalizedHead,
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       getStorage: chain.getStorage,
       getStorageBatch: chain.getStorageBatch,
     ).fetchAdminVotesBatch(BigInt.from(7), [...accounts, accounts.first]);
@@ -153,7 +152,7 @@ void _registerQuery() {
         final reads0 = QueryChain()..short = true;
         return InternalVoteQueryService(
           getFinalizedHead: reads0.getFinalizedHead,
-          getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getRuntimeContext: TestSdkBoundary.runtimeContext,
           getStorage: reads0.getStorage,
           getStorageBatch: reads0.getStorageBatch,
         );
@@ -167,7 +166,7 @@ void _registerQuery() {
           final reads0 = QueryChain();
           return InternalVoteQueryService(
             getFinalizedHead: reads0.getFinalizedHead,
-            getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.runtimeContext,
             getStorage: reads0.getStorage,
             getStorageBatch: reads0.getStorageBatch,
           );
@@ -179,7 +178,7 @@ void _registerQuery() {
     await expectLater(
       InternalVoteQueryService(
         getFinalizedHead: chain.getFinalizedHead,
-        getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
         getStorage: chain.getStorage,
         getStorageBatch: chain.getStorageBatch,
       ).fetchInstitutionTicketVote(BigInt.from(7), 'CID', '', account),
@@ -188,7 +187,7 @@ void _registerQuery() {
     await expectLater(
       InternalVoteQueryService(
         getFinalizedHead: chain.getFinalizedHead,
-        getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
         getStorage: chain.getStorage,
         getStorageBatch: chain.getStorageBatch,
       ).fetchAdminVote(BigInt.from(-1), account),
@@ -307,7 +306,7 @@ class Chain extends TestChainReads {
 
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) =>
-      CitizenSdkTestFixture.runtimeContext(contextBlock ?? ref);
+      TestSdkBoundary.runtimeContext(contextBlock ?? ref);
   @override
   Future<Uint8List?> getStorage(CitizenBlockRef ref, Uint8List key) async {
     reads.add(ref);
@@ -343,7 +342,7 @@ void _registerService() {
                 block: block,
                 getSystemEvents: chain.getSystemEvents,
                 getRuntimeContext: chain.getRuntimeContext,
-                getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
@@ -390,7 +389,7 @@ void _registerService() {
                 block: block,
                 getSystemEvents: reads0.getSystemEvents,
                 getRuntimeContext: reads0.getRuntimeContext,
-                getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: reads0.getFinalizedHead,
                 getStorage: reads0.getStorage,
                 getStorageBatch: reads0.getStorageBatch,
@@ -457,7 +456,7 @@ void _registerService() {
                 block: block,
                 getSystemEvents: chain.getSystemEvents,
                 getRuntimeContext: chain.getRuntimeContext,
-                getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
@@ -493,7 +492,7 @@ void _registerService() {
                 block: block,
                 getSystemEvents: reads0.getSystemEvents,
                 getRuntimeContext: reads0.getRuntimeContext,
-                getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: reads0.getFinalizedHead,
                 getStorage: reads0.getStorage,
                 getStorageBatch: reads0.getStorageBatch,
@@ -536,7 +535,7 @@ void _registerService() {
               block: block,
               getSystemEvents: chain.getSystemEvents,
               getRuntimeContext: chain.getRuntimeContext,
-              getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: chain.getFinalizedHead,
               getStorage: chain.getStorage,
               getStorageBatch: chain.getStorageBatch,
@@ -576,7 +575,7 @@ void _registerService() {
               block: block,
               getSystemEvents: reads0.getSystemEvents,
               getRuntimeContext: reads0.getRuntimeContext,
-              getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: reads0.getFinalizedHead,
               getStorage: reads0.getStorage,
               getStorageBatch: reads0.getStorageBatch,
@@ -608,7 +607,7 @@ Future<Uint8List> _buildCall(
   String method,
   Object fields,
 ) async {
-  final runtime = await CitizenSdkTestFixture.runtimeContext(
+  final runtime = await TestSdkBoundary.runtimeContext(
     CitizenBlockRef(
       hash: '0x${'11' * 32}',
       number: BigInt.one,

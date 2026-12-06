@@ -10,7 +10,7 @@ import 'package:citizen_citizen/public/data.dart'
     show PublicProvinceItem, publicProvinceItems;
 import 'package:citizen_citizen/legislation/reader.dart' show LawReaderPage;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_citizen/legislation/data.dart'
     show LawRegion, LawStatus, LawTier;

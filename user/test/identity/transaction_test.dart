@@ -1,8 +1,7 @@
 // 验证身份交易构造、准备及最终结果处理。 / Verify the structure, preparation and final result processing of identity transactions.
 
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_user/identity/transaction.dart' show CitizenIdentityTransaction;
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +12,7 @@ CitizenIdentityTransaction _transaction(TestChainReads chain) => (() {
   final reads0 = TestTransactionCalls();
   return CitizenIdentityTransaction(
     getFinalizedHead: chain.getFinalizedHead,
-    getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+    getRuntimeContext: TestSdkBoundary.runtimeContext,
     getGenesisHash: chain.getGenesisHash,
     getStorageBatch: chain.getStorageBatch,
     prepareTransaction: reads0.prepareTransaction,
@@ -36,7 +35,7 @@ void main() {
   TestCitizenSdkHarness();
   late CitizenRuntimeContext runtime;
   setUpAll(() async {
-    runtime = await CitizenSdkTestFixture.runtimeContext(
+    runtime = await TestSdkBoundary.runtimeContext(
       _finalized('0x${'01' * 32}'),
     );
   });

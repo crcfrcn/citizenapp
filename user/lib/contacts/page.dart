@@ -1,7 +1,7 @@
 // 展示通讯录及联系人选择、私聊、转账和备注操作。 / Display address book and contact selection, private chat, transfer and note operations.
 
 import 'package:citizen_system/format.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_scanner/sign.dart' show signCitizenPayload;
 import 'package:citizen_user/contacts/service.dart'
     show

@@ -1,7 +1,7 @@
 // 原升级提案详情。 / Details of the original upgrade proposal.
 
 import 'package:citizen_system/security/access.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 

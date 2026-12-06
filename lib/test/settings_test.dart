@@ -21,8 +21,8 @@ import 'package:citizen_user/context.dart'
 
 import 'package:citizen_user/identity/session.dart'
     show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart' show CitizenSdkTestFixture;
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_testing/sdk.dart' show TestSdkBoundary;
 import 'package:citizen_system/security/storage.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/language.dart';
@@ -748,7 +748,7 @@ void _registerHome() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final network = CitizenSdkTestFixture.network('CN');
+    final network = TestSdkBoundary.network('CN');
     final countries = CitizenSdk.networks();
     expect(countries, hasLength(195));
     expect(countries.where((v) => v.enabled).map((v) => v.countryCode), ['CN']);

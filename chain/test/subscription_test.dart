@@ -5,8 +5,8 @@ import 'dart:typed_data';
 
 import 'package:citizen_chain/service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_testing/sdk.dart';
 
 String _hex(Uint8List bytes) =>
     bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
@@ -19,7 +19,7 @@ Uint8List _bytes(String hex) => Uint8List.fromList([
 void main() {
   late CitizenRuntimeContext runtime;
   setUpAll(() async {
-    runtime = await CitizenSdkTestFixture.runtimeContext(
+    runtime = await TestSdkBoundary.runtimeContext(
       CitizenBlockRef(
         hash: '0x${'11' * 32}',
         number: BigInt.one,

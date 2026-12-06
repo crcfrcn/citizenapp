@@ -1,6 +1,6 @@
 // 转账提案详情页面。 / Details page of the transfer proposal.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 

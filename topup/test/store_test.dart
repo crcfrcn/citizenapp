@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:citizen_testing/reference_keyring.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' as storage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

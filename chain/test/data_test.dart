@@ -1,6 +1,6 @@
 // 验证快照持久化、链账户隔离、块序及损坏记录处理。 / Verify snapshot persistence, chain account isolation, block order and damage record processing.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_testing/database.dart';

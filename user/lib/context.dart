@@ -1,7 +1,7 @@
 // 定义当前用户快照、公开绑定及跨功能导航接口。 / Define the current user snapshot, public binding and cross-functional navigation interface.
 
 import 'package:citizen_system/security/access.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_user/identity/state.dart' show IdentityBadgeSnapshot, IdentityBadgeSnapshotStore;
 import 'dart:convert';

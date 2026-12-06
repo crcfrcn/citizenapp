@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:citizen_offchain/rpc.dart'
     show ClearingBalances, OffchainClearingBankRpc;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_testing/sdk.dart'
     show testCitizenNetwork, testCitizenAccountId;

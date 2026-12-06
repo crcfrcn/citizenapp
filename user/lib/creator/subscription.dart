@@ -2,7 +2,7 @@
 
 import 'package:citizen_user/creator/service.dart' show CreatorApi, CreatorApiException, CreatorApiHttp, CreatorSubscriptionState, CreatorView, creatorPlanFromChain;
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/api.dart' show SquareSession;

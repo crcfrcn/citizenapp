@@ -1,6 +1,6 @@
 // 个人多签创建、注销及生命周期界面。 / Personal multi-sign creation, logout and lifecycle interface.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:citizen_scanner/scan.dart';

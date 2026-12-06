@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:citizen_network/auth.dart' show bytesToHex, hexToBytes;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/post/store.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:citizen_testing/chat/runtime.dart';

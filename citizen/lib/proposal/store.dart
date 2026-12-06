@@ -1,7 +1,7 @@
 // 提案及详情本地存储。 / Proposals and details are stored locally.
 
 import 'package:isar_community/isar.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart'
     as wallet_store
     show Proposal, ProposalList, Summary;

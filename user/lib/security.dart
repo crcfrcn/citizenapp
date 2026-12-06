@@ -3,7 +3,7 @@
 import 'package:citizen_scanner/sign.dart' show PayloadSigner;
 import 'package:citizen_system/security/access.dart';
 import 'dart:convert';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:citizen_network/auth.dart';
 import 'package:citizen_user/context.dart' show IdentityBinding;

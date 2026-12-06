@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:citizen_scanner/display.dart' show AppQrImage, QrReviewFields;
 import 'package:citizen_scanner/scanner.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';

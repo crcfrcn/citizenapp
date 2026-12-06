@@ -1,6 +1,6 @@
 // 付款意图模型及原编码规则。 / Payment intention model and original coding rules.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:math';
 import 'dart:typed_data';
 

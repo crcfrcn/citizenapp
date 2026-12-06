@@ -2,7 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_wallet/account/page.dart' show ImportColdWalletPage;
 import 'package:citizen_system/theme.dart';

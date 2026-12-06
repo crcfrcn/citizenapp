@@ -25,7 +25,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 // 定义公开用户资料、关系条目及资料图片键解析模型。 / Define the analysis model of public user information, relationship entries and data picture keys.
 

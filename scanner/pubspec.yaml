@@ -11,11 +11,6 @@ dependencies:
   language:
     path: ../../citizenchain/crates/language
   citizen_assets: any
-  citizen_sdk:
-    git:
-      url: https://github.com/crcfrcn/citizensdk.git
-      path: .
-      ref: e8815d929a2c897481710d1c9563db8cae6fdc5a
   citizen_system: any
   flutter:
     sdk: flutter

@@ -5,8 +5,8 @@ import 'dart:typed_data';
 
 import 'package:polkadart/polkadart.dart' show Hasher;
 import 'package:substrate_metadata/substrate_metadata.dart' as metadata;
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_onchain/service.dart'
     show
@@ -18,7 +18,6 @@ import 'package:citizen_onchain/service.dart'
         OnchainPaymentService;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
 
 void main() {
@@ -38,6 +37,7 @@ class _Reader extends CitizenIdentityChainReader {
   Future<CitizenBindingChainSnapshot?> readBindingByCidNumber(
     String cid, {
     CitizenBlockRef? at,
+    CitizenRuntimeContext? runtime,
   }) async {
     expect(cid, _cid);
     reads++;
@@ -397,7 +397,7 @@ OnchainPaymentService _transferService({
 }) => OnchainPaymentService(
   network: testCitizenNetwork,
   getBestHead: () async => _best,
-  getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+  getRuntimeContext: TestSdkBoundary.runtimeContext,
   getWalletState: () => testCitizenOperation(testCitizenWalletState),
   prepareTransaction: (source, call) async {
     onCall?.call(call);

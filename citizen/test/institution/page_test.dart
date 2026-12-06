@@ -35,7 +35,7 @@ import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' as app_store show Entity;
 
 import 'package:citizen_citizen/institution/page.dart'

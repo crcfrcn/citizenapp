@@ -17,7 +17,7 @@ import 'package:citizen_topup/api.dart';
 import 'package:citizen_topup/web.dart';
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_system/log.dart';
-import 'package:citizen_sdk/citizen_sdk.dart'
+import 'package:citizen_system/sdk.dart'
     show CitizenNetwork, CitizenSdkErrorCode;
 
 // 验证精确充值报价、固定配置指纹及六条币轨的单轮验款。 / Verify the accurate recharge quotation, fixed configuration fingerprints and single-round verification of six currency tracks.

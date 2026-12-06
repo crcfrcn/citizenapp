@@ -2,7 +2,7 @@
 
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_user/profile/action.dart' show SquareActionSignError, SquareActionSignException, SquareActionSignService, decodeSquareActionPayload;
 import 'package:flutter/widgets.dart';

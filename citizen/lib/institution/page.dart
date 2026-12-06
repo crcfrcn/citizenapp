@@ -3,7 +3,7 @@
 import 'package:citizen_system/format.dart';
 import 'package:citizen_widgets/balance.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 

@@ -2,7 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:language/language.dart';
 
 // 介绍运行时升级发起和投票流程，保留移动端只读入口。 / Introduce the launch-time upgrade launch and voting process, and keep the mobile read-only entrance.

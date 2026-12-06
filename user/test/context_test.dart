@@ -6,7 +6,7 @@ import 'package:citizen_user/security.dart'
 import 'package:citizen_testing/sdk.dart';
 import 'dart:async';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_user/context.dart'
     show CurrentUserContext, IdentityBinding;

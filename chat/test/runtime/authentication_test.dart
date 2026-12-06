@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:chat/chat.dart' as chat;
 import 'package:chat/chat.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/chat/authentication.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_testing/sdk.dart';

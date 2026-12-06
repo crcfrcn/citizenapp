@@ -2,7 +2,7 @@ import 'sdk.dart' show testCitizenNetwork;
 import 'dart:typed_data';
 import 'package:sr25519/sr25519.dart' as reference;
 import 'package:substrate_bip39/substrate_bip39.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 class ReferenceKeyring {
   static ReferenceKeyring get sr25519 => ReferenceKeyring();

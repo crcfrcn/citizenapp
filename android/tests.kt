@@ -416,6 +416,27 @@ class MlsTransportSecurityInstrumentedTest {
 /** 使用生产原生CAS，测试根严格隔离，绝不读写用户的正式registration记录。 / Use the native CAS for production, strictly isolate the test root, and never read or write the user's official registration records. */
 @RunWith(AndroidJUnit4::class)
 class RegistrationRecordSecurityInstrumentedTest {
+    @Test fun sdkPublicResourcesAndPurposeStayOwnedBySdk() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "sdk-contract-" + UUID.randomUUID()).also { check(it.mkdirs()) }
+        val sdk = org.citizen.sdk.CitizenSdk.open(context, modules = org.citizen.sdk.CitizenSdkModules.QR, storageRoot = root)
+        try {
+            assertTrue(org.citizen.sdk.CitizenSdk.defaultAccountDerivation.value in 1..2)
+            assertEquals(10, sdk.getCapabilities().statuses.size)
+            val account = ByteArray(32) { 7 }
+            val text = sdk.qrEncodeAccountId(account)
+            val parsed = sdk.parseForPurpose(text, org.citizen.sdk.CitizenQrScanPurpose.COLD_ACCOUNT_IMPORT)
+            assertEquals(5, parsed.document.kind)
+            assertArrayEquals(account, text.let { (sdk.qrParse(it).content as org.citizen.sdk.CitizenQrDocument.Content.AccountId).accountId.let { hex -> hex.removePrefix("0x").chunked(2).map { it.toInt(16).toByte() }.toByteArray() } })
+            val encoder = sdk.qrEncoder(text)
+            val frame = encoder.next()
+            assertTrue(frame.text.isNotEmpty())
+            encoder.close(); encoder.close()
+            try { encoder.next(); fail("closed QR transport accepted work") } catch (_: IllegalStateException) { }
+            try { sdk.parseForPurpose("invalid", org.citizen.sdk.CitizenQrScanPurpose.COLD_ACCOUNT_IMPORT); fail("invalid QR accepted") } catch (_: org.citizen.sdk.CitizenSdkException) { }
+        } finally { sdk.close(); check(root.deleteRecursively()) }
+    }
+
     @Test fun nativeRecordWhitelistSeparatesMainAndAuxiliaryFiles() {
         assertTrue(isCitizenProtectedRecordName("registration.json"))
         assertFalse(isCitizenProtectedRecordName("unknown.json"))

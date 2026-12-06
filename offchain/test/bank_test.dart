@@ -15,8 +15,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_offchain/chain.dart' show OnchainClearingBankChain;
 import 'package:citizen_offchain/settings.dart'
     show BindClearingBankPage, ClearingBankSettingsPage;
@@ -25,7 +25,6 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:citizen_testing/language.dart';
 import 'package:flutter/material.dart';
 
-import 'package:citizen_testing/sdk.dart';
 
 void main() {
   group('clearing_bank_prefs_test', _registerPrefs);
@@ -246,7 +245,7 @@ void _registerSettings() {
       '0x0000000000000000000000000000000000000000000000000000000000000000';
 
   test('绑定和切换按 Runtime metadata 编码机构 CID', () async {
-    final runtime = await CitizenSdkTestFixture.runtimeContext(
+    final runtime = await TestSdkBoundary.runtimeContext(
       _block(CitizenBlockFinality.best),
     );
     final stop = StateError('只验证交易准备前的字节');
@@ -292,7 +291,7 @@ void _registerSettings() {
 
   test('从同一 finalized 块读取 CID，区分无绑定和损坏值', () async {
     final block = _block(CitizenBlockFinality.finalized);
-    final runtime = await CitizenSdkTestFixture.runtimeContext(block);
+    final runtime = await TestSdkBoundary.runtimeContext(block);
     final key = runtime.storageKey('Offchain', 'UserBank', [
       citizenAccountIdBytes(accountId),
     ]);
@@ -350,7 +349,7 @@ void _registerSettings() {
 
   test('当前绑定和节点同块读取，缺节点不得视为未绑定', () async {
     final block = _block(CitizenBlockFinality.finalized);
-    final runtime = await CitizenSdkTestFixture.runtimeContext(block);
+    final runtime = await TestSdkBoundary.runtimeContext(block);
     final accountKey = runtime.storageKey('Offchain', 'UserBank', [
       citizenAccountIdBytes(accountId),
     ]);
@@ -419,7 +418,7 @@ void _registerSettings() {
       number: BigInt.one,
       finality: CitizenBlockFinality.best,
     );
-    final runtime = await CitizenSdkTestFixture.runtimeContext(block);
+    final runtime = await TestSdkBoundary.runtimeContext(block);
     final stop = StateError('只验证交易准备前的字节');
     late Uint8List encoded;
     final chain = OnchainClearingBankChain(
@@ -455,7 +454,7 @@ void _registerSettings() {
             return ClearingBankDirectory(
               network: testCitizenNetwork,
               getFinalizedHead: reads0.getFinalizedHead,
-              getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getRuntimeContext: TestSdkBoundary.runtimeContext,
               getStorage: reads0.getStorage,
               getStorageKeysPaged: reads0.getStorageKeysPaged,
               getStorageBatch: reads0.getStorageBatch,
@@ -608,7 +607,7 @@ void _registerSettings() {
       final signer = citizenAccountIdBytes(account);
       final block = _block(CitizenBlockFinality.finalized);
       final best = _block(CitizenBlockFinality.best);
-      final runtime = await CitizenSdkTestFixture.runtimeContext(best);
+      final runtime = await TestSdkBoundary.runtimeContext(best);
       final txid = Uint8List.fromList(List.filled(32, 0xab));
       final chain = OnchainClearingBankChain(
         buildCall: (pallet, method, fields) async {

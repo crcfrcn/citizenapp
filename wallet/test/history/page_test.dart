@@ -1,5 +1,5 @@
 import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
-import 'package:citizen_sdk/citizen_sdk.dart'
+import 'package:citizen_system/sdk.dart'
     show CitizenNetwork, citizenCc58FromAccountId;
 import 'package:provider/provider.dart';
 // 验证交易记录页面。 / Verify the transaction record page.

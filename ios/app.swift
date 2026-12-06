@@ -3,6 +3,7 @@
 // 装配iOS原生通道，处理推送、屏幕保护、网络变化和钱包回跳及后台任务。 / Assemble iOS native channels to handle push, screen protection, network changes, wallet bounce and background tasks.
 
 import Flutter
+import CitizenSDK
 import OSLog
 import StoreKit
 import Security
@@ -15,6 +16,7 @@ import UserNotifications
   private var blurView: UIVisualEffectView?
   private var screenshotProtectionEnabled = false
   // 产品专用原生通道由 AppDelegate 强引用；钱包严档由共享 Flutter 插件自动注册。 / The product-specific native channel is strongly referenced by AppDelegate; the wallet strict file is automatically registered by the shared Flutter plug-in.
+  private var sdkChannel: CitizenAppSdkChannel?
   private var systemProtectedDataChannel: SystemProtectedDataChannel?
   private var securityChannel: FlutterMethodChannel?
   private var networkChannel: FlutterEventChannel?
@@ -86,6 +88,7 @@ import UserNotifications
   }
 
   private func registerApplicationChannels(binaryMessenger: FlutterBinaryMessenger, registrar: FlutterApplicationRegistrar) {
+    sdkChannel = CitizenAppSdkChannel(messenger: binaryMessenger, textures: registrar.textures())
     systemProtectedDataChannel = SystemProtectedDataChannel(binaryMessenger: binaryMessenger)
     chatStorageChannel = ChatStorageChannel(binaryMessenger: binaryMessenger)
     chatMediaChannel = ChatMediaChannel(binaryMessenger: binaryMessenger)
@@ -794,4 +797,360 @@ final class SystemProtectedDataChannel {
       throw CocoaError(.fileWriteUnknown)
     }
   }
+}
+
+// App通道仅投影正式SDK公开结果与受控资源，不访问Core内部句柄。
+@MainActor
+private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
+  private let channel: FlutterMethodChannel
+  private let eventChannel: FlutterEventChannel
+  private let textures: FlutterTextureRegistry
+  private var sink: FlutterEventSink?
+  private var sessions: [String: CitizenSdk] = [:]
+  private var resources: [String: AnyObject] = [:]
+  private var owners: [String: String] = [:]
+  private var closed: [String: String] = [:]
+  private var cancellations: [String: () throws -> Bool] = [:]
+  private var cameraTextures: [String: (Int64, CitizenAppSdkTexture)] = [:]
+  init(messenger: FlutterBinaryMessenger, textures: FlutterTextureRegistry) {
+    self.textures = textures
+    channel = FlutterMethodChannel(name: "citizenapp/sdk", binaryMessenger: messenger)
+    eventChannel = FlutterEventChannel(name: "citizenapp/sdk/events", binaryMessenger: messenger)
+    super.init()
+    eventChannel.setStreamHandler(self)
+    channel.setMethodCallHandler { [weak self] call, result in
+      Task { @MainActor in
+        guard let self else { result(FlutterError(code: "citizensdk.invalid_state", message: "App SDK host is closed", details: nil)); return }
+        do { result(try await self.dispatch(call.method, call.arguments as? [String: Any] ?? [:])) }
+        catch { result(self.failure(error)) }
+      }
+    }
+  }
+  nonisolated func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? { MainActor.assumeIsolated { sink = events; return nil } }
+  nonisolated func onCancel(withArguments arguments: Any?) -> FlutterError? { MainActor.assumeIsolated { sink = nil; return nil } }
+  private func text(_ a: [String: Any], _ key: String) throws -> String {
+    guard let value = a[key] as? String else { throw CitizenSDKError(.invalidArgument, "Missing App SDK text") }; return value
+  }
+  private func data(_ a: [String: Any], _ key: String) throws -> Data {
+    guard let value = a[key] as? FlutterStandardTypedData else { throw CitizenSDKError(.invalidArgument, "Missing App SDK bytes") }; return value.data
+  }
+  private func number(_ a: [String: Any], _ key: String) throws -> UInt64 {
+    guard let value = UInt64(String(describing: a[key] ?? "")) else { throw CitizenSDKError(.invalidArgument, "Invalid App SDK integer") }; return value
+  }
+  private func hex(_ text: String) throws -> Data {
+    guard text.hasPrefix("0x"), text.count % 2 == 0 else { throw CitizenSDKError(.invalidArgument, "Invalid hex") }
+    let bytes = Array(text.dropFirst(2).utf8)
+    var output = Data()
+    for index in stride(from: 0, to: bytes.count, by: 2) {
+      guard let value = UInt8(String(decoding: bytes[index..<index+2], as: UTF8.self), radix: 16) else { throw CitizenSDKError(.invalidArgument, "Invalid hex") }; output.append(value)
+    }
+    return output
+  }
+  private func block(_ a: [String: Any]) throws -> CitizenBlockRef {
+    guard let value = a["block"] as? [String: Any] else { throw CitizenSDKError(.invalidArgument, "Missing block") }
+    return try CitizenBlockRef(hash: data(value, "hash"), number: number(value, "number"), finality: text(value, "finality") == "finalized" ? .finalized : .best)
+  }
+  private func failure(_ error: Error) -> FlutterError {
+    guard let sdk = error as? CitizenSDKError else { return FlutterError(code: "citizensdk.invalid_argument", message: "App SDK input or result is invalid", details: nil) }
+    return FlutterError(code: "citizensdk.\(sdk.code.rawValue)", message: sdk.message, details: ["stage": String(describing: sdk.stage)])
+  }
+  private func emit(_ owner: String, _ type: String, _ fields: [String: Any] = [:]) {
+    sink?(["session": owner, "type": type].merging(fields) { _, new in new })
+  }
+  private func event(_ owner: String, _ event: CitizenSDKEvent) throws {
+    switch event {
+    case .historyChanged(let sequence): emit(owner, "historyChanged", ["sequence": String(sequence)])
+    case .walletChanged(let sequence): emit(owner, "walletChanged", ["sequence": String(sequence)])
+    case .finalizedBlockChanged(let sequence, let block): emit(owner, "finalizedBlockChanged", ["sequence": String(sequence), "finalized": try wire(block)])
+    case .lifecycleChanged(let sequence, let state): emit(owner, "lifecycleChanged", ["sequence": String(sequence), "lifecycle": try wire(state)])
+    case .capabilitiesChanged(let sequence, let snapshot): emit(owner, "capabilitiesChanged", ["sequence": String(sequence), "snapshot": try wire(snapshot)])
+    }
+  }
+  private func own(_ owner: String, _ value: AnyObject) -> String {
+    let id = UUID().uuidString; resources[id] = value; owners[id] = owner; return id
+  }
+  private func resource<T>(_ owner: String, _ id: String, _ type: T.Type) throws -> T {
+    guard owners[id] == owner, let value = resources[id] as? T else { throw CitizenSDKError(.invalidHandle, "App SDK resource is closed") }; return value
+  }
+  private func pack(_ owner: String, _ value: Any) throws -> Any {
+    switch value {
+    case let value as CitizenSDKPreparedWallet: return ["resource": own(owner, value)]
+    case let value as CitizenWalletInspection: return ["resource": own(owner, value), "state": try wire(value.state)]
+    case let value as CitizenQRReview: return ["resource": own(owner, value), "document": try wire(value.document), "palletName": value.palletName, "callName": value.callName, "callArguments": value.callArguments]
+    case let value as CitizenQRTransport: return ["resource": own(owner, value), "profile": try wire(value.profile)]
+    default: return try wire(value)
+    }
+  }
+  private func operation<T>(_ owner: String, _ request: String, _ operation: CitizenSDKOperation<T>) {
+    let key = owner + ":" + request
+    cancellations[key] = operation.cancel
+    Task { @MainActor in
+      do { let value = try await operation.value(); cancellations.removeValue(forKey: key); emit(owner, "operation", ["request": request, "value": try pack(owner, value)]) }
+      catch { cancellations.removeValue(forKey: key); let failure = failure(error); emit(owner, "operation", ["request": request, "error": ["code": failure.code.replacingOccurrences(of: "citizensdk.", with: ""), "message": failure.message ?? "SDK operation failed", "stage": (failure.details as? [String: Any])?["stage"] ?? "teardown"]]) }
+    }
+  }
+  private func accept<T>(_ owner: String, _ a: [String: Any], _ value: CitizenSDKOperation<T>) throws -> Any {
+    let request = try text(a, "request"); operation(owner, request, value); return request
+  }
+  private func config(_ country: String) throws -> (Data, [String: Any]) {
+    guard country.range(of: "^[A-Z]{2}$", options: .regularExpression) != nil else { throw CitizenSDKError(.invalidArgument, "Invalid country") }
+    let bundle = Bundle(for: CitizenSdk.self)
+    guard let url = bundle.url(forResource: "citizenchain-" + country.lowercased(), withExtension: "json", subdirectory: "chains") else { throw CitizenSDKError(.notFound, "SDK country asset missing") }
+    let bytes = try Data(contentsOf: url)
+    guard let spec = try JSONSerialization.jsonObject(with: bytes) as? [String: Any], let properties = spec["properties"] as? [String: Any] else { throw CitizenSDKError(.integrity, "SDK country asset invalid") }
+    return (bytes, properties.merging(["id": spec["id"]!, "name": spec["name"]!, "chainId": spec["id"]!, "protocolId": spec["protocolId"]!]) { _, new in new })
+  }
+  private func dispatch(_ method: String, _ a: [String: Any]) async throws -> Any? {
+    if method == "catalog" {
+      let bundle = Bundle(for: CitizenSdk.self)
+      guard let urls = bundle.urls(forResourcesWithExtension: "json", subdirectory: "chains") else { throw CitizenSDKError(.notFound, "SDK countries missing") }
+      let fields: Set<String> = ["id", "name", "chainId", "protocolId", "countryCode", "countryName", "genesisHash", "cc58Format", "tokenSymbol", "tokenDecimals", "enabled", "status"]
+      let countries = try urls.sorted { $0.lastPathComponent < $1.lastPathComponent }.map { url -> [String: Any] in
+        let code = String(url.deletingPathExtension().lastPathComponent.suffix(2)).uppercased()
+        return ["countryCode": code, "info": try config(code).1.filter { fields.contains($0.key) }]
+      }
+      return ["defaultAccountDerivation": try CitizenSdk.defaultAccountDerivation().rawValue, "countries": countries]
+    }
+    if method == "prepareNetwork" {
+      let code = try text(a, "countryCode"), modules = CitizenSDKModules(rawValue: UInt32(try number(a, "modules")))
+      let network = try CitizenSdk.prepareNetwork(countryCode: code, modules: modules)
+      return ["countryCode": code, "configurationData": FlutterStandardTypedData(bytes: network.configurationData), "info": try config(code).1]
+    }
+    if method == "verify" { return try CitizenSdk.verify(accountID: data(a, "accountId"), signature: data(a, "signature"), message: data(a, "message")) }
+    if method == "encodeSigningPayload" { return FlutterStandardTypedData(bytes: try CitizenSdk.encodePayload(payload(a))) }
+    let owner = try text(a, "session")
+    if method == "open" {
+      let modules = CitizenSDKModules(rawValue: UInt32(try number(a, "modules")))
+      let selected = modules == .qr ? nil : try CitizenSdk.prepareNetwork(countryCode: text(a, "countryCode"), modules: modules)
+      let root = (a["storageRoot"] as? String).map { URL(fileURLWithPath: $0, isDirectory: true) }
+      let sdk = try await Task.detached { try CitizenSdk.open(modules: modules, network: selected, storageRoot: root) }.value
+      sessions[owner] = sdk
+      try sdk.setEventHandler { [weak self] event in Task { @MainActor in guard let self else {return}; do {try self.event(owner, event)} catch {self.sink?(self.failure(error))} } }
+      return ["storageScope": sdk.storageScope, "lifecycle": try wire(sdk.lifecycle)]
+    }
+    guard let sdk = sessions[owner] else { throw CitizenSDKError(.invalidHandle, "App SDK session closed") }
+    if method == "operation" {
+      switch try text(a, "name") {
+      case "getWalletState": return try accept(owner, a, sdk.walletState())
+      case "inspectWallets": return try accept(owner, a, sdk.inspectWallets())
+      case "prepareWalletCreation": return try accept(owner, a, sdk.prepareCreation(wordCount: UInt32(number(a, "wordCount")), password: text(a, "password")))
+      case "importWallet": return try accept(owner, a, sdk.importWallet(mnemonic: text(a, "mnemonic"), password: text(a, "password")))
+      case "addAccounts": return try accept(owner, a, sdk.addAccounts(mnemonic: text(a, "mnemonic"), password: text(a, "password"), indices: (a["indices"] as! [NSNumber]).map(\.uint32Value), derivation: CitizenAccountDerivation(rawValue: UInt32(number(a, "derivation")))!))
+      case "addNextAccount": return try accept(owner, a, sdk.addNextAccount(mnemonic: text(a, "mnemonic"), password: text(a, "password"), derivation: CitizenAccountDerivation(rawValue: UInt32(number(a, "derivation")))!))
+      case "importColdAccount":
+        let account = try text(a, "account"), name = a["name"] as? String ?? ""
+        return try accept(owner, a, account.hasPrefix("0x") ? sdk.importColdAccount(accountID: hex(account), name: name) : sdk.importColdAccount(cc58Address: account, name: name))
+      case "setActiveAccount": return try accept(owner, a, sdk.setActiveWalletAccount(accountID: hex(text(a, "accountId"))))
+      case "setActiveWallet": return try accept(owner, a, sdk.setActiveWallet(expectedRevision: number(a, "revision"), walletIndex: UInt32(number(a, "walletIndex"))))
+      case "renameWallet": return try accept(owner, a, sdk.renameWallet(expectedRevision: number(a, "revision"), walletIndex: UInt32(number(a, "walletIndex")), name: text(a, "nameValue")))
+      case "renameAccount": return try accept(owner, a, sdk.renameAccount(accountID: hex(text(a, "accountId")), name: text(a, "nameValue")))
+      case "deleteAccount": return try accept(owner, a, sdk.deleteAccount(accountID: hex(text(a, "accountId"))))
+      case "deleteWallet": return try accept(owner, a, sdk.deleteWallet())
+      case "signAndDeleteWallet": return try accept(owner, a, sdk.signAndDeleteWallet())
+      case "reconcileCleanup": return try accept(owner, a, sdk.reconcileWalletCleanup())
+      case "reorderAccountsWithoutDefaultChange": return try accept(owner, a, sdk.reorderWalletAccountsWithoutDefaultChange(expectedRevision: number(a, "revision"), accountIDs: (a["accountIds"] as! [String]).map(hex)))
+      case "beginDefaultAccountChange": return try accept(owner, a, sdk.beginDefaultAccountChange(expectedRevision: number(a, "revision"), accountIDs: (a["accountIds"] as! [String]).map(hex), ttlSeconds: number(a, "ttlSeconds")))
+      case "consumeDefaultAccountChange": return try accept(owner, a, sdk.consumeDefaultAccountChange(sessionID: text(a, "signingSession"), response: text(a, "response")))
+      case "sign": return try accept(owner, a, sdk.sign(accountID: hex(text(a, "accountId")), message: data(a, "message")))
+      case "beginSigning":
+        let transform: CitizenSigningTransform
+        switch try text(a, "transform") { case "raw": transform = .raw; case "substrateSigningPayload": transform = .substrateSigningPayload; case "blake2Domain": transform = .blake2Domain; default: throw CitizenSDKError(.invalidArgument, "Invalid transform") }
+        return try accept(owner, a, sdk.beginSigning(CitizenSigningIntent(accountID: hex(text(a, "accountId")), payload: data(a, "payload"), transform: transform, domain: data(a, "domain"), externalSignerTransport: a["transport"] is String ? .qrV1 : nil, opaqueAction: UInt16(number(a, "opaqueAction")), ttlSeconds: number(a, "ttlSeconds"))))
+      case "consumeExternalSignature": return try accept(owner, a, sdk.consumeExternalSignature(sessionID: text(a, "signingSession"), response: text(a, "response")))
+      case "commitWallet": return try accept(owner, a, resource(owner, text(a, "resource"), CitizenSDKPreparedWallet.self).commit())
+      case "repairHot": return try accept(owner, a, resource(owner, text(a, "resource"), CitizenWalletInspection.self).repairHot(walletIndex: UInt32(number(a, "walletIndex"))))
+      case "diagnosticRename": return try accept(owner, a, resource(owner, text(a, "resource"), CitizenWalletInspection.self).rename(walletIndex: UInt32(number(a, "walletIndex")), name: text(a, "nameValue")))
+      case "diagnosticDelete": return try accept(owner, a, resource(owner, text(a, "resource"), CitizenWalletInspection.self).delete(walletIndex: UInt32(number(a, "walletIndex"))))
+      case "reviewQrRequest": return try accept(owner, a, sdk.reviewQrRequest(text(a, "text")))
+      case "signQrRequest": return try accept(owner, a, sdk.signQrRequest(resource(owner, text(a, "resource"), CitizenQRReview.self)))
+      default: throw CitizenSDKError(.invalidArgument, "Unknown App SDK operation")
+      }
+    }
+    switch method {
+    case "cancelOperation": return try cancellations[owner + ":" + text(a, "request")]?() ?? false
+    case "setWalletPrompt": try sdk.setWalletPrompt(addAccounts: text(a, "addAccounts"), authorize: text(a, "authorize"), cancel: text(a, "cancel")); return nil
+    case "start": try await sdk.start(); return nil
+    case "stop": try await sdk.stop(); return nil
+    case "getCapabilities": return try wire(sdk.capabilities())
+    case "getGenesisHash": return try wire(sdk.genesisHash())
+    case "getFinalizedHead": return try wire(await sdk.finalizedHead())
+    case "getBestHead": return try wire(await sdk.bestHead())
+    case "getSyncStatus": return try wire(await sdk.syncStatus())
+    case "getFinalizedBlockAt": return try wire(await sdk.finalizedBlock(at: number(a, "number")))
+    case "resolveFinalizedBlock": return try wire(await sdk.resolveFinalizedBlock(hash: data(a, "hash"), number: number(a, "number")))
+    case "getBlockHeader": return try wire(await sdk.blockHeader(block(a)))
+    case "getBlockBody": return try wire(await sdk.blockBody(block(a)))
+    case "getRuntimeContext": return try wire(await sdk.runtimeContext(block(a)))
+    case "getStorage": return try wire(await sdk.storage(block(a), key: data(a, "key")))
+    case "getStorageBatch": return try wire(await sdk.storageBatch(block(a), keys: (a["keys"] as! [FlutterStandardTypedData]).map(\.data)))
+    case "getStorageKeysPaged": return try wire(await sdk.storageKeysPaged(block(a), prefix: data(a, "prefix"), startKey: (a["startKey"] as? FlutterStandardTypedData)?.data, limit: UInt32(number(a, "limit"))))
+    case "callRuntimeApi": return try wire(await sdk.callRuntimeAPI(block(a), method: text(a, "method"), arguments: data(a, "arguments")))
+    case "getSystemEvents": return try wire(await sdk.systemEvents(block(a)))
+    case "getAccountBalance": return try wire(await sdk.accountBalance(accountID: hex(text(a, "accountId"))))
+    case "getAccountBalances": return try wire(await sdk.accountBalances(accountIDs: (a["accountIds"] as! [String]).map(hex)))
+    case "getAccountNonce": return try wire(await sdk.accountNonce(accountID: hex(text(a, "accountId"))))
+    case "getFeeSnapshot": return try wire(await sdk.estimateFee(amountFen: CitizenU128(text(a, "amountFen"))))
+    case "exportState": return try wire(await sdk.exportState())
+    case "importState": let value = a["state"] as! [String: Any]; try await sdk.importState(CitizenChainState(formatVersion: UInt32(number(value, "formatVersion")), finalized: block(["block": value["finalized"]!]), database: data(value, "database"))); return nil
+    case "prepareTransaction": return try wire(await sdk.prepareTransaction(sourceAccountID: data(a, "sourceAccountId"), callData: data(a, "callData")))
+    case "cancelPreparedTransaction": try sdk.cancelPreparedTransaction(preparationID: text(a, "preparationId")); return nil
+    case "executePreparedTransaction": return try wire(await sdk.executePreparedTransaction(preparationID: text(a, "preparationId")))
+    case "consumePreparedTransactionQrResponse": return try wire(await sdk.consumePreparedTransactionQrResponse(executionID: text(a, "executionId"), response: text(a, "response")))
+    case "cancelPreparedTransactionExecution": try sdk.cancelPreparedTransactionExecution(executionID: text(a, "executionId")); return nil
+    case "getTransactionHistory": return try wire(await sdk.getTransactionHistory(beforeExecutionID: a["beforeExecutionId"] as? String, limit: UInt32(number(a, "limit"))))
+    case "syncTransactionHistory": return try wire(await sdk.syncTransactionHistory())
+    case "validatePassword": return try wire(sdk.validatePassword(text(a, "password")))
+    case "validateMnemonic": return try wire(sdk.validateMnemonic(text(a, "mnemonic"), wordCount: UInt32(number(a, "wordCount"))))
+    case "wordSuggestions": return try sdk.wordSuggestions(text(a, "prefix"))
+    case "cancelSigning": return try sdk.cancelSigning(sessionID: text(a, "signingSession"))
+    case "encodeAccountId": return try sdk.qrEncodeAccountID(hex(text(a, "accountId")))
+    case "parseQr": return try wire(sdk.qrParse(text(a, "text")))
+    case "parseForPurpose": return try wire(sdk.parseForPurpose(text(a, "text"), purpose: CitizenQRScanPurpose(rawValue: UInt8(number(a, "purpose")))!))
+    case "encodeDocument": return try wire(sdk.qrEncodeDocument(content(a)))
+    case "qrEncoder": return try pack(owner, sdk.qrEncoder(text(a, "text")))
+    case "qrDecoder": return try pack(owner, sdk.qrDecoder())
+    case "transportNext": return try wire(resource(owner, text(a, "resource"), CitizenQRTransport.self).next(a["text"] as? String ?? ""))
+    case "encodeQr": return try wire(sdk.qrEncode(text(a, "text"), scale: UInt32(number(a, "scale"))))
+    case "decodeImage": return try wire(sdk.decodeImage(data(a, "bytes"), purpose: CitizenQRScanPurpose(rawValue: UInt8(number(a, "purpose")))!))
+    case "resetQrScan": try sdk.resetQrScan(); return nil
+    case "prepareAccountAuthorization": return try wire(sdk.qrPrepareAccountAuthorization(action: UInt32(number(a, "action")), payload: data(a, "payload"), accountID: text(a, "accountId")))
+    case "createQrSignRequest": return try wire(sdk.qrParse(sdk.qrCreateSignRequest(action: UInt16(number(a, "action")), signerAccountID: data(a, "accountId"), reviewPayload: data(a, "payload"), ttlSeconds: number(a, "ttlSeconds"))))
+    case "validateQrSignResponse": try sdk.qrValidateSignResponse(sessionID: text(a, "signingSession"), response: text(a, "response")); return nil
+    case "consumeQrSignResponse": return try wire(sdk.qrConsumeSignResponse(text(a, "response")))
+    case "cancelQrSignRequest": return try sdk.qrCancelSignRequest(text(a, "requestId"))
+    case "recoveryPhrase": let phrase = try resource(owner, text(a, "resource"), CitizenSDKPreparedWallet.self).recoveryPhrase(); return ["resource": own(owner, phrase), "bytes": FlutterStandardTypedData(bytes: try phrase.bytes)]
+    case "privateKeyReveal": return try wire(await resource(owner, text(a, "resource"), CitizenSDKPrivateKey.self).reveal())
+    case "openPrivateKey":
+      let key = try await sdk.openPrivateKey(accountID: hex(text(a, "accountId"))), id = own(owner, key)
+      Task { @MainActor in do {try await key.closed; retire(owner, id); emit(owner, "privateKeyClosed", ["resource": id])} catch {sink?(failure(error))} }
+      return ["resource": id]
+    case "openCapture": return try await openCapture(owner, sdk, a)
+    case "pauseCapture": try await resource(owner, text(a, "resource"), CitizenSDKQrCapture.self).pause(); return nil
+    case "resumeCapture": try await resource(owner, text(a, "resource"), CitizenSDKQrCapture.self).resume(); return nil
+    case "setTorch": try await resource(owner, text(a, "resource"), CitizenSDKQrCapture.self).setTorch(a["enabled"] as! Bool); return nil
+    case "closeResource": try await closeResource(owner, text(a, "resource")); return nil
+    case "close":
+      for id in owners.keys.filter({ owners[$0] == owner }) { try await closeResource(owner, id) }
+      if sdk.lifecycle == .running { try await sdk.stop() }
+      try sdk.close(); sessions.removeValue(forKey: owner); closed = closed.filter { $0.value != owner }; return nil
+    default: throw CitizenSDKError(.invalidArgument, "Unknown App SDK method")
+    }
+  }
+  private func retire(_ owner: String, _ id: String) {
+    guard owners[id] == owner else { return }
+    resources.removeValue(forKey: id); owners.removeValue(forKey: id); closed[id] = owner
+    if let texture = cameraTextures.removeValue(forKey: id) { textures.unregisterTexture(texture.0) }
+  }
+  private func closeResource(_ owner: String, _ id: String) async throws {
+    if closed[id] == owner { return }
+    guard owners[id] == owner, let value = resources[id] else { throw CitizenSDKError(.invalidHandle, "App SDK resource missing") }
+    switch value {
+    case let value as CitizenSDKQrCapture: try await value.close()
+    case let value as CitizenSDKPrivateKey: try await value.close()
+    case let value as CitizenQRTransport: value.close()
+    case let value as CitizenSDKPreparedWallet: try value.release()
+    case let value as CitizenSDKRecoveryPhrase: value.release()
+    case let value as CitizenWalletInspection: try value.release()
+    case let value as CitizenQRReview: try value.release()
+    default: throw CitizenSDKError(.invalidHandle, "Unknown resource")
+    }
+    retire(owner, id)
+  }
+  private func openCapture(_ owner: String, _ sdk: CitizenSdk, _ a: [String: Any]) async throws -> Any {
+    let id = UUID().uuidString
+    guard let purpose = CitizenQRScanPurpose(rawValue: UInt8(try number(a, "purpose"))) else { throw CitizenSDKError(.invalidArgument, "Invalid purpose") }
+    let listener = CitizenSDKQrCapture.Listener(result: { [weak self] result in Task { @MainActor in guard let self else { return }; do {self.emit(owner, "capture", ["resource": id, "result": try self.wire(result)])} catch {self.sink?(self.failure(error))} } }, error: { [weak self] error in Task { @MainActor in self?.emit(owner, "capture", ["resource": id, "error": ["code": String(error.code.rawValue), "message": error.message, "stage": String(describing: error.stage)]]) } }, frame: { [weak self] frame in Task { @MainActor in guard let self else { return }; do {self.emit(owner, "capture", ["resource": id, "preview": try self.wire(frame)])} catch {self.sink?(self.failure(error))}; if let texture = self.cameraTextures[id] { self.textures.textureFrameAvailable(texture.0) } } }, closed: { [weak self] in Task { @MainActor in self?.retire(owner, id); self?.emit(owner, "capture", ["resource": id, "closed": true]) } }, progress: { [weak self] progress in Task { @MainActor in self?.emit(owner, "capture", ["resource": id, "progress": progress]) } })
+    owners[id] = owner
+    let capture: CitizenSDKQrCapture
+    do { capture = try await sdk.openCapture(purpose: purpose, listener: listener) } catch {retire(owner,id);throw error}
+    guard closed[id] != owner else {throw CitizenSDKError(.cancelled,"Capture closed before admission")}
+    let texture = CitizenAppSdkTexture(capture), textureID = textures.register(texture)
+    resources[id] = capture; owners[id] = owner; cameraTextures[id] = (textureID, texture)
+    return ["resource": id, "textureId": textureID, "preview": try wire(capture.preview)]
+  }
+  private func payload(_ a: [String: Any]) throws -> CitizenSigningPayload {
+    guard let fields = try JSONSerialization.jsonObject(with: Data(text(a, "fieldsJson").utf8)) as? [String: Any] else { throw CitizenSDKError(.invalidArgument, "Invalid payload fields") }
+    switch try number(a, "kind") {
+    case 1: return try .message(opTag: UInt8(number(fields, "op_tag")), scalePayload: data(a, "bytes"))
+    case 2: return try .binaryPrefix(opTag: UInt8(number(fields, "op_tag")))
+    case 3: return try .roleAccess(cidNumber: text(fields, "cid_number"), institutionCode: hex(text(fields, "institution_code")), kind: UInt8(number(fields, "kind")), signerPublicKey: hex(text(fields, "signer_public_key")), timestamp: number(fields, "timestamp"), nonce: hex(text(fields, "nonce")))
+    case 4: return try .clearingDecrypt(cidNumber: text(fields, "cid_number"), signerPublicKey: hex(text(fields, "signer_public_key")), timestamp: number(fields, "timestamp"), nonce: hex(text(fields, "nonce")))
+    case 5: guard let value = String(data: try data(a, "bytes"), encoding: .utf8) else { throw CitizenSDKError(.invalidArgument, "Invalid UTF8") }; return try .scaleString(value)
+    case 6: return try .u64Le(number(fields, "value"))
+    default: throw CitizenSDKError(.invalidArgument, "Unknown payload")
+    }
+  }
+  private func content(_ a: [String: Any]) throws -> CitizenQRContent {
+    guard let p = try JSONSerialization.jsonObject(with: Data(text(a, "input").utf8)) as? [String: Any] else { throw CitizenSDKError(.invalidArgument, "Invalid QR input") }
+    switch try number(p, "kind") {
+    case 1: return try .signRequest(action: UInt16(number(p, "action")), signerAccountID: p["signer_account_id"] as? String, reviewPayload: hex(text(p, "review_payload")), expiresAt: number(p, "expires_at"), requestID: p["request_id"] as? String, requestIDPrefix: p["request_id_prefix"] as? String ?? "")
+    case 2: return try .signResponse(requestID: text(p, "request_id"), expiresAt: number(p, "expires_at"), signerAccountID: text(p, "signer_account_id"), signature: hex(text(p, "signature")), currentAccountID: p["current_account_id"] as? String, currentAccountSignature: (p["current_account_signature"] as? String).map(hex))
+    case 3: return try .userContact(cidNumber: text(p, "cid_number"), accountID: text(p, "account_id"))
+    case 4: return try .userTransfer(requestID: text(p, "request_id"), expiresAt: number(p, "expires_at"), accountID: text(p, "account_id"), amount: text(p, "amount"), symbol: text(p, "symbol"), memo: text(p, "memo"), bankCIDNumber: text(p, "bank_cid_number"))
+    default: throw CitizenSDKError(.invalidArgument, "Unknown QR content")
+    }
+  }
+  private func wire(_ value: Any?) throws -> Any {
+    guard let value else { return NSNull() }
+    let mirror = Mirror(reflecting: value)
+    if mirror.displayStyle == .optional { return try wire(mirror.children.first?.value) }
+    switch value {
+    case is NSNull: return NSNull()
+    case let value as Data: return FlutterStandardTypedData(bytes: value)
+    case let value as CitizenU128: return value.decimal
+    case let value as CitizenSignature: return FlutterStandardTypedData(bytes: value.bytes)
+    case let value as String: return value
+    case let value as Bool: return value
+    case let value as UInt64: return String(value)
+    case let value as UInt32: return Int(value)
+    case let value as UInt16: return Int(value)
+    case let value as UInt8: return Int(value)
+    case let value as Int: return value
+    case let value as [Any]: return try value.map(wire)
+    case let value as [String: Any]: return try value.mapValues(wire)
+    case let value as CitizenQRSigned: return try wire(value.document)
+    case let value as CitizenTransactionExecution:
+      switch value { case .completed(let result): return try wire(result); case .externalSigningPending(let result): return try wire(result) }
+    case let value as CitizenSigningOutcome:
+      switch value {
+      case .completed(let account, let hash, let signature): return try wire(["accountId": account, "payloadHash": hash, "signature": signature] as [String: Any])
+      case .externalPending(let account, let hash, let transport, let expires, let session, let request): return try wire(["accountId": account, "payloadHash": hash, "transport": transport, "expiresAt": expires, "sessionId": session, "transportRequest": request] as [String: Any])
+      }
+    case let value as CitizenDefaultAccountChangeOutcome:
+      switch value {
+      case .completed(let account, let hash, let revision): return try wire(["currentDefaultAccountId": account, "payloadHash": hash, "committedRevision": revision] as [String: Any])
+      case .externalPending(let account, let hash, let transport, let expires, let session, let request): return try wire(["currentDefaultAccountId": account, "payloadHash": hash, "transport": transport, "expiresAt": expires, "sessionId": session, "transportRequest": request] as [String: Any])
+      }
+    case let value as CitizenQRDocument:
+      var result: [String: Any] = ["kind": value.kind, "canonicalText": value.canonicalText, "algorithmHint": value.algorithmHint as Any, "currentAccountId": value.currentAccountID as Any, "currentAccountSignature": value.currentAccountSignature as Any, "signRequest": value.signRequest as Any]
+      switch value.content {
+      case .signRequest(let id, let expires, let action, let signer, let payload): result.merge(["requestId": id, "expiresAt": expires, "action": action, "signerAccountId": signer as Any, "reviewPayload": payload]) { _, new in new }
+      case .signResponse(let id, let expires, let signer, let signature): result.merge(["requestId": id, "expiresAt": expires, "signerAccountId": signer, "signature": signature]) { _, new in new }
+      case .accountID(let id): result["accountId"] = id
+      case .userContact(let cid, let id): result.merge(["cidNumber": cid, "accountId": id]) { _, new in new }
+      case .userTransfer(let id, let expires, let account, let amount, let symbol, let memo, let bank): result.merge(["requestId": id, "expiresAt": expires, "accountId": account, "amount": amount, "symbol": symbol, "memo": memo, "bankCidNumber": bank]) { _, new in new }
+      }
+      return try result.mapValues(wire)
+    default: break
+    }
+    let name = String(describing: type(of: value))
+    let enums: Set<String> = ["CitizenSDKLifecycle", "CitizenFinality", "CitizenCapabilityName", "CitizenCapabilityReason", "CitizenWalletOrigin", "CitizenWalletSignMode", "CitizenWalletInputReason", "CitizenQRScanPurpose", "CitizenQRAuthorizationReason", "CitizenTransactionResolution", "CitizenTransactionHistoryStatus", "CitizenExecutionStatus"]
+    if enums.contains(name) { return String(describing: value).replacingOccurrences(of: "ID", with: "Id") }
+    let types: Set<String> = ["CitizenBlockRef", "CitizenChainSyncStatus", "CitizenBlockHeader", "CitizenBlockBody", "CitizenRuntimeContext", "CitizenChainState", "CitizenCapabilityStatus", "CitizenSDKCapabilities", "CitizenAccountBalance", "CitizenAccountNonce", "CitizenFeeSnapshot", "CitizenFeeEstimate", "CitizenWalletAccount", "CitizenWalletProfile", "CitizenWalletStateAccount", "CitizenWalletCleanupTargets", "CitizenWalletDiagnostic", "CitizenWalletState", "CitizenPreparedTransaction", "CitizenTransactionExternalSigningPending", "CitizenTransactionExecutionCompleted", "CitizenTransactionHistoryRecord", "CitizenTransactionHistoryPage", "CitizenWalletInputValidation", "CitizenQRScanResult", "CitizenQRPreview", "CitizenQRAuthorization", "Profile", "Frame", "CitizenQRImage", "CitizenExecution"]
+    guard types.contains(name) else { throw CitizenSDKError(.integrity, "Unknown SDK public value") }
+    // 白名单只包含上述公开值类型；不反射受控资源或秘密对象。
+    var result: [String: Any] = [:]
+    for child in mirror.children {
+      guard let label = child.label, !label.hasPrefix("_") else { throw CitizenSDKError(.integrity, "Unnamed SDK public field") }
+      let key = label.replacingOccurrences(of: "IDs", with: "Ids").replacingOccurrences(of: "ID", with: "Id")
+      result[key] = try wire(child.value)
+    }
+    return result
+  }
+}
+
+private final class CitizenAppSdkTexture: NSObject, FlutterTexture {
+  private let capture: CitizenSDKQrCapture
+  init(_ capture: CitizenSDKQrCapture) { self.capture = capture }
+  func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? { capture.copyPixelBuffer().map(Unmanaged.passRetained) }
 }

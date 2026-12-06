@@ -3,6 +3,8 @@
 import {fileURLToPath} from 'node:url';
 // 白皮书正文及配图的唯一源码仓库；本机优先读取同级正式检出。 / The unique source code repository of the white paper body and the picture; this machine gives priority to reading the official detection of the same level.
 export const chainRepository='crcfrcn/citizenchain';
+// 原生SDK仓库身份归App声明；平台正式版本由每轮Release选择结果固定。
+export const sdkRepository='crcfrcn/citizensdk';
 // 本产品配置需求的公开入口；只登记名称、类型和规则，不保存配置值。 / Public entry point for product configuration requirements; register only names, types, and rules without storing values.
 export const manifest=Object.freeze({
   "schema": 1,
@@ -85,6 +87,7 @@ export function describeAction({flow,platform,inputs={}}){
 
 // 用例坐标只在此声明；设备入口永不执行整类中未列明的历史业务操作。 / The use case coordinates are only declared here; the device entrance will never perform historical business operations not listed in the whole class.
 const iosNative = [
+ 'SdkPublicResourcesAndPurposeStayOwnedBySdk',
  'ChatStorageRequiresVerifiedFileProtection',
  'StoreRegistrationAndCountryUseOfficialIdentifiers',
  'NativeRangeUsesBoundedLengthAndExactTail','NativeResourceLoaderReadsValidatedVideo',
@@ -112,7 +115,7 @@ export const testSuites=Object.freeze({
   native:Object.freeze([
    ...androidCase('ChatStorageInstrumentedTest',['chatDirectoryProtectionPreservesBytesAndPermissions','chatDirectoryProtectionRejectsLinks','mediaFileNamePreservesAsciiAndUnicodeBoundaries','mediaFileNameUsesUtf8ByteLimit','mediaExtensionRejectsInvalidAndLongSuffixes']),
    ...androidCase('MlsTransportSecurityInstrumentedTest',['applicationPolicyRejectsCleartextForPublicAndLocalHosts']),
-   ...androidCase('RegistrationRecordSecurityInstrumentedTest',['nativeRecordWhitelistSeparatesMainAndAuxiliaryFiles','productionCasRejectsStaleWritesLinksAndTraversal']),
+   ...androidCase('RegistrationRecordSecurityInstrumentedTest',['nativeRecordWhitelistSeparatesMainAndAuxiliaryFiles','productionCasRejectsStaleWritesLinksAndTraversal','sdkPublicResourcesAndPurposeStayOwnedBySdk']),
    ...androidCase('SquareMediaChannelInstrumentedTest',['rangeSourceBoundsEveryReadAndStopsAfterClose','rangeSourceRejectsShortBlocksAndHonorsSeek','requestAcceptsOnlyThePublishedCodecEnvelope','capabilitiesAlwaysReportBothFailClosedFlags','fastStartMovesMoovAndPatchesChunkOffset']),
   ]),
   e2e:Object.freeze(androidCase('AppFlowInstrumentedTest',['startupGateSurvivesRelaunch','tradeWalletSelectionReturnsToEmptyForm','scannerReturnsToEmptyForm','creatorEntryDisplaysImmediately','chatResumesWithoutSending'])),

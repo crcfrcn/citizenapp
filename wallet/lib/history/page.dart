@@ -1,6 +1,6 @@
 // 交易记录列表页面。 / Transaction record list page.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_topup/page.dart';
 import 'package:citizen_topup/store.dart';
 

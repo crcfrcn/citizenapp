@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_citizen/data.dart' show PalletRegistry;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 

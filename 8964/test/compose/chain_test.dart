@@ -5,11 +5,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_square/compose/chain.dart';
 import 'package:citizen_square/post/models.dart';
-import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polkadart_scale_codec/polkadart_scale_codec.dart' show CompactBigIntCodec;
 
@@ -257,7 +256,7 @@ void main() {
       final reads0 = TestTransactionCalls();
       return SquareChainService(
         getFinalizedHead: chain.getFinalizedHead,
-        getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
         getStorage: chain.getStorage,
         getStorageBatch: chain.getStorageBatch,
         prepareTransaction: reads0.prepareTransaction,

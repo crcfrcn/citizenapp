@@ -1,6 +1,6 @@
 // 验证真实SDK资源共享、未声明调用拒绝及原生库加载。 / Verify the real SDK resource sharing, undeclared call rejection and native library loading.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/chat/native.dart';
@@ -22,6 +22,25 @@ void _registerTransport() {
     final wire = await core.sdk.encodeAccountId(testCitizenAccountId);
     expect((await core.sdk.parseQr(wire)).accountId, testCitizenAccountId);
   });
+  test('公开创建准备、提交与关闭使用真实Core并保留备份生命周期', () async {
+    final opened = await openTestSdk(
+      modules:
+          CitizenSdkModules.wallet |
+          CitizenSdkModules.signing |
+          CitizenSdkModules.qr,
+      vaultMode: 1,
+    );
+    final prepared = await opened.sdk
+        .prepareWalletCreation(wordCount: CitizenWalletWordCount.values.first)
+        .result;
+    final phrase = await prepared.recoveryPhrase();
+    expect(phrase.bytes.isNotEmpty, isTrue);
+    final profile = await prepared.commit().result;
+    expect(profile.accounts, isNotEmpty);
+    await phrase.release();
+    await prepared.release();
+    expect((await opened.sdk.getWalletState().result).hotProfile, isNotNull);
+  });
   test('未声明的链事实和交易调用立即失败', () {
     expect(
       () => const TestChainReads().getFinalizedHead(),
@@ -36,7 +55,7 @@ void _registerTransport() {
       throwsUnimplementedError,
     );
   });
-  test('SDK原生绑定拒绝不支持的钱包读取，业务调用不走物理资源通道', () async {
+  test('App公开通道原样交付Core未启用模块错误', () async {
     await expectLater(
       core.sdk.getWalletState().result,
       throwsA(
@@ -47,7 +66,7 @@ void _registerTransport() {
         ),
       ),
     );
-    expect(core.fixture.calls.where((m) => m != 'diagnose'), ['open']);
+    expect(core.fixture.calls.where((m) => m == 'operation'), ['operation']);
     final text = await core.sdk.encodeAccountId(testCitizenAccountId);
     expect((await core.sdk.parseQr(text)).accountId, testCitizenAccountId);
   });

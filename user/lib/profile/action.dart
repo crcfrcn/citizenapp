@@ -1,6 +1,6 @@
 // 编解码资料账户动作授权并审阅、准备签名响应。 / Authorize and review the action of coding and decoding information account, and prepare a signature response.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/widgets.dart' show BuildContext;

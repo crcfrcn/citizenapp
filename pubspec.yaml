@@ -50,11 +50,6 @@ dependencies:
     sdk: flutter
   # 钱包、签名、唯一 QR_V1、轻节点、链读取、交易与 execution history / Wallet, signature, unique QR_V1, light node, chain reading, transaction and execution history
   # 由CitizenSDK提供；本机使用当前主工作区，自动化固定成功完整Release的源码和产物。 / Provided by CitizenSDK; the machine uses the current main working area to automate the source code and artifacts of the successful complete Release.
-  citizen_sdk:
-    git:
-      url: https://github.com/crcfrcn/citizensdk.git
-      path: .
-      ref: e8815d929a2c897481710d1c9563db8cae6fdc5a
   http: 1.6.0
   shared_preferences: ^2.5.5
   # 业务事件按原始 metadata 的字段名、类型和显式索引解码；沿用锁定原件版本。 / Business events are decoded according to the field name, type and explicit index of the original metadata; follow the pinned original version.

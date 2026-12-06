@@ -39,7 +39,7 @@ import 'package:citizen_testing/sdk.dart';
 
 import 'dart:io';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/context.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
 

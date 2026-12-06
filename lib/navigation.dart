@@ -2,7 +2,7 @@
 
 import 'package:citizen_personal/chain.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_wallet/view.dart' show WalletNavigation;

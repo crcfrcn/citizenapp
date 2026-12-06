@@ -1,7 +1,7 @@
 // 原升级业务服务。 / Original upgrade business service.
 
 import 'dart:convert';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:citizen_citizen/proposal/data.dart'
     show ProposalMeta, RuntimeUpgradeProposalInfo;

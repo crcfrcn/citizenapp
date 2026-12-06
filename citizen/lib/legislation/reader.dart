@@ -1,6 +1,6 @@
 // 原法律阅读页面。 / The original legal reading page.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_citizen/legislation/data.dart'

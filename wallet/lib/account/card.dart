@@ -1,6 +1,6 @@
 // 账户详情卡片、操作及账户二维码。 / Account detail cards, actions and account QR codes.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';

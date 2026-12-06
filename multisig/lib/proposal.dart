@@ -1,6 +1,6 @@
 // 通用提案列表的多签业务适配。 / Multi-sign business adaptation of the general proposal list.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_multisig/data.dart'
     show

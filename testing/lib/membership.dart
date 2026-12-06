@@ -3,7 +3,7 @@
 import 'dart:typed_data';
 
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/api.dart'
     show SquareApiClient, SquareMembershipPlan, SquareSession;
 import 'package:citizen_user/identity/state.dart'

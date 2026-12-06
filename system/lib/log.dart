@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:path_provider/path_provider.dart';
 
 // 统一应用日志，按编译开关输出闭集阶段和安全诊断。 / Unify the application log and output the closed set stage and security diagnosis according to the compilation switch.

@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizenapp/security/lock.dart';

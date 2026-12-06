@@ -4,7 +4,7 @@ import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'dart:async';
 import 'dart:convert';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/chain.dart' as f;
 import 'package:citizen_testing/membership.dart';
 import 'package:citizen_testing/chat/authentication.dart';

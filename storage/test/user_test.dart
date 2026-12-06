@@ -1,4 +1,4 @@
-import 'package:citizen_sdk/citizen_sdk.dart' show CitizenStorageScope;
+import 'package:citizen_system/sdk.dart' show CitizenStorageScope;
 // 验证用户库关闭、重开及恢复。 / Verify the closure, reopening and recovery of the user library.
 
 import 'package:citizen_testing/sdk.dart' show testCitizenScope;

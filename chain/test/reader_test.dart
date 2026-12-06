@@ -3,8 +3,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_testing/chain.dart' as f;
 
@@ -19,7 +19,7 @@ void main() {
   final at = f.block(103), owner = f.account(1);
   String id(Uint8List key) => base64Encode(key);
   setUp(() async {
-    runtime = await CitizenSdkTestFixture.runtimeContext(at);
+    runtime = await TestSdkBoundary.runtimeContext(at);
     values = {};
     calls = [];
     final cid = (

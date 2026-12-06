@@ -8,7 +8,7 @@ import 'package:citizen_user/security.dart'
         AccountSecurityService,
         PublicIdentityRecordStore,
         deviceRegistrationProofKey;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/context.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/identity/session.dart'

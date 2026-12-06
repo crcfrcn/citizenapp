@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/interaction/comments.dart';
 import 'package:citizen_square/post/models.dart';
 import 'package:citizen_storage/social.dart' as social_store show Reply;

@@ -4,8 +4,7 @@ import 'package:citizen_offchain/bank.dart' show ClearingBankDirectory;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_offchain/rpc.dart' show OffchainClearingBankRpc;
 import 'package:citizen_offchain/payment.dart' show OffchainClearingPayPage;
@@ -56,7 +55,7 @@ void _registerPayment() {
   final harness = TestCitizenSdkHarness();
   final directory = ClearingBankDirectory(
     network: testCitizenNetwork,
-    getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+    getRuntimeContext: TestSdkBoundary.runtimeContext,
     getFinalizedHead: () async => CitizenBlockRef(
       hash: '0x${'ab' * 32}',
       number: BigInt.from(50),

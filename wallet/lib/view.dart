@@ -3,7 +3,7 @@
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_widgets/balance.dart';
 import 'dart:async';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:language/language.dart';
 import 'package:provider/provider.dart';

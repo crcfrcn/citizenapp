@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_square/feed/notifications.dart';
 import 'package:citizen_square/feed/page.dart';
 import 'package:citizen_square/feed/tabs.dart';

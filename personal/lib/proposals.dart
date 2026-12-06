@@ -11,7 +11,7 @@ import 'package:citizen_citizen/proposal/store.dart'
 import 'package:citizen_citizen/proposal/service.dart'
     show ProposalLimitService, proposalReadStage, readProposalBlock;
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 import 'dart:convert';

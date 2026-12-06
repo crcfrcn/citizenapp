@@ -1,6 +1,6 @@
 // 协调MLS设备登记、请求认证和用户会话。 / Coordinate MLS device registration, request authentication and user session.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:citizen_network/auth.dart' as mls;

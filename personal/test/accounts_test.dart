@@ -9,9 +9,8 @@ import 'package:isar_community/isar.dart';
 import 'package:provider/provider.dart';
 import 'chain_test.dart' show PersonalLifecycleFixture;
 import 'proposals_test.dart' show PersonalproposalhistoryserviceOfflineChain;
-import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_citizen/proposal/data.dart' show ProposalKind;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/members.dart';
@@ -245,7 +244,7 @@ void _registerRevokeInterface() {
                     getSyncStatus: PersonalproposalhistoryserviceOfflineChain()
                         .getSyncStatus,
                     getFinalizedHead: fixture.getFinalizedHead,
-                    getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                    getRuntimeContext: TestSdkBoundary.runtimeContext,
                     getStorage: fixture.getStorage,
                     getStorageBatch: fixture.getStorageBatch,
                     getSystemEvents: fixture.getSystemEvents,

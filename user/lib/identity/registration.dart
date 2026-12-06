@@ -1,7 +1,7 @@
 // 整合CID生成、人验、自助注册及注册界面。 / Integrate CID generation, person verification, self-service registration and registration interface.
 
 import 'dart:convert';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/security/access.dart';
 import 'dart:async';

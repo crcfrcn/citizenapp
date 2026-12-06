@@ -1,6 +1,6 @@
 // 个人状态快照、名称、提案持久化及缓存。 / Personal status snapshot, name, proposal persistence and cache.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'members.dart';

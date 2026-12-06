@@ -4,7 +4,7 @@ import 'package:citizenapp/main.dart' show AppLanguage;
 import 'package:citizen_system/format.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 import 'dart:io';

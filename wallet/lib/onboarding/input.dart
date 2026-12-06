@@ -1,6 +1,6 @@
 // 助记词与钱包密码输入。 / Mnemonic phrase and wallet password input.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_system/theme.dart';

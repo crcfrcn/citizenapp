@@ -3,7 +3,7 @@
 library ;
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 // 定义法律层级、地区、状态及章节条款和版本模型。 / Define the legal hierarchy, region, status and chapter terms and version model.
 

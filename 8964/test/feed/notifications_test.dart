@@ -4,7 +4,7 @@ import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' as user_store show Notice;
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/push.dart';

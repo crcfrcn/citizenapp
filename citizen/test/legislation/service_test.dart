@@ -3,8 +3,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_citizen/legislation/service.dart'
     show LegislationVoteQueryService, LegislationVoteService;
@@ -42,7 +41,7 @@ class QueryChain extends TestChainReads {
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) {
     expect(ref, same(queryBlock));
-    return CitizenSdkTestFixture.runtimeContext(ref);
+    return TestSdkBoundary.runtimeContext(ref);
   }
 
   @override
@@ -277,14 +276,14 @@ class Chain extends TestChainReads {
 
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) =>
-      CitizenSdkTestFixture.runtimeContext(ref);
+      TestSdkBoundary.runtimeContext(ref);
 }
 
 Future<Uint8List> _buildCall(
   String pallet,
   String method,
   Object fields,
-) async => (await CitizenSdkTestFixture.runtimeContext(
+) async => (await TestSdkBoundary.runtimeContext(
   CitizenBlockRef(
     hash: '0x${'11' * 32}',
     number: BigInt.one,
@@ -348,7 +347,7 @@ void _registerService() {
           voteQuery: (block) => LegislationVoteQueryService(
             block: block,
             getSystemEvents: chain.getSystemEvents,
-            getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: chain.getFinalizedHead,
             getStorage: chain.getStorage,
             getStorageBatch: chain.getStorageBatch,
@@ -424,7 +423,7 @@ void _registerService() {
             voteQuery: (block) => LegislationVoteQueryService(
               block: block,
               getSystemEvents: chain.getSystemEvents,
-              getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: chain.getFinalizedHead,
               getStorage: chain.getStorage,
               getStorageBatch: chain.getStorageBatch,
@@ -470,7 +469,7 @@ void _registerService() {
               voteQuery: (block) => LegislationVoteQueryService(
                 block: block,
                 getSystemEvents: chain.getSystemEvents,
-                getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                getRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
@@ -532,7 +531,7 @@ void _registerService() {
               voteQuery: (block) => LegislationVoteQueryService(
                 block: block,
                 getSystemEvents: chain.getSystemEvents,
-                getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+                getRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
@@ -573,7 +572,7 @@ void _registerService() {
             voteQuery: (block) => LegislationVoteQueryService(
               block: block,
               getSystemEvents: chain.getSystemEvents,
-              getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: chain.getFinalizedHead,
               getStorage: chain.getStorage,
               getStorageBatch: chain.getStorageBatch,
@@ -619,7 +618,7 @@ void _registerService() {
           voteQuery: (block) => LegislationVoteQueryService(
             block: block,
             getSystemEvents: chain.getSystemEvents,
-            getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: chain.getFinalizedHead,
             getStorage: chain.getStorage,
             getStorageBatch: chain.getStorageBatch,
@@ -679,7 +678,7 @@ void _registerService() {
           voteQuery: (block) => LegislationVoteQueryService(
             block: block,
             getSystemEvents: reads0.getSystemEvents,
-            getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
             getStorage: reads0.getStorage,
             getStorageBatch: reads0.getStorageBatch,

@@ -1,6 +1,6 @@
 // 个人成员查询模型、编辑校验、变更签名与组件。 / Individual members query models, edit and verify, and change signatures and components.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:citizen_citizen/proposal/data.dart' show ProposalRole;

@@ -4,7 +4,7 @@ import 'package:citizen_system/format.dart';
 import 'package:citizen_widgets/balance.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 import 'dart:convert';

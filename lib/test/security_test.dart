@@ -10,7 +10,7 @@ import 'package:citizen_user/contacts/service.dart'
     show UserContact, UserContactService;
 import 'package:citizen_system/push.dart';
 import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
 import 'package:citizen_storage/user.dart';

@@ -1,6 +1,6 @@
 // 金额输入、CID格式及选择复制展示。 / Amount input, CID format and selection to copy and display.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 

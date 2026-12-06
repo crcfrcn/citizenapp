@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:language/language.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_topup/store.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'store.dart' show LocalTxStore;
 import 'package:citizen_storage/user.dart' show Entry;
 import 'package:citizen_topup/data.dart';

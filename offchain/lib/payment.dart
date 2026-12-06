@@ -1,6 +1,6 @@
 // 扫码付款分派及确认页面。 / Scan the payment distribution and confirmation page.
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';

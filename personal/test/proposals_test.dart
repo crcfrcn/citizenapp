@@ -9,7 +9,7 @@ import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_personal/storage.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_multisig/data.dart' show TransferProposalInfo;
 import 'package:citizen_storage/user.dart' as store;
 import 'package:citizen_testing/sdk.dart';

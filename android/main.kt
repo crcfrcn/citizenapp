@@ -2,7 +2,15 @@
 
 package com.crcfrcn.citizenapp
 
-import org.citizen.sdk.CitizenSdkPlugin
+import org.citizen.sdk.*
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
+import java.lang.reflect.Modifier
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Lifecycle
+import io.flutter.view.TextureRegistry
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.UpdateAvailability
 import android.Manifest
@@ -38,6 +46,7 @@ import io.flutter.plugin.common.EventChannel
 import java.io.File
 
 class MainActivity : FlutterFragmentActivity() {
+    private var sdkChannel: CitizenAppSdkChannel? = null
     private val securityChannelName = "citizenapp/security"
     private val updateChannelName = "citizenapp/update"
     private val permissionsChannelName = "citizenapp/permissions"
@@ -193,7 +202,7 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
-        if (!flutterEngine.plugins.has(CitizenSdkPlugin::class.java)) flutterEngine.plugins.add(CitizenSdkPlugin())
+        sdkChannel = CitizenAppSdkChannel(this, flutterEngine)
 
         // 只监听系统网络事件；没有周期探测或服务器请求。 / Only listen to system network events; no periodic detection or server request.
         val networkManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -401,6 +410,8 @@ class MainActivity : FlutterFragmentActivity() {
         flutterEngine.renderer.removeIsDisplayingFlutterUiListener(launchDisplayListener)
         launchChannel?.setMethodCallHandler(null)
         launchChannel = null
+        sdkChannel?.dispose()
+        sdkChannel = null
         finishLaunchHandoff()
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -783,5 +794,300 @@ class TopupHandshakeService : Service() {
             finishLeases(false)
         }
         super.onDestroy()
+    }
+}
+
+/** App现有原生入口只调用正式SDK公共对象；不暴露Core或JNI私有句柄。 */
+private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity, engine: FlutterEngine) : DefaultLifecycleObserver {
+    private val main = Handler(Looper.getMainLooper())
+    private val workers = Executors.newCachedThreadPool()
+    private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "citizenapp/sdk")
+    private var events: EventChannel.EventSink? = null
+    private val sessions = ConcurrentHashMap<String, CitizenSdk>()
+    private val resources = ConcurrentHashMap<String, Any>()
+    private val resourceOwners = ConcurrentHashMap<String, String>()
+    private val closedResources = ConcurrentHashMap<String, String>()
+    private val operations = ConcurrentHashMap<String, CitizenSdkOperation<*>>()
+    private val queries = ConcurrentHashMap.newKeySet<CompletableFuture<Any?>>()
+    private val textures = ConcurrentHashMap<String, TextureRegistry.SurfaceTextureEntry>()
+    private val renderer = engine.renderer
+    init {
+        EventChannel(engine.dartExecutor.binaryMessenger,"citizenapp/sdk/events").setStreamHandler(object: EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink) { events=sink }
+            override fun onCancel(arguments: Any?) { events=null }
+        })
+        activity.lifecycle.addObserver(this)
+        channel.setMethodCallHandler { call, result ->
+            val args = call.arguments as? Map<*,*> ?: emptyMap<Any,Any>()
+            if (call.method == "openCapture") {
+                try { openCapture(args,result) } catch(error:Throwable) { fail(result,error) }
+            } else workers.execute {
+                try { dispatch(call.method,args).whenComplete { value,error ->
+                    if(error!=null) fail(result,error) else main.post { result.success(value) }
+                }} catch(error:Throwable) { fail(result,error) }
+            }
+        }
+    }
+    fun dispose() {
+        activity.lifecycle.removeObserver(this)
+        channel.setMethodCallHandler(null);events=null
+        sessions.values.forEach {it.detachActivity(activity)}
+        val accepted=queries.toList()+operations.values.map {it.future}
+        CompletableFuture.allOf(*accepted.map {it.handle {_,_->null}}.toTypedArray()).thenCompose {
+            CompletableFuture.allOf(*sessions.entries.map {closeSession(it.key,it.value)}.toTypedArray())
+        }.whenComplete {_,error->
+            if(error!=null)Log.e("CitizenSdk","SDK资源关闭失败")
+            workers.shutdown()
+        }
+    }
+    override fun onStart(owner:LifecycleOwner) { sessions.values.forEach { it.attachActivity(activity) } }
+    override fun onStop(owner:LifecycleOwner) { sessions.values.forEach { it.detachActivity(activity) } }
+    private fun text(a:Map<*,*>,key:String)=a[key] as String
+    private fun data(a:Map<*,*>,key:String)=a[key] as ByteArray
+    private fun number(a:Map<*,*>,key:String)=(a[key] as Number).toLong()
+    private fun sdk(a:Map<*,*>)=sessions[text(a,"session")] ?: throw CitizenSdkException(CitizenSdkErrorCode.INVALID_HANDLE,"App SDK session is closed")
+    private fun block(a:Map<*,*>):CitizenBlockRef { val b=a["block"] as Map<*,*>;return CitizenBlockRef(data(b,"hash"),text(b,"number"),CitizenFinality.valueOf(text(b,"finality").uppercase())) }
+    private fun id(owner:String,value:Any):String=java.util.UUID.randomUUID().toString().also { resources[it]=value;resourceOwners[it]=owner }
+    private fun emit(owner:String,type:String,fields:Map<String,Any?> = emptyMap()) { main.post {events?.success(mapOf("session" to owner,"type" to type)+fields)} }
+    private fun fail(result:MethodChannel.Result, thrown:Throwable) {
+        var error=thrown
+        while((error is java.util.concurrent.CompletionException || error is java.util.concurrent.ExecutionException)&&error.cause!=null)error=error.cause!!
+        val native=error as? CitizenSdkException
+        main.post {result.error("citizensdk."+(native?.code?.name?.lowercase() ?: "invalid_argument"),native?.message ?: "App SDK input or result is invalid",mapOf("stage" to (native?.stage?.name?.lowercase() ?: "validation")))}
+    }
+    private fun event(owner:String,value:CitizenSdkEvents.Event) {
+        val fields=when(value){
+            is CitizenSdkEvents.Event.HistoryChanged->emptyMap()
+            is CitizenSdkEvents.Event.WalletChanged->emptyMap()
+            is CitizenSdkEvents.Event.FinalizedBlockChanged->mapOf("finalized" to wire(value.finalized))
+            is CitizenSdkEvents.Event.LifecycleChanged->mapOf("lifecycle" to wire(value.lifecycle))
+            is CitizenSdkEvents.Event.CapabilitiesChanged->mapOf("snapshot" to wire(value.capabilities))
+        }
+        emit(owner,value.javaClass.simpleName.replaceFirstChar { it.lowercase() },fields+mapOf("sequence" to value.sequence))
+    }
+    private fun ready(value:Any?):CompletableFuture<Any?> = CompletableFuture.completedFuture(value)
+    private fun tracked(value:CompletableFuture<Any?>):CompletableFuture<Any?> {queries.add(value);value.whenComplete {_,_->queries.remove(value)};return value}
+    private fun future(value:CompletableFuture<*>):CompletableFuture<Any?> = tracked(value.thenApply { wire(it) })
+    private fun resourceFuture(owner:String,value:CompletableFuture<*>):CompletableFuture<Any?> = tracked(value.thenApply { pack(owner,it) })
+    private fun pack(owner:String,value:Any?):Any? = when(value){
+        is CitizenSdkPreparedWallet,is CitizenWalletInspection,is CitizenQrReview,is CitizenSdkPrivateKey,is CitizenQrTransport -> {
+            val rid=id(owner,value!!)
+            if(value is CitizenSdkPrivateKey)value.closed.whenComplete {_,_->retire(owner,rid);emit(owner,"privateKeyClosed",mapOf("resource" to rid))}
+            when(value){
+                is CitizenWalletInspection->mapOf("resource" to rid,"state" to wire(value.state))
+                is CitizenQrReview->mapOf("resource" to rid,"document" to wire(value.document),"palletName" to value.palletName,"callName" to value.callName,"callArguments" to value.callArguments)
+                is CitizenQrTransport->mapOf("resource" to rid,"profile" to wire(value.profile))
+                else->mapOf("resource" to rid)
+            }
+        }
+        else->wire(value)
+    }
+    private fun operation(owner:String,request:String,value:CitizenSdkOperation<*>) {
+        val key=owner+":"+request;operations[key]=value
+        value.future.whenComplete { data,error ->
+            operations.remove(key)
+            if(error==null) emit(owner,"operation",mapOf("request" to request,"value" to pack(owner,data)))
+            else { var cause=error;while(cause.cause!=null&&(cause is java.util.concurrent.CompletionException||cause is java.util.concurrent.ExecutionException))cause=cause.cause!!
+                val native=cause as? CitizenSdkException
+                emit(owner,"operation",mapOf("request" to request,"error" to mapOf("code" to (native?.code?.name ?: "INTERNAL"),"stage" to (native?.stage?.name ?: "TEARDOWN"),"message" to (native?.message ?: "SDK operation failed")))) }
+        }
+    }
+    private fun dispatch(method:String,a:Map<*,*>):CompletableFuture<Any?> {
+        if(method=="catalog") {
+            val codes=activity.assets.list("chains")!!.filter { it.matches(Regex("citizenchain-[a-z]{2}\\.json")) }.sorted()
+            return ready(mapOf("defaultAccountDerivation" to CitizenSdk.defaultAccountDerivation.value,"countries" to codes.map { file -> val code=file.substring(13,15).uppercase();val spec=org.json.JSONObject(activity.assets.open("chains/"+file).bufferedReader().use {it.readText()})
+                mapOf("countryCode" to code,"info" to json(spec.getJSONObject("properties")).filterKeys {it in setOf("countryCode","countryName","genesisHash","cc58Format","tokenSymbol","tokenDecimals","enabled","status")}+mapOf("id" to spec.getString("id"),"name" to spec.getString("name"),"chainId" to spec.getString("id"),"protocolId" to spec.getString("protocolId"))) }))
+        }
+        if(method=="prepareNetwork") {
+            val code=text(a,"countryCode");val network=CitizenSdk.prepareNetwork(activity,code,(a["modules"] as Number).toInt());val raw=activity.assets.open("chains/citizenchain-"+code.lowercase()+".json").use {it.readBytes()};val spec=org.json.JSONObject(String(raw,Charsets.UTF_8))
+            return ready(mapOf("countryCode" to code,"configurationData" to raw,"info" to json(spec.getJSONObject("properties"))+mapOf("chainId" to network.chainId,"protocolId" to network.protocolId,"genesisHash" to network.genesisHash)))
+        }
+
+        if(method=="open") {
+            val owner=text(a,"session");val modules=(a["modules"] as Number).toInt()
+            val selected=if(modules==CitizenSdkModules.QR)null else CitizenSdk.prepareNetwork(activity,a["countryCode"] as? String ?: "CN",modules)
+            val value=CitizenSdk.open(activity, CitizenSdkEvents.Listener { event(owner,it) },modules,selected)
+            sessions[owner]=value
+            main.post {if(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))value.attachActivity(activity)}
+            return ready(mapOf("storageScope" to value.storageScope,"lifecycle" to wire(value.lifecycle)))
+        }
+        if(method=="verify")return ready(CitizenSdk.verify(data(a,"accountId"),data(a,"signature"),data(a,"message")))
+        if(method=="encodeSigningPayload")return ready(CitizenSdk.encodePayload(payload(a)))
+        val owner=text(a,"session");val s=sdk(a)
+        if(method=="operation") {
+            val request=text(a,"request");val name=text(a,"name")
+            val op:CitizenSdkOperation<*> = when(name){
+                "getWalletState"->s.getWalletState()
+                "inspectWallets"->s.inspectWallets()
+                "prepareWalletCreation"->s.prepareWalletCreation((a["wordCount"] as Number).toInt(),(a["password"] as? String ?: "").toByteArray(Charsets.UTF_8))
+                "importWallet"->s.importWallet(text(a,"mnemonic").toByteArray(Charsets.UTF_8),(a["password"] as? String ?: "").toByteArray(Charsets.UTF_8))
+                "addAccounts"->s.addWalletAccounts(text(a,"mnemonic").toByteArray(Charsets.UTF_8),(a["password"] as? String ?: "").toByteArray(Charsets.UTF_8),(a["indices"] as List<*>).map {(it as Number).toInt()}.toIntArray(),CitizenAccountDerivation.values().single {it.value==(a["derivation"] as Number).toInt()})
+                "addNextAccount"->s.addNextWalletAccount(text(a,"mnemonic").toByteArray(Charsets.UTF_8),(a["password"] as? String ?: "").toByteArray(Charsets.UTF_8),CitizenAccountDerivation.values().single {it.value==(a["derivation"] as Number).toInt()})
+                "importColdAccount"->if(text(a,"account").startsWith("0x"))s.importColdAccount(hex(text(a,"account")),a["name"] as? String ?: "") else s.importColdAccount(text(a,"account"),a["name"] as? String ?: "")
+                "setActiveAccount"->s.setActiveWalletAccount(hex(text(a,"accountId")))
+                "setActiveWallet"->s.setActiveWallet(text(a,"revision"),number(a,"walletIndex"))
+                "renameWallet"->s.renameWallet(text(a,"revision"),number(a,"walletIndex"),text(a,"nameValue"))
+                "renameAccount"->s.renameAccount(hex(text(a,"accountId")),text(a,"nameValue"))
+                "deleteAccount"->s.deleteAccount(hex(text(a,"accountId")))
+                "deleteWallet"->s.deleteWallet()
+                "signAndDeleteWallet"->s.signAndDeleteWallet()
+                "reconcileCleanup"->s.reconcileWalletCleanup()
+                "reorderAccountsWithoutDefaultChange"->s.reorderWalletAccountsWithoutDefaultChange(text(a,"revision"),(a["accountIds"] as List<*>).map {hex(it as String)})
+                "beginDefaultAccountChange"->s.beginDefaultAccountChange(text(a,"revision"),(a["accountIds"] as List<*>).map {hex(it as String)},number(a,"ttlSeconds"))
+                "consumeDefaultAccountChange"->s.consumeDefaultAccountChange(text(a,"signingSession"),text(a,"response"))
+                "sign"->s.sign(hex(text(a,"accountId")),data(a,"message"))
+                "beginSigning"->s.beginSigning(CitizenSigningIntent(hex(text(a,"accountId")),data(a,"payload"),CitizenSigningTransform.valueOf(text(a,"transform").replace(Regex("([a-z])([A-Z])"),"$1_$2").uppercase()),data(a,"domain"),if(a["transport"]==null)null else CitizenExternalSignerTransport.QR_V1,(a["opaqueAction"] as Number).toInt(),number(a,"ttlSeconds")))
+                "consumeExternalSignature"->s.consumeExternalSignature(text(a,"signingSession"),text(a,"response"))
+                "commitWallet"->(owned(owner,text(a,"resource")) as CitizenSdkPreparedWallet).commit()
+                "repairHot"->(owned(owner,text(a,"resource")) as CitizenWalletInspection).repairHot(number(a,"walletIndex"))
+                "diagnosticRename"->(owned(owner,text(a,"resource")) as CitizenWalletInspection).rename(number(a,"walletIndex"),text(a,"nameValue"))
+                "diagnosticDelete"->(owned(owner,text(a,"resource")) as CitizenWalletInspection).delete(number(a,"walletIndex"))
+                "reviewQrRequest"->s.reviewQrRequest(text(a,"text"))
+                "signQrRequest"->s.signQrRequest(owned(owner,text(a,"resource")) as CitizenQrReview)
+                else->throw CitizenSdkException(CitizenSdkErrorCode.INVALID_ARGUMENT,"Unknown App SDK operation")
+            }
+            operation(owner,request,op);return ready(op.operationId)
+        }
+        return when(method){
+            "setTorch"->future((owned(owner,text(a,"resource")) as CitizenSdkQrCapture).setTorch(a["enabled"] as Boolean))
+            "cancelOperation"->ready(operations[owner+":"+text(a,"request")]?.cancel() ?: false)
+            "setWalletPrompt"->{s.setWalletPrompt(text(a,"title"),text(a,"addAccounts"),text(a,"authorize"),text(a,"cancel"));ready(null)}
+            "start"->future(s.start())
+            "stop"->future(s.stop())
+            "getGenesisHash"->ready(s.getGenesisHash())
+            "getCapabilities"->ready(wire(s.getCapabilities()))
+            "getFinalizedHead"->future(s.getFinalizedHead())
+            "getBestHead"->future(s.getBestHead())
+            "getSyncStatus"->future(s.getSyncStatus())
+            "getFinalizedBlockAt"->future(s.getFinalizedBlockAt(text(a,"number")))
+            "resolveFinalizedBlock"->future(s.resolveFinalizedBlock(data(a,"hash"),text(a,"number")))
+            "getBlockHeader"->future(s.getBlockHeader(block(a)))
+            "getBlockBody"->future(s.getBlockBody(block(a)))
+            "getRuntimeContext"->future(s.getRuntimeContext(block(a)))
+            "getStorage"->future(s.getStorage(block(a),data(a,"key")))
+            "getStorageBatch"->future(s.getStorageBatch(block(a),(a["keys"] as List<*>).map {it as ByteArray}))
+            "getStorageKeysPaged"->future(s.getStorageKeysPaged(block(a),data(a,"prefix"),a["startKey"] as? ByteArray,(a["limit"] as Number).toInt()))
+            "callRuntimeApi"->future(s.callRuntimeApi(block(a),text(a,"method"),data(a,"arguments")))
+            "getSystemEvents"->future(s.getSystemEvents(block(a)))
+            "getAccountBalance"->future(s.getAccountBalance(hex(text(a,"accountId"))))
+            "getAccountBalances"->future(s.getAccountBalances((a["accountIds"] as List<*>).map {hex(it as String)}))
+            "getAccountNonce"->future(s.getAccountNonce(hex(text(a,"accountId"))))
+            "getFeeSnapshot"->future(s.estimateFee(CitizenU128(text(a,"amountFen"))))
+            "exportState"->future(s.exportState())
+            "importState"->{val value=a["state"] as Map<*,*>;val finalized=value["finalized"] as Map<*,*>;future(s.importState(CitizenChainState(number(value,"formatVersion"),CitizenBlockRef(data(finalized,"hash"),text(finalized,"number"),CitizenFinality.FINALIZED),data(value,"database"))))}
+            "prepareTransaction"->future(s.prepareTransaction(data(a,"sourceAccountId"),data(a,"callData")))
+            "cancelPreparedTransaction"->{s.cancelPreparedTransaction(text(a,"preparationId"));ready(null)}
+            "executePreparedTransaction"->future(s.executePreparedTransaction(text(a,"preparationId")))
+            "consumePreparedTransactionQrResponse"->future(s.consumePreparedTransactionQrResponse(text(a,"executionId"),text(a,"response")))
+            "cancelPreparedTransactionExecution"->{s.cancelPreparedTransactionExecution(text(a,"executionId"));ready(null)}
+            "getTransactionHistory"->future(s.getTransactionHistory(a["beforeExecutionId"] as? String,(a["limit"] as Number).toInt()))
+            "syncTransactionHistory"->future(s.syncTransactionHistory())
+            "validatePassword"->ready(wire(s.validateWalletPassword(text(a,"password").toByteArray(Charsets.UTF_8))))
+            "validateMnemonic"->ready(wire(s.validateWalletMnemonic(text(a,"mnemonic").toByteArray(Charsets.UTF_8),(a["wordCount"] as Number).toInt())))
+            "wordSuggestions"->ready(s.walletWordSuggestions(text(a,"prefix").toByteArray(Charsets.UTF_8)))
+            "verify"->ready(CitizenSdk.verify(data(a,"accountId"),data(a,"signature"),data(a,"message")))
+            "encodeSigningPayload"->ready(CitizenSdk.encodePayload(payload(a)))
+            "encodeAccountId"->ready(s.qrEncodeAccountId(hex(text(a,"accountId"))))
+            "parseQr"->ready(wire(s.qrParse(text(a,"text"))))
+            "parseForPurpose"->ready(wire(s.parseForPurpose(text(a,"text"),CitizenQrScanPurpose.values().single {it.value==(a["purpose"] as Number).toInt()})))
+            "encodeDocument"->ready(wire(if(org.json.JSONObject(text(a,"input")).getInt("kind")==5)s.qrParse(s.qrEncodeAccountId(hex(org.json.JSONObject(text(a,"input")).getString("account_id")))) else s.qrEncodeDocument(content(a))))
+            "qrEncoder"->ready(pack(owner,s.qrEncoder(text(a,"text"))))
+            "qrDecoder"->ready(pack(owner,s.qrDecoder()))
+            "transportNext"->ready(wire((owned(owner,text(a,"resource")) as CitizenQrTransport).next(a["text"] as? String ?: "")))
+            "encodeQr"->ready(wire(s.qrEncode(text(a,"text"),(a["scale"] as Number).toInt())))
+            "decodeImage"->ready(wire(s.decodeImage(data(a,"bytes"),CitizenQrScanPurpose.values().single {it.value==(a["purpose"] as Number).toInt()})))
+            "resetQrScan"->{s.resetQrScan();ready(null)}
+            "prepareAccountAuthorization"->ready(wire(s.qrPrepareAccountAuthorization((a["action"] as Number).toInt(),data(a,"payload"),text(a,"accountId"))))
+            "createQrSignRequest"->ready(wire(s.qrParse(s.qrCreateSignRequest((a["action"] as Number).toInt(),data(a,"accountId"),data(a,"payload"),number(a,"ttlSeconds")))))
+            "validateQrSignResponse"->{s.qrValidateSignResponse(text(a,"signingSession"),text(a,"response"));ready(null)}
+            "consumeQrSignResponse"->ready(s.qrConsumeSignResponse(text(a,"response")))
+            "cancelQrSignRequest"->ready(s.qrCancelSignRequest(text(a,"requestId")))
+            "cancelSigning"->ready(s.cancelSigningSession(text(a,"signingSession")))
+            "recoveryPhrase"->{val phrase=(owned(owner,text(a,"resource")) as CitizenSdkPreparedWallet).openRecoveryPhrase();val rid=id(owner,phrase);val bytes=phrase.useCharacters {it.toString().toByteArray(Charsets.UTF_8)};ready(mapOf("resource" to rid,"bytes" to bytes))}
+            "openPrivateKey"->resourceFuture(owner,s.openPrivateKey(hex(text(a,"accountId"))))
+            "privateKeyReveal"->future((owned(owner,text(a,"resource")) as CitizenSdkPrivateKey).reveal())
+            "pauseCapture"->future((owned(owner,text(a,"resource")) as CitizenSdkQrCapture).pause())
+            "resumeCapture"->future((owned(owner,text(a,"resource")) as CitizenSdkQrCapture).resume())
+            "closeResource"->closeResource(owner,text(a,"resource"))
+            "close"->closeSession(owner,s)
+            else->throw CitizenSdkException(CitizenSdkErrorCode.INVALID_ARGUMENT,"Unknown App SDK method")
+        }
+    }
+    private fun owned(owner:String,rid:String):Any {check(resourceOwners[rid]==owner);return resources[rid] ?: throw CitizenSdkException(CitizenSdkErrorCode.INVALID_HANDLE,"App SDK resource is closed")}
+    private fun closeResource(owner:String,rid:String):CompletableFuture<Any?> {
+        if(closedResources[rid]==owner)return ready(null)
+        val value=owned(owner,rid)
+        val closed:CompletableFuture<*> = when(value){
+            is CitizenSdkQrCapture->value.close()
+            is CitizenSdkPrivateKey->value.close()
+            is CitizenQrTransport->{value.close();CompletableFuture.completedFuture<Void>(null)}
+            is CitizenSdkRecoveryPhrase->{value.close();CompletableFuture.completedFuture<Void>(null)}
+            is CitizenSdkPreparedWallet->{value.close();CompletableFuture.completedFuture<Void>(null)}
+            is CitizenWalletInspection->{value.release();CompletableFuture.completedFuture<Void>(null)}
+            is CitizenQrReview->{value.close();CompletableFuture.completedFuture<Void>(null)}
+            else->throw CitizenSdkException(CitizenSdkErrorCode.INVALID_HANDLE,"Unknown App SDK resource")
+        }
+        return closed.thenApply {retire(owner,rid);null}
+    }
+    private fun retire(owner:String,rid:String) {
+        if(resourceOwners[rid]!=owner)return
+        closedResources[rid]=owner;resources.remove(rid);resourceOwners.remove(rid);textures.remove(rid)?.release()
+    }
+    private fun closeSession(owner:String,s:CitizenSdk):CompletableFuture<Any?> {
+        val pending=resources.keys.filter {resourceOwners[it]==owner}.map {closeResource(owner,it)}
+        return CompletableFuture.allOf(*pending.toTypedArray()).thenCompose {if(s.lifecycle==CitizenSdkLifecycle.RUNNING)s.stop() else CompletableFuture.completedFuture<Void>(null)}.thenApply {s.close();sessions.remove(owner);closedResources.entries.removeIf {it.value==owner};null}
+    }
+    private fun openCapture(a:Map<*,*>,result:MethodChannel.Result) {
+        val owner=text(a,"session");val s=sdk(a);val rid=java.util.UUID.randomUUID().toString();val entry=renderer.createSurfaceTexture();textures[rid]=entry;resourceOwners[rid]=owner
+        val listener=object:CitizenSdkQrCapture.Listener {
+            override fun onResult(value:CitizenQrScanResult) {emit(owner,"capture",mapOf("resource" to rid,"result" to wire(value)))}
+            override fun onError(error:CitizenSdkException) {emit(owner,"capture",mapOf("resource" to rid,"error" to mapOf("code" to error.code.name,"message" to error.message,"stage" to error.stage.name)))}
+            override fun onPreview(width:Int,height:Int,rotationDegrees:Int) {emit(owner,"capture",mapOf("resource" to rid,"preview" to mapOf("width" to width,"height" to height,"rotationDegrees" to rotationDegrees)))}
+            override fun onClosed() {retire(owner,rid);emit(owner,"capture",mapOf("resource" to rid,"closed" to true))}
+            override fun onProgress(value:Int) {emit(owner,"capture",mapOf("resource" to rid,"progress" to value))}
+        }
+        s.openCapture(activity,entry.surfaceTexture(),CitizenQrScanPurpose.values().single {it.value==(a["purpose"] as Number).toInt()},listener).whenComplete {value,error->
+            if(error!=null){retire(owner,rid);fail(result,error)}else if(closedResources[rid]==owner){fail(result,CitizenSdkException(CitizenSdkErrorCode.CANCELLED,"Capture closed before admission"))}else {resources[rid]=value;resourceOwners[rid]=owner;main.post {result.success(mapOf("resource" to rid,"textureId" to entry.id(),"preview" to mapOf("width" to 1,"height" to 1,"rotationDegrees" to 0)))}}
+        }
+    }
+    private fun payload(a:Map<*,*>):CitizenSigningPayload {
+        val fields=org.json.JSONObject(text(a,"fieldsJson"));return when((a["kind"] as Number).toInt()){
+            1->CitizenSigningPayload.message(fields.getInt("op_tag"),data(a,"bytes"))
+            2->CitizenSigningPayload.binaryPrefix(fields.getInt("op_tag"))
+            3->CitizenSigningPayload.roleAccess(fields.getString("cid_number"),hex(fields.getString("institution_code")),fields.getInt("kind"),hex(fields.getString("signer_public_key")),fields.getString("timestamp").toULong(),hex(fields.getString("nonce")))
+            4->CitizenSigningPayload.clearingDecrypt(fields.getString("cid_number"),hex(fields.getString("signer_public_key")),fields.getString("timestamp").toULong(),hex(fields.getString("nonce")))
+            5->CitizenSigningPayload.scaleString(String(data(a,"bytes"),Charsets.UTF_8))
+            6->CitizenSigningPayload.u64Le(fields.getString("value").toULong())
+            else->throw IllegalArgumentException("Unknown signing payload")
+        }
+    }
+    private fun content(a:Map<*,*>):CitizenQrContent {
+        val p=org.json.JSONObject(text(a,"input"));return when(p.getInt("kind")){
+            1->CitizenQrContent.signRequest(p.getInt("action"),p.optString("signer_account_id").takeIf {it.isNotEmpty()&&it!="null"},hex(p.getString("review_payload")),p.getString("expires_at").toULong(),p.optString("request_id").takeIf {it.isNotEmpty()&&it!="null"},p.optString("request_id_prefix"))
+            2->CitizenQrContent.signResponse(p.getString("request_id"),p.getString("expires_at").toULong(),p.getString("signer_account_id"),hex(p.getString("signature")),p.optString("current_account_id").takeIf {it.isNotEmpty()&&it!="null"},p.optString("current_account_signature").takeIf {it.isNotEmpty()&&it!="null"}?.let {hex(it)})
+            3->CitizenQrContent.userContact(p.getString("cid_number"),p.getString("account_id"))
+            4->CitizenQrContent.userTransfer(p.getString("request_id"),p.getString("expires_at").toULong(),p.getString("account_id"),p.getString("amount"),p.getString("symbol"),p.optString("memo"),p.getString("bank_cid_number"))
+            else->throw IllegalArgumentException("Unknown QR content")
+        }
+    }
+    private fun json(value:org.json.JSONObject):Map<String,Any?> = value.keys().asSequence().associateWith {key->jsonValue(value.get(key))}
+    private fun jsonValue(value:Any):Any? = when(value){org.json.JSONObject.NULL->null;is org.json.JSONObject->json(value);is org.json.JSONArray->(0 until value.length()).map {jsonValue(value.get(it))};else->value}
+    private fun hex(value:String):ByteArray {require(value.startsWith("0x")&&value.length%2==0);return value.substring(2).chunked(2).map {it.toInt(16).toByte()}.toByteArray()}
+    private fun wire(value:Any?):Any? = when(value){
+        null,Unit->null
+        is String,is Boolean,is ByteArray,is Int,is Double->value
+        is Long->value.toString()
+        is CitizenU128->value.decimal
+        is CitizenQrAuthorization->mapOf("reason" to wire(value.reason),"genesisHash" to value.genesisHash,"cidNumber" to value.cidNumber,"currentAccountId" to value.currentAccountId,"expectedBindingRevision" to value.expectedBindingRevision?.toString(),"expiresAt" to value.expiresAt?.toString(),"materializedPayload" to value.materializedPayload)
+        is Enum<*>->value.name.lowercase().split('_').mapIndexed {i,s->if(i==0)s else s.replaceFirstChar {it.uppercase()}}.joinToString("")
+        is List<*>->value.map {wire(it)}
+        is Map<*,*>->value.entries.associate {it.key.toString() to wire(it.value)}
+        is CitizenSignature->value.bytes()
+        else->{
+            val name=value.javaClass.simpleName
+            require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","CitizenPreparedTransaction","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenTransactionHistoryRecord","CitizenTransactionHistoryPage","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","ExternalPending","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
+            val getters=value.javaClass.methods.filter {Modifier.isPublic(it.modifiers)&&!it.isSynthetic&&it.parameterCount==0&&it.name!="getClass"&&it.returnType!=Void.TYPE&&(it.name.startsWith("get")||it.name.startsWith("is")||it.name in setOf("hash","accountId","parentHash","stateRoot","extrinsicsRoot","digest","extrinsics","metadata","database","masterAccountId","activeAccountId","accountIds","removedAccountIds","payloadHash","signature","signerAccountId","currentAccountId","currentAccountSignature","currentDefaultAccountId","callDataHash","sourceAccountId","transactionHash","replacementHash","luminance","reviewPayload","currentAccountSignature"))}
+            val map=getters.associate {m->val raw=if(m.name.startsWith("get"))m.name.substring(3) else m.name;val key=if(raw.take(2).all {it.isUpperCase()})raw else raw.replaceFirstChar {it.lowercase()};key to wire(m.invoke(value))}.toMutableMap();map["_type"]=name.replaceFirstChar {it.lowercase()};map
+        }
     }
 }

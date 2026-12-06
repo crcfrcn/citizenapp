@@ -10,8 +10,7 @@ import 'package:citizen_citizen/institution/data.dart' show InstitutionIdentity;
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/members.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_testing/database.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +29,7 @@ Future<Uint8List> buildCall(
   String pallet,
   String method,
   Object fields,
-) async => (await CitizenSdkTestFixture.runtimeContext(
+) async => (await TestSdkBoundary.runtimeContext(
   block,
 )).encodeCall(pallet, method, fields);
 
@@ -369,7 +368,7 @@ void _registerAdminschangecodec() {
 
   test('个人多签管理员更换载荷逐字段编码账户、姓、名', () async {
     final accountId = Uint8List.fromList(List.filled(32, 9));
-    final runtime = await CitizenSdkTestFixture.runtimeContext(
+    final runtime = await TestSdkBoundary.runtimeContext(
       CitizenBlockRef(
         hash: '0x${'11' * 32}',
         number: BigInt.one,
@@ -504,7 +503,7 @@ void _registerPersonalMemberReads() {
       final reads0 = TestChainReads();
       return PersonalMemberService(
         getFinalizedHead: reads0.getFinalizedHead,
-        getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
         getStorage: reads0.getStorage,
       );
     })().clearCache(),
@@ -569,7 +568,7 @@ void _registerPersonalMemberReads() {
     final rpc = PersonalMemberTestChain();
     final service = PersonalMemberService(
       getFinalizedHead: rpc.getFinalizedHead,
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       getStorage: rpc.getStorage,
     );
     final accountId = '0x${'22' * 32}';
@@ -601,7 +600,7 @@ void _registerPersonalMemberReads() {
     final rpc = PersonalMemberTestChain();
     final service = PersonalMemberService(
       getFinalizedHead: rpc.getFinalizedHead,
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       getStorage: rpc.getStorage,
     );
     final accountId = '0x${'33' * 32}';

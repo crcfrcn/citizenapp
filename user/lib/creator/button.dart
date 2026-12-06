@@ -1,7 +1,7 @@
 // 展示他人主页的创作者订阅交互。 / Creators who show other people's homepages subscribe to interaction.
 
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;

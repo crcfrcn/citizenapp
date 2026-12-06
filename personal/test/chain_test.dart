@@ -8,8 +8,7 @@ import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/members.dart';
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/proposals.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
-import 'package:citizen_sdk/test/fixture.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,7 +57,7 @@ void _registerPersonalmanageservice() {
     String method,
     Object fields,
   ) async {
-    final runtime = await CitizenSdkTestFixture.runtimeContext(
+    final runtime = await TestSdkBoundary.runtimeContext(
       await PersonalmanageserviceFakeChain().getFinalizedHead(),
     );
     return runtime.encodeCall(pallet, method, fields);
@@ -282,7 +281,7 @@ void _registerPersonalmanageservice() {
         final service = PersonalManageService(
           network: testCitizenNetwork,
           buildCall: buildCall,
-          getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getRuntimeContext: TestSdkBoundary.runtimeContext,
           getSystemEvents: (ref) async {
             expect(ref, same(block));
             return Uint8List.fromList([
@@ -319,7 +318,7 @@ void _registerPersonalmanageservice() {
         return PersonalManageService(
           network: testCitizenNetwork,
           buildCall: buildCall,
-          getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getRuntimeContext: TestSdkBoundary.runtimeContext,
           getSystemEvents: reads0.getSystemEvents,
           getFinalizedHead: reads0.getFinalizedHead,
           getStorage: reads0.getStorage,
@@ -359,7 +358,7 @@ void _registerPersonalmanageservice() {
         return PersonalManageService(
           network: testCitizenNetwork,
           buildCall: buildCall,
-          getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getRuntimeContext: TestSdkBoundary.runtimeContext,
           getSystemEvents: rpc.getSystemEvents,
           getFinalizedHead: rpc.getFinalizedHead,
           getStorage: rpc.getStorage,
@@ -373,7 +372,7 @@ void _registerPersonalmanageservice() {
         );
       })();
       final accountId = '0x${'22' * 32}';
-      final runtime = await CitizenSdkTestFixture.runtimeContext(
+      final runtime = await TestSdkBoundary.runtimeContext(
         await rpc.getFinalizedHead(),
       );
       final personalKey =
@@ -410,7 +409,7 @@ void _registerPersonalmanageservice() {
           return PersonalManageService(
             network: testCitizenNetwork,
             buildCall: buildCall,
-            getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.runtimeContext,
             getSystemEvents: rpc.getSystemEvents,
             getFinalizedHead: rpc.getFinalizedHead,
             getStorage: rpc.getStorage,
@@ -425,7 +424,7 @@ void _registerPersonalmanageservice() {
         })();
         final firstAccountId = '0x${'22' * 32}';
         final secondAccountId = '0x${'33' * 32}';
-        final runtime = await CitizenSdkTestFixture.runtimeContext(
+        final runtime = await TestSdkBoundary.runtimeContext(
           await rpc.getFinalizedHead(),
         );
         String personalKey(String accountId) =>
@@ -836,7 +835,7 @@ void _registerPersonalSnapshotBoundary() {
   test('个人冻结快照只按真实AccountId读取，错误主体不能获得同一快照', () async {
     final raw = Uint8List.fromList([4, ...List.filled(32, 0x33)]);
     final rpc = PersonalBoundarySnapshotChain(raw);
-    final runtime = await CitizenSdkTestFixture.runtimeContext(
+    final runtime = await TestSdkBoundary.runtimeContext(
       await rpc.getFinalizedHead(),
     );
     final id = BigInt.from(7),
@@ -848,7 +847,7 @@ void _registerPersonalSnapshotBoundary() {
           (scale: Uint8List.fromList([1, ...List.filled(32, 0xab)])),
         ]).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
     final query = PersonalProposalQueryService(
-      getStorageRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: rpc.getFinalizedHead,
       getStorage: rpc.getStorage,
       getStorageBatch: rpc.getStorageBatch,
@@ -940,7 +939,7 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
   @override
   Future<Uint8List?> getSystemEvents(CitizenBlockRef ref) async => events;
   Future<void> initialize({bool cold = false}) async {
-    final runtime = await CitizenSdkTestFixture.runtimeContext(block);
+    final runtime = await TestSdkBoundary.runtimeContext(block);
     String storage(String pallet, String entry, List<Object> fields) =>
         key(runtime.storageKey(pallet, entry, fields));
     proposalKey = storage('VotingEngine', 'Proposals', [pid]);
@@ -1075,10 +1074,10 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
   PersonalManageService service() => PersonalManageService(
     network: testCitizenNetwork,
     buildCall: (pallet, method, fields) async =>
-        (await CitizenSdkTestFixture.runtimeContext(
+        (await TestSdkBoundary.runtimeContext(
           block,
         )).encodeCall(pallet, method, fields),
-    getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+    getRuntimeContext: TestSdkBoundary.runtimeContext,
     getFinalizedHead: getFinalizedHead,
     getStorage: getStorage,
     getStorageBatch: getStorageBatch,
@@ -1255,7 +1254,7 @@ void _registerLifecycleConfirmation() {
       } else {
         await expectLater(result, throwsStateError);
       }
-      final runtime = await CitizenSdkTestFixture.runtimeContext(fixture.block);
+      final runtime = await TestSdkBoundary.runtimeContext(fixture.block);
       expect(
         fixture.requestedKeys,
         isNot(

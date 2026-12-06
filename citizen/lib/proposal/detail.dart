@@ -1,7 +1,7 @@
 // 原机构管理提案详情。 / Details of the original institutional management proposal.
 
 import 'package:citizen_system/format.dart';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 

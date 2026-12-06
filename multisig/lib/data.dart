@@ -1,7 +1,7 @@
 // 提案模型、详情缓存及余额校验。 / Proposal model, detail cache and balance verification.
 
 import 'dart:typed_data';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 
 // 定义多签转账、安全基金和费用归集提案的业务详情。 / Define the business details of multi-sign transfer, safety fund and expense collection proposal.
 

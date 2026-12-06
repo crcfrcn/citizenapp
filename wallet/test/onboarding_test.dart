@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_wallet/onboarding/page.dart'
     show CreateWalletOnboardingPage, ImportWalletPage;
@@ -85,7 +85,7 @@ void suite29() {
   );
   for (final reject in [false, true]) {
     testWidgets('校验期间退出，迟到${reject ? '失败' : '成功'}不更新页面或创建钱包', (t) async {
-      final core = await openTestSdk();
+      final core = (await t.runAsync(() => openTestSdk()))!;
       final validation = Completer<void>();
       var prepares = 0;
       await t.pumpWidget(
@@ -116,7 +116,7 @@ void suite29() {
     });
   }
   testWidgets('校验等待期间连续点击只校验一次，取消确认后可以重新发起', (t) async {
-    final core = await openTestSdk();
+    final core = (await t.runAsync(() => openTestSdk()))!;
     final validation = Completer<void>();
     var validates = 0, prepares = 0;
     await t.pumpWidget(
@@ -197,7 +197,7 @@ void suite29() {
     expect(t.widget<TextButton>(cold).onPressed, isNotNull);
   });
   testWidgets('18词准确传到SDK，失败保留原创建失败弹窗且不放行', (t) async {
-    final core = await openTestSdk();
+    final core = (await t.runAsync(() => openTestSdk()))!;
     CitizenWalletWordCount? requested;
     var created = 0;
     await t.pumpWidget(
@@ -226,13 +226,15 @@ void suite29() {
     await t.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('提交成功后显示原备份框，关闭备份才放行并释放资源', (t) async {
-    final core = await openTestSdk(
-      modules:
-          CitizenSdkModules.wallet |
-          CitizenSdkModules.signing |
-          CitizenSdkModules.qr,
-      vaultMode: 1,
-    );
+    final core = (await t.runAsync(
+      () => openTestSdk(
+        modules:
+            CitizenSdkModules.wallet |
+            CitizenSdkModules.signing |
+            CitizenSdkModules.qr,
+        vaultMode: 1,
+      ),
+    ))!;
     CitizenSdkPreparedWallet? prepared;
     var created = 0;
     CitizenSdkOperation<CitizenSdkPreparedWallet> prepare({
@@ -292,13 +294,15 @@ void suite29() {
   for (final reason in ['后台', '目录变更']) {
     testWidgets('原备份框$reason立即清屏，返回前台或迟到事件不重开', (t) async {
       addTearDown(() => _foreground(t));
-      final core = await openTestSdk(
-        modules:
-            CitizenSdkModules.wallet |
-            CitizenSdkModules.signing |
-            CitizenSdkModules.qr,
-        vaultMode: 1,
-      );
+      final core = (await t.runAsync(
+        () => openTestSdk(
+          modules:
+              CitizenSdkModules.wallet |
+              CitizenSdkModules.signing |
+              CitizenSdkModules.qr,
+          vaultMode: 1,
+        ),
+      ))!;
       var created = 0;
       await t.pumpWidget(
         _host(
@@ -336,13 +340,15 @@ void suite29() {
   }
   testWidgets('提交期间进入后台，迟到成功不显示备份并归还准备资源', (t) async {
     addTearDown(() => _foreground(t));
-    final core = await openTestSdk(
-      modules:
-          CitizenSdkModules.wallet |
-          CitizenSdkModules.signing |
-          CitizenSdkModules.qr,
-      vaultMode: 1,
-    );
+    final core = (await t.runAsync(
+      () => openTestSdk(
+        modules:
+            CitizenSdkModules.wallet |
+            CitizenSdkModules.signing |
+            CitizenSdkModules.qr,
+        vaultMode: 1,
+      ),
+    ))!;
     final delivery = Completer<CitizenWalletProfile>();
     CitizenSdkPreparedWallet? prepared;
     CitizenWalletProfile? committed;
@@ -394,7 +400,7 @@ void suite30() {
   for (final leave in [false, true]) {
     testWidgets('导入${leave ? '退出后迟到结果不导航' : '成功清输入并返回true'}', (tester) async {
       final pending = Completer<CitizenWalletProfile>();
-      final core = await openTestSdk();
+      final core = (await tester.runAsync(() => openTestSdk()))!;
       final sdk = core.sdk;
       var imports = 0, cancels = 0;
       CitizenSdkOperation<CitizenWalletProfile> importAction({
@@ -456,12 +462,12 @@ void suite30() {
       expect(find.text('打开导入'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-      await sdk.close();
+      await tester.runAsync(sdk.close);
     });
   }
 
   testWidgets('导入失败使用原弹窗，重试后仍留页并保留输入', (tester) async {
-    final core = await openTestSdk();
+    final core = (await tester.runAsync(() => openTestSdk()))!;
     final sdk = core.sdk;
     CitizenSdkOperation<CitizenWalletProfile> importAction({
       required String mnemonic,
@@ -497,11 +503,11 @@ void suite30() {
       'synthetic mnemonic input',
     );
     await tester.pumpWidget(const SizedBox.shrink());
-    await sdk.close();
+    await tester.runAsync(sdk.close);
   });
 
   testWidgets('取消原密码确认不调用导入，也不清空助记词输入', (tester) async {
-    final core = await openTestSdk();
+    final core = (await tester.runAsync(() => openTestSdk()))!;
     final sdk = core.sdk;
     var imports = 0;
     CitizenSdkOperation<CitizenWalletProfile> importAction({
@@ -538,6 +544,6 @@ void suite30() {
       'synthetic mnemonic input',
     );
     await tester.pumpWidget(const SizedBox.shrink());
-    await sdk.close();
+    await tester.runAsync(sdk.close);
   });
 }

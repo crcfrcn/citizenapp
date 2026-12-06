@@ -6,9 +6,28 @@ import CoreVideo
 import Flutter
 import UIKit
 import XCTest
+import CitizenSDK
 @testable import Runner
 
 class RunnerTests: XCTestCase {
+  func testSdkPublicResourcesAndPurposeStayOwnedBySdk() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("sdk-contract-" + UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sdk = try CitizenSdk.open(modules: .qr, storageRoot: root)
+    defer { try? sdk.close() }
+    XCTAssertTrue([1, 2].contains(try CitizenSdk.defaultAccountDerivation().rawValue))
+    XCTAssertEqual(try sdk.capabilities().statuses.count, 10)
+    let account = Data(repeating: 7, count: 32)
+    let text = try sdk.qrEncodeAccountID(account)
+    XCTAssertEqual(try sdk.parseForPurpose(text, purpose: .coldAccountImport).document.kind, 5)
+    let encoder = try sdk.qrEncoder(text)
+    XCTAssertFalse(try encoder.next().text.isEmpty)
+    encoder.close(); encoder.close()
+    XCTAssertThrowsError(try encoder.next())
+    XCTAssertThrowsError(try sdk.parseForPurpose("invalid", purpose: .coldAccountImport))
+  }
+
 
 
   func testChatStorageRequiresVerifiedFileProtection() throws {

@@ -1,7 +1,7 @@
 // 验证身份事实、最终块闭环、缓存及业务门禁。 / Verify identity facts, final block closed loop, cache and business access control.
 
 import 'dart:async';
-import 'package:citizen_sdk/citizen_sdk.dart';
+import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,7 +24,6 @@ import 'package:citizen_user/context.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/identity/badge.dart' show CitizenServiceGate;
 import 'package:citizen_network/auth.dart' show bytesToHex, hexToBytes;
-import 'package:citizen_sdk/test/fixture.dart';
 import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_storage/user.dart' as user_store show Identity;
 import 'package:isar_community/isar.dart' hide byte;
@@ -694,7 +693,7 @@ void suite79() {
     });
 
     final result = await CitizenIdentityChainReader(
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: chainRpc.getFinalizedHead,
       getStorageBatch: chainRpc.getStorageBatch,
       getStorage: chainRpc.getStorage,
@@ -732,7 +731,7 @@ void suite79() {
     });
 
     final result = await CitizenIdentityChainReader(
-      getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
       getFinalizedHead: chainRpc.getFinalizedHead,
       getStorageBatch: chainRpc.getStorageBatch,
       getStorage: chainRpc.getStorage,
@@ -834,7 +833,7 @@ void suite79() {
       final snapshot = await (() {
         final reads0 = _BindingChain(genesisStorage());
         return CitizenIdentityChainReader(
-          getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+          getRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: reads0.getFinalizedHead,
           getStorageBatch: reads0.getStorageBatch,
           getStorage: reads0.getStorage,
@@ -855,7 +854,7 @@ void suite79() {
           chainReader: (() {
             final reads0 = _BindingChain(genesisStorage());
             return CitizenIdentityChainReader(
-              getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+              getRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: reads0.getFinalizedHead,
               getStorageBatch: reads0.getStorageBatch,
               getStorage: reads0.getStorage,
@@ -1247,7 +1246,7 @@ void suite85() {
           getWalletState: walletManager.getWalletState,
           chainReader: CitizenIdentityChainReader(
             getFinalizedHead: chainRpc.getFinalizedHead,
-            getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.runtimeContext,
             getStorage: chainRpc.getStorage,
             getStorageBatch: chainRpc.getStorageBatch,
           ),
@@ -1307,7 +1306,7 @@ void suite85() {
         getFeeSnapshot: actualChain.getFeeSnapshot,
         getGenesisHash: actualChain.getGenesisHash,
         getFinalizedHead: actualChain.getFinalizedHead,
-        getRuntimeContext: CitizenSdkTestFixture.runtimeContext,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
         getAccountBalance: actualChain.getAccountBalance,
         getStorage: actualChain.getStorage,
         getStorageBatch: actualChain.getStorageBatch,
