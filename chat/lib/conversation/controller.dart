@@ -460,7 +460,8 @@ class ChatConversationController extends ChangeNotifier
         metadata: metadata,
       ),
       ChatMessageKind.text ||
-      ChatMessageKind.sticker => throw StateError('文字和贴纸不能进入媒体乐观气泡'),
+      ChatMessageKind.sticker ||
+      ChatMessageKind.transfer => throw StateError('非媒体消息不能进入媒体气泡'),
     };
   }
 

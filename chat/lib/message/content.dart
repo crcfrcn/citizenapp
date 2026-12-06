@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:chat/message/codec.dart';
 import 'package:chat/models.dart';
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:crypto/crypto.dart' as crypto;
 
 // 定义展示无关聊天内容，并统一分派基础和媒体载荷编解码。 / Define and display irrelevant chat content, and unify the distribution base and media load coding and decoding.
@@ -24,6 +25,7 @@ final class ChatContent {
     this.blurhash,
     this.packId,
     this.stickerId,
+    this.transfer,
     this.attachmentChatEpoch,
     this.attachmentGroupId,
     this.attachmentWelcome,
@@ -46,6 +48,9 @@ final class ChatContent {
     packId: packId,
     stickerId: stickerId,
   );
+
+  factory ChatContent.transfer(WalletTransferReference transfer) =>
+      ChatContent(kind: ChatMessageKind.transfer, transfer: transfer);
 
   factory ChatContent.media({
     required ChatMessageKind kind,
@@ -99,6 +104,7 @@ final class ChatContent {
   final String? blurhash;
   final String? packId;
   final String? stickerId;
+  final WalletTransferReference? transfer;
   final int? attachmentChatEpoch;
   final String? attachmentGroupId;
   final String? attachmentWelcome;
@@ -123,6 +129,7 @@ final class ChatContent {
       return '[文件] ${fileName ?? ''}'.trim();
     }
     if (kind == ChatMessageKind.sticker) return '[贴纸]';
+    if (kind == ChatMessageKind.transfer) return '链上转账';
     return text ?? '';
   }
 }
@@ -173,6 +180,9 @@ final class ChatPayloadCodec {
       );
     } else if (content.kind == ChatMessageKind.text) {
       basic = BasicContent.textInput(content.text ?? '');
+    } else if (content.kind == ChatMessageKind.transfer &&
+        content.transfer != null) {
+      basic = BasicContent.transfer(content.transfer!);
     } else {
       throw const FormatException('unsupported chat content kind');
     }
@@ -193,6 +203,9 @@ final class ChatPayloadCodec {
   }
 
   static ChatContent _fromBasic(BasicContent content) {
+    if (content.kind == BasicContentKind.transfer) {
+      return ChatContent.transfer(content.transfer!);
+    }
     if (content.kind == BasicContentKind.sticker) {
       return ChatContent.sticker(
         packId: content.packId ?? '',

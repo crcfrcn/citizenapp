@@ -9,6 +9,7 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:citizen_offchain/rpc.dart' show OffchainClearingBankRpc;
 import 'package:citizen_offchain/payment.dart' show OffchainClearingPayPage;
 import 'package:citizen_testing/language.dart';
+import 'package:flutter/material.dart' show AppBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_offchain/data.dart' show NodePaymentIntent;
@@ -128,6 +129,8 @@ void _registerPayment() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+    expect(find.text('收款方地址'), findsOneWidget);
     expect(find.text('确认并签名付款'), findsOneWidget);
     await tester.ensureVisible(find.text('确认并签名付款'));
     await tester.tap(find.text('确认并签名付款'));

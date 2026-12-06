@@ -261,12 +261,7 @@ class _OffchainClearingPayPageState extends State<OffchainClearingPayPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(Language.of(context).walletScanToPayThrough),
-      ),
-      body: _body(),
-    );
+    return Scaffold(appBar: AppBar(), body: _body());
   }
 
   Widget _body() {

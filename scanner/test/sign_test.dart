@@ -1,5 +1,6 @@
 // 验证冷签响应预检、倒计时、取消及不提前消费或提交。 / Verify that cold signatures respond to pre-inspection, countdown, cancellation and do not consume or submit in advance.
 
+import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
@@ -12,6 +13,7 @@ import 'package:citizen_testing/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 // 验证冷签倒计时、响应预检、取消及不提前消费或提交。 / Verify the countdown of cold signatures, respond to pre-inspection, cancellation and do not consume or submit in advance.
 
@@ -48,8 +50,119 @@ CitizenQrDocument _request({int? expiresAt}) => CitizenQrDocument(
   reviewPayload: Uint8List.fromList([4, 0, 1]),
 );
 
+Uint8List _nodeTransferPayload({required bool batch}) {
+  final remark = utf8.encode('审阅测试备注');
+  return Uint8List.fromList([
+    if (batch) ...[0x1b, 0, 4],
+    4, 0,
+    ...List.filled(32, 2),
+    0xd2, 4, ...List.filled(14, 0),
+    remark.length << 2, ...remark,
+    // Immortal era, nonce, extensions, runtime versions and hashes.
+    0, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0,
+    ...List.filled(64, 0x11),
+    0,
+  ]);
+}
+
 void main() {
   final core = TestCitizenSdkHarness();
+  for (final batch in [false, true]) {
+    testWidgets('节点转账批量=$batch：无顶栏大字和摘要，完整字段仍可审阅', (tester) async {
+      tester.view.physicalSize = batch
+          ? const Size(568, 320)
+          : const Size(375, 650);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final setup = (await tester.runAsync(() async {
+        final opened = await openTestSdk(
+          modules:
+              CitizenSdkModules.wallet |
+              CitizenSdkModules.signing |
+              CitizenSdkModules.qr,
+          vaultMode: 1,
+        );
+        final sdk = opened.sdk;
+        final prepared = await sdk
+            .prepareWalletCreation(wordCount: CitizenWalletWordCount.words12)
+            .result;
+        final profile = await prepared.commit().result;
+        await prepared.release();
+        final account = profile.accounts.first.accountId;
+        final encoded = await sdk.encodeDocument(
+          CitizenQrContent.signRequest(
+            requestId: 'app-preview-transfer',
+            expiresAt: BigInt.from(
+              DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+            ),
+            action: batch ? 0x1b00 : 0x0400,
+            signerAccountId: account,
+            reviewPayload: _nodeTransferPayload(batch: batch),
+          ),
+        );
+        return (
+          sdk: sdk,
+          account: account,
+          request: await sdk.parseQr(encoded.canonicalText),
+        );
+      }))!;
+      await tester.pumpWidget(
+        Provider<CitizenSdk>.value(
+          value: setup.sdk,
+          child: TestLanguageApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showQrSigningReview(
+                    context,
+                    request: setup.request,
+                    accountId: setup.account,
+                  ),
+                  child: const Text('打开签名审阅'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开签名审阅'));
+      final confirm = find.byKey(const ValueKey('qr-confirm-signing'));
+      for (var attempt = 0; attempt < 60; attempt++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        if (confirm.evaluate().isNotEmpty &&
+            tester.widget<FilledButton>(confirm).onPressed != null) {
+          break;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+      }
+      expect(find.byKey(const ValueKey('qr-signing-error')), findsNothing);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^转账 .+ 给 |^\d+笔转账，本金')),
+        findsNothing,
+      );
+      expect(find.text('操作类型'), findsOneWidget);
+      expect(find.text(batch ? '遇错停止' : '转账'), findsOneWidget);
+      expect(find.text('金额'), findsOneWidget);
+      expect(find.textContaining('审阅测试备注'), findsOneWidget);
+      expect(find.text(batch ? '完整转账清单' : '收款方'), findsOneWidget);
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+      expect(confirm.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('审阅名称和值各自左对齐，长值完整换行', (tester) async {
     await tester.pumpWidget(
       TestLanguageApp(
@@ -260,11 +373,12 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('原标题、倒计时图标、提示文字和双按钮保留，错签名留页重扫', (tester) async {
+  testWidgets('签名请求二维码顶部只留返回，错签名留页重扫', (tester) async {
     final qr = _Validation();
     var completed = false;
     await open(tester, qr, completed: (_) => completed = true);
-    expect(find.text('公民钱包签名'), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
+    expect(find.byType(BackButton), findsOneWidget);
     expect(find.byIcon(Icons.timer_outlined), findsOneWidget);
     expect(find.text('用离线设备扫此码，再扫描签名响应。'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
@@ -272,6 +386,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('签名响应解析失败'), findsOneWidget);
     expect(find.text('合成签名无效'), findsOneWidget);
+    expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).title, isNull);
     expect(completed, isFalse);
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();

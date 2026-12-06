@@ -384,6 +384,7 @@ void main() {
         ),
       );
       await tester.pump();
+      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
       expect(find.byType(AppQrImage).hitTestable(), findsOneWidget);
       expect(find.text('扫描响应').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -396,12 +397,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(tester.widget<AppBar>(find.byType(AppBar)).title, isNull);
       expect(find.byType(AppQrImage).hitTestable(), findsOneWidget);
       expect(find.text('完成').hitTestable(), findsOneWidget);
+      expect(find.text('签名动作'), findsNothing);
       expect(find.text('123.00 GMB'), findsNothing);
-      await tester.ensureVisible(find.text('签名动作'));
-      await tester.tap(find.text('签名动作'));
+      await tester.ensureVisible(find.text('签名内容'));
+      await tester.tap(find.text('签名内容'));
       await tester.pumpAndSettle();
+      expect(find.text('操作类型'), findsOneWidget);
+      expect(find.text('签名动作'), findsOneWidget);
+      expect(find.text('公开账户标识'), findsOneWidget);
       expect(find.text('123.00 GMB'), findsOneWidget);
       expect(find.text('完成').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);

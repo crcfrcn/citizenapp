@@ -212,7 +212,8 @@ class MediaProbe {
         case ChatMessageKind.text ||
             ChatMessageKind.file ||
             ChatMessageKind.audio ||
-            ChatMessageKind.sticker:
+            ChatMessageKind.sticker ||
+            ChatMessageKind.transfer:
           return const MediaProbeResult();
       }
     } catch (_) {

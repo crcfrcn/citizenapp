@@ -158,6 +158,7 @@ class _ActionButton extends StatelessWidget {
                 borderRadius: BorderRadius.circular(
                   AppLayout.scaled(context, 14),
                 ),
+                border: Border.all(color: colors.outlineVariant),
               ),
               alignment: Alignment.center,
               child:

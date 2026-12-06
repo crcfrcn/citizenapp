@@ -117,23 +117,9 @@ class LocalTxRecordTile extends StatelessWidget {
             ),
           ),
           SizedBox(width: AppLayout.scaled(context, 6)),
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: AppLayout.scaled(context, 4),
-              vertical: 1,
-            ),
-            decoration: BoxDecoration(
-              color: recordStatusColor(record).withAlpha(30),
-              borderRadius: BorderRadius.circular(AppLayout.scaledValue(4)),
-            ),
-            child: Text(
-              recordStatusLabel(record),
-              style: TextStyle(
-                fontSize: AppLayout.scaled(context, 10),
-                color: recordStatusColor(record),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          WalletTransactionStatusBadge(
+            status: record.entryState,
+            label: recordStatusLabel(record),
           ),
         ],
       ),
@@ -171,6 +157,42 @@ class LocalTxRecordTile extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 钱包流水与聊天转账共用同一个状态标记。 / Wallet history and chat transfers use the same status badge.
+class WalletTransactionStatusBadge extends StatelessWidget {
+  const WalletTransactionStatusBadge({
+    super.key,
+    required this.status,
+    this.label,
+  });
+
+  final String status;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = statusColor(status);
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppLayout.scaled(context, 4),
+        vertical: 1,
+      ),
+      decoration: BoxDecoration(
+        color: color.withAlpha(30),
+        borderRadius: BorderRadius.circular(AppLayout.scaledValue(4)),
+      ),
+      child: Text(
+        label ?? statusLabel(status),
+        softWrap: false,
+        style: TextStyle(
+          fontSize: AppLayout.scaled(context, 10),
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

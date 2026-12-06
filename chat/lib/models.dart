@@ -171,6 +171,9 @@ enum ChatMessageKind {
 
   /// 由贴纸包标识和贴纸标识定位的内置贴纸。 / A bundled sticker identified by pack and sticker IDs.
   sticker,
+
+  /// 已签的链上转账引用。 / A signed on-chain transfer reference.
+  transfer,
 }
 
 /// 本地投递状态，不是已读回执。 / Local delivery state. It is not a read receipt.
@@ -240,7 +243,9 @@ class ChatMediaLimits {
     ChatMessageKind.video ||
     ChatMessageKind.file ||
     ChatMessageKind.audio => _limit,
-    ChatMessageKind.text || ChatMessageKind.sticker => 0,
+    ChatMessageKind.text ||
+    ChatMessageKind.sticker ||
+    ChatMessageKind.transfer => 0,
   };
 
   int limitForMime(String contentType) => _limit;

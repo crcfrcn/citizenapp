@@ -14,6 +14,7 @@ import 'package:citizen_wallet/history/service.dart'
     show WalletTransactionHistoryService;
 import 'package:citizen_onchain/service.dart'
     show
+        OnchainChatBindings,
         OnchainPaymentDraft,
         OnchainPaymentStep,
         OnchainRecipient,
@@ -40,6 +41,7 @@ import 'package:citizen_scanner/scan.dart';
 void main() {
   group('transaction_tab_page_test', _registerPage);
   group('最终确认后复核 CID', _registerRecipientConfirmation);
+  group('聊天转账弹窗', _registerChatTransfer);
   group('transaction_field_decoration_test', _registerFields);
   group('transaction_dialog_test', _registerDialog);
 }
@@ -239,6 +241,161 @@ class _RecipientConfirmationSdk implements CitizenSdk {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ChatTransferService extends _RecipientService {
+  _ChatTransferService(this.onRead)
+    : super('chat-recipient', onResolve: (_) => fail('聊天转账不得读取表单地址'));
+
+  final OnchainChatBindings Function(int) onRead;
+  int reads = 0;
+
+  @override
+  Future<OnchainChatBindings> resolveChatTransfer({
+    required String payerCid,
+    required String recipientCid,
+    required String payerAccountId,
+  }) async {
+    expect(payerCid, 'chat-self-cid');
+    expect(recipientCid, 'chat-peer-cid');
+    expect(payerAccountId, _walletAAccountId);
+    return onRead(++reads);
+  }
+}
+
+void _registerChatTransfer() {
+  OnchainChatBindings parties({
+    String payer = 'chat-payer',
+    String recipient = 'chat-recipient',
+    int payerRev = 1,
+    int recipientRev = 2,
+  }) => (
+    payer: OnchainRecipient(
+      address: payer,
+      cidNumber: 'chat-self-cid',
+      bindRev: payerRev,
+    ),
+    recipient: OnchainRecipient(
+      address: recipient,
+      cidNumber: 'chat-peer-cid',
+      bindRev: recipientRev,
+    ),
+  );
+  for (final (name, next) in <(String, OnchainChatBindings? Function())>[
+    ('付款地址变化', () => parties(payer: 'new-payer')),
+    ('付款绑定版本变化', () => parties(payerRev: 3)),
+    ('收款地址变化', () => parties(recipient: 'new-recipient')),
+    ('收款绑定版本变化', () => parties(recipientRev: 3)),
+    ('查询失败', () => null),
+    ('绑定一致', () => parties()),
+  ]) {
+    testWidgets(name, (tester) async {
+      final service = _ChatTransferService((reads) {
+        if (reads == 1) return parties();
+        return next() ?? (throw StateError('绑定查询失败'));
+      });
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<CitizenSdk>.value(value: _RecipientConfirmationSdk()),
+            Provider<WalletTransactionHistoryService>.value(
+              value: WalletTransactionHistoryService(
+                events: const Stream.empty(),
+              ),
+            ),
+          ],
+          child: TestLanguageApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => Dialog(
+                      child: SingleChildScrollView(
+                        child: OnchainPaymentPanel(
+                          accountId: _walletAAccountId,
+                          dialog: true,
+                          chatParties: (
+                            payerCid: 'chat-self-cid',
+                            recipientCid: 'chat-peer-cid',
+                          ),
+                          paymentService: service,
+                          currentWalletLoader: () async => _wallet(
+                            index: 0,
+                            name: '测试钱包',
+                            address: 'chat-payer',
+                            accountId: _walletAAccountId,
+                          ),
+                          balanceLoader: (_) async => BigInt.from(10000),
+                          localRecordsLoader: (_, {limit = 100}) async =>
+                              const [],
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('聊天转账'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('聊天转账'));
+      await tester.pumpAndSettle();
+      final block = CitizenBlockRef(
+        hash: _walletAAccountId,
+        number: BigInt.one,
+        finality: CitizenBlockFinality.finalized,
+      );
+      tester
+          .widget<ChainProgressBanner>(find.byType(ChainProgressBanner))
+          .onProgressChanged!(
+        CitizenChainSyncStatus(
+          peerCount: BigInt.one,
+          isSyncing: false,
+          isUsable: true,
+          best: block,
+          finalized: block,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.text('GMB'), findsOneWidget);
+      expect(find.byType(AddressScanButton), findsNothing);
+      expect(find.byTooltip('选择交易钱包'), findsNothing);
+      await tester.enterText(find.widgetWithText(TextField, '请输入金额'), '2.03');
+      final submit = find.widgetWithText(FilledButton, '签名交易');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('确认交易'), findsOneWidget);
+      expect((service.reads, service.preparations), (1, 0));
+      await tester.tap(find.widgetWithText(FilledButton, '确认'));
+      await tester.pumpAndSettle();
+      final unchanged = name == '绑定一致';
+      expect((service.reads, service.preparations), (2, unchanged ? 1 : 0));
+      if (unchanged) {
+        expect(service.preparedDraft?.sourceAccountId, _walletAAccountId);
+        expect(service.preparedDraft?.toAddress, 'chat-recipient');
+      } else {
+        expect(
+          find.text(
+            name == '查询失败' ? '无法核对聊天双方的主账户，本次交易已停止' : '聊天双方的账户绑定已变化，请重新确认',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.widgetWithText(TextField, '请输入金额'))
+              .controller!
+              .text,
+          '2.03',
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+  }
 }
 
 void _registerRecipientConfirmation() {

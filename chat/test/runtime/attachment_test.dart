@@ -14,6 +14,7 @@ import 'package:citizen_network/message.dart';
 import 'package:citizen_testing/chat/native.dart';
 import 'package:citizen_testing/chat/runtime.dart';
 import 'package:citizen_testing/database.dart';
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:flutter_test/flutter_test.dart';
 
 // 以真实MLS验证群控制及按冻结设备路由持久化附件投递。 / With real MLS verification group control and persistent attachment delivery by frozen device routing.
@@ -111,8 +112,12 @@ void main() {
     expect(ids.toSet(), hasLength(3));
     expect((await a.crypto.groupState(group)).epoch, 1);
   });
-  for (final sticker in [false, true]) {
-    test('真实MLS已确认组的待发${sticker ? '贴纸' : '文字'}为每台设备保存应用密文，重试不覆盖', () async {
+  for (final (kind, label) in [
+    (ChatMessageKind.text, '文字'),
+    (ChatMessageKind.sticker, '贴纸'),
+    (ChatMessageKind.transfer, '转账'),
+  ]) {
+    test('真实MLS已确认组的待发$label为每台设备保存应用密文，重试不覆盖', () async {
       final dir = await createMlsTestDirectory(),
           a = await createTestMlsDevice(dir, 'a');
       final receivers = [
@@ -128,9 +133,22 @@ void main() {
           bindingScope: '0x${'44' * 32}',
         ),
       );
-      final payload = sticker
-          ? ChatContent.sticker(packId: 'fluent3d', stickerId: 'grinning_face')
-          : ChatContent.text('hello');
+      final payload = switch (kind) {
+        ChatMessageKind.sticker => ChatContent.sticker(
+          packId: 'fluent3d',
+          stickerId: 'grinning_face',
+        ),
+        ChatMessageKind.transfer => ChatContent.transfer(
+          WalletTransferReference(
+            genesisHash: '0x${'44' * 32}',
+            txHash: '0x${'55' * 32}',
+            payerAccount: account,
+            recipientAccount: '0x${'66' * 32}',
+            amountFen: BigInt.from(12850),
+          ),
+        ),
+        _ => ChatContent.text('hello'),
+      };
       await store.savePendingOutgoingMessage(
         bindingToken: token,
         ownerUserId: 'CID-A',
@@ -158,7 +176,17 @@ void main() {
         deliveryScheduler: (_, _) {},
         deliverer: (_, _, _, _) async => throw StateError('队列持久化阶段不得联网'),
       );
-      if (sticker) {
+      if (kind == ChatMessageKind.transfer) {
+        await flow.sendTransfer(
+          conversationId: 'direct-devices',
+          senderUserId: 'CID-A',
+          recipientUserId: 'CID-B',
+          senderDeviceId: a.identity.deviceId,
+          transfer: payload.transfer!,
+          pendingLocalMessageId: 'pending:devices',
+          createdAtMillis: 1234,
+        );
+      } else if (kind == ChatMessageKind.sticker) {
         await flow.sendSticker(
           conversationId: 'direct-devices',
           senderUserId: 'CID-A',
@@ -209,10 +237,17 @@ void main() {
           );
           if (received.kind == GroupInboundKind.application) {
             applications++;
-            expect(
-              ChatPayloadCodec.decode(utf8.decode(received.plaintext!)).kind,
-              payload.kind,
+            final decoded = ChatPayloadCodec.decode(
+              utf8.decode(received.plaintext!),
             );
+            expect(decoded.kind, payload.kind);
+            if (kind == ChatMessageKind.transfer) {
+              expect(decoded.transfer, payload.transfer);
+              expect(
+                received.senderMemberIdentity,
+                'CID-A:${a.identity.deviceId}',
+              );
+            }
           }
           await receiver.crypto.acknowledgeMessage(message.messageId);
           final replay = await receiver.crypto.withMessage(

@@ -53,17 +53,6 @@ class ChatConversationPage extends StatefulWidget {
 }
 
 class _ChatConversationPageState extends State<ChatConversationPage> {
-  Future<void> _openTransfer(BuildContext context, String targetUserId) async {
-    if (!context.mounted) {
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => OnchainPaymentPage(initialRecipientCid: targetUserId),
-      ),
-    );
-  }
-
   Widget? _actionIcon(
     BuildContext context,
     ChatComposerAction action,
@@ -503,7 +492,12 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   }
 
   Future<void> _handleAction(ChatComposerAction action) async {
-    _togglePanel(ChatComposerPanel.none);
+    if (action == ChatComposerAction.transfer) {
+      setState(() => _openPanel = ChatComposerPanel.none);
+      _composerFocusNode.unfocus();
+    } else {
+      _togglePanel(ChatComposerPanel.none);
+    }
     try {
       if ((action == ChatComposerAction.gallery ||
               action == ChatComposerAction.capture ||
@@ -522,9 +516,22 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         case ChatComposerAction.file:
           await _pickFile();
         case ChatComposerAction.transfer:
-          final action = _openTransfer;
           if (!widget.isGroup) {
-            await action(context, widget.peerUserId);
+            final runtime = widget.runtime;
+            final sender = widget.currentUserId;
+            final peer = widget.peerUserId;
+            final conversationId = widget.conversationId;
+            await showOnchainTransferDialog(
+              context,
+              accountId: widget.accountId,
+              chatParties: (payerCid: sender, recipientCid: peer),
+              onTransferRecorded: (transfer) => runtime.sendTransfer(
+                senderUserId: sender,
+                peerUserId: peer,
+                conversationId: conversationId,
+                transfer: transfer,
+              ),
+            );
           }
         case ChatComposerAction.location:
           final action = null;

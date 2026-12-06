@@ -4,13 +4,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:citizen_network/content.dart' as protocol;
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:fixnum/fixnum.dart';
 import 'package:protobuf/protobuf.dart';
 
 // 严格编解码私聊和群聊共用的基础文本、表情及贴纸内容。 / Strictly code and decode the basic text, expression and sticker content shared by private chat and group chat.
 
-/// 第一类消息的闭集，媒体、通话和扩展消息不得进入该结构。 / The closed set of the first type of message, media, calls and extended messages are not allowed to enter the structure.
-enum BasicContentKind { text, emoji, sticker }
+/// 第一类应用消息的闭集，媒体和通话各走所属协议。 / Closed set of basic application messages. Media and calls use their own protocols.
+enum BasicContentKind { text, emoji, sticker, transfer }
 
 /// 私聊和群聊共用的第一类消息内容模型。 / The first type of message content model shared by private chat and group chat.
 final class BasicContent {
@@ -19,6 +20,7 @@ final class BasicContent {
     this.value,
     this.packId,
     this.stickerId,
+    this.transfer,
   });
 
   factory BasicContent.text(String value) =>
@@ -40,10 +42,14 @@ final class BasicContent {
     stickerId: stickerId,
   );
 
+  factory BasicContent.transfer(WalletTransferReference transfer) =>
+      BasicContent._(kind: BasicContentKind.transfer, transfer: transfer);
+
   final BasicContentKind kind;
   final String? value;
   final String? packId;
   final String? stickerId;
+  final WalletTransferReference? transfer;
 
   static bool isEmojiOnly(String value) {
     if (value.isEmpty) return false;
@@ -104,6 +110,9 @@ final class BasicContentCodec {
           stickerId: content.stickerId,
         ),
       ),
+      BasicContentKind.transfer => protocol.BasicPayload(
+        transfer: _encodeTransfer(content.transfer!),
+      ),
     };
     final encoded = Uint8List.fromList(payload.writeToBuffer());
     if (encoded.length > maxPayloadBytes) {
@@ -129,6 +138,9 @@ final class BasicContentCodec {
       protocol.BasicPayload_Content.text => _decodeText(payload.text),
       protocol.BasicPayload_Content.emoji => _decodeEmoji(payload.emoji),
       protocol.BasicPayload_Content.sticker => _decodeSticker(payload.sticker),
+      protocol.BasicPayload_Content.transfer => _decodeTransfer(
+        payload.transfer,
+      ),
       protocol.BasicPayload_Content.notSet => throw const FormatException(
         '第一类消息内容类型缺失',
       ),
@@ -152,6 +164,32 @@ final class BasicContentCodec {
     return BasicContent.sticker(
       packId: value.packId,
       stickerId: value.stickerId,
+    );
+  }
+
+  static protocol.TransferContent _encodeTransfer(
+    WalletTransferReference transfer,
+  ) => protocol.TransferContent(
+    genesisHash: transfer.genesisHash,
+    txHash: transfer.txHash,
+    payerAccount: transfer.payerAccount,
+    recipientAccount: transfer.recipientAccount,
+    amountFen: transfer.amountFen.toString(),
+  );
+
+  static BasicContent _decodeTransfer(protocol.TransferContent value) {
+    _rejectUnknown(value);
+    if (!RegExp(r'^[1-9][0-9]{0,38}$').hasMatch(value.amountFen)) {
+      throw const FormatException('链上转账金额不是规范十进制分');
+    }
+    return BasicContent.transfer(
+      WalletTransferReference(
+        genesisHash: value.genesisHash,
+        txHash: value.txHash,
+        payerAccount: value.payerAccount,
+        recipientAccount: value.recipientAccount,
+        amountFen: BigInt.parse(value.amountFen),
+      ),
     );
   }
 
@@ -182,6 +220,8 @@ final class BasicContentCodec {
             !_stickerId.hasMatch(content.stickerId ?? '')) {
           throw const FormatException('贴纸标识不合法');
         }
+      case BasicContentKind.transfer:
+        assert(content.transfer != null);
     }
   }
 }

@@ -8,6 +8,7 @@ import 'package:chat/message/content.dart';
 import 'package:chat/mls/store.dart';
 import 'package:chat/models.dart';
 import 'package:citizen_network/content.dart' as protocol;
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:flutter_test/flutter_test.dart';
 
 // 验证媒体描述的精确大小、设备成员和规范线格式边界。 / Verify the exact size, device members and standard line format boundaries of the media description.
@@ -109,9 +110,9 @@ void _registerMediaContent() {
       cipherByteSize: 1024 + 4096,
     );
     expect(
-      MediaContentCodec.decode(MediaContentCodec.encode(atLimit))
-          .attachmentWelcome
-          .length,
+      MediaContentCodec.decode(
+        MediaContentCodec.encode(atLimit),
+      ).attachmentWelcome.length,
       48 * 1024,
     );
     for (final invalid in [
@@ -314,7 +315,8 @@ void _registerPayload() {
           attachmentChunkCount: ((2048) + 1024 * 1024 - 1) ~/ (1024 * 1024),
           plainSha256: '00' * 32,
           cipherByteSize: 2084,
-          cipherSha256: '0000000000000000000000000000000000000000000000000000000000000000',
+          cipherSha256:
+              '0000000000000000000000000000000000000000000000000000000000000000',
         ),
       );
       final wire = MediaContentCodec.decode(_decodeWireBytes(encoded));
@@ -352,7 +354,8 @@ void _registerPayload() {
           attachmentChunkCount: ((1) + 1024 * 1024 - 1) ~/ (1024 * 1024),
           plainSha256: '00' * 32,
           cipherByteSize: 21,
-          cipherSha256: '1111111111111111111111111111111111111111111111111111111111111111',
+          cipherSha256:
+              '1111111111111111111111111111111111111111111111111111111111111111',
         ),
       ),
       throwsFormatException,
@@ -443,6 +446,34 @@ List<int> _decodeWireBytes(String encoded) {
 }
 
 void main() {
+  test('链上转账从 Protobuf 往返完整引用并拒绝非规范本金', () {
+    final transfer = WalletTransferReference(
+      genesisHash: '0x${'aa' * 32}',
+      txHash: '0x${'bb' * 32}',
+      payerAccount: '0x${'cc' * 32}',
+      recipientAccount: '0x${'dd' * 32}',
+      amountFen: (BigInt.one << 128) - BigInt.one,
+    );
+    final payload = ChatPayloadCodec.encode(ChatContent.transfer(transfer));
+    final decoded = ChatPayloadCodec.decode(payload);
+    expect(decoded.kind, ChatMessageKind.transfer);
+    expect(decoded.transfer, transfer);
+    expect(decoded.summary, '链上转账');
+    final wire = protocol.BasicPayload.fromBuffer(_decodeWireBytes(payload));
+    expect(wire.whichContent(), protocol.BasicPayload_Content.transfer);
+    for (final invalid in [
+      '0',
+      '012850',
+      '128.50',
+      (BigInt.one << 128).toString(),
+    ]) {
+      wire.transfer.amountFen = invalid;
+      final malformed = base64UrlEncode(
+        wire.writeToBuffer(),
+      ).replaceAll('=', '');
+      expect(() => ChatPayloadCodec.decode(malformed), throwsFormatException);
+    }
+  });
   group("message/media_content_test", _registerMediaContent);
   group(
     "message/message_content_contract_test",

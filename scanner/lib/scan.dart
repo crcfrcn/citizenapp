@@ -300,8 +300,11 @@ class _QrScanPageState extends State<QrScanPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(Language.of(context).uiScanCodeToHandle),
-          content: Text('$e'),
+          scrollable: true,
+          content: scanResultMessage(
+            Language.of(context).uiScanCodeToHandle,
+            '$e',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -412,12 +415,11 @@ class _QrScanPageState extends State<QrScanPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(
+          scrollable: true,
+          content: scanResultMessage(
             e is FormatException
                 ? Language.of(context).qrNotRecognized
                 : Language.of(context).couldNotAddThe,
-          ),
-          content: Text(
             e is FormatException
                 ? Language.of(context).theUserCodeOr
                 : widget.contactErrorMessage?.call(e) ?? '联系人身份验证或保存失败，请稍后重试',
@@ -468,8 +470,11 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(Language.of(context).uiThisIsNotA),
-        content: Text(Language.of(context).walletAContactIsIdentified),
+        scrollable: true,
+        content: scanResultMessage(
+          Language.of(context).uiThisIsNotA,
+          Language.of(context).walletAContactIsIdentified,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -487,8 +492,11 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(Language.of(context).qrTypeMismatch),
-        content: Text(message),
+        scrollable: true,
+        content: scanResultMessage(
+          Language.of(context).qrTypeMismatch,
+          message,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -507,8 +515,11 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(Language.of(context).walletThisIsASigning),
-        content: Text(Language.of(context).walletThisScannerAcceptsRecipient),
+        scrollable: true,
+        content: scanResultMessage(
+          Language.of(context).walletThisIsASigning,
+          Language.of(context).walletThisScannerAcceptsRecipient,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -526,8 +537,11 @@ class _QrScanPageState extends State<QrScanPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(Language.of(context).qrNotRecognized),
-        content: Text(Language.of(context).uiPlease((_hintText).toString())),
+        scrollable: true,
+        content: scanResultMessage(
+          Language.of(context).qrNotRecognized,
+          Language.of(context).uiPlease(_hintText),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),

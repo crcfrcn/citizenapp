@@ -13,7 +13,8 @@ import 'item.dart'
         sourceLabel,
         statusColor,
         statusLabel,
-        LocalTxRecordTile;
+        LocalTxRecordTile,
+        WalletTransactionStatusBadge;
 
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 
@@ -23,10 +24,14 @@ import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
 import 'package:citizen_wallet/history/store.dart'
-    show LocalTxAccountChangeSubscription, LocalTxStore;
+    show
+        LocalTxAccountChangeSubscription,
+        LocalTxStore,
+        WalletTransferReference;
 import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';
+import 'package:provider/provider.dart';
 
 // 按账户分页展示本机流水和详情，合并变更并隔离迟到查询。 / Display the local flow and details by account paging, merge changes and isolate late inquiries.
 
@@ -307,6 +312,148 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage>
 }
 
 // ─── 交易详情页 ────────────────────────────────────────────── / ─── Transaction details page ────────────────────────────────────────
+
+/// 卡片与其详情使用同一个交易监听，实际流水出现后更新。 / The card and its details observe the same wallet transaction as it becomes available.
+class WalletTransferRecordBuilder extends StatefulWidget {
+  const WalletTransferRecordBuilder({
+    super.key,
+    required this.transfer,
+    required this.isPayer,
+    required this.builder,
+  });
+
+  final WalletTransferReference transfer;
+  final bool isPayer;
+  final Widget Function(BuildContext, wallet_store.Entry?) builder;
+
+  @override
+  State<WalletTransferRecordBuilder> createState() =>
+      _WalletTransferRecordBuilderState();
+}
+
+class _WalletTransferRecordBuilderState
+    extends State<WalletTransferRecordBuilder> {
+  CitizenNetwork? _network;
+  wallet_store.Entry? _record;
+  LocalTxAccountChangeSubscription? _changes;
+  int _read = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final network = context.watch<CitizenNetwork?>();
+    if (network == _network) return;
+    _network = network;
+    _subscribe();
+  }
+
+  @override
+  void didUpdateWidget(covariant WalletTransferRecordBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.transfer != oldWidget.transfer ||
+        widget.isPayer != oldWidget.isPayer) {
+      _subscribe();
+    }
+  }
+
+  void _subscribe() {
+    _read++;
+    _record = null;
+    unawaited(_changes?.cancel());
+    _changes = null;
+    final network = _network;
+    final transfer = widget.transfer;
+    if (network == null ||
+        network.genesisHash.toLowerCase() != transfer.genesisHash) {
+      return;
+    }
+    final isPayer = widget.isPayer;
+    void report(Object error, StackTrace stack) {
+      AppLog.d('[Wallet] linked_transfer_read_failed');
+    }
+
+    try {
+      _changes = LocalTxStore.listenAccountChanges(
+        isPayer ? transfer.payerAccount : transfer.recipientAccount,
+        () async {
+          // 旧订阅和迟到读取均不能覆盖新卡片的状态。 / Old subscriptions and late reads cannot replace the status of a new card.
+          if (!mounted ||
+              transfer != widget.transfer ||
+              isPayer != widget.isPayer ||
+              network != _network) {
+            return;
+          }
+          final request = ++_read;
+          try {
+            final record = await LocalTxStore.readTransfer(
+              transfer,
+              network: network,
+              isPayer: isPayer,
+            );
+            if (!mounted || request != _read) return;
+            setState(() => _record = record);
+          } on Object catch (error, stack) {
+            report(error, stack);
+          }
+        },
+        txHash: transfer.txHash,
+        onError: report,
+      );
+    } on Object catch (error, stack) {
+      report(error, stack);
+    }
+  }
+
+  @override
+  void dispose() {
+    _read++;
+    unawaited(_changes?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _record);
+}
+
+class WalletTransferDetailPage extends StatelessWidget {
+  const WalletTransferDetailPage({
+    super.key,
+    required this.transfer,
+    required this.isPayer,
+  });
+
+  final WalletTransferReference transfer;
+  final bool isPayer;
+
+  @override
+  Widget build(BuildContext context) => WalletTransferRecordBuilder(
+    transfer: transfer,
+    isPayer: isPayer,
+    builder: (context, record) {
+      if (record != null) return LocalTxRecordDetailPage(record: record);
+      return Scaffold(
+        appBar: AppBar(title: Text(Language.of(context).transactionDetails)),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Center(child: Text('${formatFen(transfer.amountFen)}元 GMB')),
+              const SizedBox(height: 8),
+              const Center(
+                child: WalletTransactionStatusBadge(
+                  status: LocalTxStore.statusPending,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('交易哈希'),
+              SelectableText(transfer.txHash),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
 
 class LocalTxRecordDetailPage extends StatefulWidget {
   const LocalTxRecordDetailPage({super.key, required this.record});

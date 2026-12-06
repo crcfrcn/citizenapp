@@ -12,6 +12,7 @@ message BasicPayload {
     TextContent text = 1;
     EmojiContent emoji = 2;
     StickerContent sticker = 3;
+    TransferContent transfer = 4;
   }
 }
 
@@ -26,6 +27,15 @@ message EmojiContent {
 message StickerContent {
   string pack_id = 1;
   string sticker_id = 2;
+}
+
+// 已签转账的公开定位与本金。交易状态由各端的钱包记录核实。 / Public reference and principal of a signed transfer. Each device verifies status through its own wallet history.
+message TransferContent {
+  string genesis_hash = 1;
+  string tx_hash = 2;
+  string payer_account = 3;
+  string recipient_account = 4;
+  string amount_fen = 5;
 }
 
 // 定义MLS消息内媒体附件的公开描述和互斥内容字段。 / Define the public description and mutually exclusive content fields of media attachments in MLS messages.
@@ -51,7 +61,7 @@ message MediaDescriptor {
   uint64 attachment_chat_epoch = 18;
 }
 
-// 媒体oneof使用16至19，与基本载荷1至3互斥；未知字段与非规范编码必须拒绝。 / Media oneof uses 16 to 19, which is mutually exclusive with basic loads 1 to 3; unknown fields and non-standard coding must be rejected.
+// 媒体oneof使用16至19，与基本载荷1至4互斥；未知字段与非规范编码必须拒绝。 / Media oneof uses 16 to 19, which is mutually exclusive with basic loads 1 to 4; unknown fields and non-standard coding must be rejected.
 message MediaPayload {
   oneof content {
     MediaDescriptor image = 16;

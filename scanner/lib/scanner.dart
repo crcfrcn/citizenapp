@@ -7,6 +7,13 @@ import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:language/language.dart';
 
+/// 扫码结果提示保留原因与处理方式，统一使用正文样式。
+Widget scanResultMessage(String reason, String detail) => Column(
+  mainAxisSize: MainAxisSize.min,
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [Text(reason), const SizedBox(height: 8), Text(detail)],
+);
+
 /// 扫码页共用的相册和手电筒工具卡片。
 class ScanTools extends StatelessWidget {
   const ScanTools({

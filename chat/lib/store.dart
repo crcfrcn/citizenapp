@@ -1011,7 +1011,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     if (!localMessageId.startsWith('pending:')) {
       throw const FormatException('Chat 本地待发送消息 ID 不合法');
     }
-    ChatPayloadCodec.decode(payload);
+    final content = ChatPayloadCodec.decode(payload);
     await _serializeBindingMutation(ownerUserId, () async {
       final binding = await _resolveBinding(
         ownerUserId: ownerUserId,
@@ -1023,6 +1023,25 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       final summary = prepared.summary;
       await _chatIsar.writeTxn((isar) async {
         await _requireBindingTokenInTxn(isar, bindingToken);
+        final transfer = content.transfer;
+        if (transfer != null) {
+          // 同时覆盖待加密行和已转换行。只在同一会话以真实链和交易哈希去重。 / Cover pending and converted rows. Deduplicate by chain and transaction hash inside the same conversation.
+          final existing = await isar.chatMessageEntitys
+              .where()
+              .conversationIdEqualTo(conversationId)
+              .filter()
+              .ownerUserIdEqualTo(ownerUserId)
+              .directionEqualTo('outgoing')
+              .messageKindEqualTo(ChatMessageKind.transfer.name)
+              .findAll();
+          if (existing.any((row) {
+            final saved = ChatPayloadCodec.decode(row.payloadJson!).transfer;
+            return saved?.genesisHash == transfer.genesisHash &&
+                saved?.txHash == transfer.txHash;
+          })) {
+            return;
+          }
+        }
         await _putConversationInTxn(
           isar: isar,
           ownerUserId: ownerUserId,
@@ -1219,7 +1238,9 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             ChatMessageKind.video ||
             ChatMessageKind.file ||
             ChatMessageKind.audio => true,
-            ChatMessageKind.text || ChatMessageKind.sticker => false,
+            ChatMessageKind.text ||
+            ChatMessageKind.sticker ||
+            ChatMessageKind.transfer => false,
           };
           if (!isMediaMessage ||
               pendingMedia.conversationId != message.conversationId ||

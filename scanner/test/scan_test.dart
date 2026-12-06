@@ -55,6 +55,7 @@ void _registerScan() {
 
     expect(find.text('这是签名请求'), findsOneWidget);
     expect(find.text('此处只扫收款地址。请到「聊天 → 扫一扫」。'), findsOneWidget);
+    expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).title, isNull);
     // 未识别文案不得同时出现:两条提示并存等于没给去向。 / Unrecognized copywriting shall not appear at the same time: the coexistence of two prompts is equivalent to no direction.
     expect(find.text('无法识别二维码'), findsNothing);
 

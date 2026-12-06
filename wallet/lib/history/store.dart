@@ -8,6 +8,52 @@ import 'package:isar_community/isar.dart';
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_storage/user.dart' hide Group;
 
+/// 聊天转账卡片携带的链上定位与本金，不包含钱包的本机行 ID。 / A chat transfer card carries its chain reference and principal without the local wallet row ID.
+final class WalletTransferReference {
+  WalletTransferReference({
+    required this.genesisHash,
+    required this.txHash,
+    required this.payerAccount,
+    required this.recipientAccount,
+    required this.amountFen,
+  }) {
+    if (![
+          genesisHash,
+          txHash,
+          payerAccount,
+          recipientAccount,
+        ].every(isCitizenAccountId) ||
+        amountFen <= BigInt.zero ||
+        amountFen.bitLength > 128) {
+      throw const FormatException('链上转账引用不合法');
+    }
+  }
+
+  final String genesisHash;
+  final String txHash;
+  final String payerAccount;
+  final String recipientAccount;
+  final BigInt amountFen;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WalletTransferReference &&
+      other.genesisHash == genesisHash &&
+      other.txHash == txHash &&
+      other.payerAccount == payerAccount &&
+      other.recipientAccount == recipientAccount &&
+      other.amountFen == amountFen;
+
+  @override
+  int get hashCode => Object.hash(
+    genesisHash,
+    txHash,
+    payerAccount,
+    recipientAccount,
+    amountFen,
+  );
+}
+
 // 持久化本机账户业务流水，以真实事件关联SDK执行状态。 / Persistent the local account business flow and associate the SDK execution status with real events.
 
 /// 本机钱包交易流水存储服务。 / Local wallet transaction flow storage service.
@@ -83,6 +129,40 @@ class LocalTxStore {
   static Future<wallet_store.Entry?> readEntry(int rowId) => UserIsar.instance
       .read((isar) => isar.collection<wallet_store.Entry>().get(rowId));
 
+  /// 付款端优先读取原提交记录，其余情况只使用已验证的链上流水。 / Prefer the original submission on the payer, otherwise use verified on-chain entries.
+  static Future<wallet_store.Entry?> readTransfer(
+    WalletTransferReference transfer, {
+    required CitizenNetwork network,
+    required bool isPayer,
+  }) async {
+    if (network.genesisHash.toLowerCase() != transfer.genesisHash) return null;
+    final from = citizenCc58FromAccountId(network, transfer.payerAccount);
+    final to = citizenCc58FromAccountId(network, transfer.recipientAccount);
+    return UserIsar.instance.read((isar) async {
+      final query = isar
+          .collection<wallet_store.Entry>()
+          .where()
+          .accountIdEqualTo(
+            isPayer ? transfer.payerAccount : transfer.recipientAccount,
+          )
+          .filter()
+          .txHashEqualTo(transfer.txHash)
+          .entryKindEqualTo('transfer')
+          .fromAddressEqualTo(from)
+          .toAddressEqualTo(to)
+          .transferAmountEqualTo(transfer.amountFen.toString());
+      if (isPayer) {
+        final submitted = await _single(query.entrySourceEqualTo('local_submit'));
+        if (submitted != null) return submitted;
+      }
+      return _single(
+        query
+            .entrySourceEqualTo('sdk_finalized_event')
+            .entryStateEqualTo(statusFinalized),
+      );
+    });
+  }
+
   static Future<wallet_store.Entry?> _single(
     QueryBuilder<wallet_store.Entry, wallet_store.Entry, QAfterFilterCondition>
     query,
@@ -131,7 +211,8 @@ class LocalTxStore {
 
   /// SDK history 决定本机提交状态。只有本次付款表单可以补入产品字段。 / SDK history determines the submission status of the machine. Only this payment form can be supplemented in the product field.
   /// 本金和费用造成的实际余额变化只由 finalized 事件确认。 / The actual balance change caused by the principal and expenses can only be confirmed by the finalized event.
-  static Future<void> applyExecution(
+  /// 返回是否已存有匹配该 SDK 执行的本机提交记录。 / Returns whether the matching SDK execution has a saved local submission row.
+  static Future<bool> applyExecution(
     CitizenTransactionHistoryRecord record, {
     BigInt? amountFen,
     String? fromAddress,
@@ -156,19 +237,29 @@ class LocalTxStore {
       CitizenTransactionHistoryStatus.finalizedFailed => '链上执行失败',
       _ => null,
     };
-    await UserIsar.instance.writeTxn((isar) async {
+    return UserIsar.instance.writeTxn((isar) async {
       var row = await _submit(isar, accountId, hash);
-      if (row != null &&
-          (!_matchesSdkExecution(row, record.executionId, record.callDataHash) ||
-              (row.entryState == statusFinalized && state != statusFinalized) ||
-              (row.entryState == statusFailed &&
-                  (state == statusPending || state == statusInBlock)))) {
-        return;
+      if (row != null) {
+        if (!_matchesSdkExecution(
+          row,
+          record.executionId,
+          record.callDataHash,
+        )) {
+          return false;
+        }
+        if ((row.entryState == statusFinalized && state != statusFinalized) ||
+            (row.entryState == statusFailed &&
+                (state == statusPending || state == statusInBlock))) {
+          return true;
+        }
       }
       if (row == null &&
-          (amountFen == null || fromAddress == null || toAddress == null ||
-              record.executionId.isEmpty || record.callDataHash.isEmpty)) {
-        return;
+          (amountFen == null ||
+              fromAddress == null ||
+              toAddress == null ||
+              record.executionId.isEmpty ||
+              record.callDataHash.isEmpty)) {
+        return false;
       }
 
       final existing = row;
@@ -224,15 +315,23 @@ class LocalTxStore {
 
       // 最佳链状态可退回 pending。已附加的 finalized 事件锚始终保留。 / The best chain status can be returned to pending. The attached finalized event anchor is always retained.
       final blockHash = row.eventIndex != null ? row.blockHash : block?.hash;
-      final blockNumber = row.eventIndex != null ? row.blockNumber :
-          finalized ? block?.number.toInt() : null;
-      final index = row.eventIndex != null ? row.extrinsicIndex :
-          record.execution?.extrinsicIndex;
-      if (existing != null && event == null &&
-          row.entryState == state && row.blockHash == blockHash &&
-          row.blockNumber == blockNumber && row.extrinsicIndex == index &&
-          row.confirmedAt == confirmedAt && row.failReason == failure) {
-        return;
+      final blockNumber = row.eventIndex != null
+          ? row.blockNumber
+          : finalized
+          ? block?.number.toInt()
+          : null;
+      final index = row.eventIndex != null
+          ? row.extrinsicIndex
+          : record.execution?.extrinsicIndex;
+      if (existing != null &&
+          event == null &&
+          row.entryState == state &&
+          row.blockHash == blockHash &&
+          row.blockNumber == blockNumber &&
+          row.extrinsicIndex == index &&
+          row.confirmedAt == confirmedAt &&
+          row.failReason == failure) {
+        return true;
       }
       row
         ..entryState = state
@@ -242,6 +341,7 @@ class LocalTxStore {
         ..confirmedAt = confirmedAt
         ..failReason = failure;
       await isar.collection<wallet_store.Entry>().put(row);
+      return true;
     });
   }
 
@@ -478,12 +578,14 @@ class LocalTxStore {
     String accountId,
     void Function() onChanged, {
     int? rowId,
+    String? txHash,
     void Function(Object error, StackTrace stackTrace)? onError,
   }) {
     final normalizedAccountId = requireAccountId(accountId);
     return LocalTxAccountChangeSubscription._listen(
       accountId: normalizedAccountId,
       rowId: rowId,
+      txHash: txHash,
       onChanged: onChanged,
       onError: onError,
     );
@@ -569,6 +671,7 @@ class LocalTxAccountChangeSubscription {
   static LocalTxAccountChangeSubscription _listen({
     required String accountId,
     required int? rowId,
+    required String? txHash,
     required void Function() onChanged,
     required void Function(Object error, StackTrace stackTrace)? onError,
   }) {
@@ -588,6 +691,7 @@ class LocalTxAccountChangeSubscription {
         () => listener._start(
           accountId: accountId,
           rowId: rowId,
+          txHash: txHash,
           onChanged: onChanged,
           onError: onError,
           callbackZone: callbackZone,
@@ -626,6 +730,7 @@ class LocalTxAccountChangeSubscription {
   Future<void> _start({
     required String accountId,
     required int? rowId,
+    required String? txHash,
     required void Function() onChanged,
     required void Function(Object error, StackTrace stackTrace)? onError,
     required Zone callbackZone,
@@ -642,7 +747,11 @@ class LocalTxAccountChangeSubscription {
                 .filter()
                 .not()
                 .entryKindEqualTo('topup')
-                .watchLazy()
+                .optional(
+                  txHash != null,
+                  (query) => query.txHashEqualTo(txHash),
+                )
+                .watchLazy(fireImmediately: txHash != null)
           : entries.watchObjectLazy(rowId, fireImmediately: true);
       final subscription = changes.listen(
         (_) => callbackZone.runGuarded(onChanged),

@@ -71,7 +71,17 @@ class OnchainRecipient {
   final String? cidNumber;
   final int? bindRev;
   final String? blockHash;
+
+  bool matchesBinding(OnchainRecipient other) =>
+      cidNumber == other.cidNumber &&
+      address == other.address &&
+      bindRev == other.bindRev;
 }
+
+typedef OnchainChatBindings = ({
+  OnchainRecipient payer,
+  OnchainRecipient recipient,
+});
 
 class OnchainPaymentDraft {
   const OnchainPaymentDraft({
@@ -203,29 +213,75 @@ class OnchainPaymentService {
     if (cidNumber == null) {
       final text = address.trim();
       if (text.startsWith('0x')) return _resolveEthereumRecipient(text);
-      try {
-        citizenAccountIdBytesFromCc58(network, text);
-      } on FormatException {
-        throw const FormatException('公民链CC58地址无效');
-      }
+      _decodeRecipient(text);
       return OnchainRecipient(address: text);
     }
+    return _cidRecipient(await _readCidBinding(cidNumber));
+  }
+
+  Uint8List _decodeRecipient(String address) {
+    try {
+      return citizenAccountIdBytesFromCc58(network, address);
+    } on CitizenSdkException catch (error) {
+      if (error.code == CitizenSdkErrorCode.invalidArgument &&
+          error.stage == CitizenSdkFailureStage.validation) {
+        throw const FormatException('公民链CC58地址无效');
+      }
+      rethrow;
+    }
+  }
+
+  /// 在同一最终区块读取会话双方主账户，并核对付款方仍为本机默认账户。
+  /// Read both primary accounts at one finalized block and verify the payer is still the local default.
+  Future<OnchainChatBindings> resolveChatTransfer({
+    required String payerCid,
+    required String recipientCid,
+    required String payerAccountId,
+  }) async {
+    final runtime = await _runtimeAt(await _getFinalizedHead());
+    final bindings = await Future.wait([
+      _readCidBinding(payerCid, runtime: runtime),
+      _readCidBinding(recipientCid, runtime: runtime),
+    ]);
+    final payer = bindings[0];
+    final recipient = bindings[1];
+    if (payer.accountIdText != payerAccountId ||
+        (await getCurrentWallet())?.accountId != payerAccountId) {
+      throw const OnchainPaymentException(
+        OnchainPaymentErrorCode.walletMissing,
+        '默认账户与当前聊天的付款身份不一致，请重新进入聊天',
+      );
+    }
+    return (payer: _cidRecipient(payer), recipient: _cidRecipient(recipient));
+  }
+
+  Future<CitizenBindingChainSnapshot> _readCidBinding(
+    String cidNumber, {
+    CitizenRuntimeContext? runtime,
+  }) async {
     final reader = _bindingReader;
-    if (reader == null) throw StateError('收款人链验证不可用');
-    final binding = await reader.readBindingByCidNumber(cidNumber);
+    if (reader == null) throw StateError('CID 链验证不可用');
+    final binding = await reader.readBindingByCidNumber(
+      cidNumber,
+      runtime: runtime,
+    );
     if (binding == null ||
         binding.block?.finality != CitizenBlockFinality.finalized ||
+        (runtime != null && binding.block?.hash != runtime.block.hash) ||
         binding.cidNumber != cidNumber ||
         binding.bindRev <= 0) {
-      throw StateError('收款人CID当前没有有效钱包绑定');
+      throw StateError('CID 当前没有有效钱包绑定');
     }
-    return OnchainRecipient(
-      address: citizenCc58FromAccountId(network, binding.accountIdText),
-      cidNumber: cidNumber,
-      bindRev: binding.bindRev,
-      blockHash: binding.block!.hash,
-    );
+    return binding;
   }
+
+  OnchainRecipient _cidRecipient(CitizenBindingChainSnapshot binding) =>
+      OnchainRecipient(
+        address: citizenCc58FromAccountId(network, binding.accountIdText),
+        cidNumber: binding.cidNumber,
+        bindRev: binding.bindRev,
+        blockHash: binding.block!.hash,
+      );
 
   Future<OnchainRecipient> _resolveEthereumRecipient(String address) async {
     final account = await resolveCitizenEvmAddress(
@@ -299,7 +355,7 @@ class OnchainPaymentService {
     late final Uint8List callData;
     try {
       callData = runtime.encodeCall('Onchain', 'transfer_with_remark', [
-        citizenAccountIdBytesFromCc58(network, toAddress),
+        _decodeRecipient(toAddress),
         draft.amountFen,
         remark,
       ]);

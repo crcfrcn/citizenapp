@@ -9,7 +9,17 @@ import 'package:chat/media/voice.dart';
 import 'package:chat/message/content.dart';
 import 'package:chat/models.dart';
 import 'package:citizen_system/format.dart';
+import 'package:citizen_system/sdk.dart' show formatFen;
 import 'package:citizen_system/theme.dart';
+import 'package:citizen_wallet/history/item.dart'
+    show WalletTransactionStatusBadge;
+import 'package:citizen_wallet/history/page.dart'
+    show
+        LocalTxRecordDetailPage,
+        WalletTransferDetailPage,
+        WalletTransferRecordBuilder;
+import 'package:citizen_wallet/history/store.dart'
+    show LocalTxStore, WalletTransferReference;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_blurhash/flutter_blurhash.dart';
@@ -68,7 +78,7 @@ class ChatMessageListView extends StatelessWidget {
               videoMessageBuilder: _buildVideoMessage,
               fileMessageBuilder: _buildFileMessage,
               audioMessageBuilder: _buildAudioMessage,
-              customMessageBuilder: _buildStickerMessage,
+              customMessageBuilder: _buildCustomMessage,
               composerBuilder: composerBuilder,
               emptyChatListBuilder: (context) => const SizedBox.shrink(),
             ),
@@ -79,7 +89,7 @@ class ChatMessageListView extends StatelessWidget {
     );
   }
 
-  /// 六类消息只在原ChatMessage外壳接头像，内容、动画和交互保持原组件。 / Six types of messages are only in the original ChatMessage shell connector image, and the content, animation and interaction are maintained in the original components.
+  /// 消息沿用原 ChatMessage 外壳装配头像和内容。 / Messages use the original ChatMessage shell for avatars and content.
   Widget _buildMessage(
     BuildContext context,
     Message message,
@@ -352,13 +362,20 @@ class ChatMessageListView extends StatelessWidget {
     );
   }
 
-  Widget _buildStickerMessage(
+  Widget _buildCustomMessage(
     BuildContext context,
     CustomMessage message,
     int index, {
     required bool isSentByMe,
     MessageGroupStatus? groupStatus,
   }) {
+    final transfer = message.metadata?['transfer_payload'];
+    if (transfer is String) {
+      return _TransferCard(
+        transfer: ChatPayloadCodec.decode(transfer).transfer!,
+        isPayer: isSentByMe,
+      );
+    }
     final packId = message.metadata?['pack_id']?.toString() ?? '';
     final stickerId = message.metadata?['sticker_id']?.toString() ?? '';
     final known = StickerPack.isKnown(packId: packId, stickerId: stickerId);
@@ -538,13 +555,109 @@ String formatChatByteSize(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+class _TransferCard extends StatelessWidget {
+  const _TransferCard({required this.transfer, required this.isPayer});
+
+  final WalletTransferReference transfer;
+  final bool isPayer;
+
+  @override
+  Widget build(BuildContext context) => WalletTransferRecordBuilder(
+    transfer: transfer,
+    isPayer: isPayer,
+    builder: (context, record) {
+      final radius = BorderRadius.circular(AppLayout.scaled(context, 12));
+      return SizedBox(
+        width: AppLayout.scaled(context, 234),
+        child: Material(
+          color: Color.alphaBlend(
+            AppTheme.primary.withAlpha(26),
+            AppTheme.surfaceCard,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: AppTheme.primary.withAlpha(56)),
+          ),
+          child: InkWell(
+            borderRadius: radius,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => record == null
+                    ? WalletTransferDetailPage(
+                        transfer: transfer,
+                        isPayer: isPayer,
+                      )
+                    : LocalTxRecordDetailPage(record: record),
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(AppLayout.scaled(context, 12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '链上转账',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: AppLayout.scaled(context, 13),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      WalletTransactionStatusBadge(
+                        status:
+                            record?.entryState ?? LocalTxStore.statusPending,
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: AppLayout.scaled(context, 8)),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${formatFen(transfer.amountFen)}元',
+                          style: TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontSize: AppLayout.scaled(context, 24),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'GMB',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: AppLayout.scaled(context, 12),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 /// 解析媒体消息在本机缓存中的绝对路径。字节尚未到达时返回 null,由 UI 占位。 / Parse the absolute path of media messages in the local cache. When the byte has not yet arrived, it returns null and is occupied by the UI.
 typedef ChatMediaPathResolver = String? Function(ChatContent content);
 
 /// 把 公民聊天 本地消息转换为现成聊天 UI 的消息模型。 / Convert citizen chat local messages into a ready-made chat UI message model.
 ///
 /// 消息类型来自端到端载荷([ChatPayloadCodec]),按 kind 分发为文本 / 图片 / / The message type comes from the end-to-end load ([ChatPayloadCodec]), which is distributed by kind as text / picture /
-/// 视频 / 文件 / 语音 / 贴纸。附件字节走既有端到端通道,渲染时用 / Video / File / Voice / Sticker. The attachment byte has an existing end-to-end channel, which is used when rendering
+/// 视频 / 文件 / 语音 / 贴纸 / 链上转账。附件字节走既有端到端通道，渲染时用 / Video / file / voice / sticker / on-chain transfer. Attachments use the existing end-to-end channel. When rendering,
 /// [resolveLocalMediaPath] 查本机缓存路径,未到达则留空 source 由 UI 占位。 / [resolveLocalMediaPath] Check the local cache path. If it does not arrive, leave it blank. Source is occupied by UI.
 Message storedMessageToChatMessage(
   ChatStoredMessage message, {
@@ -678,6 +791,14 @@ Message storedMessageToChatMessage(
           'pack_id': content.packId,
           'sticker_id': content.stickerId,
         },
+      );
+    case ChatMessageKind.transfer:
+      return Message.custom(
+        status: status,
+        id: message.messageId,
+        authorId: message.senderUserId,
+        createdAt: createdAt,
+        metadata: {...metadata, 'transfer_payload': message.plaintext},
       );
   }
 }

@@ -11,6 +11,7 @@ import 'package:citizen_network/message.dart' as pb;
 import 'package:citizen_network/message.dart' hide ChatRoute;
 import 'package:citizen_storage/chat.dart';
 import 'package:citizen_testing/database.dart';
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isar_community/isar.dart';
 
@@ -386,129 +387,126 @@ void _registerStore() {
     );
   });
 
-  test(
-    'Isar store persists outgoing, pending, and incoming Chat records',
-    () async {
-      final store = ChatStore();
-      final bindingToken = await store.activateBindingFence(_testBinding);
-      final message =
-          const MlsWireMessage(
-            wireBytes: [0x68, 0x69],
-            conversationId: 'conv-store',
-            messageKind: MlsMessageKind.application,
-          ).toEncryptedMessage(
-            messageId: 'env-store',
-            senderUserId: _ownerUserId,
-            recipientUserId: _bobUserId,
-            senderDeviceId: 'alice-phone',
-            recipientDeviceId: 'recipient-phone',
-            createdAtMillis: 10,
-          );
+  test('Isar store persists outgoing, pending, and incoming Chat records', () async {
+    final store = ChatStore();
+    final bindingToken = await store.activateBindingFence(_testBinding);
+    final message =
+        const MlsWireMessage(
+          wireBytes: [0x68, 0x69],
+          conversationId: 'conv-store',
+          messageKind: MlsMessageKind.application,
+        ).toEncryptedMessage(
+          messageId: 'env-store',
+          senderUserId: _ownerUserId,
+          recipientUserId: _bobUserId,
+          senderDeviceId: 'alice-phone',
+          recipientDeviceId: 'recipient-phone',
+          createdAtMillis: 10,
+        );
 
-      await store.saveOutgoingMessage(
-        bindingToken: bindingToken,
+    await store.saveOutgoingMessage(
+      bindingToken: bindingToken,
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      message: message,
+      messageBytes: message.writeToBuffer(),
+      recipientUserId: _bobUserId,
+      messageKind: ChatMessageKind.text,
+      deliveryState: ChatMessageDeliveryState.queued,
+      plaintext: _payload('hi'),
+    );
+    await store.setConversationPinned(
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      conversationId: 'conv-store',
+      isPinned: true,
+    );
+    await store.markOutgoingDelivery(
+      bindingToken: bindingToken,
+      ownerUserId: _ownerUserId,
+      messageId: 'env-store',
+      state: ChatMessageDeliveryState.sent,
+    );
+
+    final outgoing = await store.readMessages(
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      conversationId: 'conv-store',
+    );
+    expect(outgoing.single.deliveryState, ChatMessageDeliveryState.sent);
+    expect(ChatPayloadCodec.decode(outgoing.single.plaintext!).text, 'hi');
+    // sent 表示App聊天服务已持久保存密文，本机可靠重试副本立即收口。 / Sent means that the App chat service has persistently saved the text, and the local machine can reliably retry the copy immediately.
+    expect(await store.outboundQueueCount(_ownerUserId), 0);
+
+    await store.savePendingInbound(
+      bindingToken: bindingToken,
+      ownerUserId: _ownerUserId,
+      message: message,
+      messageBytes: message.writeToBuffer(),
+    );
+    expect(await store.pendingInboundCount(_ownerUserId), 1);
+
+    final pending = await store.readPendingInbound(
+      _ownerUserId,
+      'conv-store',
+      bindingToken: bindingToken,
+    );
+    expect(pending.single.messageId, 'env-store');
+    expect(await store.pendingInboundCount(_ownerUserId), 1);
+    await store.acknowledgePendingInbound(
+      bindingToken: bindingToken,
+      ownerUserId: _ownerUserId,
+      messageIds: ['env-store'],
+    );
+    expect(await store.pendingInboundCount(_ownerUserId), 0);
+
+    final incomingMessage = message.deepCopy()
+      ..messageId = 'env-store-incoming'
+      ..senderUserId = _bobUserId
+      ..deliveries.single.recipient.userId = _ownerUserId;
+
+    await store.saveIncomingMessage(
+      bindingToken: bindingToken,
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      message: incomingMessage,
+      messageBytes: incomingMessage.writeToBuffer(),
+      messageKind: ChatMessageKind.text,
+      plaintext: _payload('hi back'),
+    );
+    // 同一 Message 可同时经 WSS 与七天邮箱到达；第二次只 ACK，未读不能累加。 / The same Message can be reached through WSS and the seven-day mailbox at the same time; the second time is only ACK, and the unread cannot be accumulated.
+    await store.saveIncomingMessage(
+      bindingToken: bindingToken,
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      message: incomingMessage,
+      messageBytes: incomingMessage.writeToBuffer(),
+      messageKind: ChatMessageKind.text,
+      plaintext: _payload('hi back'),
+    );
+    final conversations = await store.readConversationPreviews(
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+    );
+    expect(conversations.single.unreadCount, 1);
+    expect(conversations.single.lastMessage, 'hi back');
+    expect(conversations.single.isPinned, isTrue);
+
+    // 当前窗口只清除已展示时间点以内的未读数，保证稍后到达的新消息不会被误标已读。 / The current window only clears the unread number within the displayed time point to ensure that new messages arriving later will not be mistakenly marked as read.
+    await store.markConversationRead(
+      bindingToken: bindingToken,
+      ownerUserId: _ownerUserId,
+      conversationId: 'conv-store',
+      readThroughMillis: 10,
+    );
+    expect(
+      (await store.readConversationPreviews(
         ownerUserId: _ownerUserId,
         currentAccountId: _aliceAccountId,
-        message: message,
-        messageBytes: message.writeToBuffer(),
-        recipientUserId: _bobUserId,
-        messageKind: ChatMessageKind.text,
-        deliveryState: ChatMessageDeliveryState.queued,
-        plaintext: _payload('hi'),
-      );
-      await store.setConversationPinned(
-        ownerUserId: _ownerUserId,
-        currentAccountId: _aliceAccountId,
-        conversationId: 'conv-store',
-        isPinned: true,
-      );
-      await store.markOutgoingDelivery(
-        bindingToken: bindingToken,
-        ownerUserId: _ownerUserId,
-        messageId: 'env-store',
-        state: ChatMessageDeliveryState.sent,
-      );
-
-      final outgoing = await store.readMessages(
-        ownerUserId: _ownerUserId,
-        currentAccountId: _aliceAccountId,
-        conversationId: 'conv-store',
-      );
-      expect(outgoing.single.deliveryState, ChatMessageDeliveryState.sent);
-      expect(ChatPayloadCodec.decode(outgoing.single.plaintext!).text, 'hi');
-      // sent 表示App聊天服务已持久保存密文，本机可靠重试副本立即收口。 / Sent means that the App chat service has persistently saved the text, and the local machine can reliably retry the copy immediately.
-      expect(await store.outboundQueueCount(_ownerUserId), 0);
-
-      await store.savePendingInbound(
-        bindingToken: bindingToken,
-        ownerUserId: _ownerUserId,
-        message: message,
-        messageBytes: message.writeToBuffer(),
-      );
-      expect(await store.pendingInboundCount(_ownerUserId), 1);
-
-      final pending = await store.readPendingInbound(
-        _ownerUserId,
-        'conv-store',
-        bindingToken: bindingToken,
-      );
-      expect(pending.single.messageId, 'env-store');
-      expect(await store.pendingInboundCount(_ownerUserId), 1);
-      await store.acknowledgePendingInbound(
-        bindingToken: bindingToken,
-        ownerUserId: _ownerUserId,
-        messageIds: ['env-store'],
-      );
-      expect(await store.pendingInboundCount(_ownerUserId), 0);
-
-      final incomingMessage = message.deepCopy()
-        ..messageId = 'env-store-incoming'
-        ..senderUserId = _bobUserId
-        ..deliveries.single.recipient.userId = _ownerUserId;
-
-      await store.saveIncomingMessage(
-        bindingToken: bindingToken,
-        ownerUserId: _ownerUserId,
-        currentAccountId: _aliceAccountId,
-        message: incomingMessage,
-        messageBytes: incomingMessage.writeToBuffer(),
-        messageKind: ChatMessageKind.text,
-        plaintext: _payload('hi back'),
-      );
-      // 同一 Message 可同时经 WSS 与七天邮箱到达；第二次只 ACK，未读不能累加。 / The same Message can be reached through WSS and the seven-day mailbox at the same time; the second time is only ACK, and the unread cannot be accumulated.
-      await store.saveIncomingMessage(
-        bindingToken: bindingToken,
-        ownerUserId: _ownerUserId,
-        currentAccountId: _aliceAccountId,
-        message: incomingMessage,
-        messageBytes: incomingMessage.writeToBuffer(),
-        messageKind: ChatMessageKind.text,
-        plaintext: _payload('hi back'),
-      );
-      final conversations = await store.readConversationPreviews(
-        ownerUserId: _ownerUserId,
-        currentAccountId: _aliceAccountId,
-      );
-      expect(conversations.single.unreadCount, 1);
-      expect(conversations.single.lastMessage, 'hi back');
-      expect(conversations.single.isPinned, isTrue);
-
-      // 当前窗口只清除已展示时间点以内的未读数，保证稍后到达的新消息不会被误标已读。 / The current window only clears the unread number within the displayed time point to ensure that new messages arriving later will not be mistakenly marked as read.
-      await store.markConversationRead(
-        bindingToken: bindingToken,
-        ownerUserId: _ownerUserId,
-        conversationId: 'conv-store',
-        readThroughMillis: 10,
-      );
-      expect(
-        (await store.readConversationPreviews(
-          ownerUserId: _ownerUserId,
-          currentAccountId: _aliceAccountId,
-        )).single.unreadCount,
-        0,
-      );
-    },
-  );
+      )).single.unreadCount,
+      0,
+    );
+  });
 
   test('置顶持久化、分组内按消息时间排序、取消置顶及绑定隔离', () async {
     final store = ChatStore();
@@ -850,6 +848,68 @@ void _registerStore() {
       conversationId: 'conv-current',
     );
     expect(current.map((item) => item.messageId), <String>['env-current']);
+  });
+
+  test('同一笔转账在待加密和正式消息阶段都只保留一张卡', () async {
+    final store = ChatStore();
+    final token = await store.activateBindingFence(_testBinding);
+    const conversation = 'conv-transfer';
+    final reference = WalletTransferReference(
+      genesisHash: '0x${'aa' * 32}',
+      txHash: '0x${'bb' * 32}',
+      payerAccount: '0x${'cc' * 32}',
+      recipientAccount: '0x${'dd' * 32}',
+      amountFen: BigInt.from(12850),
+    );
+    final payload = ChatPayloadCodec.encode(ChatContent.transfer(reference));
+    Future<void> queue(String id) => store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      localMessageId: id,
+      conversationId: conversation,
+      recipientUserId: _bobUserId,
+      messageKind: ChatMessageKind.transfer,
+      payload: payload,
+      createdAtMillis: 10,
+    );
+    Future<List<ChatStoredMessage>> read() => store.readMessages(
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      conversationId: conversation,
+    );
+
+    await queue('pending:transfer-first');
+    await Future.wait([queue('pending:repeat-a'), queue('pending:repeat-b')]);
+    expect((await read()).single.messageId, 'pending:transfer-first');
+
+    final encrypted =
+        const MlsWireMessage(
+          wireBytes: [1],
+          conversationId: conversation,
+          messageKind: MlsMessageKind.application,
+        ).toEncryptedMessage(
+          messageId: 'encrypted-transfer',
+          senderUserId: _ownerUserId,
+          recipientUserId: _bobUserId,
+          senderDeviceId: 'alice-phone',
+          recipientDeviceId: 'recipient-phone',
+          createdAtMillis: 10,
+        );
+    await store.saveOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      message: encrypted,
+      messageBytes: encrypted.writeToBuffer(),
+      recipientUserId: _bobUserId,
+      messageKind: ChatMessageKind.transfer,
+      deliveryState: ChatMessageDeliveryState.queued,
+      plaintext: payload,
+      pendingLocalMessageId: 'pending:transfer-first',
+    );
+    await queue('pending:repeat-after-encryption');
+    expect((await read()).single.messageId, 'encrypted-transfer');
   });
 
   test(

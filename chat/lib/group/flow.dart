@@ -667,6 +667,9 @@ class ChatGroupFlow<TBindingToken> {
           return;
         }
         final content = ChatPayloadCodec.decode(plaintext);
+        if (content.kind == ChatMessageKind.transfer) {
+          throw const FormatException('链上转账卡片仅用于私聊');
+        }
         if (content.isMedia &&
             (result.senderMemberIdentity !=
                     '${message.senderUserId}:${message.senderDeviceId}' ||

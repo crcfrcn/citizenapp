@@ -31,6 +31,7 @@ import 'package:citizen_user/context.dart' show CurrentUserContext;
 import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
 import 'package:citizen_user/membership/service.dart' show SubscriptionService;
 import 'package:citizen_user/security.dart' show AccountSecurityService;
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter/foundation.dart';
@@ -2911,6 +2912,24 @@ class ChatRuntime {
     return const <ChatDeliveryResult>[];
   }
 
+  Future<void> sendTransfer({
+    required String senderUserId,
+    required String peerUserId,
+    required String conversationId,
+    required WalletTransferReference transfer,
+  }) async {
+    if (conversationId != directConversationId(senderUserId, peerUserId)) {
+      throw StateError('链上转账消息与原私聊不一致');
+    }
+    await _savePendingDirectPayload(
+      peerUserId: peerUserId,
+      conversationId: conversationId,
+      messageKind: ChatMessageKind.transfer,
+      payload: ChatPayloadCodec.encode(ChatContent.transfer(transfer)),
+      expectedSender: (userId: senderUserId, accountId: transfer.payerAccount),
+    );
+  }
+
   /// 用户点击发送后的第一持久边界。这里只依赖当前 finalized 账户和系统保护存储， / The user clicks on the first persistent boundary after sending. It only relies on the current finalized account and system protection storage,
   /// 不等待 Firebase、Worker 登录、系统唤醒端点、设备公开钥或 WebSocket。 / Do not wait for Firebase, Worker login, system wake endpoint, device public key or WebSocket.
   Future<String> _savePendingDirectPayload({
@@ -2921,9 +2940,15 @@ class ChatRuntime {
     ChatMediaDraft? media,
     ChatMediaLocalCommitNotifier? onLocalCommitted,
     bool scheduleDelivery = true,
+    ({String userId, String accountId})? expectedSender,
   }) async {
     _ensureActive();
-    final account = await _readAccount();
+    final account = await _readAccount(
+      expectedAccountId: expectedSender?.accountId,
+    );
+    if (expectedSender != null && account.userId != expectedSender.userId) {
+      throw StateError('链上转账消息的发送身份已变化');
+    }
     if (!await canSend(account.userId)) {
       throw StateError('当前会话尚未通过宿主发送授权');
     }
@@ -4513,6 +4538,16 @@ class ChatRuntime {
             senderDeviceId: context.deviceId,
             packId: content.packId ?? '',
             stickerId: content.stickerId ?? '',
+            pendingLocalMessageId: pending.localMessageId,
+            createdAtMillis: pending.createdAtMillis,
+          );
+        case ChatMessageKind.transfer:
+          await flow.sendTransfer(
+            conversationId: pending.conversationId,
+            senderUserId: context.account.userId,
+            recipientUserId: pending.recipientUserId,
+            senderDeviceId: context.deviceId,
+            transfer: content.transfer!,
             pendingLocalMessageId: pending.localMessageId,
             createdAtMillis: pending.createdAtMillis,
           );

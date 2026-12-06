@@ -155,12 +155,15 @@ final class WalletTransactionHistoryService {
     required String remark,
     required Future<T> Function() execute,
     void Function(CitizenTransactionHistoryRecord record)? onRecord,
+    Future<void> Function(CitizenTransactionHistoryRecord record)?
+    onRecordSaved,
   }) async {
     final epoch = _epoch;
     final accountId = citizenAccountIdFromBytes(prepared.sourceAccountId);
     final callHash =
         '0x${prepared.callDataHash.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
     CitizenTransactionHistoryRecord? reported;
+    Future<void>? notification;
     bool terminal(CitizenTransactionHistoryStatus status) =>
         status == CitizenTransactionHistoryStatus.finalizedSuccess ||
         status == CitizenTransactionHistoryStatus.finalizedFailed ||
@@ -184,16 +187,32 @@ final class WalletTransactionHistoryService {
           AppLog.d('[TransactionHistory] submission_observer_failed');
         }
       }
-      final write =
-          LocalTxStore.applyExecution(
+      // 聊天只在正确的签名记录落库后入队，消息失败不改变交易结果。 / Queue chat only after the matching signed record is saved. Chat failure does not change the transaction result.
+      final write = () async {
+        final bool saved;
+        try {
+          saved = await LocalTxStore.applyExecution(
             record,
             amountFen: amountFen,
             fromAddress: fromAddress,
             toAddress: toAddress,
             txNote: remark,
-          ).catchError((Object _) {
-            AppLog.d('[TransactionHistory] submission_projection_failed');
-          });
+          );
+        } on Object {
+          AppLog.d('[TransactionHistory] submission_projection_failed');
+          return;
+        }
+        if (!saved || !_current(epoch) || onRecordSaved == null) return;
+        final pending = notification ??= Future.sync(
+          () => onRecordSaved(record),
+        );
+        try {
+          await pending;
+        } on Object {
+          if (identical(notification, pending)) notification = null;
+          AppLog.d('[TransactionHistory] signed_record_notification_failed');
+        }
+      }();
       _submissionWrites.add(write);
       try {
         await write;

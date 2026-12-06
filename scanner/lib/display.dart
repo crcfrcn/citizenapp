@@ -474,42 +474,52 @@ class _SdkQrPixels extends CustomPainter {
 /// 广场账户动作签名响应页：展示 QR_V1 signResponse 二维码，供发起方（官网）扫回完成。 / Square account action signature response page: display QR_V1 signResponse QR code for the initiator (official website) to scan back to complete.
 /// 审阅与签名结果共用字段网格；名称和值各自左对齐，长值保留完整换行。
 class QrReviewFields extends StatelessWidget {
-  const QrReviewFields({super.key, required this.entries});
+  const QrReviewFields({super.key, required this.entries, this.actionLabel});
   final List<(String, String)> entries;
+  final String? actionLabel;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final entry in entries)
-        Padding(
-          padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 8)),
-          child: Row(
-            textDirection: TextDirection.ltr,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: AppLayout.scaled(context, 84),
-                child: Text(
-                  identityCidUiText(entry.$1),
-                  textAlign: TextAlign.left,
-                  style: TextStyle(color: AppTheme.textSecondary),
+  Widget build(BuildContext context) {
+    final action = actionLabel;
+    final type = Language.of(context).reviewOperationType;
+    final fields = [
+      if (action != null && !entries.any((entry) => entry.$1 == type))
+        (type, action),
+      ...entries,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final entry in fields)
+          Padding(
+            padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 8)),
+            child: Row(
+              textDirection: TextDirection.ltr,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: AppLayout.scaled(context, 84),
+                  child: Text(
+                    identityCidUiText(entry.$1),
+                    textAlign: TextAlign.left,
+                    style: TextStyle(color: AppTheme.textSecondary),
+                  ),
                 ),
-              ),
-              SizedBox(width: AppLayout.scaled(context, 16)),
-              Expanded(
-                child: identityCidUiText(entry.$1).contains(identityCidLabel)
-                    ? IdentityCidSelectableText(
-                        entry.$2,
-                        textAlign: TextAlign.left,
-                      )
-                    : SelectableText(entry.$2, textAlign: TextAlign.left),
-              ),
-            ],
+                SizedBox(width: AppLayout.scaled(context, 16)),
+                Expanded(
+                  child: identityCidUiText(entry.$1).contains(identityCidLabel)
+                      ? IdentityCidSelectableText(
+                          entry.$2,
+                          textAlign: TextAlign.left,
+                        )
+                      : SelectableText(entry.$2, textAlign: TextAlign.left),
+                ),
+              ],
+            ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class QrSignResponsePage extends StatelessWidget {
@@ -529,9 +539,8 @@ class QrSignResponsePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final language = Language.of(context);
-    final signer = reviewEntries.firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(language.signingResponse)),
+      appBar: AppBar(),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: FilledButton(
@@ -568,13 +577,16 @@ class QrSignResponsePage extends StatelessWidget {
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   childrenPadding: const EdgeInsets.only(top: 4),
-                  title: Text(identityCidUiText(actionLabel)),
-                  subtitle: signer == null
-                      ? null
-                      : Text(
-                          '${signer.$1} ${signer.$2.length <= 18 ? signer.$2 : '${signer.$2.substring(0, 8)}…${signer.$2.substring(signer.$2.length - 8)}'}',
-                        ),
-                  children: [QrReviewFields(entries: reviewEntries)],
+                  title: Text(
+                    language.walletSigningDetails,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  children: [
+                    QrReviewFields(
+                      actionLabel: actionLabel,
+                      entries: reviewEntries,
+                    ),
+                  ],
                 ),
               ],
             );

@@ -14,8 +14,9 @@ import 'package:protobuf/protobuf.dart' as $pb;
 
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
-enum BasicPayload_Content { text, emoji, sticker, notSet }
+enum BasicPayload_Content { text, emoji, sticker, transfer, notSet }
 
+/// 定义基础聊天文本等内容的唯一Protobuf字段协议。 / Define the unique Protobuf field protocol for basic chat text and other contents.
 /// 第一类聊天内容的唯一 wire 真源。协议依靠 protobuf 字段号演进，不增加 / The only wire source of the first type of chat content. The protocol relies on the protobuf field number to evolve without increasing
 /// 自定义版本字段；未知字段和未知内容类型由 公民聊天 失败关闭。 / Custom version fields; unknown fields and unknown content types are closed by citizen chat failure.
 class BasicPayload extends $pb.GeneratedMessage {
@@ -23,11 +24,13 @@ class BasicPayload extends $pb.GeneratedMessage {
     TextContent? text,
     EmojiContent? emoji,
     StickerContent? sticker,
+    TransferContent? transfer,
   }) {
     final result = create();
     if (text != null) result.text = text;
     if (emoji != null) result.emoji = emoji;
     if (sticker != null) result.sticker = sticker;
+    if (transfer != null) result.transfer = transfer;
     return result;
   }
 
@@ -45,19 +48,22 @@ class BasicPayload extends $pb.GeneratedMessage {
     1: BasicPayload_Content.text,
     2: BasicPayload_Content.emoji,
     3: BasicPayload_Content.sticker,
+    4: BasicPayload_Content.transfer,
     0: BasicPayload_Content.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BasicPayload',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'chat.protocol'),
       createEmptyInstance: create)
-    ..oo(0, [1, 2, 3])
+    ..oo(0, [1, 2, 3, 4])
     ..aOM<TextContent>(1, _omitFieldNames ? '' : 'text',
         subBuilder: TextContent.create)
     ..aOM<EmojiContent>(2, _omitFieldNames ? '' : 'emoji',
         subBuilder: EmojiContent.create)
     ..aOM<StickerContent>(3, _omitFieldNames ? '' : 'sticker',
         subBuilder: StickerContent.create)
+    ..aOM<TransferContent>(4, _omitFieldNames ? '' : 'transfer',
+        subBuilder: TransferContent.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -82,11 +88,13 @@ class BasicPayload extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
   @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
   BasicPayload_Content whichContent() =>
       _BasicPayload_ContentByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
   @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
   void clearContent() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -121,6 +129,17 @@ class BasicPayload extends $pb.GeneratedMessage {
   void clearSticker() => $_clearField(3);
   @$pb.TagNumber(3)
   StickerContent ensureSticker() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  TransferContent get transfer => $_getN(3);
+  @$pb.TagNumber(4)
+  set transfer(TransferContent value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTransfer() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTransfer() => $_clearField(4);
+  @$pb.TagNumber(4)
+  TransferContent ensureTransfer() => $_ensure(3);
 }
 
 class TextContent extends $pb.GeneratedMessage {
@@ -295,6 +314,109 @@ class StickerContent extends $pb.GeneratedMessage {
   $core.bool hasStickerId() => $_has(1);
   @$pb.TagNumber(2)
   void clearStickerId() => $_clearField(2);
+}
+
+/// 已签转账的公开定位与本金。交易状态由各端的钱包记录核实。 / Public reference and principal of a signed transfer. Each device verifies status through its own wallet history.
+class TransferContent extends $pb.GeneratedMessage {
+  factory TransferContent({
+    $core.String? genesisHash,
+    $core.String? txHash,
+    $core.String? payerAccount,
+    $core.String? recipientAccount,
+    $core.String? amountFen,
+  }) {
+    final result = create();
+    if (genesisHash != null) result.genesisHash = genesisHash;
+    if (txHash != null) result.txHash = txHash;
+    if (payerAccount != null) result.payerAccount = payerAccount;
+    if (recipientAccount != null) result.recipientAccount = recipientAccount;
+    if (amountFen != null) result.amountFen = amountFen;
+    return result;
+  }
+
+  TransferContent._();
+
+  factory TransferContent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory TransferContent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TransferContent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'chat.protocol'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'genesisHash')
+    ..aOS(2, _omitFieldNames ? '' : 'txHash')
+    ..aOS(3, _omitFieldNames ? '' : 'payerAccount')
+    ..aOS(4, _omitFieldNames ? '' : 'recipientAccount')
+    ..aOS(5, _omitFieldNames ? '' : 'amountFen')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TransferContent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TransferContent copyWith(void Function(TransferContent) updates) =>
+      super.copyWith((message) => updates(message as TransferContent))
+          as TransferContent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static TransferContent create() => TransferContent._();
+  @$core.override
+  TransferContent createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static TransferContent getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TransferContent>(create);
+  static TransferContent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get genesisHash => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set genesisHash($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasGenesisHash() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearGenesisHash() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get txHash => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set txHash($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTxHash() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTxHash() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get payerAccount => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set payerAccount($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPayerAccount() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPayerAccount() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get recipientAccount => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set recipientAccount($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasRecipientAccount() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearRecipientAccount() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get amountFen => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set amountFen($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasAmountFen() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearAmountFen() => $_clearField(5);
 }
 
 /// 普通MLS聊天消息内的附件公开协议描述，不携带应用密钥。 / The attachment in the ordinary MLS chat message discloses the protocol description, and does not carry the application key.
@@ -553,7 +675,7 @@ class MediaDescriptor extends $pb.GeneratedMessage {
 
 enum MediaPayload_Content { image, video, file, audio, notSet }
 
-/// 媒体oneof使用16至19，与基本载荷1至3互斥；未知字段与非规范编码必须拒绝。 / Media oneof uses 16 to 19, which is mutually exclusive with basic loads 1 to 3; unknown fields and non-standard coding must be rejected.
+/// 媒体oneof使用16至19，与基本载荷1至4互斥；未知字段与非规范编码必须拒绝。 / Media oneof uses 16 to 19, which is mutually exclusive with basic loads 1 to 4; unknown fields and non-standard coding must be rejected.
 class MediaPayload extends $pb.GeneratedMessage {
   factory MediaPayload({
     MediaDescriptor? image,

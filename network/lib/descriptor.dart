@@ -95,6 +95,15 @@ const BasicPayload$json = {
       '9': 0,
       '10': 'sticker'
     },
+    {
+      '1': 'transfer',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.chat.protocol.TransferContent',
+      '9': 0,
+      '10': 'transfer'
+    },
   ],
   '8': [
     {'1': 'content'},
@@ -106,7 +115,8 @@ final $typed_data.Uint8List basicPayloadDescriptor = $convert.base64Decode(
     'CgxCYXNpY1BheWxvYWQSMAoEdGV4dBgBIAEoCzIaLmNoYXQucHJvdG9jb2wuVGV4dENvbnRlbn'
     'RIAFIEdGV4dBIzCgVlbW9qaRgCIAEoCzIbLmNoYXQucHJvdG9jb2wuRW1vamlDb250ZW50SABS'
     'BWVtb2ppEjkKB3N0aWNrZXIYAyABKAsyHS5jaGF0LnByb3RvY29sLlN0aWNrZXJDb250ZW50SA'
-    'BSB3N0aWNrZXJCCQoHY29udGVudA==');
+    'BSB3N0aWNrZXISPAoIdHJhbnNmZXIYBCABKAsyHi5jaGF0LnByb3RvY29sLlRyYW5zZmVyQ29u'
+    'dGVudEgAUgh0cmFuc2ZlckIJCgdjb250ZW50');
 
 @$core.Deprecated('Use textContentDescriptor instead')
 const TextContent$json = {
@@ -145,6 +155,31 @@ const StickerContent$json = {
 final $typed_data.Uint8List stickerContentDescriptor = $convert.base64Decode(
     'Cg5TdGlja2VyQ29udGVudBIXCgdwYWNrX2lkGAEgASgJUgZwYWNrSWQSHQoKc3RpY2tlcl9pZB'
     'gCIAEoCVIJc3RpY2tlcklk');
+
+@$core.Deprecated('Use transferContentDescriptor instead')
+const TransferContent$json = {
+  '1': 'TransferContent',
+  '2': [
+    {'1': 'genesis_hash', '3': 1, '4': 1, '5': 9, '10': 'genesisHash'},
+    {'1': 'tx_hash', '3': 2, '4': 1, '5': 9, '10': 'txHash'},
+    {'1': 'payer_account', '3': 3, '4': 1, '5': 9, '10': 'payerAccount'},
+    {
+      '1': 'recipient_account',
+      '3': 4,
+      '4': 1,
+      '5': 9,
+      '10': 'recipientAccount'
+    },
+    {'1': 'amount_fen', '3': 5, '4': 1, '5': 9, '10': 'amountFen'},
+  ],
+};
+
+/// Descriptor for `TransferContent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List transferContentDescriptor = $convert.base64Decode(
+    'Cg9UcmFuc2ZlckNvbnRlbnQSIQoMZ2VuZXNpc19oYXNoGAEgASgJUgtnZW5lc2lzSGFzaBIXCg'
+    'd0eF9oYXNoGAIgASgJUgZ0eEhhc2gSIwoNcGF5ZXJfYWNjb3VudBgDIAEoCVIMcGF5ZXJBY2Nv'
+    'dW50EisKEXJlY2lwaWVudF9hY2NvdW50GAQgASgJUhByZWNpcGllbnRBY2NvdW50Eh0KCmFtb3'
+    'VudF9mZW4YBSABKAlSCWFtb3VudEZlbg==');
 
 @$core.Deprecated('Use chatFrameDescriptor instead')
 const ChatFrame$json = {

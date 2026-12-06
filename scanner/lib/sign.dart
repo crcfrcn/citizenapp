@@ -216,8 +216,11 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(Language.of(context).signingResponseInvalid),
-          content: Text(e.message),
+          scrollable: true,
+          content: scanResultMessage(
+            Language.of(context).signingResponseInvalid,
+            e.message,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -233,8 +236,11 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(Language.of(context).signingResponseInvalid),
-          content: Text(e.message),
+          scrollable: true,
+          content: scanResultMessage(
+            Language.of(context).signingResponseInvalid,
+            e.message,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -251,7 +257,7 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
     final expired = _remainingSeconds <= 0;
     final language = Language.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(language.walletSignature), centerTitle: true),
+      appBar: AppBar(),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Row(
@@ -421,8 +427,11 @@ class _SimpleScannerState extends State<_SimpleScanner> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text(Language.of(context).qrTypeMismatch),
-          content: Text(error.message),
+          scrollable: true,
+          content: scanResultMessage(
+            Language.of(context).qrTypeMismatch,
+            error.message,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -710,11 +719,7 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
     return PopScope(
       canPop: !_signing,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            _review?.actionLabel ?? Language.of(context).signingReview,
-          ),
-        ),
+        appBar: AppBar(),
         body: SafeArea(
           child: Padding(
             padding: EdgeInsets.all(AppLayout.scaled(context, 20)),
@@ -739,23 +744,9 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
                 if (_review != null && error == null)
                   Expanded(
                     child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (widget.request.action !=
-                                  CitizenQrActions.transferWithRemark &&
-                              _review!.decoded != null) ...[
-                            Text(
-                              _review!.decoded!.summary,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          QrReviewFields(entries: _session!.reviewEntries),
-                        ],
+                      child: QrReviewFields(
+                        actionLabel: _review!.actionLabel,
+                        entries: _session!.reviewEntries,
                       ),
                     ),
                   ),

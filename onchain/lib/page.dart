@@ -17,6 +17,7 @@ import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_onchain/service.dart'
     show
+        OnchainChatBindings,
         OnchainPaymentDraft,
         OnchainPaymentErrorCode,
         OnchainPaymentException,
@@ -27,7 +28,8 @@ import 'package:citizen_onchain/service.dart'
         OnchainPaymentService;
 import 'package:citizen_personal/accounts.dart';
 
-import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
+import 'package:citizen_wallet/history/store.dart'
+    show LocalTxStore, WalletTransferReference;
 import 'package:citizen_wallet/history/service.dart'
     show WalletTransactionHistoryService, TxAutoRefreshMixin;
 
@@ -193,10 +195,12 @@ class OnchainPaymentPage extends StatelessWidget {
   }
 }
 
-/// 钱包详情固定本次付款账户，以弹窗展示同一链上转账表单。 / Present the same transfer form in a dialog pinned to the detail account.
+/// 钱包详情和私聊共用转账弹窗，私聊同时固定双方 CID。 / Wallet details and direct chat share the transfer dialog; direct chat also pins both CIDs.
 Future<void> showOnchainTransferDialog(
   BuildContext context, {
   required String accountId,
+  ({String payerCid, String recipientCid})? chatParties,
+  Future<void> Function(WalletTransferReference)? onTransferRecorded,
 }) {
   return showDialog<void>(
     context: context,
@@ -217,7 +221,12 @@ Future<void> showOnchainTransferDialog(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.all(AppLayout.scaled(context, AppLayout.spaceXl)),
-          child: OnchainPaymentPanel(accountId: accountId, dialog: true),
+          child: OnchainPaymentPanel(
+            accountId: accountId,
+            dialog: true,
+            chatParties: chatParties,
+            onTransferRecorded: onTransferRecorded,
+          ),
         ),
       ),
     ),
@@ -231,6 +240,8 @@ class OnchainPaymentPanel extends StatefulWidget {
     this.chainStatusInHeader = false,
     this.accountId,
     this.dialog = false,
+    this.chatParties,
+    this.onTransferRecorded,
     this.initialToAddress,
     this.initialRecipientCid,
     this.extraEntriesBuilder,
@@ -244,15 +255,18 @@ class OnchainPaymentPanel extends StatefulWidget {
          dialog || chainStatusInHeader || title != null,
          '非交易 Tab 的链上支付页面必须提供标题',
        ),
-       assert(!dialog || accountId != null, '转账弹窗必须固定付款账户');
+       assert(!dialog || accountId != null, '转账弹窗必须固定付款账户'),
+       assert(chatParties == null || dialog, '聊天转账必须使用弹窗');
 
   final String? title;
+  final Future<void> Function(WalletTransferReference)? onTransferRecorded;
 
   /// 详情入口固定付款账户；目录变化时只重查该账户，不回退默认账户。 / A detail entry pins its payer and never falls back to the default account.
   final String? accountId;
 
   /// 只切换展示外壳，字段、校验、准备及签名流程保持同一实现。 / Change only presentation; fields, validation, preparation and signing share one implementation.
   final bool dialog;
+  final ({String payerCid, String recipientCid})? chatParties;
 
   /// 交易 Tab 将真实链状态放入原页面标题位置。 / Transaction Tab puts the real chain status into the title position of the original page.
   ///
@@ -329,6 +343,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
   int _recipientGeneration = 0;
   bool _resolvingRecipient = false;
   String? _recipientError;
+  String? _chatTransferError;
   bool _checkingBalance = false;
   CitizenChainSyncStatus? _chainProgress;
   String? _chainProgressError;
@@ -346,7 +361,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     if (widget.initialToAddress != null) {
       _toController.text = widget.initialToAddress!;
     }
-    _recipientCid = widget.initialRecipientCid;
+    _recipientCid =
+        widget.chatParties?.recipientCid ?? widget.initialRecipientCid;
     _remarkController.addListener(_onRemarkChanged);
     for (final node in [_toFocus, _amountFocus, _remarkFocus]) {
       node.addListener(_onInputFocusChanged);
@@ -532,7 +548,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       _loadingWallet = false;
       if (changed) _localTxRecords = [];
     });
-    startTxAutoRefresh(nextAccountId);
+    if (widget.chatParties == null) startTxAutoRefresh(nextAccountId);
   }
 
   Future<BigInt> _loadFinalizedBalance(
@@ -548,7 +564,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
 
   Future<void> _reloadWalletAndLocalRecords() async {
     await _reloadWallet();
-    await _loadLocalRecords();
+    if (widget.chatParties == null) await _loadLocalRecords();
   }
 
   /// 下拉刷新：余额 + 本地交易记录重载；`_refreshing` 驱动链状态读取 busy → / Pull-down refresh: balance + local transaction record overload; `_refreshing` driver chain status read busy →
@@ -637,13 +653,21 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     _recipientError = null;
   }
 
+  void _showTransferError(String message) {
+    if (widget.chatParties != null) {
+      setState(() => _chatTransferError = message);
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
   Future<void> _submit() async {
     final blockedReason = _submitBlockedReason;
     if (blockedReason != null) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(blockedReason)));
+        _showTransferError(blockedReason);
       }
       return;
     }
@@ -651,31 +675,26 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       return;
     }
     if (_currentWallet == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Language.of(context).uiPleaseCreateOrImport)),
-      );
-      await _openWalletTab();
+      _showTransferError(Language.of(context).uiPleaseCreateOrImport);
+      if (widget.chatParties == null) await _openWalletTab();
       return;
     }
 
     final requestedAddress = _toController.text.trim();
     final requestedCid = _recipientCid;
+    final chatParties = widget.chatParties;
     final symbol = _selectedSymbol;
     final amountRaw = _amountController.text.trim();
     if ((requestedCid == null && requestedAddress.isEmpty) ||
         amountRaw.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Language.of(context).walletSelectARecipientOr)),
-      );
+      _showTransferError(Language.of(context).walletSelectARecipientOr);
       return;
     }
     final amountFen = parseFen(amountRaw);
     if (amountFen == null ||
         amountFen <= BigInt.zero ||
         amountFen.bitLength > 128) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Language.of(context).invalidAmount)),
-      );
+      _showTransferError(Language.of(context).invalidAmount);
       return;
     }
     final remark = _remarkController.text;
@@ -683,7 +702,17 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     // 预估手续费，展示确认对话框 / Estimated handling fee, display the confirmation dialog box
     if (_checkingBalance) return;
     final balanceAccountId = _currentWallet!.accountId;
-    setState(() => _checkingBalance = true);
+    final readChatBindings = chatParties == null
+        ? null
+        : () => _paymentService!.resolveChatTransfer(
+            payerCid: chatParties.payerCid,
+            recipientCid: chatParties.recipientCid,
+            payerAccountId: balanceAccountId,
+          );
+    setState(() {
+      _checkingBalance = true;
+      _chatTransferError = null;
+    });
     final CitizenFeeSnapshot fees;
     final BigInt balanceFen;
     try {
@@ -702,14 +731,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         return;
       }
       if (remarkBytes > remarkLimit) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              Language.of(context).walletTheTransferMemoCannot(
-                (remarkLimit).toString(),
-                (remarkBytes).toString(),
-              ),
-            ),
+        _showTransferError(
+          Language.of(context).walletTheTransferMemoCannot(
+            remarkLimit.toString(),
+            remarkBytes.toString(),
           ),
         );
         return;
@@ -719,21 +744,23 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(Language.of(context).balanceCheckFailed)),
-        );
+        _showTransferError(Language.of(context).balanceCheckFailed);
       }
       return;
     } finally {
       if (mounted) setState(() => _checkingBalance = false);
     }
     final OnchainRecipient recipient;
+    final OnchainChatBindings? chatBindings;
     setState(() => _checkingBalance = true);
     try {
-      recipient = await _paymentService!.resolveRecipient(
-        address: requestedAddress,
-        cidNumber: requestedCid,
-      );
+      chatBindings = await readChatBindings?.call();
+      recipient =
+          chatBindings?.recipient ??
+          await _paymentService!.resolveRecipient(
+            address: requestedAddress,
+            cidNumber: requestedCid,
+          );
       if (!mounted ||
           _recipientCid != requestedCid ||
           _toController.text.trim() != requestedAddress ||
@@ -742,19 +769,18 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           _currentWallet?.accountId != balanceAccountId) {
         return;
       }
+    } on OnchainPaymentException catch (error) {
+      if (mounted) _showTransferError(error.message);
+      return;
     } on FormatException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
-      }
+      if (mounted) _showTransferError(error.message);
       return;
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(Language.of(context).walletTheRecipientSCurrent),
-          ),
+        _showTransferError(
+          chatParties == null
+              ? Language.of(context).walletTheRecipientSCurrent
+              : '无法核对聊天双方的主账户，请稍后重试',
         );
       }
       return;
@@ -794,10 +820,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     // 误弹一次键盘(紧接着就是生物识别,键盘纯属多余)。进入确认流程即失焦, / I accidentally played the keyboard once (then it was biometric identification, and the keyboard was purely redundant). When you enter the confirmation process, you will lose focus.
     // 弹窗关闭后无焦点可恢复,键盘不再弹。 / After the pop-up window is closed, no focus can be restored, and the keyboard will no longer bounce.
     FocusManager.instance.primaryFocus?.unfocus();
-    final payerName = _currentWallet!.name;
+    final payerName = chatBindings?.payer.address ?? _currentWallet!.name;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: chatBindings != null,
         title: Text(Language.of(dialogContext).confirmTransaction),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -862,9 +889,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     if (confirmed != true) return;
     if (!mounted) return;
     if (_currentWallet?.accountId != balanceAccountId) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Language.of(context).payerAccountChanged)),
-      );
+      _showTransferError(Language.of(context).payerAccountChanged);
       return;
     }
 
@@ -903,7 +928,31 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
 
     try {
       final recipientCid = recipient.cidNumber;
-      if (recipientCid != null) {
+      if (chatBindings != null) {
+        final OnchainChatBindings current;
+        try {
+          current = await readChatBindings!();
+        } on OnchainPaymentException {
+          rethrow;
+        } on Object {
+          if (mounted) {
+            _showTransferError('无法核对聊天双方的主账户，本次交易已停止');
+          }
+          return;
+        }
+        if (!mounted ||
+            widget.chatParties != chatParties ||
+            _amountController.text.trim() != amountRaw ||
+            _remarkController.text != remark ||
+            _currentWallet?.accountId != balanceAccountId) {
+          return;
+        }
+        if (!current.payer.matchesBinding(chatBindings.payer) ||
+            !current.recipient.matchesBinding(chatBindings.recipient)) {
+          _showTransferError('聊天双方的账户绑定已变化，请重新确认');
+          return;
+        }
+      } else if (recipientCid != null) {
         final OnchainRecipient current;
         try {
           current = await _paymentService!.resolveRecipient(
@@ -929,8 +978,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           return;
         }
         // 确认期间换绑也必须重新审阅，包括同地址的绑定版本变化。
-        if (current.address != recipient.address ||
-            current.bindRev != recipient.bindRev) {
+        if (!current.matchesBinding(recipient)) {
           setState(() => _toController.text = current.address);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -943,6 +991,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       final wallet = _currentWallet!;
       final sdk = context.read<CitizenSdk>();
       final history = context.read<WalletTransactionHistoryService>();
+      final onTransferRecorded = widget.onTransferRecorded;
+      final network = onTransferRecorded == null
+          ? null
+          : _paymentService!.network;
       final prepared = await _paymentService!.prepareTransfer(
         OnchainPaymentDraft(
           sourceAccountId: balanceAccountId,
@@ -953,7 +1005,15 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           remark: remark,
         ),
       );
-      if (!mounted || _currentWallet?.accountId != balanceAccountId) {
+      final stillDefault =
+          chatBindings == null ||
+          await _paymentService!.getCurrentWallet().then<bool>(
+            (account) => account?.accountId == balanceAccountId,
+            onError: (Object _) => false,
+          );
+      if (!mounted ||
+          _currentWallet?.accountId != balanceAccountId ||
+          !stillDefault) {
         await sdk.cancelPreparedTransaction(prepared.preparationId);
         throw const OnchainPaymentException(
           OnchainPaymentErrorCode.walletMissing,
@@ -968,6 +1028,21 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         fromAddress: wallet.cc58Address,
         toAddress: toAddress,
         remark: remark,
+        onRecordSaved: onTransferRecorded == null
+            ? null
+            : (record) {
+                return onTransferRecorded(
+                  WalletTransferReference(
+                    genesisHash: network!.genesisHash.toLowerCase(),
+                    txHash: record.transactionHash.toLowerCase(),
+                    payerAccount: record.sourceAccountId,
+                    recipientAccount: citizenAccountIdFromBytes(
+                      citizenAccountIdBytesFromCc58(network, toAddress),
+                    ),
+                    amountFen: amountFen,
+                  ),
+                );
+              },
         onRecord: (record) {
           observedRecord = record;
           // SDK 按本次准备标识匹配的历史记录已经持久化签名，可关闭转账弹窗。
@@ -1009,16 +1084,12 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      _showTransferError(e.message);
     } on OnchainPaymentException catch (e) {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      _showTransferError(e.message);
     } on CitizenSdkException catch (e) {
       // 诊断仅含固定步骤和SDK枚举；不得记录错误描述、账户或交易载荷。 / The diagnosis only includes fixed steps and SDK enumerations; error descriptions, accounts or transaction loads shall not be recorded.
       final method = switch (e.method) {
@@ -1041,9 +1112,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         if (observedRecord != null) closeSignedDialog();
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(onchainPaymentFailureText(paymentStep, e.code))),
-      );
+      _showTransferError(onchainPaymentFailureText(paymentStep, e.code));
     } catch (e) {
       if (!mounted || dialogClosed) {
         return;
@@ -1055,11 +1124,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         if (observedRecord != null) closeSignedDialog();
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).uiTransactionAbnormalPleaseTry),
-        ),
-      );
+      _showTransferError(Language.of(context).uiTransactionAbnormalPleaseTry);
     } finally {
       if (mounted && !dialogClosed) {
         setState(() {
@@ -1070,8 +1135,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
   }
 
   void _clearTransferForm() {
-    _toController.clear();
-    _clearRecipient();
+    if (widget.chatParties == null) {
+      _toController.clear();
+      _clearRecipient();
+    }
     _amountController.clear();
     _remarkController.clear();
   }
@@ -1254,39 +1321,41 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                   ],
                 ),
               ),
-            _buildFieldLabel(
-              _recipientCid == null
-                  ? Language.of(context).recipientAddress
-                  : Language.of(
-                      context,
-                    ).recipientCidValue(formatIdentityCidText(_recipientCid!)),
-            ),
-            TextField(
-              controller: _toController,
-              focusNode: _toFocus,
-              onTapOutside: (_) => _dismissKeyboard(),
-              onChanged: (_) => setState(_clearRecipient),
-              style: TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: AppLayout.scaledValue(14),
+            if (widget.chatParties == null) ...[
+              _buildFieldLabel(
+                _recipientCid == null
+                    ? Language.of(context).recipientAddress
+                    : Language.of(context).recipientCidValue(
+                        formatIdentityCidText(_recipientCid!),
+                      ),
               ),
-              decoration:
-                  transactionFieldDecoration(
-                    hintText: Language.of(context).recipientAddressHint,
-                    suffixIcon: AddressScanButton(
-                      onAddressScanned: (accountAddress) => setState(() {
-                        _toController.text = accountAddress;
-                        _clearRecipient();
-                      }),
+              TextField(
+                controller: _toController,
+                focusNode: _toFocus,
+                onTapOutside: (_) => _dismissKeyboard(),
+                onChanged: (_) => setState(_clearRecipient),
+                style: TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: AppLayout.scaledValue(14),
+                ),
+                decoration:
+                    transactionFieldDecoration(
+                      hintText: Language.of(context).recipientAddressHint,
+                      suffixIcon: AddressScanButton(
+                        onAddressScanned: (accountAddress) => setState(() {
+                          _toController.text = accountAddress;
+                          _clearRecipient();
+                        }),
+                      ),
+                    ).copyWith(
+                      helperText: _resolvingRecipient
+                          ? Language.of(context).resolvingRecipient
+                          : null,
+                      errorText: _recipientError,
                     ),
-                  ).copyWith(
-                    helperText: _resolvingRecipient
-                        ? Language.of(context).resolvingRecipient
-                        : null,
-                    errorText: _recipientError,
-                  ),
-            ),
-            SizedBox(height: AppLayout.scaledValue(16)),
+              ),
+              SizedBox(height: AppLayout.scaledValue(16)),
+            ],
             _buildAmountFields(),
             SizedBox(height: AppLayout.scaledValue(16)),
             _buildFieldLabel(Language.of(context).memoOptional),
@@ -1327,6 +1396,14 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                 ),
               ],
             ),
+            if (_chatTransferError case final String error)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  error,
+                  style: const TextStyle(color: AppTheme.danger),
+                ),
+              ),
             SizedBox(height: AppLayout.scaledValue(14)),
             SizedBox(
               width: double.infinity,

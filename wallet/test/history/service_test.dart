@@ -289,6 +289,70 @@ void suite32() {
     await service.stop();
   });
 
+  test('落盘后通知转账卡，重复 SDK 记录只通知一次，取消时不通知', () async {
+    final core = await openTestSdk();
+    final pending = _submissionRecord(CitizenTransactionHistoryStatus.pending);
+    final finalized = _submissionRecord(
+      CitizenTransactionHistoryStatus.finalizedSuccess,
+    );
+    final signed = Completer<void>();
+    var notifications = 0;
+    String? savedHash, savedState;
+    final service = _submissionHistory(
+      watch: (_) => Stream.value(pending),
+      read: (_) async => finalized,
+    );
+    await service.start();
+    addTearDown(service.stop);
+    await service.sync();
+    await service.trackTransfer<void>(
+      sdk: core.sdk,
+      prepared: _submissionPrepared(),
+      amountFen: BigInt.from(100),
+      fromAddress: 'payer',
+      toAddress: 'recipient',
+      remark: '',
+      onRecordSaved: (record) async {
+        notifications++;
+        final saved = (await LocalTxStore.queryByAccountId(_accountId)).single;
+        savedHash = saved.txHash;
+        savedState = saved.entryState;
+        signed.complete();
+      },
+      execute: () => signed.future,
+    );
+    expect(notifications, 1);
+    expect(savedHash, pending.transactionHash);
+    expect(savedState, LocalTxStore.statusPending);
+    expect(
+      (await LocalTxStore.queryByAccountId(_accountId)).single.entryState,
+      LocalTxStore.statusFinalized,
+    );
+
+    final cancelled = _submissionHistory(
+      watch: (_) => const Stream.empty(),
+      read: (_) async => null,
+    );
+    await cancelled.start();
+    addTearDown(cancelled.stop);
+    expect(
+      await cancelled.trackTransfer<String?>(
+        sdk: core.sdk,
+        prepared: _submissionPrepared(),
+        amountFen: BigInt.from(100),
+        fromAddress: 'payer',
+        toAddress: 'recipient',
+        remark: '',
+        onRecordSaved: (_) async {
+          notifications++;
+        },
+        execute: () async => null,
+      ),
+      isNull,
+    );
+    expect(notifications, 1);
+  });
+
   for (final mismatch in ['execution', 'account', 'call']) {
     test('不能把另一笔交易的成功记录交付页面：$mismatch', () async {
       final core = await openTestSdk();

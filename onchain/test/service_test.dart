@@ -45,7 +45,64 @@ class _Reader extends CitizenIdentityChainReader {
   }
 }
 
+class _ChatBindingReader extends CitizenIdentityChainReader {
+  _ChatBindingReader(this.payer);
+
+  final String payer;
+  final blocks = <CitizenBlockRef>[];
+
+  @override
+  Future<CitizenBindingChainSnapshot?> readBindingByCidNumber(
+    String cid, {
+    CitizenBlockRef? at,
+    CitizenRuntimeContext? runtime,
+  }) async {
+    blocks.add(runtime!.block);
+    return CitizenBindingChainSnapshot(
+      cidNumber: cid,
+      accountId: citizenAccountIdBytes(cid == _cid ? payer : '0x${'bb' * 32}'),
+      bindRev: cid == _cid ? 1 : 2,
+      block: runtime.block,
+    );
+  }
+}
+
 void _registerService() {
+  test('聊天转账在同一最终区块读取双方CID，同时要求付款人是本机默认账户', () async {
+    const peer = 'CN220-CTZN2-100000002-2026';
+    for (final (chainPayer, expectedPayer) in [
+      (testCitizenAccountId, testCitizenAccountId),
+      ('0x${'aa' * 32}', testCitizenAccountId),
+      ('0x${'aa' * 32}', '0x${'aa' * 32}'),
+    ]) {
+      final reader = _ChatBindingReader(chainPayer);
+      final service = OnchainPaymentService(
+        network: testCitizenNetwork,
+        getFinalizedHead: () async => _block,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
+        getWalletState: () => testCitizenOperation(testCitizenWalletState),
+        bindingReader: reader,
+      );
+      final reading = service.resolveChatTransfer(
+        payerCid: _cid,
+        recipientCid: peer,
+        payerAccountId: expectedPayer,
+      );
+      if (chainPayer == testCitizenAccountId) {
+        final bindings = await reading;
+        expect(
+          bindings.payer.address,
+          citizenCc58FromAccountId(testCitizenNetwork, chainPayer),
+        );
+        expect(bindings.recipient.cidNumber, peer);
+        expect((bindings.payer.bindRev, bindings.recipient.bindRev), (1, 2));
+      } else {
+        await expectLater(reading, throwsA(isA<OnchainPaymentException>()));
+      }
+      expect(reader.blocks, [_block, _block]);
+    }
+  });
+
   test('备注上限读取请求块中的 Runtime 常量，缺失时拒绝', () async {
     final service = _ethereumService(
       metadataBytes: _mappingMetadata(remarkLimit: 6),

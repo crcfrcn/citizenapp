@@ -8,6 +8,7 @@ import 'package:chat/media/vault.dart';
 import 'package:chat/message/content.dart';
 import 'package:chat/mls/protocol.dart';
 import 'package:chat/models.dart';
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:chat/store.dart';
 import 'package:chat/transport/connection.dart';
 import 'package:citizen_network/message.dart';
@@ -186,30 +187,15 @@ class ChatFlow<TBindingToken> {
     required String text,
     String? pendingLocalMessageId,
     int? createdAtMillis,
-  }) async {
-    final now = createdAtMillis ?? DateTime.now().millisecondsSinceEpoch;
-    final payload = ChatPayloadCodec.encode(ChatContent.text(text));
-    final outbound = await _crypto.withMessage(
-      pendingLocalMessageId ?? '$conversationId:$now',
-      () => _createApplicationOutbound(
-        conversationId: conversationId,
-        senderDeviceId: senderDeviceId,
-        plaintext: utf8.encode(payload),
-        messageId: pendingLocalMessageId ?? '$conversationId:$now',
-      ),
-    );
-    return _deliverOutbound(
-      outbound: outbound,
-      conversationId: conversationId,
-      senderUserId: senderUserId,
-      recipientUserId: recipientUserId,
-      senderDeviceId: senderDeviceId,
-      nowMillis: now,
-      messageKind: ChatMessageKind.text,
-      payload: payload,
-      pendingLocalMessageId: pendingLocalMessageId,
-    );
-  }
+  }) => _sendBasic(
+    conversationId: conversationId,
+    senderUserId: senderUserId,
+    recipientUserId: recipientUserId,
+    senderDeviceId: senderDeviceId,
+    content: ChatContent.text(text),
+    pendingLocalMessageId: pendingLocalMessageId,
+    createdAtMillis: createdAtMillis,
+  );
 
   /// 发送内置贴纸：只走控制消息(几十字节)，不经 WebRTC、不落缓存。 / Send built-in stickers: only control messages (tens of bytes), without going through WebRTC, without cache.
   Future<List<ChatDeliveryResult>> sendSticker({
@@ -221,11 +207,45 @@ class ChatFlow<TBindingToken> {
     required String stickerId,
     String? pendingLocalMessageId,
     int? createdAtMillis,
+  }) => _sendBasic(
+    conversationId: conversationId,
+    senderUserId: senderUserId,
+    recipientUserId: recipientUserId,
+    senderDeviceId: senderDeviceId,
+    content: ChatContent.sticker(packId: packId, stickerId: stickerId),
+    pendingLocalMessageId: pendingLocalMessageId,
+    createdAtMillis: createdAtMillis,
+  );
+
+  Future<List<ChatDeliveryResult>> sendTransfer({
+    required String conversationId,
+    required String senderUserId,
+    required String recipientUserId,
+    required String senderDeviceId,
+    required WalletTransferReference transfer,
+    required String pendingLocalMessageId,
+    required int createdAtMillis,
+  }) => _sendBasic(
+    conversationId: conversationId,
+    senderUserId: senderUserId,
+    recipientUserId: recipientUserId,
+    senderDeviceId: senderDeviceId,
+    content: ChatContent.transfer(transfer),
+    pendingLocalMessageId: pendingLocalMessageId,
+    createdAtMillis: createdAtMillis,
+  );
+
+  Future<List<ChatDeliveryResult>> _sendBasic({
+    required String conversationId,
+    required String senderUserId,
+    required String recipientUserId,
+    required String senderDeviceId,
+    required ChatContent content,
+    String? pendingLocalMessageId,
+    int? createdAtMillis,
   }) async {
     final now = createdAtMillis ?? DateTime.now().millisecondsSinceEpoch;
-    final payload = ChatPayloadCodec.encode(
-      ChatContent.sticker(packId: packId, stickerId: stickerId),
-    );
+    final payload = ChatPayloadCodec.encode(content);
     final outbound = await _crypto.withMessage(
       pendingLocalMessageId ?? '$conversationId:$now',
       () => _createApplicationOutbound(
@@ -242,7 +262,7 @@ class ChatFlow<TBindingToken> {
       recipientUserId: recipientUserId,
       senderDeviceId: senderDeviceId,
       nowMillis: now,
-      messageKind: ChatMessageKind.sticker,
+      messageKind: content.kind,
       payload: payload,
       pendingLocalMessageId: pendingLocalMessageId,
     );
@@ -481,6 +501,11 @@ class ChatFlow<TBindingToken> {
       }
       final plaintext = utf8.decode(inbound.plaintext ?? const []);
       final content = ChatPayloadCodec.decode(plaintext);
+      if (content.kind == ChatMessageKind.transfer &&
+          inbound.senderMemberIdentity !=
+              '${message.senderUserId}:${message.senderDeviceId}') {
+        throw StateError('链上转账消息的实际 MLS 发送者不一致');
+      }
       if (content.isMedia &&
           (inbound.senderMemberIdentity !=
                   '${message.senderUserId}:${message.senderDeviceId}' ||
