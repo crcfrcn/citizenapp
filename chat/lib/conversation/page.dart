@@ -525,12 +525,17 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
               context,
               accountId: widget.accountId,
               chatParties: (payerCid: sender, recipientCid: peer),
-              onTransferRecorded: (transfer) => runtime.sendTransfer(
-                senderUserId: sender,
-                peerUserId: peer,
-                conversationId: conversationId,
-                transfer: transfer,
-              ),
+              onTransferRecorded: (transfer) async {
+                await runtime.sendTransfer(
+                  senderUserId: sender,
+                  peerUserId: peer,
+                  conversationId: conversationId,
+                  transfer: transfer,
+                );
+                if (mounted && widget.conversationId == conversationId) {
+                  await _conversationController.reloadMessages();
+                }
+              },
             );
           }
         case ChatComposerAction.location:

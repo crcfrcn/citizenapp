@@ -32,11 +32,14 @@ enum ChatFrame_Body {
   resolveGroup,
   groupBinding,
   submitCommit,
+  reportMissing,
+  recoverCommit,
   beginAttachment,
   completeAttachment,
   attachmentReady,
   acknowledgeAttachment,
   abortAttachment,
+  confirmMissing,
   registerPush,
   removePush,
   notSet
@@ -61,11 +64,14 @@ class ChatFrame extends $pb.GeneratedMessage {
     ResolveGroup? resolveGroup,
     GroupBinding? groupBinding,
     SubmitCommit? submitCommit,
+    GroupBinding? reportMissing,
+    RecoverCommit? recoverCommit,
     BeginAttachment? beginAttachment,
     CompleteAttachment? completeAttachment,
     AttachmentReady? attachmentReady,
     AcknowledgeAttachment? acknowledgeAttachment,
     AbortAttachment? abortAttachment,
+    GroupBinding? confirmMissing,
     RegisterPush? registerPush,
     RemovePush? removePush,
     ResourceUsage? resourceUsage,
@@ -89,6 +95,8 @@ class ChatFrame extends $pb.GeneratedMessage {
     if (resolveGroup != null) result.resolveGroup = resolveGroup;
     if (groupBinding != null) result.groupBinding = groupBinding;
     if (submitCommit != null) result.submitCommit = submitCommit;
+    if (reportMissing != null) result.reportMissing = reportMissing;
+    if (recoverCommit != null) result.recoverCommit = recoverCommit;
     if (beginAttachment != null) result.beginAttachment = beginAttachment;
     if (completeAttachment != null)
       result.completeAttachment = completeAttachment;
@@ -96,6 +104,7 @@ class ChatFrame extends $pb.GeneratedMessage {
     if (acknowledgeAttachment != null)
       result.acknowledgeAttachment = acknowledgeAttachment;
     if (abortAttachment != null) result.abortAttachment = abortAttachment;
+    if (confirmMissing != null) result.confirmMissing = confirmMissing;
     if (registerPush != null) result.registerPush = registerPush;
     if (removePush != null) result.removePush = removePush;
     if (resourceUsage != null) result.resourceUsage = resourceUsage;
@@ -128,11 +137,14 @@ class ChatFrame extends $pb.GeneratedMessage {
     25: ChatFrame_Body.resolveGroup,
     26: ChatFrame_Body.groupBinding,
     27: ChatFrame_Body.submitCommit,
+    28: ChatFrame_Body.reportMissing,
+    29: ChatFrame_Body.recoverCommit,
     30: ChatFrame_Body.beginAttachment,
     31: ChatFrame_Body.completeAttachment,
     32: ChatFrame_Body.attachmentReady,
     33: ChatFrame_Body.acknowledgeAttachment,
     34: ChatFrame_Body.abortAttachment,
+    35: ChatFrame_Body.confirmMissing,
     40: ChatFrame_Body.registerPush,
     41: ChatFrame_Body.removePush,
     0: ChatFrame_Body.notSet
@@ -158,11 +170,14 @@ class ChatFrame extends $pb.GeneratedMessage {
       25,
       26,
       27,
+      28,
+      29,
       30,
       31,
       32,
       33,
       34,
+      35,
       40,
       41
     ])
@@ -195,6 +210,10 @@ class ChatFrame extends $pb.GeneratedMessage {
         subBuilder: GroupBinding.create)
     ..aOM<SubmitCommit>(27, _omitFieldNames ? '' : 'submitCommit',
         subBuilder: SubmitCommit.create)
+    ..aOM<GroupBinding>(28, _omitFieldNames ? '' : 'reportMissing',
+        subBuilder: GroupBinding.create)
+    ..aOM<RecoverCommit>(29, _omitFieldNames ? '' : 'recoverCommit',
+        subBuilder: RecoverCommit.create)
     ..aOM<BeginAttachment>(30, _omitFieldNames ? '' : 'beginAttachment',
         subBuilder: BeginAttachment.create)
     ..aOM<CompleteAttachment>(31, _omitFieldNames ? '' : 'completeAttachment',
@@ -206,6 +225,7 @@ class ChatFrame extends $pb.GeneratedMessage {
         subBuilder: AcknowledgeAttachment.create)
     ..aOM<AbortAttachment>(34, _omitFieldNames ? '' : 'abortAttachment',
         subBuilder: AbortAttachment.create)
+    ..aOM<GroupBinding>(35, _omitFieldNames ? '' : 'confirmMissing', subBuilder: GroupBinding.create)
     ..aOM<RegisterPush>(40, _omitFieldNames ? '' : 'registerPush',
         subBuilder: RegisterPush.create)
     ..aOM<RemovePush>(41, _omitFieldNames ? '' : 'removePush',
@@ -255,6 +275,9 @@ class ChatFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(34)
   @$pb.TagNumber(40)
   @$pb.TagNumber(41)
+  @$pb.TagNumber(28)
+  @$pb.TagNumber(29)
+  @$pb.TagNumber(35)
   ChatFrame_Body whichBody() => _ChatFrame_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
@@ -457,95 +480,128 @@ class ChatFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(27)
   SubmitCommit ensureSubmitCommit() => $_ensure(15);
 
+  @$pb.TagNumber(28)
+  GroupBinding get reportMissing => $_getN(16);
+  @$pb.TagNumber(28)
+  set reportMissing(GroupBinding value) => $_setField(28, value);
+  @$pb.TagNumber(28)
+  $core.bool hasReportMissing() => $_has(16);
+  @$pb.TagNumber(28)
+  void clearReportMissing() => $_clearField(28);
+  @$pb.TagNumber(28)
+  GroupBinding ensureReportMissing() => $_ensure(16);
+
+  @$pb.TagNumber(29)
+  RecoverCommit get recoverCommit => $_getN(17);
+  @$pb.TagNumber(29)
+  set recoverCommit(RecoverCommit value) => $_setField(29, value);
+  @$pb.TagNumber(29)
+  $core.bool hasRecoverCommit() => $_has(17);
+  @$pb.TagNumber(29)
+  void clearRecoverCommit() => $_clearField(29);
+  @$pb.TagNumber(29)
+  RecoverCommit ensureRecoverCommit() => $_ensure(17);
+
   @$pb.TagNumber(30)
-  BeginAttachment get beginAttachment => $_getN(16);
+  BeginAttachment get beginAttachment => $_getN(18);
   @$pb.TagNumber(30)
   set beginAttachment(BeginAttachment value) => $_setField(30, value);
   @$pb.TagNumber(30)
-  $core.bool hasBeginAttachment() => $_has(16);
+  $core.bool hasBeginAttachment() => $_has(18);
   @$pb.TagNumber(30)
   void clearBeginAttachment() => $_clearField(30);
   @$pb.TagNumber(30)
-  BeginAttachment ensureBeginAttachment() => $_ensure(16);
+  BeginAttachment ensureBeginAttachment() => $_ensure(18);
 
   @$pb.TagNumber(31)
-  CompleteAttachment get completeAttachment => $_getN(17);
+  CompleteAttachment get completeAttachment => $_getN(19);
   @$pb.TagNumber(31)
   set completeAttachment(CompleteAttachment value) => $_setField(31, value);
   @$pb.TagNumber(31)
-  $core.bool hasCompleteAttachment() => $_has(17);
+  $core.bool hasCompleteAttachment() => $_has(19);
   @$pb.TagNumber(31)
   void clearCompleteAttachment() => $_clearField(31);
   @$pb.TagNumber(31)
-  CompleteAttachment ensureCompleteAttachment() => $_ensure(17);
+  CompleteAttachment ensureCompleteAttachment() => $_ensure(19);
 
   @$pb.TagNumber(32)
-  AttachmentReady get attachmentReady => $_getN(18);
+  AttachmentReady get attachmentReady => $_getN(20);
   @$pb.TagNumber(32)
   set attachmentReady(AttachmentReady value) => $_setField(32, value);
   @$pb.TagNumber(32)
-  $core.bool hasAttachmentReady() => $_has(18);
+  $core.bool hasAttachmentReady() => $_has(20);
   @$pb.TagNumber(32)
   void clearAttachmentReady() => $_clearField(32);
   @$pb.TagNumber(32)
-  AttachmentReady ensureAttachmentReady() => $_ensure(18);
+  AttachmentReady ensureAttachmentReady() => $_ensure(20);
 
   @$pb.TagNumber(33)
-  AcknowledgeAttachment get acknowledgeAttachment => $_getN(19);
+  AcknowledgeAttachment get acknowledgeAttachment => $_getN(21);
   @$pb.TagNumber(33)
   set acknowledgeAttachment(AcknowledgeAttachment value) =>
       $_setField(33, value);
   @$pb.TagNumber(33)
-  $core.bool hasAcknowledgeAttachment() => $_has(19);
+  $core.bool hasAcknowledgeAttachment() => $_has(21);
   @$pb.TagNumber(33)
   void clearAcknowledgeAttachment() => $_clearField(33);
   @$pb.TagNumber(33)
-  AcknowledgeAttachment ensureAcknowledgeAttachment() => $_ensure(19);
+  AcknowledgeAttachment ensureAcknowledgeAttachment() => $_ensure(21);
 
   @$pb.TagNumber(34)
-  AbortAttachment get abortAttachment => $_getN(20);
+  AbortAttachment get abortAttachment => $_getN(22);
   @$pb.TagNumber(34)
   set abortAttachment(AbortAttachment value) => $_setField(34, value);
   @$pb.TagNumber(34)
-  $core.bool hasAbortAttachment() => $_has(20);
+  $core.bool hasAbortAttachment() => $_has(22);
   @$pb.TagNumber(34)
   void clearAbortAttachment() => $_clearField(34);
   @$pb.TagNumber(34)
-  AbortAttachment ensureAbortAttachment() => $_ensure(20);
+  AbortAttachment ensureAbortAttachment() => $_ensure(22);
+
+  @$pb.TagNumber(35)
+  GroupBinding get confirmMissing => $_getN(23);
+  @$pb.TagNumber(35)
+  set confirmMissing(GroupBinding value) => $_setField(35, value);
+  @$pb.TagNumber(35)
+  $core.bool hasConfirmMissing() => $_has(23);
+  @$pb.TagNumber(35)
+  void clearConfirmMissing() => $_clearField(35);
+  @$pb.TagNumber(35)
+  GroupBinding ensureConfirmMissing() => $_ensure(23);
 
   @$pb.TagNumber(40)
-  RegisterPush get registerPush => $_getN(21);
+  RegisterPush get registerPush => $_getN(24);
   @$pb.TagNumber(40)
   set registerPush(RegisterPush value) => $_setField(40, value);
   @$pb.TagNumber(40)
-  $core.bool hasRegisterPush() => $_has(21);
+  $core.bool hasRegisterPush() => $_has(24);
   @$pb.TagNumber(40)
   void clearRegisterPush() => $_clearField(40);
   @$pb.TagNumber(40)
-  RegisterPush ensureRegisterPush() => $_ensure(21);
+  RegisterPush ensureRegisterPush() => $_ensure(24);
 
   @$pb.TagNumber(41)
-  RemovePush get removePush => $_getN(22);
+  RemovePush get removePush => $_getN(25);
   @$pb.TagNumber(41)
   set removePush(RemovePush value) => $_setField(41, value);
   @$pb.TagNumber(41)
-  $core.bool hasRemovePush() => $_has(22);
+  $core.bool hasRemovePush() => $_has(25);
   @$pb.TagNumber(41)
   void clearRemovePush() => $_clearField(41);
   @$pb.TagNumber(41)
-  RemovePush ensureRemovePush() => $_ensure(22);
+  RemovePush ensureRemovePush() => $_ensure(25);
 
   /// 仅服务端响应填写；客户端不能用它声明资格或修改用量。 / Only the server responds to fill in; the client cannot use it to declare qualifications or modify the usage.
   @$pb.TagNumber(50)
-  ResourceUsage get resourceUsage => $_getN(23);
+  ResourceUsage get resourceUsage => $_getN(26);
   @$pb.TagNumber(50)
   set resourceUsage(ResourceUsage value) => $_setField(50, value);
   @$pb.TagNumber(50)
-  $core.bool hasResourceUsage() => $_has(23);
+  $core.bool hasResourceUsage() => $_has(26);
   @$pb.TagNumber(50)
   void clearResourceUsage() => $_clearField(50);
   @$pb.TagNumber(50)
-  ResourceUsage ensureResourceUsage() => $_ensure(23);
+  ResourceUsage ensureResourceUsage() => $_ensure(26);
 }
 
 /// 中性App计量回执；不包含会员、价格或数据库模型。 / Neutral App measurement receipt; does not include membership, price or database model.
@@ -1937,6 +1993,72 @@ class SubmitCommit extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(6)
   $pb.PbList<$0.EncryptedMessage> get messages => $_getList(5);
+}
+
+class RecoverCommit extends $pb.GeneratedMessage {
+  factory RecoverCommit({
+    $core.List<$core.int>? previousGroup,
+    SubmitCommit? commit,
+  }) {
+    final result = create();
+    if (previousGroup != null) result.previousGroup = previousGroup;
+    if (commit != null) result.commit = commit;
+    return result;
+  }
+
+  RecoverCommit._();
+
+  factory RecoverCommit.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory RecoverCommit.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RecoverCommit',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'chat.protocol'),
+      createEmptyInstance: create)
+    ..a<$core.List<$core.int>>(1, _omitFieldNames ? '' : 'previousGroup', $pb.PbFieldType.OY)
+    ..aOM<SubmitCommit>(2, _omitFieldNames ? '' : 'commit', subBuilder: SubmitCommit.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RecoverCommit clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RecoverCommit copyWith(void Function(RecoverCommit) updates) =>
+      super.copyWith((message) => updates(message as RecoverCommit))
+          as RecoverCommit;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static RecoverCommit create() => RecoverCommit._();
+  @$core.override
+  RecoverCommit createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static RecoverCommit getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RecoverCommit>(create);
+  static RecoverCommit? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get previousGroup => $_getN(0);
+  @$pb.TagNumber(1)
+  set previousGroup($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPreviousGroup() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPreviousGroup() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  SubmitCommit get commit => $_getN(1);
+  @$pb.TagNumber(2)
+  set commit(SubmitCommit value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasCommit() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearCommit() => $_clearField(2);
 }
 
 class BeginAttachment extends $pb.GeneratedMessage {

@@ -289,15 +289,17 @@ void suite32() {
     await service.stop();
   });
 
-  test('落盘后通知转账卡，重复 SDK 记录只通知一次，取消时不通知', () async {
+  test('已签待确认时立即通知转账卡，钱包投影和最终结果仍可等待', () async {
     final core = await openTestSdk();
     final pending = _submissionRecord(CitizenTransactionHistoryStatus.pending);
     final finalized = _submissionRecord(
       CitizenTransactionHistoryStatus.finalizedSuccess,
     );
-    final signed = Completer<void>();
+    final signed = Completer<CitizenTransactionHistoryRecord>();
+    final releaseProjection = Completer<void>();
+    final projectionBlocked = Completer<void>();
+    final executeFinished = Completer<void>();
     var notifications = 0;
-    String? savedHash, savedState;
     final service = _submissionHistory(
       watch: (_) => Stream.value(pending),
       read: (_) async => finalized,
@@ -305,25 +307,35 @@ void suite32() {
     await service.start();
     addTearDown(service.stop);
     await service.sync();
-    await service.trackTransfer<void>(
+    final held = UserIsar.instance.writeTxn((_) async {
+      projectionBlocked.complete();
+      await releaseProjection.future;
+    });
+    await projectionBlocked.future;
+    final execution = service.trackTransfer<void>(
       sdk: core.sdk,
       prepared: _submissionPrepared(),
       amountFen: BigInt.from(100),
       fromAddress: 'payer',
       toAddress: 'recipient',
       remark: '',
-      onRecordSaved: (record) async {
+      onSigned: (record) async {
         notifications++;
-        final saved = (await LocalTxStore.queryByAccountId(_accountId)).single;
-        savedHash = saved.txHash;
-        savedState = saved.entryState;
-        signed.complete();
+        signed.complete(record);
       },
-      execute: () => signed.future,
+      execute: () => executeFinished.future,
     );
+    try {
+      final first = await signed.future.timeout(const Duration(seconds: 2));
+      expect(first.transactionHash, pending.transactionHash);
+      expect(first.status, CitizenTransactionHistoryStatus.pending);
+    } finally {
+      releaseProjection.complete();
+      await held;
+      executeFinished.complete();
+      await execution;
+    }
     expect(notifications, 1);
-    expect(savedHash, pending.transactionHash);
-    expect(savedState, LocalTxStore.statusPending);
     expect(
       (await LocalTxStore.queryByAccountId(_accountId)).single.entryState,
       LocalTxStore.statusFinalized,
@@ -343,7 +355,7 @@ void suite32() {
         fromAddress: 'payer',
         toAddress: 'recipient',
         remark: '',
-        onRecordSaved: (_) async {
+        onSigned: (_) async {
           notifications++;
         },
         execute: () async => null,
@@ -351,6 +363,26 @@ void suite32() {
       isNull,
     );
     expect(notifications, 1);
+  });
+
+  test('链上通知尚未到达时也能读取本机已签待确认记录', () async {
+    final events = StreamController<CitizenSdkEvent>();
+    addTearDown(events.close);
+    final pending = _submissionRecord(CitizenTransactionHistoryStatus.pending);
+    var reads = 0;
+    final record = await watchCitizenPreparedTransaction(
+      prepared: _submissionPrepared(),
+      events: events.stream,
+      readUntilSigned: true,
+      getHistory: ({beforeExecutionId, limit = 100}) async =>
+          CitizenTransactionHistoryPage(
+            revision: BigInt.zero,
+            records: ++reads == 1 ? const [] : [pending],
+            nextBeforeExecutionId: null,
+          ),
+    ).first.timeout(const Duration(seconds: 2));
+    expect(record, same(pending));
+    expect(reads, 2);
   });
 
   for (final mismatch in ['execution', 'account', 'call']) {

@@ -1764,8 +1764,9 @@ class ChatRuntime {
     Future<Directory> Function()? documentsDirectoryProvider,
   }) {
     _processWipeRequested = true;
-    return _resolveWipeDocumentsRoot(documentsDirectoryProvider)
-        .then(_ChatCrossIsolateCoordinator.ensureWipePending);
+    return _resolveWipeDocumentsRoot(
+      documentsDirectoryProvider,
+    ).then(_ChatCrossIsolateCoordinator.ensureWipePending);
   }
 
   static Future<ChatPersistentWipeState> readPersistentAppDataWipeState({
@@ -2516,10 +2517,11 @@ class ChatRuntime {
   ) {
     final key = '${context.bindingToken.accountId}|$conversationId';
     unawaited(
-      _runRuntimeOperation(() => _outboundDeliveryGate.run(key, delivery))
-          .catchError((Object _) {
-            // 静默后台投递失败不覆盖本地消息；队列事实仍在，下次重试继续发送。 / Silent background delivery failure does not cover the local message; the queue fact is still there, and try again next time to continue sending.
-          }),
+      _runRuntimeOperation(
+        () => _outboundDeliveryGate.run(key, delivery),
+      ).catchError((Object _) {
+        // 静默后台投递失败不覆盖本地消息；队列事实仍在，下次重试继续发送。 / Silent background delivery failure does not cover the local message; the queue fact is still there, and try again next time to continue sending.
+      }),
     );
   }
 
@@ -2949,7 +2951,9 @@ class ChatRuntime {
     if (expectedSender != null && account.userId != expectedSender.userId) {
       throw StateError('链上转账消息的发送身份已变化');
     }
-    if (!await canSend(account.userId)) {
+    // 已签转账先写本机待发送行，实际投递仍执行同一发送授权。
+    if (messageKind != ChatMessageKind.transfer &&
+        !await canSend(account.userId)) {
       throw StateError('当前会话尚未通过宿主发送授权');
     }
     final bindingToken = await _convergeBindingFence(account);
@@ -4028,8 +4032,18 @@ class ChatRuntime {
 
   Future<int> _flushOutgoing(ChatRuntimeAccountContext context) =>
       _outboundDeliveryGate.run(context.account.accountId, () async {
-        final failed = await _flushPendingOutgoing(context);
-        final delivery = await _retryQueuedMessages(context);
+        var failed = await _flushPendingOutgoing(context);
+        var delivery = await _retryQueuedMessages(context);
+        if (delivery.requeued) {
+          final recovered = await _flushPendingOutgoing(context);
+          failed = failed || recovered;
+          final retry = await _retryQueuedMessages(context);
+          delivery = (
+            sent: delivery.sent + retry.sent,
+            errorCode: delivery.errorCode ?? retry.errorCode,
+            requeued: retry.requeued,
+          );
+        }
         final hub = _realtimeHubs[context.account.accountId];
         if (hub != null) {
           await _notifyRealtimeHub(hub);
@@ -4061,6 +4075,7 @@ class ChatRuntime {
     );
     final nowMillis = DateTime.now().millisecondsSinceEpoch;
     final failedConversations = <String>{};
+    Future<bool>? transferAuthorization;
     var retryNeeded = false;
     for (final item in pending) {
       if (failedConversations.contains(item.conversationId)) {
@@ -4076,6 +4091,13 @@ class ChatRuntime {
       }
       try {
         final content = ChatPayloadCodec.decode(item.payload);
+        if (content.kind == ChatMessageKind.transfer &&
+            !await (transferAuthorization ??= canSend(
+              context.account.userId,
+            ))) {
+          failedConversations.add(item.conversationId);
+          continue;
+        }
         if (content.isMedia) {
           final allowed = await _prepareAttachmentAuthorization(
             context.account,
@@ -4351,12 +4373,20 @@ class ChatRuntime {
 
   Future<List<int>> _readDirectGroup(
     ChatRuntimeAccountContext context,
-    String conversationId,
-  ) async {
+    String conversationId, {
+    bool refresh = false,
+  }) async {
     final cached = context._groupBindings[conversationId];
-    if (cached != null) return cached;
+    if (!refresh && cached != null) return cached;
     final id = await context.transport.resolveGroup(conversationId);
-    if (id.isNotEmpty) context._groupBindings[conversationId] = id;
+    if (!listEquals(cached, id)) {
+      context._checkedDirectDevices.remove(conversationId);
+    }
+    if (id.isEmpty) {
+      context._groupBindings.remove(conversationId);
+    } else {
+      context._groupBindings[conversationId] = id;
+    }
     return id;
   }
 
@@ -4387,16 +4417,31 @@ class ChatRuntime {
         staged = result;
       }
     }
-    final local = bound.isEmpty ? null : mlsGroupId(bound);
+    var local = bound.isEmpty ? null : mlsGroupId(bound);
     if (staged != null && local != null && staged['group_id'] != local) {
       await crypto.settlePendingCommit(operation, accepted: false);
       await crypto.acknowledgeMessage(operation);
       staged = null;
     }
     if (staged == null) {
-      final state = local == null
-          ? null
-          : await _readDirectGroupState(context, local);
+      GroupState? state;
+      if (local != null) {
+        try {
+          state = await _readDirectGroupState(context, conversationId, local);
+        } on MlsException catch (error) {
+          if (error.code != MlsErrorCode.groupMissing ||
+              transport is! ChatGroupRecoveryTransport) {
+            rethrow;
+          }
+          return _recoverDirectGroup(
+            context,
+            conversationId,
+            peer,
+            transport as ChatGroupRecoveryTransport,
+          );
+        }
+      }
+      local = state?.groupId;
       if (state != null && !refreshDevices) return state;
       final existing = state?.memberIdentities.toSet() ?? const <String>{};
       final packages = (await _resolveKeyPackages(context, peer))
@@ -4426,32 +4471,9 @@ class ChatRuntime {
     final id = pending['group_id'] as String;
     final groupBytes = mlsGroupIdBytes(id);
     if (pending['commit_accepted'] != true) {
-      final commit = _wireFromHex(pending['commit_wire_hex'] as String);
-      final welcome = _wireFromHex(pending['welcome_wire_hex'] as String);
-      final now = pending['created_at_millis'] as int;
       try {
         await transport.submitCommit(
-          SubmitCommit(
-            conversationId: conversationId,
-            groupId: groupBytes,
-            epoch: Int64(pending['epoch'] as int),
-            operationId: operation,
-            commit: commit,
-            messages: mlsCommitMessages(
-              operationId: operation,
-              conversationId: conversationId,
-              groupId: groupBytes,
-              senderUserId: context.account.userId,
-              senderDeviceId: context.deviceId,
-              createdAtMillis: now,
-              commit: commit,
-              priorMembers: (pending['prior_member_identities'] as List)
-                  .cast<String>(),
-              welcome: welcome,
-              invitees: (pending['welcome_member_identities'] as List)
-                  .cast<String>(),
-            ),
-          ),
+          _directCommit(context, conversationId, operation, pending),
         );
       } on ChatConnectionException catch (error) {
         if (error.code == 'commit_conflict' || error.code == 'dm_forbidden') {
@@ -4466,20 +4488,153 @@ class ChatRuntime {
     context._groupBindings[conversationId] = List<int>.unmodifiable(groupBytes);
     await crypto.acknowledgeMessage(operation);
     context._checkedDirectDevices.add(conversationId);
-    return _readDirectGroupState(context, id);
+    return _readDirectGroupState(context, conversationId, id);
+  }
+
+  SubmitCommit _directCommit(
+    ChatRuntimeAccountContext context,
+    String conversationId,
+    String operation,
+    Map<String, dynamic> pending,
+  ) {
+    final group = mlsGroupIdBytes(pending['group_id'] as String);
+    final commit = _wireFromHex(pending['commit_wire_hex'] as String);
+    return SubmitCommit(
+      conversationId: conversationId,
+      groupId: group,
+      epoch: Int64(pending['epoch'] as int),
+      operationId: operation,
+      commit: commit,
+      messages: mlsCommitMessages(
+        operationId: operation,
+        conversationId: conversationId,
+        groupId: group,
+        senderUserId: context.account.userId,
+        senderDeviceId: context.deviceId,
+        createdAtMillis: pending['created_at_millis'] as int,
+        commit: commit,
+        priorMembers: (pending['prior_member_identities'] as List)
+            .cast<String>(),
+        welcome: _wireFromHex(pending['welcome_wire_hex'] as String),
+        invitees: (pending['welcome_member_identities'] as List).cast<String>(),
+      ),
+    );
+  }
+
+  String _recoveryPrefix(String conversationId) =>
+      'recover:${crypto_hash.sha256.convert(utf8.encode(conversationId))}:';
+
+  Future<GroupState> _recoverDirectGroup(
+    ChatRuntimeAccountContext context,
+    String conversationId,
+    String peer,
+    ChatGroupRecoveryTransport transport,
+  ) async {
+    final previous = await _readDirectGroup(
+      context,
+      conversationId,
+      refresh: true,
+    );
+    if (previous.isEmpty) {
+      throw const ChatConnectionException('outbound_retry_required');
+    }
+    final oldId = mlsGroupId(previous);
+    final crypto = context.crypto;
+    try {
+      return await _readDirectGroupState(context, conversationId, oldId);
+    } on MlsException catch (error) {
+      if (error.code != MlsErrorCode.groupMissing) rethrow;
+    }
+    if (!listEquals(context._groupBindings[conversationId], previous)) {
+      throw const ChatConnectionException('outbound_retry_required');
+    }
+    if (!await transport.reportMissing(
+      conversationId,
+      previous,
+      prompt: true,
+    )) {
+      throw const ChatConnectionException('outbound_retry_required');
+    }
+    final localOp = '${_recoveryPrefix(conversationId)}$oldId';
+    Map<String, dynamic>? pending;
+    for (final entry in await crypto.pendingMessageResults(localOp)) {
+      final result = (entry['result'] as Map).cast<String, dynamic>();
+      if (result['commit_wire_hex'] is String) pending = result;
+    }
+    if (pending == null) {
+      final packages = await _fetchInviteeKeyPackages(context, [
+        peer,
+        context.account.userId,
+      ]);
+      final targets = packages
+          .where((p) => p.deviceId != context.deviceId)
+          .toList();
+      await crypto.withMessage(localOp, () async {
+        final group = await crypto.createGroup('');
+        await crypto.addMembers(group.groupId, targets);
+      });
+      pending = (await crypto.pendingMessageResults(localOp))
+          .map((row) => (row['result'] as Map).cast<String, dynamic>())
+          .singleWhere((row) => row['commit_wire_hex'] is String);
+    }
+    final wireOp = crypto_hash.sha256
+        .convert(utf8.encode('$localOp:${pending['group_id']}'))
+        .toString();
+    final commit = _directCommit(context, conversationId, wireOp, pending);
+    try {
+      await transport.recoverGroup(previous, commit);
+    } on ChatConnectionException catch (error) {
+      if (error.code == 'commit_conflict' || error.code == 'dm_forbidden') {
+        await crypto.settlePendingCommit(localOp, accepted: false);
+        await crypto.acknowledgeMessage(localOp);
+        context._groupBindings.remove(conversationId);
+      }
+      rethrow;
+    }
+    await crypto.settlePendingCommit(localOp, accepted: true);
+    context._groupBindings[conversationId] = List<int>.unmodifiable(
+      commit.groupId,
+    );
+    await crypto.acknowledgeMessage(localOp);
+    context._checkedDirectDevices.add(conversationId);
+    return crypto.groupState(mlsGroupId(commit.groupId));
   }
 
   Future<GroupState> _readDirectGroupState(
     ChatRuntimeAccountContext context,
+    String conversationId,
     String groupId,
   ) async {
     try {
       return await context.crypto.groupState(groupId);
     } on MlsException catch (error) {
       if (error.code != MlsErrorCode.groupMissing) rethrow;
-      // 现有绑定缺组时先应用本设备邮箱中的 Welcome，再读同一群。 / Apply this device's mailbox Welcome before rereading the same bound group.
+      // 缺组时先更新服务端绑定，再补拉本设备的 Welcome。 / Refresh the server binding before draining this device's Welcome.
+      final current = await _readDirectGroup(
+        context,
+        conversationId,
+        refresh: true,
+      );
+      if (current.isEmpty) rethrow;
+      final id = mlsGroupId(current);
+      if (context.transport is ChatGroupRecoveryTransport) {
+        final prefix = _recoveryPrefix(conversationId);
+        for (final entry in await context.crypto.pendingMessageResults(null)) {
+          final request = entry['request'] as Map;
+          final result = entry['result'] as Map;
+          final operation = request['message_id'];
+          if (operation is String &&
+              operation.startsWith(prefix) &&
+              result['group_id'] == id &&
+              result['commit_wire_hex'] is String) {
+            await context.crypto.settlePendingCommit(operation, accepted: true);
+            await context.crypto.acknowledgeMessage(operation);
+            return context.crypto.groupState(id);
+          }
+        }
+      }
       await _drainMailbox(context.account, context.transport);
-      return context.crypto.groupState(groupId);
+      return context.crypto.groupState(mlsGroupId(current));
     }
   }
 
@@ -4585,8 +4740,9 @@ class ChatRuntime {
     if (!await uploaded.exists()) {
       throw StateError('Chat 附件密文仍在后台上传');
     }
-    if (!(await context.crypto.pendingMessageResults(pending.localMessageId))
-        .any((r) => (r['result'] as Map)['application_wire_hex'] is String)) {
+    if (!(await context.crypto.pendingMessageResults(
+      pending.localMessageId,
+    )).any((r) => (r['result'] as Map)['application_wire_hex'] is String)) {
       await _requireAttachmentAudience(
         context,
         pending.conversationId,
@@ -4689,8 +4845,9 @@ class ChatRuntime {
         // 上传标记是远端成功真值，缓存清理留给会话删除统一收口。 / The upload mark is the true value of remote success, and the cache cleaning is left to the session to delete the unified closing.
       }
     }
-    if (!(await context.crypto.pendingMessageResults(pending.localMessageId))
-        .any((r) => (r['result'] as Map)['application_wire_hex'] is String)) {
+    if (!(await context.crypto.pendingMessageResults(
+      pending.localMessageId,
+    )).any((r) => (r['result'] as Map)['application_wire_hex'] is String)) {
       await _requireAttachmentAudience(
         context,
         pending.conversationId,
@@ -4712,7 +4869,7 @@ class ChatRuntime {
     });
   }
 
-  Future<({int sent, String? errorCode})> _retryQueuedMessages(
+  Future<({int sent, String? errorCode, bool requeued})> _retryQueuedMessages(
     ChatRuntimeAccountContext context,
   ) async {
     final queued = await _store.readQueuedMessages(
@@ -4721,6 +4878,7 @@ class ChatRuntime {
     );
     var sent = 0;
     String? errorCode;
+    final superseded = <EncryptedMessage>[];
     final failedGroups = <(String, String)>{};
     for (final item in queued) {
       EncryptedMessage message;
@@ -4763,6 +4921,10 @@ class ChatRuntime {
           recipientUserId: item.recipientUserId,
           recipientDeviceId: message.recipientDeviceId,
         );
+        if (result.errorMessage == 'group_superseded') {
+          superseded.add(message);
+          continue;
+        }
         await _store.markOutgoingDelivery(
           bindingToken: context.bindingToken,
           ownerUserId: context.account.userId,
@@ -4784,7 +4946,15 @@ class ChatRuntime {
         failedGroups.add(group);
       }
     }
-    return (sent: sent, errorCode: errorCode);
+    final requeued = await _store.retrySupersededMessages(
+      bindingToken: context.bindingToken,
+      ownerUserId: context.account.userId,
+      confirmed: superseded,
+    );
+    if (!requeued && superseded.isNotEmpty) {
+      errorCode ??= 'outbound_retry_required';
+    }
+    return (sent: sent, errorCode: errorCode, requeued: requeued);
   }
 
   /// 接收端完成MLS及摘要核验后，把明文流式写入当前CID系统保护缓存。 / After the receiving end completes MLS and summary verification, write the plaintext stream to the current CID system to protect the cache.
@@ -5137,6 +5307,38 @@ class ChatRuntime {
         return session.runCallback(() async {
           try {
             await _runRuntimeOperation(() async {
+              if (event is ChatGroupRecoveryEvent) {
+                final transport = ready.transport;
+                final parts = event.conversationId.split(':');
+                if (_receiveOnly ||
+                    transport is! ChatGroupRecoveryTransport ||
+                    parts.length != 3 ||
+                    parts.first != 'dm' ||
+                    !parts.skip(1).contains(account.userId)) {
+                  return;
+                }
+                final bound = await _readDirectGroup(
+                  ready,
+                  event.conversationId,
+                  refresh: true,
+                );
+                if (!listEquals(bound, event.groupId)) return;
+                try {
+                  await _readDirectGroupState(
+                    ready,
+                    event.conversationId,
+                    mlsGroupId(bound),
+                  );
+                } on MlsException catch (error) {
+                  if (error.code != MlsErrorCode.groupMissing) rethrow;
+                  await (transport as ChatGroupRecoveryTransport).reportMissing(
+                    event.conversationId,
+                    bound,
+                    prompt: false,
+                  );
+                }
+                return;
+              }
               if (event is ChatMessageAvailableEvent) {
                 final generation = _accountGenerations[account.accountId] ?? 0;
                 final epoch = _mailboxEpochs[account.accountId] ?? 0;
@@ -5166,7 +5368,7 @@ class ChatRuntime {
             signalContext.transport.lastRealtimeDiagnosticCode =
                 'chat_signal_handle_failed';
           }
-        });
+        }, ordered: event is! ChatGroupRecoveryEvent);
       }
 
       Future<void> handleDisconnected() {
@@ -6105,13 +6307,21 @@ class ChatRuntime {
     }
     validateChatEnvelope(message);
     if (message.conversationId.startsWith('dm:')) {
-      final id = await _readDirectGroup(context, message.conversationId);
+      var id = await _readDirectGroup(context, message.conversationId);
       if (id.isEmpty) {
         // 首次 Welcome 可能先于群绑定开放到达，保留邮箱原件等待补拉。 / The first Welcome may arrive before the binding is published; leave it in the mailbox for retry.
         return (ids: const <String>[], waitingForGroup: true);
       }
       if (!listEquals(id, message.groupId)) {
-        throw const ChatConnectionException('group_binding_invalid');
+        id = await _readDirectGroup(
+          context,
+          message.conversationId,
+          refresh: true,
+        );
+      }
+      if (!listEquals(id, message.groupId)) {
+        // 新 Welcome 可能在候选组发布前到达。继续保留原件，补拉后再核对。
+        return (ids: const <String>[], waitingForGroup: true);
       }
     }
     final accepted = <EncryptedMessage>[];
@@ -6123,8 +6333,9 @@ class ChatRuntime {
       );
       waiting = accepted.isEmpty;
     } else {
-      final result = await _messageFlow(context)
-          .processIncomingMessageBytes(messageBytes);
+      final result = await _messageFlow(
+        context,
+      ).processIncomingMessageBytes(messageBytes);
       accepted.addAll(result.acceptedMessages);
       waiting = result.queuedPending;
       // Welcome 成功持久确认也可 ACK 自身；缓冲的 out_of_order 不能 ACK。 / Welcome successful and persistent confirmation can also ACK itself; the buffered out_of_order cannot be ACKed.

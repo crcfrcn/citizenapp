@@ -17,27 +17,24 @@ import 'package:citizen_network/message.dart';
 
 /// 投递一个密文 Message。[recipientUserId] 是收件人唯一身份主键和路由键。 / Deliver a secret message. [ ReceiverUserId] is the recipient's unique identity primary key and routing key.
 
-typedef EncryptedMessageDeliverer = Future<ChatDeliveryResult> Function(
-  EncryptedMessage message,
-  List<int> messageBytes,
-  String recipientUserId,
-  String recipientDeviceId,
-);
+typedef EncryptedMessageDeliverer =
+    Future<ChatDeliveryResult> Function(
+      EncryptedMessage message,
+      List<int> messageBytes,
+      String recipientUserId,
+      String recipientDeviceId,
+    );
 
 /// 本地可靠队列落盘后，把网络投递交给按会话保序的后台执行器。调用方不得 / After the local reliable queue is settled, the network is delivered to the background actuator that is ordered by the session. The caller shall not
 /// 在执行器内重新处理 MLS 或改写附件，只允许投递已持久化的密文消息并回写状态。 / Reprocess MLS or rewrite attachments in the actuator, and only persistent ciric messages and write back are allowed.
-typedef EncryptedMessageDeliveryScheduler = void Function(
-  String conversationId,
-  Future<void> Function() delivery,
-);
+typedef EncryptedMessageDeliveryScheduler =
+    void Function(String conversationId, Future<void> Function() delivery);
 
 /// 媒体控制消息和发送方本地附件均已安全落盘，可以立即刷新本机聊天气泡。 / Media control messages and the sender's local attachments have been safely put on the disk, and the local chat bubble can be refreshed immediately.
 typedef ChatMediaLocalCommitNotifier = Future<void> Function();
 
-typedef ChatIncomingContentHandler = Future<void> Function(
-  EncryptedMessage message,
-  ChatContent content,
-);
+typedef ChatIncomingContentHandler =
+    Future<void> Function(EncryptedMessage message, ChatContent content);
 
 typedef ChatTraceSink = void Function(String message);
 
@@ -624,18 +621,29 @@ class ChatFlow<TBindingToken> {
       groupIdBytes: groupIdBytes,
       messageKind: MlsMessageKind.application,
     );
+    final recovery = messageId.startsWith('pending:recover:')
+        ? utf8
+              .decode(base64Url.decode(messageId.split(':')[2]))
+              .split(',')
+              .toSet()
+        : null;
     final recipients =
         membersFromMemberIdentities(
               await _crypto.messageMemberIdentities(group, messageId),
             )
             .where(
-              (member) => member.wireValue != '$_ownerUserId:$senderDeviceId',
+              (member) =>
+                  member.wireValue != '$_ownerUserId:$senderDeviceId' &&
+                  (recovery == null || recovery.contains(member.wireValue)),
             )
             .map(
               (member) => _DirectWireTarget(wire: envelope, recipient: member),
             )
             .toList();
-    if (recipients.isEmpty) throw StateError('MLS 私聊没有可投递的接收设备');
+    if (recipients.isEmpty ||
+        recovery != null && recipients.length != recovery.length) {
+      throw StateError('MLS 私聊缺少待投递的接收设备');
+    }
     return recipients;
   }
 

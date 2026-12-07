@@ -16,12 +16,14 @@ import 'package:chat/runtime.dart';
 import 'package:chat/store.dart';
 import 'package:chat/transport/attachment.dart';
 import 'package:chat/transport/connection.dart';
-import 'package:citizen_network/frame.dart' show SubmitCommit;
+import 'package:citizen_network/frame.dart'
+    show ChatFrame, ChatFrame_Body, GroupBinding, RecoverCommit, SubmitCommit;
 import 'package:citizen_network/message.dart';
 import 'package:citizen_system/push.dart';
 import 'package:citizen_testing/chat/native.dart';
 import 'package:citizen_testing/chat/runtime.dart';
 import 'package:citizen_testing/database.dart';
+import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +78,7 @@ final class _Host
   ChatMediaLimits limits = const TestChatMediaLimits();
   final checks = <({bool refresh, String? device})>[];
   Future<bool> Function()? authorizeAttachment;
+  Future<bool> Function()? authorizeSend;
   @override
   Future<bool> prepareAttachment(
     ChatRuntimeAccount account, {
@@ -94,7 +97,8 @@ final class _Host
   @override
   ChatMediaLimits get mediaLimits => limits;
   @override
-  Future<bool> canSend(String userId) async => true;
+  Future<bool> canSend(String userId) async =>
+      await authorizeSend?.call() ?? true;
   @override
   Future<ChatRuntimeAccount?> currentAccount({
     String? expectedAccountId,
@@ -206,7 +210,8 @@ final class _Message implements ChatMailboxMessage {
   int get createdAtMillis => message.createdAtMillis.toInt();
 }
 
-final class _Transport implements ChatServiceTransport {
+final class _Transport
+    implements ChatServiceTransport, ChatGroupRecoveryTransport {
   _Transport(this.provider, this.store, {this.directGroup = const []});
   List<int> directGroup;
   final ChatAccessProvider provider;
@@ -218,6 +223,31 @@ final class _Transport implements ChatServiceTransport {
   final _commits = <String, SubmitCommit>{};
   final submittedCommits = <SubmitCommit>[];
   bool loseCommitReply = false;
+  bool recoveryReady = false;
+  int missingReports = 0;
+  final recoveredCommits = <SubmitCommit>[];
+  @override
+  Future<bool> reportMissing(
+    String conversationId,
+    List<int> groupId, {
+    required bool prompt,
+  }) async {
+    missingReports++;
+    expect(groupId, directGroup);
+    return recoveryReady;
+  }
+
+  @override
+  Future<void> recoverGroup(
+    List<int> previousGroup,
+    SubmitCommit commit,
+  ) async {
+    expect(previousGroup, directGroup);
+    expect(recoveryReady, isTrue);
+    recoveredCommits.add(commit.deepCopy());
+    await submitCommit(commit);
+  }
+
   @override
   Future<List<int>> resolveGroup(String conversationId) async =>
       _commits[conversationId]?.groupId ?? directGroup;
@@ -542,6 +572,38 @@ class _ZeroLimit implements ChatMediaLimits {
 }
 
 void main() {
+  test('缺组报告、设备确认和原组替换分别使用独立协议字段', () {
+    final binding = GroupBinding(
+      conversationId: _conversation,
+      groupId: _directGroup,
+    );
+    final report = ChatFrame.fromBuffer(
+      ChatFrame(reportMissing: binding).writeToBuffer(),
+    );
+    expect(report.whichBody(), ChatFrame_Body.reportMissing);
+    expect(report.reportMissing, binding);
+    final confirm = ChatFrame.fromBuffer(
+      ChatFrame(confirmMissing: binding).writeToBuffer(),
+    );
+    expect(confirm.whichBody(), ChatFrame_Body.confirmMissing);
+    expect(confirm.confirmMissing, binding);
+    final candidate = SubmitCommit(
+      conversationId: _conversation,
+      operationId: 'recovery',
+      groupId: _directGroup.reversed.toList(),
+    );
+    final recovery = ChatFrame.fromBuffer(
+      ChatFrame(
+        recoverCommit: RecoverCommit(
+          previousGroup: _directGroup,
+          commit: candidate,
+        ),
+      ).writeToBuffer(),
+    );
+    expect(recovery.whichBody(), ChatFrame_Body.recoverCommit);
+    expect(recovery.recoverCommit.previousGroup, _directGroup);
+    expect(recovery.recoverCommit.commit, candidate);
+  });
   test('离线冷启动直接读取完整本地媒体缓存，不请求许可或创建transport', () async {
     final f = await _Fixture.create();
     await f.store.activateBindingFence(_binding);
@@ -786,6 +848,48 @@ void main() {
     }
   }
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('已签转账先显示待发卡片，实际投递仍等发送授权', () async {
+    final f = await _Fixture.create();
+    final authorization = Completer<bool>();
+    addTearDown(() {
+      if (!authorization.isCompleted) authorization.complete(false);
+    });
+    f.host.authorizeSend = () => authorization.future;
+    final payer = '0x${'bb' * 32}';
+    f.host.account = ChatRuntimeAccount(
+      hostIndex: _account.hostIndex,
+      bindingScope: _account.bindingScope,
+      userId: _account.userId,
+      bindingRevision: _account.bindingRevision,
+      accountId: payer,
+      displayName: _account.displayName,
+    );
+    final transfer = WalletTransferReference(
+      genesisHash: _account.bindingScope,
+      txHash: '0x${'cc' * 32}',
+      payerAccount: payer,
+      recipientAccount: '0x${'dd' * 32}',
+      amountFen: BigInt.from(100),
+    );
+    await f.runtime
+        .sendTransfer(
+          senderUserId: _account.userId,
+          peerUserId: 'user-b',
+          conversationId: _conversation,
+          transfer: transfer,
+        )
+        .timeout(const Duration(seconds: 2));
+    final saved = (await f.store.readMessages(
+      ownerUserId: _account.userId,
+      currentAccountId: payer,
+      conversationId: _conversation,
+    )).single;
+    expect(saved.messageKind, ChatMessageKind.transfer);
+    expect(saved.deliveryState, ChatMessageDeliveryState.queued);
+    expect(ChatPayloadCodec.decode(saved.plaintext!).transfer, transfer);
+    expect(authorization.isCompleted, isFalse);
+    authorization.complete(false);
+  });
   for (final group in [false, true]) {
     test('运行时${group ? '群聊' : '单聊'}发送先等待授权，拒绝不处理/落盘/上传', () async {
       final f = await _Fixture.create(), gate = Completer<bool>();
@@ -959,7 +1063,7 @@ void main() {
     );
     expect(f.host.checks, isEmpty);
   });
-  test('绑定缺组时保留待发，原 Welcome 入邮箱后恢复原组并发送', () async {
+  test('绑定缺组时保留待发，按服务端新绑定应用 Welcome 后发送', () async {
     final temporary = await Directory.systemTemp.createTemp('chat-rejoin-');
     final root = Directory(await temporary.resolveSymbolicLinks());
     final selfStore = MlsStateStore(
@@ -1026,7 +1130,13 @@ void main() {
       crypto.groupState(initial.id),
       throwsA(isA<MlsException>()),
     );
-    transport.directGroup = group;
+    final previousGroup = List<int>.of(group)..[0] ^= 1;
+    transport.directGroup = previousGroup;
+    await transport.onEvent!(
+      ChatGroupRecoveryEvent(_conversation, previousGroup),
+    );
+    expect(transport.missingReports, 1);
+    expect(transport.recoveredCommits, isEmpty);
     final token = await store.captureBindingFenceToken(_binding);
     const pendingId = 'pending:recoverable-welcome';
     await store.savePendingOutgoingMessage(
@@ -1057,6 +1167,7 @@ void main() {
     expect(sends, 0);
 
     transport
+      ..directGroup = group
       ..messages.add(incoming)
       ..handshakeIds.add(welcome.messageId)
       ..beforeMailboxAck = () async {
@@ -1069,6 +1180,132 @@ void main() {
     expect(transport.submittedCommits, isEmpty);
     expect(await pending(), isEmpty);
     expect(sends, 1);
+  });
+  test('双端确认缺组后重建原私聊，恢复回执迟到仍只发一条', () async {
+    final temporary = await Directory.systemTemp.createTemp('chat-recovery-');
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    final senderStore = MlsStateStore(
+      await Directory('${root.path}/self').create(),
+      ownerUserId: _account.userId,
+    );
+    final peerStore = MlsStateStore(
+      await Directory('${root.path}/peer').create(),
+      ownerUserId: 'user-b',
+    );
+    final peer = await peerStore.prepareIdentity();
+    final peerCrypto = MlsCrypto(identity: peer, stateStore: peerStore);
+    final key = await peerCrypto.createKeyPackage(peer);
+    final store = ChatStore();
+    late _Transport transport;
+    final runtime = TestChatRuntime(
+      host: _Host(),
+      store: store,
+      documentsDirectoryProvider: () async => root,
+      stateStoreFactory: (_) async => senderStore,
+      transportFactory: ({required identity, required accessProvider}) =>
+          transport = _Transport(
+            accessProvider,
+            store,
+            directGroup: _directGroup,
+          )..remotePackages = [key],
+    );
+    addTearDown(() async {
+      await runtime.close();
+      await root.delete(recursive: true);
+    });
+    await runtime.ensureReady(_account.accountId);
+    final token = await store.captureBindingFenceToken(_binding);
+    await store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _account.userId,
+      currentAccountId: _account.accountId,
+      conversationId: _conversation,
+      recipientUserId: peer.userId,
+      localMessageId: 'pending:group-recovery',
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(ChatContent.text('after recovery')),
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    var sends = 0;
+    transport.beforeSend = () async => sends++;
+    await expectLater(
+      runtime.retryOutgoing(),
+      throwsA(isA<ChatConnectionException>()),
+    );
+    expect(transport.missingReports, 1);
+    expect(transport.recoveredCommits, isEmpty);
+    expect(sends, 0);
+
+    transport
+      ..recoveryReady = true
+      ..loseCommitReply = true;
+    await expectLater(
+      runtime.retryOutgoing(),
+      throwsA(isA<ChatConnectionException>()),
+    );
+    final commit = transport.recoveredCommits.single;
+    expect(commit.conversationId, _conversation);
+    expect(commit.groupId, isNot(_directGroup));
+    expect(
+      commit.messages.single.deliveries.single.recipient.deviceId,
+      peer.deviceId,
+    );
+    expect(sends, 0);
+    expect(await runtime.retryOutgoing(), 1);
+    expect(transport.recoveredCommits, hasLength(1));
+    expect(sends, 1);
+
+    final identity = await senderStore.prepareIdentity();
+    final oldFrame = EncryptedMessage(
+      messageId: 'old-group-not-delivered',
+      conversationId: _conversation,
+      groupId: _directGroup,
+      senderUserId: _account.userId,
+      senderDeviceId: identity.deviceId,
+      createdAtMillis: Int64(DateTime.now().millisecondsSinceEpoch),
+      deliveries: [
+        EncryptedDelivery(
+          recipient: Recipient(userId: peer.userId, deviceId: peer.deviceId),
+          openmlsCiphertext: [1, 2, 3],
+        ),
+      ],
+    );
+    await store.saveOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _account.userId,
+      currentAccountId: _account.accountId,
+      recipientUserId: peer.userId,
+      messageKind: ChatMessageKind.text,
+      deliveryState: ChatMessageDeliveryState.queued,
+      message: oldFrame,
+      messageBytes: oldFrame.writeToBuffer(),
+      plaintext: ChatPayloadCodec.encode(ChatContent.text('old queued text')),
+    );
+    final attempts = <String>[];
+    transport.deliveryResult = (messageId) {
+      attempts.add(messageId);
+      return messageId == oldFrame.messageId
+          ? ChatDeliveryResult(
+              messageId: messageId,
+              state: ChatMessageDeliveryState.queued,
+              errorMessage: 'group_superseded',
+            )
+          : ChatDeliveryResult(
+              messageId: messageId,
+              state: ChatMessageDeliveryState.sent,
+            );
+    };
+    expect(await runtime.retryOutgoing(), 1);
+    expect(attempts, [oldFrame.messageId, isNot(oldFrame.messageId)]);
+    expect(
+      await store.readMessages(
+        ownerUserId: _account.userId,
+        currentAccountId: _account.accountId,
+        conversationId: _conversation,
+      ),
+      hasLength(2),
+    );
+    expect(await runtime.retryOutgoing(), 0);
   });
   test('真实MLS长处理后再次授权，拒绝不落待发记录且清理未提交密文', () async {
     final temp = await Directory.systemTemp.createTemp('runtime-auth-real-'),
@@ -1390,7 +1627,8 @@ void main() {
           notices++;
         },
       );
-      await f.runtime.retryOutgoing(); // 排空建连后的空队列唤醒，再写本轮测试消息。 / Wake up the empty queue after emptying the connection, and then write the test message for this round.
+      await f.runtime
+          .retryOutgoing(); // 排空建连后的空队列唤醒，再写本轮测试消息。 / Wake up the empty queue after emptying the connection, and then write the test message for this round.
       final token = await f.store.captureBindingFenceToken(_binding);
       final now = DateTime.now().millisecondsSinceEpoch;
       for (var i = 0; i < 3; i++) {
@@ -1460,7 +1698,8 @@ void main() {
     final fixture = await _Fixture.create();
     await fixture.runtime.ensureReady('account-a');
     fixture.transport.messages.addAll(List.generate(205, (i) => _Message(i)));
-    fixture.transport.pageSize = 37; // 模拟控制帧预算裁剪，不得按少于100提前退出。 / The simulation control frame budget is cut, and it is not allowed to exit in advance for less than 100.
+    fixture.transport.pageSize =
+        37; // 模拟控制帧预算裁剪，不得按少于100提前退出。 / The simulation control frame budget is cut, and it is not allowed to exit in advance for less than 100.
     fixture.transport.emptyMailbox = Completer<void>();
     await fixture.runtime.handleWake();
     // 真实落库在并发测试中可能达到15秒批次预算；等待自动续拉实际读到空批。 / Real persistence in concurrent tests may consume the 15-second batch budget; wait until automatic catch-up actually reads an empty batch.
@@ -1523,7 +1762,8 @@ void main() {
       fixture.transport.lastRealtimeDiagnosticCode,
       'chat_mailbox_no_progress',
     );
-    await fixture.runtime.close(); // 取消有界补拉 Timer，停止后不再访问邮箱。 / Cancel the timer with a boundary, and no longer access the mailbox after stopping.
+    await fixture.runtime
+        .close(); // 取消有界补拉 Timer，停止后不再访问邮箱。 / Cancel the timer with a boundary, and no longer access the mailbox after stopping.
   });
 
   for (final terminal in ['binding', 'clear', 'close']) {
@@ -1541,7 +1781,8 @@ void main() {
       if (terminal == 'binding') {
         fixture.host.account = const ChatRuntimeAccount(
           hostIndex: 0,
-          bindingScope: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          bindingScope:
+              '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           userId: 'user-a',
           bindingRevision: 2,
           accountId: 'account-a',

@@ -26,11 +26,14 @@ message ChatFrame {
     ResolveGroup resolve_group = 25;
     GroupBinding group_binding = 26;
     SubmitCommit submit_commit = 27;
+    GroupBinding report_missing = 28;
+    RecoverCommit recover_commit = 29;
     BeginAttachment begin_attachment = 30;
     CompleteAttachment complete_attachment = 31;
     AttachmentReady attachment_ready = 32;
     AcknowledgeAttachment acknowledge_attachment = 33;
     AbortAttachment abort_attachment = 34;
+    GroupBinding confirm_missing = 35;
     RegisterPush register_push = 40;
     RemovePush remove_push = 41;
   }
@@ -149,6 +152,12 @@ message SubmitCommit {
   string operation_id = 4;
   bytes commit = 5;
   repeated EncryptedMessage messages = 6;
+}
+
+// 承诺的新组必须替换同一私聊的预期旧组。 / The new group must replace the expected binding of the same direct conversation.
+message RecoverCommit {
+  bytes previous_group = 1;
+  SubmitCommit commit = 2;
 }
 
 message BeginAttachment {

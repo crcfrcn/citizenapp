@@ -185,10 +185,11 @@ class ChatAccess {
 
 typedef ChatAccessProvider = Future<ChatAccess> Function();
 
-typedef ChatServiceTransportFactory = ChatServiceTransport Function({
-  required ChatDevice identity,
-  required ChatAccessProvider accessProvider,
-});
+typedef ChatServiceTransportFactory =
+    ChatServiceTransport Function({
+      required ChatDevice identity,
+      required ChatAccessProvider accessProvider,
+    });
 
 /// 聊天服务模块邮箱返回的一条按设备隔离的 OpenMLS 密文。 / An OpenMLS cidtext isolated by device returned by the chat service module mailbox.
 abstract interface class ChatMailboxMessage {
@@ -210,6 +211,13 @@ final class ChatMessageAvailableEvent extends ChatServiceEvent {
   const ChatMessageAvailableEvent({required this.message});
 
   final ChatMailboxMessage message;
+}
+
+final class ChatGroupRecoveryEvent extends ChatServiceEvent {
+  const ChatGroupRecoveryEvent(this.conversationId, this.groupId);
+
+  final String conversationId;
+  final List<int> groupId;
 }
 
 /// 推送只表示可靠邮箱可能变化，不携带发送者、会话或消息内容。 / Push only indicates that the reliable mailbox may change, without carrying the sender, session or message content.
@@ -269,6 +277,19 @@ abstract interface class ChatServiceTransport
   });
 }
 
+abstract interface class ChatGroupRecoveryTransport {
+  Future<bool> reportMissing(
+    String conversationId,
+    List<int> groupId, {
+    required bool prompt,
+  });
+
+  Future<void> recoverGroup(
+    List<int> previousGroup,
+    frame_protocol.SubmitCommit commit,
+  );
+}
+
 /// 公民聊天 只存在 聊天服务模块这一种远程传输。 / Citizen chat only exists in the chat service module, which is a kind of remote transmission.
 
 /// 一条密文消息被 聊天服务模块明确接受后的结果。 / The result of a secret message being clearly accepted by the chat service module.
@@ -301,10 +322,8 @@ abstract interface class ChatSocket {
   Future<void> close();
 }
 
-typedef ChatSocketConnector = Future<ChatSocket> Function(
-  Uri uri,
-  String bearerToken,
-);
+typedef ChatSocketConnector =
+    Future<ChatSocket> Function(Uri uri, String bearerToken);
 
 final class _IoChatSocket implements ChatSocket {
   _IoChatSocket(this._socket, this._client);
@@ -488,7 +507,8 @@ final class _PendingCommand<T> {
 }
 
 /// 公民聊天 唯一正式传输。一个连接同一时刻只允许一个命令等待响应。 / Citizen chat is the only official transmission. A connection only allows one command to wait for response at the same time.
-final class ChatConnection implements ChatServiceTransport {
+final class ChatConnection
+    implements ChatServiceTransport, ChatGroupRecoveryTransport {
   ChatConnection({
     required this.identity,
     required ChatAccessProvider accessProvider,
@@ -616,7 +636,8 @@ final class ChatConnection implements ChatServiceTransport {
         throw const ChatConnectionException('realtime_socket_failed');
       }
       _ensureCurrent(generation);
-      _handshakeClient = null; // 升级后由 _IoChatSocket 接管同一 client。 / After the upgrade, _IoChatSocket will take over the same client.
+      _handshakeClient =
+          null; // 升级后由 _IoChatSocket 接管同一 client。 / After the upgrade, _IoChatSocket will take over the same client.
       if (socket.protocol != 'chat') {
         _closeActions.add(_CloseAction(socket.close));
         await _closeResources();
@@ -746,12 +767,27 @@ final class ChatConnection implements ChatServiceTransport {
           try {
             final message = _mailboxMessage(value.message);
             unawaited(
-              callback(ChatMessageAvailableEvent(message: message))
-                  .catchError((Object _) {}),
+              callback(
+                ChatMessageAvailableEvent(message: message),
+              ).catchError((Object _) {}),
             );
           } on ChatConnectionException catch (error) {
             _disconnectSafely(error.code);
           }
+        }
+        return;
+      case frame_protocol.ChatFrame_Body.confirmMissing:
+        final binding = frame.confirmMissing;
+        final callback = _onEvent;
+        if (callback != null && binding.groupId.length == 16) {
+          unawaited(
+            callback(
+              ChatGroupRecoveryEvent(
+                binding.conversationId,
+                List<int>.unmodifiable(binding.groupId),
+              ),
+            ).catchError((Object _) {}),
+          );
         }
         return;
       default:
@@ -857,7 +893,8 @@ final class ChatConnection implements ChatServiceTransport {
     if (command.sent) {
       return;
     }
-    command.sent = true; // 仅锁住本队头；响应计时在实际发送之后开始。 / Only lock the head of the team; the response timing starts after the actual transmission.
+    command.sent =
+        true; // 仅锁住本队头；响应计时在实际发送之后开始。 / Only lock the head of the team; the response timing starts after the actual transmission.
     unawaited(_dispatch(command));
   }
 
@@ -1010,6 +1047,43 @@ final class ChatConnection implements ChatServiceTransport {
       );
 
   @override
+  Future<bool> reportMissing(
+    String conversationId,
+    List<int> groupId, {
+    required bool prompt,
+  }) {
+    final binding = frame_protocol.GroupBinding(
+      conversationId: conversationId,
+      groupId: groupId,
+    );
+    return _command<bool>(
+      frame: prompt
+          ? frame_protocol.ChatFrame(reportMissing: binding)
+          : frame_protocol.ChatFrame(confirmMissing: binding),
+      accept: (frame) =>
+          _success(frame, 'recovery.ready', id: conversationId) ||
+          _success(frame, 'recovery.waiting', id: conversationId),
+      decode: (frame) => frame.success.kind == 'recovery.ready',
+    );
+  }
+
+  @override
+  Future<void> recoverGroup(
+    List<int> previousGroup,
+    frame_protocol.SubmitCommit commit,
+  ) => _command<void>(
+    frame: frame_protocol.ChatFrame(
+      recoverCommit: frame_protocol.RecoverCommit(
+        previousGroup: previousGroup,
+        commit: commit,
+      ),
+    ),
+    accept: (frame) =>
+        _success(frame, 'commit.accepted', id: commit.operationId),
+    decode: (_) {},
+  );
+
+  @override
   Future<ChatDeliveryResult> sendEncryptedMessage({
     required String messageId,
     required List<int> messageBytes,
@@ -1030,15 +1104,20 @@ final class ChatConnection implements ChatServiceTransport {
       throw const ChatConnectionException('message_identity_invalid');
     }
     try {
-      await _command<void>(
+      final accepted = await _command<bool>(
         frame: frame_protocol.ChatFrame()
           ..sendMessage = (frame_protocol.SendMessage()..message = message),
-        accept: (frame) => _success(frame, 'message.accepted', id: messageId),
-        decode: (_) {},
+        accept: (frame) =>
+            _success(frame, 'message.accepted', id: messageId) ||
+            _success(frame, 'message.superseded', id: messageId),
+        decode: (frame) => frame.success.kind == 'message.accepted',
       );
       return ChatDeliveryResult(
         messageId: messageId,
-        state: ChatMessageDeliveryState.sent,
+        state: accepted
+            ? ChatMessageDeliveryState.sent
+            : ChatMessageDeliveryState.queued,
+        errorMessage: accepted ? null : 'group_superseded',
       );
     } on ChatConnectionException catch (error) {
       return ChatDeliveryResult(

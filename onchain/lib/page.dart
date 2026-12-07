@@ -1028,7 +1028,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         fromAddress: wallet.cc58Address,
         toAddress: toAddress,
         remark: remark,
-        onRecordSaved: onTransferRecorded == null
+        onSigned: onTransferRecorded == null
             ? null
             : (record) {
                 return onTransferRecorded(
@@ -1045,8 +1045,14 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               },
         onRecord: (record) {
           observedRecord = record;
-          // SDK 按本次准备标识匹配的历史记录已经持久化签名，可关闭转账弹窗。
-          if (canCloseSignedDialog() && showReconciled()) closeSignedDialog();
+          // 已签记录即可关闭原表单，结果提示和链上终态不作为关窗条件。
+          if (canCloseSignedDialog()) {
+            try {
+              showReconciled();
+            } finally {
+              closeSignedDialog();
+            }
+          }
         },
         execute: () async => completeCitizenTransaction(
           await sdk.executePreparedTransaction(prepared.preparationId),

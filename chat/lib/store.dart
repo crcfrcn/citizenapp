@@ -1409,6 +1409,76 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     });
   }
 
+  /// 只有服务端确认旧组密文未投递，才原子退回同一逻辑消息。
+  Future<bool> retrySupersededMessages({
+    required ChatBindingFenceToken bindingToken,
+    required String ownerUserId,
+    required List<EncryptedMessage> confirmed,
+  }) async {
+    if (confirmed.isEmpty) return false;
+    _requireWriterContext(bindingToken: bindingToken, ownerUserId: ownerUserId);
+    final groups = <(String, String, int, String), List<EncryptedMessage>>{};
+    for (final message in confirmed) {
+      final key = (
+        message.conversationId,
+        _bytesToHex(message.groupId),
+        message.createdAtMillis.toInt(),
+        _bytesToHex(message.onlyDelivery.openmlsCiphertext),
+      );
+      groups.putIfAbsent(key, () => []).add(message);
+    }
+    return _chatIsar.writeTxn((isar) async {
+      await _requireBindingTokenInTxn(isar, bindingToken);
+      var retried = false;
+      for (final items in groups.values) {
+        ChatMessageEntity? logical;
+        final rows = <ChatOutboundQueueEntity>[];
+        final recipients = <String>{};
+        for (final message in items) {
+          final queue = await isar.chatOutboundQueueEntitys
+              .getByOwnerUserIdMessageId(ownerUserId, message.messageId);
+          if (queue == null ||
+              queue.messageBytesHex != _bytesToHex(message.writeToBuffer())) {
+            break;
+          }
+          final saved = await isar.chatMessageEntitys.getByOwnerUserIdMessageId(
+            ownerUserId,
+            message.messageId,
+          );
+          if (saved != null && saved.messageBytesHex == queue.messageBytesHex) {
+            logical = saved;
+          }
+          rows.add(queue);
+          recipients.add(
+            '${message.recipientUserId}:${message.recipientDeviceId}',
+          );
+        }
+        if (rows.length != items.length ||
+            logical == null ||
+            logical.payloadJson == null ||
+            logical.direction != 'outgoing' ||
+            logical.bindingRevision != bindingToken.bindingRevision ||
+            logical.accountId != bindingToken.accountId ||
+            logical.messageKind != ChatMessageKind.text.name &&
+                logical.messageKind != ChatMessageKind.sticker.name) {
+          continue;
+        }
+        final targets = base64UrlEncode(
+          utf8.encode((recipients.toList()..sort()).join(',')),
+        );
+        logical.messageId = 'pending:recover:$targets:${logical.messageId}';
+        logical.messageBytesHex = '';
+        logical.deliveryState = ChatMessageDeliveryState.queued.name;
+        await isar.chatMessageEntitys.put(logical);
+        for (final row in rows) {
+          await isar.chatOutboundQueueEntitys.delete(row.id);
+        }
+        retried = true;
+      }
+      return retried;
+    });
+  }
+
   @override
   Future<void> savePendingInbound({
     required ChatBindingFenceToken bindingToken,
@@ -1526,8 +1596,9 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
                 .where((row) => row.recipientUserId == recipientUserId)
                 .toList(growable: false);
       matched.sort((a, b) {
-        final byCreatedAt = _queuedMessageCreatedAt(a)
-            .compareTo(_queuedMessageCreatedAt(b));
+        final byCreatedAt = _queuedMessageCreatedAt(
+          a,
+        ).compareTo(_queuedMessageCreatedAt(b));
         return byCreatedAt != 0 ? byCreatedAt : a.id.compareTo(b.id);
       });
       return matched
@@ -2216,9 +2287,9 @@ ChatStoredMessage _messageFromEntity(ChatMessageEntity row, String? plaintext) {
 /// Application；`updatedAtMillis` 会在每次尝试时变化，不能承担 MLS 排序。 / Application; `updatedAtMillis` will change every time you try and cannot bear the MLS sorting.
 int _queuedMessageCreatedAt(ChatOutboundQueueEntity row) {
   try {
-    return EncryptedMessage.fromBuffer(_hexToBytes(row.messageBytesHex))
-        .createdAtMillis
-        .toInt();
+    return EncryptedMessage.fromBuffer(
+      _hexToBytes(row.messageBytesHex),
+    ).createdAtMillis.toInt();
   } on Exception {
     return row.updatedAtMillis;
   }

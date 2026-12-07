@@ -1154,6 +1154,14 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         is List<*>->value.map {wire(it)}
         is Map<*,*>->value.entries.associate {it.key.toString() to wire(it.value)}
         is CitizenSignature->value.bytes()
+        is CitizenExecution -> mapOf(
+            "status" to wire(value.status),
+            "block" to wire(value.block),
+            "extrinsicIndex" to value.extrinsicIndex?.toString(),
+            "reasonOrDispatchVariant" to value.reasonOrDispatchVariant.toString(),
+            "palletIndex" to value.palletIndex?.toString(),
+            "errorIndex" to value.errorIndex?.toString(),
+        )
         is CitizenTransactionHistoryPage -> mapOf(
             "revision" to value.revision,
             "records" to value.records.map { wire(it) },

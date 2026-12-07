@@ -155,8 +155,7 @@ final class WalletTransactionHistoryService {
     required String remark,
     required Future<T> Function() execute,
     void Function(CitizenTransactionHistoryRecord record)? onRecord,
-    Future<void> Function(CitizenTransactionHistoryRecord record)?
-    onRecordSaved,
+    Future<void> Function(CitizenTransactionHistoryRecord record)? onSigned,
   }) async {
     final epoch = _epoch;
     final accountId = citizenAccountIdFromBytes(prepared.sourceAccountId);
@@ -187,11 +186,13 @@ final class WalletTransactionHistoryService {
           AppLog.d('[TransactionHistory] submission_observer_failed');
         }
       }
-      // 聊天只在正确的签名记录落库后入队，消息失败不改变交易结果。 / Queue chat only after the matching signed record is saved. Chat failure does not change the transaction result.
+      // SDK 已持久化匹配的已签记录。聊天入队与钱包展示投影独立进行。
+      final pending = onSigned == null
+          ? null
+          : notification ??= Future.sync(() => onSigned(record));
       final write = () async {
-        final bool saved;
         try {
-          saved = await LocalTxStore.applyExecution(
+          await LocalTxStore.applyExecution(
             record,
             amountFen: amountFen,
             fromAddress: fromAddress,
@@ -200,29 +201,30 @@ final class WalletTransactionHistoryService {
           );
         } on Object {
           AppLog.d('[TransactionHistory] submission_projection_failed');
-          return;
         }
-        if (!saved || !_current(epoch) || onRecordSaved == null) return;
-        final pending = notification ??= Future.sync(
-          () => onRecordSaved(record),
-        );
+      }();
+      final complete = () async {
         try {
-          await pending;
+          await Future.wait([write, ?pending]);
         } on Object {
           if (identical(notification, pending)) notification = null;
           AppLog.d('[TransactionHistory] signed_record_notification_failed');
         }
       }();
-      _submissionWrites.add(write);
+      _submissionWrites.add(complete);
       try {
-        await write;
+        await complete;
       } finally {
-        _submissionWrites.remove(write);
+        _submissionWrites.remove(complete);
       }
     }
 
     final subscription =
-        (_watchPreparedTransaction ?? sdk.watchPreparedTransaction)(prepared)
+        (_watchPreparedTransaction?.call(prepared) ??
+                sdk.watchPreparedTransaction(
+                  prepared,
+                  readUntilSigned: onSigned != null,
+                ))
             .asyncMap(save)
             .listen(
               (_) {},

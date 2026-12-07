@@ -3167,11 +3167,13 @@ class CitizenSdk {
     CitizenPreparedTransaction prepared,
   ) => _findPreparedTransactionRecord(prepared, getTransactionHistory);
   Stream<CitizenTransactionHistoryRecord> watchPreparedTransaction(
-    CitizenPreparedTransaction prepared,
-  ) => watchCitizenPreparedTransaction(
+    CitizenPreparedTransaction prepared, {
+    bool readUntilSigned = false,
+  }) => watchCitizenPreparedTransaction(
     prepared: prepared,
     events: events,
     getHistory: getTransactionHistory,
+    readUntilSigned: readUntilSigned,
   );
   Future<void> close() async {
     if (_closed) return;
@@ -4176,13 +4178,15 @@ Future<CitizenTransactionHistoryRecord?> _findPreparedTransactionRecord(
   return null;
 }
 
-/// 原 history 失效通知加一次初始读取。只向上游交付同一准备的实际状态变化。 / The original history invalidation notification adds an initial reading. Only the actual status changes of the same preparation are delivered upstream.
+/// 读取同一准备的状态。要求签名即通知时，在首条记录出现前补读本机 SDK 历史。 / Observe the same preparation. When notified at signing, read local SDK history until its first record exists.
 Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
   required CitizenPreparedTransaction prepared,
   required Stream<CitizenSdkEvent> events,
   required CitizenHistoryReader getHistory,
+  bool readUntilSigned = false,
 }) {
   StreamSubscription<CitizenSdkEvent>? subscription;
+  Timer? signedRead;
   late final StreamController<CitizenTransactionHistoryRecord> output;
   var reading = false;
   var requested = false;
@@ -4207,6 +4211,7 @@ Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
           continue;
         }
         previous = record;
+        signedRead?.cancel();
         output.add(record);
         switch (record.status) {
           case CitizenTransactionHistoryStatus.poolRejected:
@@ -4235,9 +4240,18 @@ Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
         onError: output.addError,
         onDone: () => unawaited(output.close()),
       );
+      if (readUntilSigned) {
+        // SDK 先写入已签记录，再广播。historyChanged 可能在链上收敛之后才交付。
+        signedRead = Timer.periodic(const Duration(milliseconds: 500), (_) {
+          if (!reading) unawaited(read());
+        });
+      }
       unawaited(read());
     },
-    onCancel: () => subscription?.cancel(),
+    onCancel: () {
+      signedRead?.cancel();
+      return subscription?.cancel();
+    },
   );
   return output.stream;
 }
