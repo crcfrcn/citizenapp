@@ -3285,9 +3285,18 @@ class InstitutionAssignmentCard extends StatelessWidget {
     final name = current == null
         ? '暂无任职'
         : '${current.familyName}${current.givenName}'.trim();
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    const labelStyle = TextStyle(color: AppTheme.textSecondary);
+    final language = Language.of(context);
+    Widget inlineField(String label, String value) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: label, style: labelStyle),
+          TextSpan(text: value),
+        ],
+      ),
+    );
     Widget field(String label, String value) {
-      final title = Text(label, style: TextStyle(color: muted));
+      final title = Text(label, style: labelStyle);
       if (MediaQuery.textScalerOf(context).scale(14) > 18) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3335,18 +3344,16 @@ class InstitutionAssignmentCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text(
-                    Language.of(
-                      context,
-                    ).uiSource((assignment?.source.label ?? '暂无').toString()),
+                  child: inlineField(
+                    language.uiSource(''),
+                    assignment?.source.label ?? '暂无',
                   ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: Text(
-                    Language.of(
-                      context,
-                    ).uiTerm((assignment?.termLabel ?? '暂无').toString()),
+                  child: inlineField(
+                    language.uiTerm(''),
+                    assignment?.termLabel ?? '暂无',
                   ),
                 ),
               ],

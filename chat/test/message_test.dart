@@ -9,6 +9,7 @@ import 'package:citizen_chat/frame.dart' as pb;
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_system/sdk.dart'
     show CitizenNetwork, citizenCc58FromAccountId;
+import 'package:citizen_system/theme.dart' show AppLayout, AppTheme;
 import './runtime.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
@@ -22,6 +23,7 @@ import 'package:citizen_wallet/history.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
+import 'package:flutter_chat_ui/flutter_chat_ui.dart' show SimpleTextMessage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -529,6 +531,72 @@ ChatStoredMessage _stored({
 }
 
 void _runMessageView() {
+  testWidgets('文字气泡顶边对齐头像，长气泡在两侧头像内收边', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = InMemoryChatController(
+      messages: [
+        TextMessage(
+          id: 'incoming',
+          authorId: _bobUserId,
+          createdAt: DateTime.utc(2026, 1, 1),
+          text: List.filled(20, '收到的消息').join(' '),
+        ),
+        TextMessage(
+          id: 'outgoing',
+          authorId: _aliceUserId,
+          createdAt: DateTime.utc(2026, 1, 1, 0, 1),
+          text: List.filled(20, '发出的消息').join(' '),
+        ),
+      ],
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      TestLanguageApp(
+        home: Scaffold(
+          body: ChatMessageListView(
+            currentUserId: _aliceUserId,
+            chatController: controller,
+            onMessageSend: (_) async {},
+            resolveUser: (id) async => User(id: id),
+            composerBuilder: (_) => const SizedBox.shrink(),
+            onDownloadAttachment: (_) async {},
+            onMessagesChanged: () async {},
+            avatarBuilder: (context, id) => SizedBox.square(
+              key: ValueKey(id),
+              dimension: AppLayout.scaled(
+                context,
+                ChatMessageListView.avatarSize,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final incoming = find.byKey(const ValueKey('chat-text-bubble-incoming'));
+    final outgoing = find.byKey(const ValueKey('chat-text-bubble-outgoing'));
+    final received = tester.getRect(incoming);
+    final sent = tester.getRect(outgoing);
+    final peerAvatar = tester.getRect(find.byKey(const ValueKey(_bobUserId)));
+    final myAvatar = tester.getRect(find.byKey(const ValueKey(_aliceUserId)));
+    final tip = AppLayout.scaled(tester.element(outgoing), 6);
+    expect(received.top, peerAvatar.top);
+    expect(sent.top, myAvatar.top);
+    expect(received.left, greaterThan(peerAvatar.right));
+    expect(sent.right, lessThan(myAvatar.left));
+    expect(received.right, closeTo(sent.right - tip, 0.01));
+    expect(sent.left, closeTo(received.left + tip, 0.01));
+    expect(outgoing, paints..path(color: AppTheme.primary));
+    final text = tester.widget<SimpleTextMessage>(
+      find.descendant(of: outgoing, matching: find.byType(SimpleTextMessage)),
+    );
+    expect(text.borderRadius, BorderRadius.circular(6));
+  });
+
   testWidgets('iOS 首批历史消息直接显示最近一屏', (tester) async {
     final controller = InMemoryChatController();
     addTearDown(controller.dispose);

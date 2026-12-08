@@ -1095,6 +1095,24 @@ void _registerPageTests() {
     expect(find.text('任期：无固定任期'), findsOneWidget);
     expect(find.textContaining('主任'), findsNothing);
     expect(find.text('来源：创世'), findsOneWidget);
+    for (final (text, label, value) in [
+      ('来源：创世', '来源：', '创世'),
+      ('任期：无固定任期', '任期：', '无固定任期'),
+    ]) {
+      final span = tester.widget<Text>(find.text(text)).textSpan! as TextSpan;
+      final name = span.children!.first as TextSpan;
+      final data = span.children!.last as TextSpan;
+      expect(name.text, label);
+      expect(name.style?.color, AppTheme.textSecondary);
+      expect(data.text, value);
+      expect(data.style?.color, isNull);
+    }
+    for (final label in ['账户余额：', '身份CID号：', '绑定账户：']) {
+      expect(
+        tester.widget<Text>(find.text(label)).style?.color,
+        AppTheme.textSecondary,
+      );
+    }
     final card = tester.getRect(find.byType(Card));
     expect(
       tester.getTopLeft(find.text('任期：无固定任期')).dx,

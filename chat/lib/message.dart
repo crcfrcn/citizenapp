@@ -30,6 +30,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
 import 'package:language/language.dart';
 import 'package:protobuf/protobuf.dart';
+import 'package:provider/provider.dart';
 
 // 定义聊天内容、载荷分派与确定性消息标识。 / Define chat content, load distribution and deterministic message identification.
 
@@ -1719,6 +1720,11 @@ class ChatMessageListView extends StatelessWidget {
     this.avatarBuilder,
   });
 
+  static const double avatarSize = 32;
+  static const double _avatarGap = 8;
+  static const double _tailWidth = 6;
+  static const _bubbleRadius = Radius.circular(6);
+
   final String currentUserId;
   final ChatController chatController;
   final Future<void> Function(String text) onMessageSend;
@@ -1748,7 +1754,7 @@ class ChatMessageListView extends StatelessWidget {
                     reversed: Theme.of(context).platform == TargetPlatform.iOS,
                   ),
               chatMessageBuilder: _buildMessage,
-              textMessageBuilder: isGroup ? _buildGroupTextMessage : null,
+              textMessageBuilder: _buildTextMessage,
               imageMessageBuilder: _buildImageMessage,
               videoMessageBuilder: _buildVideoMessage,
               fileMessageBuilder: _buildFileMessage,
@@ -1776,7 +1782,26 @@ class ChatMessageListView extends StatelessWidget {
     MessageGroupStatus? groupStatus,
   }) {
     final avatar = avatarBuilder?.call(context, message.authorId);
-    final gap = AppLayout.scaled(context, 8);
+    final hasTail = avatar != null && message is TextMessage;
+    final gap = AppLayout.scaled(
+      context,
+      _avatarGap - (hasTail ? _tailWidth : 0),
+    );
+    final content = hasTail
+        ? LayoutBuilder(
+            builder: (context, constraints) => ConstrainedBox(
+              // 另一侧也留出头像及间距，使长气泡的边界在不同消息行对齐。
+              constraints: BoxConstraints(
+                maxWidth: math.max(
+                  0.0,
+                  constraints.maxWidth -
+                      AppLayout.scaled(context, avatarSize + _avatarGap),
+                ),
+              ),
+              child: child,
+            ),
+          )
+        : child;
     return ChatMessage(
       key: ValueKey('chat-message-row-${message.id}'),
       message: message,
@@ -1800,23 +1825,59 @@ class ChatMessageListView extends StatelessWidget {
           : null,
       child: KeyedSubtree(
         key: ValueKey('chat-message-content-${message.id}'),
-        child: child,
+        child: content,
       ),
     );
   }
 
-  Widget _buildGroupTextMessage(
+  Widget _buildTextMessage(
     BuildContext context,
     TextMessage message,
     int index, {
     required bool isSentByMe,
     MessageGroupStatus? groupStatus,
   }) {
-    final showSender = !isSentByMe && (groupStatus?.isFirst ?? true);
-    return SimpleTextMessage(
+    final showSender = isGroup && !isSentByMe && (groupStatus?.isFirst ?? true);
+    final theme = context.watch<ChatTheme>();
+    final tailWidth = avatarBuilder == null
+        ? 0.0
+        : AppLayout.scaled(context, _tailWidth);
+    final avatarHeight = avatarBuilder == null
+        ? 0.0
+        : AppLayout.scaled(context, avatarSize);
+    final tailOnLeft =
+        isSentByMe == (Directionality.of(context) == TextDirection.rtl);
+    final text = SimpleTextMessage(
       message: message,
       index: index,
+      borderRadius: const BorderRadius.all(_bubbleRadius),
+      sentBackgroundColor: Colors.transparent,
+      receivedBackgroundColor: Colors.transparent,
+      sentTextStyle: theme.typography.bodyMedium.copyWith(color: Colors.black),
+      timeStyle: isSentByMe
+          ? theme.typography.labelSmall.copyWith(color: Colors.black)
+          : null,
       topWidget: showSender ? _sender(context, message.authorId) : null,
+    );
+    return CustomPaint(
+      key: ValueKey('chat-text-bubble-${message.id}'),
+      painter: _ChatBubblePainter(
+        color: isSentByMe ? AppTheme.primary : theme.colors.surfaceContainer,
+        radius: _bubbleRadius,
+        tailWidth: tailWidth,
+        tailCenter: avatarHeight / 2,
+        tailOnLeft: tailOnLeft,
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: tailOnLeft ? tailWidth : 0,
+          right: tailOnLeft ? 0 : tailWidth,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: avatarHeight),
+          child: text,
+        ),
+      ),
     );
   }
 
@@ -2211,6 +2272,61 @@ class ChatMessageListView extends StatelessWidget {
       ),
     );
   }
+}
+
+// 气泡本体与朝向头像圆心的尾尖共用一条填色轮廓。
+class _ChatBubblePainter extends CustomPainter {
+  const _ChatBubblePainter({
+    required this.color,
+    required this.radius,
+    required this.tailWidth,
+    required this.tailCenter,
+    required this.tailOnLeft,
+  });
+
+  final Color color;
+  final Radius radius;
+  final double tailWidth;
+  final double tailCenter;
+  final bool tailOnLeft;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTRB(
+      tailOnLeft ? tailWidth : 0,
+      0,
+      tailOnLeft ? size.width : size.width - tailWidth,
+      size.height,
+    );
+    final body = Path()..addRRect(RRect.fromRectAndRadius(rect, radius));
+    final paint = Paint()..color = color;
+    if (tailWidth == 0) {
+      canvas.drawPath(body, paint);
+      return;
+    }
+
+    final direction = tailOnLeft ? 1.0 : -1.0;
+    final edge = tailOnLeft ? rect.left : rect.right;
+    final tip = tailOnLeft ? 0.0 : size.width;
+    final rounding = tailWidth / 4;
+    final inset = edge + direction * rounding;
+    final shoulder = tip + direction * rounding;
+    final tail = Path()
+      ..moveTo(inset, tailCenter - tailWidth)
+      ..lineTo(shoulder, tailCenter - rounding)
+      ..quadraticBezierTo(tip, tailCenter, shoulder, tailCenter + rounding)
+      ..lineTo(inset, tailCenter + tailWidth)
+      ..close();
+    canvas.drawPath(Path.combine(PathOperation.union, body, tail), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChatBubblePainter old) =>
+      color != old.color ||
+      radius != old.radius ||
+      tailWidth != old.tailWidth ||
+      tailCenter != old.tailCenter ||
+      tailOnLeft != old.tailOnLeft;
 }
 
 double _mediaAspectRatio(double? width, double? height) {

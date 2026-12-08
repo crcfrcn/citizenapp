@@ -221,7 +221,7 @@ void _registerProgress() {
     expect(find.textContaining('已更新'), findsNothing);
   });
 
-  testWidgets('交易顶栏读取失败时整组变红但不显示失败文字', (tester) async {
+  testWidgets('交易顶栏读取失败时整组变红并保留公民链标题', (tester) async {
     await tester.pumpWidget(
       TestLanguageApp(
         theme: AppTheme.lightTheme,
@@ -242,6 +242,7 @@ void _registerProgress() {
     expect(chainLabel.style?.color, AppTheme.danger);
     expect(finalizedLabel.style?.color, AppTheme.danger);
     expect(find.textContaining('连接失败'), findsNothing);
+    expect(find.bySemanticsLabel('公民链连接失败，最终区块 —'), findsOneWidget);
   });
 }
 

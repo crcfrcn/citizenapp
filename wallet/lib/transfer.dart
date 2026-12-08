@@ -1453,9 +1453,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         _currentWallet == null) {
       return null;
     }
+    final error = _chainProgressError;
+    if (error != null) return error;
     final progress = _chainProgress;
     if (progress == null) {
-      return _chainProgressError ?? '正在读取区块链状态，请稍后再试';
+      return '正在读取区块链状态，请稍后再试';
     }
     if (progress.peerCount == BigInt.zero) {
       return '轻节点尚未连接到区块链网络，请等待至少 1 个 peer';
@@ -1464,7 +1466,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       return '轻节点仍在验证或同步链状态，完成后才能签名交易';
     }
     if (!progress.isUsable) {
-      return _chainProgressError ?? '区块链状态尚未就绪，请稍后再试';
+      return '区块链状态尚未就绪，请稍后再试';
     }
     return null;
   }

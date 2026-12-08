@@ -238,14 +238,23 @@ void main() {
       expect(find.text('0.00USDT'), findsOneWidget);
       expect(opened, 0);
     }
-    for (final amount in [1000, 2000, 10000]) {
-      await tester.enterText(field, '$amount');
+    for (final (amount, displayed, payment) in [
+      ('1000', '1,000', '1.00USDT'),
+      ('2000', '2,000', '2.00USDT'),
+      ('1234000', '1,234,000', '1,234.00USDT'),
+    ]) {
+      await tester.enterText(field, amount);
       await tester.pump();
-      expect(find.text('${amount ~/ 1000}.00USDT'), findsOneWidget);
+      expect(find.text(displayed), findsOneWidget);
+      expect(find.text(payment), findsOneWidget);
     }
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    expect(tester.widget<TextField>(field).controller!.text, '10000.00');
+    expect(tester.widget<TextField>(field).controller!.text, '1,234,000.00');
+    await tester.enterText(field, '1e3');
+    await tester.pump();
+    expect(find.text('0.00USDT'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
     expect(api.requests, 0);
     expect(store.values, isEmpty);
     api.close();
@@ -277,10 +286,12 @@ void main() {
         );
         final icon = find.byKey(const ValueKey('topup-network-ethereum'));
         final coin = find.text('以太坊');
-        final label = find.text('支付金额');
         final amount = find.byKey(const ValueKey('topup-pay-amount'));
+        final quote = find.byKey(const ValueKey('topup-pay-column'));
+        final network = find.text('支付网络');
         expect(tester.getTopLeft(icon).dx, tester.getTopLeft(field).dx);
-        for (final aligned in [coin, label, amount, find.text('支付网络')]) {
+        expect(find.text('支付金额'), findsNothing);
+        for (final aligned in [coin, amount, network]) {
           expect(
             tester.getCenter(aligned).dy,
             closeTo(tester.getCenter(icon).dy, 0.01),
@@ -291,12 +302,27 @@ void main() {
           greaterThan(tester.getTopRight(icon).dx),
         );
         expect(
-          tester.getTopLeft(label).dx,
-          greaterThan(tester.getTopRight(coin).dx),
+          tester.getTopLeft(quote).dx,
+          closeTo(
+            (tester.getTopLeft(network).dx + tester.getTopRight(field).dx) / 2,
+            0.01,
+          ),
         );
         expect(
           tester.getTopLeft(amount).dx,
-          greaterThan(tester.getTopRight(label).dx),
+          greaterThanOrEqualTo(tester.getTopRight(coin).dx),
+        );
+        expect(
+          tester.widgetList<Padding>(
+            find.ancestor(of: network, matching: find.byType(Padding)),
+          ),
+          contains(
+            isA<Padding>().having(
+              (widget) => widget.padding,
+              'padding',
+              const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
         );
         expect(
           tester.getTopRight(amount).dx,

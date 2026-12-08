@@ -1262,6 +1262,7 @@ final class CitizenChainSyncStatus {
     required this.isUsable,
     required this.best,
     required this.finalized,
+    this.diagnosticRequestId,
   });
 
   final BigInt peerCount;
@@ -1269,6 +1270,7 @@ final class CitizenChainSyncStatus {
   final bool isUsable;
   final CitizenBlockRef best;
   final CitizenBlockRef finalized;
+  final int? diagnosticRequestId;
 }
 
 /// 一个准确块的已验证 Header；digest 是完整 SCALE Digest，不承载应用业务语义。 / A verified Header of an accurate block; digest is a complete SCALE Digest and does not carry application business semantics.
@@ -2409,7 +2411,13 @@ Uint8List _chainCodec(Map<String, Object> request, [Uint8List? metadata]) =>
 
 // App通道的会话引用与公开结果投影。原生SDK仍拥有请求、认证和结果资源。
 class CitizenSdk implements CitizenOnchainTransfers {
-  CitizenSdk._(this._id, this.network, this.storageScope, this._balanceStorage);
+  CitizenSdk._(
+    this._id,
+    this.network,
+    this.storageScope,
+    this._balanceStorage,
+    this._chainDiagnostics,
+  );
   static const _channel = MethodChannel('citizenapp/sdk');
   static const _eventChannel = EventChannel('citizenapp/sdk/events');
   static final _instances = <String, CitizenSdk>{};
@@ -2430,6 +2438,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
   final CitizenNetwork? network;
   final CitizenStorageScope? storageScope;
   final CitizenBalanceStorage? _balanceStorage;
+  final bool _chainDiagnostics;
   final _events = StreamController<CitizenSdkEvent>.broadcast();
   final _pending = <String, void Function(Map<String, Object?>)>{};
   final _captures = <String, CitizenQrCapture>{};
@@ -2460,7 +2469,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
     getFinalizedHead: getFinalizedHead,
     storage: _balanceStorage,
   );
-  late final _sync = _ChainSync(getSyncStatus);
+  late final _sync = _ChainSync(getSyncStatus, diagnostics: _chainDiagnostics);
   CitizenQrProfile? _profile;
   CitizenQrProfile get qrProfile => _profile ?? (throw _failure(4, '未启用二维码模块'));
   static void _listen() {
@@ -2642,6 +2651,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
       selected,
       selected == null ? null : CitizenStorageScope(selected, scope),
       balanceStorage,
+      result['chainDiagnostics'] == true,
     );
     _instances[id] = value;
     value._lifecycle = _choice(CitizenSdkLifecycle.values, result['lifecycle']);
@@ -2802,8 +2812,26 @@ class CitizenSdk implements CitizenOnchainTransfers {
       _readBlock(await _call('getFinalizedHead'));
   Future<CitizenBlockRef> getBestHead() async =>
       _readBlock(await _call('getBestHead'));
-  Future<CitizenChainSyncStatus> getSyncStatus() async =>
-      _readSync(await _call('getSyncStatus'));
+  Future<CitizenChainSyncStatus> getSyncStatus() async {
+    if (!_chainDiagnostics) return _readSync(await _call('getSyncStatus'));
+    final requestId = ++_nextRequest;
+    _chainDiagnostic('dart_read_start', 'request_id=$requestId');
+    try {
+      final value = _readSync(
+        await _call('getSyncStatus', {'diagnosticRequestId': requestId}),
+        diagnosticRequestId: requestId,
+      );
+      _chainDiagnostic(
+        'dart_read_end',
+        'request_id=$requestId result=success usable=${value.isUsable}',
+      );
+      return value;
+    } catch (_) {
+      _chainDiagnostic('dart_read_end', 'request_id=$requestId result=failed');
+      rethrow;
+    }
+  }
+
   Stream<CitizenChainSyncStatus> watchSyncStatus() => _sync.watch();
   Future<CitizenBlockRef> getFinalizedBlockAt(BigInt number) async =>
       _readBlock(
@@ -4148,15 +4176,32 @@ final class CitizenBalances {
   }
 }
 
+void _chainDiagnostic(String stage, String fields) {
+  debugPrintSynchronously(
+    'CITIZENSDK_CHAIN_DIAG at_us=${DateTime.now().microsecondsSinceEpoch} '
+    'stage=$stage $fields',
+  );
+}
+
 final class _ChainSync {
-  _ChainSync(this._read);
+  _ChainSync(this._read, {required this.diagnostics});
+
+  static const _maxRetries = 10;
+  static const _connectionFailure = CitizenSdkException(
+    code: CitizenSdkErrorCode.timeout,
+    message: '连接失败',
+    method: 'getSyncStatus',
+  );
 
   final Future<CitizenChainSyncStatus> Function() _read;
+  final bool diagnostics;
   final _listeners = <MultiStreamController<CitizenChainSyncStatus>>{};
   CitizenChainSyncStatus? _value;
   Future<void>? _pending;
   Timer? _timer;
   bool _closed = false;
+  int _retries = 0;
+  bool _exhausted = false;
 
   Stream<CitizenChainSyncStatus> watch() =>
       Stream<CitizenChainSyncStatus>.multi((out) {
@@ -4164,39 +4209,81 @@ final class _ChainSync {
           unawaited(out.close());
           return;
         }
+        final first = _listeners.isEmpty;
         final value = _value;
         if (value != null) out.add(value);
+        if (_exhausted) out.addError(_connectionFailure);
         _listeners.add(out);
         out.onCancel = () {
           _listeners.remove(out);
           if (_listeners.isEmpty) _timer?.cancel();
         };
-        unawaited(refresh());
+        if (first) unawaited(_poll());
       });
 
   Future<void> refresh() {
-    if (_closed || _listeners.isEmpty) return Future.value();
+    _exhausted = false;
+    _retries = 0;
+    return _poll();
+  }
+
+  Future<void> _poll() {
+    if (_closed || _exhausted || _listeners.isEmpty) return Future.value();
     return _pending ??= _sample();
   }
 
   Future<void> _sample() async {
     _timer?.cancel();
     try {
-      final value = await _read();
-      _value = value;
-      for (final out in _listeners.toList()) {
-        out.add(value);
-      }
-    } on Object catch (error, stack) {
-      for (final out in _listeners.toList()) {
-        out.addError(error, stack);
+      final value = await Future<CitizenChainSyncStatus>.sync(_read);
+      _publish(value);
+      if (value.isUsable) _retries = 0;
+    } on Object {
+      final previous = _value;
+      if (previous != null && previous.isUsable) {
+        _publish(
+          CitizenChainSyncStatus(
+            peerCount: previous.peerCount,
+            isSyncing: previous.isSyncing,
+            isUsable: false,
+            best: previous.best,
+            finalized: previous.finalized,
+          ),
+        );
       }
     } finally {
       _pending = null;
-      if (!_closed && _listeners.isNotEmpty) {
-        _timer = Timer(const Duration(seconds: 6), () => unawaited(refresh()));
-      }
+      _schedule();
     }
+  }
+
+  void _publish(CitizenChainSyncStatus value) {
+    _value = value;
+    for (final out in _listeners.toList()) {
+      out.add(value);
+    }
+  }
+
+  void _schedule() {
+    if (_closed || _listeners.isEmpty) return;
+    final usable = _value?.isUsable == true;
+    if (!usable && _retries == _maxRetries) {
+      _exhausted = true;
+      for (final out in _listeners.toList()) {
+        out.addError(_connectionFailure);
+      }
+      return;
+    }
+    final delay = Duration(seconds: 1 << _retries);
+    if (!usable) _retries++;
+    if (diagnostics) {
+      final due = DateTime.now().add(delay).microsecondsSinceEpoch;
+      _chainDiagnostic(
+        'dart_poll_scheduled',
+        'retry=$_retries delay_s=${delay.inSeconds} due_us=$due',
+      );
+    }
+    _timer = Timer(delay, () => unawaited(_poll()));
   }
 
   void close() {
@@ -4599,7 +4686,7 @@ CitizenBlockRef _readBlock(Object? raw) {
   );
 }
 
-CitizenChainSyncStatus _readSync(Object? raw) {
+CitizenChainSyncStatus _readSync(Object? raw, {int? diagnosticRequestId}) {
   final v = _map(raw);
   return CitizenChainSyncStatus(
     peerCount: _big(v['peerCount']),
@@ -4607,6 +4694,7 @@ CitizenChainSyncStatus _readSync(Object? raw) {
     isUsable: v['isUsable'] as bool,
     best: _readBlock(v['best']),
     finalized: _readBlock(v['finalized']),
+    diagnosticRequestId: diagnosticRequestId,
   );
 }
 

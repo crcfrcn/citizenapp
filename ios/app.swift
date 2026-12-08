@@ -929,7 +929,11 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       let sdk = try await Task.detached { try CitizenSdk.open(modules: modules, network: selected, storageRoot: root) }.value
       sessions[owner] = sdk
       try sdk.setEventHandler { [weak self] event in Task { @MainActor in guard let self else {return}; do {try self.event(owner, event)} catch {self.sink?(self.failure(error))} } }
-      return ["storageScope": sdk.storageScope, "lifecycle": try wire(sdk.lifecycle)]
+      return [
+        "storageScope": sdk.storageScope,
+        "lifecycle": try wire(sdk.lifecycle),
+        "chainDiagnostics": ProcessInfo.processInfo.environment["CITIZENSDK_TRANSACTION_DIAGNOSTICS"] == "1",
+      ]
     }
     guard let sdk = sessions[owner] else { throw CitizenSDKError(.invalidHandle, "App SDK session closed") }
     if method == "operation" {
@@ -982,7 +986,24 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case "getGenesisHash": return try wire(sdk.genesisHash())
     case "getFinalizedHead": return try wire(await sdk.finalizedHead())
     case "getBestHead": return try wire(await sdk.bestHead())
-    case "getSyncStatus": return try wire(await sdk.syncStatus())
+    case "getSyncStatus":
+      guard let request = a["diagnosticRequestId"] as? Int64 else {
+        return try wire(await sdk.syncStatus())
+      }
+      func logStatus(_ stage: String, _ fields: String = "") {
+        let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
+        NSLog("CITIZENSDK_CHAIN_DIAG at_us=\(now) stage=\(stage) request_id=\(request) \(fields)")
+      }
+      logStatus("native_read_start")
+      do {
+        let status = try await sdk.syncStatus()
+        let response = try wire(status)
+        logStatus("native_read_end", "result=success usable=\(status.isUsable)")
+        return response
+      } catch {
+        logStatus("native_read_end", "result=failed")
+        throw error
+      }
     case "getFinalizedBlockAt": return try wire(await sdk.finalizedBlock(at: number(a, "number")))
     case "resolveFinalizedBlock": return try wire(await sdk.resolveFinalizedBlock(hash: data(a, "hash"), number: number(a, "number")))
     case "getBlockHeader": return try wire(await sdk.blockHeader(block(a)))

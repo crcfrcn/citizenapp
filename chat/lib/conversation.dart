@@ -115,7 +115,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
           final profile = snapshot.data?.profile;
           return ProfileAvatar(
             seed: sender,
-            size: AppLayout.scaled(context, 32),
+            size: AppLayout.scaled(context, ChatMessageListView.avatarSize),
             imagePath: snapshot.data?.media.avatarPath,
             userImageSet: profile == null
                 ? true

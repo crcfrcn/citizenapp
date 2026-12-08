@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:citizen_system/sdk.dart';
+import 'package:flutter/foundation.dart' show debugPrintSynchronously;
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -81,12 +82,33 @@ class _ChainProgressBannerState extends State<ChainProgressBanner>
     _subscription = (widget.progress ?? _sdk?.watchSyncStatus())?.listen(
       (progress) {
         if (!mounted) return;
+        final requestId = progress.diagnosticRequestId;
+        final reportReady =
+            widget.showInlineStatus &&
+            requestId != null &&
+            progress.isUsable &&
+            (_progress?.isUsable != true || _error != null);
         setState(() {
           _progress = progress;
           _error = null;
         });
         widget.onProgressChanged?.call(progress);
         widget.onErrorChanged?.call(null);
+        if (reportReady) {
+          debugPrintSynchronously(
+            'CITIZENSDK_CHAIN_DIAG at_us=${DateTime.now().microsecondsSinceEpoch} '
+            'stage=ui_ready_received request_id=$requestId',
+          );
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _error != null || !identical(_progress, progress)) {
+              return;
+            }
+            debugPrintSynchronously(
+              'CITIZENSDK_CHAIN_DIAG at_us=${DateTime.now().microsecondsSinceEpoch} '
+              'stage=ui_ready_frame request_id=$requestId',
+            );
+          });
+        }
       },
       onError: (Object error) {
         if (!mounted) return;

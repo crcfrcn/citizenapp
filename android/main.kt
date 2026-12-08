@@ -995,7 +995,11 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             val value=CitizenSdk.open(activity, CitizenSdkEvents.Listener { event(owner,it) },modules,selected)
             sessions[owner]=value
             main.post {if(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))value.attachActivity(activity)}
-            return ready(mapOf("storageScope" to value.storageScope,"lifecycle" to wire(value.lifecycle)))
+            return ready(mapOf(
+                "storageScope" to value.storageScope,
+                "lifecycle" to wire(value.lifecycle),
+                "chainDiagnostics" to Log.isLoggable("CitizenSdkTx", Log.DEBUG),
+            ))
         }
         if(method=="verify")return ready(CitizenSdk.verify(data(a,"accountId"),data(a,"signature"),data(a,"message")))
         if(method=="encodeSigningPayload")return ready(CitizenSdk.encodePayload(payload(a)))
@@ -1045,7 +1049,25 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "getCapabilities"->ready(wire(s.getCapabilities()))
             "getFinalizedHead"->future(s.getFinalizedHead())
             "getBestHead"->future(s.getBestHead())
-            "getSyncStatus"->future(s.getSyncStatus())
+            "getSyncStatus" -> {
+                val requestId = (a["diagnosticRequestId"] as? Number)?.toLong()
+                if (requestId == null) {
+                    future(s.getSyncStatus())
+                } else {
+                    fun logStatus(stage: String, fields: String = "") {
+                        val now = System.currentTimeMillis() * 1000
+                        Log.d("CitizenSdkTx", "CITIZENSDK_CHAIN_DIAG at_us=$now stage=$stage request_id=$requestId $fields")
+                    }
+                    logStatus("native_read_start")
+                    future(s.getSyncStatus().whenComplete { status, error ->
+                        if (error == null) {
+                            logStatus("native_read_end", "result=success usable=${status.isUsable}")
+                        } else {
+                            logStatus("native_read_end", "result=failed")
+                        }
+                    })
+                }
+            }
             "getFinalizedBlockAt"->future(s.getFinalizedBlockAt(text(a,"number")))
             "resolveFinalizedBlock"->future(s.resolveFinalizedBlock(data(a,"hash"),text(a,"number")))
             "getBlockHeader"->future(s.getBlockHeader(block(a)))

@@ -3,6 +3,7 @@
 import 'package:citizen_system/sign.dart' show signCitizenPayload;
 import 'package:citizen_system/log.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
@@ -12,7 +13,8 @@ import 'package:citizen_topup/web.dart';
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' show Entry;
-import 'package:citizen_system/format.dart' show formatMillisFull;
+import 'package:citizen_system/format.dart'
+    show formatMillisFull, ThousandSeparatorFormatter;
 import 'package:language/language.dart';
 
 // 采集充值金额和支付网络，签后建单并打开MetaMask付款。 / Collect the recharge amount and payment network, sign and make an order and open MetaMask to pay.
@@ -70,18 +72,31 @@ class TopupSheet extends StatefulWidget {
 }
 
 class _TopupSheetState extends State<TopupSheet> {
+  static const _labelWidth = 80.0;
+  static final _amountFormatter = TextInputFormatter.withFunction((old, next) {
+    // 保留非法输入供报价判为无效，避免粘贴失败后继续显示上一笔报价。
+    if (!next.composing.isCollapsed || groupAmountInput(next.text) == null) {
+      return next;
+    }
+    return const ThousandSeparatorFormatter().formatEditUpdate(old, next);
+  });
+
   late final TopupStore _store = widget.store ?? TopupStore.shared;
   final _amount = TextEditingController();
   final _amountFocus = FocusNode();
   void _normalizeAmount() {
-    if (!_amountFocus.hasFocus && _quote != null) {
-      _amount.text = _quote!.coinDisplay;
-    }
+    if (_amountFocus.hasFocus) return;
+    final quote = _quote;
+    if (quote != null) _amount.text = _displayCoin(quote);
   }
 
+  String _displayCoin(TopupPackage quote) =>
+      groupAmountInput(quote.coinDisplay)!;
+
   TopupPackage? get _quote {
+    if (!_amount.value.composing.isCollapsed) return null;
     try {
-      return TopupPackage.input(_amount.text);
+      return TopupPackage.input(_amount.text.replaceAll(',', ''));
     } on FormatException {
       return null;
     }
@@ -179,13 +194,14 @@ class _TopupSheetState extends State<TopupSheet> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
+                        inputFormatters: [_amountFormatter],
                         decoration: InputDecoration(
                           hintText: Language.of(context).walletEnterTheTopUp,
                         ),
                         onChanged: (_) => setState(() => _sheetError = null),
                         onEditingComplete: () {
                           final quote = _quote;
-                          if (quote != null) _amount.text = quote.coinDisplay;
+                          if (quote != null) _amount.text = _displayCoin(quote);
                           FocusScope.of(context).unfocus();
                           setState(() {});
                         },
@@ -195,7 +211,9 @@ class _TopupSheetState extends State<TopupSheet> {
                     Padding(
                       // 与输入框左边缘相比右移一个12号汉字，跟随系统文字缩放。 / Compared with the left edge of the input box, move a No. 12 Chinese character to the right and zoom with the system text.
                       padding: EdgeInsets.only(
-                        left: 80 + MediaQuery.textScalerOf(context).scale(12),
+                        left:
+                            _labelWidth +
+                            MediaQuery.textScalerOf(context).scale(12),
                         bottom: 8,
                       ),
                       child: Align(
@@ -209,75 +227,7 @@ class _TopupSheetState extends State<TopupSheet> {
                         ),
                       ),
                     ),
-                    _row(
-                      '支付网络',
-                      Row(
-                        children: [
-                          Container(
-                            key: const ValueKey('topup-network-ethereum'),
-                            width: 20,
-                            height: 20,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF627EEA),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: SvgPicture.asset(
-                              'packages/citizen_assets/icons/ethereum.svg',
-                              width: 13,
-                              height: 13,
-                              excludeFromSemantics: true,
-                              colorFilter: const ColorFilter.mode(
-                                Colors.white,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Expanded(
-                            flex: 3,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                '以太坊',
-                                style: TextStyle(fontSize: 14),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            flex: 3,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                '支付金额',
-                                style: TextStyle(fontSize: 14),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 4,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                quote == null
-                                    ? '0.00${widget.token}'
-                                    : '${quote.payDisplay}.00${widget.token}',
-                                key: const ValueKey('topup-pay-amount'),
-                                style: const TextStyle(
-                                  color: AppTheme.primary,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    _networkRow(quote),
                     if (_sheetError != null)
                       Text(
                         _sheetError!,
@@ -307,13 +257,96 @@ class _TopupSheetState extends State<TopupSheet> {
     );
   }
 
-  Widget _row(String title, Widget value, {double bottom = 8}) => Padding(
-    padding: EdgeInsets.fromLTRB(0, 8, 0, bottom),
+  Widget _networkRow(TopupPackage? quote) {
+    final payment = groupAmountInput('${quote?.payDisplay ?? '0'}.00')!;
+    return _row(
+      '支付网络',
+      LayoutBuilder(
+        builder: (context, constraints) {
+          // 右侧金额从整行中线起获得宽度，网络名称在其左侧适应窄屏。
+          final networkWidth = ((constraints.maxWidth - _labelWidth) / 2).clamp(
+            0.0,
+            constraints.maxWidth,
+          );
+          return Row(
+            children: [
+              SizedBox(
+                width: networkWidth,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Container(
+                        key: const ValueKey('topup-network-ethereum'),
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF627EEA),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: SvgPicture.asset(
+                          'packages/citizen_assets/icons/ethereum.svg',
+                          width: 13,
+                          height: 13,
+                          excludeFromSemantics: true,
+                          colorFilter: const ColorFilter.mode(
+                            Colors.white,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Flexible(
+                      flex: 2,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text('以太坊', style: TextStyle(fontSize: 14)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Semantics(
+                  key: const ValueKey('topup-pay-column'),
+                  label: '支付金额',
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '$payment${widget.token}',
+                      key: const ValueKey('topup-pay-amount'),
+                      style: const TextStyle(
+                        color: AppTheme.primary,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+      top: 14,
+      bottom: 14,
+    );
+  }
+
+  Widget _row(
+    String title,
+    Widget value, {
+    double top = 8,
+    double bottom = 8,
+  }) => Padding(
+    padding: EdgeInsets.fromLTRB(0, top, 0, bottom),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SizedBox(
-          width: 80,
+          width: _labelWidth,
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(title, style: const TextStyle(fontSize: 14)),
@@ -327,7 +360,7 @@ class _TopupSheetState extends State<TopupSheet> {
   Future<void> _pay() async {
     final quote = _quote;
     if (_sheetBusy || quote == null) return;
-    _amount.text = quote.coinDisplay;
+    _amount.text = _displayCoin(quote);
     FocusScope.of(context).unfocus();
     final route = ModalRoute.of(context);
     final accountId = widget.accountId;
