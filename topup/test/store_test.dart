@@ -1283,6 +1283,7 @@ void main() {
     expect(completed.payment.orderId, failed.payment.orderId);
     expect(completed.txid, failed.txid);
     expect(completed.receipt!.gmbTxHash, success.gmbTxHash);
+    expect(completed.receipt!.message, '已完成');
     await expectLater(store.acceptReceipt(completed, failure), throwsStateError);
   });
 

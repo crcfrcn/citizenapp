@@ -5,6 +5,7 @@ import 'package:citizen_user/security.dart' show AccountSecurityService;
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:provider/provider.dart';
 import 'package:citizen_testing/sdk.dart';
@@ -36,7 +37,7 @@ WalletTransactionHistoryService _quietRefreshFixture() =>
       network: testCitizenNetwork,
       events: const Stream.empty(),
       getFinalizedHead: () async => CitizenBlockRef(
-        hash: '0x' + '11' * 32,
+        hash: '0x${'11' * 32}',
         number: BigInt.one,
         finality: CitizenBlockFinality.finalized,
       ),
@@ -158,6 +159,52 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
 void _registerNativeTransfer() {
   useIsolatedIsar();
 
+  test('冷签只回传当前 SDK 会话的响应，继续同一笔交易', () async {
+    const id = 'one-transfer';
+    final payer = Uint8List(32);
+    final call = Uint8List(32);
+    final pending = CitizenTransactionExternalSigningPending(
+      executionId: id,
+      sourceAccountId: payer,
+      callDataHash: call,
+      qrRequest: 'review-qr',
+      expiresAt: DateTime.utc(2026, 12, 7),
+    );
+    final done = CitizenTransactionExecutionCompleted(
+      executionId: id,
+      sourceAccountId: payer,
+      callDataHash: call,
+      transactionHash: Uint8List(32),
+      resolution: CitizenTransactionResolution.poolRejected,
+      execution: null,
+      poolRejectionReason: 'fixture',
+      replacementHash: null,
+    );
+    var responses = 0;
+    final sdk = TestOnchainTransfers(
+      confirm: (_) async => pending,
+      consume: (executionId, response) async {
+        expect((executionId, response), (id, 'signature-qr'));
+        responses++;
+        return done;
+      },
+    );
+    final result = await completeCitizenTransaction(
+      await sdk.confirmOnchainTransfer(id),
+      requestResponse: (request) async {
+        expect(request.executionId, id);
+        expect(request.qrRequest, 'review-qr');
+        return 'signature-qr';
+      },
+      consumeResponse: sdk.consumePreparedTransactionQrResponse,
+      cancelExecution: sdk.cancelPreparedTransactionExecution,
+    );
+    expect(result, same(done));
+    expect(sdk.confirmed, [id]);
+    expect(responses, 1);
+    expect(sdk.qrCancelled, isEmpty);
+  });
+
   for (final confirmed in [false, true]) {
     testWidgets('SDK 预览只请求一次，确认=$confirmed 只交付会话 ID', (tester) async {
       const recipient = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT';
@@ -181,7 +228,6 @@ void _registerNativeTransfer() {
         confirm: (_) => execution.future,
       );
       final history = _quietRefreshFixture();
-      addTearDown(history.stop);
       await tester.pumpWidget(
         Provider<WalletTransactionHistoryService>.value(
           value: history,
@@ -234,22 +280,31 @@ void _registerNativeTransfer() {
       expect(find.text('以太坊地址：$address'), findsOneWidget);
       expect(find.text('收款账户：$recipient'), findsOneWidget);
       expect(find.text('预估手续费：1.54 GMB'), findsOneWidget);
-      if (confirmed) {
-        await tester.tap(find.widgetWithText(FilledButton, '确认'));
-        await tester.pump();
-        expect(sdk.confirmed, ['feedback-prepared']);
-        final signing = find.widgetWithText(FilledButton, '签名中');
-        expect(tester.widget<FilledButton>(signing).onPressed, isNull);
-        execution.completeError(
-          const CitizenSdkException(
-            code: CitizenSdkErrorCode.authenticationCancelled,
-            message: '测试原生授权取消',
-          ),
-        );
-      } else {
-        await tester.tap(find.widgetWithText(TextButton, '取消'));
+      try {
+        if (confirmed) {
+          final confirm = find.widgetWithText(FilledButton, '确认');
+          await tester.ensureVisible(confirm);
+          await tester.tap(confirm);
+          final signing = find.widgetWithText(FilledButton, '签名中');
+          await _pumpUntilFound(tester, signing);
+          expect(sdk.confirmed, ['feedback-prepared']);
+          expect(tester.widget<FilledButton>(signing).onPressed, isNull);
+        } else {
+          await tester.tap(find.widgetWithText(TextButton, '取消'));
+        }
+      } finally {
+        if (sdk.confirmed.isNotEmpty) {
+          execution.completeError(
+            const CitizenSdkException(
+              code: CitizenSdkErrorCode.authenticationCancelled,
+              message: '测试原生授权取消',
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(history.stop);
       }
-      await tester.pumpAndSettle();
       expect(sdk.drafts, hasLength(1));
       expect(sdk.cancelled, ['feedback-prepared']);
       expect(sdk.confirmed, hasLength(confirmed ? 1 : 0));

@@ -49,22 +49,49 @@ class ComposerActionPanel extends StatelessWidget {
   final ChatComposerActionIconBuilder? iconBuilder;
 
   static const _items = <_ActionItem>[
-    _ActionItem(ChatComposerAction.gallery, Icons.photo_library_rounded, '相册'),
-    _ActionItem(ChatComposerAction.capture, Icons.photo_camera_rounded, '拍摄'),
-    _ActionItem(ChatComposerAction.videoCall, Icons.videocam_rounded, '视频通话'),
-    _ActionItem(ChatComposerAction.voiceCall, Icons.call_rounded, '语音通话'),
+    _ActionItem(
+      ChatComposerAction.gallery,
+      Icons.photo_library_rounded,
+      '相册',
+      Color(0xFF3964B5),
+    ),
+    _ActionItem(
+      ChatComposerAction.capture,
+      Icons.photo_camera_rounded,
+      '拍摄',
+      Color(0xFFB65232),
+    ),
+    _ActionItem(
+      ChatComposerAction.videoCall,
+      Icons.videocam_rounded,
+      '视频通话',
+      Color(0xFF79589B),
+    ),
+    _ActionItem(
+      ChatComposerAction.voiceCall,
+      Icons.call_rounded,
+      '语音通话',
+      Color(0xFF356C81),
+    ),
     _ActionItem(
       ChatComposerAction.transfer,
       Icons.currency_exchange_rounded,
       '转账',
+      Color(0xFF007D66),
     ),
     _ActionItem(
       ChatComposerAction.location,
       Icons.location_on_rounded,
       '位置',
+      Color(0xFFA04971),
       unavailable: true,
     ),
-    _ActionItem(ChatComposerAction.file, Icons.insert_drive_file_rounded, '文件'),
+    _ActionItem(
+      ChatComposerAction.file,
+      Icons.insert_drive_file_rounded,
+      '文件',
+      Color(0xFF906320),
+    ),
   ];
 
   @override
@@ -123,14 +150,11 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final foreground = item.unavailable || item.disabled
-        ? colors.onSurfaceVariant.withValues(alpha: 0.48)
-        : colors.onSurface;
     final iconSize = AppLayout.scaled(context, 25);
     final customIcon = iconBuilder?.call(
       context,
       item.action,
-      foreground,
+      item.color,
       iconSize,
     );
     return Semantics(
@@ -158,19 +182,19 @@ class _ActionButton extends StatelessWidget {
                 borderRadius: BorderRadius.circular(
                   AppLayout.scaled(context, 14),
                 ),
-                border: Border.all(color: colors.outlineVariant),
+                border: Border.all(color: item.color),
               ),
               alignment: Alignment.center,
               child:
                   customIcon ??
-                  Icon(item.icon, size: iconSize, color: foreground),
+                  Icon(item.icon, size: iconSize, color: item.color),
             ),
             SizedBox(height: AppLayout.scaled(context, 6)),
             Text(
               item.label,
               maxLines: 1,
               style: TextStyle(
-                color: foreground,
+                color: item.color,
                 fontSize: AppLayout.scaled(context, 12),
               ),
             ),
@@ -185,7 +209,8 @@ class _ActionItem {
   const _ActionItem(
     this.action,
     this.icon,
-    this.label, {
+    this.label,
+    this.color, {
     this.unavailable = false,
     this.disabled = false,
   });
@@ -193,6 +218,7 @@ class _ActionItem {
   final ChatComposerAction action;
   final IconData icon;
   final String label;
+  final Color color;
   final bool unavailable;
   final bool disabled;
 
@@ -200,6 +226,7 @@ class _ActionItem {
     action,
     icon,
     label,
+    color,
     unavailable: unavailable,
     disabled: disabled ?? this.disabled,
   );

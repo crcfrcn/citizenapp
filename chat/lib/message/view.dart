@@ -72,6 +72,12 @@ class ChatMessageListView extends StatelessWidget {
             onMessageSend: (text) => unawaited(onMessageSend(text)),
             backgroundColor: AppTheme.scaffoldBg,
             builders: Builders(
+              // iOS 从最近消息端布局首帧，避免历史快照到达后再从顶部滚动。
+              chatAnimatedListBuilder: (context, itemBuilder) =>
+                  ChatAnimatedList(
+                    itemBuilder: itemBuilder,
+                    reversed: Theme.of(context).platform == TargetPlatform.iOS,
+                  ),
               chatMessageBuilder: _buildMessage,
               textMessageBuilder: isGroup ? _buildGroupTextMessage : null,
               imageMessageBuilder: _buildImageMessage,

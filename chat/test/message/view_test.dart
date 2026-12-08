@@ -48,6 +48,58 @@ ChatStoredMessage _stored({
 }
 
 void main() {
+  testWidgets('iOS 首批历史消息直接显示最近一屏', (tester) async {
+    final controller = InMemoryChatController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      TestLanguageApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        home: Scaffold(
+          body: ChatMessageListView(
+            currentUserId: _aliceUserId,
+            chatController: controller,
+            onMessageSend: (_) async {},
+            resolveUser: (id) async => User(id: id),
+            composerBuilder: (_) => const SizedBox(height: 48),
+            onDownloadAttachment: (_) async {},
+            onMessagesChanged: () async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await controller.setMessages(
+      List.generate(
+        48,
+        (index) => TextMessage(
+          id: 'history-$index',
+          authorId: _bobUserId,
+          createdAt: DateTime.utc(2026, 1, 1, 0, index),
+          text: '历史消息 $index',
+        ),
+      ),
+      animated: false,
+    );
+    await tester.pump();
+
+    final latest = find.byKey(const ValueKey('chat-message-row-history-47'));
+    final previous = find.byKey(const ValueKey('chat-message-row-history-46'));
+    expect(find.text('历史消息 47').hitTestable(), findsOneWidget);
+    expect(find.text('历史消息 46').hitTestable(), findsOneWidget);
+    expect(find.text('历史消息 0').hitTestable(), findsNothing);
+    final fade = tester.widget<FadeTransition>(
+      find.descendant(of: latest, matching: find.byType(FadeTransition)),
+    );
+    expect(fade.opacity.value, 1);
+    final position = tester.getCenter(latest);
+    expect(tester.getCenter(previous).dy, lessThan(position.dy));
+
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(latest), position);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   group('聊天链上转账卡片', () {
     useIsolatedIsar();
 

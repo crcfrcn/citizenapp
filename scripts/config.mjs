@@ -89,6 +89,7 @@ export function describeAction({flow,platform,inputs={}}){
 const iosNative = [
  'SdkPublicResourcesAndPurposeStayOwnedBySdk',
  'ChatStorageRequiresVerifiedFileProtection',
+ 'ChatProtectionToleratesOnlyDisappearedNonDatabaseChild',
  'StoreRegistrationAndCountryUseOfficialIdentifiers',
  'NativeRangeUsesBoundedLengthAndExactTail','NativeResourceLoaderReadsValidatedVideo',
  'PackageInfoUsesInstalledBundleVersion','TopupCallbackMatchesOnlyOwnedSchemeAndHost','TopupNativeLogAcceptsOnlyFixedPhases',

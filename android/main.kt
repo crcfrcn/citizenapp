@@ -50,24 +50,46 @@ import java.io.File
 /** 聊天通知独立于 Activity；FlutterFire 收件回调继续承担邮箱唤醒和令牌更新。 */
 class ChatNotificationService : FlutterFirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun trace(phase: String, code: String) {
+            val elapsed = android.os.SystemClock.elapsedRealtime() - started
+            Log.i("CitizenChatPush", "side=android phase=$phase code=$code elapsed_ms=$elapsed")
+        }
+        trace("receive", "entered")
         val data = message.data
-        val noticeId = data["notice_id"] ?: return
-        if (data.size != 2 || data["event"] != "chat_wake" || !noticePattern.matches(noticeId)) return
+        val noticeId = data["notice_id"]
+        if (noticeId == null || data.size != 2 || data["event"] != "chat_wake" || !noticePattern.matches(noticeId)) {
+            trace("payload", "ignored")
+            return
+        }
+        trace("payload", "accepted")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED
-        ) return
+        ) {
+            trace("permission", "denied")
+            return
+        }
 
         ensureChannel(this)
         val notifications = NotificationManagerCompat.from(this)
-        if (!notifications.areNotificationsEnabled()) return
+        if (!notifications.areNotificationsEnabled()) {
+            trace("permission", "notifications_disabled")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             getSystemService(NotificationManager::class.java)
                 ?.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
-        ) return
+        ) {
+            trace("channel", "disabled")
+            return
+        }
 
         val displayed = getSharedPreferences("chat_notifications", Context.MODE_PRIVATE)
-        if (displayed.contains(noticeId)) return
+        if (displayed.contains(noticeId)) {
+            trace("dedup", "already_displayed")
+            return
+        }
         val openApp = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -89,8 +111,10 @@ class ChatNotificationService : FlutterFirebaseMessagingService() {
             .build()
         try {
             notifications.notify(noticeId, 1, notification)
+            trace("notify", "requested")
         } catch (_: SecurityException) {
             // 系统权限可能在检查后被用户关闭。
+            trace("notify", "security_exception")
             return
         }
         val now = System.currentTimeMillis()

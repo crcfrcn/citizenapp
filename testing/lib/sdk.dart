@@ -331,7 +331,13 @@ int _testOperationId = 0;
 
 /// 替换转账界面与原生 SDK 之间的边界，夹具不自行读取链或构造交易。
 final class TestOnchainTransfers implements CitizenOnchainTransfers {
-  TestOnchainTransfers({this.preview, this.confirm, this.watch, this.read});
+  TestOnchainTransfers({
+    this.preview,
+    this.confirm,
+    this.watch,
+    this.read,
+    this.consume,
+  });
 
   final Future<CitizenOnchainTransferPreview> Function(
     CitizenOnchainTransferDraft,
@@ -346,6 +352,9 @@ final class TestOnchainTransfers implements CitizenOnchainTransfers {
     CitizenOnchainTransferPreview,
   )?
   read;
+  final Future<CitizenTransactionExecutionCompleted> Function(String, String)?
+  consume;
+  final qrCancelled = <String>[];
   final drafts = <CitizenOnchainTransferDraft>[];
   final confirmed = <String>[];
   final cancelled = <String>[];
@@ -367,6 +376,16 @@ final class TestOnchainTransfers implements CitizenOnchainTransfers {
   @override
   Future<void> cancelOnchainTransfer(String id) async {
     cancelled.add(id);
+  }
+
+  @override
+  Future<CitizenTransactionExecutionCompleted>
+  consumePreparedTransactionQrResponse(String executionId, String response) =>
+      consume!(executionId, response);
+
+  @override
+  Future<void> cancelPreparedTransactionExecution(String executionId) async {
+    qrCancelled.add(executionId);
   }
 
   @override

@@ -341,6 +341,7 @@ class _ChatTabState extends State<ChatTab> {
     setState(() {});
     String? serviceAccountId;
     String? serviceCidNumber;
+    var phase = 'read_identity';
     try {
       final identity = await _readIdentity();
       final activeWallet = widget.accountId ?? identity.accountId;
@@ -386,13 +387,15 @@ class _ChatTabState extends State<ChatTab> {
         serviceAccountId = activeWallet;
         serviceCidNumber = ownerUserId;
       }
+      phase = 'read_preview';
       await _readConversationPreviews(
         accountId: activeWallet,
         owner: ownerUserId,
         controllerGeneration: _controllerGeneration,
         refreshRemote: syncFirst,
       );
-    } catch (error) {
+    } catch (error, stack) {
+      logChatPreviewFailure('tab', phase, error, stack);
       if (mounted && generation == _reloadGeneration) {
         debugPrint(
           '[ChatTrace] direction=local stage=preview code=${chatDiagnosticCode(error)}',

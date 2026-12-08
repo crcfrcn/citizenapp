@@ -4,11 +4,12 @@ part of '../chat.dart';
 
 // 搜索本机会话、联系人及已解密聊天记录。 / Search for this opportunity, contacts and decrypted chat records.
 
-typedef GroupChatOpener = Future<void> Function(
-  BuildContext context, {
-  required String groupId,
-  required String title,
-});
+typedef GroupChatOpener =
+    Future<void> Function(
+      BuildContext context, {
+      required String groupId,
+      required String title,
+    });
 
 /// 聊天搜索页：一个输入框，三段结果 —— 会话 / 联系人 / 聊天记录。 / Chat search page: one input box, three results - session / contact / chat record.
 ///
@@ -143,6 +144,7 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
       _searching = false;
       _error = null;
     });
+    var phase = 'read_identity';
     try {
       final source = _currentUserContext;
       final identity = source != null ? await source.resolve() : null;
@@ -152,6 +154,7 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
         throw StateError('本机身份不可用');
       }
       if (!mounted || generation != _loadGeneration) return;
+      phase = 'prepare_blocks';
       unawaited(
         _loadChatBlocks(
           _blocksApi,
@@ -160,11 +163,13 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
           account,
         ),
       );
+      phase = 'read_preview';
       final conversations = await store.readConversationPreviews(
         ownerUserId: cid,
         currentAccountId: account,
       );
       if (!mounted || generation != _loadGeneration) return;
+      phase = 'finish_load';
       List<UserContact> contacts;
       try {
         contacts = await contactsService?.getContacts() ?? const [];
@@ -180,7 +185,8 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
         _loading = false;
       });
       if (_query.isNotEmpty) unawaited(_onQueryChanged(_query));
-    } on Object {
+    } on Object catch (error, stack) {
+      logChatPreviewFailure('search', phase, error, stack);
       if (mounted && generation == _loadGeneration) {
         setState(() {
           _loading = false;
@@ -353,8 +359,9 @@ class _ChatSearchPageState extends State<ChatSearchPage> {
                   color: AppTheme.textSecondary,
                 ),
                 title: item.contactRemark.isEmpty
-                    ? ProfilePresentation.forIdentityKey(item.cidNumber)
-                          .fallbackName
+                    ? ProfilePresentation.forIdentityKey(
+                        item.cidNumber,
+                      ).fallbackName
                     : item.contactRemark,
                 subtitle: formatIdentityCidText(item.cidNumber),
                 onTap: () => unawaited(_openContact(item)),

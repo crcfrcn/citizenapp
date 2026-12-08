@@ -901,6 +901,9 @@ abstract interface class CitizenOnchainTransfers {
   );
   Future<CitizenTransactionExecution> confirmOnchainTransfer(String id);
   Future<void> cancelOnchainTransfer(String id);
+  Future<CitizenTransactionExecutionCompleted>
+  consumePreparedTransactionQrResponse(String executionId, String response);
+  Future<void> cancelPreparedTransactionExecution(String executionId);
   Future<CitizenTransactionHistoryRecord?> getOnchainTransferRecord(
     CitizenOnchainTransferPreview transfer,
   );
@@ -1416,6 +1419,41 @@ final class CitizenRuntimeContext {
           }, metadata),
         ),
       );
+
+  List<Uint8List> cidBindingKeys(String cid) =>
+      (jsonDecode(
+                utf8.decode(
+                  _chainCodec({'op': 'cid_binding_keys', 'cid': cid}, metadata),
+                ),
+              )
+              as List)
+          .map(_bytes)
+          .toList(growable: false);
+
+  ({Uint8List account, int revision, List<Uint8List> backups})?
+  decodeCidBinding(List<Uint8List?> rows) {
+    final decoded = jsonDecode(
+      utf8.decode(
+        _chainCodec({'op': 'decode_cid_binding', 'rows': rows}, metadata),
+      ),
+    );
+    if (decoded == null) return null;
+    final binding = _map(decoded);
+    return (
+      account: _bytes(binding['account']),
+      revision: int.parse(binding['revision'] as String),
+      backups: (binding['backups'] as List).map(_bytes).toList(growable: false),
+    );
+  }
+
+  bool verifyCidBinding(String cid, int count, List<Uint8List?> rows) =>
+      _chainCodec({
+        'op': 'verify_cid_binding',
+        'cid': cid,
+        'count': count,
+        'rows': rows,
+      }).single ==
+      1;
 
   /// 纯解码使用此 context 的 metadata，链上来源由 getFinalizedEvents 核验。 / Pure decoding uses the metadata of this context, and the on-chain source is verified by getFinalizedEvents.
   List<CitizenSystemEvent> decodeSystemEvents(Uint8List bytes) {
@@ -3186,11 +3224,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
     CitizenOnchainTransferDraft? draft,
   }) => Uint8List.fromList(
     utf8.encode(
-      jsonEncode({
-        'op': op,
-        if (id != null) 'transferId': id,
-        if (draft != null) 'draft': draft._wire(),
-      }),
+      jsonEncode({'op': op, 'transferId': ?id, 'draft': ?draft?._wire()}),
     ),
   );
 
@@ -3296,6 +3330,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
   ) async => _readTransaction(
     await _call('executePreparedTransaction', {'preparationId': id}),
   );
+  @override
   Future<CitizenTransactionExecutionCompleted>
   consumePreparedTransactionQrResponse(
     String executionId,
@@ -3314,6 +3349,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
     return value;
   }
 
+  @override
   Future<void> cancelPreparedTransactionExecution(String id) async {
     await _call('cancelPreparedTransactionExecution', {'executionId': id});
   }
@@ -4275,7 +4311,7 @@ Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
           continue;
         }
         previous = record;
-          output.add(record);
+        output.add(record);
         switch (record.status) {
           case CitizenTransactionHistoryStatus.poolRejected:
           case CitizenTransactionHistoryStatus.finalizedSuccess:

@@ -472,33 +472,22 @@ class CitizenIdentityChainReader {
         context.block.number != block.number) {
       throw StateError('CID 绑定读取需要同一最终区块的 Runtime');
     }
-    final key = (scale: encodeBoundedBytes(utf8.encode(cid)));
-    final rows = await _getStorageBatch(block, [
-      context.storageKey('Identity', 'AccountIdByCid', [key]),
-      context.storageKey('Identity', 'CidRegistry', [key]),
-      context.storageKey('Identity', 'BindingRevisionByCid', [key]),
-      _backupAccountsKey(key.scale),
-    ]);
-    final account = rows[0], revision = _decodeU64(rows[2]);
-    if (account == null ||
-        account.length != 32 ||
-        !cidRecordIsActive(rows[1]) ||
-        revision <= 0) {
-      return null;
-    }
-    final backups = _decodeBackups(account, rows[3]);
+    final rows = await _getStorageBatch(block, context.cidBindingKeys(cid));
+    final binding = context.decodeCidBinding(rows);
+    if (binding == null) return null;
+    final account = binding.account;
+    final backups = binding.backups;
     final reverse = await _getStorageBatch(block, [
       for (final member in [account, ...backups])
         context.storageKey('Identity', 'CidByAccountId', [member]),
     ]);
-    if (reverse.length != backups.length + 1 ||
-        reverse.any((value) => decodeCidNumber(value) != cid)) {
+    if (!context.verifyCidBinding(cid, backups.length + 1, reverse)) {
       return null;
     }
     return CitizenBindingChainSnapshot(
       cidNumber: cid,
       accountId: account,
-      bindRev: revision,
+      bindRev: binding.revision,
       block: block,
       backups: backups,
     );
@@ -524,31 +513,23 @@ class CitizenIdentityChainReader {
     final finalized = at ?? await _getFinalizedHead();
     final context = await _getRuntimeContext(finalized);
 
-    final cidByAccountIdKey = context.storageKey(
-      'Identity',
-      'CidByAccountId',
-      [accountId],
-    );
+    final cidByAccountIdKey = context.storageKey('Identity', 'CidByAccountId', [
+      accountId,
+    ]);
     final cidRaw = await _getStorage(finalized, cidByAccountIdKey);
     final cidNumber = decodeCidNumber(cidRaw);
     if (cidNumber == null) return null;
 
     final cidScale = (scale: encodeBoundedBytes(utf8.encode(cidNumber)));
-    final accountIdByCidKey = context.storageKey(
-      'Identity',
-      'AccountIdByCid',
-      [cidScale],
-    );
-    final cidRegistryKey = context.storageKey(
-      'Identity',
-      'CidRegistry',
-      [cidScale],
-    );
-    final votingKey = context.storageKey(
-      'Identity',
-      'VotingIdentityByCid',
-      [cidScale],
-    );
+    final accountIdByCidKey = context.storageKey('Identity', 'AccountIdByCid', [
+      cidScale,
+    ]);
+    final cidRegistryKey = context.storageKey('Identity', 'CidRegistry', [
+      cidScale,
+    ]);
+    final votingKey = context.storageKey('Identity', 'VotingIdentityByCid', [
+      cidScale,
+    ]);
     final candidateKey = context.storageKey(
       'Identity',
       'CandidateIdentityByCid',
@@ -596,8 +577,11 @@ class CitizenIdentityChainReader {
       }
     }
     final binding = CitizenBindingChainSnapshot(
-      cidNumber: cidNumber, accountId: boundAccountId, bindRev: bindRev,
-      block: finalized, backups: backups,
+      cidNumber: cidNumber,
+      accountId: boundAccountId,
+      bindRev: bindRev,
+      block: finalized,
+      backups: backups,
     );
 
     // CID 闭环成立。VotingIdentity 键不存在或布局损坏 → 匿名已注册(安全降级,只暴露 CID)。 / CID closed loop is established. VotingIdentity key does not exist or the layout is damaged → Anonymous has been registered (secure downgrade, only CID is exposed).
@@ -641,18 +625,20 @@ class CitizenIdentityChainReader {
   }
 
   // 查询固定的 Blake2_128Concat 存储键；旧区块没有副账户存储时返回空值。 / Query the fixed storage key; older blocks without backup storage return null.
-  static Uint8List _backupAccountsKey(Uint8List cidScale) => Uint8List.fromList([
-    ...CitizenScale.storagePrefix('Identity', 'BackupAccountsByCid'),
-    ...CitizenScale.blake2b128(cidScale),
-    ...cidScale,
-  ]);
+  static Uint8List _backupAccountsKey(Uint8List cidScale) =>
+      Uint8List.fromList([
+        ...CitizenScale.storagePrefix('Identity', 'BackupAccountsByCid'),
+        ...CitizenScale.blake2b128(cidScale),
+        ...cidScale,
+      ]);
 
   static List<Uint8List> _decodeBackups(Uint8List main, Uint8List? raw) {
     if (raw == null) return const [];
     if (raw.length != 64) throw const FormatException('CID 副账户编码无效');
     final first = Uint8List.sublistView(raw, 0, 32);
     final second = Uint8List.sublistView(raw, 32);
-    if (_sameBytes(main, first) || _sameBytes(main, second) ||
+    if (_sameBytes(main, first) ||
+        _sameBytes(main, second) ||
         _sameBytes(first, second)) {
       throw const FormatException('CID 绑定账户重复');
     }

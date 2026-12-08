@@ -868,7 +868,7 @@ class TopupReceipt {
   String get message => state == 'exception'
       ? '充值处理异常，请核实原订单'
       : state == 'paid'
-      ? '服务端已发回完成结果'
+      ? '已完成'
       : '发币请求已受理，等待完成结果';
 }
 

@@ -676,7 +676,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           remark: remark,
         ),
       );
-      if (!matchesForm()) {
+      if (!mounted || !matchesForm()) {
         await release(preview.transferId);
         return;
       }
@@ -759,7 +759,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         ],
       ),
     );
-    if (confirmed != true || !matchesForm()) {
+    if (confirmed != true || !mounted || !matchesForm()) {
       await release(preview.transferId);
       return;
     }
@@ -835,23 +835,20 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           final started = await sdk.confirmOnchainTransfer(preview.transferId);
           confirmationAccepted = true;
           return completeCitizenTransaction(
-          started,
-          requestResponse: (pending) {
-            paymentStep = OnchainPaymentStep.externalSignature;
-            if (!mounted) return Future<String?>.value();
-            return showCitizenSdkQrResponse(
-              context,
-              request: pending.qrRequest,
-              expiresAt: BigInt.from(
-                pending.expiresAt.millisecondsSinceEpoch ~/ 1000,
-              ),
-            );
-          },
-          consumeResponse: (id, response) => context
-              .read<CitizenSdk>()
-              .consumePreparedTransactionQrResponse(id, response),
-          cancelExecution: (id) =>
-              context.read<CitizenSdk>().cancelPreparedTransactionExecution(id),
+            started,
+            requestResponse: (pending) {
+              paymentStep = OnchainPaymentStep.externalSignature;
+              if (!mounted) return Future<String?>.value();
+              return showCitizenSdkQrResponse(
+                context,
+                request: pending.qrRequest,
+                expiresAt: BigInt.from(
+                  pending.expiresAt.millisecondsSinceEpoch ~/ 1000,
+                ),
+              );
+            },
+            consumeResponse: sdk.consumePreparedTransactionQrResponse,
+            cancelExecution: sdk.cancelPreparedTransactionExecution,
           );
         },
       );

@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:chat/error.dart';
 import 'package:chat/group/members.dart';
 import 'package:chat/message/content.dart';
 import 'package:chat/models.dart';
@@ -10,7 +11,79 @@ import 'package:citizen_network/message.dart';
 import 'package:citizen_storage/chat.dart';
 import 'package:citizen_user/context.dart' show IdentityBinding;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:isar_community/isar.dart';
+
+/// iOS 实机诊断只输出受控阶段、错误类别和设备本地行号。
+void logChatPreviewFailure(
+  String source,
+  String phase,
+  Object error,
+  StackTrace stack, {
+  int? row,
+}) {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+  final message = switch (error) {
+    StateError() => error.message,
+    FormatException() => error.message,
+    UnsupportedError() => error.message,
+    _ => null,
+  };
+  const details = {
+    '本机身份不可用',
+    '聊天公开绑定不完整',
+    'Chat 写入门闩尚未显式激活',
+    'Chat binding 与持久写入门闩不一致',
+    'Chat 持久绑定门闩结构损坏',
+    'Chat 持久绑定门闩缺失',
+    'Chat 绑定 token 已过期',
+    'Chat 公开绑定尚未激活',
+    'Chat 公开绑定已变化',
+    '群会话缺少群记录',
+    'Cannot modify an unmodifiable list',
+    '禁止在 ChatIsar 操作回调内再次进入 ChatIsar；请先返回快照，再执行后续工作。',
+  };
+  final platformCode =
+      error is PlatformException &&
+          RegExp(r'^[a-zA-Z][a-zA-Z0-9_.:-]{0,39}$').hasMatch(error.code)
+      ? error.code
+      : null;
+  final storageFailure =
+      error is PlatformException && platformCode == 'data_storage_unavailable'
+      ? _chatPreviewStorageFailure(error.details)
+      : '';
+  final location = RegExp(
+    r'package:[a-zA-Z0-9_./-]+\.dart:\d+:\d+',
+  ).firstMatch(stack.toString())?.group(0);
+  debugPrintSynchronously(
+    '[ChatPreview] source=$source phase=$phase type=${error.runtimeType} '
+    'code=${platformCode ?? chatDiagnosticCode(error)} '
+    'row=${row ?? "-"} at=${location ?? "-"}'
+    '${details.contains(message) ? " detail=$message" : ""}$storageFailure',
+  );
+}
+
+String _chatPreviewStorageFailure(Object? details) {
+  if (details is! Map) return '';
+  final stage = details['stage'];
+  final domain = details['domain'];
+  final code = details['code'];
+  const stages = {
+    'support_directory',
+    'data_directory_create',
+    'data_directory_protect',
+  };
+  const domains = {
+    'NSCocoaErrorDomain',
+    'NSPOSIXErrorDomain',
+    'NSOSStatusErrorDomain',
+    'other',
+  };
+  if (!stages.contains(stage) || !domains.contains(domain) || code is! int) {
+    return '';
+  }
+  return ' native_stage=$stage native_domain=$domain native_code=$code';
+}
 
 // 按绑定门闩管理本机聊天、设备路由、消息和队列持久化。 / Manage local chat, device routing, message and queue persistence by binding latch.
 
@@ -481,61 +554,77 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     required String ownerUserId,
     required String currentAccountId,
   }) async {
-    // 空会话库是新用户的正常状态。先只读 ChatIsar；本 user ID 没有任何行时 / An empty conversation database is normal for a new user. Read ChatIsar only at first; if there are no rows for this user ID,
-    // 直接返回，不启动任何钱包或网络操作。 / Return directly without starting any wallet or network operation.
-    final candidates = await _chatIsar.read((isar) async {
-      final rows = await isar.chatConversationEntitys
-          .filter()
-          .idGreaterThan(0, include: true)
-          .findAll();
-      return rows
-          .where((row) => row.ownerUserId == ownerUserId)
-          .toList(growable: false);
-    });
-    if (candidates.isEmpty) {
-      return const <ChatConversationPreview>[];
-    }
-    final binding = await _resolveBinding(
-      ownerUserId: ownerUserId,
-      currentAccountId: currentAccountId,
-    );
-    final readToken = await captureBindingFenceToken(binding);
-    final rows = candidates
-        .where(
-          (row) =>
-              row.bindingRevision == binding.bindingRevision &&
-              row.accountId == binding.accountId,
-        )
-        .toList(growable: false);
-    if (rows.isEmpty) {
-      return const <ChatConversationPreview>[];
-    }
-    rows.sort((a, b) {
-      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
-      return b.updatedAtMillis.compareTo(a.updatedAtMillis);
-    });
-
-    final out = <ChatConversationPreview>[];
-    for (final row in rows) {
-      final title = await _chatIsar.read((isar) async {
-        if (row.conversationKind != 'group') {
-          return row.title;
-        }
-        final group = await isar.chatGroupEntitys.getByOwnerUserIdGroupId(
-          ownerUserId,
-          row.conversationId,
-        );
-        if (group == null) {
-          throw StateError('群会话缺少群记录');
-        }
-        return group.groupName;
+    var phase = 'query_rows';
+    int? rowId;
+    try {
+      // 空会话库是新用户的正常状态。先只读 ChatIsar；本 user ID 没有任何行时 / An empty conversation database is normal for a new user. Read ChatIsar only at first; if there are no rows for this user ID,
+      // 直接返回，不启动任何钱包或网络操作。 / Return directly without starting any wallet or network operation.
+      final candidates = await _chatIsar.read((isar) async {
+        final rows = await isar.chatConversationEntitys
+            .filter()
+            .idGreaterThan(0, include: true)
+            .findAll();
+        return rows
+            .where((row) => row.ownerUserId == ownerUserId)
+            .toList(growable: false);
       });
-      out.add(
-        _conversationPreviewFromEntity(row, row.lastMessageSummary, title),
+      if (candidates.isEmpty) {
+        return const <ChatConversationPreview>[];
+      }
+      phase = 'resolve_binding';
+      final binding = await _resolveBinding(
+        ownerUserId: ownerUserId,
+        currentAccountId: currentAccountId,
       );
+      phase = 'capture_fence';
+      final readToken = await captureBindingFenceToken(binding);
+      phase = 'filter_rows';
+      final rows = candidates
+          .where(
+            (row) =>
+                row.bindingRevision == binding.bindingRevision &&
+                row.accountId == binding.accountId,
+          )
+          .toList(growable: false);
+      if (rows.isEmpty) {
+        return const <ChatConversationPreview>[];
+      }
+      phase = 'sort_rows';
+      rows.sort((a, b) {
+        if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+        return b.updatedAtMillis.compareTo(a.updatedAtMillis);
+      });
+
+      final out = <ChatConversationPreview>[];
+      for (final row in rows) {
+        rowId = row.id;
+        phase = 'read_title';
+        final title = await _chatIsar.read((isar) async {
+          if (row.conversationKind != 'group') {
+            return row.title;
+          }
+          final group = await isar.chatGroupEntitys.getByOwnerUserIdGroupId(
+            ownerUserId,
+            row.conversationId,
+          );
+          if (group == null) {
+            throw StateError('群会话缺少群记录');
+          }
+          return group.groupName;
+        });
+        phase = 'map_summary';
+        out.add(
+          _conversationPreviewFromEntity(row, row.lastMessageSummary, title),
+        );
+      }
+      rowId = null;
+      phase = 'validate_fence';
+      await validateBindingFenceToken(readToken);
+      return List<ChatConversationPreview>.unmodifiable(out);
+    } on Object catch (error, stack) {
+      logChatPreviewFailure('store', phase, error, stack, row: rowId);
+      rethrow;
     }
-    await validateBindingFenceToken(readToken);
-    return List<ChatConversationPreview>.unmodifiable(out);
   }
 
   /// 置顶仅修改当前绑定围栏内的本机会话，不改变消息时间和未读数。 / Pinned only modifies the current opportunity in the current binding fence, and does not change the message time and unread number.

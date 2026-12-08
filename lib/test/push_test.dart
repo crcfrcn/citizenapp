@@ -1,9 +1,11 @@
 // 验证推送接口与归属合同。 / Verify the push interface and the attribution contract.
 
 import 'package:citizen_system/push.dart';
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'package:chat/push.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizen_testing/fixture.dart';
@@ -118,6 +120,80 @@ void main() {
     );
     expect(source, contains('if (apiKey.isEmpty ||'));
     expect(source, contains('apiKey: apiKey'));
+  });
+
+  testWidgets('Android 推送登记五次后等待恢复信号，成功后停止退避', (tester) async {
+    final network = StreamController<bool>.broadcast(sync: true);
+    int calls = 0;
+    final registration = AndroidPushRegistration(
+      network: network.stream,
+      tokenChanges: const Stream.empty(),
+      register: () async {
+        if (++calls <= 5) throw StateError('合成令牌未就绪');
+      },
+    );
+    addTearDown(network.close);
+    addTearDown(registration.dispose);
+    registration.start();
+    await tester.pump();
+    expect(calls, 1);
+    for (final seconds in [1, 2, 4, 8]) {
+      await tester.pump(Duration(seconds: seconds));
+    }
+    expect(calls, 5);
+    await tester.pump(const Duration(minutes: 1));
+    expect(calls, 5);
+    network.add(false);
+    await tester.pump();
+    expect(calls, 5);
+    network.add(true);
+    await tester.pump();
+    expect(calls, 6);
+    await tester.pump(const Duration(minutes: 1));
+    expect(calls, 6);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(calls, 7);
+  });
+
+  testWidgets('Android 推送登记合并并发触发并接续最新令牌，关闭后不再登记', (tester) async {
+    final network = StreamController<bool>.broadcast(sync: true);
+    final tokens = StreamController<AppPushToken>.broadcast(sync: true);
+    final first = Completer<void>();
+    const update = AppPushToken(
+      provider: 'fcm',
+      token: 'synthetic-token',
+      apnsEnvironment: null,
+    );
+    int calls = 0;
+    final registration = AndroidPushRegistration(
+      network: network.stream,
+      tokenChanges: tokens.stream,
+      register: () async {
+        if (++calls == 1) await first.future;
+      },
+    );
+    addTearDown(network.close);
+    addTearDown(tokens.close);
+    addTearDown(registration.dispose);
+    registration.start();
+    await tester.pump();
+    expect(calls, 1);
+    network.add(true);
+    tokens.add(update);
+    tokens.add(update);
+    await tester.pump();
+    expect(calls, 1);
+    first.complete();
+    await tester.pump();
+    expect(calls, 2);
+    registration.dispose();
+    network.add(false);
+    network.add(true);
+    tokens.add(update);
+    await tester.pump(const Duration(minutes: 1));
+    expect(calls, 2);
   });
 
   test('只接受无内容聊天唤醒载荷', () {

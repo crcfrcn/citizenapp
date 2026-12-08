@@ -1484,6 +1484,7 @@ class ChatRuntime {
            ),
        _store = store ?? ChatStore(),
        _preferences = preferences,
+       _appPushService = appPushService,
        _stateStoreFactory = stateStoreFactory,
        _cryptoFactory = cryptoFactory,
        _transportFactory =
@@ -1576,6 +1577,9 @@ class ChatRuntime {
   final SquareSessionProvider? squareSessionProvider;
   final SubscriptionService? subscriptionService;
   final ChatPushService _pushService;
+  final AppPushService? _appPushService;
+  ({String accountId, AndroidPushRegistration registration})?
+  _androidPushRegistration;
   final void Function()? onClosing;
 
   ChatPushService get push => _pushService;
@@ -2182,6 +2186,8 @@ class ChatRuntime {
 
   Future<void> _close() async {
     _closed = true;
+    _androidPushRegistration?.registration.dispose();
+    _androidPushRegistration = null;
     for (final timer in _mailboxRetryTimers.values) {
       timer.cancel();
     }
@@ -2779,6 +2785,10 @@ class ChatRuntime {
     // 只能由明确的 converge/commit/discard 成功路径重新放行。 / It can only be re-released by the clear converge/commit/discard success path.
     _blockedAccountIds.add(accountId);
     _accountGenerations[accountId] = (_accountGenerations[accountId] ?? 0) + 1;
+    if (_androidPushRegistration?.accountId == accountId) {
+      _androidPushRegistration?.registration.dispose();
+      _androidPushRegistration = null;
+    }
     _mailboxRetryTimers.remove(accountId)?.cancel();
     _mailboxRetryAttempts.remove(accountId);
     _mailboxDrainRequested.remove(accountId);
@@ -5443,10 +5453,12 @@ class ChatRuntime {
           await refreshMailboxFromCallback();
         }, ordered: false),
       );
-      final tokenSubscription = push.tokenChanges.listen(
-        (_) => unawaited(refreshPushFromCallback()),
-      );
-      session.attachTokenSubscription(tokenSubscription.cancel);
+      if (!Platform.isAndroid) {
+        final tokenSubscription = push.tokenChanges.listen(
+          (_) => unawaited(refreshPushFromCallback()),
+        );
+        session.attachTokenSubscription(tokenSubscription.cancel);
+      }
       // 真实物理连接交接完成后，由Hub唯一唤醒账户出站；不在初始化里重复补发。 / After the real physical connection handover is completed, the Hub is the only one to wake up the account out of the station; do not repeat the reissue in the initialization.
       _ensureActive();
       session.ensureOpen();
@@ -5818,6 +5830,9 @@ class ChatRuntime {
           }
           _accountContextKeys[account.accountId] = contextKey;
           _readyContexts[contextKey] = context;
+          if (Platform.isAndroid && !_receiveOnly) {
+            _startAndroidPushRegistration(context, generation);
+          }
           return context;
         })
         .whenComplete(() {
@@ -5948,15 +5963,17 @@ class ChatRuntime {
       }
       rethrow;
     }
-    try {
-      await _ensurePushEndpointWithRetry(
-        account: account,
-        identity: identity,
-        prefs: prefs,
-        transport: transport,
-      );
-    } catch (_) {
-      // 推送端点暂时不可用不能破坏已经建立的端到端加密会话。 / The push endpoint is temporarily unavailable and cannot destroy the established end-to-end encryption session.
+    if (!Platform.isAndroid) {
+      try {
+        await _ensurePushEndpointWithRetry(
+          account: account,
+          identity: identity,
+          prefs: prefs,
+          transport: transport,
+        );
+      } catch (_) {
+        // 推送端点暂时不可用不能破坏已经建立的端到端加密会话。
+      }
     }
     return _ChatServiceContext(transport: transport);
   }
@@ -5967,11 +5984,42 @@ class ChatRuntime {
     _transportsPendingDisposal.remove(transport);
   }
 
+  void _startAndroidPushRegistration(
+    ChatRuntimeAccountContext context,
+    int generation,
+  ) {
+    _androidPushRegistration?.registration.dispose();
+    final account = context.account;
+    Future<void> requireCurrent() =>
+        _requireCurrentAccount(account, generation);
+
+    final registration = AndroidPushRegistration(
+      network: _appPushService?.networkAvailability ?? const Stream.empty(),
+      tokenChanges: push.tokenChanges,
+      register: () => _runRuntimeOperation(() async {
+        await requireCurrent();
+        await _ensurePushEndpoint(
+          account: account,
+          identity: context.identity,
+          prefs: await _prefs,
+          transport: context.transport,
+          requireCurrent: requireCurrent,
+        );
+      }),
+    );
+    _androidPushRegistration = (
+      accountId: account.accountId,
+      registration: registration,
+    );
+    registration.start();
+  }
+
   Future<void> _ensurePushEndpoint({
     required ChatRuntimeAccount account,
     required ChatDevice identity,
     required SharedPreferences prefs,
     required ChatServiceTransport transport,
+    Future<void> Function()? requireCurrent,
   }) async {
     final pushCacheKey = _pushRegistrationCacheKey(account, identity);
     final expiresCacheKey = '$pushCacheKey.expires_at';
@@ -5979,7 +6027,8 @@ class ChatRuntime {
     final now = DateTime.now().millisecondsSinceEpoch;
     final cachedPushRegistration = prefs.getString(pushCacheKey) ?? '';
     AppPushToken? pushToken;
-    if (cachedExpiresAt - _pushEndpointRefreshSkewMillis > now &&
+    if (!Platform.isAndroid &&
+        cachedExpiresAt - _pushEndpointRefreshSkewMillis > now &&
         cachedPushRegistration.isNotEmpty) {
       try {
         pushToken = await _readPushToken();
@@ -5991,9 +6040,9 @@ class ChatRuntime {
       // Token 可读时继续幂等登记，修复服务端删除失效端点后的永久失联。 / When the token is available, continue idempotent registration to restore connectivity after the server removes an invalid endpoint.
       // Token 可读时始终继续幂等登记，不能用本机缓存推断服务端端点仍存在。 / Whenever the token is available, always continue idempotent registration; a local cache cannot prove that the server endpoint still exists.
     }
-    // 首次登记仍必须取得真实平台 Token；失败交由本地待发送 / The first registration must still obtain the real platform Token; failure is to be sent locally.
-    // 队列保留消息并在下一次重连重试，禁止伪造占位 Token。 / The queue keeps the message and retrys again next time. It is forbidden to forge a placeholder.
+    // 端点登记必须使用平台返回的真实令牌；失败由调用侧的登记重试处理。
     pushToken ??= await _readPushToken();
+    await requireCurrent?.call();
 
     final expiresAt = DateTime.now().toUtc().add(_pushEndpointTtl);
     await transport.registerPushEndpoint(
@@ -6002,6 +6051,7 @@ class ChatRuntime {
       apnsEnvironment: pushToken.apnsEnvironment,
       expiresAtMillis: expiresAt.millisecondsSinceEpoch,
     );
+    await requireCurrent?.call();
     await prefs.setInt(expiresCacheKey, expiresAt.millisecondsSinceEpoch);
     await prefs.setString(
       pushCacheKey,
@@ -6009,7 +6059,7 @@ class ChatRuntime {
     );
   }
 
-  /// 启动、恢复和 Token 更新共用一次有界重试；平台 Token 尚未就绪不能永久跳过登记。 / Startup, recovery and Token update share a bounded retry; the platform Token cannot be permanently skipped registration if it is not ready.
+  /// Apple 端点在启动和令牌更新时沿用既有有界重试。
   Future<void> _ensurePushEndpointWithRetry({
     required ChatRuntimeAccount account,
     required ChatDevice identity,

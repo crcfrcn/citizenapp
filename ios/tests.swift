@@ -47,6 +47,32 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
   }
 
+  func testChatProtectionToleratesOnlyDisappearedNonDatabaseChild() throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("chat-enumeration-" + UUID().uuidString)
+    try manager.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? manager.removeItem(at: root) }
+    let temporary = root.appendingPathComponent("attachment.part")
+    try Data().write(to: temporary)
+    let child = try XCTUnwrap(manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first)
+    try manager.removeItem(at: temporary)
+    try ChatStorageChannel.protectDataChild(child) { _ in throw CocoaError(.fileNoSuchFile) }
+
+    let database = root.appendingPathComponent("chat.isar")
+    XCTAssertThrowsError(try ChatStorageChannel.protectDataChild(database) { _ in
+      throw CocoaError(.fileNoSuchFile)
+    }) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileNoSuchFile) }
+
+    XCTAssertThrowsError(try ChatStorageChannel.protectDataChild(child) { _ in
+      throw CocoaError(.fileWriteNoPermission)
+    }) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteNoPermission) }
+
+    try manager.createSymbolicLink(at: temporary, withDestinationURL: database)
+    XCTAssertThrowsError(try ChatStorageChannel.protectDataChild(child) { _ in
+      throw CocoaError(.fileNoSuchFile)
+    }) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileNoSuchFile) }
+  }
+
 
 
   func testStoreRegistrationAndCountryUseOfficialIdentifiers() {

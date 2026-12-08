@@ -19,6 +19,7 @@ void _registerComposerActionPanel() {
       ),
     );
     expect(find.byType(InkWell), findsNWidgets(7));
+    final actionColors = <Color>{};
     for (final action in ChatComposerAction.values) {
       final button = find.byKey(ValueKey('chat-action-${action.name}'));
       final frame = find.descendant(
@@ -32,9 +33,16 @@ void _registerComposerActionPanel() {
       expect(frameSize.width, frameSize.height);
       final decoration =
           tester.widget<Container>(frame).decoration! as BoxDecoration;
-      expect((decoration.border! as Border).top.width, greaterThan(0));
+      final side = (decoration.border! as Border).top;
+      expect(side.width, greaterThan(0));
       expect(decoration.borderRadius, isNot(BorderRadius.zero));
+      final icon = find.descendant(of: button, matching: find.byType(Icon));
+      final label = find.descendant(of: button, matching: find.byType(Text));
+      expect(tester.widget<Icon>(icon).color, side.color);
+      expect(tester.widget<Text>(label).style?.color, side.color);
+      actionColors.add(side.color);
     }
+    expect(actionColors, hasLength(7));
     await tester.tap(find.byKey(const ValueKey('chat-action-gallery')));
     expect(actions, [ChatComposerAction.gallery]);
   });

@@ -215,7 +215,8 @@ final class WalletTransactionHistoryService {
       } on Object {
         AppLog.d('[TransactionHistory] submission_watch_close_failed');
       }
-      if (_current(epoch) && (reported == null || !terminal(reported!.status))) {
+      if (_current(epoch) &&
+          (reported == null || !terminal(reported!.status))) {
         try {
           final latest = await sdk.getOnchainTransferRecord(transfer);
           if (latest != null) await save(latest);
@@ -280,8 +281,9 @@ final class WalletTransactionHistoryService {
     if (_stopped || !_foreground || accounts?.isEmpty == true) {
       return Future<void>.value();
     }
-    if (!_active)
+    if (!_active) {
       return start().then((_) => _sync(accounts, _epoch, minimumHeight));
+    }
     return _sync(accounts, _epoch, minimumHeight);
   }
 
@@ -668,8 +670,9 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
   /// 只排队；列表继续由本机流水监听刷新。
   Future<void> refreshTxHistory() async {
     final accountId = _txAutoAccountId;
-    if (accountId != null && mounted)
+    if (accountId != null && mounted) {
       requestWalletRefresh(context, [accountId]);
+    }
   }
 
   /// 开始/切换监听指定账户的交易记录变更;账户为空则停止监听。 / Start/switch to listen to the transaction record changes of the designated account; if the account is empty, stop listening.

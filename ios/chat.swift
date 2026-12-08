@@ -304,6 +304,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
 
 // 校验iOS聊天文件保护并管理所属状态目录和MLS原生库接线。 / Check the iOS chat file to protect and manage the status directory and MLS native library wiring.
 
+import Darwin
 import Foundation
 import MLS
 
@@ -452,12 +453,23 @@ final class ChatStorageChannel {
     }
     if resource.isDirectory == true {
       for child in try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
-        try protectOwnedData(child)
+        try protectDataChild(child, protect: protectOwnedData)
       }
     }
   }
 
-
-
-
+  /// 枚举后消失的非数据库子项无需再保护；仍存在的文件（含链接）必须完成原校验。
+  static func protectDataChild(_ child: URL, protect: (URL) throws -> Void) throws {
+    do {
+      try protect(child)
+    } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+      guard child.lastPathComponent != "chat.isar" else { throw error }
+      let disappeared = child.withUnsafeFileSystemRepresentation { path in
+        guard let path else { return false }
+        var info = stat()
+        return lstat(path, &info) == -1 && errno == ENOENT
+      }
+      if !disappeared { throw error }
+    }
+  }
 }

@@ -1,9 +1,11 @@
 // 系统推送服务及端点模型。 / System push service and endpoint model.
 
+import 'dart:async';
 import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 // 管理Firebase推送、系统令牌及原生网络可用性事件。 / Manage Firebase push, system token and native network availability events.
 
@@ -33,10 +35,13 @@ FirebaseOptions _firebaseOptions() {
   );
 }
 
-Future<void> ensureAppFirebaseReady() async {
-  if (Firebase.apps.isEmpty) {
-    await Firebase.initializeApp(options: _firebaseOptions());
-  }
+Future<void>? _firebaseInitialization;
+
+Future<void> ensureAppFirebaseReady() {
+  if (Firebase.apps.isNotEmpty) return Future<void>.value();
+  return _firebaseInitialization ??= Firebase.initializeApp(
+    options: _firebaseOptions(),
+  ).then<void>((_) {}).whenComplete(() => _firebaseInitialization = null);
 }
 
 void registerAppPushBackgroundHandler(
@@ -60,6 +65,7 @@ final class AppPushService {
   final Future<Map<String, dynamic>?> Function()? _initialLoader;
   final MethodChannel _permissionsChannel;
   Future<AppPushToken>? _initialization;
+  Future<NotificationSettings>? _androidPermission;
   Future<Map<String, dynamic>?>? _initialMessage;
   bool _initialConsumed = false;
 
@@ -88,12 +94,24 @@ final class AppPushService {
   Future<AppPushToken> initialize() {
     final current = _initialization;
     if (current != null) return current;
-    final created = _initialize();
-    _initialization = created;
-    return created.catchError((Object error, StackTrace stackTrace) {
+    late final Future<AppPushToken> created;
+    void release() {
       if (identical(_initialization, created)) _initialization = null;
-      Error.throwWithStackTrace(error, stackTrace);
-    });
+    }
+
+    created = _initialize().then(
+      (token) {
+        // Android 每次续登记从 Firebase 读取当前令牌，不复用旧进程快照。
+        if (Platform.isAndroid) release();
+        return token;
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        release();
+        Error.throwWithStackTrace(error, stackTrace);
+      },
+    );
+    _initialization = created;
+    return created;
   }
 
   Future<AppPushToken> _initialize() async {
@@ -116,7 +134,24 @@ final class AppPushService {
     await ensureAppFirebaseReady();
     final messaging = FirebaseMessaging.instance;
     if (requestPermission) {
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      if (Platform.isAndroid) {
+        try {
+          await (_androidPermission ??= messaging.requestPermission(
+            alert: true,
+            badge: true,
+            sound: true,
+          ));
+        } on Object {
+          _androidPermission = null;
+          rethrow;
+        }
+      } else {
+        await messaging.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      }
     }
     if (Platform.isIOS) {
       final token = await messaging.getAPNSToken();
@@ -135,8 +170,24 @@ final class AppPushService {
         apnsEnvironment: environment,
       );
     }
-    final token = await messaging.getToken();
+    final String? token;
+    try {
+      token = await messaging.getToken();
+    } on FirebaseException catch (error) {
+      final message = error.message ?? '';
+      final unavailable =
+          message.contains('Firebase Installations Service is unavailable') ||
+          message.contains('SERVICE_NOT_AVAILABLE');
+      debugPrint(
+        '[AppPush] platform=android stage=read_token '
+        'code=${unavailable ? "firebase_installations_unavailable" : "token_request_failed"}',
+      );
+      rethrow;
+    }
     if (token == null || token.isEmpty) {
+      debugPrint(
+        '[AppPush] platform=android stage=read_token code=token_missing',
+      );
       throw StateError('FCM Token尚未生成');
     }
     return AppPushToken(provider: 'fcm', token: token, apnsEnvironment: null);
@@ -162,6 +213,92 @@ final class AppPushService {
       _initialConsumed = true;
     }
     return data;
+  }
+}
+
+/// Android 推送登记按有效账户运行，合并在途触发与有界退避。
+final class AndroidPushRegistration {
+  AndroidPushRegistration({
+    required Future<void> Function() register,
+    required Stream<bool> network,
+    required Stream<AppPushToken> tokenChanges,
+  }) : _register = register,
+       _network = network,
+       _tokenChanges = tokenChanges;
+
+  final Future<void> Function() _register;
+  final Stream<bool> _network;
+  final Stream<AppPushToken> _tokenChanges;
+  AppLifecycleListener? _lifecycle;
+  StreamSubscription<bool>? _networkSubscription;
+  StreamSubscription<AppPushToken>? _tokenSubscription;
+  Future<void>? _flight;
+  Timer? _retry;
+  int _failures = 0;
+  bool _tokenChangedInFlight = false;
+  bool _disposed = false;
+
+  void start() {
+    if (_disposed || _lifecycle != null) return;
+    _lifecycle = AppLifecycleListener(onResume: request);
+    _networkSubscription = _network.distinct().listen((available) {
+      if (available) request();
+    });
+    _tokenSubscription = _tokenChanges.listen((_) {
+      if (_flight != null) {
+        _tokenChangedInFlight = true;
+      } else {
+        request();
+      }
+    });
+    request();
+  }
+
+  void request() {
+    if (_disposed || _flight != null) return;
+    _retry?.cancel();
+    _failures = 0;
+    _attempt();
+  }
+
+  void _attempt() {
+    if (_disposed || _flight != null) return;
+    _retry = null;
+    _flight = Future<void>.microtask(_runAttempt).whenComplete(() {
+      _flight = null;
+      if (_tokenChangedInFlight) {
+        _tokenChangedInFlight = false;
+        request();
+      }
+    });
+  }
+
+  Future<void> _runAttempt() async {
+    try {
+      await _register();
+      if (_disposed) return;
+      _failures = 0;
+      debugPrint('[AppPush] platform=android stage=register code=registered');
+    } on Object {
+      if (_disposed) return;
+      final failures = ++_failures;
+      if (failures == 5) {
+        debugPrint(
+          '[AppPush] platform=android stage=register code=retry_exhausted',
+        );
+        return;
+      }
+      _retry = Timer(Duration(seconds: 1 << (failures - 1)), _attempt);
+    }
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _retry?.cancel();
+    _lifecycle?.dispose();
+    unawaited(_networkSubscription?.cancel());
+    unawaited(_tokenSubscription?.cancel());
   }
 }
 
