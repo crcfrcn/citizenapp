@@ -9,30 +9,28 @@ import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
-import 'package:citizen_citizen/proposal/data.dart'
-    show ProposalContext, EligibleVoterTicket;
-
-import 'package:citizen_citizen/proposal/service.dart'
-    show proposalReadStage, readProposalBlock;
-import 'package:citizen_citizen/proposal/store.dart'
-    show ProposalDetailLocalStore, ProposalDetailSnapshot;
-import 'package:citizen_citizen/proposal/vote.dart'
+import 'package:citizen_citizen/institution.dart' show InstitutionInfo;
+import 'package:citizen_citizen/proposal.dart'
     show
+        EligibleVoterTicket,
         InternalVoteService,
         ProposalAdminVoteList,
+        ProposalContext,
+        ProposalDetailLocalStore,
+        ProposalDetailSnapshot,
         ProposalStatusBadge,
         ProposalVoteActions,
-        ProposalVoteProgress;
-import 'package:citizen_multisig/data.dart'
-    show
-        MultisigTransferBalanceGuard,
+        ProposalVoteProgress,
         SafetyFundProposalInfo,
         SweepProposalInfo,
-        TransferProposalInfo;
+        TransferProposalInfo,
+        proposalReadStage,
+        readProposalBlock;
+
+import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
 
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_scanner/sign.dart';
+import 'package:citizen_system/sign.dart';
 import 'package:language/language.dart';
 
 // 展示转账、安全基金或归集提案详情，协调就绪、刷新和投票。 / Display the details of the transfer, safety fund or collection proposal, and coordinate readiness, refresh and voting.

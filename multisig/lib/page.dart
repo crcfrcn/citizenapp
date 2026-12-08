@@ -1,22 +1,21 @@
 // 转账入口及发起页面。 / Transfer entrance and initiation page.
 
-import 'package:citizen_widgets/balance.dart';
-import 'package:citizen_system/security/access.dart';
+import 'package:citizen_chain/balance.dart';
+import 'package:citizen_system/security.dart';
 import 'package:citizen_system/sdk.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_widgets/progress.dart';
+import 'package:citizen_chain/progress.dart';
 import 'package:citizen_system/format.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
+import 'package:citizen_citizen/institution.dart' show InstitutionInfo;
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
 import 'package:citizen_multisig/service.dart'
     show MultisigTransferService, defaultInstitutionProposerRoleCode;
-import 'package:citizen_scanner/scan.dart';
-import 'package:citizen_scanner/sign.dart';
-import 'package:citizen_citizen/proposal/service.dart'
-    show ProposalLimitService;
+import 'package:citizen_system/scan.dart';
+import 'package:citizen_system/sign.dart';
+import 'package:citizen_citizen/proposal.dart' show ProposalLimitService;
 import 'package:language/language.dart';
 
 // 采集机构转账目标、金额和备注，核价并发起提案。 / Collect the institution transfer's recipient, amount, and memo, verify the price, and initiate the proposal.

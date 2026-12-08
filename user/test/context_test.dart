@@ -1,23 +1,22 @@
 // 验证当前用户、公开绑定及按CID持久归属。 / Verify the current user, public binding and persistent attribution according to CID.
 
-import 'package:citizen_system/security/access.dart';
-import 'package:citizen_user/security.dart'
+import 'package:citizen_system/security.dart';
+import 'package:citizen_user/user.dart'
     show AccountSecurityService, PublicIdentityRecordStore, PublicIdentityStore;
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/context.dart'
+import 'package:citizen_user/user.dart'
     show CurrentUserContext, IdentityBinding;
-import 'package:citizen_user/identity/state.dart' show IdentityBadgeSnapshot;
+import 'package:citizen_user/user.dart' show IdentityBadgeSnapshot;
 import 'dart:convert';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_storage/user.dart' as app_store show Entity;
-import 'package:citizen_citizen/public/store.dart'
-    show IsarPublicInstitutionStore;
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_testing/database.dart';
+import 'package:citizen_citizen/directory.dart'
+    show IsarPublicInstitutionStore, PublicInstitutionDto;
+import '../../storage/test/database.dart';
 
 void main() {
   group('current_user_context_test', suite78);
@@ -38,6 +37,8 @@ void suite78() {
 
   setUp(() {
     security = AccountSecurityService(
+      removeClearingBalances: (_) async => throw StateError('本测试不清理清算余额'),
+      clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
       getWalletState: _FakeWallet(
         _account(_hotId, CitizenWalletSignMode.hot),
       ).getWalletState,

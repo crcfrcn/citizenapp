@@ -1,4 +1,4 @@
-// 系统推送服务及端点模型。 / System push service and endpoint model.
+// 接收系统推送，管理推送令牌和登记。
 
 import 'dart:async';
 import 'dart:io';

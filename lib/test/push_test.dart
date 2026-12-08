@@ -1,14 +1,14 @@
-// 验证推送接口与归属合同。 / Verify the push interface and the attribution contract.
+// 验证推送分派、初始事件消费和双端推送配置。
 
 import 'package:citizen_system/push.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
-import 'package:chat/push.dart';
+import 'package:citizen_chat/transport.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citizen_testing/fixture.dart';
+import '../../system/test/fixture.dart';
 
 // 验证充值与聊天推送分派、初始事件消费及平台公开配置隔离。 / Verify the recharge and chat push distribution, initial event consumption and platform public configuration isolation.
 
@@ -26,7 +26,7 @@ String _source(String name, {String? input}) {
 
 void main() {
   test('充值通知在CID通知前独立处理，前台恢复仅调用订单模块', () {
-    final source = File('lib/app.dart').readAsStringSync();
+    final source = File('lib/main.dart').readAsStringSync();
     final shell = source.indexOf('class AppShell');
     expect(source.indexOf('final _topupUpdates'), lessThan(shell));
     expect(source, contains('widget.appPushService.foregroundMessages'));
@@ -260,7 +260,7 @@ void main() {
   });
 
   test('聊天桥不拥有Firebase配置或非聊天通知', () {
-    final source = File('chat/lib/push.dart').readAsStringSync();
+    final source = File('chat/lib/transport.dart').readAsStringSync();
     expect(source, isNot(contains('FirebaseOptions')));
     expect(source, isNot(contains('_firebaseAndroidApiKey')));
     expect(source, isNot(contains('square_post')));
@@ -268,9 +268,12 @@ void main() {
   });
 
   test('普通应用推送由CitizenServe会话登记且不使用聊天数据面', () {
-    final client = File('user/lib/api.dart').readAsStringSync();
-    final main = File('lib/app.dart').readAsStringSync();
-    expect(client, contains("_putJson('/notifications/endpoint'"));
+    final client = File('user/lib/notifications.dart').readAsStringSync();
+    final main = File('lib/main.dart').readAsStringSync();
+    expect(
+      client,
+      matches(RegExp(r"putProtectedJson\(\s*'/notifications/endpoint'")),
+    );
     expect(main, contains('registerPushEndpoint'));
     expect(main, contains("payload['kind'] == 'storage_cleanup'"));
   });
@@ -310,7 +313,8 @@ void main() {
     final names = (packages['packages'] as List)
         .map((value) => (value as Map)['name'])
         .toSet();
-    expect(names, contains('chat'));
+    expect(names, contains('citizen_chat'));
+    expect(names, isNot(contains('chat')));
     final storage = _source('ios/chat.swift');
     final app = _source('ios/app.swift');
     expect(

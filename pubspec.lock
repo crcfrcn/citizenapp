@@ -558,7 +558,7 @@ packages:
     source: hosted
     version: "0.9.1"
   flutter_chat_core:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: flutter_chat_core
       sha256: "8c46790f64f106bf6e610e2a7324b3844320e9e295867c06d45d9deb134d848d"
@@ -566,7 +566,7 @@ packages:
     source: hosted
     version: "2.9.0"
   flutter_chat_ui:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: flutter_chat_ui
       sha256: cfbaac38f429beb33d9cc1ca920ae7ccbadbed282c99335d590d61306d3a3d0f
@@ -1075,7 +1075,7 @@ packages:
     source: hosted
     version: "3.0.2"
   local_auth_android:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: local_auth_android
       sha256: fdb936d59ab945c7af297defd67bd1ed87b11b6db1bc16d01e94677a8f1c38ec
@@ -1083,7 +1083,7 @@ packages:
     source: hosted
     version: "2.0.9"
   local_auth_darwin:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: local_auth_darwin
       sha256: a8c3d4e17454111f7fd31ff72a31222359f6059f7fe956c2dcfe0f88f49826d4

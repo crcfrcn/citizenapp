@@ -13,17 +13,14 @@ dependencies:
   language:
     path: ../../citizenchain/crates/language
   citizen_citizen: any
-  citizen_scanner: any
   citizen_storage: any
   citizen_system: any
-  citizen_wallet: any
-  citizen_widgets: any
+  citizen_chain: any
   flutter:
     sdk: flutter
   isar_community: ^3.3.2
   provider: ^6.1.5+1
 
 dev_dependencies:
-  citizen_testing: any
   flutter_test:
     sdk: flutter

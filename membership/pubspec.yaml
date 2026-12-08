@@ -1,0 +1,24 @@
+name: citizen_membership
+description: 公民 App 会员与创作者订阅。
+publish_to: none
+version: 1.0.0
+resolution: workspace
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+dependencies:
+  citizen_chain: any
+  citizen_storage: any
+  citizen_system: any
+  flutter:
+    sdk: flutter
+  http: 1.6.0
+  fixnum: ^1.1.1
+  protobuf: ^6.0.0
+  isar_community: ^3.3.2
+  language:
+    path: ../../citizenchain/crates/language
+  provider: ^6.1.5+1
+dev_dependencies:
+  citizen_user: any
+  flutter_test:
+    sdk: flutter

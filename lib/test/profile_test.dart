@@ -1,11 +1,13 @@
+import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_user/user.dart' show UserMembershipHost;
+import 'package:citizen_membership/membership.dart';
 // 验证资料惰性读取和CID关注归属。 / Verify data inertial reading and CID attention attribution.
 
-import 'package:citizen_citizen/public/store.dart'
-    show IsarPublicInstitutionStore;
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_testing/database.dart';
+import 'package:citizen_citizen/directory.dart'
+    show IsarPublicInstitutionStore, PublicInstitutionDto;
+import '../../storage/test/database.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/profile/data.dart'
+import 'package:citizen_user/user.dart'
     show
         CitizenProfileApi,
         CitizenProfile,
@@ -18,9 +20,9 @@ import 'package:http/testing.dart';
 import 'dart:convert';
 import 'dart:async';
 
-import 'package:citizen_testing/membership.dart';
-import 'package:citizen_testing/chat/authentication.dart';
-import 'package:citizen_user/identity/state.dart'
+import '../../membership/test/fixtures.dart';
+import '../../chat/test/authentication.dart';
+import 'package:citizen_user/user.dart'
     show
         FinalizedIdentity,
         FinalizedIdentityResolver,
@@ -30,49 +32,46 @@ import 'package:citizen_user/identity/state.dart'
         IdentityBadgeSnapshot,
         IdentityBadgeSnapshotStore,
         MyIdService;
-import 'package:citizen_user/membership/page.dart' show MembershipPage;
 
 import 'dart:typed_data';
 
 import 'package:provider/provider.dart';
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 
 import 'dart:io';
 
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_user/context.dart'
-    show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/user.dart'
+    show
+        AccountSecurityService,
+        CurrentUser,
+        CurrentUserContext,
+        IdentityBinding,
+        SquareSessionProvider;
 
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_testing/chain.dart' as light;
-import 'package:citizen_user/creator/page.dart' show CreatorPage;
-import 'package:citizen_user/creator/service.dart'
-    show CreatorPageData, CreatorService, CreatorOverview;
+import '../../chain/test/fixtures.dart' as light;
 
-import 'package:citizen_user/membership/service.dart'
-    show MembershipRevision, SubscriptionService;
 
 import 'package:citizenapp/user.dart';
-import 'package:citizen_user/profile/page.dart'
+import 'package:citizen_user/user.dart'
     show UserQrPage, UserProfilePage, ProfileAvatar;
 
-import 'package:citizen_user/identity/session.dart'
-    show SquareSessionResolution;
+import 'package:citizen_user/user.dart' show SquareSessionResolution;
 
-import 'package:citizen_user/api.dart'
-    show SquareApiClient, SquareResourceAuthorization, SquareSession;
+import 'package:citizen_user/user.dart' show SquareApiClient;
 
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_user/identity/badge.dart' show IdentityBadge;
+import 'package:citizen_user/user.dart' show IdentityBadge;
 
-import 'package:citizen_user/identity/registration.dart'
-    show RegisterIdentitySheet;
+import 'package:citizen_user/user.dart' show RegisterIdentitySheet;
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
-import 'package:citizen_testing/profile.dart' hide sampleProfile;
-import 'package:citizen_testing/profile.dart' as fixtures;
+import '../../system/test/language.dart';
+import '../../user/test/profile.dart' hide sampleProfile;
+import '../../user/test/profile.dart' as fixtures;
 
 void main() {
+  MembershipHost.current = const UserMembershipHost();
   group('institution_follow_storage_test', _registerFollow);
   group('profile_page_lazy_chain_test', _registerProfile);
 }
@@ -222,6 +221,11 @@ class _TrackedIdentityCache extends _CachedIdentityCache {
     reads.add('identity');
     return super.resolve();
   }
+}
+
+class _ProfileAccountSecurity extends Fake implements AccountSecurityService {
+  @override
+  final revision = ValueNotifier<int>(0);
 }
 
 class _UnboundLocalUser extends _CachedIdentityCache {
@@ -640,7 +644,7 @@ void _registerProfile() {
     addTearDown(() async {
       api.close();
       await source.close();
-      SubscriptionService.invalidateCitizenAccount(_testWallet.accountId);
+      MembershipAccess.invalidateCitizenAccount(_testWallet.accountId);
     });
     await source.start();
     await source.ensureMembership(
@@ -791,7 +795,15 @@ void _registerProfile() {
   });
 
   testWidgets('我的页面展示公开昵称且钱包改名广播不重复刷新资料', (tester) async {
-    final wallet = _testWallet;
+    final core = (await tester.runAsync(
+      () => openTestSdk(modules: CitizenSdkModules.wallet),
+    ))!;
+    final sdk = core.sdk;
+    var wallet = (await tester.runAsync(
+      () => sdk.importColdAccount(testCitizenAccountId, name: '本地钱包').result,
+    ))!;
+    final security = _ProfileAccountSecurity();
+    addTearDown(security.revision.dispose);
     final reads = <String>[];
     final profileApi = FakeProfileApi(sampleProfile(displayName: '公开昵称'));
     final profileCache = FakeProfileCache(sampleProfile(displayName: '缓存昵称'));
@@ -799,24 +811,27 @@ void _registerProfile() {
     final membershipService = _ConfirmedMembershipSnapshotService();
     final snapshotStore = _FakeIdentityBadgeSnapshotStore();
     await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: Provider<CitizenSdk>.value(
-          value: _sdkHarness.sdk,
-          child: TestLanguageApp(
-            home: MyTab(
-              walletStateReader: () {
-                reads.add('wallet');
-                return _FakeWallet(wallet).getWalletState();
-              },
-              currentUserContext: _TrackedIdentityCache(reads),
-              badgeSnapshotStore: snapshotStore,
-              profileApi: profileApi,
-              profileCache: profileCache,
-              sessionProvider: FakeSessionProvider(fakeSession()),
-              squareApi: squareApi,
-              subscriptionService: membershipService,
-            ),
+      MultiProvider(
+        providers: [
+          Provider<CitizenNetwork>.value(value: testCitizenNetwork),
+          Provider<CitizenSdk>.value(value: sdk),
+          Provider<AccountSecurityService>.value(value: security),
+          Provider<SquareSessionProvider>.value(
+            value: FakeSessionProvider(fakeSession()),
+          ),
+        ],
+        child: TestLanguageApp(
+          home: MyTab(
+            walletStateReader: () {
+              reads.add('wallet');
+              return testCitizenOperation(() async => wallet);
+            },
+            currentUserContext: _TrackedIdentityCache(reads),
+            badgeSnapshotStore: snapshotStore,
+            profileApi: profileApi,
+            profileCache: profileCache,
+            squareApi: squareApi,
+            subscriptionService: membershipService,
           ),
         ),
       ),
@@ -829,6 +844,29 @@ void _registerProfile() {
     expect(find.text('不得公开的钱包名'), findsNothing);
     expect(profileApi.calls, 0);
     expect(membershipService.authorizeCalls, 0);
+    expect(squareApi.membershipCalls, 0);
+
+    final readsBeforeRename = reads.length;
+    await tester.runAsync(() async {
+      final changed = sdk.events.where((event) => event is CitizenSdkWalletChanged).first;
+      wallet = await sdk
+          .renameWallet(
+            expectedRevision: wallet.revision,
+            walletIndex: wallet.accounts.single.walletIndex,
+            name: '不得公开的钱包名',
+          )
+          .result;
+      await changed.timeout(const Duration(seconds: 10));
+    });
+    expect(wallet.accounts.single.name, '不得公开的钱包名');
+    // 交付账户安全修订，验证已挂载页面收到通知后只回读钱包及身份。
+    security.revision.value++;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(reads.skip(readsBeforeRename), ['wallet', 'identity']);
+    expect(find.text('缓存昵称'), findsOneWidget);
+    expect(find.text('不得公开的钱包名'), findsNothing);
+    expect(profileApi.calls, 0);
     expect(squareApi.membershipCalls, 0);
 
     MembershipRevision.instance.notifyChanged(_cidNumber);

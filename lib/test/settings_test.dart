@@ -1,3 +1,5 @@
+import 'package:citizen_system/session.dart'
+    show SquareApiException, SquareSession, SquareSessionStatus;
 import 'package:citizenapp/main.dart' show AppLanguage;
 // 验证隐私及首页设置。 / Verify privacy and home page settings.
 
@@ -8,26 +10,20 @@ import 'dart:io';
 import 'package:provider/provider.dart';
 
 import 'package:citizenapp/user.dart';
-import 'package:citizen_user/api.dart'
-    show
-        DmPolicy,
-        PrivacySettings,
-        ProfileVisibility,
-        SquareApiClient,
-        SquareApiException,
-        SquareSession;
-import 'package:citizen_user/context.dart'
+import 'package:citizen_user/user.dart'
+    show DmPolicy, PrivacySettings, ProfileVisibility, SquareApiClient;
+import 'package:citizen_user/user.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
 
-import 'package:citizen_user/identity/session.dart'
-    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/user.dart'
+    show SquareSessionProvider, SquareSessionResolution;
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_testing/sdk.dart' show TestSdkBoundary;
-import 'package:citizen_system/security/storage.dart';
-import 'package:citizen_testing/database.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/sdk.dart' show TestSdkBoundary, openTestSdk;
+import 'package:citizen_system/security.dart';
+import '../../storage/test/database.dart';
+import '../../system/test/language.dart';
 import 'package:language/language.dart';
-import 'package:citizen_testing/chat/authentication.dart';
+import '../../chat/test/authentication.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -744,6 +740,10 @@ void _registerHome() {
   });
 
   testWidgets('网络搜索弹层读取195国，保留真实SDK网络与启用限制', (tester) async {
+    // 用真实 SDK 测试会话加载国家目录，原生初始化在虚拟时钟之外完成。
+    await tester.runAsync(() async {
+      await openTestSdk();
+    });
     tester.view.physicalSize = const Size(411, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

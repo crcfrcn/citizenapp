@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_testing/fixture.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/fixture.dart';
+import '../../system/test/language.dart';
 
 // 验证系统名称本地化、竖屏、视觉倍率和统一入口布局。 / Verify the system name localization, vertical screen, visual magnification and unified entrance layout.
 

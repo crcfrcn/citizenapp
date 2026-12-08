@@ -1,7 +1,7 @@
 # 声明钱包包身份、工作区归属及现有依赖。 / Declare the identity of the wallet package, the ownership of the work area and the existing dependencies.
 
 name: citizen_wallet
-description: 公民App钱包包：共用入口、账户、创建导入与交易记录。
+description: 公民App钱包包，管理账户、交易流水、链上转账和链下清算。
 publish_to: none
 version: 1.0.0
 resolution: workspace
@@ -16,24 +16,19 @@ dependencies:
   citizen_user: any
   citizen_assets: any
   citizen_citizen: any
-  citizen_scanner: any
+  citizen_personal: any
   citizen_storage: any
   citizen_system: any
-  citizen_onchain: any
-  citizen_offchain: any
   citizen_topup: any
-  citizen_widgets: any
   flutter:
     sdk: flutter
   flutter_svg: ^2.3.0
   provider: ^6.1.5+1
+  shared_preferences: ^2.5.5
 
   # history迁入后的直接运行依赖；沿用原包约束。 / Direct operation dependency after history is moved in; follow the original package constraints.
   isar_community: ^3.3.2
 
-  chat: any
 dev_dependencies:
-  citizen_testing: any
   flutter_test:
     sdk: flutter
-  shared_preferences: ^2.5.5

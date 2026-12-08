@@ -55,7 +55,7 @@ Cüzdan oluşturmak otomatik olarak vatandaşlık veya oy hakkı vermez; Gerçek
 | Benim → Üyem | Abonelik | Üye, yaratıcı aboneliği ve ilgili hizmet durumu |
 | → ayarlarım | Uygulama kilitleri, özel mesaj kapsamları, ana sayfa görünürlüğü ve kara listeler gibi birçok konu |
 
-Banka ile ilgili takas giriş noktaları, mevcut desteklenen iş koşullarına göre bağlama, yatırma, çekme ve değiştirme işlemlerini gerçekleştirir. Stabilcoin mevduatları varlıkları, ağları, ödeme bilgilerini ve gerçek ödeme sonuçlarını doğrulamalıdır; Yükleme bilgilerinin imzasının ve gerçek ödemenin ayrı ayrı tamamlandığını doğrulayın.
+Takas bankası ayarları şu anda kullanılamıyor. Stabilcoin mevduatları varlıkları, ağları, ödeme bilgilerini ve gerçek ödeme sonuçlarını doğrulamalıdır; Yükleme bilgilerinin imzasının ve gerçek ödemenin ayrı ayrı tamamlandığını doğrulayın.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ Tam projeler ayrıca orijinal montaj zinciri spesifikasyonları, beyaz kağıt �
 | Yol | Sorumluluklar |
 |---|---|
 | [`lib/`](../../../lib/) | Uygulama başlatma, gezinme, güvenlik ve test zamanlaması |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Cüzdan sayfası, zincir içi işlemler ve zincir içi okuma erişimi |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Kullanıcı profilleri, kimlikleri, üye ve kurumsal halkla ilişkiler portalları |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Cüzdan, zincir üstü transferler, zincir dışı takas ve zincir verilerini okuma |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Kullanıcı profilleri, kimlik, hizmet oturumları ve kurumların kamu işleri |
+| [`membership/`](../../../membership/) | Üyelik, içerik üreticisi abonelikleri ve kullanım makbuzları |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Kurumsal fonlarla kişisel çoklu imza etkileşimi |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | İletişim, ağ protokolleri ve yerel depolama |
+| [`system/`](../../../system/) | CitizenSDK entegrasyonu, ortak HTTPS, istek kimlik doğrulaması ve oturum türleri |
+| [`chat/`](../../../chat/) | Sohbet, mesaj ve medya aktarımı · [sohbet protokolü](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Yerel depolama |
 | [`8964/`](../../../8964/) | Meydan ve yaratılış |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Ödeme ve yükleme etkileşiminin tasfiyesi |
+| [`topup/`](../../../topup/) | Stablecoin ile bakiye yükleme |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Platformun yerel girdi ve cihaz yetenekleri |
 
 ## Dokümantasyon ve ilgili ürünler

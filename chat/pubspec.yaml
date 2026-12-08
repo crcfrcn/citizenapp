@@ -1,4 +1,4 @@
-name: chat
+name: citizen_chat
 description: 公民Appchat包。
 publish_to: none
 version: 1.0.0
@@ -8,18 +8,18 @@ environment:
 
 # 本包公开接口的真实依赖；上游约束沿用产品原锁。 / The real dependence of the public interface of this package; the upstream constraint follows the original lockfile of the product.
 dependencies:
+  citizen_membership: any
   language:
     path: ../../citizenchain/crates/language
   citizen_user: any
   citizen_assets: any
-  citizen_scanner: any
   citizen_system: any
-  citizen_onchain: any
   citizen_wallet: any
   crypto: 3.0.7
   firebase_messaging: ^16.4.1
   flutter:
     sdk: flutter
+  # 聊天输入栏通过 flutter_chat_ui Provider 同步自绘输入栏高度。
   flutter_chat_core: ^2.9.0
   flutter_chat_ui: ^2.11.1
   flutter_svg: ^2.3.0
@@ -69,12 +69,10 @@ dependencies:
 
   wechat_assets_picker: ^10.1.2
 
-  citizen_network: any
 
   citizen_storage: any
 
 dev_dependencies:
-  citizen_testing: any
   flutter_test:
     sdk: flutter
   http: 1.6.0

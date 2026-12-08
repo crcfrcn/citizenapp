@@ -1,18 +1,17 @@
-// 验证钱包入口检查。 / Verify the wallet entrance check.
+// 验证钱包门禁、初始化回调、SDK 读取失败及重试。
 
 import 'dart:async';
 
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
-import 'package:citizen_wallet/account/page.dart' show WalletTab;
+import 'package:citizen_wallet/account.dart' show WalletTab;
 import 'package:citizen_wallet/gate.dart' show WalletGate;
-import 'package:citizen_wallet/onboarding/page.dart'
-    show CreateWalletOnboardingPage;
-import 'package:citizen_testing/sdk.dart';
+import 'package:citizen_wallet/onboarding.dart' show CreateWalletOnboardingPage;
+import '../../system/test/sdk.dart';
 
 // 验证钱包门禁错误、诊断和重试，确保SDK事件不越过备份完成。 / Verify wallet-gate errors, diagnostics, and retries, ensuring SDK events cannot bypass backup completion.
 

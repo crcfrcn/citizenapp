@@ -1,6 +1,9 @@
-import 'package:citizenapp/main.dart' show AppLanguage;
-// 我的页面、设置及账号交互。 / My page, settings and account interaction.
+// 装配「我的」与设置页面，处理资料、账户和隐私入口。
 
+import 'package:citizen_membership/membership.dart';
+import 'package:citizen_system/session.dart'
+    show SquareApiException, SquareSession;
+import 'package:citizenapp/main.dart' show AppLanguage;
 import 'package:citizen_system/format.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:provider/provider.dart';
@@ -14,7 +17,7 @@ import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:citizen_user/profile/data.dart'
+import 'package:citizen_user/user.dart'
     show
         CitizenProfile,
         ProfilePresentation,
@@ -23,40 +26,28 @@ import 'package:citizen_user/profile/data.dart'
         CitizenProfileMediaCache,
         CitizenProfileMediaSnapshot;
 
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/profile/page.dart'
+import 'package:citizen_user/user.dart' show SquareSessionProvider;
+import 'package:citizen_user/user.dart'
     show UserQrPage, UserProfilePage, ProfileAvatar;
 
-import 'package:citizen_user/api.dart'
-    show
-        DmPolicy,
-        ProfileVisibility,
-        SquareApiClient,
-        SquareApiException,
-        SquareSession;
-import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/state.dart'
+import 'package:citizen_user/user.dart'
+    show DmPolicy, ProfileVisibility, SquareApiClient;
+import 'package:citizen_user/user.dart' show CurrentUserContext;
+import 'package:citizen_user/user.dart'
     show FinalizedIdentityResolver, IdentityBadgeSnapshotStore, MyIdService;
 
-import 'package:citizen_user/creator/page.dart' show CreatorPage;
-import 'package:citizen_user/creator/service.dart' show CreatorService;
-import 'package:citizen_user/membership/page.dart' show MembershipPage;
-import 'package:citizen_user/membership/service.dart' show SubscriptionService;
-import 'package:citizen_user/identity/page.dart' show MyIdPage;
+import 'package:citizen_user/user.dart' show MyIdPage;
 
-import 'package:citizen_user/identity/registration.dart'
-    show startCidRegistrationFlow;
+import 'package:citizen_user/user.dart' show startCidRegistrationFlow;
 import 'package:citizen_storage/user.dart';
-import 'package:citizenapp/security/lock.dart';
-import 'package:citizenapp/security/pin.dart';
-import 'package:citizen_system/security/storage.dart';
-import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
+import 'package:citizenapp/security.dart';
+import 'package:citizen_system/security.dart';
+import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_user/user.dart' show ContactBookPage;
 import 'package:language/language.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_system/security/access.dart';
-import 'package:citizen_system/update/view.dart';
-import 'package:citizen_wallet/account/page.dart' show WalletTab;
+import 'package:citizen_system/update.dart';
+import 'package:citizen_wallet/account.dart' show WalletTab;
 
 // 展示我的资料和设置，管理隐私、黑名单、首页偏好及账户相关导航。 / Display my profile and settings, manage privacy, blacklist, homepage preferences and account-related navigation.
 

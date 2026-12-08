@@ -10,38 +10,10 @@
         "recv_address": "0x0202020202020202020202020202020202020202"
       },
       {
-        "token": "USDC",
-        "network": "base",
-        "asset": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-        "decimals": 6,
-        "recv_address": "0x0202020202020202020202020202020202020202"
-      },
-      {
-        "token": "USDC",
-        "network": "bnb",
-        "asset": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
-        "decimals": 18,
-        "recv_address": "0x0202020202020202020202020202020202020202"
-      },
-      {
         "token": "USDT",
         "network": "ethereum",
         "asset": "0xdac17f958d2ee523a2206206994597c13d831ec7",
         "decimals": 6,
-        "recv_address": "0x0202020202020202020202020202020202020202"
-      },
-      {
-        "token": "USDT",
-        "network": "base",
-        "asset": "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2",
-        "decimals": 6,
-        "recv_address": "0x0202020202020202020202020202020202020202"
-      },
-      {
-        "token": "USDT",
-        "network": "bnb",
-        "asset": "0x55d398326f99059ff775485246999027b3197955",
-        "decimals": 18,
         "recv_address": "0x0202020202020202020202020202020202020202"
       }
     ],
@@ -52,7 +24,7 @@
       "coin_per_usd": "1000"
     }
   },
-  "config_hash": "122a6e1a62b7f337ffcb07ebf1f5fbaa4100a248d1f52041eaf4e1589c016ab0",
+  "config_hash": "ef14a714a3ccfa49436ff7987b833e9763838d56d8c3ae5d2eda801fc6752a49",
   "payment_checks": {
     "max_rounds": 30,
     "intervals_seconds": [

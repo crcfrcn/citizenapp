@@ -55,7 +55,7 @@ La creazione di un portafoglio non conferisce automaticamente la cittadinanza o 
 | Il mio → Membro｜Iscriviti | Abbonamento membro, creatore e stato del servizio corrispondente |
 | Il mio → Impostazioni | Blocco app, intervallo di messaggi privati, intervallo di visibilità della home page, lista nera, ecc. |
 
-Il relativo portale della banca di compensazione gestisce il vincolo, il deposito, il ritiro e la sostituzione in base all'attività attualmente supportata. La ricarica delle stablecoin richiede il controllo degli asset, della rete, delle informazioni di pagamento e dei risultati effettivi dei pagamenti; la conferma della firma delle informazioni di ricarica e il pagamento effettivo vengono completati separatamente.
+Le impostazioni della banca di compensazione non sono attualmente disponibili. La ricarica delle stablecoin richiede il controllo degli asset, della rete, delle informazioni di pagamento e dei risultati effettivi dei pagamenti; la conferma della firma delle informazioni di ricarica e il pagamento effettivo vengono completati separatamente.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ L'ingresso per il test del prodotto è [`lib/test/run.mjs`](../../../lib/test/ru
 | percorso | Responsabilità |
 |---|---|
 | [`lib/`](../../../lib/) | Lancio dell'applicazione, navigazione, sicurezza e pianificazione dei test |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Pagina Wallet, transazioni on-chain e accesso alla lettura a catena |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Profilo utente, identità, membership e portale delle pubbliche relazioni istituzionali |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Portafoglio, trasferimenti on-chain, compensazione off-chain e lettura dei dati della blockchain |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Profili utente, identità, sessioni e affari pubblici istituzionali |
+| [`membership/`](../../../membership/) | Adesioni, abbonamenti ai creator e ricevute di utilizzo |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Interazione personale multifirma con i fondi istituzionali |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | Comunicazioni, protocolli di rete e archiviazione locale |
+| [`system/`](../../../system/) | Integrazione con CitizenSDK, HTTPS condiviso, autenticazione delle richieste e tipi di sessione |
+| [`chat/`](../../../chat/) | Chat, messaggi e trasferimento di contenuti multimediali · [protocollo di chat](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Archiviazione locale |
 | [`8964/`](../../../8964/) | Piazza e Creazione |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Cancellazione del pagamento e interazione di ricarica |
+| [`topup/`](../../../topup/) | Ricariche con stablecoin |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Funzionalità di input e dispositivo native della piattaforma |
 
 ## Documentazione e prodotti correlati

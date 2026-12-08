@@ -55,7 +55,7 @@ Creating a wallet does not automatically confer citizenship or voting eligibilit
 | My → Member｜Subscribe | Member, creator subscription and corresponding service status |
 | My → Settings | App lock, private message range, home page visibility range, blacklist, etc. |
 
-The relevant portal of the clearing bank handles binding, deposit, withdrawal and replacement according to the currently supported business. Stablecoin recharge requires checking assets, network, payment information and actual payment results; confirming the signature of the recharge information and actual payment are completed separately.
+Clearing bank settings are currently unavailable. Stablecoin recharge requires checking assets, network, payment information and actual payment results; confirming the signature of the recharge information and actual payment are completed separately.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ The product test entrance is [`lib/test/run.mjs`](../../../lib/test/run.mjs). Th
 | path | Responsibilities |
 |---|---|
 | [`lib/`](../../../lib/) | Application launch, navigation, security and test scheduling |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Wallet page, on-chain transactions and chain reading access |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | User profile, identity, membership and institutional public affairs portal |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Wallet, on-chain transfers, off-chain clearing, and chain reads |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | User profiles, identity, service sessions, and institutional public affairs |
+| [`membership/`](../../../membership/) | Membership, creator subscriptions, and usage receipts |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Personal multi-signature interaction with institutional funds |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | Communications, network protocols and local storage |
+| [`system/`](../../../system/) | CitizenSDK integration, shared HTTPS, request authentication, and session types |
+| [`chat/`](../../../chat/) | Chat, messages, and media transfer · [chat protocol](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Local storage |
 | [`8964/`](../../../8964/) | Square and Creation |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Clearing payment and recharge interaction |
+| [`topup/`](../../../topup/) | Stablecoin top-ups |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Platform native input and device capabilities |
 
 ## Documentation and related products

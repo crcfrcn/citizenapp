@@ -1,4 +1,4 @@
-// 钱包可用性检查与进入引导。 / Wallet availability check and entry guidance.
+// 根据 SDK 钱包状态决定进入钱包页或初始化页，处理读取失败和重试。
 
 import 'dart:async';
 
@@ -7,11 +7,9 @@ import 'package:citizen_system/log.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_wallet/account/page.dart' show WalletTab;
-import 'package:citizen_wallet/onboarding/flow.dart'
-    show walletLocalStoreErrorMessage;
-import 'package:citizen_wallet/onboarding/page.dart'
-    show CreateWalletOnboardingPage;
+import 'package:citizen_wallet/account.dart' show WalletTab;
+import 'package:citizen_wallet/onboarding.dart'
+    show CreateWalletOnboardingPage, walletLocalStoreErrorMessage;
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
 import 'package:language/language.dart';
 

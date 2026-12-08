@@ -1,4 +1,4 @@
-// 原日志记录、过滤和清理。 / Original logging, filtering and cleaning.
+// 管理应用日志、诊断输出、过滤和清理。
 
 import 'dart:async';
 import 'dart:io';

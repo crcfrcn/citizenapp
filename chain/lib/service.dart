@@ -3,14 +3,15 @@
 import 'dart:async';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/foundation.dart';
+import 'subscription.dart' show ChainPriceSnapshot, ChainSubscriptionState;
 import 'data.dart';
 import 'reader.dart';
 import 'cache.dart';
 
 export 'data.dart';
+export 'identity.dart';
 export 'reader.dart';
 export 'cache.dart';
-export 'subscription.dart';
 
 // 为每个SDK共享展示数据同步及价格缓存，协调前后台、账户和最终块变化。 / Share display data synchronization and price cache for each SDK, and coordinate front-back, account and final block changes.
 
@@ -73,14 +74,16 @@ class ChainDataService extends ChangeNotifier {
     final prices = priceSnapshot, data = _snapshot;
     if (prices == null ||
         data == null ||
-        !_verifiedPrices.contains(prices.genesisHash) ||
-        prices.genesisHash != data.genesisHash ||
-        prices.runtimeSpecVersion != data.runtimeSpecVersion ||
-        prices.runtimeTransactionVersion != data.runtimeTransactionVersion) {
+        !_verifiedPrices.contains(prices.genesisHash)) {
       return false;
     }
-    final age = _now().millisecondsSinceEpoch - prices.checkedAtMillis;
-    return age >= 0 && age < priceCacheDuration.inMilliseconds;
+    return prices.isFresh(
+      genesis: data.genesisHash,
+      specVersion: data.runtimeSpecVersion,
+      transactionVersion: data.runtimeTransactionVersion,
+      nowMillis: _now().millisecondsSinceEpoch,
+      duration: priceCacheDuration,
+    );
   }
 
   Duration? get priceCacheRemaining {
@@ -368,20 +371,25 @@ class ChainDataService extends ChangeNotifier {
     };
   }
 
-  Future<({int subscribers, BigInt monthly, CitizenBlockRef block})>
-  creatorSummary(String creator, Set<String> candidates) async {
+  Future<CitizenBlockRef> readCreatorSubscriptions(
+    String creator,
+    Set<String> candidates, {
+    required void Function(int chainNowMs, ChainSubscriptionState? state)
+    onSubscription,
+  }) async {
     final owner = _generation;
     final account = _activeAccount;
     final head = await _head();
-    final summary = await _reader.creatorSummary(
+    final block = await _reader.readCreatorSubscriptions(
       block: head,
       creator: creator,
       candidates: candidates,
+      onSubscription: onSubscription,
     );
     if (_closed || owner != _generation || account != _activeAccount) {
       throw StateError('统计期间账户变化');
     }
-    return summary;
+    return block;
   }
 
   Future<ChainDataSnapshot> ensureCitizen(

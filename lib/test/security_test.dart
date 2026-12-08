@@ -1,28 +1,26 @@
-// 验证备份生命周期和原安全模式。 / Verify the backup lifecycle and the original security mode.
+// 验证备份生命周期、应用锁、PIN 和设备数据擦除。
 
+import 'package:citizen_wallet/bank.dart'
+    show ClearingBankBindingSnapshot, ClearingBankPrefs;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizenapp/main.dart' show AppShell;
-import 'package:citizen_user/contacts/service.dart'
-    show UserContact, UserContactService;
+import 'package:citizen_user/user.dart' show UserContact, UserContactService;
 import 'package:citizen_system/push.dart';
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_testing/database.dart';
-import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
+import '../../storage/test/database.dart';
+import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
 import 'package:citizen_storage/user.dart';
-import 'package:citizenapp/security/lock.dart';
-import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_system/security/access.dart'
-    show AccountSecurityException;
+import 'package:citizenapp/security.dart';
+import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_system/security.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citizenapp/security/pin.dart';
 import 'dart:io';
-import 'package:citizen_system/security/storage.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 
 void main() {
   group('contact_backup_lifecycle_test', _registerBackup);
@@ -156,6 +154,8 @@ void _registerDuress() {
     final service = (() {
       final reads0 = _StorageOnlyWallet();
       return AccountSecurityService(
+        removeClearingBalances: ClearingBalances.instance.remove,
+        clearClearingBankBinding: ClearingBankPrefs.clear,
         getWalletState: reads0.getWalletState,
         mlsDeviceRegistrar:
             ({
@@ -188,6 +188,8 @@ void _registerDuress() {
     await Admin.activate(otherKey);
     final wallet = _StorageOnlyWallet();
     final service = AccountSecurityService(
+      removeClearingBalances: ClearingBalances.instance.remove,
+      clearClearingBankBinding: ClearingBankPrefs.clear,
       getWalletState: wallet.getWalletState,
       mlsDeviceRegistrar:
           ({
@@ -256,6 +258,105 @@ void _registerDuress() {
     expect(await service.hasPendingAccountCleanup, isFalse);
     await service.reconcileAccountCleanup(receipt: receipt(removed: true));
     expect(await Admin.load(), {otherKey});
+  });
+
+  test('重启后无删除回执，按登记账户恢复清算余额和绑定清理', () async {
+    SharedPreferences.setMockInitialValues({});
+    final removed = '0x${'11' * 32}', retained = '0x${'22' * 32}';
+    const endpoint = 'wss://clearing.example:443';
+    final binding = ClearingBankBindingSnapshot(
+      cidNumber: 'GD001-SCB01-000000001-2026',
+      fullName: '测试清算行',
+      shortName: '',
+      mainAccountId: '0x${'aa' * 32}',
+      feeAccountId: '0x${'bb' * 32}',
+      peerId: 'synthetic-clearing-peer',
+      rpcDomain: 'clearing.example',
+      rpcPort: 443,
+      boundAtMs: 1,
+      lastVerifiedAtMs: 1,
+    );
+    for (final id in [removed, retained]) {
+      await UserIsar.instance.writeClearingBalance(id, endpoint, BigInt.one);
+      await ClearingBankPrefs.saveSnapshot(id, binding);
+    }
+    final live = ClearingBalances.instance.state(
+      network: testCitizenNetwork,
+      accountId: removed,
+      wssUrl: endpoint,
+    );
+    addTearDown(ClearingBalances.instance.invalidateAll);
+    await live.load();
+    expect(live.value, BigInt.one);
+    final steps = <String>[];
+
+    AccountSecurityService openService() => AccountSecurityService(
+      getWalletState: () => testCitizenOperation(() async {
+        steps.add('读取已确认的 SDK 钱包状态');
+        return CitizenWalletState(
+          revision: BigInt.one,
+          hotProfile: null,
+          accounts: const [],
+          initializationState: CitizenWalletInitializationState.empty,
+          cleanupPending: false,
+        );
+      }),
+      removeClearingBalances: (ids) async {
+        expect(ids.toSet(), {removed});
+        steps.add('清理清算余额');
+        await ClearingBalances.instance.remove(ids);
+      },
+      clearClearingBankBinding: (id) async {
+        expect(id, removed);
+        expect(
+          await UserIsar.instance.readClearingBalance(id, endpoint),
+          isNull,
+        );
+        steps.add('清理清算行绑定');
+        await ClearingBankPrefs.clear(id);
+      },
+      mlsDeviceRegistrar:
+          ({
+            required cidNumber,
+            required bindRev,
+            required accountId,
+            required signBinding,
+          }) async => throw StateError('恢复清理不登记设备'),
+      coldMlsDeviceBindingSigner:
+          ({
+            required binding,
+            required payload,
+            required signingMessage,
+            required publicKey,
+            required issuedAtMillis,
+          }) async => throw StateError('恢复清理不请求签名'),
+    );
+
+    final beforeRestart = openService();
+    try {
+      await beforeRestart.prepareAccountCleanup(
+        accountIds: [removed],
+        walletIndexes: {0},
+        deleteWalletWideKey: false,
+      );
+      expect(steps, isEmpty);
+    } finally {
+      beforeRestart.dispose();
+    }
+    final restored = openService();
+    addTearDown(restored.dispose);
+    expect(await restored.hasPendingAccountCleanup, isTrue);
+    await restored.reconcileAccountCleanup();
+    expect(steps, ['读取已确认的 SDK 钱包状态', '清理清算余额', '清理清算行绑定']);
+    expect(live.value, isNull);
+    await expectLater(live.refresh(), throwsStateError);
+    expect(await ClearingBankPrefs.loadSnapshot(removed), isNull);
+    expect(await ClearingBankPrefs.loadSnapshot(retained), isNotNull);
+    expect(
+      await UserIsar.instance.readClearingBalance(retained, endpoint),
+      BigInt.one,
+    );
+    expect(await restored.hasPendingAccountCleanup, isFalse);
   });
 
   test('全量擦除令已打开的清算余额失效', () async {

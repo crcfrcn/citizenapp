@@ -2,17 +2,17 @@ import 'package:provider/provider.dart';
 // 个人多签members功能回归，保留迁入用例和断言。 / Personal multi-sign members function regression testing, keep moving in use cases and assertions.
 
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionIdentity;
+import 'package:citizen_citizen/institution.dart' show InstitutionIdentity;
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/members.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_testing/database.dart';
+import '../../system/test/sdk.dart';
+import '../../storage/test/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polkadart/polkadart.dart' show Hasher;
 

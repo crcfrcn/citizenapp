@@ -1,27 +1,29 @@
 // 公民Tab及跨功能导航接口。 / Citizen Tab and cross-functional navigation interface.
 
 import 'package:flutter/material.dart';
-import 'package:citizen_citizen/governance/page.dart'
+import 'package:citizen_citizen/governance.dart'
     show ElectionTab, GovernanceTab;
 
-import 'package:citizen_citizen/legislation/page.dart' show LegislationTab;
-import 'package:citizen_citizen/public/page.dart' show PublicTab;
-import 'package:citizen_citizen/proposal/page.dart' show ProposalTab;
+import 'package:citizen_citizen/legislation.dart' show LegislationTab;
+import 'package:citizen_citizen/directory.dart' show PublicTab;
+import 'package:citizen_citizen/proposal.dart'
+    show
+        GovernanceProposalFeed,
+        ProposalContext,
+        ProposalTab,
+        ProposalWithDetail;
 import 'package:citizen_system/theme.dart';
 
 import 'package:citizen_system/sdk.dart';
 
-import 'dart:typed_data';
-
-import 'institution/data.dart' show InstitutionInfo;
-import 'proposal/data.dart' show ProposalContext;
+import 'package:citizen_citizen/institution.dart' show InstitutionInfo;
 import 'package:language/language.dart';
 
 // 装配公民域二级导航，惰性创建并保留各业务页面状态。 / Assemble the second-level navigation of the citizen domain, and create and keep the status of each business page.
 
 /// 底部“公民”Tab 的总入口。 / The general entrance of the "Citizen" Tab at the bottom.
 ///
-/// 仅负责公民域二级导航分发；具体业务分别下沉到 all/legislation/election/governance/public。 / Only responsible for the second-level navigation distribution of the citizen domain; the specific business sinks to all/legislation/election/governance/public respectively.
+/// 装配提案、立法、选举、治理和公权五个二级入口。
 class CitizenTabPage extends StatefulWidget {
   const CitizenTabPage({
     super.key,
@@ -220,12 +222,34 @@ enum InstitutionPayment { transfer, sweep, safety }
 
 // 治理提案只提供经原门禁核对的参数，根App负责接入对应交易页面。 / The governance proposal only provides the parameters checked by the original access control, and the root App is responsible for accessing the corresponding transaction page.
 final class GovernanceNavigation {
-  final bool Function(BigInt proposalId, Uint8List raw)? skipBusinessData;
   const GovernanceNavigation({
     required this.payment,
     required this.proposalDetail,
-    this.skipBusinessData,
+    required this.proposalFeed,
+    required this.matchesTransferProposal,
+    required this.openTransferProposal,
+    required this.openLocalTransferProposal,
+    required this.subscriberCidNumber,
   });
+
+  final GovernanceProposalFeed Function(CitizenSdk sdk, {required bool skipPersonal})
+      proposalFeed;
+  final bool Function(ProposalWithDetail proposal) matchesTransferProposal;
+  final Future<bool> Function(
+    BuildContext context, {
+    required ProposalWithDetail proposal,
+    required InstitutionInfo? institution,
+    required ProposalContext proposalContext,
+  }) openTransferProposal;
+  final Future<void> Function(
+    BuildContext context, {
+    required BigInt proposalId,
+    required String kind,
+    required InstitutionInfo institution,
+    required ProposalContext proposalContext,
+    required Future<ProposalContext> Function() resolveVoteContext,
+  }) openLocalTransferProposal;
+  final Future<String?> Function(BuildContext context) subscriberCidNumber;
   final Widget Function(
     InstitutionPayment kind, {
     required InstitutionInfo institution,

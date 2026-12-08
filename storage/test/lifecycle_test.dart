@@ -8,14 +8,13 @@ import 'package:citizen_storage/chat.dart';
 import 'package:citizen_storage/core.dart';
 import 'package:citizen_storage/social.dart';
 import 'package:citizen_storage/user.dart';
-import 'package:citizen_testing/database.dart';
+import './database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Scan;
 import 'package:citizen_storage/social.dart' as social_store show PostCursor;
 
 import 'dart:async';
 
-import 'package:chat/chat.dart';
 
 import 'package:citizen_storage/user.dart' as user;
 import 'package:citizen_storage/social.dart' as social;
@@ -412,6 +411,7 @@ const _userColumns = <String, Set<String>>{
     'bank_order',
     'tab_order',
   },
+  'admin': {'id', 'body_data'},
   'follow': {'id', 'cid_number', 'peer_cid'},
   'balance': {'id', 'account_id', 'body_data'},
   'group': {'id', 'account_id', 'group_state', 'synced_at', 'detail_data'},
@@ -455,9 +455,8 @@ const _userColumns = <String, Set<String>>{
     'account_id',
     'created_at',
     'genesis_hash',
-    'start_block',
+    'block_hash',
     'cursor_block',
-    'event_version',
   },
   'entry': {
     'id',
@@ -606,6 +605,7 @@ void _registerIsolation() {
       user.ChainStateSchema,
       user.NoticeSchema,
       user.SettingSchema,
+      user.AdminSchema,
       user.FollowSchema,
       user.BalanceSchema,
       user.GroupSchema,
@@ -649,7 +649,7 @@ void _registerIsolation() {
     }
   });
 
-  test('三个 Isar 文件交错并发打开，统一用户库包含全部 28 张表', () async {
+  test('三个 Isar 文件交错并发打开，统一用户库包含全部 29 张表', () async {
     final opened = await Future.wait([
       user.UserIsar.instance.db(),
       social.SocialIsar.instance.db(),
@@ -678,6 +678,7 @@ void _registerIsolation() {
       db.chainStates,
       db.notices,
       db.settings,
+      db.admins,
       db.follows,
       db.balances,
       db.groups,
@@ -708,6 +709,7 @@ void _registerIsolation() {
       'chain',
       'notice',
       'setting',
+      'admin',
       'follow',
       'balance',
       'group',
@@ -723,11 +725,7 @@ void _registerIsolation() {
       'cursor',
       'entry',
     });
-    expect(collections, hasLength(28));
-    expect(
-      collections.map((collection) => collection.name),
-      isNot(contains('admin')),
-    );
+    expect(collections, hasLength(29));
     for (final collection in collections) {
       expect(collection.isar, same(db));
       expect(await collection.count(), 0);

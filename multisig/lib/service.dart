@@ -5,36 +5,33 @@ import 'dart:convert';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:citizen_system/log.dart';
-import 'package:citizen_citizen/institution/data.dart'
-    as institution_models
+import 'package:citizen_citizen/institution.dart' as institution_models
     show CloseProposalInfo;
-import 'package:citizen_citizen/institution/service.dart'
-    show InstitutionChainService;
-import 'package:citizen_citizen/institution/data.dart'
-    show InstitutionCodeLabel, InstitutionInfo, OrgType;
+import 'package:citizen_citizen/institution.dart'
+    show
+        InstitutionChainService,
+        InstitutionCodeLabel,
+        InstitutionInfo,
+        OrgType;
 
-import 'package:citizen_citizen/proposal/service.dart'
-    show ProposalCache, ProposalQueryService;
-import 'package:citizen_citizen/runtime/service.dart'
-    show RuntimeUpgradeService;
-import 'package:citizen_citizen/proposal/data.dart'
+import 'package:citizen_citizen/proposal.dart'
     show
         EligibleVoterTicket,
+        InternalVoteQueryService,
+        MultisigTransferProposalDetailKeys,
+        ProposalCache,
         ProposalDisplayMeta,
         ProposalMeta,
+        ProposalQueryService,
         ProposalWithDetail,
-        RuntimeUpgradeProposalInfo;
-
-import 'package:citizen_multisig/data.dart'
-    show
-        MultisigTransferCache,
-        MultisigTransferProposalDetailKeys,
+        RuntimeUpgradeProposalInfo,
         SafetyFundProposalInfo,
         SweepProposalInfo,
         TransferProposalInfo;
+import 'package:citizen_citizen/runtime.dart' show RuntimeUpgradeService;
 
-import 'package:citizen_citizen/proposal/vote.dart'
-    show InternalVoteQueryService;
+import 'package:citizen_multisig/data.dart' show MultisigTransferCache;
+
 
 // 按实际岗位准备并执行多签转账，查询和核对链上业务事件。 / Prepare and execute multi-signature transfers according to the actual position, and query and check on-chain business events.
 

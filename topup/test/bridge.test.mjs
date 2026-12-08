@@ -15,11 +15,11 @@ const source=readFileSync(join(project,'topup/web/metamask.bundle.js'),'utf8');
 const box={Uint8Array,Uint16Array,Uint32Array,ArrayBuffer,DataView,TextEncoder,TextDecoder,URL,URLSearchParams,crypto:webcrypto,Buffer,AbortSignal,setTimeout:(...args)=>setTimeout(...args),clearTimeout:(...args)=>clearTimeout(...args),setInterval,clearInterval,atob,btoa,console:{log(){},warn(){},error(){}}};
 box.self=box;vm.createContext(box);vm.runInContext(source,box);const api=box.CitizenTopup;
 const hash='0x'+'09'.repeat(32),payer='0x'+'03'.repeat(20),asset='0x'+'02'.repeat(20),data='0xa9059cbb'+'00'.repeat(96);
-const chosen={token:'USDC',network:'base',package_id:'pkg_10'};
-const transaction={to:asset,value:'0x0',chainId:'0x2105',data};
+const chosen={token:'USDC',network:'ethereum',package_id:'pkg_10'};
+const transaction={to:asset,value:'0x0',chainId:'0x1',data};
 const pair='metamask://connect/mwp?p=AA&c=1';
 const wake='metamask://connect/mwp?id=00000000-0000-4000-8000-000000000001';
-const base=api.chains.base;
+const ethereum=api.chains.ethereum;
 const grant=(scope,account=payer)=>({
  sessionScopes:{[scope]:{methods:['eth_sendTransaction'],accounts:[scope+':'+account]}}
 });
@@ -29,7 +29,7 @@ function deferred(){
  const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
  return {promise,resolve,reject};
 }
-function scenario({session={sessionScopes:{}},connected=grant(base),send=async()=>hash,stored=new Map(),disconnect=async()=>{},latePairing=false,connectLink=pair}={}){
+function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=async()=>hash,stored=new Map(),disconnect=async()=>{},latePairing=false,connectLink=pair}={}){
  const calls=[],links=[],stages=[],submitted=[];
  let count=0;
  const storage={adapter:{
@@ -83,7 +83,7 @@ async function mwpFixture(t){
  const client=new EventEmitter(),sent=[],values=new Map();client.state='CONNECTED';
  client.sendRequest=async message=>{sent.push(message);};
  const transport=new MWPTransport(client,{get:async key=>values.get(key)??null,set:async(key,value)=>{values.set(key,value);},delete:async key=>{values.delete(key);}});
- const p=scenario({session:grant(base),send:request=>transport.request({method:'wallet_invokeMethod',params:request}).then(response=>response.result)});
+ const p=scenario({session:grant(ethereum),send:request=>transport.request({method:'wallet_invokeMethod',params:request}).then(response=>response.result)});
  return {...p,transport,client,sent,respond:(result,error)=>client.emit('message',{name:'metamask-multichain-provider',data:{id:sent[0].data.id,jsonrpc:'2.0',...error?{error}:{result}}})};
 }
 const settle=async()=>{for(let index=0;index<30;index++)await Promise.resolve();};
@@ -114,7 +114,7 @@ test('真实MWP付款超过60秒后的钱包拒绝仍返回原错误并清理请
 test('真实MWP授权、查询、签消息及其它请求仍在原60秒超时',async t=>{
  const p=await mwpFixture(t);t.mock.timers.enable({apis:['setTimeout']});
  for(const request of [{method:'wallet_createSession',params:{}},{method:'eth_blockNumber'},
-  {method:'wallet_invokeMethod',params:{scope:base,request:{method:'personal_sign',params:[]}}},
+  {method:'wallet_invokeMethod',params:{scope:ethereum,request:{method:'personal_sign',params:[]}}},
   {method:'wallet_invokeMethod',params:{} }]){
   const result=p.transport.request(request);const expired=assert.rejects(result,/timed out|timeout/i);
   await settle();t.mock.timers.tick(60001);await expired;assert.equal(p.transport.pendingRequests.size,0);
@@ -127,7 +127,7 @@ test('首连授权和付款各唤起一次，同阶段重复回调不重复打�
  assert.equal(await pay(p,{onPhase:value=>phases.push(value)}),hash);
  assert.deepEqual(p.links,[pair,wake]);
  assert.deepEqual(p.calls,['connect',{
-  scope:base,request:{method:'eth_sendTransaction',params:[{...transaction,from:payer}]}
+  scope:ethereum,request:{method:'eth_sendTransaction',params:[{...transaction,from:payer}]}
  }]);
  assert.equal(p.submitted[0].transaction.data,data);
  assert.deepEqual(phases,['connect_requested','connect_resolved','connect_ready','transaction_requested','result_received']);
@@ -141,7 +141,7 @@ test('授权恢复和付款使用同一官方链接时，各阶段仍只唤起�
  assert.equal(p.submitted.length,1);
 });
 test('已恢复授权的会话只唤起付款，连续两单复用客户端',async()=>{
- const p=scenario({session:grant(base)});
+ const p=scenario({session:grant(ethereum)});
  const phases=[];
  await pay(p,{onPhase:value=>phases.push(value)});
  await pay(p);
@@ -151,7 +151,7 @@ test('已恢复授权的会话只唤起付款，连续两单复用客户端',asy
  assert.equal(p.submitted.length,2);
  assert.deepEqual(phases,['session_reused','transaction_requested','result_received']);
 });
-test('不同链使用各自授权账户和冻结交易',async()=>{
+test('以太坊使用获准账户和冻结交易',async()=>{
  for(const [network,scope] of Object.entries(api.chains)){
   const chosenTransaction={...transaction,chainId:'0x'+Number(scope.split(':')[1]).toString(16)};
   const p=scenario({session:grant(scope)});
@@ -162,7 +162,7 @@ test('不同链使用各自授权账户和冻结交易',async()=>{
  }
 });
 test('所选链缺少权限须授权，钱包未授权仍不能付款',async()=>{
- const p=scenario({session:grant('eip155:1'),connected:grant('eip155:1')});
+ const p=scenario({session:grant('eip155:56'),connected:grant('eip155:56')});
  await assert.rejects(pay(p),/未授权所选网络/);
  assert.deepEqual(p.calls,['connect']);
  assert.equal(p.submitted.length,0);
@@ -178,7 +178,7 @@ test('钱包超时后迟到授权不能续付',async()=>{
  const authorized=deferred();
  const p=scenario({connected:authorized.promise});
  await assert.rejects(pay(p,{timeoutMs:10}),/待核实/);
- authorized.resolve(grant(base));
+ authorized.resolve(grant(ethereum));
  await tick();
  assert.deepEqual(p.calls,['connect']);
  assert.equal(p.submitted.length,0);
@@ -187,7 +187,7 @@ test('付款超时后接收同一单的迟到哈希，期间新单仍可付款',
  const first=deferred();
  const nextHash='0x'+'08'.repeat(32);
  let sent=0;
- const p=scenario({session:grant(base),send:()=>++sent===1?first.promise:Promise.resolve(nextHash)});
+ const p=scenario({session:grant(ethereum),send:()=>++sent===1?first.promise:Promise.resolve(nextHash)});
  await assert.rejects(pay(p,{timeoutMs:10}),/待核实/);
  assert.equal(await pay(p),nextHash);
  first.resolve(hash);
@@ -202,18 +202,18 @@ test('已关闭通信时迟到授权不触发付款',async()=>{
  await tick();
  p.wallet.close();
  await assert.rejects(result,/已结束/);
- authorized.resolve(grant(base));
+ authorized.resolve(grant(ethereum));
  await tick();
  assert.deepEqual(p.calls,['connect']);
 });
 test('明确拒绝按取消处理，未提供合法哈希不能提交',async()=>{
  const rejected={rpcCode:4001,code:53};
- const p=scenario({session:grant(base),send:async()=>{throw rejected;}});
+ const p=scenario({session:grant(ethereum),send:async()=>{throw rejected;}});
  await assert.rejects(pay(p),error=>error===rejected);
  assert.equal(api.connectFailure(rejected).error,'user_rejected');
  assert.equal(p.submitted.length,0);
  for(const result of [undefined,null,'0x01',[null,hash],{result:hash}]){
-  const invalid=scenario({session:grant(base),send:async()=>result});
+  const invalid=scenario({session:grant(ethereum),send:async()=>result});
   await assert.rejects(pay(invalid),/有效定位/);
   assert.equal(invalid.submitted.length,0);
  }
@@ -240,7 +240,7 @@ test('只记录固定错误码和固定分类',()=>{
  assert.equal(api.connectFailure(Error('付款钱包结果待核实')).detail,'wallet_timeout');
  assert.doesNotMatch(JSON.stringify(api.connectFailure(Error('synthetic-private'))),/synthetic-private/);
 });
-test('最终随包脚本两币种三网络动态整数金额能进入付款端口',async()=>{
+test('最终随包脚本以太坊两币种动态整数金额能进入付款端口',async()=>{
  for(const token of ['USDT','USDC'])for(const network of Object.keys(api.chains))for(const package_id of ['pkg_1','pkg_2','pkg_10','pkg_1000']){
   const c=api.selection({token,network,package_id});
   const value={...transaction,chainId:'0x'+Number(api.chains[network].split(':')[1]).toString(16)};
@@ -252,7 +252,7 @@ test('最终随包脚本两币种三网络动态整数金额能进入付款端�
   assert.equal(dispatched,1);
   for(const bad of [{...value,data:data.slice(0,-2)},{...value,value:'0x1'},{...value,chainId:'0xffff'},{...value,from:payer}])assert.throws(()=>api.paymentTransaction(bad,c));
  }
- for(const invalid of [{...chosen,network:'fake'},{...chosen,token:'fake'},{...chosen,package_id:'free'},{...chosen,package_id:'pkg_0'},{...chosen,package_id:'pkg_01'},{...chosen,package_id:'pkg_184467440737096'}])assert.throws(()=>api.selection(invalid));
+ for(const invalid of [{...chosen,network:'base'},{...chosen,network:'bnb'},{...chosen,network:'fake'},{...chosen,token:'fake'},{...chosen,package_id:'free'},{...chosen,package_id:'pkg_0'},{...chosen,package_id:'pkg_01'},{...chosen,package_id:'pkg_184467440737096'}])assert.throws(()=>api.selection(invalid));
 });
 test('网页只加载随包脚本',()=>{
  const html=readFileSync(new URL('../web/metamask.html',import.meta.url),'utf8');
@@ -280,7 +280,7 @@ test('实际桥接消息绑定原订单，存储使用原生 MWP 命名空间',a
   await options.storage.adapter.delete('synthetic');
   return {
    on(){},
-   provider:{getSession:async()=>grant(base)},
+   provider:{getSession:async()=>grant(ethereum)},
    async invokeMethod(){
     calls++;
     options.mobile.preferredOpenLink(wake);
@@ -306,7 +306,7 @@ test('实际桥接消息绑定原订单，存储使用原生 MWP 命名空间',a
 test('4100保留钱包码、原单不重发；下一单公开断开后沿原连接真实授权',async()=>{
  const rejected={code:53,rpcCode:4100};
  let sent=0;
- const p=scenario({session:grant(base),send:async()=>{if(++sent===1)throw rejected;return hash;}});
+ const p=scenario({session:grant(ethereum),send:async()=>{if(++sent===1)throw rejected;return hash;}});
  await assert.rejects(pay(p),error=>error===rejected);
  assert.deepEqual(JSON.parse(JSON.stringify(api.connectFailure(rejected))),{error:'wallet_unauthorized',rpc_code:4100,detail:null});
  await tick();
@@ -323,18 +323,18 @@ test('4100保留钱包码、原单不重发；下一单公开断开后沿原连�
 test('重启仍持有标记：不接受旧缓存，重新授权取消后继续保留标记',async()=>{
  const stored=new Map([['reauthorize','1']]);
  const connected=Promise.reject({code:53,rpcCode:4001});connected.catch(()=>{});
- const p=scenario({stored,session:grant(base),connected});
+ const p=scenario({stored,session:grant(ethereum),connected});
  await assert.rejects(pay(p),error=>error.rpcCode===4001);
  assert.deepEqual(p.calls,['disconnect','connect']);
  assert.equal(stored.get('reauthorize'),'1');
- const fresh=scenario({stored,session:grant(base)});
+ const fresh=scenario({stored,session:grant(ethereum)});
  assert.equal(await pay(fresh),hash);
  assert.deepEqual(fresh.calls.slice(0,2),['disconnect','connect']);
  assert.equal(stored.has('reauthorize'),false);
 });
 test('未知错误和明确取消不清授权、不强制重连',async()=>{
  for(const error of [{code:53,rpcCode:4001},{code:53,rpcCode:-32603},Error('synthetic-private')]){
-  const p=scenario({session:grant(base),send:async()=>{throw error;}});
+  const p=scenario({session:grant(ethereum),send:async()=>{throw error;}});
   await assert.rejects(pay(p),e=>e===error);
   await tick();
   assert.equal(p.stored.size,0);
@@ -345,7 +345,7 @@ test('未知错误和明确取消不清授权、不强制重连',async()=>{
 test('授权失效清理等待真实SDK请求结束，不抢占其他单的迟到哈希',async()=>{
  const first=deferred();
  let sent=0;
- const p=scenario({session:grant(base),send:async()=>{sent++;if(sent===1)return first.promise;if(sent===2)throw{rpcCode:4100,code:53};return hash;}});
+ const p=scenario({session:grant(ethereum),send:async()=>{sent++;if(sent===1)return first.promise;if(sent===2)throw{rpcCode:4100,code:53};return hash;}});
  const original=pay(p,{timeoutMs:10});
  await assert.rejects(original,/待核实/);
  await assert.rejects(pay(p),error=>error.rpcCode===4100);
@@ -363,7 +363,7 @@ test('授权失效清理等待真实SDK请求结束，不抢占其他单的迟�
 test('公开断开内部未等待的存储删除完成前不能开始新授权',async()=>{
  const removed=deferred();
  const stored=new Map([['reauthorize','1'],['cache_wallet_getSession','old']]);
- const p=scenario({stored,session:grant(base),disconnect:async options=>{
+ const p=scenario({stored,session:grant(ethereum),disconnect:async options=>{
   void options.storage.adapter.delete('cache_wallet_getSession');
  }});
  const original=p.storage.adapter.delete;
@@ -381,7 +381,7 @@ test('公开断开内部未等待的存储删除完成前不能开始新授权',
 });
 test('标记写入失败仍保留原始4100，后续存储不可用时禁止付款',async()=>{
  const error={code:53,rpcCode:4100};
- const p=scenario({session:grant(base),send:async()=>{throw error;}});
+ const p=scenario({session:grant(ethereum),send:async()=>{throw error;}});
  p.storage.adapter.set=async()=>{throw Error('synthetic-storage');};
  await assert.rejects(pay(p),e=>e===error);
  await tick();
@@ -389,9 +389,9 @@ test('标记写入失败仍保留原始4100，后续存储不可用时禁止付�
  assert.equal(p.calls.filter(v=>typeof v==='object').length,1);
 });
 test('重新授权缺少所选链、方法或合法账户时保留标记，下一次重新清理',async()=>{
- for(const invalid of [grant('eip155:1'),{sessionScopes:{[base]:{methods:[],accounts:[base+':'+payer]}}},grant(base,'invalid')]){
+ for(const invalid of [grant('eip155:56'),{sessionScopes:{[ethereum]:{methods:[],accounts:[ethereum+':'+payer]}}},grant(ethereum,'invalid')]){
   let attempts=0;
-  const p=scenario({stored:new Map([['reauthorize','1']]),session:grant(base),connected:()=>++attempts===1?invalid:grant(base)});
+  const p=scenario({stored:new Map([['reauthorize','1']]),session:grant(ethereum),connected:()=>++attempts===1?invalid:grant(ethereum)});
   await assert.rejects(pay(p),/未授权所选网络/);
   assert.equal(p.stored.get('reauthorize'),'1');
   assert.equal(p.submitted.length,0);
@@ -402,19 +402,19 @@ test('重新授权缺少所选链、方法或合法账户时保留标记，下�
 });
 test('重新授权中的并发新单只共享一次授权，各单只付款一次',async()=>{
  const consent=deferred();
- const p=scenario({stored:new Map([['reauthorize','1']]),session:grant(base),connected:consent.promise});
+ const p=scenario({stored:new Map([['reauthorize','1']]),session:grant(ethereum),connected:consent.promise});
  const first=pay(p),second=pay(p);
  await tick();
  assert.deepEqual(p.calls,['disconnect','connect']);
  assert.equal(p.submitted.length,0);
- consent.resolve(grant(base));
+ consent.resolve(grant(ethereum));
  assert.deepEqual(await Promise.all([first,second]),[hash,hash]);
  assert.equal(p.calls.filter(v=>typeof v==='object').length,2);
  assert.deepEqual(p.links,[pair,wake,wake]);
 });
 test('公开断开失败不付款，下次用户操作可重试清理',async()=>{
  let attempts=0;
- const p=scenario({stored:new Map([['reauthorize','1']]),session:grant(base),disconnect:async()=>{if(++attempts===1)throw Error('synthetic-disconnect');}});
+ const p=scenario({stored:new Map([['reauthorize','1']]),session:grant(ethereum),disconnect:async()=>{if(++attempts===1)throw Error('synthetic-disconnect');}});
  await assert.rejects(pay(p),/synthetic-disconnect/);
  assert.equal(p.stored.get('reauthorize'),'1');
  assert.equal(p.submitted.length,0);

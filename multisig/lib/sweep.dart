@@ -1,17 +1,17 @@
 // 手续费归集页面。 / Collection page of handling fees.
 
-import 'package:citizen_widgets/balance.dart';
-import 'package:citizen_system/security/access.dart';
+import 'package:citizen_chain/balance.dart';
+import 'package:citizen_system/security.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
-import 'package:citizen_scanner/sign.dart';
+import 'package:citizen_citizen/institution.dart' show InstitutionInfo;
+import 'package:citizen_system/sign.dart';
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
 import 'package:citizen_multisig/service.dart'
     show MultisigTransferService, defaultInstitutionProposerRoleCode;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_widgets/progress.dart';
+import 'package:citizen_chain/progress.dart';
 import 'package:citizen_system/format.dart';
 import 'package:language/language.dart';
 

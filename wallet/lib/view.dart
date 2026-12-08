@@ -1,7 +1,7 @@
-// 通用导航契约及链上余额卡片。 / General navigation contract and on-chain balance card.
+// 定义钱包导航入口和共用链上余额卡片。
 
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
-import 'package:citizen_widgets/balance.dart';
+import 'package:citizen_chain/balance.dart';
 import 'dart:async';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +12,16 @@ import 'package:citizen_system/theme.dart';
 // 定义钱包发出的跨业务页面和弹窗导航意图。 / Define the cross-business page and pop-up navigation intention sent by the wallet.
 
 // 钱包只发出页面/弹窗意图；跨包入口由根App装配，充值返回本次到账结果。 / The wallet only sends the page/pop-up window intention; the cross-package entrance is assembled by the root App, and the recharge returns the result of this arrival.
+/// 选择结果只属于当前表单；目录修订用于拒绝选择期间目录变化，不更改SDK默认账户。 / The selection result only belongs to the current form; the directory revision is used to reject the directory change during the selection period and does not change the SDK default account.
+class PaymentAccountSelection {
+  const PaymentAccountSelection({
+    required this.accountId,
+    required this.revision,
+  });
+  final String accountId;
+  final BigInt revision;
+}
+
 final class WalletNavigation {
   const WalletNavigation({
     required this.history,

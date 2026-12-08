@@ -1,36 +1,38 @@
 // 个人提案入口、详情、投票、上下文和历史聚合。 / Personal proposal entrance, details, voting, context and historical aggregation.
 
-import 'package:citizen_citizen/proposal/data.dart'
-    show ProposalKind, ProposalRole, EligibleVoterTicket;
-import 'package:citizen_multisig/data.dart'
-    show MultisigTransferBalanceGuard, TransferProposalInfo;
+import 'package:citizen_citizen/proposal.dart'
+    show
+        EligibleVoterTicket,
+        InternalVoteService,
+        ProposalAdminVoteList,
+        ProposalCardHeader,
+        ProposalDetailLocalStore,
+        ProposalDetailSnapshot,
+        ProposalKind,
+        ProposalLimitService,
+        ProposalRole,
+        ProposalStatusBadge,
+        ProposalVoteActions,
+        ProposalVoteProgress,
+        TransferProposalInfo,
+        proposalReadStage,
+        readProposalBlock;
+import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
 
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_citizen/proposal/store.dart'
-    show ProposalDetailLocalStore, ProposalDetailSnapshot;
-import 'package:citizen_citizen/proposal/service.dart'
-    show ProposalLimitService, proposalReadStage, readProposalBlock;
 
 import 'package:citizen_system/sdk.dart';
 
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:citizen_citizen/proposal/vote.dart'
-    show
-        InternalVoteService,
-        ProposalAdminVoteList,
-        ProposalCardHeader,
-        ProposalStatusBadge,
-        ProposalVoteActions,
-        ProposalVoteProgress;
 
-import 'package:citizen_scanner/sign.dart';
+import 'package:citizen_system/sign.dart';
 import 'package:citizen_storage/user.dart' as wallet_store;
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_widgets/progress.dart';
+import 'package:citizen_chain/progress.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

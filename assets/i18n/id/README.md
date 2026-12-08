@@ -55,7 +55,7 @@ Membuat dompet tidak secara otomatis memberikan kewarganegaraan atau kelayakan u
 | Saya → Anggota｜Berlangganan | Anggota, langganan pembuat, dan status layanan terkait |
 | Saya → Pengaturan | Kunci aplikasi, rentang pesan pribadi, rentang visibilitas halaman beranda, daftar hitam, dll. |
 
-Portal bank kliring yang relevan menangani pengikatan, penyetoran, penarikan, dan penggantian sesuai dengan bisnis yang didukung saat ini. Pengisian ulang Stablecoin memerlukan pemeriksaan aset, jaringan, informasi pembayaran, dan hasil pembayaran aktual; mengonfirmasi tanda tangan informasi isi ulang dan pembayaran aktual diselesaikan secara terpisah.
+Pengaturan bank kliring saat ini belum tersedia. Pengisian ulang Stablecoin memerlukan pemeriksaan aset, jaringan, informasi pembayaran, dan hasil pembayaran aktual; mengonfirmasi tanda tangan informasi isi ulang dan pembayaran aktual diselesaikan secara terpisah.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ Pintu masuk pengujian produk adalah [`lib/test/run.mjs`](../../../lib/test/run.m
 | jalan | Tanggung jawab |
 |---|---|
 | [`lib/`](../../../lib/) | Peluncuran aplikasi, navigasi, keamanan dan penjadwalan pengujian |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Halaman dompet, transaksi on-chain dan akses membaca berantai |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Profil pengguna, identitas, keanggotaan dan portal urusan masyarakat institusi |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Dompet, transfer on-chain, kliring off-chain, dan pembacaan data blockchain |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Profil pengguna, identitas, sesi layanan, dan urusan publik lembaga |
+| [`membership/`](../../../membership/) | Keanggotaan, langganan kreator, dan bukti penggunaan |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Interaksi multi-tanda tangan pribadi dengan dana institusi |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | Komunikasi, protokol jaringan dan penyimpanan lokal |
+| [`system/`](../../../system/) | Integrasi CitizenSDK, HTTPS bersama, autentikasi permintaan, dan jenis sesi |
+| [`chat/`](../../../chat/) | Obrolan, pesan, dan transfer media · [protokol obrolan](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Penyimpanan lokal |
 | [`8964/`](../../../8964/) | Persegi dan Penciptaan |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Kliring pembayaran dan interaksi isi ulang |
+| [`topup/`](../../../topup/) | Isi ulang dengan stablecoin |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Input asli platform dan kemampuan perangkat |
 
 ## Dokumentasi dan produk terkait

@@ -1,7 +1,7 @@
 // 个人多签proposals功能回归，保留迁入用例和断言。 / Personal multi-sign proposals function regression testing, keep moving in use cases and assertions.
 
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -10,10 +10,10 @@ import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_personal/storage.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_multisig/data.dart' show TransferProposalInfo;
+import 'package:citizen_citizen/proposal.dart' show TransferProposalInfo;
 import 'package:citizen_storage/user.dart' as store;
-import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_testing/database.dart';
+import '../../system/test/sdk.dart';
+import '../../storage/test/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 原用例所属：personal/test/personal_proposal_history_service_test.dart / The original use case belongs to: personal/test/personal_proposal_history_service_test.dart

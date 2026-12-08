@@ -55,7 +55,7 @@ A criação de uma carteira não confere automaticamente cidadania ou elegibilid
 | Meu → Membro｜Inscrever-se | Membro, assinatura de criador e status de serviço correspondente |
 | Minhas → Configurações | Bloqueio de aplicativos, alcance de mensagens privadas, alcance de visibilidade da página inicial, lista negra, etc. |
 
-O portal relevante do banco de compensação trata da vinculação, depósito, saque e substituição de acordo com o negócio atualmente suportado. A recarga do Stablecoin requer verificação de ativos, rede, informações de pagamento e resultados reais de pagamento; a confirmação da assinatura das informações de recarga e o pagamento real são concluídos separadamente.
+As configurações do banco de compensação estão indisponíveis no momento. A recarga do Stablecoin requer verificação de ativos, rede, informações de pagamento e resultados reais de pagamento; a confirmação da assinatura das informações de recarga e o pagamento real são concluídos separadamente.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ A entrada de teste do produto é [`lib/test/run.mjs`](../../../lib/test/run.mjs)
 | caminho | Responsabilidades |
 |---|---|
 | [`lib/`](../../../lib/) | Lançamento de aplicativos, navegação, segurança e agendamento de testes |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Página da carteira, transações em cadeia e acesso de leitura em cadeia |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Perfil do usuário, identidade, associação e portal institucional de relações públicas |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Carteira, transferências na cadeia, compensação fora da cadeia e leitura da blockchain |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Perfis de usuário, identidade, sessões e assuntos públicos institucionais |
+| [`membership/`](../../../membership/) | Associação, assinaturas de criadores e recibos de uso |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Interação pessoal de múltiplas assinaturas com fundos institucionais |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | Comunicações, protocolos de rede e armazenamento local |
+| [`system/`](../../../system/) | Integração com o CitizenSDK, HTTPS compartilhado, autenticação de solicitações e tipos de sessão |
+| [`chat/`](../../../chat/) | Conversas, mensagens e transferência de mídia · [protocolo de chat](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Armazenamento local |
 | [`8964/`](../../../8964/) | Quadrado e Criação |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Como limpar a interação de pagamento e recarga |
+| [`topup/`](../../../topup/) | Recargas com stablecoins |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Capacidades nativas de entrada e dispositivo da plataforma |
 
 ## Documentação e produtos relacionados

@@ -1,4 +1,4 @@
-// 金额输入、CID格式及选择复制展示。 / Amount input, CID format and selection to copy and display.
+// 处理金额输入格式、CID 格式和可选中文本展示。
 
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/services.dart';
@@ -178,4 +178,10 @@ class _IdentityCidSelectableTextState extends State<IdentityCidSelectableText> {
           ),
     ),
   );
+}
+
+String formatMillisFull(int millis) {
+  String pad(int n) => n.toString().padLeft(2, '0');
+  final dt = DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
+  return '${dt.year}-${pad(dt.month)}-${pad(dt.day)} ${pad(dt.hour)}:${pad(dt.minute)}:${pad(dt.second)}';
 }

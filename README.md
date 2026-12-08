@@ -55,7 +55,7 @@
 | 我的 → 会员｜订阅 | 会员、创作者订阅及对应服务状态 |
 | 我的 → 设置 | 应用锁、私信范围、主页可见范围和黑名单等 |
 
-清算行相关入口按当前支持的业务办理绑定、存入、取出和更换。稳定币充值须核对资产、网络、收款信息和实际付款结果；确认充值信息的签名与实际付款分别完成。
+清算行设置目前尚未开放。稳定币充值须核对资产、网络、收款信息和实际付款结果，确认充值信息的签名与实际付款分别完成。
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ node scripts/build.mjs compile ios
 | 路径 | 职责 |
 |---|---|
 | [`lib/`](lib/) | 应用启动、导航、安全与测试调度 |
-| [`wallet/`](wallet/)、[`onchain/`](onchain/)、[`chain/`](chain/) | 钱包页面、链上交易与链读取接入 |
-| [`user/`](user/)、[`citizen/`](citizen/) | 用户资料、身份、会员及机构公共事务入口 |
+| [`wallet/`](wallet/)、[`chain/`](chain/) | 钱包、链上转账、链下清算及链读取 |
+| [`user/`](user/)、[`citizen/`](citizen/) | 用户资料、身份、服务会话管理及机构公共事务入口 |
+| [`membership/`](membership/) | 平台会员、创作者订阅及资源用量回执 |
 | [`personal/`](personal/)、[`multisig/`](multisig/) | 个人多签与机构资金交互 |
-| [`chat/`](chat/)、[`network/`](network/)、[`storage/`](storage/) | 通信、网络协议及本机存储 |
+| [`system/`](system/) | CitizenSDK 接入、共享 HTTPS、请求认证与会话类型 |
+| [`chat/`](chat/) | 聊天、消息与媒体传输，[聊天协议源码](chat/proto/)供 App 与 CitizenServe 共用 |
+| [`storage/`](storage/) | 本机数据库与持久化 |
 | [`8964/`](8964/) | 广场与创作 |
-| [`offchain/`](offchain/)、[`topup/`](topup/) | 清算支付与充值交互 |
+| [`topup/`](topup/) | 稳定币充值 |
 | [`android/`](android/)、[`ios/`](ios/) | 平台原生输入与设备能力 |
 
 ## 文档与相关产品

@@ -449,6 +449,74 @@ class SubscriptionChain {
     ]);
   }
 
+  static const platformLevels = ['freedom', 'democracy', 'spark'];
+
+  /// 公开平台价格沿用同一最终块的订阅档位及金额校验。
+  Future<Map<String, int>> platformPrices(
+    CitizenBlockRef block,
+    CitizenRuntimeContext runtime,
+  ) async {
+    final rawPrices = await _getStorageBatch(block, [
+      for (final level in platformLevels)
+        runtime.storageKey('Square', 'PlatformPrice', [
+          membershipLevelVariant(level),
+        ]),
+    ]);
+    final decodedPrices = <String, int>{};
+    for (var i = 0; i < platformLevels.length; i++) {
+      final bytes = rawPrices[i];
+      if (bytes == null) {
+        continue;
+      }
+      if (bytes.length != 16) {
+        throw const FormatException('链上价格布局无效');
+      }
+      final amount = CitizenScale.readUnsigned(bytes, 0, 16);
+      if (amount <= BigInt.zero || amount > BigInt.from(9007199254740991)) {
+        throw const FormatException('链上价格越界');
+      }
+      decodedPrices[platformLevels[i]] = amount.toInt();
+    }
+    return decodedPrices;
+  }
+
+  /// 在同一最终块分批读取创作者订阅，交付链时间和订阅状态。
+  Future<CitizenBlockRef> readCreatorSubscriptions({
+    required CitizenBlockRef block,
+    required CitizenRuntimeContext runtime,
+    required String creator,
+    required Set<String> candidates,
+    required void Function(int chainNowMs, ChainSubscriptionState? state)
+    onSubscription,
+  }) async {
+    final time = await _getStorage(
+      block,
+      runtime.storageKey('Timestamp', 'Now'),
+    );
+    if (time == null || time.length != 8) {
+      throw const FormatException('统计链时间无效');
+    }
+    final now = CitizenScale.readUnsigned(time, 0, 8).toInt();
+    if (now <= 0 || now > 9007199254740991) {
+      throw const FormatException('统计链时间越界');
+    }
+    final ids = candidates.toList();
+    for (var offset = 0; offset < ids.length; offset += 32) {
+      final rows = await Future.wait([
+        for (final cid in ids.skip(offset).take(32))
+          fetchSubscriptionSnapshot(
+            cidNumber: cid,
+            creatorCid: creator,
+            at: block,
+          ),
+      ]);
+      for (final row in rows) {
+        onSubscription(now, row.state);
+      }
+    }
+    return block;
+  }
+
   Future<FinalizedSubscriptionTransaction> _submitFinalized({
     required Uint8List callData,
     required Uint8List signerPublicKey,
@@ -676,9 +744,7 @@ class SubscriptionChain {
   static Uint8List buildCreatorPlansStorageKey(
     CitizenRuntimeContext runtime,
     String creatorCid,
-  ) => runtime.storageKey('Square', 'CreatorPlans', [
-    _cidNumber(creatorCid),
-  ]);
+  ) => runtime.storageKey('Square', 'CreatorPlans', [_cidNumber(creatorCid)]);
 
   static Uint8List buildCreatorTierNameStorageKey(
     CitizenRuntimeContext runtime,
@@ -868,5 +934,139 @@ class _ScaleReader {
 
   void requireEnd() {
     if (offset != data.length) throw const FormatException('SCALE 存在尾随字节');
+  }
+}
+
+Map<String, Object?>? cachedSubscriptionJson(ChainSubscriptionState? s) =>
+    s == null
+    ? null
+    : {
+        'kind': s.plan.kind,
+        'level': s.plan.memberLevel,
+        'tier': s.plan.tierId,
+        'period': s.plan.billingPeriod,
+        'started': s.startedAt,
+        'charge': s.chargeAt,
+        'charge_fen': s.chargeFen.toString(),
+        'paid': s.paidUntil,
+        'state': s.subState,
+        'price': s.priceFen.toString(),
+        'reason': s.suspendReason,
+      };
+ChainSubscriptionState? cachedSubscriptionFrom(dynamic s) {
+  if (s == null) {
+    return null;
+  }
+  if (![
+        'active',
+        'cancelled',
+        'terminated',
+        'suspended',
+        'issuerPaused',
+      ].contains(s['state']) ||
+      (s['paid'] as int) <= (s['charge'] as int)) {
+    throw const FormatException('订阅无效');
+  }
+  return ChainSubscriptionState(
+    plan: s['kind'] == 'platform'
+        ? ChainSubscriptionPlan.platform(s['level'] as String)
+        : ChainSubscriptionPlan.creator(
+            s['tier'] as String,
+            s['period'] as String,
+          ),
+    startedAt: s['started'] as int,
+    chargeAt: s['charge'] as int,
+    chargeFen: _cachedSubscriptionAmount(s['charge_fen']),
+    paidUntil: s['paid'] as int,
+    subState: s['state'] as String,
+    priceFen: _cachedSubscriptionAmount(s['price']),
+    suspendReason: s['reason'] as String?,
+  );
+}
+
+BigInt _cachedSubscriptionAmount(dynamic v) {
+  final n = BigInt.parse(v as String);
+  if (n < BigInt.zero || n.bitLength > 128) {
+    throw const FormatException('金额无效');
+  }
+  return n;
+}
+
+/// 独立价格快照保留自己的最终块锚，不冒充后来会员快照中的同块数据。 / The independent price snapshot retains its own final block anchor and does not pretend to be the same block data in the later member snapshot.
+final class ChainPriceSnapshot {
+  ChainPriceSnapshot({
+    required this.genesisHash,
+    required this.block,
+    required this.runtimeSpecVersion,
+    required this.runtimeTransactionVersion,
+    required this.checkedAtMillis,
+    required Map<String, int> prices,
+  }) : prices = Map.unmodifiable(prices);
+
+  final String genesisHash;
+  final CitizenBlockRef block;
+  final int runtimeSpecVersion;
+  final int runtimeTransactionVersion;
+  final int checkedAtMillis;
+  final Map<String, int> prices;
+
+  bool isFresh({
+    required String genesis,
+    required int? specVersion,
+    required int? transactionVersion,
+    required int nowMillis,
+    required Duration duration,
+  }) {
+    final age = nowMillis - checkedAtMillis;
+    return genesisHash == genesis &&
+        runtimeSpecVersion == specVersion &&
+        runtimeTransactionVersion == transactionVersion &&
+        age >= 0 &&
+        age < duration.inMilliseconds;
+  }
+
+  Map<String, Object?> toJson() => {
+    'schema': 1,
+    'genesis': genesisHash,
+    'block': {'hash': block.hash, 'number': block.number.toString()},
+    'runtime_spec': runtimeSpecVersion,
+    'runtime_transaction': runtimeTransactionVersion,
+    'checked_at': checkedAtMillis,
+    'prices': prices,
+  };
+
+  static ChainPriceSnapshot decode(String raw, String genesis) {
+    final v = jsonDecode(raw) as Map<String, dynamic>;
+    final b = v['block'] as Map<String, dynamic>;
+    final hash = RegExp(r'^0x[0-9a-f]{64}$');
+    final prices = Map<String, int>.from(v['prices'] as Map);
+    if (v['schema'] != 1 ||
+        v['genesis'] != genesis ||
+        !hash.hasMatch(genesis) ||
+        !hash.hasMatch(b['hash'] as String) ||
+        BigInt.parse(b['number'] as String) < BigInt.zero ||
+        (v['runtime_spec'] as int) < 0 ||
+        (v['runtime_transaction'] as int) < 0 ||
+        (v['checked_at'] as int) <= 0 ||
+        prices.entries.any(
+          (e) =>
+              !SubscriptionChain.platformLevels.contains(e.key) ||
+              e.value <= 0 ||
+              e.value > 9007199254740991,
+        )) {
+      throw const FormatException('价格缓存无效');
+    }
+    return ChainPriceSnapshot(
+      genesisHash: genesis,
+      block: CitizenBlockRef(
+        hash: b['hash'] as String,
+        number: BigInt.parse(b['number'] as String),
+        finality: CitizenBlockFinality.finalized,
+      ),
+      runtimeSpecVersion: v['runtime_spec'] as int,
+      runtimeTransactionVersion: v['runtime_transaction'] as int,
+      checkedAtMillis: v['checked_at'] as int,
+      prices: prices,
+    );
   }
 }

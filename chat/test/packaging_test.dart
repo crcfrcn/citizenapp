@@ -9,15 +9,16 @@ import 'package:flutter_test/flutter_test.dart';
 // 验证聊天依赖包图和真实ARM64原生库的完整接口导出。 / Verify the complete interface export of the chat dependency package diagram and the real ARM64 native library.
 
 void main() {
-  test('普通本地chat包的真实包图不包含独立聊天插件或内部SDK包', () {
+  test('citizen_chat 包图不包含独立聊天插件或内部 SDK 包', () {
     final config = jsonDecode(
       File('.dart_tool/package_config.json').readAsStringSync(),
     ) as Map<String, dynamic>;
     final packages = config['packages'] as List;
     expect(
-      packages.where((entry) => (entry as Map)['name'] == 'chat'),
+      packages.where((entry) => (entry as Map)['name'] == 'citizen_chat'),
       hasLength(1),
     );
+    expect(packages.where((entry) => (entry as Map)['name'] == 'chat'), isEmpty);
     expect(packages.where((entry) => (entry as Map)['name'] == 'mls'), isEmpty);
     final plugins = jsonDecode(
       File('.flutter-plugins-dependencies').readAsStringSync(),
@@ -27,7 +28,7 @@ void main() {
     );
     expect(
       entries.where(
-        (entry) => ['chat', 'mls'].contains((entry as Map)['name']),
+        (entry) => ['citizen_chat', 'chat', 'mls'].contains((entry as Map)['name']),
       ),
       isEmpty,
     );

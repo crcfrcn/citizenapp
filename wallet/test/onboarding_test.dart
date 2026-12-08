@@ -1,17 +1,17 @@
-// 验证创建与导入钱包，保留各来源测试生命周期。 / Verify the creation and import of the wallet, and keep each source to test lifecycle.
+// 验证钱包创建、导入、备份和输入校验。
 
 import 'dart:async';
 
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_wallet/onboarding/page.dart'
+import 'package:citizen_wallet/onboarding.dart'
     show CreateWalletOnboardingPage, ImportWalletPage;
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 
 // 验证创建与导入钱包。 / Verify the creation and import of the wallet.
 

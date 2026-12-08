@@ -1,0 +1,2872 @@
+import 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
+import 'package:citizen_system/auth.dart' show ChatDevice, MlsAuthenticationProof, MlsErrorCode, MlsException, MlsOperation;
+import 'package:citizen_chat/frame.dart'
+    show ChatFrame, ChatFrame_Body, EncryptedDelivery, EncryptedMessage, EncryptedMessageDeliveryView, GroupBinding, Recipient, RecoverCommit, SubmitCommit;
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:citizen_chat/chat.dart';
+import 'package:citizen_chat/chat.dart' as chat;
+import 'package:citizen_system/push.dart' show AppPushToken;
+import 'package:citizen_system/session.dart'
+    show SquareApiException, SquareSession;
+import 'package:citizen_system/sdk.dart';
+import './authentication.dart';
+import './native.dart';
+import './runtime.dart';
+import '../../storage/test/database.dart';
+import '../../system/test/sdk.dart';
+import 'package:citizen_user/user.dart'
+    show CitizenServeChatAccess, SquareApiClient;
+import 'package:citizen_user/user.dart'
+    show CurrentUser, CurrentUserContext, IdentityBinding;
+import 'package:citizen_user/user.dart' show SquareSessionProvider;
+import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_wallet/history.dart' show WalletTransferReference;
+import 'package:crypto/crypto.dart';
+import 'package:crypto/crypto.dart' as crypto_hash;
+import 'package:fixnum/fixnum.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
+
+// 验证宿主WSS许可、永久CID及设备身份绑定和迟到结果隔离。 / Verify the host WSS license, permanent CID and device identity binding and late result isolation.
+
+class _UnusedSecurity implements AccountSecurityService {
+  @override
+  final revision = ValueNotifier<int>(0);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UnusedCurrentUserContext implements CurrentUserContext {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ChatAccessProvider extends SquareSessionProvider {
+  _ChatAccessProvider()
+    : super(
+        accountSecurity: _UnusedSecurity(),
+        currentUserContext: _UnusedCurrentUserContext(),
+        // 本夹具只映射已注册用户的聊天许可，不调用真实钱包或链门禁。 / This fixtures only maps the chat permission of registered users, and does not call the real wallet or chain access control.
+      );
+  int requests = 0;
+  Completer<CitizenServeChatAccess>? held;
+  @override
+  Future<CitizenServeChatAccess> requestChatAccess({
+    required String deviceId,
+    required String expectedCidNumber,
+    required int expectedBindingRevision,
+    required String expectedAccountId,
+  }) async {
+    requests++;
+    expect(deviceId, 'device-a');
+    expect(expectedCidNumber, 'user-a');
+    expect(expectedBindingRevision, 1);
+    expect(expectedAccountId, 'account-a');
+    if (held != null) return await held!.future;
+    return CitizenServeChatAccess(
+      realtimeUrl: Uri.parse('wss://service.test/api/chat/realtime'),
+      accessToken: 'opaque',
+      expiresAt: DateTime.now().millisecondsSinceEpoch + 300000,
+    );
+  }
+}
+
+void _registerMlsBoundary() {
+  TestCitizenSdkHarness();
+  useIsolatedIsar();
+  test('宿主直接映射完整WSS许可，跨用户设备在请求前拒绝', () async {
+    final sessions = _ChatAccessProvider();
+    final host = ChatRuntime(
+      accountSecurity: _UnusedSecurity(),
+      currentUserContext: _UnusedCurrentUserContext(),
+      squareSessionProvider: sessions,
+    );
+    const account = ChatRuntimeAccount(
+      hostIndex: 0,
+      bindingScope: 'synthetic',
+      userId: 'user-a',
+      bindingRevision: 1,
+      accountId: 'account-a',
+      displayName: 'A',
+    );
+    final access = await host.requestChatAccess(
+      account: account,
+      identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
+    );
+    expect(
+      access.realtimeUrl.toString(),
+      'wss://service.test/api/chat/realtime',
+    );
+    expect(access.accessToken, 'opaque');
+    await expectLater(
+      host.requestChatAccess(
+        account: account,
+        identity: const ChatDevice(userId: 'user-b', deviceId: 'device-a'),
+      ),
+      throwsStateError,
+    );
+    expect(sessions.requests, 1);
+    await host.push.dispose();
+  });
+
+  test('本地身份读取期间修订变化，旧读取结果不能成为当前聊天账户', () async {
+    final security = _UnusedSecurity(), context = _DelayedCurrent();
+    final host = ChatRuntime(
+      accountSecurity: security,
+      currentUserContext: context,
+      squareSessionProvider: _ChatAccessProvider(),
+    );
+    addTearDown(host.push.dispose);
+    addTearDown(security.revision.dispose);
+    final reading = host.currentAccount();
+    security.revision.value++;
+    context.held.complete(null);
+    await expectLater(reading, throwsStateError);
+  });
+  test('聊天许可在途切换身份，迟到授权回执不能交给聊天运行时', () async {
+    final security = _UnusedSecurity(),
+        sessions = _ChatAccessProvider()
+          ..held = Completer<CitizenServeChatAccess>();
+    final host = ChatRuntime(
+      accountSecurity: security,
+      currentUserContext: _UnusedCurrentUserContext(),
+      squareSessionProvider: sessions,
+    );
+    addTearDown(host.push.dispose);
+    addTearDown(security.revision.dispose);
+    const account = ChatRuntimeAccount(
+      hostIndex: 0,
+      bindingScope: 'synthetic',
+      userId: 'user-a',
+      bindingRevision: 1,
+      accountId: 'account-a',
+      displayName: 'A',
+    );
+    final request = host.requestChatAccess(
+      account: account,
+      identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
+    );
+    security.revision.value++;
+    sessions.held!.complete(
+      CitizenServeChatAccess(
+        realtimeUrl: Uri.parse('wss://service.test/api/chat/realtime'),
+        accessToken: 'opaque',
+        expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+      ),
+    );
+    await expectLater(request, throwsStateError);
+    expect(sessions.requests, 1);
+  });
+  group('ChatDevice', () {
+    test('accepts CID as chat identity without wallet private key', () {
+      const identity = ChatDevice(
+        userId: 'CN220-CTZN2-100000001-2026',
+        deviceId: 'alice-phone',
+      );
+
+      expect(identity.validate(), isNull);
+      expect(identity.userId, 'CN220-CTZN2-100000001-2026');
+      expect(identity.deviceId, 'alice-phone');
+    });
+
+    test('rejects an ambiguous device identity', () {
+      const identity = ChatDevice(
+        userId: 'CN220-CTZN2-100000001-2026',
+        deviceId: 'alice:phone',
+      );
+
+      expect(identity.validate(), contains('冒号'));
+    });
+  });
+
+  test('聊天用户标识就是永久CID，绑定只保存公开事实', () {
+    const binding = ChatBinding(
+      bindingScope:
+          '0x'
+          '1111111111111111111111111111111111111111111111111111111111111111',
+      userId: 'CN220-CTZN2-100000001-2026',
+      bindingRevision: 1,
+      accountId:
+          '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    binding.validate();
+    expect(binding.userId, 'CN220-CTZN2-100000001-2026');
+  });
+
+  group('Chat 用户错误文案', () {
+    test('未知 StateError 不泄漏 Bad state 或底层乱码', () {
+      final message = chatUserErrorMessage(
+        StateError('native /tmp/libmls \uFFFD\u0000 debug'),
+      );
+
+      expect(message, '聊天暂时无法使用，请稍后重试');
+      expect(message.toLowerCase(), isNot(contains('bad state')));
+      expect(message, isNot(contains('libsmoldot')));
+    });
+
+    test('MLS 状态所有权错误映射固定中文且不透传技术码', () {
+      const error = MlsException(
+        MlsErrorCode.stateOwnerMismatch,
+        'CHAT_MLS_STATE_OWNER_MISMATCH:debug',
+      );
+
+      final message = chatUserErrorMessage(error);
+      expect(message, contains('其他用户'));
+      expect(message, isNot(contains('CHAT_MLS')));
+    });
+
+    test('身份同步失败、明确未注册与MLS设备认证失败分层提示', () {
+      const unsynchronized = SquareApiException(
+        '该钱包账户未绑定 CID',
+        statusCode: 403,
+        errorCode: 'cid_not_bound',
+      );
+      const unregistered = SquareApiException(
+        '当前账户明确未注册',
+        statusCode: 403,
+        errorCode: 'identity_unregistered',
+      );
+      const deviceMissing = SquareApiException(
+        'MLS设备未登记',
+        statusCode: 401,
+        errorCode: 'device_not_registered',
+      );
+
+      expect(chatUserErrorMessage(unsynchronized), '公民身份同步失败，请重试');
+      expect(chatUserErrorMessage(unsynchronized), isNot(contains('注册')));
+      expect(chatUserErrorMessage(unregistered), '当前默认账户尚未注册身份CID号，无法使用聊天');
+      expect(chatUserErrorMessage(deviceMissing), contains('聊天设备身份'));
+    });
+
+    test('Cloudflare 服务端异常不误报为 OpenMLS 加载失败', () {
+      const error = SquareApiException(
+        'internal trace',
+        statusCode: 503,
+        errorCode: 'internal_error',
+      );
+
+      final message = chatUserErrorMessage(error);
+      expect(message, '聊天服务暂时无法连接，请稍后重试');
+      expect(message, isNot(contains('OpenMLS')));
+      expect(message, isNot(contains('安全组件')));
+    });
+
+    test('聊天附件会员拒绝使用统一错误码并映射为权益提示', () {
+      const error = SquareApiException(
+        'attachment membership required',
+        statusCode: 403,
+        errorCode: 'attachment_membergate_required',
+      );
+
+      expect(chatUserErrorMessage(error), '非会员禁止使用聊天附件');
+    });
+  });
+
+  test('聊天许可设备与会话不一致时在HTTP前拒绝', () async {
+    var requests = 0;
+    final client = SquareApiClient(
+      baseUrl: 'https://www.example.test/api',
+      httpClient: MockClient((request) async {
+        requests += 1;
+        return http.Response('{}', 500);
+      }),
+    );
+    await expectLater(
+      client.fetchChatAccess(
+        session: const SquareSession(
+          deviceId: testMlsDeviceId,
+          sessionToken: 'session-a',
+          cidNumber: 'CN220-CTZN2-100000001-2026',
+          bindRev: 1,
+          accountId:
+              '0x1111111111111111111111111111111111111111111111111111111111111111',
+          expiresAt: 4102444800000,
+          authenticateRequest: fakeMlsRequestHeaders,
+        ),
+        deviceId: 'device-1',
+      ),
+      throwsA(isA<SquareApiException>()),
+    );
+    expect(requests, 0);
+  });
+
+  test('停止共用实例前同步关闭普通MLS认证，不构造第二实例', () async {
+    var closing = false;
+    final security = _UnusedSecurity();
+    final current = _UnusedCurrentUserContext();
+    final sessions = SquareSessionProvider(
+      accountSecurity: security,
+      currentUserContext: current,
+    );
+    final runtime = ChatRuntime(
+      accountSecurity: security,
+      currentUserContext: current,
+      squareSessionProvider: sessions,
+      onClosing: () {
+        closing = true;
+      },
+    );
+    final stopping = runtime.stop();
+    expect(closing, true);
+    await stopping;
+    await runtime.close();
+  });
+}
+
+class _DelayedCurrent implements CurrentUserContext {
+  final held = Completer<CurrentUser?>();
+  @override
+  Future<CurrentUser?> resolve() => held.future;
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('unexpected current user operation');
+}
+
+// 验证实际聊天运行时串联MLS身份、挑战签名和许可认证。 / Verify the actual chat runtime to serialize MLS identity, challenge signature and license authentication.
+
+class _Security implements AccountSecurityService {
+  @override
+  final revision = ValueNotifier<int>(0);
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('unexpected wallet operation');
+}
+
+class _Current implements CurrentUserContext {
+  @override
+  Future<CurrentUser?> resolve() async => CurrentUser(
+    account: CitizenWalletStateAccount(
+      signMode: CitizenWalletSignMode.hot,
+      walletIndex: 0,
+      accountIndex: 0,
+      accountId: testMlsAccountId,
+      cc58Address: 'synthetic-public-address',
+      name: 'A',
+      createdAtMillis: BigInt.one,
+      isDefault: true,
+    ),
+    binding: const IdentityBinding(
+      genesisHash:
+          '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      cidNumber: testMlsCidNumber,
+      bindRev: 1,
+      accountId: testMlsAccountId,
+    ),
+  );
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('unexpected current user operation');
+}
+
+class _TransportRuntimeAuthentication implements chat.ChatServiceTransport {
+  _TransportRuntimeAuthentication(this.accessProvider);
+  final chat.ChatAccessProvider accessProvider;
+  chat.ChatAccess? access;
+  final published = <chat.MlsKeyPackage>[];
+  @override
+  String? lastRealtimeDiagnosticCode;
+  @override
+  Future<void> connect() async {
+    access = await accessProvider();
+  }
+
+  @override
+  Future<void> registerPushEndpoint({
+    required String pushProvider,
+    required String pushToken,
+    required String? apnsEnvironment,
+    required int expiresAtMillis,
+  }) async {}
+  @override
+  Future<void> publishKeyPackage(chat.MlsKeyPackage keyPackage) async {
+    published.add(keyPackage);
+  }
+
+  @override
+  Future<void> dispose() async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('unexpected chat transport operation');
+}
+
+void _registerMlsRuntimeAuthentication() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  useIsolatedIsar();
+
+  test('公民宿主聊天初始化完整经过同一聊天运行时的MLS身份、挑战签名及许可认证', () async {
+    SharedPreferences.setMockInitialValues({});
+    final temporary = await Directory.systemTemp.createTemp(
+      'citizen-chat-auth-',
+    );
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    final state = await Directory('${root.path}/mls').create();
+    final security = _Security();
+    final current = _Current();
+    final paths = <String>[];
+    final devices = <String>{};
+    final client = SquareApiClient(
+      baseUrl: 'https://service.test/api',
+      httpClient: MockClient((request) async {
+        final proof =
+            (jsonDecode(
+                      utf8.decode(
+                        base64Url.decode(
+                          base64Url.normalize(request.headers['x-mls-proof']!),
+                        ),
+                      ),
+                    )
+                    as Map)
+                .cast<String, dynamic>();
+        expect(proof['user_id'], testMlsCidNumber);
+        expect(proof['account_id'], testMlsAccountId);
+        expect(proof['request_target'], request.url.path);
+        expect(proof['body_hash'], '0x${sha256.convert(request.bodyBytes)}');
+        expect(proof['public_key'], '0x${proof['device_id']}');
+        devices.add(proof['device_id'] as String);
+        paths.add(request.url.path);
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final response = switch (request.url.path) {
+          '/api/user/sessions' => fakeMlsSession(
+            deviceId: proof['device_id'] as String,
+          ),
+          '/api/chat/access' => <String, Object>{
+            'is_ok': true,
+            'realtime_url': 'wss://service.test/api/chat/realtime',
+            'access_token': 'synthetic-chat-token',
+            'expires_at': now + 300000,
+            'recheck_at': now + 120000,
+          },
+          _ => throw StateError('unexpected HTTP request'),
+        };
+        return http.Response(jsonEncode(response), 200);
+      }),
+    );
+    final sessions = SquareSessionProvider(
+      accountSecurity: security,
+      currentUserContext: current,
+      client: client,
+    );
+    late _TransportRuntimeAuthentication transport;
+    var transportCreates = 0;
+    final runtime = ChatRuntime(
+      accountSecurity: security,
+      currentUserContext: current,
+      squareSessionProvider: sessions,
+      documentsDirectoryProvider: () async => root,
+      stateStoreFactory: (user) async =>
+          chat.MlsStateStore(state, ownerUserId: user),
+      pushTokenProvider: () async => const AppPushToken(
+        provider: 'fcm',
+        token: 'synthetic-push-token',
+        apnsEnvironment: null,
+      ),
+      transportFactory: ({required identity, required accessProvider}) {
+        transportCreates++;
+        return transport = _TransportRuntimeAuthentication(accessProvider);
+      },
+      onClosing: sessions.closeAuthentication,
+    );
+    sessions.installMlsAuthentication(
+      readLocalIdentity: () => (() => runtime)().readLocalMlsIdentity(),
+      createProof: (request) =>
+          (() => runtime)().createMlsAuthenticationProof(request),
+    );
+    addTearDown(() async {
+      await runtime.stop();
+      client.close();
+      security.revision.dispose();
+      await root.delete(recursive: true);
+    });
+    await Future.wait([
+      runtime.ensureReady(testMlsAccountId),
+      runtime.ensureReady(testMlsAccountId),
+    ]);
+    expect(transportCreates, 1);
+    final identity = await runtime.readLocalMlsIdentity();
+    expect(devices, {identity.deviceId});
+    expect(transport.published.single.deviceId, identity.deviceId);
+    expect(transport.access!.accessToken, 'synthetic-chat-token');
+    expect(paths, ['/api/user/sessions', '/api/chat/access']);
+    expect(
+      await chat.MlsStateStore(
+        state,
+        ownerUserId: testMlsCidNumber,
+      ).pendingResults(null),
+      isEmpty,
+    );
+  });
+}
+
+void _runRuntimeAuthentication() {
+  group("mls_boundary_test", _registerMlsBoundary);
+  group("mls_runtime_authentication_test", _registerMlsRuntimeAuthentication);
+}
+
+// 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。 / Verify the MLS certification field, the current account generation and do not generate or deliver the old identity after closing.
+
+// 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。 / Verify the MLS certification field, the current account generation and do not generate or deliver the old identity after closing.
+
+// 合同测试锁定 公民聊天 的中性身份、状态清理边界和脱敏错误码。 / Contract test pinned citizen chat's neutral identity, status cleaning boundary and desensitization error code.
+void _runRuntimeIdentity() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Dart拒绝错身份、错请求、漏字段、额外字段或私钥夹带的原生证明', () async {
+    final root = await Directory.systemTemp.createTemp('chat_auth_boundary_');
+    addTearDown(() => root.delete(recursive: true));
+    final directory = Directory(await root.resolveSymbolicLinks());
+    final request = createAuthenticationRequest();
+    for (final field in [
+      'user_id',
+      'device_id',
+      'public_key',
+      'account_id',
+      'bind_rev',
+      'service_origin',
+      'nonce_id',
+      'expires_at',
+      'http_method',
+      'request_target',
+      'body_hash',
+      'signature',
+      'private_key',
+      'body_hex',
+    ]) {
+      final store = MlsStateStore(
+        directory,
+        ownerUserId: 'user-a',
+        debugCallJson: (input) {
+          final result = _nativeResponse(input);
+          if (input['action'] == 'sign_authentication') {
+            result[field] = field == 'bind_rev' || field == 'expires_at'
+                ? 2
+                : 'synthetic invalid value';
+          }
+          return result;
+        },
+      );
+      await expectLater(
+        store.signAuthentication(
+          accountId: _hex(0x11),
+          bindingRevision: 1,
+          request: request,
+        ),
+        throwsStateError,
+      );
+    }
+    final missing = MlsStateStore(
+      directory,
+      ownerUserId: 'user-a',
+      debugCallJson: (input) {
+        final result = _nativeResponse(input);
+        if (input['action'] == 'sign_authentication') {
+          result.remove('signature');
+        }
+        return result;
+      },
+    );
+    await expectLater(
+      missing.signAuthentication(
+        accountId: _hex(0x11),
+        bindingRevision: 1,
+        request: request,
+      ),
+      throwsStateError,
+    );
+  });
+
+  for (final changed in [false, true]) {
+    test('离线自动准备固定当前账户，准备前绑定变化=$changed不得交付身份', () async {
+      final temporary = await Directory.systemTemp.createTemp('mls_prepare_');
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final host = _AuthenticationHost(_accountRuntimeIdentity());
+      final actions = <Object?>[];
+      final runtime = TestChatRuntime(
+        host: host,
+        store: ChatStore(),
+        documentsDirectoryProvider: () async => root,
+        stateStoreFactory: (user) async {
+          if (changed) {
+            host.account = _accountRuntimeIdentity(user: 'other-user');
+          }
+          return MlsStateStore(
+            root,
+            ownerUserId: user,
+            debugCallJson: (input) {
+              actions.add(input['action']);
+              return {
+                'user_id': user,
+                'device_id': '22' * 32,
+                'public_key': '0x${'22' * 32}',
+              };
+            },
+          );
+        },
+      );
+      addTearDown(runtime.close);
+      final result = runtime.readLocalMlsIdentity();
+      if (changed) {
+        await expectLater(result, throwsA(isA<MlsException>()));
+        expect(actions, isEmpty);
+      } else {
+        expect((await result).userId, 'user-a');
+        expect(actions, ['prepare']);
+        await runtime.readLocalMlsIdentity();
+        expect(actions, ['prepare', 'prepare']);
+      }
+      expect(host.forbiddenCalls, 0);
+    });
+  }
+
+  for (final change in ['user', 'account', 'binding', 'domain', 'host']) {
+    test('自动准备原生返回后$change变化，不交付旧身份或启动网络', () async {
+      final temporary = await Directory.systemTemp.createTemp(
+        'mls_prepare_late_',
+      );
+      final root = Directory(await temporary.resolveSymbolicLinks());
+      addTearDown(() => root.delete(recursive: true));
+      final host = _AuthenticationHost(_accountRuntimeIdentity());
+      var calls = 0;
+      final runtime = TestChatRuntime(
+        host: host,
+        store: ChatStore(),
+        documentsDirectoryProvider: () async => root,
+        stateStoreFactory: (user) async => MlsStateStore(
+          root,
+          ownerUserId: user,
+          debugCallJson: (input) {
+            expect(input['action'], 'prepare');
+            calls++;
+            host.account = _accountRuntimeIdentity(
+              user: change == 'user' ? 'user-b' : 'user-a',
+              account: change == 'account' ? _hex(0x33) : _hex(0x11),
+              revision: change == 'binding' ? 2 : 1,
+              domain: change == 'domain' ? 'other' : 'synthetic',
+              hostIndex: change == 'host' ? 2 : 1,
+            );
+            return {
+              'user_id': user,
+              'device_id': '22' * 32,
+              'public_key': '0x${'22' * 32}',
+            };
+          },
+        ),
+      );
+      addTearDown(runtime.close);
+      await expectLater(
+        runtime.readLocalMlsIdentity(),
+        throwsA(isA<MlsException>()),
+      );
+      expect(calls, 1);
+      expect(host.forbiddenCalls, 0);
+    });
+  }
+
+  test('运行时只读取宿主当前账户和已有MLS身份，不触发钱包、供钥或网络', () async {
+    final root = await Directory.systemTemp.createTemp('chat_auth_runtime_');
+    addTearDown(() => root.delete(recursive: true));
+    final directory = Directory(await root.resolveSymbolicLinks());
+    final host = _AuthenticationHost(_accountRuntimeIdentity());
+    final actions = <Object?>[];
+    final runtime = TestChatRuntime(
+      host: host,
+      store: ChatStore(),
+      documentsDirectoryProvider: () async => directory,
+      stateStoreFactory: (user) async {
+        expect(user, 'user-a');
+        return MlsStateStore(
+          directory,
+          ownerUserId: user,
+          // 请求证明严格读取已准备身份，不在签名途中准备新密钥。 / Request proof to strictly read the prepared identity, and do not prepare a new key on the way to sign.
+          debugCallJson: (input) {
+            actions.add(input['action']);
+            return _nativeResponse(input);
+          },
+        );
+      },
+    );
+    addTearDown(runtime.close);
+    final proof = await runtime.createMlsAuthenticationProof(
+      createAuthenticationRequest(),
+    );
+    expect(proof.toJson()['user_id'], host.account.userId);
+    expect(proof.toJson()['account_id'], host.account.accountId);
+    expect(proof.toJson()['bind_rev'], host.account.bindingRevision);
+    expect(actions, ['read', 'sign_authentication']);
+    expect(host.forbiddenCalls, 0);
+  });
+
+  for (final phase in ['before signing', 'after signing']) {
+    for (final change in ['user', 'account', 'binding', 'domain', 'host']) {
+      test('认证$phase时$change变化必须失败，不交付旧账户证明', () async {
+        final root = await Directory.systemTemp.createTemp('chat_auth_race_');
+        addTearDown(() => root.delete(recursive: true));
+        final directory = Directory(await root.resolveSymbolicLinks());
+        final host = _AuthenticationHost(_accountRuntimeIdentity());
+        var signs = 0;
+        void changeAccount() {
+          host.account = _accountRuntimeIdentity(
+            user: change == 'user' ? 'user-b' : 'user-a',
+            account: change == 'account' ? _hex(0x33) : _hex(0x11),
+            revision: change == 'binding' ? 2 : 1,
+            domain: change == 'domain' ? 'other' : 'synthetic',
+            hostIndex: change == 'host' ? 2 : 1,
+          );
+        }
+
+        final runtime = TestChatRuntime(
+          host: host,
+          store: ChatStore(),
+          documentsDirectoryProvider: () async => directory,
+          stateStoreFactory: (user) async {
+            if (phase == 'before signing') changeAccount();
+            return MlsStateStore(
+              directory,
+              ownerUserId: user,
+              debugCallJson: (input) {
+                final result = _nativeResponse(input);
+                if (input['action'] == 'sign_authentication') {
+                  signs++;
+                  if (phase == 'after signing') changeAccount();
+                }
+                return result;
+              },
+            );
+          },
+        );
+        addTearDown(runtime.close);
+        await expectLater(
+          runtime.createMlsAuthenticationProof(createAuthenticationRequest()),
+          throwsStateError,
+        );
+        expect(signs, phase == 'before signing' ? 0 : 1);
+        expect(host.forbiddenCalls, 0);
+      });
+    }
+  }
+
+  for (final prepare in [false, true]) {
+    test('等待保护存储期间关闭运行时，准备=$prepare不得生成或交付旧结果', () async {
+      final root = await Directory.systemTemp.createTemp('chat_auth_close_');
+      addTearDown(() => root.delete(recursive: true));
+      final directory = Directory(await root.resolveSymbolicLinks());
+      final entered = Completer<void>(), release = Completer<void>();
+      final host = _AuthenticationHost(_accountRuntimeIdentity());
+      var nativeCalls = 0;
+      final runtime = TestChatRuntime(
+        host: host,
+        store: ChatStore(),
+        documentsDirectoryProvider: () async => directory,
+        stateStoreFactory: (user) async {
+          entered.complete();
+          await release.future;
+          return MlsStateStore(
+            directory,
+            ownerUserId: user,
+            debugCallJson: (input) {
+              nativeCalls++;
+              return _nativeResponse(input);
+            },
+          );
+        },
+      );
+      addTearDown(runtime.close);
+      final result = prepare
+          ? runtime.readLocalMlsIdentity()
+          : runtime.createMlsAuthenticationProof(createAuthenticationRequest());
+      final rejected = expectLater(
+        result,
+        prepare ? throwsA(isA<MlsException>()) : throwsStateError,
+      );
+      await entered.future;
+      final closed = runtime.close();
+      release.complete();
+      await rejected;
+      await closed;
+      expect(nativeCalls, 0);
+      expect(host.forbiddenCalls, 0);
+    });
+  }
+}
+
+// 以下全部为合成夹具，不读取设备数据、真实账户或真实密钥。 / The following are all synthetic fixtures, and do not read device data, real accounts or real keys.
+String _hex(int byte, {int length = 32}) =>
+    '0x${List.filled(length, byte.toRadixString(16).padLeft(2, '0')).join()}';
+
+Map<String, dynamic> _nativeResponse(Map<String, Object?> input) {
+  final identity = <String, dynamic>{
+    'user_id': input['user_id'],
+    'device_id': _hex(0x44).substring(2),
+    'public_key': _hex(0x44),
+  };
+  if (input['action'] == 'read') return identity;
+  if (input['action'] != 'sign_authentication') {
+    throw StateError('认证夹具禁止初始化或其他动作');
+  }
+  final request = input['request'] as Map<String, Object>;
+  final bodyHex = request['body_hex'] as String;
+  final body = [
+    for (var i = 0; i < bodyHex.length; i += 2)
+      int.parse(bodyHex.substring(i, i + 2), radix: 16),
+  ];
+  return {
+    ...identity,
+    'account_id': input['account_id'],
+    'bind_rev': input['bind_rev'],
+    'token_purpose': request['token_purpose'],
+    if (request['session_hash'] != null)
+      'session_hash': request['session_hash'],
+    'service_origin': request['service_origin'],
+    'nonce_id': request['nonce_id'],
+    'expires_at': request['expires_at'],
+    'http_method': request['http_method'],
+    'request_target': request['request_target'],
+    'body_hash': '0x${crypto_hash.sha256.convert(body)}',
+    'signature': _hex(0x55, length: 64),
+  };
+}
+
+ChatRuntimeAccount _accountRuntimeIdentity({
+  String user = 'user-a',
+  String? account,
+  int revision = 1,
+  String domain = 'synthetic',
+  int hostIndex = 1,
+}) => ChatRuntimeAccount(
+  hostIndex: hostIndex,
+  bindingScope: domain,
+  userId: user,
+  bindingRevision: revision,
+  accountId: account ?? _hex(0x11),
+  displayName: '合成测试账户',
+);
+
+class _AuthenticationHost implements ChatRuntimeFixture {
+  _AuthenticationHost(this.account);
+  ChatRuntimeAccount account;
+  int forbiddenCalls = 0;
+
+  @override
+  Future<ChatRuntimeAccount?> currentAccount({
+    String? expectedAccountId,
+  }) async => account;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    forbiddenCalls++;
+    throw StateError('认证不得访问其他宿主能力');
+  }
+}
+
+// 验证聊天单次启动、失败重试及资源停止和实例隔离。 / Verify the chat single start, failure retry and resource stop and instance isolation.
+
+// 验证聊天单次启动、失败重试及资源停止和实例隔离。 / Verify the chat single start, failure retry and resource stop and instance isolation.
+
+void _runRuntimeLifecycle() {
+  test('启动调用运行时且并发只建立一次同步，停止关闭全部登记资源', () async {
+    final chat = _Runtime();
+    var notices = 0;
+    await Future.wait<void>([
+      chat.start(
+        onNotice: () async {
+          notices++;
+        },
+      ),
+      chat.start(),
+      chat.start(),
+    ]);
+    expect(chat.starts, 1);
+    expect(notices, 1);
+    expect(chat.isRunning, isTrue);
+    await Future.wait<void>([chat.stop(), chat.close(), chat.stop()]);
+    expect(chat.closedResources, 3);
+    expect(chat.isRunning, isFalse);
+    await expectLater(chat.start(), throwsStateError);
+  });
+
+  test('启动失败不标记运行且允许在同一未停止实例重试', () async {
+    final chat = _Runtime()..failStart = true;
+    await expectLater(chat.start(), throwsStateError);
+    expect(chat.isRunning, isFalse);
+    chat.failStart = false;
+    await chat.start();
+    expect(chat.starts, 2);
+    await chat.stop();
+  });
+
+  test('关闭失败可以重试，已成功关闭的资源不重复关闭', () async {
+    final chat = _Runtime();
+    var attempts = 0;
+    chat.debugRegisterContextDisposerForTest(() async {
+      attempts++;
+      if (attempts == 1) {
+        throw StateError('test close failure');
+      }
+    });
+    await chat.start();
+    await expectLater(chat.stop(), throwsStateError);
+    expect(chat.isRunning, isFalse);
+    await chat.stop();
+    expect(attempts, 2);
+    expect(chat.closedResources, 3);
+  });
+
+  test('读取宿主账户期间停止，不允许迟到的账户重建实时运行态', () async {
+    final account = Completer<ChatRuntimeAccount?>();
+    final host = _HostRuntimeLifecycle(account: account);
+    final chat = TestChatRuntime(host: host);
+    final starting = expectLater(chat.start(), throwsStateError);
+    var finished = false;
+    final stopping = chat.stop().then((_) {
+      finished = true;
+    });
+    await Future<void>.value();
+    expect(finished, isFalse);
+    account.complete(
+      const ChatRuntimeAccount(
+        hostIndex: 0,
+        bindingScope: 'example',
+        userId: 'user',
+        bindingRevision: 1,
+        accountId: 'account',
+        displayName: 'User',
+      ),
+    );
+    await starting;
+    await stopping;
+    expect(host.reads, 1);
+    expect(chat.isRunning, isFalse);
+  });
+
+  test('停止实例不删除已有聊天文件，也不关闭其它实例', () async {
+    final directory = await Directory.systemTemp.createTemp('chat-lifecycle-');
+    addTearDown(() => directory.delete(recursive: true));
+    final history = File('${directory.path}/history');
+    await history.writeAsString('local-history');
+    final chat = TestChatRuntime(
+      host: _HostRuntimeLifecycle(),
+      documentsDirectoryProvider: () async => directory,
+    );
+    final other = _Runtime();
+    await other.start();
+    await chat.stop();
+    expect(await history.readAsString(), 'local-history');
+    expect(other.isRunning, isTrue);
+    await other.stop();
+  });
+
+  test('真实宿主未提供账户时拒绝启动', () async {
+    final chat = TestChatRuntime(host: _HostRuntimeLifecycle());
+    await expectLater(chat.start(), throwsStateError);
+    expect(chat.isRunning, isFalse);
+    await chat.stop();
+  });
+}
+
+class _Runtime extends TestChatRuntime {
+  _Runtime() : super(host: _HostRuntimeLifecycle());
+  int starts = 0;
+  int closedResources = 0;
+  bool failStart = false;
+
+  @override
+  Future<Future<void> Function()?> startRealtimeSync({
+    required Future<void> Function() onNotice,
+    Future<void> Function(bool ready)? onConnectionChanged,
+  }) async {
+    starts++;
+    if (failStart) {
+      throw StateError('test start failure');
+    }
+    final stop = debugRegisterRealtimeSessionForTest(
+      stopSocket: () async {
+        closedResources++;
+      },
+      cancelWakeSubscription: () async {
+        closedResources++;
+      },
+      cancelTokenSubscription: () async {
+        closedResources++;
+      },
+    );
+    await onNotice();
+    return stop;
+  }
+}
+
+class _HostRuntimeLifecycle implements ChatRuntimeFixture {
+  _HostRuntimeLifecycle({this.account});
+  final Completer<ChatRuntimeAccount?>? account;
+  int reads = 0;
+  @override
+  Future<ChatRuntimeAccount?> currentAccount({
+    String? expectedAccountId,
+  }) async {
+    reads++;
+    return account == null ? null : await account!.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('unexpected host operation');
+}
+
+// 验证真实同步、身份锁、持久确认、前后台及迟到传输回收。 / Verify real synchronization, identity lock, persistent confirmation, front-end and late transmission recovery.
+
+// 验证真实同步、身份锁、持久确认、前后台及迟到传输回收。 / Verify real synchronization, identity lock, persistent confirmation, front-end and late transmission recovery.
+
+const _device =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+// 合成同步夹具也交付现行私聊信封要求的同一16字节MLS组绑定。 / Synthetic synchronization fixtures also delivers the same 16-byte MLS group binding as required by the current private chat envelope.
+const _directGroup = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+const _accountRuntimeSync = ChatRuntimeAccount(
+  hostIndex: 0,
+  bindingScope:
+      '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  userId: 'user-a',
+  bindingRevision: 1,
+  accountId: 'account-a',
+  displayName: 'A',
+);
+
+final class _Push extends ChatPushService {
+  _Push({this.pendingWake = false});
+  bool pendingWake;
+  @override
+  Stream<ChatPushWake> get wakes => const Stream.empty();
+  @override
+  Stream<AppPushToken> get tokenChanges => const Stream.empty();
+  @override
+  Future<AppPushToken> initialize() async => const AppPushToken(
+    provider: 'fcm',
+    token: 'synthetic-token',
+    apnsEnvironment: null,
+  );
+  @override
+  Future<bool> takePendingWake() async {
+    final pending = pendingWake;
+    pendingWake = false;
+    return pending;
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+final class _HostRuntimeSync
+    implements ChatRuntimeFixture, ChatAttachmentAuthorizationFixture {
+  ChatRuntimeAccount account = _accountRuntimeSync;
+  bool pendingWake = false;
+  ChatMediaLimits limits = const TestChatMediaLimits();
+  final checks = <({bool refresh, String? device})>[];
+  Future<bool> Function()? authorizeAttachment;
+  Future<bool> Function()? authorizeSend;
+  @override
+  Future<bool> prepareAttachment(
+    ChatRuntimeAccount account, {
+    required bool allowRefresh,
+    String? expectedDeviceId,
+  }) async {
+    checks.add((refresh: allowRefresh, device: expectedDeviceId));
+    return await authorizeAttachment?.call() ?? true;
+  }
+
+  Completer<ChatAccess>? access;
+  Future<void> Function(ChatDevice)? authenticate;
+  final enteredAccess = Completer<void>();
+  @override
+  ChatPushService get push => _Push(pendingWake: pendingWake);
+  @override
+  ChatMediaLimits get mediaLimits => limits;
+  @override
+  Future<bool> canSend(String userId) async =>
+      await authorizeSend?.call() ?? true;
+  @override
+  Future<ChatRuntimeAccount?> currentAccount({
+    String? expectedAccountId,
+  }) async => account;
+  @override
+  Future<ChatAccess> requestChatAccess({
+    required ChatRuntimeAccount account,
+    required ChatDevice identity,
+  }) async {
+    await authenticate?.call(identity);
+    if (!enteredAccess.isCompleted) {
+      enteredAccess.complete();
+    }
+    return access == null
+        ? ChatAccess(
+            realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+            accessToken: 'synthetic-token',
+            expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
+          )
+        : access!.future;
+  }
+
+  @override
+  Future<void> invalidateAccount(String accountId) async {}
+}
+
+final class _Crypto implements MlsGroupCrypto {
+  int processed = 0;
+  Object? processFailure;
+  @override
+  Future<GroupState> groupState(String groupId) async => GroupState(
+    groupId: groupId,
+    epoch: 0,
+    memberIdentities: ['user-a:$_device', 'user-b:device-b'],
+  );
+  @override
+  Future<MlsKeyPackage> createKeyPackage(
+    ChatDevice identity, {
+    bool lastResort = true,
+  }) async => MlsKeyPackage(
+    userId: identity.userId,
+    deviceId: identity.deviceId,
+    keyPackageRef: 'synthetic-ref',
+    keyPackageBytes: [1],
+    cipherSuite: 'synthetic',
+    notBeforeMillis: 1,
+    notAfterMillis: 4102444800000,
+    lastResort: true,
+  );
+  @override
+  Future<GroupInbound> groupProcess(MlsWireMessage wire) async {
+    processed++;
+    if (wire.wireBytes.first == 255) {
+      throw processFailure ?? StateError('synthetic decrypt failure');
+    }
+    return GroupInbound(
+      groupId: wire.conversationId,
+      kind: GroupInboundKind.application,
+      status: GroupProcessStatus.applied,
+      messageEpoch: 0,
+      groupEpoch: 0,
+      selfRemoved: false,
+      plaintext: wire.wireBytes,
+      senderMemberIdentity: 'user-b:device-b',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('unexpected crypto operation');
+}
+
+final class _Message implements ChatMailboxMessage {
+  _Message.frame(this.message);
+
+  _Message(int index, {bool poison = false})
+    : message = EncryptedMessage(
+        messageId: 'message-$index',
+        senderUserId: 'user-b',
+        senderDeviceId: 'device-b',
+        conversationId: ChatRuntime.directConversationId('user-a', 'user-b'),
+        groupId: _directGroup,
+        deliveries: [
+          EncryptedDelivery(
+            recipient: Recipient(userId: 'user-a', deviceId: _device),
+            openmlsCiphertext: poison
+                ? [255]
+                : utf8.encode(
+                    ChatPayloadCodec.encode(ChatContent.text('text-$index')),
+                  ),
+          ),
+        ],
+        createdAtMillis: Int64(index + 1),
+      );
+  final EncryptedMessage message;
+  @override
+  String get messageId => message.messageId;
+  @override
+  String get senderUserId => message.senderUserId;
+  @override
+  String get recipientUserId => message.recipientUserId;
+  @override
+  String get recipientDeviceId => message.recipientDeviceId;
+  @override
+  String get conversationId => message.conversationId;
+  @override
+  List<int> get messageBytes => message.writeToBuffer();
+  @override
+  int get createdAtMillis => message.createdAtMillis.toInt();
+}
+
+final class _TransportRuntimeSync
+    implements ChatServiceTransport, ChatGroupRecoveryTransport {
+  _TransportRuntimeSync(
+    this.provider,
+    this.store, {
+    this.directGroup = const [],
+  });
+  List<int> directGroup;
+  final ChatAccessProvider provider;
+  final ChatStore store;
+  final messages = <ChatMailboxMessage>[];
+  final acknowledged = <List<String>>[];
+  final handshakeIds = <String>{};
+  final published = <MlsKeyPackage>[];
+  final _commits = <String, SubmitCommit>{};
+  final submittedCommits = <SubmitCommit>[];
+  bool loseCommitReply = false;
+  bool recoveryReady = false;
+  int missingReports = 0;
+  final recoveredCommits = <SubmitCommit>[];
+  @override
+  Future<bool> reportMissing(
+    String conversationId,
+    List<int> groupId, {
+    required bool prompt,
+  }) async {
+    missingReports++;
+    expect(groupId, directGroup);
+    return recoveryReady;
+  }
+
+  @override
+  Future<void> recoverGroup(
+    List<int> previousGroup,
+    SubmitCommit commit,
+  ) async {
+    expect(previousGroup, directGroup);
+    expect(recoveryReady, isTrue);
+    recoveredCommits.add(commit.deepCopy());
+    await submitCommit(commit);
+  }
+
+  @override
+  Future<List<int>> resolveGroup(String conversationId) async =>
+      _commits[conversationId]?.groupId ?? directGroup;
+  @override
+  Future<void> submitCommit(SubmitCommit commit) async {
+    final previous = _commits[commit.conversationId];
+    if (previous != null && previous != commit) {
+      throw const ChatConnectionException('commit_conflict');
+    }
+    _commits[commit.conversationId] = commit.deepCopy();
+    submittedCommits.add(commit.deepCopy());
+    if (loseCommitReply) {
+      loseCommitReply = false;
+      throw const ChatConnectionException('realtime_command_timeout');
+    }
+  }
+
+  Future<void> Function()? onPublish;
+  Future<void> Function()? onRealtimeConnect;
+  int realtimeConnects = 0;
+  Future<void> Function()? beforeResolve, beforeSend;
+  ChatDeliveryResult Function(String messageId)? deliveryResult;
+  Completer<List<ChatMailboxMessage>>? fetch;
+  Completer<void>? emptyMailbox;
+  Completer<void>? enteredFetch;
+  Future<void> Function()? beforeMailboxAck;
+  Future<void> Function(ChatServiceEvent)? onEvent;
+  int fetches = 0,
+      activeFetches = 0,
+      maximumActive = 0,
+      pageSize = 100,
+      closes = 0;
+  @override
+  String? lastRealtimeDiagnosticCode;
+  @override
+  Future<void> connect() async {
+    await provider();
+  }
+
+  @override
+  Future<void> dispose() async {
+    closes++;
+  }
+
+  @override
+  Future<void> publishKeyPackage(MlsKeyPackage keyPackage) async {
+    await onPublish?.call();
+    published.add(keyPackage);
+  }
+
+  @override
+  Future<void> registerPushEndpoint({
+    required String pushProvider,
+    required String pushToken,
+    required String? apnsEnvironment,
+    required int expiresAtMillis,
+  }) async {}
+  @override
+  Future<({List<ChatMailboxMessage> messages, String? nextCursor})>
+  fetchMailbox({String? cursor}) async {
+    fetches++;
+    activeFetches++;
+    if (activeFetches > maximumActive) {
+      maximumActive = activeFetches;
+    }
+    if (enteredFetch != null && !enteredFetch!.isCompleted) {
+      enteredFetch!.complete();
+    }
+    try {
+      String key(ChatMailboxMessage m) =>
+          '${m.createdAtMillis.toString().padLeft(16, '0')}/${m.messageId}';
+      final available =
+          messages
+              .where((m) => cursor == null || key(m).compareTo(cursor) > 0)
+              .toList()
+            ..sort((a, b) => key(a).compareTo(key(b)));
+      final result = fetch == null
+          ? available.take(pageSize).toList()
+          : await fetch!.future;
+      final next =
+          fetch == null && result.isNotEmpty && available.length > result.length
+          ? key(result.last)
+          : null;
+      if (next == null && emptyMailbox != null && !emptyMailbox!.isCompleted) {
+        emptyMailbox!.complete();
+      }
+      return (messages: result, nextCursor: next);
+    } finally {
+      activeFetches--;
+    }
+  }
+
+  @override
+  Future<void> acknowledgeMailbox(List<String> ids) async {
+    final stored = await store.readMessages(
+      ownerUserId: 'user-a',
+      currentAccountId: 'account-a',
+      conversationId: ChatRuntime.directConversationId('user-a', 'user-b'),
+    );
+    // 真实 Isar 查询证明 ACK 时已经落库，不以字符串合同替代。 / Use real Isar queries to prove persistence has completed at ACK time; string-based contract checks are not a substitute.
+    expect(
+      {
+        ...stored.map((message) => message.messageId),
+        ...handshakeIds,
+      }.containsAll(ids),
+      isTrue,
+    );
+    expect(ids.length, lessThanOrEqualTo(100));
+    await beforeMailboxAck?.call();
+    acknowledged.add(List.of(ids));
+    messages.removeWhere((message) => ids.contains(message.messageId));
+  }
+
+  @override
+  Future<Future<void> Function()> connectRealtime({
+    required Future<void> Function(ChatServiceEvent event) onEvent,
+    Future<void> Function()? onDisconnected,
+  }) async {
+    realtimeConnects++;
+    await onRealtimeConnect?.call();
+    this.onEvent = onEvent;
+    return () async {
+      this.onEvent = null;
+    };
+  }
+
+  int uploads = 0, downloads = 0, resolutions = 0;
+  List<MlsKeyPackage> remotePackages = [];
+  Future<void> Function()? onUpload, onDownload;
+  @override
+  Future<void> uploadEncryptedAttachment({
+    required String attachmentId,
+    required List<String> recipientUserIds,
+    required File cipherFile,
+    required int cipherByteSize,
+    required String cipherSha256,
+    required int createdAtMillis,
+  }) async {
+    uploads++;
+    await onUpload?.call();
+    throw StateError('synthetic paused upload');
+  }
+
+  @override
+  Future<void> downloadEncryptedAttachment({
+    required String ownerCid,
+    required String attachmentId,
+    required File target,
+    required int expectedByteSize,
+    required String expectedSha256,
+  }) async {
+    downloads++;
+    await onDownload?.call();
+    throw StateError('synthetic paused download');
+  }
+
+  @override
+  Future<List<MlsKeyPackage>> resolveKeyPackages(String userId) async {
+    await beforeResolve?.call();
+    resolutions++;
+    return userId == 'user-a' ? published : remotePackages;
+  }
+
+  @override
+  Future<ChatDeliveryResult> sendEncryptedMessage({
+    required String messageId,
+    required List<int> messageBytes,
+    required String recipientUserId,
+    required String recipientDeviceId,
+  }) async {
+    await beforeSend?.call();
+    return deliveryResult?.call(messageId) ??
+        ChatDeliveryResult(
+          messageId: messageId,
+          state: ChatMessageDeliveryState.sent,
+        );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('unexpected transport operation');
+}
+
+final class _Fixture {
+  _Fixture(this.root, this.host, this.crypto, this.store);
+  final Directory root;
+  final _HostRuntimeSync host;
+  final _Crypto crypto;
+  final ChatStore store;
+  late _TransportRuntimeSync transport;
+  int transportCreates = 0;
+  late final ChatRuntime runtime = TestChatRuntime(
+    host: host,
+    store: store,
+    documentsDirectoryProvider: () async => root,
+    stateStoreFactory: (user) async => MlsStateStore(
+      root,
+      ownerUserId: user,
+      debugCallJson: (input) => {
+        'user_id': user,
+        'device_id': _device,
+        'public_key': '0x$_device',
+      },
+    ),
+    cryptoFactory: (_, _) => crypto,
+    transportFactory: ({required identity, required accessProvider}) {
+      transportCreates++;
+      return transport = _TransportRuntimeSync(
+        accessProvider,
+        store,
+        directGroup: _directGroup,
+      );
+    },
+  );
+  static Future<_Fixture> create() async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'chat-runtime-sync-',
+    );
+    final fixture = _Fixture(
+      Directory(await temporary.resolveSymbolicLinks()),
+      _HostRuntimeSync(),
+      _Crypto(),
+      ChatStore(),
+    );
+    addTearDown(() async {
+      await fixture.runtime.close();
+      await fixture.root.delete(recursive: true);
+    });
+    return fixture;
+  }
+}
+
+// 仅延迟真实Rust MLS已生成的附件帧；不替代任何密码学、受众或存储检查。 / Only delay the attachment frames generated by the real Rust MLS; do not replace any cryptography, audience or storage checks.
+class _SlowNative extends MlsCrypto {
+  _SlowNative({required super.identity, required super.stateStore});
+  Completer<void>? release;
+  final encrypted = Completer<void>();
+  String? attachmentGroup;
+  @override
+  Future<MlsWireMessage> groupCreateMessage(
+    String groupId,
+    List<int> plaintext,
+  ) async {
+    final result = await super.groupCreateMessage(groupId, plaintext);
+    if (groupId.startsWith('attachment:') && release != null) {
+      attachmentGroup = groupId;
+      if (!encrypted.isCompleted) {
+        encrypted.complete();
+      }
+      await release!.future;
+    }
+    return result;
+  }
+}
+
+const _conversation = 'dm:user-a:user-b';
+ChatContent _media({bool incoming = false}) {
+  final sender = incoming ? 'user-b:${'b' * 64}' : 'user-a:$_device';
+  return ChatContent.media(
+    kind: ChatMessageKind.file,
+    attachmentId: 'attachment-a',
+    fileName: 'source.bin',
+    mime: 'application/octet-stream',
+    byteSize: 1,
+    attachmentChatEpoch: 1,
+    attachmentGroupId: MlsAttachment.groupId(sender, 'attachment-a'),
+    attachmentWelcome: 'AQ',
+    attachmentMemberIdentities: ['user-a:$_device', 'user-b:${'b' * 64}'],
+    senderIdentity: sender,
+    attachmentChunkCount: 1,
+    plainSha256: 'a' * 64,
+    cipherByteSize: 2,
+    cipherSha256: 'b' * 64,
+  );
+}
+
+ChatBinding get _binding => ChatBinding(
+  userId: _accountRuntimeSync.userId,
+  accountId: _accountRuntimeSync.accountId,
+  bindingRevision: _accountRuntimeSync.bindingRevision,
+  bindingScope: _accountRuntimeSync.bindingScope,
+);
+Future<ChatBindingFenceToken> _seedMedia(
+  _Fixture fixture, {
+  bool group = false,
+  bool text = false,
+}) async {
+  await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
+  final token = await fixture.store.captureBindingFenceToken(_binding),
+      conversation = group ? 'grp:test' : _conversation;
+  await fixture.store.savePendingOutgoingMessage(
+    bindingToken: token,
+    ownerUserId: _accountRuntimeSync.userId,
+    currentAccountId: _accountRuntimeSync.accountId,
+    localMessageId: 'pending:attachment-a',
+    conversationId: conversation,
+    recipientUserId: group ? conversation : 'user-b',
+    messageKind: ChatMessageKind.file,
+    payload: ChatPayloadCodec.encode(_media()),
+    createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+  );
+  if (text) {
+    await fixture.store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      localMessageId: 'pending:text',
+      conversationId: _conversation,
+      recipientUserId: 'user-b',
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(ChatContent.text('ordinary text')),
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch + 1,
+    );
+  }
+  return token;
+}
+
+class _ZeroLimit implements ChatMediaLimits {
+  const _ZeroLimit();
+  @override
+  int limitForKind(ChatMessageKind kind) => 0;
+  @override
+  int limitForMime(String type) => 0;
+  @override
+  bool exceedsForKind(ChatMessageKind kind, int bytes) => bytes > 0;
+}
+
+void _runRuntimeSync() {
+  test('缺组报告、设备确认和原组替换分别使用独立协议字段', () {
+    final binding = GroupBinding(
+      conversationId: _conversation,
+      groupId: _directGroup,
+    );
+    final report = ChatFrame.fromBuffer(
+      ChatFrame(reportMissing: binding).writeToBuffer(),
+    );
+    expect(report.whichBody(), ChatFrame_Body.reportMissing);
+    expect(report.reportMissing, binding);
+    final confirm = ChatFrame.fromBuffer(
+      ChatFrame(confirmMissing: binding).writeToBuffer(),
+    );
+    expect(confirm.whichBody(), ChatFrame_Body.confirmMissing);
+    expect(confirm.confirmMissing, binding);
+    final candidate = SubmitCommit(
+      conversationId: _conversation,
+      operationId: 'recovery',
+      groupId: _directGroup.reversed.toList(),
+    );
+    final recovery = ChatFrame.fromBuffer(
+      ChatFrame(
+        recoverCommit: RecoverCommit(
+          previousGroup: _directGroup,
+          commit: candidate,
+        ),
+      ).writeToBuffer(),
+    );
+    expect(recovery.whichBody(), ChatFrame_Body.recoverCommit);
+    expect(recovery.recoverCommit.previousGroup, _directGroup);
+    expect(recovery.recoverCommit.commit, candidate);
+  });
+  test('离线冷启动直接读取完整本地媒体缓存，不请求许可或创建transport', () async {
+    final f = await _Fixture.create();
+    await f.store.activateBindingFence(_binding);
+    final cache = File(
+      '${f.root.path}/chat/by_user/757365722d61/attachments/dm_user-a_user-b/attachment-a/source.bin',
+    );
+    await cache.parent.create(recursive: true);
+    await cache.writeAsBytes([1], flush: true);
+    final paths = await f.runtime.resolveCachedMediaPaths(
+      conversationId: _conversation,
+      contents: [_media()],
+    );
+    expect(paths['attachment-a'], cache.path);
+    expect(f.transportCreates, 0);
+    expect(f.host.enteredAccess.isCompleted, false);
+  });
+  TestWidgetsFlutterBinding.ensureInitialized();
+  useIsolatedChatIsar();
+  test('聊天初始化及发布续期可回调同一实例的真实MLS身份与认证证明', () async {
+    final temporary = await Directory.systemTemp.createTemp('context-auth-');
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    final state = await Directory('${root.path}/mls').create();
+    final host = _HostRuntimeSync()
+      ..account = ChatRuntimeAccount(
+        hostIndex: 0,
+        bindingScope: _accountRuntimeSync.bindingScope,
+        userId: _accountRuntimeSync.userId,
+        bindingRevision: 1,
+        accountId: '0x${'b' * 64}',
+        displayName: 'A',
+      );
+    final store = ChatStore();
+    late _TransportRuntimeSync transport;
+    final runtime = TestChatRuntime(
+      host: host,
+      store: store,
+      documentsDirectoryProvider: () async => root,
+      stateStoreFactory: (user) async =>
+          MlsStateStore(state, ownerUserId: user),
+      transportFactory: ({required identity, required accessProvider}) =>
+          transport = _TransportRuntimeSync(accessProvider, store)
+            ..onPublish = () async {
+              await accessProvider();
+            },
+    );
+    addTearDown(() async {
+      await runtime.close();
+      await root.delete(recursive: true);
+    });
+    final proofs = <MlsAuthenticationProof>[];
+    host.authenticate = (identity) async {
+      final local = await runtime.readLocalMlsIdentity();
+      expect(local.deviceId, identity.deviceId);
+      final proof = await runtime.createMlsAuthenticationProof(
+        createAuthenticationRequest(),
+      );
+      expect(proof.toJson()['public_key'], local.publicKey);
+      expect(proof.toJson()['device_id'], identity.deviceId);
+      proofs.add(proof);
+    };
+    await Future.wait([
+      runtime.ensureReady(host.account.accountId),
+      runtime.ensureReady(host.account.accountId),
+    ]);
+    expect(proofs, hasLength(2));
+    expect(transport.published, hasLength(1));
+    expect(
+      transport.published.single.deviceId,
+      proofs.first.toJson()['device_id'],
+    );
+    expect(
+      await MlsStateStore(
+        state,
+        ownerUserId: _accountRuntimeSync.userId,
+      ).pendingResults(null),
+      isEmpty,
+    );
+    final before = await runtime.readLocalMlsIdentity();
+    await runtime.invalidateAccount(host.account.accountId);
+    await runtime.ensureReady(host.account.accountId);
+    final after = await runtime.readLocalMlsIdentity();
+    expect(after.deviceId, before.deviceId);
+    expect(proofs, hasLength(3));
+    final peerState = MlsStateStore(
+      await Directory('${root.path}/peer').create(),
+      ownerUserId: 'user-b',
+    );
+    final peer = await peerState.prepareIdentity();
+    transport.remotePackages = [
+      await MlsCrypto(
+        identity: peer,
+        stateStore: peerState,
+      ).createKeyPackage(peer),
+    ];
+    var commandProofs = 0;
+    Future<void> authenticateCommand() async {
+      final identity = await runtime.readLocalMlsIdentity();
+      final proof = await runtime.createMlsAuthenticationProof(
+        createAuthenticationRequest(),
+      );
+      expect(proof.toJson()['device_id'], identity.deviceId);
+      commandProofs++;
+    }
+
+    transport.beforeResolve = authenticateCommand;
+    transport.beforeSend = authenticateCommand;
+    final token = await store.captureBindingFenceToken(
+      ChatBinding(
+        userId: host.account.userId,
+        accountId: host.account.accountId,
+        bindingRevision: host.account.bindingRevision,
+        bindingScope: host.account.bindingScope,
+      ),
+    );
+    await store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: host.account.userId,
+      currentAccountId: host.account.accountId,
+      localMessageId: 'pending:authentication-retry',
+      conversationId: _conversation,
+      recipientUserId: 'user-b',
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(
+        ChatContent.text('retry after reconnect'),
+      ),
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    transport.loseCommitReply = true;
+    await expectLater(
+      runtime.retryOutgoing(recipientUserId: 'user-b'),
+      throwsA(isA<ChatConnectionException>()),
+    );
+    expect(transport.submittedCommits, hasLength(1));
+    final original = transport.submittedCommits.single;
+    expect(
+      await runtime.retryOutgoing(recipientUserId: 'user-b'),
+      greaterThan(0),
+    );
+    expect(transport.submittedCommits, [original, original]);
+    expect(commandProofs, greaterThanOrEqualTo(2));
+    expect(
+      await store.readPendingOutgoingMessages(
+        bindingToken: token,
+        ownerUserId: host.account.userId,
+        currentAccountId: host.account.accountId,
+      ),
+      isEmpty,
+    );
+  });
+  test('许可网络等待不占用MLS身份文件锁，失败后可用原设备重试', () async {
+    final fixture = await _Fixture.create();
+    fixture.host.access = Completer<ChatAccess>();
+    final rejected = expectLater(
+      fixture.runtime.ensureReady(_accountRuntimeSync.accountId),
+      throwsStateError,
+    );
+    await fixture.host.enteredAccess.future;
+    final identity = await fixture.runtime.readLocalMlsIdentity().timeout(
+      const Duration(seconds: 2),
+    );
+    expect(identity.deviceId, _device);
+    fixture.host.access!.completeError(
+      StateError('synthetic connection failure'),
+    );
+    await rejected;
+    expect(fixture.transport.closes, 1);
+    expect(fixture.transport.published, isEmpty);
+    fixture.host.access = null;
+    await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
+    expect(fixture.transport.published.single.deviceId, identity.deviceId);
+  });
+  for (final stage in ['access', 'publication']) {
+    for (final changed in [
+      'account',
+      'user',
+      'domain',
+      'host',
+      'generation',
+      'fence',
+      'close',
+    ]) {
+      test('$stage等待期间$changed变化，旧上下文失败并回收传输', () async {
+        final fixture = await _Fixture.create();
+        fixture.host.access = Completer<ChatAccess>();
+        final rejected = expectLater(
+          fixture.runtime.ensureReady(_accountRuntimeSync.accountId),
+          throwsStateError,
+        );
+        await fixture.host.enteredAccess.future;
+        final releasePublication = Completer<void>();
+        final enteredPublication = Completer<void>();
+        fixture.transport.onPublish = () async {
+          enteredPublication.complete();
+          await releasePublication.future;
+        };
+        final access = ChatAccess(
+          realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+          accessToken: 'synthetic-token',
+          expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
+        );
+        if (stage == 'publication') {
+          fixture.host.access!.complete(access);
+          await enteredPublication.future;
+        }
+        Future<void>? stopping;
+        if (changed == 'close') {
+          stopping = fixture.runtime.close();
+        } else if (changed == 'generation') {
+          stopping = fixture.runtime.invalidateAccount(
+            _accountRuntimeSync.accountId,
+          );
+        } else if (changed == 'fence') {
+          await fixture.store.convergeFinalizedBinding(
+            ChatBinding(
+              userId: _accountRuntimeSync.userId,
+              accountId: _accountRuntimeSync.accountId,
+              bindingRevision: 2,
+              bindingScope: _accountRuntimeSync.bindingScope,
+            ),
+          );
+        } else {
+          fixture.host.account = ChatRuntimeAccount(
+            hostIndex: changed == 'host' ? 1 : _accountRuntimeSync.hostIndex,
+            bindingScope: changed == 'domain'
+                ? 'other'
+                : _accountRuntimeSync.bindingScope,
+            userId: changed == 'user' ? 'user-b' : _accountRuntimeSync.userId,
+            bindingRevision: _accountRuntimeSync.bindingRevision,
+            accountId: changed == 'account'
+                ? 'account-b'
+                : _accountRuntimeSync.accountId,
+            displayName: 'A',
+          );
+        }
+        if (stage == 'access') {
+          fixture.host.access!.complete(access);
+        }
+        releasePublication.complete();
+        await rejected;
+        if (stopping != null) {
+          await stopping;
+        }
+        expect(fixture.transport.closes, 1);
+        if (stage == 'access') {
+          expect(fixture.transport.published, isEmpty);
+        }
+      });
+    }
+  }
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('已签转账先显示待发卡片，实际投递仍等发送授权', () async {
+    final f = await _Fixture.create();
+    final authorization = Completer<bool>();
+    addTearDown(() {
+      if (!authorization.isCompleted) authorization.complete(false);
+    });
+    f.host.authorizeSend = () => authorization.future;
+    final payer = '0x${'bb' * 32}';
+    f.host.account = ChatRuntimeAccount(
+      hostIndex: _accountRuntimeSync.hostIndex,
+      bindingScope: _accountRuntimeSync.bindingScope,
+      userId: _accountRuntimeSync.userId,
+      bindingRevision: _accountRuntimeSync.bindingRevision,
+      accountId: payer,
+      displayName: _accountRuntimeSync.displayName,
+    );
+    final transfer = WalletTransferReference(
+      genesisHash: _accountRuntimeSync.bindingScope,
+      txHash: '0x${'cc' * 32}',
+      payerAccount: payer,
+      recipientAccount: '0x${'dd' * 32}',
+      amountFen: BigInt.from(100),
+    );
+    await f.runtime
+        .sendTransfer(
+          senderUserId: _accountRuntimeSync.userId,
+          peerUserId: 'user-b',
+          conversationId: _conversation,
+          transfer: transfer,
+        )
+        .timeout(const Duration(seconds: 2));
+    final saved = (await f.store.readMessages(
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: payer,
+      conversationId: _conversation,
+    )).single;
+    expect(saved.messageKind, ChatMessageKind.transfer);
+    expect(saved.deliveryState, ChatMessageDeliveryState.queued);
+    expect(ChatPayloadCodec.decode(saved.plaintext!).transfer, transfer);
+    expect(authorization.isCompleted, isFalse);
+    authorization.complete(false);
+  });
+  for (final group in [false, true]) {
+    test('运行时${group ? '群聊' : '单聊'}发送先等待授权，拒绝不处理/落盘/上传', () async {
+      final f = await _Fixture.create(), gate = Completer<bool>();
+      f.host.authorizeAttachment = () => gate.future;
+      const draft = ChatMediaDraft(
+        kind: ChatMessageKind.file,
+        fileName: 'source.bin',
+        contentType: 'application/octet-stream',
+        sourcePath: '/not-read',
+        byteSize: 1,
+      );
+      final pending = group
+          ? f.runtime.sendGroupAttachment(groupId: 'grp:test', media: draft)
+          : f.runtime.sendMedia(
+              peerUserId: 'user-b',
+              conversationId: _conversation,
+              media: draft,
+            );
+      final denied = expectLater(pending, throwsA(isA<StateError>()));
+      await Future<void>.delayed(Duration.zero);
+      expect(f.host.checks.map((c) => c.refresh), [true]);
+      expect(f.transportCreates, 0);
+      gate.complete(false);
+      await denied;
+      expect(f.transportCreates, 0);
+    });
+    test('运行时${group ? '群聊' : '单聊'}授权返回后仍执行原大小限制', () async {
+      final f = await _Fixture.create();
+      f.host.authorizeAttachment = () async {
+        f.host.limits = const _ZeroLimit();
+        return true;
+      };
+      const draft = ChatMediaDraft(
+        kind: ChatMessageKind.file,
+        fileName: 'source.bin',
+        contentType: 'application/octet-stream',
+        sourcePath: '/not-read',
+        byteSize: 1,
+      );
+      await expectLater(
+        group
+            ? f.runtime.sendGroupAttachment(groupId: 'grp:test', media: draft)
+            : f.runtime.sendMedia(
+                peerUserId: 'user-b',
+                conversationId: _conversation,
+                media: draft,
+              ),
+        throwsA(isA<ChatMediaTooLargeException>()),
+      );
+      expect(f.transportCreates, 0);
+    });
+    test('自动${group ? '群聊' : '单聊'}附件无有效缓存保持队列，禁止主动刷新及上传', () async {
+      final f = await _Fixture.create(),
+          token = await _seedMedia(f, group: group, text: !group);
+      f.host.authorizeAttachment = () async => false;
+      await expectLater(f.runtime.retryOutgoing(), throwsA(isA<Exception>()));
+      expect(f.transport.uploads, 0);
+      expect(f.host.checks, isNotEmpty);
+      expect(
+        f.host.checks.every((c) => !c.refresh && c.device == _device),
+        isTrue,
+      );
+      final pending = await f.store.readPendingOutgoingMessages(
+        bindingToken: token,
+        ownerUserId: _accountRuntimeSync.userId,
+        currentAccountId: _accountRuntimeSync.accountId,
+      );
+      expect(
+        pending.any((p) => p.localMessageId == 'pending:attachment-a'),
+        isTrue,
+      );
+      if (!group) {
+        expect(
+          f.transport.resolutions,
+          greaterThan(0),
+          reason: '未知附件不阻止后续普通文字走原流程',
+        );
+      }
+    });
+  }
+  test('授权等待期间账户revision变化，旧结果不继续加密', () async {
+    final f = await _Fixture.create(), gate = Completer<bool>();
+    f.host.authorizeAttachment = () => gate.future;
+    final pending = f.runtime.sendMedia(
+      peerUserId: 'user-b',
+      conversationId: _conversation,
+      media: const ChatMediaDraft(
+        kind: ChatMessageKind.file,
+        fileName: 'x',
+        contentType: 'application/octet-stream',
+        sourcePath: '/not-read',
+        byteSize: 1,
+      ),
+    );
+    final rejected = expectLater(pending, throwsA(isA<StateError>()));
+    await Future<void>.delayed(Duration.zero);
+    f.host.account = const ChatRuntimeAccount(
+      hostIndex: 0,
+      bindingScope: 'changed',
+      userId: 'user-a',
+      bindingRevision: 2,
+      accountId: 'account-a',
+      displayName: 'A',
+    );
+    gate.complete(true);
+    await rejected;
+    expect(f.transportCreates, 0);
+  });
+  test('主动下载等待授权且核对设备，拒绝时无对象读取', () async {
+    final f = await _Fixture.create();
+    f.host.authorizeAttachment = () async => false;
+    await expectLater(
+      f.runtime.downloadAttachment(
+        conversationId: _conversation,
+        controlPlaintext: ChatPayloadCodec.encode(_media()),
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(f.host.checks.single.refresh, isTrue);
+    expect(f.host.checks.single.device, _device);
+    expect(f.transport.downloads, 0);
+  });
+  test('页面自动补取缺缓存不刷新不下载', () async {
+    final f = await _Fixture.create();
+    await f.store.activateBindingFence(_binding);
+    final checked = Completer<void>();
+    f.host.authorizeAttachment = () async {
+      if (!checked.isCompleted) {
+        checked.complete();
+      }
+      return false;
+    };
+    await f.runtime.resolveCachedMediaPaths(
+      conversationId: _conversation,
+      contents: [_media()],
+    );
+    await checked.future.timeout(const Duration(seconds: 5));
+    await f.runtime.close();
+    expect(f.host.checks, isNotEmpty);
+    expect(f.host.checks.every((c) => !c.refresh), isTrue);
+    expect(f.transport.downloads, 0);
+  });
+  test('自动补取有缓存才下载，失效后停止原重试且不刷新', () async {
+    final f = await _Fixture.create();
+    var allowed = true;
+    f.host.authorizeAttachment = () async => allowed;
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final token = await f.store.captureBindingFenceToken(_binding);
+    final content = _media(incoming: true);
+    final incoming =
+        const MlsWireMessage(
+          wireBytes: [1, 2],
+          conversationId: _conversation,
+          messageKind: MlsMessageKind.application,
+        ).toEncryptedMessage(
+          messageId: 'incoming-attachment',
+          senderUserId: 'user-b',
+          senderDeviceId: 'b' * 64,
+          recipientUserId: _accountRuntimeSync.userId,
+          recipientDeviceId: _device,
+          createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+        );
+    await f.store.saveIncomingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      message: incoming,
+      messageBytes: incoming.writeToBuffer(),
+      messageKind: content.kind,
+      plaintext: ChatPayloadCodec.encode(content),
+    );
+    final entered = Completer<void>();
+    f.transport.onDownload = () async {
+      allowed = false;
+      if (!entered.isCompleted) {
+        entered.complete();
+      }
+    };
+    await f.runtime.resolveCachedMediaPaths(
+      conversationId: _conversation,
+      contents: [content],
+    );
+    await entered.future.timeout(const Duration(seconds: 5));
+    await f.runtime.close();
+    expect(f.transport.downloads, 1);
+    expect(f.host.checks.every((c) => !c.refresh), isTrue);
+  });
+  test('普通文字持久入口不调用附件授权', () async {
+    final f = await _Fixture.create();
+    f.host.authorizeAttachment = () async => throw StateError('must not ask');
+    await f.runtime.sendText(
+      peerUserId: 'user-b',
+      conversationId: _conversation,
+      text: 'ordinary',
+    );
+    expect(f.host.checks, isEmpty);
+  });
+  test('绑定缺组时保留待发，按服务端新绑定应用 Welcome 后发送', () async {
+    final temporary = await Directory.systemTemp.createTemp('chat-rejoin-');
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    final selfStore = MlsStateStore(
+      await Directory('${root.path}/self').create(),
+      ownerUserId: _accountRuntimeSync.userId,
+    );
+    final peerStore = MlsStateStore(
+      await Directory('${root.path}/peer').create(),
+      ownerUserId: 'user-b',
+    );
+    final self = await selfStore.prepareIdentity();
+    final peer = await peerStore.prepareIdentity();
+    final crypto = MlsCrypto(identity: self, stateStore: selfStore);
+    final peerCrypto = MlsCrypto(identity: peer, stateStore: peerStore);
+    final package = await crypto.createKeyPackage(self);
+    final peerPackage = await peerCrypto.createKeyPackage(peer);
+    const operation = 'recoverable-welcome';
+    final initial = await peerCrypto.withMessage(operation, () async {
+      final group = await peerCrypto.createGroup('');
+      return (
+        id: group.groupId,
+        commit: await peerCrypto.addMembers(group.groupId, [package]),
+      );
+    });
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final group = mlsGroupIdBytes(initial.id);
+    final welcome = mlsCommitMessages(
+      operationId: operation,
+      conversationId: _conversation,
+      groupId: group,
+      senderUserId: peer.userId,
+      senderDeviceId: peer.deviceId,
+      createdAtMillis: now,
+      commit: initial.commit.commit.wireBytes,
+      priorMembers: initial.commit.priorMemberIdentities,
+      welcome: initial.commit.welcome!.wireBytes,
+      invitees: initial.commit.welcomeMemberIdentities,
+    ).single;
+    final store = ChatStore();
+    late _TransportRuntimeSync transport;
+    final runtime = TestChatRuntime(
+      host: _HostRuntimeSync(),
+      store: store,
+      documentsDirectoryProvider: () async => root,
+      stateStoreFactory: (_) async => selfStore,
+      transportFactory: ({required identity, required accessProvider}) =>
+          transport = _TransportRuntimeSync(accessProvider, store)
+            ..emptyMailbox = Completer<void>()
+            ..remotePackages = [peerPackage],
+    );
+    addTearDown(() async {
+      await runtime.close();
+      await root.delete(recursive: true);
+    });
+    await runtime.ensureReady(_accountRuntimeSync.accountId);
+    final stop = await runtime.startRealtimeSync(onNotice: () async {});
+    expect(stop, isNotNull);
+    addTearDown(stop!);
+    await transport.emptyMailbox!.future;
+    final incoming = _Message.frame(welcome);
+    await transport.onEvent!(ChatMessageAvailableEvent(message: incoming));
+    expect(transport.acknowledged, isEmpty);
+    await expectLater(
+      crypto.groupState(initial.id),
+      throwsA(isA<MlsException>()),
+    );
+    final previousGroup = List<int>.of(group)..[0] ^= 1;
+    transport.directGroup = previousGroup;
+    await transport.onEvent!(
+      ChatGroupRecoveryEvent(_conversation, previousGroup),
+    );
+    expect(transport.missingReports, 1);
+    expect(transport.recoveredCommits, isEmpty);
+    final token = await store.captureBindingFenceToken(_binding);
+    const pendingId = 'pending:recoverable-welcome';
+    await store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      localMessageId: pendingId,
+      conversationId: _conversation,
+      recipientUserId: peer.userId,
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(ChatContent.text('keep pending')),
+      createdAtMillis: now,
+    );
+    Future<List<ChatPendingOutgoingMessage>> pending() =>
+        store.readPendingOutgoingMessages(
+          bindingToken: token,
+          ownerUserId: _accountRuntimeSync.userId,
+          currentAccountId: _accountRuntimeSync.accountId,
+        );
+    var sends = 0;
+    transport.beforeSend = () async => sends++;
+    await expectLater(
+      runtime.retryOutgoing(),
+      throwsA(isA<ChatConnectionException>()),
+    );
+    expect((await pending()).single.localMessageId, pendingId);
+    expect(transport.submittedCommits, isEmpty);
+    expect(sends, 0);
+
+    transport
+      ..directGroup = group
+      ..messages.add(incoming)
+      ..handshakeIds.add(welcome.messageId)
+      ..beforeMailboxAck = () async {
+        expect((await crypto.groupState(initial.id)).groupId, initial.id);
+      };
+    expect(await runtime.retryOutgoing(), 1);
+    expect(transport.acknowledged, [
+      [welcome.messageId],
+    ]);
+    expect(transport.submittedCommits, isEmpty);
+    expect(await pending(), isEmpty);
+    expect(sends, 1);
+  });
+  test('双端确认缺组后重建原私聊，恢复回执迟到仍只发一条', () async {
+    final temporary = await Directory.systemTemp.createTemp('chat-recovery-');
+    final root = Directory(await temporary.resolveSymbolicLinks());
+    final senderStore = MlsStateStore(
+      await Directory('${root.path}/self').create(),
+      ownerUserId: _accountRuntimeSync.userId,
+    );
+    final peerStore = MlsStateStore(
+      await Directory('${root.path}/peer').create(),
+      ownerUserId: 'user-b',
+    );
+    final peer = await peerStore.prepareIdentity();
+    final peerCrypto = MlsCrypto(identity: peer, stateStore: peerStore);
+    final key = await peerCrypto.createKeyPackage(peer);
+    final store = ChatStore();
+    late _TransportRuntimeSync transport;
+    final runtime = TestChatRuntime(
+      host: _HostRuntimeSync(),
+      store: store,
+      documentsDirectoryProvider: () async => root,
+      stateStoreFactory: (_) async => senderStore,
+      transportFactory: ({required identity, required accessProvider}) =>
+          transport = _TransportRuntimeSync(
+            accessProvider,
+            store,
+            directGroup: _directGroup,
+          )..remotePackages = [key],
+    );
+    addTearDown(() async {
+      await runtime.close();
+      await root.delete(recursive: true);
+    });
+    await runtime.ensureReady(_accountRuntimeSync.accountId);
+    final token = await store.captureBindingFenceToken(_binding);
+    await store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      conversationId: _conversation,
+      recipientUserId: peer.userId,
+      localMessageId: 'pending:group-recovery',
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(ChatContent.text('after recovery')),
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    var sends = 0;
+    transport.beforeSend = () async => sends++;
+    await expectLater(
+      runtime.retryOutgoing(),
+      throwsA(isA<ChatConnectionException>()),
+    );
+    expect(transport.missingReports, 1);
+    expect(transport.recoveredCommits, isEmpty);
+    expect(sends, 0);
+
+    transport
+      ..recoveryReady = true
+      ..loseCommitReply = true;
+    await expectLater(
+      runtime.retryOutgoing(),
+      throwsA(isA<ChatConnectionException>()),
+    );
+    final commit = transport.recoveredCommits.single;
+    expect(commit.conversationId, _conversation);
+    expect(commit.groupId, isNot(_directGroup));
+    expect(
+      commit.messages.single.deliveries.single.recipient.deviceId,
+      peer.deviceId,
+    );
+    expect(sends, 0);
+    expect(await runtime.retryOutgoing(), 1);
+    expect(transport.recoveredCommits, hasLength(1));
+    expect(sends, 1);
+
+    final identity = await senderStore.prepareIdentity();
+    final oldFrame = EncryptedMessage(
+      messageId: 'old-group-not-delivered',
+      conversationId: _conversation,
+      groupId: _directGroup,
+      senderUserId: _accountRuntimeSync.userId,
+      senderDeviceId: identity.deviceId,
+      createdAtMillis: Int64(DateTime.now().millisecondsSinceEpoch),
+      deliveries: [
+        EncryptedDelivery(
+          recipient: Recipient(userId: peer.userId, deviceId: peer.deviceId),
+          openmlsCiphertext: [1, 2, 3],
+        ),
+      ],
+    );
+    await store.saveOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      recipientUserId: peer.userId,
+      messageKind: ChatMessageKind.text,
+      deliveryState: ChatMessageDeliveryState.queued,
+      message: oldFrame,
+      messageBytes: oldFrame.writeToBuffer(),
+      plaintext: ChatPayloadCodec.encode(ChatContent.text('old queued text')),
+    );
+    final attempts = <String>[];
+    transport.deliveryResult = (messageId) {
+      attempts.add(messageId);
+      return messageId == oldFrame.messageId
+          ? ChatDeliveryResult(
+              messageId: messageId,
+              state: ChatMessageDeliveryState.queued,
+              errorMessage: 'group_superseded',
+            )
+          : ChatDeliveryResult(
+              messageId: messageId,
+              state: ChatMessageDeliveryState.sent,
+            );
+    };
+    expect(await runtime.retryOutgoing(), 1);
+    expect(attempts, [oldFrame.messageId, isNot(oldFrame.messageId)]);
+    expect(
+      await store.readMessages(
+        ownerUserId: _accountRuntimeSync.userId,
+        currentAccountId: _accountRuntimeSync.accountId,
+        conversationId: _conversation,
+      ),
+      hasLength(2),
+    );
+    expect(await runtime.retryOutgoing(), 0);
+  });
+  test('真实MLS长处理后再次授权，拒绝不落待发记录且清理未提交密文', () async {
+    final temp = await Directory.systemTemp.createTemp('runtime-auth-real-'),
+        root = Directory(await temp.resolveSymbolicLinks());
+    final host = _HostRuntimeSync(), store = ChatStore();
+    late _TransportRuntimeSync transport;
+    late _SlowNative slow;
+    final peerStore = MlsStateStore(
+      await Directory('${root.path}/peer').create(),
+      ownerUserId: 'user-b',
+    );
+    final peerIdentity = await peerStore.prepareIdentity();
+    final peerPackage = await MlsCrypto(
+      identity: peerIdentity,
+      stateStore: peerStore,
+    ).createKeyPackage(peerIdentity, lastResort: true);
+    final selfStore = MlsStateStore(
+      await Directory('${root.path}/self').create(),
+      ownerUserId: 'user-a',
+    );
+    final selfIdentity = await selfStore.prepareIdentity();
+    final runtime = TestChatRuntime(
+      host: host,
+      store: store,
+      documentsDirectoryProvider: () async => root,
+      stateStoreFactory: (_) async => selfStore,
+      cryptoFactory: (identity, state) =>
+          slow = _SlowNative(identity: identity, stateStore: state),
+      transportFactory: ({required identity, required accessProvider}) =>
+          transport = _TransportRuntimeSync(accessProvider, store)
+            ..remotePackages = [peerPackage],
+    );
+    addTearDown(() async {
+      await runtime.close();
+      await root.delete(recursive: true);
+    });
+    await runtime.ensureReady(_accountRuntimeSync.accountId);
+    slow.release = Completer<void>();
+    final file = await File('${root.path}/source.bin').writeAsBytes([1, 2, 3]);
+    host.authorizeAttachment = () async => host.checks.length == 1;
+    final rejected = expectLater(
+      runtime.sendMedia(
+        peerUserId: 'user-b',
+        conversationId: _conversation,
+        media: ChatMediaDraft(
+          kind: ChatMessageKind.file,
+          fileName: 'source.bin',
+          contentType: 'application/octet-stream',
+          sourcePath: file.path,
+          byteSize: 3,
+        ),
+      ),
+      throwsA(isA<StateError>()),
+    );
+    await slow.encrypted.future.timeout(const Duration(seconds: 10));
+    expect(host.checks.length, 1);
+    final attachmentId = slow.attachmentGroup!.substring(
+      'attachment:user-a:${selfIdentity.deviceId}:'.length,
+    );
+    expect(RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(attachmentId), isTrue);
+    slow.release!.complete();
+    await rejected;
+    expect(host.checks.map((c) => c.refresh), [true, true]);
+    expect(transport.uploads, 0);
+    final token = await store.captureBindingFenceToken(_binding);
+    expect(
+      await store.readPendingOutgoingMessages(
+        bindingToken: token,
+        ownerUserId: 'user-a',
+        currentAccountId: 'account-a',
+      ),
+      isEmpty,
+    );
+    expect(
+      root
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.cipher')),
+      isEmpty,
+    );
+  });
+  test('在线原密文直接验密落库，旧 ACK 等待不阻塞新消息', () async {
+    final fixture = await _Fixture.create();
+    await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
+    fixture.transport.enteredFetch = Completer<void>();
+    final stop = await fixture.runtime.startRealtimeSync(onNotice: () async {});
+    await fixture.transport.enteredFetch!.future.timeout(
+      const Duration(seconds: 2),
+    );
+    final enteredAck = Completer<void>();
+    final releaseAck = Completer<void>();
+    final bothAcked = Completer<void>();
+    fixture.transport.beforeMailboxAck = () async {
+      if (!enteredAck.isCompleted) {
+        enteredAck.complete();
+        await releaseAck.future;
+      } else {
+        bothAcked.complete();
+      }
+    };
+    final before = fixture.transport.fetches;
+    final first = ChatMessageAvailableEvent(message: _Message(1));
+    final second = ChatMessageAvailableEvent(message: _Message(2));
+    try {
+      await fixture.transport.onEvent!(first);
+      await enteredAck.future.timeout(const Duration(seconds: 2));
+      await fixture.transport.onEvent!(second).timeout(
+        const Duration(seconds: 2),
+      );
+      await fixture.transport.onEvent!(second);
+      expect(fixture.transport.fetches, before);
+      expect(fixture.crypto.processed, 2);
+      expect(fixture.transport.acknowledged, isEmpty);
+    } finally {
+      releaseAck.complete();
+    }
+    await bothAcked.future.timeout(const Duration(seconds: 2));
+    await Future<void>.delayed(Duration.zero);
+    expect(fixture.transport.acknowledged.expand((batch) => batch).toSet(), {
+      first.message.messageId,
+      second.message.messageId,
+    });
+    await stop!();
+  });
+
+  test('停止最后实时订阅后，旧补拉不落库不ACK；重连重发同一KeyPackage', () async {
+    final fixture = await _Fixture.create();
+    await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
+    fixture.transport.fetch = Completer<List<ChatMailboxMessage>>();
+    fixture.transport.enteredFetch = Completer<void>();
+    final stop = await fixture.runtime.startRealtimeSync(onNotice: () async {});
+    expect(stop, isNotNull);
+    final original = fixture.transport.published.first.keyPackageRef;
+    await fixture.transport.enteredFetch!.future;
+    final stopping = stop!();
+    fixture.transport.fetch!.complete([_Message(1)]);
+    await stopping;
+    expect(fixture.crypto.processed, 0);
+    expect(fixture.transport.acknowledged, isEmpty);
+    fixture.transport.fetch = null;
+    fixture.transport.enteredFetch = null;
+    final stopAgain = await fixture.runtime.startRealtimeSync(
+      onNotice: () async {},
+    );
+    expect(
+      fixture.transport.published.map((key) => key.keyPackageRef),
+      everyElement(original),
+    );
+    expect(fixture.transport.published.length, greaterThanOrEqualTo(2));
+    await stopAgain!();
+  });
+
+  test('坏密文前缀不ACK但游标继续交付第101条且无多余空页', () async {
+    final f = await _Fixture.create();
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    f.transport.messages.addAll(
+      List.generate(100, (i) => _Message(i, poison: true)),
+    );
+    f.transport.messages.add(_Message(100));
+    await f.runtime.handleWake();
+    expect(f.transport.acknowledged.expand((x) => x), ['message-100']);
+    expect(f.transport.messages, hasLength(100));
+    expect(f.transport.fetches, 2);
+    final rows = await f.store.readMessages(
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      conversationId: _conversation,
+    );
+    expect(rows.single.messageId, 'message-100');
+  });
+
+  test('仅过期出站在有效本地围栏内终结且不请求授权', () async {
+    final f = await _Fixture.create();
+    await f.store.activateBindingFence(_binding);
+    final token = await f.store.captureBindingFenceToken(_binding);
+    final m = _Message(2).message
+      ..senderUserId = _accountRuntimeSync.userId
+      ..senderDeviceId = _device;
+    m.deliveries.single.recipient.userId = 'user-b';
+    await f.store.saveOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      message: m,
+      messageBytes: m.writeToBuffer(),
+      recipientUserId: 'user-b',
+      messageKind: ChatMessageKind.text,
+      deliveryState: ChatMessageDeliveryState.queued,
+      plaintext: ChatPayloadCodec.encode(ChatContent.text('expired')),
+    );
+    expect(await f.runtime.retryOutgoing(), 0);
+    expect(f.transportCreates, 0);
+    expect(await f.store.outboundQueueCount(_accountRuntimeSync.userId), 0);
+    final rows = await f.store.readMessages(
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      conversationId: _conversation,
+    );
+    expect(rows.single.deliveryState, ChatMessageDeliveryState.failed);
+  });
+
+  test('待处理唤醒只走一次初始补拉，出站不等待自身建连', () async {
+    final f = await _Fixture.create();
+    f.host.pendingWake = true;
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final token = await f.store.captureBindingFenceToken(_binding);
+    final m = _Message(3).message
+      ..senderUserId = _accountRuntimeSync.userId
+      ..senderDeviceId = _device
+      ..createdAtMillis = Int64(DateTime.now().millisecondsSinceEpoch);
+    m.deliveries.single.recipient.userId = 'user-b';
+    await f.store.saveOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      message: m,
+      messageBytes: m.writeToBuffer(),
+      recipientUserId: 'user-b',
+      messageKind: ChatMessageKind.text,
+      deliveryState: ChatMessageDeliveryState.queued,
+      plaintext: ChatPayloadCodec.encode(ChatContent.text('pending wake')),
+    );
+    var ready = false, sends = 0;
+    f.transport.beforeSend = () async {
+      sends++;
+    };
+    final stop = await f.runtime
+        .startRealtimeSync(
+          onNotice: () async {},
+          onConnectionChanged: (value) async {
+            ready = value;
+          },
+        )
+        .timeout(const Duration(seconds: 2));
+    await f.runtime.retryOutgoing().timeout(const Duration(seconds: 2));
+    expect(ready, isTrue);
+    expect(sends, 1);
+    expect(f.transport.fetches, 1);
+    expect(await f.store.outboundQueueCount(_accountRuntimeSync.userId), 0);
+    await stop!();
+  });
+
+  test('账户补发第一会话转换失败仍处理第二会话并报告未完成', () async {
+    final f = await _Fixture.create();
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final token = await f.store.captureBindingFenceToken(_binding);
+    for (var i = 0; i < 2; i++) {
+      await f.store.savePendingOutgoingMessage(
+        bindingToken: token,
+        ownerUserId: _accountRuntimeSync.userId,
+        currentAccountId: _accountRuntimeSync.accountId,
+        localMessageId: 'pending:conversation$i',
+        conversationId: ChatRuntime.directConversationId(
+          _accountRuntimeSync.userId,
+          i == 0 ? 'user-b' : 'user-c',
+        ),
+        recipientUserId: i == 0 ? 'user-b' : 'user-c',
+        messageKind: ChatMessageKind.text,
+        payload: ChatPayloadCodec.encode(ChatContent.text('text$i')),
+        createdAtMillis: DateTime.now().millisecondsSinceEpoch + i,
+      );
+    }
+    await expectLater(f.runtime.retryOutgoing(), throwsA(isA<Exception>()));
+    expect(f.transport.resolutions, 2);
+  });
+
+  test('换页和新增待发共同遵守账户连接退避', () async {
+    final f = await _Fixture.create();
+    final token = await _seedMedia(f);
+    final diagnostics = <String>[];
+    final previousPrint = debugPrint;
+    debugPrint = (String? text, {int? wrapWidth}) {
+      if (text != null) {
+        diagnostics.add(text);
+      }
+    };
+    addTearDown(() {
+      debugPrint = previousPrint;
+    });
+    f.transport.onRealtimeConnect = () async => throw const MlsException(
+      MlsErrorCode.stateInvalid,
+      'synthetic-private-detail',
+    );
+    final stops = <Future<void> Function()>[];
+    for (var i = 0; i < 3; i++) {
+      stops.add((await f.runtime.startRealtimeSync(onNotice: () async {}))!);
+    }
+    await f.store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      localMessageId: 'pending:during-backoff',
+      conversationId: _conversation,
+      recipientUserId: 'user-b',
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(
+        ChatContent.text('queued while offline'),
+      ),
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    await expectLater(f.runtime.retryOutgoing(), throwsA(isA<Exception>()));
+    expect(f.transport.realtimeConnects, 1);
+    expect(diagnostics.where((row) => row.contains('direction=connection')), [
+      '[ChatTrace] direction=connection stage=socket code=state_invalid',
+    ]);
+    expect(diagnostics.join(), isNot(contains('synthetic-private-detail')));
+    for (final stop in stops) {
+      await stop();
+    }
+  });
+
+  for (final mode in ['exception', 'failure', 'commit_required']) {
+    test('密文投递 $mode 区分可重试失败和确定淘汰的握手', () async {
+      final f = await _Fixture.create();
+      await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+      var notices = 0;
+      final stop = await f.runtime.startRealtimeSync(
+        onNotice: () async {
+          notices++;
+        },
+      );
+      await f.runtime
+          .retryOutgoing(); // 排空建连后的空队列唤醒，再写本轮测试消息。 / Wake up the empty queue after emptying the connection, and then write the test message for this round.
+      final token = await f.store.captureBindingFenceToken(_binding);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (var i = 0; i < 3; i++) {
+        final peer = i < 2 ? 'user-b' : 'user-c';
+        final m = _Message(i).message
+          ..senderUserId = _accountRuntimeSync.userId
+          ..senderDeviceId = _device
+          ..conversationId = ChatRuntime.directConversationId(
+            _accountRuntimeSync.userId,
+            peer,
+          )
+          ..createdAtMillis = Int64(now + i);
+        m.deliveries.single.recipient.userId = peer;
+        await f.store.saveOutgoingMessage(
+          bindingToken: token,
+          ownerUserId: _accountRuntimeSync.userId,
+          currentAccountId: _accountRuntimeSync.accountId,
+          message: m,
+          messageBytes: m.writeToBuffer(),
+          recipientUserId: peer,
+          messageKind: ChatMessageKind.text,
+          deliveryState: ChatMessageDeliveryState.queued,
+          plaintext: ChatPayloadCodec.encode(ChatContent.text('queued$i')),
+        );
+      }
+      var sends = 0;
+      f.transport.beforeSend = () async {
+        if (sends++ == 0 && mode == 'exception') {
+          throw StateError('synthetic transport failure');
+        }
+      };
+      if (mode != 'exception') {
+        f.transport.deliveryResult = (id) => ChatDeliveryResult(
+          messageId: id,
+          state: sends == 1
+              ? ChatMessageDeliveryState.failed
+              : ChatMessageDeliveryState.sent,
+          errorMessage: sends == 1
+              ? (mode == 'failure' ? 'storage_unavailable' : mode)
+              : null,
+        );
+      }
+      if (mode == 'commit_required') {
+        expect(await f.runtime.retryOutgoing(), 2);
+        expect(sends, 3);
+        expect(await f.store.outboundQueueCount(_accountRuntimeSync.userId), 0);
+      } else {
+        await expectLater(
+          f.runtime.retryOutgoing(),
+          throwsA(
+            isA<ChatConnectionException>().having(
+              (error) => error.code,
+              '实际固定码',
+              mode == 'exception' ? 'operation_failed' : 'storage_unavailable',
+            ),
+          ),
+        );
+        expect(sends, 2);
+        expect(await f.store.outboundQueueCount(_accountRuntimeSync.userId), 2);
+      }
+      expect(notices, 1);
+      await stop!();
+    });
+  }
+
+  test('超过100条及字节裁剪短批持续补拉，ACK 前真实落库', () async {
+    final fixture = await _Fixture.create();
+    await fixture.runtime.ensureReady('account-a');
+    fixture.transport.messages.addAll(List.generate(205, (i) => _Message(i)));
+    fixture.transport.pageSize =
+        37; // 模拟控制帧预算裁剪，不得按少于100提前退出。 / The simulation control frame budget is cut, and it is not allowed to exit in advance for less than 100.
+    fixture.transport.emptyMailbox = Completer<void>();
+    await fixture.runtime.handleWake();
+    // 真实落库在并发测试中可能达到15秒批次预算；等待自动续拉实际读到空批。 / Real persistence in concurrent tests may consume the 15-second batch budget; wait until automatic catch-up actually reads an empty batch.
+    await fixture.transport.emptyMailbox!.future.timeout(
+      const Duration(seconds: 30),
+    );
+    expect(fixture.transport.messages, isEmpty);
+    expect(fixture.transport.acknowledged.expand((ids) => ids), hasLength(205));
+    expect(fixture.transport.fetches, 6);
+    expect(fixture.crypto.processed, 205);
+  });
+
+  for (final native in [false, true]) {
+    test('收件失败保留固定原因并按同一原因去重 native=$native', () async {
+      final f = await _Fixture.create();
+      await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+      final diagnostics = <String>[];
+      final previousPrint = debugPrint;
+      debugPrint = (String? text, {int? wrapWidth}) {
+        if (text != null) diagnostics.add(text);
+      };
+      addTearDown(() {
+        debugPrint = previousPrint;
+      });
+      f.crypto.processFailure = native
+          ? MlsException.fromTechnicalMessage(
+              'CHAT_MLS_WELCOME_CONFLICT',
+              operation: MlsOperation.groupProcess,
+            )
+          : StateError('synthetic-private-detail');
+      f.transport.messages.addAll([
+        _Message(1, poison: true),
+        _Message(2, poison: true),
+      ]);
+      await f.runtime.handleWake();
+      await f.runtime.close();
+      expect(f.transport.acknowledged, isEmpty);
+      expect(f.transport.messages, hasLength(2));
+      expect(diagnostics.where((row) => row.contains('direction=inbound')), [
+        '[ChatTrace] direction=inbound stage=${native ? 'group_process' : 'message'} code=${native ? 'welcome_conflict' : 'operation_failed'}',
+      ]);
+      expect(diagnostics.join(), isNot(contains('synthetic-private-detail')));
+      expect(diagnostics.join(), isNot(contains('CHAT_MLS_WELCOME_CONFLICT')));
+    });
+  }
+
+  test('并发 wake 共用一次补拉链，毒化密文无进展后停止', () async {
+    final fixture = await _Fixture.create();
+    await fixture.runtime.ensureReady('account-a');
+    fixture.transport.messages.add(_Message(1, poison: true));
+    await Future.wait([
+      fixture.runtime.handleWake(),
+      fixture.runtime.handleWake(),
+      fixture.runtime.handleWake(),
+    ]);
+    expect(fixture.transport.maximumActive, 1);
+    expect(fixture.transport.fetches, 1);
+    expect(fixture.transport.acknowledged, isEmpty);
+    expect(
+      fixture.transport.lastRealtimeDiagnosticCode,
+      'chat_mailbox_no_progress',
+    );
+    await fixture.runtime
+        .close(); // 取消有界补拉 Timer，停止后不再访问邮箱。 / Cancel the timer with a boundary, and no longer access the mailbox after stopping.
+  });
+
+  for (final terminal in ['binding', 'clear', 'close']) {
+    test('补拉等待期间$terminal发生，晚到密文不落库不ACK', () async {
+      final fixture = await _Fixture.create();
+      await fixture.runtime.ensureReady('account-a');
+      fixture.transport.fetch = Completer<List<ChatMailboxMessage>>();
+      fixture.transport.enteredFetch = Completer<void>();
+      final rejected = expectLater(
+        fixture.runtime.handleWake(),
+        throwsStateError,
+      );
+      await fixture.transport.enteredFetch!.future;
+      Future<void>? closing;
+      if (terminal == 'binding') {
+        fixture.host.account = const ChatRuntimeAccount(
+          hostIndex: 0,
+          bindingScope:
+              '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          userId: 'user-a',
+          bindingRevision: 2,
+          accountId: 'account-a',
+          displayName: 'A',
+        );
+      } else if (terminal == 'clear') {
+        await fixture.runtime.clearAllForUserId(
+          userId: 'user-a',
+          accountId: 'account-a',
+        );
+      } else {
+        closing = fixture.runtime.close();
+      }
+      fixture.transport.fetch!.complete([_Message(1)]);
+      await rejected;
+      if (closing != null) {
+        await closing;
+      }
+      expect(fixture.transport.acknowledged, isEmpty);
+      expect(fixture.crypto.processed, 0);
+    });
+  }
+
+  test('许可请求返回前换绑，不能交付旧许可，失败 transport 被回收', () async {
+    final fixture = await _Fixture.create();
+    fixture.host.access = Completer<ChatAccess>();
+    final rejected = expectLater(
+      fixture.runtime.ensureReady('account-a'),
+      throwsStateError,
+    );
+    await fixture.host.enteredAccess.future;
+    fixture.host.account = const ChatRuntimeAccount(
+      hostIndex: 0,
+      bindingScope:
+          '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      userId: 'user-a',
+      bindingRevision: 2,
+      accountId: 'account-a',
+      displayName: 'A',
+    );
+    fixture.host.access!.complete(
+      ChatAccess(
+        realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+        accessToken: 'synthetic-token',
+        expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
+      ),
+    );
+    await rejected;
+    expect(fixture.transport.closes, 1);
+    expect(fixture.transport.published, isEmpty);
+  });
+}
+
+void main() {
+  group('runtime authentication', _runRuntimeAuthentication);
+  group('runtime identity', _runRuntimeIdentity);
+  group('runtime lifecycle', _runRuntimeLifecycle);
+  group('runtime sync', _runRuntimeSync);
+}

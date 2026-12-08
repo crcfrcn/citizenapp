@@ -55,7 +55,7 @@ Việc tạo ví không tự động trao quyền công dân hoặc đủ điề
 | Của tôi → Thành viên｜Đăng ký | Đăng ký thành viên, người sáng tạo và trạng thái dịch vụ tương ứng |
 | Của tôi → Cài đặt | Khóa ứng dụng, phạm vi tin nhắn riêng tư, phạm vi hiển thị trang chủ, danh sách đen, v.v. |
 
-Cổng thông tin liên quan của ngân hàng thanh toán bù trừ xử lý việc ràng buộc, gửi tiền, rút tiền và thay thế theo hoạt động kinh doanh hiện được hỗ trợ. Việc nạp tiền Stablecoin yêu cầu kiểm tra tài sản, mạng, thông tin thanh toán và kết quả thanh toán thực tế; việc xác nhận chữ ký của thông tin nạp tiền và thanh toán thực tế được hoàn thành riêng biệt.
+Hiện chưa thể thiết lập ngân hàng thanh toán bù trừ. Việc nạp tiền Stablecoin yêu cầu kiểm tra tài sản, mạng, thông tin thanh toán và kết quả thanh toán thực tế; việc xác nhận chữ ký của thông tin nạp tiền và thanh toán thực tế được hoàn thành riêng biệt.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ Lối vào kiểm tra sản phẩm là [`lib/test/run.mjs`](../../../lib/test/ru
 | con đường | Trách nhiệm |
 |---|---|
 | [`lib/`](../../../lib/) | Khởi chạy ứng dụng, điều hướng, bảo mật và lập lịch kiểm tra |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Trang ví, giao dịch trên chuỗi và quyền truy cập đọc chuỗi |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Hồ sơ người dùng, danh tính, thành viên và cổng thông tin công vụ của tổ chức |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Ví, chuyển tiền trên chuỗi, thanh toán bù trừ ngoài chuỗi và đọc dữ liệu chuỗi |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Hồ sơ người dùng, danh tính, phiên dịch vụ và công việc công của tổ chức |
+| [`membership/`](../../../membership/) | Tư cách thành viên, đăng ký theo dõi nhà sáng tạo và biên nhận sử dụng |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Tương tác đa chữ ký cá nhân với các quỹ tổ chức |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | Truyền thông, giao thức mạng và lưu trữ cục bộ |
+| [`system/`](../../../system/) | Tích hợp CitizenSDK, HTTPS dùng chung, xác thực yêu cầu và các loại phiên |
+| [`chat/`](../../../chat/) | Trò chuyện, tin nhắn và truyền nội dung đa phương tiện · [giao thức trò chuyện](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Lưu trữ cục bộ |
 | [`8964/`](../../../8964/) | Quảng trường và Sáng tạo |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Xóa tương tác thanh toán và nạp tiền |
+| [`topup/`](../../../topup/) | Nạp tiền bằng stablecoin |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Khả năng đầu vào và thiết bị gốc của nền tảng |
 
 ## Tài liệu và sản phẩm liên quan

@@ -1,4 +1,4 @@
-// 验证金额和CID输入展示。 / Verify the amount and CID input display.
+// 验证金额输入和 CID 展示。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_system/sdk.dart';
 import 'data.dart';
+import 'identity.dart';
 import 'subscription.dart';
 
 // 固定同一最终块批读身份、会员、创作者档位和价格事实。 / Fix the same final block approval identity, membership, creator file and price facts.
@@ -56,15 +57,9 @@ class ChainDataReader {
       block,
       runtime.storageKey('Timestamp', 'Now'),
     );
-    const levels = ['freedom', 'democracy', 'spark'];
     final pricesFuture = prices
-        ? batch.read(block, [
-            for (final level in levels)
-              runtime.storageKey('Square', 'PlatformPrice', [
-                SubscriptionChain.membershipLevelVariant(level),
-              ]),
-          ])
-        : Future.value(<Uint8List?>[]);
+        ? subscriptions.platformPrices(block, runtime)
+        : Future.value(const <String, int>{});
     final data = <String, Future<ChainCitizenData>>{};
     Future<ChainCitizenData> citizen(
       String cid, [
@@ -131,22 +126,6 @@ class ChainDataReader {
     if (chainNow <= 0 || chainNow > 9007199254740991) {
       throw const FormatException('链时间越界');
     }
-    final rawPrices = resolved[2] as List<Uint8List?>,
-        decodedPrices = <String, int>{};
-    for (var i = 0; prices && i < levels.length; i++) {
-      final bytes = rawPrices[i];
-      if (bytes == null) {
-        continue;
-      }
-      if (bytes.length != 16) {
-        throw const FormatException('链上价格布局无效');
-      }
-      final amount = CitizenScale.readUnsigned(bytes, 0, 16);
-      if (amount <= BigInt.zero || amount > BigInt.from(9007199254740991)) {
-        throw const FormatException('链上价格越界');
-      }
-      decodedPrices[levels[i]] = amount.toInt();
-    }
     return ChainDataSnapshot(
       genesisHash: genesisHash,
       accountId: accountId,
@@ -155,18 +134,19 @@ class ChainDataReader {
       ownCid: own?.cidNumber,
       citizens: Map.fromEntries(entries),
       subscriptions: subscribed,
-      prices: decodedPrices,
+      prices: resolved[2] as Map<String, int>,
       pricesLoaded: prices,
       runtimeSpecVersion: runtime.specVersion,
       runtimeTransactionVersion: runtime.transactionVersion,
     );
   }
 
-  Future<({int subscribers, BigInt monthly, CitizenBlockRef block})>
-  creatorSummary({
+  Future<CitizenBlockRef> readCreatorSubscriptions({
     required CitizenBlockRef block,
     required String creator,
     required Set<String> candidates,
+    required void Function(int chainNowMs, ChainSubscriptionState? state)
+    onSubscription,
   }) async {
     if (block.finality != CitizenBlockFinality.finalized) {
       throw StateError('统计只接受最终块');
@@ -183,48 +163,13 @@ class ChainDataReader {
       getStorageBatch: batch.read,
       getStorage: batch.single,
     );
-    final time = await batch.single(
-      block,
-      runtime.storageKey('Timestamp', 'Now'),
+    return subs.readCreatorSubscriptions(
+      block: block,
+      runtime: runtime,
+      creator: creator,
+      candidates: candidates,
+      onSubscription: onSubscription,
     );
-    if (time == null || time.length != 8) {
-      throw const FormatException('统计链时间无效');
-    }
-    final now = CitizenScale.readUnsigned(time, 0, 8).toInt();
-    if (now <= 0 || now > 9007199254740991) {
-      throw const FormatException('统计链时间越界');
-    }
-    var count = 0;
-    var monthly = BigInt.zero;
-    final ids = candidates.toList();
-    for (var offset = 0; offset < ids.length; offset += 32) {
-      final rows = await Future.wait([
-        for (final cid in ids.skip(offset).take(32))
-          subs.fetchSubscriptionSnapshot(
-            cidNumber: cid,
-            creatorCid: creator,
-            at: block,
-          ),
-      ]);
-      for (final row in rows) {
-        final value = row.state;
-        if (value == null || !value.isEffectiveAt(now)) {
-          continue;
-        }
-        if (value.plan.kind != 'creator') {
-          throw const FormatException('统计订阅用途错误');
-        }
-        final months = switch (value.plan.billingPeriod) {
-          'monthly' => 1,
-          'quarterly' => 3,
-          'yearly' => 12,
-          _ => throw const FormatException('统计周期无效'),
-        };
-        count++;
-        monthly += value.priceFen ~/ BigInt.from(months);
-      }
-    }
-    return (subscribers: count, monthly: monthly, block: block);
   }
 }
 

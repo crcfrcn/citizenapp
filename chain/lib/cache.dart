@@ -6,6 +6,7 @@ import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/user.dart';
 
 import 'data.dart';
+import 'subscription.dart' show ChainPriceSnapshot;
 
 // 按链和账户持久化验证读模型，并隔离独立价格快照。 / Verify the reading model by chain and account persistence, and isolate independent price snapshots.
 
@@ -20,9 +21,9 @@ final class IsarChainDataStore implements ChainDataStore {
   @override
   Future<ChainDataSnapshot?> read(String genesis, String account) async {
     final raw = await UserIsar.instance.read(
-      (db) async =>
-          (await db.collection<ChainState>().getByStateKey('$genesis:$account'))
-              ?.stateData,
+      (db) async => (await db.collection<ChainState>().getByStateKey(
+        '$genesis:$account',
+      ))?.stateData,
     );
     if (raw == null) {
       return null;
@@ -37,9 +38,9 @@ final class IsarChainDataStore implements ChainDataStore {
   @override
   Future<ChainPriceSnapshot?> readPrices(String genesis) async {
     final raw = await UserIsar.instance.read(
-      (db) async =>
-          (await db.collection<ChainState>().getByStateKey('prices:$genesis'))
-              ?.stateData,
+      (db) async => (await db.collection<ChainState>().getByStateKey(
+        'prices:$genesis',
+      ))?.stateData,
     );
     if (raw == null) return null;
     try {
@@ -83,45 +84,47 @@ final class IsarChainDataStore implements ChainDataStore {
   });
 
   @override
-  Future<void> write(ChainDataSnapshot value, bool Function() isCurrent) =>
-      UserIsar.instance.writeTxn((db) async {
-        if (!isCurrent()) {
-          return;
-        }
-        final key = '${value.genesisHash}:${value.accountId}';
-        final IsarCollection<ChainState> rows = db.collection<ChainState>();
-        final old = await rows.getByStateKey(key);
-        ChainDataSnapshot? cached;
-        if (old != null) {
-          try {
-            cached = ChainDataSnapshot.decode(
-              old.stateData,
-              value.genesisHash,
-              value.accountId,
-            );
-          } on Object {
-            /* 损坏缓存由本次已验证结果替换。 / The damaged cache will be replaced by the verified result this time. */
-          }
-        }
-        if (cached != null) {
-          if (cached.block.number > value.block.number) {
-            return;
-          }
-          if (cached.block.number == value.block.number &&
-              cached.block.hash != value.block.hash) {
-            throw StateError('最终区块冲突');
-          }
-        }
-        if (!isCurrent()) {
-          return;
-        }
-        await rows.putByStateKey(
-          ChainState()
-            ..stateKey = key
-            ..stateData = jsonEncode(value.toJson()),
+  Future<void> write(
+    ChainDataSnapshot value,
+    bool Function() isCurrent,
+  ) => UserIsar.instance.writeTxn((db) async {
+    if (!isCurrent()) {
+      return;
+    }
+    final key = '${value.genesisHash}:${value.accountId}';
+    final IsarCollection<ChainState> rows = db.collection<ChainState>();
+    final old = await rows.getByStateKey(key);
+    ChainDataSnapshot? cached;
+    if (old != null) {
+      try {
+        cached = ChainDataSnapshot.decode(
+          old.stateData,
+          value.genesisHash,
+          value.accountId,
         );
-        if (!isCurrent()) {
-          throw StateError('链上读模型归属已变化');
-        }
-      });
+      } on Object {
+        /* 损坏缓存由本次已验证结果替换。 / The damaged cache will be replaced by the verified result this time. */
+      }
+    }
+    if (cached != null) {
+      if (cached.block.number > value.block.number) {
+        return;
+      }
+      if (cached.block.number == value.block.number &&
+          cached.block.hash != value.block.hash) {
+        throw StateError('最终区块冲突');
+      }
+    }
+    if (!isCurrent()) {
+      return;
+    }
+    await rows.putByStateKey(
+      ChainState()
+        ..stateKey = key
+        ..stateData = jsonEncode(value.toJson()),
+    );
+    if (!isCurrent()) {
+      throw StateError('链上读模型归属已变化');
+    }
+  });
 }

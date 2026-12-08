@@ -1,13 +1,13 @@
-// 验证通用余额展示。 / Verify the general balance display.
+// 验证余额读取、刷新、账户切换和卡片展示。
 
 import 'package:provider/provider.dart';
 import 'package:citizen_storage/user.dart';
-import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_testing/database.dart';
+import '../../system/test/sdk.dart';
+import '../../storage/test/database.dart';
 import 'dart:async';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_wallet/view.dart'
     show WalletOnchainBalanceCard, WalletOnchainBalanceCardState;

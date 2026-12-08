@@ -1,13 +1,13 @@
-import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
+import '../../system/test/sdk.dart' show testCitizenNetwork;
 // 验证模型、接口、付款校验及链接策略。 / Verify the model, interface, payment verification and link strategy.
 
-import 'package:citizen_testing/fixture.dart';
+import '../../system/test/fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_topup/page.dart';
 import 'package:http/http.dart' as http;
@@ -26,7 +26,7 @@ TopupPayment payment(TopupNetwork network, {String? token}) =>
     TopupPayment.signed(
       TopupDraft.create(
         TopupSelection(
-          token: token ?? (network == TopupNetwork.base ? 'USDC' : 'USDT'),
+          token: token ?? 'USDT',
           package: TopupConfig.local().packageById('pkg_10'),
           network: network,
         ),
@@ -174,7 +174,7 @@ void main() {
     expect(lines.length, 6);
     expect(lines.join(), isNot(contains('synthetic-private')));
   });
-  test('配置指纹逐字匹配服务端公开12行规范，JSON/显示顺序不影响结果', () {
+  test('配置指纹逐字匹配服务端公开8行规范，JSON/显示顺序不影响结果', () {
     final fixture =
         jsonDecode(
               fixtureFile('citizen_topup', 'contract.json').readAsStringSync(),
@@ -193,7 +193,7 @@ void main() {
     ]) {
       expect(local.packageById(pack.packageId).payments, pack.payments);
     }
-    expect(value.fingerprint.split('\n').length, 13);
+    expect(value.fingerprint.split('\n').length, 9);
     expect(value.fingerprint.endsWith('\n'), true);
     final reordered = TopupConfig(
       ready: false,
@@ -201,9 +201,9 @@ void main() {
     );
     expect(reordered.hash, value.hash);
   });
-  test('本地六条EVM币轨支持整数报价，资金字段篡改拒绝', () {
+  test('以太坊两条币轨支持整数报价，资金字段篡改拒绝', () {
     final catalog = TopupConfig.local();
-    expect(catalog.rails.length, 6);
+    expect(catalog.rails.length, 2);
     expect(catalog.packageById('pkg_1').coinFen, '100000');
     for (final rail in catalog.rails) {
       for (final pack in [
@@ -237,7 +237,8 @@ void main() {
     }
   });
   test('签后身份由摘要派生，无服务端意图，钱包必须在闭集', () {
-    final p = payment(TopupNetwork.base), q = payment(TopupNetwork.base);
+    final p = payment(TopupNetwork.ethereum),
+        q = payment(TopupNetwork.ethereum);
     expect(p.orderId, isNot(q.orderId));
     final record = TopupRecord.signed(
       TopupDraft.create(
@@ -263,19 +264,13 @@ void main() {
       throwsFormatException,
     );
   });
-  for (final network in [
-    TopupNetwork.ethereum,
-    TopupNetwork.base,
-    TopupNetwork.bnb,
-  ]) {
+  for (final network in TopupNetwork.values) {
     test('${network.wire}一轮成功准确6次RPC，不读取服务端或公民链', () async {
       final p = payment(network);
       final payer = '0x${'01' * 20}',
           tx = '0x${'02' * 32}',
           binding = '0b' * 32;
-      final amount = network == TopupNetwork.bnb
-          ? '8ac7230489e80000'
-          : '989680';
+      const amount = '989680';
       final input =
           '0xa9059cbb${'0' * 24}${p.recvAddress.substring(2)}'
           '${amount.padLeft(64, '0')}$binding';
@@ -331,7 +326,7 @@ void main() {
       ]);
     });
   }
-  test('六条币轨两套餐均可由真实付款交易确定付款人，仍准确6次RPC', () async {
+  test('以太坊两币种四档报价均可由真实付款交易确定付款人，仍准确6次RPC', () async {
     final catalog = TopupConfig.local();
     for (final rail in catalog.rails) {
       for (final pack in [
@@ -437,7 +432,7 @@ void main() {
   });
 
   test('订单绑定必须为32字节小写十六进制，错误绑定不读取RPC', () async {
-    final p = payment(TopupNetwork.base);
+    final p = payment(TopupNetwork.ethereum);
     final tx = '0x${'02' * 32}';
     var calls = 0;
     for (final binding in ['', '0b' * 31, '0B' * 32, '0b' * 33]) {
@@ -454,7 +449,7 @@ void main() {
   });
   for (final kind in ['missing_binding', 'wrong_binding', 'before_order']) {
     test('原订单拒绝$kind，不补查不重试', () async {
-      final p = payment(TopupNetwork.base);
+      final p = payment(TopupNetwork.ethereum);
       final payer = '0x${'01' * 20}',
           tx = '0x${'02' * 32}',
           binding = '0b' * 32;
@@ -480,7 +475,7 @@ void main() {
           (method, params) async {
             calls++;
             return switch (method) {
-              'eth_chainId' => '0x2105',
+              'eth_chainId' => '0x1',
               'eth_getTransactionReceipt' => facts['receipt'],
               'eth_getTransactionByHash' => facts['transaction'],
               _ => params.first == 'finalized' ? facts['head'] : facts['block'],
@@ -495,7 +490,7 @@ void main() {
     });
   }
   test('付款回跳及网页paid布尔值不能构造已支付证据', () {
-    final p = payment(TopupNetwork.base);
+    final p = payment(TopupNetwork.ethereum);
     final record = TopupRecord(
       payment: p,
       walletId: TopupWallet.id,
@@ -512,19 +507,19 @@ void main() {
     final api = TopupApi(
       httpClient: MockClient((r) async {
         requests++;
-        expect(r.url.host, 'mainnet.base.org');
+        expect(r.url.host, 'ethereum-rpc.publicnode.com');
         return http.Response('{}', 503);
       }),
     );
     await expectLater(
-      api.paymentRpc(TopupNetwork.base, 'eth_getTransactionReceipt', [
+      api.paymentRpc(TopupNetwork.ethereum, 'eth_getTransactionReceipt', [
         '0x${'02' * 32}',
       ]),
       throwsA(isA<TopupApiException>()),
     );
     expect(requests, 1);
     await expectLater(
-      api.paymentRpc(TopupNetwork.base, 'author_submitExtrinsic', []),
+      api.paymentRpc(TopupNetwork.ethereum, 'author_submitExtrinsic', []),
       throwsFormatException,
     );
     expect(requests, 1);
@@ -542,7 +537,7 @@ void main() {
         throw StateError('unexpected');
       }),
     );
-    final p = payment(TopupNetwork.base);
+    final p = payment(TopupNetwork.ethereum);
     for (final reason in [null, 'payment_cancelled', 'payment_failed']) {
       await expectLater(
         api.verifyPayment(

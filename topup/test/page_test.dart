@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -30,7 +30,7 @@ class FakeApi extends TopupApi {
 
   @override
   Future<TopupReceipt> requestIssuance(
-    PaidTopupOrder order, {
+    TopupRecord order, {
     Map<String, Object?>? notify,
   }) async {
     requests++;
@@ -122,9 +122,9 @@ void main() {
     expect(find.byType(TopupWebviewPage), findsNothing);
     session.dispose();
   });
-  testWidgets('三链与MetaMask官方SVG实际渲染原色', (tester) async {
+  testWidgets('以太坊与MetaMask官方SVG实际渲染原色', (tester) async {
     final key = GlobalKey();
-    for (final name in ['ethereum', 'base', 'bnb', 'metamask']) {
+    for (final name in ['ethereum', 'metamask']) {
       await tester.pumpWidget(
         TestLanguageApp(
           home: Center(
@@ -162,8 +162,6 @@ void main() {
             g = pixels.getUint8(i + 1),
             b = pixels.getUint8(i + 2);
         final matches = switch (name) {
-          'base' => b > 200 && r < 60 && g < 100,
-          'bnb' => r > 200 && g > 100 && b < 70,
           'ethereum' => b > r && b > g && b < 245,
           'metamask' => r > 200 && g > 50 && g < 180 && b < 100,
           _ => (g > 140 && r < 130 && b > 80) || (r > 80 && b > 100 && g < 130),
@@ -200,27 +198,22 @@ void main() {
     final field = find.byKey(const ValueKey('topup-amount'));
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     expect(find.byType(ChoiceChip), findsNothing);
-    for (final network in TopupNetwork.values) {
-      expect(find.text(network.label.split('/').last), findsOneWidget);
-      expect(find.text(network.label.split('/').first), findsNothing);
-    }
-    final circles = tester.widgetList<Container>(
-      find.byWidgetPredicate(
-        (w) =>
-            w is Container &&
-            w.decoration is BoxDecoration &&
-            (w.decoration! as BoxDecoration).shape == BoxShape.circle,
-      ),
+    expect(find.text('以太坊'), findsOneWidget);
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    final icon = find.byKey(const ValueKey('topup-network-ethereum'));
+    expect(tester.getSize(icon), const Size(20, 20));
+    final decoration =
+        tester.widget<Container>(icon).decoration! as BoxDecoration;
+    expect(decoration.color, const Color(0xFF627EEA));
+    expect(decoration.borderRadius, BorderRadius.circular(4));
+    expect(
+      tester
+          .widgetList<SvgPicture>(find.byType(SvgPicture))
+          .map((v) => v.width),
+      [24.0, 13.0],
     );
-    expect(circles.length, 3);
-    for (final circle in circles) {
-      expect(circle.constraints!.maxWidth, 39);
-      expect(circle.constraints!.maxHeight, 39);
-    }
-    final svgs = tester
-        .widgetList<SvgPicture>(find.byType(SvgPicture))
-        .toList();
-    expect(svgs.map((v) => v.width), containsAll([24.0, 25.0, 25.0, 17.0]));
+    final confirm = find.byKey(const ValueKey('topup-confirm'));
     final handle = find.byKey(const ValueKey('topup-handle'));
     expect(
       tester.getTopLeft(handle).dy,
@@ -241,8 +234,7 @@ void main() {
     ]) {
       await tester.enterText(field, bad);
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('topup-network-ethereum')));
-      await tester.pump();
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
       expect(find.text('0.00USDT'), findsOneWidget);
       expect(opened, 0);
     }
@@ -283,27 +275,33 @@ void main() {
           tester.getCenter(find.text('充值金额')).dy,
           closeTo(tester.getCenter(field).dy, 0.01),
         );
-        for (final network in TopupNetwork.values) {
-          final tile = find.byKey(ValueKey('topup-network-${network.wire}'));
-          final circle = find.descendant(
-            of: tile,
-            matching: find.byWidgetPredicate(
-              (w) =>
-                  w is Container &&
-                  w.decoration is BoxDecoration &&
-                  (w.decoration! as BoxDecoration).shape == BoxShape.circle,
-            ),
-          );
-          final group = tester
-              .getRect(circle)
-              .expandToInclude(
-                tester.getRect(find.text(network.label.split('/').last)),
-              );
+        final icon = find.byKey(const ValueKey('topup-network-ethereum'));
+        final coin = find.text('以太坊');
+        final label = find.text('支付金额');
+        final amount = find.byKey(const ValueKey('topup-pay-amount'));
+        expect(tester.getTopLeft(icon).dx, tester.getTopLeft(field).dx);
+        for (final aligned in [coin, label, amount, find.text('支付网络')]) {
           expect(
-            tester.getCenter(find.text('支付网络')).dy,
-            closeTo(group.center.dy, 0.01),
+            tester.getCenter(aligned).dy,
+            closeTo(tester.getCenter(icon).dy, 0.01),
           );
         }
+        expect(
+          tester.getTopLeft(coin).dx,
+          greaterThan(tester.getTopRight(icon).dx),
+        );
+        expect(
+          tester.getTopLeft(label).dx,
+          greaterThan(tester.getTopRight(coin).dx),
+        );
+        expect(
+          tester.getTopLeft(amount).dx,
+          greaterThan(tester.getTopRight(label).dx),
+        );
+        expect(
+          tester.getTopRight(amount).dx,
+          closeTo(tester.getTopRight(field).dx, 0.01),
+        );
         expect(
           tester.getTopLeft(find.text('充值1美元获得1000元公民币，充值仅限1000的整数倍。')).dx -
               tester.getTopLeft(field).dx,
@@ -319,7 +317,7 @@ void main() {
       }
     }
   });
-  testWidgets('真实底部弹窗随键盘避让，输入框不被遮挡', (tester) async {
+  testWidgets('真实底部弹窗默认聚焦，输入框与确认按钮均在键盘上方', (tester) async {
     await tester.pumpWidget(
       TestLanguageApp(
         home: Builder(
@@ -339,67 +337,76 @@ void main() {
     );
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+    const keyboardHeight = 250.0;
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: keyboardHeight * tester.view.devicePixelRatio,
+    );
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
     final field = find.byKey(const ValueKey('topup-amount'));
     await tester.ensureVisible(field);
     await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    final confirm = find.byKey(const ValueKey('topup-confirm'));
+    final keyboardTop =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio -
+        keyboardHeight;
+    expect(tester.getRect(field).bottom, lessThanOrEqualTo(keyboardTop));
+    expect(tester.getRect(confirm).bottom, lessThanOrEqualTo(keyboardTop));
     expect(
-      tester.getRect(field).bottom,
-      lessThanOrEqualTo(
-        tester.view.physicalSize.height / tester.view.devicePixelRatio - 250,
-      ),
+      tester.getRect(confirm).top,
+      greaterThan(tester.getRect(find.text('支付网络')).bottom),
     );
     expect(tester.takeException(), isNull);
   });
-  testWidgets('三网络两币种两个输入金额共12种链点击，直接开始且连点只交付一次', (tester) async {
+  testWidgets('两个币种用确认按钮付款，图标仅展示且连点只交付一次', (tester) async {
     var combinations = 0;
     for (final token in ['USDT', 'USDC']) {
       for (var package = 0; package < 2; package++) {
-        for (final network in TopupNetwork.values) {
-          final api = FakeApi(), opened = <TopupSelection>[];
-          final waiting = Completer<TopupRecord?>();
-          await tester.pumpWidget(
-            TestLanguageApp(
-              key: UniqueKey(),
-              home: TopupSheet(
-                accountId: '0x${'04' * 32}',
-                token: token,
-                api: api,
-                store: MemoryStore(),
-                paymentOpener: (selection) {
-                  opened.add(selection);
-                  return waiting.future;
-                },
-              ),
+        final api = FakeApi(), opened = <TopupSelection>[];
+        final waiting = Completer<TopupRecord?>();
+        await tester.pumpWidget(
+          TestLanguageApp(
+            key: UniqueKey(),
+            home: TopupSheet(
+              accountId: '0x${'04' * 32}',
+              token: token,
+              api: api,
+              store: MemoryStore(),
+              paymentOpener: (selection) {
+                opened.add(selection);
+                return waiting.future;
+              },
             ),
-          );
-          await tester.pumpAndSettle();
-          await tester.enterText(
-            find.byKey(const ValueKey('topup-amount')),
-            package == 0 ? '1000' : '2000',
-          );
-          await tester.pump();
-          final icon = find.byKey(ValueKey('topup-network-${network.wire}'));
-          await tester.tap(icon);
-          await tester.pump();
-          await tester.tap(icon);
-          expect(opened.length, 1);
-          expect(opened.single.toJson(), {
-            'token': token,
-            'package_id': package == 0 ? 'pkg_1' : 'pkg_2',
-            'network': network.wire,
-          });
-          expect(api.requests, 0);
-          combinations++;
-          api.close();
-        }
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('topup-amount')),
+          package == 0 ? '1000' : '2000',
+        );
+        await tester.pump();
+        final confirm = find.byKey(const ValueKey('topup-confirm'));
+        await tester.tap(find.byKey(const ValueKey('topup-network-ethereum')));
+        await tester.pump();
+        expect(opened, isEmpty);
+        await tester.tap(confirm);
+        await tester.pump();
+        await tester.tap(confirm);
+        expect(opened.length, 1);
+        expect(opened.single.toJson(), {
+          'token': token,
+          'package_id': package == 0 ? 'pkg_1' : 'pkg_2',
+          'network': 'ethereum',
+        });
+        expect(api.requests, 0);
+        combinations++;
+        api.close();
       }
     }
-    expect(combinations, 12);
+    expect(combinations, 4);
   });
-  testWidgets('签名或本地保存失败停留原弹窗、取消链选中，不创建付款页面', (tester) async {
+  testWidgets('签名或本地保存失败停留原弹窗并恢复确认按钮', (tester) async {
     final api = FakeApi();
     await tester.pumpWidget(
       TestLanguageApp(
@@ -416,24 +423,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('topup-amount')), '1000');
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('topup-network-ethereum')));
+    await tester.tap(find.byKey(const ValueKey('topup-confirm')));
     await tester.pumpAndSettle();
     expect(find.text('充值未完成，请核实本地订单'), findsOneWidget);
     expect(find.byType(TopupWebviewPage), findsNothing);
     expect(api.requests, 0);
-    for (final network in TopupNetwork.values) {
-      final node = tester.widget<Semantics>(
-        find.byWidgetPredicate(
-          (w) =>
-              w is Semantics &&
-              w.properties.label == network.label.split('/').last,
-        ),
-      );
-      expect(node.properties.selected, false);
-    }
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('topup-confirm')))
+          .onPressed,
+      isNotNull,
+    );
     api.close();
   });
-  testWidgets('窄屏大字体和键盘下可滚动输入，点击链直接开始付款', (tester) async {
+  testWidgets('窄屏大字体和键盘下能滚动输入及点击确认', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -444,7 +447,7 @@ void main() {
           data: const MediaQueryData(
             size: Size(320, 568),
             viewInsets: EdgeInsets.only(bottom: 240),
-            textScaler: TextScaler.linear(1.4),
+            textScaler: TextScaler.linear(2),
           ),
           child: TopupSheet(
             accountId: '0x${'04' * 32}',
@@ -462,8 +465,8 @@ void main() {
       '1000000',
     );
     await tester.pump();
-    await tester.ensureVisible(find.byKey(const ValueKey('topup-network-bnb')));
-    await tester.tap(find.byKey(const ValueKey('topup-network-bnb')));
+    await tester.ensureVisible(find.byKey(const ValueKey('topup-confirm')));
+    await tester.tap(find.byKey(const ValueKey('topup-confirm')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -496,13 +499,14 @@ void main() {
     await tester.tap(find.text('充值入口'));
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
     expect(
-      tester.getSize(find.byType(BottomSheet)).height,
-      greaterThanOrEqualTo(300),
+      find.byKey(const ValueKey('topup-confirm')).hitTestable(),
+      findsOneWidget,
     );
     await tester.enterText(find.byKey(const ValueKey('topup-amount')), '1000');
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('topup-network-ethereum')));
+    await tester.tap(find.byKey(const ValueKey('topup-confirm')));
     await tester.pumpAndSettle();
     expect(opened, 1);
     expect(find.text('原账户详情'), findsOneWidget);

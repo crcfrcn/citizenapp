@@ -14,11 +14,8 @@ dependencies:
     path: ../../citizenchain/crates/language
   citizen_assets: any
   citizen_citizen: any
-  citizen_network: any
-  citizen_scanner: any
   citizen_storage: any
   citizen_system: any
-  citizen_wallet: any
   crypto: 3.0.7
   flutter:
     sdk: flutter
@@ -30,7 +27,9 @@ dependencies:
   webview_flutter: ^4.13.0
 
 dev_dependencies:
-  citizen_testing: any
+  citizen_wallet: any
+  sr25519: 0.7.1
+  substrate_bip39: 0.7.1
   flutter_test:
     sdk: flutter
 

@@ -1,6 +1,7 @@
 // 钱包连接页面、桥接及链接校验。 / Wallet connection page, bridge and link verification.
 
-library ;
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -658,7 +659,9 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         throw const FormatException('付款交易与原签名订单不一致');
       }
       if (data['kind'] != 'submitted') throw const FormatException('未知钱包操作');
-      if (record.isPaid && data['txid'] == record.txid) {
+      if (record.txid != null &&
+          data['txid'] == record.txid &&
+          data['payer'] == record.payer) {
         _finish(payment);
         await _reply(id, value: {'submitted': true});
         return;
@@ -687,7 +690,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       payment.record = sent;
       // 落库后结束弹层等待，链上核验及JS确认各自完成。 / Stop waiting in the overlay after persistence; on-chain verification and JS confirmation finish independently.
       _finish(payment);
-      updates.verifyPayment(sent);
+      updates.track(sent);
       await _reply(id, value: {'submitted': true});
     } on Object {
       await _failure(

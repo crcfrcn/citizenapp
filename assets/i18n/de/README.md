@@ -55,7 +55,7 @@ Das Erstellen einer Wallet verleiht nicht automatisch die Staatsbürgerschaft od
 | Mein → Mitglied｜Abonnieren | Mitglied, Ersteller-Abonnement und entsprechender Servicestatus |
 | Meine → Einstellungen | App-Sperre, privater Nachrichtenbereich, Sichtbarkeitsbereich der Startseite, Blacklist usw. |
 
-Das jeweilige Portal der Clearingbank wickelt die Bindung, Einzahlung, Auszahlung und Ersetzung entsprechend dem aktuell unterstützten Geschäft ab. Das Aufladen von Stablecoins erfordert die Überprüfung von Vermögenswerten, Netzwerk, Zahlungsinformationen und tatsächlichen Zahlungsergebnissen. Die Bestätigung der Unterschrift der Aufladeinformationen und die tatsächliche Zahlung erfolgen separat.
+Die Einstellungen für die Clearingbank sind derzeit nicht verfügbar. Das Aufladen von Stablecoins erfordert die Überprüfung von Vermögenswerten, Netzwerk, Zahlungsinformationen und tatsächlichen Zahlungsergebnissen. Die Bestätigung der Unterschrift der Aufladeinformationen und die tatsächliche Zahlung erfolgen separat.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ Der Produkttesteingang lautet [`lib/test/run.mjs`](../../../lib/test/run.mjs). D
 | Pfad | Verantwortlichkeiten |
 |---|---|
 | [`lib/`](../../../lib/) | Anwendungsstart, Navigation, Sicherheit und Testplanung |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Wallet-Seite, On-Chain-Transaktionen und Chain-Lesezugriff |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Benutzerprofil, Identität, Mitgliedschaft und institutionelles Public-Affairs-Portal |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Wallet, On-Chain-Transaktionen, Off-Chain-Abwicklung und Lesen von Blockchain-Daten |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Benutzerprofile, Identität, Sitzungen und öffentliche Angelegenheiten von Institutionen |
+| [`membership/`](../../../membership/) | Mitgliedschaft, Creator-Abonnements und Nutzungsbelege |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Persönliche Multi-Signatur-Interaktion mit institutionellen Fonds |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | Kommunikation, Netzwerkprotokolle und lokaler Speicher |
+| [`system/`](../../../system/) | CitizenSDK-Anbindung, gemeinsames HTTPS, Anfrageauthentifizierung und Sitzungstypen |
+| [`chat/`](../../../chat/) | Chats, Nachrichten und Medienübertragung · [Chatprotokoll](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Lokale Speicherung |
 | [`8964/`](../../../8964/) | Quadrat und Schöpfung |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Zahlungs- und Aufladeinteraktion löschen |
+| [`topup/`](../../../topup/) | Aufladen mit Stablecoins |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Plattformnative Eingabe- und Gerätefunktionen |
 
 ## Dokumentation und verwandte Produkte

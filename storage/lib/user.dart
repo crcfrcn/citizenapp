@@ -5,8 +5,8 @@ import 'dart:convert';
 
 import 'package:isar_community/isar.dart';
 import 'package:citizen_system/sdk.dart'
-    show citizenCc58FromAccountId, CitizenNetwork, CitizenStorageScope;
-import 'package:citizen_system/security/storage.dart';
+    show citizenCc58FromAccountId, isCitizenAccountId, CitizenNetwork, CitizenStorageScope;
+import 'package:citizen_system/security.dart';
 import 'package:citizen_storage/core.dart';
 part 'user.g.dart';
 
@@ -542,102 +542,12 @@ class Member {
   late String stateKind;
   @Name('body_data')
   late String bodyData;
-
-  static Future<String?> readState(String cidNumber, String stateKind) =>
-      UserIsar.instance.read(
-        (db) async => (await db.members.getByCidNumberStateKind(
-          cidNumber,
-          stateKind,
-        ))?.bodyData,
-      );
-
-  static Future<Map<String, int>> pendingCreators(String cid) async {
-    final raw = await readState(cid, 'registration');
-    if (raw == null) {
-      return {};
-    }
-    final value = jsonDecode(raw);
-    if (value is! Map<String, dynamic> ||
-        value.values.any((v) => v is! int || v < 0)) {
-      throw const FormatException('登记待办无效');
-    }
-    return value.cast<String, int>();
-  }
-
-  static Future<void> pendCreator(String cid, String creator, int block) =>
-      UserIsar.instance.writeTxn((db) async {
-        final row =
-            await db.members.getByCidNumberStateKind(cid, 'registration') ??
-            (Member()
-              ..cidNumber = cid
-              ..stateKind = 'registration'
-              ..bodyData = '{}');
-        final value = (jsonDecode(row.bodyData) as Map<String, dynamic>);
-        final old = value[creator] as int?;
-        if (old != null && old >= block) {
-          return;
-        }
-        value[creator] = block;
-        row.bodyData = jsonEncode(value);
-        await db.members.putByCidNumberStateKind(row);
-      });
-  static Future<void> finishCreator(String cid, String creator) =>
-      UserIsar.instance.writeTxn((db) async {
-        final row = await db.members.getByCidNumberStateKind(
-          cid,
-          'registration',
-        );
-        if (row == null) {
-          return;
-        }
-        final value = jsonDecode(row.bodyData) as Map<String, dynamic>;
-        if (!value.containsKey(creator)) {
-          return;
-        }
-        value.remove(creator);
-        if (value.isEmpty) {
-          await db.members.delete(row.rowId);
-        } else {
-          row.bodyData = jsonEncode(value);
-          await db.members.put(row);
-        }
-      });
 }
 
-/// 创作者展示快照；待确认计划直接引用member中的唯一交易证明。 / The creator shows a snapshot; the plan to be confirmed directly refers to the only transaction certificate in the member.
+/// 创作者概览的本地存储行。
 @Name('creator')
 @collection
 class Creator {
-  static Future<Map<String, dynamic>?> readSummary(String cid) =>
-      UserIsar.instance.read((db) async {
-        final row = await db.creators.getByCidNumber(cid);
-        return row == null
-            ? null
-            : (jsonDecode(row.bodyData) as Map<String, dynamic>);
-      });
-  static Future<void> saveSummary(
-    String cid,
-    Map<String, dynamic> value,
-    bool Function() current,
-  ) => UserIsar.instance.writeTxn((db) async {
-    if (!current()) {
-      return;
-    }
-    final encoded = jsonEncode(value);
-    final row =
-        await db.creators.getByCidNumber(cid) ?? (Creator()..cidNumber = cid);
-    if (row.rowId != Isar.autoIncrement && row.bodyData == encoded) {
-      return;
-    }
-    row.bodyData = encoded;
-    if (!current()) {
-      return;
-    }
-    await db.creators.putByCidNumber(row);
-    if (!current()) {
-      throw StateError('统计归属变化');
-    }
-  });
   @Name('id')
   Id rowId = Isar.autoIncrement;
   @Name('cid_number')
@@ -1471,6 +1381,26 @@ class UserIsar {
       );
     }
     return isar;
+  }
+
+  /// 删除某个账户的 CitizenApp 业务交易记录。 / Delete the CitizenApp business transaction record of an account.
+  /// SDK execution history 由 CitizenSDK 自己的删除和擦除合同管理。 / SDK execution history is managed by CitizenSDK's own deletion and erasure contract.
+  Future<void> deleteWalletLocalHistory(String accountId) async {
+    if (!isCitizenAccountId(accountId)) {
+      throw const FormatException('account_id 必须为小写 0x + 64 位十六进制');
+    }
+    await writeTxn((isar) async {
+      await isar
+          .collection<Entry>()
+          .filter()
+          .accountIdEqualTo(accountId)
+          .deleteAll();
+      await isar
+          .collection<WalletCursor>()
+          .where()
+          .accountIdEqualTo(accountId)
+          .deleteAll();
+    });
   }
 
   Future<void> resetForTest() async {

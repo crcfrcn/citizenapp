@@ -1,15 +1,28 @@
+import 'package:citizen_system/auth.dart'
+    show
+        ChatDevice,
+        MlsAuthenticationProof,
+        MlsAuthenticationRequest;
+import 'package:citizen_square/api.dart' show SquareContentClient;
 // 验证启动及SDK生命周期。 / Verify the startup and SDK lifecycle.
 
-import 'package:chat/chat.dart' as chat;
+import 'package:citizenapp/navigation.dart' show transactionNavigation;
+import 'package:citizen_chain/progress.dart' show ChainProgressBanner;
+import 'package:citizen_personal/accounts.dart' show PersonalAccountEntryCard;
+import 'package:citizen_system/theme.dart';
+import 'package:citizen_user/user.dart' show ContactPickMode;
+import 'package:citizen_wallet/transfer.dart'
+    show TransactionNavigation, TransactionTabPage;
+import 'package:provider/provider.dart';
 
 import 'dart:io';
 import 'dart:async';
 
 import 'package:citizen_system/sdk.dart';
 import 'package:citizenapp/main.dart';
-import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
-import 'package:citizen_user/identity/state.dart'
+import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_user/user.dart' show CurrentUser, CurrentUserContext;
+import 'package:citizen_user/user.dart'
     show
         MyIdService,
         MyIdState,
@@ -17,17 +30,16 @@ import 'package:citizen_user/identity/state.dart'
         FinalizedIdentityResolver,
         CidBusinessGate;
 
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/api.dart' show SquareApiClient;
+import 'package:citizen_user/user.dart' show SquareSessionProvider;
 import 'package:citizen_system/push.dart';
-import 'package:citizen_wallet/history/service.dart'
+import 'package:citizen_wallet/history.dart'
     show WalletTransactionHistoryService;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_testing/database.dart';
+import '../../system/test/sdk.dart';
+import '../../storage/test/database.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 
 // 验证唯一SDK实例启动及根关闭的有序撤销、检查点和排空。 / Verify the orderly undo, checkpoint and emptying of the unique SDK instance startup and root closure.
 
@@ -57,9 +69,9 @@ class _Resolver extends Fake implements FinalizedIdentityResolver {}
 class _Sessions extends Fake implements SquareSessionProvider {
   @override
   void installMlsAuthentication({
-    required Future<chat.ChatDevice> Function() readLocalIdentity,
-    required Future<chat.MlsAuthenticationProof> Function(
-      chat.MlsAuthenticationRequest,
+    required Future<ChatDevice> Function() readLocalIdentity,
+    required Future<MlsAuthenticationProof> Function(
+      MlsAuthenticationRequest,
     )
     createProof,
   }) {}
@@ -80,6 +92,87 @@ class _History extends TestHistoryReads {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   useIsolatedIsar();
+  testWidgets('交易页顶栏显示链状态，入口只剩多签账户卡片，扫码收进收款地址框', (tester) async {
+    ContactPickMode? openedContactMode;
+    await tester.pumpWidget(
+      Provider<TransactionNavigation>.value(
+        value: transactionNavigation,
+        child: TestLanguageApp(
+          theme: AppTheme.lightTheme,
+          home: TransactionTabPage(
+            currentWalletLoader: () async => null,
+            localRecordsLoader: (_, {limit = 100}) async => const [],
+            balanceLoader: (_) async => BigInt.zero,
+            contactPageBuilder: (mode) {
+              openedContactMode = mode;
+              return const Scaffold(body: Text('通讯录测试页'));
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // 个人多签账户列表已经迁入交易页入口，机构多签不在这里展示。 / The list of personal multi-sign accounts has been moved to the entrance of the transaction page, and institutional multi-sign accounts are not displayed here.
+    // 链上支付主体字段(收款地址 / 金额 / 签名交易)由 `OnchainPaymentPanel` / The main field of on-chain payment (collection address / amount / signature transaction) by `OnchainPaymentPanel`
+    // 在选中钱包后渲染,本测试只校验顶层入口结构。 / After selecting the wallet, it is rendered. This test only checks the top-level entrance structure.
+    expect(find.text('交易'), findsNothing);
+    expect(find.byTooltip('我的通讯录'), findsOneWidget);
+    expect(find.byTooltip('选择交易钱包'), findsOneWidget);
+    expect(find.byType(ChainProgressBanner), findsOneWidget);
+    expect(find.text('公民链'), findsOneWidget);
+    expect(find.text('最终区块 —'), findsOneWidget);
+    final chainLabel = tester.widget<Text>(find.text('公民链'));
+    final finalizedLabel = tester.widget<Text>(find.text('最终区块 —'));
+    expect(chainLabel.style?.color, AppTheme.info);
+    expect(finalizedLabel.style?.color, AppTheme.info);
+    expect(find.textContaining('已更新'), findsNothing);
+    expect(find.textContaining('更新中'), findsNothing);
+    expect(find.textContaining('连接失败'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('transaction-chain-status-inline')),
+      findsOneWidget,
+    );
+    final centerGap = tester.getRect(
+      find.byKey(const ValueKey<String>('transaction-chain-status-center-gap')),
+    );
+    final screenWidth = tester.getSize(find.byType(Scaffold).first).width;
+    expect(centerGap.center.dx, closeTo(screenWidth / 2, 0.01));
+    // 交易顶栏状态不再使用原卡片中的竖线。 / The status of the top bar of the transaction no longer uses the vertical line in the original card.
+    expect(
+      find.byKey(const ValueKey<String>('transaction-chain-status-divider')),
+      findsNothing,
+    );
+    // 顶部入口只剩多签账户一张独立卡片：不再是双入口，故也不再有中间竖线。 / There is only one independent card left at the top entrance: it is no longer a double entrance, so there is no longer a middle vertical line.
+    expect(find.byType(PersonalAccountEntryCard), findsOneWidget);
+    expect(find.text('多签账户'), findsOneWidget);
+    expect(find.byIcon(Icons.share_outlined), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(PersonalAccountEntryCard),
+        matching: find.byIcon(Icons.chevron_right),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.account_tree_outlined), findsNothing);
+    expect(find.text('个人多签'), findsNothing);
+    expect(find.text('机构多签'), findsNothing);
+
+    // 扫一扫入口已撤销，扫码收进收款地址框内；签名请求改由「聊天 → 扫一扫」承接。 / The scanning entrance has been canceled, and the scanning code has been entered into the collection address box; the signature request is accepted by "Chat → Scan".
+    expect(find.text('扫一扫'), findsNothing);
+    expect(find.byTooltip('扫码填入收款地址'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('我的通讯录'));
+    await _pumpUntilFound(tester, find.text('通讯录测试页'));
+    // 交易入口只声明“选择收款人”意图，页面不再接收当前付款钱包账户。 / The transaction entrance only declares the intention of "selecting the payee", and the page will no longer receive the current payment wallet account.
+    expect(openedContactMode, ContactPickMode.pickForTransfer);
+    const cid = 'CN220-CTZN2-100000002-2026';
+    Navigator.of(tester.element(find.text('通讯录测试页'))).pop(cid);
+    await _pumpUntilFound(tester, find.text('收款身份CID号：CN220-CTZN2-100000002'));
+    expect(find.text('收款身份CID号：CN220-CTZN2-100000002'), findsOneWidget);
+    expect(find.text('收款身份CID号：$cid'), findsNothing);
+  });
+
   const nativeTimeout = Duration(seconds: 5);
   Future<void> pumpUntil(WidgetTester tester, bool Function() ready) async {
     for (var i = 0; i < 100 && !ready(); i++) {
@@ -207,7 +300,7 @@ void main() {
             synchronizeIdentity: (_) async {},
           ),
           squareSessionProvider: _Sessions(),
-          squareApiClient: SquareApiClient(),
+          squareApiClient: SquareContentClient(),
           appPushService: AppPushService(),
           transactionHistory: history,
           chatRuntimeFactory: () {
@@ -334,9 +427,8 @@ void main() {
     }
     // 原App页面必须存在；只禁止旧钱包/金库/签名核心，不把UI恢复判成残留。 / The original App page must exist; only the old wallet/treasury/signature core is prohibited, and the UI recovery is not judged as a residue.
     for (final path in const [
-      'wallet/lib/onboarding/flow.dart',
-      'wallet/lib/onboarding/page.dart',
-      'wallet/lib/account/manage.dart',
+      'wallet/lib/onboarding.dart',
+      'wallet/lib/account.dart',
     ]) {
       final source = File(path).readAsStringSync();
       expect(source, contains('package:citizen_system/sdk.dart'), reason: path);
@@ -344,4 +436,13 @@ void main() {
       expect(source, isNot(contains('NativeSr25519')), reason: path);
     }
   });
+}
+
+Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+    if (finder.evaluate().isNotEmpty) {
+      return;
+    }
+  }
 }

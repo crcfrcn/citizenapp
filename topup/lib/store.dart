@@ -12,6 +12,8 @@ import 'package:citizen_topup/data.dart';
 /// 已支付只表示付款链验款成功；发币请求结果不改写真实付款事实。 / Payment only means that the payment chain has been verified successfully; the result of the coin request does not change the actual payment fact.
 enum TopupProgress { pending, paid, completed }
 
+enum TopupCheck { acceptance, payment, arrival }
+
 class TopupRecord {
   const TopupRecord({
     required this.payment,
@@ -58,6 +60,17 @@ class TopupRecord {
       txid != null &&
       proof!.matches(payment, payer!, txid!) &&
       proof!.binding == binding;
+  TopupCheck? get nextCheck {
+    if (txid == null ||
+        wire == null ||
+        progress == TopupProgress.completed ||
+        progress == TopupProgress.pending && terminal) {
+      return null;
+    }
+    if (receipt == null) return TopupCheck.acceptance;
+    return isPaid ? TopupCheck.arrival : TopupCheck.payment;
+  }
+
   factory TopupRecord.signed(
     TopupDraft draft,
     String walletId,
@@ -176,13 +189,13 @@ class TopupRecord {
         record.progress != TopupProgress.pending && !record.isPaid ||
         record.proof != null && !record.isPaid ||
         record.requestAt != null &&
-            (!record.isPaid || record.requestAt! < payment.createdAt) ||
+            (record.txid == null || record.requestAt! < payment.createdAt) ||
         record.wire != null && record.wire!.isEmpty ||
         record.txid != null && record.wire == null) {
       throw const FormatException('本地充值订单事实无效');
     }
     record.receipt?.matches(payment, record.txid ?? '');
-    if (record.receipt != null && !record.isPaid ||
+    if (record.receipt != null && record.requestAt == null ||
         record.progress == TopupProgress.completed &&
             (record.receipt?.state != 'paid' ||
                 record.receipt?.sealed != true)) {
@@ -191,7 +204,9 @@ class TopupRecord {
     return record;
   }
   Map<String, Object?> request({Map<String, Object?>? notify}) {
-    if (!isPaid || requestAt == null) throw StateError('禁止未支付订单请求发币');
+    if (txid == null || payer == null || wire == null || requestAt == null) {
+      throw StateError('原付款定位尚未保存');
+    }
     return {
       ...payment.toJson(),
       'payer_address': payer,
@@ -284,18 +299,9 @@ class TopupStore {
       ..orderId = record.payment.orderId
       ..entryState = record.progress.name
       ..transferAmount = record.payment.coinFen
-      ..amountDelta = previous?.confirmedAt != null
-          ? previous!.amountDelta
-          : record.progress == TopupProgress.completed
-          ? record.payment.coinFen
-          : '0'
-      ..txHash =
-          const {
-                TopupProgress.completed,
-                TopupProgress.paid,
-              }.contains(record.progress) &&
-              record.receipt?.sealed == true
-          ? record.receipt!.gmbTxHash
+      ..amountDelta = previous?.amountDelta ?? '0'
+      ..txHash = record.progress == TopupProgress.completed
+          ? record.receipt?.gmbTxHash
           : previous?.txHash
       ..failReason = record.failureCode
       ..createdAt = record.payment.createdAt
@@ -381,6 +387,7 @@ class TopupStore {
     TopupRecord record, {
     TopupRecord? before,
     VerifiedTopupReceipt? verified,
+    storage.Entry? arrival,
   }) async {
     final verifiedUpdate =
         verified != null && identical(verified.receipt, record.receipt);
@@ -391,11 +398,11 @@ class TopupStore {
     }
     if (before?.progress != record.progress &&
         record.progress == TopupProgress.completed &&
-        !verifiedUpdate) {
-      throw StateError('完成状态必须先验真服务端结果');
+        arrival == null) {
+      throw StateError('完成状态需要公民链最终入账事件');
     }
     if (record.receipt?.sealed == true &&
-        before?.encode() != record.encode() &&
+        !identical(before?.receipt, record.receipt) &&
         !verifiedUpdate) {
       throw StateError('封存结果必须先验真');
     }
@@ -415,22 +422,20 @@ class TopupStore {
                   jsonEncode(before.proof!.toJson())) &&
           (record.checkCount == before.checkCount &&
                   (record.checkAt == before.checkAt ||
-                      record.progress == before.progress &&
-                          before.checkAt != null &&
+                      before.checkAt != null &&
                           record.checkAt != null &&
                           record.checkAt! >= before.checkAt!) ||
               record.progress == before.progress &&
                   record.progress != TopupProgress.completed &&
-                  before.receipt?.sealed != true &&
                   record.checkCount == before.checkCount + 1 &&
                   record.checkAt != null &&
                   (before.checkAt == null ||
                       record.checkAt! >= before.checkAt!) ||
-              before.progress == TopupProgress.pending &&
-                  record.progress == TopupProgress.paid &&
-                  record.isPaid &&
-                  record.checkCount == 0 &&
-                  record.checkAt == null) &&
+              record.checkCount == 0 &&
+                  record.checkAt == null &&
+                  (before.receipt == null && record.receipt != null ||
+                      before.progress == TopupProgress.pending &&
+                          record.isPaid)) &&
           (before.requestAt == null || record.requestAt == before.requestAt) &&
           (before.receipt == null ||
               record.receipt != null &&
@@ -461,7 +466,7 @@ class TopupStore {
     storage.Entry? changed;
     final removedIds = <int>[];
     await storage.UserIsar.instance.writeTxn((isar) async {
-      final hash = verifiedUpdate ? record.receipt?.gmbTxHash : null;
+      final hash = arrival?.txHash;
       final rows = hash == null
           ? [?await _find(isar, record.origin, record.payment.orderId)]
           : await isar
@@ -507,6 +512,19 @@ class TopupStore {
         await isar.collection<storage.Entry>().delete(event.rowId);
         removedIds.add(event.rowId);
       }
+      if (arrival != null) {
+        if (events.any(
+              (event) =>
+                  event.blockHash != arrival.blockHash ||
+                  event.eventIndex != arrival.eventIndex,
+            ) ||
+            next.confirmedAt != null &&
+                (next.blockHash != arrival.blockHash ||
+                    next.eventIndex != arrival.eventIndex)) {
+          throw StateError('原到账事件不能替换');
+        }
+        attachPayment(next, arrival);
+      }
       await isar.collection<storage.Entry>().put(next);
       changed = next;
     });
@@ -514,12 +532,10 @@ class TopupStore {
     if (row != null) publish(row, removedIds: removedIds);
   }
 
-  /// 已支付与单次请求占位一起提交；只在事务成功后交付不可重用的请求能力。 / Paid to submit with a single request place; only deliver non-reusable request capacity after the transaction is successful.
-  Future<PaidTopupOrder> markPaid(
-    TopupRecord submitted,
-    TopupProof proof,
-  ) async {
-    if (submitted.progress != TopupProgress.pending ||
+  /// 保存本机独立验款结果，进入到账查询。 / Save the independent local payment proof.
+  Future<TopupRecord> markPaid(TopupRecord submitted, TopupProof proof) async {
+    if (submitted.receipt == null ||
+        submitted.progress != TopupProgress.pending ||
         submitted.failureCode != null ||
         submitted.wire == null ||
         submitted.txid == null ||
@@ -532,12 +548,11 @@ class TopupStore {
       progress: TopupProgress.paid,
       payer: proof.payer,
       proof: proof,
-      requestAt: DateTime.now().millisecondsSinceEpoch,
       checkCount: 0,
       clearCheck: true,
     );
     await save(paid, before: submitted);
-    return PaidTopupOrder._(paid);
+    return paid;
   }
 
   /// HTTPS受理先固化服务公钥；封存结果由SDK纯验签，网络/密码学都在事务外。 / HTTPS acceptance first solidifies the service public key; the sealing result is pure signature verification by SDK, and the network/cryptography is outside the transaction.
@@ -545,8 +560,8 @@ class TopupStore {
     TopupRecord before,
     TopupReceipt receipt,
   ) async {
-    if (!before.isPaid || before.requestAt == null) {
-      throw StateError('未支付原单禁止接收发币结果');
+    if (before.txid == null || before.requestAt == null) {
+      throw StateError('未提交原单禁止接收发币结果');
     }
     receipt.matches(before.payment, before.txid!);
     final prior = before.receipt;
@@ -561,18 +576,39 @@ class TopupStore {
     final verified = receipt.sealed
         ? await receipt.verify(before.payment, before.txid!)
         : null;
+    final first = before.receipt == null;
     final next = before.update(
       receipt: receipt,
-
-      clearFailure: true,
-      failureCode: receipt.reason,
-      progress: verified == null
-          ? before.progress
-          : receipt.state == 'paid'
-          ? TopupProgress.completed
-          : TopupProgress.paid,
+      checkCount: first ? 0 : null,
+      clearCheck: first,
     );
     await _save(next, before: before, verified: verified);
+    return next;
+  }
+
+  Future<TopupRecord> confirmArrival(
+    TopupRecord before,
+    storage.Entry event,
+  ) async {
+    final receipt = before.receipt;
+    final expected = toEntry(before)..txHash = receipt?.gmbTxHash;
+    if (!before.isPaid ||
+        before.progress != TopupProgress.paid ||
+        receipt?.sealed != true ||
+        receipt?.state != 'paid' ||
+        receipt?.gmbBlockNumber == null ||
+        event.blockNumber != receipt!.gmbBlockNumber ||
+        event.blockHash == null ||
+        event.eventIndex == null ||
+        event.confirmedAt == null ||
+        !matchesPayment(expected, event)) {
+      throw StateError('原单缺少匹配的公民链最终入账事件');
+    }
+    final next = before.update(
+      progress: TopupProgress.completed,
+      clearFailure: true,
+    );
+    await _save(next, before: before, arrival: event);
     return next;
   }
 
@@ -646,17 +682,5 @@ class TopupChange {
     if (next != null) result.add(next);
     result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return result.take(limit).toList();
-  }
-}
-
-/// 仅同库保存完成后生成，不可从WebView布尔字段或外部JSON构造。 / It is only generated after the same library is saved, and cannot be constructed from WebView Boolean fields or external JSON.
-class PaidTopupOrder {
-  PaidTopupOrder._(this.record);
-  final TopupRecord record;
-  bool _used = false;
-  Map<String, Object?> take({Map<String, Object?>? notify}) {
-    if (_used) throw StateError('原已支付订单的发币请求已使用');
-    _used = true;
-    return record.request(notify: notify);
   }
 }

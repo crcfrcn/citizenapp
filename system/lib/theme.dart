@@ -1,4 +1,4 @@
-// 主题、尺寸规则和页面过渡。 / Theme, size rules and page transition.
+// 定义全局主题、布局尺寸和页面过渡。
 
 import 'dart:math' as math;
 import 'package:flutter/material.dart';

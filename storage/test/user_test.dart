@@ -1,13 +1,13 @@
 import 'package:citizen_system/sdk.dart' show CitizenStorageScope;
 // 验证用户库关闭、重开及恢复。 / Verify the closure, reopening and recovery of the user library.
 
-import 'package:citizen_testing/sdk.dart' show testCitizenScope;
+import '../../system/test/sdk.dart' show testCitizenScope;
 import 'dart:convert';
 
 import 'package:citizen_storage/core.dart';
 import 'package:isar_community/isar.dart';
 import 'package:citizen_storage/user.dart' as app_store;
-import 'package:citizen_testing/database.dart';
+import './database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 验证当前数据库结构重开、游标和提案历史保留。 / Verify the current database structure reopening, cursor and proposal history retention.

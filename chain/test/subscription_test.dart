@@ -3,10 +3,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:citizen_chain/service.dart';
+import 'package:citizen_chain/subscription.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 
 String _hex(Uint8List bytes) =>
     bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();

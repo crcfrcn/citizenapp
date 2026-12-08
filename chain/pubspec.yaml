@@ -8,12 +8,14 @@ resolution: workspace
 environment:
   sdk: ">=3.8.0 <4.0.0"
 dependencies:
+  language:
+    path: ../../citizenchain/crates/language
+  provider: ^6.1.5+1
   citizen_system: any
   citizen_storage: any
   flutter:
     sdk: flutter
   isar_community: ^3.3.2
 dev_dependencies:
-  citizen_testing: any
   flutter_test:
     sdk: flutter

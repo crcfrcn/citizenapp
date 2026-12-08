@@ -1,4 +1,4 @@
-// 公民App现有系统模块的原生SDK调用与值投影；业务、认证和资源终态由正式SDK拥有。
+// 封装原生 SDK 通道和 FFI，提供 App 使用的 SDK 类型与接口。
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';

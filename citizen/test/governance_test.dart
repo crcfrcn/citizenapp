@@ -1,41 +1,35 @@
 // 验证治理页面。 / Verify the governance page.
 
-import 'package:citizen_user/context.dart' show CurrentUser, CurrentUserContext;
+import 'package:citizen_user/user.dart' show CurrentUser, CurrentUserContext;
 import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
-import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_citizen/institution/page.dart'
-    show InstitutionDetailPage;
+import '../../system/test/sdk.dart';
+import 'package:citizen_citizen/institution.dart'
+    show Institution, InstitutionDetailPage, InstitutionRepository;
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/governance/page.dart'
+import 'package:citizen_citizen/governance.dart'
     show
         GovernanceInstitutionOrder,
         GovernanceInstitutionOrderStore,
         GovernanceTab,
         applyGovernanceInstitutionOrder,
-        reorderGovernanceInstitutions;
-import 'package:citizen_citizen/governance/reader.dart'
-    show
         citizenWhitepaperAsset,
         citizenWhitepaperHtml,
-        isCitizenWhitepaperNavigationAllowed;
+        isCitizenWhitepaperNavigationAllowed,
+        reorderGovernanceInstitutions;
 import 'package:citizen_citizen/page.dart' show CitizenTabPage;
-import 'package:citizen_citizen/institution/data.dart' show Institution;
-import 'package:citizen_citizen/institution/service.dart'
-    show InstitutionRepository;
-import 'package:citizen_citizen/legislation/page.dart' show LegislationTab;
-import 'package:citizen_citizen/public/data.dart' show PublicInstitutionDto;
-import 'package:citizen_citizen/public/service.dart'
-    show PublicInstitutionRepository;
+import 'package:citizen_citizen/legislation.dart' show LegislationTab;
+import 'package:citizen_citizen/directory.dart'
+    show PublicInstitutionDto, PublicInstitutionRepository;
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_testing/institution/navigation.dart';
-import 'package:citizen_testing/database.dart';
-import 'package:citizen_testing/language.dart';
+import './institution.dart';
+import '../../storage/test/database.dart';
+import '../../system/test/language.dart';
 
 // 验证治理分组排序持久化、公民导航惰性装配及首帧结构。 / Verify the persistence of governance grouping sorting, the lazy assembly of citizen navigation and the first frame structure.
 

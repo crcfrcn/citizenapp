@@ -1,7 +1,12 @@
 // 个人链调用、存储编解码、扫描发现和地址派生。 / Personal chain call, storage coding and decoding, scanning discovery and address derivation.
 
-import 'package:citizen_citizen/proposal/vote.dart'
-    show InternalVoteQueryService, InternalVoteService;
+import 'package:citizen_citizen/proposal.dart'
+    show
+        EligibleVoterTicket,
+        InternalVoteQueryService,
+        InternalVoteService,
+        ProposalMeta,
+        ProposalQueryService;
 
 import 'package:citizen_system/sdk.dart';
 
@@ -9,10 +14,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:citizen_citizen/data.dart' show deriveAccountId;
-import 'package:citizen_citizen/proposal/data.dart'
-    show EligibleVoterTicket, ProposalMeta;
-import 'package:citizen_citizen/proposal/service.dart'
-    show ProposalQueryService;
 import 'package:citizen_storage/user.dart' as wallet_store;
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/log.dart';

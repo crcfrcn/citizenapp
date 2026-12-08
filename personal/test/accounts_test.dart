@@ -3,20 +3,20 @@
 import 'package:citizen_personal/storage.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_storage/user.dart' as wallet_store;
-import 'package:citizen_testing/sdk.dart';
-import 'package:citizen_testing/database.dart';
+import '../../system/test/sdk.dart';
+import '../../storage/test/database.dart';
 import 'package:isar_community/isar.dart';
 import 'package:provider/provider.dart';
 import 'chain_test.dart' show PersonalLifecycleFixture;
 import 'proposals_test.dart' show PersonalproposalhistoryserviceOfflineChain;
-import 'package:citizen_citizen/proposal/data.dart' show ProposalKind;
+import 'package:citizen_citizen/proposal.dart' show ProposalKind;
 import 'package:citizen_system/sdk.dart';
 
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/members.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 原用例所属：personal/test/personal_account_entry_test.dart / Original use case: personal/test/personal_account_entry_test.dart

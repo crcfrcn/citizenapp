@@ -10,6 +10,11 @@ environment:
 
 # 本包公开接口的真实依赖；上游约束沿用产品原锁。 / The real dependence of the public interface of this package; the upstream constraint follows the original lockfile of the product.
 dependencies:
+  citizen_assets: any
+  flutter_svg: ^2.3.0
+  image_picker: ^1.2.3
+  provider: ^6.1.5+1
+  saver_gallery: 5.1.0
   ffi: 2.2.0
   citizen_protocol:
     path: ../../citizenchain/crates/protocol
@@ -22,11 +27,12 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   http: 1.6.0
+  # 生物识别提示的本地化消息类由各平台包提供，沿用已锁定的平台实现。
   local_auth_android: 2.0.9
   local_auth_darwin: ^2.0.0
   path_provider: ^2.1.6
 
 dev_dependencies:
-  citizen_testing: any
+  ffigen: 20.1.1
   flutter_test:
     sdk: flutter

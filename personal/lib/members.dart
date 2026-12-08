@@ -3,10 +3,10 @@
 import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_citizen/proposal/data.dart' show ProposalRole;
-import 'package:citizen_scanner/sign.dart';
+import 'package:citizen_citizen/proposal.dart' show ProposalRole;
+import 'package:citizen_system/sign.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_widgets/balance.dart';
+import 'package:citizen_chain/balance.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

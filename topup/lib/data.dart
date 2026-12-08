@@ -12,24 +12,18 @@ import 'package:citizen_system/sdk.dart'
         encodeErc20Transfer,
         verifyErc20Transfer;
 import 'package:crypto/crypto.dart';
-import 'package:citizen_network/http.dart';
+import 'package:citizen_system/http.dart';
 
 // 定义固定充值币轨、整数报价、配置指纹及签后订单模型。 / Define fixed top-up currency tracks, integer quotations, configuration fingerprints and post-signed order models.
 
 /// 精确主网标识；会话批准的链列表不等于钱包的本次付款网络。 / Accurate main network identification; the chain list approved by the session is not equal to the payment network of the wallet.
 enum TopupNetwork {
-  ethereum('ethereum', 'eip155:1', 1),
-  base('base', 'eip155:8453', 8453),
-  bnb('bnb', 'eip155:56', 56);
+  ethereum('ethereum', 'eip155:1', 1);
 
   const TopupNetwork(this.wire, this.caip2, this.evmId);
   final String wire, caip2;
   final int evmId;
-  String get label => switch (this) {
-    ethereum => 'Ethereum/以太坊链',
-    base => 'Base/贝斯链',
-    bnb => 'BNB/币安链',
-  };
+  String get label => '以太坊';
   static TopupNetwork parse(Object? value) => values.firstWhere(
     (n) => n.wire == value,
     orElse: () => throw const FormatException('不支持的付款网络'),
@@ -66,8 +60,7 @@ String validateOrderId(String value) {
   return value;
 }
 
-bool allowedPair(String token, TopupNetwork network) =>
-    const ['USDC', 'USDT'].contains(token);
+bool _allowedToken(String token) => const ['USDC', 'USDT'].contains(token);
 
 class TopupRail {
   const TopupRail({
@@ -87,10 +80,10 @@ class TopupRail {
     final a = j['asset'];
     final r = j['recv_address'];
     if (t is! String ||
-        !allowedPair(t, n) ||
+        !_allowedToken(t) ||
         a is! String ||
         r is! String ||
-        j['decimals'] != (n == TopupNetwork.bnb ? 18 : 6)) {
+        j['decimals'] != TopupConfig.decimals) {
       throw const FormatException('币轨配置无效');
     }
     if (n.address(a) != a || n.address(r) != r) {
@@ -144,11 +137,10 @@ class TopupPackage {
       coinFen: '$coin',
       payments: Map.unmodifiable({
         for (final token in const ['USDC', 'USDT'])
-          for (final network in TopupNetwork.values)
-            '$token:${network.wire}': scaleTokenUnits(
-              dollars,
-              network == TopupNetwork.bnb ? 18 : 6,
-            ).toString(),
+          '$token:${TopupNetwork.ethereum.wire}': scaleTokenUnits(
+            dollars,
+            TopupConfig.decimals,
+          ).toString(),
       }),
     );
   }
@@ -172,6 +164,7 @@ class TopupConfig {
     );
   }
 
+  static const decimals = 6;
   static const origin = 'https://www.crcfrcn.com';
   static const genesis =
       '0x18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24dd';
@@ -182,49 +175,21 @@ class TopupConfig {
         token: 'USDC',
         network: TopupNetwork.ethereum,
         asset: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
-        decimals: 6,
-        recvAddress: evm,
-      ),
-      const TopupRail(
-        token: 'USDC',
-        network: TopupNetwork.base,
-        asset: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
-        decimals: 6,
-        recvAddress: evm,
-      ),
-      const TopupRail(
-        token: 'USDC',
-        network: TopupNetwork.bnb,
-        asset: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d',
-        decimals: 18,
+        decimals: decimals,
         recvAddress: evm,
       ),
       const TopupRail(
         token: 'USDT',
         network: TopupNetwork.ethereum,
         asset: '0xdac17f958d2ee523a2206206994597c13d831ec7',
-        decimals: 6,
-        recvAddress: evm,
-      ),
-      const TopupRail(
-        token: 'USDT',
-        network: TopupNetwork.base,
-        asset: '0xfde4c96c8593536e31f229ea8f37b2ada2699bb2',
-        decimals: 6,
-        recvAddress: evm,
-      ),
-      const TopupRail(
-        token: 'USDT',
-        network: TopupNetwork.bnb,
-        asset: '0x55d398326f99059ff775485246999027b3197955',
-        decimals: 18,
+        decimals: decimals,
         recvAddress: evm,
       ),
     ];
     return TopupConfig(ready: true, rails: List.unmodifiable(rails));
   }
 
-  /// 消费CitizenServe公开合同：固定12行UTF-8/LF，显示文字及JSON顺序不参与。 / Consumption CitizenServe public contract: fixed 12 lines UTF-8/LF, display text and JSON order do not participate.
+  /// 消费CitizenServe公开合同：固定8行UTF-8/LF，显示文字及JSON顺序不参与。 / Consumption CitizenServe public contract: fixed 8 lines UTF-8/LF, display text and JSON order do not participate.
   String get fingerprint {
     final lines = [
       'CitizenServe Topup Config',
@@ -234,18 +199,11 @@ class TopupConfig {
       'step_coin_fen=100000',
       'coin_per_usd=1000',
     ];
-    for (final token in const ['USDC', 'USDT']) {
-      for (final network in const [
-        TopupNetwork.ethereum,
-        TopupNetwork.base,
-        TopupNetwork.bnb,
-      ]) {
-        if (!allowedPair(token, network)) continue;
-        final value = rail(token, network);
-        lines.add(
-          'rail=${value.token}|${value.network.wire}|${value.asset}|${value.decimals}|${value.recvAddress}',
-        );
-      }
+    for (final token in tokens) {
+      final value = rail(token, TopupNetwork.ethereum);
+      lines.add(
+        'rail=${value.token}|${value.network.wire}|${value.asset}|${value.decimals}|${value.recvAddress}',
+      );
     }
     return '${lines.join('\n')}\n';
   }
@@ -267,8 +225,8 @@ class TopupConfig {
         pricing['min_coin_fen'] != '100000' ||
         pricing['step_coin_fen'] != '100000' ||
         pricing['coin_per_usd'] != '1000' ||
-        rails.length != 6 ||
-        rails.map((r) => r.key).toSet().length != 6) {
+        rails.length != 2 ||
+        rails.map((r) => r.key).toSet().length != 2) {
       throw const FormatException('充值规则缺项或无效');
     }
     final evm = rails.map((r) => r.recvAddress).toSet();
@@ -287,7 +245,7 @@ class TopupSelection {
     required TopupPackage package,
     required TopupNetwork network,
   }) {
-    if (!allowedPair(token, network)) throw const FormatException('币种与网络不匹配');
+    if (!_allowedToken(token)) throw const FormatException('币种与网络不匹配');
     return TopupSelection._(token, package, network);
   }
   const TopupSelection._(this.token, this.package, this.network);
@@ -313,7 +271,8 @@ class TopupSelection {
 abstract final class TopupWallet {
   static const id = 'metamask';
   // MetaMask官方扩展app/images/logo/metamask-fox.svg，随包绘制，不请求远程图片。 / MetaMask official extension app/images/logo/metamask-fox.svg, draw with the package, do not request remote pictures.
-  static const logo = r'''<svg width="35" height="34" viewBox="0 0 35 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+  static const logo =
+      r'''<svg width="35" height="34" viewBox="0 0 35 34" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M32.7077 32.7522L25.1688 30.5174L19.4833 33.9008L15.5167 33.8991L9.82793 30.5174L2.29225 32.7522L0 25.0489L2.29225 16.4993L0 9.27094L2.29225 0.312256L14.0674 7.31554H20.9326L32.7077 0.312256L35 9.27094L32.7077 16.4993L35 25.0489L32.7077 32.7522Z" fill="#FF5C16"/>
 <path d="M2.29395 0.312256L14.0691 7.32047L13.6008 12.1301L2.29395 0.312256Z" fill="#FF5C16"/>
 <path d="M9.82959 25.0522L15.0106 28.9811L9.82959 30.5175V25.0522Z" fill="#FF5C16"/>
@@ -344,7 +303,8 @@ class TopupDraft {
   TopupDraft._(this.fields, this.recoveryToken);
   final Map<String, Object?> fields;
   final String recoveryToken;
-  static const action = 18; // qr-protocol registry/actions.yaml 的 topup 公共动作码。 / The topup public action code of qr-protocol registry/actions.yaml.
+  static const action =
+      18; // qr-protocol registry/actions.yaml 的 topup 公共动作码。 / The topup public action code of qr-protocol registry/actions.yaml.
   factory TopupDraft.create(TopupSelection selection, String account) {
     final config = TopupConfig.local(),
         rail = config.rail(selection.token, selection.network),
@@ -397,12 +357,15 @@ String topupSignText(Map<String, Object?> fields, String recoveryToken) {
 }
 
 Uint8List topupSignatureBytes(String signature) {
-  if (!RegExp(r'^0x[0-9a-f]{128}$').hasMatch(signature)) {
-    throw const FormatException('公民账户签名必须是原始64字节');
+  final length = (signature.length - 2) ~/ 2;
+  if (length != 64 && length != 5261 ||
+      signature.length != 2 + length * 2 ||
+      !RegExp(r'^0x[0-9a-f]+$').hasMatch(signature)) {
+    throw const FormatException('公民账户签名编码无效');
   }
   return Uint8List.fromList(
     List.generate(
-      64,
+      length,
       (i) => int.parse(signature.substring(2 + i * 2, 4 + i * 2), radix: 16),
     ),
   );
@@ -478,7 +441,7 @@ class TopupPayment {
     final n = TopupNetwork.parse(j['network']);
     final token = j['token'];
     if (token is! String ||
-        !allowedPair(token, n) ||
+        !_allowedToken(token) ||
         j['created_at'] is! int ||
         (j['created_at'] as int) <= 0 ||
         j['config_hash'] is! String ||
@@ -625,13 +588,7 @@ void exactTopupFields(Map<String, dynamic> value, Set<String> expected) {
 abstract final class TopupRpcConfig {
   // 与服务端相同的唯一公开入口；不读取环境变量、节点Key或自定义URL。 / The same unique public entrance as the server; do not read environment variables, node Key or custom URL.
   static const ethereum = 'https://ethereum-rpc.publicnode.com';
-  static const base = 'https://mainnet.base.org';
-  static const bnb = 'https://bsc-dataseed.bnbchain.org';
-  static String endpoint(TopupNetwork network) => switch (network) {
-    TopupNetwork.ethereum => ethereum,
-    TopupNetwork.base => base,
-    TopupNetwork.bnb => bnb,
-  };
+  static String endpoint(TopupNetwork network) => ethereum;
   static String url(String value) {
     final u = Uri.tryParse(value);
     if (u == null ||
@@ -663,13 +620,14 @@ class TopupReceipt {
   Map<String, dynamic> toJson() =>
       jsonDecode(jsonEncode(_data)) as Map<String, dynamic>;
   factory TopupReceipt.fromJson(Map<String, dynamic> value) {
-    exactTopupFields(value, const {
+    exactTopupFields(value, {
       'is_ok',
       'order_id',
       'order_rev',
       'order_state',
       'payment_txid',
       'gmb_tx_hash',
+      if (value.containsKey('gmb_block_number')) 'gmb_block_number',
       'coin_fen',
       'exception_reason',
       'is_reused',
@@ -689,6 +647,15 @@ class TopupReceipt {
           'exception',
         },
         chainStates = {'unverified', 'finalized_success', 'finalized_failed'};
+    final block = value['gmb_block_number'];
+    if (block != null &&
+        (block is! int ||
+            block <= 0 ||
+            block > 9007199254740991 ||
+            value['chain_state'] != 'finalized_success' ||
+            value['gmb_tx_hash'] == null)) {
+      throw const FormatException('发币最终块定位无效');
+    }
     final state = value['order_state'],
         result = value['result'],
         signature = value['result_signature'];
@@ -705,13 +672,15 @@ class TopupReceipt {
             (value['result_ack'] != value['order_rev'] || result == null)) ||
         value['auto_final'] != (state == 'paid' || state == 'exception') ||
         value['result_publickey'] is! String ||
-        !RegExp(r'^0x[0-9a-f]{64}$')
-            .hasMatch(value['result_publickey'] as String) ||
+        !RegExp(
+          r'^0x[0-9a-f]{64}$',
+        ).hasMatch(value['result_publickey'] as String) ||
         value['payment_txid'] is! String ||
         value['gmb_tx_hash'] != null &&
             (value['gmb_tx_hash'] is! String ||
-                !RegExp(r'^0x[0-9a-f]{64}$')
-                    .hasMatch(value['gmb_tx_hash'] as String)) ||
+                !RegExp(
+                  r'^0x[0-9a-f]{64}$',
+                ).hasMatch(value['gmb_tx_hash'] as String)) ||
         value['exception_reason'] != null &&
             value['exception_reason'] is! String ||
         (result == null) != (signature == null)) {
@@ -771,6 +740,7 @@ class TopupReceipt {
   bool get sealed => _data['result'] != null;
   bool get acknowledged => sealed && _data['result_ack'] == revision;
   String? get gmbTxHash => _data['gmb_tx_hash'] as String?;
+  int? get gmbBlockNumber => _data['gmb_block_number'] as int?;
   String? get resultSignature => _data['result_signature'] as String?;
   String get signedText {
     if (!sealed) throw StateError('结果尚未封存');
@@ -854,6 +824,9 @@ class TopupReceipt {
       'order_state': result['order_state'],
       'payment_txid': result['payment_txid'],
       'gmb_tx_hash': result['gmb_tx_hash'],
+      'gmb_block_number': result['gmb_tx_hash'] == prior.gmbTxHash
+          ? prior.gmbBlockNumber
+          : null,
       'coin_fen': result['coin_fen'],
       'exception_reason': result['exception_reason'],
       'auto_final': true,

@@ -1,14 +1,6 @@
-// 维护跨功能通知、独立已读状态及恢复校准。 / Maintain cross-function notifications, independent read status and restore calibration.
+part of 'user.dart';
 
-import 'package:citizen_storage/user.dart' as user_store show Notice;
-import 'dart:async';
-import 'dart:convert';
-import 'package:flutter/foundation.dart';
-import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/api.dart' show SquareApiClient;
-import 'package:citizen_storage/user.dart';
-import 'package:citizen_system/push.dart';
+// 维护跨功能通知、独立已读状态及恢复校准。 / Maintain cross-function notifications, independent read status and restore calibration.
 
 // 按CID维护通知列表及独立已读状态，合并恢复和校准请求。 / Maintain the notification list and independent read status according to CID, and combine recovery and calibration requests.
 
@@ -450,7 +442,7 @@ class Notifications extends ChangeNotifier {
     }
     final previousThrough = through;
     final previousListRevision = listRevision;
-    final merged = Map<String, dynamic>.from(_state)..remove('membergate'),
+    final merged = Map<String, dynamic>.from(_state),
         now = DateTime.now().millisecondsSinceEpoch;
     if (counter) {
       for (final key in [
@@ -814,4 +806,77 @@ class Notifications extends ChangeNotifier {
     stop();
     super.dispose();
   }
+}
+
+mixin _NotificationsApi on _UserTransport {
+  /// 幂等登记CitizenServe普通应用通知端点；设备身份只由已验签Session决定。 / Idempotently register the ordinary CitizenServe app-notification endpoint; device identity is determined only by the signature-verified Session.
+  Future<void> registerPushEndpoint({
+    required SquareSession session,
+    required AppPushToken endpoint,
+  }) async {
+    final provider = endpoint.provider;
+    final token = endpoint.token.trim();
+    final environment = endpoint.apnsEnvironment;
+    if ((provider != 'apns' && provider != 'fcm') ||
+        token.length < 16 ||
+        token.length > 4096 ||
+        (provider == 'apns' &&
+            environment != 'sandbox' &&
+            environment != 'production') ||
+        (provider == 'fcm' && environment != null)) {
+      throw const SquareApiException('应用推送端点不合法');
+    }
+    final expiresAt = DateTime.now()
+        .add(const Duration(days: 90))
+        .millisecondsSinceEpoch;
+    final data = await putProtectedJson('/notifications/endpoint', <String, Object?>{
+      'push_provider': provider,
+      'push_token': token,
+      'apns_env': environment,
+      'expires_at': expiresAt,
+    }, session: session);
+    if (data['is_ok'] != true || data['expires_at'] is! num) {
+      throw const SquareApiException('应用推送端点响应不合法');
+    }
+  }
+
+  /// 仅启动、重连、切身份或缺失基线时校准；没有周期轮询。 / Only calibrate when starting, reconnecting, cutting identity or missing baseline; no cycle polling.
+  Future<Map<String, dynamic>> fetchNotificationState({
+    required SquareSession session,
+  }) => getProtectedJson('/notifications/unread', session: session);
+  Future<Map<String, dynamic>> fetchNotifications({
+    required SquareSession session,
+    String? cursor,
+    bool groupByPost = false,
+    int? through,
+  }) {
+    final params = <String, String>{
+      'limit': '20',
+      'cursor': ?cursor,
+      if (groupByPost) 'group': 'post',
+      if (cursor == null && through != null && through != 0)
+        'through': '$through',
+    };
+    return getProtectedJson(
+      '/notifications?${Uri(queryParameters: params).query}',
+      session: session,
+    );
+  }
+
+  Future<Map<String, dynamic>> markNotifyRead({
+    required SquareSession session,
+    String scope = 'square',
+    String? postId,
+    List<int> ids = const [],
+    int? through,
+    List<String> postIds = const [],
+    List<String> commentIds = const [],
+  }) => postProtectedJson('/notifications/read', {
+    'scope': scope,
+    'post_id': postId,
+    'ids': ids,
+    'through': through,
+    'post_ids': postIds,
+    'comment_ids': commentIds,
+  }, session: session);
 }

@@ -3,11 +3,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_citizen/runtime/service.dart'
-    show RuntimeUpgradeService;
-import 'proposal/vote_test.dart' show voteEvents;
+import 'package:citizen_citizen/runtime.dart' show RuntimeUpgradeService;
+import 'proposal_test.dart' show voteEvents;
 
 // 验证升级摘要严格解码及联合投票准确事件和取消边界。 / Verify the upgrade summary to strictly decode and jointly vote for accurate events and cancel the boundary.
 

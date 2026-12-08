@@ -1,0 +1,1413 @@
+part of 'user.dart';
+
+// 协调MLS设备登记、请求认证和用户会话。 / Coordinate MLS device registration, request authentication and user session.
+
+// 复用唯一聊天运行时生成绑定公开CID和设备的受限请求证明。 / Reuse the unique chat runtime to generate a restricted request certificate that binds the public CID and the device.
+
+typedef MlsAccountBinding = ({String cidNumber, String accountId, int bindRev});
+
+class MlsAuthenticationException implements Exception {
+  const MlsAuthenticationException(
+    this.message, {
+    this.code = 'invalid_mls_proof',
+  });
+  final String message;
+  final String code;
+  @override
+  String toString() => message;
+}
+
+/// 公开身份快照，仅含CID、当前绑定与同一MLS公钥。 / Public identity snapshot, only containing CID, current binding and the same MLS public key.
+class MlsAuthenticationIdentity {
+  const MlsAuthenticationIdentity({
+    required this.cidNumber,
+    required this.accountId,
+    required this.bindRev,
+    required this.deviceId,
+    required this.publicKey,
+  });
+  final String cidNumber;
+  final String accountId;
+  final int bindRev;
+  final String deviceId;
+  final String publicKey;
+
+  String get cacheKey => jsonEncode([cidNumber, accountId, bindRev, deviceId]);
+  void validate() {
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(cidNumber) ||
+        !isCitizenAccountId(accountId) ||
+        !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(publicKey) ||
+        deviceId != publicKey.substring(2) ||
+        bindRev <= 0 ||
+        bindRev > mls.MlsAuthenticationRequest.maxJsonInteger) {
+      throw const MlsAuthenticationException('MLS公开身份与当前绑定无效');
+    }
+  }
+}
+
+/// 测试只替换这个受限边界；生产没有任意字节签名回调。 / The test only replaces this restricted boundary; there is no arbitrary byte signature callback for production.
+abstract interface class MlsAuthenticationSource {
+  Future<MlsAuthenticationIdentity> readIdentity();
+  Future<void> requireCurrent(MlsAuthenticationIdentity identity);
+  Future<mls.MlsAuthenticationProof> createProof({
+    required MlsAuthenticationIdentity identity,
+    required mls.MlsAuthenticationRequest request,
+  });
+}
+
+/// 前台会话与聊天复用唯一运行实例；认证不访问权益、网络或钱包。 / The front-end session and chat reuse the only running instance; authentication does not access rights, networks or wallets.
+class MlsAuthentication implements MlsAuthenticationSource {
+  MlsAuthentication({
+    required Future<mls.ChatDevice> Function() readLocalIdentity,
+    required Future<mls.MlsAuthenticationProof> Function(
+      mls.MlsAuthenticationRequest request,
+    )
+    createProof,
+    required Future<MlsAccountBinding> Function() currentBinding,
+  }) : _readLocalIdentity = readLocalIdentity,
+       _createProof = createProof,
+       _currentBinding = currentBinding;
+  final Future<mls.ChatDevice> Function() _readLocalIdentity;
+  final Future<mls.MlsAuthenticationProof> Function(
+    mls.MlsAuthenticationRequest request,
+  )
+  _createProof;
+  final Future<MlsAccountBinding> Function() _currentBinding;
+  bool _closed = false;
+
+  /// SDK关闭与业务释放之前同步封住新认证和晚返回。 / SDK shutdown and synchronously seal new authentication and late return before business release.
+  void close() {
+    _closed = true;
+  }
+
+  @override
+  Future<MlsAuthenticationIdentity> readIdentity() async {
+    if (_closed) {
+      throw const MlsAuthenticationException(
+        'MLS认证已关闭',
+        code: 'identityChanged',
+      );
+    }
+    final binding = await _currentBinding();
+    // SDK在同一受保护锁内自动准备合法空存储或复用原身份；这里只读取公开结果。 / Under the same protected lock, the SDK automatically prepares valid empty storage or reuses the existing identity; this code only reads the public result.
+    final local = await _readLocalIdentity();
+    final publicKey = local.publicKey;
+    if (publicKey == null) throw const MlsAuthenticationException('MLS公开身份缺失');
+    final identity = MlsAuthenticationIdentity(
+      cidNumber: binding.cidNumber,
+      accountId: binding.accountId,
+      bindRev: binding.bindRev,
+      deviceId: local.deviceId,
+      publicKey: publicKey,
+    );
+    identity.validate();
+    if (local.userId != identity.cidNumber) {
+      throw const MlsAuthenticationException('MLS身份所有者不一致');
+    }
+    await requireCurrent(identity);
+    return identity;
+  }
+
+  @override
+  Future<void> requireCurrent(MlsAuthenticationIdentity identity) async {
+    identity.validate();
+    final binding = await _currentBinding();
+    if (_closed ||
+        binding.cidNumber != identity.cidNumber ||
+        binding.accountId != identity.accountId ||
+        binding.bindRev != identity.bindRev) {
+      throw const MlsAuthenticationException(
+        'MLS认证期间当前用户已变化',
+        code: 'identityChanged',
+      );
+    }
+  }
+
+  @override
+  Future<mls.MlsAuthenticationProof> createProof({
+    required MlsAuthenticationIdentity identity,
+    required mls.MlsAuthenticationRequest request,
+  }) async {
+    identity.validate();
+    request.validate();
+    await requireCurrent(identity);
+    final proof = await _createProof(request);
+    await requireCurrent(identity);
+    validateMlsProofMatches(identity, request, proof);
+    return proof;
+  }
+}
+
+void validateMlsProofMatches(
+  MlsAuthenticationIdentity identity,
+  mls.MlsAuthenticationRequest request,
+  mls.MlsAuthenticationProof proof,
+) {
+  identity.validate();
+  request.validate();
+  // 直接验证SDK原生字段集；宿主不再构造第二份证明或翻译字段名。 / Directly verify the SDK native field set; the host no longer constructs a second certificate or translates the field name.
+  final fields = proof.toJson();
+  final expected = <String, Object>{
+    'user_id': identity.cidNumber,
+    'device_id': identity.deviceId,
+    'public_key': identity.publicKey,
+    'account_id': identity.accountId,
+    'bind_rev': identity.bindRev,
+    'service_origin': request.serviceOrigin,
+    'token_purpose': request.tokenPurpose,
+    if (request.sessionHash != null) 'session_hash': request.sessionHash!,
+    'nonce_id': request.nonceId,
+    'expires_at': request.expiresAt,
+    'http_method': request.httpMethod,
+    'request_target': request.requestTarget,
+    'body_hash': '0x${sha256.convert(request.bodyBytes)}',
+  };
+  final signature = fields['signature'];
+  if (fields.length != expected.length + 1 ||
+      signature is! String ||
+      !RegExp(r'^0x[0-9a-f]{128}$').hasMatch(signature) ||
+      !expected.entries.every((entry) => fields[entry.key] == entry.value)) {
+    throw const MlsAuthenticationException('MLS证明与准确请求不一致');
+  }
+}
+
+// 使用SDK原语构造已获授权的MLS设备登记载荷和摘要。 / Use the SDK original language to construct the authorized MLS device registration load and summary.
+
+/// 已单独授权的登记载荷；SCALE与GMB摘要只使用CitizenSDK原语。 / Separately authorized registration load; SCALE and GMB abstracts only use CitizenSDK original language.
+Future<Uint8List> encodeMlsDeviceBindingPayload({
+  required String cidNumber,
+  required int bindRev,
+  required String accountId,
+  required String publicKey,
+  required int issuedAtMillis,
+}) async {
+  if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(cidNumber) ||
+      bindRev <= 0 ||
+      bindRev > 9007199254740991 ||
+      !isCitizenAccountId(accountId) ||
+      !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(publicKey) ||
+      issuedAtMillis <= 0 ||
+      issuedAtMillis > 9007199254740991) {
+    throw const FormatException('MLS设备登记载荷无效');
+  }
+  return Uint8List.fromList([
+    ...await CitizenSdk.encodePayload(
+      CitizenSigningPayload.scaleString(cidNumber),
+    ),
+    ...await CitizenSdk.encodePayload(
+      CitizenSigningPayload.u64Le(BigInt.from(bindRev)),
+    ),
+    ...await CitizenSdk.encodePayload(
+      CitizenSigningPayload.scaleString(accountId),
+    ),
+    ...await CitizenSdk.encodePayload(
+      CitizenSigningPayload.scaleString(publicKey),
+    ),
+    ...await CitizenSdk.encodePayload(
+      CitizenSigningPayload.u64Le(BigInt.from(issuedAtMillis)),
+    ),
+  ]);
+}
+
+Future<Uint8List> buildMlsDeviceBindingSigningMessage(
+  String cidNumber,
+  int bindRev,
+  String accountId,
+  String publicKey,
+  int issuedAt,
+) async => CitizenSdk.encodePayload(
+  CitizenSigningPayload.message(
+    opTag: kOpSignMlsDeviceBind,
+    scalePayload: await encodeMlsDeviceBindingPayload(
+      cidNumber: cidNumber,
+      bindRev: bindRev,
+      accountId: accountId,
+      publicKey: publicKey,
+      issuedAtMillis: issuedAt,
+    ),
+  ),
+);
+
+// 复用持久钱包证明，同步已确认换绑或明确未登记的MLS设备绑定。 / Reuse the persistent wallet certificate, and synchronize the binding of MLS devices that have been confirmed to be changed or clearly registered.
+
+/// 对设备绑定证明消息（`signing_message` 的 32 字节摘要）做 sr25519 主钥签名， / Make sr25519 master key signature on the device binding proof message (32-byte summary of `signing_message`),
+/// 返回 `0x` hex 签名。 / Return the `0x` hex signature.
+typedef DeviceBindingSigner =
+    Future<String> Function({
+      required Uint8List payload,
+      required Uint8List signingMessage,
+      required String publicKey,
+      required int issuedAtMillis,
+    });
+
+/// 已确认换绑或明确未登记时更新同一设备绑定，钱包证明先持久保存。 / It has been confirmed that the same device binding has been updated when it has been changed or clearly not registered, and the wallet certificate will be saved for a long time.
+class MlsDeviceRegistrar {
+  MlsDeviceRegistrar({
+    required MlsAuthenticationSource authentication,
+    SquareApiClient? apiClient,
+    PublicIdentityRecordStore? proofStore,
+  }) : _authentication = authentication,
+       _api = apiClient ?? SquareApiClient(),
+       _proofStore = proofStore ?? SystemPublicIdentityRecordStore();
+
+  final MlsAuthenticationSource _authentication;
+  final SquareApiClient _api;
+  final PublicIdentityRecordStore _proofStore;
+  final Map<String, Future<void>> _flights = {};
+
+  Future<void> register({
+    required String cidNumber,
+    required int bindRev,
+    required String accountId,
+    required DeviceBindingSigner signBinding,
+    int? issuedAtMillis,
+  }) {
+    final key = deviceRegistrationProofKey(cidNumber, bindRev, accountId);
+    return _flights.putIfAbsent(
+      key,
+      () =>
+          _register(
+            cidNumber: cidNumber,
+            bindRev: bindRev,
+            accountId: accountId,
+            signBinding: signBinding,
+            issuedAtMillis: issuedAtMillis,
+          ).whenComplete(() {
+            _flights.remove(key);
+          }),
+    );
+  }
+
+  Future<void> _register({
+    required String cidNumber,
+    required int bindRev,
+    required String accountId,
+    required DeviceBindingSigner signBinding,
+    int? issuedAtMillis,
+  }) async {
+    final identity = await _authentication.readIdentity();
+    if (identity.cidNumber != cidNumber ||
+        identity.bindRev != bindRev ||
+        identity.accountId != accountId) {
+      throw const MlsAuthenticationException(
+        '登记归属与当前MLS身份不一致',
+        code: 'identityChanged',
+      );
+    }
+    final proofKey = deviceRegistrationProofKey(cidNumber, bindRev, accountId);
+    final rawProof = await _proofStore.read(proofKey);
+    await _authentication.requireCurrent(identity);
+    late final int issuedAt;
+    late final String signature;
+    var reusable = false;
+    if (rawProof != null) {
+      try {
+        final proof = decodeDeviceRegistrationProof(
+          rawProof,
+          cidNumber: cidNumber,
+          bindRev: bindRev,
+          accountId: accountId,
+        );
+        reusable = proof['public_key'] == identity.publicKey;
+        if (reusable) {
+          issuedAt = proof['issued_at'] as int;
+          signature = proof['signature'] as String;
+        }
+      } on FormatException {
+        throw const SquareApiException(
+          '本机MLS登记授权不可用',
+          errorCode: 'device_proof_invalid',
+        );
+      }
+    }
+    // 只复用当前设备的钱包授权；不同公钥重新走原钱包签署，绝不借用旧签名。 / Only reuse the wallet authorization of the current device; different public keys go back to the original wallet to sign, and never borrow the old signature.
+    if (!reusable) {
+      issuedAt = issuedAtMillis ?? DateTime.now().millisecondsSinceEpoch;
+      final payload = await encodeMlsDeviceBindingPayload(
+        cidNumber: cidNumber,
+        bindRev: bindRev,
+        accountId: accountId,
+        publicKey: identity.publicKey,
+        issuedAtMillis: issuedAt,
+      );
+      final message = await buildMlsDeviceBindingSigningMessage(
+        cidNumber,
+        bindRev,
+        accountId,
+        identity.publicKey,
+        issuedAt,
+      );
+      await _authentication.requireCurrent(identity);
+      signature = await signBinding(
+        payload: payload,
+        signingMessage: message,
+        publicKey: identity.publicKey,
+        issuedAtMillis: issuedAt,
+      );
+      await _authentication.requireCurrent(identity);
+      if (!RegExp(r'^0x[0-9a-f]{128}$').hasMatch(signature)) {
+        throw const SquareApiException(
+          'MLS登记钱包签名无效',
+          errorCode: 'device_proof_invalid',
+        );
+      }
+      final proof = jsonEncode({
+        'cid_number': cidNumber,
+        'bind_rev': bindRev,
+        'account_id': accountId,
+        'public_key': identity.publicKey,
+        'issued_at': issuedAt,
+        'signature': signature,
+      });
+      if (!await _proofStore.compareAndSet(
+            proofKey,
+            expected: rawProof,
+            next: proof,
+          ) ||
+          await _proofStore.read(proofKey) != proof) {
+        throw const SquareApiException(
+          'MLS登记授权保存失败',
+          errorCode: 'device_proof_storage',
+        );
+      }
+      await _authentication.requireCurrent(identity);
+    }
+
+    // 钱包授权材料独立于人验，设备提交只携带当前四字段和持钥证明。 / The authorization materials of the wallet are independent of the verification, and the device submission only carries the current four fields and the key certificate.
+    await _api.registerMlsDevice(
+      identity: identity,
+      authentication: _authentication,
+      issuedAt: issuedAt,
+      bindingSignatureHex: signature,
+    );
+    await _authentication.requireCurrent(identity);
+  }
+}
+
+// 解析建立公民服务会话后的明确状态，保留设备和网络失败类别。 / Analyze the clear status after establishing a citizen service session, and keep the device and network failure categories.
+
+/// 页面建立 CitizenServe 会话后的互斥结果。 / Mutual exclusion results after the page establishes a CitizenServe session.
+///
+/// `noWallet` 只来自本地默认账户不存在；远端投影、网络和设备认证故障必须保留自己的 / `noWallet` only from the local default account does not exist; remote projection, network and device authentication failures must be kept.
+/// 状态，禁止再用 nullable session 把它们伪装成“没有钱包”。 / Status, it is forbidden to use nullable session to disguise them as "no wallet".
+class SquareSessionResolution implements MembershipSessionResolution {
+  const SquareSessionResolution(
+    this.status, {
+    this.session,
+    this.errorCode,
+    this.statusCode,
+    this.stage,
+  });
+
+  @override
+  final SquareSessionStatus status;
+  @override
+  final SquareSession? session;
+
+  /// 仅保留已知闭集错误码和固定阶段；原始服务消息不进入页面或持久诊断。 / Only the known closed set error code and fixed stage are kept; the original service message does not enter the page or persistent diagnosis.
+  @override
+  final String? errorCode;
+  final int? statusCode;
+  final SquareApiStage? stage;
+
+  static mls.MlsException? _mlsError(String? value) {
+    for (final code in mls.MlsErrorCode.values) {
+      final error = mls.MlsException(code, '');
+      if (value == 'mls_${error.diagnosticCode}') return error;
+    }
+    return null;
+  }
+
+  @override
+  String get message =>
+      _mlsError(errorCode)?.userMessage ??
+      switch (errorCode) {
+        'identity_local_missing' => '身份信息暂不可用，请在身份页刷新后重试',
+        'device_not_registered' => '公民服务准备未完成，请重试',
+        'chain_rpc_budget_exceeded' => '公共链查询次数已达服务端限额，请稍后重试',
+        'request_rate_exceeded' => '请求过于频繁，请稍后重试',
+        'authenticationRequired' => '首次设备登记授权尚未完成',
+        'authenticationCancelled' => '设备授权已取消，可再次主动发起',
+        _ => status.message,
+      };
+
+  /// 页面和通讯录复用同一错误分类；无记录不等于离线，未知HTTP错误不等于设备故障。 / The same error classification is used in the page and address book; no record is not equal to offline, and unknown HTTP error is not equal to device failure.
+  static SquareSessionResolution fromError(Object error) {
+    if (error is mls.MlsException) {
+      return SquareSessionResolution(
+        error.code == mls.MlsErrorCode.stateOwnerMismatch
+            ? SquareSessionStatus.identityChanged
+            : SquareSessionStatus.deviceUnavailable,
+        errorCode: 'mls_${error.diagnosticCode}',
+        stage: SquareApiStage.identity,
+      );
+    }
+    if (error is CitizenSdkException &&
+        (error.code == CitizenSdkErrorCode.authenticationCancelled ||
+            error.code == CitizenSdkErrorCode.cancelled)) {
+      return const SquareSessionResolution(
+        SquareSessionStatus.deviceUnavailable,
+        errorCode: 'authenticationCancelled',
+        stage: SquareApiStage.registration,
+      );
+    }
+    if (error is SquareApiException) {
+      final status = switch (error.errorCode) {
+        'identity_unregistered' => SquareSessionStatus.identityUnbound,
+        'identity_local_missing' ||
+        'cid_not_bound' => SquareSessionStatus.identityUnavailable,
+        'cid_binding_changed' => SquareSessionStatus.identityChanged,
+        'network_unavailable' => SquareSessionStatus.networkUnavailable,
+        'device_not_registered' ||
+        'invalid_mls_signature' ||
+        'invalid_mls_proof' ||
+        'invalid_binding_signature' ||
+        'invalid_device_binding' ||
+        'stale_device_binding' ||
+        'device_proof_invalid' ||
+        'device_proof_storage' => SquareSessionStatus.deviceUnavailable,
+        _ => SquareSessionStatus.serviceUnavailable,
+      };
+      const knownCodes = {
+        'identity_unregistered',
+        'identity_local_missing',
+        'cid_not_bound',
+        'identity_projection_unavailable',
+        'cid_binding_changed',
+        'network_unavailable',
+        'device_not_registered',
+        'invalid_mls_signature',
+        'invalid_mls_proof',
+        'invalid_binding_signature',
+        'invalid_device_binding',
+        'stale_device_binding',
+        'device_proof_invalid',
+        'device_proof_storage',
+        'request_rate_exceeded',
+        'chain_rpc_budget_exceeded',
+      };
+      return SquareSessionResolution(
+        status,
+        errorCode: knownCodes.contains(error.errorCode)
+            ? error.errorCode
+            : null,
+        statusCode: error.statusCode,
+        // 本机设备证明存储失败没有HTTP响应，也仍须指出登记阶段。 / There is no HTTP response to the storage failure of the native device, and the registration stage must still be indicated.
+        stage:
+            error.stage ??
+            switch (error.errorCode) {
+              'device_proof_invalid' ||
+              'device_proof_storage' => SquareApiStage.registration,
+              _ => null,
+            },
+      );
+    }
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is http.ClientException) {
+      return const SquareSessionResolution(
+        SquareSessionStatus.networkUnavailable,
+        errorCode: 'network_unavailable',
+        stage: SquareApiStage.request,
+      );
+    }
+    if (error is MlsAuthenticationException) {
+      final status = switch (error.code) {
+        'identityChanged' => SquareSessionStatus.identityChanged,
+        'identityUnavailable' => SquareSessionStatus.identityUnavailable,
+        _ => SquareSessionStatus.deviceUnavailable,
+      };
+      return SquareSessionResolution(
+        status,
+        errorCode:
+            const {
+              'identityChanged',
+              'identityUnavailable',
+              'invalid_mls_proof',
+            }.contains(error.code)
+            ? error.code
+            : null,
+        stage: status == SquareSessionStatus.deviceUnavailable
+            ? SquareApiStage.proof
+            : SquareApiStage.identity,
+      );
+    }
+    if (error is AccountSecurityException) {
+      return SquareSessionResolution(
+        error.code == 'identityChanged'
+            ? SquareSessionStatus.identityChanged
+            : SquareSessionStatus.deviceUnavailable,
+        errorCode:
+            const {
+              'identityChanged',
+              'authenticationRequired',
+              'authenticationCancelled',
+              'integrity',
+            }.contains(error.code)
+            ? error.code
+            : null,
+        stage: SquareApiStage.registration,
+      );
+    }
+    if (error is PlatformException && error.code == 'mls_storage_unavailable') {
+      return const SquareSessionResolution(
+        SquareSessionStatus.deviceUnavailable,
+        errorCode: 'mls_storage_unavailable',
+        stage: SquareApiStage.identity,
+      );
+    }
+    return const SquareSessionResolution(
+      SquareSessionStatus.serviceUnavailable,
+    );
+  }
+}
+
+/// 广场与聊天共用的MLS准备和会话协调；普通认证不启动聊天权益或消息网络。 / MLS preparation and session coordination shared by the square and chat; ordinary authentication does not activate chat rights or message networks.
+class SquareSessionProvider implements MembershipSessionProvider {
+  SquareSessionProvider({
+    required AccountSecurityService accountSecurity,
+    required CurrentUserContext currentUserContext,
+    SquareApiClient? client,
+    MlsAuthenticationSource? authentication,
+    CidBusinessGate? cidBusinessGate,
+  }) : _client = client ?? SquareApiClient(),
+       _accountSecurity = accountSecurity,
+       _currentUserContext = currentUserContext,
+       _cidBusinessGate = cidBusinessGate {
+    _sessionAuthentication =
+        authentication ??
+        MlsAuthentication(
+          readLocalIdentity: () =>
+              (_sessionLocalIdentity ??
+              (throw const MlsAuthenticationException('MLS身份读取未接入')))(),
+          createProof: (request) =>
+              (_createMlsProof ??
+              (throw const MlsAuthenticationException('MLS认证未接入')))(request),
+          currentBinding: _currentMlsBinding,
+        );
+  }
+
+  final SquareApiClient _client;
+  final AccountSecurityService _accountSecurity;
+  final CurrentUserContext _currentUserContext;
+  late final MlsAuthenticationSource _sessionAuthentication;
+  Future<mls.ChatDevice> Function()? _sessionLocalIdentity;
+  Future<mls.MlsAuthenticationProof> Function(mls.MlsAuthenticationRequest)?
+  _createMlsProof;
+  final CidBusinessGate? _cidBusinessGate;
+  final Map<(String, int, bool), Future<SquareSession?>> _sessionFlights = {};
+  final Set<(String, String, int)> _blockedAuthorization = {};
+  MlsAuthenticationSource get authentication => _sessionAuthentication;
+  CurrentUserContext get _currentUser => _currentUserContext;
+
+  /// 注入唯一 MLS 身份的受限操作，安装本身不创建身份或连接网络。 / Inject the restricted operation of the unique MLS identity, and the installation itself does not create the identity or connect to the network.
+  void installMlsAuthentication({
+    required Future<mls.ChatDevice> Function() readLocalIdentity,
+    required Future<mls.MlsAuthenticationProof> Function(
+      mls.MlsAuthenticationRequest,
+    )
+    createProof,
+  }) {
+    if (_sessionLocalIdentity != null || _createMlsProof != null) {
+      throw StateError('MLS认证已接入');
+    }
+    _sessionLocalIdentity = readLocalIdentity;
+    _createMlsProof = createProof;
+  }
+
+  void closeAuthentication() {
+    final source = _sessionAuthentication;
+    if (source is MlsAuthentication) source.close();
+  }
+
+  Future<MlsAccountBinding> _currentMlsBinding() async {
+    final current = await _currentUser.resolve();
+    final binding = current?.binding;
+    if (current == null ||
+        binding == null ||
+        binding.accountId != current.accountId) {
+      throw const MlsAuthenticationException(
+        '当前身份尚未验证',
+        code: 'identityUnavailable',
+      );
+    }
+    return (
+      cidNumber: binding.cidNumber,
+      accountId: binding.accountId,
+      bindRev: binding.bindRev,
+    );
+  }
+
+  Future<String?> currentCitizenId() async {
+    final current = await _currentUser.resolve();
+    return current?.binding?.cidNumber;
+  }
+
+  @override
+  Future<SquareSession?> ensureSession() => _ensureSession();
+
+  Future<SquareSession?> ensureContactSession() =>
+      _ensureSession(allowWalletAuthorization: false);
+
+  /// 聊天消费本机已经核验的绑定，缺失时由身份页负责恢复。 / The binding that has been verified by the chat consumption machine is missing, and the identity page is responsible for restoring it.
+  Future<SquareSession?> ensureChatSession() =>
+      _ensureSession(recoverBinding: false);
+
+  /// 主动重试只恢复内部准备，不进入公民号注册或真人验证。 / An explicit retry resumes internal preparation only, without entering citizen-ID registration or human verification.
+  Future<SquareSession?> registerCurrentDevice() =>
+      _ensureSession(userInitiated: true);
+
+  /// 所有消费者共用当前账户的 MLS 与服务会话准备任务。 / All consumers share the MLS and service session preparation tasks of the current account.
+  Future<SquareSession?> _ensureSession({
+    bool userInitiated = false,
+    bool allowWalletAuthorization = true,
+    bool recoverBinding = true,
+    String? expectedAccountId,
+  }) async {
+    try {
+      if (recoverBinding) {
+        final decision = await _cidBusinessGate?.resolve();
+        if (decision != null && decision.status != CidBusinessStatus.ready) {
+          if (decision.status == CidBusinessStatus.noWallet) return null;
+          throw SquareApiException(
+            decision.status == CidBusinessStatus.unregistered
+                ? '当前账户尚未注册公民号'
+                : '身份读取失败，请重试',
+            errorCode: decision.status == CidBusinessStatus.unregistered
+                ? 'identity_unregistered'
+                : 'identity_projection_unavailable',
+            stage: SquareApiStage.identity,
+          );
+        }
+      }
+      final current = await _currentUser.resolve();
+      if (current == null) return null;
+      if (current.accountId.isEmpty ||
+          (expectedAccountId != null &&
+              current.accountId != expectedAccountId)) {
+        throw const AccountSecurityException(
+          '当前用户已变化',
+          code: 'identityChanged',
+        );
+      }
+      final binding = current.binding;
+      if (binding == null || binding.accountId != current.accountId) {
+        throw SquareApiException(
+          current.isUnregistered ? '当前账户尚未注册公民号' : '身份信息暂不可用，请在身份页刷新后重试',
+          errorCode: current.isUnregistered
+              ? 'identity_unregistered'
+              : 'identity_local_missing',
+          stage: SquareApiStage.identity,
+        );
+      }
+      final revision = _accountSecurity.revision.value;
+      final key = (binding.accountId, revision, allowWalletAuthorization);
+      final existing = _sessionFlights[key];
+      if (existing != null) return await existing;
+      late final Future<SquareSession?> task;
+      task =
+          _prepareSession(
+            userInitiated: userInitiated,
+            allowWalletAuthorization: allowWalletAuthorization,
+            binding: binding,
+            revision: revision,
+          ).whenComplete(() {
+            if (identical(_sessionFlights[key], task)) {
+              _sessionFlights.remove(key);
+            }
+          });
+      _sessionFlights[key] = task;
+      return await task;
+    } on Object catch (error) {
+      // 网络边界已有真实阶段；本地准备只输出既有闭集分类，不读异常正文。 / The network boundary has a real stage; the local preparation only outputs the existing closed set classification, and does not read the abnormal text.
+      if (error is! SquareApiException ||
+          error.stage == null ||
+          error.stage == SquareApiStage.identity) {
+        final failure = SquareSessionResolution.fromError(error);
+        AppLog.failure(
+          stage: failure.stage?.name ?? 'prepare',
+          statusCode: failure.statusCode,
+          code:
+              failure.errorCode ??
+              switch (error) {
+                FormatException() => 'format',
+                TypeError() => 'type',
+                StateError() => 'state',
+                PlatformException() => 'platform',
+                _ => null,
+              },
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<SquareSession> _prepareSession({
+    required bool userInitiated,
+    required bool allowWalletAuthorization,
+    required IdentityBinding binding,
+    required int revision,
+  }) async {
+    Future<void> requireCurrent() async {
+      final latest = await _currentUser.resolve();
+      if (_accountSecurity.revision.value != revision ||
+          latest?.accountId != binding.accountId ||
+          latest?.binding?.cidNumber != binding.cidNumber ||
+          latest?.binding?.bindRev != binding.bindRev ||
+          latest?.binding?.genesisHash != binding.genesisHash) {
+        throw const AccountSecurityException(
+          '当前用户已变化，请重试',
+          code: 'identityChanged',
+        );
+      }
+    }
+
+    await requireCurrent();
+    final session = await _client.ensureSession(
+      accountId: binding.accountId,
+      authentication: _sessionAuthentication,
+      onDeviceNotRegistered: (context) async {
+        await requireCurrent();
+        if (context.accountId != binding.accountId ||
+            context.cidNumber != binding.cidNumber ||
+            context.bindRev != binding.bindRev) {
+          throw const MlsAuthenticationException(
+            '当前用户已变化',
+            code: 'identityChanged',
+          );
+        }
+        if (!allowWalletAuthorization) {
+          throw const AccountSecurityException(
+            '钱包授权尚未完成',
+            code: 'authenticationRequired',
+          );
+        }
+        final owner = (binding.cidNumber, binding.accountId, binding.bindRev);
+        if (userInitiated) _blockedAuthorization.remove(owner);
+        if (_blockedAuthorization.contains(owner)) {
+          throw const AccountSecurityException(
+            '钱包授权尚未完成',
+            code: 'authenticationRequired',
+          );
+        }
+        try {
+          await _registerMissingMlsDevice(binding);
+        } on Object catch (error) {
+          // 明确取消后只接受下一次主动重试；渲染、前台恢复和推送不得反复请求授权。 / After clear cancellation, only the next active retry is accepted; rendering, front-end recovery and push are not allowed to request authorization repeatedly.
+          if (error is AccountSecurityException ||
+              error is CitizenSdkException) {
+            _blockedAuthorization.add(owner);
+          }
+          rethrow;
+        }
+        await requireCurrent();
+      },
+    );
+    await requireCurrent();
+    await session.validateCurrent();
+    await requireCurrent();
+    if (session.accountId != binding.accountId ||
+        session.cidNumber != binding.cidNumber ||
+        session.bindRev != binding.bindRev ||
+        !session.isUsable) {
+      throw const MlsAuthenticationException(
+        '目标会话期间身份已变化',
+        code: 'identityChanged',
+      );
+    }
+    return session;
+  }
+
+  /// 聊天模块只提交设备标识和预期身份；会话建立、请求签名与 HTTP 均留在服务模块。 / The chat module only submits device identification and expected identity; session establishment, request signature and HTTP are all left in the service module.
+  Future<CitizenServeChatAccess> requestChatAccess({
+    required String deviceId,
+    required String expectedCidNumber,
+    required int expectedBindingRevision,
+    required String expectedAccountId,
+  }) async {
+    final session = await ensureChatSession();
+    final identity = await _sessionAuthentication.readIdentity();
+    if (identity.cidNumber != expectedCidNumber ||
+        identity.bindRev != expectedBindingRevision ||
+        identity.accountId != expectedAccountId ||
+        identity.deviceId != deviceId) {
+      throw const MlsAuthenticationException(
+        '聊天许可身份已变化',
+        code: 'identityChanged',
+      );
+    }
+    if (session == null ||
+        session.cidNumber != expectedCidNumber ||
+        session.bindRev != expectedBindingRevision ||
+        session.accountId != expectedAccountId ||
+        session.deviceId != deviceId) {
+      throw const SquareApiException('聊天会话与当前用户绑定不一致');
+    }
+    await _sessionAuthentication.requireCurrent(identity);
+    final access = await _client.fetchChatAccess(
+      session: session,
+      deviceId: deviceId,
+    );
+    await _sessionAuthentication.requireCurrent(identity);
+    await session.validateCurrent();
+    if ((await _currentUser.resolve())?.accountId != expectedAccountId ||
+        !session.isUsable) {
+      throw const MlsAuthenticationException(
+        '聊天许可返回时会话已变化',
+        code: 'identityChanged',
+      );
+    }
+    return access;
+  }
+
+  /// 为页面保留失败原因；动作服务仍可使用 [ensureSession] 让异常失败关闭。 / Keep the cause of failure for the page; the action service can still use [ensureSession] to close the abnormal failure.
+  @override
+  Future<SquareSessionResolution> resolveSession({bool refresh = false}) async {
+    try {
+      final session = await (refresh ? refreshSession() : ensureSession());
+      if (session == null) {
+        return const SquareSessionResolution(SquareSessionStatus.noWallet);
+      }
+      return SquareSessionResolution(
+        SquareSessionStatus.ready,
+        session: session,
+      );
+    } on Object catch (error) {
+      // 未知Error同样失败关闭，不能穿透到会员页面或输出原始异常。 / Unknown Error also fails to close and cannot penetrate the member page or output the original exception.
+      return SquareSessionResolution.fromError(error);
+    }
+  }
+
+  /// Worker 明确返回 401 后清除当前身份账户的本地缓存并重新握手一次。 / After clearly returning 401, Worker clears the local cache of the current identity account and shakes hands again.
+  ///
+  /// 仅供已经收到未授权响应的前台请求调用；普通首次加载仍走 [ensureSession] 的缓存与 / Only for front-end request calls that have received unauthorized responses; ordinary first loading still goes through the cache of [ensureSession] and
+  /// in-flight 去重，避免把每次页面进入都放大成新的会话请求。 / In-flight de-weighting to avoid enlarging each page into a new session request.
+  Future<SquareSession?> refreshSession() async {
+    final current = await _currentUser.resolve();
+    if (current == null) return null;
+    if (current.accountId.isEmpty) {
+      throw const AccountSecurityException(
+        '默认账户信息不可用',
+        code: 'identityChanged',
+      );
+    }
+    _client.clearSession(current.accountId);
+    return ensureSession();
+  }
+
+  /// 账户换绑时只由会话所有者清理准确账户的 CitizenServe 登录态。 / When changing the account, only the session owner cleans up the CitizenServe login state of the exact account.
+  void invalidateAccount(String accountId) => _client.clearSession(accountId);
+
+  /// 目标账户仍须是当前默认账户；与普通入口共用同一自动准备和缓存。 / The target account must still be the current default account; share the same automatic preparation and cache as the ordinary entrance.
+  Future<SquareSession?> ensureSessionForAccountId(String accountId) =>
+      _ensureSession(expectedAccountId: accountId);
+
+  /// Worker 是设备登记状态真源；只有它明确报告未登记时才进入一次钱包鉴权。 / Worker is the true source of the device registration status; only when it clearly reports that it is not registered will it enter the wallet for authentication.
+  Future<void> _registerMissingMlsDevice(IdentityBinding binding) async {
+    await _accountSecurity.registerMlsDeviceForBinding(binding);
+  }
+}
+
+/// CitizenServe 签发的短期聊天服务访问结果；登录态和 HTTP 合同只属于服务客户端。 / Short-term chat service access results issued by CitizenServe; the login state and HTTP contract only belong to the service client.
+class CitizenServeChatAccess {
+  const CitizenServeChatAccess({
+    required this.realtimeUrl,
+    required this.accessToken,
+    required this.expiresAt,
+  });
+
+  final Uri realtimeUrl;
+  final String accessToken;
+  final int expiresAt;
+}
+
+/// 用已有身份准备动作会话，设备未登记或需要鉴权时重试一次。
+Future<SquareSessionResolution> resolveCitizenSessionForAction(
+  BuildContext context, {
+  required SquareSessionProvider provider,
+}) async {
+  try {
+    var resolution = await provider.resolveSession();
+    if (!context.mounted) return resolution;
+    if (resolution.errorCode == 'device_not_registered' ||
+        resolution.errorCode == 'authenticationRequired') {
+      await provider.registerCurrentDevice();
+      resolution = await provider.resolveSession();
+    }
+    return resolution;
+  } on Object catch (error) {
+    return SquareSessionResolution.fromError(error);
+  }
+}
+
+class _FinalizedSessionBinding {
+  const _FinalizedSessionBinding({
+    required this.cidNumber,
+    required this.bindRev,
+    required this.accountId,
+  });
+
+  final String cidNumber;
+  final int bindRev;
+  final String accountId;
+
+  bool matches(SquareSession session) =>
+      session.cidNumber == cidNumber &&
+      session.bindRev == bindRev &&
+      session.accountId == accountId;
+}
+
+mixin _SessionApi on _UserTransport {
+  final Map<String, SquareSession> _sessions = {};
+  // 进行中的握手：同账户并发调用共享同一 Future，杜绝冷启动握手风暴。 / Handshake in progress: concurrent calls for the same account share one Future, preventing a cold-start handshake storm.
+  final Map<String, Future<SquareSession>> _inflightSessions = {};
+  final Map<String, int> _sessionGenerations = {};
+
+  static void _trackClient(SquareApiClient client) {
+    _liveClients.add(WeakReference<SquareApiClient>(client));
+  }
+
+  static final List<WeakReference<SquareApiClient>> _liveClients =
+      <WeakReference<SquareApiClient>>[];
+  static _FinalizedSessionBinding? _finalizedSessionBinding;
+
+  static void _activateFinalizedBinding({
+    required String cidNumber,
+    required int bindRev,
+    required String accountId,
+  }) {
+    final previous = _finalizedSessionBinding;
+    if (previous?.cidNumber == cidNumber &&
+        previous?.bindRev == bindRev &&
+        previous?.accountId == accountId) {
+      return;
+    }
+    final binding = _FinalizedSessionBinding(
+      cidNumber: cidNumber,
+      bindRev: bindRev,
+      accountId: accountId,
+    );
+    _finalizedSessionBinding = binding;
+    for (var index = _liveClients.length - 1; index >= 0; index--) {
+      final client = _liveClients[index].target;
+      if (client == null) {
+        _liveClients.removeAt(index);
+        continue;
+      }
+      for (final accountId in {
+        ...client._sessions.keys,
+        ...client._sessionGenerations.keys,
+      }) {
+        final cached = client._sessions[accountId];
+        if (accountId != binding.accountId ||
+            (cached != null && !binding.matches(cached))) {
+          client._sessionGenerations[accountId] =
+              (client._sessionGenerations[accountId] ?? 0) + 1;
+        }
+      }
+      client._sessions.removeWhere((_, session) => !binding.matches(session));
+      client._inflightSessions.clear();
+      client._retainBlocksForBinding(binding);
+    }
+  }
+
+  void _disposeSessions() {
+    _sessions.clear();
+    _inflightSessions.clear();
+  }
+
+  /// 会话缓存和在途任务固定CID、账户、代次及同一MLS设备。 / Session cache and in-line tasks fix CID, account, generation and the same MLS device.
+  Future<SquareSession> ensureSession({
+    required String accountId,
+    required MlsAuthenticationSource authentication,
+    Future<void> Function(MlsAuthenticationIdentity identity)?
+    onDeviceNotRegistered,
+  }) async {
+    if (_closed) {
+      throw const MlsAuthenticationException(
+        "服务客户端已关闭",
+        code: "identityChanged",
+      );
+    }
+    final identity = await authentication.readIdentity();
+    if (identity.accountId != accountId) {
+      throw const MlsAuthenticationException(
+        '当前账户与请求账户不一致',
+        code: 'identityChanged',
+      );
+    }
+    final generation = _sessionGenerations.putIfAbsent(accountId, () => 0);
+    final cached = _sessions[accountId];
+    if (cached != null &&
+        cached.isUsable &&
+        cached.cidNumber == identity.cidNumber &&
+        cached.bindRev == identity.bindRev &&
+        cached.deviceId == identity.deviceId &&
+        (_finalizedSessionBinding == null ||
+            _finalizedSessionBinding!.matches(cached))) {
+      await authentication.requireCurrent(identity);
+      return cached;
+    }
+    SquareApiClient.resourceGate?.invalidate(accountId);
+    _sessions.remove(accountId);
+    final key = identity.cacheKey;
+    final pending = _inflightSessions[key];
+    if (pending != null) return pending;
+    late final Future<SquareSession> future;
+    future = () async {
+      try {
+        return await _establishSession(identity, authentication, generation);
+      } on SquareApiException catch (error) {
+        // 服务不可用必须保留原失败，即使响应携带未登记码也不能触发设备登记。 / If the service is not available, the original failure must be retained. Even if the response carries an unregistered code, the device registration cannot be triggered.
+        if (error.statusCode == 503 ||
+            error.errorCode != 'device_not_registered' ||
+            onDeviceNotRegistered == null) {
+          rethrow;
+        }
+        await _requireAuthenticationCurrent(
+          identity,
+          authentication,
+          generation,
+        );
+        await onDeviceNotRegistered(identity);
+        await _requireAuthenticationCurrent(
+          identity,
+          authentication,
+          generation,
+        );
+        return _establishSession(identity, authentication, generation);
+      }
+    }();
+    _inflightSessions[key] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inflightSessions[key], future)) {
+        _inflightSessions.remove(key);
+      }
+    }
+  }
+
+  Future<void> _requireAuthenticationCurrent(
+    MlsAuthenticationIdentity identity,
+    MlsAuthenticationSource authentication,
+    int generation,
+  ) async {
+    await authentication.requireCurrent(identity);
+    if (_closed ||
+        (_sessionGenerations[identity.accountId] ?? 0) != generation) {
+      throw const MlsAuthenticationException(
+        'MLS会话已失效',
+        code: 'identityChanged',
+      );
+    }
+  }
+
+  Future<Map<String, String>> _authenticationHeaders({
+    required MlsAuthenticationIdentity identity,
+    required MlsAuthenticationSource authentication,
+    required int generation,
+    required String purpose,
+    required String method,
+    required Uri uri,
+    required List<int> body,
+    String? sessionToken,
+  }) async {
+    var stage = 'identity';
+    try {
+      if (uri.origin != baseUri.origin) {
+        throw const MlsAuthenticationException('MLS认证目标服务不一致');
+      }
+      final bytes = List<int>.unmodifiable(body);
+      await _requireAuthenticationCurrent(identity, authentication, generation);
+      final random = Random.secure();
+      final request = mls.MlsAuthenticationRequest(
+        serviceOrigin: uri.origin,
+        tokenPurpose: purpose,
+        sessionHash: purpose == 'request'
+            ? sha256.convert(utf8.encode(sessionToken!)).toString()
+            : null,
+        nonceId:
+            '0x${bytesToHex(List<int>.generate(32, (_) => random.nextInt(256)))}',
+        expiresAt: DateTime.now().millisecondsSinceEpoch + 30000,
+        httpMethod: method,
+        requestTarget: uri.path + (uri.hasQuery ? '?${uri.query}' : ''),
+        bodyBytes: bytes,
+      );
+      stage = 'proof';
+      final proof = await authentication.createProof(
+        identity: identity,
+        request: request,
+      );
+      await _requireAuthenticationCurrent(identity, authentication, generation);
+      validateMlsProofMatches(identity, request, proof);
+      return mlsProofHeaders(proof);
+    } on SquareApiException {
+      // HTTP和传输失败已在实际发送边界分类，不重复读取或输出正文。 / HTTP and transmission failure have been classified in the actual transmission boundary, and the text is not read or output repeatedly.
+      rethrow;
+    } on Object catch (error) {
+      AppLog.failure(
+        stage: stage,
+        code: error is MlsAuthenticationException
+            ? error.code
+            : error is mls.MlsException
+            ? 'mls_${error.diagnosticCode}'
+            : error is FormatException
+            ? 'format'
+            : 'response_invalid',
+      );
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _postAuthentication(
+    String path,
+    String body, {
+    String? sessionToken,
+    Map<String, String> proofHeaders = const {},
+  }) async {
+    final stage = switch (path) {
+      '/user/sessions' => SquareApiStage.session,
+      '/user/devices' => SquareApiStage.registration,
+      _ => SquareApiStage.request,
+    };
+    try {
+      final response = await _http
+          .post(
+            serviceUri(path),
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              if (sessionToken != null) 'authorization': 'Bearer $sessionToken',
+              ...proofHeaders,
+            },
+            body: body,
+          )
+          .timeout(const Duration(seconds: 20));
+      return decodeServiceResponse(response, stage: stage);
+    } on SocketException {
+      AppLog.failure(stage: stage.name, code: 'network_unavailable');
+      throw SquareApiException(
+        '网络连接失败',
+        errorCode: 'network_unavailable',
+        stage: stage,
+      );
+    } on TimeoutException {
+      AppLog.failure(stage: stage.name, code: 'network_unavailable');
+      throw SquareApiException(
+        '网络请求超时',
+        errorCode: 'network_unavailable',
+        stage: stage,
+      );
+    } on http.ClientException {
+      AppLog.failure(stage: stage.name, code: 'network_unavailable');
+      // 传输失败保留固定阶段；不保存客户端异常中的URL或服务响应正文。 / Keep the fixed stage of transmission failure; do not save the URL or service response body in the client anomaly.
+      throw SquareApiException(
+        '网络传输失败',
+        errorCode: 'network_unavailable',
+        stage: stage,
+      );
+    }
+  }
+
+  Future<SquareSession> _establishSession(
+    MlsAuthenticationIdentity identity,
+    MlsAuthenticationSource authentication,
+    int generation,
+  ) async {
+    final body = jsonEncode({'account_id': identity.accountId});
+    final headers = await _authenticationHeaders(
+      identity: identity,
+      authentication: authentication,
+      generation: generation,
+      purpose: 'session',
+      method: 'POST',
+      uri: serviceUri('/user/sessions'),
+      body: utf8.encode(body),
+    );
+    final response = await _postAuthentication(
+      '/user/sessions',
+      body,
+      proofHeaders: headers,
+    );
+    await _requireAuthenticationCurrent(identity, authentication, generation);
+    const fields = {
+      'is_ok',
+      'session_token',
+      'cid_number',
+      'device_id',
+      'bind_rev',
+      'account_id',
+      'expires_at',
+      'gate',
+      'usage',
+    };
+    final token = response['session_token'];
+    final expiry = response['expires_at'];
+    if (!response.keys.every(fields.contains) ||
+        response['is_ok'] != true ||
+        token is! String ||
+        token.isEmpty ||
+        expiry is! int ||
+        expiry <= DateTime.now().millisecondsSinceEpoch ||
+        expiry > mls.MlsAuthenticationRequest.maxJsonInteger ||
+        response['cid_number'] != identity.cidNumber ||
+        response['device_id'] != identity.deviceId ||
+        response['account_id'] != identity.accountId ||
+        response['bind_rev'] != identity.bindRev) {
+      AppLog.failure(stage: 'session', code: 'response_invalid');
+      throw const MlsAuthenticationException('MLS会话响应与当前身份不一致');
+    }
+    final next = SquareSession(
+      sessionToken: token,
+      cidNumber: identity.cidNumber,
+      deviceId: identity.deviceId,
+      bindRev: identity.bindRev,
+      accountId: identity.accountId,
+      expiresAt: expiry,
+      requireCurrent: () =>
+          _requireAuthenticationCurrent(identity, authentication, generation),
+      authenticateRequest:
+          ({
+            required method,
+            required uri,
+            required body,
+            required sessionToken,
+          }) {
+            if (sessionToken != token) {
+              throw const MlsAuthenticationException('请求会话与认证设备不一致');
+            }
+            return _authenticationHeaders(
+              identity: identity,
+              authentication: authentication,
+              generation: generation,
+              purpose: 'request',
+              method: method,
+              uri: uri,
+              body: body,
+              sessionToken: token,
+            );
+          },
+    );
+    if (_finalizedSessionBinding != null &&
+        !_finalizedSessionBinding!.matches(next)) {
+      throw const MlsAuthenticationException(
+        '当前CID绑定已切换',
+        code: 'identityChanged',
+      );
+    }
+    SquareApiClient.resourceGate?.observe(baseUri.origin, next, response);
+    _sessions[identity.accountId] = next;
+    return next;
+  }
+
+  /// 清除某账户的本地会话缓存（注销后调用，配合 Worker 端会话失效实现零残留）。 / Clear the local session cache of an account (call after logging out, and cooperate with the Worker-end session failure to achieve zero residue).
+  void clearSession(String accountId) {
+    SquareApiClient.resourceGate?.invalidate(accountId);
+    _sessions.remove(accountId);
+    _sessionGenerations[accountId] = (_sessionGenerations[accountId] ?? 0) + 1;
+    _inflightSessions.clear();
+  }
+
+  /// 钱包授权已持久保存；每次登记直接使用同一MLS身份签署带随机nonce的真实请求。 / The wallet authorization has been saved permanently; each time you register, you can directly use the same MLS identity to sign a real request with a random nonce.
+  Future<void> registerMlsDevice({
+    required MlsAuthenticationIdentity identity,
+    required MlsAuthenticationSource authentication,
+    required int issuedAt,
+    required String bindingSignatureHex,
+  }) async {
+    final generation = _sessionGenerations.putIfAbsent(
+      identity.accountId,
+      () => 0,
+    );
+    final body = jsonEncode({
+      'account_id': identity.accountId,
+      'public_key': identity.publicKey,
+      'issued_at': issuedAt,
+      'binding_signature': bindingSignatureHex,
+    });
+    final headers = await _authenticationHeaders(
+      identity: identity,
+      authentication: authentication,
+      generation: generation,
+      purpose: 'device',
+      method: 'POST',
+      uri: serviceUri('/user/devices'),
+      body: utf8.encode(body),
+    );
+    final response = await _postAuthentication(
+      '/user/devices',
+      body,
+      proofHeaders: headers,
+    );
+    await _requireAuthenticationCurrent(identity, authentication, generation);
+    const fields = {'is_ok', 'cid_number', 'bind_rev', 'device_id'};
+    if (!response.keys.every(fields.contains) ||
+        response['is_ok'] != true ||
+        response['cid_number'] != identity.cidNumber ||
+        response['device_id'] != identity.deviceId ||
+        response['bind_rev'] != identity.bindRev) {
+      AppLog.failure(stage: 'registration', code: 'response_invalid');
+      throw const MlsAuthenticationException('MLS登记回执与当前身份不一致');
+    }
+  }
+
+  /// 许可由宿主当前会话签发；传输可用性仍由聊天适配交付验收。 / The license is issued by the host's current session; the transmission availability is still delivered by chat adaptation for acceptance.
+  Future<CitizenServeChatAccess> fetchChatAccess({
+    required SquareSession session,
+    required String deviceId,
+  }) async {
+    if (deviceId != session.deviceId) {
+      throw const SquareApiException('聊天许可设备不一致');
+    }
+    final data = await postProtectedJson('/chat/access', {}, session: session);
+    final realtimeValue = requireResponseString(data, 'realtime_url');
+    final realtime = Uri.tryParse(realtimeValue);
+    // Dart未定义WSS默认端口，还会把显式:0规范化掉；从原文按安全443计算， / Dart does not define the default port of WSS, and will also standardize the explicit: 0; from the original text, it is calculated according to security 443,
+    // 保留显式端口（包括0）的同源拒绝，不改变实际WSS许可地址。 / Keep the same-source rejection of the explicit port (including 0) without changing the actual WSS license address.
+    final realtimePort = realtime?.scheme == 'wss'
+        ? Uri.tryParse(
+            'https${realtimeValue.substring(realtimeValue.indexOf(':'))}',
+          )?.port
+        : null;
+    final token = requireResponseString(data, 'access_token');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final expiry = data['expires_at'];
+    final recheck = data['recheck_at'];
+    if (data['is_ok'] != true ||
+        data.keys.any(
+          (key) => !const {
+            'is_ok',
+            'realtime_url',
+            'access_token',
+            'expires_at',
+            'recheck_at',
+            'gate',
+            'usage',
+          }.contains(key),
+        ) ||
+        realtime == null ||
+        realtime.scheme != 'wss' ||
+        realtime.host != baseUri.host ||
+        realtimePort != baseUri.port ||
+        realtime.userInfo.isNotEmpty ||
+        realtime.path != '/api/chat/realtime' ||
+        realtime.pathSegments.join('/') != 'api/chat/realtime' ||
+        realtime.hasQuery ||
+        realtime.hasFragment ||
+        expiry is! int ||
+        recheck is! int ||
+        token.length > 16 * 1024 ||
+        token.codeUnits.any((unit) => unit <= 32 || unit >= 127) ||
+        expiry <= now + 60000 ||
+        expiry > session.expiresAt ||
+        recheck <= now ||
+        recheck > expiry) {
+      throw const SquareApiException('聊天许可回执无效');
+    }
+    return CitizenServeChatAccess(
+      realtimeUrl: realtime,
+      accessToken: token,
+      expiresAt: expiry,
+    );
+  }
+}

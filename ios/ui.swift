@@ -2041,7 +2041,7 @@ final class RunnerUITests: XCTestCase {
     NSLog("WALLET_PICKER_UI multiple_existing_hot_accounts=1")
   }
 
-  /// 只读取本地金额输入和网络弹窗；链点击会开始签名，因此本用例不点击链。 / Inspect only the local amount input and network dialog; selecting a chain starts signing, so this test never selects a chain.
+  /// 只读取本地金额输入和网络弹窗；确认支付会开始签名，因此本用例不点击链。 / Inspect only the local amount input and network dialog; selecting a chain starts signing, so this test never selects a chain.
   func testTopupConfigAndPackagesWithoutOpeningPayment() throws {
     let app = try openExistingWallet()
     let row = hotAccountBadges(in: app).firstMatch
@@ -2055,15 +2055,17 @@ final class RunnerUITests: XCTestCase {
       XCTAssertTrue(app.textFields["请输入充值金额"].exists)
       XCTAssertTrue(app.staticTexts["充值1美元获得1000元公民币，充值仅限1000的整数倍。"].exists)
       XCTAssertTrue(app.staticTexts["0.00\(token)"].exists)
-      for network in ["以太坊链", "币安链", "贝斯链"] {
-        XCTAssertTrue(app.buttons[network].exists)
-      }
+      XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+      XCTAssertTrue(app.staticTexts["以太坊"].exists)
+      XCTAssertTrue(app.staticTexts["支付金额"].exists)
+      XCTAssertTrue(app.buttons["确认支付"].exists)
+      XCTAssertFalse(app.buttons["确认支付"].isEnabled)
       XCTAssertFalse(app.webViews.firstMatch.exists)
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
     }
   }
 
-  /// 只检查固定MetaMask说明；不点击链，不签名、建单或打开钱包。 / Only check the fixed MetaMask instructions; do not click on the chain, do not sign, build orders or open the wallet.
+  /// 只检查固定MetaMask说明；不确认支付，不签名、建单或打开钱包。 / Only check the fixed MetaMask instructions; do not click on the chain, do not sign, build orders or open the wallet.
   func testTopupMetaMaskNoticeReadOnly() throws {
     let app = try openExistingWallet()
     let account = hotAccountBadges(in: app).firstMatch

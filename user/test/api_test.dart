@@ -1,271 +1,21 @@
+import 'package:citizen_square/api.dart' show SquareContentClient;
 // 验证共用服务路由、响应解析及失败边界。 / Verify shared service routing, response parsing and failure boundaries.
 
-import 'package:crypto/crypto.dart' show sha256;
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'package:citizen_system/session.dart'
+    show SquareApiException, SquareApiStage, SquareSession;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:citizen_user/api.dart' show SquareApiClient, SquareApiException, SquareApiStage, SquareResourceGate, SquareResourceLease, SquareSession;
-import 'package:citizen_square/post/models.dart';
-import 'package:citizen_testing/chat/authentication.dart';
+import 'package:citizen_square/models.dart';
+import '../../chat/test/authentication.dart';
 
 // 验证真实API路径、业务字段、请求证明及拉黑和限流边界。 / Verify the real API path, business field, request proof, and black and flow-limiting boundaries.
 
-class _NotificationGate extends Fake implements SquareResourceGate {
-  final operations = <String>[];
-  @override
-  int sample(String origin, SquareSession session) => 0;
-  @override
-  Future<SquareResourceLease> reserve({
-    required String origin,
-    required SquareSession session,
-    required String operation,
-    String? target,
-    String? operationId,
-    Map<String, int> costs = const {},
-    Map<String, Map<String, int>> actions = const {},
-  }) async {
-    operations.add(operation);
-    throw const SquareApiException('fixture gate');
-  }
-}
-
 void main() {
-  test('冷启动拉黑和解除只请求目标，打开黑名单才读完整名单', () async {
-    final requests = <String>[];
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        requests.add(request.method);
-        return http.Response(
-          switch (request.method) {
-            'PUT' => '{"is_ok":true,"blocked":true}',
-            'DELETE' => '{"is_ok":true,"blocked":false}',
-            _ => '{"is_ok":true,"items":["CN003"]}',
-          },
-          200,
-          headers: {'content-type': 'application/json'},
-        );
-      }),
-    );
-    addTearDown(api.close);
-    final session = SquareSession(
-      sessionToken: 'fixture',
-      cidNumber: testMlsCidNumber,
-      accountId: testMlsAccountId,
-      bindRev: 1,
-      deviceId: testMlsDeviceId,
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest: fakeMlsRequestHeaders,
-    );
-    await api.setBlocked(session, 'CN002', true);
-    expect(api.isBlocked(session.cidNumber, 'CN002'), isTrue);
-    await api.setBlocked(session, 'CN002', false);
-    expect(api.isBlocked(session.cidNumber, 'CN002'), isFalse);
-    expect(requests, ['PUT', 'DELETE']);
-    expect(await api.blockedUsers(session), {'CN003'});
-    expect(await api.blockedUsers(session), {'CN003'});
-    expect(requests, ['PUT', 'DELETE', 'GET']);
-  });
-
-  test('通知摘要与服务端一致归广场许可，纯通知和计数仍归account', () async {
-    final previous = SquareApiClient.resourceGate;
-    final gate = _NotificationGate();
-    SquareApiClient.resourceGate = gate;
-    addTearDown(() => SquareApiClient.resourceGate = previous);
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((_) async {
-        fail('预检拒绝后不能访问云端');
-      }),
-    );
-    addTearDown(api.close);
-    final session = SquareSession(
-      sessionToken: 'fixture',
-      cidNumber: testMlsCidNumber,
-      accountId: testMlsAccountId,
-      bindRev: 1,
-      deviceId: testMlsDeviceId,
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest: fakeMlsRequestHeaders,
-    );
-    await expectLater(
-      api.fetchNotifications(session: session, groupByPost: true),
-      throwsA(isA<SquareApiException>()),
-    );
-    await expectLater(
-      api.fetchNotifications(session: session),
-      throwsA(isA<SquareApiException>()),
-    );
-    await expectLater(
-      api.fetchNotificationState(session: session),
-      throwsA(isA<SquareApiException>()),
-    );
-    expect(gate.operations, ['square', 'account', 'account']);
-  });
-
-  coldIdentityAuthenticationTests();
-  test('真实429 RPC限额保留固定错误码且不自动重试', () async {
-    var calls = 0;
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((_) async {
-        calls++;
-        return http.Response(
-          '{"error_code":"chain_rpc_budget_exceeded"}',
-          429,
-          headers: {'retry-after': '120'},
-        );
-      }),
-    );
-    addTearDown(api.close);
-    await expectLater(
-      api.ensureSession(
-        accountId: testMlsAccountId,
-        authentication: FakeMlsAuthentication(),
-      ),
-      throwsA(
-        isA<SquareApiException>()
-            .having((e) => e.errorCode, 'code', 'chain_rpc_budget_exceeded')
-            .having((e) => e.statusCode, 'status', 429)
-            .having((e) => e.retryAfter?.inSeconds, 'retryAfter', 120),
-      ),
-    );
-    expect(calls, 1);
-  });
-  test('通讯录唯一版本和整批授权正文进入同一请求证明', () async {
-    final signed = <List<int>>[];
-    final sent = <http.Request>[];
-    final session = SquareSession(
-      sessionToken: 'ordinary',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
-      accountId: testMlsAccountId,
-      deviceId: testMlsDeviceId,
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest:
-          ({
-            required method,
-            required uri,
-            required body,
-            required sessionToken,
-          }) async {
-            signed.add(List.of(body));
-            return fakeMlsRequestHeaders(
-              method: method,
-              uri: uri,
-              body: body,
-              sessionToken: sessionToken,
-            );
-          },
-    );
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        sent.add(request);
-        expect(request.headers['x-mls-proof'], isNotEmpty);
-        return http.Response(jsonEncode({'is_ok': true}), 200);
-      }),
-    );
-    addTearDown(api.close);
-    const cid = 'CN220-CTZN2-100000002-2026';
-    await api.fetchUserContacts(session: session);
-    await api.saveUserContact(
-      session: session,
-      cidNumber: cid,
-      contactRemark: '同事',
-      changeVersion: 3,
-    );
-    final deletion = <String, dynamic>{
-      'intent': {
-        'contacts': [
-          {'cid_number': cid, 'change_version': 3},
-        ],
-      },
-      'signature': 'fixture',
-    };
-    await api.deleteUserContacts(session: session, signed: deletion);
-    expect(sent.map((r) => r.method), ['GET', 'PUT', 'POST']);
-    expect(sent.map((r) => r.url.path), [
-      '/api/user/contacts',
-      '/api/user/contacts/$cid',
-      '/api/user/contacts/delete',
-    ]);
-    expect(sent[0].body, '');
-    expect(jsonDecode(sent[1].body), {
-      'contact_remark': '同事',
-      'change_version': 3,
-    });
-    expect(jsonDecode(sent[2].body), deletion);
-    expect(signed, sent.map((r) => r.bodyBytes).toList());
-  });
-
-  test('关注和评论真实HTTP正文直接使用peer_cid及op_id，认证覆盖同一字节', () async {
-    final signed = <List<int>>[];
-    final sent = <http.Request>[];
-    final session = SquareSession(
-      sessionToken: 'ordinary',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
-      accountId: testMlsAccountId,
-      deviceId: testMlsDeviceId,
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest:
-          ({
-            required method,
-            required uri,
-            required body,
-            required sessionToken,
-          }) async {
-            signed.add(List.of(body));
-            return fakeMlsRequestHeaders(
-              method: method,
-              uri: uri,
-              body: body,
-              sessionToken: sessionToken,
-            );
-          },
-    );
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        sent.add(request);
-        expect(request.method, 'POST');
-        expect(request.headers['x-mls-proof'], isNotEmpty);
-        return http.Response(jsonEncode({'is_ok': true}), 200);
-      }),
-    );
-    addTearDown(api.close);
-    await api.followUser(
-      session: session,
-      peerCid: 'CN220-CTZN2-100000002-2026',
-    );
-    await api.createComment(
-      session: session,
-      postId: 'p',
-      opId: '01' * 16,
-      replyText: '评论',
-      replyTo: 'parent',
-    );
-    expect(sent.map((request) => request.url.path), [
-      '/api/8964/follows',
-      '/api/8964/posts/p/comments',
-    ]);
-    expect(jsonDecode(sent[0].body), {
-      'peer_cid': 'CN220-CTZN2-100000002-2026',
-    });
-    expect(jsonDecode(sent[1].body), {
-      'op_id': '01' * 16,
-      'reply_text': '评论',
-      'reply_to': 'parent',
-    });
-    expect(signed, sent.map((request) => request.bodyBytes).toList());
-  });
-
   test('HTTP计时标签及数字严格闭集，出口故障不影响调用', () async {
     const canary = 'synthetic-private-http-detail';
     final lines = <String>[];
@@ -304,134 +54,8 @@ void main() {
       ),
     );
   });
-  test('发布确认直接核对同一交易和正文，无额外详情查询', () async {
-    final paths = <String>[];
-    final hash = '11' * 32, block = '0x${'22' * 32}', tx = '0x${'33' * 32}';
-    final session = SquareSession(
-      deviceId: testMlsDeviceId,
-      sessionToken: 'synthetic',
-      cidNumber: testMlsCidNumber,
-      accountId: testMlsAccountId,
-      bindRev: 1,
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest: fakeMlsRequestHeaders,
-    );
-    final index = <String, dynamic>{
-      'post_id': 'post',
-      'account_id': testMlsAccountId,
-      'cid_number': testMlsCidNumber,
-      'post_category': 'normal',
-      'post_type': 'document',
-      'post_title': null,
-      'post_excerpt': '摘要',
-      'content_hash': hash,
-      'receipt_id': 'receipt',
-      'chain_block': 1,
-      'block_hash': block,
-      'tx_hash': tx,
-      'published_at': 1000,
-      'post_state': 'published',
-      'post_visibility': 'public',
-      'media_items': <Object>[],
-    };
-    final manifest = <String, dynamic>{
-      'schema': 'citizenapp.square.post',
-      'cid_number': testMlsCidNumber,
-      'post_type': 'document',
-      'text': '真实清单正文',
-      'media_items': <Object>[],
-    };
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        paths.add('${request.method} ${request.url.path}');
-        return http.Response(
-          jsonEncode({'is_ok': true, 'post': index, 'manifest': manifest}),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
-    );
-    addTearDown(api.close);
-    final post = await api.confirmPublishedPost(
-      session: session,
-      postId: 'post',
-      blockHash: block,
-      txHash: tx,
-    );
-    expect(post.text, '真实清单正文');
-    expect(post.contentHash, hash);
-    expect(paths, ['POST /api/8964/posts/confirm']);
-    for (final bad in ['block', 'tx', 'schema', 'author', 'type', 'http']) {
-      final calls = <String>[];
-      final invalidIndex = {...index};
-      final invalidManifest = {...manifest};
-      switch (bad) {
-        case 'block':
-          invalidIndex['block_hash'] = '0x${'44' * 32}';
-        case 'tx':
-          invalidIndex['tx_hash'] = '0x${'44' * 32}';
-        case 'schema':
-          invalidManifest['schema'] = 'unknown';
-        case 'author':
-          invalidManifest['cid_number'] = 'other';
-        case 'type':
-          invalidManifest['post_type'] = 'article';
-      }
-      final invalid = SquareApiClient(
-        baseUrl: 'https://square.test/api',
-        httpClient: MockClient((request) async {
-          calls.add('${request.method} ${request.url.path}');
-          return http.Response(
-            jsonEncode({
-              'is_ok': true,
-              'post': invalidIndex,
-              'manifest': invalidManifest,
-            }),
-            bad == 'http' ? 503 : 200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }),
-      );
-      try {
-        await expectLater(
-          invalid.confirmPublishedPost(
-            session: session,
-            postId: 'post',
-            blockHash: block,
-            txHash: tx,
-          ),
-          throwsA(isA<SquareApiException>()),
-        );
-        expect(calls, ['POST /api/8964/posts/confirm']);
-      } finally {
-        invalid.close();
-      }
-    }
-    final old = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'is_ok': true,
-            'post': {...index, 'text': '旧内联正文'},
-          }),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ),
-      ),
-    );
-    addTearDown(old.close);
-    await expectLater(
-      old.fetchPostDetail(session: session, postId: 'post'),
-      throwsA(isA<SquareApiException>()),
-    );
-  });
   _proposalFailureDiagnosticsTests();
   _proposalReadDiagnosticsTests();
-  _failureDiagnosticsTests();
-  _serviceUnavailableTests();
-  _chatAccessTests();
   _readCoalescingTests();
   for (final status in [401, 403, 429, 503]) {
     for (final data in <Map<String, Object?>>[
@@ -446,7 +70,7 @@ void main() {
     ]) {
       test('真实错误字段$status/$data仅接受error_code字符串且不重试', () async {
         var calls = 0;
-        final api = SquareApiClient(
+        final api = SquareContentClient(
           baseUrl: 'https://square.test/api',
           httpClient: MockClient((_) async {
             calls++;
@@ -501,7 +125,7 @@ void main() {
             );
           },
     );
-    final api = SquareApiClient(
+    final api = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((r) async {
         sent.add(r);
@@ -561,74 +185,6 @@ void main() {
     }
     expect(sent[2].url.queryParameters['cid_number'], testMlsCidNumber);
     expect(sent[3].url.queryParameters['cursor'], '9');
-  });
-  test('上传签名绑定帖子、交易哈希和原始正文，complete只签空正文', () async {
-    final requests = <http.Request>[];
-    final session = SquareSession(
-      sessionToken: 'ordinary',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
-      accountId: testMlsAccountId,
-      deviceId: testMlsDeviceId,
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest: fakeMlsRequestHeaders,
-    );
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        requests.add(request);
-        return http.Response(
-          jsonEncode(
-            request.method == 'PUT'
-                ? {'is_ok': true, 'uploads': []}
-                : {'is_ok': true, 'state': 'complete'},
-          ),
-          200,
-        );
-      }),
-    );
-    addTearDown(api.close);
-    final hash = '0x${'ab' * 32}';
-    final raw = Uint8List.fromList(utf8.encode('{"text":"正文"}'));
-    expect(
-      await api.beginUpload(
-        postVisibility: SquarePostVisibility.public,
-        session: session,
-        postId: 'post',
-        txHash: hash,
-        manifest: raw,
-      ),
-      isEmpty,
-    );
-    expect(requests.single.url.path, '/api/8964/uploads/post/manifest');
-    expect(requests.single.url.queryParameters, {
-      'tx_hash': hash,
-      'post_visibility': 'public',
-    });
-    expect(requests.single.bodyBytes, raw);
-    expect(await api.completeUpload(session: session, postId: 'post'), isTrue);
-    expect(requests.last.url.path, '/api/8964/uploads/post/complete');
-    expect(requests.last.bodyBytes, isEmpty);
-  });
-  test('资料资源按CID和用途寻址，拒绝无效对象键', () {
-    final api = SquareApiClient(baseUrl: 'https://square.test/api');
-    addTearDown(api.close);
-    final hash = 'a' * 64;
-    final asset = api.resolveProfileMedia('i/$testMlsCidNumber/avatar/$hash');
-    expect(
-      asset.url,
-      'https://square.test/api/user/profiles/$testMlsCidNumber/assets/avatar',
-    );
-    for (final objectKey in [
-      'i/$testMlsCidNumber/../../outside',
-      'i/$testMlsCidNumber/other/$hash',
-      'i/$testMlsCidNumber/avatar/$hash/extra',
-    ]) {
-      expect(
-        () => api.resolveProfileMedia(objectKey),
-        throwsA(isA<SquareApiException>()),
-      );
-    }
   });
 }
 
@@ -789,177 +345,6 @@ void _proposalFailureDiagnosticsTests() {
   });
 }
 
-void _chatAccessTests() {
-  const session = SquareSession(
-    sessionToken: 'ordinary',
-    cidNumber: testMlsCidNumber,
-    bindRev: 1,
-    accountId: testMlsAccountId,
-    deviceId: testMlsDeviceId,
-    expiresAt: 4102444800000,
-    authenticateRequest: fakeMlsRequestHeaders,
-  );
-  Map<String, Object> receipt() {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    return {
-      'is_ok': true,
-      'realtime_url': 'wss://square.test/api/chat/realtime',
-      'access_token': 'opaque-token',
-      'expires_at': now + 300000,
-      'recheck_at': now + 120000,
-    };
-  }
-
-  test('聊天许可精确签POST空正文，完整WSS同origin且实际请求禁止重定向', () async {
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        expect(request.method, 'POST');
-        expect(request.url.path, '/api/chat/access');
-        expect(request.body, '{}');
-        expect(request.followRedirects, isFalse);
-        expect(request.headers['authorization'], 'Bearer ordinary');
-        expect(
-          request.headers.keys.any((name) => name.startsWith('x-mls-')),
-          isTrue,
-        );
-        return http.Response(jsonEncode(receipt()), 200);
-      }),
-    );
-    addTearDown(api.close);
-    final access = await api.fetchChatAccess(
-      session: session,
-      deviceId: testMlsDeviceId,
-    );
-    expect(
-      access.realtimeUrl.toString(),
-      'wss://square.test/api/chat/realtime',
-    );
-    expect(access.accessToken, 'opaque-token');
-  });
-  // 保留原正向与拒绝断言；补齐默认、显式及自定义安全端口的边界。 / Keep the original positive and reject assertions; complete the boundaries of default, explicit and custom security ports.
-  for (final endpoints in const [
-    ('https://square.test/api', 'wss://square.test:443/api/chat/realtime'),
-    ('https://square.test:443/api', 'wss://square.test/api/chat/realtime'),
-    (
-      'https://square.test:8443/api',
-      'wss://square.test:8443/api/chat/realtime',
-    ),
-    (
-      'https://square.test:8443/api',
-      'WSS://square.test:8443/api/chat/realtime',
-    ),
-  ]) {
-    test('聊天许可有效安全端口一致 ${endpoints.$1} ${endpoints.$2}', () async {
-      final api = SquareApiClient(
-        baseUrl: endpoints.$1,
-        httpClient: MockClient(
-          (_) async => http.Response(
-            jsonEncode({...receipt(), 'realtime_url': endpoints.$2}),
-            200,
-          ),
-        ),
-      );
-      addTearDown(api.close);
-      final access = await api.fetchChatAccess(
-        session: session,
-        deviceId: testMlsDeviceId,
-      );
-      expect(access.realtimeUrl, Uri.parse(endpoints.$2));
-      expect(access.accessToken, 'opaque-token');
-    });
-  }
-  for (final realtime in [
-    'wss://square.test/api/chat/realtime',
-    'wss://square.test:443/api/chat/realtime',
-  ]) {
-    test('自定义HTTPS端口拒绝默认WSS端口 $realtime', () async {
-      final api = SquareApiClient(
-        baseUrl: 'https://square.test:8443/api',
-        httpClient: MockClient(
-          (_) async => http.Response(
-            jsonEncode({...receipt(), 'realtime_url': realtime}),
-            200,
-          ),
-        ),
-      );
-      addTearDown(api.close);
-      await expectLater(
-        api.fetchChatAccess(session: session, deviceId: testMlsDeviceId),
-        throwsA(isA<SquareApiException>()),
-      );
-    });
-  }
-  for (final mutation in <String, Object>{
-    'realtime_url': 'wss://other.test/api/chat/realtime',
-    'access_token': 'invalid token',
-    'expires_at': 1,
-    'recheck_at': 1,
-    'unexpected': 'extra',
-  }.entries) {
-    test('聊天许可拒绝损坏字段${mutation.key}', () async {
-      final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
-        httpClient: MockClient(
-          (_) async => http.Response(
-            jsonEncode({...receipt(), mutation.key: mutation.value}),
-            200,
-          ),
-        ),
-      );
-      addTearDown(api.close);
-      await expectLater(
-        api.fetchChatAccess(session: session, deviceId: testMlsDeviceId),
-        throwsA(isA<SquareApiException>()),
-      );
-    });
-  }
-  for (final url in [
-    'https://square.test/api/chat/realtime',
-    'wss://square.test:8443/api/chat/realtime',
-    'wss://square.test:0/api/chat/realtime',
-    'wss://user@square.test/api/chat/realtime',
-    'wss://square.test/api/chat/realtime?token=secret',
-    'wss://square.test/api/chat/realtime#fragment',
-    'wss://square.test/realtime',
-  ]) {
-    test('聊天许可拒绝不规范地址$url', () async {
-      final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
-        httpClient: MockClient(
-          (_) async => http.Response(
-            jsonEncode({...receipt(), 'realtime_url': url}),
-            200,
-          ),
-        ),
-      );
-      addTearDown(api.close);
-      await expectLater(
-        api.fetchChatAccess(session: session, deviceId: testMlsDeviceId),
-        throwsA(isA<SquareApiException>()),
-      );
-    });
-  }
-  test('重定向响应拒绝，不能把Location变为第二服务入口', () async {
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((r) async {
-        expect(r.followRedirects, isFalse);
-        return http.Response(
-          '',
-          303,
-          headers: {'location': 'https://other.test/access'},
-        );
-      }),
-    );
-    addTearDown(api.close);
-    await expectLater(
-      api.fetchChatAccess(session: session, deviceId: testMlsDeviceId),
-      throwsA(isA<SquareApiException>()),
-    );
-  });
-}
-
 // 同一实际请求只签一次，完成/失败后不保存可重复消费的证明或响应。 / The same actual request is only signed once, and the certificate or response that can be consumed again will not be saved after completion/failure.
 void _readCoalescingTests() {
   SquareSession session({
@@ -1011,11 +396,11 @@ void _readCoalescingTests() {
       await release.future;
       return result();
     });
-    final a = SquareApiClient(
+    final a = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: client(),
     );
-    final b = SquareApiClient(
+    final b = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: client(),
     );
@@ -1043,7 +428,7 @@ void _readCoalescingTests() {
   test('不同会话和完整URL不能共用在途GET', () async {
     var requests = 0;
     final entered = Completer<void>(), release = Completer<void>();
-    final api = SquareApiClient(
+    final api = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((_) async {
         if (++requests == 3) {
@@ -1072,7 +457,7 @@ void _readCoalescingTests() {
       final owner = session(
         sign: () async => {'x-mls-proof': 'error-${++signed}'},
       );
-      final api = SquareApiClient(
+      final api = SquareContentClient(
         baseUrl: 'https://square.test/api',
         httpClient: MockClient((_) async {
           requests++;
@@ -1122,7 +507,7 @@ void _readCoalescingTests() {
         }
       },
     );
-    final api = SquareApiClient(
+    final api = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((_) async {
         requests++;
@@ -1155,7 +540,7 @@ void _readCoalescingTests() {
         return {'x-mls-proof': 'fresh'};
       },
     );
-    final api = SquareApiClient(
+    final api = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((_) async {
         requests++;
@@ -1176,7 +561,7 @@ void _readCoalescingTests() {
     final entered = Completer<void>(), release = Completer<void>();
     var requests = 0;
     final owner = session();
-    final a = SquareApiClient(
+    final a = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((_) async {
         requests++;
@@ -1185,7 +570,7 @@ void _readCoalescingTests() {
         return result();
       }),
     );
-    final b = SquareApiClient(
+    final b = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient(
         (_) async => throw StateError('closed client must not send'),
@@ -1211,7 +596,7 @@ void _readCoalescingTests() {
     final owner = session(
       sign: () async => {'x-mls-proof': 'write-${++signed}'},
     );
-    final api = SquareApiClient(
+    final api = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((r) async {
         expect(r.method, 'PUT');
@@ -1230,121 +615,3 @@ void _readCoalescingTests() {
 }
 
 // 临时故障不得登记；所有证明只为真实接口签一次。 / Temporary faults shall not be registered; all certificates should only be signed once for the real interface.
-void _serviceUnavailableTests() {
-  for (final status in [401, 403, 429, 503]) {
-    test('会话失败$status只调用真实接口且不重试', () async {
-      final paths = <String>[];
-      final source = FakeMlsAuthentication();
-      var registered = 0;
-      final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
-        httpClient: MockClient((r) async {
-          paths.add(r.url.path);
-          return http.Response('{"error_code":"synthetic_unknown"}', status);
-        }),
-      );
-      addTearDown(api.close);
-      await expectLater(
-        api.ensureSession(
-          accountId: testMlsAccountId,
-          authentication: source,
-          onDeviceNotRegistered: (_) async {
-            registered++;
-          },
-        ),
-        throwsA(
-          isA<SquareApiException>().having(
-            (e) => e.statusCode,
-            'status',
-            status,
-          ),
-        ),
-      );
-      expect(paths, ['/api/user/sessions']);
-      expect(source.proofCalls, 1);
-      expect(registered, 0);
-    });
-  }
-}
-
-void _failureDiagnosticsTests() {
-  test('会话错误不输出服务端正文', () async {
-    final lines = <String>[];
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient(
-        (r) async => http.Response(
-          '{"error_code":"private-synthetic-canary","message":"private-synthetic-canary"}',
-          403,
-        ),
-      ),
-    );
-    addTearDown(api.close);
-    await runZoned(
-      () async {
-        await expectLater(
-          api.ensureSession(
-            accountId: testMlsAccountId,
-            authentication: FakeMlsAuthentication(),
-          ),
-          throwsA(isA<SquareApiException>()),
-        );
-      },
-      zoneSpecification: ZoneSpecification(print: (_, _, _, s) => lines.add(s)),
-    );
-    expect(lines.join(), isNot(contains('private-synthetic-canary')));
-  });
-}
-
-void coldIdentityAuthenticationTests() {
-  test('设备与会话各仅签真实请求一次，用途隔离', () async {
-    final source = FakeMlsAuthentication();
-    final paths = <String>[];
-    final nonces = <String>{};
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((r) async {
-        paths.add(r.url.path);
-        final raw = r.headers['x-mls-proof']!;
-        final p =
-            jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(raw))))
-                as Map<String, dynamic>;
-        expect(p['request_target'], r.url.path);
-        expect(p['http_method'], r.method);
-        expect(p['body_hash'], '0x${sha256.convert(utf8.encode(r.body))}');
-        expect(nonces.add(p['nonce_id'] as String), isTrue);
-        expect(
-          p['token_purpose'],
-          r.url.path.endsWith('/devices') ? 'device' : 'session',
-        );
-        expect(p.containsKey('session_hash'), isFalse);
-        return http.Response(
-          jsonEncode(
-            r.url.path.endsWith('/devices')
-                ? {
-                    'is_ok': true,
-                    'cid_number': testMlsCidNumber,
-                    'device_id': testMlsDeviceId,
-                    'bind_rev': 1,
-                  }
-                : fakeMlsSession(),
-          ),
-          200,
-        );
-      }),
-    );
-    addTearDown(api.close);
-    await api.registerMlsDevice(
-      identity: source.identity,
-      authentication: source,
-      bindingSignatureHex: '0x${'11' * 64}',
-      issuedAt: DateTime.now().millisecondsSinceEpoch,
-    );
-    await api.ensureSession(
-      accountId: testMlsAccountId,
-      authentication: source,
-    );
-    expect(paths, ['/api/user/devices', '/api/user/sessions']);
-    expect(source.proofCalls, 2);
-  });
-}

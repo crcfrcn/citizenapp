@@ -3,7 +3,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:citizen_network/http.dart';
+import 'package:citizen_system/http.dart';
+import 'package:citizen_storage/user.dart' show Entry;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_topup/data.dart';
 import 'package:citizen_topup/store.dart';
@@ -11,8 +12,9 @@ import 'package:citizen_topup/store.dart';
 // 访问固定付款网络及发币服务，核验单轮链事实和签名通知。 / Access the fixed payment network and coin issuance service to verify the single-wheel chain facts and signature notifications.
 
 class TopupApiException implements Exception {
-  const TopupApiException(this.message);
+  const TopupApiException(this.message, {this.rejected = false});
   final String message;
+  final bool rejected;
   @override
   String toString() => message;
 }
@@ -105,37 +107,28 @@ class TopupApi {
     return value['result'];
   }
 
-  /// 保存已支付后的单次请求能力只能由TopupStore生成，阻止未落库已支付数据上报。 / Only TopupStore can create the capability for a one-time request after payment is persisted, preventing unpersisted paid data from being reported.
-  /// 用户指定仅发送一次；超时、拒绝及进程退出都不自动重发。 / The user specifies that it will only be sent once; timeout, rejection and process exit will not be sent automatically.
+  /// 幂等上报只消费已持久化的原付款定位。 / Report only a persisted original payment.
   Future<TopupReceipt> requestIssuance(
-    PaidTopupOrder saved, {
+    TopupRecord record, {
     Map<String, Object?>? notify,
-  }) async {
-    final body = saved.take(notify: notify);
-    if (!saved.record.isPaid ||
-        saved.record.origin != Uri.parse(baseUrl).origin) {
-      throw StateError('未保存已支付或服务来源不一致');
+  }) {
+    if (record.origin != Uri.parse(baseUrl).origin || record.receipt != null) {
+      throw StateError('只能向原服务报告尚未受理的原单');
     }
-    return _sendReceipt('confirm', body, saved.record);
+    return _sendReceipt('confirm', record.request(notify: notify), record);
   }
 
-  /// 只读取已支付原单的持久快照；ACK不创建订单，不重验付款或触发发币。 / Only read the persistent snapshot of the paid original order; ACK does not create orders, does not re-check payment or trigger coin issuance.
   Future<TopupReceipt> recover(
     TopupRecord record, {
     bool acknowledge = false,
     Map<String, Object?>? notify,
   }) {
-    if (!record.isPaid ||
+    if (record.receipt == null ||
         record.requestAt == null ||
         record.origin != Uri.parse(baseUrl).origin) {
-      throw StateError('禁止恢复未支付原单');
+      throw StateError('禁止查询尚未受理的原单');
     }
-    if (acknowledge &&
-        (!const {
-              TopupProgress.completed,
-              TopupProgress.paid,
-            }.contains(record.progress) ||
-            record.receipt?.sealed != true)) {
+    if (acknowledge && record.receipt?.sealed != true) {
       throw StateError('结果落库前禁止ACK');
     }
     return _sendReceipt('status', {
@@ -161,14 +154,19 @@ class TopupApi {
     if (response.bodyBytes.length > 65536) {
       throw const TopupApiException('发币服务响应过大，原付款保留');
     }
+    final code = response.statusCode;
+    if (code < 200 || code >= 300) {
+      throw TopupApiException(
+        '发币请求未确认，原单保留',
+        rejected: code >= 400 && code < 500 && code != 408 && code != 429,
+      );
+    }
     final data = jsonDecode(response.body);
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300 ||
-        data is! Map<String, dynamic> ||
+    if (data is! Map<String, dynamic> ||
         data['is_ok'] != true ||
         data['order_id'] != record.payment.orderId ||
         data['payment_txid'] != record.txid) {
-      throw const TopupApiException('发币请求未确认，已支付订单保留');
+      throw const TopupApiException('发币请求未确认，原单保留');
     }
     final receipt = TopupReceipt.fromJson(data);
     receipt.matches(record.payment, record.txid!);
@@ -177,15 +175,18 @@ class TopupApi {
   }
 }
 
-/// 每阶段最多30轮；付款核验和结果读取串行，已确认阶段不再查询。 / Up to 30 rounds per stage; payment verification and result reading serials, and the confirmed stage will no longer be queried.
+/// 受理、付款链验款、公民链到账各自持久化退避轮次。 / Persist the retry schedule of each stage.
 class TopupUpdates {
   TopupUpdates({
     TopupApi? api,
+    Future<Entry?> Function(String account, String hash, int block)?
+    readArrival,
     TopupStore? store,
     int Function()? now,
     Timer Function(Duration, void Function())? timer,
   }) : api = api ?? TopupApi(),
        store = store ?? TopupStore.shared,
+       _readArrival = readArrival,
        _now = now ?? (() => DateTime.now().millisecondsSinceEpoch),
        _timer = timer ?? ((delay, callback) => Timer(delay, callback));
   static const limit = 30;
@@ -196,14 +197,15 @@ class TopupUpdates {
       : 60000;
   final TopupApi api;
   final TopupStore store;
+  final Future<Entry?> Function(String account, String hash, int block)?
+  _readArrival;
   final int Function() _now;
   final Timer Function(Duration, void Function()) _timer;
   final _timers = <String, Timer>{};
   final _checks = <String, Future<void>>{};
   final _records = <String, TopupRecord>{};
-  final _deleted = <String>{},
-      _acknowledging = <String>{},
-      _recovering = <String>{};
+  final _deleted = <String>{}, _recovering = <String>{};
+  final _acks = <String, Future<void>>{};
   StreamSubscription<TopupChange>? _changes;
   Future<void> _tail = Future<void>.value();
   Future<void>? _loading, _restoring;
@@ -222,16 +224,7 @@ class TopupUpdates {
       try {
         final record = TopupStore.fromEntry(change.record!);
         _records[key] = record;
-        if (record.receipt?.sealed == true ||
-            record.progress == TopupProgress.completed ||
-            record.progress == TopupProgress.pending && record.terminal) {
-          _timers.remove(key)?.cancel();
-        }
-        if (record.isPaid &&
-            record.receipt?.sealed == true &&
-            record.receipt?.acknowledged == false) {
-          _ack(key);
-        }
+        if (record.nextCheck == null) _timers.remove(key)?.cancel();
       } on Object {
         _records.remove(key);
       }
@@ -261,7 +254,7 @@ class TopupUpdates {
     return _tail;
   }
 
-  void verifyPayment(TopupRecord record) {
+  void track(TopupRecord record) {
     start();
     if (_deleted.contains(record.key)) {
       return;
@@ -286,23 +279,7 @@ class TopupUpdates {
           !record.payment.network.transaction(hash)) {
         throw const FormatException('原付款不可恢复或交易哈希无效');
       }
-      final value = await api.paymentRpc(
-        record.payment.network,
-        'eth_getTransactionByHash',
-        [hash],
-      );
-      final expected = erc20Transaction(record.payment, record.binding);
-      if (value is! Map ||
-          value['hash'] != hash ||
-          value['to'] is! String ||
-          (value['to'] as String).toLowerCase() != expected['to'] ||
-          value['input'] is! String ||
-          (value['input'] as String).toLowerCase() != expected['data'] ||
-          value['value'] != '0x0' ||
-          value['from'] is! String) {
-        throw const FormatException('交易不属于原充值订单');
-      }
-      final payer = record.payment.network.address(value['from'] as String);
+      final payer = await _originalPayer(record, hash);
       if (!_active ||
           _deleted.contains(key) ||
           record.payer != null && record.payer != payer) {
@@ -321,266 +298,266 @@ class TopupUpdates {
     }
   }
 
+  // 仅补全冻结交易的位置；付款验证仍由受理后的独立查询承担。
+  Future<String> _originalPayer(TopupRecord record, String hash) async {
+    final value = await api.paymentRpc(
+      record.payment.network,
+      'eth_getTransactionByHash',
+      [hash],
+    );
+    final expected = erc20Transaction(record.payment, record.binding);
+    if (value is! Map ||
+        value['hash'] != hash ||
+        value['to'] is! String ||
+        (value['to'] as String).toLowerCase() != expected['to'] ||
+        value['input'] is! String ||
+        (value['input'] as String).toLowerCase() != expected['data'] ||
+        value['value'] != '0x0' ||
+        value['from'] is! String) {
+      throw const FormatException('交易不属于原充值订单');
+    }
+    return record.payment.network.address(value['from'] as String);
+  }
+
   void _schedule(TopupRecord record) {
     final key = record.key;
     _timers.remove(key)?.cancel();
+    final phase = record.nextCheck;
     if (!_active ||
         _deleted.contains(key) ||
         _checks.containsKey(key) ||
-        record.txid == null ||
-        record.wire == null ||
-        record.progress == TopupProgress.completed ||
-        record.receipt?.sealed == true ||
-        record.progress == TopupProgress.pending && record.terminal ||
-        record.progress == TopupProgress.paid && !record.isPaid) {
+        phase == null ||
+        record.failureCode == 'arrival_unresolved') {
       return;
     }
     if (record.checkCount >= limit) {
-      if (record.progress == TopupProgress.paid) {
-        unawaited(_unresolved(key));
-      } else {
-        unawaited(
-          _queue(() async {
-            final current = _records[key];
-            if (current == null || current.terminal || _deleted.contains(key)) {
-              return;
-            }
-            final next = current.update(failureCode: 'payment_failed');
-            await store.save(next, before: current);
-            _records[key] = next;
-          }),
-        );
-      }
+      unawaited(_endRound(key, phase, stop: true));
       return;
     }
-    final waiting = (record.checkAt ?? _now()) - _now();
-    if (waiting > 0) {
-      _timers[key] = _timer(Duration(milliseconds: waiting), () {
+    final wait = (record.checkAt ?? _now()) - _now();
+    if (wait > 0) {
+      _timers[key] = _timer(Duration(milliseconds: wait), () {
         _timers.remove(key);
-        final current = _records[key];
-        if (current != null) {
-          _startCheck(current);
-        }
+        _startCheck(key);
       });
     } else {
-      _startCheck(record);
+      _startCheck(key);
     }
   }
 
-  void _startCheck(TopupRecord record) {
-    if (!_active || _checks.containsKey(record.key)) {
-      return;
-    }
-    var continueChecking = true;
-    final task =
-        (record.progress == TopupProgress.pending
-                ? _checkPayment(record)
-                : _checkResult(record))
-            .catchError((Object _) {
-              continueChecking = false;
-              AppLog.d('topup_check_unavailable');
-            });
-    _checks[record.key] = task;
-    unawaited(
-      task.whenComplete(() {
-        _checks.remove(record.key);
-        final current = _records[record.key];
-        if (continueChecking && current != null) {
-          _schedule(current);
-        }
-      }),
-    );
+  void _startCheck(String key) {
+    if (!_active || _checks.containsKey(key)) return;
+    _checks[key] = _runCheck(key).then<void>((progressed) {
+      _checks.remove(key);
+      final current = _records[key];
+      if (progressed && current != null) _schedule(current);
+    });
   }
 
-  Future<void> _checkPayment(TopupRecord before) async {
-    if (before.checkCount >= limit) {
-      return;
-    }
-    final count = before.checkCount + 1;
-    final record = before.update(
-      checkCount: count,
-      checkAt: _now() + delay(count),
-    );
-    // 先持久消费次数；最后一轮进程退出也不追加第31轮。 / First, the number of persistent consumptions; the last round of withdrawal does not add the 31st round.
-    await store.save(record, before: before);
-    _records[record.key] = record;
-    try {
-      final proof = await api.verifyPayment(
-        record,
-        isActive: () => _active && !_deleted.contains(record.key),
-      );
-      if (!_active || _deleted.contains(record.key)) {
+  Future<bool> _runCheck(String key) async {
+    TopupRecord? started;
+    TopupCheck? phase;
+    await _queue(() async {
+      final current = _records[key];
+      phase = current?.nextCheck;
+      if (current == null ||
+          phase == null ||
+          current.checkCount >= limit ||
+          current.failureCode == 'arrival_unresolved') {
         return;
       }
-      final paid = await store.markPaid(record, proof);
-      _records[record.key] = paid.record;
-      await issue(paid);
-    } on Object {
-      if (!_active || _deleted.contains(record.key)) {
-        return;
-      }
-      final current = _records[record.key] ?? record;
-      if (current.progress != TopupProgress.pending ||
-          current.txid != record.txid) {
-        return;
-      }
+      final count = current.checkCount + 1;
+      final now = _now();
       final next = current.update(
-        checkAt: _now() + delay(count),
-        failureCode: count == limit ? 'payment_failed' : null,
+        requestAt:
+            current.requestAt ??
+            (now < current.payment.createdAt ? current.payment.createdAt : now),
+        checkCount: count,
+        checkAt: now + delay(count),
       );
       await store.save(next, before: current);
-      _records[record.key] = next;
-    }
-  }
-
-  /// 唯一confirm能力仅消费一次，之后只读取原订单status。 / Consume the sole confirm capability once; afterward, only read the original order's status.
-  Future<void> issue(PaidTopupOrder paid) async {
-    final record = paid.record;
-    start();
-    _records.putIfAbsent(record.key, () => record);
+      _records[key] = started = next;
+    });
+    final record = started;
+    final stage = phase;
+    if (record == null || stage == null) return false;
+    var stop = false;
     try {
-      final receipt = await api.requestIssuance(paid, notify: notify);
-      await _accept(record.key, receipt);
+      switch (stage) {
+        case TopupCheck.acceptance:
+          var submitted = record;
+          if (submitted.payer == null) {
+            final payer = await _originalPayer(submitted, submitted.txid!);
+            await _queue(() async {
+              final current = _records[key];
+              if (current == null || current.nextCheck != stage) return;
+              final next = current.update(payer: payer);
+              await store.save(next, before: current);
+              _records[key] = submitted = next;
+            });
+          }
+          if (!_active || _deleted.contains(key)) return false;
+          await _accept(
+            key,
+            await api.requestIssuance(submitted, notify: notify),
+          );
+        case TopupCheck.payment:
+          final proof = await api.verifyPayment(
+            record,
+            isActive: () => _active && !_deleted.contains(key),
+          );
+          await _queue(() async {
+            final current = _records[key];
+            if (current == null || current.nextCheck != stage) return;
+            _records[key] = await store.markPaid(current, proof);
+          });
+        case TopupCheck.arrival:
+          await _checkArrival(key, record);
+      }
+    } on TopupApiException catch (error) {
+      stop = stage == TopupCheck.acceptance && error.rejected;
     } on Object {
-      if (_records[record.key]?.receipt == null) {
-        await _unresolved(record.key);
-      }
-    } finally {
-      final current = _records[record.key];
-      if (current != null) {
-        _schedule(current);
-      }
+      AppLog.d('topup_check_unavailable');
     }
+    await _endRound(key, stage, stop: stop);
+    _ack(key);
+    return true;
   }
 
-  Future<void> _accept(String key, TopupReceipt receipt) => _queue(() async {
+  Future<void> _endRound(String key, TopupCheck phase, {required bool stop}) =>
+      _queue(() async {
+        final current = _records[key];
+        if (current == null ||
+            current.nextCheck != phase ||
+            current.failureCode == 'arrival_unresolved') {
+          return;
+        }
+        final next = stop || current.checkCount >= limit
+            ? current.update(
+                failureCode: switch (phase) {
+                  TopupCheck.acceptance => 'issuance_request_unresolved',
+                  TopupCheck.payment => 'payment_failed',
+                  TopupCheck.arrival => 'arrival_unresolved',
+                },
+              )
+            : current.update(checkAt: _now() + delay(current.checkCount));
+        await store.save(next, before: current);
+        _records[key] = next;
+      });
+
+  Future<void> _checkArrival(String key, TopupRecord record) async {
+    if (record.receipt?.gmbBlockNumber == null) {
+      await _accept(key, await api.recover(record, notify: notify));
+    }
     final current = _records[key];
-    if (_deleted.contains(key) || current == null) return;
+    final read = _readArrival;
+    if (!_active ||
+        current == null ||
+        !current.isPaid ||
+        read == null ||
+        current.progress == TopupProgress.completed) {
+      return;
+    }
+    final receipt = current.receipt;
+    final block = receipt?.gmbBlockNumber;
+    final hash = receipt?.gmbTxHash;
+    if (receipt?.sealed != true ||
+        receipt?.state != 'paid' ||
+        block == null ||
+        hash == null) {
+      return;
+    }
+    final event = await read(current.payment.accountId, hash, block);
+    if (event == null) return;
+    await _queue(() async {
+      final latest = _records[key];
+      if (latest == null || latest.progress == TopupProgress.completed) return;
+      _records[key] = await store.confirmArrival(latest, event);
+    });
+  }
+
+  Future<void> _accept(String key, TopupReceipt receipt) =>
+      _queue(() => _saveReceipt(key, receipt));
+
+  Future<void> _saveReceipt(String key, TopupReceipt receipt) async {
+    final current = _records[key];
+    if (current == null || _deleted.contains(key)) return;
     final prior = current.receipt;
-    if (prior != null && prior.sealed && !receipt.isIssueSuccess(prior)) {
+    if (prior != null &&
+        (receipt.revision < prior.revision ||
+            prior.sealed &&
+                !prior.sameResult(receipt) &&
+                !receipt.isIssueSuccess(prior) ||
+            prior.acknowledged &&
+                prior.sameResult(receipt) &&
+                !receipt.acknowledged)) {
       return;
     }
     _records[key] = await store.acceptReceipt(current, receipt);
-    if (_records[key]?.receipt?.sealed == true) {
-      _ack(key);
-    }
-  });
-  Future<void> _unresolved(String key) => _queue(() async {
-    final current = _records[key];
-    if (_deleted.contains(key) ||
-        current == null ||
-        current.progress != TopupProgress.paid ||
-        current.receipt?.sealed == true ||
-        current.failureCode == 'issuance_request_unresolved') {
-      return;
-    }
-    final next = current.update(failureCode: 'issuance_request_unresolved');
-    await store.save(next, before: current);
-    _records[key] = next;
-  });
-  Future<void> _checkResult(TopupRecord before) async {
-    if (before.checkCount >= limit ||
-        !before.isPaid ||
-        before.receipt?.sealed == true) {
-      return;
-    }
-    final count = before.checkCount + 1;
-    final record = before.update(
-      checkCount: count,
-      checkAt: _now() + delay(count),
-    );
-    await store.save(record, before: before);
-    _records[record.key] = record;
-    try {
-      await _accept(record.key, await api.recover(record, notify: notify));
-    } on Object {
-      AppLog.d('topup_restore_unavailable');
-    }
-    final current = _records[record.key];
-    if (!_active ||
-        _deleted.contains(record.key) ||
-        current == null ||
-        current.receipt?.sealed == true) {
-      return;
-    }
-    if (count == limit) {
-      await _unresolved(record.key);
-    } else {
-      final next = current.update(checkAt: _now() + delay(count));
-      await store.save(next, before: current);
-      _records[record.key] = next;
-    }
   }
 
   Future<bool> receive(Map<String, dynamic> payload) async {
-    if (payload['kind'] != 'topup_result') {
-      return false;
-    }
+    if (payload['kind'] != 'topup_result') return false;
     await _queue(() async {
       await _load();
       final result = payload['result'];
-      if (result is! Map) {
-        return;
+      if (result is! Map) return;
+      final key = '${result['service_origin']}|${result['order_id']}';
+      final prior = _records[key]?.receipt;
+      if (prior == null) return;
+      await _saveReceipt(key, TopupReceipt.notification(payload, prior));
+      final current = _records[key];
+      if (current != null) {
+        if (current.failureCode == 'arrival_unresolved' &&
+            current.receipt?.isIssueSuccess(prior) == true) {
+          unawaited(refreshIssue(current));
+        } else {
+          _schedule(current);
+        }
       }
-      final key = '${result['service_origin']}|${result['order_id']}',
-          record =
-              _records['${result['service_origin']}|${result['order_id']}'];
-      if (record == null || !record.isPaid || record.receipt == null) {
-        return;
-      }
-      _records[key] = await store.acceptReceipt(
-        record,
-        TopupReceipt.notification(payload, record.receipt!),
-      );
       _ack(key);
     });
     return true;
   }
 
   void _ack(String key) {
-    if (!_active || !_acknowledging.add(key)) {
+    final record = _records[key];
+    if (!_active ||
+        record == null ||
+        !record.isPaid ||
+        record.receipt?.sealed != true ||
+        record.receipt?.acknowledged == true ||
+        _acks.containsKey(key)) {
       return;
     }
-    unawaited(
-      _queue(() async {
-        try {
-          final record = _records[key];
-          if (record == null ||
-              !record.isPaid ||
-              record.receipt?.sealed != true ||
-              record.receipt?.acknowledged == true) {
-            return;
+    _acks[key] =
+        () async {
+          try {
+            final receipt = await api.recover(
+              record,
+              acknowledge: true,
+              notify: notify,
+            );
+            if (receipt.acknowledged) await _accept(key, receipt);
+          } on Object {
+            AppLog.d('topup_restore_unavailable');
           }
-          final receipt = await api.recover(
-            record,
-            acknowledge: true,
-            notify: notify,
-          );
-          if (!_active || _deleted.contains(key)) {
-            return;
-          }
-          if (!receipt.acknowledged) {
-            throw const FormatException('服务端未确认ACK');
-          }
-          _records[key] = await store.acceptReceipt(record, receipt);
-        } finally {
-          _acknowledging.remove(key);
-        }
-      }),
-    );
+        }().whenComplete(() {
+          _acks.remove(key);
+        });
   }
 
-  /// 恢复只续用持久次数和到期时刻；已验真阶段不重查。 / Restore only the persistent number of times and the expiration time; the verification stage will not be rechecked.
-  /// 打开已超限的原单时只读一次结果，后台验收仍按原次数停止。
+  /// 手动补发完成后，打开原单可核对同一笔到账，不重置后台轮次。
   Future<void> refreshIssue(TopupRecord record) async {
     if (!record.isPaid ||
-        record.receipt?.canReceiveIssue != true && record.checkCount < limit ||
-        record.progress == TopupProgress.completed) {
+        record.progress == TopupProgress.completed ||
+        record.receipt?.canReceiveIssue != true && record.checkCount < limit) {
       return;
     }
     try {
       await _load();
-      await _accept(record.key, await api.recover(record, notify: notify));
+      await _checkArrival(record.key, _records[record.key] ?? record);
+      _ack(record.key);
     } on Object {
       AppLog.d('topup_restore_unavailable');
     }
@@ -589,32 +566,24 @@ class TopupUpdates {
   Future<void> resume() => _restoring ??=
       () async {
             await _load();
-            if (!_active) {
-              return;
-            }
+            if (!_active) return;
             for (final record in _records.values.toList()) {
-              if (record.receipt?.canReceiveIssue == true) {
-                await refreshIssue(record);
-              } else if (record.receipt?.sealed == true) {
-                if (record.isPaid && record.receipt?.acknowledged == false) {
-                  _ack(record.key);
-                }
-              } else {
-                _schedule(record);
-              }
+              _schedule(record);
+              _ack(record.key);
             }
-            await Future.wait(_checks.values.toList());
+            await Future.wait([..._checks.values, ..._acks.values]);
             await _tail;
           }()
           .catchError((Object _) {
             AppLog.d('topup_restore_unavailable');
           })
           .whenComplete(() => _restoring = null);
+
   Future<void> settle() async {
     do {
-      await Future.wait(_checks.values.toList());
+      await Future.wait([..._checks.values, ..._acks.values]);
       await _tail;
-    } while (_checks.isNotEmpty);
+    } while (_checks.isNotEmpty || _acks.isNotEmpty);
   }
 
   Future<void> close() async {
@@ -625,7 +594,7 @@ class TopupUpdates {
     _timers.clear();
     api.close();
     await _changes?.cancel();
-    await Future.wait(_checks.values.toList());
+    await Future.wait([..._checks.values, ..._acks.values]);
     await _tail;
   }
 }

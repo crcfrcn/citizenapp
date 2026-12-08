@@ -2,10 +2,13 @@
 
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/material.dart';
-import 'package:citizen_multisig/data.dart'
+import 'package:citizen_multisig/data.dart' show MultisigTransferCache;
+import 'package:citizen_citizen/proposal.dart'
     show
-        MultisigTransferCache,
+        GovernanceProposalFeed,
         MultisigTransferProposalDetailKeys,
+        ProposalContext,
+        ProposalWithDetail,
         SafetyFundProposalInfo,
         SweepProposalInfo,
         TransferProposalInfo;
@@ -13,9 +16,7 @@ import 'package:citizen_multisig/detail.dart'
     show MultisigTransferDetailPage, MultisigTransferKind;
 
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_citizen/institution/data.dart' show InstitutionInfo;
-import 'package:citizen_citizen/proposal/data.dart'
-    show ProposalContext, ProposalWithDetail;
+import 'package:citizen_citizen/institution.dart' show InstitutionInfo;
 
 // 向提案列表提供多签业务标题、摘要、详情导航及缓存操作。 / Provide multi-sign business title, summary, detailed navigation and cache operation to the proposal list.
 
@@ -185,7 +186,7 @@ class MultisigTransferProposalAdapter {
 }
 
 /// 多签转账模块导出的提案数据源适配器。 / The proposal data source adapter exported by the multi-sign transfer module.
-class MultisigTransferProposalFeed {
+class MultisigTransferProposalFeed implements GovernanceProposalFeed {
   MultisigTransferProposalFeed({required MultisigTransferService service})
     : _service = service;
 
@@ -200,6 +201,7 @@ class MultisigTransferProposalFeed {
 
   /// 批量读取与快照 统一提案查询入口:当前年全部提案,进程内共享缓存(TTL 20s)。 / Batch reading and snapshot unified proposal query entrance: all proposals in the current year, shared cache in the process (TTL 20s).
   /// 公民-提案 / 机构详情 / 个人多签同周期复用同一份,避免各页面重复查链。 / Citizen-Proposal / Institutional Details / Individualsign more than one and reuse the same copy in the same cycle to avoid duplicate links on each page.
+  @override
   Future<List<ProposalWithDetail>> currentYearProposals({
     bool forceRefresh = false,
   }) {
@@ -224,6 +226,7 @@ class MultisigTransferProposalFeed {
   }
 
   /// 机构页可见提案:从共享年缓存客户端过滤(本机构内部提案 ∪ 联合投票)。 / Proposals can be seen on the agency page: filtered from the shared year cache client (the internal proposal of the institution ∪ joint voting).
+  @override
   Future<List<ProposalWithDetail>> fetchInstitutionVisibleProposals(
     InstitutionInfo institution, {
     bool forceRefresh = false,
@@ -232,6 +235,7 @@ class MultisigTransferProposalFeed {
     return _service.filterInstitutionVisible(all, institution);
   }
 
+  @override
   Future<List<ProposalWithDetail>> bootstrapAt(
     CitizenBlockRef block, {
     void Function(BigInt)? onDetailFailure,
@@ -240,6 +244,7 @@ class MultisigTransferProposalFeed {
     onDetailFailure: onDetailFailure,
   );
 
+  @override
   Future<List<ProposalWithDetail>> proposalsAt(
     CitizenBlockRef block,
     List<BigInt> ids, {
@@ -269,6 +274,7 @@ class MultisigTransferProposalFeed {
     return _service.filterGovernanceIds(all, codes);
   }
 
+  @override
   Future<List<ProposalWithDetail>> fetchProposalsByIds(List<BigInt> ids) {
     return _service.fetchProposalsByIds(ids);
   }

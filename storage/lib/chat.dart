@@ -6,7 +6,7 @@ import 'package:isar_community/isar.dart';
 
 import 'core.dart';
 
-import 'package:citizen_system/security/storage.dart';
+import 'package:citizen_system/security.dart';
 part 'chat.g.dart';
 
 // 定义本机聊天会话、消息、发送队列、媒体及设备路由存储。 / Define local chat sessions, messages, sending queues, media and device routing storage.

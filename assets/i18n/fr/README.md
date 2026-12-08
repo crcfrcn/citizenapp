@@ -55,7 +55,7 @@ La création d'un portefeuille ne confère pas automatiquement la citoyenneté o
 | Mon → Membre｜S'abonner | Abonnement de membre, de créateur et statut de service correspondant |
 | Mon → Paramètres | Verrouillage d'application, plage de messages privés, plage de visibilité de la page d'accueil, liste noire, etc. |
 
-Le portail correspondant de la banque de compensation gère la reliure, le dépôt, le retrait et le remplacement en fonction de l'activité actuellement prise en charge. La recharge de Stablecoin nécessite la vérification des actifs, du réseau, des informations de paiement et des résultats de paiement réels ; la confirmation de la signature des informations de recharge et le paiement effectif sont complétés séparément.
+Les paramètres de la banque de compensation sont actuellement indisponibles. La recharge de Stablecoin nécessite la vérification des actifs, du réseau, des informations de paiement et des résultats de paiement réels ; la confirmation de la signature des informations de recharge et le paiement effectif sont complétés séparément.
 
 <a id="signing"></a>
 
@@ -110,12 +110,15 @@ L’entrée de test du produit est [`lib/test/run.mjs`](../../../lib/test/run.mj
 | chemin | Responsabilités |
 |---|---|
 | [`lib/`](../../../lib/) | Lancement d'applications, navigation, sécurité et planification des tests |
-| [`wallet/`](../../../wallet/)、[`onchain/`](../../../onchain/)、[`chain/`](../../../chain/) | Page de portefeuille, transactions en chaîne et accès en lecture en chaîne |
-| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Portail de profil d'utilisateur, d'identité, d'adhésion et d'affaires publiques institutionnelles |
+| [`wallet/`](../../../wallet/)、[`chain/`](../../../chain/) | Portefeuille, transferts sur la chaîne, compensation hors chaîne et lecture des données de la chaîne |
+| [`user/`](../../../user/)、[`citizen/`](../../../citizen/) | Profils utilisateur, identité, sessions et affaires publiques des institutions |
+| [`membership/`](../../../membership/) | Adhésion, abonnements aux créateurs et reçus d’utilisation |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Interaction personnelle multi-signature avec des fonds institutionnels |
-| [`chat/`](../../../chat/)、[`network/`](../../../network/)、[`storage/`](../../../storage/) | Communications, protocoles réseau et stockage local |
+| [`system/`](../../../system/) | Intégration de CitizenSDK, HTTPS partagé, authentification des requêtes et types de session |
+| [`chat/`](../../../chat/) | Discussions, messages et transfert de médias · [protocole de discussion](../../../chat/proto/) |
+| [`storage/`](../../../storage/) | Stockage local |
 | [`8964/`](../../../8964/) | Carré et Création |
-| [`offchain/`](../../../offchain/)、[`topup/`](../../../topup/) | Compensation du paiement et interaction de recharge |
+| [`topup/`](../../../topup/) | Recharges en stablecoins |
 | [`android/`](../../../android/)、[`ios/`](../../../ios/) | Capacités natives de saisie et de périphérique de la plateforme |
 
 ## Documentation et produits associés

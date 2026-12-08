@@ -12,13 +12,10 @@ environment:
 dependencies:
   language:
     path: ../../citizenchain/crates/language
-  citizen_user: any
   citizen_assets: any
-  citizen_scanner: any
   citizen_storage: any
   citizen_system: any
-  citizen_multisig: any
-  citizen_widgets: any
+  citizen_chain: any
   flutter:
     sdk: flutter
   flutter_svg: ^2.3.0
@@ -28,7 +25,7 @@ dependencies:
   webview_flutter: ^4.13.0
 
 dev_dependencies:
+  citizen_user: any
   polkadart: 0.7.3
-  citizen_testing: any
   flutter_test:
     sdk: flutter

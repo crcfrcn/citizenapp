@@ -9,7 +9,7 @@ import 'package:citizen_personal/members.dart';
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 原用例所属：personal/test/personal_manage_service_test.dart / The original use case belongs to: personal/test/personal_manage_service_test.dart

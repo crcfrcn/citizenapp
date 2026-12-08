@@ -1,0 +1,114 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:citizen_membership/membership.dart';
+import 'fixtures.dart';
+import 'package:citizen_system/session.dart' show SquareApiException;
+import 'package:citizen_user/user.dart' show SquareApiClient;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+void main() {
+  test('同一会话合并并行资源请求并复用有效许可', () async {
+    final sessions = ResourceSessions();
+    final response = Completer<http.Response>();
+    var gets = 0;
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api',
+      httpClient: MockClient((request) {
+        gets++;
+        return response.future;
+      }),
+    );
+    final service = SubscriptionService(
+      identityResolver: ResourceIdentity(),
+      getWalletState: () => throw StateError('资源预检不读钱包'),
+      api: api,
+    );
+    addTearDown(api.close);
+    final one = service.authorizeResources(sessions.session);
+    final two = service.authorizeResources(sessions.session);
+    await Future<void>.delayed(Duration.zero);
+    expect(gets, 1);
+    response.complete(
+      http.Response(jsonEncode(resourceAuthorizationFixture()), 200),
+    );
+    final values = await Future.wait([one, two]);
+    expect(identical(values[0], values[1]), isTrue);
+    expect(
+      (await service.authorizeResources(sessions.session)).allowed,
+      isTrue,
+    );
+    expect(gets, 1);
+    MembershipAccess.invalidateCitizenAccount(sessions.session.accountId);
+  });
+  test('临时故障退避期间复用失败，五秒后允许重试', () async {
+    final sessions = ResourceSessions();
+    var now = 2000000, gets = 0;
+    MembershipAccess.nowForTesting = () => now;
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api',
+      httpClient: MockClient((request) async {
+        gets++;
+        return gets == 1
+            ? http.Response('{"is_ok":false,"error_code":"unavailable"}', 503)
+            : http.Response(jsonEncode(resourceAuthorizationFixture()), 200);
+      }),
+    );
+    final service = SubscriptionService(
+      identityResolver: ResourceIdentity(),
+      getWalletState: () => throw StateError('资源预检不读钱包'),
+      api: api,
+    );
+    addTearDown(() {
+      api.close();
+      MembershipAccess.invalidateCitizenAccount(sessions.session.accountId);
+      MembershipAccess.nowForTesting = null;
+    });
+    await expectLater(
+      service.authorizeResources(sessions.session),
+      throwsA(isA<SquareApiException>()),
+    );
+    await expectLater(
+      service.authorizeResources(sessions.session, forceRefresh: true),
+      throwsA(isA<SquareApiException>()),
+    );
+    expect(gets, 1);
+    now += 5000;
+    expect(
+      (await service.authorizeResources(sessions.session)).allowed,
+      isTrue,
+    );
+    expect(gets, 2);
+  });
+  test('身份失效后的迟到资源响应不能恢复旧权限', () async {
+    final sessions = ResourceSessions();
+    final response = Completer<http.Response>();
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api',
+      httpClient: MockClient((request) => response.future),
+    );
+    final service = SubscriptionService(
+      identityResolver: ResourceIdentity(),
+      getWalletState: () => throw StateError('资源预检不读钱包'),
+      api: api,
+    );
+    addTearDown(api.close);
+    final pending = service.authorizeResources(sessions.session);
+    final rejected = expectLater(
+      pending,
+      throwsA(isA<SubscriptionException>()),
+    );
+    await Future<void>.delayed(Duration.zero);
+    MembershipAccess.invalidateCitizenAccount(sessions.session.accountId);
+    response.complete(
+      http.Response(jsonEncode(resourceAuthorizationFixture()), 200),
+    );
+    await rejected;
+    expect(
+      MembershipAccess.chatAuthorizedFor(sessions.session.cidNumber),
+      isFalse,
+    );
+  });
+}

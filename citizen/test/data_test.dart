@@ -1,6 +1,6 @@
 // 验证账户派生及金标。 / Verify the account derivative and golden fixtures.
 
-import 'package:citizen_testing/sdk.dart' show testCitizenNetwork;
+import '../../system/test/sdk.dart' show testCitizenNetwork;
 import 'package:citizen_system/sdk.dart';
 
 import 'dart:convert';

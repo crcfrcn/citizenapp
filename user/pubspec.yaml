@@ -10,19 +10,15 @@ environment:
 
 # 本包公开接口的真实依赖；上游约束沿用产品原锁。 / The real dependence of the public interface of this package; the upstream constraint follows the original lockfile of the product.
 dependencies:
+  citizen_membership: any
   language:
     path: ../../citizenchain/crates/language
   citizen_chain: any
   citizen_assets: any
   citizen_citizen: any
-  citizen_network: any
-  citizen_scanner: any
-  citizen_square: any
   citizen_storage: any
   citizen_system: any
-  citizen_offchain: any
   citizen_topup: any
-  citizen_wallet: any
   crypto: 3.0.7
   lpinyin: 2.0.3
   flutter:
@@ -38,8 +34,8 @@ dependencies:
   shared_preferences: ^2.5.5
   webview_flutter: ^4.13.0
 
-  chat: any
 dev_dependencies:
-  citizen_testing: any
+  citizen_square: any
+  citizen_chat: any
   flutter_test:
     sdk: flutter

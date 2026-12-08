@@ -1,30 +1,34 @@
+import 'package:citizen_system/session.dart'
+    show SquareApiException, SquareSession, SquareSessionStatus;
+import 'package:citizen_user/user.dart' show UserMembershipHost;
+import 'package:citizen_membership/membership.dart';
 // 验证聊天Tab及既有交互。 / Verify the chat Tab and the existing interaction.
 
-import 'package:citizen_testing/membership.dart';
+import '../../membership/test/fixtures.dart';
 import 'package:flutter/services.dart';
-import 'package:citizen_system/security/access.dart';
+import 'package:citizen_system/security.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:citizen_testing/chat/authentication.dart';
+import '../../chat/test/authentication.dart';
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:citizen_user/context.dart'
+import 'package:citizen_user/user.dart'
     show IdentityBinding, CurrentUser, CurrentUserContext;
-import 'package:citizen_testing/database.dart';
+import '../../storage/test/database.dart';
 import 'package:flutter/material.dart';
-import 'package:citizen_testing/language.dart';
+import '../../system/test/language.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_user/identity/state.dart'
+import 'package:citizen_user/user.dart'
     show FinalizedIdentity, FinalizedIdentityResolver, CidBusinessGate;
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/profile/data.dart'
+import 'package:citizen_user/user.dart'
     show
         CitizenProfile,
         CitizenProfileCard,
@@ -36,22 +40,15 @@ import 'package:citizen_user/profile/data.dart'
         CitizenProfileMediaSnapshot,
         CitizenProfileRevisionEvent;
 
-import 'package:citizen_user/identity/session.dart'
-    show SquareSessionProvider, SquareSessionResolution, SquareSessionStatus;
+import 'package:citizen_user/user.dart'
+    show SquareSessionProvider, SquareSessionResolution;
 import 'package:citizenapp/main.dart' show AppShell;
-import 'package:citizen_user/profile/page.dart' show ProfileAvatar;
-import 'package:citizen_user/api.dart'
-    show
-        SquareApiClient,
-        SquareApiException,
-        SquareResourceAuthorization,
-        SquareSession;
-import 'package:chat/chat.dart';
+import 'package:citizen_user/user.dart' show ProfileAvatar;
+import 'package:citizen_user/user.dart' show SquareApiClient;
+import 'package:citizen_chat/chat.dart';
 
-import 'package:citizen_user/membership/service.dart' show SubscriptionService;
-import 'package:citizen_user/contacts/service.dart'
-    show UserContact, UserContactService;
-import 'package:citizen_user/security.dart' show AccountSecurityService;
+import 'package:citizen_user/user.dart' show UserContact, UserContactService;
+import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:citizen_system/theme.dart';
 
 // 验证聊天自动准备、会话与附件许可隔离及错误可重试界面。 / Verify the chat automatic preparation, session and attachment license isolation and error retry interface.
@@ -88,9 +85,10 @@ const _peerProfile = CitizenProfile(
 );
 
 void main() {
+  MembershipHost.current = const UserMembershipHost();
   setUp(() {
     // 公民会话与附件会员许可分别提供，普通贴纸不以会员额度证明身份。 / The citizen session and the attached member license are provided separately, and ordinary stickers are not certified by the membership quota.
-    SubscriptionService.rememberCitizenSession(
+    MembershipAccess.rememberCitizenSession(
       SquareSession(
         deviceId: testMlsDeviceId,
         sessionToken: 'synthetic-chat-session',
@@ -321,7 +319,7 @@ void main() {
       accountId: provider.value.accountId,
       displayName: 'A',
     );
-    SubscriptionService.invalidateCitizenAccount(account.accountId);
+    MembershipAccess.invalidateCitizenAccount(account.accountId);
     expect(
       await capability.prepareAttachment(
         account,
@@ -942,6 +940,24 @@ void main() {
       ),
     );
     await settleLocal(tester);
+    final loadedAvatar = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is FileImage &&
+            (widget.image as FileImage).file.path == media.path,
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is RawImage && widget.image != null,
+      ),
+    );
+    // 模拟已解码的临时文件失效，避免删除操作与首次读图竞争。
+    for (var attempt = 0;
+        attempt < 20 && loadedAvatar.evaluate().isEmpty;
+        attempt++) {
+      await settleLocal(tester);
+    }
+    expect(loadedAvatar, findsOneWidget);
     final reads = media.reads;
     expect(File(media.path).existsSync(), isTrue);
     await tester.runAsync(() => File(media.path).delete());
@@ -2375,7 +2391,7 @@ class _ChatMembergateApi extends SquareApiClient {
   @override
   Future<SquareResourceAuthorization> fetchResourceAuthorization(
     SquareSession session,
-  ) async => SquareApiClient.decodeResourceAuthorization(
+  ) async => MembershipApi.decodeResourceAuthorization(
     resourceAuthorizationFixture(
       validUntil: DateTime.now().millisecondsSinceEpoch + 60000,
     ),

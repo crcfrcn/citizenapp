@@ -47,8 +47,6 @@ flutter:
     - icons/usdc.svg
     - icons/usdt.svg
     - icons/ethereum.svg
-    - icons/base.svg
-    - icons/bnb.svg
     - icons/icons8-96.png
     - icons/icons8-64.png
   fonts:

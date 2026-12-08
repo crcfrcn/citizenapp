@@ -9,42 +9,33 @@ environment:
 workspace:
   - chain
   - user
+  - membership
   - wallet
-  - onchain
   - multisig
   - personal
-  - offchain
   - topup
   - citizen
   - '8964'
   - chat
-  - network
-  - scanner
   - storage
   - system
-  - widgets
   - assets
-  - testing
 
 dependencies:
+  citizen_membership: any
   language:
     path: ../citizenchain/crates/language
   citizen_chain: any
   citizen_user: any
   citizen_wallet: any
-  citizen_onchain: any
   citizen_multisig: any
   citizen_personal: any
-  citizen_offchain: any
   citizen_topup: any
   citizen_citizen: any
   citizen_square: any
-  chat: any
-  citizen_network: any
-  citizen_scanner: any
+  citizen_chat: any
   citizen_storage: any
   citizen_system: any
-  citizen_widgets: any
   citizen_assets: any
   flutter:
     sdk: flutter
@@ -58,10 +49,6 @@ dependencies:
   # QR协议、图像编码/识别及采集只由CitizenSDK提供，App仅绘制原界面。 / QR protocol, image coding/identification and acquisition are only provided by CitizenSDK, and the App only draws the original interface.
   flutter_svg: ^2.3.0
   local_auth: ^3.0.2
-  # 生物识别对话框文案本地化需要直接引用消息类(local_auth 不再导出它们)。 / The localization of the copy of the biometric dialog box requires direct reference to message classes (local_auth no longer exports them).
-  # 版本跟随 local_auth 的传递依赖,不单独升级。 / The version follows the transmission dependency of local_auth and does not upgrade separately.
-  local_auth_android: 2.0.9
-  local_auth_darwin: ^2.0.0
   image_picker: ^1.2.3
   # 发布页统一相册：双端同一网格，支持图片数量上限及“多图或单视频”选择中互斥。 / Release page unified album: the same grid at both ends, supporting the upper limit of the number of pictures and mutual exclusion in the selection of "multiple pictures or single video".
   wechat_assets_picker: ^10.1.2
@@ -76,9 +63,6 @@ dependencies:
   saver_gallery: 5.1.0
   # CitizenApp 不实现 sr25519；钱包签名与验签全部由 CitizenSDK 提供。 / CitizenApp does not implement sr25519; wallet signature and signature verification are all provided by CitizenSDK.
   path: ^1.9.1
-  flutter_chat_ui: ^2.11.1
-  flutter_chat_core: ^2.9.0
-  # Chat 自绘 Composer 通过现有 flutter_chat_ui Provider 同步输入栏高度。 / Chat self-painted Composer synchronizes the height of the input bar through the existing flutter_chat_ui Provider.
   provider: ^6.1.5+1
   url_launcher: ^6.3.1
   firebase_core: ^4.11.0
@@ -91,7 +75,6 @@ dependencies:
   flutter_quill: 11.5.1
 dev_dependencies:
   polkadart: 0.7.3
-  citizen_testing: any
   integration_test:
     sdk: flutter
   flutter_test:

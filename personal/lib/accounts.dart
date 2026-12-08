@@ -3,14 +3,13 @@
 import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_citizen/proposal/service.dart'
-    show ProposalQueryService;
-import 'package:citizen_scanner/sign.dart';
+import 'package:citizen_citizen/proposal.dart' show ProposalQueryService;
+import 'package:citizen_system/sign.dart';
 import 'package:citizen_storage/user.dart' as wallet_store;
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_widgets/balance.dart';
+import 'package:citizen_chain/balance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:isar_community/isar.dart';

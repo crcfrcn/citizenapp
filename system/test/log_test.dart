@@ -1,4 +1,4 @@
-// 验证原日志行为。 / Verify the behavior of the original log.
+// 验证日志输出、过滤和保留规则。
 
 import 'dart:async';
 import 'package:citizen_system/log.dart';
@@ -96,7 +96,7 @@ void main() {
           stage: 'cache_version',
           error: StateError('旧资料不能覆盖较新的本地版本'),
           stackTrace: StackTrace.fromString(
-            '#0 CitizenProfileCache._commit (package:citizen_user/profile/data.dart:276:11)',
+            '#0 CitizenProfileCache._commit (package:citizen_user/user.dart:276:11)',
           ),
           localVersion: 1793472841955,
           remoteVersion: 0,
@@ -115,7 +115,7 @@ void main() {
       );
       expect(
         lines.last,
-        contains('package:citizen_user/profile/data.dart:276:11'),
+        contains('package:citizen_user/user.dart:276:11'),
       );
     },
   );

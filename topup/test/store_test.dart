@@ -4,16 +4,16 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:citizen_testing/reference_keyring.dart';
+import './keyring.dart';
+import '../../system/test/sdk.dart' show TestSdkBoundary;
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' as storage;
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:citizen_testing/database.dart';
-import 'package:citizen_testing/fixture.dart';
-import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
+import '../../storage/test/database.dart';
+import '../../system/test/fixture.dart';
+import 'package:citizen_wallet/history.dart' show LocalTxStore;
 import 'package:citizen_topup/store.dart';
 import 'package:citizen_topup/data.dart';
 import 'package:citizen_topup/api.dart';
@@ -79,6 +79,8 @@ void main() {
   late TopupRecord record;
   late TopupStore store;
   setUp(() {
+    final sdk = TestSdkBoundary()..install();
+    addTearDown(sdk.dispose);
     store = TopupStore();
     final catalog = TopupConfig.local();
     record = TopupRecord.signed(
@@ -86,7 +88,7 @@ void main() {
         TopupSelection(
           token: 'USDC',
           package: catalog.packageById('pkg_10'),
-          network: TopupNetwork.base,
+          network: TopupNetwork.ethereum,
         ),
         '0x${'04' * 32}',
       ),
@@ -101,7 +103,7 @@ void main() {
       TopupSelection(
         token: 'USDC',
         package: catalog.packageById('pkg_10'),
-        network: TopupNetwork.base,
+        network: TopupNetwork.ethereum,
       ),
       '0x${'04' * 32}',
     );
@@ -158,21 +160,6 @@ void main() {
     return sent;
   }
 
-  test('广播回执可先保存哈希，验款后同一事务固化真实付款人及已支付', () async {
-    await store.save(record);
-    final sent = record.update(
-      wire: 'synthetic original transaction',
-      txid: '0x${'02' * 32}',
-    );
-    await store.save(sent, before: record);
-    expect(TopupRecord.decode(sent.encode()).payer, isNull);
-    final verified = proof(sent.update(payer: '0x${'01' * 20}'));
-    final paid = await store.markPaid(sent, verified);
-    expect(paid.record.payer, verified.payer);
-    expect(paid.record.isPaid, true);
-    expect(paid.record.progress, TopupProgress.paid);
-    expect(paid.record.request()['payer_address'], verified.payer);
-  });
   Map<String, dynamic> response(TopupRecord paid, {String? publicKey}) => {
     'is_ok': true,
     'order_id': paid.payment.orderId,
@@ -190,7 +177,11 @@ void main() {
     'result': null,
     'result_signature': null,
   };
-  Future<TopupReceipt> sealed(TopupRecord paid, {String state = 'paid', int revision = 4}) async {
+  Future<TopupReceipt> sealed(
+    TopupRecord paid, {
+    String state = 'paid',
+    int revision = 4,
+  }) async {
     // 官方公开开发向量；不连接网络，不使用任何环境签名账户。 / Officially open to develop vectors; do not connect to the network and do not use any environment signature accounts.
     final pair = await ReferenceKeyring().fromUri('//Alice');
     String hex(List<int> bytes) =>
@@ -218,6 +209,7 @@ void main() {
       'auto_final': true,
       'chain_state': result['chain_state'],
       'gmb_tx_hash': result['gmb_tx_hash'],
+      'gmb_block_number': state == 'paid' ? 10 : null,
       'exception_reason': result['exception_reason'],
       'result': result,
       'result_signature': '0x${'00' * 64}',
@@ -229,67 +221,125 @@ void main() {
     return TopupReceipt.fromJson(body);
   }
 
-  Future<TopupRecord> accepted(TopupRecord sent, TopupReceipt result) async {
-    final saved = await store.markPaid(sent, proof(sent));
+  Future<TopupRecord> requesting(TopupRecord sent) async {
+    final pending = sent.update(requestAt: sent.payment.createdAt);
+    await store.save(pending, before: sent);
+    return pending;
+  }
+
+  Future<TopupRecord> acknowledged(
+    TopupRecord sent, {
+    String? publicKey,
+  }) async {
+    final pending = await requesting(sent);
     return store.acceptReceipt(
-      saved.record,
-      TopupReceipt.fromJson(
-        response(saved.record, publicKey: result.publicKey),
-      ),
+      pending,
+      TopupReceipt.fromJson(response(pending, publicKey: publicKey)),
     );
   }
 
-  test('真实SDK验真结果后更新原行再ACK，重复通知零重复收入和零额外ACK', () async {
-    final sent = await submitted(),
-        result = await sealed(await Future.value(sent));
-    final paid = await accepted(sent, result);
-    var calls = 0;
-    final api = TopupApi(
-      httpClient: MockClient((r) async {
-        calls++;
-        expect(r.url.path, '/api/topup/status');
-        final body = jsonDecode(r.body) as Map;
-        expect(body.keys.toSet(), {
-          'order_id',
-          'recovery_token',
-          'ack_rev',
-          'notify',
-        });
-        expect(body['ack_rev'], 4);
-        expect(
-          (await LocalTxStore.queryByAccountId(record.payment.accountId))
-              .single
-              .entryState,
-          'completed',
-        );
-        return http.Response(
-          jsonEncode({...result.toJson(), 'result_ack': result.revision}),
-          200,
-        );
-      }),
+  Future<TopupRecord> accepted(TopupRecord sent, TopupReceipt result) async {
+    final saved = await acknowledged(sent, publicKey: result.publicKey);
+    return store.markPaid(saved, proof(saved));
+  }
+
+  storage.Entry arrival(
+    TopupRecord order,
+    TopupReceipt result, {
+    String? hash,
+  }) => storage.Entry()
+    ..accountId = order.payment.accountId
+    ..entryKind = 'transfer'
+    ..entrySource = 'sdk_finalized_event'
+    ..entryState = 'finalized'
+    ..txHash = hash ?? result.gmbTxHash
+    ..transferAmount = order.payment.coinFen
+    ..amountDelta = order.payment.coinFen
+    ..createdAt = 1001000
+    ..confirmedAt = 1001000
+    ..blockHash = '0x${'05' * 32}'
+    ..blockNumber = 10
+    ..eventIndex = 0
+    ..extrinsicIndex = 0;
+
+  test('封存回执早于App验款持久化，原单必须查到实际到账才完成', () async {
+    final sent = await submitted(), result = await sealed(sent);
+    final pending = await requesting(sent);
+    final received = await store.acceptReceipt(pending, result);
+    expect(received.nextCheck, TopupCheck.payment);
+    expect(received.isPaid, false);
+    final paid = await store.markPaid(received, proof(received));
+    expect(paid.nextCheck, TopupCheck.arrival);
+    expect(TopupStore.toEntry(paid).amountDelta, '0');
+    await expectLater(
+      store.confirmArrival(paid, arrival(paid, result, hash: '0x${'08' * 32}')),
+      throwsStateError,
     );
-    final updates = TopupUpdates(api: api, store: store)..start();
+    await expectLater(
+      store.confirmArrival(paid, arrival(paid, result)..amountDelta = '1'),
+      throwsStateError,
+    );
+    final event = arrival(paid, result);
+    await LocalTxStore.upsert(event);
+    final original = TopupStore.toEntry(paid);
+    final before = (await LocalTxStore.queryByAccountId(
+      paid.payment.accountId,
+    )).singleWhere((row) => row.orderId == original.orderId);
+    final completed = await store.confirmArrival(paid, event);
+    expect(completed.progress, TopupProgress.completed);
+    final rows = await LocalTxStore.queryByAccountId(paid.payment.accountId);
+    expect(rows.single.rowId, before.rowId);
+    expect(rows.single.amountDelta, paid.payment.coinFen);
+    expect(rows.single.confirmedAt, event.confirmedAt);
+  });
+
+  test('收到真实签名通知后回传ACK，重播通知不会重复计入到账', () async {
+    final sent = await submitted(), result = await sealed(sent);
+    final paid = await accepted(sent, result);
+    var acks = 0, arrivals = 0;
+    final updates = TopupUpdates(
+      store: store,
+      readArrival: (account, hash, height) async {
+        expect(account, paid.payment.accountId);
+        expect(hash, result.gmbTxHash);
+        expect(height, 10);
+        arrivals++;
+        return arrival(paid, result);
+      },
+      api: TopupApi(
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/topup/status');
+          final body = jsonDecode(request.body) as Map;
+          if (body['ack_rev'] != null) {
+            expect(body['ack_rev'], result.revision);
+            acks++;
+          }
+          return http.Response(
+            jsonEncode({
+              ...result.toJson(),
+              'result_ack': body['ack_rev'] ?? 0,
+            }),
+            200,
+          );
+        }),
+      ),
+    );
     final payload = <String, dynamic>{
       'kind': 'topup_result',
       'result': result.toJson()['result'],
       'result_signature': result.resultSignature,
     };
     try {
-      expect(await updates.receive(payload), true);
-      await updates.settle();
-      var rows = await LocalTxStore.queryByAccountId(record.payment.accountId);
-      expect(rows.length, 1);
-      expect(rows.single.entryState, 'completed');
-      expect(rows.single.amountDelta, paid.payment.coinFen);
-      expect(TopupStore.fromEntry(rows.single).receipt!.acknowledged, true);
-      expect(calls, 1);
       await updates.receive(payload);
       await updates.settle();
+      final completed = (await store.all()).single;
+      expect(completed.progress, TopupProgress.completed);
+      expect(completed.receipt!.acknowledged, true);
+      await updates.receive(payload);
       await updates.resume();
       await updates.settle();
-      rows = await LocalTxStore.queryByAccountId(record.payment.accountId);
-      expect(rows.length, 1);
-      expect(calls, 1);
+      expect(acks, 1);
+      expect(arrivals, 1);
     } finally {
       await updates.close();
     }
@@ -338,9 +388,9 @@ void main() {
       }
       expect(calls, 0);
       expect(
-        (await LocalTxStore.queryByAccountId(record.payment.accountId))
-            .single
-            .entryState,
+        (await LocalTxStore.queryByAccountId(
+          record.payment.accountId,
+        )).single.entryState,
         'paid',
       );
     } finally {
@@ -354,41 +404,11 @@ void main() {
     final end = await store.acceptReceipt(paid, result);
     expect(end.progress, TopupProgress.paid);
     expect(end.isPaid, true);
-    final row = (await LocalTxStore.queryByAccountId(record.payment.accountId))
-        .single;
+    final row = (await LocalTxStore.queryByAccountId(
+      record.payment.accountId,
+    )).single;
     expect(row.amountDelta, '0');
     expect(end.receipt!.toJson()['chain_state'], 'unverified');
-  });
-  test('回前台只恢复已支付原单，同轮并发恢复合并且不发第二次发币请求', () async {
-    var calls = 0;
-    final gate = Completer<void>();
-    TopupRecord? sent;
-    final updates = TopupUpdates(
-      api: TopupApi(
-        httpClient: MockClient((r) async {
-          calls++;
-          expect(r.url.path, '/api/topup/status');
-          await gate.future;
-          return http.Response(jsonEncode(response(sent!)), 200);
-        }),
-      ),
-      store: store,
-    )..start();
-    try {
-      await store.save(record);
-      await updates.resume();
-      expect(calls, 0);
-      sent = await submitted(before: record);
-      await store.markPaid(sent, proof(sent));
-      final first = updates.resume(), second = updates.resume();
-      await Future<void>.delayed(Duration.zero);
-      gate.complete();
-      await Future.wait([first, second]);
-      await updates.settle();
-      expect(calls, 1);
-    } finally {
-      await updates.close();
-    }
   });
   test('删除后的合法通知不能重建原单或发送ACK', () async {
     final sent = await submitted(),
@@ -423,41 +443,13 @@ void main() {
       await updates.close();
     }
   });
-  test('到账事件先到时一事务合并，保留原订单主键并只显示一次收入', () async {
-    final sent = await submitted(),
-        result = await sealed(await Future.value(sent));
-    final paid = await accepted(sent, result);
-    final original = (await LocalTxStore.queryByAccountId(
-      record.payment.accountId,
-    )).single;
-    final event = storage.Entry()
-      ..accountId = record.payment.accountId
-      ..entryKind = 'transfer'
-      ..entrySource = 'sdk_finalized_event'
-      ..entryState = 'finalized'
-      ..txHash = result.gmbTxHash
-      ..transferAmount = record.payment.coinFen
-      ..amountDelta = record.payment.coinFen
-      ..createdAt = 1001000
-      ..confirmedAt = 1001000
-      ..blockHash = '0x${'05' * 32}'
-      ..blockNumber = 10
-      ..eventIndex = 0
-      ..extrinsicIndex = 0;
-    await LocalTxStore.upsert(event);
-    await store.acceptReceipt(paid, result);
-    final rows = await LocalTxStore.queryByAccountId(record.payment.accountId);
-    expect(rows.length, 1);
-    expect(rows.single.rowId, original.rowId);
-    expect(rows.single.confirmedAt, 1001000);
-  });
   test('公民签名失败或离页不创建订单；成功后订单与付款请求只保存一次', () async {
     store = SigningStore();
     final config = TopupConfig.local();
     final selection = TopupSelection(
       token: 'USDC',
       package: config.packageById('pkg_10'),
-      network: TopupNetwork.base,
+      network: TopupNetwork.ethereum,
     );
     final pair = await ReferenceKeyring().fromUri('//Alice');
     final account = citizenAccountIdFromBytes(pair.publicKey.bytes);
@@ -542,360 +534,196 @@ void main() {
       expect(() => TopupStore.fromEntry(row), throwsFormatException);
     }
   });
-  test('付款链首次立即且15/30/60秒封顶，30轮未验真零服务端请求', () async {
+  for (final signatureLength in [64, 5261]) {
+    test('原始签名 ${signatureLength}B 同单重发并在重启后续跑全部阶段', () async {
+      record = TopupRecord.signed(
+        TopupDraft.create(
+          TopupSelection(
+            token: 'USDC',
+            package: TopupConfig.local().packageById('pkg_10'),
+            network: TopupNetwork.ethereum,
+          ),
+          record.payment.accountId,
+        ),
+        TopupWallet.id,
+        '0x${'ab' * signatureLength}',
+        now: 1000000,
+      );
+      final sent = await submitted(), result = await sealed(sent);
+      var now = 1000000, paymentChecks = 0, arrivalChecks = 0, acks = 0;
+      final timers = <PaymentTimer>[], bodies = <String>[];
+      TopupUpdates updater() => TopupUpdates(
+        store: store,
+        now: () => now,
+        timer: (delay, callback) {
+          final timer = PaymentTimer(delay, callback);
+          timers.add(timer);
+          return timer;
+        },
+        readArrival: (account, hash, height) async {
+          expect(account, sent.payment.accountId);
+          expect(hash, result.gmbTxHash);
+          expect(height, 10);
+          arrivalChecks++;
+          return arrivalChecks == 1 ? null : arrival(sent, result);
+        },
+        api: PaymentApi(
+          (current) async {
+            expect(current.receipt, isNotNull);
+            paymentChecks++;
+            if (paymentChecks == 1) throw const FormatException('not final');
+            return proof(current);
+          },
+          httpClient: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map;
+            if (request.url.path == '/api/topup/confirm') {
+              expect(body.keys.toSet(), {
+                ...sent.payment.toJson().keys,
+                'account_signature',
+                'payer_address',
+                'payment_txid',
+                'recovery_token',
+                'notify',
+              });
+              expect(body['account_signature'], sent.accountSignature);
+              expect(body['payment_txid'], sent.txid);
+              expect(body['payer_address'], sent.payer);
+              expect((await store.all()).single.isPaid, false);
+              bodies.add(request.body);
+              if (bodies.length == 1) {
+                throw const SocketException('receipt lost');
+              }
+              return http.Response(
+                jsonEncode(response(sent, publicKey: result.publicKey)),
+                200,
+              );
+            }
+            expect(request.url.path, '/api/topup/status');
+            if (body['ack_rev'] != null) acks++;
+            return http.Response(
+              jsonEncode({
+                ...result.toJson(),
+                'result_ack': body['ack_rev'] ?? 0,
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+
+      var updates = updater();
+      try {
+        updates.track(sent);
+        updates.track(sent);
+        await updates.settle();
+        var current = (await store.all()).single;
+        expect(current.nextCheck, TopupCheck.acceptance);
+        expect(current.checkCount, 1);
+        expect(bodies.length, 1);
+        expect(paymentChecks, 0);
+        expect(timers.last.delay, const Duration(seconds: 15));
+
+        Future<void> reopenAndFire() async {
+          await updates.close();
+          now += 5000;
+          updates = updater();
+          await updates.resume();
+          expect(
+            timers.where((timer) => timer.isActive).single.delay,
+            const Duration(seconds: 10),
+          );
+          now += 10000;
+          timers.last.fire();
+          await updates.settle();
+        }
+
+        await reopenAndFire();
+        current = (await store.all()).single;
+        expect(bodies, [bodies.first, bodies.first]);
+        expect(paymentChecks, 1);
+        expect(current.nextCheck, TopupCheck.payment);
+        expect(current.checkCount, 1);
+        expect(current.proof, isNull);
+
+        await reopenAndFire();
+        current = (await store.all()).single;
+        expect(paymentChecks, 2);
+        expect(arrivalChecks, 1);
+        expect(current.nextCheck, TopupCheck.arrival);
+        expect(current.progress, TopupProgress.paid);
+        expect(current.checkCount, 1);
+        expect(TopupStore.toEntry(current).amountDelta, '0');
+
+        await reopenAndFire();
+        current = (await store.all()).single;
+        expect(current.progress, TopupProgress.completed);
+        expect(current.nextCheck, isNull);
+        expect(TopupStore.toEntry(current).txHash, result.gmbTxHash);
+        expect(
+          (await LocalTxStore.queryByAccountId(
+            sent.payment.accountId,
+          )).single.amountDelta,
+          sent.payment.coinFen,
+        );
+        expect(paymentChecks, 2);
+        expect(bodies.length, 2);
+        expect(arrivalChecks, 2);
+        expect(acks, 1);
+        await updates.resume();
+        expect(timers.where((timer) => timer.isActive), isEmpty);
+      } finally {
+        await updates.close();
+      }
+    });
+  }
+
+  test('服务端明确拒绝原单时停止重发，不查询付款链也不捏造已确认', () async {
     final sent = await submitted();
-    final fixture = jsonDecode(
-      fixtureFile('citizen_topup', 'contract.json').readAsStringSync(),
-    ) as Map;
-    final policy = fixture['payment_checks'] as Map;
-    final intervals = (policy['intervals_seconds'] as List).cast<int>();
-    final timers = <PaymentTimer>[];
-    var now = 1000000, checks = 0, requests = 0;
-    final api = PaymentApi(
-      (record) async {
-        checks++;
-        expect(record.progress, TopupProgress.pending);
-        expect(record.checkCount, checks);
-        now += 7000; // 每轮模拟真实查询耗时，退避不能少等这7秒。 / Each round of simulation real query takes time, and you can't wait less than 7 seconds for retreat.
-        throw const FormatException('synthetic not finalized');
-      },
-      httpClient: MockClient((r) async {
-        requests++;
-        throw StateError('unexpected service');
-      }),
-    );
+    var requests = 0;
     final updates = TopupUpdates(
-      api: api,
       store: store,
-      now: () => now,
-      timer: (delay, callback) {
-        final timer = PaymentTimer(delay, callback);
-        timers.add(timer);
-        return timer;
-      },
+      api: PaymentApi(
+        (_) async => throw StateError('unexpected payment verification'),
+        httpClient: MockClient((request) async {
+          requests++;
+          expect(request.url.path, '/api/topup/confirm');
+          return http.Response('{}', 409);
+        }),
+      ),
     );
     try {
-      updates.verifyPayment(sent);
-      updates.verifyPayment(sent);
-      await updates.settle();
-      expect(checks, 1);
-      for (final seconds in intervals) {
-        final timer = timers.last;
-        expect(timer.isActive, true);
-        expect(timer.delay, Duration(seconds: seconds));
-        now += seconds * 1000;
-        timer.fire();
-        await updates.settle();
-      }
-      expect(checks, policy['max_rounds']);
-      expect(requests, 0);
-      expect(timers.where((t) => t.isActive), isEmpty);
-      final failed = (await store.all()).single;
-      expect(failed.progress, TopupProgress.pending);
-      expect(failed.failureCode, 'payment_failed');
-      expect(failed.checkCount, 30);
-      expect(failed.requestAt, isNull);
       await updates.resume();
       await updates.settle();
-      expect(checks, 30);
-      expect(requests, 0);
-    } finally {
-      await updates.close();
-    }
-  });
-  test('未最终确认后成功即保存已支付并只发一次；前台恢复不重置到期时间', () async {
-    final sent = await submitted();
-    final timers = <PaymentTimer>[];
-    var now = 1000000, checks = 0, requests = 0;
-    PaymentApi api() => PaymentApi(
-      (record) async {
-        checks++;
-        if (checks == 1) throw const FormatException('synthetic not finalized');
-        return proof(record);
-      },
-      httpClient: MockClient((request) async {
-        if (request.url.path == '/api/topup/status') {
-          return http.Response(
-            jsonEncode(response((await store.all()).single)),
-            200,
-          );
-        }
-        requests++;
-        expect(request.url.path, '/api/topup/confirm');
-        final current = (await store.all()).single;
-        expect(current.progress, TopupProgress.paid);
-        expect(current.proof, isNotNull);
-        expect((jsonDecode(request.body) as Map).length, 16);
-        return http.Response(jsonEncode(response(current)), 200);
-      }),
-    );
-    TopupUpdates updates() => TopupUpdates(
-      api: api(),
-      store: store,
-      now: () => now,
-      timer: (delay, callback) {
-        final timer = PaymentTimer(delay, callback);
-        timers.add(timer);
-        return timer;
-      },
-    );
-    final first = updates();
-    first.verifyPayment(sent);
-    await first.settle();
-    expect(checks, 1);
-    await first.close();
-    now += 5000;
-    final resumed = updates();
-    try {
-      await resumed.resume();
-      expect(timers.last.delay, const Duration(seconds: 10));
-      await resumed.resume();
-      expect(timers.last.delay, const Duration(seconds: 10));
-      now += 10000;
-      timers.last.fire();
-      await resumed.settle();
-      expect(checks, 2);
-      expect(requests, 1);
-      final paid = (await store.all()).single;
-      expect(paid.progress, TopupProgress.paid);
-      // 付款次数在验真后结束，当前计数属于结果读取阶段。 / The number of payments ends after verification, and the current count is in the result reading stage.
-      expect(paid.checkCount, 1);
-      expect(paid.receipt, isNotNull);
-      expect(
-        timers.where((t) => t.isActive).single.delay,
-        const Duration(seconds: 15),
-      );
-      await resumed.resume();
-      expect(checks, 2);
-      expect(requests, 1);
-    } finally {
-      await resumed.close();
-    }
-  });
-  test('删除待验款订单会取消退避，迟到回执不重建或请求发币', () async {
-    final sent = await submitted(), pending = Completer<TopupProof>();
-    var requests = 0;
-    final api = PaymentApi(
-      (_) => pending.future,
-      httpClient: MockClient((r) async {
-        requests++;
-        throw StateError('unexpected service');
-      }),
-    );
-    final updates = TopupUpdates(api: api, store: store);
-    try {
-      updates.verifyPayment(sent);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      final row = (await LocalTxStore.queryByAccountId(
-        record.payment.accountId,
-      )).single;
-      await store.delete(row);
-      pending.complete(proof(sent));
-      await updates.settle();
-      expect(await store.all(), isEmpty);
-      expect(requests, 0);
-    } finally {
-      if (!pending.isCompleted) pending.complete(proof(sent));
-      await updates.close();
-    }
-  });
-  test('付款页客户端关闭不取消App已支付请求；重复能力零额外HTTP', () async {
-    final sent = await submitted();
-    final paid = await store.markPaid(sent, proof(sent));
-    final release = Completer<void>();
-    var requests = 0;
-    final pageApi = TopupApi();
-    final api = TopupApi(
-      httpClient: MockClient((request) async {
-        if (request.url.path == '/api/topup/status') {
-          return http.Response(
-            jsonEncode(response((await store.all()).single)),
-            200,
-          );
-        }
-        requests++;
-        expect(request.url.path, '/api/topup/confirm');
-        final row = (await LocalTxStore.queryByAccountId(
-          record.payment.accountId,
-        )).single;
-        expect(row.entryState, 'paid');
-        expect(TopupStore.fromEntry(row).proof, isNotNull);
-        await release.future;
-        return http.Response(jsonEncode(response(paid.record)), 200);
-      }),
-    );
-    final updates = TopupUpdates(api: api, store: store)..start();
-    try {
-      pageApi.close();
-      final sending = updates.issue(paid);
-      await Future<void>.delayed(Duration.zero);
-      expect(requests, 1);
-      release.complete();
-      await sending;
-      await updates.issue(paid);
-      expect(requests, 1);
+      await updates.resume();
       final current = (await store.all()).single;
-      expect(current.progress, TopupProgress.paid);
-      expect(current.receipt, isNotNull);
+      expect(requests, 1);
+      expect(current.txid, sent.txid);
+      expect(current.checkCount, 1);
+      expect(current.failureCode, 'issuance_request_unresolved');
+      expect(current.nextCheck, isNull);
+      expect(current.isPaid, false);
     } finally {
-      if (!release.isCompleted) release.complete();
       await updates.close();
     }
   });
-  test('已支付快照不能再次生成发币请求能力', () async {
+
+  test('未有受理和独立证明均不能直接确认，已受理后不可覆盖服务公钥', () async {
     final sent = await submitted();
-    await store.markPaid(sent, proof(sent));
     await expectLater(store.markPaid(sent, proof(sent)), throwsStateError);
-  });
-  test('完整阶段更新保留同一主键；已支付证据和请求占位一起持久化', () async {
-    final sent = await submitted();
-    final before = (await LocalTxStore.queryByAccountId(
-      record.payment.accountId,
-    )).single;
-    final saved = await store.markPaid(sent, proof(sent));
-    final row = (await LocalTxStore.queryByAccountId(record.payment.accountId))
-        .single;
-    expect(row.rowId, before.rowId);
-    expect(row.entryState, 'paid');
-    expect(row.amountDelta, '0');
-    expect(row.txHash, isNull);
-    expect(TopupStore.fromEntry(row).isPaid, true);
-    expect(saved.record.requestAt, isNotNull);
-  });
-  test('HTTP仅在已支付实际落库后发送一次，重复使用能力零额外HTTP', () async {
-    final sent = await submitted(),
-        saved = await store.markPaid(await Future.value(sent), proof(sent));
-    var requests = 0;
-    final api = TopupApi(
-      httpClient: MockClient((request) async {
-        requests++;
-        expect(request.method, 'POST');
-        expect(request.url.path, '/api/topup/confirm');
-        final rows = await LocalTxStore.queryByAccountId(
-          record.payment.accountId,
-        );
-        expect(TopupStore.fromEntry(rows.single).isPaid, true);
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body.keys.toSet(), {
-          ...record.payment.toJson().keys,
-          'payer_address',
-          'payment_txid',
-          'recovery_token',
-          'notify',
-          'account_signature',
-        });
-        expect(body['notify'], isNull);
-        expect(body['recovery_token'], saved.record.recoveryToken);
-        expect(body['account_signature'], record.accountSignature);
-        expect(body['account_id'], record.payment.accountId);
-        return http.Response(jsonEncode(response(saved.record)), 200);
-      }),
-    );
-    try {
-      await api.requestIssuance(saved);
-      await expectLater(api.requestIssuance(saved), throwsStateError);
-      expect(requests, 1);
-    } finally {
-      api.close();
-    }
-  });
-  test('受理公钥与原恢复凭据随同一原单保存，之后不得被替换', () async {
-    final sent = await submitted(),
-        saved = await store.markPaid(await Future.value(sent), proof(sent));
-    final receipt = TopupReceipt.fromJson(response(saved.record));
-    final accepted = saved.record.update(receipt: receipt);
-    await store.save(accepted, before: saved.record);
-    final row = (await LocalTxStore.queryByAccountId(record.payment.accountId))
-        .single;
-    final loaded = TopupStore.fromEntry(row);
-    expect(loaded.receipt!.publicKey, receipt.publicKey);
-    expect(loaded.recoveryToken, saved.record.recoveryToken);
-    expect(loaded.isPaid, true);
-    expect(row.amountDelta, '0');
+    final accepted = await acknowledged(sent);
     final replaced = TopupReceipt.fromJson(
       response(accepted, publicKey: '0x${'04' * 32}'),
     );
     await expectLater(
-      store.save(accepted.update(receipt: replaced), before: accepted),
+      store.acceptReceipt(accepted, replaced),
       throwsStateError,
     );
+    final saved = await store.markPaid(accepted, proof(accepted));
+    expect(saved.isPaid, true);
+    expect(saved.nextCheck, TopupCheck.arrival);
+    await expectLater(store.markPaid(saved, proof(saved)), throwsStateError);
   });
-  test('服务端返回异常仍保留已支付，不新增业务状态', () async {
-    final sent = await submitted(),
-        saved = await store.markPaid(await Future.value(sent), proof(sent));
-    final receipt = TopupReceipt.fromJson({
-      ...response(saved.record),
-      'order_state': 'exception',
-      'auto_final': true,
-      'exception_reason': 'topup_gmb_confirmation_timeout',
-    });
-    await store.save(
-      saved.record.update(receipt: receipt),
-      before: saved.record,
-    );
-    final loaded = TopupStore.fromEntry(
-      (await LocalTxStore.queryByAccountId(record.payment.accountId)).single,
-    );
-    expect(loaded.progress, TopupProgress.paid);
-    expect(loaded.receipt!.message, '充值处理异常，请核实原订单');
-  });
-  for (final mode in ['http', 'unknown', 'mismatch']) {
-    test('发币请求$mode不重试，已支付真实事实继续保存在本机', () async {
-      final sent = await submitted(),
-          saved = await store.markPaid(await Future.value(sent), proof(sent));
-      var requests = 0;
-      final api = TopupApi(
-        httpClient: MockClient((r) async {
-          requests++;
-          if (mode == 'unknown') {
-            throw const SocketException('synthetic unavailable');
-          }
-          return http.Response(
-            jsonEncode({
-              'is_ok': mode == 'mismatch',
-              'order_id': 'other',
-              'payment_txid': sent.txid,
-            }),
-            mode == 'http' ? 503 : 200,
-          );
-        }),
-      );
-      try {
-        await expectLater(
-          api.requestIssuance(saved),
-          throwsA(isA<Exception>()),
-        );
-        await expectLater(api.requestIssuance(saved), throwsStateError);
-        expect(requests, 1);
-        expect(
-          TopupStore.fromEntry(
-            (await LocalTxStore.queryByAccountId(record.payment.accountId))
-                .single,
-          ).isPaid,
-          true,
-        );
-      } finally {
-        api.close();
-      }
-    });
-  }
-  test('未验款订单不能取得单次发币能力或伪造已支付', () async {
-    await store.save(record);
-    final sent = record.update(
-      progress: TopupProgress.pending,
-      payer: '0x${'01' * 20}',
-      txid: '0x${'02' * 32}',
-    );
-    await expectLater(store.markPaid(sent, proof(sent)), throwsStateError);
-    expect(
-      (await store.list(
-        record.origin,
-        record.payment.accountId,
-      )).single.progress,
-      TopupProgress.pending,
-    );
-    await expectLater(store.save(sent, before: record), throwsFormatException);
-  });
+
   test('明确取消与失败保持本地终态；重充是新订单，原单不能恢复付款', () async {
     for (final code in [
       'payment_cancelled',
@@ -908,7 +736,7 @@ void main() {
           TopupSelection(
             token: 'USDC',
             package: catalog.packageById('pkg_10'),
-            network: TopupNetwork.base,
+            network: TopupNetwork.ethereum,
           ),
           record.payment.accountId,
         ),
@@ -983,10 +811,11 @@ void main() {
       await store.save(sent, before: unknown);
       expect(sent.progress, TopupProgress.pending);
       expect(sent.isPaid, false);
-      final paid = await store.markPaid(sent, proof(sent));
-      expect(paid.record.isPaid, true);
-      expect(paid.record.payment.orderId, signed.payment.orderId);
-      expect(paid.record.signText, signed.signText);
+      final ack = await acknowledged(sent);
+      final paid = await store.markPaid(ack, proof(ack));
+      expect(paid.isPaid, true);
+      expect(paid.payment.orderId, signed.payment.orderId);
+      expect(paid.signText, signed.signText);
       expect(
         (await store.list(record.origin, record.payment.accountId)).length,
         1,
@@ -1034,22 +863,22 @@ void main() {
       store.save(sent.update(txid: '0x${'09' * 32}'), before: sent),
       throwsStateError,
     );
-    final saved = await store.markPaid(sent, proof(sent));
+    final ack = await acknowledged(sent);
+    final saved = await store.markPaid(ack, proof(ack));
     await expectLater(
-      store.save(
-        saved.record.update(progress: TopupProgress.pending),
-        before: saved.record,
-      ),
+      store.save(saved.update(progress: TopupProgress.pending), before: saved),
       throwsFormatException,
     );
   });
   test('删除后晚到验款/保存均不能复活订单，也不能取得请求能力', () async {
     final sent = await submitted(),
-        row = (await LocalTxStore.queryByAccountId(record.payment.accountId))
-            .single;
+        row = (await LocalTxStore.queryByAccountId(
+          record.payment.accountId,
+        )).single;
+    final ack = await acknowledged(sent);
     await store.delete(row);
     await expectLater(
-      store.markPaid(sent, proof(sent)),
+      store.markPaid(ack, proof(ack)),
       throwsA(isA<TopupDeletedException>()),
     );
     await expectLater(
@@ -1105,6 +934,12 @@ void main() {
         throw const FormatException('synthetic pending');
       },
       httpClient: MockClient((request) async {
+        if (request.url.path == '/api/topup/confirm') {
+          return http.Response(
+            jsonEncode(response((await store.all()).single)),
+            200,
+          );
+        }
         final body = jsonDecode(request.body) as Map;
         expect(body['method'], 'eth_getTransactionByHash');
         lookups++;
@@ -1154,7 +989,7 @@ void main() {
       expect(saved.payment.orderId, original.payment.orderId);
       expect(saved.progress, TopupProgress.pending);
       expect(saved.proof, isNull);
-      expect(saved.requestAt, isNull);
+      expect(saved.requestAt, isNotNull);
       expect(saved.failureCode, isNull);
       expect(paymentChecks, 1);
       expect(lookups, 2);
@@ -1168,129 +1003,130 @@ void main() {
     }
   });
 
-  for (final successfulRound in [1, 30, null]) {
-    test('结果只读查询30轮且成功立即停止：$successfulRound', () async {
-      final sent = await submitted();
-      final paid = await store.markPaid(sent, proof(sent));
-      final result = await sealed(paid.record);
-      var reads = 0, acks = 0, now = 2000000;
+  for (final phase in TopupCheck.values) {
+    test('${phase.name} 独立退避最多30轮，重启延续原次数和到期时间', () async {
+      final sent = await submitted(), result = await sealed(sent);
+      if (phase != TopupCheck.acceptance) {
+        final accepted = await acknowledged(sent, publicKey: result.publicKey);
+        if (phase == TopupCheck.arrival) {
+          await store.markPaid(accepted, proof(accepted));
+        }
+      }
+      final fixture =
+          jsonDecode(
+                fixtureFile(
+                  'citizen_topup',
+                  'contract.json',
+                ).readAsStringSync(),
+              )
+              as Map;
+      final policy = fixture['payment_checks'] as Map;
+      final intervals = (policy['intervals_seconds'] as List).cast<int>();
       final timers = <PaymentTimer>[];
-      final api = PaymentApi(
-        (_) async {
-          throw StateError('已支付禁止重查付款链');
-        },
-        httpClient: MockClient((request) async {
-          expect(request.url.path, '/api/topup/status');
-          final body = jsonDecode(request.body) as Map;
-          if (body['ack_rev'] != null) {
-            acks++;
-            return http.Response(
-              jsonEncode({...result.toJson(), 'result_ack': result.revision}),
-              200,
-            );
-          }
-          reads++;
-          final current = (await store.all()).single;
-          return http.Response(
-            jsonEncode(
-              reads == successfulRound
-                  ? result.toJson()
-                  : response(current, publicKey: result.publicKey),
-            ),
-            200,
-          );
-        }),
-      );
-      final updates = TopupUpdates(
-        api: api,
+      var now = 2000000, rounds = 0;
+      TopupUpdates updater() => TopupUpdates(
         store: store,
         now: () => now,
         timer: (delay, callback) {
-          final value = PaymentTimer(delay, callback);
-          timers.add(value);
-          return value;
+          final timer = PaymentTimer(delay, callback);
+          timers.add(timer);
+          return timer;
         },
+        api: PaymentApi(
+          (_) async {
+            expect(phase, TopupCheck.payment);
+            rounds++;
+            now += 7000;
+            throw const FormatException('not final');
+          },
+          httpClient: MockClient((request) async {
+            expect(
+              request.url.path,
+              phase == TopupCheck.acceptance
+                  ? '/api/topup/confirm'
+                  : '/api/topup/status',
+            );
+            rounds++;
+            now += 7000;
+            return http.Response('{}', 503);
+          }),
+        ),
       );
+      var updates = updater();
       try {
         await updates.resume();
         await updates.settle();
-        for (var round = 2; round <= (successfulRound ?? 30); round++) {
-          final timer = timers.last;
-          expect(
-            timer.delay,
-            Duration(
-              seconds: round == 2
-                  ? 15
-                  : round == 3
-                  ? 30
-                  : 60,
-            ),
-          );
+        expect(rounds, 1);
+        for (final seconds in intervals) {
+          if (rounds == 29) {
+            await updates.close();
+            updates = updater();
+            await updates.resume();
+            expect(rounds, 29);
+          }
+          final timer = timers.where((timer) => timer.isActive).single;
+          expect(timer.delay, Duration(seconds: seconds));
           now += timer.delay.inMilliseconds;
           timer.fire();
           await updates.settle();
         }
-        expect(reads, successfulRound ?? 30);
-        expect(timers.where((value) => value.isActive), isEmpty);
+        expect(rounds, policy['max_rounds']);
         final current = (await store.all()).single;
-        expect(current.checkCount, successfulRound ?? 30);
-        expect(
-          current.progress,
-          successfulRound == null
-              ? TopupProgress.paid
-              : TopupProgress.completed,
-        );
-        expect(acks, successfulRound == null ? 0 : 1);
-        if (successfulRound == null) {
-          expect(current.failureCode, 'issuance_request_unresolved');
-        }
+        expect(current.checkCount, 30);
+        expect(current.failureCode, switch (phase) {
+          TopupCheck.acceptance => 'issuance_request_unresolved',
+          TopupCheck.payment => 'payment_failed',
+          TopupCheck.arrival => 'arrival_unresolved',
+        });
         await updates.resume();
         await updates.settle();
-        expect(reads, successfulRound ?? 30);
+        expect(rounds, 30);
+        expect(timers.where((timer) => timer.isActive), isEmpty);
       } finally {
         await updates.close();
       }
     });
   }
   test('已封存的签名前失败可接收同一原单的新到账回执', () async {
-    final key = await ReferenceKeyring().fromUri('//Alice');
-    const channel = MethodChannel('citizenapp/sdk');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      expect(call.method, 'verify');
-      final args = Map<String, Object?>.from(call.arguments as Map);
-      expect(args['accountId'], key.publicKey.bytes);
-      return key.verify(args['message']! as Uint8List, args['signature']! as Uint8List);
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final sent = await submitted();
-    final paid = await store.markPaid(sent, proof(sent));
-    final failure = await sealed(paid.record, state: 'exception');
-    final acknowledged = TopupReceipt.fromJson({
+    final failure = await sealed(sent, state: 'exception');
+    final paid = await accepted(sent, failure);
+    final ack = TopupReceipt.fromJson({
       ...failure.toJson(),
       'result_ack': failure.revision,
     });
-    final failed = await store.acceptReceipt(paid.record, acknowledged);
-    final success = await sealed(paid.record, revision: failure.revision + 2);
+    final failed = await store.acceptReceipt(paid, ack);
+    final success = await sealed(paid, revision: failure.revision + 2);
     final notification = TopupReceipt.notification({
       'kind': 'topup_result',
       'result': success.toJson()['result'],
       'result_signature': success.resultSignature,
-    }, acknowledged);
+    }, ack);
     expect(notification.acknowledged, false);
-    final completed = await store.acceptReceipt(failed, notification);
+    final updated = await store.acceptReceipt(failed, notification);
+    expect(updated.progress, TopupProgress.paid);
+    expect(updated.receipt!.gmbBlockNumber, isNull);
+    final located = await store.acceptReceipt(updated, success);
+    final completed = await store.confirmArrival(
+      located,
+      arrival(located, success),
+    );
     expect(completed.progress, TopupProgress.completed);
     expect(completed.payment.orderId, failed.payment.orderId);
     expect(completed.txid, failed.txid);
     expect(completed.receipt!.gmbTxHash, success.gmbTxHash);
     expect(completed.receipt!.message, '已完成');
-    await expectLater(store.acceptReceipt(completed, failure), throwsStateError);
+    await expectLater(
+      store.acceptReceipt(completed, failure),
+      throwsStateError,
+    );
   });
 
   test('ACK消费整数修订号，布尔及不匹配修订均拒绝', () async {
     final sent = await submitted();
-    final paid = await store.markPaid(sent, proof(sent));
-    final result = await sealed(paid.record);
+    final ack = await acknowledged(sent);
+    final paid = await store.markPaid(ack, proof(ack));
+    final result = await sealed(paid);
     expect(result.acknowledged, false);
     final accepted = TopupReceipt.fromJson({
       ...result.toJson(),
@@ -1305,7 +1141,7 @@ void main() {
       );
     }
     expect(
-      () => TopupReceipt.fromJson({...response(paid.record), 'result_ack': 1}),
+      () => TopupReceipt.fromJson({...response(paid), 'result_ack': 1}),
       throwsFormatException,
     );
   });

@@ -1,12 +1,13 @@
 // 验证多签服务及失败处理。 / Verification of multi-sign service and failure handling.
 
+import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
 import 'dart:typed_data';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_testing/sdk.dart';
+import '../../system/test/sdk.dart';
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_citizen/institution/data.dart'
+import 'package:citizen_citizen/institution.dart'
     show InstitutionAccounts, InstitutionInfo, OrgType;
 
 // 验证多签冷热执行的真实交易事件、岗位及资金和备注绑定。 / Verify the real transaction events, positions, funds and notes binding of multi-signing cold and hot execution.
@@ -128,6 +129,7 @@ Future<Object> submit(MultisigTransferService service, {String remark = ''}) =>
       externalSigning: (_) async => 'synthetic-response',
     );
 void main() {
+  _registerInstitutionFees();
   for (final remark in [' ', ' memo ', '\n', '中文 ']) {
     for (final cold in [false, true]) {
       test('转账备注按上链原文验收：$remark，冷签$cold', () async {
@@ -513,4 +515,43 @@ Future<Uint8List> _buildCall(
     ),
   );
   return runtime.encodeCall(pallet, method, fields);
+}
+
+void _registerInstitutionFees() {
+  test('机构费用账户承担操作费和执行支出，不承担主账户本金', () {
+    final fees = CitizenFeeSnapshot(
+      bestBlock: CitizenBlockRef(
+        hash: '0x${'11' * 32}',
+        number: BigInt.one,
+        finality: CitizenBlockFinality.best,
+      ),
+      feeRateParts: 1000000,
+      minimumFeeFen: BigInt.from(30),
+      existentialDepositFen: BigInt.from(132),
+      FLAT_FEE: BigInt.from(110),
+      feeFen: BigInt.from(51),
+      minimumSelfPayFen: BigInt.from(162),
+    );
+    expect(
+      MultisigTransferBalanceGuard.institutionFeeAccountRequiredFen(
+        fees,
+        fees.feeFen,
+      ),
+      BigInt.from(213),
+    );
+    expect(
+      MultisigTransferBalanceGuard.institutionFeeAccountRequiredFen(
+        fees,
+        BigInt.from(50000) + fees.feeFen,
+      ),
+      BigInt.from(50213),
+    );
+    expect(
+      MultisigTransferBalanceGuard.institutionFeeAccountRequiredFen(
+        fees,
+        fees.feeFen + fees.FLAT_FEE,
+      ),
+      BigInt.from(323),
+    );
+  });
 }

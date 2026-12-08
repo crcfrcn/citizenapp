@@ -3,14 +3,14 @@
 import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_scanner/scan.dart';
-import 'package:citizen_scanner/sign.dart';
+import 'package:citizen_system/scan.dart';
+import 'package:citizen_system/sign.dart';
 import 'package:citizen_storage/user.dart' as wallet_store;
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/theme.dart';
-import 'package:citizen_widgets/balance.dart';
-import 'package:citizen_widgets/progress.dart';
+import 'package:citizen_chain/balance.dart';
+import 'package:citizen_chain/progress.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

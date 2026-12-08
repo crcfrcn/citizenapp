@@ -1,4 +1,4 @@
-// 跨业务页面工厂及二维码业务分派。 / Cross-business page factory and QR code business distribution.
+// 构造跨业务页面，分派扫码结果和对应跳转。
 
 import 'package:citizen_personal/chain.dart';
 import 'package:provider/provider.dart';
@@ -6,35 +6,37 @@ import 'package:citizen_system/sdk.dart';
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
-import 'package:citizen_wallet/account/page.dart' show WalletTab;
-import 'package:citizen_onchain/page.dart'
+import 'package:citizen_wallet/account.dart' show WalletTab;
+import 'package:citizen_wallet/transfer.dart'
     show TransactionNavigation, showOnchainTransferDialog;
-import 'package:citizen_wallet/history/page.dart'
+import 'package:citizen_wallet/history.dart'
     show LocalTxRecordDetailPage, TransactionHistoryPage;
 import 'package:citizen_topup/page.dart';
-import 'package:citizen_offchain/balance.dart' show PettyWalletPage;
+import 'package:citizen_wallet/clearing.dart' show PettyWalletPage;
 import 'package:citizen_multisig/page.dart' show MultisigTransferPage;
+import 'package:citizen_multisig/proposal.dart'
+    show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
+import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_multisig/sweep.dart' show SweepToMainPage;
 import 'package:citizen_multisig/fund.dart' show SafetyFundTransferPage;
 import 'package:citizen_citizen/page.dart'
     show GovernanceNavigation, InstitutionPayment;
-import 'package:citizen_citizen/proposal/detail.dart'
-    show MultisigProposalDetailPage;
-import 'package:citizen_user/identity/page.dart' show MyIdPage;
-import 'package:citizen_user/contacts/page.dart' show ContactBookPage;
-import 'package:citizen_system/security/access.dart';
+import 'package:citizen_citizen/proposal.dart' show MultisigProposalDetailPage;
+import 'package:citizen_user/user.dart' show CurrentUserContext, MyIdPage;
+import 'package:citizen_user/user.dart' show ContactBookPage;
+import 'package:citizen_system/security.dart';
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:chat/chat.dart';
-import 'package:citizen_scanner/scan.dart';
-import 'package:citizen_scanner/sign.dart' show showQrSigningReview;
-import 'package:citizen_scanner/display.dart';
+import 'package:citizen_chat/chat.dart';
+import 'package:citizen_system/scan.dart';
+import 'package:citizen_system/sign.dart' show showQrSigningReview;
+import 'package:citizen_system/qr.dart';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_user/context.dart' show IdentityBinding;
-import 'package:citizen_offchain/payment.dart' show proceedOffchainPayment;
+import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_user/user.dart' show IdentityBinding;
+import 'package:citizen_wallet/payment.dart' show proceedOffchainPayment;
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';
 
@@ -56,8 +58,21 @@ final walletNavigation = WalletNavigation(
   recordDetail: ({required record}) => LocalTxRecordDetailPage(record: record),
 );
 final governanceNavigation = GovernanceNavigation(
-  skipBusinessData: (id, raw) =>
-      PersonalManageService().decodePersonalProposalData(id, raw) != null,
+  subscriberCidNumber: (context) async =>
+      (await context.read<CurrentUserContext>().resolve())?.cidNumber,
+  proposalFeed: (sdk, {required skipPersonal}) => MultisigTransferProposalFeed(
+    service: MultisigTransferService(
+      chain: sdk,
+      transactions: sdk,
+      skipBusinessData: skipPersonal
+          ? (id, raw) =>
+              PersonalManageService().decodePersonalProposalData(id, raw) != null
+          : null,
+    ),
+  ),
+  matchesTransferProposal: MultisigTransferProposalAdapter.matches,
+  openTransferProposal: MultisigTransferProposalAdapter.openDetail,
+  openLocalTransferProposal: MultisigTransferProposalAdapter.openLocalDetail,
   payment:
       (
         kind, {

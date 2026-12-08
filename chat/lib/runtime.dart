@@ -1,41 +1,31 @@
-// 协调聊天账户、实时连接、收发与独占资源生命周期。 / Coordinate chat accounts, connect in real time, send and receive and monopolize resources lifecycle.
-
+import 'package:citizen_system/auth.dart' show ChatDevice, MlsAuthenticationProof, MlsAuthenticationRequest, MlsErrorCode, MlsException;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:chat/error.dart';
-import 'package:chat/group/flow.dart';
-import 'package:chat/group/members.dart';
-import 'package:chat/media/vault.dart';
-import 'package:chat/message/content.dart';
-import 'package:chat/message/flow.dart';
-import 'package:chat/mls/attachment.dart';
-import 'package:chat/mls/contact.dart';
-import 'package:chat/mls/native.dart';
-import 'package:chat/mls/protocol.dart';
-import 'package:chat/mls/store.dart';
-import 'package:chat/models.dart';
-import 'package:chat/push.dart';
-import 'package:chat/store.dart';
-import 'package:chat/transport/attachment.dart';
-import 'package:chat/transport/connection.dart';
-import 'package:citizen_network/frame.dart' show SubmitCommit;
-import 'package:citizen_network/message.dart';
+import 'package:citizen_chat/chat.dart' show ChatGroup, ChatGroupFlow, newGroupId;
+import 'package:citizen_chat/media.dart';
+import 'package:citizen_chat/message.dart';
+import 'package:citizen_chat/mls.dart';
+import 'package:citizen_chat/store.dart';
+import 'package:citizen_chat/transport.dart';
+import 'package:citizen_membership/membership.dart';
+import 'package:citizen_chat/frame.dart';
+import 'package:citizen_system/session.dart' show SquareApiException;
 import 'package:citizen_system/push.dart';
-
-import 'package:citizen_system/security/storage.dart';
-import 'package:citizen_user/api.dart' show SquareApiException;
-import 'package:citizen_user/context.dart' show CurrentUserContext;
-import 'package:citizen_user/identity/session.dart' show SquareSessionProvider;
-import 'package:citizen_user/membership/service.dart' show SubscriptionService;
-import 'package:citizen_user/security.dart' show AccountSecurityService;
-import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
+import 'package:citizen_system/sdk.dart';
+import 'package:citizen_system/security.dart';
+import 'package:citizen_user/user.dart' show CurrentUserContext;
+import 'package:citizen_user/user.dart' show SquareSessionProvider;
+import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_wallet/history.dart' show WalletTransferReference;
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+// 协调聊天账户、实时连接、收发与独占资源生命周期。 / Coordinate chat accounts, connect in real time, send and receive and monopolize resources lifecycle.
 
 // 协调聊天身份绑定、实时同步、可靠投递、附件及持久擦除生命周期。 / Coordinate chat identity binding, real-time synchronization, reliable delivery, attachment and persistent erasure lifecycle.
 
@@ -1603,8 +1593,8 @@ class ChatRuntime {
     if (session == null || session.cidNumber != userId) {
       return false;
     }
-    SubscriptionService.rememberCitizenSession(session);
-    return SubscriptionService.chatAuthorizedFor(userId);
+    MembershipAccess.rememberCitizenSession(session);
+    return MembershipAccess.chatAuthorizedFor(userId);
   }
 
   Future<bool> prepareAttachment(
@@ -1613,7 +1603,7 @@ class ChatRuntime {
     String? expectedDeviceId,
   }) async {
     if (!allowRefresh) {
-      return SubscriptionService.cachedAttachmentAuthorized(
+      return MembershipAccess.cachedAttachmentAuthorized(
         cidNumber: account.userId,
         accountId: account.accountId,
         bindRev: account.bindingRevision,
@@ -1633,7 +1623,7 @@ class ChatRuntime {
       );
     }
     await session.validateCurrent();
-    await SubscriptionService.prepareAttachment(
+    await MembershipAccess.prepareAttachment(
       session,
       service: subscriptionService,
     );
@@ -1708,7 +1698,7 @@ class ChatRuntime {
   }
 
   Future<void> invalidateProductAccount(String accountId) async {
-    SubscriptionService.invalidateCitizenAccount(accountId);
+    MembershipAccess.invalidateCitizenAccount(accountId);
     squareSessionProvider!.invalidateAccount(accountId);
   }
 
@@ -6345,8 +6335,9 @@ class ChatRuntime {
         await plain.delete();
       }
     });
-    if (cached)
+    if (cached) {
       await context.transport.acknowledgeAttachment(ownerCid, attachmentId);
+    }
   }
 
   /// 聊天服务模块邮箱的唯一入站 Message 边界；服务端路由身份与密文内身份必须一致。 / The unique inbound Message boundary of the chat service module mailbox; the routing identity of the server must be consistent with the identity in the cidtext.
@@ -6728,3 +6719,123 @@ String _pushRegistrationCacheKey(
 }
 
 /// 唯一公开生命周期入口；直接使用同一运行实例，不另建身份、权限或传输通道。 / The only public lifecycle entrance; use the same running instance directly without building another identity, permission or transmission channel.
+
+// 定义聊天稳定错误及诊断，限制异常携带敏感内容。 / Define chat stability errors and diagnostics, and limit the abnormal carrying of sensitive content.
+
+// 定义聊天稳定错误和统一私信拒绝提示，限制异常携带敏感内容。 / Define chat stability errors and unified private message rejection prompts, and restrict abnormal carrying of sensitive content.
+
+/// 私信拒绝文案由聊天错误映射唯一拥有，页面不另写一份。 / The copywriting of the private message rejection is owned by the chat error mapping, and no separate copy is written on the page.
+const dmForbiddenMessage = '对方不接收你的私信';
+
+/// 公民聊天 对App公开的稳定错误分类；产品文案由App应用映射。 / Citizen chat stable error classification of the App; product copywriting is mapped by the App application.
+enum ChatErrorCode {
+  invalidContent,
+  contentTooLarge,
+  invalidMessage,
+  routeMismatch,
+  expired,
+  recipientKeyUnavailable,
+  encryptionFailed,
+  decryptionFailed,
+  protocolRejected,
+  storageRequired,
+  transportFailed,
+}
+
+/// 通用 公民聊天 异常不得包含明文、密钥或产品身份信息。 / General citizen chat anomalies shall not contain plaintext, key or product identity information.
+final class ChatException implements Exception {
+  const ChatException(this.code, this.message);
+
+  final ChatErrorCode code;
+  final String message;
+
+  @override
+  String toString() => 'ChatException(${code.name}: $message)';
+}
+
+/// 聊天诊断只输出已知固定码；底层动态异常、正文和凭证不进入日志。 / Chat diagnosis only outputs known fixed codes; underlying dynamic anomalies, body and credentials do not enter the log.
+String chatDiagnosticCode(Object error) {
+  if (error is MlsException) {
+    return error.diagnosticCode;
+  }
+  if (error is ChatConnectionException) {
+    return error.code;
+  }
+  if (error is CitizenSdkException) {
+    return 'sdk_${error.stage.name}_${error.code.name}';
+  }
+  if (error is SquarePreflightException) {
+    return const {
+          'resource_limit',
+          'session_expired',
+          'identity_changed',
+          'invalid_resource_cost',
+        }.contains(error.code)
+        ? error.code
+        : 'preflight_failed';
+  }
+  if (error is SquareApiException) {
+    final code = error.errorCode;
+    if (const {
+      'cid_not_bound',
+      'identity_projection_unavailable',
+      'identity_local_missing',
+      'identity_unregistered',
+      'device_not_registered',
+      'chat_device_not_registered',
+      'invalid_mls_signature',
+      'invalid_mls_proof',
+      'cid_binding_changed',
+      'missing_session',
+      'invalid_session',
+      'session_expired',
+      'chat_server_not_configured',
+      'chain_rpc_budget_exceeded',
+    }.contains(code)) {
+      return code!;
+    }
+    return switch (error.statusCode) {
+      401 => 'service_unauthorized',
+      403 => 'service_forbidden',
+      429 => 'resource_limit',
+      _ => 'service_unavailable',
+    };
+  }
+  if (error is ChatException) {
+    return error.code.name;
+  }
+  return 'operation_failed';
+}
+
+String chatUserErrorMessage(
+  Object error, {
+  String fallback = '聊天暂时无法使用，请稍后重试',
+}) {
+  if (error is ChatConnectionException && error.code == 'dm_forbidden') {
+    return dmForbiddenMessage;
+  }
+  if (error is SquarePreflightException) {
+    return error.message;
+  }
+  if (error is SquareApiException) {
+    return switch (error.errorCode) {
+      'cid_not_bound' => '公民身份同步失败，请重试',
+      'identity_unregistered' => '当前默认账户尚未注册身份CID号，无法使用聊天',
+      'device_not_registered' ||
+      'chat_device_not_registered' ||
+      'invalid_mls_signature' ||
+      'invalid_mls_proof' => '聊天设备身份尚未就绪，请重试',
+      'cid_binding_changed' => '当前登录用户已切换，请重新进入聊天',
+      'missing_session' ||
+      'invalid_session' ||
+      'session_expired' => '聊天会话已失效，请重试',
+      'attachment_membergate_required' => '非会员禁止使用聊天附件',
+      'chat_server_not_configured' => '聊天服务尚未配置',
+      _ =>
+        error.statusCode == null || error.statusCode! >= 500
+            ? '聊天服务暂时无法连接，请稍后重试'
+            : fallback,
+    };
+  }
+  return chatErrorMessage(error, fallback: fallback);
+}
