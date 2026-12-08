@@ -834,6 +834,81 @@ final class CitizenTransactionHistoryRecord {
   final String? poolRejectionReason;
 }
 
+/// 表单意图由原生 SDK 解析并绑定轻节点已验证快照。
+final class CitizenOnchainTransferDraft {
+  const CitizenOnchainTransferDraft({
+    required this.sourceAccountId,
+    required this.address,
+    required this.amountFen,
+    required this.remark,
+    this.recipientCid,
+    this.payerCid,
+  });
+
+  final String sourceAccountId;
+  final String address;
+  final BigInt amountFen;
+  final String remark;
+  final String? recipientCid;
+  final String? payerCid;
+
+  Map<String, Object?> _wire() => {
+    'sourceAccountId': sourceAccountId,
+    'address': address,
+    'amountFen': amountFen.toString(),
+    'remark': remark,
+    'recipientCid': recipientCid,
+    'payerCid': payerCid,
+  };
+}
+
+/// 预览内容来自同一个 SDK 转账会话，确认时仅交付 transferId。
+final class CitizenOnchainTransferPreview {
+  const CitizenOnchainTransferPreview({
+    required this.transferId,
+    required this.genesisHash,
+    required this.payerAccountId,
+    required this.payerAddress,
+    required this.recipientAccountId,
+    required this.recipientAddress,
+    required this.amountFen,
+    required this.feeFen,
+    required this.balanceFen,
+    required this.existentialDepositFen,
+    required this.remark,
+    required this.callDataHash,
+    this.recipientCid,
+  });
+
+  final String transferId;
+  final String genesisHash;
+  final String payerAccountId;
+  final String payerAddress;
+  final String recipientAccountId;
+  final String recipientAddress;
+  final String? recipientCid;
+  final BigInt amountFen;
+  final BigInt feeFen;
+  final BigInt balanceFen;
+  final BigInt existentialDepositFen;
+  final String remark;
+  final String callDataHash;
+}
+
+abstract interface class CitizenOnchainTransfers {
+  Future<CitizenOnchainTransferPreview> previewOnchainTransfer(
+    CitizenOnchainTransferDraft draft,
+  );
+  Future<CitizenTransactionExecution> confirmOnchainTransfer(String id);
+  Future<void> cancelOnchainTransfer(String id);
+  Future<CitizenTransactionHistoryRecord?> getOnchainTransferRecord(
+    CitizenOnchainTransferPreview transfer,
+  );
+  Stream<CitizenTransactionHistoryRecord> watchOnchainTransfer(
+    CitizenOnchainTransferPreview transfer,
+  );
+}
+
 /// 来自CitizenSDK本地执行存储的确定性最新第一页。 / Deterministic newest-first page from CitizenSDK's local execution store.
 final class CitizenTransactionHistoryPage {
   CitizenTransactionHistoryPage({
@@ -1368,13 +1443,6 @@ final class CitizenRuntimeContext {
         'args': _scaleField(args),
       }, metadata);
 }
-
-/// 已验证的 EVM 地址映射及其准确 finalized 块。 / Verified EVM address mapping and its accurate finalized block.
-typedef CitizenEvmAccount = ({
-  String accountId,
-  String cc58Address,
-  CitizenBlockRef block,
-});
 
 /// 可显式导入/导出的 smoldot finalized database；不是旧 App 钱包迁移格式。 / Smoldot finalized database that can be explicitly imported/exported; not the old App wallet migration format.
 final class CitizenChainState {
@@ -2302,7 +2370,7 @@ Uint8List _chainCodec(Map<String, Object> request, [Uint8List? metadata]) =>
     );
 
 // App通道的会话引用与公开结果投影。原生SDK仍拥有请求、认证和结果资源。
-class CitizenSdk {
+class CitizenSdk implements CitizenOnchainTransfers {
   CitizenSdk._(this._id, this.network, this.storageScope, this._balanceStorage);
   static const _channel = MethodChannel('citizenapp/sdk');
   static const _eventChannel = EventChannel('citizenapp/sdk/events');
@@ -3005,7 +3073,7 @@ class CitizenSdk {
     String name = '',
   }) => _operation('importColdAccount', {
     'account': account,
-    'name': name,
+    'nameValue': name,
   }, _readWallet);
   CitizenSdkOperation<CitizenWalletProfile> setActiveAccount(
     String accountId,
@@ -3112,6 +3180,104 @@ class CitizenSdk {
           'bytes': payload.payloadBytes,
         }),
       );
+  Uint8List _transferRequest(
+    String op, {
+    String? id,
+    CitizenOnchainTransferDraft? draft,
+  }) => Uint8List.fromList(
+    utf8.encode(
+      jsonEncode({
+        'op': op,
+        if (id != null) 'transferId': id,
+        if (draft != null) 'draft': draft._wire(),
+      }),
+    ),
+  );
+
+  @override
+  Future<CitizenOnchainTransferPreview> previewOnchainTransfer(
+    CitizenOnchainTransferDraft draft,
+  ) async {
+    final value = _map(
+      jsonDecode(
+        utf8.decode(
+          _bytes(
+            await _call('previewOnchainTransfer', {
+              'request': _transferRequest('preview', draft: draft),
+            }),
+          ),
+        ),
+      ),
+    );
+    final result = CitizenOnchainTransferPreview(
+      transferId: value['transferId'] as String,
+      genesisHash: value['genesisHash'] as String,
+      payerAccountId: value['payerAccountId'] as String,
+      payerAddress: value['payerAddress'] as String,
+      recipientAccountId: value['recipientAccountId'] as String,
+      recipientAddress: value['recipientAddress'] as String,
+      recipientCid: value['recipientCid'] as String?,
+      amountFen: _big(value['amountFen']),
+      feeFen: _big(value['feeFen']),
+      balanceFen: _big(value['balanceFen']),
+      existentialDepositFen: _big(value['existentialDepositFen']),
+      remark: value['remark'] as String,
+      callDataHash: value['callDataHash'] as String,
+    );
+    if (result.payerAccountId != draft.sourceAccountId ||
+        result.amountFen != draft.amountFen ||
+        result.remark != draft.remark) {
+      await cancelOnchainTransfer(result.transferId);
+      throw _failure(9, '转账预览与表单不一致');
+    }
+    return result;
+  }
+
+  @override
+  Future<CitizenTransactionExecution> confirmOnchainTransfer(String id) async {
+    final result = _readTransaction(
+      await _call('confirmOnchainTransfer', {
+        'request': _transferRequest('confirm', id: id),
+      }),
+    );
+    if (result.executionId != id) throw _failure(9);
+    return result;
+  }
+
+  @override
+  Future<void> cancelOnchainTransfer(String id) async {
+    await _call('cancelOnchainTransfer', {
+      'request': _transferRequest('cancel', id: id),
+    });
+  }
+
+  @override
+  Future<CitizenTransactionHistoryRecord?> getOnchainTransferRecord(
+    CitizenOnchainTransferPreview transfer,
+  ) async {
+    final result = _readHistory(
+      await _call('getOnchainTransferRecord', {
+        'request': _transferRequest('record', id: transfer.transferId),
+      }),
+    );
+    if (result.records.isEmpty) return null;
+    final record = result.records.single;
+    if (record.executionId != transfer.transferId ||
+        record.sourceAccountId != transfer.payerAccountId ||
+        record.callDataHash != transfer.callDataHash) {
+      throw _failure(9, 'SDK 交易记录与已确认的转账不一致');
+    }
+    return record;
+  }
+
+  @override
+  Stream<CitizenTransactionHistoryRecord> watchOnchainTransfer(
+    CitizenOnchainTransferPreview transfer,
+  ) => watchCitizenTransferRecord(
+    events: events,
+    readRecord: () => getOnchainTransferRecord(transfer),
+  );
+
   Future<CitizenPreparedTransaction> prepareTransaction(
     Uint8List sourceAccountId,
     Uint8List callData,
@@ -3163,18 +3329,6 @@ class CitizenSdk {
   );
   Future<CitizenTransactionHistoryPage> syncTransactionHistory() async =>
       _readHistory(await _call('syncTransactionHistory'));
-  Future<CitizenTransactionHistoryRecord?> getPreparedTransactionRecord(
-    CitizenPreparedTransaction prepared,
-  ) => _findPreparedTransactionRecord(prepared, getTransactionHistory);
-  Stream<CitizenTransactionHistoryRecord> watchPreparedTransaction(
-    CitizenPreparedTransaction prepared, {
-    bool readUntilSigned = false,
-  }) => watchCitizenPreparedTransaction(
-    prepared: prepared,
-    events: events,
-    getHistory: getTransactionHistory,
-    readUntilSigned: readUntilSigned,
-  );
   Future<void> close() async {
     if (_closed) return;
     for (final close in _resources.toList()) {
@@ -3182,6 +3336,8 @@ class CitizenSdk {
     }
     await _call('close');
     _closed = true;
+    // 原生关闭回执已确认释放，事件通道可能随原生句柄一起结束。
+    _lifecycle = CitizenSdkLifecycle.disposed;
     _sync.close();
     _instances.remove(_id);
     if (_instances.isEmpty && _opening.isEmpty) {
@@ -3377,64 +3533,6 @@ String citizenEvmAddressFromAccountId(String accountId) {
   return '0x${bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
 }
 
-/// 统一 EVM 地址校验、精确 metadata 键和无映射规则。 / Unified EVM address verification, precise metadata keys and no mapping rules.
-Future<CitizenEvmAccount> resolveCitizenEvmAddress(
-  CitizenNetwork network,
-  String address,
-  Future<CitizenBlockRef> Function() readHead,
-  Future<CitizenRuntimeContext> Function(CitizenBlockRef) readRuntime,
-  Future<Uint8List?> Function(CitizenBlockRef, Uint8List) readStorage,
-) async {
-  final Uint8List bytes;
-  try {
-    bytes = _chainCodec({'op': 'evm_address', 'address': address.trim()});
-  } on CitizenSdkException catch (error) {
-    if (error.code != CitizenSdkErrorCode.invalidArgument) rethrow;
-    throw const FormatException('以太坊地址格式或大小写校验和无效');
-  }
-  final block = await readHead();
-  if (block.finality != CitizenBlockFinality.finalized) {
-    throw StateError('收款地址解析必须使用最终确认区块');
-  }
-  final runtime = await readRuntime(block);
-  if (runtime.block.finality != block.finality ||
-      runtime.block.hash != block.hash ||
-      runtime.block.number != block.number) {
-    throw StateError('收款地址元数据区块不一致');
-  }
-  final Uint8List key;
-  try {
-    key = _chainCodec({'op': 'evm_key', 'address': bytes}, runtime.metadata);
-  } on CitizenSdkException catch (error) {
-    if (error.code == CitizenSdkErrorCode.invalidArgument) {
-      throw StateError('Runtime 以太坊账户映射存储格式不受支持');
-    }
-    throw const FormatException('以太坊账户映射 metadata 无效');
-  }
-  final mapped = await readStorage(block, key);
-  if (mapped != null && mapped.length != 32) {
-    throw const FormatException('链上以太坊账户映射必须为32字节');
-  }
-  if (mapped == null) {
-    final progress = await readStorage(
-      block,
-      Uint8List.fromList(
-        utf8.encode(':citizenchain:evm-account-mapping:progress:v1'),
-      ),
-    );
-    if (progress != null) {
-      throw StateError('以太坊地址映射正在更新，请稍后重试');
-    }
-  }
-  final account =
-      mapped ?? Uint8List.fromList([...bytes, ...List.filled(12, 0xee)]);
-  return (
-    accountId: citizenAccountIdFromBytes(account),
-    cc58Address: citizenCc58FromAccountIdBytes(network, account),
-    block: block,
-  );
-}
-
 /// 固定链协议的 Timestamp.Now，严格使用调用方交付的同一块。 / Timestamp.Now of the fixed chain protocol strictly uses the same piece delivered by the caller.
 Future<int> readCitizenBlockTimestamp(
   CitizenBlockRef block,
@@ -3457,38 +3555,6 @@ int decodeCitizenTimestamp(Uint8List? value) {
     throw const FormatException('链时间超出整数范围');
   }
   return number.toInt();
-}
-
-/// 找到已验证范围内第一个不早于时间锚的高度；未达到时返回末高度加一。 / Find the height of the first one within the verified range that is not earlier than the time anchor; return to the last height plus one when it is not reached.
-Future<int> firstCitizenBlockAtOrAfter(
-  CitizenBlockRef head,
-  BigInt timestamp,
-  Future<CitizenBlockRef> Function(BigInt) blockAt,
-  Future<int> Function(CitizenBlockRef) timeAt, {
-  bool Function()? active,
-}) async {
-  if (head.finality != CitizenBlockFinality.finalized ||
-      !head.number.isValidInt ||
-      timestamp <= BigInt.zero ||
-      !timestamp.isValidInt) {
-    throw StateError('查找区块的高度或时间锚无效');
-  }
-  var low = 1, high = head.number.toInt() + 1;
-  while (low < high) {
-    if (active?.call() == false) throw StateError('区块查找已取消');
-    final middle = low + ((high - low) ~/ 2);
-    final block = await blockAt(BigInt.from(middle));
-    if (block.finality != CitizenBlockFinality.finalized ||
-        block.number != BigInt.from(middle)) {
-      throw StateError('区块与 finalized 请求高度不一致');
-    }
-    if (BigInt.from(await timeAt(block)) < timestamp) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  return low;
 }
 
 final class CitizenBalanceState<T> extends ChangeNotifier {
@@ -3636,7 +3702,7 @@ final class CitizenBalances {
     };
   }
 
-  void finalized(CitizenBlockRef block) {
+  void finalized(CitizenBlockRef block, {bool refreshWatched = true}) {
     if (_closed) return;
     if (block.finality != CitizenBlockFinality.finalized) {
       throw StateError('余额需要 finalized 区块');
@@ -3648,7 +3714,7 @@ final class CitizenBalances {
       return;
     }
     _head = block;
-    _requestObserved();
+    if (refreshWatched) _requestObserved();
   }
 
   void setForeground(bool value) {
@@ -4178,15 +4244,13 @@ Future<CitizenTransactionHistoryRecord?> _findPreparedTransactionRecord(
   return null;
 }
 
-/// 读取同一准备的状态。要求签名即通知时，在首条记录出现前补读本机 SDK 历史。 / Observe the same preparation. When notified at signing, read local SDK history until its first record exists.
+/// 观察其他 RuntimeCall 调用者的通用已准备交易。
 Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
   required CitizenPreparedTransaction prepared,
   required Stream<CitizenSdkEvent> events,
   required CitizenHistoryReader getHistory,
-  bool readUntilSigned = false,
 }) {
   StreamSubscription<CitizenSdkEvent>? subscription;
-  Timer? signedRead;
   late final StreamController<CitizenTransactionHistoryRecord> output;
   var reading = false;
   var requested = false;
@@ -4211,8 +4275,7 @@ Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
           continue;
         }
         previous = record;
-        signedRead?.cancel();
-        output.add(record);
+          output.add(record);
         switch (record.status) {
           case CitizenTransactionHistoryStatus.poolRejected:
           case CitizenTransactionHistoryStatus.finalizedSuccess:
@@ -4240,18 +4303,59 @@ Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
         onError: output.addError,
         onDone: () => unawaited(output.close()),
       );
-      if (readUntilSigned) {
-        // SDK 先写入已签记录，再广播。historyChanged 可能在链上收敛之后才交付。
-        signedRead = Timer.periodic(const Duration(milliseconds: 500), (_) {
-          if (!reading) unawaited(read());
-        });
-      }
       unawaited(read());
     },
     onCancel: () {
-      signedRead?.cancel();
       return subscription?.cancel();
     },
+  );
+  return output.stream;
+}
+
+Stream<CitizenTransactionHistoryRecord> watchCitizenTransferRecord({
+  required Stream<CitizenSdkEvent> events,
+  required Future<CitizenTransactionHistoryRecord?> Function() readRecord,
+}) {
+  late final StreamController<CitizenTransactionHistoryRecord> output;
+  StreamSubscription<CitizenSdkEvent>? subscription;
+  var reading = false;
+  var requested = false;
+  CitizenTransactionHistoryRecord? previous;
+
+  Future<void> read() async {
+    requested = true;
+    if (reading) return;
+    reading = true;
+    try {
+      while (requested && output.hasListener && !output.isClosed) {
+        requested = false;
+        final record = await readRecord();
+        if (record == null || output.isClosed || !output.hasListener) continue;
+        if (previous?.status == record.status &&
+            previous?.updatedAtMillis == record.updatedAtMillis) {
+          continue;
+        }
+        previous = record;
+        output.add(record);
+      }
+    } on Object catch (error, stack) {
+      if (!output.isClosed && output.hasListener) output.addError(error, stack);
+    } finally {
+      reading = false;
+    }
+  }
+
+  output = StreamController<CitizenTransactionHistoryRecord>(
+    onListen: () {
+      subscription = events.listen(
+        (event) {
+          if (event is CitizenSdkHistoryChanged) unawaited(read());
+        },
+        onError: output.addError,
+        onDone: () => unawaited(output.close()),
+      );
+    },
+    onCancel: () => subscription?.cancel(),
   );
   return output.stream;
 }
@@ -5268,6 +5372,7 @@ class CitizenSdkPrivateKey {
   final _closed = Completer<void>();
   Uint8List? _bytes;
   Future<Uint8List>? _revealing;
+  Future<void>? _closeRequest;
   bool _closing = false;
   Future<void> get closed => _closed.future;
   Future<Uint8List> reveal() => _revealing ??= () async {
@@ -5283,19 +5388,27 @@ class CitizenSdkPrivateKey {
   }();
   static Uint8List _bytesFromNative(Object? value) =>
       Uint8List.fromList((value as List).cast<int>());
-  Future<void> close() async {
+  Future<void> close() => _closeRequest ??= _close();
+
+  Future<void> _close() async {
     if (_closed.isCompleted) return;
     _closing = true;
     _bytes?.fillRange(0, _bytes!.length, 0);
-    await _sdk._call('closeResource', {'resource': _id});
+    try {
+      await _sdk._call('closeResource', {'resource': _id});
+    } catch (_) {
+      _closeRequest = null;
+      rethrow;
+    }
     _acceptClosed();
   }
 
   void _acceptClosed() {
+    if (_closed.isCompleted) return;
     _sdk._retireResource(_id);
     _bytes?.fillRange(0, _bytes!.length, 0);
     _sdk._privateKeys.remove(_id);
-    if (!_closed.isCompleted) _closed.complete();
+    _closed.complete();
   }
 
   @override

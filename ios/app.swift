@@ -22,7 +22,6 @@ import UserNotifications
   private var networkChannel: FlutterEventChannel?
   private let networkChanges = NetworkChanges()
   private var permissionsChannel: FlutterMethodChannel?
-  private var chatNotificationsChannel: FlutterMethodChannel?
   private var chatMediaChannel: ChatMediaChannel?
   private var chatStorageChannel: ChatStorageChannel?
   private var squareMediaChannel: SquareMediaChannel?
@@ -222,36 +221,6 @@ import UserNotifications
     }
     self.permissionsChannel = permissionsChannel
 
-    let chatNotificationsChannel = FlutterMethodChannel(
-      name: "citizenapp/chat_notifications",
-      binaryMessenger: binaryMessenger
-    )
-    chatNotificationsChannel.setMethodCallHandler { call, result in
-      guard call.method == "clearConversationNotifications" else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
-      guard
-        let arguments = call.arguments as? [String: Any],
-        let conversationId = arguments["conversationId"] as? String,
-        !conversationId.isEmpty
-      else {
-        result(
-          FlutterError(
-            code: "INVALID_CONVERSATION_ID",
-            message: "聊天通知缺少会话标识",
-            details: nil
-          )
-        )
-        return
-      }
-      Self.clearDeliveredChatNotifications(
-        conversationId: conversationId,
-        result: result
-      )
-    }
-    self.chatNotificationsChannel = chatNotificationsChannel
-
     let updateChannel = FlutterMethodChannel(
       name: "citizenapp/update",
       binaryMessenger: binaryMessenger
@@ -307,27 +276,6 @@ import UserNotifications
     guard emergencyWipeBackgroundTask != .invalid else { return }
     UIApplication.shared.endBackgroundTask(emergencyWipeBackgroundTask)
     emergencyWipeBackgroundTask = .invalid
-  }
-
-  /// APNs 使用既有 conversation_id 作为 threadIdentifier；查看会话后只删除该线程， / APNs uses the existing conversation_id as a threadIdentifier; only delete the thread after viewing the session,
-  /// 不调用 removeAllDeliveredNotifications，避免误清其它聊天和广场通知。 / Do not call removeAllDeliveredNotifications to avoid clearing other chat and square notifications by mistake.
-  private static func clearDeliveredChatNotifications(
-    conversationId: String,
-    result: @escaping FlutterResult
-  ) {
-    let center = UNUserNotificationCenter.current()
-    center.getDeliveredNotifications { notifications in
-      let identifiers = notifications.compactMap { notification -> String? in
-        let content = notification.request.content
-        let payloadConversation = content.userInfo["conversation_id"] as? String
-        return content.threadIdentifier == conversationId ||
-          payloadConversation == conversationId
-          ? notification.request.identifier
-          : nil
-      }
-      center.removeDeliveredNotifications(withIdentifiers: identifiers)
-      DispatchQueue.main.async { result(nil) }
-    }
   }
 
   static func currentApnsEnvironment(
@@ -997,7 +945,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       case "addAccounts": return try accept(owner, a, sdk.addAccounts(mnemonic: text(a, "mnemonic"), password: text(a, "password"), indices: (a["indices"] as! [NSNumber]).map(\.uint32Value), derivation: CitizenAccountDerivation(rawValue: UInt32(number(a, "derivation")))!))
       case "addNextAccount": return try accept(owner, a, sdk.addNextAccount(mnemonic: text(a, "mnemonic"), password: text(a, "password"), derivation: CitizenAccountDerivation(rawValue: UInt32(number(a, "derivation")))!))
       case "importColdAccount":
-        let account = try text(a, "account"), name = a["name"] as? String ?? ""
+        let account = try text(a, "account"), name = try text(a, "nameValue")
         return try accept(owner, a, account.hasPrefix("0x") ? sdk.importColdAccount(accountID: hex(account), name: name) : sdk.importColdAccount(cc58Address: account, name: name))
       case "setActiveAccount": return try accept(owner, a, sdk.setActiveWalletAccount(accountID: hex(text(a, "accountId"))))
       case "setActiveWallet": return try accept(owner, a, sdk.setActiveWallet(expectedRevision: number(a, "revision"), walletIndex: UInt32(number(a, "walletIndex"))))
@@ -1051,6 +999,10 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case "getFeeSnapshot": return try wire(await sdk.estimateFee(amountFen: CitizenU128(text(a, "amountFen"))))
     case "exportState": return try wire(await sdk.exportState())
     case "importState": let value = a["state"] as! [String: Any]; try await sdk.importState(CitizenChainState(formatVersion: UInt32(number(value, "formatVersion")), finalized: block(["block": value["finalized"]!]), database: data(value, "database"))); return nil
+    case "previewOnchainTransfer": return try wire(await sdk.previewOnchainTransfer(data(a, "request")))
+    case "confirmOnchainTransfer": return try wire(await sdk.confirmOnchainTransfer(data(a, "request")))
+    case "cancelOnchainTransfer": try await sdk.cancelOnchainTransfer(data(a, "request")); return nil
+    case "getOnchainTransferRecord": return try wire(await sdk.getOnchainTransferRecord(data(a, "request")))
     case "prepareTransaction": return try wire(await sdk.prepareTransaction(sourceAccountID: data(a, "sourceAccountId"), callData: data(a, "callData")))
     case "cancelPreparedTransaction": try sdk.cancelPreparedTransaction(preparationID: text(a, "preparationId")); return nil
     case "executePreparedTransaction": return try wire(await sdk.executePreparedTransaction(preparationID: text(a, "preparationId")))

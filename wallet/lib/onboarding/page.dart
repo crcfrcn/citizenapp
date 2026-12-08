@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:provider/provider.dart';
+import 'package:citizen_wallet/history/service.dart'
+    show walletRefreshRequester;
 import 'package:citizen_wallet/account/page.dart' show ImportColdWalletPage;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_wallet/onboarding/flow.dart'
@@ -344,9 +346,7 @@ class _CreateWalletOnboardingPageState extends State<CreateWalletOnboardingPage>
                           child: TextButton(
                             onPressed: canCreate ? _openImport : null,
                             child: Text(
-                              Language.of(
-                                context,
-                              ).walletImportRecoveryPhrase,
+                              Language.of(context).walletImportRecoveryPhrase,
                             ),
                           ),
                         ),
@@ -611,6 +611,7 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
       if (!await confirmWalletPasswordUse(context, password) || !mounted) {
         return;
       }
+      final refresh = walletRefreshRequester(context);
       final mnemonic = _mnemonicController.text;
       final operation =
           (widget.importWallet ?? context.read<CitizenSdk>().importWallet)(
@@ -618,7 +619,8 @@ class _ImportWalletPageState extends State<ImportWalletPage> {
             password: password,
           );
       _operation = operation;
-      await operation.result;
+      final imported = await operation.result;
+      refresh(imported.accounts.map((account) => account.accountId));
       if (!mounted) return;
       // 钱包名是本机标签，导入后保留本机默认值；公开昵称由 cid_number 对应的 / The wallet name is the local label, and the default value of the local machine is retained after importing; the public nickname is corresponding to cid_number.
       // display_name 独立恢复，本流程不得联网改写钱包标签。 / display_name is restored independently, and this process is not allowed to rewrite the wallet label online.

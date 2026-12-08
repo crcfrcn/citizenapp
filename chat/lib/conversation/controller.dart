@@ -703,13 +703,6 @@ class ChatConversationListController extends ChangeNotifier
     unawaited(_startRealtime(normalized));
   }
 
-  void synchronizeScope(String scope) {
-    configureScope(scope);
-    if (isActive && _scope == scope.trim()) {
-      unawaited(_refresh(scope.trim()));
-    }
-  }
-
   void pause() => _stopSync(clearScope: true);
 
   Future<bool> _startRealtime(String scope) async {
@@ -725,9 +718,7 @@ class ChatConversationListController extends ChangeNotifier
         isActive && _scope == scope && generation == _realtimeGeneration;
     try {
       final stop = await _runtime.startRealtimeSync(
-        onNotice: () async {
-          await _refresh(scope);
-        },
+        onNotice: () async {},
         onConnectionChanged: (ready) async {
           if (!current()) {
             return;
@@ -757,7 +748,7 @@ class ChatConversationListController extends ChangeNotifier
     }
   }
 
-  Future<bool> _refresh(String scope) async {
+  Future<bool> refreshLocal(String scope) async {
     if (!isActive || _scope != scope) {
       return false;
     }

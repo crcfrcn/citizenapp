@@ -66,8 +66,6 @@ final class _Push extends ChatPushService {
   }
 
   @override
-  Future<void> clearConversationNotifications(String conversationId) async {}
-  @override
   Future<void> dispose() async {}
 }
 
@@ -504,22 +502,26 @@ class _SlowNative extends MlsCrypto {
 }
 
 const _conversation = 'dm:user-a:user-b';
-ChatContent _media() => ChatContent.media(
-  kind: ChatMessageKind.file,
-  attachmentId: 'attachment-a',
-  fileName: 'source.bin',
-  mime: 'application/octet-stream',
-  byteSize: 1,
-  attachmentChatEpoch: 1,
-  attachmentGroupId: MlsAttachment.groupId('user-a:$_device', 'attachment-a'),
-  attachmentWelcome: 'AQ',
-  attachmentMemberIdentities: ['user-a:$_device', 'user-b:${'b' * 64}'],
-  senderIdentity: 'user-a:$_device',
-  attachmentChunkCount: 1,
-  plainSha256: 'a' * 64,
-  cipherByteSize: 2,
-  cipherSha256: 'b' * 64,
-);
+ChatContent _media({bool incoming = false}) {
+  final sender = incoming ? 'user-b:${'b' * 64}' : 'user-a:$_device';
+  return ChatContent.media(
+    kind: ChatMessageKind.file,
+    attachmentId: 'attachment-a',
+    fileName: 'source.bin',
+    mime: 'application/octet-stream',
+    byteSize: 1,
+    attachmentChatEpoch: 1,
+    attachmentGroupId: MlsAttachment.groupId(sender, 'attachment-a'),
+    attachmentWelcome: 'AQ',
+    attachmentMemberIdentities: ['user-a:$_device', 'user-b:${'b' * 64}'],
+    senderIdentity: sender,
+    attachmentChunkCount: 1,
+    plainSha256: 'a' * 64,
+    cipherByteSize: 2,
+    cipherSha256: 'b' * 64,
+  );
+}
+
 ChatBinding get _binding => ChatBinding(
   userId: _account.userId,
   accountId: _account.accountId,
@@ -1037,6 +1039,30 @@ void main() {
     var allowed = true;
     f.host.authorizeAttachment = () async => allowed;
     await f.runtime.ensureReady(_account.accountId);
+    final token = await f.store.captureBindingFenceToken(_binding);
+    final content = _media(incoming: true);
+    final incoming =
+        const MlsWireMessage(
+          wireBytes: [1, 2],
+          conversationId: _conversation,
+          messageKind: MlsMessageKind.application,
+        ).toEncryptedMessage(
+          messageId: 'incoming-attachment',
+          senderUserId: 'user-b',
+          senderDeviceId: 'b' * 64,
+          recipientUserId: _account.userId,
+          recipientDeviceId: _device,
+          createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+        );
+    await f.store.saveIncomingMessage(
+      bindingToken: token,
+      ownerUserId: _account.userId,
+      currentAccountId: _account.accountId,
+      message: incoming,
+      messageBytes: incoming.writeToBuffer(),
+      messageKind: content.kind,
+      plaintext: ChatPayloadCodec.encode(content),
+    );
     final entered = Completer<void>();
     f.transport.onDownload = () async {
       allowed = false;
@@ -1046,7 +1072,7 @@ void main() {
     };
     await f.runtime.resolveCachedMediaPaths(
       conversationId: _conversation,
-      contents: [_media()],
+      contents: [content],
     );
     await entered.future.timeout(const Duration(seconds: 5));
     await f.runtime.close();

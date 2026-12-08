@@ -16,22 +16,16 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_widgets/progress.dart';
 import 'package:citizen_onchain/service.dart'
-    show
-        OnchainChatBindings,
-        OnchainPaymentDraft,
-        OnchainPaymentErrorCode,
-        OnchainPaymentException,
-        OnchainPaymentStep,
-        OnchainRecipient,
-        PaymentAccountSelection,
-        onchainPaymentFailureText,
-        OnchainPaymentService;
+    show OnchainPaymentStep, PaymentAccountSelection, onchainPaymentFailureText;
 import 'package:citizen_personal/accounts.dart';
 
 import 'package:citizen_wallet/history/store.dart'
     show LocalTxStore, WalletTransferReference;
 import 'package:citizen_wallet/history/service.dart'
-    show WalletTransactionHistoryService, TxAutoRefreshMixin;
+    show
+        WalletTransactionHistoryService,
+        TxAutoRefreshMixin,
+        walletRefreshFailure;
 
 import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_scanner/sign.dart';
@@ -248,7 +242,7 @@ class OnchainPaymentPanel extends StatefulWidget {
     this.walletPicker,
     this.currentWalletLoader,
     this.localRecordsLoader,
-    this.paymentService,
+    this.transfers,
     this.balanceLoader,
     this.contactPageBuilder,
   }) : assert(
@@ -290,8 +284,7 @@ class OnchainPaymentPanel extends StatefulWidget {
   /// 默认读取本地流水；测试可替换为内存流水。 / By default, the local flow is read; the test can be replaced by the memory flow.
   final OnchainLocalRecordsLoader? localRecordsLoader;
 
-  /// 测试可注入；生产直接使用 CitizenSDK 钱包构造同一服务。 / The test can be injected; the production directly uses the CitizenSDK wallet to construct the same service.
-  final OnchainPaymentService? paymentService;
+  final CitizenOnchainTransfers? transfers;
   final Future<BigInt> Function(String accountId)? balanceLoader;
 
   /// 测试只记录页面意图；正式运行固定打开现有通讯录页面。 / The test only records the page intention; the official operation opens the existing address book page.
@@ -303,9 +296,6 @@ class OnchainPaymentPanel extends StatefulWidget {
 
 class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     with TxAutoRefreshMixin<OnchainPaymentPanel> {
-  /// 链的 CC58 地址前缀。 / The CC58 address prefix of the chain.
-
-  OnchainPaymentService? _paymentService;
   AccountSecurityService? _accountSecurity;
   bool _dependenciesReady = false;
   final TextEditingController _toController = TextEditingController();
@@ -340,9 +330,6 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
   bool _loadingWallet = true;
   bool _submitting = false;
   String? _recipientCid;
-  int _recipientGeneration = 0;
-  bool _resolvingRecipient = false;
-  String? _recipientError;
   String? _chatTransferError;
   bool _checkingBalance = false;
   CitizenChainSyncStatus? _chainProgress;
@@ -374,16 +361,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     super.didChangeDependencies();
     if (_dependenciesReady) return;
     if (widget.currentWalletLoader != null) {
-      _paymentService = widget.paymentService;
       _dependenciesReady = true;
       _bootstrap();
       return;
     }
-    final sdk = context.read<CitizenSdk>();
     final accountSecurity = context.read<AccountSecurityService>();
-    _paymentService =
-        widget.paymentService ??
-        OnchainPaymentService(wallet: sdk, transactions: sdk, chain: sdk);
     _accountSecurity = accountSecurity;
     accountSecurity.revision.addListener(_onWalletsChanged);
     _dependenciesReady = true;
@@ -507,19 +489,22 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     var accountValidated = false;
     try {
       final loader = widget.currentWalletLoader;
-      wallet = loader != null
-          ? await loader()
-          : await _paymentService!.getCurrentWallet(
-              accountId: _selectedAccountId,
-            );
+      if (loader != null) {
+        wallet = await loader();
+      } else {
+        final state = await context.read<CitizenSdk>().getWalletState().result;
+        final selected = _selectedAccountId;
+        wallet = selected == null
+            ? state.defaultAccount
+            : state.accounts
+                  .where((account) => account.accountId == selected)
+                  .firstOrNull;
+      }
       if (!mounted || generation != _walletLoadGeneration) return;
       if (wallet != null &&
           _selectedAccountId != null &&
           wallet.accountId != _selectedAccountId) {
-        throw const OnchainPaymentException(
-          OnchainPaymentErrorCode.walletMissing,
-          '付款账户已变化，请重新选择',
-        );
+        throw StateError('付款账户已变化，请重新选择');
       }
       _selectedAccountId ??= wallet?.accountId;
       accountValidated = true;
@@ -549,17 +534,6 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       if (changed) _localTxRecords = [];
     });
     if (widget.chatParties == null) startTxAutoRefresh(nextAccountId);
-  }
-
-  Future<BigInt> _loadFinalizedBalance(
-    String accountId, {
-    bool forceRefresh = false,
-  }) async {
-    final balance = await context.read<CitizenSdk>().getAccountBalance(
-      accountId,
-      forceRefresh: forceRefresh,
-    );
-    return balance.freeFen;
   }
 
   Future<void> _reloadWalletAndLocalRecords() async {
@@ -615,43 +589,13 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       ),
     );
     if (!mounted || cid == null) return;
-    await _resolveContact(cid);
-  }
-
-  // 联系人只传CID，地址必须来自当前已确认链绑定；迟到结果不能覆盖新输入。 / Contacts only transmit CID, and the address must come from the currently confirmed chain binding; the late result cannot overwrite the new input.
-  Future<void> _resolveContact(String cid) async {
-    final generation = ++_recipientGeneration;
     setState(() {
-      _toController.clear();
       _recipientCid = cid;
-      _resolvingRecipient = true;
-      _recipientError = null;
+      _toController.clear();
     });
-    try {
-      final service = _paymentService;
-      if (service == null) throw StateError('收款人链验证不可用');
-      final recipient = await service.resolveRecipient(
-        address: '',
-        cidNumber: cid,
-      );
-      if (!mounted || generation != _recipientGeneration) return;
-      setState(() => _toController.text = recipient.address);
-    } catch (_) {
-      if (!mounted || generation != _recipientGeneration) return;
-      setState(() => _recipientError = '无法读取收款人有效钱包账户，请重新选择或填写地址');
-    } finally {
-      if (mounted && generation == _recipientGeneration) {
-        setState(() => _resolvingRecipient = false);
-      }
-    }
   }
 
-  void _clearRecipient() {
-    _recipientGeneration++;
-    _recipientCid = null;
-    _resolvingRecipient = false;
-    _recipientError = null;
-  }
+  void _clearRecipient() => _recipientCid = null;
 
   void _showTransferError(String message) {
     if (widget.chatParties != null) {
@@ -680,161 +624,94 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       return;
     }
 
+    if (_checkingBalance || _submitting) return;
+    final sdk = widget.transfers ?? context.read<CitizenSdk>();
+    final wallet = _currentWallet!;
+    final balanceAccountId = wallet.accountId;
     final requestedAddress = _toController.text.trim();
     final requestedCid = _recipientCid;
-    final chatParties = widget.chatParties;
+    final payerCid = widget.chatParties?.payerCid;
     final symbol = _selectedSymbol;
     final amountRaw = _amountController.text.trim();
+    final remark = _remarkController.text;
     if ((requestedCid == null && requestedAddress.isEmpty) ||
         amountRaw.isEmpty) {
       _showTransferError(Language.of(context).walletSelectARecipientOr);
       return;
     }
     final amountFen = parseFen(amountRaw);
-    if (amountFen == null ||
-        amountFen <= BigInt.zero ||
-        amountFen.bitLength > 128) {
+    if (amountFen == null || amountFen <= BigInt.zero) {
       _showTransferError(Language.of(context).invalidAmount);
       return;
     }
-    final remark = _remarkController.text;
-    final remarkBytes = utf8.encode(remark).length;
-    // 预估手续费，展示确认对话框 / Estimated handling fee, display the confirmation dialog box
-    if (_checkingBalance) return;
-    final balanceAccountId = _currentWallet!.accountId;
-    final readChatBindings = chatParties == null
-        ? null
-        : () => _paymentService!.resolveChatTransfer(
-            payerCid: chatParties.payerCid,
-            recipientCid: chatParties.recipientCid,
-            payerAccountId: balanceAccountId,
-          );
+    bool matchesForm() =>
+        mounted &&
+        _currentWallet?.accountId == balanceAccountId &&
+        _recipientCid == requestedCid &&
+        _toController.text.trim() == requestedAddress &&
+        _amountController.text.trim() == amountRaw &&
+        _remarkController.text == remark;
+
+    Future<void> release(String id) async {
+      try {
+        await sdk.cancelOnchainTransfer(id);
+      } on Object {
+        AppLog.d('[链上交易] 释放确认会话失败');
+      }
+    }
+
     setState(() {
       _checkingBalance = true;
       _chatTransferError = null;
     });
-    final CitizenFeeSnapshot fees;
-    final BigInt balanceFen;
+    final CitizenOnchainTransferPreview preview;
     try {
-      balanceFen =
-          await (widget.balanceLoader?.call(balanceAccountId) ??
-              _loadFinalizedBalance(balanceAccountId, forceRefresh: true));
-      if (!mounted || _currentWallet?.accountId != balanceAccountId) return;
-      fees = await _paymentService!.quoteFee(amountFen);
-      final remarkLimit = remarkBytes == 0
-          ? 0
-          : await _paymentService!.readRemarkLimit(fees.bestBlock);
-      if (!mounted ||
-          _currentWallet?.accountId != balanceAccountId ||
-          _amountController.text.trim() != amountRaw ||
-          _remarkController.text != remark) {
-        return;
-      }
-      if (remarkBytes > remarkLimit) {
-        _showTransferError(
-          Language.of(context).walletTheTransferMemoCannot(
-            remarkLimit.toString(),
-            remarkBytes.toString(),
-          ),
-        );
-        return;
-      }
-      if (widget.balanceLoader != null) {
-        setState(() => _testBalance = balanceFen);
-      }
-    } catch (_) {
-      if (mounted) {
-        _showTransferError(Language.of(context).balanceCheckFailed);
-      }
-      return;
-    } finally {
-      if (mounted) setState(() => _checkingBalance = false);
-    }
-    final OnchainRecipient recipient;
-    final OnchainChatBindings? chatBindings;
-    setState(() => _checkingBalance = true);
-    try {
-      chatBindings = await readChatBindings?.call();
-      recipient =
-          chatBindings?.recipient ??
-          await _paymentService!.resolveRecipient(
-            address: requestedAddress,
-            cidNumber: requestedCid,
-          );
-      if (!mounted ||
-          _recipientCid != requestedCid ||
-          _toController.text.trim() != requestedAddress ||
-          _amountController.text.trim() != amountRaw ||
-          _remarkController.text != remark ||
-          _currentWallet?.accountId != balanceAccountId) {
-        return;
-      }
-    } on OnchainPaymentException catch (error) {
-      if (mounted) _showTransferError(error.message);
-      return;
-    } on FormatException catch (error) {
-      if (mounted) _showTransferError(error.message);
-      return;
-    } on Object {
-      if (mounted) {
-        _showTransferError(
-          chatParties == null
-              ? Language.of(context).walletTheRecipientSCurrent
-              : '无法核对聊天双方的主账户，请稍后重试',
-        );
-      }
-      return;
-    } finally {
-      if (mounted) setState(() => _checkingBalance = false);
-    }
-    // 预填后发生换绑时先更新展示，必须由用户再次确认新的收款账户。 / After pre-filling, the display should be updated first when the binding is changed, and the user must confirm the new collection account again.
-    if (requestedCid != null &&
-        requestedAddress.isNotEmpty &&
-        recipient.address != requestedAddress) {
-      setState(() => _toController.text = recipient.address);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Language.of(context).recipientAccountChanged)),
-      );
-      return;
-    }
-    final toAddress = recipient.address;
-    final feeFen =
-        fees.feeFen + (remark.isNotEmpty ? fees.FLAT_FEE : BigInt.zero);
-
-    // 余额校验：转账金额 + 手续费 ≤ 可用余额（余额 - ED） / Balance verification: transfer amount + handling fee ≤ available balance (balance - ED)
-    final availableBalance = balanceFen - fees.existentialDepositFen;
-    if (amountFen + feeFen > availableBalance) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            Language.of(context).walletInsufficientBalanceAvailableGmb(
-              (formatFen(availableBalance)).toString(),
-              (formatFen(fees.existentialDepositFen)).toString(),
-            ),
-          ),
+      preview = await sdk.previewOnchainTransfer(
+        CitizenOnchainTransferDraft(
+          sourceAccountId: balanceAccountId,
+          address: requestedAddress,
+          recipientCid: requestedCid,
+          payerCid: payerCid,
+          amountFen: amountFen,
+          remark: remark,
         ),
       );
+      if (!matchesForm()) {
+        await release(preview.transferId);
+        return;
+      }
+    } on CitizenSdkException catch (error) {
+      if (mounted) {
+        _showTransferError(
+          onchainPaymentFailureText(OnchainPaymentStep.preparation, error.code),
+        );
+      }
       return;
+    } finally {
+      if (mounted) setState(() => _checkingBalance = false);
     }
+    final toAddress = preview.recipientAddress;
+    final feeFen = preview.feeFen;
+
     // 收起焦点与软键盘:确认弹窗关闭时 Flutter 会把焦点还给之前的输入框、 / Close the focus and soft keyboard: Flutter will return the focus to the previous input box when the confirmation pop-up window is closed,
     // 误弹一次键盘(紧接着就是生物识别,键盘纯属多余)。进入确认流程即失焦, / I accidentally played the keyboard once (then it was biometric identification, and the keyboard was purely redundant). When you enter the confirmation process, you will lose focus.
     // 弹窗关闭后无焦点可恢复,键盘不再弹。 / After the pop-up window is closed, no focus can be restored, and the keyboard will no longer bounce.
     FocusManager.instance.primaryFocus?.unfocus();
-    final payerName = chatBindings?.payer.address ?? _currentWallet!.name;
+    final payerName = payerCid == null ? wallet.name : preview.payerAddress;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        scrollable: chatBindings != null,
+        scrollable: payerCid != null,
         title: Text(Language.of(dialogContext).confirmTransaction),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(Language.of(dialogContext).payerAccountValue(payerName)),
-            if (recipient.cidNumber != null)
+            if (preview.recipientCid != null)
               Text(
                 Language.of(dialogContext).recipientCidValue(
-                  formatIdentityCidText(recipient.cidNumber!),
+                  formatIdentityCidText(preview.recipientCid!),
                 ),
               ),
             if (requestedCid == null && requestedAddress.startsWith('0x'))
@@ -843,11 +720,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                   dialogContext,
                 ).ethereumAddressValue(requestedAddress),
               ),
-            Text(
-              Language.of(
-                dialogContext,
-              ).recipientAccountValue(recipient.address),
-            ),
+            Text(Language.of(dialogContext).recipientAccountValue(toAddress)),
             Text(
               Language.of(
                 dialogContext,
@@ -886,10 +759,8 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         ],
       ),
     );
-    if (confirmed != true) return;
-    if (!mounted) return;
-    if (_currentWallet?.accountId != balanceAccountId) {
-      _showTransferError(Language.of(context).payerAccountChanged);
+    if (confirmed != true || !matchesForm()) {
+      await release(preview.transferId);
       return;
     }
 
@@ -899,6 +770,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     var paymentStep = OnchainPaymentStep.preparation;
     CitizenTransactionHistoryRecord? observedRecord;
     var dialogClosed = false;
+    var confirmationAccepted = false;
     bool canCloseSignedDialog() =>
         !dialogClosed &&
         mounted &&
@@ -927,124 +799,29 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     }
 
     try {
-      final recipientCid = recipient.cidNumber;
-      if (chatBindings != null) {
-        final OnchainChatBindings current;
-        try {
-          current = await readChatBindings!();
-        } on OnchainPaymentException {
-          rethrow;
-        } on Object {
-          if (mounted) {
-            _showTransferError('无法核对聊天双方的主账户，本次交易已停止');
-          }
-          return;
-        }
-        if (!mounted ||
-            widget.chatParties != chatParties ||
-            _amountController.text.trim() != amountRaw ||
-            _remarkController.text != remark ||
-            _currentWallet?.accountId != balanceAccountId) {
-          return;
-        }
-        if (!current.payer.matchesBinding(chatBindings.payer) ||
-            !current.recipient.matchesBinding(chatBindings.recipient)) {
-          _showTransferError('聊天双方的账户绑定已变化，请重新确认');
-          return;
-        }
-      } else if (recipientCid != null) {
-        final OnchainRecipient current;
-        try {
-          current = await _paymentService!.resolveRecipient(
-            address: recipient.address,
-            cidNumber: recipientCid,
-          );
-        } on Object {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(Language.of(context).walletTheRecipientSCurrent),
-              ),
-            );
-          }
-          return;
-        }
-        if (!mounted ||
-            _recipientCid != recipientCid ||
-            _toController.text.trim() != requestedAddress ||
-            _amountController.text.trim() != amountRaw ||
-            _remarkController.text != remark ||
-            _currentWallet?.accountId != balanceAccountId) {
-          return;
-        }
-        // 确认期间换绑也必须重新审阅，包括同地址的绑定版本变化。
-        if (!current.matchesBinding(recipient)) {
-          setState(() => _toController.text = current.address);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(Language.of(context).recipientAccountChanged),
-            ),
-          );
-          return;
-        }
-      }
-      final wallet = _currentWallet!;
-      final sdk = context.read<CitizenSdk>();
       final history = context.read<WalletTransactionHistoryService>();
       final onTransferRecorded = widget.onTransferRecorded;
-      final network = onTransferRecorded == null
-          ? null
-          : _paymentService!.network;
-      final prepared = await _paymentService!.prepareTransfer(
-        OnchainPaymentDraft(
-          sourceAccountId: balanceAccountId,
-          toAddress: toAddress,
-          recipient: recipient,
-          amountFen: amountFen,
-          symbol: symbol,
-          remark: remark,
-        ),
-      );
-      final stillDefault =
-          chatBindings == null ||
-          await _paymentService!.getCurrentWallet().then<bool>(
-            (account) => account?.accountId == balanceAccountId,
-            onError: (Object _) => false,
-          );
-      if (!mounted ||
-          _currentWallet?.accountId != balanceAccountId ||
-          !stillDefault) {
-        await sdk.cancelPreparedTransaction(prepared.preparationId);
-        throw const OnchainPaymentException(
-          OnchainPaymentErrorCode.walletMissing,
-          '付款账户已变化，请重新确认',
-        );
-      }
-      paymentStep = OnchainPaymentStep.execution;
+      final onRefreshFailure = walletRefreshFailure(context);
       final completed = await history.trackTransfer(
         sdk: sdk,
-        prepared: prepared,
-        amountFen: amountFen,
-        fromAddress: wallet.cc58Address,
-        toAddress: toAddress,
-        remark: remark,
+        transfer: preview,
+        onRefreshFailure: onRefreshFailure,
         onSigned: onTransferRecorded == null
             ? null
             : (record) {
                 return onTransferRecorded(
                   WalletTransferReference(
-                    genesisHash: network!.genesisHash.toLowerCase(),
+                    genesisHash: preview.genesisHash,
                     txHash: record.transactionHash.toLowerCase(),
                     payerAccount: record.sourceAccountId,
-                    recipientAccount: citizenAccountIdFromBytes(
-                      citizenAccountIdBytesFromCc58(network, toAddress),
-                    ),
+                    recipientAccount: preview.recipientAccountId,
                     amountFen: amountFen,
                   ),
                 );
               },
         onRecord: (record) {
           observedRecord = record;
+          paymentStep = OnchainPaymentStep.execution;
           // 已签记录即可关闭原表单，结果提示和链上终态不作为关窗条件。
           if (canCloseSignedDialog()) {
             try {
@@ -1054,8 +831,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
             }
           }
         },
-        execute: () async => completeCitizenTransaction(
-          await sdk.executePreparedTransaction(prepared.preparationId),
+        execute: () async {
+          final started = await sdk.confirmOnchainTransfer(preview.transferId);
+          confirmationAccepted = true;
+          return completeCitizenTransaction(
+          started,
           requestResponse: (pending) {
             paymentStep = OnchainPaymentStep.externalSignature;
             if (!mounted) return Future<String?>.value();
@@ -1067,9 +847,13 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
               ),
             );
           },
-          consumeResponse: sdk.consumePreparedTransactionQrResponse,
-          cancelExecution: sdk.cancelPreparedTransactionExecution,
-        ),
+          consumeResponse: (id, response) => context
+              .read<CitizenSdk>()
+              .consumePreparedTransactionQrResponse(id, response),
+          cancelExecution: (id) =>
+              context.read<CitizenSdk>().cancelPreparedTransactionExecution(id),
+          );
+        },
       );
       if (!mounted ||
           dialogClosed ||
@@ -1091,16 +875,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
         return;
       }
       _showTransferError(e.message);
-    } on OnchainPaymentException catch (e) {
-      if (!mounted) {
-        return;
-      }
-      _showTransferError(e.message);
     } on CitizenSdkException catch (e) {
       // 诊断仅含固定步骤和SDK枚举；不得记录错误描述、账户或交易载荷。 / The diagnosis only includes fixed steps and SDK enumerations; error descriptions, accounts or transaction loads shall not be recorded.
       final method = switch (e.method) {
-        'prepareTransaction' => 'prepareTransaction',
-        'executePreparedTransaction' => 'executePreparedTransaction',
+        'confirmOnchainTransfer' => 'confirmOnchainTransfer',
         'consumePreparedTransactionQrResponse' =>
           'consumePreparedTransactionQrResponse',
         _ => 'unknown',
@@ -1132,6 +910,7 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
       _showTransferError(Language.of(context).uiTransactionAbnormalPleaseTry);
     } finally {
+      if (!confirmationAccepted) await release(preview.transferId);
       if (mounted && !dialogClosed) {
         setState(() {
           _submitting = false;
@@ -1344,21 +1123,15 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
                   color: AppTheme.textPrimary,
                   fontSize: AppLayout.scaledValue(14),
                 ),
-                decoration:
-                    transactionFieldDecoration(
-                      hintText: Language.of(context).recipientAddressHint,
-                      suffixIcon: AddressScanButton(
-                        onAddressScanned: (accountAddress) => setState(() {
-                          _toController.text = accountAddress;
-                          _clearRecipient();
-                        }),
-                      ),
-                    ).copyWith(
-                      helperText: _resolvingRecipient
-                          ? Language.of(context).resolvingRecipient
-                          : null,
-                      errorText: _recipientError,
-                    ),
+                decoration: transactionFieldDecoration(
+                  hintText: Language.of(context).recipientAddressHint,
+                  suffixIcon: AddressScanButton(
+                    onAddressScanned: (accountAddress) => setState(() {
+                      _toController.text = accountAddress;
+                      _clearRecipient();
+                    }),
+                  ),
+                ),
               ),
               SizedBox(height: AppLayout.scaledValue(16)),
             ],
@@ -1680,8 +1453,6 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       _submitBlockedReason == null;
 
   String? get _submitBlockedReason {
-    if (_resolvingRecipient) return '正在读取收款账户，请稍后再试';
-    if (_recipientError != null) return _recipientError;
     if (_submitting ||
         _checkingBalance ||
         _loadingWallet ||

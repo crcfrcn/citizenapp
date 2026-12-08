@@ -2635,19 +2635,12 @@ class ChatRuntime {
     required int readThroughMillis,
   }) {
     return _runWithReadyBinding((context) async {
-      final cleared = await _store.markConversationRead(
+      await _store.markConversationRead(
         bindingToken: context.bindingToken,
         ownerUserId: context.account.userId,
         conversationId: conversationId,
         readThroughMillis: readThroughMillis,
       );
-      // 本机未读真源已经原子清零后，再按同一 conversation_id 清理系统通知。 / After the local unread-count source of truth is atomically reset to zero, clear system notifications for the same conversation_id.
-      // 原生通知清理失败不能撤销已读事实，也不能误清其它会话或广场通知。 / If the native notification fails to clean up, you can't undo the read fact, and you can't mistakenly clear other sessions or square notifications.
-      if (cleared) {
-        await push
-            .clearConversationNotifications(conversationId)
-            .catchError((Object _) {});
-      }
     });
   }
 
@@ -2716,9 +2709,7 @@ class ChatRuntime {
 
   /// 清空短命明文附件。 / Empty the short-lived plaintext attachment.
   ///
-  /// 明文按「**只在前台存活**」管理：App 启动、退到后台、删会话/退出账户三处 / According to the clear text, "**Only survive in the front desk**" management: App start, go back to the background, delete the session/log out of the account in three places
-  /// 各 purge 一次。不做逐处所有权交接——UI 侧预览/播放/打开/转发路径太多， / Purge each once. Do not transfer ownership at every call site: there are too many UI paths for previewing, playing, opening, and forwarding,
-  /// 漏一处这份明文就永久留在盘上。 / If you miss a place, this plain text will remain on the plate forever.
+  /// 启动、退后台和退出账户清理短命明文；删除会话只清理该会话附件。
   Future<void> purgePlainAttachments() async {
     final account = await _readAccount();
     final bindingToken = await _convergeBindingFence(account);
@@ -2945,6 +2936,10 @@ class ChatRuntime {
     ({String userId, String accountId})? expectedSender,
   }) async {
     _ensureActive();
+    final timingCode = messageKind == ChatMessageKind.text
+        ? ChatUsbTiming.code(ChatPayloadCodec.decode(payload).text)
+        : null;
+    ChatUsbTiming.record(timingCode, 'send');
     final account = await _readAccount(
       expectedAccountId: expectedSender?.accountId,
     );
@@ -2991,6 +2986,7 @@ class ChatRuntime {
         createdAtMillis: createdAtMillis,
       );
     });
+    ChatUsbTiming.record(timingCode, 'queued');
     await onLocalCommitted?.call();
     if (scheduleDelivery) {
       _schedulePendingOutgoing(
@@ -3662,6 +3658,7 @@ class ChatRuntime {
             context,
             message.conversationId,
             content,
+            messageId: message.messageId,
           ),
       deliverer: (message, _, recipientUserId, recipientDeviceId) {
         return ChatFlow.deliverWithTransport(
@@ -3778,10 +3775,23 @@ class ChatRuntime {
     );
   }
 
-  Future<void> deleteLocalConversation(String conversationId) {
-    return _runWithReadyBinding(
-      (context) => _deleteLocalConversation(context, conversationId),
-    );
+  Future<void> deleteLocalConversation(
+    String conversationId, {
+    void Function()? onCommitted,
+  }) {
+    return _runWithReadyBinding((context) async {
+      final bindingToken = context.bindingToken;
+      await _store.deleteConversation(
+        context.account.userId,
+        conversationId,
+        bindingToken: bindingToken,
+      );
+      onCommitted?.call();
+      // 保持文件围栏直到旧缓存清除；列表已能看见后续提交的新会话。
+      final attachments = await _attachmentDirectoryForToken(bindingToken);
+      final old = Directory('${attachments.path}/${_safePath(conversationId)}');
+      if (await old.exists()) await old.delete(recursive: true);
+    });
   }
 
   /// 服务端账户注销成功后，协调关闭该 user ID 的 Chat 上下文并清除全部本机 Chat 数据。 / After the server account is successfully logged out, coordinate to close the Chat context of the user ID and clear all the local Chat data.
@@ -3849,28 +3859,6 @@ class ChatRuntime {
           await prefs.remove(key);
         }
       },
-    );
-  }
-
-  Future<void> _deleteLocalConversation(
-    ChatRuntimeAccountContext context,
-    String conversationId,
-  ) async {
-    final bindingToken = context.bindingToken;
-    await _store.deleteConversation(
-      context.account.userId,
-      conversationId,
-      bindingToken: bindingToken,
-    );
-    final attachmentDir = Directory(
-      '${(await _attachmentDirectoryForToken(bindingToken)).path}/${_safePath(conversationId)}',
-    );
-    if (await attachmentDir.exists()) {
-      await attachmentDir.delete(recursive: true);
-    }
-    // purge 点之三:删会话同时清掉可能已解密出来的短命明文。 / The third point of purge: delete the session and clear the short-lived plaintext that may have been decrypted at the same time.
-    await AttachmentVault.purgePlainDirectory(
-      await _plainDirectoryForBinding(bindingToken),
     );
   }
 
@@ -4915,12 +4903,15 @@ class ChatRuntime {
         continue;
       }
       try {
+        final timingCode = ChatUsbTiming.wireCode(item.messageId);
+        ChatUsbTiming.record(timingCode, 'outbound');
         final result = await context.transport.sendEncryptedMessage(
           messageId: item.messageId,
           messageBytes: item.messageBytes,
           recipientUserId: item.recipientUserId,
           recipientDeviceId: message.recipientDeviceId,
         );
+        ChatUsbTiming.record(timingCode, 'reply', result: result.state.name);
         if (result.errorMessage == 'group_superseded') {
           superseded.add(message);
           continue;
@@ -4968,7 +4959,7 @@ class ChatRuntime {
     required int byteSize,
   }) async {
     final cacheDirectory = await _attachmentDirectoryForToken(bindingToken);
-    await ChatFlow.acceptReceivedMediaToCache(
+    final cached = await ChatFlow.acceptReceivedMediaToCache(
       conversationId: conversationId,
       attachmentId: attachmentId,
       fileName: fileName,
@@ -4979,6 +4970,7 @@ class ChatRuntime {
       cacheDirectory: cacheDirectory,
       plainDirectory: await _plainDirectoryForBinding(bindingToken),
     );
+    if (cached == null) throw StateError('附件超出缓存限制');
   }
 
   Future<void> _copySentAttachmentToCacheMutation({
@@ -6124,6 +6116,7 @@ class ChatRuntime {
             context,
             message.conversationId,
             content,
+            messageId: message.messageId,
           ),
     );
   }
@@ -6131,8 +6124,9 @@ class ChatRuntime {
   void _scheduleIncomingCloudAttachment(
     ChatRuntimeAccountContext context,
     String conversationId,
-    ChatContent content,
-  ) {
+    ChatContent content, {
+    String? messageId,
+  }) {
     if (!content.isMedia || (content.attachmentId ?? '').isEmpty) {
       return;
     }
@@ -6141,6 +6135,7 @@ class ChatRuntime {
         context,
         conversationId,
         content,
+        messageId: messageId,
       ).catchError((Object _) {
         // 四次有界重试仍失败后保留本地控制消息；页面恢复或用户点击会再次补取。 / Keep the local control message after four bounded retrys still fail; the page is restored or the user's click will be retrieved again.
       }),
@@ -6152,6 +6147,7 @@ class ChatRuntime {
     String conversationId,
     ChatContent content, {
     bool allowRefresh = false,
+    String? messageId,
   }) {
     final attachmentId = content.attachmentId ?? '';
     final key = '${context.account.accountId}|$conversationId|$attachmentId';
@@ -6188,6 +6184,7 @@ class ChatRuntime {
                 context,
                 conversationId,
                 content,
+                messageId: messageId,
               );
               final hub = _realtimeHubs[context.account.accountId];
               if (hub != null && !hub.closed) {
@@ -6215,12 +6212,21 @@ class ChatRuntime {
   Future<void> _cacheIncomingCloudAttachment(
     ChatRuntimeAccountContext context,
     String conversationId,
-    ChatContent content,
-  ) async {
+    ChatContent content, {
+    String? messageId,
+  }) async {
     if (!content.isMedia) {
       return;
     }
     final attachmentId = content.attachmentId!;
+    Future<bool> stillStored() => _store.hasIncomingAttachment(
+      bindingToken: context.bindingToken,
+      conversationId: conversationId,
+      attachmentId: attachmentId,
+      messageKind: content.kind,
+      messageId: messageId,
+    );
+    if (!await stillStored()) return;
     final directory = await _attachmentDirectoryForToken(context.bindingToken);
     final cachePath = ChatFlow.attachmentCachePath(
       cacheDirectory: directory,
@@ -6263,17 +6269,21 @@ class ChatRuntime {
       );
     }
     await engine.open(content: content, cipher: cipher, target: plain);
-    await _runBindingFileMutation(
+    final cached = await _runBindingFileMutation(
       context.bindingToken,
-      () => _saveReceivedAttachmentToCacheMutation(
-        bindingToken: context.bindingToken,
-        conversationId: conversationId,
-        attachmentId: attachmentId,
-        fileName: content.fileName!,
-        contentType: content.mime!,
-        filePath: plain.path,
-        byteSize: content.byteSize!,
-      ),
+      () async {
+        if (!await stillStored()) return false;
+        await _saveReceivedAttachmentToCacheMutation(
+          bindingToken: context.bindingToken,
+          conversationId: conversationId,
+          attachmentId: attachmentId,
+          fileName: content.fileName!,
+          contentType: content.mime!,
+          filePath: plain.path,
+          byteSize: content.byteSize!,
+        );
+        return true;
+      },
     );
 
     await engine.finish(content.attachmentGroupId!);
@@ -6285,7 +6295,8 @@ class ChatRuntime {
         await plain.delete();
       }
     });
-    await context.transport.acknowledgeAttachment(ownerCid, attachmentId);
+    if (cached)
+      await context.transport.acknowledgeAttachment(ownerCid, attachmentId);
   }
 
   /// 聊天服务模块邮箱的唯一入站 Message 边界；服务端路由身份与密文内身份必须一致。 / The unique inbound Message boundary of the chat service module mailbox; the routing identity of the server must be consistent with the identity in the cidtext.

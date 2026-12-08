@@ -78,8 +78,7 @@ class ChatTab extends StatefulWidget {
 
 class _ChatTabState extends State<ChatTab> {
   List<ChatConversationPreview> _conversations = const [];
-  // 用户确认删除后先从所有页面读取结果中屏蔽该会话；物理清理即使仍在 / After the user confirms the deletion, the session will be blocked from all page reading results first; even if the physical cleaning is still
-  // 等待文件 lease，Realtime 或路由返回重载也不得把卡片重新插回。 / Wait for the file lease, Realtime or the route return to overload and do not reinsert the card.
+  // 旧快照在删除事务提交前隐藏；附件清理期间允许新会话出现。
   final Set<String> _conversationDeletesInFlight = <String>{};
   late final CitizenProfileCache _profileCache =
       widget.profileCache ?? const CitizenProfileCache();
@@ -105,6 +104,8 @@ class _ChatTabState extends State<ChatTab> {
   late ChatConversationListController _listController;
   int _controllerGeneration = 0, _identityProbe = 0, _cacheSequence = 0;
   bool _checkingIdentity = false;
+  StreamSubscription<bool>? _conversationChanges;
+  int _previewRead = 0;
   final _profileRequests = <String, int>{};
 
   bool get _isTabSelected =>
@@ -141,6 +142,7 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   void _resetScope() {
+    _stopWatchingConversations();
     _reloadGeneration++;
     _listController.dispose();
     _createListController();
@@ -230,6 +232,7 @@ class _ChatTabState extends State<ChatTab> {
     CitizenProfileCache.revision.removeListener(_onProfileRevision);
     _accountSecurity?.revision.removeListener(_onWalletsChanged);
     widget.selectedTab?.removeListener(_onSelectedTabChanged);
+    _stopWatchingConversations();
     _listController.dispose();
     super.dispose();
   }
@@ -302,6 +305,7 @@ class _ChatTabState extends State<ChatTab> {
     } finally {
       if (mounted && probe == _identityProbe) {
         setState(() => _checkingIdentity = false);
+        unawaited(_listController.refreshLocal(_accountId));
       }
     }
   }
@@ -349,6 +353,7 @@ class _ChatTabState extends State<ChatTab> {
       }
       setState(() {
         if (_cidNumber != ownerUserId || _accountId != activeWallet) {
+          _stopWatchingConversations();
           _conversations = const [];
           _peerContactRemarks.clear();
           _peerProfiles.clear();
@@ -377,27 +382,16 @@ class _ChatTabState extends State<ChatTab> {
           refresh: syncFirst,
         ),
       );
-      final conversations = await widget.store.readConversationPreviews(
-        ownerUserId: ownerUserId,
-        currentAccountId: activeWallet,
-      );
-      if (!mounted || !_isActive || generation != _reloadGeneration) {
-        return;
-      }
-      final visible = _withoutDeletingConversations(conversations);
-      setState(() {
-        _conversations = visible;
-      });
-      unawaited(
-        _hydratePeerProfiles(
-          visible.where(_visibleConversation).toList(),
-          refreshRemote: syncFirst,
-        ),
-      );
       if (activeWallet.isNotEmpty) {
         serviceAccountId = activeWallet;
         serviceCidNumber = ownerUserId;
       }
+      await _readConversationPreviews(
+        accountId: activeWallet,
+        owner: ownerUserId,
+        controllerGeneration: _controllerGeneration,
+        refreshRemote: syncFirst,
+      );
     } catch (error) {
       if (mounted && generation == _reloadGeneration) {
         debugPrint(
@@ -405,13 +399,13 @@ class _ChatTabState extends State<ChatTab> {
         );
       }
     }
-    if (serviceAccountId != null && serviceCidNumber != null) {
-      if (syncFirst) {
-        _listController.synchronizeScope(serviceAccountId);
-      } else if (mounted && _isActive && generation == _reloadGeneration) {
-        // 二级页返回只需恢复既有既有Realtime订阅，不重复执行首次补发链。 / The secondary page return only needs to restore the existing Realtime subscription, and do not repeat the first reissue chain.
-        _listController.configureScope(serviceAccountId);
-      }
+    if (serviceAccountId != null &&
+        serviceCidNumber != null &&
+        mounted &&
+        _isActive &&
+        generation == _reloadGeneration) {
+      _listController.configureScope(serviceAccountId);
+      _watchConversations(serviceCidNumber, serviceAccountId);
     }
   }
 
@@ -597,30 +591,70 @@ class _ChatTabState extends State<ChatTab> {
     }
   }
 
-  Future<bool> _syncAndRefresh(
-    String accountId,
-    int controllerGeneration,
-  ) async {
-    final generation = _reloadGeneration, owner = _cidNumber;
+  void _stopWatchingConversations() {
+    unawaited(_conversationChanges?.cancel());
+    _conversationChanges = null;
+  }
+
+  void _watchConversations(String owner, String account) {
+    if (_conversationChanges != null) return;
+    final controller = _listController;
+    _conversationChanges = widget.store
+        .watchConversationChanges(ownerUserId: owner, currentAccountId: account)
+        .asyncMap((_) => controller.refreshLocal(account))
+        .listen(
+          (_) {},
+          onError: (Object error) {
+            debugPrint(
+              '[ChatTrace] direction=local stage=preview code=${chatDiagnosticCode(error)}',
+            );
+            if (mounted &&
+                identical(controller, _listController) &&
+                owner == _cidNumber &&
+                account == _accountId) {
+              _stopWatchingConversations();
+            }
+          },
+        );
+  }
+
+  Future<bool> _syncAndRefresh(String accountId, int controllerGeneration) =>
+      _readConversationPreviews(
+        accountId: accountId,
+        owner: _cidNumber,
+        controllerGeneration: controllerGeneration,
+      );
+
+  Future<bool> _readConversationPreviews({
+    required String accountId,
+    required String owner,
+    required int controllerGeneration,
+    bool refreshRemote = false,
+  }) async {
+    final generation = _reloadGeneration;
     if (controllerGeneration != _controllerGeneration) {
       return false;
     }
     if (!_isActive || _accountId != accountId) {
       return false;
     }
+    final request = ++_previewRead;
     final conversations = await widget.store.readConversationPreviews(
-      ownerUserId: _cidNumber,
+      ownerUserId: owner,
       currentAccountId: accountId,
     );
-    if (!_displayCurrent(generation, owner, accountId) ||
+    if (request != _previewRead ||
+        !_displayCurrent(generation, owner, accountId) ||
         !_isActive ||
         controllerGeneration != _controllerGeneration) {
       return false;
     }
     final visible = _withoutDeletingConversations(conversations);
-    final refreshProfiles = _directPeerCidNumbers(
-      visible,
-    ).any((peer) => !_resolvedPeerCidNumbers.contains(peer));
+    final refreshProfiles =
+        refreshRemote ||
+        _directPeerCidNumbers(
+          visible,
+        ).any((peer) => !_resolvedPeerCidNumbers.contains(peer));
     setState(() {
       _conversations = visible;
     });
@@ -644,13 +678,7 @@ class _ChatTabState extends State<ChatTab> {
     return (cidNumber: current.userId, accountId: current.accountId);
   }
 
-  Future<void> _deleteLocalConversation(String conversationId) {
-    return widget.runtime.deleteLocalConversation(conversationId);
-  }
-
-  /// 逻辑删除先于物理删除完成：调用本方法的同步阶段立刻移除卡片并登记过滤， / Logical deletion is completed before physical deletion: the synchronization stage of calling this method immediately removes the card and registers the filter.
-  /// 返回的 Future 只代表后台 Store/附件清理。成功后解除过滤；失败才恢复 / The returned Future only represents the background Store/accessory cleanup. Unfilter after success; resume only after failure
-  /// 本地真值并显示错误，不能让页面因等待内部锁而停在不可操作状态。 / The local true value and display error cannot allow the page to stop in an inoperable state due to waiting for internal lock.
+  /// 确认后先隐藏旧卡片，事务提交后按本机会话表显示后续消息。
   Future<void> _deleteConversationInBackground(String conversationId) async {
     final generation = _controllerGeneration,
         cid = _cidNumber,
@@ -668,24 +696,25 @@ class _ChatTabState extends State<ChatTab> {
           .where((item) => item.conversationId != conversationId)
           .toList(growable: false);
     });
+    var committed = false;
     try {
-      await _deleteLocalConversation(conversationId);
-      if (!current()) {
-        return;
-      }
-      if (!_checkingIdentity) {
-        await _reload();
-      }
-      if (current()) {
-        _conversationDeletesInFlight.remove(conversationId);
-      }
+      await widget.runtime.deleteLocalConversation(
+        conversationId,
+        onCommitted: () {
+          committed = true;
+          if (current()) {
+            _conversationDeletesInFlight.remove(conversationId);
+            unawaited(_listController.refreshLocal(account));
+          }
+        },
+      );
     } catch (error) {
-      if (!current()) {
-        return;
-      }
-      _conversationDeletesInFlight.remove(conversationId);
-      if (!_checkingIdentity) {
-        await _reload();
+      debugPrint(
+        '[ChatTrace] direction=local stage=delete code=${chatDiagnosticCode(error)}',
+      );
+      if (current() && !committed) {
+        _conversationDeletesInFlight.remove(conversationId);
+        if (!_checkingIdentity) await _reload();
       }
     }
   }

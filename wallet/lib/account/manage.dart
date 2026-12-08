@@ -11,7 +11,8 @@ import 'package:provider/provider.dart';
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
-import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
+import 'package:citizen_wallet/history/service.dart'
+    show TxAutoRefreshMixin, walletRefreshRequester;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_wallet/account/card.dart'
     show WalletActionCard, WalletActionCardState, WalletDetailBody;
@@ -181,9 +182,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            Language.of(context).verificationFailed(e.toString()),
-          ),
+          content: Text(Language.of(context).verificationFailed(e.toString())),
         ),
       );
     } finally {
@@ -307,14 +306,6 @@ class _AccountDetailPageState extends State<AccountDetailPage>
     await Future.wait<void>([
       Future(() async {
         try {
-          if (!mounted) return;
-          await context.read<CitizenSdk>().getAccountBalance(
-            widget.account.accountId,
-          );
-        } catch (_) {}
-      }),
-      Future(() async {
-        try {
           await _actionCardKey.currentState?.refresh();
         } catch (_) {
           // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The clearing line node may be unreachable for the time being, and the action card will show that the node is unreachable.
@@ -326,9 +317,9 @@ class _AccountDetailPageState extends State<AccountDetailPage>
 
   /// 清算行设置尚未上线；入口保留产品位置，但不得进入未完成页面。 / The clearing line setting has not been launched yet; the product location is retained at the entrance, but the incomplete page is not allowed.
   void _showClearingBankUnavailable() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(Language.of(context).uiComingSoon)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(Language.of(context).uiComingSoon)));
   }
 
   Future<void> _onMenuAction(String action) async {
@@ -544,6 +535,8 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
       final password = _passwordController.text;
       await validateWalletPasswordInput(context, password);
       if (!mounted) return;
+      final refresh = walletRefreshRequester(context);
+      CitizenWalletProfile profile;
       if (widget.mode == AddAccountMode.next) {
         final operation = (widget.addNextAccount ?? _wallet.addNextAccount)(
           mnemonic: mnemonic,
@@ -551,7 +544,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
           derivation: widget.derivation,
         );
         _operation = operation;
-        await operation.result;
+        profile = await operation.result;
       } else {
         final parsed = CitizenWalletAccountIndices.parse(_indexController.text);
         if (parsed.indices == null || parsed.indices!.isEmpty) {
@@ -569,8 +562,9 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
           derivation: widget.derivation,
         );
         _operation = operation;
-        await operation.result;
+        profile = await operation.result;
       }
+      refresh(profile.accounts.map((account) => account.accountId));
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -617,9 +611,7 @@ class _AddAccountSheetState extends State<AddAccountSheet> {
               ),
               Text(
                 widget.mode == AddAccountMode.next
-                    ? Language.of(
-                        context,
-                      ).addTheNext((accountType).toString())
+                    ? Language.of(context).addTheNext((accountType).toString())
                     : Language.of(
                         context,
                       ).addASpecific((accountType).toString()),

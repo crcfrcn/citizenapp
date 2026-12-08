@@ -445,7 +445,7 @@ class _TopupSheetState extends State<TopupSheet> {
 
 /// 本地充值详情正文；原交易详情拥有行快照、变更监听、复制和删除。 / The text of the local recharge details; the original transaction details have line snapshots, change monitoring, copying and deletion.
 /// 未知原单可补录交易哈希；输入不会直接改变支付状态。 / The transaction hash of unknown original orders can be supplemented; input will not directly change the payment status.
-class TopupDetails extends StatelessWidget {
+class TopupDetails extends StatefulWidget {
   const TopupDetails({super.key, required this.record, required this.row});
   final Entry record;
   final Widget Function(
@@ -456,7 +456,29 @@ class TopupDetails extends StatelessWidget {
   })
   row;
   @override
+  State<TopupDetails> createState() => _TopupDetailsState();
+}
+
+class _TopupDetailsState extends State<TopupDetails> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      TopupRecord order;
+      try {
+        order = TopupStore.fromEntry(widget.record);
+      } on Object {
+        return;
+      }
+      context.read<TopupUpdates?>()?.refreshIssue(order);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final record = widget.record;
+    final row = widget.row;
     final TopupRecord order;
     try {
       order = TopupStore.fromEntry(record);

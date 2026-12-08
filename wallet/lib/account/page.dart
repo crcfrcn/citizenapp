@@ -15,7 +15,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:citizen_scanner/sign.dart';
 import 'package:citizen_scanner/scan.dart';
 import 'package:citizen_wallet/history/store.dart' show LocalTxStore;
-import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
+import 'package:citizen_wallet/history/service.dart'
+    show TxAutoRefreshMixin, requestWalletRefresh, walletRefreshRequester;
 import 'package:citizen_widgets/shimmer.dart';
 import 'package:citizen_onchain/service.dart' show PaymentAccountSelection;
 import 'package:citizen_offchain/rpc.dart' show ClearingBalances;
@@ -179,9 +180,15 @@ class _WalletTabState extends State<WalletTab> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(_reload());
+        unawaited(_reloadAndRefresh());
       }
     });
+  }
+
+  Future<void> _reloadAndRefresh() async {
+    await _reload();
+    if (mounted)
+      requestWalletRefresh(context, _accounts.map((a) => a.accountId));
   }
 
   @override
@@ -918,9 +925,7 @@ class _WalletTabState extends State<WalletTab> {
         builder: (context) => AlertDialog(
           title: Text(Language.of(context).uiDeleteWallet),
           content: Text(
-            Language.of(
-              context,
-            ).uiAreYouSureYou1965((accountName).toString()),
+            Language.of(context).uiAreYouSureYou1965((accountName).toString()),
           ),
           actions: [
             TextButton(
@@ -1414,9 +1419,7 @@ class _WalletTabState extends State<WalletTab> {
   Widget _buildSelectionList() {
     final accounts = _accounts;
     if (accounts.isEmpty) {
-      return Center(
-        child: Text(Language.of(context).walletNoPayingAccountIs),
-      );
+      return Center(child: Text(Language.of(context).walletNoPayingAccountIs));
     }
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -1456,7 +1459,8 @@ class _WalletTabState extends State<WalletTab> {
 
   Widget _buildMyWalletList() {
     final accounts = _accounts;
-    final mainMissing = _identityMainAccountId != null &&
+    final mainMissing =
+        _identityMainAccountId != null &&
         !accounts.any((account) => account.accountId == _identityMainAccountId);
     final brokenWallets = _state!.diagnostics;
     final cleanupPending = _state!.cleanupPending || _pendingAccountCleanup;
@@ -1467,13 +1471,7 @@ class _WalletTabState extends State<WalletTab> {
       );
     }
     return RefreshIndicator(
-      onRefresh: () async {
-        await _reload();
-        await _balanceStore.getAccountBalances(
-          _accounts.map((a) => a.accountId).toList(),
-          forceRefresh: true,
-        );
-      },
+      onRefresh: _reloadAndRefresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -1512,9 +1510,12 @@ class _WalletTabState extends State<WalletTab> {
           if (mainMissing)
             SliverToBoxAdapter(
               child: ListTile(
-                title: Text(citizenCc58FromAccountId(
-                  context.read<CitizenNetwork>(), _identityMainAccountId!,
-                )),
+                title: Text(
+                  citizenCc58FromAccountId(
+                    context.read<CitizenNetwork>(),
+                    _identityMainAccountId!,
+                  ),
+                ),
                 subtitle: const Text('默认主账户 · 钱包不在本机'),
               ),
             ),
@@ -2352,16 +2353,6 @@ class _WalletDetailPageState extends State<WalletDetailPage>
     await Future.wait<void>([
       Future(() async {
         try {
-          if (!mounted) return;
-          await context.read<CitizenSdk>().getAccountBalance(
-            widget.wallet.accountId,
-          );
-        } catch (_) {
-          // 链上余额刷新失败已在卡片内置错误态处理,这里不打断其他刷新 / The failure of the on-chain balance refresh has been processed in the card's built-in error state, and other refreshes will not be interrupted here.
-        }
-      }),
-      Future(() async {
-        try {
           await _actionCardKey.currentState?.refresh();
         } catch (_) {
           // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The clearing line node may be unreachable for the time being, and the action card will show that the node is unreachable.
@@ -2564,10 +2555,20 @@ class _ImportColdWalletPageState extends State<ImportColdWalletPage> {
       _isImporting = true;
     });
     try {
-      await context
-          .read<CitizenSdk>()
-          .importColdAccount(_accountController.text)
-          .result;
+      final sdk = context.read<CitizenSdk>();
+      final refresh = walletRefreshRequester(context);
+      final input = _accountController.text;
+      final state = await sdk.importColdAccount(input).result;
+      final address = input.trim();
+      refresh(
+        state.accounts
+            .where(
+              (a) =>
+                  a.accountId == address.toLowerCase() ||
+                  a.cc58Address == address,
+            )
+            .map((a) => a.accountId),
+      );
       if (!mounted) {
         return;
       }
@@ -2577,7 +2578,12 @@ class _ImportColdWalletPageState extends State<ImportColdWalletPage> {
         return;
       }
       setState(() {
-        _error = walletOperationErrorMessage(e);
+        _error =
+            e is CitizenSdkException &&
+                (e.code == CitizenSdkErrorCode.invalidArgument ||
+                    e.code == CitizenSdkErrorCode.decode)
+            ? '钱包地址无效，请检查后重试'
+            : walletOperationErrorMessage(e);
       });
     } finally {
       if (mounted) {

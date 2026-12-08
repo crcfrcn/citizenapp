@@ -28,7 +28,8 @@ import 'package:citizen_wallet/history/store.dart'
         LocalTxAccountChangeSubscription,
         LocalTxStore,
         WalletTransferReference;
-import 'package:citizen_wallet/history/service.dart' show TxAutoRefreshMixin;
+import 'package:citizen_wallet/history/service.dart'
+    show TxAutoRefreshMixin, requestWalletRefresh;
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';
 import 'package:provider/provider.dart';
@@ -320,10 +321,12 @@ class WalletTransferRecordBuilder extends StatefulWidget {
     required this.transfer,
     required this.isPayer,
     required this.builder,
+    this.refreshOnOpen = false,
   });
 
   final WalletTransferReference transfer;
   final bool isPayer;
+  final bool refreshOnOpen;
   final Widget Function(BuildContext, wallet_store.Entry?) builder;
 
   @override
@@ -368,6 +371,11 @@ class _WalletTransferRecordBuilderState
       return;
     }
     final isPayer = widget.isPayer;
+    if (widget.refreshOnOpen) {
+      requestWalletRefresh(context, [
+        isPayer ? transfer.payerAccount : transfer.recipientAccount,
+      ]);
+    }
     void report(Object error, StackTrace stack) {
       AppLog.d('[Wallet] linked_transfer_read_failed');
     }
@@ -429,8 +437,10 @@ class WalletTransferDetailPage extends StatelessWidget {
   Widget build(BuildContext context) => WalletTransferRecordBuilder(
     transfer: transfer,
     isPayer: isPayer,
+    refreshOnOpen: true,
     builder: (context, record) {
-      if (record != null) return LocalTxRecordDetailPage(record: record);
+      if (record != null)
+        return LocalTxRecordDetailPage(record: record, refreshOnOpen: false);
       return Scaffold(
         appBar: AppBar(title: Text(Language.of(context).transactionDetails)),
         body: SafeArea(
@@ -456,7 +466,13 @@ class WalletTransferDetailPage extends StatelessWidget {
 }
 
 class LocalTxRecordDetailPage extends StatefulWidget {
-  const LocalTxRecordDetailPage({super.key, required this.record});
+  const LocalTxRecordDetailPage({
+    super.key,
+    required this.record,
+    this.refreshOnOpen = true,
+  });
+
+  final bool refreshOnOpen;
 
   final wallet_store.Entry record;
   @override
@@ -475,6 +491,7 @@ class _LocalTxRecordDetailPageState extends State<LocalTxRecordDetailPage> {
     super.initState();
     record = widget.record;
     _observeRecord();
+    if (widget.refreshOnOpen) requestWalletRefresh(context, [record.accountId]);
   }
 
   @override

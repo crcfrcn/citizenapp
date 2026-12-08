@@ -185,6 +185,7 @@ message AbortAttachment {
 message RegisterPush {
   string platform = 1;
   string token = 2;
+  string apns_env = 3;
 }
 
 message RemovePush {

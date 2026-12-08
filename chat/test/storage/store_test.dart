@@ -1,5 +1,6 @@
 // 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:chat/group/members.dart';
@@ -506,6 +507,122 @@ void _registerStore() {
       )).single.unreadCount,
       0,
     );
+  });
+
+  test('删除提交后真实 Isar 订阅重建会话，只保留新消息和其附件', () async {
+    final store = ChatStore();
+    final bindingToken = await store.activateBindingFence(_testBinding);
+    const conversationId = 'conv-reopen';
+    final sender = '$_bobUserId:${'b' * 64}';
+    final receiver = '$_ownerUserId:${'a' * 64}';
+    final events = StreamIterator<void>(
+      store.watchConversationChanges(
+        ownerUserId: _ownerUserId,
+        currentAccountId: _aliceAccountId,
+      ),
+    );
+    addTearDown(events.cancel);
+    const timeout = Duration(seconds: 3);
+    expect(await events.moveNext().timeout(timeout), isTrue);
+
+    Future<void> receive(String messageId, String attachmentId) async {
+      final members = [sender, receiver]..sort();
+      final content = ChatContent.media(
+        kind: ChatMessageKind.file,
+        attachmentId: attachmentId,
+        fileName: '$attachmentId.bin',
+        mime: 'application/octet-stream',
+        byteSize: 1,
+        attachmentChatEpoch: 1,
+        attachmentGroupId: 'attachment:$sender:$attachmentId',
+        attachmentWelcome: 'AQ',
+        attachmentMemberIdentities: members,
+        senderIdentity: sender,
+        attachmentChunkCount: 1,
+        plainSha256: 'a' * 64,
+        cipherByteSize: 2,
+        cipherSha256: 'b' * 64,
+      );
+      final message =
+          const MlsWireMessage(
+            wireBytes: [1, 2],
+            conversationId: conversationId,
+            messageKind: MlsMessageKind.application,
+          ).toEncryptedMessage(
+            messageId: messageId,
+            senderUserId: _bobUserId,
+            recipientUserId: _ownerUserId,
+            senderDeviceId: 'sender',
+            recipientDeviceId: 'receiver',
+            createdAtMillis: 10,
+          );
+      await store.saveIncomingMessage(
+        bindingToken: bindingToken,
+        ownerUserId: _ownerUserId,
+        currentAccountId: _aliceAccountId,
+        message: message,
+        messageBytes: message.writeToBuffer(),
+        messageKind: content.kind,
+        plaintext: ChatPayloadCodec.encode(content),
+      );
+    }
+
+    Future<bool> hasAttachment(String id, {String? messageId}) =>
+        store.hasIncomingAttachment(
+          bindingToken: bindingToken,
+          conversationId: conversationId,
+          attachmentId: id,
+          messageKind: ChatMessageKind.file,
+          messageId: messageId,
+        );
+
+    var changed = events.moveNext();
+    await receive('before-delete', 'old-file');
+    expect(await changed.timeout(timeout), isTrue);
+    expect(await hasAttachment('old-file', messageId: 'before-delete'), isTrue);
+    expect(await hasAttachment('old-file'), isTrue);
+
+    changed = events.moveNext();
+    await store.deleteConversation(
+      _ownerUserId,
+      conversationId,
+      bindingToken: bindingToken,
+    );
+    expect(await changed.timeout(timeout), isTrue);
+    expect(
+      await hasAttachment('old-file', messageId: 'before-delete'),
+      isFalse,
+    );
+    expect(await hasAttachment('old-file'), isFalse);
+    expect(
+      await store.readConversationPreviews(
+        ownerUserId: _ownerUserId,
+        currentAccountId: _aliceAccountId,
+      ),
+      isEmpty,
+    );
+
+    changed = events.moveNext();
+    await receive('after-delete', 'new-file');
+    expect(await changed.timeout(timeout), isTrue);
+    expect(await hasAttachment('new-file', messageId: 'after-delete'), isTrue);
+    expect(
+      await hasAttachment('new-file', messageId: 'before-delete'),
+      isFalse,
+    );
+    expect(await hasAttachment('old-file', messageId: 'after-delete'), isFalse);
+    final previews = await store.readConversationPreviews(
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+    );
+    expect(previews.single.conversationId, conversationId);
+    expect(previews.single.unreadCount, 1);
+    final records = await store.readMessages(
+      ownerUserId: _ownerUserId,
+      currentAccountId: _aliceAccountId,
+      conversationId: conversationId,
+    );
+    expect(records.single.messageId, 'after-delete');
   });
 
   test('置顶持久化、分组内按消息时间排序、取消置顶及绑定隔离', () async {

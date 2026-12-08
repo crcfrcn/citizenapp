@@ -885,13 +885,14 @@ const RegisterPush$json = {
   '2': [
     {'1': 'platform', '3': 1, '4': 1, '5': 9, '10': 'platform'},
     {'1': 'token', '3': 2, '4': 1, '5': 9, '10': 'token'},
+    {'1': 'apns_env', '3': 3, '4': 1, '5': 9, '10': 'apnsEnv'},
   ],
 };
 
 /// Descriptor for `RegisterPush`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List registerPushDescriptor = $convert.base64Decode(
     'CgxSZWdpc3RlclB1c2gSGgoIcGxhdGZvcm0YASABKAlSCHBsYXRmb3JtEhQKBXRva2VuGAIgAS'
-    'gJUgV0b2tlbg==');
+    'gJUgV0b2tlbhIZCghhcG5zX2VudhgDIAEoCVIHYXBuc0Vudg==');
 
 @$core.Deprecated('Use removePushDescriptor instead')
 const RemovePush$json = {

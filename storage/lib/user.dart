@@ -753,12 +753,11 @@ class Action {
   String? snapshotData;
 }
 
-/// 钱包业务流水进度；与该块的流水在同一事务内提交。 / Wallet business-history progress, committed in the same transaction as the history records for that block.
+/// 最近一次成功处理的最终块，与该块的流水一起提交。
 /// 账户导入时间和链身份共同隔离重导入、换链，不能复用另一代账户的进度。 / The account import time and chain identity are jointly isolated and re-imported and chained, and the progress of another generation of accounts cannot be reused.
 @Name('cursor')
 @collection
 class WalletCursor {
-  WalletCursor({this.eventVersion = 0});
   @Name('id')
   Id rowId = Isar.autoIncrement;
 
@@ -770,14 +769,10 @@ class WalletCursor {
   late int createdAt;
   @Name('genesis_hash')
   late String genesisHash;
-  @Name('start_block')
-  late int startBlock;
+  @Name('block_hash')
+  String? blockHash;
 
-  /// 事件解析版本；解析规则更新时只重新扫描原时间范围。 / Event parsing version; only rescan the original time range when parsing rules are updated.
-  @Name('event_version')
-  int eventVersion;
-
-  /// 已完整处理的高度；初始化为 start_block - 1。 / The height that has been completely processed; initialized as start_block - 1.
+  /// 最近完成的高度。没有块哈希的旧记录在下一次明确刷新时更新。
   @Name('cursor_block')
   late int cursorBlock;
 }

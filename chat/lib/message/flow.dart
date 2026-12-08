@@ -12,6 +12,7 @@ import 'package:citizen_wallet/history/store.dart' show WalletTransferReference;
 import 'package:chat/store.dart';
 import 'package:chat/transport/connection.dart';
 import 'package:citizen_network/message.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 // 协调私聊MLS加解密、可靠队列、每设备投递及附件处理。 / Coordinate private chat MLS plus decryption, reliable queue, delivery per device and attachment processing.
 
@@ -39,6 +40,36 @@ typedef ChatIncomingContentHandler =
 typedef ChatTraceSink = void Function(String message);
 
 void discardChatTrace(String message) {}
+
+/// 本轮 USB 验收只记录预定测试编号和阶段时间，不输出消息正文或身份。
+final class ChatUsbTiming {
+  static final _probe = RegExp(r'^775925([12])(0[1-9]|[12][0-9]|30)$');
+  static final _expires = DateTime.utc(2026, 12, 7, 12);
+  static final _outgoing = <String, String>{};
+
+  static String? code(String? text) {
+    if (text == null || !DateTime.now().isBefore(_expires)) return null;
+    return _probe.firstMatch(text)?.group(0)?.substring(6);
+  }
+
+  static void record(String? code, String stage, {String? result}) {
+    if (code == null || !DateTime.now().isBefore(_expires)) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    debugPrint(
+      'ChatUsb batch=775925 code=$code stage=$stage ms=$now'
+      '${result == null ? '' : ' result=$result'}',
+    );
+  }
+
+  static void queued(String? code, String messageId) {
+    if (code == null) return;
+    if (_outgoing.length >= 256) _outgoing.remove(_outgoing.keys.first);
+    _outgoing[messageId] = code;
+    record(code, 'encrypted');
+  }
+
+  static String? wireCode(String messageId) => _outgoing[messageId];
+}
 
 final class _DirectWireTarget {
   const _DirectWireTarget({required this.wire, required this.recipient});
@@ -323,6 +354,9 @@ class ChatFlow<TBindingToken> {
     String? pendingLocalMessageId,
   }) async {
     final queued = <({EncryptedMessage message, List<int> messageBytes})>[];
+    final timingCode = messageKind == ChatMessageKind.text
+        ? ChatUsbTiming.code(ChatPayloadCodec.decode(payload).text)
+        : null;
     var applicationStored = false;
     var index = 0;
     for (final target in outbound) {
@@ -367,6 +401,7 @@ class ChatFlow<TBindingToken> {
         );
       }
       queued.add((message: message, messageBytes: messageBytes));
+      ChatUsbTiming.queued(timingCode, message.messageId);
       trace(
         '[ChatTrace] message.queued id=${message.messageId} '
         'wire=${wireMessage.messageKind.name} peer=$recipientUserId',
@@ -498,6 +533,10 @@ class ChatFlow<TBindingToken> {
       }
       final plaintext = utf8.decode(inbound.plaintext ?? const []);
       final content = ChatPayloadCodec.decode(plaintext);
+      final timingCode = content.kind == ChatMessageKind.text
+          ? ChatUsbTiming.code(content.text)
+          : null;
+      ChatUsbTiming.record(timingCode, 'decrypted');
       if (content.kind == ChatMessageKind.transfer &&
           inbound.senderMemberIdentity !=
               '${message.senderUserId}:${message.senderDeviceId}') {
@@ -518,6 +557,7 @@ class ChatFlow<TBindingToken> {
         messageKind: content.kind,
         plaintext: plaintext,
       );
+      ChatUsbTiming.record(timingCode, 'received');
       await _crypto.acknowledgeMessage(message.messageId);
       await _ackPendingInbound(message.messageId);
       final postStore = afterIncomingStore?.call(message, content);

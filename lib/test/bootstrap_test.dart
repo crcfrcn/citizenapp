@@ -128,6 +128,10 @@ void main() {
             if (call.method == 'eraseObsoleteDataMaterial') return gate.future;
             throw StateError('未预期的系统保护记录方法');
           });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(storage, null);
+      });
       final core = await tester.runAsync(
         () => openTestSdk(
           modules: CitizenSdkModules.wallet | CitizenSdkModules.qr,
@@ -136,10 +140,11 @@ void main() {
       final sdk = core!.sdk;
       var wallet = (await tester.runAsync(
         () => sdk
-            .importColdAccount(testCitizenAccountId)
+            .importColdAccount(testCitizenAccountId, name: '测试冷账户')
             .result
             .timeout(nativeTimeout),
       ))!;
+      expect(wallet.accounts.single.name, '测试冷账户');
       final current = _Current();
       final calls = <String>[];
       Future<void> stop() async {
@@ -169,11 +174,9 @@ void main() {
         final reads1 = TestChainReads();
         return WalletTransactionHistoryService(
           network: testCitizenNetwork,
-          syncTransactionHistory: reads0.syncTransactionHistory,
           getTransactionHistory: reads0.getTransactionHistory,
           getGenesisHash: reads1.getGenesisHash,
           getFinalizedHead: reads1.getFinalizedHead,
-          getFinalizedBlockAt: reads1.getFinalizedBlockAt,
           getStorage: reads1.getStorage,
           getSystemEvents: reads1.getSystemEvents,
           getRuntimeContext: reads1.getRuntimeContext,
@@ -266,8 +269,6 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
       expect(tester.takeException(), isNull);
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(storage, null);
       // 历史租约与监听在测试时钟中排空，文件 I/O 在真实异步区完成。 / Historical lease and monitoring are emptied in the test clock, and file I/O is completed in the real asynchronous area.
       await drain(tester, history.stop(), '历史服务');
       await drain(tester, events.close(), '历史事件流');
@@ -338,11 +339,7 @@ void main() {
       'wallet/lib/account/manage.dart',
     ]) {
       final source = File(path).readAsStringSync();
-      expect(
-        source,
-        contains('package:citizen_system/sdk.dart'),
-        reason: path,
-      );
+      expect(source, contains('package:citizen_system/sdk.dart'), reason: path);
       expect(source, isNot(contains('WalletManager')), reason: path);
       expect(source, isNot(contains('NativeSr25519')), reason: path);
     }

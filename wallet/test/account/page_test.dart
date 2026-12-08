@@ -40,13 +40,7 @@ import 'package:citizen_wallet/account/page.dart'
         WalletListTile,
         WalletSnapshot,
         WalletTab;
-import 'package:citizen_onchain/service.dart'
-    show
-        OnchainPaymentService,
-        OnchainPaymentDraft,
-        OnchainPaymentErrorCode,
-        OnchainPaymentException,
-        PaymentAccountSelection;
+import 'package:citizen_onchain/service.dart' show PaymentAccountSelection;
 
 import 'package:flutter/material.dart';
 import 'package:citizen_testing/language.dart';
@@ -131,48 +125,6 @@ FinalizedIdentity? _identity;
 Completer<FinalizedIdentity?>? _identityGate;
 
 late CitizenSdk _sdk;
-
-/// 合成SDK准备回执，真实断言源账户贯穿及错误回执取消，不执行签名。 / Synthetic SDK prepares the receipt, the real assertions source account runs through and the error receipt is canceled, and the signature is not executed.
-final _paymentBest = CitizenBlockRef(
-  hash: '0x${'ab' * 32}',
-  number: BigInt.one,
-  finality: CitizenBlockFinality.best,
-);
-
-class _PaymentTransactions extends TestTransactionCalls {
-  _PaymentTransactions({required this.wrongSource});
-  final bool wrongSource;
-  Uint8List? submittedSource;
-  int cancellations = 0;
-  @override
-  Future<CitizenPreparedTransaction> prepareTransaction(
-    Uint8List sourceAccountId,
-    Uint8List callData,
-  ) async {
-    submittedSource = Uint8List.fromList(sourceAccountId);
-    return CitizenPreparedTransaction(
-      preparationId: 'synthetic-preparation',
-      sourceAccountId: wrongSource
-          ? Uint8List.fromList(List.filled(32, 0xff))
-          : sourceAccountId,
-      callDataHash: Uint8List(32),
-      bestBlock: CitizenBlockRef(
-        hash: '0x${'ab' * 32}',
-        number: BigInt.one,
-        finality: CitizenBlockFinality.best,
-      ),
-      runtimeSpecNumber: 1,
-      transactionFormatNumber: 4,
-      nonce: BigInt.zero,
-    );
-  }
-
-  @override
-  Future<void> cancelPreparedTransaction(String preparationId) async {
-    expect(preparationId, 'synthetic-preparation');
-    cancellations++;
-  }
-}
 
 late _WalletScenario _scenario;
 late TestSdkBoundary _physical;
@@ -1032,7 +984,7 @@ void suite23() {
       await tester.enterText(find.byType(TextField), input);
       await tester.tap(find.text('确认导入'));
       if (variant == '无效输入') {
-        final error = find.text('CitizenSDK调用失败');
+        final error = find.text('钱包地址无效，请检查后重试');
         await _pumpUntil(tester, () => error.evaluate().isNotEmpty);
         expect(result, isNull);
         expect(find.byType(ImportColdWalletPage), findsOneWidget);
@@ -1096,10 +1048,10 @@ void suite23() {
       expect(
         () => _physical.scanText(code, purpose),
         throwsA(
-          isA<StateError>().having(
-            (error) => error.message,
-            'Core 错误',
-            startsWith('Core拒绝摄像输入：'),
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'Core 错误码',
+            isIn(['citizensdk.1', 'citizensdk.16']),
           ),
         ),
       );
@@ -1200,9 +1152,10 @@ void suite23() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await _settleWallet(tester);
       expect(find.text('私钥'), findsNothing);
+      expect(_physical.resourceCalls('private', 'closeResource'), hasLength(1));
       expect(
-        _physical.calls.where((m) => m == 'closePrivateKey'),
-        hasLength(1),
+        _physical.nativeResources.any((id) => id.endsWith(':private')),
+        isFalse,
       );
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
@@ -1778,141 +1731,8 @@ void suite23() {
       expect(_scenario.calls, isNot(contains('setActiveWallet')));
       expect(_scenario.calls, isNot(contains('setActiveWalletAccount')));
       expect(_scenario.calls, isNot(contains('beginDefaultAccountChange')));
-      final payments = (() {
-        final reads0 = TestTransactionCalls();
-        return OnchainPaymentService(
-          network: testCitizenNetwork,
-          getWalletState: _scenario.state,
-          prepareTransaction: reads0.prepareTransaction,
-          cancelPreparedTransaction: reads0.cancelPreparedTransaction,
-        );
-      })();
-      expect(
-        (await payments.getCurrentWallet(
-          accountId: returned!.accountId,
-        ))!.accountId,
-        selected.accountId,
-      );
     });
   }
-
-  for (final wrongSource in [false, true]) {
-    test('SDK准备使用精确派生账户，错误回执=$wrongSource必须取消且不执行', () async {
-      final childId = '0x${'02' * 32}';
-      final raw = _withHotChild(childId, '合成付款子账户');
-      _scenario.stateAction = () => raw;
-      final transactions = _PaymentTransactions(wrongSource: wrongSource);
-      final service = OnchainPaymentService(
-        network: testCitizenNetwork,
-        getWalletState: _scenario.state,
-        getBestHead: () async => _paymentBest,
-        getRuntimeContext: TestSdkBoundary.runtimeContext,
-        prepareTransaction: transactions.prepareTransaction,
-        cancelPreparedTransaction: transactions.cancelPreparedTransaction,
-      );
-      final result = service.prepareTransfer(
-        OnchainPaymentDraft(
-          sourceAccountId: childId,
-          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
-          amountFen: BigInt.from(100),
-          symbol: 'GMB',
-          remark: '',
-        ),
-      );
-      if (wrongSource) {
-        await expectLater(result, throwsA(isA<OnchainPaymentException>()));
-      } else {
-        expect((await result).sourceAccountId, List.filled(32, 2));
-      }
-      expect(transactions.submittedSource, List.filled(32, 2));
-      expect(transactions.cancellations, wrongSource ? 1 : 0);
-      expect(_scenario.calls, isNot(contains('setActiveWallet')));
-    });
-  }
-
-  test('交易准备失败保留SDK原始分类与阶段，不冒充广播失败', () async {
-    final original = const CitizenSdkException(
-      code: CitizenSdkErrorCode.decode,
-      stage: CitizenSdkFailureStage.provider,
-      method: 'prepareTransaction',
-      message: '合成链数据解析失败',
-    );
-    _scenario.prepareAction = (source, call) async {
-      throw original;
-    };
-    final payments = OnchainPaymentService(
-      network: testCitizenNetwork,
-      getWalletState: _scenario.state,
-      getBestHead: () async => _paymentBest,
-      getRuntimeContext: TestSdkBoundary.runtimeContext,
-      prepareTransaction: _scenario.prepare,
-      cancelPreparedTransaction: (_) async {},
-    );
-    await expectLater(
-      payments.prepareTransfer(
-        OnchainPaymentDraft(
-          sourceAccountId: _coldWalletSnapshot().accounts.single.accountId,
-          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
-          amountFen: BigInt.from(100),
-          symbol: 'GMB',
-          remark: '',
-        ),
-      ),
-      // SDK 传输层重建异常实例；只要求 App 不改写错误分类、阶段和方法。 / The SDK transport layer rebuilds abnormal instances; only requires the App not to rewrite the error classification, stages and methods.
-      throwsA(
-        isA<CitizenSdkException>()
-            .having((error) => error.code, 'code', original.code)
-            .having((error) => error.stage, 'stage', original.stage)
-            .having((error) => error.method, 'method', original.method),
-      ),
-    );
-  });
-
-  test('负数与超过 u128 的金额在调用 SDK 前拒绝', () async {
-    var invoked = false;
-    _scenario.prepareAction = (source, call) async {
-      invoked = true;
-      throw StateError('不应提交');
-    };
-    final payments = OnchainPaymentService(
-      network: testCitizenNetwork,
-      getWalletState: _scenario.state,
-      prepareTransaction: _scenario.prepare,
-      cancelPreparedTransaction: (_) async {},
-    );
-    await expectLater(
-      payments.prepareTransfer(
-        OnchainPaymentDraft(
-          sourceAccountId: _coldWalletSnapshot().accounts.single.accountId,
-          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
-          amountFen: -BigInt.one,
-          symbol: 'GMB',
-          remark: '',
-        ),
-      ),
-      throwsA(
-        isA<OnchainPaymentException>().having(
-          (error) => error.code,
-          'code',
-          OnchainPaymentErrorCode.invalidDraft,
-        ),
-      ),
-    );
-    expect(invoked, isFalse);
-    await expectLater(
-      payments.prepareTransfer(
-        OnchainPaymentDraft(
-          sourceAccountId: _coldWalletSnapshot().accounts.single.accountId,
-          toAddress: _makeColdWallet(walletIndex: 3).cc58Address,
-          amountFen: BigInt.one << 128,
-          symbol: 'GMB',
-          remark: '',
-        ),
-      ),
-      throwsA(isA<OnchainPaymentException>()),
-    );
-    expect(invoked, isFalse);
-  });
 
   testWidgets('选择时目录修订变化保留选择页，不能回退默认账户或SDK钱包选择', (tester) async {
     _disposeWidgetBeforeStores(tester);
@@ -1939,29 +1759,6 @@ void suite23() {
     expect(find.textContaining('账户目录已变化'), findsOneWidget);
     expect(_scenario.calls, isNot(contains('setActiveWallet')));
     expect(_scenario.calls, isNot(contains('beginDefaultAccountChange')));
-  });
-
-  test('选定付款账户已删除时失败，不回退可用的账户0', () async {
-    _scenario.stateAction = () => _hotWalletSnapshot();
-    final payments = (() {
-      final reads0 = TestTransactionCalls();
-      return OnchainPaymentService(
-        network: testCitizenNetwork,
-        getWalletState: _scenario.state,
-        prepareTransaction: reads0.prepareTransaction,
-        cancelPreparedTransaction: reads0.cancelPreparedTransaction,
-      );
-    })();
-    await expectLater(
-      payments.getCurrentWallet(accountId: _makeAccount(index: 9).accountId),
-      throwsA(
-        isA<OnchainPaymentException>().having(
-          (error) => error.code,
-          'code',
-          OnchainPaymentErrorCode.walletMissing,
-        ),
-      ),
-    );
   });
 
   testWidgets('原钱包改名弹窗只调用SDK钱包改名并携带显示修订', (tester) async {
@@ -2791,11 +2588,6 @@ class _WalletScenario {
   FutureOr<CitizenChainSyncStatus> Function()? syncAction;
   FutureOr<List<CitizenSdkDiagnostic>> Function()? diagnosticAction;
   CitizenSdkLifecycle lifecycle = CitizenSdkLifecycle.created;
-  FutureOr<CitizenPreparedTransaction> Function(
-    Uint8List source,
-    Uint8List call,
-  )?
-  prepareAction;
   FutureOr<void> Function()? reconcileAction;
   CitizenSdkOperation<WalletSnapshot> snapshot() {
     calls.add('inspectWallets');
@@ -2881,14 +2673,6 @@ class _WalletScenario {
       await reconcileAction!();
     },
   );
-  Future<CitizenPreparedTransaction> prepare(
-    Uint8List source,
-    Uint8List call,
-  ) async {
-    calls.add('prepareTransaction');
-    if (prepareAction == null) throw UnimplementedError('未配置交易准备');
-    return prepareAction!(source, call);
-  }
 
   Future<List<CitizenAccountBalance>> balanceMany(List<String> ids) async {
     calls.add('getAccountBalances');

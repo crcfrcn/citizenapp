@@ -1,8 +1,6 @@
 // 交易历史读取与自动刷新。 / Transaction history reading and automatic refresh.
 
-import 'package:citizen_storage/user.dart'
-    as wallet_store
-    show WalletCursor, Entry;
+import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:citizen_system/sdk.dart';
@@ -10,7 +8,7 @@ import 'package:citizen_storage/user.dart' hide Group;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_wallet/history/store.dart'
     show LocalTxAccountChangeSubscription, LocalTxStore;
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_topup/store.dart';
 
@@ -26,15 +24,6 @@ final class WalletTransactionHistoryService {
     CitizenNetwork? network,
     CitizenSdk? wallet,
     required Stream<CitizenSdkEvent> events,
-    Stream<CitizenTransactionHistoryRecord> Function(
-      CitizenPreparedTransaction,
-    )?
-    watchPreparedTransaction,
-    Future<CitizenTransactionHistoryRecord?> Function(
-      CitizenPreparedTransaction,
-    )?
-    getPreparedTransactionRecord,
-    Future<CitizenTransactionHistoryPage> Function()? syncTransactionHistory,
     Future<CitizenTransactionHistoryPage> Function({
       String? beforeExecutionId,
       int limit,
@@ -42,9 +31,6 @@ final class WalletTransactionHistoryService {
     getTransactionHistory,
     Future<String> Function()? getGenesisHash,
     Future<CitizenBlockRef> Function()? getFinalizedHead,
-    Future<CitizenBlockRef> Function(BigInt number)? getFinalizedBlockAt,
-    Future<List<CitizenBlockRef>> Function(BigInt start, BigInt end)?
-    getFinalizedBlockRange,
     Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)?
     getStorage,
     Future<List<CitizenSystemEvent>> Function(CitizenBlockRef block)?
@@ -54,19 +40,21 @@ final class WalletTransactionHistoryService {
     getRuntimeContext,
     Future<CitizenBlockBody> Function(CitizenBlockRef block)? getBlockBody,
     CitizenSdkOperation<CitizenWalletState> Function()? getWalletState,
+    Future<void> Function(CitizenBlockRef, List<String>)? refreshBalances,
+    @visibleForTesting Duration retryBase = const Duration(seconds: 1),
   }) : _network = network ?? chain?.network,
-       _watchPreparedTransaction = watchPreparedTransaction,
-       _getPreparedTransactionRecord = getPreparedTransactionRecord,
        _sdkEvents = events,
-       _syncTransactionHistory =
-           syncTransactionHistory ??
-           history?.syncTransactionHistory ??
-           (() => throw StateError('未配置syncTransactionHistory')),
        _getTransactionHistory =
-           getTransactionHistory ??
-           history?.getTransactionHistory ??
-           (({String? beforeExecutionId, int limit = 100}) =>
-               throw StateError('未配置getTransactionHistory')),
+           getTransactionHistory ?? history?.getTransactionHistory,
+       _refreshBalances =
+           refreshBalances ??
+           (wallet == null
+               ? null
+               : (block, ids) async {
+                   wallet.balances.finalized(block, refreshWatched: false);
+                   await wallet.getAccountBalances(ids);
+                 }),
+       _retryBase = retryBase,
        _getGenesisHash =
            getGenesisHash ??
            chain?.getGenesisHash ??
@@ -75,14 +63,6 @@ final class WalletTransactionHistoryService {
            getFinalizedHead ??
            chain?.getFinalizedHead ??
            (() => throw StateError('未配置getFinalizedHead')),
-       _getFinalizedBlockAt =
-           getFinalizedBlockAt ??
-           chain?.getFinalizedBlockAt ??
-           ((BigInt number) => throw StateError('未配置getFinalizedBlockAt')),
-       _getFinalizedBlockRange =
-           getFinalizedBlockRange ??
-           chain?.getFinalizedBlockRange ??
-           ((_, _) => throw StateError('未配置 SDK finalized 区块范围')),
        _getStorage =
            getStorage ??
            chain?.getStorage ??
@@ -105,18 +85,15 @@ final class WalletTransactionHistoryService {
            getWalletState ??
            wallet?.getWalletState ??
            (() => throw StateError('未配置getWalletState'));
-  final Future<CitizenTransactionHistoryPage> Function()
-  _syncTransactionHistory;
   final Future<CitizenTransactionHistoryPage> Function({
     String? beforeExecutionId,
     int limit,
-  })
+  })?
   _getTransactionHistory;
+  final Future<void> Function(CitizenBlockRef, List<String>)? _refreshBalances;
+  final Duration _retryBase;
   final Future<String> Function() _getGenesisHash;
   final Future<CitizenBlockRef> Function() _getFinalizedHead;
-  final Future<CitizenBlockRef> Function(BigInt number) _getFinalizedBlockAt;
-  final Future<List<CitizenBlockRef>> Function(BigInt start, BigInt end)
-  _getFinalizedBlockRange;
   final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
   _getStorage;
   final Future<List<CitizenSystemEvent>> Function(CitizenBlockRef block)
@@ -124,52 +101,44 @@ final class WalletTransactionHistoryService {
   final Future<CitizenBlockBody> Function(CitizenBlockRef block) _getBlockBody;
   final CitizenSdkOperation<CitizenWalletState> Function() _getWalletState;
 
-  final Stream<CitizenTransactionHistoryRecord> Function(
-    CitizenPreparedTransaction,
-  )?
-  _watchPreparedTransaction;
-  final Future<CitizenTransactionHistoryRecord?> Function(
-    CitizenPreparedTransaction,
-  )?
-  _getPreparedTransactionRecord;
-
   final Stream<CitizenSdkEvent> _sdkEvents;
   StreamSubscription<CitizenSdkEvent>? _events;
   IsarConsumerLease? _lease;
-  Future<void>? _flight;
-  Timer? _retry;
+  final _refreshes = <_WalletRefresh>{};
+  final _eventsInFlight = <String, Future<List<CitizenSystemEvent>>>{};
+  final _bodyInFlight = <String, Future<CitizenBlockBody>>{};
+  final _timeInFlight = <String, Future<int>>{};
+  Future<CitizenBlockRef>? _headFlight;
+  CitizenBlockRef? _notifiedHead;
   bool _active = false;
+  bool _stopped = false;
   bool _foreground = true;
   int _epoch = 0;
-  int _retrySeconds = 2;
-  bool _requested = false;
+  final _reported = <Future<void>>{};
   final _submissionWrites = <Future<void>>{};
 
   /// 表单只绑定已签记录的产品字段。SDK 历史通知负责及时写入，结束时回读原记录。 / The form only binds the product fields that have been signed and recorded. SDK historical notifications are responsible for writing in time and reading back the original record at the end.
   Future<T> trackTransfer<T>({
-    required CitizenSdk sdk,
-    required CitizenPreparedTransaction prepared,
-    required BigInt amountFen,
-    required String fromAddress,
-    required String toAddress,
-    required String remark,
+    required CitizenOnchainTransfers sdk,
+    required CitizenOnchainTransferPreview transfer,
     required Future<T> Function() execute,
     void Function(CitizenTransactionHistoryRecord record)? onRecord,
     Future<void> Function(CitizenTransactionHistoryRecord record)? onSigned,
+    VoidCallback? onRefreshFailure,
   }) async {
     final epoch = _epoch;
-    final accountId = citizenAccountIdFromBytes(prepared.sourceAccountId);
-    final callHash =
-        '0x${prepared.callDataHash.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+    final accountId = transfer.payerAccountId;
+    final callHash = transfer.callDataHash;
     CitizenTransactionHistoryRecord? reported;
     Future<void>? notification;
+    var refreshed = false;
     bool terminal(CitizenTransactionHistoryStatus status) =>
         status == CitizenTransactionHistoryStatus.finalizedSuccess ||
         status == CitizenTransactionHistoryStatus.finalizedFailed ||
         status == CitizenTransactionHistoryStatus.poolRejected;
     Future<void> save(CitizenTransactionHistoryRecord record) async {
       if (!_current(epoch)) return;
-      if (record.executionId != prepared.preparationId ||
+      if (record.executionId != transfer.transferId ||
           record.sourceAccountId != accountId ||
           record.callDataHash != callHash) {
         AppLog.d('[TransactionHistory] submission_record_mismatch');
@@ -194,10 +163,10 @@ final class WalletTransactionHistoryService {
         try {
           await LocalTxStore.applyExecution(
             record,
-            amountFen: amountFen,
-            fromAddress: fromAddress,
-            toAddress: toAddress,
-            txNote: remark,
+            amountFen: transfer.amountFen,
+            fromAddress: transfer.payerAddress,
+            toAddress: transfer.recipientAddress,
+            txNote: transfer.remark,
           );
         } on Object {
           AppLog.d('[TransactionHistory] submission_projection_failed');
@@ -217,21 +186,27 @@ final class WalletTransactionHistoryService {
       } finally {
         _submissionWrites.remove(complete);
       }
+      if (!refreshed && terminal(record.status) && _current(epoch)) {
+        refreshed = true;
+        final finalized = record.execution?.block ?? record.block;
+        requestSync(
+          accountIds: [accountId],
+          minimumHeight: finalized?.finality == CitizenBlockFinality.finalized
+              ? finalized!.number
+              : null,
+          onFailure: onRefreshFailure,
+        );
+      }
     }
 
-    final subscription =
-        (_watchPreparedTransaction?.call(prepared) ??
-                sdk.watchPreparedTransaction(
-                  prepared,
-                  readUntilSigned: onSigned != null,
-                ))
-            .asyncMap(save)
-            .listen(
-              (_) {},
-              onError: (Object _) {
-                AppLog.d('[TransactionHistory] submission_watch_failed');
-              },
-            );
+    final subscription = sdk
+        .watchOnchainTransfer(transfer)
+        .asyncMap(save)
+        .listen(
+          (_) {},
+          onError: (Object _) =>
+              AppLog.d('[TransactionHistory] submission_watch_failed'),
+        );
     try {
       return await execute();
     } finally {
@@ -240,11 +215,9 @@ final class WalletTransactionHistoryService {
       } on Object {
         AppLog.d('[TransactionHistory] submission_watch_close_failed');
       }
-      if (_current(epoch)) {
+      if (_current(epoch) && (reported == null || !terminal(reported!.status))) {
         try {
-          final latest =
-              await (_getPreparedTransactionRecord ??
-                  sdk.getPreparedTransactionRecord)(prepared);
+          final latest = await sdk.getOnchainTransferRecord(transfer);
           if (latest != null) await save(latest);
         } on Object {
           AppLog.d('[TransactionHistory] submission_read_failed');
@@ -253,223 +226,257 @@ final class WalletTransactionHistoryService {
     }
   }
 
-  /// 启动不等待网络补齐，离线不能阻塞钱包原页面。 / Start without waiting for the network to complete, and the original page of the wallet cannot be blocked offline.
+  /// 启动只订阅已验证区块；钱包读取由显式操作发起。
   Future<void> start() async {
     if (_active) return;
     _lease = UserIsar.instance.registerExternalConsumer(stop);
+    _stopped = false;
     _active = true;
     _events = _sdkEvents.listen((event) {
-      if (event is CitizenSdkWalletChanged) _epoch++;
-      if (event is CitizenSdkWalletChanged ||
-          event is CitizenSdkHistoryChanged ||
-          event is CitizenSdkFinalizedBlockChanged) {
-        requestSync();
+      if (event is CitizenSdkWalletChanged) {
+        _epoch++;
+        _wakeRefreshes(null);
+      }
+      if (event is CitizenSdkFinalizedBlockChanged) {
+        final block = event.finalized;
+        final previous = _notifiedHead;
+        if (previous != null && block.number <= previous.number) return;
+        _notifiedHead = block;
+        _wakeRefreshes(block);
       }
     });
-    requestSync();
   }
 
-  /// 后台停止调度，迟到结果失效；前台从持久进度继续。 / The scheduling is stopped in the background, and the late result is invalid; the front desk continues from the persistent progress.
   void setForeground(bool foreground) {
     _foreground = foreground;
     if (!foreground) {
       _epoch++;
-      _retry?.cancel();
-      _retry = null;
-    } else {
-      requestSync();
+      _wakeRefreshes(null);
     }
   }
 
-  void requestSync() {
-    if (!_active || !_foreground) return;
+  void requestSync({
+    Iterable<String>? accountIds,
+    BigInt? minimumHeight,
+    VoidCallback? onFailure,
+  }) {
+    final task = sync(accountIds: accountIds, minimumHeight: minimumHeight);
+    if (!_reported.add(task)) return;
     unawaited(
-      sync().catchError((Object _) {
-        AppLog.d('[TransactionHistory] sync_failed');
-      }),
+      task
+          .then<void>(
+            (_) {},
+            onError: (Object _, StackTrace _) {
+              AppLog.d('[TransactionHistory] refresh_failed');
+              onFailure?.call();
+            },
+          )
+          .whenComplete(() => _reported.remove(task)),
     );
   }
 
-  /// 手动刷新和 SDK 事件合并在途任务，最多每轮处理 32 块。 / Manual refresh and SDK event merge on-the-way tasks, processing up to 32 blocks per round.
-  Future<void> sync() {
-    if (!_active || !_foreground) return Future<void>.value();
-    if (_flight != null) {
-      _requested = true;
-      return _flight!;
+  Future<void> sync({Iterable<String>? accountIds, BigInt? minimumHeight}) {
+    final accounts = accountIds?.toSet();
+    if (_stopped || !_foreground || accounts?.isEmpty == true) {
+      return Future<void>.value();
     }
-    _retry?.cancel();
-    _retry = null;
-    _requested = false;
-    final epoch = _epoch;
-    final future = _syncPass(epoch)
-        .then((more) {
-          _retrySeconds = 2;
-          if (more || _requested || epoch != _epoch) {
-            _schedule(const Duration(seconds: 1));
-          }
-        })
-        .catchError((Object error, StackTrace stack) {
-          _schedule(Duration(seconds: _retrySeconds));
-          _retrySeconds = (_retrySeconds * 2).clamp(2, 30);
-          Error.throwWithStackTrace(error, stack);
-        })
-        .whenComplete(() => _flight = null);
-    _flight = future;
-    return future;
+    if (!_active)
+      return start().then((_) => _sync(accounts, _epoch, minimumHeight));
+    return _sync(accounts, _epoch, minimumHeight);
   }
 
-  void _schedule(Duration delay) {
-    if (!_active || !_foreground || _retry != null) return;
-    _retry = Timer(delay, () {
-      _retry = null;
-      requestSync();
-    });
+  Future<void> _sync(Set<String>? accounts, int epoch, BigInt? minimumHeight) {
+    if (!_current(epoch) || accounts?.isEmpty == true) {
+      return Future<void>.value();
+    }
+    final remaining = accounts?.toSet();
+    final tasks = <Future<void>>[];
+    for (final refresh in _refreshes) {
+      if (refresh.epoch != epoch ||
+          (minimumHeight != null &&
+              (refresh.minimumHeight == null ||
+                  refresh.minimumHeight! < minimumHeight))) {
+        continue;
+      }
+      final scope = refresh.accounts;
+      if (scope == null) return refresh.task;
+      if (remaining != null && remaining.any(scope.contains)) {
+        tasks.add(refresh.task);
+        remaining.removeAll(scope);
+        if (remaining.isEmpty) break;
+      }
+    }
+    if (remaining?.isEmpty != true) {
+      final refresh = _WalletRefresh(epoch, remaining, minimumHeight);
+      _refreshes.add(refresh);
+      refresh.task = Future<void>.microtask(
+        () => _readLatest(refresh),
+      ).whenComplete(() => _refreshes.remove(refresh));
+      tasks.add(refresh.task);
+    }
+    return tasks.length == 1 ? tasks.single : Future.wait<void>(tasks);
+  }
+
+  void _wakeRefreshes(CitizenBlockRef? block) {
+    for (final refresh in _refreshes) {
+      refresh.wake(block);
+    }
+  }
+
+  Future<CitizenBlockRef> _loadHead() =>
+      _headFlight ??= Future<CitizenBlockRef>.sync(
+        _getFinalizedHead,
+      ).whenComplete(() => _headFlight = null);
+
+  Future<void> _readLatest(_WalletRefresh refresh) async {
+    final epoch = refresh.epoch;
+    CitizenBlockRef? head, pushed;
+    for (var attempt = 0; attempt < 10 && _current(epoch); attempt++) {
+      final seen = _notifiedHead;
+      try {
+        head = pushed ?? await _loadHead();
+        final latest = _notifiedHead;
+        if (latest != null && latest.number > head.number) head = latest;
+        if (head.finality != CitizenBlockFinality.finalized ||
+            head.number < BigInt.zero ||
+            !head.number.isValidInt ||
+            head.number >= BigInt.from(0x7fffffffffffffff)) {
+          throw StateError('钱包刷新需要已验证的最终块');
+        }
+        if (latest == null || head.number > latest.number) {
+          _notifiedHead = head;
+        } else if (head.number == latest.number && head.hash != latest.hash) {
+          throw StateError('同一高度的最终块不一致');
+        }
+        final minimum = refresh.minimumHeight;
+        if (minimum != null && head.number < minimum) {
+          throw StateError('钱包刷新正在等待本笔交易的最终块');
+        }
+        if (_current(epoch)) await _readBlock(head, refresh.accounts, epoch);
+        return;
+      } on Object {
+        if (!_current(epoch)) return;
+        if (attempt == 9) rethrow;
+        final candidate = _notifiedHead;
+        if (candidate != null &&
+            (seen == null || candidate.number > seen.number) &&
+            (head == null || candidate.number > head.number)) {
+          pushed = candidate;
+        } else {
+          pushed = await refresh.wait(_retryBase * (1 << attempt));
+        }
+      }
+    }
   }
 
   bool _current(int epoch) => _active && _foreground && epoch == _epoch;
 
-  /// 停止后等待在途读取退出，禁止迟到写入重新打开已擦除的库。 / After stopping, wait for the in-the-way read to exit, and prohibit late writing to reopen the erased library.
+  /// 等待已经发出的读取退出，防止清理后出现迟到写入。
   Future<void> stop() async {
     _active = false;
+    _stopped = true;
     _epoch++;
-    _retry?.cancel();
-    _retry = null;
+    _wakeRefreshes(null);
+    _notifiedHead = null;
     final events = _events;
     _events = null;
-    await events?.cancel();
     try {
-      await _flight;
-    } catch (_) {
-      // 读取失败不阻断关闭；业务进度留在上次已提交块。 / If the reading fails, the shutdown will not be blocked; the business progress remains in the last submitted block.
+      await events?.cancel();
     } finally {
-      await Future.wait(_submissionWrites.toList());
-      _lease?.release();
-      _lease = null;
+      try {
+        await Future.wait(_refreshes.map((refresh) => refresh.task));
+      } catch (_) {
+        // 在途失败不阻断关闭。
+      } finally {
+        await Future.wait(_submissionWrites.toList());
+        _lease?.release();
+        _lease = null;
+      }
     }
   }
 
-  Future<void> _syncExecutionFacts(int epoch) async {
-    var page = await _syncTransactionHistory();
+  Future<void> _readExecutionFacts(Set<String> accounts, int epoch) async {
+    final read = _getTransactionHistory;
+    if (read == null) return;
+    var page = await read();
     final consumed = <String>{};
-    while (true) {
+    while (_current(epoch)) {
       for (final record in page.records) {
         if (!_current(epoch)) return;
-        await _applyExecution(record);
+        if (accounts.contains(record.sourceAccountId)) {
+          await LocalTxStore.applyExecution(record);
+        }
       }
       final cursor = page.nextBeforeExecutionId;
       if (cursor == null) return;
       if (!consumed.add(cursor)) throw StateError('SDK history 分页游标重复');
-      page = await _getTransactionHistory(beforeExecutionId: cursor);
+      page = await read(beforeExecutionId: cursor);
     }
   }
 
-  Future<void> _applyExecution(CitizenTransactionHistoryRecord record) async {
-    await LocalTxStore.applyExecution(record);
-  }
-
-  Future<bool> _syncPass(int epoch) async {
-    await _syncExecutionFacts(epoch);
-    if (!_current(epoch)) return false;
-    final wallet = await _getWalletState().result;
-    if (!_current(epoch) || wallet.accounts.isEmpty) return false;
-    final genesis = await _getGenesisHash();
-    final head = await _getFinalizedHead();
-    if (head.number < BigInt.zero ||
-        head.number >= BigInt.from(0x7fffffffffffffff)) {
-      throw StateError('finalized 高度超出本机进度范围');
-    }
-    _requireBlock(head, head.number.toInt());
-    final cursors = <String, wallet_store.WalletCursor>{};
-    final accounts = {for (final a in wallet.accounts) a.accountId: a};
-    // 同次导入的多个账户共享边界定位结果，避免重复二分查询。 / Multiple accounts imported at the same time share the boundary location results to avoid repeated binary queries.
-    final starts = <BigInt, int>{};
-    for (final account in accounts.values) {
-      if (!_current(epoch)) return false;
-      var cursor = await LocalTxStore.historyCursor(account.accountId);
-      if (cursor == null) {
-        final start =
-            starts[account.createdAtMillis] ??
-            await _findStartBlock(head, account.createdAtMillis, epoch);
-        starts[account.createdAtMillis] = start;
-        if (!_current(epoch)) return false;
-        cursor = wallet_store.WalletCursor()
-          ..accountId = account.accountId
-          ..createdAt = account.createdAtMillis.toInt()
-          ..genesisHash = genesis
-          ..startBlock = start
-          ..cursorBlock = start - 1
-          ..eventVersion = 1;
-        await LocalTxStore.insertHistoryCursor(cursor);
-      }
-      if (cursor.genesisHash != genesis ||
-          BigInt.from(cursor.createdAt) != account.createdAtMillis ||
-          cursor.startBlock < 1 ||
-          cursor.cursorBlock < cursor.startBlock - 1 ||
-          cursor.cursorBlock > head.number.toInt()) {
-        throw StateError('钱包进度的链身份或账户代次不一致');
-      }
-      if (cursor.eventVersion != 1) {
-        cursor = await LocalTxStore.upgradeHistoryCursor(cursor);
-      }
-      if (!_current(epoch)) return false;
-      cursors[account.accountId] = cursor;
-    }
-    final first = cursors.values
-        .map((c) => c.cursorBlock + 1)
-        .reduce((a, b) => a < b ? a : b);
-    final target = head.number.toInt();
-    final end = first + 31 < target ? first + 31 : target;
-    final blocks = first > end
-        ? const <CitizenBlockRef>[]
-        : await _getFinalizedBlockRange(BigInt.from(first), BigInt.from(end));
-    for (final block in blocks) {
-      if (!_current(epoch)) return false;
-      final number = block.number.toInt();
-      final time = await _timestamp(block);
-      final participants = cursors.values
-          .where((c) => c.cursorBlock == number - 1)
-          .toList();
-      final addresses = <String, String>{
-        for (final c in participants)
-          if (time >= c.createdAt)
-            c.accountId: accounts[c.accountId]!.cc58Address,
-      };
-      final records = await _readRecords(block, time, addresses);
-      if (!_current(epoch)) return false;
-      await LocalTxStore.commitHistoryBlock(
-        blockNumber: number,
-        cursors: participants,
-        records: records,
-      );
-      for (final cursor in participants) {
-        cursor.cursorBlock = number;
-      }
-    }
-    return cursors.values.any((c) => c.cursorBlock < target);
-  }
-
-  Future<int> _findStartBlock(
-    CitizenBlockRef head,
-    BigInt createdAt,
+  Future<void> _readBlock(
+    CitizenBlockRef block,
+    Set<String>? scope,
     int epoch,
-  ) => firstCitizenBlockAtOrAfter(
-    head,
-    createdAt,
-    _getFinalizedBlockAt,
-    _timestamp,
-    active: () => _current(epoch),
-  );
-
-  Future<int> _timestamp(CitizenBlockRef block) =>
-      readCitizenBlockTimestamp(block, _getStorage);
-
-  void _requireBlock(CitizenBlockRef block, int number) {
-    if (number < 0 ||
-        block.finality != CitizenBlockFinality.finalized ||
-        block.number != BigInt.from(number)) {
-      throw StateError('SDK 区块与 finalized 请求高度不一致');
-    }
+  ) async {
+    final wallet = await _getWalletState().result;
+    final accounts = wallet.accounts
+        .where((account) => scope == null || scope.contains(account.accountId))
+        .toList(growable: false);
+    if (!_current(epoch) || accounts.isEmpty) return;
+    final genesis = await _getGenesisHash();
+    if (!_current(epoch)) return;
+    final ids = accounts
+        .map((account) => account.accountId)
+        .toList(growable: false);
+    await Future.wait<void>([
+      _refreshBalances?.call(block, ids) ?? Future<void>.value(),
+      _readHistoryBlock(block, genesis, accounts, epoch),
+    ]);
+    if (_current(epoch)) await _readExecutionFacts(ids.toSet(), epoch);
   }
+
+  Future<void> _readHistoryBlock(
+    CitizenBlockRef block,
+    String genesis,
+    List<CitizenWalletStateAccount> accounts,
+    int epoch,
+  ) async {
+    final participants = await LocalTxStore.unreadHistoryAccounts(
+      block: block,
+      genesisHash: genesis,
+      accounts: accounts,
+    );
+    if (!_current(epoch) || participants.isEmpty) return;
+    final time = await _share(
+      _timeInFlight,
+      block.hash,
+      () => readCitizenBlockTimestamp(block, _getStorage),
+    );
+    final records = await _readRecords(block, time, {
+      for (final account in participants)
+        account.accountId: account.cc58Address,
+    });
+    if (!_current(epoch)) return;
+    await LocalTxStore.commitHistoryBlock(
+      block: block,
+      genesisHash: genesis,
+      accounts: participants,
+      records: records,
+      active: () => _current(epoch),
+    );
+  }
+
+  Future<T> _share<T>(
+    Map<String, Future<T>> reads,
+    String hash,
+    Future<T> Function() load,
+  ) => reads.putIfAbsent(
+    hash,
+    () => Future<T>.sync(load).whenComplete(() {
+      reads.remove(hash);
+    }),
+  );
 
   Future<List<wallet_store.Entry>> _readRecords(
     CitizenBlockRef block,
@@ -479,8 +486,9 @@ final class WalletTransactionHistoryService {
     final facts = await readCitizenWalletEvents(
       block,
       addresses.keys,
-      readEvents: _getFinalizedEvents,
-      readBody: _getBlockBody,
+      readEvents: (b) =>
+          _share(_eventsInFlight, b.hash, () => _getFinalizedEvents(b)),
+      readBody: (b) => _share(_bodyInFlight, b.hash, () => _getBlockBody(b)),
     );
     final records = <wallet_store.Entry>[];
     final fees = <(int, String), BigInt>{};
@@ -569,6 +577,56 @@ final class WalletTransactionHistoryService {
   }
 }
 
+final class _WalletRefresh {
+  _WalletRefresh(this.epoch, this.accounts, this.minimumHeight);
+
+  final int epoch;
+  final Set<String>? accounts;
+  final BigInt? minimumHeight;
+  late final Future<void> task;
+  Completer<CitizenBlockRef?>? _waiting;
+
+  void wake(CitizenBlockRef? block) {
+    final waiting = _waiting;
+    if (waiting != null && !waiting.isCompleted) waiting.complete(block);
+  }
+
+  Future<CitizenBlockRef?> wait(Duration delay) async {
+    final waiting = _waiting = Completer<CitizenBlockRef?>();
+    final timer = Timer(delay, () => wake(null));
+    try {
+      return await waiting.future;
+    } finally {
+      timer.cancel();
+      _waiting = null;
+    }
+  }
+}
+
+/// 页面先显示本地数据；失败提示随同一后台任务合并。
+void requestWalletRefresh(BuildContext context, [Iterable<String>? accounts]) {
+  final ids = accounts?.toList(growable: false);
+  scheduleMicrotask(() {
+    if (context.mounted) walletRefreshRequester(context)(ids);
+  });
+}
+
+void Function(Iterable<String>?) walletRefreshRequester(BuildContext context) {
+  final history = context.read<WalletTransactionHistoryService?>();
+  final onFailure = walletRefreshFailure(context);
+  return (accounts) =>
+      history?.requestSync(accountIds: accounts, onFailure: onFailure);
+}
+
+VoidCallback walletRefreshFailure(BuildContext context) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  return () {
+    if (messenger?.mounted == true) {
+      messenger!.showSnackBar(const SnackBar(content: Text('钱包刷新失败，请重试')));
+    }
+  };
+}
+
 // 订阅账户流水变更，合并刷新并撤销旧账户的排队回调。 / Subscribe to account flow changes, merge and refresh and cancel the queue callback of the old account.
 
 /// 交易记录展示页共用:订阅某账户在 Isar 里的交易记录变更,后台 / Transaction record display page sharing: subscribe to the change of the transaction record of an account in Isar, background
@@ -600,7 +658,6 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
   Timer? _txAutoDebounce;
   String? _txAutoAccountId;
   int _txAutoGeneration = 0;
-  Future<void>? _txRefreshFlight;
 
   /// 库变更时执行的重载(通常是页面现成的 `_loadXxx`)。 / Overload executed when the library is changed (usually the ready-made `_loadXxx`) of the page.
   Future<void> onTxRecordsChanged();
@@ -608,29 +665,11 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
   /// 充值写入返回完整行，列表与摘要直接应用，不为同一变化重新读库。 / Recharge writing returns a complete line, and the list and summary are directly applied, and the library is not re-read for the same change.
   void onTopupRecordChanged(TopupChange change) {}
 
-  /// 两处列表与钱包摘要的主动刷新共用后台同步；离线保留已有记录并继续重试。 / The two lists are synchronized with the active refresh of the wallet summary in the shared background; keep the existing records offline and continue to try again.
-  Future<void> refreshTxHistory() {
-    if (!mounted || _txAutoAccountId == null) return Future<void>.value();
-    final active = _txRefreshFlight;
-    if (active != null) return active;
-    final generation = _txAutoGeneration;
-    Future<void> refresh() async {
-      try {
-        await context.read<WalletTransactionHistoryService>().sync();
-      } catch (_) {
-        AppLog.d('[TransactionHistory] refresh_failed');
-      }
-      if (mounted && generation == _txAutoGeneration) {
-        await onTxRecordsChanged();
-      }
-    }
-
-    late final Future<void> task;
-    task = refresh().whenComplete(() {
-      if (identical(_txRefreshFlight, task)) _txRefreshFlight = null;
-    });
-    _txRefreshFlight = task;
-    return task;
+  /// 只排队；列表继续由本机流水监听刷新。
+  Future<void> refreshTxHistory() async {
+    final accountId = _txAutoAccountId;
+    if (accountId != null && mounted)
+      requestWalletRefresh(context, [accountId]);
   }
 
   /// 开始/切换监听指定账户的交易记录变更;账户为空则停止监听。 / Start/switch to listen to the transaction record changes of the designated account; if the account is empty, stop listening.
@@ -648,7 +687,6 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
     final generation = ++_txAutoGeneration;
     _txAutoDebounce?.cancel();
     _txAutoDebounce = null;
-    _txRefreshFlight = null;
     _txAutoAccountId = normalized;
     final previous = _txAutoSub;
     _txAutoSub = null;
@@ -677,6 +715,7 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
         _observeTxAutoFuture(onTxRecordsChanged(), '交易记录自动刷新');
       });
     });
+    requestWalletRefresh(context, [normalized]);
   }
 
   /// 停止监听并释放定时器；返回值在原生 watcher 真正释放后完成。 / Stop listening and release the timer; the return value is completed after the native watcher is actually released.
@@ -685,7 +724,6 @@ mixin TxAutoRefreshMixin<T extends StatefulWidget> on State<T> {
   /// 已登记的 lease 再次取得同一个取消 Future 并确定性等待。 / The registered lease obtains the same cancellation Future again and waits for certainty.
   Future<void> stopTxAutoRefresh() {
     _txAutoGeneration++;
-    _txRefreshFlight = null;
     _txAutoDebounce?.cancel();
     _txAutoDebounce = null;
     final subscription = _txAutoSub;

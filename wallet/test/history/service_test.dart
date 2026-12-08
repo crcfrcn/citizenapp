@@ -2,8 +2,6 @@
 
 import 'dart:async';
 
-import 'package:citizen_storage/user.dart' as store show WalletCursor;
-
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -29,19 +27,21 @@ void main() {
 const _accountId =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
-CitizenPreparedTransaction _submissionPrepared() => CitizenPreparedTransaction(
-  preparationId: 'submission-proof',
-  sourceAccountId: citizenAccountIdBytes(_accountId),
-  callDataHash: Uint8List.fromList(List.filled(32, 0x22)),
-  bestBlock: CitizenBlockRef(
-    hash: '0x${'11' * 32}',
-    number: BigInt.one,
-    finality: CitizenBlockFinality.best,
-  ),
-  runtimeSpecNumber: 1,
-  transactionFormatNumber: 4,
-  nonce: BigInt.zero,
-);
+CitizenOnchainTransferPreview _submissionPreview() =>
+    CitizenOnchainTransferPreview(
+      transferId: 'submission-proof',
+      genesisHash: testCitizenNetwork.genesisHash,
+      payerAccountId: _accountId,
+      payerAddress: 'payer',
+      recipientAccountId: '0x${'bb' * 32}',
+      recipientAddress: 'recipient',
+      amountFen: BigInt.from(100),
+      feeFen: BigInt.zero,
+      balanceFen: BigInt.from(100),
+      existentialDepositFen: BigInt.zero,
+      remark: '',
+      callDataHash: '0x${'22' * 32}',
+    );
 
 CitizenTransactionHistoryRecord _submissionRecord(
   CitizenTransactionHistoryStatus status, {
@@ -87,32 +87,30 @@ CitizenTransactionHistoryRecord _submissionRecord(
   );
 }
 
-WalletTransactionHistoryService _submissionHistory({
+({WalletTransactionHistoryService service, TestOnchainTransfers sdk})
+_submissionHistory({
   required Stream<CitizenTransactionHistoryRecord> Function(
-    CitizenPreparedTransaction,
+    CitizenOnchainTransferPreview,
   )
   watch,
   required Future<CitizenTransactionHistoryRecord?> Function(
-    CitizenPreparedTransaction,
+    CitizenOnchainTransferPreview,
   )
   read,
-}) => WalletTransactionHistoryService(
-  network: testCitizenNetwork,
-  events: const Stream.empty(),
-  watchPreparedTransaction: watch,
-  getPreparedTransactionRecord: read,
-  syncTransactionHistory: () async => CitizenTransactionHistoryPage(
-    revision: BigInt.zero,
-    records: const [],
-    nextBeforeExecutionId: null,
-  ),
-  getWalletState: () => testCitizenOperation(
-    () async => CitizenWalletState(
-      initializationState: CitizenWalletInitializationState.empty,
-      cleanupPending: false,
-      revision: BigInt.zero,
-      hotProfile: null,
-      accounts: const [],
+}) => (
+  sdk: TestOnchainTransfers(watch: watch, read: read),
+  service: WalletTransactionHistoryService(
+    network: testCitizenNetwork,
+    events: const Stream.empty(),
+    getFinalizedHead: () async => _HistoryChain().block(1),
+    getWalletState: () => testCitizenOperation(
+      () async => CitizenWalletState(
+        initializationState: CitizenWalletInitializationState.empty,
+        cleanupPending: false,
+        revision: BigInt.zero,
+        hotProfile: null,
+        accounts: const [],
+      ),
     ),
   ),
 );
@@ -138,18 +136,20 @@ void suite32() {
     },
   );
 
-  test('奖励以接收账户保存，保留导入时间边界且无普通交易哈希', () async {
-    final chain = _HistoryChain();
+  test('只读触发时的最终块，奖励保留真值与事件身份', () async {
+    final chain = _HistoryChain()..height = 4;
     chain.encodedEvents[3] = [reward(3)];
     chain.encodedEvents[4] = [reward(4)];
     chain.encodedEvents[5] = [reward(5, recipient: '187')];
     chain.encodedEvents[6] = [reward(6, amount: '9007199254740993')];
-    final service = _service(chain, _HistoryWallet(createdAt: 4000));
+    final service = _service(chain, _HistoryWallet(createdAt: 5000));
     await service.start();
     await service.sync();
+    chain.height = 6;
+    await service.sync();
     await service.stop();
+    expect(chain.eventBlocks, [4, 6]);
     final rows = await LocalTxStore.queryByAccountId(_accountId);
-    expect(rows.length, 2);
     expect(rows.map((r) => r.blockNumber), [6, 4]);
     expect(
       rows.every(
@@ -162,56 +162,6 @@ void suite32() {
       isTrue,
     );
     expect(rows.first.amountDelta, '9007199254740993');
-  });
-
-  test('旧游标补扫失败后断点重启且奖励转账手续费均不重复', () async {
-    final chain = _HistoryChain()..height = 40;
-    chain.encodedEvents[4] = [
-      ..._eventFacts(feeAmount: BigInt.from(2)),
-      reward(4),
-    ];
-    chain.encodedEvents[5] = _eventFacts(
-      failed: true,
-      feeAmount: BigInt.from(2),
-    );
-    chain.encodedEvents[6] = [reward(6)];
-    final wallet = _HistoryWallet(createdAt: 4000);
-    final original = _service(chain, wallet);
-    await original.start();
-    await original.sync();
-    await original.sync();
-    await original.stop();
-    final before = await LocalTxStore.queryByAccountId(_accountId);
-    final old = (await LocalTxStore.historyCursor(_accountId))!;
-    old.eventVersion = 0;
-    await UserIsar.instance.writeTxn(
-      (isar) async => isar.collection<store.WalletCursor>().put(old),
-    );
-    chain.eventBlocks.clear();
-    chain.failEventsAt = 6;
-    final failed = _service(chain, wallet);
-    await failed.start();
-    await expectLater(failed.sync(), throwsStateError);
-    await failed.stop();
-    final partial = (await LocalTxStore.historyCursor(_accountId))!;
-    expect(partial.eventVersion, 1);
-    expect(partial.cursorBlock, 5);
-    chain.eventBlocks.clear();
-    chain.failEventsAt = null;
-    final resumed = _service(chain, wallet);
-    await resumed.start();
-    await resumed.sync();
-    await resumed.sync();
-    await resumed.stop();
-    expect(chain.eventBlocks.first, 6);
-    final after = await LocalTxStore.queryByAccountId(_accountId);
-    expect(
-      after.map((r) => r.rowId).toSet(),
-      before.map((r) => r.rowId).toSet(),
-    );
-    expect(after.length, 4);
-    expect(after.where((r) => r.entryKind == 'reward').length, 2);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 40);
   });
 
   test('错误奖励金额高度或阶段拒绝且不推进该块', () async {
@@ -227,24 +177,23 @@ void suite32() {
       ),
     ]) {
       await LocalTxStore.clearAllWalletLocalHistory();
-      final chain = _HistoryChain();
+      final chain = _HistoryChain()..height = 4;
       chain.encodedEvents[4] = [bad];
       final service = _service(chain, _HistoryWallet(createdAt: 4000));
       await service.start();
       await expectLater(service.sync(), throwsFormatException);
       await service.stop();
-      expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 3);
+      expect(await LocalTxStore.historyCursor(_accountId), isNull);
       expect(await LocalTxStore.countByAccountId(_accountId), 0);
     }
   });
 
   test('执行网络异常但既有回读确认成功，通知页面且不增加查询或重试', () async {
-    final core = await openTestSdk();
     var reads = 0, watches = 0, executions = 0;
-    final service = _submissionHistory(
+    final (:service, :sdk) = _submissionHistory(
       watch: (p) {
         watches++;
-        expect(p.preparationId, 'submission-proof');
+        expect(p.transferId, 'submission-proof');
         return const Stream.empty();
       },
       read: (p) async {
@@ -263,12 +212,8 @@ void suite32() {
     );
     await expectLater(
       service.trackTransfer<void>(
-        sdk: core.sdk,
-        prepared: _submissionPrepared(),
-        amountFen: BigInt.from(100),
-        fromAddress: 'payer',
-        toAddress: 'recipient',
-        remark: '',
+        sdk: sdk,
+        transfer: _submissionPreview(),
         onRecord: reported.add,
         execute: () async {
           executions++;
@@ -290,7 +235,6 @@ void suite32() {
   });
 
   test('已签待确认时立即通知转账卡，钱包投影和最终结果仍可等待', () async {
-    final core = await openTestSdk();
     final pending = _submissionRecord(CitizenTransactionHistoryStatus.pending);
     final finalized = _submissionRecord(
       CitizenTransactionHistoryStatus.finalizedSuccess,
@@ -300,7 +244,7 @@ void suite32() {
     final projectionBlocked = Completer<void>();
     final executeFinished = Completer<void>();
     var notifications = 0;
-    final service = _submissionHistory(
+    final (:service, :sdk) = _submissionHistory(
       watch: (_) => Stream.value(pending),
       read: (_) async => finalized,
     );
@@ -313,12 +257,8 @@ void suite32() {
     });
     await projectionBlocked.future;
     final execution = service.trackTransfer<void>(
-      sdk: core.sdk,
-      prepared: _submissionPrepared(),
-      amountFen: BigInt.from(100),
-      fromAddress: 'payer',
-      toAddress: 'recipient',
-      remark: '',
+      sdk: sdk,
+      transfer: _submissionPreview(),
       onSigned: (record) async {
         notifications++;
         signed.complete(record);
@@ -341,7 +281,7 @@ void suite32() {
       LocalTxStore.statusFinalized,
     );
 
-    final cancelled = _submissionHistory(
+    final (service: cancelled, sdk: cancelledSdk) = _submissionHistory(
       watch: (_) => const Stream.empty(),
       read: (_) async => null,
     );
@@ -349,12 +289,8 @@ void suite32() {
     addTearDown(cancelled.stop);
     expect(
       await cancelled.trackTransfer<String?>(
-        sdk: core.sdk,
-        prepared: _submissionPrepared(),
-        amountFen: BigInt.from(100),
-        fromAddress: 'payer',
-        toAddress: 'recipient',
-        remark: '',
+        sdk: cancelledSdk,
+        transfer: _submissionPreview(),
         onSigned: (_) async {
           notifications++;
         },
@@ -365,29 +301,27 @@ void suite32() {
     expect(notifications, 1);
   });
 
-  test('链上通知尚未到达时也能读取本机已签待确认记录', () async {
+  test('SDK 已签通知触发单笔读取，无定时分页', () async {
     final events = StreamController<CitizenSdkEvent>();
     addTearDown(events.close);
     final pending = _submissionRecord(CitizenTransactionHistoryStatus.pending);
     var reads = 0;
-    final record = await watchCitizenPreparedTransaction(
-      prepared: _submissionPrepared(),
+    final record = watchCitizenTransferRecord(
       events: events.stream,
-      readUntilSigned: true,
-      getHistory: ({beforeExecutionId, limit = 100}) async =>
-          CitizenTransactionHistoryPage(
-            revision: BigInt.zero,
-            records: ++reads == 1 ? const [] : [pending],
-            nextBeforeExecutionId: null,
-          ),
-    ).first.timeout(const Duration(seconds: 2));
-    expect(record, same(pending));
-    expect(reads, 2);
+      readRecord: () async {
+        reads++;
+        return pending;
+      },
+    ).first;
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, 0);
+    events.add(const CitizenSdkHistoryChanged(sequence: 1));
+    expect(await record.timeout(const Duration(seconds: 2)), same(pending));
+    expect(reads, 1);
   });
 
   for (final mismatch in ['execution', 'account', 'call']) {
     test('不能把另一笔交易的成功记录交付页面：$mismatch', () async {
-      final core = await openTestSdk();
       final wrong = _submissionRecord(
         CitizenTransactionHistoryStatus.finalizedSuccess,
         executionId: mismatch == 'execution'
@@ -396,7 +330,7 @@ void suite32() {
         account: mismatch == 'account' ? '0x${'bb' * 32}' : _accountId,
         callHash: mismatch == 'call' ? '0x${'44' * 32}' : null,
       );
-      final service = _submissionHistory(
+      final (:service, :sdk) = _submissionHistory(
         watch: (_) => Stream.value(wrong),
         read: (_) async => wrong,
       );
@@ -404,12 +338,8 @@ void suite32() {
       await service.sync();
       final reported = <CitizenTransactionHistoryRecord>[];
       await service.trackTransfer<String>(
-        sdk: core.sdk,
-        prepared: _submissionPrepared(),
-        amountFen: BigInt.from(100),
-        fromAddress: 'payer',
-        toAddress: 'recipient',
-        remark: '',
+        sdk: sdk,
+        transfer: _submissionPreview(),
         onRecord: reported.add,
         execute: () async => 'completed',
       );
@@ -420,10 +350,9 @@ void suite32() {
   }
 
   test('订阅已成功后迟到的待确认回读不降级页面或本地记录', () async {
-    final core = await openTestSdk();
     final observed = Completer<void>();
     final reported = <CitizenTransactionHistoryRecord>[];
-    final service = _submissionHistory(
+    final (:service, :sdk) = _submissionHistory(
       watch: (_) => Stream.value(
         _submissionRecord(CitizenTransactionHistoryStatus.finalizedSuccess),
       ),
@@ -433,12 +362,8 @@ void suite32() {
     await service.start();
     await service.sync();
     final result = await service.trackTransfer<String>(
-      sdk: core.sdk,
-      prepared: _submissionPrepared(),
-      amountFen: BigInt.from(100),
-      fromAddress: 'payer',
-      toAddress: 'recipient',
-      remark: '',
+      sdk: sdk,
+      transfer: _submissionPreview(),
       onRecord: (r) {
         reported.add(r);
         if (!observed.isCompleted) observed.complete();
@@ -460,9 +385,8 @@ void suite32() {
   });
 
   test('记录观察者异常不覆盖原交易结果，回读仍只执行一次', () async {
-    final core = await openTestSdk();
     var reads = 0;
-    final service = _submissionHistory(
+    final (:service, :sdk) = _submissionHistory(
       watch: (_) => const Stream.empty(),
       read: (_) async {
         reads++;
@@ -474,12 +398,8 @@ void suite32() {
     await service.start();
     await service.sync();
     final result = await service.trackTransfer<String>(
-      sdk: core.sdk,
-      prepared: _submissionPrepared(),
-      amountFen: BigInt.from(100),
-      fromAddress: 'payer',
-      toAddress: 'recipient',
-      remark: '',
+      sdk: sdk,
+      transfer: _submissionPreview(),
       onRecord: (_) => throw StateError('observer failed'),
       execute: () async => 'ok',
     );
@@ -489,9 +409,8 @@ void suite32() {
   });
 
   test('结束回读异常不覆盖已知的执行结果或签名取消', () async {
-    final core = await openTestSdk();
     var reads = 0;
-    final service = _submissionHistory(
+    final (:service, :sdk) = _submissionHistory(
       watch: (_) => const Stream.empty(),
       read: (_) async {
         reads++;
@@ -502,12 +421,8 @@ void suite32() {
     await service.sync();
     expect(
       await service.trackTransfer<String?>(
-        sdk: core.sdk,
-        prepared: _submissionPrepared(),
-        amountFen: BigInt.from(100),
-        fromAddress: 'payer',
-        toAddress: 'recipient',
-        remark: '',
+        sdk: sdk,
+        transfer: _submissionPreview(),
         execute: () async => null,
       ),
       isNull,
@@ -561,7 +476,7 @@ void suite32() {
     final service = _service(chain, _HistoryWallet(createdAt: 1000));
     await service.start();
     await expectLater(service.sync(), throwsFormatException);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 0);
+    expect(await LocalTxStore.historyCursor(_accountId), isNull);
     expect(await LocalTxStore.countByAccountId(_accountId), 0);
     chain.encodedEvents[1] = _eventFacts(feeAmount: BigInt.from(10));
     await service.sync();
@@ -579,18 +494,15 @@ void suite32() {
     final events = StreamController<CitizenSdkEvent>();
     final service = (() {
       final reads0 = _PagedHistory();
-      final reads1 = TestChainReads();
-      final reads2 = _HistoryWallet();
+      final reads1 = _HistoryChain()..height = 8;
+      final reads2 = _HistoryWallet(createdAt: 1000);
       return WalletTransactionHistoryService(
         network: testCitizenNetwork,
-        syncTransactionHistory: reads0.syncTransactionHistory,
         getTransactionHistory: reads0.getTransactionHistory,
         getGenesisHash: reads1.getGenesisHash,
         getFinalizedHead: reads1.getFinalizedHead,
-        getFinalizedBlockAt: reads1.getFinalizedBlockAt,
         getStorage: reads1.getStorage,
-        getSystemEvents: reads1.getSystemEvents,
-        getRuntimeContext: reads1.getRuntimeContext,
+        getFinalizedEvents: reads1.getFinalizedEvents,
         getBlockBody: reads1.getBlockBody,
         getWalletState: reads2.getWalletState,
         events: events.stream,
@@ -611,89 +523,100 @@ void suite32() {
     await service.stop();
     await events.close();
   });
-  test('按账户导入时间定位起点，只投影边界之后的区块且重启复用进度', () async {
-    final chain = _HistoryChain();
-    final wallet = _HistoryWallet(createdAt: 3500);
+  test('链头跳跃和重新启动只读取目标最终块，已有同块流水去重', () async {
+    final chain = _HistoryChain()..height = 100;
+    final wallet = _HistoryWallet(createdAt: 1000);
     final service = _service(chain, wallet);
     await service.start();
     await service.sync();
-    expect(chain.eventBlocks, [4, 5, 6, 7, 8, 9, 10]);
-    final cursor = (await LocalTxStore.historyCursor(_accountId))!;
-    expect(cursor.startBlock, 4);
-    expect(cursor.cursorBlock, 10);
+    chain.height = 110;
+    await service.sync();
     await service.stop();
-
-    chain.eventBlocks.clear();
-    chain.storageBlocks.clear();
-    chain.height = 11;
-    final restarted = _service(chain, wallet);
-    await restarted.start();
-    await restarted.sync();
-    expect(chain.eventBlocks, [11]);
-    expect(chain.storageBlocks, [11]);
-    await restarted.stop();
+    expect(chain.eventBlocks, [100, 110]);
+    final resumed = _service(chain, wallet);
+    await resumed.start();
+    await resumed.sync();
+    expect(chain.eventBlocks, [100, 110]);
+    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 110);
+    await resumed.stop();
   });
 
-  test('同一轮有界处理32块，下一轮接续且不会跳过中间区块', () async {
-    final chain = _HistoryChain()..height = 40;
-    final service = _service(chain, _HistoryWallet(createdAt: 1000));
+  test('十次头读取失败后停止，重新操作重置尝试次数', () async {
+    final delays = <int>[];
+    var reads = 0, notices = 0;
+    final chain = _HistoryChain()..height = 110;
+    final service = _service(
+      chain,
+      _HistoryWallet(createdAt: 1000),
+      retryBase: const Duration(seconds: 1),
+      head: () async {
+        reads++;
+        if (reads <= 10) throw StateError('轻节点未就绪');
+        return chain.block(110);
+      },
+    );
     await service.start();
-    await service.sync();
-    expect(chain.eventBlocks, List.generate(32, (i) => i + 1));
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 32);
-    await service.sync();
-    expect(chain.eventBlocks, List.generate(40, (i) => i + 1));
-    await service.stop();
-  });
-
-  test('某块读取失败保留前一块进度，恢复后从失败块继续', () async {
-    final chain = _HistoryChain()..failEventsAt = 6;
-    final service = _service(chain, _HistoryWallet(createdAt: 4000));
-    await service.start();
-    await expectLater(service.sync(), throwsStateError);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 5);
-    chain.failEventsAt = null;
-    chain.eventBlocks.clear();
-    await service.sync();
-    expect(chain.eventBlocks, [6, 7, 8, 9, 10]);
-    await service.stop();
-  });
-
-  test('SDK 拒绝区间时游标不推进，读取恢复后重试', () async {
-    final chain = _HistoryChain()..failRange = true;
-    final service = _service(chain, _HistoryWallet(createdAt: 4000));
-    await service.start();
-    await expectLater(service.sync(), throwsStateError);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 3);
+    await runZoned(
+      () async {
+        final failure = expectLater(service.sync(), throwsStateError);
+        service.requestSync(onFailure: () => notices++);
+        service.requestSync(onFailure: () => notices++);
+        await failure;
+        await Future<void>.delayed(Duration.zero);
+      },
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, delay, call) {
+          if (delay != Duration.zero) delays.add(delay.inSeconds);
+          return parent.createTimer(zone, Duration.zero, call);
+        },
+      ),
+    );
+    expect(reads, 10);
+    expect(notices, 1);
+    expect(delays, [1, 2, 4, 8, 16, 32, 64, 128, 256]);
     expect(chain.eventBlocks, isEmpty);
-    chain.failRange = false;
     await service.sync();
-    expect(chain.eventBlocks, [4, 5, 6, 7, 8, 9, 10]);
+    expect(reads, 11);
+    expect(chain.eventBlocks, [110]);
     await service.stop();
   });
 
-  test('无法定位时间边界时不建立进度，也不以当前高度跳过', () async {
-    final chain = _HistoryChain()..missingTimestamp = true;
-    final service = _service(chain, _HistoryWallet(createdAt: 4000));
-    await service.start();
-    await expectLater(service.sync(), throwsFormatException);
-    expect(await LocalTxStore.historyCursor(_accountId), isNull);
-    expect(chain.eventBlocks, isEmpty);
-    await service.stop();
-  });
-
-  test('导入时间晚于当前链时间时等待后续块，保留准确时间边界', () async {
+  test('最终块订阅仅唤醒等待读取的一次请求', () async {
+    final events = StreamController<CitizenSdkEvent>(sync: true);
+    final attempted = Completer<void>();
+    var reads = 0;
     final chain = _HistoryChain();
-    final service = _service(chain, _HistoryWallet(createdAt: 11500));
+    final service = _service(
+      chain,
+      _HistoryWallet(createdAt: 1000),
+      events: events.stream,
+      retryBase: const Duration(days: 1),
+      head: () async {
+        reads++;
+        attempted.complete();
+        throw StateError('等待最终块');
+      },
+    );
     await service.start();
-    await service.sync();
-    expect(chain.eventBlocks, isEmpty);
-    expect((await LocalTxStore.historyCursor(_accountId))!.startBlock, 11);
-    chain.height = 12;
-    await service.sync();
-    expect(chain.eventBlocks, [12]);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 12);
+    events.add(
+      CitizenSdkFinalizedBlockChanged(sequence: 1, finalized: chain.block(100)),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, 0);
+    final request = service.sync();
+    await attempted.future;
+    await Future<void>.delayed(Duration.zero);
+    events.add(
+      CitizenSdkFinalizedBlockChanged(sequence: 2, finalized: chain.block(110)),
+    );
+    events.add(
+      CitizenSdkFinalizedBlockChanged(sequence: 3, finalized: chain.block(110)),
+    );
+    await request;
+    expect(reads, 1);
+    expect(chain.eventBlocks, [110]);
     await service.stop();
+    await events.close();
   });
 
   test('并发刷新共用读取任务；停止后迟到事件不写库', () async {
@@ -710,7 +633,7 @@ void suite32() {
     chain.eventBarrier!.complete(const []);
     await stopping;
     expect(chain.eventBlocks, [1]);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 0);
+    expect(await LocalTxStore.historyCursor(_accountId), isNull);
   });
 
   test('退后台使在途块失效，返回前台后继续同一进度', () async {
@@ -724,7 +647,7 @@ void suite32() {
     service.setForeground(false);
     chain.eventBarrier!.complete(const []);
     await waiting;
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 0);
+    expect(await LocalTxStore.historyCursor(_accountId), isNull);
     chain.eventBarrier = null;
     service.setForeground(true);
     await service.sync();
@@ -733,7 +656,7 @@ void suite32() {
   });
 
   test('已验证收款写入账户历史；重放不重复，错误执行不入账', () async {
-    final chain = _HistoryChain()..height = 2;
+    final chain = _HistoryChain()..height = 1;
     chain.encodedEvents[1] = _eventFacts(incoming: true);
     chain.encodedEvents[2] = _eventFacts(incoming: true, failed: true);
     final service = _service(chain, _HistoryWallet(createdAt: 1000));
@@ -745,6 +668,7 @@ void suite32() {
     expect(rows.single.entrySource, 'sdk_finalized_event');
     expect(rows.single.txNote, '合成备注');
     expect(rows.single.blockNumber, 1);
+    chain.height = 2;
     await service.sync();
     expect(await LocalTxStore.countByAccountId(_accountId), 1);
     expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 2);
@@ -757,12 +681,12 @@ void suite32() {
     final service = _service(chain, _HistoryWallet(createdAt: 1000));
     await service.start();
     await expectLater(service.sync(), throwsFormatException);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 0);
+    expect(await LocalTxStore.historyCursor(_accountId), isNull);
     chain.encodedEvents[1] = _eventFacts(incoming: true);
     chain.wrongBodyAnchor = true;
     await expectLater(service.sync(), throwsStateError);
     expect(await LocalTxStore.countByAccountId(_accountId), 0);
-    expect((await LocalTxStore.historyCursor(_accountId))!.cursorBlock, 0);
+    expect(await LocalTxStore.historyCursor(_accountId), isNull);
     chain.wrongBodyAnchor = false;
     await service.sync();
     expect(await LocalTxStore.countByAccountId(_accountId), 1);
@@ -793,21 +717,19 @@ Future<void> _insert({required String txHash, required String executionId}) {
 
 final class _PagedHistory extends TestHistoryReads {
   @override
-  Future<CitizenTransactionHistoryPage> syncTransactionHistory() async {
-    return CitizenTransactionHistoryPage(
-      revision: BigInt.one,
-      records: [_record('execution-newer', '0x01', inBlock: true)],
-      nextBeforeExecutionId: 'execution-newer',
-    );
-  }
-
-  @override
   Future<CitizenTransactionHistoryPage> getTransactionHistory({
     String? beforeExecutionId,
     int limit = 100,
   }) async {
-    expect(beforeExecutionId, 'execution-newer');
     expect(limit, 100);
+    if (beforeExecutionId == null) {
+      return CitizenTransactionHistoryPage(
+        revision: BigInt.one,
+        records: [_record('execution-newer', '0x01', inBlock: true)],
+        nextBeforeExecutionId: 'execution-newer',
+      );
+    }
+    expect(beforeExecutionId, 'execution-newer');
     return CitizenTransactionHistoryPage(
       revision: BigInt.one,
       records: [_record('execution-older', '0x02', inBlock: false)],
@@ -856,34 +778,21 @@ final class _PagedHistory extends TestHistoryReads {
 
 WalletTransactionHistoryService _service(
   _HistoryChain chain,
-  _HistoryWallet wallet,
-) => (() {
-  final reads0 = _EmptyHistory();
-  return WalletTransactionHistoryService(
-    network: testCitizenNetwork,
-    syncTransactionHistory: reads0.syncTransactionHistory,
-    getTransactionHistory: reads0.getTransactionHistory,
-    getGenesisHash: chain.getGenesisHash,
-    getFinalizedHead: chain.getFinalizedHead,
-    getFinalizedBlockAt: chain.getFinalizedBlockAt,
-    getFinalizedBlockRange: chain.getFinalizedBlockRange,
-    getStorage: chain.getStorage,
-    getFinalizedEvents: chain.getFinalizedEvents,
-    getBlockBody: chain.getBlockBody,
-    getWalletState: wallet.getWalletState,
-    events: const Stream<CitizenSdkEvent>.empty(),
-  );
-})();
-
-final class _EmptyHistory extends TestHistoryReads {
-  @override
-  Future<CitizenTransactionHistoryPage> syncTransactionHistory() async =>
-      CitizenTransactionHistoryPage(
-        revision: BigInt.zero,
-        records: [],
-        nextBeforeExecutionId: null,
-      );
-}
+  _HistoryWallet wallet, {
+  Stream<CitizenSdkEvent> events = const Stream.empty(),
+  Duration retryBase = Duration.zero,
+  Future<CitizenBlockRef> Function()? head,
+}) => WalletTransactionHistoryService(
+  network: testCitizenNetwork,
+  getGenesisHash: chain.getGenesisHash,
+  getFinalizedHead: head ?? chain.getFinalizedHead,
+  getStorage: chain.getStorage,
+  getFinalizedEvents: chain.getFinalizedEvents,
+  getBlockBody: chain.getBlockBody,
+  getWalletState: wallet.getWalletState,
+  events: events,
+  retryBase: retryBase,
+);
 
 final class _HistoryWallet extends TestWalletReads {
   _HistoryWallet({this.createdAt});
@@ -917,7 +826,6 @@ final class _HistoryWallet extends TestWalletReads {
 
 final class _HistoryChain extends TestChainReads {
   int height = 10;
-  bool failRange = false;
   final encodedEvents = <int, List<CitizenSystemEvent>>{};
   bool wrongBodyAnchor = false;
   int? failEventsAt;
@@ -935,25 +843,6 @@ final class _HistoryChain extends TestChainReads {
   Future<String> getGenesisHash() async => '0x${'00' * 32}';
   @override
   Future<CitizenBlockRef> getFinalizedHead() async => block(height);
-  @override
-  Future<CitizenBlockRef> getFinalizedBlockAt(BigInt number) async {
-    if (number <= BigInt.zero || number > BigInt.from(height)) {
-      throw StateError('高度越界');
-    }
-    return block(number.toInt());
-  }
-
-  Future<List<CitizenBlockRef>> getFinalizedBlockRange(
-    BigInt start,
-    BigInt end,
-  ) async {
-    if (failRange) throw StateError('SDK 拒绝不完整的 finalized 区间');
-    return [
-      for (var i = start; i <= end; i += BigInt.one)
-        await getFinalizedBlockAt(i),
-    ];
-  }
-
   @override
   Future<Uint8List?> getStorage(CitizenBlockRef block, Uint8List key) async {
     storageBlocks.add(block.number.toInt());
@@ -1095,66 +984,35 @@ void suite33() {
     await settleLocal(tester);
   });
 
-  testWidgets('重复主动刷新共用一次完成任务及本机重读', (tester) async {
-    final service = WalletTransactionHistoryService(
-      network: testCitizenNetwork,
-      events: const Stream<CitizenSdkEvent>.empty(),
-    );
-    final key = GlobalKey<_TxWatcherHostState>();
-    await tester.pumpWidget(
-      Provider.value(
-        value: service,
-        child: _TxWatcherHost(key: key, accountId: fromAccountId),
-      ),
-    );
-    final first = key.currentState!.refreshTxHistory(),
-        second = key.currentState!.refreshTxHistory();
-    expect(identical(first, second), isTrue);
-    await tester.pump();
-    await first;
-    expect(key.currentState!.reloads, [fromAccountId]);
-    await tester.pumpWidget(const SizedBox());
-    await settleLocal(tester);
-  });
-
-  testWidgets('主动同步在途切账户，旧刷新完成不重复重读新账户', (tester) async {
-    final held = Completer<CitizenTransactionHistoryPage>();
-    final service = WalletTransactionHistoryService(
-      network: testCitizenNetwork,
-      events: const Stream<CitizenSdkEvent>.empty(),
-      syncTransactionHistory: () => held.future,
-      getWalletState: () => testCitizenOperation(
-        () => CitizenWalletState(
-          revision: BigInt.one,
-          hotProfile: null,
-          cleanupPending: false,
-          initializationState: CitizenWalletInitializationState.empty,
-          accounts: [],
-        ),
-      ),
+  testWidgets('主动刷新立即返回，网络尚未完成时页面可以切换账号', (tester) async {
+    final held = Completer<CitizenBlockRef>();
+    var reads = 0;
+    final chain = _HistoryChain();
+    final service = _service(
+      chain,
+      _HistoryWallet(),
+      head: () {
+        reads++;
+        return held.future;
+      },
     );
     final key = GlobalKey<_TxWatcherHostState>();
     Widget page(String account) => Provider.value(
       value: service,
       child: _TxWatcherHost(key: key, accountId: account),
     );
-    await tester.pumpWidget(page(fromAccountId));
     await tester.runAsync(service.start);
-    final oldRefresh = key.currentState!.refreshTxHistory();
-    await tester.pumpWidget(page(otherAccountId));
-    final newRefresh = key.currentState!.refreshTxHistory();
-    expect(identical(oldRefresh, newRefresh), isFalse);
-    held.complete(
-      CitizenTransactionHistoryPage(
-        revision: BigInt.zero,
-        records: [],
-        nextBeforeExecutionId: null,
-      ),
-    );
+    await tester.pumpWidget(page(fromAccountId));
+    await key.currentState!.refreshTxHistory();
     await tester.pump();
-    await settleLocal(tester);
-    await Future.wait([oldRefresh, newRefresh]);
-    expect(key.currentState!.reloads, [otherAccountId]);
+    expect(reads, 1);
+    await tester.pumpWidget(page(otherAccountId));
+    await key.currentState!.refreshTxHistory();
+    await tester.pump();
+    expect(key.currentState!.reloads, isEmpty);
+    held.complete(chain.block(110));
+    await tester.pump();
+    expect(reads, 1);
     await tester.runAsync(service.stop);
     await tester.pumpWidget(const SizedBox());
     await settleLocal(tester);

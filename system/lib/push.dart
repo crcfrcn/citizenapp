@@ -97,8 +97,8 @@ final class AppPushService {
   }
 
   Future<AppPushToken> _initialize() async {
-    final token = await readToken(requestPermission: true);
     if (Platform.isIOS) {
+      await ensureAppFirebaseReady();
       await FirebaseMessaging.instance
           .setForegroundNotificationPresentationOptions(
             alert: true,
@@ -106,7 +106,7 @@ final class AppPushService {
             sound: true,
           );
     }
-    return token;
+    return readToken(requestPermission: true);
   }
 
   Future<AppPushToken> readToken({required bool requestPermission}) async {

@@ -83,12 +83,10 @@ void main() {
     expect(await push.initialMessage(), isNull);
   });
   test('新应用标识使用各自登记的唯一 Firebase App ID', () {
-    final source = File('system/lib/push.dart')
-        .readAsStringSync();
-    final appIds = RegExp(r"'(1:124593150477:(?:android|ios):[0-9a-f]+)'")
-        .allMatches(source)
-        .map((match) => match.group(1)!)
-        .toSet();
+    final source = File('system/lib/push.dart').readAsStringSync();
+    final appIds = RegExp(
+      r"'(1:124593150477:(?:android|ios):[0-9a-f]+)'",
+    ).allMatches(source).map((match) => match.group(1)!).toSet();
 
     expect(
       source,
@@ -102,12 +100,10 @@ void main() {
   });
 
   test('Firebase 客户端 Key 按平台隔离且禁止共享回退', () {
-    final source = File('system/lib/push.dart')
-        .readAsStringSync();
-    final keys = RegExp(r"const _firebase(?:Android|Ios)ApiKey = '(AIza[^']+)'")
-        .allMatches(source)
-        .map((match) => match.group(1)!)
-        .toList();
+    final source = File('system/lib/push.dart').readAsStringSync();
+    final keys = RegExp(
+      r"const _firebase(?:Android|Ios)ApiKey = '(AIza[^']+)'",
+    ).allMatches(source).map((match) => match.group(1)!).toList();
 
     expect(keys, hasLength(2));
     expect(keys.toSet(), hasLength(2));
@@ -125,7 +121,25 @@ void main() {
   });
 
   test('只接受无内容聊天唤醒载荷', () {
-    expect(ChatPushService.isWakeData(const {'event': 'chat_wake'}), isTrue);
+    final notice = 'a' * 64;
+    expect(
+      ChatPushService.isWakeData({'event': 'chat_wake', 'notice_id': notice}),
+      isTrue,
+    );
+    expect(ChatPushService.isWakeData(const {'event': 'chat_wake'}), isFalse);
+    expect(
+      ChatPushService.isWakeData({'event': 'chat_wake', 'notice_id': 'bad'}),
+      isFalse,
+    );
+    expect(
+      ChatPushService.isWakeData({
+        'event': 'chat_wake',
+        'notice_id': notice,
+        'message': '不得进入推送',
+      }),
+      isFalse,
+    );
+
     expect(
       ChatPushService.isWakeData(const {
         'event': 'chat_wake',
@@ -153,18 +167,19 @@ void main() {
     );
   });
 
-  test('CitizenApp 双端只展示并清理固定聊天通知', () {
+  test('CitizenApp 双端展示固定聊天通知，已读不撤回系统提示', () {
     final android = _source('android/main.kt');
-    final appPush = File('system/lib/push.dart')
-        .readAsStringSync();
+    final appPush = File('system/lib/push.dart').readAsStringSync();
 
-    expect(android, contains('CHAT_NOTIFICATION_CHANNEL_ID = "chat_messages"'));
+    expect(android, contains('CHANNEL = "chat_messages"'));
     expect(android, contains('.setContentText("你有一条新消息")'));
     expect(appPush, contains('setForegroundNotificationPresentationOptions'));
-    expect(android, contains('clearChatNotifications(conversationId)'));
+    expect(android, contains('override fun onMessageReceived'));
+    expect(android, contains('NotificationChannel(CHANNEL'));
+    expect(android, isNot(contains('clearChatNotifications')));
     expect(
       _source('ios/app.swift'),
-      contains('clearDeliveredChatNotifications'),
+      isNot(contains('clearDeliveredChatNotifications')),
     );
   });
 
@@ -213,9 +228,9 @@ void main() {
   }
 
   test('聊天原生保护由App注册，包图不再登记独立聊天插件', () {
-    final packages = jsonDecode(
-      File('.dart_tool/package_config.json').readAsStringSync(),
-    ) as Map<String, dynamic>;
+    final packages =
+        jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())
+            as Map<String, dynamic>;
     final names = (packages['packages'] as List)
         .map((value) => (value as Map)['name'])
         .toSet();

@@ -2352,10 +2352,12 @@ class RegisterPush extends $pb.GeneratedMessage {
   factory RegisterPush({
     $core.String? platform,
     $core.String? token,
+    $core.String? apnsEnv,
   }) {
     final result = create();
     if (platform != null) result.platform = platform;
     if (token != null) result.token = token;
+    if (apnsEnv != null) result.apnsEnv = apnsEnv;
     return result;
   }
 
@@ -2374,6 +2376,7 @@ class RegisterPush extends $pb.GeneratedMessage {
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'platform')
     ..aOS(2, _omitFieldNames ? '' : 'token')
+    ..aOS(3, _omitFieldNames ? '' : 'apnsEnv')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2412,6 +2415,15 @@ class RegisterPush extends $pb.GeneratedMessage {
   $core.bool hasToken() => $_has(1);
   @$pb.TagNumber(2)
   void clearToken() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get apnsEnv => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set apnsEnv($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasApnsEnv() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearApnsEnv() => $_clearField(3);
 }
 
 class RemovePush extends $pb.GeneratedMessage {

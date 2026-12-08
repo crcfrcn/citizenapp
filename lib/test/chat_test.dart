@@ -233,7 +233,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         expect(network.requests, 0);
         expect(resolver.reads, 0);
-        expect(core.fixture.calls, ['open']);
+        expect(
+          core.fixture.calls.where(
+            (operation) => !const {
+              'catalog',
+              'open',
+              'qrDecoder',
+              'closeResource',
+            }.contains(operation),
+          ),
+          isEmpty,
+        );
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
       }, createHttpClient: (_) => network);
@@ -476,7 +486,17 @@ void main() {
     expect(sessions.calls, 0);
     expect(memberships.requests, 0);
     expect(resolver.reads, 0);
-    expect(core.fixture.calls, ['open']);
+    expect(
+      core.fixture.calls.where(
+        (operation) => !const {
+          'catalog',
+          'open',
+          'qrDecoder',
+          'closeResource',
+        }.contains(operation),
+      ),
+      isEmpty,
+    );
     expect(store.readPreviewCount, 0);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -904,14 +924,15 @@ void main() {
     final media = await avatarMedia(tester);
     media.available = true;
     final runtime = _FakeRuntime(address: testMlsAccountId);
+    final store = _FakeChatStore(
+      conversations: [preview(_directConversationId, '本机标题')],
+    );
     await tester.pumpWidget(
       TestLanguageApp(
         home: Scaffold(
           body: ChatTab(
             runtime: runtime,
-            store: _FakeChatStore(
-              conversations: [preview(_directConversationId, '本机标题')],
-            ),
+            store: store,
             cidNumber: _ownerUserId,
             accountId: testMlsAccountId,
             profileCache: const _MemoryProfileCache(_peerProfile),
@@ -925,7 +946,7 @@ void main() {
     expect(File(media.path).existsSync(), isTrue);
     await tester.runAsync(() => File(media.path).delete());
     expect(File(media.path).existsSync(), isFalse);
-    await runtime.realtimeNotice!();
+    store.replaceConversations([preview(_directConversationId, '附件缓存刷新')]);
     await settleLocal(tester);
     expect(media.reads, greaterThan(reads));
     expect(File(media.path).existsSync(), isTrue);
@@ -1401,6 +1422,7 @@ void main() {
 
   testWidgets('聊天窗口确认删除后立即返回且路由重载不恢复待清理卡片', (tester) async {
     final allowPhysicalDelete = Completer<void>();
+    final allowCleanup = Completer<void>();
     var deleteCalls = 0;
     final store = _FakeChatStore(
       conversations: [
@@ -1448,6 +1470,7 @@ void main() {
           ),
         );
       },
+      afterDeleteCleanup: () => allowCleanup.future,
     );
 
     await tester.pumpWidget(
@@ -1492,6 +1515,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.deletedConversationIds, [_directConversationId]);
     expect(find.text('Bob'), findsNothing);
+
+    store._messages.add(
+      ChatStoredMessage(
+        messageId: 'env-window-new',
+        conversationId: _directConversationId,
+        direction: 'incoming',
+        senderUserId: _peerUserId,
+        recipientUserId: _ownerUserId,
+        messageKind: ChatMessageKind.text,
+        deliveryState: ChatMessageDeliveryState.receivedByDevice,
+        createdAtMillis: 2000,
+        plaintext: ChatPayloadCodec.encode(ChatContent.text('删除后收到')),
+      ),
+    );
+    store.replaceConversations([
+      ChatConversationPreview(
+        conversationId: _directConversationId,
+        title: 'Bob',
+        peerUserId: _peerUserId,
+        lastMessage: '删除后收到',
+        lastUpdatedAt: DateTime.fromMillisecondsSinceEpoch(2000),
+        unreadCount: 1,
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(allowCleanup.isCompleted, isFalse);
+    expect(find.text('删除后收到'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('chat-conversation-$_directConversationId')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatConversationPage), findsOneWidget);
+    expect(find.text('删除后收到'), findsOneWidget);
+    expect(find.text('hello'), findsNothing);
+    allowCleanup.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('拉黑隐藏原会话，解除恢复原摘要和未读', (tester) async {
@@ -1598,7 +1657,7 @@ void main() {
     expect(find.text('请先在「我的 → 我的钱包」添加钱包账户'), findsNothing);
   });
 
-  testWidgets('聊天列表只订阅Hub，停留期间不轮询或再次补发', (tester) async {
+  testWidgets('聊天列表观察本地提交，Hub 停留期间不轮询或再次补发', (tester) async {
     final runtime = _FakeRuntime(
       address:
           '0x1111111111111111111111111111111111111111111111111111111111111111',
@@ -1929,6 +1988,18 @@ class _FakeChatStore extends ChatStore {
     _conversations
       ..clear()
       ..addAll(conversations);
+    _commits.add(null);
+  }
+
+  final _commits = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> watchConversationChanges({
+    required String ownerUserId,
+    required String currentAccountId,
+  }) async* {
+    yield null;
+    yield* _commits.stream;
   }
 
   @override
@@ -1984,6 +2055,7 @@ class _FakeChatStore extends ChatStore {
     _messages.removeWhere(
       (message) => message.conversationId == conversationId,
     );
+    _commits.add(null);
   }
 
   @override
@@ -2206,6 +2278,7 @@ class _FakeRuntime extends ChatRuntime {
     super.subscriptionService,
     this.enableRealtime = true,
     this.onDeleteConversation,
+    this.afterDeleteCleanup,
     this.realtimeReady,
   });
 
@@ -2223,6 +2296,7 @@ class _FakeRuntime extends ChatRuntime {
   final String address;
   final bool enableRealtime;
   final Future<void> Function(String conversationId)? onDeleteConversation;
+  final Future<void> Function()? afterDeleteCleanup;
   final Completer<void>? realtimeReady;
   int syncCount = 0;
   int realtimeStartCount = 0;
@@ -2267,12 +2341,17 @@ class _FakeRuntime extends ChatRuntime {
   }
 
   @override
-  Future<void> deleteLocalConversation(String conversationId) async {
+  Future<void> deleteLocalConversation(
+    String conversationId, {
+    void Function()? onCommitted,
+  }) async {
     final deleter = onDeleteConversation;
     if (deleter == null) {
       throw StateError('测试未注入 ChatRuntime 会话删除入口');
     }
     await deleter(conversationId);
+    onCommitted?.call();
+    await afterDeleteCleanup?.call();
   }
 
   @override

@@ -455,9 +455,9 @@ class TopupUpdates {
 
   Future<void> _accept(String key, TopupReceipt receipt) => _queue(() async {
     final current = _records[key];
-    if (_deleted.contains(key) ||
-        current == null ||
-        current.receipt?.sealed == true) {
+    if (_deleted.contains(key) || current == null) return;
+    final prior = current.receipt;
+    if (prior != null && prior.sealed && !receipt.isIssueSuccess(prior)) {
       return;
     }
     _records[key] = await store.acceptReceipt(current, receipt);
@@ -571,6 +571,21 @@ class TopupUpdates {
   }
 
   /// 恢复只续用持久次数和到期时刻；已验真阶段不重查。 / Restore only the persistent number of times and the expiration time; the verification stage will not be rechecked.
+  /// 打开已超限的原单时只读一次结果，后台验收仍按原次数停止。
+  Future<void> refreshIssue(TopupRecord record) async {
+    if (!record.isPaid ||
+        record.receipt?.canReceiveIssue != true && record.checkCount < limit ||
+        record.progress == TopupProgress.completed) {
+      return;
+    }
+    try {
+      await _load();
+      await _accept(record.key, await api.recover(record, notify: notify));
+    } on Object {
+      AppLog.d('topup_restore_unavailable');
+    }
+  }
+
   Future<void> resume() => _restoring ??=
       () async {
             await _load();
@@ -578,7 +593,9 @@ class TopupUpdates {
               return;
             }
             for (final record in _records.values.toList()) {
-              if (record.receipt?.sealed == true) {
+              if (record.receipt?.canReceiveIssue == true) {
+                await refreshIssue(record);
+              } else if (record.receipt?.sealed == true) {
                 if (record.isPaid && record.receipt?.acknowledged == false) {
                   _ack(record.key);
                 }

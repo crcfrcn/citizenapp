@@ -329,6 +329,57 @@ CitizenSdkOperation<T> testCitizenOperation<T>(FutureOr<T> Function() result) =>
     );
 int _testOperationId = 0;
 
+/// 替换转账界面与原生 SDK 之间的边界，夹具不自行读取链或构造交易。
+final class TestOnchainTransfers implements CitizenOnchainTransfers {
+  TestOnchainTransfers({this.preview, this.confirm, this.watch, this.read});
+
+  final Future<CitizenOnchainTransferPreview> Function(
+    CitizenOnchainTransferDraft,
+  )?
+  preview;
+  final Future<CitizenTransactionExecution> Function(String)? confirm;
+  final Stream<CitizenTransactionHistoryRecord> Function(
+    CitizenOnchainTransferPreview,
+  )?
+  watch;
+  final Future<CitizenTransactionHistoryRecord?> Function(
+    CitizenOnchainTransferPreview,
+  )?
+  read;
+  final drafts = <CitizenOnchainTransferDraft>[];
+  final confirmed = <String>[];
+  final cancelled = <String>[];
+
+  @override
+  Future<CitizenOnchainTransferPreview> previewOnchainTransfer(
+    CitizenOnchainTransferDraft draft,
+  ) {
+    drafts.add(draft);
+    return preview!(draft);
+  }
+
+  @override
+  Future<CitizenTransactionExecution> confirmOnchainTransfer(String id) {
+    confirmed.add(id);
+    return confirm!(id);
+  }
+
+  @override
+  Future<void> cancelOnchainTransfer(String id) async {
+    cancelled.add(id);
+  }
+
+  @override
+  Future<CitizenTransactionHistoryRecord?> getOnchainTransferRecord(
+    CitizenOnchainTransferPreview transfer,
+  ) async => read?.call(transfer);
+
+  @override
+  Stream<CitizenTransactionHistoryRecord> watchOnchainTransfer(
+    CitizenOnchainTransferPreview transfer,
+  ) => watch?.call(transfer) ?? const Stream.empty();
+}
+
 class TestCitizenTransactionFlow extends TestTransactionCalls {
   Future<CitizenPreparedTransaction> Function(Uint8List, Uint8List)? prepare;
   Future<CitizenTransactionExecution> Function(String)? execute;
@@ -855,17 +906,18 @@ class TestSdkBoundary {
               );
             case 'importColdAccount':
               final text = a['account'] as String;
+              final accountName = m.view(a['nameValue'] as String);
               code = text.startsWith('0x')
                   ? api.citizensdk_import_cold_account_id(
                       handle,
                       m.account(text),
-                      m.view(a['name'] as String),
+                      accountName,
                       out,
                     )
                   : api.citizensdk_import_cold_account_cc58(
                       handle,
                       m.view(text),
-                      m.view(a['name'] as String),
+                      accountName,
                       out,
                     );
             case 'setActiveAccount':

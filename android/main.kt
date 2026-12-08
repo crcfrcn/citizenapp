@@ -11,6 +11,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Lifecycle
 import io.flutter.view.TextureRegistry
+import com.google.firebase.messaging.RemoteMessage
+import io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.install.model.UpdateAvailability
 import android.Manifest
@@ -45,6 +47,85 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.EventChannel
 import java.io.File
 
+/** 聊天通知独立于 Activity；FlutterFire 收件回调继续承担邮箱唤醒和令牌更新。 */
+class ChatNotificationService : FlutterFirebaseMessagingService() {
+    override fun onMessageReceived(message: RemoteMessage) {
+        val data = message.data
+        val noticeId = data["notice_id"] ?: return
+        if (data.size != 2 || data["event"] != "chat_wake" || !noticePattern.matches(noticeId)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+        ) return
+
+        ensureChannel(this)
+        val notifications = NotificationManagerCompat.from(this)
+        if (!notifications.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return
+
+        val displayed = getSharedPreferences("chat_notifications", Context.MODE_PRIVATE)
+        if (displayed.contains(noticeId)) return
+        val openApp = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openApp,
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("公民")
+            .setContentText("你有一条新消息")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        try {
+            notifications.notify(noticeId, 1, notification)
+        } catch (_: SecurityException) {
+            // 系统权限可能在检查后被用户关闭。
+            return
+        }
+        val now = System.currentTimeMillis()
+        val edited = displayed.edit().putLong(noticeId, now)
+        val newest = displayed.all.entries
+            .mapNotNull { (id, time) -> (time as? Long)?.let { id to it } }
+            .sortedByDescending { it.second }
+        for ((index, entry) in newest.withIndex()) {
+            if (entry.second < now - RECEIPT_TTL || index >= MAX_RECEIPTS - 1) {
+                edited.remove(entry.first)
+            }
+        }
+        edited.apply()
+    }
+
+    companion object {
+        private const val CHANNEL = "chat_messages"
+        private const val RECEIPT_TTL = 7 * 24 * 60 * 60 * 1000L
+        private const val MAX_RECEIPTS = 2048
+        private val noticePattern = Regex("^[a-f0-9]{64}$")
+
+        fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(CHANNEL) != null) return
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "聊天消息", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "收到新的端到端加密消息时通知"
+                    enableVibration(true)
+                },
+            )
+        }
+    }
+}
+
 class MainActivity : FlutterFragmentActivity() {
     private var sdkChannel: CitizenAppSdkChannel? = null
     private val securityChannelName = "citizenapp/security"
@@ -78,8 +159,6 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         // 与 Cloudflare Worker FCM payload 的 android.notification.channel_id 一致。 / Consistent with android.notification.channel_id of Cloudflare Worker FCM payload.
         private const val SQUARE_POST_CHANNEL_ID = "square_posts"
-        private const val CHAT_NOTIFICATION_CHANNEL_ID = "chat_messages"
-        private const val CHAT_NOTIFICATION_METHOD_CHANNEL = "citizenapp/chat_notifications"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -227,38 +306,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
         })
         ensureSquarePostNotificationChannel()
-        ensureChatNotificationChannel()
-
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            CHAT_NOTIFICATION_METHOD_CHANNEL,
-        ).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "showChatNotification" -> {
-                    val conversationId = call.argument<String>("conversationId")
-                        ?.takeIf { it.isNotBlank() }
-                    val envelopeId = call.argument<String>("envelopeId")
-                        ?.takeIf { it.isNotBlank() }
-                    if (conversationId == null || envelopeId == null) {
-                        result.error("INVALID_NOTIFICATION_TAG", "聊天通知缺少会话标识", null)
-                        return@setMethodCallHandler
-                    }
-                    showChatNotification(conversationId, envelopeId)
-                    result.success(null)
-                }
-                "clearConversationNotifications" -> {
-                    val conversationId = call.argument<String>("conversationId")
-                        ?.takeIf { it.isNotBlank() }
-                    if (conversationId == null) {
-                        result.error("INVALID_CONVERSATION_ID", "聊天通知缺少会话标识", null)
-                        return@setMethodCallHandler
-                    }
-                    clearChatNotifications(conversationId)
-                    result.success(null)
-                }
-                else -> result.notImplemented()
-            }
-        }
+        ChatNotificationService.ensureChannel(this)
 
         squareMediaChannel = SquareMediaChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -449,61 +497,6 @@ class MainActivity : FlutterFragmentActivity() {
             // IMPORTANCE_HIGH 渠道默认带系统提示音，不覆盖 sound 即用默认铃声。 / The IMPORTANCE_HIGH channel has a system prompt by default, and the default ringtone is used if the sound is not overwritten.
         }
         manager.createNotificationChannel(channel)
-    }
-
-    /// 聊天消息独立使用高优先级渠道；用户可以在系统设置中单独关闭，App 不绕过该选择。 / Chat messages use high-priority channels independently; users can turn them off separately in the system settings, and the App does not bypass this selection.
-    private fun ensureChatNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHAT_NOTIFICATION_CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHAT_NOTIFICATION_CHANNEL_ID,
-            "聊天消息",
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "收到新的端到端加密消息时通知"
-            enableVibration(true)
-        }
-        manager.createNotificationChannel(channel)
-    }
-
-    /// FCM 前台消息不会自动弹出通知；这里只展示固定无正文文案，不接收聊天内容。 / FCM front-end messages will not automatically pop up notifications; only fixed textless copy is displayed here, and chat content is not received.
-    private fun showChatNotification(conversationId: String, envelopeId: String) {
-        if (!isNotificationPermissionGranted()) return
-        val tag = "$conversationId|$envelopeId"
-        val openApp = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            tag.hashCode(),
-            openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(this, CHAT_NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("公民")
-            .setContentText("你有一条新消息")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
-        NotificationManagerCompat.from(this).notify(tag, 1, notification)
-    }
-
-    /// 只清除目标会话的聊天通知；tag 前缀使用既有 conversation_id，禁止 cancelAll / Only clear the chat notification of the target session; the tag prefix uses the existing conversation_id, and cancelAll is prohibited.
-    /// 误删其它聊天、广场或系统通知。 / Accidentaly delete other chats, squares or system notifications.
-    private fun clearChatNotifications(conversationId: String) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val manager = getSystemService(NotificationManager::class.java) ?: return
-        val prefix = "$conversationId|"
-        manager.activeNotifications
-            .filter { notification ->
-                notification.tag?.startsWith(prefix) == true &&
-                    (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                        notification.notification.channelId == CHAT_NOTIFICATION_CHANNEL_ID)
-            }
-            .forEach { notification -> manager.cancel(notification.tag, notification.id) }
     }
 
     private fun isNotificationPermissionGranted(): Boolean {
@@ -993,7 +986,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
                 "importWallet"->s.importWallet(text(a,"mnemonic").toByteArray(Charsets.UTF_8),(a["password"] as? String ?: "").toByteArray(Charsets.UTF_8))
                 "addAccounts"->s.addWalletAccounts(text(a,"mnemonic").toByteArray(Charsets.UTF_8),(a["password"] as? String ?: "").toByteArray(Charsets.UTF_8),(a["indices"] as List<*>).map {(it as Number).toInt()}.toIntArray(),CitizenAccountDerivation.values().single {it.value==(a["derivation"] as Number).toInt()})
                 "addNextAccount"->s.addNextWalletAccount(text(a,"mnemonic").toByteArray(Charsets.UTF_8),(a["password"] as? String ?: "").toByteArray(Charsets.UTF_8),CitizenAccountDerivation.values().single {it.value==(a["derivation"] as Number).toInt()})
-                "importColdAccount"->if(text(a,"account").startsWith("0x"))s.importColdAccount(hex(text(a,"account")),a["name"] as? String ?: "") else s.importColdAccount(text(a,"account"),a["name"] as? String ?: "")
+                "importColdAccount"->if(text(a,"account").startsWith("0x"))s.importColdAccount(hex(text(a,"account")),text(a,"nameValue")) else s.importColdAccount(text(a,"account"),text(a,"nameValue"))
                 "setActiveAccount"->s.setActiveWalletAccount(hex(text(a,"accountId")))
                 "setActiveWallet"->s.setActiveWallet(text(a,"revision"),number(a,"walletIndex"))
                 "renameWallet"->s.renameWallet(text(a,"revision"),number(a,"walletIndex"),text(a,"nameValue"))
@@ -1045,6 +1038,10 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "getFeeSnapshot"->future(s.estimateFee(CitizenU128(text(a,"amountFen"))))
             "exportState"->future(s.exportState())
             "importState"->{val value=a["state"] as Map<*,*>;val finalized=value["finalized"] as Map<*,*>;future(s.importState(CitizenChainState(number(value,"formatVersion"),CitizenBlockRef(data(finalized,"hash"),text(finalized,"number"),CitizenFinality.FINALIZED),data(value,"database"))))}
+            "previewOnchainTransfer"->future(s.previewOnchainTransfer(data(a,"request")))
+            "confirmOnchainTransfer"->future(s.confirmOnchainTransfer(data(a,"request")))
+            "cancelOnchainTransfer"->tracked(s.cancelOnchainTransfer(data(a,"request")).thenApply<Any?> { null })
+            "getOnchainTransferRecord"->future(s.getOnchainTransferRecord(data(a,"request")))
             "cancelPreparedTransaction"->{s.cancelPreparedTransaction(text(a,"preparationId"));ready(null)}
             "executePreparedTransaction"->future(s.executePreparedTransaction(text(a,"preparationId")))
             "consumePreparedTransactionQrResponse"->future(s.consumePreparedTransactionQrResponse(text(a,"executionId"),text(a,"response")))

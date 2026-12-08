@@ -67,39 +67,6 @@ void main() {
     );
   }
 
-  test('游标升级一次回退并拒绝旧版本迟到提交', () async {
-    final cursor = wallet_store.WalletCursor()
-      ..accountId = fromAccountId
-      ..createdAt = 1000
-      ..genesisHash = 'genesis'
-      ..startBlock = 4
-      ..cursorBlock = 10;
-    await LocalTxStore.insertHistoryCursor(cursor..cursorBlock = 3);
-    // 模拟旧安装已扫描到10块的持久化事实。 / Simulate the persistent fact that the old installation has been scanned to 10 pieces.
-    cursor.cursorBlock = 10;
-    await UserIsar.instance.writeTxn((isar) async {
-      await isar.collection<wallet_store.WalletCursor>().put(cursor);
-    });
-    final upgraded = await LocalTxStore.upgradeHistoryCursor(cursor);
-    expect(upgraded.cursorBlock, 3);
-    expect(upgraded.eventVersion, 1);
-    cursor.cursorBlock = 3;
-    await expectLater(
-      LocalTxStore.commitHistoryBlock(
-        blockNumber: 4,
-        cursors: [cursor],
-        records: [],
-      ),
-      throwsStateError,
-    );
-    await LocalTxStore.commitHistoryBlock(
-      blockNumber: 4,
-      cursors: [upgraded],
-      records: [],
-    );
-    expect((await LocalTxStore.upgradeHistoryCursor(upgraded)).cursorBlock, 4);
-  });
-
   test('收付款地址取真实双方，净余额因费用为负也不改变收款方向', () {
     final owner = citizenCc58FromAccountId(testCitizenNetwork, fromAccountId);
     final peer = citizenCc58FromAccountId(testCitizenNetwork, '0x${'bb' * 32}');
@@ -393,44 +360,56 @@ void main() {
     expect(rows.map((row) => row.eventIndex).toSet(), {4, 5});
   });
 
-  wallet_store.WalletCursor cursor() => wallet_store.WalletCursor()
-    ..accountId = fromAccountId
-    ..createdAt = 1000
-    ..genesisHash = '0x00'
-    ..startBlock = 10
-    ..cursorBlock = 9;
+  CitizenWalletStateAccount historyAccount([String id = fromAccountId]) =>
+      CitizenWalletStateAccount(
+        signMode: CitizenWalletSignMode.cold,
+        walletIndex: 0,
+        accountIndex: null,
+        accountId: id,
+        cc58Address: 'synthetic',
+        name: '',
+        createdAtMillis: BigInt.one,
+        isDefault: true,
+      );
 
-  test('奖励事件重放幂等且账户和事件序号分别隔离', () async {
+  CitizenBlockRef historyBlock(int height, {String? hash}) => CitizenBlockRef(
+    number: BigInt.from(height),
+    hash: hash ?? '0x${'33' * 32}',
+    finality: CitizenBlockFinality.finalized,
+  );
+
+  Future<void> commit(
+    CitizenBlockRef block,
+    List<wallet_store.Entry> rows, {
+    List<CitizenWalletStateAccount>? accounts,
+    bool Function()? active,
+  }) => LocalTxStore.commitHistoryBlock(
+    block: block,
+    genesisHash: '0x00',
+    accounts: accounts ?? [historyAccount()],
+    records: rows,
+    active: active,
+  );
+
+  test('奖励事件重复读取幂等，账户和事件序号分别隔离', () async {
     final other = '0x${'bb' * 32}';
-    final a = cursor(), b = cursor()..accountId = other;
-    await LocalTxStore.insertHistoryCursor(a);
-    await LocalTxStore.insertHistoryCursor(b);
-    List<wallet_store.Entry> rewards() => [
-      historicalRow('sdk_finalized_event', 1)
-        ..entryKind = 'reward'
-        ..blockNumber = 10,
-      historicalRow('sdk_finalized_event', 1, accountId: other)
-        ..entryKind = 'reward'
-        ..blockNumber = 10,
-      historicalRow('sdk_finalized_event', 2)
-        ..entryKind = 'reward'
-        ..blockNumber = 10,
-    ];
-    await LocalTxStore.commitHistoryBlock(
-      blockNumber: 10,
-      cursors: [a, b],
-      records: rewards(),
-    );
+    final block = historyBlock(110);
+    final accounts = [historyAccount(), historyAccount(other)];
+    wallet_store.Entry reward(int index, [String? account]) =>
+        historicalRow('sdk_finalized_event', index, accountId: account)
+          ..entryKind = 'reward'
+          ..blockNumber = 110
+          ..blockHash = block.hash;
+    final rows = [reward(1), reward(2), reward(1, other)];
+    await commit(block, rows, accounts: accounts);
     final ids = (await LocalTxStore.queryByAccountId(
       fromAccountId,
     )).map((r) => r.rowId).toSet();
-    final upgradedA = await LocalTxStore.upgradeHistoryCursor(a);
-    final upgradedB = await LocalTxStore.upgradeHistoryCursor(b);
-    await LocalTxStore.commitHistoryBlock(
-      blockNumber: 10,
-      cursors: [upgradedA, upgradedB],
-      records: rewards(),
-    );
+    await commit(block, [
+      reward(1),
+      reward(2),
+      reward(1, other),
+    ], accounts: accounts);
     expect(
       (await LocalTxStore.queryByAccountId(
         fromAccountId,
@@ -441,96 +420,63 @@ void main() {
     expect(await LocalTxStore.countByAccountId(other), 1);
   });
 
-  test('补扫拒绝另一账户代次和未知事件版本', () async {
-    final original = cursor();
-    await LocalTxStore.insertHistoryCursor(original);
-    final wrong = cursor()
-      ..rowId = original.rowId
-      ..createdAt = 2000;
-    await expectLater(
-      LocalTxStore.upgradeHistoryCursor(wrong),
-      throwsStateError,
-    );
-    original.eventVersion = 2;
+  test('单块允许跳高，旧结果不倒退，同高冲突被拒绝', () async {
+    await commit(historyBlock(100), []);
+    final head = historyBlock(110, hash: '0x${'44' * 32}');
+    await commit(head, []);
+    await commit(historyBlock(100), []);
+    final marker = (await LocalTxStore.historyCursor(fromAccountId))!;
+    expect(marker.cursorBlock, 110);
+    expect(marker.blockHash, head.hash);
+    await expectLater(commit(historyBlock(110), []), throwsStateError);
+  });
+
+  test('老标记未含块哈希时，首次读取当前块且不清流水', () async {
+    final block = historyBlock(110);
     await UserIsar.instance.writeTxn((isar) async {
-      await isar.collection<wallet_store.WalletCursor>().put(original);
+      await isar.collection<wallet_store.WalletCursor>().put(
+        wallet_store.WalletCursor()
+          ..accountId = fromAccountId
+          ..createdAt = 1
+          ..genesisHash = '0x00'
+          ..cursorBlock = 110,
+      );
     });
-    await expectLater(
-      LocalTxStore.upgradeHistoryCursor(original),
-      throwsStateError,
+    await LocalTxStore.upsert(historicalRow('sdk_finalized_event', 1));
+    final unread = await LocalTxStore.unreadHistoryAccounts(
+      block: block,
+      genesisHash: '0x00',
+      accounts: [historyAccount()],
     );
-    expect((await LocalTxStore.historyCursor(fromAccountId))!.cursorBlock, 9);
-  });
-
-  test('记录和进度原子提交，重新提交过期进度被拒绝', () async {
-    final progress = cursor();
-    await LocalTxStore.insertHistoryCursor(progress);
-    final row = historicalRow('sdk_finalized_event', 10000)..blockNumber = 10;
-    await LocalTxStore.commitHistoryBlock(
-      blockNumber: 10,
-      cursors: [progress],
-      records: [row],
+    expect(unread, hasLength(1));
+    await commit(block, []);
+    expect(
+      (await LocalTxStore.historyCursor(fromAccountId))!.blockHash,
+      block.hash,
     );
-    expect((await LocalTxStore.historyCursor(fromAccountId))!.cursorBlock, 10);
     expect(await LocalTxStore.countByAccountId(fromAccountId), 1);
-    await expectLater(
-      LocalTxStore.commitHistoryBlock(
-        blockNumber: 10,
-        cursors: [progress],
-        records: [row],
-      ),
-      throwsStateError,
-    );
   });
 
-  test('块内第二条越界记录使第一条和进度一起回滚', () async {
-    final progress = cursor();
-    await LocalTxStore.insertHistoryCursor(progress);
+  test('块内第二条越界记录使流水和标记一起回滚', () async {
+    final block = historyBlock(110);
     final valid = historicalRow('sdk_finalized_event', 10000)
-      ..blockNumber = 10
-      ..entryKind = 'reward';
+      ..blockNumber = 110
+      ..blockHash = block.hash;
     final invalid = historicalRow('sdk_finalized_event', 10001)
-      ..blockNumber = 11;
-    await expectLater(
-      LocalTxStore.commitHistoryBlock(
-        blockNumber: 10,
-        cursors: [progress],
-        records: [valid, invalid],
-      ),
-      throwsStateError,
-    );
+      ..blockNumber = 111
+      ..blockHash = block.hash;
+    await expectLater(commit(block, [valid, invalid]), throwsStateError);
     expect(await LocalTxStore.countByAccountId(fromAccountId), 0);
-    expect((await LocalTxStore.historyCursor(fromAccountId))!.cursorBlock, 9);
-    expect(progress.cursorBlock, 9);
+    expect(await LocalTxStore.historyCursor(fromAccountId), isNull);
   });
 
-  test('导入代次不符或进度跳块时不得写入', () async {
-    final progress = cursor();
-    await LocalTxStore.insertHistoryCursor(progress);
-    await expectLater(
-      LocalTxStore.commitHistoryBlock(
-        blockNumber: 11,
-        cursors: [progress],
-        records: [],
-      ),
-      throwsStateError,
-    );
-    progress.createdAt++;
-    await expectLater(
-      LocalTxStore.commitHistoryBlock(
-        blockNumber: 10,
-        cursors: [progress],
-        records: [],
-      ),
-      throwsStateError,
-    );
-    expect((await LocalTxStore.historyCursor(fromAccountId))!.cursorBlock, 9);
+  test('账户离开以后收到的结果不写入', () async {
+    await commit(historyBlock(110), [], active: () => false);
+    expect(await LocalTxStore.historyCursor(fromAccountId), isNull);
   });
 
   test('失败交易的收费事实原子合并，但不代替 SDK 推进执行状态', () async {
     await insert();
-    final progress = cursor();
-    await LocalTxStore.insertHistoryCursor(progress);
     final fee = wallet_store.Entry()
       ..accountId = fromAccountId
       ..txHash = '0xabc'
@@ -545,11 +491,7 @@ void main() {
       ..extrinsicIndex = 2
       ..failReason = '链上执行失败'
       ..createdAt = 1000;
-    await LocalTxStore.commitHistoryBlock(
-      blockNumber: 10,
-      cursors: [progress],
-      records: [fee],
-    );
+    await commit(historyBlock(10), [fee]);
     final record = (await LocalTxStore.queryByAccountId(fromAccountId)).single;
     expect(record.txHash, '0xabc');
     expect(record.amountDelta, '-10');

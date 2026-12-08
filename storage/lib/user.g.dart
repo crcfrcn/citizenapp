@@ -31526,30 +31526,25 @@ const WalletCursorSchema = CollectionSchema(
       name: r'account_id',
       type: IsarType.string,
     ),
-    r'created_at': PropertySchema(
+    r'block_hash': PropertySchema(
       id: 1,
+      name: r'block_hash',
+      type: IsarType.string,
+    ),
+    r'created_at': PropertySchema(
+      id: 2,
       name: r'created_at',
       type: IsarType.long,
     ),
     r'cursor_block': PropertySchema(
-      id: 2,
-      name: r'cursor_block',
-      type: IsarType.long,
-    ),
-    r'event_version': PropertySchema(
       id: 3,
-      name: r'event_version',
+      name: r'cursor_block',
       type: IsarType.long,
     ),
     r'genesis_hash': PropertySchema(
       id: 4,
       name: r'genesis_hash',
       type: IsarType.string,
-    ),
-    r'start_block': PropertySchema(
-      id: 5,
-      name: r'start_block',
-      type: IsarType.long,
     ),
   },
 
@@ -31589,6 +31584,12 @@ int _walletCursorEstimateSize(
 ) {
   var bytesCount = offsets.last;
   bytesCount += 3 + object.accountId.length * 3;
+  {
+    final value = object.blockHash;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.genesisHash.length * 3;
   return bytesCount;
 }
@@ -31600,11 +31601,10 @@ void _walletCursorSerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.accountId);
-  writer.writeLong(offsets[1], object.createdAt);
-  writer.writeLong(offsets[2], object.cursorBlock);
-  writer.writeLong(offsets[3], object.eventVersion);
+  writer.writeString(offsets[1], object.blockHash);
+  writer.writeLong(offsets[2], object.createdAt);
+  writer.writeLong(offsets[3], object.cursorBlock);
   writer.writeString(offsets[4], object.genesisHash);
-  writer.writeLong(offsets[5], object.startBlock);
 }
 
 WalletCursor _walletCursorDeserialize(
@@ -31613,15 +31613,13 @@ WalletCursor _walletCursorDeserialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  final object = WalletCursor(
-    eventVersion: reader.readLongOrNull(offsets[3]) ?? 0,
-  );
+  final object = WalletCursor();
   object.accountId = reader.readString(offsets[0]);
-  object.createdAt = reader.readLong(offsets[1]);
-  object.cursorBlock = reader.readLong(offsets[2]);
+  object.blockHash = reader.readStringOrNull(offsets[1]);
+  object.createdAt = reader.readLong(offsets[2]);
+  object.cursorBlock = reader.readLong(offsets[3]);
   object.genesisHash = reader.readString(offsets[4]);
   object.rowId = id;
-  object.startBlock = reader.readLong(offsets[5]);
   return object;
 }
 
@@ -31635,15 +31633,13 @@ P _walletCursorDeserializeProp<P>(
     case 0:
       return (reader.readString(offset)) as P;
     case 1:
-      return (reader.readLong(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 2:
       return (reader.readLong(offset)) as P;
     case 3:
-      return (reader.readLongOrNull(offset) ?? 0) as P;
+      return (reader.readLong(offset)) as P;
     case 4:
       return (reader.readString(offset)) as P;
-    case 5:
-      return (reader.readLong(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -32005,6 +32001,165 @@ extension WalletCursorQueryFilter
   }
 
   QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'block_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'block_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashEqualTo(String? value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'block_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'block_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'block_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'block_hash',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'block_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'block_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'block_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'block_hash',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'block_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
+  blockHashIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'block_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
   createdAtEqualTo(int value) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -32105,61 +32260,6 @@ extension WalletCursorQueryFilter
       return query.addFilterCondition(
         FilterCondition.between(
           property: r'cursor_block',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  eventVersionEqualTo(int value) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'event_version', value: value),
-      );
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  eventVersionGreaterThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'event_version',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  eventVersionLessThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'event_version',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  eventVersionBetween(
-    int lower,
-    int upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'event_version',
           lower: lower,
           includeLower: includeLower,
           upper: upper,
@@ -32366,61 +32466,6 @@ extension WalletCursorQueryFilter
       );
     });
   }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  startBlockEqualTo(int value) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'start_block', value: value),
-      );
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  startBlockGreaterThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'start_block',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  startBlockLessThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'start_block',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterFilterCondition>
-  startBlockBetween(
-    int lower,
-    int upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'start_block',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-        ),
-      );
-    });
-  }
 }
 
 extension WalletCursorQueryObject
@@ -32440,6 +32485,18 @@ extension WalletCursorQuerySortBy
   QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> sortByAccountIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'account_id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> sortByBlockHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'block_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> sortByBlockHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'block_hash', Sort.desc);
     });
   }
 
@@ -32468,19 +32525,6 @@ extension WalletCursorQuerySortBy
     });
   }
 
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> sortByEventVersion() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'event_version', Sort.asc);
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy>
-  sortByEventVersionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'event_version', Sort.desc);
-    });
-  }
-
   QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> sortByGenesisHash() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'genesis_hash', Sort.asc);
@@ -32491,19 +32535,6 @@ extension WalletCursorQuerySortBy
   sortByGenesisHashDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'genesis_hash', Sort.desc);
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> sortByStartBlock() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'start_block', Sort.asc);
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy>
-  sortByStartBlockDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'start_block', Sort.desc);
     });
   }
 }
@@ -32519,6 +32550,18 @@ extension WalletCursorQuerySortThenBy
   QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> thenByAccountIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'account_id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> thenByBlockHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'block_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> thenByBlockHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'block_hash', Sort.desc);
     });
   }
 
@@ -32547,19 +32590,6 @@ extension WalletCursorQuerySortThenBy
     });
   }
 
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> thenByEventVersion() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'event_version', Sort.asc);
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy>
-  thenByEventVersionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'event_version', Sort.desc);
-    });
-  }
-
   QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> thenByGenesisHash() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'genesis_hash', Sort.asc);
@@ -32584,19 +32614,6 @@ extension WalletCursorQuerySortThenBy
       return query.addSortBy(r'id', Sort.desc);
     });
   }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy> thenByStartBlock() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'start_block', Sort.asc);
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QAfterSortBy>
-  thenByStartBlockDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'start_block', Sort.desc);
-    });
-  }
 }
 
 extension WalletCursorQueryWhereDistinct
@@ -32606,6 +32623,14 @@ extension WalletCursorQueryWhereDistinct
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'account_id', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<WalletCursor, WalletCursor, QDistinct> distinctByBlockHash({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'block_hash', caseSensitive: caseSensitive);
     });
   }
 
@@ -32621,23 +32646,11 @@ extension WalletCursorQueryWhereDistinct
     });
   }
 
-  QueryBuilder<WalletCursor, WalletCursor, QDistinct> distinctByEventVersion() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'event_version');
-    });
-  }
-
   QueryBuilder<WalletCursor, WalletCursor, QDistinct> distinctByGenesisHash({
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'genesis_hash', caseSensitive: caseSensitive);
-    });
-  }
-
-  QueryBuilder<WalletCursor, WalletCursor, QDistinct> distinctByStartBlock() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'start_block');
     });
   }
 }
@@ -32656,6 +32669,12 @@ extension WalletCursorQueryProperty
     });
   }
 
+  QueryBuilder<WalletCursor, String?, QQueryOperations> blockHashProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'block_hash');
+    });
+  }
+
   QueryBuilder<WalletCursor, int, QQueryOperations> createdAtProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'created_at');
@@ -32668,21 +32687,9 @@ extension WalletCursorQueryProperty
     });
   }
 
-  QueryBuilder<WalletCursor, int, QQueryOperations> eventVersionProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'event_version');
-    });
-  }
-
   QueryBuilder<WalletCursor, String, QQueryOperations> genesisHashProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'genesis_hash');
-    });
-  }
-
-  QueryBuilder<WalletCursor, int, QQueryOperations> startBlockProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'start_block');
     });
   }
 }

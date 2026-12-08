@@ -1210,11 +1210,18 @@ final class ChatConnection
       'android' || 'fcm' => 'android',
       _ => throw const ChatConnectionException('push_platform_invalid'),
     };
+    if (platform == 'ios' &&
+        apnsEnvironment != 'sandbox' &&
+        apnsEnvironment != 'production') {
+      throw const ChatConnectionException('push_apns_env_invalid');
+    }
     return _command<void>(
       frame: frame_protocol.ChatFrame()
-        ..registerPush = (frame_protocol.RegisterPush()
-          ..platform = platform
-          ..token = pushToken),
+        ..registerPush = frame_protocol.RegisterPush(
+          platform: platform,
+          token: pushToken,
+          apnsEnv: platform == 'ios' ? apnsEnvironment : null,
+        ),
       accept: (frame) => _success(frame, 'push.registered'),
       decode: (_) {},
     );

@@ -795,6 +795,19 @@ class TopupReceipt {
     ].join('\n');
   }
 
+  bool get canReceiveIssue =>
+      sealed &&
+      state == 'exception' &&
+      gmbTxHash == null &&
+      _data['chain_state'] == 'unverified';
+
+  bool isIssueSuccess(TopupReceipt prior) =>
+      prior.canReceiveIssue &&
+      sealed &&
+      state == 'paid' &&
+      revision > prior.revision &&
+      publicKey == prior.publicKey;
+
   bool sameResult(TopupReceipt other) =>
       sealed &&
       other.sealed &&
@@ -845,7 +858,9 @@ class TopupReceipt {
       'exception_reason': result['exception_reason'],
       'auto_final': true,
       'chain_state': result['chain_state'],
-      'result_ack': prior._data['result_ack'],
+      'result_ack': result['result_rev'] == prior.revision
+          ? prior._data['result_ack']
+          : 0,
       'result': result,
       'result_signature': payload['result_signature'],
     });

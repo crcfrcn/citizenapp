@@ -1,7 +1,6 @@
 // 连接聊天推送与现有消息唤醒流程。 / Connect the chat push and the existing message wake-up process.
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:chat/runtime.dart';
 import 'package:chat/transport/connection.dart';
@@ -9,7 +8,6 @@ import 'package:citizen_system/log.dart';
 import 'package:citizen_system/push.dart';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // 将平台无内容推送映射为聊天唤醒，并清理已读会话通知。 / Map the platform's no-content push to chat wake-up and clean up the read session notifications.
@@ -20,17 +18,12 @@ const _wakePendingKey = 'chat.push.wake_pending';
 class ChatPushService {
   ChatPushService({
     AppPushService? appPushService,
-    MethodChannel? notificationsChannel,
     Future<AppPushToken> Function()? tokenProvider,
   }) : _appPushService = appPushService ?? AppPushService(),
-       _tokenProvider = tokenProvider,
-       _notificationsChannel =
-           notificationsChannel ??
-           const MethodChannel('citizenapp/chat_notifications');
+       _tokenProvider = tokenProvider;
 
   final AppPushService _appPushService;
   final Future<AppPushToken> Function()? _tokenProvider;
-  final MethodChannel _notificationsChannel;
   final StreamController<ChatPushWake> _wakeController =
       StreamController<ChatPushWake>.broadcast();
   final StreamController<AppPushToken> _tokenController =
@@ -55,8 +48,15 @@ class ChatPushService {
     return token;
   }
 
-  static bool isWakeData(Map<String, dynamic> data) =>
-      data.length == 1 && data['event'] == 'chat_wake';
+  static final _noticeId = RegExp(r'^[a-f0-9]{64}$');
+
+  static bool isWakeData(Map<String, dynamic> data) {
+    final noticeId = data['notice_id'];
+    return data.length == 2 &&
+        data['event'] == 'chat_wake' &&
+        noticeId is String &&
+        _noticeId.hasMatch(noticeId);
+  }
 
   static Future<void> storeWake() async {
     final prefs = await SharedPreferences.getInstance();
@@ -73,17 +73,6 @@ class ChatPushService {
   void _handleMessage(Map<String, dynamic> data) {
     if (!isWakeData(data)) return;
     _wakeController.add(const ChatPushWake());
-  }
-
-  /// 页面已读提交成功后只清理当前会话通知；Android与iOS共用原生通道。 / After the page has been read and submitted successfully, only the current session notification will be cleaned up; Android and iOS share the native channel.
-  Future<void> clearConversationNotifications(String conversationId) async {
-    if ((!Platform.isAndroid && !Platform.isIOS) || conversationId.isEmpty) {
-      return;
-    }
-    await _notificationsChannel.invokeMethod<void>(
-      'clearConversationNotifications',
-      <String, String>{'conversationId': conversationId},
-    );
   }
 
   Future<void> dispose() async {

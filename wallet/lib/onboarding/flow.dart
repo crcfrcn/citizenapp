@@ -8,6 +8,8 @@ import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security/access.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';
+import 'package:citizen_wallet/history/service.dart'
+    show walletRefreshRequester;
 
 // 协调SDK钱包准备和提交及原备份界面的保护生命周期。 / Coordinate the preparation and submission of SDK wallets and the protection lifecycle of the original backup interface.
 
@@ -107,9 +109,11 @@ Future<CitizenWalletProfile> runCreateWalletFlow(
         message: '创建页面已关闭',
       );
     }
+    final refresh = walletRefreshRequester(context);
     final created = await (commitWallet ?? ((value) => value.commit().result))(
       prepared,
     );
+    refresh(created.accounts.map((account) => account.accountId));
     if (!context.mounted || revoked) return created;
     if (phrase.isClosed) return created;
     unawaited(phrase.closed.then((_) => revoke()));

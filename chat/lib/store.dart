@@ -462,6 +462,21 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     );
   }
 
+  /// 只观察当前账户的会话表提交；首次通知封闭订阅建立前的空隙。
+  Stream<void> watchConversationChanges({
+    required String ownerUserId,
+    required String currentAccountId,
+  }) async* {
+    final query = await _chatIsar.read((isar) async {
+      return isar.chatConversationEntitys
+          .filter()
+          .ownerUserIdEqualTo(ownerUserId)
+          .accountIdEqualTo(currentAccountId.trim().toLowerCase())
+          .build();
+    });
+    yield* query.watchLazy(fireImmediately: true);
+  }
+
   Future<List<ChatConversationPreview>> readConversationPreviews({
     required String ownerUserId,
     required String currentAccountId,
@@ -602,6 +617,56 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             existing?.createdAtMillis ?? route.createdAtMillis ?? now
         ..updatedAtMillis = route.updatedAtMillis ?? now;
       await isar.chatRouteCacheEntitys.putByOwnerUserIdPeerUserId(entity);
+    });
+  }
+
+  /// 下载完成后只将仍归属本机消息的附件收入可打开的缓存。
+  Future<bool> hasIncomingAttachment({
+    required ChatBindingFenceToken bindingToken,
+    required String conversationId,
+    required String attachmentId,
+    required ChatMessageKind messageKind,
+    String? messageId,
+  }) {
+    return _chatIsar.read((isar) async {
+      final messages = isar.chatMessageEntitys;
+      final candidates = messageId == null
+          ? await messages
+                .where()
+                .conversationIdEqualTo(conversationId)
+                .filter()
+                .ownerUserIdEqualTo(bindingToken.ownerUserId)
+                .messageKindEqualTo(messageKind.name)
+                .directionEqualTo('incoming')
+                .findAll()
+          : [
+              ?await messages.getByOwnerUserIdMessageId(
+                bindingToken.ownerUserId,
+                messageId,
+              ),
+            ];
+      for (final row in candidates) {
+        if (row.conversationId != conversationId ||
+            row.bindingRevision != bindingToken.bindingRevision ||
+            row.accountId != bindingToken.accountId ||
+            row.direction != 'incoming' ||
+            row.messageKind != messageKind.name) {
+          continue;
+        }
+        final payload = row.payloadJson;
+        if (payload != null) {
+          try {
+            final content = ChatPayloadCodec.decode(payload);
+            if (content.kind == messageKind &&
+                content.attachmentId == attachmentId) {
+              return true;
+            }
+          } on FormatException {
+            // 损坏载荷不能授权写入附件缓存。
+          }
+        }
+      }
+      return false;
     });
   }
 

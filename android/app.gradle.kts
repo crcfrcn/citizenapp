@@ -76,6 +76,10 @@ android {
 }
 
 dependencies {
+    implementation(project(":firebase_messaging"))
+    val firebaseBom = project(":firebase_core").property("FirebaseSDKVersion")
+    implementation(platform("com.google.firebase:firebase-bom:$firebaseBom"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation("org.citizen.sdk:citizensdk:" + citizenSdk.getProperty("version"))
     implementation("com.google.android.play:app-update:2.1.0")
     implementation("androidx.core:core:1.13.1")

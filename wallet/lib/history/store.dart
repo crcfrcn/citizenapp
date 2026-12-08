@@ -1,7 +1,9 @@
 // 本地交易记录及状态存储。 / Local transaction records and status storage.
 
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_storage/user.dart' as wallet_store show WalletCursor, Entry;
+import 'package:citizen_storage/user.dart'
+    as wallet_store
+    show WalletCursor, Entry;
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:isar_community/isar.dart';
@@ -152,7 +154,9 @@ class LocalTxStore {
           .toAddressEqualTo(to)
           .transferAmountEqualTo(transfer.amountFen.toString());
       if (isPayer) {
-        final submitted = await _single(query.entrySourceEqualTo('local_submit'));
+        final submitted = await _single(
+          query.entrySourceEqualTo('local_submit'),
+        );
         if (submitted != null) return submitted;
       }
       return _single(
@@ -229,11 +233,13 @@ class LocalTxStore {
       CitizenTransactionHistoryStatus.finalizedSuccess => statusFinalized,
     };
     final block = record.execution?.block ?? record.block;
-    final finalized = record.status == CitizenTransactionHistoryStatus.finalizedSuccess ||
+    final finalized =
+        record.status == CitizenTransactionHistoryStatus.finalizedSuccess ||
         record.status == CitizenTransactionHistoryStatus.finalizedFailed;
     final confirmedAt = finalized ? record.updatedAtMillis.toInt() : null;
     final failure = switch (record.status) {
-      CitizenTransactionHistoryStatus.poolRejected => record.poolRejectionReason ?? '交易池拒绝',
+      CitizenTransactionHistoryStatus.poolRejected =>
+        record.poolRejectionReason ?? '交易池拒绝',
       CitizenTransactionHistoryStatus.finalizedFailed => '链上执行失败',
       _ => null,
     };
@@ -268,26 +274,42 @@ class LocalTxStore {
       final amount = existing?.transferAmount ?? amountFen?.toString();
       wallet_store.Entry? event;
       if (row?.eventIndex == null) {
-        final candidates = await isar.collection<wallet_store.Entry>()
-            .where().accountIdEqualTo(accountId).filter().txHashEqualTo(hash)
+        final candidates = await isar
+            .collection<wallet_store.Entry>()
+            .where()
+            .accountIdEqualTo(accountId)
+            .filter()
+            .txHashEqualTo(hash)
             .findAll();
-        final transfers = candidates.where((candidate) =>
-            candidate.eventIndex != null && candidate.entryKind == 'transfer' &&
-            candidate.entrySource != 'local_submit' &&
-            candidate.fromAddress == from && candidate.toAddress == to &&
-            candidate.transferAmount == amount).toList();
+        final transfers = candidates
+            .where(
+              (candidate) =>
+                  candidate.eventIndex != null &&
+                  candidate.entryKind == 'transfer' &&
+                  candidate.entrySource != 'local_submit' &&
+                  candidate.fromAddress == from &&
+                  candidate.toAddress == to &&
+                  candidate.transferAmount == amount,
+            )
+            .toList();
         if (transfers.length > 1) {
           throw StateError('同一提交匹配多个转账事件');
         }
         event = transfers.singleOrNull;
         if (event == null &&
             record.status == CitizenTransactionHistoryStatus.finalizedFailed) {
-          final fees = candidates.where((candidate) =>
-              candidate.entryKind == 'fee' &&
-              candidate.blockHash == block?.hash &&
-              candidate.extrinsicIndex == record.execution?.extrinsicIndex &&
-              candidate.eventIndex != null).toList()
-            ..sort((a, b) => a.eventIndex!.compareTo(b.eventIndex!));
+          final fees =
+              candidates
+                  .where(
+                    (candidate) =>
+                        candidate.entryKind == 'fee' &&
+                        candidate.blockHash == block?.hash &&
+                        candidate.extrinsicIndex ==
+                            record.execution?.extrinsicIndex &&
+                        candidate.eventIndex != null,
+                  )
+                  .toList()
+                ..sort((a, b) => a.eventIndex!.compareTo(b.eventIndex!));
           event = fees.firstOrNull;
         }
       }
@@ -456,8 +478,8 @@ class LocalTxStore {
         (incoming.entryKind == 'fee'
             ? incoming.failReason != null
             : submitted.fromAddress == incoming.fromAddress &&
-                submitted.toAddress == incoming.toAddress &&
-                submitted.transferAmount == incoming.transferAmount);
+                  submitted.toAddress == incoming.toAddress &&
+                  submitted.transferAmount == incoming.transferAmount);
     if (matchesSubmit) {
       _attachEvent(submitted, incoming);
       await isar.collection<wallet_store.Entry>().put(submitted);
@@ -473,95 +495,97 @@ class LocalTxStore {
     }
   }
 
-  /// 读取账户进度；调用方必须再核对导入时间与链身份。 / Read the progress of the account; the caller must check the import time and chain identity again.
+  /// 读取最后一次成功处理的最终块。
   static Future<wallet_store.WalletCursor?> historyCursor(String accountId) =>
       UserIsar.instance.read(
-        (isar) => isar
-            .collection<wallet_store.WalletCursor>()
-            .where()
-            .accountIdEqualTo(requireAccountId(accountId))
-            .findFirst(),
+        (isar) => isar.collection<wallet_store.WalletCursor>().getByAccountId(
+          requireAccountId(accountId),
+        ),
       );
 
-  /// 同一账户代次只回退一次；已有流水保留，由事件身份保证重读幂等。 / Rewind only once per account generation. Preserve existing history records; event identity makes rereads idempotent.
-  static Future<wallet_store.WalletCursor> upgradeHistoryCursor(
-    wallet_store.WalletCursor cursor,
-  ) => UserIsar.instance.writeTxn((isar) async {
-    final current = await isar.collection<wallet_store.WalletCursor>().get(
-      cursor.rowId,
-    );
+  static bool _newHistoryBlock(
+    wallet_store.WalletCursor? current,
+    CitizenWalletStateAccount account,
+    String genesisHash,
+    CitizenBlockRef block,
+  ) {
     if (current == null ||
-        current.accountId != cursor.accountId ||
-        current.genesisHash != cursor.genesisHash ||
-        current.createdAt != cursor.createdAt ||
-        current.startBlock != cursor.startBlock) {
-      throw StateError('补扫账户代次已变化');
+        current.blockHash == null ||
+        current.createdAt != account.createdAtMillis.toInt() ||
+        current.genesisHash != genesisHash) {
+      return true;
     }
-    if (current.eventVersion == 0) {
-      current.cursorBlock = current.startBlock - 1;
-      current.eventVersion = 1;
-      await isar.collection<wallet_store.WalletCursor>().put(current);
-    } else if (current.eventVersion != 1) {
-      throw StateError('不支持的钱包事件处理版本');
+    if (current.cursorBlock == block.number.toInt() &&
+        current.blockHash != block.hash) {
+      throw StateError('这一高度的最终块哈希不一致');
     }
-    return current;
+    return current.cursorBlock < block.number.toInt();
+  }
+
+  static Future<List<CitizenWalletStateAccount>> unreadHistoryAccounts({
+    required CitizenBlockRef block,
+    required String genesisHash,
+    required List<CitizenWalletStateAccount> accounts,
+  }) => UserIsar.instance.read((isar) async {
+    final cursors = isar.collection<wallet_store.WalletCursor>();
+    return [
+      for (final account in accounts)
+        if (_newHistoryBlock(
+          await cursors.where().accountIdEqualTo(account.accountId).findFirst(),
+          account,
+          genesisHash,
+          block,
+        ))
+          account,
+    ];
   });
 
-  /// 初始起点必须已由账户导入时间和 verified Timestamp.Now 确定。 / The initial starting point must be determined by the account import time and verified Timestamp.Now.
-  static Future<void> insertHistoryCursor(wallet_store.WalletCursor cursor) =>
-      UserIsar.instance.writeTxn((isar) async {
-        final existing = await isar
-            .collection<wallet_store.WalletCursor>()
-            .where()
-            .accountIdEqualTo(requireAccountId(cursor.accountId))
-            .findFirst();
-        if (existing != null) throw StateError('账户进度已存在，拒绝覆盖');
-        if (cursor.startBlock < 1 ||
-            cursor.cursorBlock != cursor.startBlock - 1) {
-          throw StateError('账户进度起点无效');
-        }
-        await isar.collection<wallet_store.WalletCursor>().put(cursor);
-      });
-
-  /// 全块记录和所有参与账户的进度在同一事务内提交；任一步失败整体回滚。 / Commit the entire block's records and progress for all participating accounts in the same transaction; any failure rolls back the whole transaction.
+  /// 只提交本次读取的最终块；流水与读取标记共用同一事务。
   static Future<void> commitHistoryBlock({
-    required int blockNumber,
-    required List<wallet_store.WalletCursor> cursors,
+    required CitizenBlockRef block,
+    required String genesisHash,
+    required List<CitizenWalletStateAccount> accounts,
     required List<wallet_store.Entry> records,
+    bool Function()? active,
   }) async {
+    if (block.finality != CitizenBlockFinality.finalized) {
+      throw StateError('钱包流水需要已验证的最终块');
+    }
     final changed = <wallet_store.Entry>[];
     await UserIsar.instance.writeTxn((isar) async {
-      final owners = <String>{};
-      for (final cursor in cursors) {
-        final current = await isar.collection<wallet_store.WalletCursor>().get(
-          cursor.rowId,
-        );
-        if (current == null ||
-            current.accountId != cursor.accountId ||
-            current.createdAt != cursor.createdAt ||
-            current.genesisHash != cursor.genesisHash ||
-            current.cursorBlock != blockNumber - 1 ||
-            current.eventVersion != cursor.eventVersion) {
-          throw StateError('账户进度已变化，拒绝过期投影');
+      if (active?.call() == false) return;
+      final cursors = isar.collection<wallet_store.WalletCursor>();
+      final owners = {
+        for (final account in accounts) account.accountId: account,
+      };
+      final markers = <String, wallet_store.WalletCursor>{};
+      for (final account in accounts) {
+        final current = await cursors
+            .where()
+            .accountIdEqualTo(account.accountId)
+            .findFirst();
+        if (_newHistoryBlock(current, account, genesisHash, block)) {
+          markers[account.accountId] = (current ?? wallet_store.WalletCursor())
+            ..accountId = account.accountId
+            ..createdAt = account.createdAtMillis.toInt()
+            ..genesisHash = genesisHash
+            ..cursorBlock = block.number.toInt()
+            ..blockHash = block.hash;
         }
-        owners.add(current.accountId);
       }
       for (final record in records) {
-        if (!owners.contains(record.accountId) ||
-            record.blockNumber != blockNumber ||
+        if (!owners.containsKey(record.accountId) ||
+            record.blockNumber != block.number.toInt() ||
+            record.blockHash != block.hash ||
             record.entryState != statusFinalized) {
           throw StateError('业务事件与提交范围不一致');
         }
-        await _upsertEventInTxn(isar, record, changed);
+        if (markers.containsKey(record.accountId)) {
+          await _upsertEventInTxn(isar, record, changed);
+        }
       }
-      for (final cursor in cursors) {
-        // 只修改从事务中读取的新对象，回滚不能污染调用方内存中的游标。 / Only modify the new object read from the transaction, and the rollback should not pollute the cursor in the caller's memory.
-        final current = (await isar.collection<wallet_store.WalletCursor>().get(
-          cursor.rowId,
-        ))!;
-        current.cursorBlock = blockNumber;
-        await isar.collection<wallet_store.WalletCursor>().put(current);
-      }
+      await cursors.putAll(markers.values.toList(growable: false));
+      if (active?.call() == false) throw StateError('钱包刷新请求已失效');
     });
     for (final order in changed) {
       TopupStore.publish(order);

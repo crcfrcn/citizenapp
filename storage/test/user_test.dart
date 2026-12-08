@@ -51,16 +51,14 @@ void main() {
           ..accountId = '0x${'aa' * 32}'
           ..createdAt = 4000
           ..genesisHash = 'genesis'
-          ..startBlock = 4
           ..cursorBlock = 99
-          ..eventVersion = 0,
+          ..blockHash = '0x${'aa' * 32}',
       );
     });
     await opened.close();
     final reopened = await app_store.UserIsar.instance.db();
     final saved = await reopened.collection<app_store.WalletCursor>().get(1);
-    expect(saved!.eventVersion, 0);
-    expect(saved.startBlock, 4);
+    expect(saved!.blockHash, '0x${'aa' * 32}');
     expect(saved.cursorBlock, 99);
     expect(saved.createdAt, 4000);
     expect(saved.genesisHash, 'genesis');

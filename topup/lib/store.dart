@@ -553,7 +553,9 @@ class TopupStore {
     if (prior != null &&
         (receipt.publicKey != prior.publicKey ||
             receipt.revision < prior.revision ||
-            prior.sealed && !prior.sameResult(receipt))) {
+            prior.sealed &&
+                !prior.sameResult(receipt) &&
+                !receipt.isIssueSuccess(prior))) {
       throw StateError('结果身份或封存原件不可替换');
     }
     final verified = receipt.sealed

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:citizen_testing/reference_keyring.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_storage/user.dart' as storage;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -189,7 +190,7 @@ void main() {
     'result': null,
     'result_signature': null,
   };
-  Future<TopupReceipt> sealed(TopupRecord paid, {String state = 'paid'}) async {
+  Future<TopupReceipt> sealed(TopupRecord paid, {String state = 'paid', int revision = 4}) async {
     // 官方公开开发向量；不连接网络，不使用任何环境签名账户。 / Officially open to develop vectors; do not connect to the network and do not use any environment signature accounts.
     final pair = await ReferenceKeyring().fromUri('//Alice');
     String hex(List<int> bytes) =>
@@ -198,7 +199,7 @@ void main() {
         result = <String, dynamic>{
           'service_origin': paid.origin,
           'order_id': paid.payment.orderId,
-          'result_rev': 4,
+          'result_rev': revision,
           'account_id': paid.payment.accountId,
           'payment_txid': paid.txid,
           'gmb_tx_hash': state == 'paid' ? '0x${'09' * 32}' : null,
@@ -212,7 +213,7 @@ void main() {
         };
     final body = {
       ...response(paid, publicKey: key),
-      'order_rev': 4,
+      'order_rev': revision,
       'order_state': state,
       'auto_final': true,
       'chain_state': result['chain_state'],
@@ -1251,6 +1252,40 @@ void main() {
       }
     });
   }
+  test('已封存的签名前失败可接收同一原单的新到账回执', () async {
+    final key = await ReferenceKeyring().fromUri('//Alice');
+    const channel = MethodChannel('citizenapp/sdk');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'verify');
+      final args = Map<String, Object?>.from(call.arguments as Map);
+      expect(args['accountId'], key.publicKey.bytes);
+      return key.verify(args['message']! as Uint8List, args['signature']! as Uint8List);
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final sent = await submitted();
+    final paid = await store.markPaid(sent, proof(sent));
+    final failure = await sealed(paid.record, state: 'exception');
+    final acknowledged = TopupReceipt.fromJson({
+      ...failure.toJson(),
+      'result_ack': failure.revision,
+    });
+    final failed = await store.acceptReceipt(paid.record, acknowledged);
+    final success = await sealed(paid.record, revision: failure.revision + 2);
+    final notification = TopupReceipt.notification({
+      'kind': 'topup_result',
+      'result': success.toJson()['result'],
+      'result_signature': success.resultSignature,
+    }, acknowledged);
+    expect(notification.acknowledged, false);
+    final completed = await store.acceptReceipt(failed, notification);
+    expect(completed.progress, TopupProgress.completed);
+    expect(completed.payment.orderId, failed.payment.orderId);
+    expect(completed.txid, failed.txid);
+    expect(completed.receipt!.gmbTxHash, success.gmbTxHash);
+    await expectLater(store.acceptReceipt(completed, failure), throwsStateError);
+  });
+
   test('ACK消费整数修订号，布尔及不匹配修订均拒绝', () async {
     final sent = await submitted();
     final paid = await store.markPaid(sent, proof(sent));
