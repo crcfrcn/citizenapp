@@ -16,9 +16,9 @@ export async function prepareTopup(project,{environment=process.env,execute}={})
 
 // 比对真正交付的包内资源；禁止把项目目录中的正确脚本当成最终包已正确。 / Compare with the in-package resources that are actually delivered; it is forbidden to treat the correct script in the project directory as the final package.
 export function verifyTopupArtifact(project,artifact,platform){
- const expected=readFileSync(join(project,'topup/web/metamask.bundle.js'));
- const actual=platform==='ios'?readFileSync(join(artifact,'Frameworks/App.framework/flutter_assets/packages/citizen_topup/web/metamask.bundle.js')):
-  execFileSync('/usr/bin/unzip',['-p',artifact,'assets/flutter_assets/packages/citizen_topup/web/metamask.bundle.js'],{maxBuffer:4*1024*1024});
+ const expected=readFileSync(join(project,'topup/web/metamask.js'));
+ const actual=platform==='ios'?readFileSync(join(artifact,'Frameworks/App.framework/flutter_assets/packages/citizen_topup/web/metamask.js')):
+  execFileSync('/usr/bin/unzip',['-p',artifact,'assets/flutter_assets/packages/citizen_topup/web/metamask.js'],{maxBuffer:4*1024*1024});
  if(!expected.length||!expected.equals(actual))throw Error('最终包内付款脚本与本轮已验收脚本不一致');
 }
 

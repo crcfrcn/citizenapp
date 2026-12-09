@@ -27,7 +27,7 @@ import UserNotifications
   private var squareMediaChannel: SquareMediaChannel?
   private var updateChannel: FlutterMethodChannel?
   private var walletBackgroundTask: UIBackgroundTaskIdentifier = .invalid
-  private var walletBackgroundOrders = Set<String>()
+  private var walletBackgroundLeases = Set<String>()
   private var emergencyWipeBackgroundTask: UIBackgroundTaskIdentifier = .invalid
 
   override func application(
@@ -100,16 +100,21 @@ import UserNotifications
           result(nil)
           return
         }
+        if call.method == "probe_phase" {
+          guard Self.logTopupProbe(call.arguments) else { throw CocoaError(.coderInvalidValue) }
+          result(nil)
+          return
+        }
         if call.method == "hold" || call.method == "release" {
           guard let args = call.arguments as? [String: Any],
-                let orderId = args["order_id"] as? String,
-                orderId.range(of: #"^top_[0-9a-f]{32}$"#, options: .regularExpression) != nil
+                let leaseId = args["lease_id"] as? String,
+                leaseId.range(of: #"^top_[0-9a-f]{32}$"#, options: .regularExpression) != nil
           else { throw CocoaError(.coderInvalidValue) }
           if call.method == "hold" {
-            result(self?.holdWalletBackgroundTask(orderId) ?? false)
+            result(self?.holdWalletBackgroundTask(leaseId) ?? false)
           } else {
-            self?.walletBackgroundOrders.remove(orderId)
-            if self?.walletBackgroundOrders.isEmpty == true {
+            self?.walletBackgroundLeases.remove(leaseId)
+            if self?.walletBackgroundLeases.isEmpty == true {
               self?.endWalletBackgroundTask()
             }
             result(nil)
@@ -354,16 +359,16 @@ import UserNotifications
     addBlur()
   }
 
-  private func holdWalletBackgroundTask(_ orderId: String) -> Bool {
+  private func holdWalletBackgroundTask(_ leaseId: String) -> Bool {
     if walletBackgroundTask == .invalid {
       walletBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "CitizenTopup") { [weak self] in
         _ = Self.logTopupPhase("ios_hold_expired")
-        self?.walletBackgroundOrders.removeAll()
+        self?.walletBackgroundLeases.removeAll()
         self?.endWalletBackgroundTask()
       }
     }
     guard walletBackgroundTask != .invalid else { return false }
-    walletBackgroundOrders.insert(orderId)
+    walletBackgroundLeases.insert(leaseId)
     return true
   }
 
@@ -484,6 +489,12 @@ import UserNotifications
             "ios_cancel_background",
             "ios_cancel_not_background",
             "session_reused",
+            "probe_requested",
+            "probe_published",
+            "probe_ready",
+            "probe_failed",
+            "probe_link_delivered",
+            "probe_link_failed",
             "transaction_requested",
             "result_received",
             "bridge_received",
@@ -503,6 +514,21 @@ import UserNotifications
             "app_active",
           ].contains(state) else { return false }
     os_log("[CitizenTopup] stage=payment state=%{public}@", log: topupLog, type: .default, state)
+    return true
+  }
+
+  /// 与 Android 一样只记录探测 RPC ID、阶段和耗时。
+  static func logTopupProbe(_ value: Any?) -> Bool {
+    guard let args = value as? [String: Any], args.count == 3,
+          let id = args["rpc_id"] as? String,
+          id.range(of: #"^[0-9a-f]{32}$"#, options: .regularExpression) != nil,
+          let elapsed = args["elapsed_ms"] as? Int, (0...160000).contains(elapsed),
+          let state = args["state"] as? String,
+          ["publish_started", "published", "publish_failed", "publish_timeout",
+           "reply_received", "reply_error", "reply_timeout",
+           "link_requested", "link_delivered", "link_failed"].contains(state) else { return false }
+    os_log("[CitizenTopup] stage=probe rpc_id=%{public}@ state=%{public}@ elapsed_ms=%{public}d",
+           log: topupLog, type: .default, id, state, Int32(elapsed))
     return true
   }
 

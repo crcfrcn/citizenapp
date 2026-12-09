@@ -11,7 +11,7 @@ import {webcrypto} from 'node:crypto';
 const work=process.env.WORK;if(!work?.startsWith('/'))throw Error('须由本产品装配隔离工程');
 const project=process.env.CITIZENAPP_TEST_ROOT||join(work,'project');
 if(!project.startsWith('/'))throw Error('付款脚本验收须明确普通工程');
-const source=readFileSync(join(project,'topup/web/metamask.bundle.js'),'utf8');
+const source=readFileSync(join(project,'topup/web/metamask.js'),'utf8');
 const box={Uint8Array,Uint16Array,Uint32Array,ArrayBuffer,DataView,TextEncoder,TextDecoder,URL,URLSearchParams,crypto:webcrypto,Buffer,AbortSignal,setTimeout:(...args)=>setTimeout(...args),clearTimeout:(...args)=>clearTimeout(...args),setInterval,clearInterval,atob,btoa,console:{log(){},warn(){},error(){}}};
 box.self=box;vm.createContext(box);vm.runInContext(source,box);const api=box.CitizenTopup;
 const hash='0x'+'09'.repeat(32),payer='0x'+'03'.repeat(20),asset='0x'+'02'.repeat(20),data='0xa9059cbb'+'00'.repeat(96);
@@ -42,7 +42,7 @@ function probeClient(session,{request=()=>session(),probes=[]}={}){
  return client;
 }
 
-function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=async()=>hash,stored=new Map(),disconnect=async()=>{},latePairing=false,connectLink=pair,probe}={}){
+function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=async()=>hash,stored=new Map(),disconnect=async()=>{},latePairing=false,connectLink=pair,probe,wakeProbe=deliver=>deliver(wake),open=async()=>{}}={}){
  const calls=[],links=[],stages=[],submitted=[],probes=[];
  let count=0;
  const storage={adapter:{
@@ -50,7 +50,7 @@ function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=asy
   set:async(key,value)=>{stored.set(key,value);},
   delete:async key=>{stored.delete(key);}
  }};
- const wallet=api.createWalletSession({openLink:async(url,orderId,stage)=>{links.push(url);stages.push(stage);}});
+ const wallet=api.createWalletSession({openLink:async(url,orderId,stage)=>{links.push(url);stages.push(stage);await open(stage);}});
  const ask=async(kind,value)=>{
   assert.equal(kind,'submitted');
   submitted.push(value);
@@ -64,7 +64,7 @@ function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=asy
    on(event,handler){assert.equal(event,'display_uri');display=handler;},
    provider:{getSession:async()=>session},
    dappClient:probeClient(()=>session,{request:probe,probes}),
-   openSimpleDeeplinkIfNeeded(){options.mobile.preferredOpenLink(wake);},
+   openSimpleDeeplinkIfNeeded(){wakeProbe(options.mobile.preferredOpenLink);},
    async connect(scopes,accounts){
     calls.push('connect');
     assert.deepEqual(JSON.parse(JSON.stringify(scopes)),Object.values(api.chains));
@@ -103,14 +103,66 @@ async function mwpFixture(t){
 }
 const settle=async()=>{for(let index=0;index<30;index++)await Promise.resolve();};
 
+function replyToProbe({name,data},client){
+ client.emit('message',{name,data:{jsonrpc:'2.0',id:data.id,result:grant(ethereum)}});
+}
+
+test('有效回包放行付款，无需等待SDK唤起回调或原生唤起结果',async t=>{
+ const cases=[
+  ['SDK唤起回调未回',()=>{},async()=>{},['payment']],
+  ['原生唤起结果未回',deliver=>deliver(wake),stage=>stage==='probe'?new Promise(()=>{}):undefined,['probe','payment']],
+  ['原生唤起失败',deliver=>deliver(wake),async stage=>{if(stage==='probe')throw Error('唤起失败');},['probe','payment']],
+ ];
+ for(const [label,wakeProbe,open,stages] of cases)await t.test(label,async()=>{
+  let reply;
+  const p=scenario({session:grant(ethereum),wakeProbe,open,probe:(message,client)=>{
+   reply=()=>replyToProbe(message,client);
+  }});
+  const result=pay(p,{timeoutMs:50});
+  await settle();
+  assert.equal(p.calls.length,0);
+  reply();
+  assert.equal(await result,hash);
+  assert.equal(p.calls.length,1);
+  assert.deepEqual(p.stages,stages);
+ });
+});
+
+test('探测超时清除未交付的唤起，下次使用新RPC ID且迟到旧回包不能放行',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const replies=[],wakeLinks=[];
+ const p=scenario({session:grant(ethereum),wakeProbe:deliver=>wakeLinks.push(deliver),probe:(message,client)=>{
+  replies.push(()=>replyToProbe(message,client));
+ }});
+ const expired=assert.rejects(pay(p),error=>api.connectFailure(error).detail==='probe_timeout');
+ await settle();
+ assert.equal(p.probes.length,1);
+ assert.equal(wakeLinks.length,1);
+ t.mock.timers.tick(12001);
+ await expired;
+ wakeLinks[0](wake);
+ assert.deepEqual(p.stages,[]);
+ const current=pay(p,{orderId:'top_'+'05'.repeat(16)});
+ await settle();
+ assert.equal(p.probes.length,2);
+ assert.notEqual(p.probes[0].data.id,p.probes[1].data.id);
+ replies[0]();
+ await settle();
+ assert.equal(p.calls.length,0);
+ replies[1]();
+ assert.equal(await current,hash);
+ assert.deepEqual(p.stages,['payment']);
+ assert.equal(p.calls.length,1);
+});
+
 test('本地授权有效但钱包不回实时查询，付款发送次数为零',async t=>{
  const p=scenario({session:grant(ethereum),probe:(_message,client)=>{
   // 已授权会话的不同请求回执不能放行本单。
   client.emit('message',{name:'metamask-multichain-provider',data:{jsonrpc:'2.0',id:'other-request',result:grant(ethereum)}});
  }});
  t.mock.timers.enable({apis:['setTimeout']});
- const phases=[];
- const flow=pay(p,{onPhase:value=>phases.push(value)});
+ const phases=[],trace=[];
+ const flow=pay(p,{onPhase:value=>phases.push(value),onProbe:(...stage)=>trace.push(stage)});
  const rejected=assert.rejects(flow,error=>api.connectFailure(error).detail==='probe_timeout');
  await settle();
  assert.equal(p.probes.length,1);
@@ -120,6 +172,31 @@ test('本地授权有效但钱包不回实时查询，付款发送次数为零',
  assert.equal(p.calls.length,0);
  assert.equal(p.submitted.length,0);
  assert.deepEqual(phases,['session_reused','probe_requested','probe_published','probe_failed']);
+ assert.ok(trace.every(([id])=>id===p.probes[0].data.id));
+ assert.deepEqual(trace.map(([,stage])=>stage),['publish_started','published','link_requested','link_delivered','reply_timeout']);
+});
+
+test('后台付款探测按同一RPC ID记录中继发布和钱包回执',async()=>{
+ const p=scenario({session:grant(ethereum),probe:(message,client)=>{
+  client.emit('message',{name:message.name,data:{jsonrpc:'2.0',id:'other-id',result:grant(ethereum)}});
+  return grant(ethereum);
+ }});
+ const trace=[];
+ assert.equal(await pay(p,{onProbe:(...stage)=>trace.push(stage)}),hash);
+ assert.equal(p.probes.length,1);
+ const id=p.probes[0].data.id;
+ assert.ok(trace.every(([rpc,_,elapsed])=>rpc===id&&Number.isInteger(elapsed)));
+ assert.deepEqual(trace.map(([,stage])=>stage),['publish_started','reply_received','published']);
+ assert.deepEqual(p.calls.map(call=>call.request.method),['eth_sendTransaction']);
+});
+
+test('已过绝对截止时间的订单不能进入SDK',async()=>{
+ const p=scenario({session:grant(ethereum)});
+ await assert.rejects(pay(p,{deadlineMs:Date.now()-1}),/付款|结束/);
+ assert.equal(p.probes.length,0);
+ assert.deepEqual(p.calls,[]);
+ assert.deepEqual(p.links,[]);
+ assert.deepEqual(p.submitted,[]);
 });
 
 test('通过实时探测后超时只调用一次付款，迟到哈希仍交付原单',async t=>{
@@ -131,7 +208,7 @@ test('通过实时探测后超时只调用一次付款，迟到哈希仍交付�
  await settle();
  assert.equal(p.probes.length,1);
  assert.equal(p.calls.length,1);
- t.mock.timers.tick(180001);
+ t.mock.timers.tick(api.walletTimeout+1);
  await rejected;
  assert.equal(p.calls.length,1);
  assert.equal(p.submitted.length,0);
@@ -307,12 +384,6 @@ test('最终随包脚本以太坊两币种动态整数金额能进入付款端�
  }
  for(const invalid of [{...chosen,network:'base'},{...chosen,network:'bnb'},{...chosen,network:'fake'},{...chosen,token:'fake'},{...chosen,package_id:'free'},{...chosen,package_id:'pkg_0'},{...chosen,package_id:'pkg_01'},{...chosen,package_id:'pkg_184467440737096'}])assert.throws(()=>api.selection(invalid));
 });
-test('网页只加载随包脚本',()=>{
- const html=readFileSync(new URL('../web/metamask.html',import.meta.url),'utf8');
- assert.doesNotMatch(html,/id="wallets"|取消连接|<script[^>]+src=["']https?:/);
- assert.match(html,/document_ready/);
- assert.equal(html.split('{{TOPUP_NONCE}}').length,5);
-});
 test('实际桥接消息绑定原订单，存储使用原生 MWP 命名空间',async()=>{
  box.window=box;
  const session='synthetic-document-session';
@@ -342,7 +413,7 @@ test('实际桥接消息绑定原订单，存储使用原生 MWP 命名空间',a
    }
   };
  };
- const config={session,order_id,selection:chosen,transaction};
+ const config={session,order_id,selection:chosen,transaction,deadline_ms:Date.now()+api.walletTimeout};
  try {
   await api.start(config,{createSdk});
   await api.start(config,{createSdk});

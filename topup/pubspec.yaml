@@ -35,5 +35,4 @@ dev_dependencies:
 
 flutter:
   assets:
-    - web/metamask.html
-    - web/metamask.bundle.js
+    - web/metamask.js

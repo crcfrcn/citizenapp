@@ -193,6 +193,19 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  func testTopupProbeLogsOnlyValidatedStagesAndRPCIds() {
+    let id = String(repeating: "a", count: 32)
+    XCTAssertTrue(AppDelegate.logTopupProbe([
+      "rpc_id": id, "state": "published", "elapsed_ms": 11,
+    ]))
+    XCTAssertFalse(AppDelegate.logTopupProbe([
+      "rpc_id": id, "state": "reply_received", "elapsed_ms": 12, "payload": "fixture",
+    ]))
+    XCTAssertFalse(AppDelegate.logTopupProbe([
+      "rpc_id": "wrong-id", "state": "published", "elapsed_ms": 11,
+    ]))
+  }
+
   func testTopupCallbackMatchesOnlyOwnedSchemeAndHost() {
     for text in ["citizenapp://topup", "CITIZENAPP://TOPUP?request=public"] {
       XCTAssertTrue(AppDelegate.isTopupCallback(URL(string: text)!))

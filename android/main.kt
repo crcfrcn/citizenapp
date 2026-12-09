@@ -338,12 +338,14 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     if (call.method == "hold" || call.method == "release") {
-                        val orderId = requireNotNull(call.argument<String>("order_id"))
-                        require(Regex("^top_[0-9a-f]{32}$").matches(orderId))
+                        val leaseId = requireNotNull(call.argument<String>("lease_id"))
+                        require(Regex("^top_[0-9a-f]{32}$").matches(leaseId))
                         if (call.method == "hold") {
-                            TopupHandshakeService.hold(applicationContext, orderId, result)
+                            val duration = requireNotNull(call.argument<Int>("duration_ms"))
+                            require(duration in 1 until TopupHandshakeService.MAX_MILLIS.toInt())
+                            TopupHandshakeService.hold(applicationContext, leaseId, duration, result)
                         } else {
-                            TopupHandshakeService.release(orderId)
+                            TopupHandshakeService.release(leaseId)
                             result.success(null)
                         }
                         return@setMethodCallHandler
@@ -767,23 +769,25 @@ class TopupHandshakeService : Service() {
     companion object {
         private const val CHANNEL = "topup_in_flight"
         private const val NOTIFICATION_ID = 170518
-        private const val MAX_MILLIS = 170_000L
+        internal const val MAX_MILLIS = 170_000L
         private val leases = mutableMapOf<String, MethodChannel.Result?>()
         private var running: TopupHandshakeService? = null
         private var starting = false
 
         // Flutter 通道和 Service 生命周期均在主线程。只有 startForeground 成功后确认就绪。 / Flutter channel and Service lifecycle are both in the main thread. Only startForeground is confirmed to be ready after success.
-        fun hold(context: Context, orderId: String, result: MethodChannel.Result) {
-            if (leases.containsKey(orderId)) {
+        fun hold(context: Context, leaseId: String, duration: Int, result: MethodChannel.Result) {
+            if (leases.containsKey(leaseId)) {
                 result.success(running != null)
                 return
             }
-            if (running != null) {
-                leases[orderId] = null
-                result.success(true)
+            running?.let { service ->
+                // 已在运行的短服务只授予能覆盖完整请求时限的租约。
+                val coversDeadline = service.deadline - SystemClock.elapsedRealtime() >= duration
+                if (coversDeadline) leases[leaseId] = null
+                result.success(coversDeadline)
                 return
             }
-            leases[orderId] = result
+            leases[leaseId] = result
             if (starting) return
             starting = true
             try {
@@ -796,8 +800,8 @@ class TopupHandshakeService : Service() {
             }
         }
 
-        fun release(orderId: String) {
-            leases.remove(orderId)?.success(false)
+        fun release(leaseId: String) {
+            leases.remove(leaseId)?.success(false)
             if (leases.isEmpty()) running?.finish("android_hold_released")
         }
 
@@ -815,6 +819,7 @@ class TopupHandshakeService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { finish("android_hold_expired") }
+    private var deadline = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -845,6 +850,7 @@ class TopupHandshakeService : Service() {
                 finish("android_hold_released")
             } else {
                 phase("android_hold_ready")
+                deadline = SystemClock.elapsedRealtime() + MAX_MILLIS
                 handler.postDelayed(expire, MAX_MILLIS)
                 finishLeases(true)
             }

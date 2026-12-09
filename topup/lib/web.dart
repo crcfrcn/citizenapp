@@ -19,12 +19,12 @@ import 'package:citizen_topup/store.dart';
 
 // 装配随包付款文档和受限桥接，隔离导航及跨文档调用。 / Assemble package payment documents and restricted bridging, isolated navigation and cross-document calls.
 
-/// 文档和脚本都来自随包资产；HTTPS基址只设置来源，不加载网站网页。 / Documents and scripts come from package assets; the HTTPS base address only sets the source and does not load the website page.
+/// 文档在本地组装，脚本取自随包资产；HTTPS 基址只设置来源。 / The document is assembled locally with the packaged script; the HTTPS base URL only establishes its origin.
 /// 随机标记只留在当前文档内；相同域名的其它网页不能取得桥接权限。 / Random tags only remain in the current document; other web pages with the same domain name cannot obtain bridging permissions.
 class TopupDocument {
-  TopupDocument(String template, List<int> script, String nonce)
+  TopupDocument(List<int> script, String nonce)
     : _nonce = nonce,
-      html = _render(template, script, nonce);
+      html = _render(script, nonce);
 
   static const baseUrl = 'https://www.crcfrcn.com/';
   final String html;
@@ -42,16 +42,27 @@ class TopupDocument {
 
   bool get started => _url != null;
 
-  static String _render(String template, List<int> script, String nonce) {
+  static String _render(List<int> script, String nonce) {
     if (!RegExp(r'^[A-Za-z0-9+/]{22,}={0,2}$').hasMatch(nonce) ||
-        script.isEmpty ||
-        template.split('{{TOPUP_NONCE}}').length != 5 ||
-        template.split('{{TOPUP_SCRIPT}}').length != 2) {
+        script.isEmpty) {
       throw const FormatException('连接页面资源无效');
     }
-    return template
-        .replaceAll('{{TOPUP_NONCE}}', nonce)
-        .replaceAll('{{TOPUP_SCRIPT}}', base64Encode(script));
+    final encoded = base64Encode(script);
+    return '''
+<!doctype html>
+<html lang="zh-CN" data-topup-document="$nonce">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-$nonce'; connect-src https: wss:; img-src https: data:; base-uri 'none'; form-action 'none'">
+</head>
+<body>
+<script nonce="$nonce" src="data:application/javascript;base64,$encoded"></script>
+<script nonce="$nonce">
+window.TopupBridge.postMessage(JSON.stringify({kind:'document_ready',nonce:document.documentElement.getAttribute('data-topup-document'),ready:typeof window.CitizenTopup?.start==='function'}));
+</script>
+</body>
+</html>
+''';
   }
 
   String get markerCheck =>
@@ -139,6 +150,9 @@ class _Payment {
   final bool Function() presenting;
   final completion = Completer<TopupRecord?>();
   bool dispatched = false, stopped = false, executionRequested = false;
+  DateTime? deadline;
+  Timer? timer;
+  bool expiring = false;
   final launches = <String, Future<WalletLinkResult>>{};
 }
 
@@ -189,6 +203,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       if (change.record != null) {
         payment.record = TopupStore.fromEntry(change.record!);
       } else {
+        payment.timer?.cancel();
         payment.record = null;
         payment.stopped = true;
         _releaseExecution(payment);
@@ -234,6 +249,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       }
     }
     payment.stopped = true;
+    payment.timer?.cancel();
     _releaseExecution(payment);
     _cancel(orderId);
     final record = payment.record;
@@ -252,7 +268,14 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) AppLog.topupPhase('app_active');
+    if (state != AppLifecycleState.resumed) return;
+    AppLog.topupPhase('app_active');
+    for (final payment in _payments.values) {
+      final deadline = payment.deadline;
+      if (deadline != null && !DateTime.now().isBefore(deadline)) {
+        unawaited(_expire(payment));
+      }
+    }
   }
 
   @override
@@ -271,6 +294,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       );
     }
     for (final payment in _payments.values) {
+      payment.timer?.cancel();
       _releaseExecution(payment);
       final record = payment.record;
       if (!payment.stopped &&
@@ -326,18 +350,14 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
           },
         ),
       );
-      final template = await rootBundle.loadString(
-        'packages/citizen_topup/web/metamask.html',
-      );
       final bytes = await rootBundle.load(
-        'packages/citizen_topup/web/metamask.bundle.js',
+        'packages/citizen_topup/web/metamask.js',
       );
       final nonce = base64Encode(
         List.generate(16, (_) => Random.secure().nextInt(256)),
       );
       if (!_active) return;
       final document = TopupDocument(
-        template,
         bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
         nonce,
       );
@@ -405,6 +425,18 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     }
   }
 
+  Future<void> _expire(_Payment payment) async {
+    if (!_active ||
+        payment.stopped ||
+        payment.expiring ||
+        payment.completion.isCompleted)
+      return;
+    payment.expiring = true;
+    AppLog.topupFailure('submitted', 'other', detail: 'wallet_timeout');
+    await _failure(payment, 'payment_unverified');
+    _finish(payment);
+  }
+
   Future<TopupRecord?> _pay(
     TopupRecord record,
     TopupStore store,
@@ -436,6 +468,22 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         _leave(id);
         return payment.record;
       }
+      final doc = _document!;
+      // 两端使用同一脚本提供的时限，即使 WebView 挂起也按绝对截止时间收束。
+      final limit = await _controller.runJavaScriptReturningResult(
+        '${doc.check} ? CitizenTopup.walletTimeout : 0',
+      );
+      if (limit is! num ||
+          limit != limit.toInt() ||
+          limit <= 0 ||
+          limit >= 170000) {
+        throw StateError('付款等待时限无效');
+      }
+      if (!_active || !presenting()) return payment.record;
+      final duration = Duration(milliseconds: limit.toInt());
+      final deadline = DateTime.now().add(duration);
+      payment.deadline = deadline;
+      payment.timer = Timer(duration, () => unawaited(_expire(payment)));
       if (Platform.isAndroid) {
         final ready = await _holdExecution(payment);
         if (!_active || payment.stopped) return payment.record;
@@ -445,10 +493,15 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         }
         if (!ready) throw StateError('付款组件启动失败');
       }
-      final doc = _document!;
+      if (payment.completion.isCompleted ||
+          !DateTime.now().isBefore(deadline)) {
+        await _expire(payment);
+        return await payment.completion.future;
+      }
       final cfg = {
         'session': _session,
         'order_id': id,
+        'deadline_ms': deadline.millisecondsSinceEpoch,
         'selection': {
           'token': record.payment.token,
           'network': record.payment.network.wire,
@@ -532,6 +585,13 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         !_seen.add(id)) {
       return;
     }
+    if (data['kind'] == 'probe_phase') {
+      final order = _payments[data['order_id']];
+      if (order != null && order.dispatched && !order.stopped) {
+        AppLog.topupProbe(data['rpc_id'], data['state'], data['elapsed_ms']);
+      }
+      return;
+    }
     if (data['kind'] == 'phase') {
       final payment = _payments[data['order_id']];
       // 仅观察固定阶段，不等待再次执行JS，也不授予存储、唤起或订单更新权限。 / Only observe the fixed stage, do not wait for JS to be executed again, and do not grant storage, recall or order update permissions.
@@ -603,6 +663,8 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
           record.txid != null ||
           payment.stopped ||
           !payment.dispatched ||
+          payment.completion.isCompleted ||
+          !DateTime.now().isBefore(payment.deadline!) ||
           !payment.presenting() ||
           rawUrl is! String ||
           !const {'connect', 'probe', 'payment'}.contains(stage)) {
@@ -631,6 +693,10 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     if (payment == null || record == null || payment.stopped) return;
     try {
       if (data['kind'] == 'error') {
+        if (data['detail'] == 'wallet_timeout') {
+          if (payment.completion.isCompleted || payment.expiring) return;
+          payment.expiring = true;
+        }
         // 已保存的广播事实不能被较晚的界面超时覆盖，更不能改成发币请求失败。 / The saved broadcast fact cannot be overwritten by the later interface timeout, let alone changed to the failure of the coin request.
         if (record.txid != null || record.isPaid) return;
         AppLog.topupFailure(
@@ -717,18 +783,33 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     }
   }
 
-  Future<bool> _holdExecution(_Payment payment) async {
-    payment.executionRequested = true;
-    var granted = false;
+  Future<bool> _holdLease(String leaseId, DateTime deadline) async {
+    final remaining = deadline.difference(DateTime.now()).inMilliseconds;
+    if (remaining <= 0) return false;
     try {
-      granted =
-          await _storage
-              .invokeMethod<bool>('hold', {'order_id': payment.orderId})
+      return await _storage
+              .invokeMethod<bool>('hold', {
+                'lease_id': leaseId,
+                'duration_ms': remaining,
+              })
               .timeout(const Duration(seconds: 5)) ==
           true;
     } on Object {
-      // 记录未获执行时间。Android 不交付 MWP，iOS 仍可尝试打开钱包。 / Record the time that has not been executed. Android does not deliver MWP, and iOS can still try to open the wallet.
+      return false;
     }
+  }
+
+  void _releaseLease(String leaseId) {
+    unawaited(
+      _storage
+          .invokeMethod<void>('release', {'lease_id': leaseId})
+          .catchError((Object _) {}),
+    );
+  }
+
+  Future<bool> _holdExecution(_Payment payment) async {
+    payment.executionRequested = true;
+    final granted = await _holdLease(payment.orderId, payment.deadline!);
     if (Platform.isIOS) {
       AppLog.topupPhase(granted ? 'ios_hold_ready' : 'ios_hold_unavailable');
     } else if (!granted) {
@@ -740,17 +821,17 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
   void _releaseExecution(_Payment payment) {
     if (!payment.executionRequested) return;
     payment.executionRequested = false;
-    unawaited(
-      _storage
-          .invokeMethod<void>('release', {'order_id': payment.orderId})
-          .catchError((Object _) {}),
-    );
+    _releaseLease(payment.orderId);
   }
 
   Future<WalletLinkResult> _openWallet(String url, _Payment payment) async {
     if (Platform.isIOS) {
       await _holdExecution(payment);
-      if (!_active || payment.stopped || !payment.presenting()) {
+      if (!_active ||
+          payment.stopped ||
+          payment.completion.isCompleted ||
+          !DateTime.now().isBefore(payment.deadline!) ||
+          !payment.presenting()) {
         _releaseExecution(payment);
         AppLog.topupPhase('link_inactive');
         return WalletLinkResult.systemRejected;
@@ -770,6 +851,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
   Map<String, Object> _transaction(TopupRecord record) =>
       erc20Transaction(record.payment, record.binding);
   void _finish(_Payment payment) {
+    payment.timer?.cancel();
     final record = payment.record;
     // 待核实只结束界面等待，原请求的迟到回执仍可进入本单；不允许重新付款。 / To be verified, only the interface is waiting at the end, and the late receipt of the original request can still be entered into this order; re-payment is not allowed.
     if (record != null && (record.txid != null || record.terminal)) {

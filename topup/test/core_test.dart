@@ -559,15 +559,13 @@ void main() {
 
 void _documentTests() {
   const nonce = 'syntheticDocumentNonce0001';
-  String template() => File('topup/web/metamask.html').readAsStringSync();
-  TopupDocument document() =>
-      TopupDocument(template(), utf8.encode('void 0;'), nonce)
-        ..loaded(TopupDocument.baseUrl)
-        ..ready({'kind': 'document_ready', 'nonce': nonce, 'ready': true});
+  TopupDocument document() => TopupDocument(utf8.encode('void 0;'), nonce)
+    ..loaded(TopupDocument.baseUrl)
+    ..ready({'kind': 'document_ready', 'nonce': nonce, 'ready': true});
 
   test('HTTPS文档仅嵌入原随包字节，脚本中的HTML结束符不会截断文档', () {
     final script = utf8.encode('/* </script><!-- 中文 */ void 0;');
-    final doc = TopupDocument(template(), script, nonce);
+    final doc = TopupDocument(script, nonce);
     expect(TopupDocument.baseUrl, 'https://www.crcfrcn.com/');
     expect(doc.html, isNot(contains('{{TOPUP_')));
     expect(doc.html, contains("script-src 'nonce-$nonce'"));
@@ -577,7 +575,10 @@ void _documentTests() {
     ).firstMatch(doc.html)!;
     expect(tag.group(1), nonce);
     expect(base64Decode(tag.group(2)!), script);
-    expect(doc.html, isNot(contains('<script src="metamask.bundle.js"')));
+    expect(doc.html, contains('document_ready'));
+    expect(doc.html, isNot(contains(RegExp(r'<script[^>]+src="https?:'))));
+    expect(doc.html, isNot(contains('id="wallets"')));
+    expect(doc.html, isNot(contains('取消连接')));
     expect(doc.html, isNot(contains('/* </script>')));
     expect(doc.check, contains('window.origin === "https://www.crcfrcn.com"'));
     expect(doc.check, contains('window === window.top'));
@@ -586,7 +587,7 @@ void _documentTests() {
   });
   test('脚本和页面加载事件任意先后，只有两者到齐才开始，不在早到消息时静默丢失入口', () {
     for (final scriptFirst in [false, true]) {
-      final doc = TopupDocument(template(), utf8.encode('void 0;'), nonce);
+      final doc = TopupDocument(utf8.encode('void 0;'), nonce);
       final ready = <String, dynamic>{
         'kind': 'document_ready',
         'nonce': nonce,
@@ -654,8 +655,8 @@ void _documentTests() {
     expect(AppLog.topupReadiness({'nonce': 'synthetic-private'}), false);
   });
   test('实际构建JS完整装入文档，不访问网站同名脚本', () {
-    final script = File('topup/web/metamask.bundle.js').readAsBytesSync();
-    final doc = TopupDocument(template(), script, nonce);
+    final script = File('topup/web/metamask.js').readAsBytesSync();
+    final doc = TopupDocument(script, nonce);
     // 数MB的真实bundle不使用无界捕获正则，避免测试引擎递归栈溢出。 / The real bundle of several MB does not use boundless capture regulars to avoid the recursive stack overflow of the test engine.
     const prefix = 'src="data:application/javascript;base64,';
     final start = doc.html.indexOf(prefix);
@@ -667,7 +668,7 @@ void _documentTests() {
   });
   test('来源/文档证明缺失、导航中地址变化和外部地址均不能启动连接', () {
     for (final url in [
-      'file:///assets/topup/metamask.html',
+      'file:///assets/topup/foreign.html',
       'https://other.example/',
       'https://www.crcfrcn.com/remote',
       'https://www.crcfrcn.com/?q=1',
@@ -740,21 +741,9 @@ void _documentTests() {
   });
   test('不完整资产和不安全nonce在加载前失败', () {
     for (final bad in ['', 'short', 'syntheticNonce" injection']) {
-      expect(() => TopupDocument(template(), [1], bad), throwsFormatException);
+      expect(() => TopupDocument([1], bad), throwsFormatException);
     }
-    expect(() => TopupDocument(template(), [], nonce), throwsFormatException);
-    expect(
-      () => TopupDocument(template().replaceFirst('{{TOPUP_NONCE}}', ''), [
-        1,
-      ], nonce),
-      throwsFormatException,
-    );
-    expect(
-      () => TopupDocument(template().replaceFirst('{{TOPUP_SCRIPT}}', ''), [
-        1,
-      ], nonce),
-      throwsFormatException,
-    );
+    expect(() => TopupDocument([], nonce), throwsFormatException);
   });
   testWidgets('核验原付款保留标签和就地校验，窄屏横屏及大字体可操作', (tester) async {
     final draft = TopupDraft.create(

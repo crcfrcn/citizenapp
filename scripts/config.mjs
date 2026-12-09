@@ -93,6 +93,7 @@ const iosNative = [
  'StoreRegistrationAndCountryUseOfficialIdentifiers',
  'NativeRangeUsesBoundedLengthAndExactTail','NativeResourceLoaderReadsValidatedVideo',
  'PackageInfoUsesInstalledBundleVersion','TopupCallbackMatchesOnlyOwnedSchemeAndHost','TopupNativeLogAcceptsOnlyFixedPhases',
+ 'TopupProbeLogsOnlyValidatedStagesAndRPCIds',
  'PackageInfoRejectsMalformedVersionTypes','SquareVideoRequestAcceptsOnlyCanonicalEnvelope',
  'SquareMediaCapabilitiesAlwaysContainFailClosedFlags','ApnsEnvironmentUsesEmbeddedProvisioningProfile',
  'ApnsEnvironmentUsesProductionOnlyForStoreReceiptWithoutProfile',

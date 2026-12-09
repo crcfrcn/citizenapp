@@ -35,7 +35,7 @@ export function createWalletSession({openLink}){
   if(!pairing&&probeWake){
    const wake=probeWake;
    probeWake=undefined;
-   if(wake.request.active())Promise.resolve().then(()=>openLink(url,wake.request.orderId,'probe')).then(wake.resolve,wake.reject);
+   void wake.open(url);
    return;
   }
   const request=[...requests].reverse().find(item=>item.active()&&item.openable&&(!pairing||item.openable==='connect'));
@@ -45,39 +45,62 @@ export function createWalletSession({openLink}){
   request.openable=false;
   void openLink(url,request.orderId,stage).catch(()=>{});
  };
- // 使用锁定 SDK 的公开 MWP 客户端直接请求钱包，避免高层会话缓存。
- const verifyWallet=(sdk,request,phase)=>{
+ // 中继接受和同ID钱包回执独立记录，仅交付随机RPC ID和固定阶段。
+ const verifyWallet=(sdk,request,trace)=>{
   if(probing)return probing;
   const run=async()=>{
-   if(probeWake)throw Error('付款前钱包探测失败');
-   const client=sdk.dappClient,stream='metamask-multichain-provider',id=globalThis.crypto.randomUUID();
-   let timer,received=false,finished=false,onMessage,cancelWake;
+   const client=sdk.dappClient,stream='metamask-multichain-provider',id=trace.id;
+   let timer,published=false,received=false,finished=false,onMessage;
    const reply=new Promise(resolve=>{
     onMessage=message=>{
      const data=message?.data;
-     if(message?.name!==stream||data?.jsonrpc!=='2.0'||data.id!==id)return;
+     if(received||message?.name!==stream||data?.jsonrpc!=='2.0'||data.id!==id||
+        (!Object.hasOwn(data,'result')&&!Object.hasOwn(data,'error')))return;
      received=true;
+     trace.log(data.error?'reply_error':'reply_received');
      resolve(data);
     };
     client.on('message',onMessage);
    });
-   const sleep=new Promise((_,reject)=>{
-    timer=setTimeout(()=>reject(Error('付款前钱包未响应')),probeTimeout);
+   const timeout=new Promise((_,reject)=>{
+    timer=setTimeout(()=>{
+     trace.log(published?'reply_timeout':'publish_timeout');
+     reject(Error('付款前钱包未响应'));
+    },probeTimeout);
    });
    try{
-    return await Promise.race([sleep,(async()=>{
-     await client.sendRequest({name:stream,data:{jsonrpc:'2.0',id,method:'wallet_getSession'}});
+    return await Promise.race([timeout,(async()=>{
+     trace.log('publish_started');
+     try{
+      await client.sendRequest({name:stream,data:{jsonrpc:'2.0',id,method:'wallet_getSession'}});
+     }catch(error){
+      if(!finished)trace.log('publish_failed');
+      throw error;
+     }
      if(finished||!request.active())throw Error('本次付款已结束');
-     phase('probe_published');
-     // 钱包已在线并返回同一请求时无需唤起。唤起一旦安排，先消费本阶段链接再进入付款阶段。
+     published=true;
+     trace.log('published');
      const wakingForPayment=[...requests].some(item=>item.openable==='payment');
-     const wake=received||wakingForPayment?null:new Promise((resolve,reject)=>{
-      if(probeWake){reject(Error('付款前钱包探测失败'));return;}
-      cancelWake=reject;
-      probeWake={request,resolve,reject};
-      sdk.openSimpleDeeplinkIfNeeded();
-     });
-     const [value]=await Promise.all([reply,wake]);
+     if(!received&&!wakingForPayment){
+      // 唤起用于帮助钱包接收请求，探测只由同 ID 回包判定。
+      probeWake={request,open:async url=>{
+       if(finished||received||!request.active())return;
+       try{
+        await openLink(url,request.orderId,'probe');
+        trace.log('link_delivered');
+       }catch{
+        trace.log('link_failed');
+       }
+      }};
+      trace.log('link_requested');
+      try{
+       sdk.openSimpleDeeplinkIfNeeded();
+      }catch{
+       if(probeWake?.request===request)probeWake=undefined;
+       trace.log('link_failed');
+      }
+     }
+     const value=await reply;
      if(value.error||!value.result?.sessionScopes)throw Error('付款前钱包探测失败');
      return value.result;
     })()]);
@@ -85,9 +108,7 @@ export function createWalletSession({openLink}){
     finished=true;
     clearTimeout(timer);
     client.off('message',onMessage);
-    // 若 SDK 的延迟唤起尚未交付，仍用原标记消费它，不分配给下一笔付款。
-    if(probeWake?.request===request)probeWake.request={active:()=>false};
-    cancelWake?.(Error('付款前钱包探测已结束'));
+    if(probeWake?.request===request)probeWake=undefined;
    }
   };
   probing=run().finally(()=>{probing=undefined;});
@@ -115,15 +136,15 @@ export function createWalletSession({openLink}){
   }).catch(error=>{sdkPromise=undefined;throw error;});
  };
  return {
-  async pay({orderId,scope,transaction,createSdk,storage,networks,timeoutMs,active=()=>true,onPhase=()=>{},onDispatch=()=>{},onLateReceipt=async()=>{},onLateFailure=async()=>{}}){
+  async pay({orderId,scope,transaction,createSdk,storage,networks,timeoutMs,deadlineMs=Date.now()+timeoutMs,active=()=>true,onPhase=()=>{},onProbe=()=>{},onDispatch=()=>{},onLateReceipt=async()=>{},onLateFailure=async()=>{}}){
    if(closed)throw Error('付款通信已关闭');
    let reject,timer;
    const failed=new Promise((_,fail)=>{reject=fail;});
-   const request={reject,orderId,openable:false,expired:false,probing:false,active:()=>!closed&&!request.expired&&requests.has(request)&&active()};
+   const request={reject,orderId,openable:false,expired:false,probing:false,active:()=>!closed&&!request.expired&&Date.now()<deadlineMs&&requests.has(request)&&active()};
    requests.add(request);
    const phase=state=>{if(request.active())try{onPhase(state);}catch{}};
    try{
-    const unresolved=new Promise((_,fail)=>{timer=setTimeout(()=>{request.expired=true;fail(Error(request.probing?'付款前钱包未响应':'付款钱包结果待核实'));},timeoutMs);});
+    const unresolved=new Promise((_,fail)=>{timer=setTimeout(()=>{request.expired=true;fail(Error(request.probing?'付款前钱包未响应':'付款钱包结果待核实'));},Math.max(0,deadlineMs-Date.now()));});
     const payment=(async()=>{
      const sdk=await getSdk({createSdk,storage,networks});
      if(!request.active())throw Error('本次付款已结束');
@@ -172,7 +193,11 @@ export function createWalletSession({openLink}){
      phase('probe_requested');
      let live;
      try{
-      live=await verifyWallet(sdk,request,phase);
+      const trace=probeTrace((id,stage,elapsed)=>{
+       if(stage==='published')phase('probe_published');
+       onProbe(id,stage,elapsed);
+      });
+      live=await verifyWallet(sdk,request,trace);
       if(!request.active())throw Error('本次付款已结束');
       if(authorizedAccount(live,scope)!==payer)throw Error('钱包授权已失效');
       phase('probe_ready');
@@ -241,8 +266,13 @@ function authorizedAccount(session,scope){
 }
 
 export const chains=Object.freeze({ethereum:'eip155:1'});
-const walletTimeout=180000;
+export const walletTimeout=160000;
 const probeTimeout=12000;
+function probeTrace(onProbe){
+ const id=globalThis.crypto.randomUUID().replaceAll('-','');
+ const started=Date.now();
+ return {id,log:stage=>onProbe(id,stage,Math.max(0,Date.now()-started))};
+}
 export function selection(value){
  if(!value||Object.keys(value).sort().join()!=='network,package_id,token'||!['USDT','USDC'].includes(value.token)||!Object.hasOwn(chains,value.network)||!/^pkg_[1-9][0-9]{0,14}$/.test(value.package_id)||BigInt(value.package_id.slice(4))*100000n>18446744073709551615n)throw Error('付款选择无效');
  return Object.freeze({...value});
@@ -253,7 +283,7 @@ export function paymentTransaction(value,chosen){
  return Object.freeze({...value});
 }
 // 调用方已签名保存订单；本层只执行其冻结交易并交付该订单回执。 / The caller has signed and saved the order; this layer only executes its frozen transaction and delivers the receipt of the order.
-export async function paymentFlow({ask,orderId,networks,selection:value,transaction:prepared,onPhase,onDispatch,onLateFailure,active=()=>true,createSdk,wallet=metamask,storage,timeoutMs=walletTimeout}){
+export async function paymentFlow({ask,orderId,networks,selection:value,transaction:prepared,onPhase,onProbe,onDispatch,onLateFailure,active=()=>true,createSdk,wallet=metamask,storage,timeoutMs=walletTimeout,deadlineMs}){
  const chosen=selection(value);
  const transaction=paymentTransaction(prepared,chosen);
  if(!active())throw Error('本次付款已结束');
@@ -264,7 +294,7 @@ export async function paymentFlow({ask,orderId,networks,selection:value,transact
   if(saved?.submitted!==true)throw Error('付款回执尚未保存');
   return receipt.txid;
  };
- const receipt=await wallet.pay({orderId,scope:chains[chosen.network],networks,transaction,onPhase,onDispatch,createSdk,storage,timeoutMs,active,onLateReceipt:receive,onLateFailure});
+ const receipt=await wallet.pay({orderId,scope:chains[chosen.network],networks,transaction,onPhase,onDispatch,createSdk,storage,timeoutMs,deadlineMs,active,onProbe,onLateReceipt:receive,onLateFailure});
  return receive(receipt);
 }
 export function connectFailure(error){
@@ -321,22 +351,31 @@ export function cancelPending(orderId){
  return true;
 }
 export function close(){for(const payment of payments.values())payment.cancelled=true;host=undefined;for(const item of pending.values()){clearTimeout(item.timer);item.reject(Error('付款通信已关闭'));}pending.clear();metamask.close();}
-export function start(cfg,{wallet=metamask,createSdk}={}){
- if(!/^top_[0-9a-f]{32}$/.test(cfg.order_id))return Promise.reject(Error('充值订单身份无效'));
- if(host&&host!==cfg.session)return Promise.reject(Error('付款通信会话不匹配'));
- const existing=payments.get(cfg.order_id);if(existing)return existing.promise;
- host=cfg.session;const payment={cancelled:false,sent:false,promise:undefined};payments.set(cfg.order_id,payment);
+function bindHost(session){
+ if(host&&host!==session)throw Error('付款通信会话不匹配');
+ host=session;
  window.CitizenTopup.reply=(session,id,response)=>{
   if(session!==host)return;
   const item=pending.get(id);if(!item)return;pending.delete(id);clearTimeout(item.timer);
   response.ok?item.resolve(response.value):item.reject(Error('付款流程已停止'));
  };
+}
+function reportProbe(orderId,id,stage,elapsed){
+ window.TopupBridge.postMessage(JSON.stringify({session:host,id:++sequence,kind:'probe_phase',
+  order_id:orderId,rpc_id:id,state:stage,elapsed_ms:elapsed}));
+}
+export function start(cfg,{wallet=metamask,createSdk}={}){
+ if(!/^top_[0-9a-f]{32}$/.test(cfg.order_id))return Promise.reject(Error('充值订单身份无效'));
+ const existing=payments.get(cfg.order_id);if(existing)return existing.promise;
+ bindHost(cfg.session);
+ const payment={cancelled:false,sent:false,promise:undefined};payments.set(cfg.order_id,payment);
  const report=error=>{
   if(!payment.cancelled&&host===cfg.session){const failure=connectFailure(error);window.TopupBridge.postMessage(JSON.stringify({session:host,order_id:cfg.order_id,id:++sequence,kind:'error',stage:'submitted',code:failure.error,rpc_code:failure.rpc_code,detail:failure.detail}));}
  };
  payment.promise=(async()=>{
   try{
-   await paymentFlow({ask:(kind,payload)=>ask(kind,payload,cfg.order_id),orderId:cfg.order_id,networks:cfg.networks,selection:cfg.selection,transaction:cfg.transaction,storage,wallet,createSdk,
+   await paymentFlow({ask:(kind,payload)=>ask(kind,payload,cfg.order_id),orderId:cfg.order_id,networks:cfg.networks,selection:cfg.selection,transaction:cfg.transaction,storage,wallet,createSdk,deadlineMs:cfg.deadline_ms,
+    onProbe:(id,stage,elapsed)=>{if(host===cfg.session&&!payment.cancelled)reportProbe(cfg.order_id,id,stage,elapsed);},
     active:()=>!payment.cancelled&&host===cfg.session,onDispatch:()=>{payment.sent=true;},onLateFailure:report,onPhase:state=>{
      if(host===cfg.session&&!payment.cancelled)window.TopupBridge.postMessage(JSON.stringify({session:host,order_id:cfg.order_id,id:++sequence,kind:'phase',state}));
     }});
