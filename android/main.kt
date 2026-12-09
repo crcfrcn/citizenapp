@@ -5,6 +5,7 @@ package com.crcfrcn.citizenapp
 import org.citizen.sdk.*
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 import java.lang.reflect.Modifier
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -41,7 +42,6 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.animation.LinearInterpolator
 import android.widget.ImageView
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -184,15 +184,16 @@ class MainActivity : FlutterFragmentActivity() {
     private var launchArtwork: ImageView? = null
     private var launchChannel: MethodChannel? = null
     private var launchVisibleAt: Long? = null
+    private var launchArtworkDrawn = false
+    private var launchSystemExited = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
     private var launchReady = false
     private var launchFlutterFrame = false
-    private var launchFadeScheduled = false
-    private val launchFade = Runnable {
+    private var launchExitScheduled = false
+    private val launchWithoutSystemSplash = Runnable { onLaunchSystemExit() }
+    private val launchExit = Runnable {
         val artwork = launchArtwork ?: return@Runnable
-        artwork.animate().alpha(0f).setDuration(2_000).setInterpolator(LinearInterpolator()).withEndAction {
-            (artwork.parent as? ViewGroup)?.removeView(artwork)
-            launchArtwork = null
-        }.start()
+        (artwork.parent as? ViewGroup)?.removeView(artwork)
+        launchArtwork = null
     }
     private val launchDisplayListener = object : FlutterUiDisplayListener {
         override fun onFlutterUiDisplayed() {
@@ -210,8 +211,12 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val artwork = LaunchArtwork(this) {
-            launchVisibleAt = SystemClock.uptimeMillis()
-            finishLaunchWhenReady()
+            launchArtworkDrawn = true
+            if (!launchSystemExited) {
+                // 没有系统启动层的重建不会收到退场回调。
+                launchArtwork?.postDelayed(launchWithoutSystemSplash, 500)
+            }
+            markLaunchArtworkVisible()
         }.apply {
             setImageResource(R.drawable.launch_artwork)
             setBackgroundColor(Color.WHITE)
@@ -224,15 +229,39 @@ class MainActivity : FlutterFragmentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         ))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.remove()
+                onLaunchSystemExit()
+            }
+        }
     }
 
-    // 图实际绘制、业务首帧已提交以及最短显示时间三者就绪后再淡出。
+    private fun onLaunchSystemExit() {
+        launchArtwork?.removeCallbacks(launchWithoutSystemSplash)
+        launchSystemExited = true
+        markLaunchArtworkVisible()
+    }
+
+    private fun markLaunchArtworkVisible() {
+        val artwork = launchArtwork ?: return
+        if (!launchArtworkDrawn || !launchSystemExited || launchVisibleAt != null) return
+        // 从没有系统遮挡的下一帧开始计时，不把白底退场算进两秒。
+        artwork.postOnAnimation {
+            if (launchArtwork === artwork && launchVisibleAt == null) {
+                launchVisibleAt = SystemClock.uptimeMillis()
+                finishLaunchWhenReady()
+            }
+        }
+    }
+
+    // 图实际绘制、业务首帧已提交以及最短显示时间三者就绪后直接切换。
     private fun finishLaunchWhenReady() {
         val artwork = launchArtwork ?: return
         val since = launchVisibleAt ?: return
-        if (!launchReady || !launchFlutterFrame || launchFadeScheduled) return
-        launchFadeScheduled = true
-        artwork.postDelayed(launchFade, (since + 2_000 - SystemClock.uptimeMillis()).coerceAtLeast(0))
+        if (!launchReady || !launchFlutterFrame || launchExitScheduled) return
+        launchExitScheduled = true
+        artwork.postDelayed(launchExit, (since + 2_000 - SystemClock.uptimeMillis()).coerceAtLeast(0))
     }
 
     /**
@@ -513,7 +542,7 @@ class MainActivity : FlutterFragmentActivity() {
         flutterEngine.renderer.removeIsDisplayingFlutterUiListener(launchDisplayListener)
         launchChannel?.setMethodCallHandler(null)
         launchChannel = null
-        sdkChannel?.dispose()
+        sdkChannel?.dispose(isFinishing && !isChangingConfigurations)
         sdkChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -524,8 +553,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
     override fun onDestroy() {
         launchArtwork?.let { artwork ->
-            artwork.removeCallbacks(launchFade)
-            artwork.animate().withEndAction(null).cancel()
+            artwork.removeCallbacks(launchExit)
+            artwork.removeCallbacks(launchWithoutSystemSplash)
             (artwork.parent as? ViewGroup)?.removeView(artwork)
         }
         launchArtwork = null
@@ -852,6 +881,39 @@ class TopupHandshakeService : Service() {
 
 /** App现有原生入口只调用正式SDK公共对象；不暴露Core或JNI私有句柄。 */
 // 跨 Flutter 引擎交接同一进程内的 SDK 存储空间。
+// 每个进程只保留一个实例。释放回执之前保留原实例及其关闭进度。
+internal class SdkInstance<T : Any> {
+    private var instance: T? = null
+    private var configuration: String? = null
+    private var closing = false
+
+    @Synchronized fun open(key: String, create: () -> T): T {
+        check(!closing)
+        instance?.let {
+            require(configuration == key)
+            return it
+        }
+        return create().also {
+            instance = it
+            configuration = key
+        }
+    }
+
+    @Synchronized fun closing(): T? = instance.takeIf { closing }
+
+    @Synchronized fun beginClose(value: T) {
+        check(instance === value)
+        closing = true
+    }
+
+    @Synchronized fun released(value: T) {
+        check(instance === value && closing)
+        instance = null
+        configuration = null
+        closing = false
+    }
+}
+
 internal class SdkSessionHandoff private constructor(
     private val previous: CompletableFuture<Void>,
     private val released: CompletableFuture<Void>,
@@ -863,6 +925,8 @@ internal class SdkSessionHandoff private constructor(
             val released = CompletableFuture<Void>()
             return SdkSessionHandoff(tail, released).also { tail = released }
         }
+
+        @Synchronized fun isLatest(page: SdkSessionHandoff): Boolean = tail === page.released
     }
 
     private val accepted = mutableSetOf<CompletableFuture<Void>>()
@@ -897,8 +961,20 @@ internal class SdkSessionHandoff private constructor(
 private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity, engine: FlutterEngine) : DefaultLifecycleObserver {
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newCachedThreadPool()
-    private companion object { val handoffs = SdkSessionHandoff.Queue() }
+    private companion object {
+        const val TRANSFER_DIAGNOSTICS_TAG = "CitizenSdkTx"
+        val transferTraceId = Regex("0x[0-9a-f]{32}")
+        val handoffs = SdkSessionHandoff.Queue()
+        val instance = SdkInstance<CitizenSdk>()
+        val teardown = Executors.newSingleThreadScheduledExecutor()
+        val listener = java.util.concurrent.atomic.AtomicReference<CitizenSdkEvents.Listener?>()
+    }
     private val handoff = handoffs.attach()
+    @Volatile private var eventListener: CitizenSdkEvents.Listener? = null
+    private val openLock = Any()
+    @Volatile private var detached = false
+    private val closeLock = Any()
+    private var closing: CompletableFuture<Any?>? = null
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "citizenapp/sdk")
     private var events: EventChannel.EventSink? = null
     private val sessions = ConcurrentHashMap<String, CitizenSdk>()
@@ -909,6 +985,12 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
     private val queries = ConcurrentHashMap.newKeySet<CompletableFuture<Any?>>()
     private val textures = ConcurrentHashMap<String, TextureRegistry.SurfaceTextureEntry>()
     private val renderer = engine.renderer
+    private fun traceTransfer(id: String?, stage: String, outcome: String = "-") {
+        if (id != null) {
+            Log.d(TRANSFER_DIAGNOSTICS_TAG, "CITIZENAPP_ANDROID_TX_DIAG stage=$stage " +
+                "mono_ns=${SystemClock.elapsedRealtimeNanos()} transfer_id=$id result=$outcome")
+        }
+    }
     init {
         EventChannel(engine.dartExecutor.binaryMessenger,"citizenapp/sdk/events").setStreamHandler(object: EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, sink: EventChannel.EventSink) { events=sink }
@@ -917,43 +999,79 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         activity.lifecycle.addObserver(this)
         channel.setMethodCallHandler { call, result ->
             val args = call.arguments as? Map<*,*> ?: emptyMap<Any,Any>()
+            val transferId = if (call.method == "confirmOnchainTransfer" &&
+                Log.isLoggable(TRANSFER_DIAGNOSTICS_TAG, Log.DEBUG)) {
+                (args["diagnosticTransferId"] as? String)?.takeIf(transferTraceId::matches)
+            } else null
+            traceTransfer(transferId, "android_channel_receive")
             val request = handoff.accept()
             if (request == null) {
-                fail(result, CitizenSdkException(CitizenSdkErrorCode.CANCELLED, "SDK channel is closing"))
+                fail(result, CitizenSdkException(CitizenSdkErrorCode.CANCELLED, "SDK channel is closing"), transferId)
                 return@setMethodCallHandler
             }
             fun reply(value: Any?, error: Throwable?) {
-                if (error != null) fail(result,error) else main.post { result.success(value) }
+                if (error != null) fail(result, error, transferId) else main.post {
+                    traceTransfer(transferId, "android_flutter_result", "success")
+                    result.success(value)
+                }
                 request.complete(null)
             }
             try {
                 if (call.method == "openCapture") {
                     openCapture(args).whenComplete(::reply)
                 } else {
-                    val ready = if (call.method == "open") handoff.beforeOpen().handle<Unit> { _, error ->
+                    val admission = if (call.method == "open") handoff.beforeOpen().thenCompose {
+                        val pending = instance.closing()
+                        if (pending == null) ready(null) else closeInstance(pending)
+                    }.handle<Any?> { _, error ->
                         if (error != null) throw CitizenSdkException(
                             CitizenSdkErrorCode.INTERNAL, "Previous Android SDK session could not be closed",
                         )
-                    } else CompletableFuture.completedFuture(Unit)
-                    ready.thenComposeAsync({ dispatch(call.method,args) }, workers).whenComplete(::reply)
+                        null
+                    } else ready(null)
+                    admission.thenComposeAsync({
+                        traceTransfer(transferId, "android_channel_worker")
+                        dispatch(call.method,args)
+                    }, workers).whenComplete(::reply)
                 }
             } catch (error: Throwable) {
                 reply(null,error)
             }
         }
     }
-    fun dispose() {
+    fun dispose(exiting: Boolean) {
+        val exit = exiting && handoffs.isLatest(handoff)
+        detached = true
+        eventListener?.let { listener.compareAndSet(it, null) }
         activity.lifecycle.removeObserver(this)
         channel.setMethodCallHandler(null)
-        events=null
-        sessions.values.forEach { it.detachActivity(activity) }
+        events = null
+        sessions.values.forEach {
+            runCatching { it.detachActivity(activity) }.onFailure { error -> logCloseFailure("activity", error) }
+        }
         handoff.close {
             val pending = queries.toList() + operations.values.map { it.future }
-            CompletableFuture.allOf(*pending.map { it.handle { _, _ -> null } }.toTypedArray()).thenCompose {
-                CompletableFuture.allOf(*sessions.entries.map { closeSession(it.key,it.value) }.toTypedArray())
-            }
+            CompletableFuture.allOf(*pending.map { it.handle { _, _ -> null } }.toTypedArray()).thenComposeAsync({
+                val session = sessions.entries.singleOrNull()
+                if (session == null) {
+                    CompletableFuture.completedFuture<Void>(null)
+                } else {
+                    val (owner, value) = session
+                    closePageResources(owner).handle { _, error ->
+                        if (error != null) {
+                            logCloseFailure("resources", error)
+                            instance.beginClose(value)
+                        }
+                        exit || error != null
+                    }.thenCompose { release ->
+                        // 失败的关闭仍归进程所有者。下次 open 会续清同一实例。
+                        if (release) closeInstance(value).handle<Void> { _, _ -> null }
+                        else CompletableFuture.completedFuture<Void>(null)
+                    }
+                }
+            }, teardown)
         }.whenComplete { _, error ->
-            if (error != null) Log.e("CitizenSdk", "SDK资源关闭失败")
+            if (error != null) logCloseFailure("detach", error)
             workers.shutdown()
         }
     }
@@ -966,11 +1084,14 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
     private fun block(a:Map<*,*>):CitizenBlockRef { val b=a["block"] as Map<*,*>;return CitizenBlockRef(data(b,"hash"),text(b,"number"),CitizenFinality.valueOf(text(b,"finality").uppercase())) }
     private fun id(owner:String,value:Any):String=java.util.UUID.randomUUID().toString().also { resources[it]=value;resourceOwners[it]=owner }
     private fun emit(owner:String,type:String,fields:Map<String,Any?> = emptyMap()) { main.post {events?.success(mapOf("session" to owner,"type" to type)+fields)} }
-    private fun fail(result:MethodChannel.Result, thrown:Throwable) {
+    private fun fail(result:MethodChannel.Result, thrown:Throwable, transferId: String? = null) {
         var error=thrown
         while((error is java.util.concurrent.CompletionException || error is java.util.concurrent.ExecutionException)&&error.cause!=null)error=error.cause!!
         val native=error as? CitizenSdkException
-        main.post {result.error("citizensdk."+(native?.code?.name?.lowercase() ?: "invalid_argument"),native?.message ?: "App SDK input or result is invalid",mapOf("stage" to (native?.stage?.name?.lowercase() ?: "validation")))}
+        main.post {
+            traceTransfer(transferId, "android_flutter_result", "failed")
+            result.error("citizensdk."+(native?.code?.name?.lowercase() ?: "invalid_argument"),native?.message ?: "App SDK input or result is invalid",mapOf("stage" to (native?.stage?.name?.lowercase() ?: "validation")))
+        }
     }
 
     private fun event(owner:String,value:CitizenSdkEvents.Event) {
@@ -1090,17 +1211,41 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             return ready(mapOf("countryCode" to code,"configurationData" to raw,"info" to json(spec.getJSONObject("properties"))+mapOf("chainId" to network.chainId,"protocolId" to network.protocolId,"genesisHash" to network.genesisHash)))
         }
 
-        if(method=="open") {
-            val owner=text(a,"session");val modules=(a["modules"] as Number).toInt()
-            val selected=if(modules==CitizenSdkModules.QR)null else CitizenSdk.prepareNetwork(activity,a["countryCode"] as? String ?: "CN",modules)
-            val value=CitizenSdk.open(activity, CitizenSdkEvents.Listener { event(owner,it) },modules,selected)
-            sessions[owner]=value
-            main.post {if(activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))value.attachActivity(activity)}
-            return ready(mapOf(
-                "storageScope" to value.storageScope,
-                "lifecycle" to wire(value.lifecycle),
-                "chainDiagnostics" to Log.isLoggable("CitizenSdkTx", Log.DEBUG),
-            ))
+        if (method == "open") {
+            return synchronized(openLock) {
+                if (detached) throw CitizenSdkException(CitizenSdkErrorCode.CANCELLED, "SDK channel is closing")
+                val owner = text(a, "session")
+                check(sessions.isEmpty() || sessions.containsKey(owner))
+                val modules = (a["modules"] as Number).toInt()
+                val country = if (modules == CitizenSdkModules.QR) "" else a["countryCode"] as? String ?: "CN"
+                val route = CitizenSdkEvents.Listener { event(owner, it) }
+                eventListener = route
+                listener.set(route)
+                val value = try {
+                    instance.open("$modules:$country") {
+                        val context = activity.applicationContext
+                        val network = if (country.isEmpty()) null else CitizenSdk.prepareNetwork(context, country, modules)
+                        CitizenSdk.open(context, CitizenSdkEvents.Listener { listener.get()?.onEvent(it) }, modules, network)
+                            .also { Log.i("CitizenSdk", "SDK实例已创建") }
+                    }
+                } catch (error: Throwable) {
+                    listener.compareAndSet(route, null)
+                    throw error
+                }
+                sessions[owner] = value
+                if (detached) listener.compareAndSet(route, null)
+                main.post {
+                    if (!detached && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        value.attachActivity(activity)
+                        Log.i("CitizenSdk", "SDK实例已接入页面")
+                    }
+                }
+                ready(mapOf(
+                    "storageScope" to value.storageScope,
+                    "lifecycle" to wire(value.lifecycle),
+                    "chainDiagnostics" to Log.isLoggable("CitizenSdkTx", Log.DEBUG),
+                ))
+            }
         }
         if(method=="verify")return ready(CitizenSdk.verify(data(a,"accountId"),data(a,"signature"),data(a,"message")))
         if(method=="encodeSigningPayload")return ready(CitizenSdk.encodePayload(payload(a)))
@@ -1144,7 +1289,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "setTorch"->future((owned(owner,text(a,"resource")) as CitizenSdkQrCapture).setTorch(a["enabled"] as Boolean))
             "cancelOperation"->ready(operations[owner+":"+text(a,"request")]?.cancel() ?: false)
             "setWalletPrompt"->{s.setWalletPrompt(text(a,"title"),text(a,"addAccounts"),text(a,"authorize"),text(a,"cancel"));ready(null)}
-            "start"->future(s.start())
+            "start"->if (s.lifecycle == CitizenSdkLifecycle.RUNNING) ready(null) else future(s.start())
             "stop"->future(s.stop())
             "getGenesisHash"->ready(s.getGenesisHash())
             "getCapabilities"->ready(wire(s.getCapabilities()))
@@ -1246,10 +1391,78 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         if(resourceOwners[rid]!=owner)return
         closedResources[rid]=owner;resources.remove(rid);resourceOwners.remove(rid);textures.remove(rid)?.release()
     }
-    private fun closeSession(owner:String,s:CitizenSdk):CompletableFuture<Any?> {
-        val pending=resources.keys.filter {resourceOwners[it]==owner}.map {closeResource(owner,it)}
-        return CompletableFuture.allOf(*pending.toTypedArray()).thenCompose {if(s.lifecycle==CitizenSdkLifecycle.RUNNING)s.stop() else CompletableFuture.completedFuture<Void>(null)}.thenApply {s.close();sessions.remove(owner);closedResources.entries.removeIf {it.value==owner};null}
+    private fun closePageResources(owner: String): CompletableFuture<Void> =
+        CompletableFuture.allOf(*resources.keys.filter { resourceOwners[it] == owner }
+            .map { closeResource(owner, it) }.toTypedArray())
+
+    private fun closeCause(error: Throwable): Throwable = generateSequence(error) {
+        if (it is java.util.concurrent.CompletionException || it is java.util.concurrent.ExecutionException) it.cause else null
+    }.last()
+
+    private fun logCloseFailure(stage: String, error: Throwable) {
+        val cause = closeCause(error)
+        Log.e("CitizenSdk", "SDK关闭失败 stage=$stage code="+((cause as? CitizenSdkException)?.code?.name ?: "OTHER"))
     }
+
+    private fun closeInstance(value: CitizenSdk): CompletableFuture<Any?> = synchronized(closeLock) {
+        closing?.takeUnless { it.isDone }?.let { return@synchronized it }
+        val result = CompletableFuture<Any?>()
+        closing = result
+        teardown.execute { stopForClose(value, result, 0) }
+        result
+    }
+
+    private fun stopForClose(value: CitizenSdk, result: CompletableFuture<Any?>, retry: Int) {
+        fun failed(error: Throwable) {
+            val cause = closeCause(error)
+            if (cause is CitizenSdkException && cause.code == CitizenSdkErrorCode.BUSY && retry < 20) {
+                teardown.schedule({ stopForClose(value, result, retry + 1) }, 50, TimeUnit.MILLISECONDS)
+            } else {
+                logCloseFailure("stop", cause)
+                result.completeExceptionally(cause)
+            }
+        }
+        val stopped = try {
+            if (value.lifecycle == CitizenSdkLifecycle.RUNNING) value.stop()
+            else CompletableFuture.completedFuture<Void>(null)
+        } catch (error: Throwable) {
+            failed(error)
+            return
+        }
+        // stop 的回执可能仍在 SDK 回调线程。只在独立执行器继续释放。
+        stopped.whenCompleteAsync({ _, error ->
+            if (error != null) failed(error)
+            else {
+                instance.beginClose(value)
+                finishClose(value, result, 0)
+            }
+        }, teardown)
+    }
+
+    private fun finishClose(value: CitizenSdk, result: CompletableFuture<Any?>, retry: Int) {
+        try {
+            value.close()
+            instance.released(value)
+            Log.i("CitizenSdk", "SDK实例已释放")
+            result.complete(null)
+        } catch (error: Throwable) {
+            if (error is CitizenSdkException && error.code == CitizenSdkErrorCode.BUSY && retry < 20) {
+                teardown.schedule({ finishClose(value, result, retry + 1) }, 50, TimeUnit.MILLISECONDS)
+            } else {
+                logCloseFailure("release", error)
+                result.completeExceptionally(error)
+            }
+        }
+    }
+
+    private fun closeSession(owner: String, value: CitizenSdk): CompletableFuture<Any?> =
+        closePageResources(owner).thenCompose { closeInstance(value) }.thenApply {
+            sessions.remove(owner, value)
+            closedResources.entries.removeIf { it.value == owner }
+            eventListener?.let { listener.compareAndSet(it, null) }
+            null
+        }
+
     private fun openCapture(a:Map<*,*>):CompletableFuture<Any?> {
         val owner=text(a,"session");val s=sdk(a);val rid=java.util.UUID.randomUUID().toString();val entry=renderer.createSurfaceTexture();textures[rid]=entry;resourceOwners[rid]=owner
         val listener=object:CitizenSdkQrCapture.Listener {

@@ -6,6 +6,7 @@ import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:language/language.dart';
@@ -108,6 +109,7 @@ class _QrScanPageState extends State<QrScanPage> {
       : CitizenQrScanPurpose.generalScan;
   bool _handled = false;
   bool _torchOn = false;
+  int _progress = 0;
   // 页面关闭时置真，阻止结果处理结束后重启相机。 / When the page is closed, it is true to prevent the camera from restarting after the result processing.
   bool _closing = false;
 
@@ -230,6 +232,7 @@ class _QrScanPageState extends State<QrScanPage> {
       return;
     }
     _handled = true;
+    if (_progress != 0) setState(() => _progress = 0);
     _clearScannerFailure();
 
     try {
@@ -558,83 +561,269 @@ class _QrScanPageState extends State<QrScanPage> {
       key: _failureMessenger,
       child: Scaffold(
         appBar: AppBar(title: Text(_titleText), centerTitle: true),
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final scanBoxSize = (constraints.biggest.shortestSide * 0.63)
-                .clamp(0.0, 240.0)
-                .toDouble();
-            final scanBoxOffsetY = -(constraints.maxHeight * 0.13);
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                // 摄像头画面 / Camera picture
-                ScannerView(
-                  qr: _qr,
-                  purpose: _capturePurpose,
-                  onCapture: (capture) {
-                    _capture = capture;
-                    if (_handled || _closing) {
-                      unawaited(capture?.pause());
-                    }
-                  },
-                  onResult: (result) => unawaited(_handleResult(result)),
-                  // 已接收码后，设备的延迟错误不能覆盖当前业务处理结果。 / After receiving the code, the delay error of the device cannot overwrite the current business processing results.
-                  onFailure: (failure) {
-                    if (!_handled) {
-                      _showScannerFailure(failure);
-                    }
-                  },
-                ),
-
-                // 扫描框 + 半透明遮罩 / Scan frame + translucent mask
-                CustomPaint(
-                  painter: _ScanOverlayPainter(
-                    scanBoxSize: scanBoxSize,
-                    offsetY: scanBoxOffsetY,
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-
-                // 扫描框四角装饰（与遮罩使用相同像素偏移） / Scan frame four-corner decoration (use the same pixel offset as the mask)
-                Center(
-                  child: Transform.translate(
-                    offset: Offset(0, scanBoxOffsetY),
-                    child: SizedBox(
-                      width: scanBoxSize,
-                      height: scanBoxSize,
-                      child: CustomPaint(painter: _ScanCornerPainter()),
-                    ),
-                  ),
-                ),
-
-                // 提示文字（扫描框下方） / Prompt text (below the scan box)
-                Center(
-                  child: Transform.translate(
-                    offset: Offset(0, scanBoxOffsetY + scanBoxSize / 2 + 24),
-                    child: Text(
-                      _hintText,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: AppLayout.scaled(context, 14),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // 底部工具栏：相册 + 手电筒 / Toolbar at the bottom: album + flashlight
-                ScanTools(
-                  onGallery: _scanFromGallery,
-                  onTorch: _toggleTorch,
-                  torchOn: _torchOn,
-                ),
-              ],
-            );
-          },
+        body: ScanLayout(
+          hint: _hintText,
+          preview: ScannerView(
+            qr: _qr,
+            purpose: _capturePurpose,
+            onCapture: (capture) {
+              _capture = capture;
+              if (_handled || _closing) {
+                unawaited(capture?.pause());
+              }
+            },
+            onProgress: (progress) {
+              if (!_handled && !_closing && progress != _progress) {
+                setState(() => _progress = progress);
+              }
+            },
+            onResult: (result) => unawaited(_handleResult(result)),
+            // 已接收码后，设备的延迟错误不能覆盖当前业务处理结果。 / After receiving the code, the delay error of the device cannot overwrite the current business processing results.
+            onFailure: (failure) {
+              if (!_handled) {
+                _showScannerFailure(failure);
+              }
+            },
+          ),
+          tools: ScanTools(
+            onGallery: _scanFromGallery,
+            onTorch: _toggleTorch,
+            torchOn: _torchOn,
+            progress: _progress,
+          ),
         ),
       ),
     );
   }
+}
+
+/// Android 根导航根据最上层全屏页面请求方向，扫码页内的弹窗沿用其方向。
+class ScanOrientationObserver extends NavigatorObserver {
+  final _routes = <Route<dynamic>>[];
+  final _scanPages = <ModalRoute<dynamic>>{};
+  bool _scheduled = false;
+  bool? _allowsLandscape;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final index = previousRoute == null ? -1 : _routes.indexOf(previousRoute);
+    _routes.insert(index + 1, route);
+    _sync();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      didRemove(route, previousRoute);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _sync();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (index >= 0) {
+      _routes.removeAt(index);
+      if (newRoute != null) _routes.insert(index, newRoute);
+    } else if (newRoute != null) {
+      _routes.add(newRoute);
+    }
+    _sync();
+  }
+
+  void _setScanPage(ModalRoute<dynamic> route, {required bool active}) {
+    if (active) {
+      _scanPages.add(route);
+    } else {
+      _scanPages.remove(route);
+    }
+    _sync();
+  }
+
+  void _sync() {
+    if (_scheduled) return;
+    _scheduled = true;
+    // 合并同一次导航的路由变化和扫码组件注册，只根据最终前台页面请求方向。
+    scheduleMicrotask(() {
+      _scheduled = false;
+      final page = _routes.reversed.whereType<PageRoute<dynamic>>().firstOrNull;
+      if (page == null && _allowsLandscape == null) return;
+      final landscape = _scanPages.contains(page);
+      if (landscape == _allowsLandscape) return;
+      _allowsLandscape = landscape;
+      unawaited(_requestOrientation(landscape));
+    });
+  }
+
+  Future<void> _requestOrientation(bool landscape) async {
+    try {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        if (landscape) ...[
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      ]);
+    } on PlatformException catch (error) {
+      debugPrint('scan_orientation: ${error.code}');
+    }
+  }
+
+  void dispose() {
+    _routes.clear();
+    _scanPages.clear();
+    _sync();
+  }
+}
+
+/// 通用扫码和签名响应共用取景框、用途提示和工具区布局。
+class ScanLayout extends StatefulWidget {
+  const ScanLayout({
+    super.key,
+    required this.preview,
+    required this.hint,
+    required this.tools,
+  });
+
+  final Widget preview;
+  final String hint;
+  final ScanTools tools;
+
+  @override
+  State<ScanLayout> createState() => _ScanLayoutState();
+}
+
+class _ScanLayoutState extends State<ScanLayout> {
+  ScanOrientationObserver? _orientation;
+  ModalRoute<dynamic>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final orientation = context.watch<ScanOrientationObserver?>();
+    final route = orientation == null ? null : ModalRoute.of(context);
+    if (identical(orientation, _orientation) && identical(route, _route)) {
+      return;
+    }
+    final previous = _route;
+    if (previous != null) _orientation?._setScanPage(previous, active: false);
+    _orientation = orientation;
+    _route = route;
+    if (route != null) orientation?._setScanPage(route, active: true);
+  }
+
+  @override
+  void dispose() {
+    final route = _route;
+    if (route != null) _orientation?._setScanPage(route, active: false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final safe = MediaQuery.paddingOf(context);
+    final guide = Text(
+      widget.hint,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: Colors.white70,
+        fontSize: AppLayout.scaled(context, 14),
+      ),
+    );
+    return ColoredBox(
+      color: landscape ? Colors.black : Colors.transparent,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final toolWidth = ((constraints.maxWidth - safe.horizontal) * 0.4)
+              .clamp(0.0, 280.0)
+              .toDouble();
+          return Stack(
+            children: [
+              Positioned.fill(
+                left: landscape ? safe.left : 0,
+                right: landscape ? safe.right + toolWidth + 16 : 0,
+                bottom: landscape ? safe.bottom : 0,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // 始终保留相机视图在树中的位置，旋转时继续用原采集会话。
+                    widget.preview,
+                    if (landscape)
+                      Column(
+                        children: [
+                          Expanded(child: _frame(landscape)),
+                          ColoredBox(
+                            color: Colors.black,
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                                child: guide,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      _frame(landscape, guide: guide),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 0,
+                bottom: landscape ? safe.bottom : 0,
+                left: landscape ? null : 0,
+                right: landscape ? safe.right : 0,
+                width: landscape ? toolWidth : null,
+                child: widget.tools,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _frame(bool landscape, {Widget? guide}) => LayoutBuilder(
+    builder: (context, constraints) {
+      final shortestSide = constraints.biggest.shortestSide;
+      final size = (landscape ? shortestSide - 16 : shortestSide * 0.63)
+          .clamp(0.0, 240.0)
+          .toDouble();
+      final offset = landscape ? 0.0 : -(constraints.maxHeight * 0.13);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(
+            painter: _ScanOverlayPainter(scanBoxSize: size, offsetY: offset),
+          ),
+          Center(
+            child: Transform.translate(
+              offset: Offset(0, offset),
+              child: SizedBox.square(
+                dimension: size,
+                child: CustomPaint(painter: _ScanCornerPainter()),
+              ),
+            ),
+          ),
+          if (guide != null)
+            Center(
+              child: Transform.translate(
+                offset: Offset(0, offset + size / 2 + 24),
+                child: guide,
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 // 扫描框半透明遮罩 / Scan frame translucent mask
@@ -778,11 +967,13 @@ class ScanTools extends StatelessWidget {
     required this.onGallery,
     required this.onTorch,
     required this.torchOn,
+    this.progress = 0,
   });
 
   final VoidCallback onGallery;
   final VoidCallback onTorch;
   final bool torchOn;
+  final int progress;
 
   static const _surface = Color(0xff1c2333);
   static const _border = Color(0xff30363d);
@@ -799,7 +990,14 @@ class ScanTools extends StatelessWidget {
       style: TextButton.styleFrom(
         foregroundColor: active ? _active : Colors.white,
         minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        visualDensity: VisualDensity.standard,
+        textStyle: const TextStyle(
+          fontSize: 12,
+          height: 20 / 14,
+          fontWeight: FontWeight.w400,
+          letterSpacing: 0.25,
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -822,59 +1020,65 @@ class ScanTools extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final language = Language.of(context);
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppLayout.scaled(context, 48),
-            0,
-            AppLayout.scaled(context, 48),
-            12,
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: _surface.withAlpha(220),
-                borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                border: Border.all(color: _border),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    _button(
-                      Icons.photo_library_outlined,
-                      language.gallery,
-                      onGallery,
-                    ),
-                    const SizedBox(
-                      width: 1,
-                      height: 32,
-                      child: ColoredBox(color: _border),
-                    ),
-                    _button(
-                      torchOn
-                          ? Icons.flashlight_on_rounded
-                          : Icons.flashlight_off_outlined,
-                      torchOn
-                          ? MaterialLocalizations.of(context).closeButtonLabel
-                          : language.flashlight,
-                      onTorch,
-                      active: torchOn,
-                    ),
-                  ],
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final controls = Padding(
+      padding: landscape
+          ? const EdgeInsets.only(bottom: 12)
+          : const EdgeInsets.fromLTRB(48, 0, 48, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (progress > 0 && progress < 100)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  language.receivingQrCode(progress.toString()),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13, color: Colors.white),
                 ),
               ),
             ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            decoration: BoxDecoration(
+              color: _surface.withAlpha(220),
+              borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: [
+                _button(
+                  Icons.photo_library_outlined,
+                  language.gallery,
+                  onGallery,
+                ),
+                const SizedBox(
+                  width: 1,
+                  height: 32,
+                  child: ColoredBox(color: _border),
+                ),
+                _button(
+                  torchOn
+                      ? Icons.flashlight_on_rounded
+                      : Icons.flashlight_off_outlined,
+                  torchOn
+                      ? MaterialLocalizations.of(context).closeButtonLabel
+                      : language.flashlight,
+                  onTorch,
+                  active: torchOn,
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
+    );
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: landscape ? controls : SafeArea(top: false, child: controls),
     );
   }
 }
@@ -891,12 +1095,14 @@ class ScannerView extends StatefulWidget {
     required this.qr,
     required this.purpose,
     required this.onResult,
+    this.onProgress,
     this.onFailure,
     this.onCapture,
   });
   final CitizenSdk qr;
   final CitizenQrScanPurpose purpose;
   final ValueChanged<CitizenQrScanResult> onResult;
+  final ValueChanged<int>? onProgress;
   final ValueChanged<ScannerFailure>? onFailure;
   final ValueChanged<CitizenQrCapture?>? onCapture;
   @override
@@ -905,7 +1111,6 @@ class ScannerView extends StatefulWidget {
 
 class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
   CitizenQrCapture? _capture;
-  int _progress = 0;
   Future<void>? _opening;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   int _generation = 0;
@@ -944,7 +1149,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
           return;
         }
         _capture = capture;
-        _progress = 0;
+        widget.onProgress?.call(0);
         _subscriptions.add(
           capture.results.listen((result) {
             if (mounted && generation == _generation) {
@@ -966,7 +1171,7 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
         _subscriptions.add(
           capture.progressChanges.listen((value) {
             if (mounted && generation == _generation) {
-              setState(() => _progress = value);
+              widget.onProgress?.call(value);
             }
           }),
         );
@@ -1096,30 +1301,9 @@ class _ScannerViewState extends State<ScannerView> with WidgetsBindingObserver {
             ],
           ),
         ),
-        // 识别进度独立放在摄像画面外的底部，不遮挡二维码。 / The identification progress is placed independently at the bottom outside the camera screen without covering the QR code.
-        ColoredBox(
-          color: const Color(0xff000000),
-          child: SizedBox(
-            height: 32,
-            child: Center(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _progress > 0 && _progress < 100
-                      ? Language.of(
-                          context,
-                        ).receivingQrCode((_progress).toString())
-                      : '',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textTertiary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        // 竖屏保留原相机取景比例，横屏左侧供取景框使用完整高度。
+        if (MediaQuery.orientationOf(context) == Orientation.portrait)
+          const SizedBox(height: 32, child: ColoredBox(color: Colors.black)),
       ],
     );
   }

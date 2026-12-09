@@ -986,6 +986,9 @@ final class WalletTransactionHistoryService {
         status == CitizenTransactionHistoryStatus.finalizedSuccess ||
         status == CitizenTransactionHistoryStatus.finalizedFailed ||
         status == CitizenTransactionHistoryStatus.poolRejected;
+    final diagnosticSdk = sdk is CitizenSdk && sdk.transferDiagnosticsEnabled
+        ? sdk
+        : null;
     Future<void> save(CitizenTransactionHistoryRecord record) async {
       if (!_current(epoch)) return;
       if (record.executionId != transfer.transferId ||
@@ -1010,6 +1013,16 @@ final class WalletTransactionHistoryService {
           ? null
           : notification ??= Future.sync(() => onSigned(record));
       final write = () async {
+        final timer = diagnosticSdk != null ? (Stopwatch()..start()) : null;
+        final fields =
+            'execution_id=${record.executionId} '
+            'tx_hash=${record.transactionHash} status=${record.status.name}';
+        diagnosticSdk?.traceTransfer(
+          transfer.transferId,
+          'dart_history_projection_start',
+          fields,
+        );
+        var saved = false;
         try {
           await LocalTxStore.applyExecution(
             record,
@@ -1018,8 +1031,17 @@ final class WalletTransactionHistoryService {
             toAddress: transfer.recipientAddress,
             txNote: transfer.remark,
           );
+          saved = true;
         } on Object {
           AppLog.d('[TransactionHistory] submission_projection_failed');
+        } finally {
+          if (timer != null) {
+            diagnosticSdk?.traceTransfer(
+              transfer.transferId,
+              'dart_history_projection_end',
+              '$fields success=$saved elapsed_us=${timer.elapsedMicroseconds}',
+            );
+          }
         }
       }();
       final complete = () async {
@@ -1049,6 +1071,10 @@ final class WalletTransactionHistoryService {
       }
     }
 
+    diagnosticSdk?.traceTransfer(
+      transfer.transferId,
+      'dart_history_subscribe_start',
+    );
     final subscription = sdk
         .watchOnchainTransfer(transfer)
         .asyncMap(save)
@@ -1057,6 +1083,10 @@ final class WalletTransactionHistoryService {
           onError: (Object _) =>
               AppLog.d('[TransactionHistory] submission_watch_failed'),
         );
+    diagnosticSdk?.traceTransfer(
+      transfer.transferId,
+      'dart_history_subscribe_end',
+    );
     try {
       return await execute();
     } finally {

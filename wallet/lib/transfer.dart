@@ -689,6 +689,11 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
     }
     final toAddress = preview.recipientAddress;
     final feeFen = preview.feeFen;
+    final diagnosticSdk = sdk is CitizenSdk && sdk.transferDiagnosticsEnabled
+        ? sdk
+        : null;
+    void trace(String stage, [String fields = '']) =>
+        diagnosticSdk?.traceTransfer(preview.transferId, stage, fields);
 
     // 收起焦点与软键盘:确认弹窗关闭时 Flutter 会把焦点还给之前的输入框、 / Close the focus and soft keyboard: Flutter will return the focus to the previous input box when the confirmation pop-up window is closed,
     // 误弹一次键盘(紧接着就是生物识别,键盘纯属多余)。进入确认流程即失焦, / I accidentally played the keyboard once (then it was biometric identification, and the keyboard was purely redundant). When you enter the confirmation process, you will lose focus.
@@ -750,12 +755,16 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
             ),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () {
+              trace('dart_confirm_click');
+              Navigator.pop(dialogContext, true);
+            },
             child: Text(Language.of(dialogContext).confirmTransfer),
           ),
         ],
       ),
     );
+    if (confirmed == true) trace('dart_confirm_dialog_resumed');
     if (confirmed != true || !mounted || !matchesForm()) {
       await release(preview.transferId);
       return;
@@ -789,6 +798,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       );
       if (feedback == null) return false;
       if (feedback.succeeded) _clearTransferForm();
+      trace(
+        'dart_feedback_requested',
+        'source=history success=${feedback.succeeded} tx_hash=${observedRecord?.transactionHash ?? '-'}',
+      );
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(feedback.message)));
@@ -829,7 +842,9 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
           }
         },
         execute: () async {
+          trace('dart_confirm_dispatch');
           final started = await sdk.confirmOnchainTransfer(preview.transferId);
+          trace('dart_confirm_return', 'execution_id=${started.executionId}');
           confirmationAccepted = true;
           return completeCitizenTransaction(
             started,
@@ -859,6 +874,10 @@ class _OnchainPaymentPanelState extends State<OnchainPaymentPanel>
       }
 
       final txHash = '0x${_toHex(completed.transactionHash)}';
+      trace(
+        'dart_feedback_requested',
+        'source=confirm tx_hash=$txHash resolution=${completed.resolution.name}',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_executionMessage(completed, txHash))),
       );

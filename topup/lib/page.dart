@@ -616,6 +616,7 @@ class _TopupDetailsState extends State<TopupDetails> {
               'payment_failed' => '付款链验证未通过，请核实原交易',
               'issuance_request_unresolved' => '服务端受理结果待核实',
               'arrival_unresolved' => '本机尚未核实公民币到账',
+              'wallet_probe_failed' => 'MetaMask 未通过付款前检查，本单未发送付款请求',
               'wallet_unauthorized' => '钱包授权已失效，请重新发起充值并完成 MetaMask 授权',
               _ => '付款结果尚未核实，请保留原交易',
             },

@@ -533,7 +533,12 @@ class AppLog {
       return false;
     }
     if (detail != null &&
-        !const {'wallet_timeout', 'receipt_invalid'}.contains(detail)) {
+        !const {
+          'wallet_timeout',
+          'receipt_invalid',
+          'probe_timeout',
+          'probe_failed',
+        }.contains(detail)) {
       return false;
     }
     try {
@@ -599,6 +604,12 @@ class AppLog {
       'ios_cancel_not_background',
       'android_hold_unavailable',
       'session_reused',
+      'probe_requested',
+      'probe_published',
+      'probe_link_delivered',
+      'probe_link_failed',
+      'probe_ready',
+      'probe_failed',
       'transaction_requested',
       'result_received',
       'bridge_received',

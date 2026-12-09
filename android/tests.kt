@@ -186,13 +186,28 @@ class SquareMediaChannelInstrumentedTest {
 @RunWith(AndroidJUnit4::class)
 class AppFlowInstrumentedTest {
     @Test fun startupGateSurvivesRelaunch() {
-        launch()
+        val activity = launch()
         val gate = ready()
-        launch()
-        assertEquals("Activity重建后启动门禁不一致", gate, ready())
+        val pid = android.os.Process.myPid()
+        instrumentation.runOnMainSync { activity.recreate() }
+        await { activity.isDestroyed }
+        assertEquals("Activity 重建不得更换进程", pid, android.os.Process.myPid())
+        assertEquals("Activity 重建后启动门禁不一致", gate, ready())
     }
 
     @Test fun sdkHandoffWaitsForRequestsAndStopsOnCloseFailure() {
+        val slot = SdkInstance<Any>()
+        val first = slot.open("wallet") { Any() }
+        assertSame(first, slot.open("wallet") { error("重建必须接回原实例") })
+        slot.beginClose(first)
+        assertSame(first, slot.closing())
+        assertTrue(runCatching { slot.open("wallet") { error("释放前不得创建") } }.isFailure)
+        assertSame(first, slot.closing())
+        slot.released(first)
+        val second = Any()
+        assertSame(second, slot.open("wallet") { second })
+        assertTrue(first !== second)
+
         val queue = SdkSessionHandoff.Queue()
         val old = queue.attach()
         val inFlight = old.accept()!!
@@ -261,12 +276,12 @@ class AppFlowInstrumentedTest {
         internal val instrumentation get() = InstrumentationRegistry.getInstrumentation()
         internal val context get() = instrumentation.targetContext
         internal const val packageName = "com.crcfrcn.citizenapp"
-        internal fun launch() {
+        internal fun launch(): android.app.Activity {
             assertEquals(packageName, context.packageName)
             assertEquals("必须使用Release目标", 0, context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE)
             val intent = context.packageManager.getLaunchIntentForPackage(packageName)!!
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            instrumentation.startActivitySync(intent)
+            return instrumentation.startActivitySync(intent)
         }
         internal fun nodes(): List<AccessibilityNodeInfo> {
             val result = mutableListOf<AccessibilityNodeInfo>()

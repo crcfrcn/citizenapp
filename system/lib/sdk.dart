@@ -1183,6 +1183,10 @@ final class CitizenSdkDiagnostic {
     'ADMISSION',
     'LOCAL_READ',
     'RESULT_READY',
+    'SDK_RESULT',
+    'SWIFT_ENCODE',
+    'DART_DECODE',
+    'RESOURCE_RELEASE',
     'RESTORE',
     'BEGIN',
     'PUBLISH_BEGIN',
@@ -2439,6 +2443,22 @@ class CitizenSdk implements CitizenOnchainTransfers {
   final CitizenStorageScope? storageScope;
   final CitizenBalanceStorage? _balanceStorage;
   final bool _chainDiagnostics;
+  bool get transferDiagnosticsEnabled =>
+      (Platform.isIOS || Platform.isAndroid) && _chainDiagnostics;
+
+  void traceTransfer(String id, String stage, [String fields = '']) {
+    if (transferDiagnosticsEnabled) _transferDiagnostic(id, stage, fields);
+  }
+
+  static final _transferDiagnosticId = RegExp(r'^0x[0-9a-f]{32}$');
+  static void _transferDiagnostic(String id, String stage, String fields) {
+    if (!_transferDiagnosticId.hasMatch(id)) return;
+    debugPrintSynchronously(
+      'CITIZENAPP_TX_DIAG at_us=${DateTime.now().microsecondsSinceEpoch} '
+      'stage=$stage transfer_id=$id $fields',
+    );
+  }
+
   final _events = StreamController<CitizenSdkEvent>.broadcast();
   final _pending = <String, void Function(Map<String, Object?>)>{};
   final _captures = <String, CitizenQrCapture>{};
@@ -2462,8 +2482,6 @@ class CitizenSdk implements CitizenOnchainTransfers {
 
   CitizenSdkLifecycle _lifecycle = CitizenSdkLifecycle.created;
   CitizenSdkLifecycle get lifecycle => _lifecycle;
-  CitizenBlockRef? _latestKnownFinalized;
-  CitizenBlockRef? get latestKnownFinalized => _latestKnownFinalized;
   Stream<CitizenSdkEvent> get events => _events.stream;
   late final balances = CitizenBalances(
     scope: storageScope ?? (throw _failure(4)),
@@ -2500,30 +2518,63 @@ class CitizenSdk implements CitizenOnchainTransfers {
       List.unmodifiable(_diagnostics);
   static Future<Object?> _raw(String method, Map<String, Object?> args) async {
     final timer = Stopwatch()..start();
+    final transferId = method == 'confirmOnchainTransfer'
+        ? args['diagnosticTransferId'] as String?
+        : null;
+    if (transferId != null) {
+      _transferDiagnostic(transferId, 'dart_channel_send', '');
+    }
     try {
       final result = await _channel.invokeMethod<Object?>(method, args);
+      if (transferId != null) {
+        _transferDiagnostic(
+          transferId,
+          'dart_channel_receive',
+          'result=success elapsed_us=${timer.elapsedMicroseconds}',
+        );
+      }
       _record(method, null, timer.elapsedMilliseconds);
       return result;
     } on PlatformException catch (error) {
       final failure = _platformError(error, method);
+      if (transferId != null) {
+        _transferDiagnostic(
+          transferId,
+          'dart_channel_receive',
+          'result=failed code=${failure.code.name} error_stage=${failure.stage.name} '
+              'elapsed_us=${timer.elapsedMicroseconds}',
+        );
+      }
       _record(method, failure, timer.elapsedMilliseconds);
       throw failure;
     }
   }
 
-  static void _record(String method, CitizenSdkException? error, int elapsed) {
+  static void _record(
+    String method,
+    CitizenSdkException? error,
+    int elapsed, {
+    String phase = 'COMPLETE',
+    String point = 'NONE',
+  }) {
     if (!CitizenSdkDiagnostic.methods.contains(method)) return;
     _diagnostics.add(
       CitizenSdkDiagnostic._(
         method,
-        'COMPLETE',
+        phase,
         error == null ? 0 : error.code.index + 1,
         error == null ? 0 : error.stage.index + 1,
-        'NONE',
+        point,
         elapsed,
       ),
     );
-    if (_diagnostics.length > 128) _diagnostics.removeAt(0);
+    if (_diagnostics.length > 128) {
+      // 连接状态的正常轮询不得淹没本地钱包故障。
+      final poll = _diagnostics.indexWhere(
+        (row) => row.method == 'getSyncStatus' && row.code == 0,
+      );
+      _diagnostics.removeAt(poll < 0 ? 0 : poll);
+    }
   }
 
   void _retireResource(String id) {
@@ -2706,11 +2757,9 @@ class CitizenSdk implements CitizenOnchainTransfers {
       case 'walletChanged':
         event = CitizenSdkWalletChanged(sequence: sequence);
       case 'finalizedBlockChanged':
-        final finalized = _readBlock(value['finalized']);
-        _latestKnownFinalized = finalized;
         event = CitizenSdkFinalizedBlockChanged(
           sequence: sequence,
-          finalized: finalized,
+          finalized: _readBlock(value['finalized']),
         );
       case 'lifecycleChanged':
         _lifecycle = _choice(CitizenSdkLifecycle.values, value['lifecycle']);
@@ -2736,22 +2785,53 @@ class CitizenSdk implements CitizenOnchainTransfers {
     Map<String, Object?> args,
     T Function(Object?) decode, {
     void Function()? onAdmissionError,
+    Future<void> Function(Object?)? onDecodeError,
   }) {
     final request = 'r${++_nextRequest}', completed = Completer<T>();
+    final diagnose = name == 'inspectWallets' || name == 'getWalletState';
+    final timer = Stopwatch()..start();
+
+    void record(String phase, String point, [Object? error]) {
+      if (!diagnose) return;
+      _record(
+        name,
+        error is CitizenSdkException
+            ? error
+            : error == null
+            ? null
+            : _failure(9, 'SDK结果结构无效'),
+        timer.elapsedMilliseconds,
+        phase: phase,
+        point: point,
+      );
+    }
+
     _pending[request] = (value) async {
+      var point = 'SDK_RESULT';
+      final raw = value['value'];
       try {
         if (value['error'] != null) {
           final error = _map(value['error']);
+          if (error['point'] == 'SWIFT_ENCODE') {
+            record('COMPLETE', point);
+            point = 'SWIFT_ENCODE';
+          }
           throw _platformError(
             PlatformException(
               code: 'citizensdk.${error['code']}',
               message: error['message'] as String?,
               details: error,
             ),
-            'operation',
+            diagnose ? name : 'operation',
           );
         }
-        final decoded = decode(value['value']);
+        record('COMPLETE', point);
+        if (value['point'] == 'SWIFT_ENCODE') {
+          record('COMPLETE', 'SWIFT_ENCODE');
+        }
+        point = 'DART_DECODE';
+        final decoded = decode(raw);
+        record('DECODE', point);
         if (decoded is CitizenWalletState &&
             decoded.removedAccountIds.isNotEmpty &&
             network != null) {
@@ -2759,12 +2839,18 @@ class CitizenSdk implements CitizenOnchainTransfers {
         }
         completed.complete(decoded);
       } catch (error, trace) {
-        completed.completeError(
-          error is TypeError || error is FormatException
-              ? _failure(9, 'SDK结果结构无效')
-              : error,
-          trace,
-        );
+        final failure = error is TypeError || error is FormatException
+            ? _failure(9, 'SDK结果结构无效')
+            : error;
+        record(point == 'DART_DECODE' ? 'DECODE' : 'COMPLETE', point, failure);
+        if (point == 'DART_DECODE' && onDecodeError != null) {
+          try {
+            await onDecodeError(raw);
+          } catch (cleanupError) {
+            record('COMPLETE', 'RESOURCE_RELEASE', cleanupError);
+          }
+        }
+        completed.completeError(failure, trace);
       }
     };
     final admission = _call('operation', {
@@ -2773,12 +2859,23 @@ class CitizenSdk implements CitizenOnchainTransfers {
       ...args,
     });
     unawaited(
-      admission.catchError((Object error, StackTrace trace) {
-        onAdmissionError?.call();
-        _pending.remove(request);
-        if (!completed.isCompleted) completed.completeError(error, trace);
-        return null;
-      }),
+      admission.then<void>(
+        (_) => record('ADMISSION', 'ADMISSION'),
+        onError: (Object error, StackTrace trace) {
+          final failure = diagnose && error is CitizenSdkException
+              ? CitizenSdkException(
+                  code: error.code,
+                  stage: error.stage,
+                  message: error.message,
+                  method: name,
+                )
+              : error;
+          record('ADMISSION', 'ADMISSION', failure);
+          onAdmissionError?.call();
+          _pending.remove(request);
+          if (!completed.isCompleted) completed.completeError(failure, trace);
+        },
+      ),
     );
     return CitizenSdkOperation(
       operationId: request,
@@ -3081,15 +3178,24 @@ class CitizenSdk implements CitizenOnchainTransfers {
     {},
     (raw) => _readWallet(raw, diagnose: Platform.isIOS),
   );
-  CitizenSdkOperation<CitizenWalletInspection> inspectWallets() =>
-      _operation('inspectWallets', {}, (raw) {
-        final v = _map(raw);
-        return CitizenWalletInspection._(
-          this,
-          v['resource'] as String,
-          _readWallet(v['state']),
-        );
-      });
+  CitizenSdkOperation<CitizenWalletInspection> inspectWallets() => _operation(
+    'inspectWallets',
+    {},
+    (raw) {
+      final v = _map(raw);
+      return CitizenWalletInspection._(
+        this,
+        v['resource'] as String,
+        _readWallet(v['state']),
+      );
+    },
+    onDecodeError: (raw) async {
+      // 解码失败没有 Dart 资源对象，仍用原资源 ID 归还 Swift 检查结果。
+      if (raw case {'resource': final String id}) {
+        await _call('closeResource', {'resource': id});
+      }
+    },
+  );
   Future<CitizenWalletInputValidation> validatePassword(
     String password,
   ) async =>
@@ -3303,13 +3409,37 @@ class CitizenSdk implements CitizenOnchainTransfers {
 
   @override
   Future<CitizenTransactionExecution> confirmOnchainTransfer(String id) async {
-    final result = _readTransaction(
-      await _call('confirmOnchainTransfer', {
-        'request': _transferRequest('confirm', id: id),
-      }),
-    );
-    if (result.executionId != id) throw _failure(9);
-    return result;
+    traceTransfer(id, 'dart_sdk_confirm_start');
+    final timer = transferDiagnosticsEnabled ? (Stopwatch()..start()) : null;
+    try {
+      final result = _readTransaction(
+        await _call('confirmOnchainTransfer', {
+          'request': _transferRequest('confirm', id: id),
+          if (transferDiagnosticsEnabled) 'diagnosticTransferId': id,
+        }),
+      );
+      if (result.executionId != id) throw _failure(9);
+      if (timer != null) {
+        final details = result is CitizenTransactionExecutionCompleted
+            ? 'tx_hash=${_hexText(result.transactionHash)} resolution=${result.resolution.name}'
+            : 'resolution=external_signing';
+        traceTransfer(
+          id,
+          'dart_sdk_confirm_end',
+          'execution_id=${result.executionId} result=success elapsed_us=${timer.elapsedMicroseconds} $details',
+        );
+      }
+      return result;
+    } catch (_) {
+      if (timer != null) {
+        traceTransfer(
+          id,
+          'dart_sdk_confirm_end',
+          'result=failed elapsed_us=${timer.elapsedMicroseconds}',
+        );
+      }
+      rethrow;
+    }
   }
 
   @override

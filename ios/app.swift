@@ -543,35 +543,106 @@ import UserNotifications
 
 // 钱包回跳的场景处理与应用入口同属一个原生源文件。 / The scene processing of the wallet bounce belongs to the same native source file as the application entrance.
 class SceneDelegate: FlutterSceneDelegate {
+  private var snapshotArtwork: UIView?
+  private var launchWindow: UIWindow?
+  private var launchDisplayLink: CADisplayLink?
+  private var launchVisibleAt: DispatchTime?
+  private var launchFrameReady = false
+  private var launchExit: DispatchWorkItem?
+
+  private func launchArtworkController() -> UIViewController? {
+    guard let name = Bundle.main.object(forInfoDictionaryKey: "UILaunchStoryboardName") as? String,
+          !name.isEmpty else { return nil }
+    return UIStoryboard(name: name, bundle: .main).instantiateInitialViewController()
+  }
+
   override func scene(
     _ scene: UIScene,
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
-    guard let controller = window?.rootViewController as? FlutterViewController,
-          let image = UIImage(named: "CitizenLaunchArtwork.png") else { return }
+    guard let window, let windowScene = scene as? UIWindowScene,
+          let controller = window.rootViewController as? FlutterViewController,
+          let artwork = launchArtworkController() else { return }
 
-    // 保持与原生 LaunchScreen 相同的整图与比例，只动画这一张图片。
-    let artwork = UIImageView(image: image)
-    artwork.frame = controller.view.bounds
-    artwork.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    artwork.contentMode = .scaleAspectFit
-    artwork.backgroundColor = .white
-    artwork.isUserInteractionEnabled = true
-    controller.view.addSubview(artwork)
+    // 继续显示系统首屏的 storyboard，避免 Flutter 的根视图就绪时盖住启动画面。
+    let overlay = UIWindow(windowScene: windowScene)
+    overlay.frame = window.frame
+    overlay.windowLevel = UIWindow.Level(rawValue: window.windowLevel.rawValue + 1)
+    overlay.rootViewController = artwork
+    launchWindow = overlay
+    overlay.isHidden = false
     controller.splashScreenView = nil
-    let earliest = DispatchTime.now() + .seconds(2)
-    controller.setFlutterViewDidRenderCallback { [weak artwork] in
-      DispatchQueue.main.asyncAfter(deadline: earliest) { [weak artwork] in
-        guard let artwork, artwork.superview != nil else { return }
-        UIView.animate(withDuration: 2, delay: 0, options: .curveLinear) {
-          artwork.alpha = 0
-        } completion: { _ in
-          artwork.removeFromSuperview()
-        }
-      }
+    controller.setFlutterViewDidRenderCallback { [weak self] in
+      guard let self else { return }
+      launchFrameReady = true
+      finishLaunchWhenReady()
     }
+    if scene.activationState == .foregroundActive { trackLaunchVisibility() }
+  }
+
+  override func sceneDidBecomeActive(_ scene: UIScene) {
+    super.sceneDidBecomeActive(scene)
+    trackLaunchVisibility()
+  }
+
+  private func trackLaunchVisibility() {
+    guard launchWindow != nil, launchVisibleAt == nil, launchDisplayLink == nil else { return }
+    let link = CADisplayLink(target: self, selector: #selector(markLaunchVisible(_:)))
+    launchDisplayLink = link
+    link.add(to: .main, forMode: .common)
+  }
+
+  @objc private func markLaunchVisible(_ link: CADisplayLink) {
+    link.invalidate()
+    launchDisplayLink = nil
+    guard launchWindow?.windowScene?.activationState == .foregroundActive else { return }
+    // 从激活后的显示刷新开始计时，预留下一次画面提交。
+    launchVisibleAt = DispatchTime.now() + link.duration
+    finishLaunchWhenReady()
+  }
+
+  private func finishLaunchWhenReady() {
+    guard launchWindow != nil, let since = launchVisibleAt,
+          launchFrameReady, launchExit == nil else { return }
+    let exit = DispatchWorkItem { [weak self] in
+      self?.launchWindow?.isHidden = true
+      self?.launchWindow = nil
+      self?.launchExit = nil
+    }
+    launchExit = exit
+    // 场景激活后系统仍可能完成启动过渡，留出 250ms 保护完整画面的两秒下限。
+    DispatchQueue.main.asyncAfter(deadline: since + .milliseconds(2250), execute: exit)
+  }
+
+  override func sceneWillResignActive(_ scene: UIScene) {
+    super.sceneWillResignActive(scene)
+    // 在系统保存后台快照前声明下次启动优先使用当前 storyboard。
+    UIApplication.shared.ignoreSnapshotOnNextApplicationLaunch()
+    launchDisplayLink?.invalidate()
+    launchDisplayLink = nil
+    launchExit?.cancel()
+    launchExit = nil
+    launchVisibleAt = nil
+  }
+
+  override func sceneDidEnterBackground(_ scene: UIScene) {
+    super.sceneDidEnterBackground(scene)
+    // 若系统仍取快照，快照复用同一个 storyboard 和窗口坐标。
+    if snapshotArtwork == nil, let window, let artwork = launchArtworkController()?.view {
+      artwork.frame = window.bounds
+      artwork.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      window.addSubview(artwork)
+      artwork.layoutIfNeeded()
+      snapshotArtwork = artwork
+    }
+  }
+
+  override func sceneWillEnterForeground(_ scene: UIScene) {
+    snapshotArtwork?.removeFromSuperview()
+    snapshotArtwork = nil
+    super.sceneWillEnterForeground(scene)
   }
 
   /// iOS 13+ 的钱包回跳进入 Scene。命中专用地址时只恢复当前界面；其他 URL 仍交给 / The wallet of iOS 13+ bounces back into the Scene. Only the current interface is restored when the dedicated address is hit; other URLs are still handed over to
@@ -798,12 +869,39 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     super.init()
     eventChannel.setStreamHandler(self)
     channel.setMethodCallHandler { [weak self] call, result in
+      let transferID = Self.traceTransferID(call)
+      Self.traceTransfer(transferID, stage: "ios_channel_receive")
       Task { @MainActor in
-        guard let self else { result(FlutterError(code: "citizensdk.invalid_state", message: "App SDK host is closed", details: nil)); return }
-        do { result(try await self.dispatch(call.method, call.arguments as? [String: Any] ?? [:])) }
-        catch { result(self.failure(error)) }
+        Self.traceTransfer(transferID, stage: "ios_channel_main_actor")
+        guard let self else {
+          Self.traceTransfer(transferID, stage: "ios_flutter_result", outcome: "closed")
+          result(FlutterError(code: "citizensdk.invalid_state", message: "App SDK host is closed", details: nil))
+          return
+        }
+        do {
+          let value = try await self.dispatch(call.method, call.arguments as? [String: Any] ?? [:])
+          Self.traceTransfer(transferID, stage: "ios_flutter_result", outcome: "success")
+          result(value)
+        } catch {
+          Self.traceTransfer(transferID, stage: "ios_flutter_result", outcome: "failed")
+          result(self.failure(error))
+        }
       }
     }
+  }
+  private nonisolated static func traceTransferID(_ call: FlutterMethodCall) -> String? {
+    guard call.method == "confirmOnchainTransfer",
+          ProcessInfo.processInfo.environment["CITIZENSDK_TRANSACTION_DIAGNOSTICS"] == "1",
+          let args = call.arguments as? [String: Any], let id = args["diagnosticTransferId"] as? String,
+          id.range(of: "^0x[0-9a-f]{32}$", options: .regularExpression) != nil else { return nil }
+    return id
+  }
+  private nonisolated static func traceTransfer(_ id: String?, stage: String, outcome: String = "-") {
+    guard let id else { return }
+    let now = UInt64(Date().timeIntervalSince1970 * 1_000_000)
+    try? FileHandle.standardError.write(contentsOf: Data(
+      "CITIZENAPP_IOS_TX_DIAG at_us=\(now) stage=\(stage) transfer_id=\(id) result=\(outcome)\n".utf8
+    ))
   }
   nonisolated func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? { MainActor.assumeIsolated { sink = events; return nil } }
   nonisolated func onCancel(withArguments arguments: Any?) -> FlutterError? { MainActor.assumeIsolated { sink = nil; return nil } }
@@ -854,15 +952,30 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
   private func pack(_ owner: String, _ value: Any) throws -> Any {
     switch value {
     case let value as CitizenSDKPreparedWallet: return ["resource": own(owner, value)]
-    case let value as CitizenWalletInspection: return ["resource": own(owner, value), "state": try wire(value.state)]
+    case let value as CitizenWalletInspection:
+      // 成功编码后才交付资源 ID。失败时仍由桥接归还同一检查资源。
+      do {
+        guard sink != nil else { throw CitizenSDKError(.cancelled, "Wallet inspection has no receiver") }
+        let state = try wire(value.state)
+        return ["resource": own(owner, value), "state": state]
+      } catch {
+        let encodingFailure = error
+        do { try value.release() }
+        catch { walletReadFailure(error, method: "inspectWallets", step: "resource_release") }
+        throw encodingFailure
+      }
     case let value as CitizenQRReview: return ["resource": own(owner, value), "document": try wire(value.document), "palletName": value.palletName, "callName": value.callName, "callArguments": value.callArguments]
     case let value as CitizenQRTransport: return ["resource": own(owner, value), "profile": try wire(value.profile)]
     default: return try wire(value)
     }
   }
   // 钱包读取诊断只输出固定字段名、错误码和已知原因，不输出返回值或任意错误正文。
-  private func walletReadFailure(_ error: Error, step: String) {
+  private func walletReadFailure(_ error: Error, method: String, step: String) {
     let known: [String: String] = [
+      "钱包检查资源不能接纳": "resource:inspection_admission",
+      "SDK is closing": "resource:closing",
+      "CitizenSDK request queue is full": "request:queue_full",
+      "a CitizenSDK callback, subscription, or lifecycle transition is in progress": "request:transition_busy",
       "Core wallet state descriptor is inconsistent": "accounts:catalog_descriptor",
       "Core wallet state account is inconsistent": "accounts:account_descriptor",
       "Core wallet state account index exceeds the limit": "accounts.accountIndex:index_limit",
@@ -898,9 +1011,9 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     ]
     let sdk = error as? CitizenSDKError
     let detail = (sdk.flatMap { known[$0.message] } ?? "unknown:unclassified").split(separator: ":")
-    NSLog("[CitizenWalletRead] step=\(step) result=error field=\(detail[0]) reason=\(detail[1]) code=\(sdk?.code.rawValue ?? 0) stage=\(sdk?.stage.rawValue ?? 0)")
+    NSLog("[CitizenWalletRead] step=\(step) result=error field=\(detail[0]) reason=\(detail[1]) code=\(sdk?.code.rawValue ?? CitizenSDKErrorCode.invalidArgument.rawValue) stage=\(sdk?.stage.rawValue ?? 0) method=\(method)")
   }
-  private func operation<T>(_ owner: String, _ request: String, _ operation: CitizenSDKOperation<T>, walletRead: Bool) {
+  private func operation<T>(_ owner: String, _ request: String, _ operation: CitizenSDKOperation<T>, walletRead: String?) {
     let key = owner + ":" + request
     cancellations[key] = operation.cancel
     Task { @MainActor in
@@ -908,22 +1021,42 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       do {
         let value = try await operation.value()
         cancellations.removeValue(forKey: key)
-        if walletRead { NSLog("[CitizenWalletRead] step=sdk_result result=ok") }
+        if let walletRead { NSLog("[CitizenWalletRead] step=sdk_result result=ok method=\(walletRead)") }
         step = "swift_encode"
         let payload = try pack(owner, value)
-        if walletRead { NSLog("[CitizenWalletRead] step=swift_encode result=ok") }
-        emit(owner, "operation", ["request": request, "value": payload])
+        if let walletRead { NSLog("[CitizenWalletRead] step=swift_encode result=ok method=\(walletRead)") }
+        var details: [String: Any] = ["request": request, "value": payload]
+        if walletRead != nil { details["point"] = "SWIFT_ENCODE" }
+        emit(owner, "operation", details)
       } catch {
         cancellations.removeValue(forKey: key)
-        if walletRead { walletReadFailure(error, step: step) }
+        if let walletRead { walletReadFailure(error, method: walletRead, step: step) }
         let failure = failure(error)
-        emit(owner, "operation", ["request": request, "error": ["code": failure.code.replacingOccurrences(of: "citizensdk.", with: ""), "message": failure.message ?? "SDK operation failed", "stage": (failure.details as? [String: Any])?["stage"] ?? "teardown"]])
+        var details: [String: Any] = [
+          "code": failure.code.replacingOccurrences(of: "citizensdk.", with: ""),
+          "message": failure.message ?? "SDK operation failed",
+          "stage": (failure.details as? [String: Any])?["stage"] ?? "teardown",
+        ]
+        if walletRead != nil { details["point"] = step == "swift_encode" ? "SWIFT_ENCODE" : "SDK_RESULT" }
+        emit(owner, "operation", ["request": request, "error": details])
       }
     }
   }
   private func accept<T>(_ owner: String, _ a: [String: Any], _ value: CitizenSDKOperation<T>) throws -> Any {
     let request = try text(a, "request")
-    operation(owner, request, value, walletRead: a["name"] as? String == "getWalletState")
+    operation(owner, request, value, walletRead: nil)
+    return request
+  }
+  private func acceptWalletRead<T>(
+    _ owner: String, _ a: [String: Any], method: String,
+    _ start: () throws -> CitizenSDKOperation<T>
+  ) throws -> Any {
+    let request = try text(a, "request")
+    let value: CitizenSDKOperation<T>
+    do { value = try start() }
+    catch { walletReadFailure(error, method: method, step: "sdk_admission"); throw error }
+    NSLog("[CitizenWalletRead] step=sdk_admission result=ok method=\(method)")
+    operation(owner, request, value, walletRead: method)
     return request
   }
   private func config(_ country: String) throws -> (Data, [String: Any]) {
@@ -970,11 +1103,9 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     if method == "operation" {
       switch try text(a, "name") {
       case "getWalletState":
-        let value: CitizenSDKOperation<CitizenWalletState>
-        do { value = try sdk.walletState() }
-        catch { walletReadFailure(error, step: "sdk_admission"); throw error }
-        return try accept(owner, a, value)
-      case "inspectWallets": return try accept(owner, a, sdk.inspectWallets())
+        return try acceptWalletRead(owner, a, method: "getWalletState") { try sdk.walletState() }
+      case "inspectWallets":
+        return try acceptWalletRead(owner, a, method: "inspectWallets") { try sdk.inspectWallets() }
       case "prepareWalletCreation": return try accept(owner, a, sdk.prepareCreation(wordCount: UInt32(number(a, "wordCount")), password: text(a, "password")))
       case "importWallet": return try accept(owner, a, sdk.importWallet(mnemonic: text(a, "mnemonic"), password: text(a, "password")))
       case "addAccounts": return try accept(owner, a, sdk.addAccounts(mnemonic: text(a, "mnemonic"), password: text(a, "password"), indices: (a["indices"] as! [NSNumber]).map(\.uint32Value), derivation: CitizenAccountDerivation(rawValue: UInt32(number(a, "derivation")))!))

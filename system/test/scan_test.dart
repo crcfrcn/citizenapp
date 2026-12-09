@@ -10,6 +10,7 @@ import 'package:citizen_system/sign.dart';
 import './language.dart';
 import './sdk.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -172,13 +173,24 @@ void _registerScan() {
     testWidgets('$platform冷钱包账户码返回后不残留排队错误且不清调用页成功提示', (tester) async {
       final nav = GlobalKey<NavigatorState>();
       final messenger = GlobalKey<ScaffoldMessengerState>();
+      final directions = _recordOrientation(tester);
+      final orientation = platform == TargetPlatform.android
+          ? ScanOrientationObserver()
+          : null;
+      final host = TestLanguageApp(
+        navigatorKey: nav,
+        navigatorObservers: [?orientation],
+        scaffoldMessengerKey: messenger,
+        theme: ThemeData(platform: platform),
+        home: const Scaffold(body: Text('钱包调用页')),
+      );
       await tester.pumpWidget(
-        TestLanguageApp(
-          navigatorKey: nav,
-          scaffoldMessengerKey: messenger,
-          theme: ThemeData(platform: platform),
-          home: const Scaffold(body: Text('钱包调用页')),
-        ),
+        orientation == null
+            ? host
+            : Provider<ScanOrientationObserver>.value(
+                value: orientation,
+                child: host,
+              ),
       );
       Object? result;
       var returns = 0;
@@ -205,6 +217,9 @@ void _registerScan() {
         tester,
         () => find.byType(Texture).evaluate().isNotEmpty,
       );
+      expect(directions, [
+        if (orientation != null) ...[_portraitDirection, _scanDirections],
+      ]);
       for (var i = 0; i < 4; i++) {
         _core.fixture.emit('qrCaptureError', [
           'camera',
@@ -230,6 +245,13 @@ void _registerScan() {
       expect(scanned.document.kind, CitizenQrKind.accountId);
       expect(scanned.accountId, testCitizenAccountId);
       expect(returns, 1);
+      expect(directions, [
+        if (orientation != null) ...[
+          _portraitDirection,
+          _scanDirections,
+          _portraitDirection,
+        ],
+      ]);
       expect(find.text('调用页成功提示'), findsOneWidget);
       expect(find.text('扫码失败'), findsNothing);
       await tester.pump(const Duration(seconds: 12));
@@ -446,6 +468,108 @@ void main() {
   group('扫码设备与预览', _captureTests);
   group('扫码用途', _registerScan);
   group('地址按钮', _registerAddress);
+  testWidgets('Android 扫码方向跟随全屏路由并忽略扫码弹窗', (tester) async {
+    final directions = _recordOrientation(tester);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final orientation = ScanOrientationObserver();
+    addTearDown(orientation.dispose);
+    await tester.pumpWidget(
+      Provider<ScanOrientationObserver>.value(
+        value: orientation,
+        child: TestLanguageApp(
+          navigatorKey: navigatorKey,
+          navigatorObservers: [orientation],
+          home: const Scaffold(body: Text('首页')),
+        ),
+      ),
+    );
+    final navigator = navigatorKey.currentState!;
+    MaterialPageRoute<void> scanner() => MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        body: ScanLayout(
+          preview: const SizedBox.expand(),
+          hint: '扫码',
+          tools: ScanTools(onGallery: () {}, onTorch: () {}, torchOn: false),
+        ),
+      ),
+    );
+    MaterialPageRoute<void> regular() =>
+        MaterialPageRoute<void>(builder: (_) => const Scaffold());
+    void showError() {
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.byType(ScanLayout)),
+          builder: (_) => const AlertDialog(title: Text('请继续扫码')),
+        ),
+      );
+    }
+
+    expect(directions, [_portraitDirection]);
+    unawaited(navigator.push(scanner()));
+    await tester.pumpAndSettle();
+    expect(directions, [_portraitDirection, _scanDirections]);
+    showError();
+    await tester.pumpAndSettle();
+    expect(directions, [_portraitDirection, _scanDirections]);
+
+    unawaited(navigator.push(regular()));
+    await tester.pumpAndSettle();
+    expect(directions, [
+      _portraitDirection,
+      _scanDirections,
+      _portraitDirection,
+    ]);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(directions.last, _scanDirections);
+    final count = directions.length;
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(directions, hasLength(count));
+
+    unawaited(navigator.pushReplacement<void, void>(regular()));
+    await tester.pumpAndSettle();
+    expect(directions.last, _portraitDirection);
+
+    final removed = scanner();
+    unawaited(navigator.push(removed));
+    await tester.pumpAndSettle();
+    showError();
+    await tester.pumpAndSettle();
+    navigator.removeRoute(removed);
+    await tester.pumpAndSettle();
+    expect(directions, [
+      _portraitDirection,
+      _scanDirections,
+      _portraitDirection,
+      _scanDirections,
+      _portraitDirection,
+      _scanDirections,
+      _portraitDirection,
+    ]);
+  });
+}
+
+const _portraitDirection = ['DeviceOrientation.portraitUp'];
+const _scanDirections = [
+  ..._portraitDirection,
+  'DeviceOrientation.landscapeLeft',
+  'DeviceOrientation.landscapeRight',
+];
+
+List<List<String>> _recordOrientation(WidgetTester tester) {
+  final requests = <List<String>>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'SystemChrome.setPreferredOrientations') {
+      requests.add(List<String>.from(call.arguments as List));
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return requests;
 }
 
 // 验证迟到采集关闭、真实排空和更换SDK时的资源隔离。 / Verify the resource isolation when late collection is closed, real emptying and replacing the SDK.
@@ -578,30 +702,161 @@ Future<void> _until(WidgetTester tester, bool Function() done) async {
 
 void _registerPreview() {
   final core = TestCitizenSdkHarness(physicalUi: true);
-  testWidgets('分片进度在摄像画面外的底部说明行，不覆盖纹理', (tester) async {
-    await tester.pumpWidget(_view(core.sdk));
-    await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);
-    core.fixture.emit('qrCaptureProgress', ['camera', 37]);
-    await _until(tester, () => find.text('正在接收二维码 37%').evaluate().isNotEmpty);
-    final viewport = tester.renderObject<RenderBox>(
-      find
-          .descendant(
-            of: find.byType(ScannerView),
-            matching: find.byType(ClipRect),
-          )
-          .first,
-    );
-    final caption = tester.renderObject<RenderBox>(find.text('正在接收二维码 37%'));
-    expect(
-      caption.localToGlobal(Offset.zero).dy,
-      greaterThanOrEqualTo(
-        viewport.localToGlobal(Offset(0, viewport.size.height)).dy,
-      ),
-    );
-    expect(tester.widget<Text>(find.text('正在接收二维码 37%')).style?.fontSize, 13);
-    await tester.pumpWidget(const SizedBox());
-    await _until(tester, () => core.fixture.nativeResources.isEmpty);
-  });
+  for (final response in [false, true]) {
+    final page = response ? '签名响应扫码页' : '通用扫码页';
+    testWidgets('$page 的分片进度固定在工具卡片上方', (tester) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final sdk = core.sdk;
+      final directions = _recordOrientation(tester);
+      final orientation = ScanOrientationObserver();
+      final navigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<CitizenSdk>.value(value: sdk),
+            Provider<ScanOrientationObserver>.value(value: orientation),
+          ],
+          child: TestLanguageApp(
+            navigatorKey: navigatorKey,
+            navigatorObservers: [orientation],
+            home: response
+                ? QrSignSessionPage(
+                    request: CitizenQrDocument(
+                      kind: CitizenQrKind.signRequest,
+                      canonicalText: 'fixture-request',
+                      expiresAt:
+                          DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+                    ),
+                    requestData: 'fixture-request',
+                    qr: sdk,
+                  )
+                : const Scaffold(),
+          ),
+        ),
+      );
+      expect(directions, [_portraitDirection]);
+      if (response) {
+        await tester.tap(find.text('扫描响应'));
+      } else {
+        unawaited(
+          navigatorKey.currentState!.push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => QrScanPage(mode: QrScanMode.dispatch, qr: sdk),
+            ),
+          ),
+        );
+      }
+      await tester.pumpAndSettle();
+      await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);
+      expect(directions, [_portraitDirection, _scanDirections]);
+      final card = find.descendant(
+        of: find.byType(ScanTools),
+        matching: find.byType(Container),
+      );
+      final progress = find.text('正在接收二维码 37%');
+      final scanFrame = find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter.runtimeType.toString() == '_ScanCornerPainter',
+      );
+      final scanner = find.byType(ScannerView);
+      final scannerState = tester.state(scanner);
+      final originalCard = tester.getRect(card);
+      final originalFrame = tester.getRect(scanFrame);
+      final originalPreview = tester.getRect(find.byType(Texture));
+      expect(originalCard.size, const Size(279, 83));
+      expect(originalCard.bottom, 655);
+      expect(originalFrame.width, closeTo(236.25, 0.01));
+      expect(originalFrame.center.dy, closeTo(56 + 611 * 0.37, 0.01));
+      expect(progress, findsNothing);
+
+      core.fixture.emit('qrCaptureProgress', ['camera', 37]);
+      await _until(tester, () => progress.evaluate().isNotEmpty);
+      final caption = tester.getRect(progress);
+      expect(tester.getRect(card), originalCard);
+      expect(tester.getRect(find.byType(Texture)), originalPreview);
+      expect(originalCard.top - caption.bottom, 8);
+      expect(caption.center.dx, originalCard.center.dx);
+      expect(tester.widget<Text>(progress).style?.fontSize, 13);
+      expect(tester.widget<Text>(progress).style?.color, Colors.white);
+
+      for (final (size, safe, cardWidth) in [
+        (const Size(667, 375), const FakeViewPadding(), 266.8),
+        (
+          const Size(568, 320),
+          const FakeViewPadding(left: 20, right: 12, bottom: 18),
+          214.4,
+        ),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.padding = safe;
+        await tester.pump();
+        final frame = tester.getRect(scanFrame);
+        final tools = tester.getRect(card);
+        final caption = tester.getRect(progress);
+        expect(tester.state(scanner), same(scannerState));
+        expect(tools.width, closeTo(cardWidth, 0.01));
+        expect(tools.height, 83);
+        expect(tools.right, closeTo(size.width - safe.right, 0.01));
+        expect(tools.bottom, closeTo(size.height - safe.bottom - 12, 0.01));
+        expect(tools.left - tester.getRect(scanner).right, closeTo(16, 0.01));
+        expect(frame.left, greaterThanOrEqualTo(safe.left + 8));
+        expect(frame.width, greaterThan(0));
+        expect(frame.width, closeTo(frame.height, 0.01));
+        expect(frame.right, lessThan(caption.left));
+        expect(frame.overlaps(tools), isFalse);
+        expect(tools.top - caption.bottom, 8);
+        expect(caption.center.dx, closeTo(tools.center.dx, 0.01));
+        expect(
+          find.ancestor(
+            of: progress,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is ColoredBox && widget.color == Colors.black,
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pump();
+      final largeCaption = tester.getRect(progress);
+      expect(tester.getRect(scanFrame).right, lessThan(largeCaption.left));
+      expect(tester.getRect(card).top - largeCaption.bottom, 8);
+      expect(tester.takeException(), isNull);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.pump();
+
+      core.fixture.emit('qrCaptureProgress', ['camera', 100]);
+      final landscapeCard = tester.getRect(card);
+      final landscapeFrame = tester.getRect(scanFrame);
+      await _until(tester, () => progress.evaluate().isEmpty);
+      expect(tester.getRect(card), landscapeCard);
+      expect(tester.getRect(scanFrame), landscapeFrame);
+
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.resetPadding();
+      await tester.pump();
+      expect(tester.getRect(card), originalCard);
+      expect(tester.getRect(scanFrame), originalFrame);
+      expect(tester.getRect(find.byType(Texture)), originalPreview);
+      expect(core.fixture.calls.where((m) => m == 'openCapture'), hasLength(1));
+      expect(directions, [_portraitDirection, _scanDirections]);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(ScanLayout), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await _until(tester, () => core.fixture.nativeResources.isEmpty);
+      expect(directions, [
+        _portraitDirection,
+        _scanDirections,
+        _portraitDirection,
+      ]);
+    });
+  }
   testWidgets('预览只应用SDK剩余角度并保留纹理比例，方向事件更新同一资源', (tester) async {
     await tester.pumpWidget(_view(core.sdk));
     await _until(tester, () => find.byType(Texture).evaluate().isNotEmpty);

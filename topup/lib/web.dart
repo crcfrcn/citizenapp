@@ -546,6 +546,10 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
             'connect_resolved',
             'connect_expired',
             'session_reused',
+            'probe_requested',
+            'probe_published',
+            'probe_ready',
+            'probe_failed',
             'transaction_requested',
             'result_received',
           }.contains(data['state'])) {
@@ -601,7 +605,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
           !payment.dispatched ||
           !payment.presenting() ||
           rawUrl is! String ||
-          !const {'connect', 'payment'}.contains(stage)) {
+          !const {'connect', 'probe', 'payment'}.contains(stage)) {
         AppLog.topupPhase('link_inactive');
         await _reply(id, error: '未能打开付款钱包');
         return;
@@ -611,6 +615,13 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         stage as String,
         () => _openWallet(rawUrl, payment),
       );
+      if (stage == 'probe') {
+        AppLog.topupPhase(
+          result == WalletLinkResult.opened
+              ? 'probe_link_delivered'
+              : 'probe_link_failed',
+        );
+      }
       await _reply(
         id,
         error: result == WalletLinkResult.opened ? null : '未能打开付款钱包',
@@ -643,6 +654,8 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
               ? 'payment_cancelled'
               : data['code'] == 'wallet_unauthorized'
               ? 'wallet_unauthorized'
+              : const {'probe_timeout', 'probe_failed'}.contains(data['detail'])
+              ? 'wallet_probe_failed'
               : data['code'] == 'payment_failed'
               ? 'payment_failed'
               : 'payment_unverified',

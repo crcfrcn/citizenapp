@@ -2,7 +2,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:citizen_system/sdk.dart';
 import 'package:fake_async/fake_async.dart';
@@ -12,7 +11,115 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('transport', _registerTransport);
+  _registerWalletInspectionDiagnostics();
   group('chain status backoff', _registerChainStatusBackoff);
+}
+
+void _registerWalletInspectionDiagnostics() {
+  test('钱包检查诊断区分受理、返回、编码和解码并归还失败资源', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const methodChannel = MethodChannel('citizenapp/sdk');
+    const eventChannel = MethodChannel('citizenapp/sdk/events');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final releases = <Object?>[];
+    var mode = 'admission';
+    messenger.setMockMethodCallHandler(eventChannel, (_) async => null);
+    messenger.setMockMethodCallHandler(methodChannel, (call) async {
+      switch (call.method) {
+        case 'catalog':
+          return {
+            'countries': <Object>[],
+            'defaultAccountDerivation':
+                CitizenAccountDerivation.values.first.value,
+          };
+        case 'open':
+          return {
+            'storageScope': 'test-${'1' * 64}/legacy',
+            'lifecycle': 'running',
+          };
+        case 'closeResource':
+          releases.add((call.arguments as Map)['resource']);
+          return null;
+        case 'close':
+          return null;
+        case 'operation':
+          final args = call.arguments as Map;
+          if (mode == 'admission') {
+            throw PlatformException(code: 'citizensdk.busy');
+          }
+          final payload = <String, Object?>{
+            'session': args['session'] as String,
+            'request': args['request'] as String,
+            'type': 'operation',
+            if (mode == 'decode') ...{
+              'point': 'SWIFT_ENCODE',
+              'value': {'resource': 'fixture-inspection', 'state': 'invalid'},
+            } else
+              'error': {
+                'code': mode == 'sdk' ? 'queueFull' : 'integrity',
+                'point': mode == 'sdk' ? 'SDK_RESULT' : 'SWIFT_ENCODE',
+              },
+          };
+          scheduleMicrotask(() {
+            unawaited(
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                  .handlePlatformMessage(
+                    eventChannel.name,
+                    const StandardMethodCodec().encodeSuccessEnvelope(payload),
+                    null,
+                  ),
+            );
+          });
+          return args['request'];
+      }
+      throw UnsupportedError(call.method);
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methodChannel, null);
+      messenger.setMockMethodCallHandler(eventChannel, null);
+    });
+    final sdk = await CitizenSdk.open(
+      modules: CitizenSdkModules.wallet,
+      network: CitizenNetwork.fromConfiguration(
+        'CN',
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'id': 'test',
+              'properties': {'genesisHash': '0x${'1' * 64}'},
+            }),
+          ),
+        ),
+      ),
+    );
+    addTearDown(sdk.close);
+
+    final before = (await sdk.readDiagnostics()).length;
+    for (final (sample, point, code) in [
+      ('admission', 'ADMISSION', CitizenSdkErrorCode.busy),
+      ('sdk', 'SDK_RESULT', CitizenSdkErrorCode.queueFull),
+      ('swift', 'SWIFT_ENCODE', CitizenSdkErrorCode.integrity),
+      ('decode', 'DART_DECODE', CitizenSdkErrorCode.integrity),
+    ]) {
+      mode = sample;
+      await expectLater(
+        sdk.inspectWallets().result,
+        throwsA(isA<CitizenSdkException>().having((e) => e.code, 'code', code)),
+      );
+      expect(
+        (await sdk.readDiagnostics())
+            .skip(before)
+            .where((row) => row.method == 'inspectWallets'),
+        contains(
+          isA<CitizenSdkDiagnostic>()
+              .having((row) => row.point, 'point', point)
+              .having((row) => row.code, 'code', code.index + 1),
+        ),
+      );
+    }
+    expect(releases, ['fixture-inspection']);
+  });
 }
 
 void _registerChainStatusBackoff() {

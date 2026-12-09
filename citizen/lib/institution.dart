@@ -2134,7 +2134,6 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   bool _assignmentsLoading = false;
   bool _assignmentsFailed = false;
   CitizenBlockRef? _rosterBlock;
-  CitizenBlockRef? _latestFinalized;
   bool _refreshingInstitution = false;
   CitizenSdk? _sdk;
   int _adminGeneration = 0;
@@ -2142,7 +2141,6 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   bool _roleLoading = false;
   bool _roleFailed = false;
   bool _openingProposal = false;
-  StreamSubscription<CitizenSdkEvent>? _roleEvents;
 
   // 治理路径专用(管理员角色 / 激活 / 富提案列表)。 / Dedicated to governance path (administrator role / activation / rich proposal list).
   List<CitizenWalletStateAccount> _adminWallets = const [];
@@ -2187,7 +2185,6 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       return;
     }
     _sdk = sdk;
-    _latestFinalized = sdk.latestKnownFinalized;
     final wallet = sdk;
     final multisigFeed = context.read<GovernanceNavigation?>()?.proposalFeed(
       sdk,
@@ -2208,19 +2205,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           wallet: wallet,
           institutionService: adminService,
         );
-    _roleEvents = sdk.events.listen((event) {
-      if (event is CitizenSdkFinalizedBlockChanged && mounted) {
-        setState(() => _latestFinalized = event.finalized);
-      }
-    });
     _dependenciesReady = true;
     _load();
-  }
-
-  @override
-  void dispose() {
-    unawaited(_roleEvents?.cancel());
-    super.dispose();
   }
 
   Future<String?> _resolveSubscriberCidNumber() async {
@@ -2558,10 +2544,6 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.all(AppLayout.scaledValue(16)),
         children: [
-          if (_rosterBlock case final block?)
-            Text(
-              '任职快照 #${block.number}${_latestFinalized != null && _latestFinalized!.hash != block.hash ? ' · 有更新' : ''}',
-            ),
           _infoCard(inst),
           SizedBox(height: AppLayout.scaledValue(12)),
           _accountsEntry(inst),
@@ -3552,8 +3534,6 @@ class _InstitutionAssignmentsPageState
       padding: const EdgeInsets.all(16),
       children: [
         if (widget.institution != null) Text(widget.institution!.fullName),
-        if ((_updatedRoster?.block ?? widget.snapshotBlock) case final block?)
-          Text('任职快照 #${block.number}'),
         if (_roles.isEmpty)
           Text(
             _updatedRoster != null || widget.snapshotBlock != null

@@ -353,6 +353,7 @@ class _SimpleScannerState extends State<_SimpleScanner> {
   CitizenQrScanPurpose get _purpose => CitizenQrScanPurpose.externalSignature;
   bool _handled = false;
   bool _torchOn = false;
+  int _progress = 0;
   bool _closing = false;
 
   Future<void> _toggleTorch() async {
@@ -410,6 +411,7 @@ class _SimpleScannerState extends State<_SimpleScanner> {
       return;
     }
     _handled = true;
+    if (_progress != 0) setState(() => _progress = 0);
     try {
       await _capture?.pause();
       if (!mounted || _closing) {
@@ -479,126 +481,34 @@ class _SimpleScannerState extends State<_SimpleScanner> {
         title: Text(Language.of(context).scanSignatureResponse),
         centerTitle: true,
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final scanBoxSize = (constraints.biggest.shortestSide * 0.63)
-              .clamp(0.0, 240.0)
-              .toDouble();
-          final scanBoxOffsetY = -(constraints.maxHeight * 0.13);
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              ScannerView(
-                qr: _qr,
-                purpose: _purpose,
-                onCapture: (capture) {
-                  _capture = capture;
-                  if (_handled || _closing) {
-                    unawaited(capture?.pause());
-                  }
-                },
-                onResult: (result) => unawaited(_handleResult(result)),
-                onFailure: _showScannerFailure,
-              ),
-              CustomPaint(
-                painter: _ScanOverlayPainter(
-                  scanBoxSize: scanBoxSize,
-                  offsetY: scanBoxOffsetY,
-                ),
-                child: const SizedBox.expand(),
-              ),
-              Center(
-                child: Transform.translate(
-                  offset: Offset(0, scanBoxOffsetY),
-                  child: SizedBox(
-                    width: scanBoxSize,
-                    height: scanBoxSize,
-                    child: CustomPaint(painter: _ScanCornerPainter()),
-                  ),
-                ),
-              ),
-              Center(
-                child: Transform.translate(
-                  offset: Offset(0, scanBoxOffsetY + scanBoxSize / 2 + 24),
-                  child: Text(
-                    Language.of(context).walletScanTheSignatureResponse,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: AppLayout.scaled(context, 14),
-                    ),
-                  ),
-                ),
-              ),
-              ScanTools(
-                onGallery: _scanFromGallery,
-                onTorch: _toggleTorch,
-                torchOn: _torchOn,
-              ),
-            ],
-          );
-        },
+      body: ScanLayout(
+        hint: Language.of(context).walletScanTheSignatureResponse,
+        preview: ScannerView(
+          qr: _qr,
+          purpose: _purpose,
+          onCapture: (capture) {
+            _capture = capture;
+            if (_handled || _closing) {
+              unawaited(capture?.pause());
+            }
+          },
+          onProgress: (progress) {
+            if (!_handled && !_closing && progress != _progress) {
+              setState(() => _progress = progress);
+            }
+          },
+          onResult: (result) => unawaited(_handleResult(result)),
+          onFailure: _showScannerFailure,
+        ),
+        tools: ScanTools(
+          onGallery: _scanFromGallery,
+          onTorch: _toggleTorch,
+          torchOn: _torchOn,
+          progress: _progress,
+        ),
       ),
     );
   }
-}
-
-class _ScanOverlayPainter extends CustomPainter {
-  _ScanOverlayPainter({required this.scanBoxSize, this.offsetY = 0});
-
-  final double scanBoxSize;
-  final double offsetY;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()..color = Colors.black.withAlpha(140);
-    final clearPaint = Paint()..blendMode = BlendMode.clear;
-
-    final center = Offset(size.width / 2, size.height / 2 + offsetY);
-    final rect = Rect.fromCenter(
-      center: center,
-      width: scanBoxSize,
-      height: scanBoxSize,
-    );
-
-    canvas.saveLayer(Offset.zero & size, Paint());
-    canvas.drawRect(Offset.zero & size, bgPaint);
-    canvas.drawRect(rect, clearPaint);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScanOverlayPainter oldDelegate) =>
-      oldDelegate.scanBoxSize != scanBoxSize || oldDelegate.offsetY != offsetY;
-}
-
-class _ScanCornerPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    const cornerLen = 24.0;
-    const strokeWidth = 4.0;
-
-    final paint = Paint()
-      ..color = AppTheme.primary
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final w = size.width;
-    final h = size.height;
-
-    canvas.drawLine(const Offset(0, 0), const Offset(cornerLen, 0), paint);
-    canvas.drawLine(const Offset(0, 0), const Offset(0, cornerLen), paint);
-    canvas.drawLine(Offset(w, 0), Offset(w - cornerLen, 0), paint);
-    canvas.drawLine(Offset(w, 0), Offset(w, cornerLen), paint);
-    canvas.drawLine(Offset(0, h), Offset(cornerLen, h), paint);
-    canvas.drawLine(Offset(0, h), Offset(0, h - cornerLen), paint);
-    canvas.drawLine(Offset(w, h), Offset(w - cornerLen, h), paint);
-    canvas.drawLine(Offset(w, h), Offset(w, h - cornerLen), paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// 统一扫码签名结果，仅含公开审阅事实和响应；不持有任何密钥。

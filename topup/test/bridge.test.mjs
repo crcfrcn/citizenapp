@@ -29,8 +29,21 @@ function deferred(){
  const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
  return {promise,resolve,reject};
 }
-function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=async()=>hash,stored=new Map(),disconnect=async()=>{},latePairing=false,connectLink=pair}={}){
- const calls=[],links=[],stages=[],submitted=[];
+function probeClient(session,{request=()=>session(),probes=[]}={}){
+ const client=new EventEmitter();
+ client.sendRequest=async message=>{
+  assert.equal(message.name,'metamask-multichain-provider');
+  assert.equal(message.data.method,'wallet_getSession');
+  assert.equal(message.data.jsonrpc,'2.0');
+  probes.push(message);
+  const result=request(message,client);
+  if(result!==undefined)client.emit('message',{name:message.name,data:{jsonrpc:'2.0',id:message.data.id,result}});
+ };
+ return client;
+}
+
+function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=async()=>hash,stored=new Map(),disconnect=async()=>{},latePairing=false,connectLink=pair,probe}={}){
+ const calls=[],links=[],stages=[],submitted=[],probes=[];
  let count=0;
  const storage={adapter:{
   get:async key=>stored.get(key)??null,
@@ -50,6 +63,8 @@ function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=asy
   return {
    on(event,handler){assert.equal(event,'display_uri');display=handler;},
    provider:{getSession:async()=>session},
+   dappClient:probeClient(()=>session,{request:probe,probes}),
+   openSimpleDeeplinkIfNeeded(){options.mobile.preferredOpenLink(wake);},
    async connect(scopes,accounts){
     calls.push('connect');
     assert.deepEqual(JSON.parse(JSON.stringify(scopes)),Object.values(api.chains));
@@ -67,7 +82,7 @@ function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=asy
    }
   };
  };
- return {wallet,ask,createSdk,storage,stored,calls,links,stages,submitted,get count(){return count;}};
+ return {wallet,ask,createSdk,storage,stored,calls,links,stages,submitted,probes,get count(){return count;}};
 }
 const pay=(scenario,options={})=>api.paymentFlow({...scenario,transaction,selection:chosen,...options});
 
@@ -87,6 +102,44 @@ async function mwpFixture(t){
  return {...p,transport,client,sent,respond:(result,error)=>client.emit('message',{name:'metamask-multichain-provider',data:{id:sent[0].data.id,jsonrpc:'2.0',...error?{error}:{result}}})};
 }
 const settle=async()=>{for(let index=0;index<30;index++)await Promise.resolve();};
+
+test('本地授权有效但钱包不回实时查询，付款发送次数为零',async t=>{
+ const p=scenario({session:grant(ethereum),probe:(_message,client)=>{
+  // 已授权会话的不同请求回执不能放行本单。
+  client.emit('message',{name:'metamask-multichain-provider',data:{jsonrpc:'2.0',id:'other-request',result:grant(ethereum)}});
+ }});
+ t.mock.timers.enable({apis:['setTimeout']});
+ const phases=[];
+ const flow=pay(p,{onPhase:value=>phases.push(value)});
+ const rejected=assert.rejects(flow,error=>api.connectFailure(error).detail==='probe_timeout');
+ await settle();
+ assert.equal(p.probes.length,1);
+ assert.deepEqual(p.stages,['probe']);
+ t.mock.timers.tick(12001);
+ await rejected;
+ assert.equal(p.calls.length,0);
+ assert.equal(p.submitted.length,0);
+ assert.deepEqual(phases,['session_reused','probe_requested','probe_published','probe_failed']);
+});
+
+test('通过实时探测后超时只调用一次付款，迟到哈希仍交付原单',async t=>{
+ const receipt=deferred();
+ const p=scenario({session:grant(ethereum),send:()=>receipt.promise});
+ t.mock.timers.enable({apis:['setTimeout']});
+ const original=pay(p,{orderId:'top_'+'11'.repeat(16)});
+ const rejected=assert.rejects(original,error=>api.connectFailure(error).detail==='wallet_timeout');
+ await settle();
+ assert.equal(p.probes.length,1);
+ assert.equal(p.calls.length,1);
+ t.mock.timers.tick(180001);
+ await rejected;
+ assert.equal(p.calls.length,1);
+ assert.equal(p.submitted.length,0);
+ receipt.resolve(hash);
+ await settle();
+ assert.equal(p.calls.length,1);
+ assert.equal(p.submitted.length,1);
+});
 
 test('真实MWP付款超过60秒仍接收哈希并只发送一次',async t=>{
  const p=await mwpFixture(t);t.mock.timers.enable({apis:['setTimeout']});
@@ -130,7 +183,7 @@ test('首连授权和付款各唤起一次，同阶段重复回调不重复打�
   scope:ethereum,request:{method:'eth_sendTransaction',params:[{...transaction,from:payer}]}
  }]);
  assert.equal(p.submitted[0].transaction.data,data);
- assert.deepEqual(phases,['connect_requested','connect_resolved','connect_ready','transaction_requested','result_received']);
+ assert.deepEqual(phases,['connect_requested','connect_resolved','connect_ready','probe_requested','probe_published','probe_ready','transaction_requested','result_received']);
 });
 test('授权恢复和付款使用同一官方链接时，各阶段仍只唤起一次',async()=>{
  const p=scenario({connectLink:wake});
@@ -140,7 +193,7 @@ test('授权恢复和付款使用同一官方链接时，各阶段仍只唤起�
  assert.equal(p.calls.filter(value=>typeof value==='object').length,1);
  assert.equal(p.submitted.length,1);
 });
-test('已恢复授权的会话只唤起付款，连续两单复用客户端',async()=>{
+test('钱包已实时应答时只唤起付款，连续两单复用客户端',async()=>{
  const p=scenario({session:grant(ethereum)});
  const phases=[];
  await pay(p,{onPhase:value=>phases.push(value)});
@@ -149,7 +202,7 @@ test('已恢复授权的会话只唤起付款，连续两单复用客户端',asy
  assert.equal(p.calls.length,2);
  assert.deepEqual(p.links,[wake,wake]);
  assert.equal(p.submitted.length,2);
- assert.deepEqual(phases,['session_reused','transaction_requested','result_received']);
+ assert.deepEqual(phases,['session_reused','probe_requested','probe_published','probe_ready','transaction_requested','result_received']);
 });
 test('以太坊使用获准账户和冻结交易',async()=>{
  for(const [network,scope] of Object.entries(api.chains)){
@@ -281,6 +334,7 @@ test('实际桥接消息绑定原订单，存储使用原生 MWP 命名空间',a
   return {
    on(){},
    provider:{getSession:async()=>grant(ethereum)},
+   dappClient:probeClient(()=>grant(ethereum)),
    async invokeMethod(){
     calls++;
     options.mobile.preferredOpenLink(wake);

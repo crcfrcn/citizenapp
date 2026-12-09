@@ -14,6 +14,13 @@ void main(List<String> arguments) {
     final bytes = file.readAsBytesSync();
     final bitmap = image.decodePng(bytes);
     if (bitmap == null) throw StateError('无效PNG：${file.path}');
+    // 双端共用的启动画面是完整设计稿，不参与桌面图标底色生成。
+    if (file.uri.pathSegments.last == 'launch480.png') {
+      if (bitmap.width != 780 || bitmap.height != 1688) {
+        throw StateError('原生启动图尺寸必须为 780 × 1688：${file.path}');
+      }
+      continue;
+    }
     final counts = <int, int>{};
     for (final pixel in bitmap) {
       final r = pixel.r.toInt(), g = pixel.g.toInt(), b = pixel.b.toInt();

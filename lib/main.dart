@@ -199,13 +199,13 @@ class _AppStartupState extends State<AppStartup> {
                         ? strings.appStartupCleanupFailed
                         : handoffFailed
                         ? (chinese
-                              ? '上一次钱包会话未能关闭。请完全关闭公民 App 后重新打开。'
-                              : 'The previous wallet session could not close. Fully close Citizen App and reopen it.')
+                              ? '上一次钱包会话尚未完成关闭。请重试以继续清理。'
+                              : 'The previous wallet session is still closing. Retry to finish closing it.')
                         : strings.appStartupRetry,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
-                  if (_error is! _StartupCleanupFailure && !handoffFailed)
+                  if (_error is! _StartupCleanupFailure)
                     FilledButton(
                       onPressed: _start,
                       child: Text(Language.of(context).retry),
@@ -732,6 +732,9 @@ class CitizenApp extends StatefulWidget {
 }
 
 class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
+  final _scanOrientation = defaultTargetPlatform == TargetPlatform.android
+      ? ScanOrientationObserver()
+      : null;
   Future<void> _chainStartup = Future<void>.value();
   bool _closing = false;
   StreamSubscription<CitizenSdkEvent>? _identityEvents;
@@ -915,6 +918,10 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         stop: widget.stopSdk,
         close: widget.closeSdk,
         lifecycle: widget.sdkLifecycle,
+        closeSession:
+            defaultTargetPlatform != TargetPlatform.android ||
+            widget.stopSdk != null ||
+            widget.closeSdk != null,
       );
     } finally {
       await topupClose;
@@ -985,6 +992,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
   void dispose() {
     AppLanguage.instance.removeListener(_onLanguageChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _scanOrientation?.dispose();
     widget.squareSessionProvider.closeAuthentication();
     _registrationCoordinator.api.close();
     unawaited(widget.closeChatRuntime());
@@ -995,8 +1003,11 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final scanOrientation = _scanOrientation;
     return MultiProvider(
       providers: [
+        if (scanOrientation != null)
+          Provider<ScanOrientationObserver>.value(value: scanOrientation),
         Provider<WalletNavigation>.value(value: walletNavigation),
         Provider<GovernanceNavigation>.value(value: governanceNavigation),
         Provider.value(value: personalNavigation),
@@ -1065,7 +1076,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         supportedLocales: Language.supportedLocales,
         localizationsDelegates: Language.delegates,
         navigatorKey: appNavigatorKey,
-        navigatorObservers: [chainBalanceRoutes],
+        navigatorObservers: [chainBalanceRoutes, ?scanOrientation],
         title: '公民',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
@@ -1111,6 +1122,7 @@ Future<void> _closeCitizenSdk(
   Future<void> Function()? stop,
   Future<void> Function()? close,
   CitizenSdkLifecycle Function()? lifecycle,
+  bool closeSession = true,
 }) async {
   try {
     await transactionHistory.stop();
@@ -1118,6 +1130,8 @@ Future<void> _closeCitizenSdk(
     // 业务监听停止失败不能跳过轻节点的checkpoint与关闭；分别保留真实失败记录。 / If the business monitoring stop fails, you can't skip the checkpoint and shutdown of the light node; keep the real failure record respectively.
     AppLog.d('[CitizenSDK] 交易监听停止失败: $error\n$stackTrace');
   }
+  // Android 的 SDK 实例由进程级原生入口释放。Flutter 页面只停止自己的监听。
+  if (!closeSession) return;
   try {
     if ((lifecycle?.call() ?? sdk.lifecycle) == CitizenSdkLifecycle.running) {
       await (stop ?? sdk.stop)();
