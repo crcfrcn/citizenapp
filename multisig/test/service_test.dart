@@ -130,6 +130,37 @@ Future<Object> submit(MultisigTransferService service, {String remark = ''}) =>
     );
 void main() {
   _registerInstitutionFees();
+  test('机构预检拒绝时不准备交易', () async {
+    var checked = false;
+    final tx = flow();
+    final service = MultisigTransferService(
+      verifyInstitutionPayment: (check) async {
+        checked = true;
+        expect(check.role, 'DIRECTOR');
+        throw StateError('岗位权限已撤销');
+      },
+      prepareTransaction: tx.prepareTransaction,
+    );
+    await expectLater(
+      service.submitAccountTransfer(
+        fundingAccountId: fundingAccountId,
+        actorCidNumber: 'LN001-PRB00-123456789-2026',
+        orgCode: 'PRB',
+        proposerRoleCode: 'DIRECTOR',
+        beneficiaryAddress: citizenCc58FromAccountId(
+          testCitizenNetwork,
+          '0x${'02' * 32}',
+        ),
+        amountFen: BigInt.from(100),
+        remark: '',
+        signerPublicKey: signer,
+        externalSigning: (_) async => null,
+      ),
+      throwsStateError,
+    );
+    expect(checked, isTrue);
+    expect(tx.prepareCount, 0);
+  });
   for (final remark in [' ', ' memo ', '\n', '中文 ']) {
     for (final cold in [false, true]) {
       test('转账备注按上链原文验收：$remark，冷签$cold', () async {
@@ -195,6 +226,7 @@ void main() {
           final reads0 = Chain()..events = payload;
           return MultisigTransferService(
             network: testCitizenNetwork,
+            verifyInstitutionPayment: (_) async {},
             buildCall: _buildCall,
             getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
@@ -279,9 +311,14 @@ void main() {
               0,
               0,
             ]);
+          var verificationCount = 0;
           final tx = flow(cold: cold),
               service = MultisigTransferService(
                 network: testCitizenNetwork,
+                verifyInstitutionPayment: (check) async {
+                  expect(check.identity.cidNumber, institution.cidNumber);
+                  verificationCount++;
+                },
                 buildCall: _buildCall,
                 getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
@@ -321,6 +358,7 @@ void main() {
           expect(result.proposalId, BigInt.from(7));
           expect(result.blockHash, block.hash);
           expect(tx.consumeCount, cold ? 1 : 0);
+          expect(verificationCount, cold ? 3 : 2);
         }
       }
     }

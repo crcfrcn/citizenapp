@@ -972,6 +972,44 @@ class UserIsar {
         WalletCursorSchema,
       ];
 
+  Future<String?> readInstitutionRoster(String genesis, String cid) =>
+      _readInstitutionSnapshot('institution-roster:$genesis:$cid');
+
+  Future<String?> readInstitutionProposalList(String genesis, String cid) =>
+      _readInstitutionSnapshot('institution-proposals:$genesis:$cid');
+
+  Future<String?> _readInstitutionSnapshot(String key) => read((isar) async {
+    final row = await isar.collection<ChainState>().getByStateKey(key);
+    return row?.stateData;
+  });
+
+  Future<void> writeInstitutionRoster(
+    String genesis,
+    String cid,
+    String? Function(String?) update,
+  ) => _writeInstitutionSnapshot('institution-roster:$genesis:$cid', update);
+
+  Future<void> writeInstitutionProposalList(
+    String genesis,
+    String cid,
+    String data,
+  ) => _writeInstitutionSnapshot('institution-proposals:$genesis:$cid', (_) => data);
+
+  Future<void> _writeInstitutionSnapshot(
+    String key,
+    String? Function(String?) update,
+  ) => writeTxn((isar) async {
+    final rows = isar.collection<ChainState>();
+    final old = await rows.getByStateKey(key);
+    final data = update(old?.stateData);
+    if (data == null) return;
+    await rows.putByStateKey(
+      ChainState()
+        ..stateKey = key
+        ..stateData = data,
+    );
+  });
+
   /// SDK余额按网络和存储空间隔离；社交资料继续使用同一用户数据库。
   Future<String?> readBalance(CitizenStorageScope scope, String accountId) =>
       read((isar) async {

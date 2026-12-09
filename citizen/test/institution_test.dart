@@ -760,6 +760,7 @@ class _FakeChainState implements InstitutionChainState {
   Future<List<InstitutionPersonView>> Function(Institution)? reader;
   final List<InstitutionProposalSummary> proposalList;
   final Map<String, BigInt> balanceByAccountId;
+  int rosterReads = 0;
   CitizenBalances? _balances;
   CitizenBalances get balances => _balances ??= CitizenBalances(
     scope: testCitizenScope,
@@ -779,13 +780,21 @@ class _FakeChainState implements InstitutionChainState {
     ],
   );
   @override
-  Future<InstitutionRoster> roster(Institution institution) async =>
-      InstitutionRoster(
-        roles: [_role()],
-        persons: reader == null
-            ? wallets.map((wallet) => _person(wallet)).toList()
-            : await reader!(institution),
-      );
+  Future<InstitutionRoster> roster(Institution institution) async {
+    rosterReads++;
+    return InstitutionRoster(
+      roles: [_role()],
+      persons: reader == null
+          ? wallets.map((wallet) => _person(wallet)).toList()
+          : await reader!(institution),
+      block: CitizenBlockRef(
+        hash: '0x${'11' * 32}',
+        number: BigInt.one,
+        finality: CitizenBlockFinality.finalized,
+      ),
+    );
+  }
+
   @override
   Future<List<InstitutionProposalSummary>> proposals(
     Institution institution,
@@ -809,12 +818,18 @@ app_store.Entity _fscEntity() =>
       'custom_account_names': [kReservedNameFcsf],
     }).toEntity();
 
-Widget _wrap(Widget child, {ThemeData? theme}) => MultiProvider(
+Widget _wrap(
+  Widget child, {
+  ThemeData? theme,
+  CitizenBalances? balances,
+}) => MultiProvider(
   providers: [
     Provider<CitizenBalances>.value(
-      value: _FakeChainState(
-        balanceByAccountId: {_fcsfAccountId: BigInt.from(1000000000000)},
-      ).balances,
+      value:
+          balances ??
+          _FakeChainState(
+            balanceByAccountId: {_fcsfAccountId: BigInt.from(1000000000000)},
+          ).balances,
     ),
   ],
   child: TestLanguageApp(
@@ -824,6 +839,17 @@ Widget _wrap(Widget child, {ThemeData? theme}) => MultiProvider(
     home: child,
   ),
 );
+
+Future<void> _pullToRefresh(WidgetTester tester) async {
+  expect(find.text('读取最新'), findsNothing);
+  final scroll = find.descendant(
+    of: find.byType(RefreshIndicator),
+    matching: find.byType(Scrollable),
+  );
+  await tester.drag(scroll, const Offset(0, 400));
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pump();
+}
 
 Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
   final directory = await buildSeededRepo(
@@ -1285,16 +1311,28 @@ void _registerPageTests() {
     final result = Completer<List<InstitutionPersonView>>();
     final chain = _FakeChainState()..reader = (_) => result.future;
     await _openDetails(tester, chain);
+    expect(chain.rosterReads, 0);
+    expect(find.text('尚无已核验数据'), findsOneWidget);
+    await _pullToRefresh(tester);
+    await tester.pump();
     expect(find.text('正在读取任职'), findsOneWidget);
     expect(find.text('共 0 位人员'), findsNothing);
     result.complete([]);
     await tester.pumpAndSettle();
     expect(find.text('共 0 位人员'), findsOneWidget);
+    expect(chain.rosterReads, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await _openDetails(tester, chain);
+    await tester.pumpAndSettle();
+    expect(find.text('共 0 位人员'), findsOneWidget);
+    expect(chain.rosterReads, 1);
   });
   testWidgets('任职读失败保留机构资料，不以失败冒充0人', (tester) async {
     final chain = _FakeChainState()
       ..reader = (_) async => throw StateError('人员链读失败');
     await _openDetails(tester, chain);
+    await _pullToRefresh(tester);
     await tester.pumpAndSettle();
     expect(find.text('人员任职暂不可用'), findsOneWidget);
     expect(find.text('共 0 位人员'), findsNothing);
@@ -1304,6 +1342,8 @@ void _registerPageTests() {
     final result = Completer<List<InstitutionPersonView>>();
     final chain = _FakeChainState()..reader = (_) => result.future;
     await _openDetails(tester, chain);
+    await _pullToRefresh(tester);
+    await tester.pump();
     await tester.pumpWidget(
       TestLanguageApp(
         builder: (context, child) => Provider<CitizenNetwork>.value(
@@ -1322,8 +1362,15 @@ void _registerPageTests() {
       testCitizenNetwork,
       _fscEntity(),
     );
+    final balances = _FakeChainState(
+      balanceByAccountId: {_fcsfAccountId: BigInt.from(1000000000000)},
+    ).balances;
+    await tester.runAsync(() => balances.getAccountBalance(_fcsfAccountId));
     await tester.pumpWidget(
-      _wrap(InstitutionAccountsPage(institution: institution)),
+      _wrap(
+        InstitutionAccountsPage(institution: institution),
+        balances: balances,
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -1400,7 +1447,7 @@ void _registerPageTests() {
     expect(find.text('身份ID'), findsNothing);
     expect(find.text('主账户'), findsOneWidget);
     expect(find.text('主账户余额'), findsOneWidget);
-    expect(find.text('12.50 元'), findsOneWidget);
+    expect(chain.rosterReads, 0);
     expect(find.text('法定代表人'), findsOneWidget);
     expect(find.text('王法人'), findsOneWidget);
     expect(find.text('所属地'), findsOneWidget);
@@ -1412,6 +1459,8 @@ void _registerPageTests() {
     expect(find.text('发起提案'), findsOneWidget);
     // 人员任职入口。 / Personnel's entry.
     expect(find.text('人员任职'), findsOneWidget);
+    await _pullToRefresh(tester);
+    await tester.pumpAndSettle();
     expect(find.text('共 1 位人员'), findsOneWidget);
     // 提案列表。 / List of proposals.
     expect(find.text('提案列表'), findsOneWidget);
@@ -1462,6 +1511,8 @@ void _registerPageTests() {
     );
     await tester.pumpAndSettle();
 
+    await _pullToRefresh(tester);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('人员任职'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('人员任职'));

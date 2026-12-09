@@ -325,16 +325,10 @@ jobs:
           base=https://androidpublisher.googleapis.com
           edits=/androidpublisher/v3/applications/com.crcfrcn.citizenapp/edits
           edit=$(play "创建 edit" -H "Content-Type: application/json" --data '{}' "$base$edits" | jq -er '.id | select(test("^[0-9]+$"))')
-          track="$base$edits/$edit/tracks/production"
-          current=$(play "读取生产轨道" "$track")
-          jq -e '.track=="production" and ((.releases // []) | all(.status!="draft"))' <<< "$current" >/dev/null || { echo "生产轨道已有草稿或轨道无效" >&2; exit 1; }
           aab="公民·Android·v$CITIZENAPP_VERSION.aab"
           digest=$(jq -er --arg aab "$aab" '.assets[] | select(.name==$aab) | .sha256' "$WORK/proof.json")
           receipt=$(play "上传 AAB" -H "Content-Type: application/octet-stream" --data-binary "@$WORK/artifact/$aab" "$base/upload$edits/$edit/bundles?uploadType=media")
           jq -e --arg code "$GITHUB_RUN_NUMBER" --arg digest "$digest" '(.versionCode|tostring)==$code and (.sha256|ascii_downcase)==$digest' <<< "$receipt" >/dev/null
-          draft=$(jq -ce --arg code "$GITHUB_RUN_NUMBER" '{track:"production",releases:((.releases//[])+[{status:"draft",versionCodes:[$code]}])}' <<< "$current")
-          play "写入生产草稿" -X PUT -H "Content-Type: application/json" --data "$draft" "$track" | jq -e --arg code "$GITHUB_RUN_NUMBER" '.track=="production" and any(.releases[]; .status=="draft" and any(.versionCodes[]; .==$code))' >/dev/null
-          play "提交 edit" -X POST "$base$edits/$edit:commit?changesNotSentForReview=true&changesInReviewBehavior=ERROR_IF_IN_REVIEW" | jq -e --arg edit "$edit" '.id==$edit' >/dev/null
       - name: 创建正式Tag和Release并逐件回读
         env:
           GH_TOKEN: ${{ github.token }}

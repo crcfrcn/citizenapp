@@ -591,10 +591,13 @@ void _runMessageView() {
     expect(received.right, closeTo(sent.right - tip, 0.01));
     expect(sent.left, closeTo(received.left + tip, 0.01));
     expect(outgoing, paints..path(color: AppTheme.primary));
+    expect(incoming, paints..path(color: const Color(0xFFF8BBD0)));
     final text = tester.widget<SimpleTextMessage>(
       find.descendant(of: outgoing, matching: find.byType(SimpleTextMessage)),
     );
     expect(text.borderRadius, BorderRadius.circular(6));
+    expect(text.sentTextStyle?.color, AppTheme.textOnPrimary);
+    expect(text.timeStyle?.color, AppTheme.textOnPrimary);
   });
 
   testWidgets('iOS 首批历史消息直接显示最近一屏', (tester) async {

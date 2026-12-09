@@ -270,6 +270,15 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
         orgCode: widget.orgCode,
         proposerRoleCode: isAccountOnly ? null : proposerRoleCode,
         beneficiaryAddress: beneficiary,
+        expectedFeeAccountId: widget.institution?.accounts.feeAccountId,
+        isDraftCurrent: () =>
+            mounted &&
+            identical(context.read<CitizenSdk>(), sdk) &&
+            _selectedWallet == wallet &&
+            _amountController.text == amountText &&
+            _beneficiaryController.text.trim() == beneficiary &&
+            _remarkController.text.trim() == remark &&
+            _proposerRoleCodeController.text.trim() == proposerRoleCode,
         amountFen: amountFen,
         remark: remark,
         signerPublicKey: signerPublicKey,

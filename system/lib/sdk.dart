@@ -2462,6 +2462,8 @@ class CitizenSdk implements CitizenOnchainTransfers {
 
   CitizenSdkLifecycle _lifecycle = CitizenSdkLifecycle.created;
   CitizenSdkLifecycle get lifecycle => _lifecycle;
+  CitizenBlockRef? _latestKnownFinalized;
+  CitizenBlockRef? get latestKnownFinalized => _latestKnownFinalized;
   Stream<CitizenSdkEvent> get events => _events.stream;
   late final balances = CitizenBalances(
     scope: storageScope ?? (throw _failure(4)),
@@ -2704,9 +2706,11 @@ class CitizenSdk implements CitizenOnchainTransfers {
       case 'walletChanged':
         event = CitizenSdkWalletChanged(sequence: sequence);
       case 'finalizedBlockChanged':
+        final finalized = _readBlock(value['finalized']);
+        _latestKnownFinalized = finalized;
         event = CitizenSdkFinalizedBlockChanged(
           sequence: sequence,
-          finalized: _readBlock(value['finalized']),
+          finalized: finalized,
         );
       case 'lifecycleChanged':
         _lifecycle = _choice(CitizenSdkLifecycle.values, value['lifecycle']);
@@ -2715,9 +2719,11 @@ class CitizenSdk implements CitizenOnchainTransfers {
           lifecycle: _lifecycle,
         );
       case 'capabilitiesChanged':
+        final snapshot = _readCapabilities(value['snapshot']);
+        _sync.onChainReadiness(snapshot[CitizenCapabilityName.chainRead].ready);
         event = CitizenSdkCapabilitiesChanged(
           sequence: sequence,
-          snapshot: _readCapabilities(value['snapshot']),
+          snapshot: snapshot,
         );
       default:
         throw _failure(9, '未知SDK事件');
@@ -4202,6 +4208,24 @@ final class _ChainSync {
   bool _closed = false;
   int _retries = 0;
   bool _exhausted = false;
+  bool? _providerReady;
+
+  void onChainReadiness(bool ready) {
+    if (_providerReady == ready) return;
+    _providerReady = ready;
+    final pending = _pending;
+    if (pending == null) {
+      _refreshIfChanged(ready);
+    } else {
+      unawaited(pending.then((_) => _refreshIfChanged(ready)));
+    }
+  }
+
+  void _refreshIfChanged(bool ready) {
+    if (_providerReady == ready && (_value?.isUsable ?? false) != ready) {
+      unawaited(_poll());
+    }
+  }
 
   Stream<CitizenChainSyncStatus> watch() =>
       Stream<CitizenChainSyncStatus>.multi((out) {

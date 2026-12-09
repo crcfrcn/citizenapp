@@ -1853,16 +1853,18 @@ class ChatMessageListView extends StatelessWidget {
       borderRadius: const BorderRadius.all(_bubbleRadius),
       sentBackgroundColor: Colors.transparent,
       receivedBackgroundColor: Colors.transparent,
-      sentTextStyle: theme.typography.bodyMedium.copyWith(color: Colors.black),
+      sentTextStyle: theme.typography.bodyMedium.copyWith(
+        color: AppTheme.textOnPrimary,
+      ),
       timeStyle: isSentByMe
-          ? theme.typography.labelSmall.copyWith(color: Colors.black)
+          ? theme.typography.labelSmall.copyWith(color: AppTheme.textOnPrimary)
           : null,
       topWidget: showSender ? _sender(context, message.authorId) : null,
     );
     return CustomPaint(
       key: ValueKey('chat-text-bubble-${message.id}'),
       painter: _ChatBubblePainter(
-        color: isSentByMe ? AppTheme.primary : theme.colors.surfaceContainer,
+        color: isSentByMe ? AppTheme.primary : const Color(0xFFF8BBD0),
         radius: _bubbleRadius,
         tailWidth: tailWidth,
         tailCenter: avatarHeight / 2,
@@ -2311,11 +2313,12 @@ class _ChatBubblePainter extends CustomPainter {
     final rounding = tailWidth / 4;
     final inset = edge + direction * rounding;
     final shoulder = tip + direction * rounding;
+    final halfBase = tailWidth * 1.15;
     final tail = Path()
-      ..moveTo(inset, tailCenter - tailWidth)
+      ..moveTo(inset, tailCenter - halfBase)
       ..lineTo(shoulder, tailCenter - rounding)
       ..quadraticBezierTo(tip, tailCenter, shoulder, tailCenter + rounding)
-      ..lineTo(inset, tailCenter + tailWidth)
+      ..lineTo(inset, tailCenter + halfBase)
       ..close();
     canvas.drawPath(Path.combine(PathOperation.union, body, tail), paint);
   }

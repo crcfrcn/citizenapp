@@ -43,7 +43,6 @@ flutter:
     - icons/bank.svg
     - logo/mark256.png
     - logo/icon180.png
-    - logo/launch480.png
     - icons/usdc.svg
     - icons/usdt.svg
     - icons/ethereum.svg

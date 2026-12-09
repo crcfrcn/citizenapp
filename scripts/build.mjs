@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // 原件保持平铺；仅在build装配与编译，安装结束后释放锁，保留原任务记录规则。 / The original remains tiled; only in build assembly and compilation, release the lock after installation, and retain the original task record rules.
 import {spawnSync,execFileSync} from 'node:child_process';
-import {cpSync,existsSync,mkdirSync,readFileSync,writeFileSync,readdirSync,lstatSync,openSync,closeSync,unlinkSync,rmSync} from 'node:fs';
+import {cpSync,existsSync,mkdirSync,readFileSync,writeFileSync,readdirSync,lstatSync,openSync,closeSync,unlinkSync} from 'node:fs';
 import {join,resolve,relative,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {prepareBundledResources,appThemeColor,prepareLanguages,verifyAppIcons,prepareSDK,mapSdkSource} from '../lib/test/run.mjs';
+import {prepareBundledResources,appThemeColor,prepareLanguages,prepareNativeLaunchScreen,verifyAppIcons,prepareSDK,mapSdkSource} from '../lib/test/run.mjs';
 
 // 随包脚本必须在普通工程中按原锁生成，并先通过真实桥接回归。 / The package script must be generated according to the original lockfile in the general project, and first through the real bridge regression testing.
 export async function prepareTopup(project,{environment=process.env,execute}={}){
@@ -38,7 +38,7 @@ try{
  const native=join(project,platform),inputs=JSON.parse(readFileSync(join(root,platform,'inputs.json'),'utf8')).files;for(const [name,text]of Object.entries(inputs)){const mapped=platform==='android'?name:name.replace('source/Info.plist','Runner/Info.plist').replace('project/Runner.xcscheme','Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme');put(join(native,mapped),text);}
  const chain=resolve(root,'../citizenchain'),paper=readFileSync(join(chain,'CitizenChainWhitepaper.md'),'utf8').replace(/\.\/assets\/icons\/([A-Za-z0-9._-]+\.svg)/g,(_,name)=>'data:image/svg+xml;base64,'+readFileSync(join(chain,'assets','icons',name)).toString('base64'));put(join(project,'assets/documents/whitepaper.md'),paper);
  const rust=join(project,'native/rust'),mls=join(project,'chat/mls/Cargo.toml'),triple=platform==='ios'?'aarch64-apple-ios':'aarch64-linux-android',ndk=join(tool,'android/ndk/28.2.13676358/toolchains/llvm/prebuilt/darwin-x86_64/bin'),extra={CARGO_TARGET_DIR:rust,IPHONEOS_DEPLOYMENT_TARGET:'16.0',...platform==='android'?{CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:join(ndk,'aarch64-linux-android24-clang'),CC_aarch64_linux_android:join(ndk,'aarch64-linux-android24-clang'),AR_aarch64_linux_android:join(ndk,'llvm-ar')}:{}};run('cargo',['build','--locked','--release','--manifest-path',mls,'--target',triple],project,extra);
- const launchSize=288,logo=join(root,'assets/logo'),launchImages=[[160,'','mdpi'],[320,'@2x','xhdpi'],[480,'@3x','xxhdpi']];
+ const logo=join(root,'assets/logo');
  if(platform==='android'){const generated=join(native,'app/src/main/kotlin/com/crcfrcn/citizenapp/MainActivity.kt');if(existsSync(generated))unlinkSync(generated);const settings=join(native,'settings.gradle.kts');put(settings,readFileSync(settings,'utf8').replace(/id\("com.android.application"\) version "[^"]+"/,'id("com.android.application") version "9.0.1"').replace(/id\("org.jetbrains.kotlin.android"\) version "[^"]+"/,'id("org.jetbrains.kotlin.android") version "2.2.20"'));const wrapper=join(native,'gradle/wrapper/gradle-wrapper.properties');put(wrapper,readFileSync(wrapper,'utf8').replace(/gradle-[0-9.]+-all.zip/,'gradle-9.1.0-bin.zip'));put(join(native,'app/build.gradle.kts'),readFileSync(join(root,'android/app.gradle.kts'),'utf8').replace('    id("org.jetbrains.kotlin.android")','').replace('namespace = "com.crcfrcn.citizenapp"','namespace = "com.crcfrcn.citizenapp"\n    sourceSets.getByName("main").manifest.srcFile("AndroidManifest.xml")'));for(const [src,dst]of [['main.kt','app/MainActivity.kt'],['chat.kt','app/ChatMediaChannel.kt'],['media.kt','square/SquareMediaChannel.kt'],['tests.kt','tests/Tests.kt']])copy(join(root,'android',src),join(native,dst));copy(join(rust,triple,'release/libmls.so'),join(native,'app/src/main/jniLibs/arm64-v8a/libmls.so'));put(join(native,'app/src/main/res/values/strings.xml'),'<resources><string name="app_name">公民</string></resources>');put(join(native,'app/src/main/res/xml/network_security_config.xml'),'<network-security-config><base-config cleartextTrafficPermitted="false" /></network-security-config>');
   const res=join(native,'app/src/main/res');
   const adaptive='<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>';
@@ -51,36 +51,10 @@ try{
    for (const name of ['ic_launcher','ic_launcher_round']) copy(join(logo,'icon'+icon+'.png'),join(mipmap,name+'.png'));
    copy(join(logo,'foreground'+foreground+'.png'),join(mipmap,'ic_launcher_foreground.png'));
   }
-  // 两端共用同一套圆形启动图。Android 12起由系统启动主题显示。 / Both ends share the same set of circular start-up diagrams. Starting from Android 12, it will be displayed by the system startup theme.
-  for (const [size,,density] of launchImages) {
-   copy(join(logo,'launch'+size+'.png'),join(res,'drawable-'+density,'launch_image.png'));
-  }
-  for (const [folder,background] of [['drawable','@android:color/white'],['drawable-v21','?android:colorBackground']]) {
-   put(join(res,folder,'launch_background.xml'),'<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item android:drawable="'+background+'"/><item android:width="'+launchSize+'dp" android:height="'+launchSize+'dp" android:gravity="center"><bitmap android:gravity="fill" android:src="@drawable/launch_image"/></item></layer-list>');
-  }
-  for (const [folder,theme,background] of [['values-v31','Light','white'],['values-night-v31','Black','black']]) {
-   put(join(res,folder,'styles.xml'),'<resources><style name="LaunchTheme" parent="@android:style/Theme.'+theme+'.NoTitleBar"><item name="android:windowSplashScreenBackground">@android:color/'+background+'</item><item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_image</item></style></resources>');
-  }
+  prepareNativeLaunchScreen(native,platform,logo);
  }
  else{copy(join(root,'ios/project.pbxproj'),join(native,'Runner.xcodeproj/project.pbxproj'));for(const [src,dst]of [['app.swift','source/AppDelegate.swift'],['chat.swift','chat/ChatMediaChannel.swift'],['media.swift','square/SquareMediaChannel.swift'],['tests.swift','tests/RunnerTests.swift'],['ui.swift','tests/RunnerUITests.swift']])copy(join(root,'ios',src),join(native,dst));copy(join(root,'ios/Podfile.lock'),join(native,'Podfile.lock'));put(join(native,'Runner/Runner.entitlements'),'<?xml version="1.0"?><plist version="1.0"><dict><key>aps-environment</key><string>$(APS_ENVIRONMENT)</string></dict></plist>');const icons=JSON.parse(readFileSync(join(native,'Runner/Assets.xcassets/AppIcon.appiconset/Contents.json'),'utf8'));for(const image of icons.images)if(image.filename)copy(join(root,'assets/logo/icon'+Math.round(parseFloat(image.size)*parseFloat(image.scale))+'.png'),join(native,'Runner/Assets.xcassets/AppIcon.appiconset',image.filename));
-  // 原生启动和 Flutter 使用同一圆图原件，启动页从包内单独的 PNG 取图。 / Native startup and Flutter use the same original circle, and the startup page takes the picture from a separate PNG in the package.
-  const storyboard=join(native,'Runner/Base.lproj/LaunchScreen.storyboard'),launchLogo='CitizenLaunchCircle.png';
-  const source=readFileSync(storyboard,'utf8');
-  const imageView=source.match(/<imageView\b[^>]*\bimage="LaunchImage"[^>]*>/)?.[0];
-  if (!imageView) throw Error('启动 storyboard 缺少 LaunchImage 图片视图');
-  const imageId=imageView.match(/\bid="([^"]+)"/)?.[1];
-  if (!imageId || !source.includes('<constraint firstItem="'+imageId+'" firstAttribute="centerX"') ||
-      !source.includes('<constraint firstItem="'+imageId+'" firstAttribute="centerY"')) {
-   throw Error('启动 storyboard 缺少图片居中约束');
-  }
-  const imageSize=['width','height'].map(axis=>
-   '<constraint firstItem="'+imageId+'" firstAttribute="'+axis+'" constant="'+launchSize+'" id="launch-'+axis+'"/>').join('\n                            ');
-  put(storyboard,source
-   .replace(imageView,imageView.replace('contentMode="center"','contentMode="scaleAspectFit"').replace('image="LaunchImage"','image="'+launchLogo+'"'))
-   .replace('<constraints>','<constraints>\n                            '+imageSize)
-   .replace(/<image name="LaunchImage" width="\d+" height="\d+"\/>/,'<image name="'+launchLogo+'" width="480" height="480"/>'));
-  rmSync(join(native,'Runner/Assets.xcassets/LaunchImage.imageset'),{recursive:true,force:true});
-  copy(join(logo,'launch480.png'),join(native,'Runner',launchLogo));
+  prepareNativeLaunchScreen(native,platform,logo);
  }
  if(platform==='ios'){const frame=join(project,'native/MLS.framework');copy(join(project,'chat/mls/mls.h'),join(frame,'Headers/mls.h'));put(join(frame,'Modules/module.modulemap'),'framework module MLS { umbrella header "mls.h" export * module * { export * } }\n');copy(join(rust,triple,'release/libmls.dylib'),join(frame,'MLS'));put(join(frame,'Info.plist'),JSON.stringify({CFBundleExecutable:'MLS',CFBundleIdentifier:'org.citizen.mls',CFBundlePackageType:'FMWK',CFBundleVersion:'1.0.0',MinimumOSVersion:'16.0'}));run('/usr/bin/plutil',['-convert','xml1',join(frame,'Info.plist')]);run('/usr/bin/install_name_tool',['-id','@rpath/MLS.framework/MLS',join(frame,'MLS')]);run('/usr/bin/xcrun',['xcodebuild','-create-xcframework','-framework',frame,'-output',join(native,'Frameworks/MLS.xcframework')]);}
  const versions=env.GITHUB_ACTIONS==='true'?['--build-name',env.CITIZENAPP_VERSION,'--build-number',env.GITHUB_RUN_NUMBER]:[];run(flutter,platform==='android'?['build','apk','--release','--target-platform','android-arm64',...versions]:['build','ios','--no-pub','--release','--no-codesign',...versions]);

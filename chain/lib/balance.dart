@@ -30,10 +30,12 @@ class ChainBalanceScope extends StatefulWidget {
     required this.builder,
     this.balances,
     this.onError,
+    this.snapshotOnly = false,
   });
   final Iterable<String> accountIds;
   final CitizenBalances? balances;
   final ValueChanged<Object>? onError;
+  final bool snapshotOnly;
   final Widget Function(BuildContext, CitizenBalances) builder;
   @override
   State<ChainBalanceScope> createState() => _ChainBalanceScopeState();
@@ -75,6 +77,7 @@ class _ChainBalanceScopeState extends State<ChainBalanceScope> with RouteAware {
   void didUpdateWidget(ChainBalanceScope oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_ready) {
+      if (oldWidget.snapshotOnly != widget.snapshotOnly) _unbind();
       _bind();
     }
   }
@@ -135,7 +138,13 @@ class _ChainBalanceScopeState extends State<ChainBalanceScope> with RouteAware {
       state.addListener(_changed);
       _states.add(state);
     }
-    _release = _store.watch(ids);
+    if (widget.snapshotOnly) {
+      for (final id in ids) {
+        unawaited(_store.read(id).then<void>((_) {}, onError: (Object _) {}));
+      }
+    } else {
+      _release = _store.watch(ids);
+    }
   }
 
   void _visibility(bool visible) {
@@ -169,14 +178,17 @@ class ChainBalanceText extends StatelessWidget {
     this.total = false,
     this.style,
     this.suffix = ' 元',
+    this.snapshotOnly = false,
   });
   final String accountId;
   final bool total;
   final TextStyle? style;
   final String suffix;
+  final bool snapshotOnly;
   @override
   Widget build(BuildContext context) => ChainBalanceScope(
     accountIds: [accountId],
+    snapshotOnly: snapshotOnly,
     builder: (context, store) {
       final state = store.accountState(accountId);
       final value = state.value;
@@ -186,7 +198,7 @@ class ChainBalanceText extends StatelessWidget {
                 suffix +
                 (state.hasError ? '（更新失败）' : '');
       return GestureDetector(
-        onTap: state.hasError
+        onTap: state.hasError && !snapshotOnly
             ? () => unawaited(state.load(forceRefresh: true))
             : null,
         child: Text(text, style: style),

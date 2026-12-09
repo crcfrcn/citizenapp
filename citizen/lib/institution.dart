@@ -38,7 +38,9 @@ import 'package:citizen_citizen/proposal.dart'
         ProposalRole,
         ProposalWithDetail;
 import 'package:citizen_citizen/runtime.dart' show RuntimeUpgradeDetailPage;
-import 'package:citizen_storage/user.dart' as app_store show Admin, Entity;
+import 'package:citizen_storage/user.dart'
+    as app_store
+    show Admin, Entity, UserIsar;
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/sign.dart';
@@ -1582,9 +1584,122 @@ class InstitutionPersonView {
 
 /// 同一最终块的岗位容量与有效任职人员，空席不丢失。 / The position capacity and effective personnel of the same final block, and the vacant seats will not be lost.
 class InstitutionRoster {
-  const InstitutionRoster({required this.roles, required this.persons});
+  const InstitutionRoster({
+    required this.roles,
+    required this.persons,
+    this.block,
+  });
   final List<InstitutionRole> roles;
   final List<InstitutionPersonView> persons;
+  final CitizenBlockRef? block;
+
+  String encode() => jsonEncode({
+    'version': 1,
+    'number': block!.number.toString(),
+    'hash': block!.hash,
+    'roles': [
+      for (final r in roles)
+        [
+          r.cidNumber,
+          r.roleCode,
+          r.roleName,
+          r.termRequired,
+          r.status.name,
+          r.seats,
+        ],
+    ],
+    'persons': [
+      for (final p in persons)
+        [
+          p.personCid,
+          p.accountId,
+          p.familyName,
+          p.givenName,
+          [
+            for (final a in p.assignments)
+              [
+                a.cidNumber,
+                a.roleCode,
+                a.termStart,
+                a.termEnd,
+                a.source.name,
+                a.sourceRef,
+                a.active,
+              ],
+          ],
+        ],
+    ],
+  });
+
+  static InstitutionRoster? decode(String? raw, String cid) {
+    if (raw == null) return null;
+    try {
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      if (json['version'] != 1) return null;
+      final roles = <String, InstitutionRole>{};
+      for (final List<dynamic> row in json['roles'] as List) {
+        if (row[0] != cid || roles.containsKey(row[1]) || (row[5] as int) <= 0)
+          return null;
+        roles[row[1] as String] = InstitutionRole(
+          cidNumber: cid,
+          roleCode: row[1] as String,
+          roleName: row[2] as String,
+          termRequired: row[3] as bool,
+          status: InstitutionRoleStatus.values.byName(row[4] as String),
+          seats: row[5] as int,
+        );
+      }
+      final persons = <InstitutionPersonView>[];
+      for (final List<dynamic> row in json['persons'] as List) {
+        final person = row[0] as String;
+        final account = row[1] as String?;
+        if (account != null && !isCitizenAccountId(account)) return null;
+        final assignments = <InstitutionAssignment>[];
+        for (final List<dynamic> assignment in row[4] as List) {
+          final role = roles[assignment[1]];
+          if (assignment[0] != cid || role == null) return null;
+          assignments.add(
+            InstitutionAssignment(
+              cidNumber: cid,
+              personCid: person,
+              roleCode: role.roleCode,
+              termStart: assignment[2] as int,
+              termEnd: assignment[3] as int,
+              source: InstitutionAssignmentSource.values.byName(
+                assignment[4] as String,
+              ),
+              sourceRef: assignment[5] as String,
+              active: assignment[6] as bool,
+            ).withRole(role),
+          );
+        }
+        persons.add(
+          InstitutionPersonView(
+            personCid: person,
+            accountId: account,
+            familyName: row[2] as String,
+            givenName: row[3] as String,
+            assignments: List.unmodifiable(assignments),
+          ),
+        );
+      }
+      final hash = json['hash'] as String;
+      final number = BigInt.parse(json['number'] as String);
+      if (!RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(hash) || number.isNegative)
+        return null;
+      return InstitutionRoster(
+        roles: List.unmodifiable(roles.values),
+        persons: List.unmodifiable(persons),
+        block: CitizenBlockRef(
+          hash: hash,
+          number: number,
+          finality: CitizenBlockFinality.finalized,
+        ),
+      );
+    } on Object {
+      return null;
+    }
+  }
 }
 
 // 按机构CID组合链上名册和提案状态，余额交由SDK独立管理。 / According to the status of the roster and proposal on the CID combination chain of the institution, the balance is managed independently by SDK.
@@ -2016,11 +2131,17 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   List<InstitutionPersonView> _adminViews = const [];
   List<InstitutionRole> _rosterRoles = const [];
   bool _assignmentsLoaded = false;
-  bool _assignmentsLoading = true;
+  bool _assignmentsLoading = false;
+  bool _assignmentsFailed = false;
+  CitizenBlockRef? _rosterBlock;
+  CitizenBlockRef? _latestFinalized;
+  bool _refreshingInstitution = false;
+  CitizenSdk? _sdk;
   int _adminGeneration = 0;
   int _roleGeneration = 0;
   bool _roleLoading = false;
   bool _roleFailed = false;
+  bool _openingProposal = false;
   StreamSubscription<CitizenSdkEvent>? _roleEvents;
 
   // 治理路径专用(管理员角色 / 激活 / 富提案列表)。 / Dedicated to governance path (administrator role / activation / rich proposal list).
@@ -2065,6 +2186,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       _load();
       return;
     }
+    _sdk = sdk;
+    _latestFinalized = sdk.latestKnownFinalized;
     final wallet = sdk;
     final multisigFeed = context.read<GovernanceNavigation?>()?.proposalFeed(
       sdk,
@@ -2086,7 +2209,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           institutionService: adminService,
         );
     _roleEvents = sdk.events.listen((event) {
-      if (event is CitizenSdkWalletChanged) unawaited(_loadRole());
+      if (event is CitizenSdkFinalizedBlockChanged && mounted) {
+        setState(() => _latestFinalized = event.finalized);
+      }
     });
     _dependenciesReady = true;
     _load();
@@ -2131,7 +2256,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       _areaPath = areaPath;
       _loading = false;
     });
-    unawaited(_loadDynamics());
+    await _readSnapshots(inst);
   }
 
   /// 为非治理注册机构从 Institution 派生 InstitutionInfo。 / InstitutionInfo is derived from Institution for non-governance registration institutions.
@@ -2157,42 +2282,121 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
     );
   }
 
-  Future<void> _loadDynamics({bool force = false}) async {
+  Future<void> _readSnapshots(Institution inst) async {
+    final cid = inst.cidNumber;
+    final genesis = widget.repository.network.genesisHash;
+    final raw = await app_store.UserIsar.instance.readInstitutionRoster(
+      genesis,
+      cid,
+    );
+    final roster = InstitutionRoster.decode(raw, cid);
+    final proposals = _isGovernance
+        ? await ProposalLocalStore.instance.readInstitutionSummaries(cid)
+        : const <LocalProposalSummary>[];
+    final publicProposals = _isGovernance
+        ? const <InstitutionProposalSummary>[]
+        : _decodePublicProposals(
+            await app_store.UserIsar.instance.readInstitutionProposalList(
+              genesis,
+              cid,
+            ),
+          );
+    if (!mounted || _inst?.cidNumber != cid) return;
+    setState(() {
+      if (roster != null &&
+          (_rosterBlock == null ||
+              roster.block!.number >= _rosterBlock!.number)) {
+        _setRoster(roster);
+      }
+      _govProposals = proposals;
+      _publicProposals = publicProposals;
+    });
+  }
+
+  void _setRoster(InstitutionRoster roster) {
+    _adminViews = roster.persons;
+    _rosterRoles = roster.roles;
+    _rosterBlock = roster.block;
+    _assignmentsLoaded = true;
+  }
+
+  Future<void> _refreshInstitution() async {
     final inst = _inst;
-    if (inst == null) return;
-    // 名册、权限、余额和提案独立完成，任何一项的失败不能抹去其它已读结果。 / The roster, authority, balance and proposal are completed independently, and the failure of any one cannot erase other read results.
-    await Future.wait<void>([
-      _loadAssignments(force: force),
-      _loadRole(force: force),
-      if (_isGovernance)
-        _loadGovernanceProposals(force: force)
-      else
-        _loadPublicProposals(inst),
-    ]);
+    if (inst == null || _refreshingInstitution) return;
+    setState(() => _refreshingInstitution = true);
+    try {
+      await Future.wait<void>([
+        _loadAssignments().then<void>((_) {}),
+        _refreshAccounts(),
+        if (_isGovernance)
+          _loadGovernanceProposals(force: true)
+        else
+          _loadPublicProposals(inst),
+      ]);
+    } on Object {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('部分机构数据暂未更新')));
+    } finally {
+      if (mounted) setState(() => _refreshingInstitution = false);
+    }
+  }
+
+  Future<void> _refreshAccounts() async {
+    final sdk = _sdk;
+    if (sdk == null || _accounts.isEmpty) return;
+    await sdk.balances.getAccountBalances(
+      _accounts.map((row) => row.accountId).toList(),
+      forceRefresh: true,
+    );
   }
 
   /// 所有机构名册只由这一条路径写入；失败保留旧名单，未核实不显示0人。 / The roster of all institutions is only written by this path; if it fails, the old list will be kept, and 0 people will not be displayed without verification.
-  Future<void> _loadAssignments({bool force = false}) async {
+  Future<InstitutionRoster?> _loadAssignments() async {
     final inst = _inst;
-    if (inst == null) return;
+    if (inst == null || _assignmentsLoading) return null;
     final generation = ++_adminGeneration;
     setState(() {
       _assignmentsLoading = true;
+      _assignmentsFailed = false;
     });
     try {
-      final roster = await _chainState.roster(inst);
-      if (!mounted || generation != _adminGeneration) return;
+      var roster = await _chainState.roster(inst);
+      if (!mounted || generation != _adminGeneration) return null;
+      final block = roster.block;
+      if (block != null) {
+        final genesis = widget.repository.network.genesisHash;
+        final cid = inst.cidNumber;
+        await app_store.UserIsar.instance.writeInstitutionRoster(genesis, cid, (
+          raw,
+        ) {
+          if (!mounted || generation != _adminGeneration) return null;
+          final cached = InstitutionRoster.decode(raw, cid);
+          if (cached != null && cached.block!.number >= block.number) {
+            if (cached.block!.number == block.number &&
+                cached.block!.hash != block.hash) {
+              throw StateError('机构快照最终块冲突');
+            }
+            roster = cached;
+            return null;
+          }
+          return roster.encode();
+        });
+      }
+      if (!mounted || generation != _adminGeneration) return null;
       setState(() {
-        _adminViews = roster.persons;
-        _rosterRoles = roster.roles;
-        _assignmentsLoaded = true;
+        _setRoster(roster);
         _assignmentsLoading = false;
       });
+      return roster;
     } on Object {
-      if (!mounted || generation != _adminGeneration) return;
+      if (!mounted || generation != _adminGeneration) return null;
       setState(() {
         _assignmentsLoading = false;
+        _assignmentsFailed = true;
       });
+      return null;
     }
   }
 
@@ -2266,9 +2470,34 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   Future<void> _loadPublicProposals(Institution inst) async {
     try {
       final proposals = await _chainState.proposals(inst);
+      if (!mounted) return;
+      await app_store.UserIsar.instance.writeInstitutionProposalList(
+        widget.repository.network.genesisHash,
+        inst.cidNumber,
+        jsonEncode([
+          for (final p in proposals)
+            [p.proposalId.toString(), p.idLabel, p.status],
+        ]),
+      );
       if (mounted) setState(() => _publicProposals = proposals);
     } on Object {
       // 保持空。 / Keep it empty.
+    }
+  }
+
+  List<InstitutionProposalSummary> _decodePublicProposals(String? raw) {
+    if (raw == null) return const [];
+    try {
+      return [
+        for (final List<dynamic> row in jsonDecode(raw) as List)
+          InstitutionProposalSummary(
+            proposalId: BigInt.parse(row[0] as String),
+            idLabel: row[1] as String,
+            status: row[2] as int,
+          ),
+      ];
+    } on Object {
+      return const [];
     }
   }
 
@@ -2323,25 +2552,33 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         ),
       );
     }
-    return ListView(
-      padding: EdgeInsets.all(AppLayout.scaledValue(16)),
-      children: [
-        _infoCard(inst),
-        SizedBox(height: AppLayout.scaledValue(12)),
-        _accountsEntry(inst),
-        SizedBox(height: AppLayout.scaledValue(12)),
-        _proposalEntry(),
-        // 法律原文(仅立法机构):查看该机构全部法律。发起立法=类B,归口提案入口 / Original text of the law (Legislative body only): View all the laws of the institution. Initiate legislation = Class B, return to the entrance of the proposal
-        // (proposal_entry_page,按 registry 立法机构→发起立法),不在详情页另设入口。 / (proposal_entry_page, according to the registry legislature → initiate legislation), there is no separate entrance on the details page.
-        if (_lawTarget(inst) != null) ...[
+    return RefreshIndicator(
+      onRefresh: _refreshInstitution,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.all(AppLayout.scaledValue(16)),
+        children: [
+          if (_rosterBlock case final block?)
+            Text(
+              '任职快照 #${block.number}${_latestFinalized != null && _latestFinalized!.hash != block.hash ? ' · 有更新' : ''}',
+            ),
+          _infoCard(inst),
           SizedBox(height: AppLayout.scaledValue(12)),
-          _lawOriginalEntry(inst),
+          _accountsEntry(inst),
+          SizedBox(height: AppLayout.scaledValue(12)),
+          _proposalEntry(),
+          // 法律原文(仅立法机构):查看该机构全部法律。发起立法=类B,归口提案入口 / Original text of the law (Legislative body only): View all the laws of the institution. Initiate legislation = Class B, return to the entrance of the proposal
+          // (proposal_entry_page,按 registry 立法机构→发起立法),不在详情页另设入口。 / (proposal_entry_page, according to the registry legislature → initiate legislation), there is no separate entrance on the details page.
+          if (_lawTarget(inst) != null) ...[
+            SizedBox(height: AppLayout.scaledValue(12)),
+            _lawOriginalEntry(inst),
+          ],
+          SizedBox(height: AppLayout.scaledValue(12)),
+          _assignmentsEntry(),
+          SizedBox(height: AppLayout.scaledValue(12)),
+          _proposalList(),
         ],
-        SizedBox(height: AppLayout.scaledValue(12)),
-        _assignmentsEntry(),
-        SizedBox(height: AppLayout.scaledValue(12)),
-        _proposalList(),
-      ],
+      ),
     );
   }
 
@@ -2389,6 +2626,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
               value: '',
               valueWidget: ChainBalanceText(
                 accountId: _accounts.first.accountId,
+                snapshotOnly: true,
                 style: TextStyle(
                   fontSize: AppLayout.scaledValue(13),
                   color: AppTheme.textPrimary,
@@ -2450,8 +2688,8 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           ? '当前钱包权限暂不可用，请重试'
           : _roleLoading
           ? '正在读取本机激活状态'
-          : '激活机构签名钱包后按岗位授权发起',
-      onTap: _openProposalTypes,
+          : '选择提案类型并核验权限',
+      onTap: _openingProposal ? null : _openProposalTypes,
     );
   }
 
@@ -2496,21 +2734,30 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   }
 
   Future<void> _openProposalTypes() async {
+    if (_openingProposal) return;
     final govInfo = _govInfo;
     if (govInfo == null) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => ProposalEntryPage(
-          institution: govInfo,
-          orgCode: _inst?.orgCode ?? '',
-          icon: Icons.account_balance,
-          badgeColor: AppTheme.primary,
-          adminWallets: _adminWallets,
-          isActivated: _isCurrentUserAdmin,
+    setState(() => _openingProposal = true);
+    try {
+      await _loadRole(force: true);
+      if (!mounted) return;
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => ProposalEntryPage(
+            institution: govInfo,
+            orgCode: _inst?.orgCode ?? '',
+            icon: Icons.account_balance,
+            badgeColor: AppTheme.primary,
+            adminWallets: _adminWallets,
+            isActivated: _isCurrentUserAdmin,
+          ),
         ),
-      ),
-    );
-    if (mounted) unawaited(_loadDynamics(force: true));
+      );
+      final inst = _inst;
+      if (mounted && inst != null) await _readSnapshots(inst);
+    } finally {
+      if (mounted) setState(() => _openingProposal = false);
+    }
   }
 
   // ──── ④ 管理员入口(治理→AdminListPage 含激活;公权→只读列表)──── / ──── 4 Administrator entrance (governance → AdminListPage with activation; public power → read-only list) ────
@@ -2523,10 +2770,10 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
         ? '共 ${_adminViews.length} 位人员'
         : _assignmentsLoading
         ? '正在读取任职'
-        : '人员任职暂不可用',
-    onTap: !_assignmentsLoaded
-        ? null
-        : _accountIdentity != null
+        : _assignmentsFailed
+        ? '人员任职暂不可用'
+        : '尚无已核验数据',
+    onTap: _accountIdentity != null
         ? _openGovernanceAdminList
         : _openPublicAdminList,
   );
@@ -2542,10 +2789,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           identity: identity,
           persons: _adminViews,
           roles: _rosterRoles,
+          snapshotBlock: _rosterBlock,
+          refreshRoster: _loadAssignments,
         ),
       ),
     );
-    if (mounted) await _loadRole(force: true);
   }
 
   Future<void> _openPublicAdminList() async {
@@ -2555,10 +2803,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           persons: _adminViews,
           roles: _rosterRoles,
           identity: _accountIdentity,
+          snapshotBlock: _rosterBlock,
+          refreshRoster: _loadAssignments,
         ),
       ),
     );
-    if (mounted) await _loadRole(force: true);
   }
 
   // ──── ⑤ 提案列表 ──── / ──── 5 List of proposals ────
@@ -2777,6 +3026,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       return;
     }
     final proposalId = proposal.meta.proposalId;
+    // 仅恢复本机激活钱包。实际投票仍由投票入口现场核验。
+    await _loadRole();
+    if (!mounted) return;
     final ctx = ProposalContext(
       institution: govInfo,
       adminWallets: _adminWallets,
@@ -2806,7 +3058,9 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       );
       return;
     }
-    if (mounted) unawaited(_loadDynamics(force: true));
+    if (!mounted) return;
+    final inst = _inst;
+    if (inst != null) await _readSnapshots(inst);
   }
 
   Future<ProposalWithDetail?> _resolveProposalDetail(
@@ -2981,6 +3235,28 @@ class _InstitutionAccountsPageState extends State<InstitutionAccountsPage> {
   late final List<InstitutionAccountRow> _rows = institutionAccountIdRows(
     widget.institution,
   );
+  bool _refreshing = false;
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    final sdk = context.read<CitizenSdk?>();
+    if (sdk == null) return;
+    setState(() => _refreshing = true);
+    try {
+      await sdk.balances.getAccountBalances(
+        _rows.map((row) => row.accountId).toList(),
+        forceRefresh: true,
+      );
+    } on Object {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('机构账户余额暂未更新')));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -2991,12 +3267,16 @@ class _InstitutionAccountsPageState extends State<InstitutionAccountsPage> {
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
       ),
-      body: ListView.separated(
-        padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
-        itemCount: _rows.length,
-        separatorBuilder: (_, _) =>
-            SizedBox(height: AppLayout.scaled(context, 10)),
-        itemBuilder: (context, i) => _AccountCard(row: _rows[i]),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
+          itemCount: _rows.length,
+          separatorBuilder: (_, _) =>
+              SizedBox(height: AppLayout.scaled(context, 10)),
+          itemBuilder: (context, i) => _AccountCard(row: _rows[i]),
+        ),
       ),
     );
   }
@@ -3032,6 +3312,7 @@ class _AccountCard extends StatelessWidget {
               ),
               ChainBalanceText(
                 accountId: row.accountId,
+                snapshotOnly: true,
                 style: TextStyle(
                   fontSize: AppLayout.scaled(context, 13.5),
                   fontWeight: FontWeight.w600,
@@ -3063,11 +3344,15 @@ class InstitutionAssignmentsPage extends StatefulWidget {
     required this.roles,
     this.identity,
     this.institution,
+    this.snapshotBlock,
+    this.refreshRoster,
   });
   final List<InstitutionPersonView> persons;
   final List<InstitutionRole> roles;
   final InstitutionIdentity? identity;
   final InstitutionInfo? institution;
+  final CitizenBlockRef? snapshotBlock;
+  final Future<InstitutionRoster?> Function()? refreshRoster;
 
   @override
   State<InstitutionAssignmentsPage> createState() =>
@@ -3081,6 +3366,36 @@ class _InstitutionAssignmentsPageState
   String? _activating;
   int _activationGeneration = 0;
   StreamSubscription<CitizenSdkEvent>? _walletEvents;
+  InstitutionRoster? _updatedRoster;
+  bool _refreshing = false;
+  List<InstitutionPersonView> get _persons =>
+      _updatedRoster?.persons ?? widget.persons;
+  List<InstitutionRole> get _roles => _updatedRoster?.roles ?? widget.roles;
+
+  Future<void> _refresh() async {
+    final load = widget.refreshRoster;
+    if (load == null || _refreshing) return;
+    final sdk = context.read<CitizenSdk?>();
+    setState(() => _refreshing = true);
+    try {
+      final roster = await load();
+      if (!mounted) return;
+      if (roster == null) throw StateError('人员任职暂未更新');
+      setState(() => _updatedRoster = roster);
+      if (sdk != null)
+        await sdk.balances.getAccountBalances(
+          _persons.map((p) => p.accountId).whereType<String>().toList(),
+          forceRefresh: true,
+        );
+    } on Object {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('部分任职资料暂未更新')));
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   InstitutionChainService get _service =>
       InstitutionChainService(chain: context.read<CitizenSdk>());
@@ -3180,7 +3495,7 @@ class _InstitutionAssignmentsPageState
     InstitutionRole role,
     CitizenBalances balances,
   ) {
-    final assigned = widget.persons
+    final assigned = _persons
         .where((p) => p.assignments.any((a) => a.roleCode == role.roleCode))
         .toList();
     return List.generate(role.seats, (index) {
@@ -3221,38 +3536,57 @@ class _InstitutionAssignmentsPageState
 
   @override
   Widget build(BuildContext context) => ChainBalanceScope(
-    accountIds: widget.persons.map((p) => p.accountId).whereType<String>(),
+    snapshotOnly: true,
+    accountIds: _persons.map((p) => p.accountId).whereType<String>(),
     builder: (context, balances) => Scaffold(
       appBar: AppBar(title: Text(Language.of(context).uiPersonnelAppointment)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (widget.institution != null) Text(widget.institution!.fullName),
-          for (final role in widget.roles) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    Language.of(context).uiList((role.roleName).toString()),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    Language.of(context).uiTotalSeats((role.seats).toString()),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            ..._cards(context, role, balances),
-          ],
-        ],
-      ),
+      body: _buildRoster(context, balances),
     ),
   );
+
+  Widget _buildRoster(BuildContext context, CitizenBalances balances) {
+    final list = ListView(
+      physics: widget.refreshRoster != null
+          ? const AlwaysScrollableScrollPhysics()
+          : null,
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (widget.institution != null) Text(widget.institution!.fullName),
+        if ((_updatedRoster?.block ?? widget.snapshotBlock) case final block?)
+          Text('任职快照 #${block.number}'),
+        if (_roles.isEmpty)
+          Text(
+            _updatedRoster != null || widget.snapshotBlock != null
+                ? '暂无任职'
+                : '尚无已核验数据',
+          ),
+        for (final role in _roles) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  Language.of(context).uiList((role.roleName).toString()),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  Language.of(context).uiTotalSeats((role.seats).toString()),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          ..._cards(context, role, balances),
+        ],
+      ],
+    );
+    return widget.refreshRoster == null
+        ? list
+        : RefreshIndicator(onRefresh: _refresh, child: list);
+  }
 }
 
 // 同一岗位按链上席位展示任职卡；空席保留字段，人员CID不以钱包替代。 / The same position displays the service card according to the seat on the chain; the empty seat reserves the field, and the personnel CID is not replaced by the wallet.
@@ -3366,7 +3700,7 @@ class InstitutionAssignmentCard extends StatelessWidget {
                   : balanceError
                   ? '读取失败'
                   : balanceFen == null
-                  ? '读取中…'
+                  ? '—'
                   : '${formatFen(balanceFen!)} 元',
             ),
             const SizedBox(height: 10),
@@ -3536,6 +3870,21 @@ class InstitutionChainService {
     final rows = await _batch(runtime.block, [
       for (final entry in entries) runtime.storageKey('Identity', entry, [cid]),
     ]);
+    final account = _personBinding(runtime, rows);
+    if (account == null) return null;
+    final reverse = await _storage(
+      runtime.block,
+      runtime.storageKey('Identity', 'CidByAccountId', [account]),
+    );
+    return _matchesPerson(personCid, reverse)
+        ? citizenAccountIdFromBytes(account)
+        : null;
+  }
+
+  Uint8List? _personBinding(
+    CitizenRuntimeContext runtime,
+    List<Uint8List?> rows,
+  ) {
     if (rows.length != 3) throw const FormatException('人员绑定批读不完整');
     final account = rows[0], revision = rows[1], record = rows[2];
     if (account == null || revision == null || record == null) return null;
@@ -3550,17 +3899,28 @@ class InstitutionChainService {
         (decoded['status'] as Map)['variant'] != 'Active') {
       return null;
     }
-    final reverse = await _storage(
-      runtime.block,
-      runtime.storageKey('Identity', 'CidByAccountId', [account]),
-    );
-    if (reverse == null) return null;
+    return account;
+  }
+
+  bool _matchesPerson(String personCid, Uint8List? reverse) {
+    if (reverse == null) return false;
     final (count, prefix) = CitizenScale.readCompact(reverse, 0);
-    if (prefix + count != reverse.length ||
-        utf8.decode(reverse.sublist(prefix)) != personCid) {
-      return null;
+    return prefix + count == reverse.length &&
+        utf8.decode(reverse.sublist(prefix)) == personCid;
+  }
+
+  Future<List<Uint8List?>> _readBatches(
+    CitizenRuntimeContext runtime,
+    List<Uint8List> keys,
+  ) async {
+    final result = <Uint8List?>[];
+    for (var offset = 0; offset < keys.length; offset += 100) {
+      final part = keys.sublist(offset, min(offset + 100, keys.length));
+      final rows = await _batch(runtime.block, part);
+      if (rows.length != part.length) throw const FormatException('机构批读不完整');
+      result.addAll(rows);
     }
-    return citizenAccountIdFromBytes(account);
+    return result;
   }
 
   /// 从机构岗位直接读取任职，不读取已删除的独立管理员名册。 / Read the position directly from the institutional position, and do not read the deleted independent administrator list.
@@ -3628,23 +3988,23 @@ class InstitutionChainService {
         if (role.status == InstitutionRoleStatus.active) roles.add(role);
       }
     }
-    final now = await _storage(
-      runtime.block,
+    final assignmentRows = await _readBatches(runtime, [
       runtime.storageKey('Timestamp', 'Now'),
-    );
+      for (final role in roles)
+        runtime.storageKey(identity.pallet, 'InstitutionRoleAssignments', [
+          cid,
+          Uint8List.fromList(utf8.encode(role.roleCode)),
+        ]),
+    ]);
+    final now = assignmentRows.first;
     if (now == null || now.length != 8) throw const FormatException('最终块时间无效');
     final day =
         CitizenScale.readUnsigned(now, 0, 8).toInt() ~/
         Duration.millisecondsPerDay;
     final assignments = <InstitutionAssignment>[];
-    for (final role in roles) {
-      final value = await _storage(
-        runtime.block,
-        runtime.storageKey(identity.pallet, 'InstitutionRoleAssignments', [
-          cid,
-          Uint8List.fromList(utf8.encode(role.roleCode)),
-        ]),
-      );
+    for (var i = 0; i < roles.length; i++) {
+      final role = roles[i];
+      final value = assignmentRows[i + 1];
       if (value == null) continue;
       final decoded = InstitutionRoleStorageCodec.decodeAssignments(value);
       if (decoded == null || decoded.length > role.seats) {
@@ -3682,11 +4042,43 @@ class InstitutionChainService {
       groups.putIfAbsent(assignment.personCid, () => []).add(assignment);
     }
     final views = <InstitutionPersonView>[];
-    for (final person in groups.entries) {
-      final key = runtime.storageKey('Identity', 'CandidateIdentityByCid', [
-        Uint8List.fromList(utf8.encode(person.key)),
-      ]);
-      final raw = await _storage(runtime.block, key);
+    final perPerson = groups.entries.toList();
+    const fields = [
+      'CandidateIdentityByCid',
+      'AccountIdByCid',
+      'BindingRevisionByCid',
+      'CidRegistry',
+    ];
+    final personRows = await _readBatches(runtime, [
+      for (final person in perPerson)
+        for (final field in fields)
+          runtime.storageKey('Identity', field, [
+            Uint8List.fromList(utf8.encode(person.key)),
+          ]),
+    ]);
+    final bindings = <int, Uint8List>{};
+    for (var i = 0; i < perPerson.length; i++) {
+      final offset = i * fields.length;
+      final account = _personBinding(
+        runtime,
+        personRows.sublist(offset + 1, offset + 4),
+      );
+      if (account != null) bindings[i] = account;
+    }
+    final reverses = await _readBatches(runtime, [
+      for (final account in bindings.values)
+        runtime.storageKey('Identity', 'CidByAccountId', [account]),
+    ]);
+    var reverseIndex = 0;
+    final accounts = <int, String>{};
+    for (final entry in bindings.entries) {
+      if (_matchesPerson(perPerson[entry.key].key, reverses[reverseIndex++])) {
+        accounts[entry.key] = citizenAccountIdFromBytes(entry.value);
+      }
+    }
+    for (var i = 0; i < perPerson.length; i++) {
+      final person = perPerson[i];
+      final raw = personRows[i * fields.length];
       var profile = raw == null
           ? null
           : runtime.decodeStorage('Identity', 'CandidateIdentityByCid', raw);
@@ -3772,7 +4164,7 @@ class InstitutionChainService {
           personCid: person.key,
           familyName: name('family_name'),
           givenName: name('given_name'),
-          accountId: await personAccount(person.key, runtime),
+          accountId: accounts[i],
           assignments: List.unmodifiable(person.value),
         ),
       );
@@ -3780,6 +4172,7 @@ class InstitutionChainService {
     return InstitutionRoster(
       roles: List.unmodifiable(roster.roles),
       persons: List.unmodifiable(views),
+      block: runtime.block,
     );
   }
 
@@ -3795,6 +4188,83 @@ class InstitutionChainService {
         if (view.accountId != null && local.contains(view.accountId))
           view.accountId!: view.assignments,
     };
+  }
+
+  /// 按操作给出的签名账户、岗位和业务动作查证，不读取展示名册。
+  Future<InstitutionIdentity> requireProposalPermission({
+    required InstitutionIdentity identity,
+    required CitizenRuntimeContext runtime,
+    required String accountId,
+    required String roleCode,
+    required BusinessActionId action,
+  }) async {
+    identity = await _resolveIdentity(identity, runtime);
+    final person = await personCid(accountId, runtime);
+    if (person == null ||
+        !InstitutionRoleStorageCodec.isPersonCid(
+          person,
+          private: identity.kind == 1,
+        )) {
+      throw StateError('签名钱包没有有效的人员绑定');
+    }
+    final cid = Uint8List.fromList(utf8.encode(identity.cidNumber));
+    final roleKey = [cid, Uint8List.fromList(utf8.encode(roleCode))];
+    final values = await _batch(runtime.block, [
+      runtime.storageKey(identity.pallet, 'Institutions', [cid]),
+      runtime.storageKey(identity.pallet, 'InstitutionRoles', roleKey),
+      runtime.storageKey(
+        identity.pallet,
+        'InstitutionRoleAssignments',
+        roleKey,
+      ),
+      runtime.storageKey(
+        identity.pallet,
+        'InstitutionRolePermissions',
+        roleKey,
+      ),
+      runtime.storageKey('Timestamp', 'Now'),
+    ]);
+    if (values.length != 5 || values.any((value) => value == null)) {
+      throw StateError('机构、岗位或发起权限已不存在');
+    }
+    final role = InstitutionRoleStorageCodec.decodeRole(values[1]!);
+    final assignments = InstitutionRoleStorageCodec.decodeAssignments(
+      values[2]!,
+    );
+    final permissions = InstitutionRoleStorageCodec.decodeRolePermissions(
+      values[3]!,
+    );
+    final timestamp = values[4]!;
+    if (role == null ||
+        role.cidNumber != identity.cidNumber ||
+        role.roleCode != roleCode ||
+        role.status != InstitutionRoleStatus.active ||
+        assignments == null ||
+        assignments.length > role.seats ||
+        permissions == null ||
+        timestamp.length != 8) {
+      throw StateError('岗位状态或权限数据无效');
+    }
+    final day =
+        CitizenScale.readUnsigned(timestamp, 0, 8).toInt() ~/
+        Duration.millisecondsPerDay;
+    final appointed = assignments.any(
+      (assignment) =>
+          assignment.cidNumber == identity.cidNumber &&
+          assignment.roleCode == roleCode &&
+          assignment.personCid == person &&
+          assignment.withRole(role).isEffectiveOnDay(day),
+    );
+    final allowed = permissions.any(
+      (permission) =>
+          permission.roleSubject.cidNumber == identity.cidNumber &&
+          permission.roleSubject.roleCode == roleCode &&
+          permission.businessActionId.moduleTag == action.moduleTag &&
+          permission.businessActionId.actionCode == action.actionCode &&
+          permission.operation == RolePermissionOperation.propose,
+    );
+    if (!appointed || !allowed) throw StateError('该钱包当前没有此提案的发起权限');
+    return identity;
   }
 
   Future<int?> fetchThreshold(InstitutionIdentity identity) async {

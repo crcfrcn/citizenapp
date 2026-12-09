@@ -182,9 +182,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
     final proposerRoleCode = _proposerRoleCodeController.text.trim();
     if (proposerRoleCode.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).uiPleaseEnterTheProposal),
-        ),
+        SnackBar(content: Text(Language.of(context).uiPleaseEnterTheProposal)),
       );
       return;
     }
@@ -248,6 +246,14 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
         amountFen: amountFen,
         remark: remark,
         signerPublicKey: signerPublicKey,
+        isDraftCurrent: () =>
+            mounted &&
+            identical(context.read<CitizenSdk>(), sdk) &&
+            _selectedWallet == wallet &&
+            _amountController.text == amountText &&
+            _beneficiaryController.text.trim() == beneficiary &&
+            _remarkController.text.trim() == remark &&
+            _proposerRoleCodeController.text.trim() == proposerRoleCode,
         externalSigning: (pending) => showCitizenSdkQrResponse(
           context,
           request: pending.qrRequest,
@@ -366,9 +372,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
                 controller: _proposerRoleCodeController,
                 maxLength: 64,
                 decoration: InputDecoration(
-                  hintText: Language.of(
-                    context,
-                  ).uiStateReserveCommitteeMember,
+                  hintText: Language.of(context).uiStateReserveCommitteeMember,
                   filled: true,
                   fillColor: AppTheme.surfaceMuted,
                   border: OutlineInputBorder(),

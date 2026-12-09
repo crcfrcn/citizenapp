@@ -28,6 +28,7 @@ import 'package:citizen_user/user.dart' show Notifications;
 import 'dart:async';
 
 import 'package:citizen_system/sdk.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
@@ -72,13 +73,41 @@ final appNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   MembershipHost.current = const UserMembershipHost();
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(AppStartup(initialize: _initializeApplication));
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final ios = defaultTargetPlatform == TargetPlatform.iOS;
+  // iOS 原生层可独立绘制，首个 Flutter 帧直接提交初始化结果。
+  if (ios) binding.deferFirstFrame();
+  runApp(
+    AppStartup(
+      initialize: _initializeApplication,
+      onInitialResult: () {
+        if (ios) {
+          binding.allowFirstFrame();
+        } else if (defaultTargetPlatform == TargetPlatform.android) {
+          unawaited(_reportAndroidLaunchReady(binding));
+        }
+      },
+    ),
+  );
+}
+
+Future<void> _reportAndroidLaunchReady(WidgetsBinding binding) async {
+  // Android 可先绘制原生画面，业务状态提交到 Flutter 后才允许原生淡出。
+  await binding.endOfFrame;
+  await binding.waitUntilFirstFrameRasterized;
+  try {
+    await const MethodChannel('citizenapp/launch').invokeMethod<void>('ready');
+  } on MissingPluginException {
+    // 宿主测试不安装原生启动通道。
+  } on PlatformException catch (error) {
+    AppLog.d('[Startup] 原生启动交接失败：${error.code}');
+  }
 }
 
 // 初始化完成前只显示启动状态，不放行业务页面或擦除门闩。 / Show startup state until initialization and wipe admission complete.
 class AppStartup extends StatefulWidget {
-  const AppStartup({super.key, required this.initialize});
+  const AppStartup({super.key, required this.initialize, this.onInitialResult});
+  final VoidCallback? onInitialResult;
   final Future<Widget> Function() initialize;
   @override
   State<AppStartup> createState() => _AppStartupState();
@@ -88,6 +117,7 @@ class _AppStartupState extends State<AppStartup> {
   Widget? _application;
   Object? _error;
   bool _starting = false;
+  bool _initialResultReported = false;
   @override
   void initState() {
     super.initState();
@@ -108,26 +138,38 @@ class _AppStartupState extends State<AppStartup> {
       AppLog.d('[Startup] 初始化失败：$error\n$stack');
       if (mounted) setState(() => _error = error);
     } finally {
+      if (!_initialResultReported) {
+        _initialResultReported = true;
+        widget.onInitialResult?.call();
+      }
       if (mounted) setState(() => _starting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_application != null) return _application!;
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      localizationsDelegates: Language.delegates,
-      supportedLocales: Language.supportedLocales,
-      localeListResolutionCallback: (locales, _) =>
-          Language.resolveDeviceLocales(locales ?? const []),
-      home: Builder(builder: _buildStartupStatus),
-    );
+    return _application ??
+        (_error == null ? const SizedBox.expand() : _buildFailureApp());
   }
+
+  Widget _buildFailureApp() => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: AppTheme.lightTheme,
+    localizationsDelegates: Language.delegates,
+    supportedLocales: Language.supportedLocales,
+    localeListResolutionCallback: (locales, _) =>
+        Language.resolveDeviceLocales(locales ?? const []),
+    home: Builder(builder: _buildStartupStatus),
+  );
 
   Widget _buildStartupStatus(BuildContext context) {
     final strings = Language.of(context);
+    final error = _error;
+    final handoffFailed =
+        error is CitizenSdkException &&
+        error.method == 'open' &&
+        error.message == 'Previous Android SDK session could not be closed';
+    final chinese = Localizations.localeOf(context).languageCode == 'zh';
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -136,17 +178,18 @@ class _AppStartupState extends State<AppStartup> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (_starting)
-                  const CircularProgressIndicator()
-                else
-                  const Icon(
-                    Icons.error_outline,
-                    size: 48,
-                    color: AppTheme.danger,
-                  ),
+                const Icon(
+                  Icons.error_outline,
+                  size: 48,
+                  color: AppTheme.danger,
+                ),
                 const SizedBox(height: 16),
                 Text(
-                  _starting ? strings.appStarting : strings.appStartFailed,
+                  handoffFailed
+                      ? (chinese
+                            ? '钱包会话仍被占用'
+                            : 'Wallet session is still in use')
+                      : strings.appStartFailed,
                   textAlign: TextAlign.center,
                 ),
                 if (_error != null) ...[
@@ -154,11 +197,15 @@ class _AppStartupState extends State<AppStartup> {
                   Text(
                     _error is _StartupCleanupFailure
                         ? strings.appStartupCleanupFailed
+                        : handoffFailed
+                        ? (chinese
+                              ? '上一次钱包会话未能关闭。请完全关闭公民 App 后重新打开。'
+                              : 'The previous wallet session could not close. Fully close Citizen App and reopen it.')
                         : strings.appStartupRetry,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
-                  if (_error is! _StartupCleanupFailure)
+                  if (_error is! _StartupCleanupFailure && !handoffFailed)
                     FilledButton(
                       onPressed: _start,
                       child: Text(Language.of(context).retry),
@@ -1025,151 +1072,31 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         // 只根据完整逻辑视口注入动态 UI 主题；不覆盖 MediaQuery。 / Only inject dynamic UI themes according to the complete logical viewport; do not cover MediaQuery.
         builder: (context, child) => Theme(
           data: AppTheme.lightThemeFor(context),
-          child: _LaunchFade(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                child!,
-                Positioned(
-                  left: 0,
-                  bottom: 0,
-                  width: 1,
-                  height: 1,
-                  child: ListenableBuilder(
-                    listenable: _topupWallet,
-                    builder: (context, _) => _topupWallet.started
-                        ? ExcludeSemantics(
-                            child: IgnorePointer(
-                              child: TopupWebviewPage(session: _topupWallet),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              child!,
+              Positioned(
+                left: 0,
+                bottom: 0,
+                width: 1,
+                height: 1,
+                child: ListenableBuilder(
+                  listenable: _topupWallet,
+                  builder: (context, _) => _topupWallet.started
+                      ? ExcludeSemantics(
+                          child: IgnorePointer(
+                            child: TopupWebviewPage(session: _topupWallet),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         home: const _AppLockGate(),
       ),
-    );
-  }
-}
-
-/// 在原生启动页交接后，仅在本次 App 启动期间淡出一次。 / After the handover of the native launch page, it will only fade out once during the start of this App.
-class _LaunchFade extends StatefulWidget {
-  const _LaunchFade({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_LaunchFade> createState() => _LaunchFadeState();
-}
-
-class _LaunchFadeState extends State<_LaunchFade> {
-  bool _scheduled = false;
-  bool _fading = false;
-  bool _finished = false;
-  bool _firstFrameDeferred = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final binding = WidgetsBinding.instance;
-    if (!_scheduled &&
-        !_firstFrameDeferred &&
-        !binding.firstFrameRasterized &&
-        Theme.of(context).platform == TargetPlatform.android) {
-      // Android 的首帧必须包含已解码的 Logo，再把系统启动层交给 Flutter。 / The first frame of Android must contain the decoded Logo, and then hand over the system startup layer to Flutter.
-      binding.deferFirstFrame();
-      _firstFrameDeferred = true;
-    }
-  }
-
-  bool _releaseFirstFrame() {
-    if (!_firstFrameDeferred) return false;
-    _firstFrameDeferred = false;
-    WidgetsBinding.instance.allowFirstFrame();
-    return true;
-  }
-
-  @override
-  void dispose() {
-    _releaseFirstFrame();
-    super.dispose();
-  }
-
-  Future<void> _fadeAfterAndroidHandoff() async {
-    try {
-      await const MethodChannel(
-        'citizenapp/launch',
-      ).invokeMethod<void>('awaitHandoff');
-    } on MissingPluginException {
-      // 没有 Android 宿主时继续正常完成淡出。 / Continue to complete the fade-out normally when there is no Android host.
-    } on PlatformException {
-      // 交接通道不可用时，首帧已释放，启动层仍须退出。 / When the handover channel is not available, the first frame has been released, and the startup layer still needs to be exited.
-    }
-    if (!mounted) return;
-    setState(() => _fading = true);
-  }
-
-  void _afterFrame({required bool hasLogo}) {
-    if (_scheduled) return;
-    _scheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_releaseFirstFrame() && hasLogo) {
-        unawaited(_fadeAfterAndroidHandoff());
-        return;
-      }
-      setState(() {
-        _fading = hasLogo;
-        _finished = !hasLogo;
-      });
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final android = Theme.of(context).platform == TargetPlatform.android;
-    final dark =
-        android && MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    const size = 288.0;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 保留页面状态和初始化流程，淡出完成后才绘制并允许交互。 / Keep the page status and initialization process, and draw and allow interaction after the fade-out is completed.
-        Offstage(
-          offstage: !_finished,
-          child: ExcludeFocus(excluding: !_finished, child: widget.child),
-        ),
-        if (!_finished)
-          ColoredBox(
-            color: dark ? Colors.black : Colors.white,
-            child: Center(
-              child: AnimatedOpacity(
-                opacity: _fading ? 0 : 1,
-                duration: const Duration(milliseconds: 800),
-                onEnd: () => setState(() => _finished = true),
-                child: Image.asset(
-                  'packages/citizen_assets/logo/launch480.png',
-                  width: size,
-                  height: size,
-                  frameBuilder: (_, child, frame, synchronous) {
-                    if (synchronous || frame != null) {
-                      _afterFrame(hasLogo: true);
-                    }
-                    return child;
-                  },
-                  errorBuilder: (_, _, _) {
-                    _afterFrame(hasLogo: false);
-                    return const SizedBox.shrink();
-                  },
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

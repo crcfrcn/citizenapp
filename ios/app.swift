@@ -543,6 +543,37 @@ import UserNotifications
 
 // 钱包回跳的场景处理与应用入口同属一个原生源文件。 / The scene processing of the wallet bounce belongs to the same native source file as the application entrance.
 class SceneDelegate: FlutterSceneDelegate {
+  override func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
+    guard let controller = window?.rootViewController as? FlutterViewController,
+          let image = UIImage(named: "CitizenLaunchArtwork.png") else { return }
+
+    // 保持与原生 LaunchScreen 相同的整图与比例，只动画这一张图片。
+    let artwork = UIImageView(image: image)
+    artwork.frame = controller.view.bounds
+    artwork.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    artwork.contentMode = .scaleAspectFit
+    artwork.backgroundColor = .white
+    artwork.isUserInteractionEnabled = true
+    controller.view.addSubview(artwork)
+    controller.splashScreenView = nil
+    let earliest = DispatchTime.now() + .seconds(2)
+    controller.setFlutterViewDidRenderCallback { [weak artwork] in
+      DispatchQueue.main.asyncAfter(deadline: earliest) { [weak artwork] in
+        guard let artwork, artwork.superview != nil else { return }
+        UIView.animate(withDuration: 2, delay: 0, options: .curveLinear) {
+          artwork.alpha = 0
+        } completion: { _ in
+          artwork.removeFromSuperview()
+        }
+      }
+    }
+  }
+
   /// iOS 13+ 的钱包回跳进入 Scene。命中专用地址时只恢复当前界面；其他 URL 仍交给 / The wallet of iOS 13+ bounces back into the Scene. Only the current interface is restored when the dedicated address is hit; other URLs are still handed over to
   /// FlutterSceneDelegate，避免 充值钱包回跳被 MaterialApp 当成页面路由。 / FlutterSceneDelegate, avoid the top-up wallet rebound being treated as a page route by MaterialApp.
   override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

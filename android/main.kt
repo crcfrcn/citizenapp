@@ -25,6 +25,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Canvas
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -34,8 +36,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
+import android.widget.ImageView
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -150,6 +157,18 @@ class ChatNotificationService : FlutterFirebaseMessagingService() {
     }
 }
 
+private class LaunchArtwork(context: Context, private val onFirstDraw: () -> Unit) : ImageView(context) {
+    private var drawn = false
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (!drawn) {
+            drawn = true
+            post { if (isAttachedToWindow) onFirstDraw() }
+        }
+    }
+}
+
 class MainActivity : FlutterFragmentActivity() {
     private var sdkChannel: CitizenAppSdkChannel? = null
     private val securityChannelName = "citizenapp/security"
@@ -162,24 +181,27 @@ class MainActivity : FlutterFragmentActivity() {
     private var squareMediaChannel: SquareMediaChannel? = null
     private val notificationPermissionRequestCode = 170517
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
-    private var launchPending = true
+    private var launchArtwork: ImageView? = null
     private var launchChannel: MethodChannel? = null
-    private var launchWaiter: MethodChannel.Result? = null
-    private val finishLaunchWithoutSplash = Runnable { finishLaunchHandoff() }
+    private var launchVisibleAt: Long? = null
+    private var launchReady = false
+    private var launchFlutterFrame = false
+    private var launchFadeScheduled = false
+    private val launchFade = Runnable {
+        val artwork = launchArtwork ?: return@Runnable
+        artwork.animate().alpha(0f).setDuration(2_000).setInterpolator(LinearInterpolator()).withEndAction {
+            (artwork.parent as? ViewGroup)?.removeView(artwork)
+            launchArtwork = null
+        }.start()
+    }
     private val launchDisplayListener = object : FlutterUiDisplayListener {
         override fun onFlutterUiDisplayed() {
-            if (!launchPending) return
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                finishLaunchHandoff()
-            } else {
-                // 没有系统启动层时不会回调退场；只在首帧已显示后限时释放等待。 / When there is no system startup layer, it will not call back and exit; only release and wait for a limited time after the first frame has been displayed.
-                window.decorView.postDelayed(finishLaunchWithoutSplash, 300)
-            }
+            launchFlutterFrame = true
+            finishLaunchWhenReady()
         }
 
         override fun onFlutterUiNoLongerDisplayed() = Unit
     }
-
     companion object {
         // 与 Cloudflare Worker FCM payload 的 android.notification.channel_id 一致。 / Consistent with android.notification.channel_id of Cloudflare Worker FCM payload.
         private const val SQUARE_POST_CHANNEL_ID = "square_posts"
@@ -187,21 +209,30 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            splashScreen.setOnExitAnimationListener { view ->
-                view.remove()
-                finishLaunchHandoff()
-            }
+        val artwork = LaunchArtwork(this) {
+            launchVisibleAt = SystemClock.uptimeMillis()
+            finishLaunchWhenReady()
+        }.apply {
+            setImageResource(R.drawable.launch_artwork)
+            setBackgroundColor(Color.WHITE)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            isClickable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        launchArtwork = artwork
+        addContentView(artwork, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
     }
 
-    private fun finishLaunchHandoff() {
-        if (!launchPending) return
-        launchPending = false
-        window.decorView.removeCallbacks(finishLaunchWithoutSplash)
-        val waiter = launchWaiter
-        launchWaiter = null
-        waiter?.success(null)
+    // 图实际绘制、业务首帧已提交以及最短显示时间三者就绪后再淡出。
+    private fun finishLaunchWhenReady() {
+        val artwork = launchArtwork ?: return
+        val since = launchVisibleAt ?: return
+        if (!launchReady || !launchFlutterFrame || launchFadeScheduled) return
+        launchFadeScheduled = true
+        artwork.postDelayed(launchFade, (since + 2_000 - SystemClock.uptimeMillis()).coerceAtLeast(0))
     }
 
     /**
@@ -260,15 +291,15 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        launchFlutterFrame = flutterEngine.renderer.isDisplayingFlutterUi()
         flutterEngine.renderer.addIsDisplayingFlutterUiListener(launchDisplayListener)
         launchChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "citizenapp/launch").apply {
             setMethodCallHandler { call, result ->
-                when {
-                    call.method != "awaitHandoff" -> result.notImplemented()
-                    !launchPending -> result.success(null)
-                    launchWaiter == null -> launchWaiter = result
-                    else -> result.error("launch_pending", "启动交接已有等待者", null)
-                }
+                if (call.method == "ready") {
+                    launchReady = true
+                    finishLaunchWhenReady()
+                    result.success(null)
+                } else result.notImplemented()
             }
         }
         chatMediaChannel = ChatMediaChannel(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -484,7 +515,6 @@ class MainActivity : FlutterFragmentActivity() {
         launchChannel = null
         sdkChannel?.dispose()
         sdkChannel = null
-        finishLaunchHandoff()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -493,6 +523,12 @@ class MainActivity : FlutterFragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
     override fun onDestroy() {
+        launchArtwork?.let { artwork ->
+            artwork.removeCallbacks(launchFade)
+            artwork.animate().withEndAction(null).cancel()
+            (artwork.parent as? ViewGroup)?.removeView(artwork)
+        }
+        launchArtwork = null
         chatMediaChannel?.dispose()
         chatStorageChannel?.dispose()
         chatMediaChannel = null
@@ -815,9 +851,54 @@ class TopupHandshakeService : Service() {
 }
 
 /** App现有原生入口只调用正式SDK公共对象；不暴露Core或JNI私有句柄。 */
+// 跨 Flutter 引擎交接同一进程内的 SDK 存储空间。
+internal class SdkSessionHandoff private constructor(
+    private val previous: CompletableFuture<Void>,
+    private val released: CompletableFuture<Void>,
+) {
+    class Queue {
+        private var tail = CompletableFuture.completedFuture<Void>(null)
+
+        @Synchronized fun attach(): SdkSessionHandoff {
+            val released = CompletableFuture<Void>()
+            return SdkSessionHandoff(tail, released).also { tail = released }
+        }
+    }
+
+    private val accepted = mutableSetOf<CompletableFuture<Void>>()
+    private var closing = false
+
+    fun beforeOpen(): CompletableFuture<Void> = previous.thenApply { null }
+
+    @Synchronized fun accept(): CompletableFuture<Void>? {
+        if (closing) return null
+        return CompletableFuture<Void>().also { request ->
+            accepted.add(request)
+            request.whenComplete { _, _ -> synchronized(this) { accepted.remove(request) } }
+        }
+    }
+
+    fun close(release: () -> CompletableFuture<Void>): CompletableFuture<Void> {
+        val requests = synchronized(this) {
+            if (closing) return released.thenApply { null }
+            closing = true
+            accepted.toTypedArray()
+        }
+        // 即使本代从未打开 SDK，也必须把上一代的关闭结果传下去。
+        CompletableFuture.allOf(*requests).thenCompose { previous }
+            .thenCompose { release() }.whenComplete { _, error ->
+                if (error == null) released.complete(null) else released.completeExceptionally(error)
+            }
+        return released.thenApply { null }
+    }
+
+}
+
 private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity, engine: FlutterEngine) : DefaultLifecycleObserver {
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newCachedThreadPool()
+    private companion object { val handoffs = SdkSessionHandoff.Queue() }
+    private val handoff = handoffs.attach()
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "citizenapp/sdk")
     private var events: EventChannel.EventSink? = null
     private val sessions = ConcurrentHashMap<String, CitizenSdk>()
@@ -836,24 +917,43 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         activity.lifecycle.addObserver(this)
         channel.setMethodCallHandler { call, result ->
             val args = call.arguments as? Map<*,*> ?: emptyMap<Any,Any>()
-            if (call.method == "openCapture") {
-                try { openCapture(args,result) } catch(error:Throwable) { fail(result,error) }
-            } else workers.execute {
-                try { dispatch(call.method,args).whenComplete { value,error ->
-                    if(error!=null) fail(result,error) else main.post { result.success(value) }
-                }} catch(error:Throwable) { fail(result,error) }
+            val request = handoff.accept()
+            if (request == null) {
+                fail(result, CitizenSdkException(CitizenSdkErrorCode.CANCELLED, "SDK channel is closing"))
+                return@setMethodCallHandler
+            }
+            fun reply(value: Any?, error: Throwable?) {
+                if (error != null) fail(result,error) else main.post { result.success(value) }
+                request.complete(null)
+            }
+            try {
+                if (call.method == "openCapture") {
+                    openCapture(args).whenComplete(::reply)
+                } else {
+                    val ready = if (call.method == "open") handoff.beforeOpen().handle<Unit> { _, error ->
+                        if (error != null) throw CitizenSdkException(
+                            CitizenSdkErrorCode.INTERNAL, "Previous Android SDK session could not be closed",
+                        )
+                    } else CompletableFuture.completedFuture(Unit)
+                    ready.thenComposeAsync({ dispatch(call.method,args) }, workers).whenComplete(::reply)
+                }
+            } catch (error: Throwable) {
+                reply(null,error)
             }
         }
     }
     fun dispose() {
         activity.lifecycle.removeObserver(this)
-        channel.setMethodCallHandler(null);events=null
-        sessions.values.forEach {it.detachActivity(activity)}
-        val accepted=queries.toList()+operations.values.map {it.future}
-        CompletableFuture.allOf(*accepted.map {it.handle {_,_->null}}.toTypedArray()).thenCompose {
-            CompletableFuture.allOf(*sessions.entries.map {closeSession(it.key,it.value)}.toTypedArray())
-        }.whenComplete {_,error->
-            if(error!=null)Log.e("CitizenSdk","SDK资源关闭失败")
+        channel.setMethodCallHandler(null)
+        events=null
+        sessions.values.forEach { it.detachActivity(activity) }
+        handoff.close {
+            val pending = queries.toList() + operations.values.map { it.future }
+            CompletableFuture.allOf(*pending.map { it.handle { _, _ -> null } }.toTypedArray()).thenCompose {
+                CompletableFuture.allOf(*sessions.entries.map { closeSession(it.key,it.value) }.toTypedArray())
+            }
+        }.whenComplete { _, error ->
+            if (error != null) Log.e("CitizenSdk", "SDK资源关闭失败")
             workers.shutdown()
         }
     }
@@ -872,6 +972,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         val native=error as? CitizenSdkException
         main.post {result.error("citizensdk."+(native?.code?.name?.lowercase() ?: "invalid_argument"),native?.message ?: "App SDK input or result is invalid",mapOf("stage" to (native?.stage?.name?.lowercase() ?: "validation")))}
     }
+
     private fun event(owner:String,value:CitizenSdkEvents.Event) {
         val fields=when(value){
             is CitizenSdkEvents.Event.HistoryChanged->emptyMap()
@@ -1149,7 +1250,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         val pending=resources.keys.filter {resourceOwners[it]==owner}.map {closeResource(owner,it)}
         return CompletableFuture.allOf(*pending.toTypedArray()).thenCompose {if(s.lifecycle==CitizenSdkLifecycle.RUNNING)s.stop() else CompletableFuture.completedFuture<Void>(null)}.thenApply {s.close();sessions.remove(owner);closedResources.entries.removeIf {it.value==owner};null}
     }
-    private fun openCapture(a:Map<*,*>,result:MethodChannel.Result) {
+    private fun openCapture(a:Map<*,*>):CompletableFuture<Any?> {
         val owner=text(a,"session");val s=sdk(a);val rid=java.util.UUID.randomUUID().toString();val entry=renderer.createSurfaceTexture();textures[rid]=entry;resourceOwners[rid]=owner
         val listener=object:CitizenSdkQrCapture.Listener {
             override fun onResult(value:CitizenQrScanResult) {emit(owner,"capture",mapOf("resource" to rid,"result" to wire(value)))}
@@ -1158,8 +1259,15 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             override fun onClosed() {retire(owner,rid);emit(owner,"capture",mapOf("resource" to rid,"closed" to true))}
             override fun onProgress(value:Int) {emit(owner,"capture",mapOf("resource" to rid,"progress" to value))}
         }
-        s.openCapture(activity,entry.surfaceTexture(),CitizenQrScanPurpose.values().single {it.value==(a["purpose"] as Number).toInt()},listener).whenComplete {value,error->
-            if(error!=null){retire(owner,rid);fail(result,error)}else if(closedResources[rid]==owner){fail(result,CitizenSdkException(CitizenSdkErrorCode.CANCELLED,"Capture closed before admission"))}else {resources[rid]=value;resourceOwners[rid]=owner;main.post {result.success(mapOf("resource" to rid,"textureId" to entry.id(),"preview" to mapOf("width" to 1,"height" to 1,"rotationDegrees" to 0)))}}
+        return s.openCapture(activity,entry.surfaceTexture(),CitizenQrScanPurpose.values().single {it.value==(a["purpose"] as Number).toInt()},listener).handle { value, error ->
+            if (error != null) {
+                retire(owner,rid)
+                throw java.util.concurrent.CompletionException(error)
+            }
+            if (closedResources[rid]==owner) throw CitizenSdkException(CitizenSdkErrorCode.CANCELLED,"Capture closed before admission")
+            resources[rid]=value
+            resourceOwners[rid]=owner
+            mapOf("resource" to rid,"textureId" to entry.id(),"preview" to mapOf("width" to 1,"height" to 1,"rotationDegrees" to 0))
         }
     }
     private fun payload(a:Map<*,*>):CitizenSigningPayload {

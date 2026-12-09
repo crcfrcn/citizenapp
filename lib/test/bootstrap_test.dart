@@ -1,8 +1,5 @@
 import 'package:citizen_system/auth.dart'
-    show
-        ChatDevice,
-        MlsAuthenticationProof,
-        MlsAuthenticationRequest;
+    show ChatDevice, MlsAuthenticationProof, MlsAuthenticationRequest;
 import 'package:citizen_square/api.dart' show SquareContentClient;
 // 验证启动及SDK生命周期。 / Verify the startup and SDK lifecycle.
 
@@ -70,9 +67,7 @@ class _Sessions extends Fake implements SquareSessionProvider {
   @override
   void installMlsAuthentication({
     required Future<ChatDevice> Function() readLocalIdentity,
-    required Future<MlsAuthenticationProof> Function(
-      MlsAuthenticationRequest,
-    )
+    required Future<MlsAuthenticationProof> Function(MlsAuthenticationRequest)
     createProof,
   }) {}
   @override
@@ -386,10 +381,15 @@ void main() {
         },
       ),
     );
-    expect(find.text('正在启动公民…'), findsOneWidget);
+    expect(find.text('用公民软件'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('ready'), findsNothing);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('用公民软件'), findsNothing);
     pending.completeError(StateError('synthetic startup failure'));
     await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('应用启动失败'), findsOneWidget);
     expect(find.text('重试'), findsOneWidget);
     expect(tester.takeException(), isNull);

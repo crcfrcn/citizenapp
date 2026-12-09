@@ -1,9 +1,11 @@
 // 验证真实 SDK 会话共享、资源生命周期及错误传递。
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:citizen_system/sdk.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import './sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +16,7 @@ void main() {
 }
 
 void _registerChainStatusBackoff() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const methods = MethodChannel('citizenapp/sdk');
   const events = MethodChannel('citizenapp/sdk/events');
   final hash = '0x${'1' * 64}';
@@ -69,67 +72,73 @@ void _registerChainStatusBackoff() {
     );
   }
 
-  testWidgets('十次退避耗尽后停止轮询并保留失败，手动刷新可恢复', (tester) async {
+  test('十次退避耗尽后停止轮询并保留失败，手动刷新可恢复', () async {
     var reads = 0;
     var usable = false;
     final sdk = await openWithStatus(() {
       reads++;
       return usable;
     });
-    final errors = <Object>[];
-    final sub = sdk.watchSyncStatus().listen((_) {}, onError: errors.add);
-    await tester.pump();
-    expect(reads, 1);
+    addTearDown(sdk.close);
+    fakeAsync((clock) {
+      final errors = <Object>[];
+      final sub = sdk.watchSyncStatus().listen((_) {}, onError: errors.add);
+      clock.flushMicrotasks();
+      expect(reads, 1);
 
-    for (var retry = 0; retry < 10; retry++) {
-      await tester.pump(Duration(milliseconds: (1000 << retry) - 1));
-      expect(reads, retry + 1);
-      expect(errors, isEmpty);
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(reads, retry + 2);
-    }
-    expect(
-      errors.single,
-      isA<CitizenSdkException>().having(
-        (error) => error.code,
-        'code',
-        CitizenSdkErrorCode.timeout,
-      ),
-    );
-    await tester.pump(const Duration(seconds: 1024));
-    expect(reads, 11);
+      for (var retry = 0; retry < 10; retry++) {
+        clock.elapse(Duration(milliseconds: (1000 << retry) - 1));
+        expect(reads, retry + 1);
+        expect(errors, isEmpty);
+        clock.elapse(const Duration(milliseconds: 1));
+        expect(reads, retry + 2);
+      }
+      expect(
+        errors.single,
+        isA<CitizenSdkException>().having(
+          (error) => error.code,
+          'code',
+          CitizenSdkErrorCode.timeout,
+        ),
+      );
+      clock.elapse(const Duration(seconds: 1024));
+      expect(reads, 11);
 
-    usable = true;
-    await sdk.refreshSyncStatus();
-    expect(reads, 12);
-    await tester.pump(const Duration(seconds: 1));
-    expect(reads, 13);
-    await sub.cancel();
-    await sdk.close();
+      usable = true;
+      unawaited(sdk.refreshSyncStatus());
+      clock.flushMicrotasks();
+      expect(reads, 12);
+      clock.elapse(const Duration(seconds: 1));
+      expect(reads, 13);
+      unawaited(sub.cancel());
+      clock.flushMicrotasks();
+    });
   });
 
-  testWidgets('中途就绪后重置退避，多个订阅共享同一次探测', (tester) async {
+  test('中途就绪后重置退避，多个订阅共享同一次探测', () async {
     var reads = 0;
     final sdk = await openWithStatus(() => ++reads == 3);
-    final statuses = <bool>[];
-    final sub = sdk.watchSyncStatus().listen(
-      (value) => statuses.add(value.isUsable),
-    );
-    final second = sdk.watchSyncStatus().listen((_) {});
-    await tester.pump();
-    expect(reads, 1);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 2));
-    expect(statuses, [false, false, true]);
-    await tester.pump(const Duration(seconds: 1));
-    expect(reads, 4);
-    await tester.pump(const Duration(seconds: 1));
-    expect(reads, 5);
-    await second.cancel();
-    await sub.cancel();
-    await tester.pump(const Duration(seconds: 16));
-    expect(reads, 5);
-    await sdk.close();
+    addTearDown(sdk.close);
+    fakeAsync((clock) {
+      final statuses = <bool>[];
+      final sub = sdk.watchSyncStatus().listen(
+        (value) => statuses.add(value.isUsable),
+      );
+      final second = sdk.watchSyncStatus().listen((_) {});
+      clock.flushMicrotasks();
+      expect(reads, 1);
+      clock.elapse(const Duration(seconds: 1));
+      clock.elapse(const Duration(seconds: 2));
+      expect(statuses, [false, false, true]);
+      clock.elapse(const Duration(seconds: 1));
+      expect(reads, 4);
+      clock.elapse(const Duration(seconds: 1));
+      expect(reads, 5);
+      unawaited(second.cancel());
+      unawaited(sub.cancel());
+      clock.elapse(const Duration(seconds: 16));
+      expect(reads, 5);
+    });
   });
 }
 

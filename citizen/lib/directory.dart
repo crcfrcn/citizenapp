@@ -11,6 +11,7 @@ import 'package:citizen_citizen/institution.dart'
         InstitutionPersonView,
         InstitutionRepository,
         InstitutionRole,
+        InstitutionRoster,
         kPrcs;
 import 'package:citizen_citizen/page.dart' show GovernanceNavigation;
 import 'package:citizen_storage/user.dart';
@@ -19,7 +20,7 @@ import 'package:citizen_storage/user.dart'
     show Catalog, Entity, Province, Region, Version;
 import 'package:citizen_storage/user.dart' as user_store show Follow;
 import 'package:citizen_system/format.dart';
-import 'package:citizen_system/sdk.dart' show CitizenNetwork;
+import 'package:citizen_system/sdk.dart' show CitizenBlockRef, CitizenNetwork;
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
@@ -1494,15 +1495,21 @@ class PublicInstitutionAssignmentsPage extends StatelessWidget {
     required this.persons,
     required this.roles,
     this.identity,
+    this.snapshotBlock,
+    this.refreshRoster,
   });
   final List<InstitutionPersonView> persons;
   final List<InstitutionRole> roles;
   final InstitutionIdentity? identity;
+  final CitizenBlockRef? snapshotBlock;
+  final Future<InstitutionRoster?> Function()? refreshRoster;
   @override
   Widget build(BuildContext context) => InstitutionAssignmentsPage(
     persons: persons,
     roles: roles,
     identity: identity,
+    snapshotBlock: snapshotBlock,
+    refreshRoster: refreshRoster,
   );
 }
 

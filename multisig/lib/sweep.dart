@@ -136,9 +136,7 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
     final proposerRoleCode = _proposerRoleCodeController.text.trim();
     if (proposerRoleCode.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).uiPleaseEnterTheProposal),
-        ),
+        SnackBar(content: Text(Language.of(context).uiPleaseEnterTheProposal)),
       );
       return;
     }
@@ -180,6 +178,12 @@ class _SweepToMainPageState extends State<SweepToMainPage> {
         proposerRoleCode: proposerRoleCode,
         amountFen: amountFen,
         signerPublicKey: signerPublicKey,
+        isDraftCurrent: () =>
+            mounted &&
+            identical(context.read<CitizenSdk>(), sdk) &&
+            _selectedWallet == wallet &&
+            _amountController.text == amountText &&
+            _proposerRoleCodeController.text.trim() == proposerRoleCode,
         externalSigning: (pending) => showCitizenSdkQrResponse(
           context,
           request: pending.qrRequest,

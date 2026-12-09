@@ -30,6 +30,7 @@ import java.lang.reflect.InvocationTargetException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
@@ -189,6 +190,35 @@ class AppFlowInstrumentedTest {
         val gate = ready()
         launch()
         assertEquals("Activity重建后启动门禁不一致", gate, ready())
+    }
+
+    @Test fun sdkHandoffWaitsForRequestsAndStopsOnCloseFailure() {
+        val queue = SdkSessionHandoff.Queue()
+        val old = queue.attach()
+        val inFlight = old.accept()!!
+        val nativeClose = CompletableFuture<Void>()
+        var closeStarted = false
+        val closed = old.close { closeStarted = true; nativeClose }
+        val next = queue.attach()
+        val opening = next.beforeOpen()
+        assertNull(old.accept())
+        assertFalse(closeStarted)
+        assertFalse(opening.isDone)
+
+        inFlight.complete(null)
+        assertTrue(closeStarted)
+        assertFalse(opening.isDone)
+        nativeClose.complete(null)
+        closed.join()
+        opening.join()
+
+        val failure = IllegalStateException("fixture close failure")
+        next.close { CompletableFuture<Void>().apply { completeExceptionally(failure) } }
+        val skipped = queue.attach()
+        val skippedClose = skipped.close { error("会话未打开时不得尝试关闭") }
+        assertTrue(skippedClose.isCompletedExceptionally)
+        val later = queue.attach().beforeOpen()
+        assertSame(failure, later.handle { _, error -> error.cause ?: error }.join())
     }
 
     @Test fun tradeWalletSelectionReturnsToEmptyForm() {
