@@ -1048,7 +1048,7 @@ class _ChatTabState extends State<ChatTab> {
             memberLevel: profile?.memberLevel,
             membergateActive: profile?.membergateActive ?? false,
             showBadge: resolved,
-            badgeOverflow: ProfileAvatar.outerBadgeOverflow,
+            badgeOverflow: ProfileAvatar.compactBadgeOverflow,
           );
     final generation = _controllerGeneration,
         cid = _cidNumber,

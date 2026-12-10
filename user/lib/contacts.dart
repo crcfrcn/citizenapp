@@ -1990,7 +1990,7 @@ class _ContactCard extends StatelessWidget {
                       ? profile?.avatarKey?.trim().isNotEmpty == true
                       : true,
                   borderRadius: 14,
-                  badgeOverflow: ProfileAvatar.outerBadgeOverflow,
+                  badgeOverflow: ProfileAvatar.compactBadgeOverflow,
                 ),
                 SizedBox(width: AppLayout.scaled(context, 12)),
                 Expanded(

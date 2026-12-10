@@ -1168,8 +1168,8 @@ void contactsPageTests() {
     expect(badge.tooltip, '匿名公民');
     final avatarRect = tester.getRect(find.byType(ProfileAvatar));
     final badgeRect = tester.getRect(find.byType(IdentityBadge));
-    expect(badgeRect.right - avatarRect.right, closeTo(6, 0.01));
-    expect(badgeRect.bottom - avatarRect.bottom, closeTo(6, 0.01));
+    expect(badgeRect.right - avatarRect.right, closeTo(4, 0.01));
+    expect(badgeRect.bottom - avatarRect.bottom, closeTo(4, 0.01));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

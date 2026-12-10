@@ -530,7 +530,7 @@ class _ProfilePageState extends State<MyTab> {
             // 与用户主页统一为 80 逻辑像素；主页的 4px 边框会让默认徽章视觉上多 / Unified with the user's homepage to 80 logical pixels; the 4px border of the homepage will make the default badge visually more
             // 外露约 4px，“我的”无边框，因此在这里补偿同等右下外溢距离。 / The exposure is about 4px, "my" is borderless, so it compensates for the same lower-right overflow distance here.
             size: 80,
-            badgeOverflow: ProfileAvatar.outerBadgeOverflow,
+            badgeOverflow: 6,
             seed: _identityCidNumber.isEmpty
                 ? _communicationAccountId
                 : _identityCidNumber,

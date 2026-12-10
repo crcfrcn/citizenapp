@@ -4868,8 +4868,8 @@ class _MenuRow extends StatelessWidget {
 /// 用户公开资料统一头像。用户主页与通讯录共用同一套圆角、默认头像和身份徽章， / Users' public information unifies the avatar. The user's homepage and address book share the same set of rounded corners, default avatars and identity badges.
 /// 避免不同入口把同一个用户展示成两套视觉身份。 / Avoid different entrances showing the same user into two sets of visual identities.
 class ProfileAvatar extends StatefulWidget {
-  /// 无边框头像的外露位置，供个人头部、聊天及通讯录共用。
-  static const double outerBadgeOverflow = 6;
+  /// 聊天和通讯录小头像的徽章外露距离。
+  static const double compactBadgeOverflow = 4;
 
   const ProfileAvatar({
     super.key,

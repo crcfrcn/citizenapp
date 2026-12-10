@@ -602,8 +602,8 @@ void main() {
     );
     final avatarRect = tester.getRect(avatar);
     final badgeRect = tester.getRect(badge);
-    expect(badgeRect.right - avatarRect.right, closeTo(6, 0.01));
-    expect(badgeRect.bottom - avatarRect.bottom, closeTo(6, 0.01));
+    expect(badgeRect.right - avatarRect.right, closeTo(4, 0.01));
+    expect(badgeRect.bottom - avatarRect.bottom, closeTo(4, 0.01));
     return badgeRect;
   }
 

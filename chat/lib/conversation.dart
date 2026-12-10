@@ -113,7 +113,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         initialData: (profile: initial, media: initialMedia),
         builder: (context, snapshot) {
           final profile = snapshot.data?.profile;
-          const overflow = ProfileAvatar.outerBadgeOverflow;
+          const overflow = ProfileAvatar.compactBadgeOverflow;
           // 为右下角留出绘制空间，避免消息行的尺寸动画把外露的徽章裁掉。
           return Padding(
             padding: const EdgeInsets.only(right: overflow, bottom: overflow),
@@ -1054,7 +1054,7 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
             memberLevel: _profile?.memberLevel,
             membergateActive: _profile?.membergateActive ?? false,
             showBadge: _resolved,
-            badgeOverflow: ProfileAvatar.outerBadgeOverflow,
+            badgeOverflow: ProfileAvatar.compactBadgeOverflow,
           ),
           SizedBox(width: AppLayout.scaled(context, 9)),
           Flexible(
