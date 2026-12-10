@@ -1731,6 +1731,7 @@ class LocalTxRecordTile extends StatelessWidget {
     final label = topup == null
         ? businessTypeLabel(record.entryKind)
         : '充值 · ${topup.payment.token}';
+    final topupStatus = topup == null ? null : topupRecordStatus(topup);
     // 用真实付款方判断地址角色，手续费导致净额为负时仍保持付款/收款事实。 / Derive the address role from the actual payer, independently of net fees.
     String? addressLine;
     if (record.fromAddress?.isNotEmpty == true) {
@@ -1772,7 +1773,10 @@ class LocalTxRecordTile extends StatelessWidget {
           SizedBox(width: AppLayout.scaled(context, 6)),
           WalletTransactionStatusBadge(
             status: record.entryState,
-            label: recordStatusLabel(record),
+            label:
+                topupStatus?.label ??
+                (record.entryKind == 'topup' ? '记录损坏' : null),
+            color: topupStatus?.color,
           ),
         ],
       ),
@@ -1821,14 +1825,16 @@ class WalletTransactionStatusBadge extends StatelessWidget {
     super.key,
     required this.status,
     this.label,
+    this.color,
   });
 
   final String status;
   final String? label;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final color = statusColor(status);
+    final color = this.color ?? statusColor(status);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: AppLayout.scaled(context, 4),
@@ -1945,22 +1951,6 @@ String? recordDeltaLabel(Entry row) {
   final amount = BigInt.parse(row.amountDelta);
   return '${amount.isNegative ? '-' : '+'}${formatFen(amount.abs())}';
 }
-
-/// 付款与到账分别使用已确认和已完成。 / Payment confirmation and deposit completion are separate.
-String recordStatusLabel(Entry row) {
-  if (row.entryKind != 'topup') return statusLabel(row.entryState);
-  final TopupRecord record;
-  try {
-    record = TopupStore.fromEntry(row);
-  } on Object {
-    return '记录损坏';
-  }
-  return topupRecordStatusLabel(record);
-}
-
-/// 充值状态使用同一显示规则；取消与失败事实仅在详情说明中保留。 / The three business statuses use the same display rule; the cancellation and failure facts are only kept in the detailed description.
-Color recordStatusColor(Entry row) => statusColor(row.entryState);
-
 
 // 按账户分页展示本机流水和详情，合并变更并隔离迟到查询。 / Display the local flow and details by account paging, merge changes and isolate late inquiries.
 

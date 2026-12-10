@@ -29,12 +29,12 @@ function deferred(){
  const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
  return {promise,resolve,reject};
 }
-function probeClient(session,{request=()=>session(),probes=[]}={}){
+function probeClient({request=()=>[payer],probes=[]}={}){
  const client=new EventEmitter();
  client.sendRequest=async message=>{
-  assert.equal(message.name,'metamask-multichain-provider');
-  assert.equal(message.data.method,'wallet_getSession');
-  assert.equal(message.data.jsonrpc,'2.0');
+  assert.equal(message.name,'metamask-provider');
+  assert.match(message.data.id,/^[0-9a-f]{32}$/);
+  assert.deepEqual({...message.data},{jsonrpc:'2.0',id:message.data.id,method:'eth_accounts'});
   probes.push(message);
   const result=request(message,client);
   if(result!==undefined)client.emit('message',{name:message.name,data:{jsonrpc:'2.0',id:message.data.id,result}});
@@ -63,7 +63,7 @@ function scenario({session={sessionScopes:{}},connected=grant(ethereum),send=asy
   return {
    on(event,handler){assert.equal(event,'display_uri');display=handler;},
    provider:{getSession:async()=>session},
-   dappClient:probeClient(()=>session,{request:probe,probes}),
+   dappClient:probeClient({request:probe,probes}),
    openSimpleDeeplinkIfNeeded(){wakeProbe(options.mobile.preferredOpenLink);},
    async connect(scopes,accounts){
     calls.push('connect');
@@ -104,7 +104,7 @@ async function mwpFixture(t){
 const settle=async()=>{for(let index=0;index<30;index++)await Promise.resolve();};
 
 function replyToProbe({name,data},client){
- client.emit('message',{name,data:{jsonrpc:'2.0',id:data.id,result:grant(ethereum)}});
+ client.emit('message',{name,data:{jsonrpc:'2.0',id:data.id,result:[payer]}});
 }
 
 test('有效回包放行付款，无需等待SDK唤起回调或原生唤起结果',async t=>{
@@ -155,10 +155,10 @@ test('探测超时清除未交付的唤起，下次使用新RPC ID且迟到旧�
  assert.equal(p.calls.length,1);
 });
 
-test('本地授权有效但钱包不回实时查询，付款发送次数为零',async t=>{
- const p=scenario({session:grant(ethereum),probe:(_message,client)=>{
-  // 已授权会话的不同请求回执不能放行本单。
-  client.emit('message',{name:'metamask-multichain-provider',data:{jsonrpc:'2.0',id:'other-request',result:grant(ethereum)}});
+test('本地授权有效但钱包回错 ID 或消息流，付款发送次数为零',async t=>{
+ const p=scenario({session:grant(ethereum),probe:({name,data},client)=>{
+  client.emit('message',{name,data:{jsonrpc:'2.0',id:'other-request',result:[payer]}});
+  client.emit('message',{name:'metamask-multichain-provider',data:{jsonrpc:'2.0',id:data.id,result:[payer]}});
  }});
  t.mock.timers.enable({apis:['setTimeout']});
  const phases=[],trace=[];
@@ -178,8 +178,8 @@ test('本地授权有效但钱包不回实时查询，付款发送次数为零',
 
 test('后台付款探测按同一RPC ID记录中继发布和钱包回执',async()=>{
  const p=scenario({session:grant(ethereum),probe:(message,client)=>{
-  client.emit('message',{name:message.name,data:{jsonrpc:'2.0',id:'other-id',result:grant(ethereum)}});
-  return grant(ethereum);
+  client.emit('message',{name:message.name,data:{jsonrpc:'2.0',id:'other-id',result:[payer]}});
+  return [payer];
  }});
  const trace=[];
  assert.equal(await pay(p,{onProbe:(...stage)=>trace.push(stage)}),hash);
@@ -188,6 +188,25 @@ test('后台付款探测按同一RPC ID记录中继发布和钱包回执',async(
  assert.ok(trace.every(([rpc,_,elapsed])=>rpc===id&&Number.isInteger(elapsed)));
  assert.deepEqual(trace.map(([,stage])=>stage),['publish_started','reply_received','published']);
  assert.deepEqual(p.calls.map(call=>call.request.method),['eth_sendTransaction']);
+});
+
+test('实时探测拒绝错账户、空账户、无效结果及钱包错误',async t=>{
+ const cases=[
+  ['错账户',()=>[asset],error=>api.connectFailure(error).error==='wallet_unauthorized',['disconnect']],
+  ['空账户',()=>[],error=>api.connectFailure(error).error==='wallet_unauthorized',['disconnect']],
+  ['旧探测返回格式',()=>grant(ethereum),error=>api.connectFailure(error).detail==='probe_failed'],
+  ['畸形账户列表',()=>[payer,'invalid'],error=>api.connectFailure(error).detail==='probe_failed'],
+  ['钱包错误',({name,data},client)=>{
+   client.emit('message',{name,data:{jsonrpc:'2.0',id:data.id,error:{code:4100}}});
+  },error=>api.connectFailure(error).detail==='probe_failed'],
+ ];
+ for(const [label,probe,reject,calls=[]] of cases)await t.test(label,async()=>{
+  const p=scenario({session:grant(ethereum),probe});
+  await assert.rejects(pay(p),reject);
+  assert.equal(p.probes.length,1);
+  assert.deepEqual(p.calls,calls);
+  assert.deepEqual(p.submitted,[]);
+ });
 });
 
 test('已过绝对截止时间的订单不能进入SDK',async()=>{
@@ -405,7 +424,7 @@ test('实际桥接消息绑定原订单，存储使用原生 MWP 命名空间',a
   return {
    on(){},
    provider:{getSession:async()=>grant(ethereum)},
-   dappClient:probeClient(()=>grant(ethereum)),
+   dappClient:probeClient(),
    async invokeMethod(){
     calls++;
     options.mobile.preferredOpenLink(wake);

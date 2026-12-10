@@ -10,11 +10,7 @@ part of 'user.dart';
 /// 做 finalized 闭环验证）。身份主键是 CID 号， / Do finalized closed-loop verification). The primary key of identity is CID number,
 /// 绑定账户切换(换绑)即跟随;链上一人一 CID 一账户一身份,故无多身份冲突。 / Binding account switching (rebinding) is following; one person, one CID, one account and one identity on the chain, so there is no multiple identity conflicts.
 enum MyIdTier {
-  /// 访客(默认匿名)。含两子态,均用同一张访客卡、同一枚访客徽章: / Visitor (anonymous by default). Including two sub-states, both use the same visitor card and the same visitor badge:
-  /// - **纯访客**:账户从未占号(`cid_number` 为空)。 / - **Pure visitor**: The account has never been accounted (`cid_number` is empty).
-  /// - **匿名已注册**:账户自助占了一个 CID 并双向绑定,但链上无 `VotingIdentityByCid` / - **Anonymous Registered**: The account self-service occupies a CID and is bound in both directions, but there is no `VotingIdentityByCid` on the chain.
-  ///   (`cid_number` 非空,见 [MyIdState.isAnonymousRegistered])。仅在第 1 卡展示该 CID 号, / (`cid_number` is not empty, see [MyIdState.isAnonymousRegistered]). The CID number is only displayed on the first card,
-  ///   不升级徽章色/卡片(投票/竞选身份只能经注册局线下升级)。 / Do not upgrade the badge color/card (voting/running status can only be upgraded offline by the registry).
+  /// 包括未注册的访客和已绑定 CID 的匿名身份，两者共用黄色徽章。
   visitor,
 
   /// 钱包与永久 CID 双向绑定闭环完整，且存在 `VotingIdentityByCid`。 / The wallet and the permanent CID two-way binding closed loop are complete, and `VotingIdentityByCid` exists.
@@ -78,8 +74,7 @@ class MyIdState {
 
   bool get isCitizen => tier == MyIdTier.voting || tier == MyIdTier.candidate;
 
-  /// 访客卡的「已占匿名 CID」子态:访客档 + 已绑定 CID 号(无投票身份)。 / The "Anonymous CID" substate of the visitor card: visitor file + bound CID number (no voting status).
-  /// UI 据此在第 1 卡展示 CID 号、把右上按钮从「注册」切成「更换」。 / UI displays the CID number on the 1st card and cuts the upper right button from "registration" to "replacement".
+  /// 匿名身份已绑定 CID，可以在身份页显示 CID 并管理绑定账户。
   bool get isAnonymousRegistered =>
       tier == MyIdTier.visitor && (cidNumber?.trim().isNotEmpty ?? false);
 
@@ -3813,13 +3808,7 @@ class RegistrationStore {
 
 // 展示访客、投票和竞选三档身份卡及当前身份操作。 / Display the three identity cards and current identity operations of visitors, voting and campaigning.
 
-/// 身份页(原电子护照)。 / Identity page (original electronic passport).
-///
-/// 三张卡均显示主、副账户槽位，只有当前卡展示实际 CID、地址和账户操作。 / All three cards show the main and backup slots; the current card shows the CID, addresses and account actions.
-/// 当前卡排在首位；链读取失败时保留核实失败状态。 / The current card appears first; failed chain reads retain the failure state.
-///
-/// 纯访客从右上角注册；已注册身份从绑定行绑定或更换账户。 / Visitors register from the top right; registered users bind or replace wallets from the account rows.
-/// 顶部支持下拉刷新。 / The top supports drop-down refresh.
+/// 当前身份、账户绑定及身份资料，支持下拉刷新。
 class MyIdPage extends StatefulWidget {
   const MyIdPage({super.key, this.myIdService, this.openRegistrationTopup});
 
@@ -3833,12 +3822,6 @@ class MyIdPage extends StatefulWidget {
 }
 
 class _MyIdPageState extends State<MyIdPage> {
-  static const List<MyIdTier> _baseTierOrder = <MyIdTier>[
-    MyIdTier.visitor,
-    MyIdTier.voting,
-    MyIdTier.candidate,
-  ];
-
   MyIdService? _myIdService;
   AccountSecurityService? _accountSecurity;
   MyIdState _state = const MyIdState(tier: MyIdTier.visitor);
@@ -3849,6 +3832,8 @@ class _MyIdPageState extends State<MyIdPage> {
 
   bool get _isQueryFailed => _state.status == MyIdStatus.queryFailed;
   bool get _hasCid => _state.cidNumber?.trim().isNotEmpty ?? false;
+  bool get _showsIdentity =>
+      !_isQueryFailed && _state.status != MyIdStatus.unknown;
 
   /// 纯访客从右上角注册，已注册账户在绑定行旁操作。 / Visitors register at the top right; registered wallets have actions beside their rows.
   String? get _actionLabel {
@@ -4212,78 +4197,151 @@ class _MyIdPageState extends State<MyIdPage> {
     });
   }
 
-  Widget _bindingRows({required bool current}) {
-    const slotLabels = ['1.主', '2.副', '3.副'];
-    const addressHeadLength = 10;
-    const addressTailLength = 15;
-    const addressEllipsis = '.....';
-    final shortenedLength =
-        addressHeadLength + addressEllipsis.length + addressTailLength;
-    final accounts = current && _hasCid ? _state.accounts : const <String>[];
-    final canAct = !_submitting && !_loading;
+  Widget _buildAccountBindings(BuildContext context) {
+    final language = Language.of(context);
+    final accounts = _showsIdentity && _hasCid
+        ? _state.accounts
+        : const <String>[];
     final network = context.read<CitizenNetwork?>();
-    final rowHeight = AppLayout.scaled(context, 28);
-    final rowIndent = AppLayout.scaled(context, 6);
-    final rowGap = AppLayout.scaled(context, AppLayout.spaceXs);
-    final buttonStyle = TextButton.styleFrom(
-      minimumSize: Size(0, rowHeight),
-      padding: EdgeInsets.only(
-        left: AppLayout.scaled(context, 8),
-        right: AppLayout.scaled(context, 4),
-      ),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    );
+    final canAct = !_loading && !_submitting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ...List.generate(slotLabels.length, (slot) {
-          final label = slotLabels[slot];
-          final accountId = slot < accounts.length ? accounts[slot] : null;
-          final address = accountId == null || network == null
-              ? accountId
-              : citizenCc58FromAccountId(network, accountId);
-          final displayAddress =
-              address != null && address.length > shortenedLength
-              ? '${address.substring(0, addressHeadLength)}$addressEllipsis'
-                    '${address.substring(address.length - addressTailLength)}'
-              : address;
-          final action = accountId == null
-              ? _onBindBackups
-              : () => _onRebind(slot);
-          return Container(
-            margin: EdgeInsets.only(
-              left: rowIndent,
-              bottom: slot < slotLabels.length - 1 ? rowGap : 0,
-            ),
-            constraints: BoxConstraints(minHeight: rowHeight),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _PassportFieldValue(
-                    semanticsLabel: address == null ? null : '$label $address',
-                    field: _PassportField(
-                      label: '绑定账户',
-                      value: displayAddress == null
-                          ? label
-                          : '$label $displayAddress',
-                      mono: true,
-                      singleLine: true,
-                    ),
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: AppLayout.scaledValue(4),
+            bottom: AppLayout.scaledValue(10),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.link_rounded,
+                size: AppLayout.scaledValue(16),
+                color: AppTheme.primary,
+              ),
+              SizedBox(width: AppLayout.scaledValue(8)),
+              Expanded(
+                child: Text(
+                  language.identityAccountBinding,
+                  style: TextStyle(
+                    fontSize: AppLayout.scaledValue(13),
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primary,
                   ),
                 ),
-                if (accountId != null || (slot > 0 && accounts.length == 1))
-                  TextButton(
-                    style: buttonStyle,
-                    onPressed: canAct ? action : null,
-                    child: Text(accountId == null ? '绑定' : '更换'),
+              ),
+            ],
+          ),
+        ),
+        _IdentityCard(
+          child: Column(
+            children: [
+              for (var slot = 0; slot < 3; slot++) ...[
+                if (slot > 0)
+                  Divider(
+                    height: 1,
+                    indent: AppLayout.scaledValue(66),
+                    endIndent: AppLayout.scaledValue(16),
                   ),
+                _buildBindingRow(
+                  slot: slot,
+                  label: slot == 0
+                      ? language.uiMasterAccount
+                      : language.identityBackupAccount,
+                  address: slot < accounts.length
+                      ? network == null
+                            ? accounts[slot]
+                            : citizenCc58FromAccountId(network, accounts[slot])
+                      : null,
+                  canAct: canAct,
+                  canBind: slot > 0 && accounts.length == 1,
+                ),
+              ],
+              if (_showsIdentity && _bindingProgress != null)
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppLayout.scaledValue(16),
+                    vertical: AppLayout.scaledValue(8),
+                  ),
+                  child: _BindingProgress(_bindingProgress!),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBindingRow({
+    required int slot,
+    required String label,
+    required String? address,
+    required bool canAct,
+    required bool canBind,
+  }) {
+    final language = Language.of(context);
+    final displayAddress = address != null && address.length > 30
+        ? '${address.substring(0, 10)}…'
+              '${address.substring(address.length - 15)}'
+        : address;
+    return _IdentitySettingsRow(
+      key: ValueKey('identity-account-slot-$slot'),
+      leading: _IdentityIconTile(
+        color: AppTheme.primary,
+        icon: slot == 0 ? Icons.verified_user_outlined : Icons.shield_outlined,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(child: Text(label, style: _identityRowTitleStyle)),
+                if (displayAddress != null) ...[
+                  SizedBox(width: AppLayout.scaledValue(8)),
+                  Expanded(
+                    flex: 2,
+                    child: FittedBox(
+                      alignment: AlignmentDirectional.centerStart,
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        displayAddress,
+                        semanticsLabel: address,
+                        maxLines: 1,
+                        style: _identityRowValueStyle,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
-          );
-        }),
-        if (current && _bindingProgress != null)
-          _BindingProgress(_bindingProgress!),
-      ],
+          ),
+          if (address != null || canBind)
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: Size(0, AppLayout.tapTarget(context, 44)),
+                padding: EdgeInsetsDirectional.only(
+                  start: AppLayout.scaledValue(8),
+                ),
+              ),
+              onPressed: !canAct
+                  ? null
+                  : address == null
+                  ? _onBindBackups
+                  : () => _onRebind(slot),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    address == null
+                        ? language.identityBindAction
+                        : language.identityReplaceAction,
+                  ),
+                  Icon(Icons.chevron_right, size: AppLayout.scaledValue(18)),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -4338,44 +4396,112 @@ class _MyIdPageState extends State<MyIdPage> {
     return text.startsWith(prefix) ? text.substring(prefix.length) : text;
   }
 
-  List<MyIdTier> _orderedTiers() {
-    if (_isQueryFailed) return _baseTierOrder;
-    return <MyIdTier>[
-      _state.tier,
-      ..._baseTierOrder.where((tier) => tier != _state.tier),
-    ];
-  }
-
-  bool _isCurrent(MyIdTier tier) =>
-      !_isQueryFailed &&
-      _state.status != MyIdStatus.unknown &&
-      tier == _state.tier;
-
-  String get _visitorTitle {
-    final cid = _state.cidNumber?.trim() ?? '';
-    final parts = cid.split('-');
-    if (parts.length == 4 && parts[1].length == 5) {
+  String? _identityRole(BuildContext context) {
+    if (!_showsIdentity) return null;
+    final language = Language.of(context);
+    if (_state.isCitizen) return language.citizenTab;
+    final parts = _state.cidNumber?.trim().split('-');
+    if (parts != null && parts.length == 4 && parts[1].length == 5) {
       switch (parts[1].substring(0, 4)) {
-        case 'CTZN':
-          return '身份 · 公民';
-        case 'NATP':
-          return '身份 · 居民';
+        case kCidInstitutionCitizen:
+          return language.citizenTab;
+        case kCidInstitutionResident:
+          return language.identityResident;
       }
     }
-    if (cid.isNotEmpty ||
-        _state.status == MyIdStatus.unknown ||
-        _isQueryFailed) {
-      return '身份';
-    }
-    return '身份 · 访客';
+    return _hasCid ? null : language.identityVisitor;
+  }
+
+  Widget _buildIdentitySummary(BuildContext context) {
+    final language = Language.of(context);
+    final role = _identityRole(context);
+    final cid = _showsIdentity ? _state.cidNumber?.trim() : null;
+    final badge = _showsIdentity
+        ? identityBadgeStyle(
+            cidLevel: _state.cidLevel,
+            memberLevel: null,
+            membergateActive: false,
+          )
+        : null;
+    return _IdentityCard(
+      child: InkWell(
+        key: const ValueKey('identity-overview'),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const _IdentityIntroductionPage()),
+        ),
+        child: _IdentitySettingsRow(
+          leading: badge == null
+              ? SizedBox.square(dimension: AppLayout.scaledValue(36))
+              : _IdentityIconTile(
+                  color: badge.color,
+                  badge: IdentityBadge(
+                    style: badge,
+                    size: AppLayout.scaledValue(24),
+                  ),
+                ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            language.uiIdentity,
+                            style: _identityRowTitleStyle,
+                          ),
+                        ),
+                        if (_showsIdentity)
+                          Expanded(
+                            flex: 4,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Wrap(
+                                alignment: WrapAlignment.end,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: AppLayout.scaledValue(8),
+                                runSpacing: AppLayout.scaledValue(2),
+                                children: [
+                                  _IdentityTag(tier: _state.tier),
+                                  if (role != null)
+                                    Text(role, style: _identityRowValueStyle),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (cid != null && cid.isNotEmpty) ...[
+                      SizedBox(height: AppLayout.scaledValue(2)),
+                      Text(
+                        language.uiIdentityCidNumber1781(
+                          formatIdentityCidText(cid),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppLayout.scaledValue(12),
+                          color: AppTheme.textTertiary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              SizedBox(width: AppLayout.scaledValue(6)),
+              const Icon(Icons.chevron_right, color: AppTheme.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final tiers = _orderedTiers();
-    final fieldLabelColor = _isCurrent(MyIdTier.visitor)
-        ? AppTheme.textSecondary
-        : AppTheme.textPrimary;
     return Scaffold(
       appBar: AppBar(
         title: Text(Language.of(context).uiIdentity),
@@ -4410,8 +4536,8 @@ class _MyIdPageState extends State<MyIdPage> {
         onRefresh: _refreshState,
         child: ListView(
           padding: EdgeInsets.symmetric(
-            horizontal: AppLayout.scaled(context, 12),
-            vertical: AppLayout.scaled(context, 14),
+            horizontal: AppLayout.scaled(context, 16),
+            vertical: AppLayout.scaled(context, 12),
           ),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
@@ -4427,24 +4553,17 @@ class _MyIdPageState extends State<MyIdPage> {
                 ),
                 child: Column(
                   children: [
-                    for (var index = 0; index < tiers.length; index++) ...[
-                      _PassportIdentityCard(
-                        key: ValueKey<String>(
-                          'passport-card-${tiers[index].name}',
+                    _buildIdentitySummary(context),
+                    SizedBox(height: AppLayout.scaledValue(20)),
+                    _buildAccountBindings(context),
+                    SizedBox(height: AppLayout.scaledValue(16)),
+                    for (final field in _identityDetails(context))
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: AppLayout.scaledValue(6),
                         ),
-                        tier: tiers[index],
-                        current: _isCurrent(tiers[index]),
-                        showActualValues: _isCurrent(tiers[index]),
-                        fields: _fieldsFor(tiers[index]),
-                        visitorTitle: _visitorTitle,
-                        fieldLabelColor: fieldLabelColor,
-                        bindingRows: _bindingRows(
-                          current: _isCurrent(tiers[index]),
-                        ),
+                        child: field,
                       ),
-                      if (index != tiers.length - 1)
-                        SizedBox(height: AppLayout.scaled(context, 14)),
-                    ],
                   ],
                 ),
               ),
@@ -4455,63 +4574,94 @@ class _MyIdPageState extends State<MyIdPage> {
     );
   }
 
-  List<_PassportField> _fieldsFor(MyIdTier tier) {
-    if (tier == MyIdTier.visitor && !_state.isAnonymousRegistered) {
-      return const <_PassportField>[];
-    }
-    final showValues = _isCurrent(tier);
-    final fields = <_PassportField>[
-      _PassportField(
-        label: '身份CID号',
-        value: showValues
-            ? formatIdentityCidText(_displayValue(_state.cidNumber))
+  List<Widget> _identityDetails(BuildContext context) {
+    final language = Language.of(context);
+    final showVoting = _showsIdentity && _state.isCitizen;
+    final showCandidate = _showsIdentity && _state.tier == MyIdTier.candidate;
+    final fields = [
+      (
+        'residence',
+        Icons.location_on_outlined,
+        language.identityResidenceDistrict,
+        showVoting ? _displayValue(_state.residenceDistrict) : null,
+        AppTheme.identityVoting,
+      ),
+      (
+        'status',
+        Icons.fact_check_outlined,
+        language.reviewIdentityStatus,
+        showVoting ? _statusText(_state.status) : null,
+        AppTheme.identityVoting,
+      ),
+      (
+        'validity',
+        Icons.event_available_outlined,
+        language.identityValidity,
+        showVoting ? _validityText() : null,
+        AppTheme.identityVoting,
+      ),
+      (
+        'name',
+        Icons.badge_outlined,
+        language.identityCitizenName,
+        showCandidate
+            ? _displayValue(
+                '${_state.familyName ?? ''}${_state.givenName ?? ''}',
+              )
             : null,
-        mono: true,
-        singleLine: true,
+        AppTheme.identityCandidate,
+      ),
+      (
+        'sex',
+        Icons.person_outline_rounded,
+        language.identitySex,
+        showCandidate ? _displayValue(_state.citizenSexLabel) : null,
+        AppTheme.identityCandidate,
+      ),
+      (
+        'birth-date',
+        Icons.calendar_today_outlined,
+        language.reviewDateOfBirth,
+        showCandidate ? (_formatDate(_state.citizenBirthDate) ?? '—') : null,
+        AppTheme.identityCandidate,
+      ),
+      (
+        'birth-place',
+        Icons.place_outlined,
+        language.reviewPlaceOfBirth,
+        showCandidate ? _displayValue(_state.birthDistrict) : null,
+        AppTheme.identityCandidate,
       ),
     ];
-    if (tier == MyIdTier.visitor) return fields;
-    fields.addAll([
-      _PassportField(
-        label: '居住选区',
-        value: showValues ? _displayValue(_state.residenceDistrict) : null,
-      ),
-      _PassportField(
-        label: '身份状态',
-        value: showValues ? _statusText(_state.status) : null,
-      ),
-      _PassportField(
-        label: '身份有效期',
-        value: showValues ? _validityText() : null,
-      ),
-    ]);
-    if (tier == MyIdTier.candidate) {
-      fields.addAll(<_PassportField>[
-        _PassportField(
-          label: '公民姓名',
-          value: showValues
-              ? _displayValue(
-                  '${_state.familyName ?? ''}${_state.givenName ?? ''}',
-                )
-              : null,
+    return [
+      for (final (key, icon, title, value, color) in fields)
+        _IdentityCard(
+          child: _IdentitySettingsRow(
+            key: ValueKey('identity-detail-$key'),
+            leading: _IdentityIconTile(
+              color: color,
+              outline: AppTheme.identityCandidate,
+              icon: icon,
+            ),
+            child: Row(
+              children: [
+                Flexible(child: Text(title, style: _identityRowTitleStyle)),
+                if (value != null) ...[
+                  SizedBox(width: AppLayout.scaledValue(8)),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: _identityRowValueStyle,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-        _PassportField(
-          label: '性别',
-          value: showValues ? _displayValue(_state.citizenSexLabel) : null,
-        ),
-        _PassportField(
-          label: '出生日期',
-          value: showValues
-              ? (_formatDate(_state.citizenBirthDate) ?? '—')
-              : null,
-        ),
-        _PassportField(
-          label: '出生地',
-          value: showValues ? _displayValue(_state.birthDistrict) : null,
-        ),
-      ]);
-    }
-    return fields;
+    ];
   }
 
   String _validityText() {
@@ -4549,152 +4699,185 @@ class _MyIdPageState extends State<MyIdPage> {
   }
 }
 
-class _PassportIdentityCard extends StatelessWidget {
-  const _PassportIdentityCard({
+TextStyle get _identityRowTitleStyle => TextStyle(
+  fontSize: AppLayout.scaledValue(15),
+  fontWeight: FontWeight.w500,
+  color: AppTheme.textPrimary,
+);
+
+TextStyle get _identityRowValueStyle => TextStyle(
+  fontSize: AppLayout.scaledValue(13),
+  color: AppTheme.textSecondary,
+);
+
+class _IdentityCard extends StatelessWidget {
+  const _IdentityCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppTheme.surfaceCard,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(
+        AppLayout.scaledValue(AppTheme.radiusLg),
+      ),
+      side: const BorderSide(color: AppTheme.border),
+    ),
+    child: child,
+  );
+}
+
+class _IdentityIconTile extends StatelessWidget {
+  const _IdentityIconTile({
+    required this.color,
+    this.outline,
+    this.icon,
+    this.badge,
+  }) : assert((icon == null) != (badge == null));
+
+  final Color color;
+  final Color? outline;
+  final IconData? icon;
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: AppLayout.scaledValue(36),
+    height: AppLayout.scaledValue(36),
+    decoration: BoxDecoration(
+      color: outline == null ? color.withAlpha(20) : AppTheme.surfaceCard,
+      borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
+      border: switch ((outline, badge)) {
+        (final Color outline, _) => Border.all(color: outline.withAlpha(128)),
+        (null, final Widget _) => Border.all(color: color.withAlpha(64)),
+        _ => null,
+      },
+    ),
+    alignment: Alignment.center,
+    child: badge ?? Icon(icon, size: AppLayout.scaledValue(20), color: color),
+  );
+}
+
+class _IdentitySettingsRow extends StatelessWidget {
+  const _IdentitySettingsRow({
     super.key,
-    required this.tier,
-    required this.current,
-    required this.showActualValues,
-    required this.fields,
-    required this.visitorTitle,
-    required this.fieldLabelColor,
-    required this.bindingRows,
+    required this.leading,
+    required this.child,
   });
 
-  final MyIdTier tier;
-  final bool current;
-  final bool showActualValues;
-  final List<_PassportField> fields;
-  final String visitorTitle;
-  final Color fieldLabelColor;
-  final Widget bindingRows;
+  final Widget leading;
+  final Widget child;
 
-  String get _title => switch (tier) {
-    MyIdTier.visitor => visitorTitle,
-    MyIdTier.voting || MyIdTier.candidate => '身份 · 公民',
-  };
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(
+      horizontal: AppLayout.scaledValue(16),
+      vertical: AppLayout.scaledValue(8),
+    ),
+    child: Row(
+      children: [
+        leading,
+        SizedBox(width: AppLayout.scaledValue(14)),
+        Expanded(child: child),
+      ],
+    ),
+  );
+}
 
-  Color get _color => switch (tier) {
-    MyIdTier.visitor => AppTheme.identityVisitor,
-    MyIdTier.voting => AppTheme.identityVoting,
-    MyIdTier.candidate => AppTheme.identityCandidate,
-  };
-
-  String get _identityLevel => switch (tier) {
-    MyIdTier.visitor => 'visitor',
-    MyIdTier.voting => 'voting',
-    MyIdTier.candidate => 'candidate',
-  };
-
-  /// 已注册的当前身份卡显示徽章。 / Show the badge on the current registered identity card.
-  bool get _showsCurrentBadge => current && fields.isNotEmpty;
+class _IdentityIntroductionPage extends StatelessWidget {
+  const _IdentityIntroductionPage();
 
   @override
   Widget build(BuildContext context) {
-    final badgeStyle = identityBadgeStyle(
-      cidLevel: _identityLevel,
-      memberLevel: null,
-      membergateActive: false,
-    )!;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      width: double.infinity,
-      padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(_color.withAlpha(8), AppTheme.surfaceCard),
-        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        border: Border.all(color: _color, width: current ? 2 : 1),
-        boxShadow: [
-          BoxShadow(
-            color: _color.withAlpha(current ? 38 : 13),
-            blurRadius: AppLayout.scaledValue(current ? 18 : 8),
-            offset: Offset(0, AppLayout.scaledValue(current ? 8 : 3)),
-          ),
-        ],
+    final language = Language.of(context);
+    final identities = [
+      (
+        language.identityResident,
+        MyIdTier.visitor,
+        Icons.person_outline_rounded,
+        AppTheme.identityVisitor,
+        language.identityResidentDescription,
       ),
-      child: Stack(
+      (
+        language.citizenTab,
+        MyIdTier.visitor,
+        Icons.groups_outlined,
+        AppTheme.identityVisitor,
+        language.identityAnonymousCitizenDescription,
+      ),
+      (
+        language.citizenTab,
+        MyIdTier.voting,
+        Icons.groups_outlined,
+        AppTheme.identityVoting,
+        language.identityVotingCitizenDescription,
+      ),
+      (
+        language.citizenTab,
+        MyIdTier.candidate,
+        Icons.groups_outlined,
+        AppTheme.identityCandidate,
+        language.identityCandidateCitizenDescription,
+      ),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(language.identityIntroduction),
+        centerTitle: true,
+      ),
+      body: ListView(
+        padding: EdgeInsets.all(AppLayout.scaledValue(16)),
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                // 徽章不挂时不预留其 88px 位置，避免纯访客卡标题行右侧留空。 / When the badge is not hung, do not reserve its 88px position to avoid leaving the right side of the title line of the pure visitor card blank.
-                padding: EdgeInsets.only(
-                  right: AppLayout.scaledValue(_showsCurrentBadge ? 88 : 0),
-                ),
-                child: Row(
-                  children: [
-                    IdentityBadge(
-                      style: badgeStyle,
-                      size: AppLayout.scaled(context, 44),
-                      tooltip: _title,
-                    ),
-                    SizedBox(width: AppLayout.scaled(context, 12)),
-                    // Flexible（非 Expanded）让标题只占内容宽度，类型胶囊紧贴标题右侧， / Flexible (non-Expanded) makes the title only occupy the width of the content, and the type capsule is close to the right side of the title,
-                    // 而不是被撑到卡片最右端；标题过长时仍走省略号避免溢出。 / Instead of being supported to the rightmost end of the card; when the title is too long, the ellipsis is still used to avoid overflowing.
-                    Flexible(
-                      child: Text(
-                        _title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppLayout.scaled(context, 18),
-                          height: 1.2,
-                          fontWeight: FontWeight.w800,
-                          color: _color,
+          Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: AppLayout.scaledValue(560)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (role, tier, icon, color, description)
+                      in identities)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: AppLayout.scaledValue(12),
+                      ),
+                      child: _IdentityCard(
+                        child: _IdentitySettingsRow(
+                          leading: _IdentityIconTile(color: color, icon: icon),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: AppLayout.scaledValue(6),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: AppLayout.scaledValue(8),
+                                  runSpacing: AppLayout.scaledValue(4),
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(role, style: _identityRowTitleStyle),
+                                    _IdentityTag(tier: tier),
+                                  ],
+                                ),
+                                SizedBox(height: AppLayout.scaledValue(4)),
+                                Text(
+                                  description,
+                                  style: _identityRowValueStyle.copyWith(
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    SizedBox(width: AppLayout.scaled(context, 8)),
-                    _IdentityTag(tier: tier),
-                  ],
-                ),
-              ),
-              SizedBox(height: AppLayout.scaled(context, 14)),
-              _PassportFieldRow(
-                topField: fields.firstOrNull,
-                field: const _PassportField(label: '绑定账户'),
-                color: _color,
-                labelColor: fieldLabelColor,
-                showValue: showActualValues,
-                details: bindingRows,
-              ),
-              for (final field in fields.skip(1)) ...[
-                SizedBox(height: AppLayout.scaled(context, 6)),
-                _PassportFieldRow(
-                  field: field,
-                  color: _color,
-                  labelColor: fieldLabelColor,
-                  showValue: showActualValues,
-                ),
-              ],
-            ],
-          ),
-          if (_showsCurrentBadge)
-            Positioned(
-              top: 0,
-              right: 0,
-              child: Container(
-                key: ValueKey<String>('current-identity-${tier.name}'),
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppLayout.scaled(context, 9),
-                  vertical: AppLayout.scaled(context, 5),
-                ),
-                decoration: BoxDecoration(
-                  color: _color,
-                  borderRadius: BorderRadius.circular(AppLayout.scaledValue(7)),
-                ),
-                child: Text(
-                  Language.of(context).uiCurrentStatus,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: AppLayout.scaled(context, 11),
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                ],
               ),
             ),
+          ),
         ],
       ),
     );
@@ -4709,28 +4892,25 @@ class _IdentityTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (name, label, icon, color) = switch (tier) {
+    final language = Language.of(context);
+    final (label, icon, color) = switch (tier) {
       MyIdTier.visitor => (
-        'anonymous',
-        '匿名',
+        language.identityAnonymous,
         Icons.visibility_off_outlined,
         AppTheme.identityVisitor,
       ),
       MyIdTier.voting => (
-        'voting',
-        '投票',
+        language.identityVoting,
         Icons.how_to_vote_outlined,
         AppTheme.identityVoting,
       ),
       MyIdTier.candidate => (
-        'candidate',
-        '竞选',
+        language.uiCampaign,
         Icons.campaign_outlined,
         AppTheme.gold,
       ),
     };
     return Container(
-      key: ValueKey<String>('passport-$name-tag'),
       padding: EdgeInsets.symmetric(
         horizontal: AppLayout.scaled(context, 8),
         vertical: AppLayout.scaled(context, 3),
@@ -4745,139 +4925,21 @@ class _IdentityTag extends StatelessWidget {
         children: [
           Icon(icon, size: AppLayout.scaled(context, 12), color: color),
           SizedBox(width: AppLayout.scaled(context, 3)),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: AppLayout.scaled(context, 11),
-              height: 1.2,
-              fontWeight: FontWeight.w700,
-              color: color,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppLayout.scaled(context, 11),
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PassportField {
-  const _PassportField({
-    required this.label,
-    this.value,
-    this.mono = false,
-    this.singleLine = false,
-  });
-
-  final String label;
-  final String? value;
-  final bool mono;
-  final bool singleLine;
-}
-
-class _PassportFieldRow extends StatelessWidget {
-  const _PassportFieldRow({
-    required this.field,
-    required this.color,
-    required this.labelColor,
-    required this.showValue,
-    this.details,
-    this.topField,
-  });
-
-  final _PassportField field;
-  final Color color;
-  final Color labelColor;
-  final bool showValue;
-  final Widget? details;
-  final _PassportField? topField;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget contentFor(_PassportField field, {Widget? details}) {
-      final label = Text(
-        field.label,
-        style: TextStyle(
-          fontSize: AppLayout.scaled(context, 12),
-          height: showValue ? 1.4 : 1.35,
-          color: labelColor,
-          fontWeight: FontWeight.w600,
-        ),
-      );
-      final Widget content;
-      if (details != null) {
-        content = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [label, details],
-        );
-      } else if (showValue) {
-        content = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            label,
-            SizedBox(width: AppLayout.scaled(context, 6)),
-            Expanded(child: _PassportFieldValue(field: field)),
-          ],
-        );
-      } else {
-        content = label;
-      }
-      return content;
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: AppLayout.scaled(context, 10),
-        vertical: AppLayout.scaled(context, 7),
-      ),
-      decoration: BoxDecoration(
-        color: color.withAlpha(showValue ? 10 : 7),
-        borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
-        border: Border.all(color: color.withAlpha(24)),
-      ),
-      child: topField == null
-          ? contentFor(field, details: details)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                contentFor(topField!),
-                SizedBox(height: AppLayout.scaled(context, 8)),
-                contentFor(field, details: details),
-              ],
-            ),
-    );
-  }
-}
-
-class _PassportFieldValue extends StatelessWidget {
-  const _PassportFieldValue({required this.field, this.semanticsLabel});
-
-  final _PassportField field;
-  final String? semanticsLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final value = Text(
-      field.value ?? '—',
-      semanticsLabel: semanticsLabel,
-      maxLines: field.singleLine ? 1 : null,
-      softWrap: !field.singleLine,
-      textAlign: TextAlign.left,
-      style: TextStyle(
-        fontSize: AppLayout.scaledValue(field.mono ? 12 : 13),
-        height: 1.4,
-        fontFamily: field.mono ? 'monospace' : null,
-        color: AppTheme.textPrimary,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-    if (!field.singleLine) return value;
-    // 窄屏只缩小显示值，保留完整 CID 或已截断地址的首尾。 / Scale the display text to fit narrow screens, preserving the CID or both ends of the shortened address.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: value,
     );
   }
 }

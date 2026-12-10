@@ -36,6 +36,7 @@ import 'package:citizen_user/user.dart'
         FinalizedIdentity,
         FinalizedIdentityResolver,
         FinalizedRegistration,
+        IdentityBadge,
         IdentityBadgeSnapshot,
         IdentityBadgeSnapshotStore,
         IdentityBadgeStyle,
@@ -96,14 +97,14 @@ void identityPageTests() {
   group('identity_badge_test', suite81);
 }
 
-// 验证三档身份卡、当前身份排序及刷新换绑的真实状态交付。 / Verify the real status of the three-speed identity card, the current identity sorting and the real status of the refresh and binding.
+// 验证身份展示、账户绑定及刷新后的状态交付。
 
 const _mainAccount =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 const _nextAccount =
     '0x2222222222222222222222222222222222222222222222222222222222222222';
-const _mainAddressLabel = '1.主 0x11111111.....111111111111111';
-const _slotLabels = ['1.主', '2.副', '3.副'];
+const _mainAddressLabel = '0x11111111…111111111111111';
+const _nextAddressLabel = '0x22222222…222222222222222';
 
 const MyIdState _votingState = MyIdState(
   tier: MyIdTier.voting,
@@ -162,16 +163,19 @@ void suite84() {
     }
   });
 
-  Finder card(MyIdTier tier) =>
-      find.byKey(ValueKey<String>('passport-card-${tier.name}'));
-
-  double cardTop(WidgetTester tester, MyIdTier tier) =>
-      tester.getTopLeft(card(tier)).dy;
+  final overview = find.byKey(const ValueKey('identity-overview'));
+  Finder slot(int slot) => find.byKey(ValueKey('identity-account-slot-$slot'));
+  Finder detail(String name) => find.byKey(ValueKey('identity-detail-$name'));
+  Finder inOverview(Finder matching) =>
+      find.descendant(of: overview, matching: matching);
+  Finder visibleCid(String cid) =>
+      inOverview(find.text('身份CID号 ${formatIdentityCidText(cid)}'));
 
   Future<void> pumpPage(
     WidgetTester tester,
     MyIdState state, {
     Size? surfaceSize,
+    double? textScale,
   }) async {
     if (surfaceSize != null) {
       tester.view.physicalSize = surfaceSize;
@@ -180,7 +184,17 @@ void suite84() {
       addTearDown(tester.view.resetDevicePixelRatio);
     }
     await tester.pumpWidget(
-      TestLanguageApp(home: MyIdPage(myIdService: _FakeMyIdService(state))),
+      TestLanguageApp(
+        builder: textScale == null
+            ? null
+            : (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child!,
+              ),
+        home: MyIdPage(myIdService: _FakeMyIdService(state)),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -198,7 +212,7 @@ void suite84() {
         .onRefresh();
     await tester.pumpAndSettle();
     expect(service.refreshes, 2);
-    expect(find.text(_votingState.cidNumber!), findsOneWidget);
+    expect(visibleCid(_votingState.cidNumber!), findsOneWidget);
   });
 
   testWidgets('刷新期间切换账户丢弃旧结果并读取当前展示', (tester) async {
@@ -226,8 +240,8 @@ void suite84() {
     pending.complete(_votingState);
     await refresh;
     await tester.pumpAndSettle();
-    expect(find.text('CID-NEW'), findsOneWidget);
-    expect(find.text(_votingState.cidNumber!), findsNothing);
+    expect(visibleCid('CID-NEW'), findsOneWidget);
+    expect(visibleCid(_votingState.cidNumber!), findsNothing);
     expect(find.text('身份验证失败，请重试'), findsNothing);
   });
 
@@ -281,17 +295,14 @@ void suite84() {
     service.publish(const MyIdState(tier: MyIdTier.visitor));
     await tester.pump();
     expect(
-      find.text(formatIdentityCidText(initial.cidNumber!)),
+      visibleCid(initial.cidNumber!),
       findsOneWidget,
       reason: '提交期间迟到广播不能清空原CID',
     );
     service.state = initial;
     service.finished.complete();
     await tester.pumpAndSettle();
-    expect(
-      find.text(formatIdentityCidText(initial.cidNumber!)),
-      findsOneWidget,
-    );
+    expect(visibleCid(initial.cidNumber!), findsOneWidget);
     expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '注册'), findsNothing);
     expect(find.text('换绑完成'), findsOneWidget);
@@ -301,10 +312,7 @@ void suite84() {
       TestLanguageApp(home: MyIdPage(myIdService: service)),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text(formatIdentityCidText(initial.cidNumber!)),
-      findsOneWidget,
-    );
+    expect(visibleCid(initial.cidNumber!), findsOneWidget);
     expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
     expect(service.calls, 1);
     expect(
@@ -314,69 +322,99 @@ void suite84() {
     );
   });
 
-  testWidgets('三张卡显示账户槽位，只有当前卡显示截断地址和按钮', (tester) async {
-    final main = '0x${'11' * 32}';
+  testWidgets('绑定组使用带勾主盾牌、空副盾牌、紧邻地址及按钮箭头', (tester) async {
+    const cid = 'CN583-CTZN2-763721825-2026';
     final service = _FakeMyIdService(
-      MyIdState(
+      const MyIdState(
         tier: MyIdTier.visitor,
-        cidNumber: 'CN583-CTZN2-763721825-2026',
-        accounts: [main],
+        cidNumber: cid,
+        accounts: [_mainAccount],
       ),
     );
     await tester.pumpWidget(
       TestLanguageApp(home: MyIdPage(myIdService: service)),
     );
     await tester.pumpAndSettle();
+    expect(find.text('账户绑定'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '绑定'), findsNWidgets(2));
     expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
-    expect(find.text('2.副'), findsNWidgets(3));
-    expect(find.text('3.副'), findsNWidgets(3));
+    for (var index = 0; index < 3; index++) {
+      expect(
+        find.descendant(
+          of: slot(index),
+          matching: find.byIcon(
+            index == 0 ? Icons.verified_user_outlined : Icons.shield_outlined,
+          ),
+        ),
+        findsOneWidget,
+      );
+      final action = find.descendant(
+        of: slot(index),
+        matching: find.byType(TextButton),
+      );
+      final arrow = find.descendant(
+        of: action,
+        matching: find.byIcon(Icons.chevron_right),
+      );
+      expect(arrow, findsOneWidget);
+      expect(
+        tester.getCenter(arrow).dx,
+        greaterThan(
+          tester
+              .getCenter(
+                find.descendant(
+                  of: action,
+                  matching: find.text(index == 0 ? '更换' : '绑定'),
+                ),
+              )
+              .dx,
+        ),
+      );
+    }
+    final label = find.descendant(of: slot(0), matching: find.text('主账户'));
+    final address = find.text(_mainAddressLabel);
+    final gap = tester.getTopLeft(address).dx - tester.getTopRight(label).dx;
+    expect(gap, closeTo(AppLayout.scaledValue(8), 0.1));
+    expect(tester.widget<Text>(address).semanticsLabel, _mainAccount);
+
     service.state = MyIdState(
       tier: MyIdTier.visitor,
-      cidNumber: 'CN583-CTZN2-763721825-2026',
-      accounts: [main, '0x${'22' * 32}', '0x${'33' * 32}'],
+      cidNumber: cid,
+      accounts: [_mainAccount, _nextAccount, '0x${'33' * 32}'],
     );
     await tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
-    const addresses = [
-      _mainAddressLabel,
-      '2.副 0x22222222.....222222222222222',
-      '3.副 0x33333333.....333333333333333',
-    ];
-    for (final tier in MyIdTier.values) {
-      final identityCard = card(tier);
-      final current = tier == MyIdTier.visitor;
-      expect(
-        find.descendant(of: identityCard, matching: find.text('绑定账户')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: identityCard,
-          matching: find.widgetWithText(TextButton, '更换'),
-        ),
-        current ? findsNWidgets(3) : findsNothing,
-      );
-      for (var slot = 0; slot < _slotLabels.length; slot++) {
-        expect(
-          find.descendant(
-            of: identityCard,
-            matching: find.text(addresses[slot]),
-          ),
-          current ? findsOneWidget : findsNothing,
-        );
-        expect(
-          find.descendant(
-            of: identityCard,
-            matching: find.text(_slotLabels[slot]),
-          ),
-          current ? findsNothing : findsOneWidget,
-        );
-      }
-    }
+    expect(find.widgetWithText(TextButton, '更换'), findsNWidgets(3));
+    expect(find.text(_mainAddressLabel), findsOneWidget);
+    expect(find.text(_nextAddressLabel), findsOneWidget);
+    expect(find.text('0x33333333…333333333333333'), findsOneWidget);
+  });
+
+  testWidgets('任一副账户的绑定按钮仍连续选择两个账户并只提交一次', (tester) async {
+    final service = _BindBackupsPageService();
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.descendant(of: slot(2), matching: find.text('绑定')));
+    await tester.pumpAndSettle();
+    expect(find.text('选择副账户 2'), findsOneWidget);
+    await tester.tap(find.text('测试冷账户二'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择副账户 3'), findsOneWidget);
+    expect(find.text('测试冷账户二'), findsNothing);
+    expect(service.calls, 0);
+    await tester.tap(find.text('测试冷账户三'));
+    await tester.pumpAndSettle();
+
+    expect(service.calls, 1);
+    expect(service.bound, [_nextAccount, _BindBackupsPageService.thirdAccount]);
+    expect(find.text('绑定完成'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '更换'), findsNWidgets(3));
   });
 
   for (final cancel in [true, false]) {
@@ -426,308 +464,190 @@ void suite84() {
     });
   }
 
-  testWidgets('三张身份卡始终存在且旧访客文案彻底删除', (tester) async {
-    await pumpPage(tester, const MyIdState(tier: MyIdTier.visitor));
-
-    expect(find.text('身份 · 访客'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: card(MyIdTier.voting),
-        matching: find.text('身份 · 公民'),
+  testWidgets('首行沿用身份徽章，胶囊位于身份名称和箭头左侧', (tester) async {
+    final samples = [
+      (
+        const MyIdState(
+          tier: MyIdTier.visitor,
+          cidNumber: 'CN583-CTZN2-763721825-2026',
+        ),
+        '公民',
+        '匿名',
+        AppTheme.identityVisitor,
       ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: card(MyIdTier.candidate),
-        matching: find.text('身份 · 公民'),
+      (
+        const MyIdState(
+          tier: MyIdTier.visitor,
+          cidNumber: 'CN000-NATP1-000000001-2026',
+        ),
+        '居民',
+        '匿名',
+        AppTheme.identityVisitor,
       ),
-      findsOneWidget,
-    );
-    // 旧文案零残留 / Zero residue of old copywriting
-    expect(find.text('匿名访客'), findsNothing);
-    expect(find.text('注册身份·访客'), findsNothing);
-    expect(find.text('公民 · 投票身份'), findsNothing);
-    expect(find.text('公民 · 竞选身份'), findsNothing);
-    expect(find.text('没有公民身份信息'), findsNothing);
-    // 访客卡改用“匿名”小标签替代整段空态 / The visitor card replaces the whole empty state with the "anonymous" small label.
-    expect(
-      find.byKey(const ValueKey<String>('passport-anonymous-tag')),
-      findsOneWidget,
-    );
-    expect(find.text('匿名'), findsOneWidget);
-    for (final (name, label, icon, color) in [
-      ('voting', '投票', Icons.how_to_vote_outlined, AppTheme.identityVoting),
-      ('candidate', '竞选', Icons.campaign_outlined, AppTheme.gold),
-    ]) {
-      final tag = find.byKey(ValueKey<String>('passport-$name-tag'));
-      expect(tag, findsOneWidget);
-      expect(
-        find.descendant(of: tag, matching: find.text(label)),
-        findsOneWidget,
+      (_votingState, '公民', '投票', AppTheme.identityVoting),
+      (_candidateState, '公民', '竞选', AppTheme.identityCandidate),
+    ];
+    for (final (state, role, tier, color) in samples) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(tester, state);
+      final badge = inOverview(find.byType(IdentityBadge));
+      expect(badge, findsOneWidget);
+      expect(tester.widget<IdentityBadge>(badge).style.color, color);
+      expect(tester.widget<IdentityBadge>(badge).style.checked, isFalse);
+      final frame = find.ancestor(
+        of: badge,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).color ==
+                  color.withAlpha(20),
+        ),
       );
-      final glyph = tester.widget<Icon>(
-        find.descendant(of: tag, matching: find.byIcon(icon)),
-      );
-      expect(glyph.color, color);
+      expect(frame, findsOneWidget);
       expect(
-        tester
-            .widget<Text>(find.descendant(of: tag, matching: find.text(label)))
-            .style!
-            .color,
-        color,
+        (tester.widget<Container>(frame).decoration! as BoxDecoration)
+            .borderRadius,
+        BorderRadius.circular(AppLayout.scaledValue(8)),
+      );
+      expect(
+        tester.getSize(frame).width,
+        greaterThan(tester.getSize(badge).width),
+      );
+      expect(visibleCid(state.cidNumber!), findsOneWidget);
+      final tag = inOverview(find.text(tier));
+      final roleText = inOverview(find.text(role));
+      final arrow = inOverview(find.byIcon(Icons.chevron_right));
+      expect(tester.getCenter(tag).dx, lessThan(tester.getCenter(roleText).dx));
+      expect(
+        tester.getCenter(roleText).dx,
+        lessThan(tester.getCenter(arrow).dx),
+      );
+      expect(
+        tester.getTopLeft(arrow).dx - tester.getTopRight(roleText).dx,
+        closeTo(AppLayout.scaledValue(6), 0.1),
       );
     }
-    expect(find.text('公民身份 · 投票'), findsNothing);
-    expect(find.text('公民身份 · 竞选'), findsNothing);
   });
 
-  testWidgets('访客当前卡排第一且公民卡只显示字段名称', (tester) async {
-    await pumpPage(tester, const MyIdState(tier: MyIdTier.visitor));
-
-    expect(
-      cardTop(tester, MyIdTier.visitor),
-      lessThan(cardTop(tester, MyIdTier.voting)),
-    );
-    expect(
-      cardTop(tester, MyIdTier.voting),
-      lessThan(cardTop(tester, MyIdTier.candidate)),
-    );
-    // 纯访客(无 CID)当前卡置顶但不挂「当前身份」徽章。 / Pure visitors (without CID) are currently pinned to the top but do not hang the "current identity" badge.
-    expect(find.text('当前身份'), findsNothing);
-    expect(
-      find.byKey(const ValueKey<String>('current-identity-visitor')),
-      findsNothing,
-    );
-    expect(find.text('绑定账户'), findsNWidgets(3));
-    for (final label in _slotLabels) {
-      expect(find.text(label), findsNWidgets(3));
-    }
-    expect(find.text('公民姓名'), findsOneWidget);
-    expect(find.text('—'), findsNothing);
-  });
-
-  testWidgets('投票身份卡置顶，蓝卡显示实际绑定和投票属性', (tester) async {
+  testWidgets('点击首行打开四种身份介绍，返回保留身份及绑定', (tester) async {
     await pumpPage(tester, _votingState);
+    await tester.tap(overview);
+    await tester.pumpAndSettle();
 
-    expect(
-      cardTop(tester, MyIdTier.voting),
-      lessThan(cardTop(tester, MyIdTier.visitor)),
-    );
-    expect(
-      cardTop(tester, MyIdTier.visitor),
-      lessThan(cardTop(tester, MyIdTier.candidate)),
-    );
-    expect(
-      find.byKey(const ValueKey<String>('current-identity-voting')),
-      findsOneWidget,
-    );
-    expect(find.text('当前身份'), findsOneWidget);
-    expect(find.text(_mainAddressLabel), findsOneWidget);
-    expect(
-      find.descendant(
-        of: card(MyIdTier.voting),
-        matching: find.text(_mainAddressLabel),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('CID-2026-0715'), findsOneWidget);
-    expect(
-      tester
-          .getTopLeft(
-            find.descendant(
-              of: card(MyIdTier.voting),
-              matching: find.text('身份CID号'),
-            ),
-          )
-          .dy,
-      lessThan(
-        tester
-            .getTopLeft(
-              find.descendant(
-                of: card(MyIdTier.voting),
-                matching: find.text('绑定账户'),
-              ),
-            )
-            .dy,
-      ),
-    );
-    expect(find.text('中枢省 · 固市 · 和平镇'), findsOneWidget);
-    expect(find.text('正常'), findsOneWidget);
-    expect(find.text('2026年07月15日 至 2036年07月14日'), findsOneWidget);
-
-    final candidateCard = card(MyIdTier.candidate);
-    expect(
-      find.descendant(of: candidateCard, matching: find.text('公民姓名')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: candidateCard, matching: find.text('CID-2026-0715')),
-      findsNothing,
-    );
+    expect(find.widgetWithText(AppBar, '身份介绍'), findsOneWidget);
+    expect(find.byIcon(Icons.person_outline_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.groups_outlined), findsNWidgets(3));
+    expect(find.text('居民'), findsOneWidget);
+    expect(find.text('公民'), findsNWidgets(3));
+    expect(find.text('匿名'), findsNWidgets(2));
+    expect(find.text('投票'), findsOneWidget);
+    expect(find.text('竞选'), findsOneWidget);
+    final descriptions = [
+      '永久匿名身份，无法升级为投票或竞选公民。',
+      '以匿名身份使用公民服务，可前往注册局线下办理身份升级。',
+      '登记居住选区，符合资格时可参与投票。',
+      '登记竞选所需身份资料，符合资格时可参与竞选。',
+    ];
+    final positions = descriptions
+        .map((value) => tester.getTopLeft(find.text(value)).dy)
+        .toList();
+    expect(positions, orderedEquals(positions.toList()..sort()));
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(visibleCid(_votingState.cidNumber!), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
   });
 
-  testWidgets('竞选身份卡显示实际绑定，蓝红字段名称沿用黄卡颜色', (tester) async {
-    await pumpPage(tester, _candidateState);
-
-    expect(
-      cardTop(tester, MyIdTier.candidate),
-      lessThan(cardTop(tester, MyIdTier.visitor)),
-    );
-    expect(
-      cardTop(tester, MyIdTier.visitor),
-      lessThan(cardTop(tester, MyIdTier.voting)),
-    );
-    expect(
-      find.byKey(const ValueKey<String>('current-identity-candidate')),
-      findsOneWidget,
-    );
-    expect(find.text('当前身份'), findsOneWidget);
-    expect(find.text(_mainAddressLabel), findsOneWidget);
-    expect(
-      find.descendant(
-        of: card(MyIdTier.candidate),
-        matching: find.text(_mainAddressLabel),
+  testWidgets('七行一直存在，只有对应身份显示值，图标红框分为蓝红两组', (tester) async {
+    const fields = [
+      ('residence', '居住选区', '中枢省 · 固市 · 和平镇'),
+      ('status', '身份状态', '正常'),
+      ('validity', '身份有效期', '2026年07月15日 至 2036年07月14日'),
+      ('name', '公民姓名', '张三'),
+      ('sex', '性别', '男'),
+      ('birth-date', '出生日期', '1992年05月18日'),
+      ('birth-place', '出生地', '中枢省 · 固市 · 和平镇'),
+    ];
+    for (final (state, visible) in [
+      (
+        const MyIdState(
+          tier: MyIdTier.visitor,
+          cidNumber: 'CN583-CTZN2-763721825-2026',
+        ),
+        0,
       ),
-      findsOneWidget,
-    );
-    expect(find.text('CID-2026-0715'), findsOneWidget);
-    expect(find.text('张三'), findsOneWidget);
-    expect(find.text('男'), findsOneWidget);
-    expect(find.text('1992年05月18日'), findsOneWidget);
-    expect(
-      tester
-          .getTopLeft(
-            find.descendant(
-              of: card(MyIdTier.candidate),
-              matching: find.text('身份CID号'),
-            ),
-          )
-          .dy,
-      lessThan(
-        tester
-            .getTopLeft(
-              find.descendant(
-                of: card(MyIdTier.candidate),
-                matching: find.text('绑定账户'),
-              ),
-            )
-            .dy,
-      ),
-    );
-
-    final votingCard = card(MyIdTier.voting);
-    expect(
-      find.descendant(of: votingCard, matching: find.text('绑定账户')),
-      findsOneWidget,
-    );
-    expect(find.text('2.副'), findsNWidgets(3));
-    expect(find.text('3.副'), findsNWidgets(3));
-    expect(
-      find.descendant(of: votingCard, matching: find.text('CID-2026-0715')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: votingCard, matching: find.text(_mainAddressLabel)),
-      findsNothing,
-    );
-
-    final yellowLabel = tester.widget<Text>(
-      find.descendant(of: card(MyIdTier.visitor), matching: find.text('绑定账户')),
-    );
-    for (final tier in [MyIdTier.voting, MyIdTier.candidate]) {
-      for (final label in [
-        '身份CID号',
-        '绑定账户',
-        '居住选区',
-        '身份状态',
-        '身份有效期',
-        if (tier == MyIdTier.candidate) ...['公民姓名', '性别', '出生日期', '出生地'],
-      ]) {
-        final field = tester.widget<Text>(
-          find.descendant(of: card(tier), matching: find.text(label)),
+      (_votingState, 3),
+      (_candidateState, 7),
+    ]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(tester, state, surfaceSize: const Size(390, 1100));
+      for (var index = 0; index < fields.length; index++) {
+        final (key, title, value) = fields[index];
+        final row = detail(key);
+        expect(
+          find.descendant(of: row, matching: find.text(title)),
+          findsOneWidget,
         );
-        expect(field.style?.color, yellowLabel.style?.color, reason: label);
+        expect(
+          find.descendant(of: row, matching: find.text(value)),
+          index < visible ? findsOneWidget : findsNothing,
+        );
+        final icon = find.descendant(of: row, matching: find.byType(Icon));
+        expect(
+          tester.widget<Icon>(icon).color,
+          index < 3 ? AppTheme.identityVoting : AppTheme.identityCandidate,
+        );
+        final tile = find.descendant(of: row, matching: find.byType(Container));
+        expect(
+          (tester.widget<Container>(tile).decoration! as BoxDecoration).border,
+          Border.all(color: AppTheme.identityCandidate.withAlpha(128)),
+        );
       }
+      expect(find.byIcon(Icons.fact_check_outlined), findsOneWidget);
     }
   });
 
-  testWidgets('链读失败不降级访客，三卡都没有当前身份和真实值', (tester) async {
-    await pumpPage(
-      tester,
-      const MyIdState(
-        tier: MyIdTier.visitor,
-        status: MyIdStatus.queryFailed,
-        errorMessage: '链上身份读取失败',
-      ),
-    );
-
-    expect(find.text('身份验证失败，请重试'), findsNothing);
-    expect(find.text('重试'), findsNothing);
-    expect(find.text('当前身份'), findsNothing);
-    expect(find.text('身份 · 访客'), findsNothing);
-    expect(
-      find.descendant(of: card(MyIdTier.visitor), matching: find.text('身份')),
-      findsOneWidget,
-    );
-    expect(find.text('注册身份·访客'), findsNothing);
-    expect(
-      find.descendant(
-        of: card(MyIdTier.voting),
-        matching: find.text('身份 · 公民'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: card(MyIdTier.candidate),
-        matching: find.text('身份 · 公民'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('—'), findsNothing);
+  testWidgets('未知和链读失败不会展示身份徽章、CID或绑定操作', (tester) async {
+    for (final status in [MyIdStatus.unknown, MyIdStatus.queryFailed]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(
+        tester,
+        MyIdState(
+          tier: MyIdTier.candidate,
+          cidNumber: 'CID-STALE',
+          status: status,
+          accounts: [_mainAccount],
+          familyName: '不应显示',
+        ),
+      );
+      expect(inOverview(find.byType(IdentityBadge)), findsNothing);
+      expect(visibleCid('CID-STALE'), findsNothing);
+      expect(find.text('不应显示'), findsNothing);
+      expect(find.text('访客'), findsNothing);
+      expect(find.widgetWithText(TextButton, '更换'), findsNothing);
+      expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
+      expect(find.widgetWithText(TextButton, '注册'), findsNothing);
+    }
   });
 
-  testWidgets('没有默认热钱包的纯访客不挂徽章且无提示横幅', (tester) async {
-    await pumpPage(
-      tester,
-      const MyIdState(tier: MyIdTier.visitor, errorMessage: '请先创建钱包'),
-    );
-
-    expect(find.text('请先创建钱包'), findsNothing);
-    // 纯访客(无 CID)不挂「当前身份」徽章。 / Pure visitors (no CID) do not hang the "current identity" badge.
-    expect(
-      find.byKey(const ValueKey<String>('current-identity-visitor')),
-      findsNothing,
-    );
-    expect(find.text('当前身份'), findsNothing);
-    // 空态文案已删，访客卡改以“匿名”小标签呈现 / The blank copy has been deleted, and the visitor card is displayed with an "anonymous" small label.
-    expect(find.text('没有公民身份信息'), findsNothing);
-    expect(
-      find.byKey(const ValueKey<String>('passport-anonymous-tag')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('过期和吊销只改变当前卡状态，不改变身份排序', (tester) async {
-    await pumpPage(
-      tester,
-      const MyIdState(
-        tier: MyIdTier.voting,
-        status: MyIdStatus.expired,
-        votingAccountId: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
-        cidNumber: 'CID-2026-0715',
-        residenceDistrict: '中枢省 · 固市 · 和平镇',
-        passportValidFrom: '2020-01-01',
-        passportValidUntil: '2025-01-01',
-      ),
-    );
-
-    expect(
-      cardTop(tester, MyIdTier.voting),
-      lessThan(cardTop(tester, MyIdTier.visitor)),
-    );
-    expect(find.text('已过期'), findsOneWidget);
+  testWidgets('过期和吊销保留身份档位，显示对应状态', (tester) async {
+    for (final (status, text) in [
+      (MyIdStatus.expired, '已过期'),
+      (MyIdStatus.revoked, '已吊销'),
+    ]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(
+        tester,
+        MyIdState(
+          tier: MyIdTier.voting,
+          status: status,
+          cidNumber: 'CID-2026-0715',
+        ),
+      );
+      expect(inOverview(find.text('投票')), findsOneWidget);
+      expect(find.text(text), findsOneWidget);
+    }
   });
 
   testWidgets('窄屏和长字段不会产生布局溢出', (tester) async {
@@ -738,6 +658,7 @@ void suite84() {
         status: MyIdStatus.normal,
         votingAccountId: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
         cidNumber: 'CID-VERY-LONG-2026-0715-EXAMPLE',
+        accounts: [_mainAccount],
         residenceDistrict: '中枢省 · 很长的城市名称 · 很长的乡镇名称',
         passportValidFrom: '2026-07-15',
         passportValidUntil: '2036-07-14',
@@ -747,17 +668,16 @@ void suite84() {
         birthDistrict: '中枢省 · 很长的出生城市名称 · 很长的出生乡镇名称',
         citizenBirthDate: '1992-05-18',
       ),
-      surfaceSize: const Size(320, 1600),
+      surfaceSize: const Size(320, 640),
+      textScale: 1.5,
     );
 
     expect(tester.takeException(), isNull);
-    expect(
-      find.descendant(
-        of: card(MyIdTier.candidate),
-        matching: find.text('身份 · 公民'),
-      ),
-      findsOneWidget,
-    );
+    expect(inOverview(find.text('公民')), findsOneWidget);
+    await tester.tap(overview);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '身份介绍'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   // 余额用例通过合成人验结果与Siteverify边界进入真实编排，不保存人验状态。 / The balance use case enters the real arrangement through the synthetic verification results and the Siteverify boundary, and the verification status is not saved.
@@ -869,82 +789,17 @@ void suite84() {
     expect(find.text('电子护照'), findsNothing);
   });
 
-  testWidgets('纯访客右上是「注册」按钮,访客卡无 CID 行', (tester) async {
+  testWidgets('纯访客保留注册入口，绑定组只显示三个槽位', (tester) async {
     await pumpPage(tester, const MyIdState(tier: MyIdTier.visitor));
     expect(find.widgetWithText(TextButton, '注册'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '更换'), findsNothing);
-    // 访客卡内不含 CID 行(其余卡的字段名不算)。 / The CID line is not included in the visitor card (the field names of the rest of the cards are not included).
-    expect(
-      find.descendant(
-        of: card(MyIdTier.visitor),
-        matching: find.text('身份CID号'),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: card(MyIdTier.visitor), matching: find.text('绑定账户')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('匿名已注册：绑定账户旁显示更换，身份卡显示公民号', (tester) async {
-    await pumpPage(
-      tester,
-      const MyIdState(
-        tier: MyIdTier.visitor,
-        votingAccountId: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
-        accounts: [_mainAccount],
-        cidNumber: 'CN000-CTZN1-000000001-2026',
-      ),
-    );
-    expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, '注册'), findsNothing);
-    // 匿名已注册(有 CID)访客卡挂「当前身份」徽章。 / Anonymously registered (with CID) visitor card with "current identity" badge.
-    expect(find.text('当前身份'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('current-identity-visitor')),
-      findsOneWidget,
-    );
-    final visitorCard = card(MyIdTier.visitor);
-    expect(
-      find.descendant(of: visitorCard, matching: find.text('身份 · 公民')),
-      findsOneWidget,
-    );
-    expect(find.text('身份 · 访客'), findsNothing);
-    expect(
-      find.descendant(of: visitorCard, matching: find.text(_mainAddressLabel)),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .getTopLeft(
-            find.descendant(of: visitorCard, matching: find.text('身份CID号')),
-          )
-          .dy,
-      lessThan(
-        tester
-            .getTopLeft(
-              find.descendant(of: visitorCard, matching: find.text('绑定账户')),
-            )
-            .dy,
-      ),
-    );
-    expect(
-      find.descendant(of: visitorCard, matching: find.text('身份CID号')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: visitorCard,
-        matching: find.text('CN000-CTZN1-000000001'),
-      ),
-      findsOneWidget,
-    );
-    // 已注册公民显示公民标题，匿名标签与卡片颜色沿用。 / Registered citizens display the citizen title, and the anonymous label and card color are used.
-    expect(
-      find.byKey(const ValueKey<String>('passport-anonymous-tag')),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
+    expect(inOverview(find.text('访客')), findsOneWidget);
+    expect(inOverview(find.text('匿名')), findsOneWidget);
+    expect(inOverview(find.textContaining('身份CID号')), findsNothing);
+    expect(find.text('账户绑定'), findsOneWidget);
+    expect(find.text('主账户'), findsOneWidget);
+    expect(find.text('副账户'), findsNWidgets(2));
   });
 
   testWidgets('投票身份的绑定账户旁显示更换', (tester) async {
@@ -953,7 +808,7 @@ void suite84() {
     expect(find.widgetWithText(TextButton, '注册'), findsNothing);
   });
 
-  testWidgets('已注册居民的名单未核对时仅显示三行槽位名称', (tester) async {
+  testWidgets('已注册居民未核对绑定名单时保留三个槽位，不允许操作', (tester) async {
     await pumpPage(
       tester,
       const MyIdState(
@@ -962,24 +817,11 @@ void suite84() {
       ),
       surfaceSize: const Size(390, 844),
     );
-    final visitorCard = card(MyIdTier.visitor);
-    expect(
-      find.descendant(of: visitorCard, matching: find.text('身份 · 居民')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: visitorCard, matching: find.text('绑定账户')),
-      findsOneWidget,
-    );
-    for (final label in _slotLabels) {
-      expect(
-        find.descendant(of: visitorCard, matching: find.text(label)),
-        findsOneWidget,
-      );
-    }
+    expect(inOverview(find.text('居民')), findsOneWidget);
+    expect(find.text('主账户'), findsOneWidget);
+    expect(find.text('副账户'), findsNWidgets(2));
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
     expect(find.widgetWithText(TextButton, '更换'), findsNothing);
-    expect(find.text('身份 · 访客'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -996,13 +838,7 @@ void suite84() {
       TestLanguageApp(home: MyIdPage(myIdService: service)),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: card(MyIdTier.visitor),
-        matching: find.text('身份 · 公民'),
-      ),
-      findsOneWidget,
-    );
+    expect(inOverview(find.text('公民')), findsOneWidget);
     service.state = const MyIdState(
       tier: MyIdTier.visitor,
       cidNumber: 'CN000-NATP1-000000002-2026',
@@ -1013,8 +849,8 @@ void suite84() {
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await tester.pumpAndSettle();
-    expect(find.text('身份 · 居民'), findsOneWidget);
-    expect(find.text('1.主 0x22222222.....222222222222222'), findsOneWidget);
+    expect(inOverview(find.text('居民')), findsOneWidget);
+    expect(find.text(_nextAddressLabel), findsOneWidget);
     expect(find.text(_mainAddressLabel), findsNothing);
     service.state = const MyIdState(
       tier: MyIdTier.visitor,
@@ -1024,9 +860,9 @@ void suite84() {
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await tester.pumpAndSettle();
-    expect(find.text('身份 · 访客'), findsNothing);
-    expect(find.text('身份 · 居民'), findsOneWidget);
-    expect(find.text('1.主 0x22222222.....222222222222222'), findsOneWidget);
+    expect(inOverview(find.text('访客')), findsNothing);
+    expect(inOverview(find.text('居民')), findsOneWidget);
+    expect(find.text(_nextAddressLabel), findsOneWidget);
   });
 
   testWidgets('链读失败态右上不显示注册/更换按钮', (tester) async {
@@ -1042,74 +878,17 @@ void suite84() {
     expect(find.widgetWithText(TextButton, '更换'), findsNothing);
   });
 
-  testWidgets('身份卡CID字段使用统一标签且值保持单行', (tester) async {
-    await pumpPage(tester, _votingState);
-    final votingCard = card(MyIdTier.voting);
-    final label = find.descendant(
-      of: votingCard,
-      matching: find.text('身份CID号'),
-    );
-    final value = find.descendant(
-      of: votingCard,
-      matching: find.text('CID-2026-0715'),
-    );
-    expect(label, findsOneWidget);
-    final valueText = tester.widget<Text>(value);
-    expect(valueText.maxLines, 1);
-    expect(valueText.softWrap, isFalse);
-    expect(
-      tester.getTopLeft(value).dy,
-      closeTo(tester.getTopLeft(label).dy, 1),
-    );
-    expect(
-      tester.getTopLeft(value).dx - tester.getTopRight(label).dx,
-      lessThanOrEqualTo(8),
-      reason: '公民号键值间距应保持紧凑',
-    );
-    expect(find.text('公民号'), findsNothing);
-  });
-
-  testWidgets('三类身份卡字段值紧随名称并保持左对齐', (tester) async {
-    void expectCompactField(Finder identityCard, String label, String value) {
-      final labelFinder = find.descendant(
-        of: identityCard,
-        matching: find.text(label),
-      );
-      final valueFinder = find.descendant(
-        of: identityCard,
-        matching: find.text(value),
-      );
-      expect(tester.widget<Text>(valueFinder).textAlign, TextAlign.left);
-      final actualGap =
-          tester.getTopLeft(valueFinder).dx -
-          tester.getTopRight(labelFinder).dx;
-      final expectedGap = AppLayout.scaled(tester.element(identityCard), 6);
-      expect(actualGap, closeTo(expectedGap, 0.1));
-    }
-
+  testWidgets('身份CID副标题沿用短号和设置页字号，保持单行', (tester) async {
+    const cid = 'CN000-CTZN1-000000001-2026';
     await pumpPage(
       tester,
-      const MyIdState(
-        tier: MyIdTier.visitor,
-        votingAccountId: 'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
-        cidNumber: 'CN000-CTZN1-000000001-2026',
-      ),
+      const MyIdState(tier: MyIdTier.visitor, cidNumber: cid),
     );
-    expectCompactField(
-      card(MyIdTier.visitor),
-      '身份CID号',
-      'CN000-CTZN1-000000001',
-    );
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    await pumpPage(tester, _votingState);
-    expectCompactField(card(MyIdTier.voting), '身份CID号', 'CID-2026-0715');
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    await pumpPage(tester, _candidateState);
-    expectCompactField(card(MyIdTier.candidate), '公民姓名', '张三');
+    final subtitle = tester.widget<Text>(visibleCid(cid));
+    expect(subtitle.data, '身份CID号 CN000-CTZN1-000000001');
+    expect(subtitle.maxLines, 1);
+    expect(subtitle.style?.fontSize, AppLayout.scaledValue(12));
+    expect(subtitle.style?.color, AppTheme.textTertiary);
   });
 
   testWidgets('打开先读本地并同步，主动刷新失败保留已显示公民号', (tester) async {
@@ -1126,12 +905,12 @@ void suite84() {
     await refresh.onRefresh();
     await tester.pumpAndSettle();
     expect(service.refreshes, 2);
-    expect(find.text('CID-2026-0715'), findsOneWidget);
+    expect(visibleCid('CID-2026-0715'), findsOneWidget);
     service.refreshFails = true;
     await refresh.onRefresh();
     await tester.pumpAndSettle();
     expect(service.refreshes, 3);
-    expect(find.text('CID-2026-0715'), findsOneWidget);
+    expect(visibleCid('CID-2026-0715'), findsOneWidget);
     expect(find.text(_mainAddressLabel), findsOneWidget);
     expect(find.widgetWithText(TextButton, '绑定'), findsNWidgets(2));
     expect(find.text('身份验证失败，请重试'), findsNothing);
@@ -1151,7 +930,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(find.text('身份验证失败，请重试'), findsNothing);
     expect(service.refreshes, 1);
-    expect(find.text(_votingState.cidNumber!), findsOneWidget);
+    expect(visibleCid(_votingState.cidNumber!), findsOneWidget);
   });
 
   testWidgets('刷新期间后台成功不被旧失败覆盖，失效结果不交付', (tester) async {
@@ -1198,8 +977,8 @@ void suite84() {
     IdentityBadgeSnapshotStore.revision.value++;
     await tester.pumpAndSettle();
     expect(find.text('身份验证失败，请重试'), findsNothing);
-    expect(find.text('CID-NEW'), findsOneWidget);
-    expect(find.text(_votingState.cidNumber!), findsNothing);
+    expect(visibleCid('CID-NEW'), findsOneWidget);
+    expect(visibleCid(_votingState.cidNumber!), findsNothing);
     expect(service.refreshes, 1);
   });
 
@@ -1412,6 +1191,58 @@ class _RebindPageService extends _FakeMyIdService {
     calls++;
     expect(newAccountId, '0x${'22' * 32}');
     await finished.future;
+  }
+}
+
+class _BindBackupsPageService extends _FakeMyIdService {
+  _BindBackupsPageService()
+    : super(
+        const MyIdState(
+          tier: MyIdTier.visitor,
+          cidNumber: cid,
+          accounts: [_mainAccount],
+        ),
+      );
+
+  static const cid = 'CN583-CTZN2-763721825-2026';
+  static const thirdAccount =
+      '0x3333333333333333333333333333333333333333333333333333333333333333';
+  int calls = 0;
+  List<String>? bound;
+
+  @override
+  Future<List<CitizenWalletStateAccount>> listBindableAccounts() async => [
+    for (final (index, account, name) in [
+      (2, _nextAccount, '测试冷账户二'),
+      (3, thirdAccount, '测试冷账户三'),
+    ])
+      CitizenWalletStateAccount(
+        signMode: CitizenWalletSignMode.cold,
+        walletIndex: index,
+        accountIndex: 0,
+        accountId: account,
+        cc58Address: 'test-address-$index',
+        name: name,
+        createdAtMillis: BigInt.zero,
+        isDefault: false,
+      ),
+  ];
+
+  @override
+  Future<void> bindBackupsTo(
+    BuildContext context,
+    String cid,
+    List<String> backups, {
+    ValueChanged<String>? onProgress,
+  }) async {
+    expect(cid, _BindBackupsPageService.cid);
+    calls++;
+    bound = backups;
+    state = MyIdState(
+      tier: MyIdTier.visitor,
+      cidNumber: cid,
+      accounts: [_mainAccount, ...backups],
+    );
   }
 }
 

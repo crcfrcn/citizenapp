@@ -45,11 +45,11 @@ export function createWalletSession({openLink}){
   request.openable=false;
   void openLink(url,request.orderId,stage).catch(()=>{});
  };
- // 中继接受和同ID钱包回执独立记录，仅交付随机RPC ID和固定阶段。
+ // 两端用同一只读请求探测钱包，记录中继接受和同 ID 的回执。
  const verifyWallet=(sdk,request,trace)=>{
   if(probing)return probing;
   const run=async()=>{
-   const client=sdk.dappClient,stream='metamask-multichain-provider',id=trace.id;
+   const client=sdk.dappClient,stream='metamask-provider',id=trace.id;
    let timer,published=false,received=false,finished=false,onMessage;
    const reply=new Promise(resolve=>{
     onMessage=message=>{
@@ -72,7 +72,7 @@ export function createWalletSession({openLink}){
     return await Promise.race([timeout,(async()=>{
      trace.log('publish_started');
      try{
-      await client.sendRequest({name:stream,data:{jsonrpc:'2.0',id,method:'wallet_getSession'}});
+      await client.sendRequest({name:stream,data:{jsonrpc:'2.0',id,method:'eth_accounts'}});
      }catch(error){
       if(!finished)trace.log('publish_failed');
       throw error;
@@ -101,7 +101,8 @@ export function createWalletSession({openLink}){
       }
      }
      const value=await reply;
-     if(value.error||!value.result?.sessionScopes)throw Error('付款前钱包探测失败');
+     if(Object.hasOwn(value,'error')||!Array.isArray(value.result)||
+        !value.result.every(account=>typeof account==='string'&&/^0x[0-9a-f]{40}$/i.test(account)))throw Error('付款前钱包探测失败');
      return value.result;
     })()]);
    }finally{
@@ -199,7 +200,7 @@ export function createWalletSession({openLink}){
       });
       live=await verifyWallet(sdk,request,trace);
       if(!request.active())throw Error('本次付款已结束');
-      if(authorizedAccount(live,scope)!==payer)throw Error('钱包授权已失效');
+      if(!live.some(account=>account.toLowerCase()===payer))throw Error('钱包授权已失效');
       phase('probe_ready');
      }catch(error){
       phase('probe_failed');

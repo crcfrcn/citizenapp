@@ -20,6 +20,17 @@ import 'package:citizen_system/log.dart';
 import 'package:citizen_system/sdk.dart'
     show CitizenNetwork, CitizenSdkErrorCode;
 
+class RecoveryUpdates extends TopupUpdates {
+  final attempts = <TopupRecord>[];
+  Completer<void>? pending;
+
+  @override
+  Future<void> recoverPayment(TopupRecord original) {
+    attempts.add(original);
+    return (pending = Completer<void>()).future;
+  }
+}
+
 // 验证精确充值报价、固定配置指纹及六条币轨的单轮验款。 / Verify the accurate recharge quotation, fixed configuration fingerprints and single-round verification of six currency tracks.
 
 TopupPayment payment(TopupNetwork network, {String? token}) =>
@@ -447,7 +458,13 @@ void main() {
     }
     expect(calls, 0);
   });
-  for (final kind in ['missing_binding', 'wrong_binding', 'before_order']) {
+  for (final kind in [
+    'missing_binding',
+    'wrong_binding',
+    'before_order',
+    'reverted',
+    'not_finalized',
+  ]) {
     test('原订单拒绝$kind，不补查不重试', () async {
       final p = payment(TopupNetwork.ethereum);
       final payer = '0x${'01' * 20}',
@@ -466,6 +483,8 @@ void main() {
         input: actualInput,
         timestamp: kind == 'before_order' ? '0x3e7' : '0x3e8',
       );
+      if (kind == 'reverted') (facts['receipt'] as Map)['status'] = '0x0';
+      if (kind == 'not_finalized') (facts['head'] as Map)['number'] = '0x9';
       var calls = 0;
       await expectLater(
         verifyErc20Payment(
@@ -486,7 +505,11 @@ void main() {
         ),
         throwsFormatException,
       );
-      expect(calls, kind == 'before_order' ? 5 : 3);
+      expect(calls, switch (kind) {
+        'reverted' => 2,
+        'before_order' || 'not_finalized' => 5,
+        _ => 3,
+      });
     });
   }
   test('付款回跳及网页paid布尔值不能构造已支付证据', () {
@@ -745,7 +768,7 @@ void _documentTests() {
     }
     expect(() => TopupDocument([], nonce), throwsFormatException);
   });
-  testWidgets('核验原付款保留标签和就地校验，窄屏横屏及大字体可操作', (tester) async {
+  testWidgets('核验原付款直接查原单，窄屏横屏及大字体无输入弹窗', (tester) async {
     final draft = TopupDraft.create(
       TopupSelection(
         token: 'USDT',
@@ -765,7 +788,7 @@ void _documentTests() {
       failureCode: 'payment_unverified',
     );
     final entry = TopupStore.toEntry(original);
-    final updates = TopupUpdates();
+    final updates = RecoveryUpdates();
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
@@ -811,20 +834,22 @@ void _documentTests() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
-        await tester.tap(find.text('核验原付款'));
+        final button = find.widgetWithText(OutlinedButton, '核验原付款');
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        final count = updates.attempts.length;
+        await tester.tap(button);
+        await tester.pump();
+        expect(updates.attempts.length, count + 1);
+        expect(updates.attempts.last.payment.orderId, original.payment.orderId);
+        expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        updates.pending!.complete();
         await tester.pumpAndSettle();
-        expect(find.text('交易哈希'), findsOneWidget);
-        expect(
-          tester.getSize(find.byType(FilledButton)).height,
-          greaterThanOrEqualTo(48),
-        );
-        await tester.enterText(find.byType(TextFormField), 'invalid');
-        await tester.tap(find.text('核验'));
-        await tester.pumpAndSettle();
-        expect(find.text('请输入0x开头的64位交易哈希'), findsOneWidget);
+        expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+        expect(find.byType(SnackBar), findsNothing);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('取消'));
-        await tester.pumpAndSettle();
       }
     } finally {
       await updates.close();

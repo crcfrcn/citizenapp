@@ -76,6 +76,7 @@ class TopupApi {
       'eth_getTransactionReceipt',
       'eth_getTransactionByHash',
       'eth_getBlockByNumber',
+      'eth_getLogs',
     };
     if (!allowed.contains(method)) throw const FormatException('未允许的付款节点请求');
     final endpoint = TopupRpcConfig.endpoint(network);
@@ -105,6 +106,183 @@ class TopupApi {
       throw const TopupApiException('付款网络暂未返回可核实结果');
     }
     return value['result'];
+  }
+
+  /// 日志只用来找候选，完整交易输入才决定是否属于原单。
+  Future<({String hash, String payer})?> findPayment(
+    TopupRecord record, {
+    required bool Function() isActive,
+  }) async {
+    final payment = record.payment, network = record.payment.network;
+    payment.validateCatalog(TopupConfig.local());
+    final expected = erc20Transaction(payment, record.binding);
+    if (record.wire != jsonEncode(expected)) {
+      throw const FormatException('冻结付款与原单不一致');
+    }
+
+    Future<Object?> rpc(String method, List<Object?> params) async {
+      if (!isActive()) throw const TopupDeletedException();
+      return paymentRpc(network, method, params);
+    }
+
+    String quantity(int number) => '0x${number.toRadixString(16)}';
+    int number(Object? value) {
+      final parsed = value is String && _evmQuantity.hasMatch(value)
+          ? int.tryParse(value.substring(2), radix: 16)
+          : null;
+      if (parsed == null || parsed < 0 || parsed > 9007199254740991) {
+        throw const FormatException('以太坊区块数量无效');
+      }
+      return parsed;
+    }
+
+    Future<({int height, int time, String hash})> block(String tag) async {
+      final result = await rpc('eth_getBlockByNumber', [tag, false]);
+      if (result is! Map ||
+          result['hash'] is! String ||
+          !network.transaction(result['hash'] as String) ||
+          tag != 'latest' && result['number'] != tag) {
+        throw const FormatException('以太坊区块定位无效');
+      }
+      return (
+        height: number(result['number']),
+        time: number(result['timestamp']),
+        hash: result['hash'] as String,
+      );
+    }
+
+    if (await rpc('eth_chainId', []) != expected['chainId']) {
+      throw const FormatException('付款网络不一致');
+    }
+    final head = await block('latest'), created = payment.createdAt ~/ 1000;
+    if (head.time < created) return null;
+    var first = 0, last = head.height;
+    // 近期订单从链头向后夹定创建区块，减少逐次查询的延迟。
+    for (var distance = 1; last > 0; distance *= 2) {
+      final previous = (head.height - distance).clamp(0, last - 1);
+      if ((await block(quantity(previous))).time < created) {
+        first = previous + 1;
+        break;
+      }
+      last = previous;
+    }
+    while (first < last) {
+      final middle = (first + last) ~/ 2;
+      if ((await block(quantity(middle))).time < created) {
+        first = middle + 1;
+      } else {
+        last = middle;
+      }
+    }
+
+    const transfer =
+        '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+    String topic(String address) =>
+        '0x${address.substring(2).padLeft(64, '0')}';
+    final receiver = topic(payment.recvAddress);
+    final sender = record.payer == null ? null : topic(record.payer!);
+    final amount =
+        '0x${BigInt.parse(payment.payAmount).toRadixString(16).padLeft(64, '0')}';
+    final checked = <(String, String)>{};
+    ({String hash, String payer})? match;
+    const batch = 2000;
+    for (var from = first; from <= head.height; from += batch) {
+      final to = (from + batch - 1).clamp(from, head.height);
+      final logs = await rpc('eth_getLogs', [
+        {
+          'fromBlock': quantity(from),
+          'toBlock': quantity(to),
+          'address': payment.asset,
+          'topics': [transfer, sender, receiver],
+        },
+      ]);
+      if (logs is! List) throw const FormatException('转账日志无效');
+      for (final log in logs) {
+        if (log is! Map) throw const FormatException('转账日志无效');
+        if (log['data'] != amount) continue;
+        final topics = log['topics'], hash = log['transactionHash'];
+        final height = number(log['blockNumber']);
+        final blockHash = log['blockHash'];
+        if (log['removed'] != false ||
+            log['address'] != payment.asset ||
+            topics is! List ||
+            topics.length != 3 ||
+            topics[0] != transfer ||
+            topics[1] is! String ||
+            !_evmAddressTopic.hasMatch(topics[1] as String) ||
+            topics[2] != receiver ||
+            height < from ||
+            height > to ||
+            hash is! String ||
+            !network.transaction(hash) ||
+            blockHash is! String ||
+            !network.transaction(blockHash)) {
+          throw const FormatException('转账日志定位不一致');
+        }
+        if (sender != null && topics[1] != sender) continue;
+        if (!checked.add((hash, topics[1] as String))) continue;
+        final tx = await rpc('eth_getTransactionByHash', [hash]);
+        if (tx is! Map ||
+            tx['hash'] != hash ||
+            tx['blockNumber'] != log['blockNumber'] ||
+            tx['blockHash'] != blockHash ||
+            number(tx['transactionIndex']) != number(log['transactionIndex'])) {
+          throw const FormatException('转账与交易定位不一致');
+        }
+        final payer = _matchingPayer(record, hash, tx, expected);
+        if (payer == null || topics[1] != topic(payer)) continue;
+        if (match != null) return null;
+        match = (hash: hash, payer: payer);
+      }
+    }
+    // 区块重组或未完整读到任一批次时，不能依据部分结果落盘。
+    return match != null &&
+            (await block(quantity(head.height))).hash == head.hash
+        ? match
+        : null;
+  }
+
+  static final _evmQuantity = RegExp(r'^0x(?:0|[1-9a-f][0-9a-f]*)$');
+  static final _evmAddressTopic = RegExp(r'^0x0{24}[0-9a-f]{40}$');
+
+  String? _matchingPayer(
+    TopupRecord record,
+    String hash,
+    Object? value,
+    Map<String, Object> expected,
+  ) {
+    if (value is! Map ||
+        value['hash'] != hash ||
+        value['to'] is! String ||
+        (value['to'] as String).toLowerCase() != expected['to'] ||
+        value['input'] is! String ||
+        (value['input'] as String).toLowerCase() != expected['data'] ||
+        value['chainId'] != null && value['chainId'] != expected['chainId'] ||
+        value['value'] != '0x0' ||
+        value['from'] is! String) {
+      return null;
+    }
+    final payer = record.payment.network.address(value['from'] as String);
+    return payer != '0x${'0' * 40}' &&
+            (record.payer == null || record.payer == payer)
+        ? payer
+        : null;
+  }
+
+  // 钱包回执缺付款地址时，仍可按已经落盘的哈希查同一笔交易。
+  Future<String> _originalPayer(TopupRecord record, String hash) async {
+    final value = await paymentRpc(
+      record.payment.network,
+      'eth_getTransactionByHash',
+      [hash],
+    );
+    return _matchingPayer(
+          record,
+          hash,
+          value,
+          erc20Transaction(record.payment, record.binding),
+        ) ??
+        (throw const FormatException('交易不属于原充值订单'));
   }
 
   /// 幂等上报只消费已持久化的原付款定位。 / Report only a persisted original payment.
@@ -242,7 +420,10 @@ class TopupUpdates {
           }
           _loaded = true;
         }().whenComplete(() => _loading = null);
-  Future<void> _queue(Future<void> Function() operation) {
+  Future<void> _queue(
+    Future<void> Function() operation, {
+    bool propagate = false,
+  }) {
     final next = _tail.then((_) async {
       if (_active) {
         await operation();
@@ -251,72 +432,84 @@ class TopupUpdates {
     _tail = next.catchError((Object _) {
       AppLog.d('topup_result_unavailable');
     });
-    return _tail;
+    return propagate ? next : _tail;
   }
 
-  void track(TopupRecord record) {
+  /// 立即调度已落库订单，返回本次已启动检查的完成信号。
+  Future<void> track(TopupRecord record) async {
     start();
     if (_deleted.contains(record.key)) {
       return;
     }
     _records.putIfAbsent(record.key, () => record);
     _schedule(_records[record.key]!);
+    await _checks[record.key];
   }
 
-  /// 哈希仅是定位：先匹配原冻结交易，再沿原单独立验款，绝不调用钱包付款。 / Hash is only positioning: first match the original frozen transaction, and then verify the payment independently according to the original order, and never call the wallet to pay.
-  Future<void> recoverPayment(TopupRecord original, String input) async {
-    await _load();
-    final key = original.key, record = _records[original.key] ?? original;
-    final hash = input.trim().toLowerCase();
-    if (!_active || _deleted.contains(key) || !_recovering.add(key)) {
-      throw StateError('原付款正在核验或已结束');
-    }
-    try {
-      if (record.progress != TopupProgress.pending ||
-          record.terminal ||
-          record.txid != null ||
-          record.wire == null ||
-          !record.payment.network.transaction(hash)) {
-        throw const FormatException('原付款不可恢复或交易哈希无效');
-      }
-      final payer = await _originalPayer(record, hash);
-      if (!_active ||
-          _deleted.contains(key) ||
-          record.payer != null && record.payer != payer) {
+  /// 钱包回执与链上找回的哈希共用一次原单写入，并共用已启动的受理请求。
+  Future<({TopupRecord record, Future<void> attempt})> savePayment(
+    TopupRecord original,
+    String hash,
+    String? payer, {
+    TopupStore? paymentStore,
+  }) async {
+    start();
+    final key = original.key;
+    ({TopupRecord record, Future<void> attempt})? saved;
+    await _queue(() async {
+      if (_deleted.contains(key)) throw const TopupDeletedException();
+      final current = _records[key] ?? original;
+      if (current.payer != null && payer != null && current.payer != payer) {
         throw const FormatException('原付款已变化');
       }
-      final located = record.update(
+      if (current.txid == hash) {
+        saved = (
+          record: current,
+          attempt: _checks[key] ?? Future<void>.value(),
+        );
+        return;
+      }
+      if (current.txid != null || current.terminal || current.wire == null) {
+        throw const FormatException('原付款已变化');
+      }
+      final located = current.update(
         txid: hash,
         payer: payer,
         clearFailure: true,
       );
-      await store.save(located, before: record);
-      _records[key] = located;
-      _schedule(located);
+      await (paymentStore ?? store).save(located, before: current);
+      saved = (record: located, attempt: track(located));
+    }, propagate: true);
+    return saved ?? (throw StateError('原付款已结束'));
+  }
+
+  /// 只在链上找到唯一匹配后保存哈希，后续按原单独立验款。
+  Future<void> recoverPayment(TopupRecord original) async {
+    try {
+      await _load();
+    } on Object {
+      AppLog.d('topup_restore_unavailable');
+      return;
+    }
+    final key = original.key, record = _records[original.key] ?? original;
+    bool active() => _active && !_deleted.contains(key);
+    if (!active() ||
+        record.txid != null ||
+        record.terminal ||
+        record.wire == null ||
+        !_recovering.add(key)) {
+      return;
+    }
+    try {
+      final match = await api.findPayment(record, isActive: active);
+      if (match != null && active()) {
+        await savePayment(record, match.hash, match.payer);
+      }
+    } on Object {
+      AppLog.d('topup_restore_unavailable');
     } finally {
       _recovering.remove(key);
     }
-  }
-
-  // 仅补全冻结交易的位置；付款验证仍由受理后的独立查询承担。
-  Future<String> _originalPayer(TopupRecord record, String hash) async {
-    final value = await api.paymentRpc(
-      record.payment.network,
-      'eth_getTransactionByHash',
-      [hash],
-    );
-    final expected = erc20Transaction(record.payment, record.binding);
-    if (value is! Map ||
-        value['hash'] != hash ||
-        value['to'] is! String ||
-        (value['to'] as String).toLowerCase() != expected['to'] ||
-        value['input'] is! String ||
-        (value['input'] as String).toLowerCase() != expected['data'] ||
-        value['value'] != '0x0' ||
-        value['from'] is! String) {
-      throw const FormatException('交易不属于原充值订单');
-    }
-    return record.payment.network.address(value['from'] as String);
   }
 
   void _schedule(TopupRecord record) {
@@ -387,7 +580,7 @@ class TopupUpdates {
         case TopupCheck.acceptance:
           var submitted = record;
           if (submitted.payer == null) {
-            final payer = await _originalPayer(submitted, submitted.txid!);
+            final payer = await api._originalPayer(submitted, submitted.txid!);
             await _queue(() async {
               final current = _records[key];
               if (current == null || current.nextCheck != stage) return;

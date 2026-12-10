@@ -2516,6 +2516,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
   bool _privateRevoked = false;
   CitizenSdkPrivateKey? _privateKeyResource;
   DialogRoute<void>? _privateKeyRoute;
+  DialogRoute<void>? _privateKeyCodeRoute;
   VoidCallback? _clearPrivateText;
 
   @override
@@ -2568,7 +2569,9 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
     CitizenSdkPrivateKey? resource;
     String? key;
     try {
-      resource = await context.read<CitizenSdk>().openPrivateKey(accountId);
+      final sdk = context.read<CitizenSdk>();
+      resource = await sdk.openPrivateKey(accountId);
+      if (!mounted || _privateRevoked) return;
       final owned = resource;
       _privateKeyResource = owned;
       _clearPrivateText = () {
@@ -2603,6 +2606,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
         themes: InheritedTheme.capture(from: context, to: navigator.context),
         traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
         builder: (dialogContext) => AlertDialog(
+          scrollable: true,
           title: Text(Language.of(dialogContext).walletPrivateKey),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2616,20 +2620,42 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
                   borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   border: Border.all(color: AppTheme.danger.withAlpha(40)),
                 ),
-                // 普通 Text 不提供选择/复制菜单，避免私钥进入剪贴板。 / Ordinary Text does not provide a selection/copy menu to avoid private key entering the clipboard.
-                child: Text(
-                  key ?? '',
-                  style: TextStyle(
-                    fontSize: AppLayout.scaledValue(13),
-                    fontFamily: 'monospace',
-                    color: AppTheme.textPrimary,
-                    height: 1.6,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      key ?? '',
+                      style: TextStyle(
+                        fontSize: AppLayout.scaledValue(13),
+                        fontFamily: 'monospace',
+                        color: AppTheme.textPrimary,
+                        height: 1.6,
+                      ),
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: IconButton(
+                        tooltip: Language.of(
+                          dialogContext,
+                        ).walletPrivateKeyCode,
+                        icon: const Icon(Icons.qr_code_rounded, size: 18),
+                        onPressed: () {
+                          final value = key;
+                          if (value != null) {
+                            unawaited(
+                              _showPrivateKeyCode(dialogContext, sdk, value),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
               SizedBox(height: AppLayout.scaledValue(10)),
               Text(
-                Language.of(dialogContext).uiPleaseMakeABackup,
+                Language.of(dialogContext).walletPrivateKeyCodeWarning,
                 style: TextStyle(
                   color: AppTheme.danger,
                   fontSize: AppLayout.scaledValue(12),
@@ -2657,11 +2683,14 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
           e.code == CitizenSdkErrorCode.cancelled) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(Language.of(context).verificationFailed(e.message)),
-        ),
-      );
+      final language = Language.of(context);
+      final message =
+          e.method == 'openPrivateKey' && e.code == CitizenSdkErrorCode.conflict
+          ? language.uiTheOperationIsTemporarily
+          : language.verificationFailed(e.message);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2688,6 +2717,50 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
     }
   }
 
+  Future<void> _showPrivateKeyCode(
+    BuildContext dialogContext,
+    CitizenSdk sdk,
+    String privateKey,
+  ) async {
+    if (_privateRevoked || _privateKeyCodeRoute != null) return;
+    final navigator = Navigator.of(dialogContext);
+    final route = DialogRoute<void>(
+      context: dialogContext,
+      barrierDismissible: false,
+      themes: InheritedTheme.capture(
+        from: dialogContext,
+        to: navigator.context,
+      ),
+      builder: (context) {
+        final size = (MediaQuery.sizeOf(context).height * .55)
+            .clamp(120.0, 240.0)
+            .toDouble();
+        return AlertDialog(
+          scrollable: true,
+          title: Text(Language.of(context).walletPrivateKeyCode),
+          content: SizedBox.square(
+            dimension: size,
+            child: AppQrImage(
+              qr: sdk,
+              data: 'citizen-private-key:v1:$privateKey',
+              size: size,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => navigator.pop(),
+              child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+            ),
+          ],
+        );
+      },
+    );
+    _privateKeyCodeRoute = route;
+    await navigator.push(route);
+    await route.completed;
+    if (identical(_privateKeyCodeRoute, route)) _privateKeyCodeRoute = null;
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // OS认证尚未交付秘密时允许其临时失焦；已显示的私钥或真正后台必须关闭。 / OS authentication is allowed to temporarily defocus when the secret has not been delivered; the displayed private key or the real background must be turned off.
@@ -2700,6 +2773,11 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
   }
 
   void _dismissPrivateDisplay() {
+    final codeRoute = _privateKeyCodeRoute;
+    _privateKeyCodeRoute = null;
+    if (codeRoute != null && codeRoute.isActive) {
+      codeRoute.navigator?.removeRoute(codeRoute);
+    }
     final route = _privateKeyRoute;
     _privateKeyRoute = null;
     if (route != null && route.isActive) route.navigator?.removeRoute(route);

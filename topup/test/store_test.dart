@@ -73,6 +73,67 @@ class PaymentTimer implements Timer {
   }
 }
 
+class RecoveryRpc {
+  RecoveryRpc(this.order);
+  final TopupRecord order;
+  static final payer = '0x${'01' * 20}', otherPayer = '0x${'04' * 20}';
+  static final hash = '0x${'12' * 32}', otherHash = '0x${'13' * 32}';
+  static const transfer =
+      '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+  static String quantity(int value) => '0x${value.toRadixString(16)}';
+  static String topic(String value) =>
+      '0x${value.substring(2).padLeft(64, '0')}';
+  static String blockHash(int height) =>
+      '0x${height.toRadixString(16).padLeft(64, '0')}';
+  static http.Response reply(Object? result) => http.Response(
+    jsonEncode({'jsonrpc': '2.0', 'id': 1, 'result': result}),
+    200,
+  );
+
+  Map<String, Object?> log(String tx, {int height = 3, String? sender}) => {
+    'address': order.payment.asset,
+    'topics': [
+      transfer,
+      topic(sender ?? payer),
+      topic(order.payment.recvAddress),
+    ],
+    'data':
+        '0x${BigInt.parse(order.payment.payAmount).toRadixString(16).padLeft(64, '0')}',
+    'transactionHash': tx,
+    'transactionIndex': '0x1',
+    'blockNumber': quantity(height),
+    'blockHash': blockHash(height),
+    'removed': false,
+  };
+
+  Map<String, Object?> transaction(String hash) {
+    final wire = erc20Transaction(order.payment, order.binding);
+    return {
+      'hash': hash,
+      'from': payer,
+      'to': wire['to'],
+      'value': wire['value'],
+      'input': wire['data'],
+      'chainId': wire['chainId'],
+      'transactionIndex': '0x1',
+      'blockNumber': '0x3',
+      'blockHash': blockHash(3),
+    };
+  }
+
+  Object? block(Object? tag, {int head = 4, bool changed = false}) {
+    final height = tag == 'latest'
+        ? head
+        : int.parse((tag as String).substring(2), radix: 16);
+    expect(height, inInclusiveRange(0, head));
+    return {
+      'number': quantity(height),
+      'timestamp': quantity(998 + height),
+      'hash': blockHash(changed ? height + 1 : height),
+    };
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   useIsolatedIsar();
@@ -552,6 +613,7 @@ void main() {
       final sent = await submitted(), result = await sealed(sent);
       var now = 1000000, paymentChecks = 0, arrivalChecks = 0, acks = 0;
       final timers = <PaymentTimer>[], bodies = <String>[];
+      final firstRequest = Completer<void>(), firstResponse = Completer<void>();
       TopupUpdates updater() => TopupUpdates(
         store: store,
         now: () => now,
@@ -588,9 +650,14 @@ void main() {
               expect(body['account_signature'], sent.accountSignature);
               expect(body['payment_txid'], sent.txid);
               expect(body['payer_address'], sent.payer);
-              expect((await store.all()).single.isPaid, false);
+              final saved = (await store.all()).single;
+              expect(saved.isPaid, false);
+              expect(saved.txid, sent.txid);
+              expect(body['order_id'], saved.payment.orderId);
               bodies.add(request.body);
               if (bodies.length == 1) {
+                firstRequest.complete();
+                await firstResponse.future;
                 throw const SocketException('receipt lost');
               }
               return http.Response(
@@ -613,9 +680,18 @@ void main() {
 
       var updates = updater();
       try {
-        updates.track(sent);
-        updates.track(sent);
-        await updates.settle();
+        var finished = 0;
+        final attempts = [
+          updates.track(sent).then((_) => finished++),
+          updates.track(sent).then((_) => finished++),
+        ];
+        await firstRequest.future;
+        expect(finished, 0);
+        expect(paymentChecks, 0);
+        expect(bodies, hasLength(1));
+        firstResponse.complete();
+        await Future.wait(attempts);
+        expect(finished, 2);
         var current = (await store.all()).single;
         expect(current.nextCheck, TopupCheck.acceptance);
         expect(current.checkCount, 1);
@@ -672,6 +748,7 @@ void main() {
         await updates.resume();
         expect(timers.where((timer) => timer.isActive), isEmpty);
       } finally {
+        if (!firstResponse.isCompleted) firstResponse.complete();
         await updates.close();
       }
     });
@@ -919,89 +996,228 @@ void main() {
     event.txHash = '0x${'08' * 32}';
     expect(TopupStore.matchesPayment(row, event), false);
   });
-  test('原单补录先核对冻结交易，错误哈希零事实覆盖且不调用付款钱包', () async {
-    final original = record.update(
-      wire: jsonEncode(erc20Transaction(record.payment, record.binding)),
-      failureCode: 'payment_unverified',
-    );
-    await store.save(original);
-    final hash = '0x${'12' * 32}';
-    var matched = false, lookups = 0, paymentChecks = 0;
-    final timers = <PaymentTimer>[];
-    final api = PaymentApi(
-      (value) async {
-        paymentChecks++;
-        throw const FormatException('synthetic pending');
-      },
-      httpClient: MockClient((request) async {
-        if (request.url.path == '/api/topup/confirm') {
-          return http.Response(
-            jsonEncode(response((await store.all()).single)),
-            200,
-          );
-        }
-        final body = jsonDecode(request.body) as Map;
-        expect(body['method'], 'eth_getTransactionByHash');
-        lookups++;
-        return http.Response(
-          jsonEncode({
-            'jsonrpc': '2.0',
-            'id': 1,
-            'result': {
-              'hash': hash,
-              'to': record.payment.asset,
-              'value': '0x0',
-              'from': '0x${'01' * 20}',
-              'input': matched
-                  ? erc20Transaction(record.payment, record.binding)['data']
-                  : '0x',
-            },
+  for (final scenario in [
+    '唯一匹配',
+    '零条候选',
+    '错网络',
+    '错合约',
+    '错收款地址',
+    '错付款地址',
+    '交易与日志付款方不符',
+    '错金额',
+    '错绑定',
+    '同额异单',
+    '两笔匹配',
+    '重复日志',
+    '批次未读全',
+    '区块重组',
+  ]) {
+    test('链上核验 $scenario', () async {
+      final original = record.update(
+        wire: jsonEncode(erc20Transaction(record.payment, record.binding)),
+        failureCode: 'payment_unverified',
+        payer: scenario == '错付款地址' ? RecoveryRpc.otherPayer : null,
+      );
+      await store.save(original);
+      final fixture = RecoveryRpc(original);
+      final hash = RecoveryRpc.hash, otherHash = RecoveryRpc.otherHash;
+      final head = scenario == '批次未读全' ? 2002 : 4;
+      var submits = 0, paymentChecks = 0, batches = 0;
+      final updates = TopupUpdates(
+        store: store,
+        api: PaymentApi(
+          (located) async {
+            expect(located.receipt, isNotNull);
+            paymentChecks++;
+            throw const FormatException('synthetic not finalized');
+          },
+          httpClient: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map;
+            if (request.url.path == '/api/topup/confirm') {
+              submits++;
+              final saved = (await store.all()).single;
+              expect(saved.txid, hash);
+              expect(saved.payer, RecoveryRpc.payer);
+              expect(body['order_id'], original.payment.orderId);
+              expect(body['payment_txid'], hash);
+              return http.Response(jsonEncode(response(saved)), 200);
+            }
+            expect(request.url.toString(), TopupRpcConfig.ethereum);
+            final params = body['params'] as List;
+            switch (body['method']) {
+              case 'eth_chainId':
+                return RecoveryRpc.reply(scenario == '错网络' ? '0x2' : '0x1');
+              case 'eth_getBlockByNumber':
+                return RecoveryRpc.reply(
+                  fixture.block(
+                    params.first,
+                    head: head,
+                    changed:
+                        scenario == '区块重组' &&
+                        params.first == RecoveryRpc.quantity(head),
+                  ),
+                );
+              case 'eth_getLogs':
+                final filter = params.single as Map;
+                expect(filter['address'], original.payment.asset);
+                expect(filter['topics'], [
+                  RecoveryRpc.transfer,
+                  original.payer == null
+                      ? null
+                      : RecoveryRpc.topic(original.payer!),
+                  RecoveryRpc.topic(original.payment.recvAddress),
+                ]);
+                if (++batches == 2) {
+                  expect(filter['fromBlock'], '0x7d2');
+                  return http.Response('{}', 503);
+                }
+                expect(filter['fromBlock'], '0x2');
+                expect(
+                  filter['toBlock'],
+                  scenario == '批次未读全' ? '0x7d1' : '0x4',
+                );
+                final log = fixture.log(hash);
+                if (scenario == '错金额') log['data'] = '0x${'00' * 32}';
+                if (scenario == '错合约') log['address'] = RecoveryRpc.otherPayer;
+                if (scenario == '错收款地址') {
+                  (log['topics'] as List)[2] = RecoveryRpc.topic(
+                    RecoveryRpc.otherPayer,
+                  );
+                }
+                return RecoveryRpc.reply([
+                  if (scenario == '同额异单') fixture.log(otherHash),
+                  if (scenario != '零条候选') log,
+                  if (scenario == '两笔匹配') fixture.log(otherHash),
+                  if (scenario == '重复日志') log,
+                ]);
+              case 'eth_getTransactionByHash':
+                final transaction = fixture.transaction(
+                  params.single as String,
+                );
+                if (scenario == '错绑定' ||
+                    scenario == '同额异单' && params.single == otherHash) {
+                  final input = transaction['input'] as String;
+                  transaction['input'] =
+                      '${input.substring(0, input.length - 64)}${'ff' * 32}';
+                }
+                if (scenario == '交易与日志付款方不符') {
+                  transaction['from'] = RecoveryRpc.otherPayer;
+                }
+                return RecoveryRpc.reply(transaction);
+            }
+            fail('unexpected request');
           }),
-          200,
+        ),
+      );
+      try {
+        await updates.recoverPayment(original);
+        await updates.settle();
+        final saved = (await store.all()).single;
+        if (const {'唯一匹配', '同额异单', '重复日志'}.contains(scenario)) {
+          expect(submits, 1);
+          expect(paymentChecks, 1);
+          expect(saved.payment.orderId, original.payment.orderId);
+          expect(saved.txid, hash);
+          expect(saved.failureCode, isNull);
+          expect(saved.progress, TopupProgress.pending);
+          expect(saved.proof, isNull);
+          await updates.recoverPayment(original);
+          await updates.settle();
+          expect(submits, 1);
+        } else {
+          expect(submits, 0);
+          expect(paymentChecks, 0);
+          expect(saved.encode(), original.encode());
+        }
+      } finally {
+        await updates.close();
+      }
+    });
+  }
+
+  for (final walletFirst in [true, false]) {
+    test('链上核验和迟到回执并发时只提交一次（${walletFirst ? '钱包先到' : '链上先到'}）', () async {
+      final original = record.update(
+        wire: jsonEncode(erc20Transaction(record.payment, record.binding)),
+        failureCode: 'payment_unverified',
+      );
+      await store.save(original);
+      final fixture = RecoveryRpc(original);
+      final hash = RecoveryRpc.hash, payer = RecoveryRpc.payer;
+      final lookupStarted = Completer<void>(), lookupReply = Completer<void>();
+      final confirmStarted = Completer<void>(),
+          confirmReply = Completer<void>();
+      var submits = 0, paymentChecks = 0;
+      final updates = TopupUpdates(
+        store: store,
+        api: PaymentApi(
+          (located) async {
+            expect(located.receipt, isNotNull);
+            paymentChecks++;
+            throw const FormatException('synthetic not finalized');
+          },
+          httpClient: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map;
+            if (request.url.path == '/api/topup/confirm') {
+              submits++;
+              final saved = (await store.all()).single;
+              expect(saved.txid, hash);
+              expect(body['order_id'], original.payment.orderId);
+              expect(body['payment_txid'], hash);
+              if (!confirmStarted.isCompleted) confirmStarted.complete();
+              await confirmReply.future;
+              return http.Response(jsonEncode(response(saved)), 200);
+            }
+            final params = body['params'] as List;
+            switch (body['method']) {
+              case 'eth_chainId':
+                return RecoveryRpc.reply('0x1');
+              case 'eth_getBlockByNumber':
+                return RecoveryRpc.reply(fixture.block(params.first));
+              case 'eth_getLogs':
+                return RecoveryRpc.reply([fixture.log(hash)]);
+              case 'eth_getTransactionByHash':
+                lookupStarted.complete();
+                await lookupReply.future;
+                return RecoveryRpc.reply(fixture.transaction(hash));
+            }
+            fail('unexpected request');
+          }),
+        ),
+      );
+      try {
+        final recovered = updates.recoverPayment(original);
+        await lookupStarted.future;
+        if (!walletFirst) {
+          lookupReply.complete();
+          await recovered;
+        }
+        final wallet = await updates.savePayment(original, hash, payer);
+        if (walletFirst) lookupReply.complete();
+        await recovered;
+        expect(wallet.record.txid, hash);
+        await confirmStarted.future;
+        expect(submits, 1);
+        expect(paymentChecks, 0);
+        await expectLater(
+          updates.savePayment(original, RecoveryRpc.otherHash, payer),
+          throwsFormatException,
         );
-      }),
-    );
-    final updates = TopupUpdates(
-      api: api,
-      store: store,
-      timer: (delay, callback) {
-        final value = PaymentTimer(delay, callback);
-        timers.add(value);
-        return value;
-      },
-    );
-    try {
-      await expectLater(
-        updates.recoverPayment(original, 'invalid'),
-        throwsFormatException,
-      );
-      expect(lookups, 0);
-      await expectLater(
-        updates.recoverPayment(original, hash),
-        throwsFormatException,
-      );
-      expect((await store.all()).single.encode(), original.encode());
-      matched = true;
-      await updates.recoverPayment(original, hash);
-      await updates.settle();
-      final saved = (await store.all()).single;
-      expect(saved.txid, hash);
-      expect(saved.payment.orderId, original.payment.orderId);
-      expect(saved.progress, TopupProgress.pending);
-      expect(saved.proof, isNull);
-      expect(saved.requestAt, isNotNull);
-      expect(saved.failureCode, isNull);
-      expect(paymentChecks, 1);
-      expect(lookups, 2);
-      await expectLater(
-        updates.recoverPayment(saved, '0x${'13' * 32}'),
-        throwsFormatException,
-      );
-      expect((await store.all()).single.txid, hash);
-    } finally {
-      await updates.close();
-    }
-  });
+        confirmReply.complete();
+        await wallet.attempt;
+        await updates.settle();
+        expect(submits, 1);
+        expect(paymentChecks, 1);
+        final saved = (await store.all()).single;
+        expect(saved.payment.orderId, original.payment.orderId);
+        expect(saved.txid, hash);
+      } finally {
+        if (!lookupReply.isCompleted) lookupReply.complete();
+        if (!confirmReply.isCompleted) confirmReply.complete();
+        await updates.close();
+      }
+    });
+  }
 
   for (final phase in TopupCheck.values) {
     test('${phase.name} 独立退避最多30轮，重启延续原次数和到期时间', () async {

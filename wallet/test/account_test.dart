@@ -1167,11 +1167,21 @@ void suite23() {
       _physical.revealBytes!.complete(Uint8List.fromList(List.filled(32, 90)));
       await _settleWallet(tester);
       expect(find.text('私钥'), findsOneWidget);
+      expect(find.text('请绝对保密私钥，私钥丢失或泄漏将失去账户控制权。'), findsOneWidget);
+      await tester.tap(find.byTooltip('私钥码'));
+      await _settleWallet(tester);
+      expect(find.text('私钥码'), findsOneWidget);
+      expect(
+        tester.widget<AppQrImage>(find.byType(AppQrImage)).data,
+        'citizen-private-key:v1:0x${List.filled(32, '5a').join()}',
+      );
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await _settleWallet(tester);
       expect(find.text('私钥'), findsNothing);
+      expect(find.text('私钥码'), findsNothing);
+      expect(find.byType(AppQrImage), findsNothing);
       expect(_physical.resourceCalls('private', 'closeResource'), hasLength(1));
       expect(
         _physical.nativeResources.any((id) => id.endsWith(':private')),

@@ -152,7 +152,7 @@ class _Payment {
   bool dispatched = false, stopped = false, executionRequested = false;
   DateTime? deadline;
   Timer? timer;
-  bool expiring = false;
+  Future<void>? expiry;
   final launches = <String, Future<WalletLinkResult>>{};
 }
 
@@ -428,12 +428,13 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
   Future<void> _expire(_Payment payment) async {
     if (!_active ||
         payment.stopped ||
-        payment.expiring ||
-        payment.completion.isCompleted)
+        payment.expiry != null ||
+        payment.completion.isCompleted) {
       return;
-    payment.expiring = true;
+    }
     AppLog.topupFailure('submitted', 'other', detail: 'wallet_timeout');
-    await _failure(payment, 'payment_unverified');
+    final expiry = payment.expiry = _failure(payment, 'payment_unverified');
+    await expiry;
     _finish(payment);
   }
 
@@ -652,9 +653,9 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       }
       return;
     }
-    final payment = _payments[data['order_id']],
-        record = _payments[data['order_id']]?.record;
+    final payment = _payments[data['order_id']];
     if (data['kind'] == 'wallet_link') {
+      final record = payment?.record;
       final rawUrl = data['url'], stage = data['stage'];
       if (payment == null ||
           record == null ||
@@ -690,12 +691,18 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       );
       return;
     }
-    if (payment == null || record == null || payment.stopped) return;
+    if (payment == null || payment.stopped) return;
+    // 迟到哈希须消费超时写入后的原单快照，避免同一行的并发写入互相覆盖。
+    if (data['kind'] == 'submitted' && payment.expiry != null) {
+      await payment.expiry;
+    }
+    final record = payment.record;
+    if (record == null || payment.stopped) return;
     try {
       if (data['kind'] == 'error') {
         if (data['detail'] == 'wallet_timeout') {
-          if (payment.completion.isCompleted || payment.expiring) return;
-          payment.expiring = true;
+          await _expire(payment);
+          return;
         }
         // 已保存的广播事实不能被较晚的界面超时覆盖，更不能改成发币请求失败。 / The saved broadcast fact cannot be overwritten by the later interface timeout, let alone changed to the failure of the coin request.
         if (record.txid != null || record.isPaid) return;
@@ -738,21 +745,12 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         throw const FormatException('付款交易与原签名订单不一致');
       }
       if (data['kind'] != 'submitted') throw const FormatException('未知钱包操作');
-      if (record.txid != null &&
-          data['txid'] == record.txid &&
-          data['payer'] == record.payer) {
-        _finish(payment);
-        await _reply(id, value: {'submitted': true});
-        return;
-      }
       final tx = data['txid'], payer = data['payer'];
       if (!payment.dispatched ||
-          record.terminal ||
           data['network'] != record.payment.network.wire ||
           data['chain'] != record.payment.network.caip2 ||
           tx is! String ||
           !record.payment.network.transaction(tx) ||
-          record.txid != null && record.txid != tx ||
           payer != null &&
               (payer is! String ||
                   record.payment.network.address(payer) != payer)) {
@@ -760,16 +758,17 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       }
       if (!mounted) return;
       final updates = context.read<TopupUpdates>();
-      final sent = record.update(
-        txid: tx,
-        payer: payer as String?,
-        clearFailure: true,
+      final saved = await updates.savePayment(
+        record,
+        tx,
+        payer as String?,
+        paymentStore: payment.store,
       );
-      await payment.store.save(sent, before: record);
-      payment.record = sent;
-      // 落库后结束弹层等待，链上核验及JS确认各自完成。 / Stop waiting in the overlay after persistence; on-chain verification and JS confirmation finish independently.
-      _finish(payment);
-      updates.track(sent);
+      if (!payment.stopped && payment.record?.txid == null) {
+        payment.record = saved.record;
+      }
+      // 落库后立即提交原单，结束界面等待并保留首轮受理所需的执行租约。
+      _finish(payment, after: saved.attempt);
       await _reply(id, value: {'submitted': true});
     } on Object {
       await _failure(
@@ -832,14 +831,12 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
           payment.completion.isCompleted ||
           !DateTime.now().isBefore(payment.deadline!) ||
           !payment.presenting()) {
-        _releaseExecution(payment);
         AppLog.topupPhase('link_inactive');
         return WalletLinkResult.systemRejected;
       }
     }
     AppLog.topupPhase('link_requested');
     final result = await _links.open(url);
-    if (result != WalletLinkResult.opened) _releaseExecution(payment);
     AppLog.topupPhase(
       result == WalletLinkResult.opened
           ? 'link_delivered'
@@ -850,14 +847,26 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
 
   Map<String, Object> _transaction(TopupRecord record) =>
       erc20Transaction(record.payment, record.binding);
-  void _finish(_Payment payment) {
+  void _finish(_Payment payment, {Future<void>? after}) {
     payment.timer?.cancel();
     final record = payment.record;
     // 待核实只结束界面等待，原请求的迟到回执仍可进入本单；不允许重新付款。 / To be verified, only the interface is waiting at the end, and the late receipt of the original request can still be entered into this order; re-payment is not allowed.
     if (record != null && (record.txid != null || record.terminal)) {
       payment.stopped = true;
     }
-    _releaseExecution(payment);
+    if (after == null || !payment.executionRequested) {
+      _releaseExecution(payment);
+    } else {
+      unawaited(
+        after
+            .timeout(
+              payment.deadline!.difference(DateTime.now()),
+              onTimeout: () {},
+            )
+            .catchError((Object _) => AppLog.d('topup_check_unavailable'))
+            .whenComplete(() => _releaseExecution(payment)),
+      );
+    }
     if (!payment.completion.isCompleted) payment.completion.complete(record);
   }
 

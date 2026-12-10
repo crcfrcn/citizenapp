@@ -10,6 +10,7 @@ import 'package:citizen_storage/user.dart'
     as wallet_store
     show Entry, WalletCursor;
 import 'package:citizen_system/sdk.dart';
+import 'package:citizen_system/theme.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
 import '../../system/test/sdk.dart';
@@ -2179,62 +2180,128 @@ void _testHistoryPages() {
       'finalized': true,
       'succeeded': true,
     });
-    final row = TopupStore.toEntry(
-      value.update(
-        progress: TopupProgress.paid,
-        payer: payer,
-        txid: tx,
-        wire: 'synthetic original transaction',
-        proof: proof,
-        requestAt: 1000000,
-      ),
+    final paid = value.update(
+      progress: TopupProgress.paid,
+      payer: payer,
+      txid: tx,
+      wire: 'synthetic original transaction',
+      proof: proof,
+      requestAt: 1000000,
     );
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: TestLanguageApp(
-          home: Scaffold(body: LocalTxRecordTile(record: row)),
-        ),
-      ),
+    // 仅验证展示已保存的结果，签名验真和实际到账由充值存储测试覆盖。
+    final result = {
+      'service_origin': value.origin,
+      'order_id': p.orderId,
+      'result_rev': 2,
+      'account_id': p.accountId,
+      'payment_txid': tx,
+      'gmb_tx_hash': '0x${'09' * 32}',
+      'coin_fen': p.coinFen,
+      'order_state': 'paid',
+      'chain_state': 'finalized_success',
+      'exception_reason': null,
+      'finished_at': 1001000,
+    };
+    final completed = paid.update(
+      progress: TopupProgress.completed,
+      receipt: TopupReceipt.fromJson({
+        'is_ok': true,
+        'order_id': p.orderId,
+        'order_rev': 2,
+        'order_state': 'paid',
+        'payment_txid': tx,
+        'gmb_tx_hash': result['gmb_tx_hash'],
+        'coin_fen': p.coinFen,
+        'exception_reason': null,
+        'is_reused': false,
+        'auto_final': true,
+        'chain_state': 'finalized_success',
+        'result_ack': 2,
+        'result_publickey': '0x${'03' * 32}',
+        'result': result,
+        'result_signature': '0x${'00' * 64}',
+      }),
     );
-    expect(find.text('已确认'), findsOneWidget);
-    expect(find.text('已到账'), findsNothing);
-    expect(row.amountDelta, '0');
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
-      ),
-    );
-    expect(find.text('已确认'), findsOneWidget);
-    expect(find.text('预计公民币'), findsOneWidget);
-    expect(find.text('到账公民币'), findsNothing);
-  });
-  testWidgets('明确取消和失败不会在详情中误显示付款待核实', (tester) async {
-    for (final code in [
-      'payment_cancelled',
-      'payment_failed',
-      'wallet_unauthorized',
-    ]) {
-      final row = TopupStore.toEntry(order().update(failureCode: code));
-      await tester.pumpWidget(
-        Provider<CitizenNetwork>.value(
-          value: testCitizenNetwork,
-          child: TestLanguageApp(home: LocalTxRecordDetailPage(record: row)),
-        ),
-      );
-      final reason = switch (code) {
-        'payment_cancelled' => '本次付款已取消，未上传服务端',
-        'wallet_unauthorized' => '钱包授权已失效，请重新发起充值并完成 MetaMask 授权',
-        _ => '付款链验证未通过，请核实原交易',
-      };
-      expect(find.text('待支付'), findsOneWidget);
-      for (final status in ['取消支付', '支付失败', '授权失效']) {
-        expect(find.text(status), findsNothing);
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      for (final (order, label, amountLabel) in [
+        (paid, '已确认', '预计公民币'),
+        (completed, '已完成', '到账公民币'),
+      ]) {
+        final row = TopupStore.toEntry(order);
+        await tester.pumpWidget(
+          TestLanguageApp(
+            theme: ThemeData(platform: platform),
+            home: Scaffold(body: LocalTxRecordTile(record: row)),
+          ),
+        );
+        final status = find.text(label);
+        expect(tester.widget<Text>(status).style!.color, AppTheme.success);
+        expect(find.text('已到账'), findsNothing);
+        if (order == paid) expect(row.amountDelta, '0');
+        await tester.pumpWidget(
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: TestLanguageApp(
+              theme: ThemeData(platform: platform),
+              home: LocalTxRecordDetailPage(record: row),
+            ),
+          ),
+        );
+        expect(tester.widget<Text>(status).style!.color, AppTheme.success);
+        expect(find.text(amountLabel), findsOneWidget);
+        if (order == paid) expect(find.text('到账公民币'), findsNothing);
       }
-      await tester.ensureVisible(find.text(reason));
-      expect(find.text(reason), findsOneWidget);
-      expect(find.text('付款结果尚未核实，请保留原交易'), findsNothing);
+    }
+  });
+  testWidgets('双端列表和详情区分明确取消、无哈希超时和其他失败', (tester) async {
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+      for (final code in [
+        'payment_cancelled',
+        'payment_unverified',
+        'payment_failed',
+        'wallet_unauthorized',
+      ]) {
+        final row = TopupStore.toEntry(order().update(failureCode: code));
+        final label = switch (code) {
+          'payment_cancelled' => '已取消',
+          'payment_unverified' => '待核实',
+          _ => '待支付',
+        };
+        await tester.pumpWidget(
+          TestLanguageApp(
+            theme: ThemeData(platform: platform),
+            home: Scaffold(body: LocalTxRecordTile(record: row)),
+          ),
+        );
+        final status = find.text(label);
+        expect(status, findsOneWidget);
+        if (code == 'payment_unverified') {
+          expect(tester.widget<Text>(status).style!.color, AppTheme.danger);
+        }
+        await tester.pumpWidget(
+          Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: TestLanguageApp(
+              theme: ThemeData(platform: platform),
+              home: LocalTxRecordDetailPage(record: row),
+            ),
+          ),
+        );
+        final reason = switch (code) {
+          'payment_cancelled' => '本次付款已取消，未上传服务端',
+          'payment_unverified' => '付款结果尚未核实，请保留原交易',
+          'wallet_unauthorized' => '钱包授权已失效，请重新发起充值并完成 MetaMask 授权',
+          _ => '付款链验证未通过，请核实原交易',
+        };
+        expect(status, findsOneWidget);
+        if (code == 'payment_unverified') {
+          expect(tester.widget<Text>(status).style!.color, AppTheme.danger);
+        } else {
+          expect(find.text('待核实'), findsNothing);
+        }
+        await tester.ensureVisible(find.text(reason));
+        expect(find.text(reason), findsOneWidget);
+      }
     }
   });
   testWidgets('充值明细损坏时列表和详情显示固定错误且仍有删除入口', (tester) async {

@@ -448,7 +448,7 @@ class _TopupSheetState extends State<TopupSheet> {
 // 展示原充值明细，仅可补充原付款定位并独立核验，不再次付款。 / Display the original recharge details, only the original payment positioning can be supplemented and verified independently, and will not be paid again.
 
 /// 本地充值详情正文；原交易详情拥有行快照、变更监听、复制和删除。 / The text of the local recharge details; the original transaction details have line snapshots, change monitoring, copying and deletion.
-/// 未知原单可补录交易哈希；输入不会直接改变支付状态。 / The transaction hash of unknown original orders can be supplemented; input will not directly change the payment status.
+/// 未知原单可直接查链，找到唯一匹配后继续处理原单。
 class TopupDetails extends StatefulWidget {
   const TopupDetails({super.key, required this.record, required this.row});
   final Entry record;
@@ -464,6 +464,19 @@ class TopupDetails extends StatefulWidget {
 }
 
 class _TopupDetailsState extends State<TopupDetails> {
+  bool _verifying = false;
+
+  Future<void> _verify(TopupRecord order) async {
+    if (_verifying) return;
+    final updates = context.read<TopupUpdates>();
+    setState(() => _verifying = true);
+    try {
+      await updates.recoverPayment(order);
+    } finally {
+      if (mounted) setState(() => _verifying = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -497,6 +510,7 @@ class _TopupDetailsState extends State<TopupDetails> {
       );
     }
     final payment = order.payment;
+    final status = topupRecordStatus(order);
     return ListView(
       padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
       children: [
@@ -510,7 +524,9 @@ class _TopupDetailsState extends State<TopupDetails> {
           ),
         ),
         const SizedBox(height: 8),
-        Center(child: Text(topupRecordStatusLabel(order))),
+        Center(
+          child: Text(status.label, style: TextStyle(color: status.color)),
+        ),
         const SizedBox(height: 24),
         const Divider(height: 1),
         row(context, label: '订单号', value: payment.orderId, copyable: true),
@@ -559,24 +575,7 @@ class _TopupDetailsState extends State<TopupDetails> {
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: () async {
-                final updates = context.read<TopupUpdates>();
-                final found = await showDialog<bool>(
-                  context: context,
-                  barrierDismissible: false,
-                  builder: (_) =>
-                      _RecoverPayment(order: order, updates: updates),
-                );
-                if (found == true && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        Language.of(context).walletTheOriginalPaymentIs,
-                      ),
-                    ),
-                  );
-                }
-              },
+              onPressed: _verifying ? null : () => _verify(order),
               child: Text(Language.of(context).walletVerifyTheOriginalPayment),
             ),
           ),
@@ -626,126 +625,6 @@ class _TopupDetailsState extends State<TopupDetails> {
   }
 }
 
-/// 恢复只读原交易；错误就地显示，等待中禁止重复提交。 / Restore read-only original transactions; errors are displayed on the spot, and repeated submission is prohibited while waiting.
-class _RecoverPayment extends StatefulWidget {
-  const _RecoverPayment({required this.order, required this.updates});
-  final TopupRecord order;
-  final TopupUpdates updates;
-  @override
-  State<_RecoverPayment> createState() => _RecoverPaymentState();
-}
-
-class _RecoverPaymentState extends State<_RecoverPayment> {
-  final _input = TextEditingController();
-  final _form = GlobalKey<FormState>();
-  bool _resultBusy = false;
-  String? _resultError;
-  @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
-  }
-
-  Future<void> _verify() async {
-    if (_resultBusy || !_form.currentState!.validate()) {
-      return;
-    }
-    setState(() {
-      _resultBusy = true;
-      _resultError = null;
-    });
-    try {
-      await widget.updates.recoverPayment(widget.order, _input.text);
-      if (mounted) {
-        Navigator.pop(context, true);
-      }
-    } on Object {
-      if (mounted) {
-        setState(() {
-          _resultBusy = false;
-          _resultError = '未能核实原付款，请核对交易哈希或稍后重试';
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_resultBusy,
-    child: AlertDialog(
-      title: Text(Language.of(context).walletVerifyTheOriginalPayment),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(Language.of(context).walletIfYouPaidWith),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _input,
-                enabled: !_resultBusy,
-                maxLength: 66,
-                minLines: 1,
-                maxLines: 2,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: Language.of(context).uiTransactionHash,
-                  hintText: '0x…',
-                  errorMaxLines: 3,
-                ),
-                validator: (value) =>
-                    RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(value?.trim() ?? '')
-                    ? null
-                    : '请输入0x开头的64位交易哈希',
-                onFieldSubmitted: (_) => _verify(),
-              ),
-              if (_resultError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _resultError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-          onPressed: _resultBusy ? null : () => Navigator.pop(context, false),
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-          onPressed: _resultBusy ? null : _verify,
-          child: _resultBusy
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    SizedBox(width: 8),
-                    Text(Language.of(context).uiUnderVerification),
-                  ],
-                )
-              : Text(Language.of(context).uiVerify),
-        ),
-      ],
-    ),
-  );
-}
-
 String topupPaymentLabel(TopupRecord record) {
   final decimals = TopupConfig.decimals;
   final amount = BigInt.parse(record.payment.payAmount);
@@ -757,10 +636,19 @@ String topupPaymentLabel(TopupRecord record) {
   return '${amount ~/ unit}${fraction.isEmpty ? '' : '.$fraction'} ${record.payment.token}';
 }
 
-String topupRecordStatusLabel(TopupRecord record) {
-  return switch (record.progress) {
-    TopupProgress.pending => record.txid == null ? '待支付' : '待确认',
-    TopupProgress.paid => '已确认',
-    TopupProgress.completed => '已完成',
+({String label, Color? color}) topupRecordStatus(TopupRecord record) {
+  return switch ((record.progress, record.txid, record.failureCode)) {
+    (TopupProgress.pending, null, 'payment_cancelled') => (
+      label: '已取消',
+      color: null,
+    ),
+    (TopupProgress.pending, null, 'payment_unverified') => (
+      label: '待核实',
+      color: AppTheme.danger,
+    ),
+    (TopupProgress.pending, null, _) => (label: '待支付', color: null),
+    (TopupProgress.pending, _, _) => (label: '待确认', color: null),
+    (TopupProgress.paid, _, _) => (label: '已确认', color: AppTheme.success),
+    (TopupProgress.completed, _, _) => (label: '已完成', color: AppTheme.success),
   };
 }
