@@ -2354,7 +2354,6 @@ class _IdentityBar extends StatelessWidget {
               size: 40,
               seed: identity.cidNumber ?? identity.accountId,
               borderRadius: 20,
-              showBadge: false,
             ),
             const SizedBox(width: 8),
             Expanded(

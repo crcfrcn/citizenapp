@@ -944,7 +944,7 @@ void _registerProfile() {
         .toSet();
     expect(fileImages, containsAll(<String>{avatar.path, banner.path}));
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.checked, isFalse);
+    expect(badge.style.memberLevel, isNull);
     final avatarRect = tester.getRect(find.byType(ProfileAvatar));
     final badgeRect = tester.getRect(find.byType(IdentityBadge));
     expect(badgeRect.right, greaterThan(avatarRect.right));

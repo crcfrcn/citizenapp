@@ -48,6 +48,7 @@ import 'package:citizen_user/user.dart'
         FollowsListPage,
         FollowsType,
         IdentityBadge,
+        IdentityBadgeKind,
         IdentityBinding,
         ProfileActionIcons,
         ProfileAssetResult,
@@ -4875,7 +4876,7 @@ void suite105() {
     await tester.pump();
 
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.checked, isTrue);
+    expect(badge.style.memberLevel, 'democracy');
   });
 
   testWidgets('资料模型保留非法账户文本也不展示且窄屏不溢出', (tester) async {
@@ -4920,20 +4921,18 @@ void suite105() {
     await tester.pumpAndSettle();
 
     final header = find.byType(ProfileHeaderCard);
-    expect(
-      find.descendant(of: header, matching: find.byType(FittedBox)),
-      findsNothing,
-    );
-    expect(
-      find.descendant(
-        of: header,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is SingleChildScrollView &&
-              widget.scrollDirection == Axis.horizontal,
-        ),
+    final statistics = find.descendant(
+      of: header,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
       ),
-      findsOneWidget,
+    );
+    expect(statistics, findsOneWidget);
+    expect(
+      find.descendant(of: statistics, matching: find.byType(FittedBox)),
+      findsNothing,
     );
     expect(find.textContaining('2 关注'), findsOneWidget);
     expect(find.textContaining('128 关注者'), findsOneWidget);
@@ -5399,9 +5398,7 @@ void suite105() {
     );
   });
 
-  testWidgets('pure visitor shows an orange person badge (no membership)', (
-    tester,
-  ) async {
+  testWidgets('注册匿名公民显示青色小人徽章', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5416,13 +5413,11 @@ void suite105() {
     await tester.pumpAndSettle();
 
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.color, AppTheme.identityVisitor);
-    expect(badge.style.checked, isFalse);
+    expect(badge.style.color, AppTheme.identityBadgeWithoutMembership);
+    expect(badge.style.kind, IdentityBadgeKind.anonymousCitizen);
   });
 
-  testWidgets('voting identity, no membership -> blue ring, unchecked', (
-    tester,
-  ) async {
+  testWidgets('无会员的投票公民显示青底投票图标', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5434,13 +5429,11 @@ void suite105() {
     );
     await tester.pumpAndSettle();
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.color, AppTheme.identityVoting);
-    expect(badge.style.checked, isFalse);
+    expect(badge.style.color, AppTheme.identityBadgeWithoutMembership);
+    expect(badge.style.kind, IdentityBadgeKind.votingCitizen);
   });
 
-  testWidgets('voting identity + democracy membership -> blue, checked', (
-    tester,
-  ) async {
+  testWidgets('投票公民的民主会员徽章保留投票内芯', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5455,12 +5448,10 @@ void suite105() {
     await tester.pumpAndSettle();
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.color, AppTheme.identityVoting);
-    expect(badge.style.checked, isTrue);
+    expect(badge.style.kind, IdentityBadgeKind.votingCitizen);
   });
 
-  testWidgets('candidate identity + spark membership -> red, checked', (
-    tester,
-  ) async {
+  testWidgets('竞选公民的薪火会员徽章保留星形内芯', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5475,12 +5466,10 @@ void suite105() {
     await tester.pumpAndSettle();
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.color, AppTheme.identityCandidate);
-    expect(badge.style.checked, isTrue);
+    expect(badge.style.kind, IdentityBadgeKind.candidateCitizen);
   });
 
-  testWidgets('candidate identity + freedom membership -> gold, checked', (
-    tester,
-  ) async {
+  testWidgets('竞选公民的自由会员徽章显示主题绿星形', (tester) async {
     // 会员徽章按会员档位着色，不复用竞选身份的红色。 / The membership badge is colored according to the membership gear, and the red of the campaign status is not reused.
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
@@ -5495,8 +5484,8 @@ void suite105() {
     );
     await tester.pumpAndSettle();
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.color, AppTheme.identityVisitor);
-    expect(badge.style.checked, isTrue);
+    expect(badge.style.color, AppTheme.primary);
+    expect(badge.style.kind, IdentityBadgeKind.candidateCitizen);
   });
 
   testWidgets('本人身份核实后先展示持久资料，后台刷新更新并保存', (tester) async {
@@ -6365,12 +6354,15 @@ void suite102() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(IdentityBadge), findsNothing);
+    final pending = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
+    expect(pending.style.color, AppTheme.identityBadgeWithoutMembership);
+    expect(pending.style.kind, IdentityBadgeKind.anonymousCitizen);
     reading.complete();
     await tester.pumpAndSettle();
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.checked, isTrue);
-    expect(badge.tooltip, '访客 · 自由会员');
+    expect(badge.style.color, AppTheme.primary);
+    expect(badge.style.memberLevel, 'freedom');
+    expect(badge.tooltip, '匿名公民 · 自由会员');
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -6419,23 +6411,29 @@ void suite102() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.widget<IdentityBadge>(find.byType(IdentityBadge)).style.checked,
-        isTrue,
+        tester
+            .widget<IdentityBadge>(find.byType(IdentityBadge))
+            .style
+            .memberLevel,
+        'freedom',
       );
       expect(
         tester.widget<IdentityBadge>(find.byType(IdentityBadge)).tooltip,
-        '访客 · 自由会员',
+        '匿名公民 · 自由会员',
       );
       head = f.block(104);
       await source.refresh();
       await tester.pumpAndSettle();
       expect(
-        tester.widget<IdentityBadge>(find.byType(IdentityBadge)).style.checked,
-        isFalse,
+        tester
+            .widget<IdentityBadge>(find.byType(IdentityBadge))
+            .style
+            .memberLevel,
+        isNull,
       );
       expect(
         tester.widget<IdentityBadge>(find.byType(IdentityBadge)).tooltip,
-        '访客',
+        '匿名公民',
       );
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(

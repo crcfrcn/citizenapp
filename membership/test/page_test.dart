@@ -1,5 +1,6 @@
 import 'package:citizen_system/session.dart' show SquareSession;
-import 'package:citizen_user/user.dart' show UserMembershipHost;
+import 'package:citizen_user/user.dart' show IdentityBadge, UserMembershipHost;
+import 'package:citizen_system/theme.dart';
 import 'package:citizen_membership/membership.dart';
 // 验证会员页面展示和操作边界。 / Verify the display and operation boundaries of the member page.
 
@@ -119,6 +120,27 @@ void main() {
     expect(find.text('当前会员'), findsOneWidget);
     expect(find.text('自由会员 · 链上到期自动续费'), findsOneWidget);
     expect(find.text('会员 · 链上到期自动续费'), findsNothing);
+    for (final (level, color) in [
+      ('freedom', AppTheme.primary),
+      ('democracy', AppTheme.identityVoting),
+      ('spark', AppTheme.identityCandidate),
+    ]) {
+      final badge = tester.widget<IdentityBadge>(
+        find.byKey(ValueKey('membership-tier-badge-$level')),
+      );
+      expect(badge.style.color, color);
+      expect(badge.style.kind, isNull);
+      final headerText = tester.widgetList<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey('membership-colored-header-$level')),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(headerText, isNotEmpty);
+      for (final text in headerText) {
+        expect(text.style?.color?.withValues(alpha: 1), Colors.white);
+      }
+    }
     expect(find.text('取消订阅'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -781,7 +781,6 @@ class _MembershipTierCard extends StatelessWidget {
     final plan = this.plan;
     final benefits = membershipBenefits(level, plan);
     final tierColor = _tierColor(level);
-    final onTier = _onTierColor(level);
     // 当前所购且有效的档：高亮边框 + 顶带「当前会员」标记。 / Currently purchased and valid files: highlight the border + the "current member" mark on the top.
     final isCurrentTier = state.active && state.memberLevel == level;
     final action = _actionFor(state, level);
@@ -812,14 +811,7 @@ class _MembershipTierCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildHeader(
-            context,
-            level,
-            tierColor,
-            onTier,
-            isCurrentTier,
-            priceFen,
-          ),
+          _buildHeader(context, level, tierColor, isCurrentTier, priceFen),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -942,14 +934,10 @@ class _MembershipTierCard extends StatelessWidget {
     BuildContext context,
     String level,
     Color tierColor,
-    Color onTier,
     bool isCurrentTier,
     int? priceFen,
   ) {
-    // 自由金底使用规范允许的主文字色；民主蓝/薪火红深色底使用纯白标志。 / The free gold background uses the main text color allowed by the specification; the democratic blue/fire red dark background uses the pure white logo.
-    final gmbMarkColor = level == 'freedom'
-        ? AppTheme.textPrimary
-        : Colors.white;
+    const onTier = Colors.white;
     final titleColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1032,7 +1020,7 @@ class _MembershipTierCard extends StatelessWidget {
                 key: ValueKey('membership-price-gmb-mark-$level'),
                 width: 18,
                 height: 18,
-                color: gmbMarkColor,
+                color: onTier,
                 colorBlendMode: BlendMode.srcIn,
                 filterQuality: FilterQuality.high,
               ),
@@ -1404,17 +1392,18 @@ class _ActiveMembershipBanner extends StatelessWidget {
     };
     final window =
         '订阅 ${_formatYmd(state.chargeAt)} ~ ${_formatYmd(state.paidUntil)}';
+    final color = membershipTierColor(state.memberLevel) ?? AppTheme.info;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       padding: EdgeInsets.all(AppLayout.scaled(context, 12)),
-      decoration: AppTheme.bannerDecoration(AppTheme.info),
+      decoration: AppTheme.bannerDecoration(color),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             Icons.event_available,
             size: AppLayout.scaled(context, 18),
-            color: AppTheme.info,
+            color: color,
           ),
           SizedBox(width: AppLayout.scaled(context, 8)),
           Expanded(
@@ -1424,7 +1413,7 @@ class _ActiveMembershipBanner extends StatelessWidget {
                 Text(
                   '$name · $route',
                   style: TextStyle(
-                    color: AppTheme.info,
+                    color: color,
                     fontSize: AppLayout.scaled(context, 12),
                     fontWeight: FontWeight.w700,
                   ),
@@ -1460,15 +1449,12 @@ const SquareMembershipState _emptyMembershipState = SquareMembershipState(
   active: false,
   paidUntil: 0,
 );
-Color _tierColor(String level) => switch (level) {
-  'spark' => AppTheme.identityCandidate,
-  'democracy' => AppTheme.identityVoting,
-  _ => AppTheme.identityVisitor,
-};
+Color _tierColor(String level) =>
+    membershipTierColor(level) ?? AppTheme.primary;
 
-/// 顶带/价格标签前景色：自由金底用深棕保证对比度，民主蓝/薪火红底用白字。 / Top band/price label front view: free gold background uses dark brown to ensure contrast, democratic blue/salary red background uses white characters.
+/// 会员详情页的自由档顶带用深色前景。
 Color _onTierColor(String level) =>
-    level == 'freedom' ? const Color(0xFF4A3000) : Colors.white;
+    level == 'freedom' ? const Color(0xFF02180F) : Colors.white;
 
 /// 会员宣传语是稳定的本地 UI 文案，不进入会员套餐 DTO 或订阅契约。 / The member's slogan is a stable local UI copy, and does not enter the membership package DTO or subscription contract.
 String _membershipMotto(String level) => switch (level) {
@@ -1519,8 +1505,8 @@ class MembershipDetailPage extends StatelessWidget {
     final level = memberLevel;
     final plan = this.plan;
     final benefits = membershipBenefits(level, plan);
-    final tierColor = _detailTierColor(level);
-    final onTier = _detailOnColor(level);
+    final tierColor = _tierColor(level);
+    final onTier = _onTierColor(level);
     return Scaffold(
       appBar: AppBar(
         title: Text(Language.of(context).uiMemberDetails),
@@ -1644,10 +1630,6 @@ class MembershipDetailPage extends StatelessWidget {
     Color tierColor,
     Color onTier,
   ) {
-    // 与三档会员卡一致：自由金底使用主文字色，深色档位使用纯白公民币标志。 / Consistent with the three-speed membership card: the free gold bottom uses the main text color, and the dark gear uses the pure white citizen coin logo.
-    final gmbMarkColor = level == 'freedom'
-        ? AppTheme.textPrimary
-        : Colors.white;
     return Container(
       padding: EdgeInsets.all(AppLayout.scaledValue(16)),
       decoration: BoxDecoration(
@@ -1696,7 +1678,7 @@ class MembershipDetailPage extends StatelessWidget {
                       key: ValueKey('membership-detail-price-gmb-mark-$level'),
                       width: 18,
                       height: 18,
-                      color: gmbMarkColor,
+                      color: onTier,
                       colorBlendMode: BlendMode.srcIn,
                       filterQuality: FilterQuality.high,
                     ),
@@ -1970,17 +1952,6 @@ String _meterValue(String metric, int value) => metric.endsWith('_bytes')
     ? SquareMembershipPlan.formatBytes(value)
     : '${_thousands(value)} 次';
 
-/// 会员档色（自由金 / 民主蓝 / 薪火红），与会员卡片一致。 / The color of the membership file (free gold / democratic blue / salary red) is the same as the membership card.
-Color _detailTierColor(String level) => switch (level) {
-  'spark' => AppTheme.identityCandidate,
-  'democracy' => AppTheme.identityVoting,
-  _ => AppTheme.identityVisitor,
-};
-
-/// 顶带前景色：自由金底用深棕，其余用白字。 / Top with foreground: dark brown for the free gold background, and white characters for the rest.
-Color _detailOnColor(String level) =>
-    level == 'freedom' ? const Color(0xFF4A3000) : Colors.white;
-
 /// 整数千分号：5000 → "5,000"。 / Integer thousands separators: 5000 becomes "5,000".
 String _thousands(int n) =>
     n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
@@ -2003,7 +1974,7 @@ String? membershipTierName(String? level) => switch (level) {
 };
 
 Color? membershipTierColor(String? level) => switch (level) {
-  'freedom' => AppTheme.identityVisitor,
+  'freedom' => AppTheme.primary,
   'democracy' => AppTheme.identityVoting,
   'spark' => AppTheme.identityCandidate,
   _ => null,

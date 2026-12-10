@@ -825,6 +825,8 @@ class _CreatorPageState extends State<CreatorPage> {
                 key: const ValueKey('creator-membership-badge'),
                 level: _data.memberLevel,
                 tooltip: membershipTierName(_data.memberLevel) ?? '会员',
+                cidNumber: _cidNumber,
+                cidLevel: _chainData?.snapshot?.identityBadgeLevel(_cidNumber),
               ),
             ),
           )

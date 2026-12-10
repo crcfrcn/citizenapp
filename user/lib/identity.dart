@@ -471,7 +471,7 @@ class MyIdService {
         const <String>[];
 
     if (chainIdentity.isAnonymous) {
-      // 匿名已注册:访客卡 + 展示 CID;徽章仍访客色(决策:不新增卡/色)。 / Anonymously registered: visitor card + display CID; badge still visitor color (decision: no new card/color).
+      // 匿名身份保留 CID，徽章用 CID 区分居民和公民。
       return MyIdState(
         tier: MyIdTier.visitor,
         votingAccountId: identityAccountAddress,
@@ -4280,67 +4280,73 @@ class _MyIdPageState extends State<MyIdPage> {
     required bool canBind,
   }) {
     final language = Language.of(context);
-    final displayAddress = address != null && address.length > 30
-        ? '${address.substring(0, 10)}…'
-              '${address.substring(address.length - 15)}'
-        : address;
+    final action = address == null && !canBind
+        ? null
+        : TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, AppLayout.minimumTapTarget),
+              padding: EdgeInsets.zero,
+              alignment: AlignmentDirectional.centerEnd,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: !canAct
+                ? null
+                : address == null
+                ? _onBindBackups
+                : () => _onRebind(slot),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    address == null
+                        ? language.identityBindAction
+                        : language.identityReplaceAction,
+                  ),
+                ),
+                SizedBox(width: AppLayout.scaledValue(4)),
+                Icon(
+                  Icons.chevron_right,
+                  size: AppLayout.scaledValue(AppLayout.iconStandard),
+                ),
+              ],
+            ),
+          );
     return _IdentitySettingsRow(
       key: ValueKey('identity-account-slot-$slot'),
       leading: _IdentityIconTile(
         color: AppTheme.primary,
         icon: slot == 0 ? Icons.verified_user_outlined : Icons.shield_outlined,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(child: Text(label, style: _identityRowTitleStyle)),
-                if (displayAddress != null) ...[
-                  SizedBox(width: AppLayout.scaledValue(8)),
-                  Expanded(
-                    flex: 2,
-                    child: FittedBox(
-                      alignment: AlignmentDirectional.centerStart,
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        displayAddress,
-                        semanticsLabel: address,
-                        maxLines: 1,
-                        style: _identityRowValueStyle,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          // 不足以再显示一个地址字符的余量均分到两边，操作始终贴右。
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.33,
+              ),
+              child: Text(label, style: _identityRowTitleStyle),
             ),
-          ),
-          if (address != null || canBind)
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: Size(0, AppLayout.tapTarget(context, 44)),
-                padding: EdgeInsetsDirectional.only(
-                  start: AppLayout.scaledValue(8),
+            if (address != null)
+              Flexible(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: AppLayout.scaledValue(8),
+                  ),
+                  child: _IdentityBindingAddress(address: address),
                 ),
               ),
-              onPressed: !canAct
-                  ? null
-                  : address == null
-                  ? _onBindBackups
-                  : () => _onRebind(slot),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    address == null
-                        ? language.identityBindAction
-                        : language.identityReplaceAction,
-                  ),
-                  Icon(Icons.chevron_right, size: AppLayout.scaledValue(18)),
-                ],
+            if (action != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * 0.4,
+                ),
+                child: action,
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -4400,36 +4406,37 @@ class _MyIdPageState extends State<MyIdPage> {
     if (!_showsIdentity) return null;
     final language = Language.of(context);
     if (_state.isCitizen) return language.citizenTab;
-    final parts = _state.cidNumber?.trim().split('-');
-    if (parts != null && parts.length == 4 && parts[1].length == 5) {
-      switch (parts[1].substring(0, 4)) {
-        case kCidInstitutionCitizen:
-          return language.citizenTab;
-        case kCidInstitutionResident:
-          return language.identityResident;
-      }
-    }
-    return _hasCid ? null : language.identityVisitor;
+    return switch (_badgeCidInstitution(_state.cidNumber)) {
+      kCidInstitutionCitizen => language.citizenTab,
+      kCidInstitutionResident => language.identityResident,
+      _ => _hasCid ? null : language.identityVisitor,
+    };
   }
 
   Widget _buildIdentitySummary(BuildContext context) {
     final language = Language.of(context);
     final role = _identityRole(context);
     final cid = _showsIdentity ? _state.cidNumber?.trim() : null;
-    final badge = _showsIdentity
+    final memberLevel = context.select<ChainDataService?, String?>(
+      (service) => cid == null ? null : service?.snapshot?.memberLevel(cid),
+    );
+    final badge = cid != null && cid.isNotEmpty
         ? identityBadgeStyle(
+            cidNumber: cid,
             cidLevel: _state.cidLevel,
-            memberLevel: null,
-            membergateActive: false,
+            memberLevel: memberLevel,
+            membergateActive: memberLevel != null,
           )
         : null;
     return _IdentityCard(
+      radius: AppTheme.radiusMd,
       child: InkWell(
         key: const ValueKey('identity-overview'),
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute(builder: (_) => const _IdentityIntroductionPage()),
         ),
         child: _IdentitySettingsRow(
+          verticalPadding: 12,
           leading: badge == null
               ? SizedBox.square(dimension: AppLayout.scaledValue(36))
               : _IdentityIconTile(
@@ -4437,62 +4444,73 @@ class _MyIdPageState extends State<MyIdPage> {
                   badge: IdentityBadge(
                     style: badge,
                     size: AppLayout.scaledValue(24),
+                    tooltip: identityBadgeLabel(badge),
                   ),
                 ),
           child: Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            language.uiIdentity,
-                            style: _identityRowTitleStyle,
-                          ),
-                        ),
-                        if (_showsIdentity)
+                // 卡片加高后保留标题和胶囊的原纵向位置，右侧名称与箭头随卡片居中。
+                child: Transform.translate(
+                  offset: Offset(0, -AppLayout.scaledValue(4)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
                           Expanded(
-                            flex: 4,
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Wrap(
-                                alignment: WrapAlignment.end,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: AppLayout.scaledValue(8),
-                                runSpacing: AppLayout.scaledValue(2),
-                                children: [
-                                  _IdentityTag(tier: _state.tier),
-                                  if (role != null)
-                                    Text(role, style: _identityRowValueStyle),
-                                ],
-                              ),
+                            child: Text(
+                              language.uiIdentity,
+                              style: _identityRowTitleStyle,
                             ),
                           ),
-                      ],
-                    ),
-                    if (cid != null && cid.isNotEmpty) ...[
-                      SizedBox(height: AppLayout.scaledValue(2)),
-                      Text(
-                        language.uiIdentityCidNumber1781(
-                          formatIdentityCidText(cid),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppLayout.scaledValue(12),
-                          color: AppTheme.textTertiary,
-                        ),
+                          if (_showsIdentity)
+                            Flexible(
+                              child: _IdentityTag(
+                                kind:
+                                    badge?.kind ??
+                                    IdentityBadgeKind.anonymousCitizen,
+                              ),
+                            ),
+                        ],
                       ),
+                      if (cid != null && cid.isNotEmpty) ...[
+                        SizedBox(height: AppLayout.scaledValue(2)),
+                        Text(
+                          'CID ${formatIdentityCidText(cid)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppLayout.scaledValue(12),
+                            color: AppTheme.textTertiary,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
+              if (role != null) ...[
+                SizedBox(width: AppLayout.scaledValue(4)),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: AppLayout.scaledValue(96),
+                  ),
+                  child: Text(
+                    role,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _identityRowValueStyle,
+                  ),
+                ),
+              ],
               SizedBox(width: AppLayout.scaledValue(6)),
-              const Icon(Icons.chevron_right, color: AppTheme.textSecondary),
+              Icon(
+                Icons.chevron_right,
+                size: AppLayout.scaledValue(AppLayout.iconStandard),
+                color: AppTheme.textSecondary,
+              ),
             ],
           ),
         ),
@@ -4602,7 +4620,7 @@ class _MyIdPageState extends State<MyIdPage> {
       ),
       (
         'name',
-        Icons.badge_outlined,
+        Icons.person_outline_rounded,
         language.identityCitizenName,
         showCandidate
             ? _displayValue(
@@ -4613,7 +4631,7 @@ class _MyIdPageState extends State<MyIdPage> {
       ),
       (
         'sex',
-        Icons.person_outline_rounded,
+        Icons.wc_outlined,
         language.identitySex,
         showCandidate ? _displayValue(_state.citizenSexLabel) : null,
         AppTheme.identityCandidate,
@@ -4636,11 +4654,13 @@ class _MyIdPageState extends State<MyIdPage> {
     return [
       for (final (key, icon, title, value, color) in fields)
         _IdentityCard(
+          radius: AppTheme.radiusMd,
           child: _IdentitySettingsRow(
+            verticalPadding: 12,
             key: ValueKey('identity-detail-$key'),
             leading: _IdentityIconTile(
               color: color,
-              outline: AppTheme.identityCandidate,
+              outline: color,
               icon: icon,
             ),
             child: Row(
@@ -4710,19 +4730,87 @@ TextStyle get _identityRowValueStyle => TextStyle(
   color: AppTheme.textSecondary,
 );
 
+class _IdentityBindingAddress extends StatelessWidget {
+  const _IdentityBindingAddress({required this.address});
+
+  final String address;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style.merge(
+      _identityRowValueStyle.copyWith(fontSize: AppLayout.scaledValue(15)),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          _fitAddress(context, style, constraints.maxWidth),
+          semanticsLabel: address,
+          textDirection: TextDirection.ltr,
+          softWrap: false,
+          maxLines: 1,
+          overflow: TextOverflow.visible,
+          style: style,
+        ),
+      ),
+    );
+  }
+
+  String _fitAddress(BuildContext context, TextStyle style, double width) {
+    if (address.length <= 2) return address;
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    );
+    bool fits(String value) {
+      painter.text = TextSpan(text: value, style: style);
+      painter.layout();
+      return painter.width <= width;
+    }
+
+    try {
+      if (fits(address)) return address;
+      var start = 2;
+      var end = address.length - 1;
+      // Even the narrowest row keeps both ends; the fitted box protects the
+      // final glyph if the platform lays out text wider than measured.
+      var result = '${address[0]}…${address[address.length - 1]}';
+      while (start <= end) {
+        final count = (start + end) ~/ 2;
+        final trailing = (count + 1) ~/ 2;
+        final leading = count - trailing;
+        final shortened =
+            '${address.substring(0, leading)}…'
+            '${address.substring(address.length - trailing)}';
+        if (fits(shortened)) {
+          result = shortened;
+          start = count + 1;
+        } else {
+          end = count - 1;
+        }
+      }
+      return result;
+    } finally {
+      painter.dispose();
+    }
+  }
+}
+
 class _IdentityCard extends StatelessWidget {
-  const _IdentityCard({required this.child});
+  const _IdentityCard({required this.child, this.radius = AppTheme.radiusLg});
 
   final Widget child;
+  final double radius;
 
   @override
   Widget build(BuildContext context) => Material(
     color: AppTheme.surfaceCard,
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(
-        AppLayout.scaledValue(AppTheme.radiusLg),
-      ),
+      borderRadius: BorderRadius.circular(AppLayout.scaledValue(radius)),
       side: const BorderSide(color: AppTheme.border),
     ),
     child: child,
@@ -4765,16 +4853,18 @@ class _IdentitySettingsRow extends StatelessWidget {
     super.key,
     required this.leading,
     required this.child,
+    this.verticalPadding = 8,
   });
 
   final Widget leading;
   final Widget child;
+  final double verticalPadding;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.symmetric(
       horizontal: AppLayout.scaledValue(16),
-      vertical: AppLayout.scaledValue(8),
+      vertical: AppLayout.scaledValue(verticalPadding),
     ),
     child: Row(
       children: [
@@ -4795,30 +4885,22 @@ class _IdentityIntroductionPage extends StatelessWidget {
     final identities = [
       (
         language.identityResident,
-        MyIdTier.visitor,
-        Icons.person_outline_rounded,
-        AppTheme.identityVisitor,
+        IdentityBadgeKind.anonymousResident,
         language.identityResidentDescription,
       ),
       (
         language.citizenTab,
-        MyIdTier.visitor,
-        Icons.groups_outlined,
-        AppTheme.identityVisitor,
+        IdentityBadgeKind.anonymousCitizen,
         language.identityAnonymousCitizenDescription,
       ),
       (
         language.citizenTab,
-        MyIdTier.voting,
-        Icons.groups_outlined,
-        AppTheme.identityVoting,
+        IdentityBadgeKind.votingCitizen,
         language.identityVotingCitizenDescription,
       ),
       (
         language.citizenTab,
-        MyIdTier.candidate,
-        Icons.groups_outlined,
-        AppTheme.identityCandidate,
+        IdentityBadgeKind.candidateCitizen,
         language.identityCandidateCitizenDescription,
       ),
     ];
@@ -4836,40 +4918,44 @@ class _IdentityIntroductionPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (role, tier, icon, color, description)
-                      in identities)
+                  for (final (role, kind, description) in identities)
                     Padding(
                       padding: EdgeInsets.only(
                         bottom: AppLayout.scaledValue(12),
                       ),
                       child: _IdentityCard(
                         child: _IdentitySettingsRow(
-                          leading: _IdentityIconTile(color: color, icon: icon),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: AppLayout.scaledValue(6),
+                          verticalPadding: 20,
+                          leading: _IdentityIconTile(
+                            color: AppTheme.identityBadgeWithoutMembership,
+                            badge: IdentityBadge(
+                              style: IdentityBadgeStyle(
+                                color: AppTheme.identityBadgeWithoutMembership,
+                                kind: kind,
+                              ),
+                              size: AppLayout.scaledValue(24),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: AppLayout.scaledValue(8),
-                                  runSpacing: AppLayout.scaledValue(4),
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(role, style: _identityRowTitleStyle),
-                                    _IdentityTag(tier: tier),
-                                  ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: AppLayout.scaledValue(8),
+                                runSpacing: AppLayout.scaledValue(4),
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(role, style: _identityRowTitleStyle),
+                                  _IdentityTag(kind: kind),
+                                ],
+                              ),
+                              SizedBox(height: AppLayout.scaledValue(4)),
+                              Text(
+                                description,
+                                style: _identityRowValueStyle.copyWith(
+                                  height: 1.4,
                                 ),
-                                SizedBox(height: AppLayout.scaledValue(4)),
-                                Text(
-                                  description,
-                                  style: _identityRowValueStyle.copyWith(
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -4884,33 +4970,24 @@ class _IdentityIntroductionPage extends StatelessWidget {
   }
 }
 
-/// 身份类型胶囊：匿名金色、投票蓝色、竞选黄色，各配对应图标。 / Identity type capsule: anonymous gold, voting blue, campaign yellow, each with corresponding icons.
+/// 身份胶囊复用徽章内芯，统一使用主题绿。
 class _IdentityTag extends StatelessWidget {
-  const _IdentityTag({required this.tier});
+  const _IdentityTag({required this.kind});
 
-  final MyIdTier tier;
+  final IdentityBadgeKind kind;
 
   @override
   Widget build(BuildContext context) {
     final language = Language.of(context);
-    final (label, icon, color) = switch (tier) {
-      MyIdTier.visitor => (
-        language.identityAnonymous,
-        Icons.visibility_off_outlined,
-        AppTheme.identityVisitor,
-      ),
-      MyIdTier.voting => (
-        language.identityVoting,
-        Icons.how_to_vote_outlined,
-        AppTheme.identityVoting,
-      ),
-      MyIdTier.candidate => (
-        language.uiCampaign,
-        Icons.campaign_outlined,
-        AppTheme.gold,
-      ),
+    const color = AppTheme.primary;
+    final label = switch (kind) {
+      IdentityBadgeKind.anonymousResident ||
+      IdentityBadgeKind.anonymousCitizen => language.identityAnonymous,
+      IdentityBadgeKind.votingCitizen => language.identityVoting,
+      IdentityBadgeKind.candidateCitizen => language.uiCampaign,
     };
     return Container(
+      key: ValueKey('identity-tag-${kind.name}'),
       padding: EdgeInsets.symmetric(
         horizontal: AppLayout.scaled(context, 8),
         vertical: AppLayout.scaled(context, 3),
@@ -4923,7 +5000,11 @@ class _IdentityTag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: AppLayout.scaled(context, 12), color: color),
+          _IdentityGlyph(
+            kind: kind,
+            size: AppLayout.scaled(context, 12),
+            color: color,
+          ),
           SizedBox(width: AppLayout.scaled(context, 3)),
           Flexible(
             child: Text(
@@ -5327,69 +5408,81 @@ class _AccountOption extends StatelessWidget {
 
 // 展示身份徽章及未注册引导。 / Display identity badges and unregistered guidance.
 
-// 按已知身份及有效会员展示统一颜色和图形的身份徽章。 / Display identity badges with unified colors and graphics according to known identities and valid members.
-
-/// 公民徽章样式：无有效会员时展示身份档，有有效会员时展示会员档位。 / Citizen badge style: display the identity file when there is no valid member, and display the member file when there is a valid member.
-///
-/// 身份档配色：访客金 / 投票蓝 / 竞选红，中心为小人；会员档位配色：自由金 / 民主蓝 / / Identity file color matching: visitor gold / vote blue / campaign red, the center is villain; member file color matching: freedom gold / democracy blue /
-/// 薪火红，中心为白色对勾。徽章只负责展示，身份和会员的业务资格仍按会员独立边界 独立校验。 / The salary is red, and the center is a white hook. The badge is only responsible for display, and the identity and business qualifications of members are still verified independently according to the independent boundaries of members.
-class IdentityBadgeStyle {
-  const IdentityBadgeStyle({
-    required this.color,
-    required this.checked,
-    this.checkColor = Colors.white,
-  });
-
-  /// 扇贝底色：无有效会员取身份档，有有效会员取会员档位。 / Scallop background color: No valid member takes the identity file, and there is a valid member to get the member file.
-  final Color color;
-
-  /// true=有生效会员→显示对勾；false=只有身份/纯访客→显示小人。 / True=there is an effective member → display check mark; false=only identity/pure visitor→show villain.
-  final bool checked;
-
-  /// 对勾颜色固定白色；字段保留给绘制器统一使用。 / The check color is fixed in white; the field is reserved for the drawer to use uniformly.
-  final Color checkColor;
+/// 身份决定徽章内芯；会员档位只决定扇贝底色。
+enum IdentityBadgeKind {
+  anonymousResident,
+  anonymousCitizen,
+  votingCitizen,
+  candidateCitizen,
 }
 
-/// 链上身份档位对应颜色。 / The identity gear on the chain corresponds to the color.
-Color _identityTierColor(String? level) => switch (level) {
-  'candidate' => AppTheme.identityCandidate,
-  'voting' => AppTheme.identityVoting,
-  _ => AppTheme.identityVisitor,
-};
+class IdentityBadgeStyle {
+  const IdentityBadgeStyle({required this.color, this.kind, this.memberLevel});
 
-/// 计算徽章样式。会员必须同时满足有效态和合法档位才显示会员徽章，否则回落身份徽章。 / Calculate the badge style. Members must meet the valid status and legal gears at the same time to display the member badge, otherwise the identity badge will be returned.
+  final Color color;
+
+  /// 套餐和档位图例只画扇贝，因此没有身份内芯。
+  final IdentityBadgeKind? kind;
+  final String? memberLevel;
+}
+
+final _badgeCidPattern = RegExp(
+  r'^[A-Z0-9]{5}-(CTZN|NATP)[A-Z0-9]?-[0-9]{9}-([0-9]{4,10})$',
+);
+
+String? _badgeCidInstitution(String? cidNumber) {
+  final match = _badgeCidPattern.firstMatch(cidNumber?.trim() ?? '');
+  if (match == null) return null;
+  final yearText = match.group(2)!;
+  final year = int.parse(yearText);
+  if (year > 0xffffffff || year.toString().padLeft(4, '0') != yearText) {
+    return null;
+  }
+  return match.group(1);
+}
+
+/// 会员必须是已知档位且已生效，身份内芯在会员变化时保持不变。
 IdentityBadgeStyle? identityBadgeStyle({
+  String? cidNumber,
   required String? cidLevel,
   required String? memberLevel,
   required bool membergateActive,
 }) {
-  final membershipColor = membergateActive
+  final institution = _badgeCidInstitution(cidNumber);
+  final kind = institution == kCidInstitutionResident
+      ? IdentityBadgeKind.anonymousResident
+      : switch (cidLevel) {
+          'candidate' => IdentityBadgeKind.candidateCitizen,
+          'voting' => IdentityBadgeKind.votingCitizen,
+          _ when institution == kCidInstitutionCitizen =>
+            IdentityBadgeKind.anonymousCitizen,
+          _ => null,
+        };
+  if (kind == null) return null;
+
+  final memberColor = membergateActive
       ? membershipTierColor(memberLevel)
       : null;
   return IdentityBadgeStyle(
-    color: membershipColor ?? _identityTierColor(cidLevel),
-    checked: membershipColor != null,
-    checkColor: Colors.white,
+    kind: kind,
+    color: memberColor ?? AppTheme.identityBadgeWithoutMembership,
+    memberLevel: memberColor == null ? null : memberLevel,
   );
 }
 
-/// 徽章无障碍/提示文案。 / Badge barrier-free/prompt copy.
-String identityBadgeLabel({
-  required String? cidLevel,
-  required String? memberLevel,
-  required bool checked,
-}) {
-  final base = switch (cidLevel) {
-    'candidate' => '竞选公民',
-    'voting' => '投票公民',
-    _ => '访客',
+String identityBadgeLabel(IdentityBadgeStyle style) {
+  final identity = switch (style.kind) {
+    IdentityBadgeKind.anonymousResident => '匿名居民',
+    IdentityBadgeKind.anonymousCitizen => '匿名公民',
+    IdentityBadgeKind.votingCitizen => '投票公民',
+    IdentityBadgeKind.candidateCitizen => '竞选公民',
+    null => null,
   };
-  final membership = membershipTierName(memberLevel);
-  return checked && membership != null ? '$base · $membership' : base;
+  final membership = membershipTierName(style.memberLevel);
+  return [identity, membership].nonNulls.join(' · ');
 }
 
-/// 推特式扇贝勋章徽章（四处认证展示点共用）： / Twitter-style scallop medal badge (shared by four authentication display points):
-/// 底为身份档或会员档位色，中心 checked=白色对勾（有效会员）/ 否则=白色小人（身份）。 / The bottom is the color of the identity file or member file, and the center checked = white check (valid member) / otherwise = white villain (identity).
+/// 全 App 共用的扇贝徽章。纯色档位图例省略内芯。
 class IdentityBadge extends StatelessWidget {
   const IdentityBadge({
     super.key,
@@ -5404,32 +5497,72 @@ class IdentityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = SizedBox(
-      width: size,
-      height: size,
+    final kind = style.kind;
+    final fraction = switch (kind) {
+      IdentityBadgeKind.anonymousCitizen => 0.34,
+      IdentityBadgeKind.anonymousResident ||
+      IdentityBadgeKind.votingCitizen => 0.60,
+      IdentityBadgeKind.candidateCitizen => 0.64,
+      null => 0.0,
+    };
+    final badge = SizedBox.square(
+      dimension: size,
       child: CustomPaint(
-        painter: _RosetteBadgePainter(
-          color: style.color,
-          checked: style.checked,
-          checkColor: style.checkColor,
-        ),
+        painter: _RosetteBadgePainter(color: style.color),
+        child: kind == null
+            ? null
+            : Center(
+                child: _IdentityGlyph(
+                  kind: kind,
+                  size: size * fraction,
+                  color: Colors.white,
+                ),
+              ),
       ),
     );
-    if (tooltip.isEmpty) return badge;
-    return Tooltip(message: tooltip, child: badge);
+    return tooltip.isEmpty ? badge : Tooltip(message: tooltip, child: badge);
+  }
+}
+
+class _IdentityGlyph extends StatelessWidget {
+  const _IdentityGlyph({
+    required this.kind,
+    required this.size,
+    required this.color,
+  });
+
+  final IdentityBadgeKind kind;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = switch (kind) {
+      IdentityBadgeKind.anonymousResident => 'person-private.svg',
+      IdentityBadgeKind.votingCitizen => 'voteinfo.svg',
+      IdentityBadgeKind.candidateCitizen => 'star.svg',
+      IdentityBadgeKind.anonymousCitizen => null,
+    };
+    if (asset == null) {
+      return CustomPaint(
+        size: Size.square(size),
+        painter: _IdentityPersonPainter(color),
+      );
+    }
+    return SvgPicture.asset(
+      'packages/citizen_assets/icons/$asset',
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      excludeFromSemantics: true,
+    );
   }
 }
 
 class _RosetteBadgePainter extends CustomPainter {
-  _RosetteBadgePainter({
-    required this.color,
-    required this.checked,
-    required this.checkColor,
-  });
+  _RosetteBadgePainter({required this.color});
 
   final Color color;
-  final bool checked;
-  final Color checkColor;
 
   // 8 个花瓣圆心（24 网格坐标），围绕中心圆构成扇贝勋章。 / The center of 8 petals (24 grid coordinates) forms the scallop medal around the central circle.
   static const List<Offset> _bumps = [
@@ -5456,54 +5589,37 @@ class _RosetteBadgePainter extends CustomPainter {
       canvas.drawCircle(p(bump.dx, bump.dy), 4.3 * scale, fill);
     }
     canvas.drawCircle(center, 7.6 * scale, fill);
-
-    if (checked) {
-      final stroke = Paint()
-        ..color = checkColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2 * scale
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..isAntiAlias = true;
-      final path = Path()
-        ..moveTo(8.3 * scale, 12.2 * scale)
-        ..lineTo(10.9 * scale, 14.8 * scale)
-        ..lineTo(15.8 * scale, 9.4 * scale);
-      canvas.drawPath(path, stroke);
-    } else {
-      final white = Paint()
-        ..color = Colors.white
-        ..isAntiAlias = true;
-      // 小人：头 + 肩。 / Little man: head + shoulder.
-      canvas.drawCircle(p(12, 9.7), 2.3 * scale, white);
-      final shoulders = Path()
-        ..moveTo(7.7 * scale, 16.4 * scale)
-        ..cubicTo(
-          7.7 * scale,
-          14.0 * scale,
-          9.6 * scale,
-          12.7 * scale,
-          12 * scale,
-          12.7 * scale,
-        )
-        ..cubicTo(
-          14.4 * scale,
-          12.7 * scale,
-          16.3 * scale,
-          14.0 * scale,
-          16.3 * scale,
-          16.4 * scale,
-        )
-        ..close();
-      canvas.drawPath(shoulders, white);
-    }
   }
 
   @override
-  bool shouldRepaint(covariant _RosetteBadgePainter old) =>
-      old.color != color ||
-      old.checked != checked ||
-      old.checkColor != checkColor;
+  bool shouldRepaint(covariant _RosetteBadgePainter old) => old.color != color;
+}
+
+class _IdentityPersonPainter extends CustomPainter {
+  _IdentityPersonPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 保留原徽章小人的轮廓，按内芯的 9 点画框缩放。
+    canvas.save();
+    canvas.scale(size.width / 9);
+    canvas.translate(-7.5, -7.4);
+    final fill = Paint()..color = color;
+    canvas.drawCircle(const Offset(12, 9.7), 2.3, fill);
+    final shoulders = Path()
+      ..moveTo(7.7, 16.4)
+      ..cubicTo(7.7, 14.0, 9.6, 12.7, 12, 12.7)
+      ..cubicTo(14.4, 12.7, 16.3, 14.0, 16.3, 16.4)
+      ..close();
+    canvas.drawPath(shoulders, fill);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _IdentityPersonPainter old) =>
+      old.color != color;
 }
 
 // 统一呈现明确未注册状态的引导及公民服务入口门禁。 / Uniformly present the guidance of unregistered status and citizen service entrance access control.

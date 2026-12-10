@@ -922,8 +922,8 @@ void contactsPageTests() {
         for (final badge in tester.widgetList<IdentityBadge>(
           find.byType(IdentityBadge),
         )) {
-          expect(badge.style.checked, isTrue);
-          expect(badge.tooltip, '访客 · 自由会员');
+          expect(badge.style.memberLevel, 'freedom');
+          expect(badge.tooltip, '匿名公民 · 自由会员');
         }
         head = chain_fixture.block(104);
         await source.refresh();
@@ -931,8 +931,8 @@ void contactsPageTests() {
         for (final badge in tester.widgetList<IdentityBadge>(
           find.byType(IdentityBadge),
         )) {
-          expect(badge.style.checked, isFalse);
-          expect(badge.tooltip, '访客');
+          expect(badge.style.memberLevel, isNull);
+          expect(badge.tooltip, '匿名公民');
         }
         expect(profiles.cardReads, 0);
         expect(contacts.syncCalls, 0);
@@ -1144,7 +1144,7 @@ void contactsPageTests() {
     });
   }
 
-  testWidgets('公开资料缓存故障不阻塞通讯录且未知态不显示旧头像徽章', (tester) async {
+  testWidgets('公开资料缓存故障时保留注册身份徽章，不显示未知会员档位', (tester) async {
     final profileApi = _PendingProfileApi();
     await tester.pumpWidget(
       _page(
@@ -1163,7 +1163,9 @@ void contactsPageTests() {
     final avatar = tester.widget<ProfileAvatar>(find.byType(ProfileAvatar));
     expect(avatar.userImageSet, isTrue);
     expect(avatar.showBadge, isTrue);
-    expect(find.byType(IdentityBadge), findsNothing);
+    final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
+    expect(badge.style.memberLevel, isNull);
+    expect(badge.tooltip, '匿名公民');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

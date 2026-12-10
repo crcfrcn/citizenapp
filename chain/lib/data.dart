@@ -70,6 +70,22 @@ final class ChainDataSnapshot {
   ChainCitizenData? get own => citizens[ownCid];
   String? identityLevel(String cid) =>
       citizens[cid]?.identityLevelAt(chainNowMs);
+
+  /// 徽章展示已登记的身份类型，资格仍使用 identityLevel。
+  String? identityBadgeLevel(String cid) {
+    final identity = citizens[cid]?.identity;
+    final voting = identity?.votingIdentity;
+    if (voting == null ||
+        !CitizenIdentityChainReader.votingIdentityLayoutIsValid(voting)) {
+      return null;
+    }
+    final candidate = identity?.candidateIdentity;
+    return candidate != null &&
+            CitizenIdentityChainReader.candidateIdentityLayoutIsValid(candidate)
+        ? 'candidate'
+        : 'voting';
+  }
+
   bool memberActive(String cid) =>
       citizens[cid]?.identity != null &&
       citizens[cid]?.platform?.isEffectiveAt(chainNowMs) == true;

@@ -871,16 +871,29 @@ final class UserMembershipHost implements MembershipHost {
     required String? level,
     required String tooltip,
     double? size,
-  }) => IdentityBadge(
-    key: key,
-    style: identityBadgeStyle(
-      cidLevel: null,
+    String? cidNumber,
+    String? cidLevel,
+  }) {
+    final userStyle = identityBadgeStyle(
+      cidNumber: cidNumber,
+      cidLevel: cidLevel,
       memberLevel: level,
       membergateActive: true,
-    )!,
-    tooltip: tooltip,
-    size: size ?? 24,
-  );
+    );
+    return IdentityBadge(
+      key: key,
+      style:
+          userStyle ??
+          IdentityBadgeStyle(
+            color:
+                membershipTierColor(level) ??
+                AppTheme.identityBadgeWithoutMembership,
+            memberLevel: level,
+          ),
+      tooltip: userStyle == null ? tooltip : identityBadgeLabel(userStyle),
+      size: size ?? 24,
+    );
+  }
 
   @override
   Future<CitizenWalletStateAccount> signer(

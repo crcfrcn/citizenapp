@@ -190,11 +190,11 @@ class AppTheme {
   /// 投票中 (蓝) / Voting (blue)
   static const Color voting = Color(0xFF3B82F6);
 
-  /// 公民身份徽章色（链上身份档）：访客橙 / 投票蓝 / 竞选红。独立语义别名， / Citizenship badge color (on-chain identity file): visitor orange / vote blue / campaign red. Independent semantic alias,
-  /// 与 voting(投票中)/danger(危险)/warning(未生效) 解耦，避免撞色漂移。 / Decouple from voting/danger/warning (not effective) to avoid color drift.
+  /// 身份标签色，徽章的扇贝底色按会员档位独立选择。
   static const Color identityVisitor = gold; // 0xFFE5A100
   static const Color identityVoting = voting; // 0xFF3B82F6
   static const Color identityCandidate = danger; // 0xFFEF4444
+  static const Color identityBadgeWithoutMembership = Color(0xFF10B981);
 
   /// 已通过 (绿) / Passed (green)
   static const Color passed = Color(0xFF22C55E);

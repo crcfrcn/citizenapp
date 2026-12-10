@@ -37,6 +37,7 @@ import 'package:citizen_user/user.dart'
         FinalizedIdentityResolver,
         FinalizedRegistration,
         IdentityBadge,
+        IdentityBadgeKind,
         IdentityBadgeSnapshot,
         IdentityBadgeSnapshotStore,
         IdentityBadgeStyle,
@@ -74,6 +75,9 @@ import 'package:citizen_user/user.dart'
         startCidRegistrationFlow;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter_svg/flutter_svg.dart'
+    show SvgAssetLoader, SvgPicture, vg;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -103,8 +107,6 @@ const _mainAccount =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 const _nextAccount =
     '0x2222222222222222222222222222222222222222222222222222222222222222';
-const _mainAddressLabel = '0x11111111…111111111111111';
-const _nextAddressLabel = '0x22222222…222222222222222';
 
 const MyIdState _votingState = MyIdState(
   tier: MyIdTier.voting,
@@ -165,11 +167,75 @@ void suite84() {
 
   final overview = find.byKey(const ValueKey('identity-overview'));
   Finder slot(int slot) => find.byKey(ValueKey('identity-account-slot-$slot'));
+  void expectBindingActionAtRight(WidgetTester tester, int index) {
+    final row = slot(index);
+    final arrow = find.descendant(
+      of: row,
+      matching: find.byIcon(Icons.chevron_right),
+    );
+    expect(
+      tester.getTopRight(arrow).dx,
+      closeTo(tester.getTopRight(row).dx - AppLayout.scaledValue(16), 0.5),
+    );
+  }
+
   Finder detail(String name) => find.byKey(ValueKey('identity-detail-$name'));
   Finder inOverview(Finder matching) =>
       find.descendant(of: overview, matching: matching);
   Finder visibleCid(String cid) =>
-      inOverview(find.text('身份CID号 ${formatIdentityCidText(cid)}'));
+      inOverview(find.text('CID ${formatIdentityCidText(cid)}'));
+  Finder boundAddress(String address) => find.byWidgetPredicate(
+    (widget) => widget is Text && widget.semanticsLabel == address,
+  );
+  Finder cardFor(Finder item) => find
+      .ancestor(
+        of: item,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Material && widget.shape is RoundedRectangleBorder,
+        ),
+      )
+      .first;
+
+  void expectIdentityCapsule(WidgetTester tester, IdentityBadgeKind kind) {
+    final tag = find.byKey(ValueKey('identity-tag-${kind.name}'));
+    final decoration =
+        tester.widget<Container>(tag).decoration! as BoxDecoration;
+    expect(decoration.color, AppTheme.primary.withAlpha(20));
+    expect(
+      decoration.border,
+      Border.all(color: AppTheme.primary.withAlpha(64)),
+    );
+    final label = tester.widget<Text>(
+      find.descendant(of: tag, matching: find.byType(Text)),
+    );
+    expect(label.style?.color, AppTheme.primary);
+
+    final asset = switch (kind) {
+      IdentityBadgeKind.anonymousResident => 'person-private.svg',
+      IdentityBadgeKind.votingCitizen => 'voteinfo.svg',
+      IdentityBadgeKind.candidateCitizen => 'star.svg',
+      IdentityBadgeKind.anonymousCitizen => null,
+    };
+    if (asset == null) {
+      expect(
+        find.descendant(of: tag, matching: find.byType(CustomPaint)),
+        findsOneWidget,
+      );
+    } else {
+      final glyph = tester.widget<SvgPicture>(
+        find.descendant(of: tag, matching: find.byType(SvgPicture)),
+      );
+      expect(
+        (glyph.bytesLoader as SvgAssetLoader).assetName,
+        'packages/citizen_assets/icons/$asset',
+      );
+      expect(
+        glyph.colorFilter,
+        const ColorFilter.mode(AppTheme.primary, BlendMode.srcIn),
+      );
+    }
+  }
 
   Future<void> pumpPage(
     WidgetTester tester,
@@ -357,6 +423,11 @@ void suite84() {
         matching: find.byIcon(Icons.chevron_right),
       );
       expect(arrow, findsOneWidget);
+      expectBindingActionAtRight(tester, index);
+      expect(
+        tester.widget<Icon>(arrow).size,
+        tester.widget<Icon>(inOverview(find.byIcon(Icons.chevron_right))).size,
+      );
       expect(
         tester.getCenter(arrow).dx,
         greaterThan(
@@ -372,9 +443,13 @@ void suite84() {
       );
     }
     final label = find.descendant(of: slot(0), matching: find.text('主账户'));
-    final address = find.text(_mainAddressLabel);
+    final address = boundAddress(_mainAccount);
     final gap = tester.getTopLeft(address).dx - tester.getTopRight(label).dx;
-    expect(gap, closeTo(AppLayout.scaledValue(8), 0.1));
+    expect(gap, greaterThanOrEqualTo(AppLayout.scaledValue(8) - 0.5));
+    expect(
+      tester.getTopLeft(find.text('更换')).dx - tester.getTopRight(address).dx,
+      closeTo(gap, 0.1),
+    );
     expect(tester.widget<Text>(address).semanticsLabel, _mainAccount);
 
     service.state = MyIdState(
@@ -388,9 +463,86 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
     expect(find.widgetWithText(TextButton, '更换'), findsNWidgets(3));
-    expect(find.text(_mainAddressLabel), findsOneWidget);
-    expect(find.text(_nextAddressLabel), findsOneWidget);
-    expect(find.text('0x33333333…333333333333333'), findsOneWidget);
+    expect(boundAddress(_mainAccount), findsOneWidget);
+    expect(boundAddress(_nextAccount), findsOneWidget);
+    expect(boundAddress('0x${'33' * 32}'), findsOneWidget);
+  });
+
+  testWidgets('操作固定在右侧，主副账户地址随宽度中间截断且两侧等距', (tester) async {
+    const accounts = [
+      'w5C95Qnc8wGT4gHpWvi1Dk2DKLiZj7qTw8d4GiJFjmfpqpC65',
+      'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
+      '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    ];
+    const state = MyIdState(
+      tier: MyIdTier.visitor,
+      cidNumber: 'CN583-CTZN2-763721825-2026',
+      accounts: accounts,
+    );
+    await pumpPage(tester, state, surfaceSize: const Size(800, 600));
+    final wide = [
+      for (final account in accounts)
+        tester.widget<Text>(boundAddress(account)).data!.length,
+    ];
+
+    for (final scale in [1.0, 1.5]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(
+        tester,
+        state,
+        surfaceSize: const Size(320, 640),
+        textScale: scale,
+      );
+      for (var index = 0; index < accounts.length; index++) {
+        expectBindingActionAtRight(tester, index);
+        final account = accounts[index];
+        final address = boundAddress(account);
+        final text = tester.widget<Text>(address);
+        final visible = text.data!;
+        final parts = visible.split('…');
+        expect(text.style?.fontSize, AppLayout.scaledValue(15));
+        expect(parts, hasLength(2));
+        expect(parts.every((part) => part.isNotEmpty), isTrue);
+        expect(account.startsWith(parts.first), isTrue);
+        expect(account.endsWith(parts.last), isTrue);
+        expect(visible.length, lessThan(wide[index]));
+
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: address, matching: find.byType(RichText)),
+        );
+        final tail = paragraph.getBoxesForSelection(
+          TextSelection(
+            baseOffset: visible.length - parts.last.length,
+            extentOffset: visible.length,
+          ),
+        );
+        expect(tail, isNotEmpty);
+        expect(tail.last.right, lessThanOrEqualTo(paragraph.size.width + 0.5));
+        expect(paragraph.didExceedMaxLines, isFalse);
+
+        final label = find.descendant(
+          of: slot(index),
+          matching: find.text(index == 0 ? '主账户' : '副账户'),
+        );
+        final actionLabel = find.descendant(
+          of: slot(index),
+          matching: find.text('更换'),
+        );
+        final leftGap =
+            tester.getTopLeft(address).dx - tester.getTopRight(label).dx;
+        final rightGap =
+            tester.getTopLeft(actionLabel).dx - tester.getTopRight(address).dx;
+        expect(leftGap, greaterThanOrEqualTo(AppLayout.scaledValue(8) - 0.5));
+        expect(rightGap, closeTo(leftGap, 0.5));
+        final paintedTailEnd = paragraph.localToGlobal(
+          Offset(tail.last.right, tail.last.top),
+        );
+        expect(
+          paintedTailEnd.dx,
+          lessThanOrEqualTo(tester.getTopRight(address).dx + 0.5),
+        );
+      }
+    }
   });
 
   testWidgets('任一副账户的绑定按钮仍连续选择两个账户并只提交一次', (tester) async {
@@ -473,7 +625,7 @@ void suite84() {
         ),
         '公民',
         '匿名',
-        AppTheme.identityVisitor,
+        IdentityBadgeKind.anonymousCitizen,
       ),
       (
         const MyIdState(
@@ -482,18 +634,38 @@ void suite84() {
         ),
         '居民',
         '匿名',
-        AppTheme.identityVisitor,
+        IdentityBadgeKind.anonymousResident,
       ),
-      (_votingState, '公民', '投票', AppTheme.identityVoting),
-      (_candidateState, '公民', '竞选', AppTheme.identityCandidate),
+      (_votingState, '公民', '投票', IdentityBadgeKind.votingCitizen),
+      (_candidateState, '公民', '竞选', IdentityBadgeKind.candidateCitizen),
     ];
-    for (final (state, role, tier, color) in samples) {
+    for (final (state, role, tier, kind) in samples) {
+      const color = AppTheme.identityBadgeWithoutMembership;
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpPage(tester, state);
       final badge = inOverview(find.byType(IdentityBadge));
       expect(badge, findsOneWidget);
       expect(tester.widget<IdentityBadge>(badge).style.color, color);
-      expect(tester.widget<IdentityBadge>(badge).style.checked, isFalse);
+      expect(tester.widget<IdentityBadge>(badge).style.kind, kind);
+      expectIdentityCapsule(tester, kind);
+      final glyph = find.descendant(
+        of: badge,
+        matching: kind == IdentityBadgeKind.anonymousCitizen
+            ? find.byWidgetPredicate(
+                (widget) => widget is CustomPaint && widget.size != Size.zero,
+              )
+            : find.byType(SvgPicture),
+      );
+      final fraction = switch (kind) {
+        IdentityBadgeKind.anonymousCitizen => 0.34,
+        IdentityBadgeKind.anonymousResident ||
+        IdentityBadgeKind.votingCitizen => 0.60,
+        IdentityBadgeKind.candidateCitizen => 0.64,
+      };
+      expect(
+        tester.getSize(glyph).width,
+        closeTo(tester.getSize(badge).width * fraction, 0.01),
+      );
       final frame = find.ancestor(
         of: badge,
         matching: find.byWidgetPredicate(
@@ -518,7 +690,14 @@ void suite84() {
       final tag = inOverview(find.text(tier));
       final roleText = inOverview(find.text(role));
       final arrow = inOverview(find.byIcon(Icons.chevron_right));
+      final capsule = find
+          .ancestor(of: tag, matching: find.byType(Container))
+          .first;
       expect(tester.getCenter(tag).dx, lessThan(tester.getCenter(roleText).dx));
+      expect(
+        tester.getTopLeft(roleText).dx - tester.getTopRight(capsule).dx,
+        closeTo(AppLayout.scaledValue(4), 0.5),
+      );
       expect(
         tester.getCenter(roleText).dx,
         lessThan(tester.getCenter(arrow).dx),
@@ -526,6 +705,22 @@ void suite84() {
       expect(
         tester.getTopLeft(arrow).dx - tester.getTopRight(roleText).dx,
         closeTo(AppLayout.scaledValue(6), 0.1),
+      );
+      expect(
+        tester.getCenter(roleText).dy,
+        closeTo(tester.getCenter(arrow).dy, 0.1),
+      );
+      expect(tester.getCenter(tag).dy, lessThan(tester.getCenter(roleText).dy));
+      expect(
+        tester.getSize(overview).height,
+        greaterThanOrEqualTo(AppLayout.scaledValue(60)),
+      );
+      final shape =
+          tester.widget<Material>(cardFor(overview)).shape!
+              as RoundedRectangleBorder;
+      expect(
+        shape.borderRadius,
+        BorderRadius.circular(AppLayout.scaledValue(AppTheme.radiusMd)),
       );
     }
   });
@@ -536,22 +731,36 @@ void suite84() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(AppBar, '身份介绍'), findsOneWidget);
-    expect(find.byIcon(Icons.person_outline_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.groups_outlined), findsNWidgets(3));
+    final badges = tester.widgetList<IdentityBadge>(find.byType(IdentityBadge));
+    expect(badges.map((badge) => badge.style.kind), IdentityBadgeKind.values);
+    expect(
+      badges.map((badge) => badge.style.color),
+      everyElement(AppTheme.identityBadgeWithoutMembership),
+    );
+    for (final kind in IdentityBadgeKind.values) {
+      expectIdentityCapsule(tester, kind);
+    }
     expect(find.text('居民'), findsOneWidget);
     expect(find.text('公民'), findsNWidgets(3));
     expect(find.text('匿名'), findsNWidgets(2));
     expect(find.text('投票'), findsOneWidget);
     expect(find.text('竞选'), findsOneWidget);
     final descriptions = [
-      '永久匿名身份，无法升级为投票或竞选公民。',
-      '以匿名身份使用公民服务，可前往注册局线下办理身份升级。',
-      '登记居住选区，符合资格时可参与投票。',
-      '登记竞选所需身份资料，符合资格时可参与竞选。',
+      '居民持有独立的居民 CID',
+      '匿名公民拥有公民 CID',
+      '选区、身份状态和有效期',
+      '公民姓名、性别、出生日期和出生地',
     ];
-    final positions = descriptions
-        .map((value) => tester.getTopLeft(find.text(value)).dy)
-        .toList();
+    final positions = [
+      for (final value in descriptions)
+        tester.getTopLeft(find.textContaining(value)).dy,
+    ];
+    for (final value in descriptions) {
+      expect(
+        tester.getSize(cardFor(find.textContaining(value))).height,
+        greaterThan(AppLayout.scaledValue(80)),
+      );
+    }
     expect(positions, orderedEquals(positions.toList()..sort()));
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
@@ -559,7 +768,7 @@ void suite84() {
     expect(find.widgetWithText(TextButton, '更换'), findsOneWidget);
   });
 
-  testWidgets('七行一直存在，只有对应身份显示值，图标红框分为蓝红两组', (tester) async {
+  testWidgets('七行按身份显示值，卡片加高收圆角，图标边框与图标同色', (tester) async {
     const fields = [
       ('residence', '居住选区', '中枢省 · 固市 · 和平镇'),
       ('status', '身份状态', '正常'),
@@ -593,7 +802,21 @@ void suite84() {
           find.descendant(of: row, matching: find.text(value)),
           index < visible ? findsOneWidget : findsNothing,
         );
+        final card = cardFor(row);
+        expect(
+          tester.getSize(card).height,
+          greaterThanOrEqualTo(AppLayout.scaledValue(60)),
+        );
+        expect(
+          (tester.widget<Material>(card).shape! as RoundedRectangleBorder)
+              .borderRadius,
+          BorderRadius.circular(AppLayout.scaledValue(AppTheme.radiusMd)),
+        );
         final icon = find.descendant(of: row, matching: find.byType(Icon));
+        if (key == 'name')
+          expect(tester.widget<Icon>(icon).icon, Icons.person_outline_rounded);
+        if (key == 'sex')
+          expect(tester.widget<Icon>(icon).icon, Icons.wc_outlined);
         expect(
           tester.widget<Icon>(icon).color,
           index < 3 ? AppTheme.identityVoting : AppTheme.identityCandidate,
@@ -601,7 +824,13 @@ void suite84() {
         final tile = find.descendant(of: row, matching: find.byType(Container));
         expect(
           (tester.widget<Container>(tile).decoration! as BoxDecoration).border,
-          Border.all(color: AppTheme.identityCandidate.withAlpha(128)),
+          Border.all(
+            color:
+                (index < 3
+                        ? AppTheme.identityVoting
+                        : AppTheme.identityCandidate)
+                    .withAlpha(128),
+          ),
         );
       }
       expect(find.byIcon(Icons.fact_check_outlined), findsOneWidget);
@@ -796,7 +1025,7 @@ void suite84() {
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
     expect(inOverview(find.text('访客')), findsOneWidget);
     expect(inOverview(find.text('匿名')), findsOneWidget);
-    expect(inOverview(find.textContaining('身份CID号')), findsNothing);
+    expect(inOverview(find.textContaining('CID ')), findsNothing);
     expect(find.text('账户绑定'), findsOneWidget);
     expect(find.text('主账户'), findsOneWidget);
     expect(find.text('副账户'), findsNWidgets(2));
@@ -850,8 +1079,8 @@ void suite84() {
         .onRefresh();
     await tester.pumpAndSettle();
     expect(inOverview(find.text('居民')), findsOneWidget);
-    expect(find.text(_nextAddressLabel), findsOneWidget);
-    expect(find.text(_mainAddressLabel), findsNothing);
+    expect(boundAddress(_nextAccount), findsOneWidget);
+    expect(boundAddress(_mainAccount), findsNothing);
     service.state = const MyIdState(
       tier: MyIdTier.visitor,
       status: MyIdStatus.unknown,
@@ -862,7 +1091,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(inOverview(find.text('访客')), findsNothing);
     expect(inOverview(find.text('居民')), findsOneWidget);
-    expect(find.text(_nextAddressLabel), findsOneWidget);
+    expect(boundAddress(_nextAccount), findsOneWidget);
   });
 
   testWidgets('链读失败态右上不显示注册/更换按钮', (tester) async {
@@ -885,7 +1114,7 @@ void suite84() {
       const MyIdState(tier: MyIdTier.visitor, cidNumber: cid),
     );
     final subtitle = tester.widget<Text>(visibleCid(cid));
-    expect(subtitle.data, '身份CID号 CN000-CTZN1-000000001');
+    expect(subtitle.data, 'CID CN000-CTZN1-000000001');
     expect(subtitle.maxLines, 1);
     expect(subtitle.style?.fontSize, AppLayout.scaledValue(12));
     expect(subtitle.style?.color, AppTheme.textTertiary);
@@ -911,7 +1140,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(service.refreshes, 3);
     expect(visibleCid('CID-2026-0715'), findsOneWidget);
-    expect(find.text(_mainAddressLabel), findsOneWidget);
+    expect(boundAddress(_mainAccount), findsOneWidget);
     expect(find.widgetWithText(TextButton, '绑定'), findsNWidgets(2));
     expect(find.text('身份验证失败，请重试'), findsNothing);
   });
@@ -1378,69 +1607,85 @@ void suite86() {
 
 // 验证身份与会员徽章配色、图形和非法档位回退。 / Verify the identity and member badge color matching, graphics and illegal gear back.
 
-IdentityBadgeStyle _style(
-  String? identity,
-  String? membership, {
-  bool active = true,
-}) {
-  return identityBadgeStyle(
-    cidLevel: identity,
-    memberLevel: membership,
-    membergateActive: active,
-  )!;
-}
-
 void suite81() {
-  group('identityBadgeStyle 会员档位徽章', () {
-    test('有效会员按自由金 / 民主蓝 / 薪火红显示并带白色对勾', () {
-      final freedom = _style('candidate', 'freedom');
-      expect(freedom.color, AppTheme.identityVisitor);
-      expect(freedom.checked, isTrue);
-      expect(freedom.checkColor, Colors.white);
+  group('身份内芯与会员底色', () {
+    const residentCid = 'CN000-NATP1-000000001-2026';
+    const citizenCid = 'CN000-CTZN1-000000001-2026';
 
-      final democracy = _style('visitor', 'democracy');
-      expect(democracy.color, AppTheme.identityVoting);
-      expect(democracy.checked, isTrue);
-
-      final spark = _style('voting', 'spark');
-      expect(spark.color, AppTheme.identityCandidate);
-      expect(spark.checked, isTrue);
+    test('三款徽章 SVG 能通过 App 的矢量加载器解码', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      for (final asset in ['person-private.svg', 'voteinfo.svg', 'star.svg']) {
+        final picture = await vg.loadPicture(
+          SvgAssetLoader('packages/citizen_assets/icons/$asset'),
+          null,
+        );
+        expect(picture.size.isEmpty, isFalse);
+        picture.picture.dispose();
+      }
     });
 
-    test('无有效会员时按竞选红 / 投票蓝 / 访客金显示身份小人', () {
-      final candidate = _style('candidate', 'spark', active: false);
-      expect(candidate.color, AppTheme.identityCandidate);
-      expect(candidate.checked, isFalse);
-
-      final voting = _style('voting', null, active: false);
-      expect(voting.color, AppTheme.identityVoting);
-      expect(voting.checked, isFalse);
-
-      final visitor = _style(null, null, active: false);
-      expect(visitor.color, AppTheme.identityVisitor);
-      expect(visitor.checked, isFalse);
+    test('四种身份与会员档位独立组合', () {
+      for (final (cid, tier, kind) in [
+        (residentCid, 'visitor', IdentityBadgeKind.anonymousResident),
+        (citizenCid, 'visitor', IdentityBadgeKind.anonymousCitizen),
+        (citizenCid, 'voting', IdentityBadgeKind.votingCitizen),
+        (citizenCid, 'candidate', IdentityBadgeKind.candidateCitizen),
+      ]) {
+        for (final (level, color) in [
+          (null, AppTheme.identityBadgeWithoutMembership),
+          ('freedom', AppTheme.primary),
+          ('democracy', AppTheme.identityVoting),
+          ('spark', AppTheme.identityCandidate),
+        ]) {
+          final style = identityBadgeStyle(
+            cidNumber: cid,
+            cidLevel: tier,
+            memberLevel: level,
+            membergateActive: level != null,
+          )!;
+          expect(style.kind, kind);
+          expect(style.color, color);
+          expect(style.memberLevel, level);
+        }
+      }
     });
 
-    test('会员有效态缺少合法档位时失败关闭并回落身份徽章', () {
-      final s = _style('candidate', 'unknown');
-      expect(s.checked, isFalse);
-      expect(s.color, AppTheme.identityCandidate);
-    });
-
-    test('提示文案同时说明身份和具体会员档位', () {
-      expect(
-        identityBadgeLabel(
+    test('未生效或未知档位显示青色并保留身份内芯', () {
+      for (final (level, active) in [('spark', false), ('unknown', true)]) {
+        final style = identityBadgeStyle(
+          cidNumber: citizenCid,
           cidLevel: 'candidate',
-          memberLevel: 'spark',
-          checked: true,
+          memberLevel: level,
+          membergateActive: active,
+        )!;
+        expect(style.kind, IdentityBadgeKind.candidateCitizen);
+        expect(style.color, AppTheme.identityBadgeWithoutMembership);
+        expect(style.memberLevel, isNull);
+      }
+    });
+
+    test('无注册身份不展示徽章，提示保留身份和会员档位', () {
+      expect(
+        identityBadgeStyle(
+          cidLevel: 'visitor',
+          memberLevel: 'freedom',
+          membergateActive: true,
         ),
-        '竞选公民 · 薪火会员',
+        isNull,
       );
+      final style = identityBadgeStyle(
+        cidNumber: residentCid,
+        cidLevel: 'visitor',
+        memberLevel: 'spark',
+        membergateActive: true,
+      )!;
+      expect(identityBadgeLabel(style), '匿名居民 · 薪火会员');
       expect(
         identityBadgeLabel(
-          cidLevel: 'voting',
-          memberLevel: null,
-          checked: false,
+          const IdentityBadgeStyle(
+            kind: IdentityBadgeKind.votingCitizen,
+            color: AppTheme.identityBadgeWithoutMembership,
+          ),
         ),
         '投票公民',
       );

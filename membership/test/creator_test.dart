@@ -27,7 +27,7 @@ import '../../storage/test/database.dart';
 import '../../system/test/sdk.dart';
 import 'dart:async';
 import '../../chain/test/fixtures.dart' as f;
-import 'package:citizen_user/user.dart' show IdentityBadge, identityBadgeStyle;
+import 'package:citizen_user/user.dart' show IdentityBadge, IdentityBadgeKind;
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import '../../system/test/language.dart';
@@ -448,15 +448,8 @@ void suite71() {
       final badge = tester.widget<IdentityBadge>(
         find.byKey(const ValueKey('creator-membership-badge')),
       );
-      expect(badge.style.checked, isTrue);
-      expect(
-        badge.style.color,
-        identityBadgeStyle(
-          cidLevel: null,
-          memberLevel: level,
-          membergateActive: true,
-        )!.color,
-      );
+      expect(badge.style.color, membershipTierColor(level));
+      expect(badge.style.kind, IdentityBadgeKind.anonymousCitizen);
       expect(tester.widget<FilledButton>(getCreate()).onPressed, isNotNull);
       pending.complete(CreatorOverview.zero);
       await tester.pumpAndSettle();

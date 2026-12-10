@@ -33,6 +33,9 @@ flutter:
     - icons/copy.svg
     - icons/arrow-right-left.svg
     - icons/file-user.svg
+    - icons/person-private.svg
+    - icons/voteinfo.svg
+    - icons/star.svg
     - icons/message-square-text.svg
     - icons/scale.svg
     - icons/tank.svg

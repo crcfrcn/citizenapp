@@ -28,6 +28,8 @@ abstract interface class MembershipHost {
     required String? level,
     required String tooltip,
     double? size,
+    String? cidNumber,
+    String? cidLevel,
   });
   Future<CitizenWalletStateAccount> signer(
     MembershipIdentity identity,

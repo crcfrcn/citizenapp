@@ -1738,8 +1738,8 @@ void registerFeedPageTests() {
       // 与三个发布页共用身份栏的现行尺寸合同一致。 / It is consistent with the current size contract that shares the identity column of the three release pages.
       expect(avatar.size, 40);
       expect(avatar.borderRadius, 20);
-      expect(avatar.showBadge, isFalse);
-      expect(find.byType(IdentityBadge), findsNothing);
+      expect(avatar.showBadge, isTrue);
+      expect(find.byType(IdentityBadge), findsOneWidget);
       expect(find.text('不应显示的用户昵称'), findsNothing);
       expect(find.text(postType.label), findsNothing);
       expect(find.text('发布额度按会员套餐计'), findsNothing);

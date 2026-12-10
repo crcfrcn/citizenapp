@@ -4970,20 +4970,19 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     final radius = widget.borderRadius ?? widget.size * 0.22;
     final cidLevel = _source == null
         ? widget.cidLevel
-        : snapshot?.identityLevel(widget.seed);
+        : snapshot?.identityBadgeLevel(widget.seed);
     final memberLevel = _source == null
         ? widget.memberLevel
         : snapshot?.memberLevel(widget.seed);
     final membergateActive = _source == null
         ? widget.membergateActive
         : snapshot?.memberActive(widget.seed) == true;
-    final badge = cidLevel == null && !membergateActive
-        ? null
-        : identityBadgeStyle(
-            cidLevel: cidLevel,
-            memberLevel: memberLevel,
-            membergateActive: membergateActive,
-          );
+    final badge = identityBadgeStyle(
+      cidNumber: widget.seed,
+      cidLevel: cidLevel,
+      memberLevel: memberLevel,
+      membergateActive: membergateActive,
+    );
     final path = widget.imagePath?.trim();
     final file = path == null || path.isEmpty ? null : File(path);
     final validFile = file?.existsSync() == true;
@@ -5052,11 +5051,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
             child: IdentityBadge(
               style: badge,
               size: (widget.size * 0.34).clamp(18, 28),
-              tooltip: identityBadgeLabel(
-                cidLevel: cidLevel,
-                memberLevel: memberLevel,
-                checked: badge.checked,
-              ),
+              tooltip: identityBadgeLabel(badge),
             ),
           ),
       ],
