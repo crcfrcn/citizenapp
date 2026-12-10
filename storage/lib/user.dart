@@ -252,6 +252,10 @@ class Contact {
   late String ownerCidNumber;
   @Name('cid_number')
   late String cidNumber;
+  @Name('chain_id')
+  String? chainId;
+  @Name('genesis_hash')
+  String? genesisHash;
   @Name('contact_remark')
   String contactRemark = '';
   @Name('pending_action')

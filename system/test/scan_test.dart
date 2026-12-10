@@ -92,7 +92,7 @@ void _registerScan() {
     unawaitedPushMode(navigatorKey, signRequestCode, QrScanMode.accountTarget);
     await tester.pumpAndSettle();
     expect(find.text('二维码类型不符'), findsOneWidget);
-    expect(find.text('请扫描用户码或账户码'), findsOneWidget);
+    expect(find.text('请扫描账户码'), findsOneWidget);
   });
 
   testWidgets('签名入口拒绝账户码', (tester) async {
@@ -126,7 +126,8 @@ void _registerScan() {
       final content = kind == '用户码'
           ? CitizenQrContent.userContact(
               cidNumber: 'TEST-CID',
-              accountId: testCitizenAccountId,
+              chainId: testCitizenNetwork.chainId,
+              genesisHash: testCitizenNetwork.genesisHash,
             )
           : CitizenQrContent.userTransfer(
               requestId: 'wallet-scan-reject',

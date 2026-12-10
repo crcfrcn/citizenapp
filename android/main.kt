@@ -1504,7 +1504,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         val p=org.json.JSONObject(text(a,"input"));return when(p.getInt("kind")){
             1->CitizenQrContent.signRequest(p.getInt("action"),p.optString("signer_account_id").takeIf {it.isNotEmpty()&&it!="null"},hex(p.getString("review_payload")),p.getString("expires_at").toULong(),p.optString("request_id").takeIf {it.isNotEmpty()&&it!="null"},p.optString("request_id_prefix"))
             2->CitizenQrContent.signResponse(p.getString("request_id"),p.getString("expires_at").toULong(),p.getString("signer_account_id"),hex(p.getString("signature")),p.optString("current_account_id").takeIf {it.isNotEmpty()&&it!="null"},p.optString("current_account_signature").takeIf {it.isNotEmpty()&&it!="null"}?.let {hex(it)})
-            3->CitizenQrContent.userContact(p.getString("cid_number"),p.getString("account_id"))
+            3->CitizenQrContent.userContact(p.getString("cid_number"),p.getString("chain_id"),p.getString("genesis_hash"))
             4->CitizenQrContent.userTransfer(p.getString("request_id"),p.getString("expires_at").toULong(),p.getString("account_id"),p.getString("amount"),p.getString("symbol"),p.optString("memo"),p.getString("bank_cid_number"))
             else->throw IllegalArgumentException("Unknown QR content")
         }

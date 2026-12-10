@@ -5735,7 +5735,7 @@ void suite105() {
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
   });
 
-  testWidgets('用户码无法核验轻节点绑定时提示重试', (tester) async {
+  testWidgets('尚未保存用户码时不在展示入口生成', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5750,7 +5750,7 @@ void suite105() {
     await tester.pumpAndSettle();
 
     expect(find.byType(UserQrPage), findsNothing);
-    expect(find.text('轻节点绑定尚未核验，请刷新重试'), findsOneWidget);
+    expect(find.text('用户码尚未生成'), findsOneWidget);
   });
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets('$platform本人关注回读三项权威计数并重入缓存', (tester) async {
@@ -6540,25 +6540,15 @@ void suite106() {
 
 // 验证固定用户码的二维码、公开资料、复制及下载入口。 / Verify the QR code of the fixed user code, public information, copy and download the entrance.
 
-/// 用户码展示页（`k=3 user_contact`，固定码，多入口复用同一页）。 / User code display page (`k=3 user_contact`, fixed code, multiple entrances reuse of the same page).
-///
-/// 验证点： / Verification point:
-/// - 页面渲染公开昵称、完整 CC58 地址、复制图标和顶部下载图标 / - Page rendering public nickname, complete CC58 address, copy icon and top download icon
-/// - 复制点击不抛异常（Clipboard 在 test 环境由 services binding 静默接管） / - Copy and click without throwing exceptions (Clipboard is silently taken over by services binding in the test environment)
-/// - 下载点击进入保存流程不抛异常（单测环境 SaverGallery 无 native 实现， / - Download and click to enter the save process without throwing abnormalities (single test environment SaverGallery without native implementation,
-///   走 `_saveQr` 的 catch 兜底；不用 pumpAndSettle，保存中的进度圈永不 settle） / Use the catch fallback in _saveQr; do not use pumpAndSettle because the saving progress spinner never settles.)
-/// - 用户码输入只传CID和account_id，昵称和CC58不进SDK编码输入 / - User code input only transmits CID and account_id, nickname and CC58 do not enter SDK coding input
-/// - 本页只出用户码：不存在任何「该出哪种码」的运行时分流（账户维度走账户码页） / - This page only has the user code: there is no runtime diversion of "which code should be issued" (account dimension goes to the account code page)
+/// 用户码展示已保存的 CID 与登记链信息。
 void suite110() {
-  const accountId =
-      '0x0000000000000000000000000000000000000000000000000000000000000000';
   const cidNumber = 'CN001-CTZN-000000001-2026';
   const displayName = '晨光寻路者';
-  const qrData = '{"p":"QR_V1","k":3,"b":{"c":"$cidNumber","n":"$accountId"}}';
-  final accountAddress = citizenCc58FromAccountId(
-    testCitizenNetwork,
-    accountId,
-  );
+  const chainId = 'citizenchain-cn';
+  const genesisHash =
+      '0xabababababababababababababababababababababababababababababababab';
+  const qrData =
+      '{"p":"QR_V1","k":3,"b":{"c":"$cidNumber","chain_id":"$chainId","genesis_hash":"$genesisHash"}}';
 
   Future<void> openPage(WidgetTester tester, {bool isSelf = false}) async {
     final core = await openTestSdk();
@@ -6582,7 +6572,6 @@ void suite110() {
               qrData: qrData,
               cidNumber: cidNumber,
               displayName: displayName,
-              accountId: accountId,
               isSelf: isSelf,
             ),
           ),
@@ -6593,22 +6582,22 @@ void suite110() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('用户码页面渲染完整二维码、昵称、地址、复制与顶部下载入口', (tester) async {
+  testWidgets('用户码页面渲染完整二维码、昵称、CID、复制与顶部下载入口', (tester) async {
     await openPage(tester);
 
     expect(find.widgetWithText(AppBar, '用户码'), findsOneWidget);
     expect(find.text('二维码'), findsNothing);
     expect(find.text(displayName), findsWidgets);
-    expect(find.text(accountAddress), findsOneWidget);
+    expect(find.text(cidNumber), findsOneWidget);
     expect(find.byIcon(Icons.copy), findsOneWidget);
     expect(find.byIcon(Icons.download_outlined), findsOneWidget);
     expect(find.byType(AppQrImage), findsOneWidget);
   });
 
-  testWidgets('底部文案如实覆盖加联系人与转账两种扫码场景', (tester) async {
+  testWidgets('用户码提示扫码添加联系人', (tester) async {
     await openPage(tester);
 
-    expect(find.text('扫描此二维码可加为联系人，或向其转账'), findsOneWidget);
+    expect(find.text('扫描此二维码可添加联系人'), findsOneWidget);
   });
 
   testWidgets('本人入口标题显示我的用户码', (tester) async {
@@ -6623,14 +6612,14 @@ void suite110() {
     expect(find.textContaining('分钟内有效'), findsNothing);
   });
 
-  testWidgets('点击复制地址不抛异常', (tester) async {
+  testWidgets('复制 CID 不抛异常', (tester) async {
     await openPage(tester);
 
     await tester.tap(find.byIcon(Icons.copy));
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.text(accountAddress), findsOneWidget);
+    expect(find.text(cidNumber), findsOneWidget);
   });
 
   testWidgets('点击下载进入保存流程不抛异常', (tester) async {
@@ -6652,15 +6641,16 @@ void suite110() {
       final document = await sdk.encodeDocument(
         CitizenQrContent.userContact(
           cidNumber: cidNumber,
-          accountId: accountId,
+          chainId: chainId,
+          genesisHash: genesisHash,
         ),
       );
       expect(document.canonicalText, qrData);
       expect(document.kind, CitizenQrKind.userContact);
       expect(document.cidNumber, cidNumber);
-      expect(document.accountId, accountId);
+      expect(document.chainId, chainId);
+      expect(document.genesisHash, genesisHash);
       expect(document.canonicalText, isNot(contains(displayName)));
-      expect(document.canonicalText, isNot(contains(accountAddress)));
     } finally {
       await sdk.close();
     }

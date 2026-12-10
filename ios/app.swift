@@ -1279,7 +1279,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     switch try number(p, "kind") {
     case 1: return try .signRequest(action: UInt16(number(p, "action")), signerAccountID: p["signer_account_id"] as? String, reviewPayload: hex(text(p, "review_payload")), expiresAt: number(p, "expires_at"), requestID: p["request_id"] as? String, requestIDPrefix: p["request_id_prefix"] as? String ?? "")
     case 2: return try .signResponse(requestID: text(p, "request_id"), expiresAt: number(p, "expires_at"), signerAccountID: text(p, "signer_account_id"), signature: hex(text(p, "signature")), currentAccountID: p["current_account_id"] as? String, currentAccountSignature: (p["current_account_signature"] as? String).map(hex))
-    case 3: return try .userContact(cidNumber: text(p, "cid_number"), accountID: text(p, "account_id"))
+    case 3: return try .userContact(cidNumber: text(p, "cid_number"), chainID: text(p, "chain_id"), genesisHash: text(p, "genesis_hash"))
     case 4: return try .userTransfer(requestID: text(p, "request_id"), expiresAt: number(p, "expires_at"), accountID: text(p, "account_id"), amount: text(p, "amount"), symbol: text(p, "symbol"), memo: text(p, "memo"), bankCIDNumber: text(p, "bank_cid_number"))
     default: throw CitizenSDKError(.invalidArgument, "Unknown QR content")
     }
@@ -1321,7 +1321,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       case .signRequest(let id, let expires, let action, let signer, let payload): result.merge(["requestId": id, "expiresAt": expires, "action": action, "signerAccountId": signer as Any, "reviewPayload": payload]) { _, new in new }
       case .signResponse(let id, let expires, let signer, let signature): result.merge(["requestId": id, "expiresAt": expires, "signerAccountId": signer, "signature": signature]) { _, new in new }
       case .accountID(let id): result["accountId"] = id
-      case .userContact(let cid, let id): result.merge(["cidNumber": cid, "accountId": id]) { _, new in new }
+      case .userContact(let cid, let chain, let genesis): result.merge(["cidNumber": cid, "chainId": chain, "genesisHash": genesis]) { _, new in new }
       case .userTransfer(let id, let expires, let account, let amount, let symbol, let memo, let bank): result.merge(["requestId": id, "expiresAt": expires, "accountId": account, "amount": amount, "symbol": symbol, "memo": memo, "bankCidNumber": bank]) { _, new in new }
       }
       return try result.mapValues(wire)

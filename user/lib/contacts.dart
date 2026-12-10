@@ -4,22 +4,28 @@ part of 'user.dart';
 
 // 按CID管理联系人与私有备注，协调增量备份、合并和身份隔离。 / Manage contacts and private notes according to CID, and coordinate incremental backup, merge and identity isolation.
 
-/// 按公民号保存的联系人及其私有备注。 / Contacts saved by citizen number and their private notes.
+/// 按 CID 保存联系人、登记来源及私人备注。
 class UserContact {
   const UserContact({
     required this.cidNumber,
     required this.contactRemark,
     required this.changeVersion,
+    this.chainId,
+    this.genesisHash,
     this.deleted = false,
   });
 
   final String cidNumber;
+  final String? chainId;
+  final String? genesisHash;
   final String contactRemark;
   final int changeVersion;
   final bool deleted;
 
   factory UserContact.fromCloudJson(Map<String, dynamic> value) {
-    if (value.length != 4 ||
+    if (value.length != 6 ||
+        !value.containsKey('chain_id') ||
+        !value.containsKey('genesis_hash') ||
         value['cid_number'] is! String ||
         value['contact_remark'] is! String ||
         value['change_version'] is! int ||
@@ -29,10 +35,17 @@ class UserContact {
         value['deleted'] == true && value['contact_remark'] != '') {
       throw const FormatException('云端联系人字段无效');
     }
+    final chain = value['chain_id'];
+    final hash = value['genesis_hash'];
+    if (!UserContactService.validOrigin(chain, hash)) {
+      throw const FormatException('云端联系人来源无效');
+    }
     return UserContact(
       cidNumber: UserContactService.requireCidNumber(
         value['cid_number'] as String,
       ),
+      chainId: chain as String?,
+      genesisHash: hash as String?,
       contactRemark: validateContactRemark(value['contact_remark'] as String),
       changeVersion: value['change_version'] as int,
       deleted: value['deleted'] as bool,
@@ -264,6 +277,8 @@ class UserContactService {
 
   UserContact _view(store.Contact row) => UserContact(
     cidNumber: row.cidNumber,
+    chainId: row.chainId,
+    genesisHash: row.genesisHash,
     contactRemark: row.contactRemark,
     changeVersion: row.changeVersion,
     deleted: row.deleted,
@@ -385,6 +400,8 @@ class UserContactService {
 
   static void _cloud(store.Contact row, UserContact contact) {
     row.changeVersion = contact.changeVersion;
+    row.chainId = contact.chainId ?? row.chainId;
+    row.genesisHash = contact.genesisHash ?? row.genesisHash;
     row.contactRemark = contact.contactRemark;
     row.deleted = contact.deleted;
     row.pendingAction = '';
@@ -405,7 +422,10 @@ class UserContactService {
       return;
     }
     if (conflict) {
-      if (contact.changeVersion > row.changeVersion) _cloud(row, contact);
+      if (contact.changeVersion > row.changeVersion ||
+          unchanged && contact.changeVersion == row.changeVersion) {
+        _cloud(row, contact);
+      }
       return;
     }
     row.changeVersion = contact.changeVersion;
@@ -562,6 +582,8 @@ class UserContactService {
       final reply = await _api.saveUserContact(
         session: session,
         cidNumber: sent.cidNumber,
+        chainId: sent.chainId,
+        genesisHash: sent.genesisHash,
         contactRemark: sent.contactRemark,
         changeVersion: sent.changeVersion,
       );
@@ -576,10 +598,14 @@ class UserContactService {
         (reply['contact'] as Map).cast<String, dynamic>(),
       );
       if (confirmed.cidNumber != sent.cidNumber ||
-          confirmed.changeVersion <= sent.changeVersion ||
+          confirmed.changeVersion < sent.changeVersion ||
           !conflict &&
-              (confirmed.deleted ||
-                  confirmed.contactRemark != sent.contactRemark)) {
+              (confirmed.changeVersion == sent.changeVersion ||
+                  confirmed.deleted ||
+                  confirmed.contactRemark != sent.contactRemark ||
+                  sent.chainId != null &&
+                      (confirmed.chainId != sent.chainId ||
+                          confirmed.genesisHash != sent.genesisHash))) {
         throw const FormatException('联系人写入回执不匹配');
       }
       if (conflict) failure ??= _conflict;
@@ -598,6 +624,8 @@ class UserContactService {
           unchanged:
               saved.pendingAction == sent.pendingAction &&
               saved.contactRemark == sent.contactRemark &&
+              saved.chainId == sent.chainId &&
+              saved.genesisHash == sent.genesisHash &&
               saved.deleted == sent.deleted,
         );
         await collection.put(saved);
@@ -678,21 +706,42 @@ class UserContactService {
 
   Future<ContactImportResult> addContact({
     required String cidNumber,
+    required String chainId,
+    required String genesisHash,
     String contactRemark = '',
   }) async {
+    if (!validOrigin(chainId, genesisHash)) {
+      throw const FormatException('用户码来源无效');
+    }
     final owner = await _owner();
     final cid = requireCidNumber(cidNumber);
     final remark = normalizeContactRemark(contactRemark);
     if (cid == owner.cidNumber) {
       throw const FormatException('不能把自己加入通讯录');
     }
+    var supplemented = false;
     final result = await _write(owner, (db) async {
       final rows = db.collection<store.Contact>();
       final prior = await rows.getByOwnerCidNumberCidNumber(
         owner.cidNumber,
         cid,
       );
+      if (prior != null &&
+          prior.chainId != null &&
+          (prior.chainId != chainId || prior.genesisHash != genesisHash)) {
+        throw const SquareApiException(
+          '该公民号的登记来源与现有联系人不一致',
+          errorCode: 'contact_origin_conflict',
+        );
+      }
       if (prior != null && !_authorizedDelete(prior) && !prior.deleted) {
+        if (prior.chainId == null) {
+          prior.chainId = chainId;
+          prior.genesisHash = genesisHash;
+          prior.pendingAction = 'put';
+          await rows.put(prior);
+          supplemented = true;
+        }
         return ContactImportResult(contact: _view(prior), created: false);
       }
       final row =
@@ -700,13 +749,15 @@ class UserContactService {
           (store.Contact()
             ..ownerCidNumber = owner.cidNumber
             ..cidNumber = cid);
+      row.chainId = chainId;
+      row.genesisHash = genesisHash;
       row.contactRemark = remark;
       row.pendingAction = 'put';
       row.deleted = false;
       await rows.put(row);
       return ContactImportResult(contact: _view(row), created: true);
     });
-    if (result.created) await _afterMutation(owner);
+    if (result.created || supplemented) await _afterMutation(owner);
     return result;
   }
 
@@ -936,6 +987,16 @@ class UserContactService {
     return task;
   }
 
+  static final _chainId = RegExp(r'^[A-Za-z0-9_.-]{1,128}$');
+  static final _genesisHash = RegExp(r'^0x[0-9a-f]{64}$');
+
+  static bool validOrigin(Object? chainId, Object? genesisHash) =>
+      chainId == null && genesisHash == null ||
+      chainId is String &&
+          genesisHash is String &&
+          _chainId.hasMatch(chainId) &&
+          _genesisHash.hasMatch(genesisHash);
+
   static String requireCidNumber(String value) {
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(value)) {
       throw const FormatException('公民号无效');
@@ -973,17 +1034,33 @@ class _Owner {
       Object.hash(cidNumber, accountId, bindRev, accountRevision);
 }
 
-// 从用户码取得CID并保存联系人，再交后台同步备份。 / Get CID from the user code and save the contact, and then submit it to the background synchronous backup.
-
-/// 用户码只提供联系人 CID；本机保存后才允许后台备份。 / The user code only provides the contact CID; background backup is only allowed after the local machine is saved.
+/// 先把用户码中的 CID 和登记链信息写入本机，再交后台同步。
 Future<ContactImportResult> addUserQrContact({
   required CitizenQrDocument body,
   required UserContactService contactService,
-}) => contactService.addContact(cidNumber: body.cidNumber!);
+}) {
+  final cid = body.cidNumber;
+  final chain = body.chainId;
+  final hash = body.genesisHash;
+  if (body.kind != CitizenQrKind.userContact ||
+      cid == null ||
+      chain == null ||
+      hash == null) {
+    throw const FormatException('用户码字段不完整');
+  }
+  return contactService.addContact(
+    cidNumber: cid,
+    chainId: chain,
+    genesisHash: hash,
+  );
+}
 
 String contactImportFailure(Object error) => switch (error) {
   FormatException(:final message) => message,
   AccountSecurityException() => '本机身份状态暂不可用，请稍后重试',
+  SquareApiException(:final errorCode)
+      when errorCode == 'contact_origin_conflict' =>
+    error.message,
   SquareApiException() => SquareSessionResolution.fromError(error).message,
   _ => '联系人保存失败，请稍后重试',
 };
@@ -1334,6 +1411,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
               cache: _profileCache,
               mediaCache: _profileMediaCache,
               isCurrentIdentity: current,
+              contactCard: true,
             );
             if (!current()) return;
             if (result != null) {
@@ -2245,9 +2323,13 @@ mixin _ContactsApi on _UserTransport {
   Future<Map<String, dynamic>> saveUserContact({
     required SquareSession session,
     required String cidNumber,
+    String? chainId,
+    String? genesisHash,
     required String contactRemark,
     required int changeVersion,
   }) => putProtectedJson('/user/contacts/${Uri.encodeComponent(cidNumber)}', {
+    'chain_id': chainId,
+    'genesis_hash': genesisHash,
     'contact_remark': contactRemark,
     'change_version': changeVersion,
   }, session: session);

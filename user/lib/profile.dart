@@ -300,9 +300,10 @@ class CitizenProfileApi {
     CitizenProfileCache? cache,
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
+    bool contactCard = false,
   }) {
     final key =
-        'profile.entry.${sha256.convert(utf8.encode(jsonEncode([_client.baseUrl, binding.genesisHash, binding.cidNumber, binding.accountId, binding.bindRev, targetCid])))}';
+        'profile.entry.${sha256.convert(utf8.encode(jsonEncode([_client.baseUrl, binding.genesisHash, binding.cidNumber, binding.accountId, binding.bindRev, targetCid, if (contactCard) 'card'])))}';
     final running = _entryRefreshes[key];
     if (running != null) return running;
     late final Future<ProfileEntryRefreshResult?> task;
@@ -317,14 +318,38 @@ class CitizenProfileApi {
         }
         if (!(isCurrentIdentity?.call() ?? true)) return null;
         if (!await prefs.setInt(key, now)) throw StateError('自动刷新限速记录保存失败');
-        final resolution = await sessions.resolveSession();
-        final session = resolution.session;
+        final session = contactCard
+            ? await sessions.ensureContactSession()
+            : (await sessions.resolveSession()).session;
         if (!(isCurrentIdentity?.call() ?? true) ||
             session == null ||
             session.cidNumber != binding.cidNumber ||
             session.accountId != binding.accountId ||
             session.bindRev != binding.bindRev) {
           throw StateError('主页刷新身份尚未就绪');
+        }
+        if (contactCard) {
+          final card = await fetchCard(targetCid, session: session);
+          await session.validateCurrent();
+          if (!(isCurrentIdentity?.call() ?? true)) return null;
+          final stored = await (cache ?? const CitizenProfileCache()).read(
+            targetCid,
+          );
+          final visible = stored != null && stored.profileAt >= card.profileAt
+              ? stored
+              : card;
+          if (mediaCache != null) {
+            try {
+              await refreshCardMedia(card, session: session, cache: mediaCache);
+            } on Object {
+              // 头像请求失败时仍可展示已取得的名片。
+            }
+          }
+          if (!(isCurrentIdentity?.call() ?? true)) return null;
+          return ProfileEntryRefreshResult(
+            CitizenProfileLoadResult(visible, CitizenProfileLoadStatus.updated),
+            session,
+          );
         }
         final result = await refreshProfile(
           targetCid,
@@ -2639,7 +2664,7 @@ class _FollowsListPageState extends State<FollowsListPage> {
 /// （cid_number）；本人可读本地，他人须先通过当前主页隐私检查。 / (cid_number); I can read locally, and others must pass the privacy check of the current homepage.
 /// 资料后台校准遵守十分钟限速，访问检查不使用该窗口。 / Data background calibration obeys the ten-minute speed limit, and access check does not use this window.
 /// 关注复用登录 session 静默签名；资料远端存储不上链。链上订阅/私信/ / Pay attention to the reuse of login session and silent signature; the data is not stored on the chain. On-chain subscription/private message/
-/// 用户码与注销只消费本机已验证的当前公民号绑定。 / The user code is bound to the current citizen number that has only been verified by the user code.
+/// 用户码读取公民 App 注册时保存的码。注销使用当前服务端会话。
 class UserProfilePage extends StatefulWidget {
   /// 全部头像/联系人入口共用；拒绝时留在原页，不打开目标主页。 / All avatars/contacts are shared; stay on the original page when rejected, and do not open the target homepage.
   static Future<void> open(BuildContext context, UserProfilePage page) async {
@@ -3676,42 +3701,34 @@ class _UserProfilePageState extends State<UserProfilePage>
   }
 
   Future<void> _openUserCode() async {
-    // 用户码载荷取该永久公民号当前绑定的 account_id，供加联系人和转账使用。 / The user code load takes the account_id currently bound by the permanent citizen account for adding contacts and transferring money.
-    final source = context.read<ChainDataService?>();
-    String accountId = '';
-    try {
-      final data = await source?.ensureCitizen(widget.cidNumber);
-      final identity = data?.citizens[widget.cidNumber]?.identity;
-      if (identity != null) {
-        accountId = citizenAccountIdFromBytes(identity.accountId);
-      }
-    } on Object {
-      /* 不用缓存或服务端资料补填当前绑定。 / No need to cache or fill in the current binding with server data. */
-    }
-    if (!mounted) {
+    final identity = await _currentUser?.resolve();
+    final binding = identity?.binding;
+    if (!mounted) return;
+    if (binding == null || binding.cidNumber != widget.cidNumber) {
+      _snack('用户码尚未生成');
       return;
     }
-    if (accountId.isEmpty) {
-      _snack('轻节点绑定尚未核验，请刷新重试');
+    final store = context.read<RegistrationStore?>() ?? RegistrationStore();
+    final qrData = await store.readUserCode(binding);
+    final current = await _currentUser?.resolve();
+    if (!mounted ||
+        current?.binding?.cidNumber != binding.cidNumber ||
+        current?.binding?.genesisHash != binding.genesisHash ||
+        current?.binding?.bindRev != binding.bindRev ||
+        current?.accountId != binding.accountId) {
       return;
     }
-    final document = await context.read<CitizenSdk>().encodeDocument(
-      CitizenQrContent.userContact(
-        cidNumber: widget.cidNumber,
-        accountId: accountId,
-      ),
-    );
-    if (!mounted) {
+    if (qrData == null) {
+      _snack('用户码尚未生成');
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
         builder: (_) => UserQrPage(
-          qrData: document.canonicalText,
-          cidNumber: widget.cidNumber,
+          qrData: qrData,
+          cidNumber: binding.cidNumber,
           displayName: _displayName,
-          accountId: accountId,
-          isSelf: _isSelf,
+          isSelf: true,
         ),
       ),
     );
@@ -5088,57 +5105,29 @@ class _StableDefaultAvatar extends StatelessWidget {
   }
 }
 
-// 统一展示含永久CID及当前账户的固定用户码。 / Uniformly display the fixed user code including permanent CID and current account.
-
-/// 用户码展示页(`QR_V1 k=3 user_contact`,固定码)。 / User code display page (`QR_V1 k=3 user_contact`, fixed code).
-///
-/// 用户码表达「人」——永久 CID 与其当前绑定账户(码内不含昵称)。本人可从 / The user code expresses "people" - permanent CID and its current binding account (the code does not include the nickname). I can from
-/// “我的”背景图或用户主页进入，他人从其用户主页进入；所有入口复用本页。 / "My" background picture or user's homepage is entered, and others enter from their user's homepage; all entrances reuse this page.
-/// 只有链上 CID↔AccountId 闭环命中的身份账户才能出这张码。账户维度的展示走账户码 / Only the identity account hit by CID↔AccountId closed loop on the chain can get this code. The display of the account dimension goes to the account code
-/// (`wallet/lib/account.dart`),一笔收款请求走收款码;三者按入口分类, / (wallet/lib/account.dart); individual payment requests use payment codes. The three code types are selected by their entry points,
-/// 本页不做任何「该出哪种码」的运行时判断。 / This page does not make any runtime judgment of "which code should be issued".
-///
-/// 用户码是唯一能写入通讯录的码:通讯录关系必须锚永久 CID,不能锚会换绑的账户。 / The user code is the only code that can be written to the address book: the address book relationship must be anchored to the permanent CID, and cannot be anchored to the account that will be rebound.
+/// 展示公民 App 注册时保存的用户码。
 class UserQrPage extends StatelessWidget {
   const UserQrPage({
     super.key,
     required this.cidNumber,
     required this.displayName,
-    required this.accountId,
     required this.qrData,
     this.isSelf = false,
   });
 
-  /// SDK已编码的用户码；页面只展示，不解析或构造QR_V1。 / SDK has encoded user code; the page only displays, does not parse or construct QR_V1.
   final String qrData;
-
-  /// 永久公民身份号,身份主键。 / Permanent citizenship number, identity primary key.
   final String cidNumber;
-
-  /// 公开昵称,只作展示。 / Public nicknames are only for display.
   final String displayName;
-
-  /// CID 当前绑定的钱包账户(0x + 64hex)。 / CID's currently bound wallet account (0x + 64hex).
-  final String accountId;
-
-  /// 本人用户码显式标记“我的”；他人页面不得冒充本人。 / My user code is explicitly marked as "My"; other people's pages are not allowed to impersonate me.
   final bool isSelf;
 
-  /// 展示态 CC58 地址(account_id 为授权真源,cc58 仅用于展示与二维码载荷)。 / Display state CC58 address (account_id is the authorized source, cc58 is only used for display and QR code load).
-
   @override
-  Widget build(BuildContext context) {
-    return QrDisplayScaffold(
-      title: isSelf ? '我的用户码' : '用户码',
-      headline: displayName,
-      qrData: qrData,
-      accountAddress: citizenCc58FromAccountId(
-        context.read<CitizenNetwork>(),
-        accountId,
-      ),
-      footerText: '扫描此二维码可加为联系人，或向其转账',
-    );
-  }
+  Widget build(BuildContext context) => QrDisplayScaffold(
+    title: isSelf ? '我的用户码' : '用户码',
+    headline: displayName,
+    qrData: qrData,
+    cidNumber: cidNumber,
+    footerText: '扫描此二维码可添加联系人',
+  );
 }
 
 mixin _ProfileApi on _UserTransport {

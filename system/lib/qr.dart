@@ -17,7 +17,7 @@ import 'package:saver_gallery/saver_gallery.dart';
 
 /// 展示型二维码的共用外壳：标题、顶部大字、完整二维码、CC58 地址和底部说明。 / The common shell of the display QR code: title, large characters at the top, complete QR code, CC58 address and bottom description.
 ///
-/// 三种展示型码(用户码 / 账户码 / 收款码)共用同一套外观,只有载荷与文案不同。 / Three display codes (user code/account code/collection code) share the same set of appearance, only the load is different from the copy.
+/// 用户码展示注册时保存的载荷及公民号。
 /// 本组件不构造任何载荷,由调用方传入已序列化好的 [qrData],避免在展示层混入 / This component does not construct any load, and the serialized [qrData] is passed by the caller to avoid mixing in the display layer.
 /// 「该出哪种码」的运行时判断。 / Runtime judgment of "which code should be released".
 class QrDisplayScaffold extends StatefulWidget {
@@ -25,7 +25,7 @@ class QrDisplayScaffold extends StatefulWidget {
     super.key,
     required this.headline,
     required this.qrData,
-    required this.accountAddress,
+    required this.cidNumber,
     required this.footerText,
     this.title = '二维码',
   });
@@ -39,8 +39,8 @@ class QrDisplayScaffold extends StatefulWidget {
   /// 已序列化的 QR_V1 载荷。 / The serialized QR_V1 load.
   final String qrData;
 
-  /// 展示态 CC58 地址(可复制);account_id 才是授权真源。 / Display state CC58 address (can be copied); account_id is the authorized real source.
-  final String accountAddress;
+  /// 可复制的用户 CID。
+  final String cidNumber;
 
   /// 底部说明,必须如实覆盖该码的全部合法扫码场景。 / The bottom description must truthfully overwrite all the legal scanning scenarios of the code.
   final String footerText;
@@ -53,11 +53,11 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
   final GlobalKey _qrKey = GlobalKey();
   bool _saving = false;
 
-  void _copyAddress() {
-    Clipboard.setData(ClipboardData(text: widget.accountAddress));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(Language.of(context).uiCcAddressCopied)),
-    );
+  void _copyCid() {
+    Clipboard.setData(ClipboardData(text: widget.cidNumber));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('已复制公民号')));
   }
 
   Future<void> _saveQr() async {
@@ -141,7 +141,7 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
             ),
           ),
           SizedBox(height: AppLayout.scaled(context, 16)),
-          // 地址居中显示，复制图标浮右不抢中心。 / The address is displayed in the center, and the copy icon floats to the right without grabbing the center.
+          // CID 居中显示，复制图标位于右侧。
           Stack(
             alignment: Alignment.center,
             children: [
@@ -150,9 +150,9 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
                   horizontal: AppLayout.scaled(context, 48),
                 ),
                 child: GestureDetector(
-                  onTap: _copyAddress,
+                  onTap: _copyCid,
                   child: Text(
-                    widget.accountAddress,
+                    widget.cidNumber,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: AppLayout.scaled(context, 13),
@@ -167,13 +167,13 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
                 child: IconButton(
                   icon: Icon(Icons.copy, size: AppLayout.scaled(context, 16)),
                   color: AppTheme.textTertiary,
-                  tooltip: Language.of(context).uiCopyAddress,
+                  tooltip: '复制公民号',
                   padding: EdgeInsets.zero,
                   constraints: BoxConstraints(
                     minWidth: AppLayout.scaled(context, 24),
                     minHeight: AppLayout.scaled(context, 24),
                   ),
-                  onPressed: _copyAddress,
+                  onPressed: _copyCid,
                 ),
               ),
             ],

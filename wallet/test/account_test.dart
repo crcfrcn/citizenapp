@@ -1057,8 +1057,9 @@ void suite23() {
     final accountCode = await _sdk.encodeAccountId(wallet.accountId);
     final userCode = (await _sdk.encodeDocument(
       CitizenQrContent.userContact(
-        accountId: wallet.accountId,
         cidNumber: 'GD-CTZN1-8F3A2B',
+        chainId: testCitizenNetwork.chainId,
+        genesisHash: testCitizenNetwork.genesisHash,
       ),
     )).canonicalText;
     await tester.tap(find.byTooltip('扫码填入账户'));

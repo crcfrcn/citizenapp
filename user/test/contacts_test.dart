@@ -59,6 +59,10 @@ import 'package:http/testing.dart';
 import 'package:isar_community/isar.dart';
 import 'package:provider/provider.dart';
 
+const _originChain = 'citizenchain-cn';
+const _originHash =
+    '0xabababababababababababababababababababababababababababababababab';
+
 void main() {
   test('通讯录唯一版本和整批授权正文进入同一请求证明', () async {
     final signed = <List<int>>[];
@@ -100,6 +104,8 @@ void main() {
     await api.saveUserContact(
       session: session,
       cidNumber: cid,
+      chainId: _originChain,
+      genesisHash: _originHash,
       contactRemark: '同事',
       changeVersion: 3,
     );
@@ -120,6 +126,8 @@ void main() {
     ]);
     expect(sent[0].body, '');
     expect(jsonDecode(sent[1].body), {
+      'chain_id': _originChain,
+      'genesis_hash': _originHash,
       'contact_remark': '同事',
       'change_version': 3,
     });
@@ -318,6 +326,7 @@ class _FakeProfileApi extends CitizenProfileApi {
     CitizenProfileCache? cache,
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
+    bool contactCard = false,
   }) async {
     entryReads++;
     return null;
@@ -1493,6 +1502,7 @@ class _RestoringProfileApi extends _FakeProfileApi {
     CitizenProfileCache? cache,
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
+    bool contactCard = false,
   }) {
     requests++;
     return pending.future;
@@ -1510,6 +1520,7 @@ class _QueuedProfileApi extends _FakeProfileApi {
     CitizenProfileCache? cache,
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
+    bool contactCard = false,
   }) {
     final task = Completer<ProfileEntryRefreshResult?>();
     pending.add(task);
@@ -1660,7 +1671,15 @@ class Api extends SquareApiClient {
     reads++;
     sent.add('list');
     if (!listStarted.isCompleted) listStarted.complete();
-    final all = records.values.map((r) => Map<String, dynamic>.of(r)).toList();
+    final all = records.values
+        .map(
+          (r) => <String, dynamic>{
+            'chain_id': null,
+            'genesis_hash': null,
+            ...r,
+          },
+        )
+        .toList();
     final start = cursor == null ? 0 : int.parse(cursor);
     final end = (start + pageSize).clamp(0, all.length);
     final result = {
@@ -1680,6 +1699,8 @@ class Api extends SquareApiClient {
   Future<Map<String, dynamic>> saveUserContact({
     required SquareSession session,
     required String cidNumber,
+    String? chainId,
+    String? genesisHash,
     required String contactRemark,
     required int changeVersion,
   }) async {
@@ -1693,13 +1714,19 @@ class Api extends SquareApiClient {
     if (old != null && old['change_version'] != changeVersion) {
       return {
         'is_ok': true,
-        'contact': Map<String, dynamic>.of(old),
+        'contact': <String, dynamic>{
+          'chain_id': null,
+          'genesis_hash': null,
+          ...old,
+        },
         'conflict':
             old['deleted'] == true || old['contact_remark'] != contactRemark,
       };
     }
     final contact = {
       'cid_number': cidNumber,
+      'chain_id': chainId ?? old?['chain_id'],
+      'genesis_hash': genesisHash ?? old?['genesis_hash'],
       'contact_remark': contactRemark,
       'change_version': changeVersion + 1,
       'deleted': false,
@@ -1755,13 +1782,19 @@ class Api extends SquareApiClient {
       final old = records[cid];
       if (old != null && old['change_version'] != version) {
         results.add({
-          'contact': Map<String, dynamic>.of(old),
+          'contact': <String, dynamic>{
+            'chain_id': null,
+            'genesis_hash': null,
+            ...old,
+          },
           'conflict': old['deleted'] != true,
         });
         continue;
       }
       final row = <String, dynamic>{
         'cid_number': cid,
+        'chain_id': old?['chain_id'],
+        'genesis_hash': old?['genesis_hash'],
         'contact_remark': '',
         'change_version': version + 1,
         'deleted': true,
@@ -1841,7 +1874,12 @@ void suite122() {
         (await db.collection<store.Contact>().where().findAll()).single,
   );
   Future<void> add(UserContactService s, {String remark = '同事'}) async {
-    await s.addContact(cidNumber: 'CID-2', contactRemark: remark);
+    await s.addContact(
+      cidNumber: 'CID-2',
+      chainId: _originChain,
+      genesisHash: _originHash,
+      contactRemark: remark,
+    );
   }
 
   test('本地查看搜索所需数据不获取会话，不同步未变内容', () async {
@@ -1863,31 +1901,66 @@ void suite122() {
     expect(api.reads, 0);
     expect(sessions.calls, calls);
   });
-  test('扫码按 CID 离线落盘，重复扫到不同钱包仍保留备注', () async {
-    final s = service(automatic: false);
-    Future<ContactImportResult> scan(String accountId) => addUserQrContact(
-      contactService: s,
-      body: CitizenQrDocument(
-        kind: CitizenQrKind.userContact,
-        canonicalText: '',
+  test('断网扫码立即保存三个字段，联网后独立数据库恢复', () async {
+    final core = await openTestSdk(modules: CitizenSdkModules.qr);
+    final sender = service(automatic: false);
+    final originalDirectory = IsarCoreBootstrap.debugTestDirectoryOverride;
+    final receiverDirectory = await Directory.systemTemp.createTemp(
+      'contact_receiver_',
+    );
+    addTearDown(() async {
+      try {
+        await store.UserIsar.instance.resetForTest();
+      } finally {
+        IsarCoreBootstrap.debugTestDirectoryOverride = originalDirectory;
+        await receiverDirectory.delete(recursive: true);
+        await core.sdk.close();
+      }
+    });
+    final qr = await core.sdk.encodeDocument(
+      CitizenQrContent.userContact(
         cidNumber: 'CID-2',
-        accountId: accountId,
+        chainId: _originChain,
+        genesisHash: _originHash,
       ),
     );
-    expect((await scan('0x${'22' * 32}')).created, isTrue);
+    final decoded = await core.sdk.parseForPurpose(
+      qr.canonicalText,
+      CitizenQrScanPurpose.contact,
+    );
+    Future<ContactImportResult> scan() =>
+        addUserQrContact(contactService: sender, body: decoded.document);
+    expect((await scan()).created, isTrue);
     expect(sessions.calls, 0);
     expect(api.sent, isEmpty);
-    expect((await row()).pendingAction, 'put');
-    await s.renameContact('CID-2', '同事');
-    await s.flushPending();
+    var saved = await row();
+    expect(
+      (saved.cidNumber, saved.chainId, saved.genesisHash),
+      ('CID-2', _originChain, _originHash),
+    );
+    expect(saved.pendingAction, 'put');
+    await sender.renameContact('CID-2', '同事');
+    await sender.flushPending();
     final requests = List.of(api.sent);
-    final sessionCalls = sessions.calls;
-    final duplicate = await scan('0x${'33' * 32}');
+    final duplicate = await scan();
     expect(duplicate.created, isFalse);
     expect(duplicate.contact.contactRemark, '同事');
-    await s.flushPending();
+    await sender.flushPending();
     expect(api.sent, requests);
-    expect(sessions.calls, sessionCalls);
+    expect(api.records['CID-2']?['chain_id'], _originChain);
+    expect(api.records['CID-2']?['genesis_hash'], _originHash);
+
+    await store.UserIsar.instance.resetForTest();
+    IsarCoreBootstrap.debugTestDirectoryOverride = receiverDirectory.path;
+    final receiver = service(automatic: false);
+    expect(await receiver.getContacts(), isEmpty);
+    await receiver.sync();
+    saved = await row();
+    expect(
+      (saved.cidNumber, saved.chainId, saved.genesisHash),
+      ('CID-2', _originChain, _originHash),
+    );
+    expect(saved.contactRemark, '同事');
   });
   test('自动新增与备注修改各只上传变化项，不读取清单', () async {
     final s = service();
@@ -2071,11 +2144,21 @@ void suite122() {
   test('拒绝自身和不合法备注，未发起任何云端操作', () async {
     final s = service();
     await expectLater(
-      s.addContact(cidNumber: owner, contactRemark: ''),
+      s.addContact(
+        cidNumber: owner,
+        chainId: _originChain,
+        genesisHash: _originHash,
+        contactRemark: '',
+      ),
       throwsFormatException,
     );
     await expectLater(
-      s.addContact(cidNumber: 'CID-2', contactRemark: '朋友1'),
+      s.addContact(
+        cidNumber: 'CID-2',
+        chainId: _originChain,
+        genesisHash: _originHash,
+        contactRemark: '朋友1',
+      ),
       throwsFormatException,
     );
     expect(api.sent, isEmpty);
@@ -2084,7 +2167,12 @@ void suite122() {
   test('批量删除只签一次，备份失败重试不重签，其他副本恢复不签名', () async {
     final a = service(automatic: false);
     await add(a);
-    await a.addContact(cidNumber: 'CID-3', contactRemark: '朋友');
+    await a.addContact(
+      cidNumber: 'CID-3',
+      chainId: _originChain,
+      genesisHash: _originHash,
+      contactRemark: '朋友',
+    );
     await a.flushPending();
     await a.deleteContacts(['CID-3', 'CID-2', 'CID-2'], signer: sign);
     expect(signatures, 1);
@@ -2185,7 +2273,12 @@ void suite122() {
     await add(s);
     await s.flushPending();
     await s.deleteContact('CID-2', signer: sign);
-    await s.addContact(cidNumber: 'CID-2', contactRemark: '新备注');
+    await s.addContact(
+      cidNumber: 'CID-2',
+      chainId: _originChain,
+      genesisHash: _originHash,
+      contactRemark: '新备注',
+    );
     await s.flushPending();
     expect((await s.getContacts()).single.changeVersion, 3);
     expect((await s.getContacts()).single.contactRemark, '新备注');
@@ -2327,7 +2420,12 @@ void suite122() {
     await s.deleteContact('CID-2', signer: sign);
     boundRev = 2;
     security.revision.value++;
-    await s.addContact(cidNumber: 'CID-3', contactRemark: '朋友');
+    await s.addContact(
+      cidNumber: 'CID-3',
+      chainId: _originChain,
+      genesisHash: _originHash,
+      contactRemark: '朋友',
+    );
     await s.sync();
     expect(signatures, 1);
     expect(api.deletes, 1);
@@ -2346,7 +2444,12 @@ void suite122() {
   test('部分回执保存已完成项，剩余子集重试复用同一份签名', () async {
     final s = service(automatic: false);
     await add(s);
-    await s.addContact(cidNumber: 'CID-3', contactRemark: '朋友');
+    await s.addContact(
+      cidNumber: 'CID-3',
+      chainId: _originChain,
+      genesisHash: _originHash,
+      contactRemark: '朋友',
+    );
     await s.flushPending();
     await s.deleteContacts(['CID-2', 'CID-3'], signer: sign);
     api.partialDeleteFailure = true;

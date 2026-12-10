@@ -52,10 +52,9 @@ import 'package:citizen_user/user.dart'
 import 'package:citizen_chain/service.dart';
 import '../../chain/test/fixtures.dart' as light;
 
-
 import 'package:citizenapp/user.dart';
 import 'package:citizen_user/user.dart'
-    show UserQrPage, UserProfilePage, ProfileAvatar;
+    show UserQrPage, UserProfilePage, ProfileAvatar, RegistrationStore;
 
 import 'package:citizen_user/user.dart' show SquareSessionResolution;
 
@@ -297,6 +296,19 @@ class _VerifiedLocalBadgeStore extends _FakeIdentityBadgeSnapshotStore {
           votingIdentity: null,
         ),
       );
+}
+
+class _SavedUserCode extends RegistrationStore {
+  @override
+  Future<String?> readUserCode(IdentityBinding binding) async => jsonEncode({
+    'p': 'QR_V1',
+    'k': 3,
+    'b': {
+      'c': binding.cidNumber,
+      'chain_id': 'citizenchain-cn',
+      'genesis_hash': binding.genesisHash,
+    },
+  });
 }
 
 class _ForbiddenSessionProvider extends FakeSessionProvider {
@@ -706,8 +718,11 @@ void _registerProfile() {
     final snapshotStore = _FakeIdentityBadgeSnapshotStore();
     final wallet = _testWallet;
     await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
+      MultiProvider(
+        providers: [
+          Provider<CitizenNetwork>.value(value: testCitizenNetwork),
+          Provider<RegistrationStore>.value(value: _SavedUserCode()),
+        ],
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
           child: TestLanguageApp(
@@ -850,7 +865,9 @@ void _registerProfile() {
 
     final readsBeforeRename = reads.length;
     await tester.runAsync(() async {
-      final changed = sdk.events.where((event) => event is CitizenSdkWalletChanged).first;
+      final changed = sdk.events
+          .where((event) => event is CitizenSdkWalletChanged)
+          .first;
       wallet = await sdk
           .renameWallet(
             expectedRevision: wallet.revision,

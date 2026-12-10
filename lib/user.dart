@@ -28,7 +28,7 @@ import 'package:citizen_user/user.dart'
 
 import 'package:citizen_user/user.dart' show SquareSessionProvider;
 import 'package:citizen_user/user.dart'
-    show UserQrPage, UserProfilePage, ProfileAvatar;
+    show UserQrPage, UserProfilePage, ProfileAvatar, RegistrationStore;
 
 import 'package:citizen_user/user.dart'
     show DmPolicy, ProfileVisibility, SquareApiClient;
@@ -468,22 +468,37 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   Future<void> _openMyUserCode() async {
-    final identity = await _resolveOwnedIdentity();
-    if (!mounted || identity == null) return;
-    final document = await context.read<CitizenSdk>().encodeDocument(
-      CitizenQrContent.userContact(
-        cidNumber: identity.cidNumber.trim(),
-        accountId: identity.accountId,
-      ),
-    );
+    final identity = await _currentUserContext.resolve();
+    final binding = identity?.binding;
     if (!mounted) return;
+    if (binding == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('用户码尚未生成')));
+      return;
+    }
+    final store = context.read<RegistrationStore?>() ?? RegistrationStore();
+    final qrData = await store.readUserCode(binding);
+    final current = await _currentUserContext.resolve();
+    if (!mounted ||
+        current?.binding?.cidNumber != binding.cidNumber ||
+        current?.binding?.genesisHash != binding.genesisHash ||
+        current?.binding?.bindRev != binding.bindRev ||
+        current?.accountId != binding.accountId) {
+      return;
+    }
+    if (qrData == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('用户码尚未生成')));
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => UserQrPage(
-          qrData: document.canonicalText,
-          cidNumber: identity.cidNumber.trim(),
+          qrData: qrData,
+          cidNumber: binding.cidNumber,
           displayName: _nickname,
-          accountId: identity.accountId,
           isSelf: true,
         ),
       ),

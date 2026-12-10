@@ -207,7 +207,8 @@ class MyIdService {
            ((id) => chain!.getAccountBalance(id, forceRefresh: true)),
        _nowProvider = nowProvider ?? _beijingNow,
        _cidYearProvider = cidYearProvider ?? _utcYear,
-       _history = history {
+       _history = history,
+       _registrationNetwork = chain?.network {
     _identityTransaction =
         identityTransaction ??
         CitizenIdentityTransaction(
@@ -250,6 +251,7 @@ class MyIdService {
   final FinalizedIdentityResolver _identityResolver;
   late final CitizenIdentityTransaction _identityTransaction;
   final CitizenSdk? _history;
+  final CitizenNetwork? _registrationNetwork;
   Future<void> Function(Map<String, dynamic>)? _registrationCheckpoint;
 
   final CitizenIdentityChainReader _chainReader;
@@ -615,8 +617,10 @@ class MyIdService {
     )) {
       throw const AccountSecurityException('链上注册副账户与本次授权不一致');
     }
+    final binding = await _bindingForFinalizedIdentity(finalized);
     _registrationFinalized[resolvedBindAccountId] = FinalizedRegistration(
-      binding: await _bindingForFinalizedIdentity(finalized),
+      binding: binding,
+      chainId: _registrationChainId(binding),
       blockHash: transaction.blockHash,
       txHash: transaction.txHash,
     );
@@ -1228,6 +1232,15 @@ class MyIdService {
 
   Future<String> registrationChainScope() => _getGenesisHash();
 
+  String? _registrationChainId(IdentityBinding binding) {
+    final network = _registrationNetwork;
+    if (network == null) return null;
+    if (network.genesisHash != binding.genesisHash) {
+      throw const RegistrationException('身份登记结果与 SDK 所连接的链不一致');
+    }
+    return network.chainId;
+  }
+
   /// 恢复只查询finalized双向绑定；链读失败直接上抛，不伪装未注册。 / Restore only query finalized two-way binding; chain reading failure directly up, no disguise unregistered.
   Future<FinalizedRegistration?> readRegistrationIdentity(
     String accountId, {
@@ -1256,6 +1269,7 @@ class MyIdService {
     final saved = _registrationFinalized[accountId];
     return FinalizedRegistration(
       binding: binding,
+      chainId: _registrationChainId(binding),
       blockHash: saved?.binding.cidNumber == binding.cidNumber
           ? saved!.blockHash
           : (await _getFinalizedHead()).hash,
@@ -2702,6 +2716,16 @@ Future<bool> _showCidRegistration(
           ),
           canRetryChain: service.canRetryRegistration,
         );
+        if (!sheetContext.mounted || !context.mounted) {
+          return const RegistrationSubmitOutcome.failure('注册弹窗已关闭');
+        }
+        final sessions = context.read<SquareSessionProvider>();
+        final sdk = context.read<CitizenSdk>();
+        final session = await sessions.registerCurrentDevice();
+        if (session == null) {
+          throw const RegistrationException('公民 App 用户登记尚未完成');
+        }
+        await coordinator.store.issueUserCode(result, session, sdk);
         return RegistrationSubmitOutcome.success(
           '身份CID号 已注册:${formatIdentityCidText(result.binding.cidNumber)}',
         );
@@ -3727,19 +3751,19 @@ class RegistrationCoordinator {
         (saved.binding.cidNumber != binding.cidNumber ||
             saved.binding.accountId != binding.accountId ||
             saved.binding.genesisHash != binding.genesisHash ||
-            saved.binding.bindRev != binding.bindRev)) {
+            saved.binding.bindRev != binding.bindRev ||
+            saved.chainId != null && saved.chainId != finalized.chainId)) {
       throw const RegistrationException('已确认的链绑定发生变化', code: 'identityChanged');
     }
-    finalized = saved ?? finalized;
-    if (saved == null) {
+    if (saved == null || saved.chainId == null && finalized.chainId != null) {
       final next = (record ?? RegistrationRecord(context: context)).next(
         finalized: finalized,
       );
       await store.save(record, next);
-      record = next;
       await guard();
+      return finalized;
     }
-    return finalized;
+    return saved;
   }
 }
 
@@ -3845,18 +3869,30 @@ class FinalizedRegistration {
     required this.binding,
     required this.blockHash,
     this.txHash,
+    this.chainId,
   });
   final IdentityBinding binding;
   final String blockHash;
   final String? txHash;
+  final String? chainId;
   Map<String, Object?> toJson() => {
     'binding': binding.toJson(),
+    if (chainId case final id?) 'chain_id': id,
     'block_hash': blockHash,
     'tx_hash': txHash,
   };
   factory FinalizedRegistration.fromJson(Map<String, dynamic> value) {
-    registrationFields(value, {'binding', 'block_hash', 'tx_hash'});
+    registrationFields(value, {
+      'binding',
+      'block_hash',
+      'tx_hash',
+      if (value.containsKey('chain_id')) 'chain_id',
+    });
     final block = registrationText(value, 'block_hash'), tx = value['tx_hash'];
+    final chainId = value['chain_id'];
+    if (chainId != null && (chainId is! String || chainId.isEmpty)) {
+      throw const FormatException('链注册结果的链 ID 无效');
+    }
     if (!RegExp(r'^0x[0-9a-f]{64}$').hasMatch(block) ||
         (tx != null &&
             (tx is! String || !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(tx))) ||
@@ -3870,6 +3906,7 @@ class FinalizedRegistration {
       binding: binding,
       blockHash: block,
       txHash: tx as String?,
+      chainId: chainId as String?,
     );
   }
 }
@@ -4048,11 +4085,75 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
 // 通过受保护原子通道保存真实注册交易事实。 / Save the actual registration transaction facts through the protected atomic channel.
 
-/// 原子保存真实链交易事实；复用原保护通道，不处理任何服务端登记能力。 / Atomically save actual on-chain transaction facts using the existing protected channel; do not handle any server-registration capability.
+/// 保存注册检查点及公民 App 注册完成后生成的用户码。
 class RegistrationStore {
   RegistrationStore({SystemProtectedRecordStore? records})
     : _records = records ?? SystemProtectedRecordStore.registration;
   final SystemProtectedRecordStore _records;
+
+  static String _userCodeKey(IdentityBinding binding) =>
+      jsonEncode(['user_code', binding.genesisHash, binding.cidNumber]);
+
+  Future<String?> readUserCode(IdentityBinding binding) =>
+      _records.read(_userCodeKey(binding));
+
+  /// 恢复链登记已落盘、服务端会话稍后才确认的用户码签发。
+  Future<void> resumeUserCode(
+    IdentityBinding binding,
+    SquareSession session,
+    CitizenSdk sdk,
+  ) async {
+    if (await readUserCode(binding) != null) return;
+    final raw = await _records.read(
+      jsonEncode([binding.genesisHash, binding.accountId]),
+    );
+    if (raw == null) return;
+    final result = RegistrationRecord.decode(raw).finalized;
+    if (result == null ||
+        result.chainId == null ||
+        result.binding.cidNumber != binding.cidNumber ||
+        result.binding.accountId != binding.accountId ||
+        result.binding.genesisHash != binding.genesisHash ||
+        result.binding.bindRev != binding.bindRev) {
+      return;
+    }
+    await issueUserCode(result, session, sdk);
+  }
+
+  Future<void> issueUserCode(
+    FinalizedRegistration registration,
+    SquareSession session,
+    CitizenSdk sdk,
+  ) async {
+    final binding = registration.binding;
+    final chainId = registration.chainId;
+    if (chainId == null ||
+        session.cidNumber != binding.cidNumber ||
+        session.accountId != binding.accountId ||
+        session.bindRev != binding.bindRev) {
+      throw const RegistrationException('公民 App 登记回执与身份登记结果不一致');
+    }
+    await session.validateCurrent();
+    final key = _userCodeKey(binding);
+    if (await _records.read(key) != null) return;
+    final document = await sdk.encodeDocument(
+      CitizenQrContent.userContact(
+        cidNumber: binding.cidNumber,
+        chainId: chainId,
+        genesisHash: binding.genesisHash,
+      ),
+    );
+    await session.validateCurrent();
+    if (!await _records.compareAndSet(
+          key,
+          expected: null,
+          next: document.canonicalText,
+        ) &&
+        await _records.read(key) != document.canonicalText) {
+      throw StateError('用户码保存失败');
+    }
+  }
+
   Future<RegistrationRecord?> read(RegistrationContext context) async {
     final raw = await _records.read(context.recordKey);
     if (raw == null) return null;

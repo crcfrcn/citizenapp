@@ -1,7 +1,5 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-// ignore_for_file: experimental_member_use
-
 part of 'user.dart';
 
 // **************************************************************************
@@ -13280,38 +13278,48 @@ const ContactSchema = CollectionSchema(
   name: r'contact',
   id: 213978983763356937,
   properties: {
-    r'change_version': PropertySchema(
+    r'chain_id': PropertySchema(
       id: 0,
+      name: r'chain_id',
+      type: IsarType.string,
+    ),
+    r'change_version': PropertySchema(
+      id: 1,
       name: r'change_version',
       type: IsarType.long,
     ),
     r'cid_number': PropertySchema(
-      id: 1,
+      id: 2,
       name: r'cid_number',
       type: IsarType.string,
     ),
     r'contact_remark': PropertySchema(
-      id: 2,
+      id: 3,
       name: r'contact_remark',
       type: IsarType.string,
     ),
     r'delete_batch': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'delete_batch',
       type: IsarType.string,
     ),
+    r'genesis_hash': PropertySchema(
+      id: 5,
+      name: r'genesis_hash',
+      type: IsarType.string,
+    ),
     r'is_deleted': PropertySchema(
-      id: 4,
+      id: 6,
       name: r'is_deleted',
       type: IsarType.bool,
     ),
     r'owner_cid': PropertySchema(
-      id: 5,
+      id: 7,
       name: r'owner_cid',
       type: IsarType.string,
     ),
     r'pending_action': PropertySchema(
-      id: 6,
+      id: 8,
       name: r'pending_action',
       type: IsarType.string,
     ),
@@ -13357,9 +13365,21 @@ int _contactEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.chainId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.cidNumber.length * 3;
   bytesCount += 3 + object.contactRemark.length * 3;
   bytesCount += 3 + object.deleteBatch.length * 3;
+  {
+    final value = object.genesisHash;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.ownerCidNumber.length * 3;
   bytesCount += 3 + object.pendingAction.length * 3;
   return bytesCount;
@@ -13371,13 +13391,15 @@ void _contactSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeLong(offsets[0], object.changeVersion);
-  writer.writeString(offsets[1], object.cidNumber);
-  writer.writeString(offsets[2], object.contactRemark);
-  writer.writeString(offsets[3], object.deleteBatch);
-  writer.writeBool(offsets[4], object.deleted);
-  writer.writeString(offsets[5], object.ownerCidNumber);
-  writer.writeString(offsets[6], object.pendingAction);
+  writer.writeString(offsets[0], object.chainId);
+  writer.writeLong(offsets[1], object.changeVersion);
+  writer.writeString(offsets[2], object.cidNumber);
+  writer.writeString(offsets[3], object.contactRemark);
+  writer.writeString(offsets[4], object.deleteBatch);
+  writer.writeString(offsets[5], object.genesisHash);
+  writer.writeBool(offsets[6], object.deleted);
+  writer.writeString(offsets[7], object.ownerCidNumber);
+  writer.writeString(offsets[8], object.pendingAction);
 }
 
 Contact _contactDeserialize(
@@ -13387,14 +13409,16 @@ Contact _contactDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = Contact();
-  object.changeVersion = reader.readLong(offsets[0]);
-  object.cidNumber = reader.readString(offsets[1]);
-  object.contactRemark = reader.readString(offsets[2]);
-  object.deleteBatch = reader.readString(offsets[3]);
+  object.chainId = reader.readStringOrNull(offsets[0]);
+  object.changeVersion = reader.readLong(offsets[1]);
+  object.cidNumber = reader.readString(offsets[2]);
+  object.contactRemark = reader.readString(offsets[3]);
+  object.deleteBatch = reader.readString(offsets[4]);
+  object.genesisHash = reader.readStringOrNull(offsets[5]);
   object.rowId = id;
-  object.deleted = reader.readBool(offsets[4]);
-  object.ownerCidNumber = reader.readString(offsets[5]);
-  object.pendingAction = reader.readString(offsets[6]);
+  object.deleted = reader.readBool(offsets[6]);
+  object.ownerCidNumber = reader.readString(offsets[7]);
+  object.pendingAction = reader.readString(offsets[8]);
   return object;
 }
 
@@ -13406,18 +13430,22 @@ P _contactDeserializeProp<P>(
 ) {
   switch (propertyId) {
     case 0:
-      return (reader.readLong(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 1:
-      return (reader.readString(offset)) as P;
+      return (reader.readLong(offset)) as P;
     case 2:
       return (reader.readString(offset)) as P;
     case 3:
       return (reader.readString(offset)) as P;
     case 4:
-      return (reader.readBool(offset)) as P;
-    case 5:
       return (reader.readString(offset)) as P;
+    case 5:
+      return (reader.readStringOrNull(offset)) as P;
     case 6:
+      return (reader.readBool(offset)) as P;
+    case 7:
+      return (reader.readString(offset)) as P;
+    case 8:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -13759,6 +13787,168 @@ extension ContactQueryWhere on QueryBuilder<Contact, Contact, QWhereClause> {
 
 extension ContactQueryFilter
     on QueryBuilder<Contact, Contact, QFilterCondition> {
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'chain_id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'chain_id',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> chainIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterFilterCondition> changeVersionEqualTo(
     int value,
   ) {
@@ -14257,6 +14447,169 @@ extension ContactQueryFilter
     });
   }
 
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'genesis_hash',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'genesis_hash',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> genesisHashIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'genesis_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition>
+  genesisHashIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'genesis_hash', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterFilterCondition> rowIdEqualTo(Id value) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -14627,6 +14980,18 @@ extension ContactQueryLinks
     on QueryBuilder<Contact, Contact, QFilterCondition> {}
 
 extension ContactQuerySortBy on QueryBuilder<Contact, Contact, QSortBy> {
+  QueryBuilder<Contact, Contact, QAfterSortBy> sortByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterSortBy> sortByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterSortBy> sortByChangeVersion() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'change_version', Sort.asc);
@@ -14675,6 +15040,18 @@ extension ContactQuerySortBy on QueryBuilder<Contact, Contact, QSortBy> {
     });
   }
 
+  QueryBuilder<Contact, Contact, QAfterSortBy> sortByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterSortBy> sortByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterSortBy> sortByDeleted() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'is_deleted', Sort.asc);
@@ -14714,6 +15091,18 @@ extension ContactQuerySortBy on QueryBuilder<Contact, Contact, QSortBy> {
 
 extension ContactQuerySortThenBy
     on QueryBuilder<Contact, Contact, QSortThenBy> {
+  QueryBuilder<Contact, Contact, QAfterSortBy> thenByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterSortBy> thenByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterSortBy> thenByChangeVersion() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'change_version', Sort.asc);
@@ -14759,6 +15148,18 @@ extension ContactQuerySortThenBy
   QueryBuilder<Contact, Contact, QAfterSortBy> thenByDeleteBatchDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'delete_batch', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterSortBy> thenByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterSortBy> thenByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -14813,6 +15214,14 @@ extension ContactQuerySortThenBy
 
 extension ContactQueryWhereDistinct
     on QueryBuilder<Contact, Contact, QDistinct> {
+  QueryBuilder<Contact, Contact, QDistinct> distinctByChainId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'chain_id', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Contact, Contact, QDistinct> distinctByChangeVersion() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'change_version');
@@ -14843,6 +15252,14 @@ extension ContactQueryWhereDistinct
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'delete_batch', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QDistinct> distinctByGenesisHash({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'genesis_hash', caseSensitive: caseSensitive);
     });
   }
 
@@ -14880,6 +15297,12 @@ extension ContactQueryProperty
     });
   }
 
+  QueryBuilder<Contact, String?, QQueryOperations> chainIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'chain_id');
+    });
+  }
+
   QueryBuilder<Contact, int, QQueryOperations> changeVersionProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'change_version');
@@ -14901,6 +15324,12 @@ extension ContactQueryProperty
   QueryBuilder<Contact, String, QQueryOperations> deleteBatchProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'delete_batch');
+    });
+  }
+
+  QueryBuilder<Contact, String?, QQueryOperations> genesisHashProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'genesis_hash');
     });
   }
 

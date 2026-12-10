@@ -570,10 +570,13 @@ class SquareSessionProvider implements MembershipSessionProvider {
     SquareApiClient? client,
     MlsAuthenticationSource? authentication,
     CidBusinessGate? cidBusinessGate,
+    Future<void> Function(IdentityBinding, SquareSession)?
+    onRegistrationSession,
   }) : _client = client ?? SquareApiClient(),
        _accountSecurity = accountSecurity,
        _currentUserContext = currentUserContext,
-       _cidBusinessGate = cidBusinessGate {
+       _cidBusinessGate = cidBusinessGate,
+       _onRegistrationSession = onRegistrationSession {
     _sessionAuthentication =
         authentication ??
         MlsAuthentication(
@@ -595,6 +598,9 @@ class SquareSessionProvider implements MembershipSessionProvider {
   Future<mls.MlsAuthenticationProof> Function(mls.MlsAuthenticationRequest)?
   _createMlsProof;
   final CidBusinessGate? _cidBusinessGate;
+  final Future<void> Function(IdentityBinding, SquareSession)?
+  _onRegistrationSession;
+  SquareSession? _registrationSessionSeen;
   final Map<(String, int, bool), Future<SquareSession?>> _sessionFlights = {};
   final Set<(String, String, int)> _blockedAuthorization = {};
   MlsAuthenticationSource get authentication => _sessionAuthentication;
@@ -647,7 +653,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
   Future<SquareSession?> ensureSession() => _ensureSession();
 
   Future<SquareSession?> ensureContactSession() =>
-      _ensureSession(allowWalletAuthorization: false);
+      _ensureSession(allowWalletAuthorization: false, recoverBinding: false);
 
   /// 聊天消费本机已经核验的绑定，缺失时由身份页负责恢复。 / The binding that has been verified by the chat consumption machine is missing, and the identity page is responsible for restoring it.
   Future<SquareSession?> ensureChatSession() =>
@@ -814,6 +820,13 @@ class SquareSessionProvider implements MembershipSessionProvider {
         '目标会话期间身份已变化',
         code: 'identityChanged',
       );
+    }
+    final registrationSession = _onRegistrationSession;
+    if (registrationSession != null &&
+        !identical(_registrationSessionSeen, session)) {
+      await registrationSession(binding, session);
+      await requireCurrent();
+      _registrationSessionSeen = session;
     }
     return session;
   }

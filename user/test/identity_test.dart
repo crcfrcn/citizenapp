@@ -3166,6 +3166,53 @@ void suite92() {
     );
     expect(await File('${root.path}/registration.json.part').exists(), false);
   });
+  test('公民 App 注册会话确认后保存原登记链用户码，重开读取相同字节', () async {
+    final codeStore = store();
+    final sdk = await openTestSdk(modules: CitizenSdkModules.qr);
+    addTearDown(sdk.sdk.close);
+    final evidence = chainResult();
+    final binding = evidence.binding;
+    final finalized = FinalizedRegistration(
+      binding: binding,
+      blockHash: evidence.blockHash,
+      txHash: evidence.txHash,
+      chainId: 'registration-chain',
+    );
+    SquareSession session(String cid) => SquareSession(
+      sessionToken: 'public-registration-fixture',
+      cidNumber: cid,
+      accountId: binding.accountId,
+      bindRev: binding.bindRev,
+      deviceId: 'ab' * 32,
+      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+    );
+    await expectLater(
+      codeStore.issueUserCode(finalized, session('wrong-cid'), sdk.sdk),
+      throwsA(isA<RegistrationException>()),
+    );
+    expect(await codeStore.readUserCode(binding), isNull);
+    await codeStore.issueUserCode(
+      finalized,
+      session(binding.cidNumber),
+      sdk.sdk,
+    );
+    final saved = await store().readUserCode(binding);
+    expect(jsonDecode(saved!), {
+      'p': 'QR_V1',
+      'k': 3,
+      'b': {
+        'c': binding.cidNumber,
+        'chain_id': 'registration-chain',
+        'genesis_hash': binding.genesisHash,
+      },
+    });
+    await codeStore.issueUserCode(
+      finalized,
+      session(binding.cidNumber),
+      sdk.sdk,
+    );
+    expect(await store().readUserCode(binding), saved);
+  });
   test('链账户自然键不因切机构绕过交易；跨链隔离，损坏和链接拒绝', () async {
     await store().save(null, record());
     final c = registrationContext();

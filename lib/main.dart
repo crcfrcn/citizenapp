@@ -356,6 +356,17 @@ Future<Widget> _initializeApplication() async {
       client: squareApiClient,
       authentication: authentication,
       cidBusinessGate: cidBusinessGate,
+      onRegistrationSession: (binding, session) async {
+        try {
+          await registrationCoordinator.store.resumeUserCode(
+            binding,
+            session,
+            citizenSdk,
+          );
+        } on Object {
+          AppLog.d('user_code_registration_pending');
+        }
+      },
     );
 
     identityService = MyIdService(

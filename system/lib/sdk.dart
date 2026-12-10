@@ -1960,6 +1960,8 @@ final class CitizenQrDocument {
     this.signRequest,
     this.algorithmHint,
     this.cidNumber,
+    this.chainId,
+    this.genesisHash,
     this.amount,
     this.symbol,
     this.memo,
@@ -1989,6 +1991,8 @@ final class CitizenQrDocument {
 
   /// Core返回的只读用途事实；App不得自行拼表或更改导入允许集。 / The read-only use fact returned by Core; the App is not allowed to assemble the table or change the import permission set by itself.
   final String? cidNumber;
+  final String? chainId;
+  final String? genesisHash;
   final String? amount;
   final String? symbol;
   final String? memo;
@@ -2092,11 +2096,13 @@ final class CitizenQrContent {
   });
   factory CitizenQrContent.userContact({
     required String cidNumber,
-    required String accountId,
+    required String chainId,
+    required String genesisHash,
   }) => CitizenQrContent._({
     'kind': 3,
     'cid_number': cidNumber,
-    'account_id': accountId,
+    'chain_id': chainId,
+    'genesis_hash': genesisHash,
   });
   factory CitizenQrContent.userTransfer({
     required String requestId,
@@ -5170,6 +5176,8 @@ CitizenQrDocument _readQr(Object? raw) {
         ? null
         : _integer(v['algorithmHint']),
     cidNumber: v['cidNumber'] as String?,
+    chainId: v['chainId'] as String?,
+    genesisHash: v['genesisHash'] as String?,
     amount: v['amount'] as String?,
     symbol: v['symbol'] as String?,
     memo: v['memo'] as String?,
