@@ -6,7 +6,6 @@ import 'package:citizen_membership/membership.dart';
 
 import 'package:citizen_chain/service.dart';
 import '../../chain/test/fixtures.dart' as light;
-import 'dart:async';
 import 'fixtures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,14 +15,12 @@ import '../../system/test/language.dart';
 
 class _Resources extends Fake implements SubscriptionService {
   int calls = 0;
-  Completer<SquareResourceAuthorization>? pending;
   @override
   Future<SquareResourceAuthorization> authorizeResources(
     SquareSession session, {
     bool forceRefresh = false,
   }) async {
     calls++;
-    if (pending != null) return pending!.future;
     return MembershipApi.decodeResourceAuthorization(
       resourceAuthorizationFixture(allowed: false),
     );
@@ -37,9 +34,8 @@ void main() {
     'democracy': '民主会员',
     'spark': '薪火会员',
   }.entries) {
-    testWidgets('${entry.value}在套餐等待及失败时直接显示链上档名', (tester) async {
-      final resources = _Resources()
-        ..pending = Completer<SquareResourceAuthorization>();
+    testWidgets('${entry.value}只用已有本机会员快照展示档名', (tester) async {
+      final resources = _Resources();
       final sessions = ResourceSessions();
       final reader = light.Reader()
         ..behavior = (a, b, c, d) async => light.snapshot(
@@ -57,6 +53,8 @@ void main() {
         getAccount: () async => sessions.session.accountId,
       );
       addTearDown(source.close);
+      await source.refresh();
+      final reads = reader.calls.length;
       await tester.pumpWidget(
         TestLanguageApp(
           home: MembershipPage(
@@ -70,11 +68,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(resources.calls, 1);
-      expect(find.text('${entry.value} · 链上到期自动续费'), findsOneWidget);
-      expect(find.text('会员 · 链上到期自动续费'), findsNothing);
-      resources.pending!.completeError(StateError('测试资源暂不可用'));
-      await tester.pumpAndSettle();
+      expect(resources.calls, 0);
+      expect(reader.calls.length, reads);
       expect(find.text('${entry.value} · 链上到期自动续费'), findsOneWidget);
       expect(find.text('会员 · 链上到期自动续费'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -82,7 +77,7 @@ void main() {
     });
   }
 
-  testWidgets('会员页使用轻节点会员，服务端仅交付规则和用量', (tester) async {
+  testWidgets('三档固定价及标语圆点首屏显示，开页只读缓存', (tester) async {
     final resources = _Resources(), sessions = ResourceSessions();
     final reader = light.Reader();
     reader.behavior = (a, b, c, d) async => light.snapshot(
@@ -99,6 +94,8 @@ void main() {
       getAccount: () async => sessions.session.accountId,
     );
     addTearDown(source.close);
+    await source.refresh();
+    final reads = reader.calls.length;
     await tester.pumpWidget(
       TestLanguageApp(
         home: MembershipPage(
@@ -112,7 +109,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(resources.calls, 1);
+    expect(resources.calls, 0);
+    expect(reader.calls.length, reads);
     expect(find.text('会员｜订阅'), findsOneWidget);
     expect(find.textContaining('待接入'), findsNothing);
     expect(source.snapshot!.block.number, BigInt.from(103));
@@ -140,6 +138,33 @@ void main() {
       for (final text in headerText) {
         expect(text.style?.color?.withValues(alpha: 1), Colors.white);
       }
+    }
+    for (final (level, amount) in [
+      ('freedom', '1,999.00 元'),
+      ('democracy', '5,999.00 元'),
+      ('spark', '59,999.00 元'),
+    ]) {
+      final header = find.byKey(ValueKey('membership-colored-header-$level'));
+      expect(
+        find.descendant(of: header, matching: find.text(amount)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('membership-tier-card-$level')),
+          matching: find.widgetWithText(FilledButton, amount),
+        ),
+        findsNothing,
+      );
+      final slot = tester.widget<SizedBox>(
+        find.byKey(ValueKey('membership-motto-dot-$level-0')),
+      );
+      final dot = tester.widget<Container>(
+        find.byKey(ValueKey('membership-motto-dot-shape-$level-0')),
+      );
+      expect(slot.width, AppLayout.scaledValue(11));
+      expect(dot.constraints!.minWidth, AppLayout.scaledValue(3));
+      expect(dot.constraints!.minHeight, AppLayout.scaledValue(3));
     }
     expect(find.text('取消订阅'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());

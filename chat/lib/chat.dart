@@ -40,6 +40,7 @@ import 'package:citizen_user/user.dart'
         ProfilePresentation;
 import 'package:citizen_user/user.dart' show ProfileAvatar, UserProfilePage;
 import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_user/user.dart' show allowCidActionOrOpenRegistration;
 import 'package:citizen_wallet/account.dart' show showWalletQrDialog;
 import 'package:crypto/crypto.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';

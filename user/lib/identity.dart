@@ -1719,7 +1719,13 @@ interface class CidBusinessGate {
       if (snapshot == null) {
         await _synchronize(verified);
         _currentUser.invalidate();
-        return const CidBusinessDecision(CidBusinessStatus.unregistered);
+        final refreshed = await _currentUser.resolve();
+        return CidBusinessDecision(
+          refreshed?.accountId == current.accountId &&
+                  refreshed?.binding == null
+              ? CidBusinessStatus.unregistered
+              : CidBusinessStatus.unavailable,
+        );
       }
 
       // 只同步已验证的公开绑定；原有单源负责通知会话和聊天身份变更。 / Only synchronize verified public bindings; the original single source is responsible for notifying session and chat identity changes.
@@ -2473,68 +2479,198 @@ Future<bool> startCidRegistrationFlow(
   MyIdService? myIdService,
   ValueChanged<bool>? onSubmitting,
   Future<void> Function(BuildContext, String)? openTopup,
+}) => _startCidRegistration(
+  context,
+  myIdService: myIdService,
+  onSubmitting: onSubmitting,
+  openTopup: openTopup,
+);
+
+final _registrationNavigators = <NavigatorState>{};
+
+Future<bool> _startCidRegistration(
+  BuildContext context, {
+  MyIdService? myIdService,
+  CurrentUser? confirmedVisitor,
+  ValueChanged<bool>? onSubmitting,
+  Future<void> Function(BuildContext, String)? openTopup,
 }) async {
-  late final MyIdService service;
-  if (myIdService != null) {
-    service = myIdService;
-  } else {
-    final sdk = context.read<CitizenSdk>();
-    service =
-        context.read<MyIdService?>() ??
-        MyIdService(
-          wallet: sdk,
-          signing: sdk,
-          chain: sdk,
-          transactions: sdk,
-          history: sdk,
-          accountSecurity: context.read<AccountSecurityService>(),
-          currentUserContext: context.read<CurrentUserContext>(),
-          identityResolver: context.read<FinalizedIdentityResolver>(),
-          sessionProvider: context.read<SquareSessionProvider>(),
-          onChatBindingChanged: (binding, {required existingOnly}) =>
-              UserNavigation.convergeChatBinding(
-                context,
-                binding,
-                existingOnly: existingOnly,
-              ),
-        );
-  }
-  // 已有身份CID号先恢复公开绑定与服务准备，绝不打开注册面板或Turnstile。 / If you already have an identity CID number, restore the public binding and service preparation first, and never open the registration panel or Turnstile.
+  if (!context.mounted) return false;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (!_registrationNavigators.add(navigator)) return false;
   try {
-    final verified = await context.read<FinalizedIdentityResolver>().resolve();
+    final revision = context.read<AccountSecurityService?>()?.revision;
+    final expectedRevision = revision?.value;
+    CurrentUser? current = confirmedVisitor;
+    if (current == null) {
+      try {
+        current = await context.read<CurrentUserContext?>()?.resolve();
+      } on Object {
+        // The finalized resolver can recover an unavailable local identity.
+      }
+    }
+    if (!context.mounted) return false;
+
+    final service =
+        myIdService ??
+        context.read<MyIdService?>() ??
+        _registrationService(context);
+    final resolver = context.read<FinalizedIdentityResolver>();
+    if (current != null &&
+        current.isUnregistered &&
+        revision?.value == expectedRevision) {
+      return await _showCidRegistration(
+        context,
+        service: service,
+        visitor: FinalizedIdentity(
+          accountId: current.accountId,
+          accountAddress: current.accountAddress,
+          snapshot: null,
+          walletRevision: current.walletRevision,
+          identityRevision: expectedRevision,
+        ),
+        assertVisitorCurrent: resolver.assertCurrent,
+        onSubmitting: onSubmitting,
+        openTopup: openTopup,
+      );
+    }
+
+    final verified = await resolver.resolve();
     if (verified == null) return false;
     await service.synchronizeIdentity(verified);
     if (!context.mounted) return false;
     if (verified.isRegistered) {
       return await ensureCidRegisteredOrPrompt(context, myIdService: service);
     }
+    return await _showCidRegistration(
+      context,
+      service: service,
+      visitor: FinalizedIdentity(
+        accountId: verified.accountId,
+        accountAddress: verified.accountAddress,
+        snapshot: null,
+        walletRevision: verified.walletRevision,
+        identityRevision: revision?.value,
+      ),
+      assertVisitorCurrent: verified.walletRevision == null
+          ? null
+          : resolver.assertCurrent,
+      onSubmitting: onSubmitting,
+      openTopup: openTopup,
+    );
   } on Object catch (error) {
     if (context.mounted) {
       _showSnack(context, _describeError(error), isError: true);
     }
     return false;
+  } finally {
+    _registrationNavigators.remove(navigator);
   }
-  final List<CitizenWalletStateAccount> accounts;
+}
+
+MyIdService _registrationService(BuildContext context) {
+  final sdk = context.read<CitizenSdk>();
+  return MyIdService(
+    wallet: sdk,
+    signing: sdk,
+    chain: sdk,
+    transactions: sdk,
+    history: sdk,
+    accountSecurity: context.read<AccountSecurityService>(),
+    currentUserContext: context.read<CurrentUserContext>(),
+    identityResolver: context.read<FinalizedIdentityResolver>(),
+    sessionProvider: context.read<SquareSessionProvider>(),
+    onChatBindingChanged: (binding, {required existingOnly}) =>
+        UserNavigation.convergeChatBinding(
+          context,
+          binding,
+          existingOnly: existingOnly,
+        ),
+  );
+}
+
+/// Routes the registration-enabled entry points without starting their protected action for a visitor.
+Future<bool> allowCidActionOrOpenRegistration(
+  BuildContext context, {
+  CurrentUserContext? currentUserContext,
+  VoidCallback? onRegistered,
+}) async {
   try {
-    accounts = await service.listBindableAccounts();
-  } on Exception catch (error) {
+    final revision = context.read<AccountSecurityService?>()?.revision;
+    final expectedRevision = revision?.value;
+    final users = currentUserContext ?? context.read<CurrentUserContext?>();
+    final current = await users?.resolve();
     if (!context.mounted) return false;
-    _showSnack(context, _describeError(error), isError: true);
-    return false;
+    if (revision?.value != expectedRevision) {
+      _showSnack(context, '当前用户已变化，请重试', isError: true);
+      return false;
+    }
+    if (current != null && current.binding?.accountId == current.accountId) {
+      return true;
+    }
+
+    final visitor = current?.isUnregistered == true ? current : null;
+    if (visitor == null) {
+      final decision = await context.read<CidBusinessGate?>()?.resolve();
+      if (!context.mounted) return false;
+      switch (decision?.status) {
+        case CidBusinessStatus.ready:
+          return true;
+        case CidBusinessStatus.unregistered:
+          break;
+        case CidBusinessStatus.noWallet:
+          _showSnack(context, Language.of(context).uiPleaseAddAWallet);
+          return false;
+        case CidBusinessStatus.unavailable:
+        case null:
+          _showSnack(context, '暂时无法验证身份，请稍后重试', isError: true);
+          return false;
+      }
+    }
+    final registered = await _startCidRegistration(
+      context,
+      confirmedVisitor: visitor,
+    );
+    if (registered && context.mounted) onRegistered?.call();
+  } on Object {
+    if (context.mounted) {
+      _showSnack(context, '暂时无法验证身份，请稍后重试', isError: true);
+    }
   }
-  if (!context.mounted) return false;
+  return false;
+}
+
+Future<bool> _showCidRegistration(
+  BuildContext context, {
+  required MyIdService service,
+  required FinalizedIdentity visitor,
+  Future<void> Function(FinalizedIdentity)? assertVisitorCurrent,
+  ValueChanged<bool>? onSubmitting,
+  Future<void> Function(BuildContext, String)? openTopup,
+}) async {
   final registered = await showRegisterIdentitySheet(
     context,
-    accounts: accounts,
+    loadAccounts: () async {
+      final accounts = await service.listBindableAccounts();
+      if (accounts.firstOrNull?.accountId != visitor.accountId) {
+        throw const AccountSecurityException('当前用户已变化，请重新打开注册弹窗');
+      }
+      return accounts;
+    },
     openTopup: openTopup,
     onSubmit: (sheetContext, choice) async {
       onSubmitting?.call(true);
       try {
-        final coordinator = context.read<RegistrationCoordinator>();
+        await assertVisitorCurrent?.call(visitor);
         final guard = await service.registrationGuard(
           choice.bindAccountId,
           backups: choice.backups,
         );
+        await assertVisitorCurrent?.call(visitor);
+        if (!sheetContext.mounted || !context.mounted) {
+          return const RegistrationSubmitOutcome.failure('注册弹窗已关闭');
+        }
+        final coordinator = context.read<RegistrationCoordinator>();
         final registration = RegistrationContext(
           accountId: choice.bindAccountId,
           orgCode: choice.institution,
@@ -2767,10 +2903,11 @@ final class RegistrationSubmitOutcome {
 
 /// 注册身份面板在真人验证、链交易和失败后保持挂载；正常流程只在成功或主动取消时关闭。 / The registration identity panel remains mounted after real-life verification, chain transactions and failure; the normal process is only closed when it is successful or actively canceled.
 /// 外层 WalletGate 在钱包被清空时仍可主动清栈回初始化页。 / The outer WalletGate can still actively clear the stack back to the initialization page when the wallet is emptied.
-/// [accounts] 来自 WalletGate 已放行的钱包；充值只进入本页选择的绑定账户。 / [Accounts] From the wallet released by WalletGate; recharge only enters the binding account selected on this page.
+/// 钱包目录可在弹窗出现后加载；充值仍使用面板选中的主账户。
 Future<bool?> showRegisterIdentitySheet(
   BuildContext context, {
-  required List<CitizenWalletStateAccount> accounts,
+  List<CitizenWalletStateAccount> accounts = const [],
+  Future<List<CitizenWalletStateAccount>> Function()? loadAccounts,
   required Future<RegistrationSubmitOutcome> Function(
     BuildContext sheetContext,
     RegisterChoice choice,
@@ -2785,6 +2922,7 @@ Future<bool?> showRegisterIdentitySheet(
     enableDrag: false,
     builder: (_) => RegisterIdentitySheet(
       accounts: accounts,
+      loadAccounts: loadAccounts,
       onSubmit: onSubmit,
       openTopup: openTopup,
     ),
@@ -2794,12 +2932,14 @@ Future<bool?> showRegisterIdentitySheet(
 class RegisterIdentitySheet extends StatefulWidget {
   const RegisterIdentitySheet({
     super.key,
-    required this.accounts,
+    this.accounts = const [],
+    this.loadAccounts,
     required this.onSubmit,
     this.openTopup,
   });
 
   final List<CitizenWalletStateAccount> accounts;
+  final Future<List<CitizenWalletStateAccount>> Function()? loadAccounts;
   final Future<RegistrationSubmitOutcome> Function(
     BuildContext sheetContext,
     RegisterChoice choice,
@@ -2816,9 +2956,11 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   String? _error;
   bool _needsTopup = false;
   String _institution = kCidInstitutionCitizen;
-  late final List<CitizenWalletStateAccount> _hotAccounts;
-  late final List<CitizenWalletStateAccount> _coldAccounts;
-  late String _bindAccountId;
+  List<CitizenWalletStateAccount> _hotAccounts = const [];
+  List<CitizenWalletStateAccount> _coldAccounts = const [];
+  String _bindAccountId = '';
+  bool _loadingAccounts = false;
+  String? _accountsError;
   final List<String?> _backups = [null, null];
 
   bool get _ready =>
@@ -2829,7 +2971,36 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   @override
   void initState() {
     super.initState();
-    final sortedAccounts = [...widget.accounts]
+    final loadAccounts = widget.loadAccounts;
+    if (loadAccounts == null) {
+      _setAccounts(widget.accounts);
+    } else {
+      _loadingAccounts = true;
+      unawaited(_loadAccounts(loadAccounts));
+    }
+  }
+
+  Future<void> _loadAccounts(
+    Future<List<CitizenWalletStateAccount>> Function() loadAccounts,
+  ) async {
+    try {
+      final accounts = await loadAccounts();
+      if (!mounted) return;
+      setState(() {
+        _setAccounts(accounts);
+        _loadingAccounts = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingAccounts = false;
+        _accountsError = _describeError(error);
+      });
+    }
+  }
+
+  void _setAccounts(List<CitizenWalletStateAccount> accounts) {
+    final sortedAccounts = [...accounts]
       ..sort(
         (a, b) => (a.accountIndex ?? 0x7fffffff).compareTo(
           b.accountIndex ?? 0x7fffffff,
@@ -2887,6 +3058,7 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final accountGroupGap = AppLayout.scaled(context, AppLayout.spaceLg);
     return PopScope(
       // 人验和链交易期间不允许系统返回关闭面板；空闲时可主动取消。 / During the verification and chain transaction, the system is not allowed to return to close the panel; it can be actively canceled when it is idle.
       canPop: !_submitted,
@@ -2934,8 +3106,10 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                     TextButton(
                       style: TextButton.styleFrom(
                         alignment: Alignment.center,
+                        // Keep the total padding so the title row keeps its height.
                         padding: EdgeInsets.only(
-                          top: AppLayout.scaled(context, 16),
+                          top: AppLayout.scaled(context, 10),
+                          bottom: AppLayout.scaled(context, 6),
                         ),
                         minimumSize: const Size(
                           AppLayout.minimumTapTarget,
@@ -2980,49 +3154,45 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                   onTap: () =>
                       setState(() => _institution = kCidInstitutionResident),
                 ),
-                SizedBox(height: AppLayout.scaled(context, 16)),
-                const _SectionLabel('主账户（本机热钱包）'),
-                SizedBox(height: AppLayout.scaled(context, 8)),
-                if (_hotAccounts.isEmpty) const Text('请先创建本机热钱包账户'),
-                ..._hotAccounts.map(
-                  (account) => Padding(
-                    padding: EdgeInsets.only(
-                      bottom: AppLayout.scaled(context, 8),
-                    ),
-                    child: _AccountRadio(
-                      account: account,
-                      selected: _bindAccountId == account.accountId,
-                      onTap: () {
-                        if (_submitted) return;
-                        setState(() => _bindAccountId = account.accountId);
-                      },
-                    ),
-                  ),
-                ),
-                if (_coldAccounts.length < 2) const Text('请先导入两个不同的冷钱包账户'),
-                for (var slot = 0; slot < _backups.length; slot++)
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('register-backup-$slot-$_bindAccountId'),
-                    initialValue: _backups[slot],
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: '副账户 ${slot + 2}'),
-                    items: [
-                      for (final account in _coldAccounts)
-                        if (account.accountId != _bindAccountId &&
-                            account.accountId != _backups[1 - slot])
-                          DropdownMenuItem(
-                            value: account.accountId,
-                            child: Text(
-                              account.cc58Address,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                    ],
-                    onChanged: _submitted || _coldAccounts.isEmpty
+                SizedBox(height: accountGroupGap),
+                if (_loadingAccounts)
+                  const LinearProgressIndicator()
+                else if (_accountsError case final error?)
+                  Text(error, style: const TextStyle(color: AppTheme.danger))
+                else ...[
+                  _RegisterAccountDropdown(
+                    key: const ValueKey('register-main-account'),
+                    title: '主账户（热钱包）',
+                    accounts: _hotAccounts,
+                    selectedId: _bindAccountId,
+                    onSelected: _submitted
                         ? null
-                        : (value) => setState(() => _backups[slot] = value),
+                        : (value) => setState(() => _bindAccountId = value),
                   ),
-                SizedBox(height: AppLayout.scaled(context, 16)),
+                  for (var slot = 0; slot < _backups.length; slot++) ...[
+                    SizedBox(height: accountGroupGap),
+                    _RegisterAccountDropdown(
+                      key: ValueKey('register-backup-$slot-$_bindAccountId'),
+                      title: '副账户（冷钱包）',
+                      accounts: [
+                        for (final account in _coldAccounts)
+                          if (account.accountId != _bindAccountId &&
+                              account.accountId != _backups[1 - slot])
+                            account,
+                      ],
+                      selectedId: _backups[slot],
+                      onSelected: _submitted
+                          ? null
+                          : (value) => setState(() => _backups[slot] = value),
+                    ),
+                  ],
+                  if (_hotAccounts.isEmpty || _coldAccounts.length < 2) ...[
+                    SizedBox(height: AppLayout.scaled(context, 8)),
+                    if (_hotAccounts.isEmpty) const Text('请先创建本机热钱包账户'),
+                    if (_coldAccounts.length < 2) const Text('请先导入两个不同的冷钱包账户'),
+                  ],
+                ],
+                SizedBox(height: accountGroupGap * 2),
                 if (_error != null) ...[
                   Text(
                     identityCidUiText(_error!),
@@ -3105,8 +3275,11 @@ class _TypeOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ? AppTheme.primary : AppTheme.border;
+    final radius = BorderRadius.circular(
+      AppLayout.scaled(context, AppTheme.radiusMd),
+    );
     return InkWell(
-      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+      borderRadius: radius,
       onTap: onTap,
       child: Container(
         width: double.infinity,
@@ -3118,7 +3291,7 @@ class _TypeOption extends StatelessWidget {
                   AppTheme.surfaceCard,
                 )
               : AppTheme.surfaceCard,
-          borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+          borderRadius: radius,
           border: Border.all(color: color, width: selected ? 2 : 1),
         ),
         child: Row(
@@ -3176,88 +3349,195 @@ class _TypeOption extends StatelessWidget {
   }
 }
 
-/// 绑定账户单选行:账户名 + 序号 + 短地址。 / Binding account single selection line: account name + serial number + short address.
-class _AccountRadio extends StatelessWidget {
-  const _AccountRadio({
-    required this.account,
-    required this.selected,
-    required this.onTap,
+class _RegisterAccountDropdown extends StatefulWidget {
+  const _RegisterAccountDropdown({
+    super.key,
+    required this.title,
+    required this.accounts,
+    required this.selectedId,
+    required this.onSelected,
   });
 
-  final CitizenWalletStateAccount account;
-  final bool selected;
-  final VoidCallback onTap;
+  final String title;
+  final List<CitizenWalletStateAccount> accounts;
+  final String? selectedId;
+  final ValueChanged<String>? onSelected;
 
-  String get _shortAddress {
-    final value = account.cc58Address;
-    if (value.length <= 18) return value;
-    return '${value.substring(0, 8)}…${value.substring(value.length - 8)}';
+  @override
+  State<_RegisterAccountDropdown> createState() =>
+      _RegisterAccountDropdownState();
+}
+
+class _RegisterAccountDropdownState extends State<_RegisterAccountDropdown> {
+  bool _expanded = false;
+
+  Future<void> _openAccounts(
+    BuildContext fieldContext, {
+    required double inset,
+  }) async {
+    final field = fieldContext.findRenderObject()! as RenderBox;
+    final overlayContext = Navigator.of(fieldContext).overlay!.context;
+    final overlay = overlayContext.findRenderObject()! as RenderBox;
+    final fieldRect =
+        field.localToGlobal(Offset.zero, ancestor: overlay) & field.size;
+    final safeArea = MediaQuery.paddingOf(overlayContext);
+    final preferredHeight = widget.accounts.length * kMinInteractiveDimension;
+    // Leave space for the menu shadow and keep the field visible on either side.
+    final gap = AppLayout.scaled(fieldContext, AppLayout.spaceSm);
+    final above = fieldRect.top - safeArea.top - 2 * gap;
+    final below =
+        overlay.size.height - fieldRect.bottom - safeArea.bottom - 2 * gap;
+    final openBelow = below >= preferredHeight || below >= above;
+    final availableHeight = openBelow ? below : above;
+    if (availableHeight <= 0) return;
+    final menuHeight = preferredHeight.clamp(0.0, availableHeight);
+    final top = openBelow
+        ? fieldRect.bottom + gap
+        : fieldRect.top - gap - menuHeight;
+
+    setState(() => _expanded = true);
+    final accountId = await showMenu<String>(
+      context: fieldContext,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(fieldRect.left, top, fieldRect.width, 0),
+        Offset.zero & overlay.size,
+      ),
+      constraints: BoxConstraints(
+        minWidth: fieldRect.width,
+        maxWidth: fieldRect.width,
+        maxHeight: menuHeight,
+      ),
+      initialValue: widget.selectedId,
+      menuPadding: EdgeInsets.zero,
+      items: [
+        for (final account in widget.accounts)
+          PopupMenuItem(
+            key: ValueKey('register-account-option-${account.accountId}'),
+            value: account.accountId,
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: _RegisterAccountLine(account: account),
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _expanded = false);
+    if (accountId != null) widget.onSelected?.call(accountId);
   }
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppTheme.primary : AppTheme.border;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.all(AppLayout.scaled(context, 12)),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceCard,
-          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-          border: Border.all(color: color, width: selected ? 2 : 1),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: selected ? AppTheme.primary : AppTheme.textTertiary,
-              size: AppLayout.scaled(context, 20),
-            ),
-            SizedBox(width: AppLayout.scaled(context, 12)),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      account.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppLayout.scaled(context, 14),
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+    final inset = AppLayout.scaled(context, AppLayout.spaceMd);
+    final outline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppLayout.scaled(context, 10)),
+      borderSide: const BorderSide(color: AppTheme.border),
+      gapPadding: 0,
+    );
+    final selected = widget.accounts
+        .where((account) => account.accountId == widget.selectedId)
+        .firstOrNull;
+    final enabled = widget.onSelected != null && widget.accounts.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionLabel(widget.title),
+        SizedBox(height: AppLayout.scaled(context, AppLayout.spaceSm)),
+        Builder(
+          builder: (context) => Semantics(
+            label: widget.title,
+            button: true,
+            enabled: enabled,
+            expanded: _expanded,
+            child: InkWell(
+              borderRadius: outline.borderRadius,
+              onTap: enabled && !_expanded
+                  ? () => _openAccounts(context, inset: inset)
+                  : null,
+              child: InputDecorator(
+                isFocused: _expanded,
+                decoration: InputDecoration(
+                  enabled: enabled,
+                  border: outline,
+                  enabledBorder: outline,
+                  focusedBorder: outline.copyWith(
+                    borderSide: const BorderSide(
+                      color: AppTheme.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: inset,
+                    vertical: inset,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: selected == null
+                          ? const Text(
+                              '请选择账户',
+                              style: TextStyle(color: AppTheme.textTertiary),
+                            )
+                          : _RegisterAccountLine(account: selected),
+                    ),
+                    SizedBox(width: inset),
+                    RotatedBox(
+                      quarterTurns: _expanded ? 1 : 0,
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: AppLayout.scaled(context, AppLayout.iconStandard),
+                        color: enabled
+                            ? AppTheme.textSecondary
+                            : AppTheme.textTertiary,
                       ),
                     ),
-                  ),
-                  SizedBox(width: AppLayout.scaled(context, 8)),
-                  Text(
-                    '#${account.accountIndex}',
-                    style: TextStyle(
-                      fontSize: AppLayout.scaled(context, 12),
-                      color: AppTheme.textTertiary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            Text(
-              _shortAddress,
-              style: TextStyle(
-                fontSize: AppLayout.scaled(context, 11),
-                fontFamily: 'monospace',
-                color: AppTheme.textSecondary,
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
+}
+
+class _RegisterAccountLine extends StatelessWidget {
+  const _RegisterAccountLine({required this.account});
+
+  final CitizenWalletStateAccount account;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Row(
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.42),
+          child: Text(
+            account.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontSize: AppLayout.scaled(context, 14),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        SizedBox(width: AppLayout.scaled(context, 6)),
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _IdentityBindingAddress(
+              address: account.cc58Address.isEmpty
+                  ? account.accountId
+                  : account.cc58Address,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 // 提交默认Cloudflare人验并只消费当次核验结果。 / Submit the default Cloudflare verification and only consume the current verification results.
@@ -4280,39 +4560,7 @@ class _MyIdPageState extends State<MyIdPage> {
     required bool canBind,
   }) {
     final language = Language.of(context);
-    final action = address == null && !canBind
-        ? null
-        : TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, AppLayout.minimumTapTarget),
-              padding: EdgeInsets.zero,
-              alignment: AlignmentDirectional.centerEnd,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: !canAct
-                ? null
-                : address == null
-                ? _onBindBackups
-                : () => _onRebind(slot),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    address == null
-                        ? language.identityBindAction
-                        : language.identityReplaceAction,
-                  ),
-                ),
-                SizedBox(width: AppLayout.scaledValue(4)),
-                Icon(
-                  Icons.chevron_right,
-                  size: AppLayout.scaledValue(AppLayout.iconStandard),
-                ),
-              ],
-            ),
-          );
-    return _IdentitySettingsRow(
+    final row = _IdentitySettingsRow(
       key: ValueKey('identity-account-slot-$slot'),
       leading: _IdentityIconTile(
         color: AppTheme.primary,
@@ -4320,8 +4568,6 @@ class _MyIdPageState extends State<MyIdPage> {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
-          // 不足以再显示一个地址字符的余量均分到两边，操作始终贴右。
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -4329,25 +4575,67 @@ class _MyIdPageState extends State<MyIdPage> {
               ),
               child: Text(label, style: _identityRowTitleStyle),
             ),
-            if (address != null)
-              Flexible(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppLayout.scaledValue(8),
-                  ),
-                  child: _IdentityBindingAddress(address: address),
+            if (address != null) ...[
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, space) {
+                    final gap = min(
+                      AppLayout.scaled(context, AppLayout.spaceSm),
+                      space.maxWidth / 4,
+                    );
+                    // 预留间距和截断后的剩余空间都按 1:2 分配。
+                    return Row(
+                      children: [
+                        SizedBox(width: gap),
+                        const Spacer(),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: space.maxWidth - gap * 3,
+                          ),
+                          child: _IdentityBindingAddress(address: address),
+                        ),
+                        const Spacer(flex: 2),
+                        SizedBox(width: gap * 2),
+                      ],
+                    );
+                  },
                 ),
               ),
-            if (action != null)
+              _identityRowChevron(startInset: 0),
+            ] else if (canBind) ...[
+              const Spacer(),
               ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: constraints.maxWidth * 0.4,
                 ),
-                child: action,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, AppLayout.minimumTapTarget),
+                    padding: EdgeInsets.zero,
+                    alignment: AlignmentDirectional.centerEnd,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: canAct ? _onBindBackups : null,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(language.identityBindAction)),
+                      _identityRowChevron(),
+                    ],
+                  ),
+                ),
               ),
+            ],
           ],
         ),
       ),
+    );
+    if (address == null) return row;
+    return Semantics(
+      button: true,
+      enabled: canAct,
+      hint: language.identityReplaceAction,
+      child: InkWell(onTap: canAct ? () => _onRebind(slot) : null, child: row),
     );
   }
 
@@ -4402,21 +4690,14 @@ class _MyIdPageState extends State<MyIdPage> {
     return text.startsWith(prefix) ? text.substring(prefix.length) : text;
   }
 
-  String? _identityRole(BuildContext context) {
-    if (!_showsIdentity) return null;
-    final language = Language.of(context);
-    if (_state.isCitizen) return language.citizenTab;
-    return switch (_badgeCidInstitution(_state.cidNumber)) {
-      kCidInstitutionCitizen => language.citizenTab,
-      kCidInstitutionResident => language.identityResident,
-      _ => _hasCid ? null : language.identityVisitor,
-    };
-  }
-
   Widget _buildIdentitySummary(BuildContext context) {
     final language = Language.of(context);
-    final role = _identityRole(context);
+    final isVisitor =
+        _showsIdentity && _state.tier == MyIdTier.visitor && !_hasCid;
     final cid = _showsIdentity ? _state.cidNumber?.trim() : null;
+    final subtitle = cid == null || cid.isEmpty
+        ? (isVisitor ? language.identityVisitor : null)
+        : formatIdentityCidText(cid);
     final memberLevel = context.select<ChainDataService?, String?>(
       (service) => cid == null ? null : service?.snapshot?.memberLevel(cid),
     );
@@ -4437,80 +4718,65 @@ class _MyIdPageState extends State<MyIdPage> {
         ),
         child: _IdentitySettingsRow(
           verticalPadding: 12,
-          leading: badge == null
-              ? SizedBox.square(dimension: AppLayout.scaledValue(36))
-              : _IdentityIconTile(
-                  color: badge.color,
-                  badge: IdentityBadge(
-                    style: badge,
-                    size: AppLayout.scaledValue(24),
-                    tooltip: identityBadgeLabel(badge),
-                  ),
-                ),
+          leading: switch (badge) {
+            final IdentityBadgeStyle style => _IdentityIconTile(
+              color: style.color,
+              badge: IdentityBadge(
+                style: style,
+                size: AppLayout.scaledValue(24),
+                tooltip: identityBadgeLabel(style),
+              ),
+            ),
+            null when isVisitor => const _IdentityIconTile(
+              color: AppTheme.textSecondary,
+              icon: Icons.person_outline_rounded,
+            ),
+            null => SizedBox.square(dimension: AppLayout.scaledValue(36)),
+          },
           child: Row(
             children: [
               Expanded(
-                // 卡片加高后保留标题和胶囊的原纵向位置，右侧名称与箭头随卡片居中。
-                child: Transform.translate(
-                  offset: Offset(0, -AppLayout.scaledValue(4)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              language.uiIdentity,
-                              style: _identityRowTitleStyle,
-                            ),
-                          ),
-                          if (_showsIdentity)
-                            Flexible(
-                              child: _IdentityTag(
-                                kind:
-                                    badge?.kind ??
-                                    IdentityBadgeKind.anonymousCitizen,
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (cid != null && cid.isNotEmpty) ...[
-                        SizedBox(height: AppLayout.scaledValue(2)),
-                        Text(
-                          'CID ${formatIdentityCidText(cid)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppLayout.scaledValue(12),
-                            color: AppTheme.textTertiary,
-                          ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      language.localeName == 'zh'
+                          ? '用户身份'
+                          : language.uiIdentity,
+                      style: _identityRowTitleStyle,
+                    ),
+                    SizedBox(height: AppLayout.scaledValue(2)),
+                    Visibility(
+                      visible: subtitle != null,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: Text(
+                        subtitle ?? ' ',
+                        textAlign: TextAlign.start,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppLayout.scaledValue(12),
+                          color: AppTheme.textTertiary,
                         ),
-                      ],
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              if (role != null) ...[
-                SizedBox(width: AppLayout.scaledValue(4)),
+              if (_showsIdentity) ...[
+                SizedBox(width: AppLayout.scaledValue(8)),
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: AppLayout.scaledValue(96),
                   ),
-                  child: Text(
-                    role,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _identityRowValueStyle,
+                  child: _IdentityTag(
+                    kind: badge?.kind ?? IdentityBadgeKind.anonymousCitizen,
                   ),
                 ),
               ],
-              SizedBox(width: AppLayout.scaledValue(6)),
-              Icon(
-                Icons.chevron_right,
-                size: AppLayout.scaledValue(AppLayout.iconStandard),
-                color: AppTheme.textSecondary,
-              ),
+              _identityRowChevron(color: AppTheme.textSecondary),
             ],
           ),
         ),
@@ -4730,15 +4996,27 @@ TextStyle get _identityRowValueStyle => TextStyle(
   color: AppTheme.textSecondary,
 );
 
+Widget _identityRowChevron({Color? color, double startInset = 4}) => Padding(
+  padding: EdgeInsetsDirectional.only(start: AppLayout.scaledValue(startInset)),
+  child: Icon(
+    Icons.chevron_right,
+    size: AppLayout.scaledValue(AppLayout.iconStandard),
+    color: color,
+  ),
+);
+
 class _IdentityBindingAddress extends StatelessWidget {
-  const _IdentityBindingAddress({required this.address});
+  const _IdentityBindingAddress({required this.address, this.fontSize = 15});
 
   final String address;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style.merge(
-      _identityRowValueStyle.copyWith(fontSize: AppLayout.scaledValue(15)),
+      _identityRowValueStyle.copyWith(
+        fontSize: AppLayout.scaledValue(fontSize),
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) => FittedBox(
@@ -4980,6 +5258,7 @@ class _IdentityTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final language = Language.of(context);
     const color = AppTheme.primary;
+    final iconSlot = AppLayout.scaled(context, 12);
     final label = switch (kind) {
       IdentityBadgeKind.anonymousResident ||
       IdentityBadgeKind.anonymousCitizen => language.identityAnonymous,
@@ -4989,7 +5268,7 @@ class _IdentityTag extends StatelessWidget {
     return Container(
       key: ValueKey('identity-tag-${kind.name}'),
       padding: EdgeInsets.symmetric(
-        horizontal: AppLayout.scaled(context, 8),
+        horizontal: AppLayout.scaled(context, AppLayout.spaceSm),
         vertical: AppLayout.scaled(context, 3),
       ),
       decoration: BoxDecoration(
@@ -5000,10 +5279,17 @@ class _IdentityTag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _IdentityGlyph(
-            kind: kind,
-            size: AppLayout.scaled(context, 12),
-            color: color,
+          SizedBox.square(
+            dimension: iconSlot,
+            child: Center(
+              child: _IdentityGlyph(
+                kind: kind,
+                size: kind == IdentityBadgeKind.anonymousCitizen
+                    ? AppLayout.scaled(context, 10)
+                    : iconSlot,
+                color: color,
+              ),
+            ),
           ),
           SizedBox(width: AppLayout.scaled(context, 3)),
           Flexible(

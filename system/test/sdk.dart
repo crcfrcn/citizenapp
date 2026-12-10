@@ -1664,6 +1664,7 @@ class TestSdkBoundary {
       return;
     }
     if (id == 'private') {
+      if (!nativeResources.contains('$owner:private')) return;
       if (revealBytes != null) await revealBytes!.future;
       nativeResources.remove('$owner:private');
       return;

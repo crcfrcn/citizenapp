@@ -212,7 +212,10 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       }
     });
     _links = WalletLinkDispatcher(
-      launcher: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+      launcher: (uri) {
+        AppLog.topupPhase('link_requested');
+        return launchUrl(uri, mode: LaunchMode.externalApplication);
+      },
     );
     _controller = WebViewController();
     unawaited(_loadDocument());
@@ -485,15 +488,6 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
       final deadline = DateTime.now().add(duration);
       payment.deadline = deadline;
       payment.timer = Timer(duration, () => unawaited(_expire(payment)));
-      if (Platform.isAndroid) {
-        final ready = await _holdExecution(payment);
-        if (!_active || payment.stopped) return payment.record;
-        if (!presenting()) {
-          await _leavePayment(id);
-          return payment.record;
-        }
-        if (!ready) throw StateError('付款组件启动失败');
-      }
       if (payment.completion.isCompleted ||
           !DateTime.now().isBefore(deadline)) {
         await _expire(payment);
@@ -586,13 +580,6 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         !_seen.add(id)) {
       return;
     }
-    if (data['kind'] == 'probe_phase') {
-      final order = _payments[data['order_id']];
-      if (order != null && order.dispatched && !order.stopped) {
-        AppLog.topupProbe(data['rpc_id'], data['state'], data['elapsed_ms']);
-      }
-      return;
-    }
     if (data['kind'] == 'phase') {
       final payment = _payments[data['order_id']];
       // 仅观察固定阶段，不等待再次执行JS，也不授予存储、唤起或订单更新权限。 / Only observe the fixed stage, do not wait for JS to be executed again, and do not grant storage, recall or order update permissions.
@@ -607,10 +594,6 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
             'connect_resolved',
             'connect_expired',
             'session_reused',
-            'probe_requested',
-            'probe_published',
-            'probe_ready',
-            'probe_failed',
             'transaction_requested',
             'result_received',
           }.contains(data['state'])) {
@@ -655,20 +638,11 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     }
     final payment = _payments[data['order_id']];
     if (data['kind'] == 'wallet_link') {
-      final record = payment?.record;
       final rawUrl = data['url'], stage = data['stage'];
       if (payment == null ||
-          record == null ||
-          record.terminal ||
-          record.failureCode != null ||
-          record.txid != null ||
-          payment.stopped ||
-          !payment.dispatched ||
-          payment.completion.isCompleted ||
-          !DateTime.now().isBefore(payment.deadline!) ||
-          !payment.presenting() ||
+          !_canOpenWallet(payment) ||
           rawUrl is! String ||
-          !const {'connect', 'probe', 'payment'}.contains(stage)) {
+          !const {'connect', 'payment'}.contains(stage)) {
         AppLog.topupPhase('link_inactive');
         await _reply(id, error: '未能打开付款钱包');
         return;
@@ -678,13 +652,6 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
         stage as String,
         () => _openWallet(rawUrl, payment),
       );
-      if (stage == 'probe') {
-        AppLog.topupPhase(
-          result == WalletLinkResult.opened
-              ? 'probe_link_delivered'
-              : 'probe_link_failed',
-        );
-      }
       await _reply(
         id,
         error: result == WalletLinkResult.opened ? null : '未能打开付款钱包',
@@ -727,8 +694,6 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
               ? 'payment_cancelled'
               : data['code'] == 'wallet_unauthorized'
               ? 'wallet_unauthorized'
-              : const {'probe_timeout', 'probe_failed'}.contains(data['detail'])
-              ? 'wallet_probe_failed'
               : data['code'] == 'payment_failed'
               ? 'payment_failed'
               : 'payment_unverified',
@@ -806,7 +771,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     );
   }
 
-  Future<bool> _holdExecution(_Payment payment) async {
+  Future<void> _holdExecution(_Payment payment) async {
     payment.executionRequested = true;
     final granted = await _holdLease(payment.orderId, payment.deadline!);
     if (Platform.isIOS) {
@@ -814,7 +779,6 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     } else if (!granted) {
       AppLog.topupPhase('android_hold_unavailable');
     }
-    return granted;
   }
 
   void _releaseExecution(_Payment payment) {
@@ -823,20 +787,29 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
     _releaseLease(payment.orderId);
   }
 
+  bool _canOpenWallet(_Payment payment) {
+    final record = payment.record;
+    return _active &&
+        record != null &&
+        !record.terminal &&
+        record.failureCode == null &&
+        record.txid == null &&
+        !payment.stopped &&
+        payment.dispatched &&
+        !payment.completion.isCompleted &&
+        DateTime.now().isBefore(payment.deadline!) &&
+        payment.presenting();
+  }
+
   Future<WalletLinkResult> _openWallet(String url, _Payment payment) async {
-    if (Platform.isIOS) {
-      await _holdExecution(payment);
-      if (!_active ||
-          payment.stopped ||
-          payment.completion.isCompleted ||
-          !DateTime.now().isBefore(payment.deadline!) ||
-          !payment.presenting()) {
-        AppLog.topupPhase('link_inactive');
-        return WalletLinkResult.systemRejected;
-      }
-    }
-    AppLog.topupPhase('link_requested');
-    final result = await _links.open(url);
+    final result = await _links.open(
+      url,
+      beforeLaunch: () async {
+        // 双端仅在交付官方链接前尝试后台保护，保护失败只记日志。
+        await _holdExecution(payment);
+        return _canOpenWallet(payment);
+      },
+    );
     AppLog.topupPhase(
       result == WalletLinkResult.opened
           ? 'link_delivered'
@@ -878,6 +851,7 @@ class _TopupWebviewPageState extends State<TopupWebviewPage>
 
 enum WalletLinkResult {
   opened,
+  inactive,
   urlInvalid,
   parameterInvalid,
   systemRejected,
@@ -922,7 +896,10 @@ class WalletLinkDispatcher {
     return uri;
   }
 
-  Future<WalletLinkResult> open(String rawUrl) async {
+  Future<WalletLinkResult> open(
+    String rawUrl, {
+    Future<bool> Function()? beforeLaunch,
+  }) async {
     final Uri uri;
     try {
       uri = _parse(rawUrl);
@@ -932,6 +909,9 @@ class WalletLinkDispatcher {
       return WalletLinkResult.urlInvalid;
     }
     try {
+      if (beforeLaunch != null && !await beforeLaunch()) {
+        return WalletLinkResult.inactive;
+      }
       return await _launcher(uri)
           ? WalletLinkResult.opened
           : WalletLinkResult.systemRejected;

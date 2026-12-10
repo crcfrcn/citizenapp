@@ -25,7 +25,12 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_user/user.dart'
-    show FinalizedIdentity, FinalizedIdentityResolver, CidBusinessGate;
+    show
+        FinalizedIdentity,
+        FinalizedIdentityResolver,
+        CidBusinessGate,
+        MyIdService,
+        RegisterIdentitySheet;
 import '../../system/test/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_user/user.dart'
@@ -43,7 +48,7 @@ import 'package:citizen_user/user.dart'
 import 'package:citizen_user/user.dart'
     show SquareSessionProvider, SquareSessionResolution;
 import 'package:citizenapp/main.dart' show AppShell;
-import 'package:citizen_user/user.dart' show ProfileAvatar;
+import 'package:citizen_user/user.dart' show IdentityBadge, ProfileAvatar;
 import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:citizen_chat/chat.dart';
 
@@ -590,6 +595,18 @@ void main() {
     }
   }
 
+  Rect expectAvatarBadgeOverflow(WidgetTester tester, Finder avatar) {
+    final badge = find.descendant(
+      of: avatar,
+      matching: find.byType(IdentityBadge),
+    );
+    final avatarRect = tester.getRect(avatar);
+    final badgeRect = tester.getRect(badge);
+    expect(badgeRect.right - avatarRect.right, closeTo(6, 0.01));
+    expect(badgeRect.bottom - avatarRect.bottom, closeTo(6, 0.01));
+    return badgeRect;
+  }
+
   Future<_RestoredChatMedia> avatarMedia(WidgetTester tester) async {
     final bytes = await rootBundle.load(
       'packages/citizen_assets/stickers/grinning_face.png',
@@ -713,16 +730,35 @@ void main() {
       ),
     );
     await settleLocal(tester);
-    ProfileAvatar avatar(String message) => tester.widget<ProfileAvatar>(
-      find.descendant(
-        of: find.byKey(ValueKey('chat-message-row-$message')),
-        matching: find.byType(ProfileAvatar),
-      ),
+    await tester.pump(const Duration(milliseconds: 300));
+    Finder messageAvatar(String message) => find.descendant(
+      of: find.byKey(ValueKey('chat-message-row-$message')),
+      matching: find.byType(ProfileAvatar),
     );
+    ProfileAvatar avatar(String message) =>
+        tester.widget<ProfileAvatar>(messageAvatar(message));
     expect(avatar('own-avatar').seed, _ownerUserId);
     expect(avatar('own-avatar').imagePath, own.path);
     expect(avatar('peer-avatar').seed, _peerUserId);
     expect(avatar('peer-avatar').imagePath, peer.path);
+    for (final message in ['own-avatar', 'peer-avatar']) {
+      final avatar = messageAvatar(message);
+      final badge = expectAvatarBadgeOverflow(tester, avatar);
+      final animation = find.ancestor(
+        of: avatar,
+        matching: find.byType(SizeTransition),
+      );
+      final viewport = tester.getRect(animation.first);
+      expect(badge.right, lessThanOrEqualTo(viewport.right + 0.01));
+      expect(badge.bottom, lessThanOrEqualTo(viewport.bottom + 0.01));
+    }
+    expectAvatarBadgeOverflow(
+      tester,
+      find.descendant(
+        of: find.byKey(const ValueKey('chat-peer-profile-entry')),
+        matching: find.byType(ProfileAvatar),
+      ),
+    );
     media.values[_ownerUserId] = updated;
     CitizenProfileCache.revision.value = const CitizenProfileRevisionEvent(
       cidNumber: _ownerUserId,
@@ -952,9 +988,11 @@ void main() {
       ),
     );
     // 模拟已解码的临时文件失效，避免删除操作与首次读图竞争。
-    for (var attempt = 0;
-        attempt < 20 && loadedAvatar.evaluate().isEmpty;
-        attempt++) {
+    for (
+      var attempt = 0;
+      attempt < 20 && loadedAvatar.evaluate().isEmpty;
+      attempt++
+    ) {
       await settleLocal(tester);
     }
     expect(loadedAvatar, findsOneWidget);
@@ -1289,6 +1327,7 @@ void main() {
     expect(avatar.memberLevel, 'democracy');
     expect(avatar.membergateActive, isTrue);
     expect(avatar.showBadge, isTrue);
+    expectAvatarBadgeOverflow(tester, find.byType(ProfileAvatar));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -1972,6 +2011,61 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('访客的加好友和发起聊天直接打开注册，扫一扫和收付款照常', (tester) async {
+    final fired = <String>[];
+    final wallet = _PendingVisitorWallet();
+    final resolver = _NoChatChainRecovery();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MyIdService>.value(value: wallet),
+          Provider<FinalizedIdentityResolver>.value(value: resolver),
+          Provider<CurrentUserContext>.value(
+            value: _LocalChatIdentity(verifiedVisitor: true),
+          ),
+        ],
+        child: TestLanguageApp(
+          home: Scaffold(
+            body: ChatTab(
+              store: _FakeChatStore(),
+              cidNumber: '',
+              accountId: testMlsAccountId,
+              runtime: _FakeRuntime(address: testMlsAccountId),
+              openers: ChatEntryOpeners(
+                openScan: (_) async => fired.add('scan'),
+                openReceivePay: (_) async => fired.add('receivePay'),
+                openChat: (_) async => fired.add('chat'),
+                openAddFriend: (_) async => fired.add('friend'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    for (final label in ['加好友', '发起聊天']) {
+      await openMenu(tester);
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(RegisterIdentitySheet), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(fired, isEmpty);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    }
+    expect(resolver.reads, 0);
+    for (final label in ['扫一扫', '收付款']) {
+      await openMenu(tester);
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(fired, ['scan', 'receivePay']);
+    expect(find.byType(RegisterIdentitySheet), findsNothing);
+    wallet.accounts.complete([]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('点搜索框进入聊天搜索页', (tester) async {
     await pumpTab(tester);
 
@@ -2426,9 +2520,18 @@ class _UnusedCurrentUser implements CurrentUserContext {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _PendingVisitorWallet extends Fake implements MyIdService {
+  final accounts = Completer<List<CitizenWalletStateAccount>>();
+
+  @override
+  Future<List<CitizenWalletStateAccount>> listBindableAccounts() =>
+      accounts.future;
+}
+
 class _LocalChatIdentity implements CurrentUserContext {
-  _LocalChatIdentity({this.registered = false});
+  _LocalChatIdentity({this.registered = false, this.verifiedVisitor = false});
   final bool registered;
+  final bool verifiedVisitor;
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
     account: CitizenWalletStateAccount(
@@ -2441,6 +2544,7 @@ class _LocalChatIdentity implements CurrentUserContext {
       createdAtMillis: BigInt.zero,
       isDefault: true,
     ),
+    verifiedUnregistered: verifiedVisitor,
     binding: registered
         ? IdentityBinding(
             genesisHash: '0x${'ab' * 32}',

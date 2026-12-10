@@ -1,5 +1,5 @@
 import 'package:citizen_system/session.dart'
-    show SquareApiException, SquareSession, SquareSessionStatus;
+    show SquareSession, SquareSessionStatus;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
 import 'package:citizen_membership/membership.dart';
 // 验证会员缓存、核价、并发及失效处理。 / Verify membership caching, price checks, concurrency, and invalidation handling.
@@ -291,7 +291,7 @@ void main() {
     }
   });
 
-  testWidgets('有效会员和价格首帧恢复，云端挂起不阻塞显示和操作', (tester) async {
+  testWidgets('有效本机会员与固定价首帧恢复，开页不建立云端会话', (tester) async {
     await warm();
     final pending = Completer<SquareResourceAuthorization>();
     resources.response = (_) => pending.future;
@@ -302,9 +302,7 @@ void main() {
     expect(find.text('取消订阅'), findsWidgets);
     expect(tester.widget<FilledButton>(frontButton()).onPressed, isNotNull);
     expect((heads, reader.priceCalls.length), before);
-    pending.complete(
-      MembershipApi.decodeResourceAuthorization(resourceAuthorizationFixture()),
-    );
+    expect((sessions.calls, resources.calls), (0, 0));
     await tester.pumpAndSettle();
     await dispose(tester);
   });
@@ -344,100 +342,77 @@ void main() {
     await dispose(tester);
   });
 
-  testWidgets('无缓存时先显示禁用套餐，链读完成后才开放操作', (tester) async {
-    final pending = Completer<ChainDataSnapshot>();
-    reader.ownBehavior = (_, _, _, _, _) => pending.future;
+  testWidgets('无缓存时固定价和订阅按钮可用，点订阅才查链和服务端', (tester) async {
+    member = false;
+    price = 912;
     await tester.pumpWidget(app());
-    await tester.pump();
-    expect(find.text('会员｜订阅'), findsOneWidget);
-    expect(find.text('当前会员'), findsNothing);
-    expect(tester.widget<FilledButton>(frontButton()).onPressed, isNull);
-    pending.complete(f.snapshot(head, user.ownerAccountId));
     await tester.pumpAndSettle();
-    expect(find.text('当前会员'), findsOneWidget);
+    expect(find.text('会员｜订阅'), findsOneWidget);
+    expect(find.text('1,999.00 元'), findsOneWidget);
+    expect(find.text('当前会员'), findsNothing);
     expect(tester.widget<FilledButton>(frontButton()).onPressed, isNotNull);
+    expect(
+      (heads, reader.priceCalls.length, sessions.calls, resources.calls),
+      (0, 0, 0, 0),
+    );
+    await tester.tap(frontButton());
+    await tester.pumpAndSettle();
+    expect(resources.subscribes, 1);
+    expect(resources.price, 912);
+    expect(heads, greaterThan(0));
+    expect((sessions.calls, resources.calls), (1, 1));
     await dispose(tester);
   });
 
-  testWidgets('运行时变化只补取一次价格，普通区块不触发价格读取', (tester) async {
+  testWidgets('其他入口推进区块和价格过期时，开着的会员页也不补读价格', (tester) async {
     await warm();
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     final before = reader.priceCalls.length;
+    member = false;
     runtime = 2;
     head = f.block(104);
     await source.refresh();
+    final refreshedHeads = heads;
+    now += const Duration(minutes: 6).inMilliseconds;
+    await tester.pump(const Duration(minutes: 6));
     await tester.pumpAndSettle();
-    expect(reader.priceCalls.length, before + 1);
-    expect(source.priceSnapshot!.runtimeSpecVersion, 2);
-    head = f.block(105);
-    await source.refresh();
-    await tester.pumpAndSettle();
-    expect(reader.priceCalls.length, before + 1);
+    expect(reader.priceCalls.length, before);
+    expect(heads, refreshedHeads);
+    expect(find.text('1,999.00 元'), findsOneWidget);
+    expect(find.text('价格尚未就绪'), findsNothing);
+    expect(tester.widget<FilledButton>(frontButton()).onPressed, isNotNull);
     await dispose(tester);
   });
 
-  testWidgets('价格到期时补取一次，失败保留显示并禁用依赖价格的动作', (tester) async {
-    member = false;
+  testWidgets('切CID立即撤下旧会员，开页保持只读本机快照', (tester) async {
     await warm();
-    await tester.pumpWidget(app());
-    await tester.pumpAndSettle();
-    final before = reader.priceCalls.length;
-    reader.ownBehavior = (_, _, _, _, _) => Future.error(StateError('offline'));
-    now += const Duration(minutes: 5).inMilliseconds;
-    await tester.pump(const Duration(minutes: 5));
-    await tester.pumpAndSettle();
-    expect(reader.priceCalls.length, before + 1);
-    expect(source.priceSnapshot!.prices['freedom'], 100);
-    expect(tester.widget<FilledButton>(frontButton()).onPressed, isNull);
-    expect(find.text('轻节点会员读取失败，请刷新重试'), findsOneWidget);
-    await dispose(tester);
-  });
-
-  testWidgets('切CID立即撤下旧会员，不等待旧云端请求结束', (tester) async {
-    await warm();
-    final old = Completer<SquareResourceAuthorization>();
-    resources.response = (s) => s.cidNumber == f.cidA
-        ? old.future
-        : Future.value(
-            MembershipApi.decodeResourceAuthorization(
-              resourceAuthorizationFixture(allowed: false),
-            ),
-          );
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     expect(find.text('当前会员'), findsOneWidget);
+    final before = (
+      heads,
+      reader.priceCalls.length,
+      sessions.calls,
+      resources.calls,
+    );
     user.cidNumber = f.cidB;
     user.bindRev = 2;
-    member = false;
-    head = f.block(104);
-    final newChain = Completer<ChainDataSnapshot>();
-    reader.ownBehavior = (_, _, _, _, _) => newChain.future;
     security.revision.value++;
-    await tester.pump();
-    expect(find.text('当前会员'), findsNothing);
-    expect(tester.widget<FilledButton>(frontButton()).onPressed, isNull);
-    newChain.complete(
-      f.snapshot(
-        head,
-        user.ownerAccountId,
-        cidNumber: f.cidB,
-        bindRev: 2,
-        hasMembership: false,
-      ),
-    );
-    await tester.pumpAndSettle();
-    old.complete(
-      MembershipApi.decodeResourceAuthorization(resourceAuthorizationFixture()),
-    );
     await tester.pumpAndSettle();
     expect(find.text('当前会员'), findsNothing);
+    expect(find.text('1,999.00 元'), findsOneWidget);
     expect(tester.widget<FilledButton>(frontButton()).onPressed, isNotNull);
-    expect(resources.calls, 2);
+    expect((
+      heads,
+      reader.priceCalls.length,
+      sessions.calls,
+      resources.calls,
+    ), before);
     await dispose(tester);
   });
 
-  testWidgets('交易前强制核价，价格改变先更新页面，不提交旧价格', (tester) async {
+  testWidgets('订阅签名采用新链上价格，固定展示价始终保持', (tester) async {
     member = false;
     await warm();
     await tester.pumpWidget(app());
@@ -446,14 +421,49 @@ void main() {
     price = 900;
     await tester.tap(frontButton());
     await tester.pumpAndSettle();
-    expect(reader.priceCalls.length, before + 1);
-    expect(resources.subscribes, 0);
-    expect(find.text('会员价格已更新，请确认后重试'), findsOneWidget);
-    await tester.tap(frontButton());
-    await tester.pumpAndSettle();
+    expect(reader.priceCalls.length, before + 2);
     expect(resources.subscribes, 1);
     expect(resources.price, 900);
     expect(resources.expected!.cidNumber, user.cidNumber);
+    expect(find.text('1,999.00 元'), findsOneWidget);
+    expect(find.text('会员价格已更新，请确认后重试'), findsNothing);
+    await dispose(tester);
+  });
+
+  testWidgets('换档签名采用当前链上档位价，底部按钮只有动作文案', (tester) async {
+    await warm();
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.timedDrag(
+      find.byKey(const ValueKey('membership-tier-stack-gesture')),
+      const Offset(-250, 0),
+      const Duration(milliseconds: 500),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: frontButton(), matching: find.text('更换为此档')),
+      findsOneWidget,
+    );
+    await tester.tap(frontButton());
+    await tester.pumpAndSettle();
+    expect(resources.changes, 1);
+    expect(resources.price, 200);
+    expect(find.text('5,999.00 元'), findsOneWidget);
+    await dispose(tester);
+  });
+
+  testWidgets('本机状态滞后时先对齐按钮，不把订阅点击转为取消', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('订阅'), findsWidgets);
+    await tester.tap(frontButton());
+    await tester.pumpAndSettle();
+    expect(
+      (resources.subscribes, resources.changes, resources.cancels),
+      (0, 0, 0),
+    );
+    expect(find.text('取消订阅'), findsWidgets);
+    expect(find.text('当前会员'), findsOneWidget);
     await dispose(tester);
   });
 
@@ -471,69 +481,35 @@ void main() {
     expect(resources.cancels, 1);
     expect(reader.priceCalls.length, before + 2);
     expect(find.text('当前会员'), findsNothing);
-    expect(resources.calls, 2);
+    expect(resources.calls, 1);
     await dispose(tester);
   });
 
-  testWidgets('主动刷新重新核价，云端失败不显示提示且保留会员和价格', (tester) async {
+  testWidgets('打开和主动刷新只使用已有数据，服务端不可用也不显示提示', (tester) async {
     await warm();
-    await tester.pumpWidget(app());
-    await tester.pumpAndSettle();
+    sessions.resolve = () async => throw StateError('session offline');
     resources.response = (_) async => throw StateError('cloud offline');
-    final before = reader.priceCalls.length;
-    await tester.tap(find.byTooltip('刷新'));
-    await tester.pumpAndSettle();
-    expect(reader.priceCalls.length, before + 1);
-    expect(find.text('当前会员'), findsOneWidget);
-    expect(source.pricesReady, isTrue);
-    expect(find.text('1.00 元'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('membership-load-failure-banner')),
-      findsNothing,
-    );
-    expect(find.text('重试'), findsNothing);
+    final before = (heads, reader.priceCalls.length);
+    await tester.pumpWidget(app(route: true));
+    for (var visit = 0; visit < 2; visit++) {
+      await tester.tap(find.text('打开会员'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('刷新'));
+      await tester.pumpAndSettle();
+      expect(find.text('当前会员'), findsOneWidget);
+      expect(find.text('1,999.00 元'), findsOneWidget);
+      expect(tester.widget<FilledButton>(frontButton()).onPressed, isNotNull);
+      expect(
+        find.byKey(const ValueKey('membership-load-failure-banner')),
+        findsNothing,
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+    }
+    expect((heads, reader.priceCalls.length), before);
+    expect((sessions.calls, resources.calls), (0, 0));
     await dispose(tester);
   });
-
-  for (final failure in ['会话缺失', '会话身份不符', '会话异常', '云端请求异常']) {
-    testWidgets('$failure时首次进入和重新进入均不显示提示，保留会员和价格', (tester) async {
-      await warm();
-      if (failure == '会话缺失') {
-        sessions.resolve = () async => const SquareSessionResolution(
-          SquareSessionStatus.serviceUnavailable,
-        );
-      } else if (failure == '会话身份不符') {
-        final other = CreatorTestUser()..cidNumber = f.cidB;
-        sessions.resolve = () async => SquareSessionResolution(
-          SquareSessionStatus.ready,
-          session: sessionFor(other),
-        );
-      } else if (failure == '会话异常') {
-        sessions.resolve = () async => throw StateError('session offline');
-      } else {
-        resources.response = (_) async =>
-            throw const SquareApiException('cloud offline', statusCode: 503);
-      }
-      await tester.pumpWidget(app(route: true));
-      for (var visit = 0; visit < 2; visit++) {
-        await tester.tap(find.text('打开会员'));
-        await tester.pumpAndSettle();
-        expect(find.text('当前会员'), findsOneWidget);
-        expect(find.text('1.00 元'), findsOneWidget);
-        expect(source.pricesReady, isTrue);
-        expect(tester.widget<FilledButton>(frontButton()).onPressed, isNotNull);
-        expect(
-          find.byKey(const ValueKey('membership-load-failure-banner')),
-          findsNothing,
-        );
-        expect(find.text('重试'), findsNothing);
-        await tester.tap(find.byType(BackButton));
-        await tester.pumpAndSettle();
-      }
-      expect(resources.calls, failure == '云端请求异常' ? 2 : 0);
-      await dispose(tester);
-    });
-  }
 
   testWidgets('命中有效规则用量缓存时重复进入不建会话、不查链、不请求云端', (tester) async {
     await warm();
@@ -565,7 +541,7 @@ void main() {
     expect(sessions.calls, 0);
     await dispose(tester);
   });
-  testWidgets('规则用量缓存到期只更新云端，不触发链和价格重读', (tester) async {
+  testWidgets('规则用量缓存过期时，开页也不请求服务端或链', (tester) async {
     await warm();
     var cloudNow = DateTime.now().millisecondsSinceEpoch;
     MembershipAccess.nowForTesting = () => cloudNow;
@@ -588,8 +564,8 @@ void main() {
     final before = (heads, reader.priceCalls.length);
     await tester.pumpWidget(app(service: service));
     await tester.pumpAndSettle();
-    expect(gets, 2);
-    expect(sessions.calls, 1);
+    expect(gets, 1);
+    expect(sessions.calls, 0);
     expect((heads, reader.priceCalls.length), before);
     expect(find.text('当前会员'), findsOneWidget);
     await dispose(tester);

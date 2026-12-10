@@ -10,6 +10,7 @@ final class CurrentUser implements MembershipUser {
     required this.account,
     required this.binding,
     this.verifiedUnregistered = false,
+    this.walletRevision,
   });
 
   final CitizenWalletStateAccount account;
@@ -18,6 +19,7 @@ final class CurrentUser implements MembershipUser {
 
   /// 仅完整验真得到空身份才成立；本机缺绑定仍是未知。 / Only a complete verification can be established to obtain an empty identity; the lack of binding of this machine is still unknown.
   final bool verifiedUnregistered;
+  final BigInt? walletRevision;
 
   @override
   String get accountId => account.accountId;
@@ -82,7 +84,8 @@ interface class CurrentUserContext implements MembershipUserContext {
   Future<IdentityBinding?> binding() async => (await resolve())?.binding;
 
   Future<CurrentUser?> _resolveFresh(int revision, int generation) async {
-    final account = (await _getWalletState().result).defaultAccount;
+    final wallet = await _getWalletState().result;
+    final account = wallet.defaultAccount;
     if (account == null) return null;
     var binding =
         await (_bindingReader?.call(account.accountId) ??
@@ -103,6 +106,7 @@ interface class CurrentUserContext implements MembershipUserContext {
       account: account,
       binding: binding,
       verifiedUnregistered: unregistered,
+      walletRevision: wallet.revision,
     );
     if (_generation == generation &&
         _accountSecurity.revision.value == revision) {

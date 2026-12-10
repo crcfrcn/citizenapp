@@ -1,7 +1,7 @@
 // 复用官方钱包会话，按已签订单协调授权、付款及一次性回执。 / Reuse the official wallet session to coordinate authorization, payment and one-time receipt according to the signed order.
 
 export function createWalletSession({openLink}){
- let sdkPromise,closed=false,connecting,store,writeError,reauthorize=false,reset,probing,probeWake;
+ let sdkPromise,closed=false,connecting,store,writeError,reauthorize=false,reset;
  const requests=new Set(),inFlight=new Set();
  let writes=Promise.resolve();
  // SDK公开存储适配器串行完成写入；disconnect内部未等待的缓存写入也须完成后才能恢复。 / SDK public storage adapter serial writing is completed; the cache writing that is not waiting inside disconnect must also be completed before it can be restored.
@@ -32,88 +32,12 @@ export function createWalletSession({openLink}){
  };
  const deliverLink=url=>{
   const pairing=!url.startsWith('metamask://connect/mwp?id=');
-  if(!pairing&&probeWake){
-   const wake=probeWake;
-   probeWake=undefined;
-   void wake.open(url);
-   return;
-  }
   const request=[...requests].reverse().find(item=>item.active()&&item.openable&&(!pairing||item.openable==='connect'));
   if(!request)return;
   // 授权和付款各交付一次官方唤起；迟到的授权链接不能占用付款阶段。 / Authorization and payment are delivered once each for an official call; late authorization links cannot occupy the payment stage.
   const stage=request.openable;
   request.openable=false;
   void openLink(url,request.orderId,stage).catch(()=>{});
- };
- // 两端用同一只读请求探测钱包，记录中继接受和同 ID 的回执。
- const verifyWallet=(sdk,request,trace)=>{
-  if(probing)return probing;
-  const run=async()=>{
-   const client=sdk.dappClient,stream='metamask-provider',id=trace.id;
-   let timer,published=false,received=false,finished=false,onMessage;
-   const reply=new Promise(resolve=>{
-    onMessage=message=>{
-     const data=message?.data;
-     if(received||message?.name!==stream||data?.jsonrpc!=='2.0'||data.id!==id||
-        (!Object.hasOwn(data,'result')&&!Object.hasOwn(data,'error')))return;
-     received=true;
-     trace.log(data.error?'reply_error':'reply_received');
-     resolve(data);
-    };
-    client.on('message',onMessage);
-   });
-   const timeout=new Promise((_,reject)=>{
-    timer=setTimeout(()=>{
-     trace.log(published?'reply_timeout':'publish_timeout');
-     reject(Error('付款前钱包未响应'));
-    },probeTimeout);
-   });
-   try{
-    return await Promise.race([timeout,(async()=>{
-     trace.log('publish_started');
-     try{
-      await client.sendRequest({name:stream,data:{jsonrpc:'2.0',id,method:'eth_accounts'}});
-     }catch(error){
-      if(!finished)trace.log('publish_failed');
-      throw error;
-     }
-     if(finished||!request.active())throw Error('本次付款已结束');
-     published=true;
-     trace.log('published');
-     const wakingForPayment=[...requests].some(item=>item.openable==='payment');
-     if(!received&&!wakingForPayment){
-      // 唤起用于帮助钱包接收请求，探测只由同 ID 回包判定。
-      probeWake={request,open:async url=>{
-       if(finished||received||!request.active())return;
-       try{
-        await openLink(url,request.orderId,'probe');
-        trace.log('link_delivered');
-       }catch{
-        trace.log('link_failed');
-       }
-      }};
-      trace.log('link_requested');
-      try{
-       sdk.openSimpleDeeplinkIfNeeded();
-      }catch{
-       if(probeWake?.request===request)probeWake=undefined;
-       trace.log('link_failed');
-      }
-     }
-     const value=await reply;
-     if(Object.hasOwn(value,'error')||!Array.isArray(value.result)||
-        !value.result.every(account=>typeof account==='string'&&/^0x[0-9a-f]{40}$/i.test(account)))throw Error('付款前钱包探测失败');
-     return value.result;
-    })()]);
-   }finally{
-    finished=true;
-    clearTimeout(timer);
-    client.off('message',onMessage);
-    if(probeWake?.request===request)probeWake=undefined;
-   }
-  };
-  probing=run().finally(()=>{probing=undefined;});
-  return probing;
  };
  const getSdk=({createSdk,storage,networks})=>{
   if(sdkPromise)return sdkPromise;
@@ -137,15 +61,15 @@ export function createWalletSession({openLink}){
   }).catch(error=>{sdkPromise=undefined;throw error;});
  };
  return {
-  async pay({orderId,scope,transaction,createSdk,storage,networks,timeoutMs,deadlineMs=Date.now()+timeoutMs,active=()=>true,onPhase=()=>{},onProbe=()=>{},onDispatch=()=>{},onLateReceipt=async()=>{},onLateFailure=async()=>{}}){
+  async pay({orderId,scope,transaction,createSdk,storage,networks,timeoutMs,deadlineMs=Date.now()+timeoutMs,active=()=>true,onPhase=()=>{},onDispatch=()=>{},onLateReceipt=async()=>{},onLateFailure=async()=>{}}){
    if(closed)throw Error('付款通信已关闭');
    let reject,timer;
    const failed=new Promise((_,fail)=>{reject=fail;});
-   const request={reject,orderId,openable:false,expired:false,probing:false,active:()=>!closed&&!request.expired&&Date.now()<deadlineMs&&requests.has(request)&&active()};
+   const request={reject,orderId,openable:false,expired:false,active:()=>!closed&&!request.expired&&Date.now()<deadlineMs&&requests.has(request)&&active()};
    requests.add(request);
    const phase=state=>{if(request.active())try{onPhase(state);}catch{}};
    try{
-    const unresolved=new Promise((_,fail)=>{timer=setTimeout(()=>{request.expired=true;fail(Error(request.probing?'付款前钱包未响应':'付款钱包结果待核实'));},Math.max(0,deadlineMs-Date.now()));});
+    const unresolved=new Promise((_,fail)=>{timer=setTimeout(()=>{request.expired=true;fail(Error('付款钱包结果待核实'));},Math.max(0,deadlineMs-Date.now()));});
     const payment=(async()=>{
      const sdk=await getSdk({createSdk,storage,networks});
      if(!request.active())throw Error('本次付款已结束');
@@ -187,27 +111,6 @@ export function createWalletSession({openLink}){
       phase('connect_ready');
      }else{
       phase('session_reused');
-     }
-     if(!request.active())throw Error('本次付款已结束');
-     if(reauthorize)throw Error('钱包授权已失效');
-     request.probing=true;
-     phase('probe_requested');
-     let live;
-     try{
-      const trace=probeTrace((id,stage,elapsed)=>{
-       if(stage==='published')phase('probe_published');
-       onProbe(id,stage,elapsed);
-      });
-      live=await verifyWallet(sdk,request,trace);
-      if(!request.active())throw Error('本次付款已结束');
-      if(!live.some(account=>account.toLowerCase()===payer))throw Error('钱包授权已失效');
-      phase('probe_ready');
-     }catch(error){
-      phase('probe_failed');
-      if(error?.message==='付款前钱包未响应'||error?.message==='钱包授权已失效')throw error;
-      throw Error('付款前钱包探测失败');
-     }finally{
-      request.probing=false;
      }
      if(!request.active())throw Error('本次付款已结束');
      if(reauthorize)throw Error('钱包授权已失效');
@@ -259,8 +162,8 @@ export function createWalletSession({openLink}){
 // 只取所选链当前会话中有权发交易的CAIP-10账户。 / Only take the CAIP-10 account that has the right to issue transactions in the current session of the selected chain.
 function authorizedAccount(session,scope){
  const grant=session?.sessionScopes?.[scope];
- if(!grant?.methods?.includes('eth_sendTransaction'))return undefined;
- const account=grant.accounts?.find(value=>
+ if(!Array.isArray(grant?.methods)||!grant.methods.includes('eth_sendTransaction')||!Array.isArray(grant.accounts))return undefined;
+ const account=grant.accounts.find(value=>
   typeof value==='string'&&value.startsWith(scope+':')&&
   /^0x[0-9a-f]{40}$/i.test(value.slice(scope.length+1)));
  return account?.slice(scope.length+1).toLowerCase();
@@ -268,12 +171,6 @@ function authorizedAccount(session,scope){
 
 export const chains=Object.freeze({ethereum:'eip155:1'});
 export const walletTimeout=160000;
-const probeTimeout=12000;
-function probeTrace(onProbe){
- const id=globalThis.crypto.randomUUID().replaceAll('-','');
- const started=Date.now();
- return {id,log:stage=>onProbe(id,stage,Math.max(0,Date.now()-started))};
-}
 export function selection(value){
  if(!value||Object.keys(value).sort().join()!=='network,package_id,token'||!['USDT','USDC'].includes(value.token)||!Object.hasOwn(chains,value.network)||!/^pkg_[1-9][0-9]{0,14}$/.test(value.package_id)||BigInt(value.package_id.slice(4))*100000n>18446744073709551615n)throw Error('付款选择无效');
  return Object.freeze({...value});
@@ -284,7 +181,7 @@ export function paymentTransaction(value,chosen){
  return Object.freeze({...value});
 }
 // 调用方已签名保存订单；本层只执行其冻结交易并交付该订单回执。 / The caller has signed and saved the order; this layer only executes its frozen transaction and delivers the receipt of the order.
-export async function paymentFlow({ask,orderId,networks,selection:value,transaction:prepared,onPhase,onProbe,onDispatch,onLateFailure,active=()=>true,createSdk,wallet=metamask,storage,timeoutMs=walletTimeout,deadlineMs}){
+export async function paymentFlow({ask,orderId,networks,selection:value,transaction:prepared,onPhase,onDispatch,onLateFailure,active=()=>true,createSdk,wallet=metamask,storage,timeoutMs=walletTimeout,deadlineMs}){
  const chosen=selection(value);
  const transaction=paymentTransaction(prepared,chosen);
  if(!active())throw Error('本次付款已结束');
@@ -295,7 +192,7 @@ export async function paymentFlow({ask,orderId,networks,selection:value,transact
   if(saved?.submitted!==true)throw Error('付款回执尚未保存');
   return receipt.txid;
  };
- const receipt=await wallet.pay({orderId,scope:chains[chosen.network],networks,transaction,onPhase,onDispatch,createSdk,storage,timeoutMs,deadlineMs,active,onProbe,onLateReceipt:receive,onLateFailure});
+ const receipt=await wallet.pay({orderId,scope:chains[chosen.network],networks,transaction,onPhase,onDispatch,createSdk,storage,timeoutMs,deadlineMs,active,onLateReceipt:receive,onLateFailure});
  return receive(receipt);
 }
 export function connectFailure(error){
@@ -303,9 +200,7 @@ export function connectFailure(error){
  const known=[4001,4100,4200,4900,4901,4902,-32601,-32602,-32603,-32000,-32001,-32002,-32003,-32004,-32005,-32006];
  // 只交付固定RPC码及精确匹配的SDK原因，绝不发送异常正文或会话信息。 / Only deliver fixed RPC code and exact matching SDK reasons, and never send abnormal text or session information.
  const detail=error?.message==='付款钱包结果待核实'?'wallet_timeout':
-  error?.message==='付款回执缺少有效定位'?'receipt_invalid':
-  error?.message==='付款前钱包未响应'?'probe_timeout':
-  error?.message==='付款前钱包探测失败'?'probe_failed':null;
+  error?.message==='付款回执缺少有效定位'?'receipt_invalid':null;
  const outcome=code===4100||error?.message==='钱包授权已失效'?'wallet_unauthorized':error==='rejected'||code===4001?'user_rejected':[-32601,-32602,4200,4902].includes(code)?'payment_failed':'other';
  return {error:outcome,rpc_code:known.includes(code)?code:null,detail};
 }
@@ -361,10 +256,6 @@ function bindHost(session){
   response.ok?item.resolve(response.value):item.reject(Error('付款流程已停止'));
  };
 }
-function reportProbe(orderId,id,stage,elapsed){
- window.TopupBridge.postMessage(JSON.stringify({session:host,id:++sequence,kind:'probe_phase',
-  order_id:orderId,rpc_id:id,state:stage,elapsed_ms:elapsed}));
-}
 export function start(cfg,{wallet=metamask,createSdk}={}){
  if(!/^top_[0-9a-f]{32}$/.test(cfg.order_id))return Promise.reject(Error('充值订单身份无效'));
  const existing=payments.get(cfg.order_id);if(existing)return existing.promise;
@@ -376,7 +267,6 @@ export function start(cfg,{wallet=metamask,createSdk}={}){
  payment.promise=(async()=>{
   try{
    await paymentFlow({ask:(kind,payload)=>ask(kind,payload,cfg.order_id),orderId:cfg.order_id,networks:cfg.networks,selection:cfg.selection,transaction:cfg.transaction,storage,wallet,createSdk,deadlineMs:cfg.deadline_ms,
-    onProbe:(id,stage,elapsed)=>{if(host===cfg.session&&!payment.cancelled)reportProbe(cfg.order_id,id,stage,elapsed);},
     active:()=>!payment.cancelled&&host===cfg.session,onDispatch:()=>{payment.sent=true;},onLateFailure:report,onPhase:state=>{
      if(host===cfg.session&&!payment.cancelled)window.TopupBridge.postMessage(JSON.stringify({session:host,order_id:cfg.order_id,id:++sequence,kind:'phase',state}));
     }});

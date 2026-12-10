@@ -38,7 +38,8 @@ import 'package:citizen_user/user.dart'
 
 import 'package:citizen_user/user.dart' show MyIdPage;
 
-import 'package:citizen_user/user.dart' show startCidRegistrationFlow;
+import 'package:citizen_user/user.dart'
+    show allowCidActionOrOpenRegistration, startCidRegistrationFlow;
 import 'package:citizen_storage/user.dart';
 import 'package:citizenapp/security.dart';
 import 'package:citizen_system/security.dart';
@@ -125,10 +126,10 @@ class _ProfilePageState extends State<MyTab> {
     _publicProfile?.cidNumber ?? _communicationAccountId,
   ).resolveDisplayName(publicName: _publicProfile?.displayName);
 
-  String get _identityLabel => switch (_defaultWalletIdentityLevel) {
+  String? get _identityLabel => switch (_defaultWalletIdentityLevel) {
     'candidate' => '竞选身份',
     'voting' => '投票身份',
-    _ => '匿名访客',
+    _ => null,
   };
 
   @override
@@ -403,9 +404,9 @@ class _ProfilePageState extends State<MyTab> {
     try {
       final identity = await _currentUserContext.resolve();
       if (identity == null) return null;
-      final saved = await _badgeSnapshotStore.readForAccountId(
-        identity.accountId,
-      );
+      final saved = identity.isUnregistered
+          ? null
+          : await _badgeSnapshotStore.readForAccountId(identity.accountId);
       if (!mounted || identity.accountId != _communicationAccountId) {
         return null;
       }
@@ -515,6 +516,7 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   Widget _buildProfileCard() {
+    final identityLabel = _identityLabel;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       child: Row(
@@ -528,7 +530,7 @@ class _ProfilePageState extends State<MyTab> {
             // 与用户主页统一为 80 逻辑像素；主页的 4px 边框会让默认徽章视觉上多 / Unified with the user's homepage to 80 logical pixels; the 4px border of the homepage will make the default badge visually more
             // 外露约 4px，“我的”无边框，因此在这里补偿同等右下外溢距离。 / The exposure is about 4px, "my" is borderless, so it compensates for the same lower-right overflow distance here.
             size: 80,
-            badgeOverflow: 6,
+            badgeOverflow: ProfileAvatar.outerBadgeOverflow,
             seed: _identityCidNumber.isEmpty
                 ? _communicationAccountId
                 : _identityCidNumber,
@@ -558,24 +560,26 @@ class _ProfilePageState extends State<MyTab> {
                     ],
                   ),
                 ),
-                SizedBox(height: AppLayout.scaledValue(6)),
-                Text(
-                  _identityLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: AppLayout.scaledValue(14),
-                    fontWeight: FontWeight.w500,
-                    shadows: [
-                      Shadow(
-                        color: const Color(0x99000000),
-                        blurRadius: AppLayout.scaledValue(8),
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
+                if (identityLabel != null) ...[
+                  SizedBox(height: AppLayout.scaledValue(6)),
+                  Text(
+                    identityLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: AppLayout.scaledValue(14),
+                      fontWeight: FontWeight.w500,
+                      shadows: [
+                        Shadow(
+                          color: const Color(0x99000000),
+                          blurRadius: AppLayout.scaledValue(8),
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -1207,6 +1211,18 @@ class _SettingsPageState extends State<SettingsPage> {
     color: AppTheme.textSecondary,
   );
 
+  Future<void> _openPrivacyAction(Future<void> Function() open) async {
+    final generation = _privacyGeneration;
+    final ready = await allowCidActionOrOpenRegistration(
+      context,
+      currentUserContext: widget.privacyUserContext,
+      onRegistered: () {
+        if (generation == _privacyGeneration) unawaited(_loadPrivacy());
+      },
+    );
+    if (mounted && ready) await open();
+  }
+
   Future<void> _chooseDmPolicy() async {
     final generation = _privacyGeneration, owner = _privacyOwner;
     final policy = await showDialog<DmPolicy>(
@@ -1389,7 +1405,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 leading: _privacyIcon(Icons.block_outlined),
                 title: Text(Language.of(context).blockedUsers),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: _openBlocks,
+                onTap: () => _openPrivacyAction(_openBlocks),
               ),
               const Divider(height: 1, indent: 56, endIndent: 16),
               ListTile(
@@ -1403,7 +1419,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     const Icon(Icons.chevron_right),
                   ],
                 ),
-                onTap: _chooseDmPolicy,
+                onTap: () => _openPrivacyAction(_chooseDmPolicy),
               ),
               const Divider(height: 1, indent: 56, endIndent: 16),
               ListTile(
@@ -1417,7 +1433,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     const Icon(Icons.chevron_right),
                   ],
                 ),
-                onTap: _chooseProfileVisibility,
+                onTap: () => _openPrivacyAction(_chooseProfileVisibility),
               ),
             ],
           ),

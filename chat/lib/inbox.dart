@@ -828,10 +828,24 @@ class _ChatTabState extends State<ChatTab> {
       case _ChatEntryAction.receivePay:
         await _openReceivePay();
       case _ChatEntryAction.startChat:
-        await _openChat();
+        await _openCidEntry(_openChat);
       case _ChatEntryAction.addFriend:
-        await _openAddFriend();
+        await _openCidEntry(_openAddFriend);
     }
+  }
+
+  Future<void> _openCidEntry(Future<void> Function() open) async {
+    if (_requireAccount() && _cidNumber.isNotEmpty) {
+      await open();
+      return;
+    }
+    final ready = await allowCidActionOrOpenRegistration(
+      context,
+      onRegistered: _requestCoordinate,
+    );
+    if (!mounted || !ready) return;
+    await _reload();
+    if (mounted) await open();
   }
 
   /// 扫一扫 = 交易·扫一扫统一分派；扫到用户码按收款人进入转账。 / Scan = transaction · Scan unified distribution; scan the user code to enter the transfer according to the payee.
@@ -1034,6 +1048,7 @@ class _ChatTabState extends State<ChatTab> {
             memberLevel: profile?.memberLevel,
             membergateActive: profile?.membergateActive ?? false,
             showBadge: resolved,
+            badgeOverflow: ProfileAvatar.outerBadgeOverflow,
           );
     final generation = _controllerGeneration,
         cid = _cidNumber,

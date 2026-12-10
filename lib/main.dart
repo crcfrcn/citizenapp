@@ -858,6 +858,9 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         if (!changed && !_identityRetry) continue;
         _identityAccount = account.accountId;
         final state = await widget.identityService!.refreshState();
+        if (state.status == null && state.cidNumber == null) {
+          await widget.currentUserContext.resolve();
+        }
         _identityRetry =
             state.status == MyIdStatus.queryFailed ||
             state.status == MyIdStatus.unknown;
@@ -963,10 +966,12 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
           (widget.chatRuntimeFactory)().createMlsAuthenticationProof(request),
     );
     _identityEvents = widget.sdk.events.listen((event) {
-      if (event is CitizenSdkWalletChanged ||
-          ((event is CitizenSdkFinalizedBlockChanged ||
-                  event is CitizenSdkCapabilitiesChanged) &&
-              _identityRetry)) {
+      if (event is CitizenSdkWalletChanged) {
+        widget.currentUserContext.invalidate();
+        _requestIdentitySync();
+      } else if ((event is CitizenSdkFinalizedBlockChanged ||
+              event is CitizenSdkCapabilitiesChanged) &&
+          _identityRetry) {
         _requestIdentitySync();
       }
     });

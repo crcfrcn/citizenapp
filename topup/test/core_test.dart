@@ -406,7 +406,7 @@ void main() {
     expect(delivered, [pair, wake]);
   });
   test('非 MWP、额外参数、重复参数与不合法目标均不能启动钱包', () async {
-    var opened = 0;
+    var prepared = 0, opened = 0;
     final dispatcher = WalletLinkDispatcher(
       launcher: (_) async {
         opened++;
@@ -424,9 +424,41 @@ void main() {
       'metamask://connect/mwp?p=AA&c=1&id=x',
       'metamask://connect/mwp?id=x',
     ]) {
-      expect(await dispatcher.open(url), isNot(WalletLinkResult.opened));
+      expect(
+        await dispatcher.open(
+          url,
+          beforeLaunch: () async {
+            prepared++;
+            return true;
+          },
+        ),
+        isNot(WalletLinkResult.opened),
+      );
     }
+    expect(prepared, 0);
     expect(opened, 0);
+  });
+  test('准备结束后只按原单是否仍有效决定交付钱包链接', () async {
+    const link = 'metamask://connect/mwp?p=AA&c=1';
+    var opened = 0;
+    final dispatcher = WalletLinkDispatcher(
+      launcher: (_) async {
+        opened++;
+        return true;
+      },
+    );
+    for (final active in [true, false]) {
+      final prepared = Completer<bool>();
+      final result = dispatcher.open(link, beforeLaunch: () => prepared.future);
+      expect(opened, 0);
+      prepared.complete(active);
+      expect(
+        await result,
+        active ? WalletLinkResult.opened : WalletLinkResult.inactive,
+      );
+      expect(opened, active ? 1 : 0);
+      opened = 0;
+    }
   });
   test('系统拒绝与启动异常分别报告', () async {
     const link = 'metamask://connect/mwp?p=AA&c=1';

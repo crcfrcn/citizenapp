@@ -2,8 +2,7 @@
 
 import 'dart:async';
 
-import 'package:citizen_wallet/bank.dart'
-    show ClearingBankDirectory;
+import 'package:citizen_wallet/bank.dart' show ClearingBankDirectory;
 import 'package:citizen_wallet/clearing.dart'
     show ClearingBalanceSubscription, ClearingBalances;
 import 'package:citizen_system/qr.dart' show AppQrImage;
@@ -2514,6 +2513,7 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
   bool _screenshotGuardActive = false;
   bool _privateOpening = false;
   bool _privateRevoked = false;
+  bool _privateViewTimedOut = false;
   CitizenSdkPrivateKey? _privateKeyResource;
   DialogRoute<void>? _privateKeyRoute;
   DialogRoute<void>? _privateKeyCodeRoute;
@@ -2678,9 +2678,18 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
       await navigator.push(dialog);
       await dialog.completed;
     } on CitizenSdkException catch (e) {
-      if (!mounted ||
-          _privateRevoked ||
-          e.code == CitizenSdkErrorCode.cancelled) {
+      if (!mounted) return;
+      if (e.method == 'privateKeyReveal' &&
+          e.code == CitizenSdkErrorCode.timeout) {
+        // SDK可以先通知关闭，再返回查看错误。超时提示留到页面恢复可见时显示。
+        _privateViewTimedOut = true;
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+          _showPrivateViewTimeout();
+        }
+        return;
+      }
+      if (_privateRevoked || e.code == CitizenSdkErrorCode.cancelled) {
         return;
       }
       final language = Language.of(context);
@@ -2764,12 +2773,23 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // OS认证尚未交付秘密时允许其临时失焦；已显示的私钥或真正后台必须关闭。 / OS authentication is allowed to temporarily defocus when the secret has not been delivered; the displayed private key or the real background must be turned off.
-    if (state == AppLifecycleState.resumed) return;
+    if (state == AppLifecycleState.resumed) {
+      _showPrivateViewTimeout();
+      return;
+    }
     if (state == AppLifecycleState.inactive && _privateKeyRoute == null) return;
     _privateRevoked = true;
     _dismissPrivateDisplay();
     final resource = _privateKeyResource;
     if (resource != null) unawaited(resource.close().catchError((Object _) {}));
+  }
+
+  void _showPrivateViewTimeout() {
+    if (!_privateViewTimedOut || !mounted) return;
+    _privateViewTimedOut = false;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('私钥查看超时，请重试')));
   }
 
   void _dismissPrivateDisplay() {

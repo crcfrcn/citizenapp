@@ -533,12 +533,7 @@ class AppLog {
       return false;
     }
     if (detail != null &&
-        !const {
-          'wallet_timeout',
-          'receipt_invalid',
-          'probe_timeout',
-          'probe_failed',
-        }.contains(detail)) {
+        !const {'wallet_timeout', 'receipt_invalid'}.contains(detail)) {
       return false;
     }
     try {
@@ -588,44 +583,6 @@ class AppLog {
     return true;
   }
 
-  /// 按 RPC ID 记录固定阶段和耗时，不接收会话、链接或钱包数据。
-  static void topupProbe(Object? id, Object? state, Object? elapsed) {
-    if (id is! String ||
-        !RegExp(r'^[0-9a-f]{32}$').hasMatch(id) ||
-        elapsed is! int ||
-        elapsed < 0 ||
-        elapsed > 160000 ||
-        !const {
-          'publish_started',
-          'published',
-          'publish_failed',
-          'publish_timeout',
-          'reply_received',
-          'reply_error',
-          'reply_timeout',
-          'link_requested',
-          'link_delivered',
-          'link_failed',
-        }.contains(state)) {
-      return;
-    }
-    if (Platform.isIOS) {
-      unawaited(
-        const MethodChannel('citizenapp/metamask')
-            .invokeMethod<void>('probe_phase', {
-              'rpc_id': id,
-              'state': state,
-              'elapsed_ms': elapsed,
-            })
-            .catchError((Object _) {}),
-      );
-    } else {
-      debugPrintSynchronously(
-        '[CitizenTopup] stage=probe rpc_id=$id state=$state elapsed_ms=$elapsed',
-      );
-    }
-  }
-
   /// 仅表示固定SDK、桥接或系统阶段；不改变订单，不接收动态内容。 / It only indicates the fixed SDK, bridge or system stage; do not change the order and do not receive dynamic content.
   static bool topupPhase(Object? state) {
     if (!const {
@@ -642,12 +599,6 @@ class AppLog {
       'ios_cancel_not_background',
       'android_hold_unavailable',
       'session_reused',
-      'probe_requested',
-      'probe_published',
-      'probe_link_delivered',
-      'probe_link_failed',
-      'probe_ready',
-      'probe_failed',
       'transaction_requested',
       'result_received',
       'bridge_received',

@@ -438,6 +438,7 @@ void _registerProfile() {
     );
     await tester.pumpAndSettle();
     final background = find.byKey(const ValueKey('my-profile-background'));
+    expect(find.text('匿名访客'), findsNothing);
     final point = tester.getTopLeft(background) + const Offset(20, 100);
     await tester.tapAt(point);
     await tester.pump();
@@ -727,6 +728,7 @@ void _registerProfile() {
 
     expect(find.byType(IdentityBadge), findsOneWidget);
     expect(snapshotStore.readCalls, 1);
+    expect(find.text('竞选身份'), findsOneWidget);
     expect(find.text('钱包'), findsOneWidget);
     expect(find.text('管理账户'), findsOneWidget);
     expect(find.text('身份'), findsOneWidget);

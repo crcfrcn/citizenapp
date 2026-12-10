@@ -13,7 +13,13 @@ import 'package:citizenapp/user.dart';
 import 'package:citizen_user/user.dart'
     show DmPolicy, PrivacySettings, ProfileVisibility, SquareApiClient;
 import 'package:citizen_user/user.dart'
-    show CurrentUser, CurrentUserContext, IdentityBinding;
+    show
+        CurrentUser,
+        CurrentUserContext,
+        FinalizedIdentityResolver,
+        IdentityBinding,
+        MyIdService,
+        RegisterIdentitySheet;
 
 import 'package:citizen_user/user.dart'
     show SquareSessionProvider, SquareSessionResolution;
@@ -42,6 +48,9 @@ void main() {
 // 验证主页私信隐私保存、身份切换隔离及黑名单解除。 / Verify the privacy preservation of private messages on the homepage, identity switching isolation and blacklist removal.
 
 class _Identity extends Fake implements CurrentUserContext {
+  _Identity({this.visitor = false});
+
+  final bool visitor;
   String cid = testMlsCidNumber;
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
@@ -55,14 +64,28 @@ class _Identity extends Fake implements CurrentUserContext {
       createdAtMillis: BigInt.zero,
       isDefault: true,
     ),
-    binding: IdentityBinding(
-      genesisHash: '0x${'ab' * 32}',
-      cidNumber: cid,
-      accountId: testMlsAccountId,
-      bindRev: 1,
-    ),
+    verifiedUnregistered: visitor,
+    binding: visitor
+        ? null
+        : IdentityBinding(
+            genesisHash: '0x${'ab' * 32}',
+            cidNumber: cid,
+            accountId: testMlsAccountId,
+            bindRev: 1,
+          ),
   );
 }
+
+class _VisitorSettingsWallet extends Fake implements MyIdService {
+  final accounts = Completer<List<CitizenWalletStateAccount>>();
+
+  @override
+  Future<List<CitizenWalletStateAccount>> listBindableAccounts() =>
+      accounts.future;
+}
+
+class _VisitorSettingsResolver extends Fake
+    implements FinalizedIdentityResolver {}
 
 class _Sessions extends Fake implements SquareSessionProvider {
   _Sessions(this.identity);
@@ -180,18 +203,30 @@ void _registerPrivacy() {
     _Identity user, {
     Listenable? revision,
     _Sessions? sessions,
+    _VisitorSettingsWallet? visitorWallet,
   }) async {
-    await tester.pumpWidget(
-      TestLanguageApp(
-        home: SettingsPage(
-          homeTabPreferenceReader: () async => false,
-          homeTabPreferenceWriter: (_) async {},
-          privacyApi: api,
-          privacyUserContext: user,
-          privacySessionProvider: sessions ?? _Sessions(user),
-          privacyRevision: revision,
-        ),
+    final app = TestLanguageApp(
+      home: SettingsPage(
+        homeTabPreferenceReader: () async => false,
+        homeTabPreferenceWriter: (_) async {},
+        privacyApi: api,
+        privacyUserContext: user,
+        privacySessionProvider: sessions ?? _Sessions(user),
+        privacyRevision: revision,
       ),
+    );
+    await tester.pumpWidget(
+      visitorWallet == null
+          ? app
+          : MultiProvider(
+              providers: [
+                Provider<MyIdService>.value(value: visitorWallet),
+                Provider<FinalizedIdentityResolver>.value(
+                  value: _VisitorSettingsResolver(),
+                ),
+              ],
+              child: app,
+            ),
     );
     for (var i = 0; i < 40 && find.text('隐私').evaluate().isEmpty; i++) {
       await tester.runAsync(
@@ -216,6 +251,35 @@ void _registerPrivacy() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('访客点击三项隐私设置立即打开同一注册弹窗', (tester) async {
+    final visitor = _Identity(visitor: true);
+    final wallet = _VisitorSettingsWallet();
+    final api = _Api();
+    await open(tester, api, visitor, visitorWallet: wallet);
+    for (final key in [
+      'blocked-users-setting',
+      'dm-policy-setting',
+      'profile-visibility-setting',
+    ]) {
+      await Scrollable.ensureVisible(tester.element(tile(key)), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(tile(key));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(RegisterIdentitySheet), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(SimpleDialog), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    }
+    expect(api.blockSessions, isEmpty);
+    expect(api.writes, isEmpty);
+    expect(api.profileWrites, isEmpty);
+    wallet.accounts.complete([]);
+    await tester.pump();
+  });
 
   testWidgets('隐私位于安全下，主页四档保存并在重进后恢复', (tester) async {
     final api = _Api(), user = _Identity();

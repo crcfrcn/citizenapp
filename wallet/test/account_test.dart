@@ -51,7 +51,8 @@ import 'package:citizen_wallet/account.dart'
         buildWalletAccountQrData,
         showAddAccountSheet;
 import 'package:citizen_wallet/onboarding.dart' show ImportColdWalletPage;
-import 'package:citizen_wallet/view.dart' show PaymentAccountSelection, WalletNavigation;
+import 'package:citizen_wallet/view.dart'
+    show PaymentAccountSelection, WalletNavigation;
 import 'package:citizen_system/shimmer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -1164,6 +1165,9 @@ void suite23() {
       );
       await tester.tap(find.text('查看'));
       await _pumpUntil(tester, () => _physical.revealBytes != null);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(find.text('私钥'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       _physical.revealBytes!.complete(Uint8List.fromList(List.filled(32, 90)));
       await _settleWallet(tester);
       expect(find.text('私钥'), findsOneWidget);
@@ -1197,6 +1201,55 @@ void suite23() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('私钥等待前台超时，资源先关闭也会在恢复后提示', (tester) async {
+    _disposeWidgetBeforeStores(tester);
+    addTearDown(() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await tester.pumpWidget(
+      Provider<CitizenNetwork>.value(
+        value: testCitizenNetwork,
+        child: Provider<CitizenSdk>.value(
+          value: _sdk,
+          child: TestLanguageApp(
+            home: AccountDetailPage(account: _makeAccount()),
+          ),
+        ),
+      ),
+    );
+    await _settleWallet(tester);
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await _settleWallet(tester);
+    await tester.tap(find.text('查看私钥'));
+    await _settleWallet(tester);
+    await tester.tap(find.text('查看'));
+    await _pumpUntil(tester, () => _physical.revealBytes != null);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    _physical.emit('privateKeyClosed', const []);
+    await tester.pump();
+    _physical.revealBytes!.completeError(
+      PlatformException(
+        code: 'citizensdk.17',
+        details: {'stage': 'authentication'},
+      ),
+    );
+    await tester.pump();
+    final timeout = find.text('私钥查看超时，请重试');
+    expect(timeout, findsNothing);
+    expect(find.text('私钥'), findsNothing);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settleWallet(tester);
+    expect(timeout, findsOneWidget);
+    expect(find.text('私钥'), findsNothing);
+    expect(
+      _physical.nativeResources.any((id) => id.endsWith(':private')),
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('钱包原Builder只在刷新失败时包横幅，轻提示限频且重试恢复', (tester) async {
     _disposeWidgetBeforeStores(tester);

@@ -1,12 +1,13 @@
 part of 'membership.dart';
 
-// 展示会员状态、价格、用量、权益详情及操作界面。 / Display membership status, price, usage, details of rights and interests and operation interface.
-
-// 展示会员链上状态、价格及独立云端额度用量和订阅操作。 / Display the status, price and independent cloud quota usage and subscription operation on the membership chain.
-
 const _tierOrder = SubscriptionChain.platformLevels;
+const _displayPricesFen = {
+  'freedom': 199900,
+  'democracy': 599900,
+  'spark': 5999900,
+};
 
-/// 会员链上状态与价格来自统一轻节点；云端额度及用量独立读取。 / The status and price on the member chain come from the unified light node; the amount and usage in the cloud are read independently.
+/// 会员页用本机状态和固定月价展示，订阅动作单独核对链上事实。
 class MembershipPage extends StatefulWidget {
   const MembershipPage({
     super.key,
@@ -31,30 +32,27 @@ class _MembershipPageState extends State<MembershipPage>
   late final MembershipSessionProvider _sessionProvider;
   late final SubscriptionService _subscriptionService;
   ValueListenable<int>? _accountSecurity;
-  bool _dependenciesReady = false,
-      _chainLoading = false,
-      _resourceLoading = false,
-      _unregistered = false,
-      _busy = false;
+  bool _dependenciesReady = false;
+  bool _loading = true, _unregistered = false, _busy = false;
   MembershipUserContext? _currentUser;
+  String _accountId = '';
   MembershipBinding? _binding;
   SquareResourceAuthorization? _resources;
-  Timer? _priceTimer;
   int _generation = 0;
-  String? _chainFailure;
-  bool get _refreshing => _chainLoading || _resourceLoading;
-  SquareSessionStatus? _sessionStatus;
+  String? _loadFailure;
+  bool get _canSubscribe =>
+      !_loading && _accountId.isNotEmpty && !_unregistered;
+  String get _unavailableLabel => _unregistered
+      ? '注册后可订阅'
+      : _loading
+      ? '会员状态同步中'
+      : '请先添加钱包账户';
   late final AnimationController _snapController;
   Animation<double>? _snapAnim;
   double _page = 0;
   int _cardCount = 0;
-  _MembershipViewData _data = const _MembershipViewData(
-    accountId: '',
-    cidNumber: '',
-    state: _emptyMembershipState,
-    prices: {},
-    subscriptionReady: false,
-  );
+  SquareMembershipState _state = _emptyMembershipState;
+
   @override
   void initState() {
     super.initState();
@@ -100,7 +98,6 @@ class _MembershipPageState extends State<MembershipPage>
 
   @override
   void dispose() {
-    _priceTimer?.cancel();
     _chainData?.removeListener(_onChainData);
     _accountSecurity?.removeListener(_onIdentityChanged);
     _snapController.dispose();
@@ -108,29 +105,17 @@ class _MembershipPageState extends State<MembershipPage>
   }
 
   void _onIdentityChanged() {
-    if (!mounted) {
-      return;
-    }
-    // 先撤下旧身份，不等待旧链读或云端请求完成。 / Remove the old identity first, and don't wait for the old chain reading or cloud request to be completed.
-    _priceTimer?.cancel();
-    setState(() {
-      _binding = null;
-      _resources = null;
-      _unregistered = false;
-      _busy = false;
-      _sessionStatus = null;
-      _data = const _MembershipViewData(
-        accountId: '',
-        cidNumber: '',
-        state: _emptyMembershipState,
-        prices: {},
-        subscriptionReady: false,
-      );
-    });
+    if (!mounted) return;
+    // 立即撤下旧身份及其权益，迟到的旧操作结果不能改写新页面。
+    _accountId = '';
+    _binding = null;
+    _resources = null;
+    _unregistered = false;
+    _busy = false;
+    _state = _emptyMembershipState;
+    _page = 0;
     unawaited(_load());
   }
-
-  Future<void> _retryLoad() => _load(forceRefresh: true);
 
   bool _matches(ChainDataSnapshot? data) {
     final binding = _binding;
@@ -144,225 +129,130 @@ class _MembershipPageState extends State<MembershipPage>
   bool _current(int generation) => mounted && generation == _generation;
 
   void _onChainData() {
-    if (!mounted || _binding == null) return;
-    if (_matches(_chainData?.snapshot) && _chainData?.isStale == false) {
-      _chainFailure = null;
-    }
-    _applyLightData(_chainData?.snapshot);
-    if (!_chainLoading &&
-        _chainFailure == null &&
-        _matches(_chainData?.snapshot) &&
-        _chainData?.isStale == false &&
-        _chainData?.pricesReady == false) {
-      unawaited(_prepareChain(_generation));
+    if (mounted && _binding != null) {
+      _applyLightData(_chainData?.snapshot);
     }
   }
 
   void _applyLightData(ChainDataSnapshot? data) {
-    if (!mounted) {
-      return;
-    }
-    final binding = _binding;
+    if (!mounted) return;
     final matches = _matches(data);
-    final state = matches ? data!.own?.platform : null;
-    final priceSnapshot = binding == null
-        ? null
-        : _chainData?.pricesFor(binding.genesisHash);
-    _applyViewData(
-      _MembershipViewData(
-        accountId: matches ? data!.accountId : '',
-        cidNumber: matches ? data!.ownCid ?? '' : '',
-        state: SquareMembershipState(
-          active: matches && data!.memberActive(binding!.cidNumber),
-          memberLevel: state?.plan.memberLevel,
-          subState: state?.subState,
-          chargeAt: state?.chargeAt ?? 0,
-          paidUntil: state?.paidUntil ?? 0,
-          plans: matches ? _resources?.plans ?? const [] : const [],
-          usageState: matches ? _resources?.usageState : null,
-          cleanupAfter: matches ? _resources?.cleanupAfter : null,
-        ),
-        prices: priceSnapshot?.prices ?? const {},
-        pricesReady: matches && _chainData?.pricesReady == true,
-        subscriptionReady: matches && _chainData?.isStale == false,
-      ),
-    );
-    _priceTimer?.cancel();
-    final remaining = _chainData?.priceCacheRemaining;
-    if (binding != null && matches && remaining != null) {
-      final generation = _generation;
-      _priceTimer = Timer(remaining, () {
-        if (!_current(generation)) return;
-        _applyLightData(_chainData?.snapshot);
-        if (!_chainLoading) unawaited(_prepareChain(generation));
-      });
-    }
-  }
-
-  Future<void> _prepareChain(
-    int generation, {
-    bool forceRefresh = false,
-  }) async {
-    final binding = _binding, source = _chainData;
-    if (!_current(generation) ||
-        binding == null ||
-        source == null ||
-        _chainLoading) {
-      return;
-    }
-    setState(() => _chainLoading = true);
-    try {
-      await source.ensureMembership(
-        genesisHash: binding.genesisHash,
-        accountId: binding.accountId,
-        cidNumber: binding.cidNumber,
-        bindRev: binding.bindRev,
-        forceRefresh: forceRefresh,
-      );
-      if (!_current(generation)) return;
-      _chainFailure = null;
-    } on Object {
-      if (!_current(generation)) return;
-      _chainFailure = '轻节点会员读取失败，请刷新重试';
-    } finally {
-      if (_current(generation)) {
-        _chainLoading = false;
-        _applyLightData(source.snapshot);
-      }
-    }
-  }
-
-  Future<void> _loadResources(
-    int generation, {
-    bool forceRefresh = false,
-  }) async {
+    final platform = matches ? data!.own?.platform : null;
     final binding = _binding;
-    if (!_current(generation) || binding == null) return;
-    final cached = MembershipAccess.cachedResourcesFor(
-      cidNumber: binding.cidNumber,
-      accountId: binding.accountId,
-      bindRev: binding.bindRev,
+    final resources = binding == null
+        ? null
+        : MembershipAccess.cachedResourcesFor(
+                cidNumber: binding.cidNumber,
+                accountId: binding.accountId,
+                bindRev: binding.bindRev,
+              ) ??
+              _resources;
+    final state = SquareMembershipState(
+      active: matches && data!.memberActive(binding!.cidNumber),
+      memberLevel: platform?.plan.memberLevel,
+      subState: platform?.subState,
+      chargeAt: platform?.chargeAt ?? 0,
+      paidUntil: platform?.paidUntil ?? 0,
+      plans: resources?.plans ?? const [],
+      usageState: resources?.usageState,
+      cleanupAfter: resources?.cleanupAfter,
     );
-    if (!forceRefresh && cached != null) {
-      _resources = cached;
-      _applyLightData(_chainData?.snapshot);
-      return;
-    }
-    setState(() => _resourceLoading = true);
+    setState(() {
+      if (_state.memberLevel != state.memberLevel) {
+        _page = _tierIndexOfLevel(state.memberLevel).toDouble();
+      }
+      _state = state;
+    });
+  }
+
+  // 只在链上订阅操作完成后更新服务端权益和用量。
+  Future<void> _loadResources(int generation, MembershipBinding binding) async {
     try {
       final resolution = await _sessionProvider.resolveSession();
       if (!_current(generation)) return;
-      _sessionStatus = resolution.status;
       final session = resolution.session;
       if (session == null ||
           session.accountId != binding.accountId ||
           session.cidNumber != binding.cidNumber ||
           session.bindRev != binding.bindRev) {
-        throw StateError('云端会话尚未就绪');
+        return;
       }
       final resources = await _subscriptionService.authorizeResources(
         session,
-        forceRefresh: forceRefresh,
+        forceRefresh: true,
       );
-      if (!_current(generation)) return;
-      _resources = resources;
+      if (_current(generation)) _resources = resources;
     } on Object {
-      // 云端规则及用量读取失败静默结束，不向会员页添加提示。 / Cloud rules and usage reading failure ends silently, and no prompts are added to the member page.
+      // 云端读取失败时沿用已保存的权益和用量。
+    } finally {
+      if (_current(generation)) _applyLightData(_chainData?.snapshot);
+    }
+  }
+
+  bool _sameBinding(MembershipBinding? left, MembershipBinding? right) =>
+      left?.genesisHash == right?.genesisHash &&
+      left?.accountId == right?.accountId &&
+      left?.cidNumber == right?.cidNumber &&
+      left?.bindRev == right?.bindRev;
+
+  void _useLocalUser(MembershipUser? current) {
+    final next = current?.binding;
+    final accountId = current?.accountId ?? '';
+    if (_accountId != accountId || !_sameBinding(_binding, next)) {
+      _resources = null;
+      _page = 0;
+    }
+    _accountId = accountId;
+    _binding = next;
+    _unregistered = current?.isUnregistered == true;
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _loadFailure = null;
+    });
+    try {
+      // 仅解析本机默认钱包和身份缓存。缺少绑定时由订阅操作核验。
+      final current = await _currentUser?.resolve();
+      if (!_current(generation)) return;
+      _useLocalUser(current);
+    } on Object {
+      if (!_current(generation)) return;
+      _useLocalUser(null);
+      _loadFailure = '会员身份暂不可用，请重试';
     } finally {
       if (_current(generation)) {
-        _resourceLoading = false;
+        _loading = false;
         _applyLightData(_chainData?.snapshot);
       }
     }
   }
 
-  Future<void> _load({bool forceRefresh = false}) async {
-    final generation = ++_generation;
-    _priceTimer?.cancel();
-    setState(() {
-      _chainLoading = false;
-      _resourceLoading = false;
-      _chainFailure = null;
-    });
-    try {
-      if (_currentUser == null || _chainData == null) {
-        throw StateError('会员依赖尚未就绪');
-      }
-      var current = await _currentUser!.resolve();
-      if (!mounted) {
-        return;
-      }
-      if (!_current(generation)) return;
-      if (current != null &&
-          current.binding == null &&
-          !current.isUnregistered) {
-        await MembershipHost.current.resolveCid(context);
-        current = await _currentUser!.resolve();
-      }
-      if (!_current(generation)) return;
-      final binding = current?.binding;
-      _unregistered = current?.isUnregistered == true;
-      if (binding == null) {
-        _binding = null;
-        _resources = null;
-        _sessionStatus = current == null
-            ? SquareSessionStatus.noWallet
-            : SquareSessionStatus.identityUnavailable;
-        _chainFailure = _unregistered ? null : _sessionStatus!.message;
-        _applyLightData(null);
-        return;
-      }
-      final old = _binding;
-      if (old?.genesisHash != binding.genesisHash ||
-          old?.accountId != binding.accountId ||
-          old?.cidNumber != binding.cidNumber ||
-          old?.bindRev != binding.bindRev) {
-        _resources = null;
-      }
-      _binding = binding;
-      _resources =
-          MembershipAccess.cachedResourcesFor(
-            cidNumber: binding.cidNumber,
-            accountId: binding.accountId,
-            bindRev: binding.bindRev,
-          ) ??
-          _resources;
-      // 在任何链读或服务会话之前先展示匹配的缓存。 / Display the matching cache before any chain read or service session.
-      _applyLightData(_chainData!.snapshot);
-      await Future.wait([
-        _prepareChain(generation, forceRefresh: forceRefresh),
-        _loadResources(generation, forceRefresh: forceRefresh),
-      ]);
-    } on Object {
-      if (!_current(generation)) return;
-      setState(() => _chainFailure = '会员身份暂不可用，请重试');
-    }
-  }
-
-  void _applyViewData(_MembershipViewData data) {
-    if (!mounted) {
-      return;
-    }
-    final accountChanged = _data.accountId != data.accountId;
-    final membershipChanged = _data.state.memberLevel != data.state.memberLevel;
-    final defaultIndex = _tierIndexOfLevel(data.state.memberLevel);
-    setState(() {
-      _data = data;
-      if (accountChanged || membershipChanged || _cardCount == 0) {
-        _page = defaultIndex.toDouble();
-      }
-    });
-  }
-
   /// App 内订阅 / 取消：据当前订阅态决定动作 → 上链热签（生物识别）→ confirm → 刷新。 / In-app subscription / cancellation: decide the action according to the current subscription status → on-chain hot signature (biometric identification) → confirm → refresh.
   /// 失败弹 SnackBar（文案单源自 [SubscriptionException]）。 / Failure to bounce SnackBar (copywriting list comes from [SubscriptionException]).
-  Future<void> _handleAction(String level) async {
-    final binding = _binding, source = _chainData;
-    if (_busy || binding == null || source == null) return;
-    final generation = _generation;
-    final displayedPrice = _data.prices[level];
+  Future<void> _handleAction(String level, _SubscribeAction requested) async {
+    final source = _chainData, currentUser = _currentUser;
+    if (_busy || !_canSubscribe || source == null || currentUser == null) {
+      return;
+    }
+    final generation = _generation, accountId = _accountId;
     setState(() => _busy = true);
     try {
+      if (_binding == null) {
+        await MembershipHost.current.resolveCid(context);
+        if (!_current(generation)) return;
+        final current = await currentUser.resolve();
+        if (!_current(generation)) return;
+        if (current?.accountId != accountId) {
+          throw const SubscriptionException('当前会员身份已变化，请重试');
+        }
+        _useLocalUser(current);
+        _applyLightData(source.snapshot);
+      }
+      final binding = _binding;
+      if (binding == null) return;
       await source.ensureMembership(
         genesisHash: binding.genesisHash,
         accountId: binding.accountId,
@@ -375,19 +265,14 @@ class _MembershipPageState extends State<MembershipPage>
         throw const SubscriptionException('当前会员身份已变化，请重试');
       }
       _applyLightData(source.snapshot);
-      final action = _actionFor(_data.state, level);
+      final action = _actionFor(_state, level);
+      // 本地状态可能滞后。先更新按钮，避免执行与用户所选不同的动作。
+      if (action != requested) return;
       final price = source.priceSnapshot?.prices[level];
       if (action != _SubscribeAction.cancel && price == null) {
         throw const SubscriptionException('链上价格尚未就绪');
       }
-      if (action != _SubscribeAction.cancel &&
-          displayedPrice != null &&
-          price != displayedPrice) {
-        throw const SubscriptionException('会员价格已更新，请确认后重试');
-      }
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       if (action == _SubscribeAction.cancel) {
         await _subscriptionService.cancel(
           context: context,
@@ -418,7 +303,7 @@ class _MembershipPageState extends State<MembershipPage>
       );
       if (!_current(generation)) return;
       _applyLightData(source.snapshot);
-      await _loadResources(generation, forceRefresh: true);
+      await _loadResources(generation, binding);
     } on Object catch (error) {
       if (mounted && _current(generation)) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -445,27 +330,7 @@ class _MembershipPageState extends State<MembershipPage>
   ) {
     final generation = _generation;
     final action = _actionFor(state, level);
-    final noWallet = _sessionStatus == SquareSessionStatus.noWallet;
-    // 缓存只提供展示，详情按钮与会员卡一样必须有当前可用会话。 / The cache only provides display, and the details button must have the current available session like the membership card.
-    final sessionUnavailable = _data.accountId.isEmpty;
-    final stateNotReady = !_data.subscriptionReady;
-    final priceNotReady =
-        !_data.pricesReady && action != _SubscribeAction.cancel;
-    final label = noWallet
-        ? '请先添加钱包账户'
-        : sessionUnavailable
-        ? _sessionStatus?.message ?? '会员状态同步中'
-        : stateNotReady
-        ? '会员状态同步中'
-        : priceNotReady || action != _SubscribeAction.cancel && priceFen == null
-        ? '链上价格未就绪'
-        : _actionLabel(action);
-    final enabled =
-        !noWallet &&
-        !sessionUnavailable &&
-        !stateNotReady &&
-        !priceNotReady &&
-        (action == _SubscribeAction.cancel || priceFen != null);
+    final label = _canSubscribe ? _actionLabel(action) : _unavailableLabel;
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => MembershipDetailPage(
@@ -474,9 +339,9 @@ class _MembershipPageState extends State<MembershipPage>
           usageState: state.memberLevel == level ? state.usageState : null,
           priceFen: priceFen,
           actionLabel: label,
-          subscribeEnabled: enabled,
+          subscribeEnabled: _canSubscribe,
           onSubscribe: () {
-            if (_current(generation)) _handleAction(level);
+            if (_current(generation)) _handleAction(level, action);
           },
         ),
       ),
@@ -514,9 +379,7 @@ class _MembershipPageState extends State<MembershipPage>
   @override
   Widget build(BuildContext context) {
     // 三张套餐卡始终显示；未注册入口放在标题栏，加载状态不替换卡片。 / Three package cards are always displayed; the unregistered entrance is placed in the title bar, and the loading status does not replace the card.
-    // 会员、价格与钱包状态由 [_load] 后台补齐；真正订阅、 / Membership, price and wallet status are made up by [_load] background; real subscription,
-    // 换档或取消时由 [SubscriptionService] 核验钱包、CID 与轻节点会员状态， / When changing or canceling, [SubscriptionService] will verify the wallet, CID and light node membership status,
-    // 随后的链上交易继续执行最终状态校验。 / Subsequent on-chain transactions continue to perform the final status check.
+    // 展示只消费本机缓存，订阅按钮触发最新链上状态与价格校验。
     return Scaffold(
       appBar: AppBar(
         title: Text(Language.of(context).uiMemberSubscription),
@@ -529,7 +392,7 @@ class _MembershipPageState extends State<MembershipPage>
                 onPressed: () async {
                   if (await MembershipHost.current.register(context) &&
                       mounted) {
-                    await _load(forceRefresh: true);
+                    await _load();
                   }
                 },
                 child: Text(Language.of(context).uiRegister),
@@ -540,7 +403,7 @@ class _MembershipPageState extends State<MembershipPage>
               tooltip: MaterialLocalizations.of(
                 context,
               ).refreshIndicatorSemanticLabel,
-              onPressed: _chainLoading || _busy ? null : _retryLoad,
+              onPressed: _loading || _busy ? null : _load,
               icon: const Icon(Icons.refresh),
             ),
         ],
@@ -550,8 +413,7 @@ class _MembershipPageState extends State<MembershipPage>
   }
 
   Widget _buildBody() {
-    final data = _data;
-    final state = data.state;
+    final state = _state;
     // 卡片身份来自固定三档；服务端缺档只让该档权益未知，不能删除卡片。 / The identity of the card comes from the fixed three files; the missing file on the server side only makes the rights and interests of the file unknown, and the card cannot be deleted.
     _cardCount = _tierOrder.length;
     final size = MediaQuery.of(context).size;
@@ -567,11 +429,11 @@ class _MembershipPageState extends State<MembershipPage>
 
     return Column(
       children: [
-        if (_chainFailure != null)
+        if (_loadFailure != null)
           _LoadFailureBanner(
             key: const ValueKey('membership-load-failure-banner'),
-            message: _chainFailure!,
-            onRetry: _retryLoad,
+            message: _loadFailure!,
+            onRetry: _load,
           ),
         if (state.cleanupAfter case final deadline?)
           ListTile(
@@ -610,20 +472,9 @@ class _MembershipPageState extends State<MembershipPage>
                         level: _tierOrder[index],
                         plan: state.planForLevel(_tierOrder[index]),
                         state: state,
-                        priceFen: data.prices[_tierOrder[index]],
-                        canSubscribe:
-                            data.accountId.isNotEmpty &&
-                            data.subscriptionReady &&
-                            (data.pricesReady ||
-                                _actionFor(state, _tierOrder[index]) ==
-                                    _SubscribeAction.cancel),
-                        unavailableLabel: _unregistered
-                            ? '注册后可订阅'
-                            : data.subscriptionReady && !data.pricesReady
-                            ? '价格尚未就绪'
-                            : data.accountId.isEmpty && !_refreshing
-                            ? _sessionStatus?.message ?? '会员状态同步中'
-                            : '会员状态同步中',
+                        priceFen: _displayPricesFen[_tierOrder[index]]!,
+                        canSubscribe: _canSubscribe,
+                        unavailableLabel: _unavailableLabel,
                         cardWidth: cardWidth,
                         cardHeight: bandHeight,
                         peek: peek,
@@ -657,7 +508,7 @@ class _MembershipPageState extends State<MembershipPage>
     required String level,
     required SquareMembershipPlan? plan,
     required SquareMembershipState state,
-    required int? priceFen,
+    required int priceFen,
     required bool canSubscribe,
     required String unavailableLabel,
     required double cardWidth,
@@ -687,7 +538,7 @@ class _MembershipPageState extends State<MembershipPage>
               canSubscribe: canSubscribe,
               unavailableLabel: unavailableLabel,
               busy: _busy,
-              onTapAction: () => _handleAction(level),
+              onTapAction: () => _handleAction(level, _actionFor(state, level)),
               onViewDetail: () => _openDetail(level, plan, priceFen, state),
               elevated: isFront,
             ),
@@ -714,28 +565,6 @@ class _MembershipPageState extends State<MembershipPage>
   }
 }
 
-class _MembershipViewData {
-  const _MembershipViewData({
-    required this.accountId,
-    required this.cidNumber,
-    required this.state,
-    required this.prices,
-    required this.subscriptionReady,
-    this.pricesReady = false,
-  });
-
-  final String accountId;
-  final String cidNumber;
-  final SquareMembershipState state;
-
-  /// 各档链上月价（分，公民币）；缺档表示链上未设该档价，卡片显示占位「—」。 / The monthly price (points, citizen coins) on each file chain; the missing file means that the slot price is not set on the chain, and the card shows "-".
-  final Map<String, int> prices;
-
-  /// 至少成功读取过一次 finalized 订阅态；未就绪时只展示卡片，禁止动权入口。 / Successfully read the finalized subscription state at least once; only display the card when it is not ready, and prohibit the movement entrance.
-  final bool subscriptionReady;
-  final bool pricesReady;
-}
-
 /// 单张会员档卡（会员独立边界）：一张卡 = 一个订阅档（自由/民主/薪火）。档色顶带 + 大字档名 / Single membership file card (member independent boundary): one card = one subscription file (freedom/democracy/fire). File color top band + large file name
 /// + 会员权益（完整聊天矩阵 / 公文 / 文章 / 视频）+ 公民币月价 + 订阅按钮。无任何身份字段。 / + Membership rights and interests (complete chat matrix / official document / article / video) + monthly price of citizen currency + subscription button. There is no identity field.
 class _MembershipTierCard extends StatelessWidget {
@@ -756,8 +585,8 @@ class _MembershipTierCard extends StatelessWidget {
   final SquareMembershipPlan? plan;
   final SquareMembershipState state;
 
-  /// 本档链上月价（分）；null=链上未设该档价，价签显示占位「—」。 / The monthly price (points) on this file chain; null = the file price is not set on the chain, and the price sign shows "-".
-  final int? priceFen;
+  /// 本地固定展示月价，单位为分。
+  final int priceFen;
 
   /// 是否已有可执行订阅动作的默认钱包账户会话。 / Whether there is already a default wallet account session that can perform subscription actions.
   final bool canSubscribe;
@@ -784,11 +613,7 @@ class _MembershipTierCard extends StatelessWidget {
     // 当前所购且有效的档：高亮边框 + 顶带「当前会员」标记。 / Currently purchased and valid files: highlight the border + the "current member" mark on the top.
     final isCurrentTier = state.active && state.memberLevel == level;
     final action = _actionFor(state, level);
-    final actionLabel = !canSubscribe
-        ? unavailableLabel
-        : action != _SubscribeAction.cancel && priceFen == null
-        ? '链上价格未就绪'
-        : _actionLabel(action);
+    final actionLabel = canSubscribe ? _actionLabel(action) : unavailableLabel;
 
     return Container(
       key: ValueKey('membership-tier-card-$level'),
@@ -914,10 +739,7 @@ class _MembershipTierCard extends StatelessWidget {
                       color: tierColor,
                       busy: busy,
                       action: action,
-                      enabled:
-                          canSubscribe &&
-                          (action == _SubscribeAction.cancel ||
-                              priceFen != null),
+                      enabled: canSubscribe,
                       onTap: onTapAction,
                     ),
                   ),
@@ -935,7 +757,7 @@ class _MembershipTierCard extends StatelessWidget {
     String level,
     Color tierColor,
     bool isCurrentTier,
-    int? priceFen,
+    int priceFen,
   ) {
     const onTier = Colors.white;
     final titleColumn = Column(
@@ -1027,9 +849,7 @@ class _MembershipTierCard extends StatelessWidget {
             ),
             SizedBox(width: AppLayout.scaledValue(6)),
             Text(
-              priceFen == null
-                  ? '—'
-                  : Language.of(context).yuan(formatFen(BigInt.from(priceFen))),
+              Language.of(context).yuan(formatFen(BigInt.from(priceFen))),
               style: TextStyle(
                 color: onTier,
                 fontSize: AppLayout.scaledValue(17),
@@ -1038,14 +858,13 @@ class _MembershipTierCard extends StatelessWidget {
             ),
           ],
         ),
-        if (priceFen != null)
-          Text(
-            Language.of(context).month,
-            style: TextStyle(
-              color: onTier.withValues(alpha: 0.82),
-              fontSize: AppLayout.scaledValue(11),
-            ),
+        Text(
+          Language.of(context).month,
+          style: TextStyle(
+            color: onTier.withValues(alpha: 0.82),
+            fontSize: AppLayout.scaledValue(11),
           ),
+        ),
       ],
     );
     return Container(
@@ -1089,7 +908,7 @@ class _MembershipTierCard extends StatelessWidget {
 
   /// 宣传语中的 ASCII 句点不能继续跟随字体基线落在文字底部。 / The ASCII period in the propaganda language cannot continue to follow the font baseline and fall at the bottom of the text.
   ///
-  /// 原文仍以 `.` 保存并用于无障碍语义；视觉层把每个分隔点拆成稍大的独立圆点， / The original text is still `. ` Save and use for barrier-free semantics; the visual layer disassembles each dividing point into a slightly larger independent dot,
+  /// 原文中的句点供无障碍朗读，视觉层使用独立居中的圆点。
   /// 在固定行盒中精确上下、左右居中。长宣传语只整体缩小，不换行、不改变头部高度。 / In the fixed row box, it is precisely up and down, left and right in the middle. The long propaganda language only shrinks as a whole, does not change the line and does not change the height of the head.
   Widget _buildCenteredMotto(String level, Color onTier) {
     final motto = _membershipMotto(level);
@@ -1120,16 +939,15 @@ class _MembershipTierCard extends StatelessWidget {
                   if (index < segments.length - 1)
                     SizedBox(
                       key: ValueKey('membership-motto-dot-$level-$index'),
-                      width: AppLayout.scaledValue(8),
+                      width: AppLayout.scaledValue(11),
                       height: AppLayout.scaledValue(14),
                       child: Center(
                         child: Container(
                           key: ValueKey(
                             'membership-motto-dot-shape-$level-$index',
                           ),
-                          // 最长宣传语会被整体轻微缩小；4.5px 可确保最终可见点仍不小于 4px。 / The longest propaganda language will be slightly reduced as a whole; 4.5px can ensure that the final visible point is still not less than 4px.
-                          width: AppLayout.scaledValue(4.5),
-                          height: AppLayout.scaledValue(4.5),
+                          width: AppLayout.scaledValue(3),
+                          height: AppLayout.scaledValue(3),
                           decoration: BoxDecoration(
                             color: onTier.withValues(alpha: 0.86),
                             shape: BoxShape.circle,
@@ -1494,7 +1312,7 @@ class MembershipDetailPage extends StatelessWidget {
   final SquareMembershipPlan? plan;
   final SquareMembershipUsageState? usageState;
 
-  /// 本档链上月价（分）；null=链上未设该档价，显示占位「—」。 / The monthly price (points) on this file chain; null = the gear price is not set on the chain, and the position "-" is displayed.
+  /// 会员详情的展示月价，单位为分。
   final int? priceFen;
   final String actionLabel;
   final bool subscribeEnabled;
