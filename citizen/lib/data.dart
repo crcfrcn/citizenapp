@@ -8,7 +8,7 @@ import 'dart:typed_data';
 
 // 按统一公民域、操作标签和账户参数派生各类公开账户地址。 / Derive various public account addresses according to the unified citizen domain, operation label and account parameters.
 
-// ── 账户派生 op_tag,逐字节对齐链端唯一真源 account_derive.rs ── / ── Account derivative op_tag, byte-by-byte alignment chain terminal unique true source account_derive.rs ──
+// ── 账户派生 op_tag,逐字节对齐链端唯一真源 account.rs ── / ── Account derivative op_tag, byte-by-byte alignment chain terminal unique true source account.rs ──
 // 字节空间分区:0x00-0x0F 地址派生;0x10-0x1D 签名域(sign.rs,禁用); / Byte space partition: 0x00-0x0F address derivation; 0x10-0x1D signature domain (sign.rs, disabled);
 // 0x1E-0xFF 未分配保留。新增协议账户只取"当前最大 + 1",不改动既有 tag / 0x1E-0xFF not assigned to reserve. The new agreement account only takes "current maximum + 1" and does not change the existing tag.
 // (改 tag 会重派生全部地址)。 / (Re-tag will re-derive all addresses).
@@ -107,7 +107,7 @@ Uint8List deriveInstitutionCustomAccountId(
   );
 }
 
-/// 按 account_name 路由派生机构账户 id —— 镜像 链端 `runtime/primitives/src/account_derive.rs` 单一源: / Derive an institution account ID by account_name, mirroring the single source in runtime/primitives/src/account_derive.rs:
+/// 按 account_name 路由派生机构账户 id —— 镜像 链端 `runtime/primitives/src/account.rs` 单一源: / Derive an institution account ID by account_name, mirroring the single source in runtime/primitives/src/account.rs:
 /// 主/费/质押/安全基金/两和基金/清算账户/联邦公民安全基金 → 各自 op_tag / Main, fee, staking, safety fund, Reconciliation Fund, clearing, and Federal Citizen Safety Fund accounts each use their own op_tag.
 /// (payload 不含名字);其他非空名 → OP_NAME(payload 追加名字)。空名抛错。 / (Payload does not include name); other non-empty name → OP_NAME (payload additional name). Empty name is wrong.
 Uint8List deriveInstitutionAccountIdByName(

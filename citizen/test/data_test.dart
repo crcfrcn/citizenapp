@@ -80,6 +80,12 @@ Uint8List _deriveForVector(Map<String, dynamic> v) {
           ...utf8.encode(v['account_name'] as String),
         ],
       );
+    case 'PersonalPay':
+      return deriveAccountId(
+        network: testCitizenNetwork,
+        opTag: 0x09,
+        payload: utf8.encode(v['cid_number'] as String),
+      );
     case 'InstitutionMain':
       return deriveInstitutionMainAccountId(
         testCitizenNetwork,
