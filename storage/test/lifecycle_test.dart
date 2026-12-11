@@ -392,14 +392,17 @@ const _userColumns = <String, Set<String>>{
   'contact': {
     'id',
     'owner_cid',
+    'owner_identity',
     'cid_number',
+    'chain_id',
+    'genesis_hash',
     'contact_remark',
     'pending_action',
     'change_version',
     'is_deleted',
     'delete_batch',
   },
-  'deletion': {'id', 'owner_cid', 'batch_id', 'signed_data'},
+  'deletion': {'id', 'owner_cid', 'owner_identity', 'batch_id', 'signed_data'},
   'chain': {'id', 'state_key', 'state_data'},
   'notice': {'id', 'cid_number', 'state_data', 'pending_data', 'list_data'},
   'setting': {

@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_system/session.dart'
-    show SquareApiException, SquareSession, SquareSessionStatus;
+    show
+        ServiceUserIdentity,
+        SquareApiException,
+        SquareSession,
+        SquareSessionStatus;
 import 'package:citizen_storage/core.dart';
 import 'package:citizen_storage/user.dart' as store;
 import 'package:citizen_system/sdk.dart';
@@ -60,6 +65,7 @@ import 'package:isar_community/isar.dart';
 import 'package:provider/provider.dart';
 
 const _originChain = 'citizenchain-cn';
+String contactKey(String cid) => '$_originChain/$_originHash/$cid';
 const _originHash =
     '0xabababababababababababababababababababababababababababababababab';
 
@@ -111,8 +117,26 @@ void main() {
     );
     final deletion = <String, dynamic>{
       'intent': {
+        'scope': 'citizenapp.contacts.delete.v2',
+        'owner': {
+          'cid_number': testMlsCidNumber,
+          'chain_id': _originChain,
+          'genesis_hash': _originHash,
+        },
+        'account_id': testMlsAccountId,
+        'session_hash': sha256
+            .convert(utf8.encode(session.sessionToken))
+            .toString(),
+        'batch_id': 'ab' * 16,
         'contacts': [
-          {'cid_number': cid, 'change_version': 3},
+          {
+            'user': {
+              'cid_number': cid,
+              'chain_id': _originChain,
+              'genesis_hash': _originHash,
+            },
+            'change_version': 3,
+          },
         ],
       },
       'signature': 'fixture',
@@ -150,8 +174,8 @@ const _contactAddress = 'w5Bc7ma8qUcECfQDJmRyQM2wGmga5XSYtz7DvEengQ86xBWrT';
 const _contactAccountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 
-/// 联系人身份主键 CID 号。通讯录关系按 cid_number 建立，页面直接用它索引公开资料。 / The primary key of the contact identity is the CID number. The address book relationship is established according to cid_number, and the page directly uses it to index public information.
 const _contactCidNumber = 'CN220-CTZN2-100000001-2026';
+const _fixtureContactKey = '$_originChain/$_originHash/$_contactCidNumber';
 final _ownerAccount = CitizenWalletStateAccount(
   signMode: CitizenWalletSignMode.hot,
   walletIndex: 1,
@@ -164,13 +188,16 @@ final _ownerAccount = CitizenWalletStateAccount(
 );
 
 IdentityBinding _ownerBinding() => IdentityBinding(
-  genesisHash: '0x${'11' * 32}',
+  genesisHash: _originHash,
+  chainId: _originChain,
   cidNumber: 'CN220-CTZN2-100000009-2026',
   accountId: _accountId,
   bindRev: 1,
 );
 const _contact = UserContact(
   cidNumber: _contactCidNumber,
+  chainId: _originChain,
+  genesisHash: _originHash,
   contactRemark: '张三',
   changeVersion: 2,
 );
@@ -243,7 +270,9 @@ class _FakeContacts implements UserContactService {
   ) async {
     contacts = <UserContact>[
       UserContact(
-        cidNumber: cidNumber,
+        cidNumber: cidNumber.split('/').last,
+        chainId: _originChain,
+        genesisHash: _originHash,
         contactRemark: contactRemark,
         changeVersion: 3,
       ),
@@ -266,7 +295,7 @@ class _FakeContacts implements UserContactService {
     required Future<Uint8List> Function(String, Uint8List) signer,
   }) async {
     deleteCalls.add(List.of(cids));
-    contacts = contacts.where((c) => !cids.contains(c.cidNumber)).toList();
+    contacts = contacts.where((c) => !cids.contains(c.key)).toList();
     return contacts;
   }
 
@@ -327,16 +356,17 @@ class _FakeProfileApi extends CitizenProfileApi {
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
     bool contactCard = false,
+    ServiceUserIdentity? contactUser,
   }) async {
     entryReads++;
     return null;
   }
 
   @override
-  Future<CitizenProfileCard> fetchCard(
-    String cidNumber, {
-    SquareSession? session,
-  }) async {
+  Future<CitizenProfileCard> fetchContactCard(
+    ServiceUserIdentity user,
+    SquareSession session,
+  ) async {
     cardReads++;
     return CitizenProfileCard(profile.toJson());
   }
@@ -368,12 +398,16 @@ class _PendingProfileApi extends CitizenProfileApi {
 
 class _FakeSessionProvider implements SquareSessionProvider {
   @override
-  Future<String?> currentCitizenId() async => 'CN220-CTZN2-198805200-2026';
+  Future<String?> currentCitizenId() async => _ownerBinding().cidNumber;
   @override
-  Future<SquareSession?> ensureSession() async => SquareSession(
+  Future<SquareSession?> ensureSession() => ensureContactSession();
+
+  @override
+  Future<SquareSession?> ensureContactSession() async => SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: 'token',
-    cidNumber: "CN220-CTZN2-198805200-2026",
+    cidNumber: _ownerBinding().cidNumber,
+    userIdentity: _ownerBinding().userIdentity,
     bindRev: 1,
     accountId: _accountId,
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
@@ -452,10 +486,12 @@ Widget _page({
     selectionEnabled: selectionEnabled,
     service: service ?? _FakeContacts(),
     profileApi: profileApi ?? _FakeProfileApi(profile),
-    profileCache: profileCache,
-    profileMediaCache: profileMediaCache,
+    profileCache: profileCache ?? const _MemoryProfileCache(null),
+    profileMediaCache:
+        profileMediaCache ??
+        _MemoryProfileMediaCache(const CitizenProfileMediaSnapshot()),
     sessionProvider: sessionProvider ?? _FakeSessionProvider(),
-    initialProfiles: initialProfiles ?? {_contactCidNumber: profile},
+    initialProfiles: initialProfiles ?? {_fixtureContactKey: profile},
     directChatOpener: directChatOpener,
     transferOpener: transferOpener,
     currentUserContext: currentUserContext ?? _RegisteredIdentityCache(),
@@ -539,7 +575,7 @@ void contactsPageTests() {
         );
         await tester.pumpAndSettle();
         final card = find.byKey(
-          const ValueKey('contact-card-$_contactCidNumber'),
+          const ValueKey('contact-card-$_fixtureContactKey'),
         );
         heights.add(tester.getSize(card).height);
         if (scale == 1.0) {
@@ -576,6 +612,8 @@ void contactsPageTests() {
         for (var n = 1; n <= 6; n++)
           UserContact(
             cidNumber: 'CN220-CTZN2-10000000$n-2026',
+            chainId: _originChain,
+            genesisHash: _originHash,
             contactRemark: '',
             changeVersion: 1,
           ),
@@ -624,6 +662,8 @@ void contactsPageTests() {
     service.contacts = [
       UserContact(
         cidNumber: _contact.cidNumber,
+        chainId: _originChain,
+        genesisHash: _originHash,
         contactRemark: '新备注',
         changeVersion: 3,
       ),
@@ -667,6 +707,8 @@ void contactsPageTests() {
         _contact,
         const UserContact(
           cidNumber: 'CN220-CTZN2-100000003-2026',
+          chainId: _originChain,
+          genesisHash: _originHash,
           contactRemark: '同事',
           changeVersion: 1,
         ),
@@ -675,8 +717,8 @@ void contactsPageTests() {
       _page(
         service: service,
         initialProfiles: {
-          _contact.cidNumber: _profile,
-          'CN220-CTZN2-100000003-2026': _profile,
+          _fixtureContactKey: _profile,
+          contactKey('CN220-CTZN2-100000003-2026'): _profile,
         },
         profileCache: const _MemoryProfileCache(null),
         profileMediaCache: _MemoryProfileMediaCache(
@@ -715,8 +757,8 @@ void contactsPageTests() {
     await tester.pumpAndSettle();
     expect(service.deleteCalls, hasLength(1));
     expect(service.deleteCalls.single.toSet(), {
-      _contact.cidNumber,
-      'CN220-CTZN2-100000003-2026',
+      _fixtureContactKey,
+      contactKey('CN220-CTZN2-100000003-2026'),
     });
   });
 
@@ -767,6 +809,8 @@ void contactsPageTests() {
         for (var n = 1; n <= 4; n++)
           UserContact(
             cidNumber: 'CN220-CTZN2-10000000$n-2026',
+            chainId: _originChain,
+            genesisHash: _originHash,
             contactRemark: '',
             changeVersion: 1,
           ),
@@ -846,7 +890,7 @@ void contactsPageTests() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('contact-card-$_contactCidNumber')),
+        find.byKey(const ValueKey('contact-card-$_fixtureContactKey')),
         findsOneWidget,
       );
       expect(find.text('Rhett'), findsNothing);
@@ -873,7 +917,7 @@ void contactsPageTests() {
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final brokenCache in [false, true]) {
-      testWidgets('$platform非空通讯录独立加载徽章，资料缓存故障=$brokenCache', (tester) async {
+      testWidgets('$platform通讯录徽章不访问链，资料缓存故障=$brokenCache', (tester) async {
         final reader = chain_fixture.Reader();
         var head = chain_fixture.block(103);
         final requestedCids = <String>{};
@@ -901,6 +945,8 @@ void contactsPageTests() {
             _contact,
             const UserContact(
               cidNumber: chain_fixture.cidB,
+              chainId: _originChain,
+              genesisHash: _originHash,
               contactRemark: '李四',
               changeVersion: 3,
             ),
@@ -923,16 +969,13 @@ void contactsPageTests() {
         await tester.pumpAndSettle();
         expect(find.text('备注：张三'), findsOneWidget);
         expect(find.text('备注：李四'), findsOneWidget);
-        expect(
-          requestedCids,
-          containsAll([_contactCidNumber, chain_fixture.cidB]),
-        );
+        expect(requestedCids, isEmpty);
         expect(find.byType(IdentityBadge), findsNWidgets(2));
         for (final badge in tester.widgetList<IdentityBadge>(
           find.byType(IdentityBadge),
         )) {
-          expect(badge.style.memberLevel, 'freedom');
-          expect(badge.tooltip, '匿名公民 · 自由会员');
+          expect(badge.style.memberLevel, isNull);
+          expect(badge.tooltip, '匿名公民');
         }
         head = chain_fixture.block(104);
         await source.refresh();
@@ -985,7 +1028,7 @@ void contactsPageTests() {
       );
     }
   });
-  testWidgets('首帧读本地，后台复用资料刷新入口，下拉不改用聊天资料卡', (tester) async {
+  testWidgets('首帧读本地，后台和下拉使用服务端名片入口', (tester) async {
     final service = _FakeContacts();
     final profiles = _FakeProfileApi(_profile);
     await tester.pumpWidget(_page(service: service, profileApi: profiles));
@@ -1106,7 +1149,7 @@ void contactsPageTests() {
     expect(find.text('云端已同步'), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('contact-card-$_contactCidNumber')),
+        of: find.byKey(const ValueKey('contact-card-$_fixtureContactKey')),
         matching: find.text('Rhett'),
       ),
       findsOneWidget,
@@ -1117,7 +1160,7 @@ void contactsPageTests() {
     expect(find.textContaining('CC58：'), findsNothing);
     expect(find.text('建设一个可信、自由的社会'), findsNothing);
     expect(
-      find.byKey(const ValueKey('contact-card-$_contactCidNumber')),
+      find.byKey(const ValueKey('contact-card-$_fixtureContactKey')),
       findsOneWidget,
     );
   });
@@ -1147,8 +1190,8 @@ void contactsPageTests() {
       final avatar = tester.widget<ProfileAvatar>(find.byType(ProfileAvatar));
       expect(avatar.imagePath, avatarPath);
       expect(avatar.userImageSet, isTrue);
-      expect(avatar.memberLevel, isNull);
-      expect(avatar.membergateActive, isFalse);
+      expect(avatar.memberLevel, 'democracy');
+      expect(avatar.membergateActive, isTrue);
       expect(avatar.showBadge, isTrue);
     });
   }
@@ -1166,7 +1209,7 @@ void contactsPageTests() {
     await tester.pump();
 
     expect(
-      find.byKey(const ValueKey('contact-card-$_contactCidNumber')),
+      find.byKey(const ValueKey('contact-card-$_fixtureContactKey')),
       findsOneWidget,
     );
     final avatar = tester.widget<ProfileAvatar>(find.byType(ProfileAvatar));
@@ -1190,7 +1233,7 @@ void contactsPageTests() {
       await tester.pumpWidget(_page(platform: platform));
       await tester.pumpAndSettle();
       sizes[platform] = tester.getSize(
-        find.byKey(const ValueKey('contact-card-$_contactCidNumber')),
+        find.byKey(const ValueKey('contact-card-$_fixtureContactKey')),
       );
       expect(tester.getSize(find.byIcon(Icons.more_vert)), const Size(24, 24));
     }
@@ -1210,7 +1253,7 @@ void contactsPageTests() {
     await tester.pump();
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey('contact-card-$_contactCidNumber')),
+        of: find.byKey(const ValueKey('contact-card-$_fixtureContactKey')),
         matching: find.text('Rhett'),
       ),
       findsOneWidget,
@@ -1256,6 +1299,17 @@ void contactsPageTests() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(UserProfilePage), findsOneWidget);
+  });
+
+  testWidgets('拿到服务端名片仍须通过主页隐私检查', (tester) async {
+    final api = _PrivateContactProfileApi();
+    await tester.pumpWidget(_page(profileApi: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rhett'));
+    await tester.pumpAndSettle();
+
+    expect(api.accessChecks, 1);
+    expect(find.byType(UserProfilePage), findsNothing);
   });
 
   testWidgets('联系人菜单顺序正确且删除联系人使用红色文字', (tester) async {
@@ -1490,6 +1544,43 @@ class _LateSyncContacts extends _FakeContacts {
   Future<List<UserContact>> sync() => completion.future;
 }
 
+class _PrivateContactProfileApi extends _FakeProfileApi {
+  _PrivateContactProfileApi() : super(_profile);
+
+  int accessChecks = 0;
+
+  @override
+  Future<ProfileEntryRefreshResult?> refreshOnEntry(
+    String targetCid, {
+    required IdentityBinding binding,
+    required SquareSessionProvider sessions,
+    CitizenProfileCache? cache,
+    CitizenProfileMediaCache? mediaCache,
+    bool Function()? isCurrentIdentity,
+    bool contactCard = false,
+    ServiceUserIdentity? contactUser,
+  }) async => ProfileEntryRefreshResult(
+    CitizenProfileLoadResult(
+      CitizenProfileCard(profile.toJson()),
+      CitizenProfileLoadStatus.updated,
+    ),
+    (await sessions.ensureContactSession())!,
+  );
+
+  @override
+  Future<void> requireProfileAccess(
+    String targetCid,
+    SquareSession session,
+  ) async {
+    accessChecks++;
+    throw const SquareApiException(
+      'private profile',
+      statusCode: 403,
+      errorCode: 'profile_private',
+    );
+  }
+}
+
 class _RestoringProfileApi extends _FakeProfileApi {
   _RestoringProfileApi() : super(_profile);
   final pending = Completer<ProfileEntryRefreshResult?>();
@@ -1503,6 +1594,7 @@ class _RestoringProfileApi extends _FakeProfileApi {
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
     bool contactCard = false,
+    ServiceUserIdentity? contactUser,
   }) {
     requests++;
     return pending.future;
@@ -1521,6 +1613,7 @@ class _QueuedProfileApi extends _FakeProfileApi {
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
     bool contactCard = false,
+    ServiceUserIdentity? contactUser,
   }) {
     final task = Completer<ProfileEntryRefreshResult?>();
     pending.add(task);
@@ -1574,27 +1667,18 @@ void suite121() {
 
 const owner = 'CID-1';
 late String ownerAccount;
-int boundRev = 1;
+String sessionToken = 'sqs_fixture_original';
 IdentityBinding binding() => IdentityBinding(
-  genesisHash: '0x${'aa' * 32}',
+  genesisHash: _originHash,
+  chainId: _originChain,
   cidNumber: owner,
-  bindRev: boundRev,
+  bindRev: 1,
   accountId: ownerAccount,
 );
 
 class Security implements AccountSecurityService {
-  bool probeDatabase = false;
   @override
   final revision = ValueNotifier<int>(0);
-  @override
-  Future<IdentityBinding?> readIdentityBindingForCid(String cid) async {
-    if (probeDatabase) {
-      await store.UserIsar.instance.read(
-        (db) => db.collection<store.Contact>().count(),
-      );
-    }
-    return binding();
-  }
 
   @override
   dynamic noSuchMethod(Invocation i) =>
@@ -1603,20 +1687,29 @@ class Security implements AccountSecurityService {
 
 class Current implements CurrentUserContext {
   bool changed = false;
+  bool probeDatabase = false;
   @override
-  Future<CurrentUser?> resolve() async => CurrentUser(
-    account: CitizenWalletStateAccount(
-      signMode: CitizenWalletSignMode.hot,
-      walletIndex: 0,
-      accountIndex: 0,
-      accountId: ownerAccount,
-      cc58Address: citizenCc58FromAccountId(testCitizenNetwork, ownerAccount),
-      name: '测试',
-      createdAtMillis: BigInt.one,
-      isDefault: true,
-    ),
-    binding: changed ? null : binding(),
-  );
+  Future<CurrentUser?> resolve() async {
+    if (probeDatabase) {
+      await store.UserIsar.instance.read(
+        (db) => db.collection<store.Contact>().count(),
+      );
+    }
+    return CurrentUser(
+      account: CitizenWalletStateAccount(
+        signMode: CitizenWalletSignMode.hot,
+        walletIndex: 0,
+        accountIndex: 0,
+        accountId: ownerAccount,
+        cc58Address: citizenCc58FromAccountId(testCitizenNetwork, ownerAccount),
+        name: '测试',
+        createdAtMillis: BigInt.one,
+        isDefault: true,
+      ),
+      binding: changed ? null : binding(),
+    );
+  }
+
   @override
   dynamic noSuchMethod(Invocation i) =>
       throw StateError('unexpected identity operation');
@@ -1631,9 +1724,10 @@ class Sessions implements SquareSessionProvider {
     calls++;
     return SquareSession(
       deviceId: 'ab' * 32,
-      sessionToken: 'token',
+      sessionToken: sessionToken,
+      userIdentity: binding().userIdentity,
       cidNumber: owner,
-      bindRev: boundRev,
+      bindRev: 1,
       accountId: ownerAccount,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
     );
@@ -1674,8 +1768,8 @@ class Api extends SquareApiClient {
     final all = records.values
         .map(
           (r) => <String, dynamic>{
-            'chain_id': null,
-            'genesis_hash': null,
+            'chain_id': _originChain,
+            'genesis_hash': _originHash,
             ...r,
           },
         )
@@ -1699,8 +1793,8 @@ class Api extends SquareApiClient {
   Future<Map<String, dynamic>> saveUserContact({
     required SquareSession session,
     required String cidNumber,
-    String? chainId,
-    String? genesisHash,
+    required String chainId,
+    required String genesisHash,
     required String contactRemark,
     required int changeVersion,
   }) async {
@@ -1715,8 +1809,8 @@ class Api extends SquareApiClient {
       return {
         'is_ok': true,
         'contact': <String, dynamic>{
-          'chain_id': null,
-          'genesis_hash': null,
+          'chain_id': _originChain,
+          'genesis_hash': _originHash,
           ...old,
         },
         'conflict':
@@ -1725,8 +1819,8 @@ class Api extends SquareApiClient {
     }
     final contact = {
       'cid_number': cidNumber,
-      'chain_id': chainId ?? old?['chain_id'],
-      'genesis_hash': genesisHash ?? old?['genesis_hash'],
+      'chain_id': chainId,
+      'genesis_hash': genesisHash,
       'contact_remark': contactRemark,
       'change_version': changeVersion + 1,
       'deleted': false,
@@ -1740,29 +1834,34 @@ class Api extends SquareApiClient {
   Future<Map<String, dynamic>> deleteUserContacts({
     required SquareSession session,
     required Map<String, dynamic> signed,
-    List<String>? remainingCids,
+    List<String>? remainingContacts,
   }) async {
     deletes++;
     signedDeletes.add(jsonEncode(signed));
     final all = ((signed['intent'] as Map)['contacts'] as List).cast<Map>();
     deleteSelections.add(
-      remainingCids ?? all.map((r) => r['cid_number'] as String).toList(),
+      remainingContacts?.map((key) => key.split('/').last).toList() ??
+          all.map((r) => (r['user'] as Map)['cid_number'] as String).toList(),
     );
-    if ((signed['intent'] as Map)['bind_rev'] != session.bindRev) {
+    if ((signed['intent'] as Map)['session_hash'] !=
+        sha256.convert(utf8.encode(session.sessionToken)).toString()) {
       throw const SquareApiException(
         'synthetic',
         statusCode: 403,
-        errorCode: 'contact_delete_signature_invalid',
+        errorCode: 'contact_delete_session_revoked',
       );
     }
     if (deleteFailure != null) throw deleteFailure!;
     final results = <Map<String, dynamic>>[];
     for (final target in ((signed['intent'] as Map)['contacts'] as List).where(
       (t) =>
-          remainingCids == null ||
-          remainingCids.contains((t as Map)['cid_number']),
+          remainingContacts == null ||
+          remainingContacts.contains(
+            contactKey(((t as Map)['user'] as Map)['cid_number'] as String),
+          ),
     )) {
-      final cid = (target as Map)['cid_number'] as String;
+      final identity = (target as Map)['user'] as Map;
+      final cid = identity['cid_number'] as String;
       if (partialDeleteFailure && results.isNotEmpty) {
         final done = results
             .map((r) => (r['contact'] as Map)['cid_number'])
@@ -1770,8 +1869,9 @@ class Api extends SquareApiClient {
         return {
           'is_ok': true,
           'results': results,
-          'remaining_cids': deleteSelections.last
+          'remaining_contacts': deleteSelections.last
               .where((id) => !done.contains(id))
+              .map(contactKey)
               .toList(),
           'error_code': 'object_storage_unavailable',
           'status_code': 503,
@@ -1783,8 +1883,8 @@ class Api extends SquareApiClient {
       if (old != null && old['change_version'] != version) {
         results.add({
           'contact': <String, dynamic>{
-            'chain_id': null,
-            'genesis_hash': null,
+            'chain_id': _originChain,
+            'genesis_hash': _originHash,
             ...old,
           },
           'conflict': old['deleted'] != true,
@@ -1793,8 +1893,8 @@ class Api extends SquareApiClient {
       }
       final row = <String, dynamic>{
         'cid_number': cid,
-        'chain_id': old?['chain_id'],
-        'genesis_hash': old?['genesis_hash'],
+        'chain_id': identity['chain_id'],
+        'genesis_hash': identity['genesis_hash'],
         'contact_remark': '',
         'change_version': version + 1,
         'deleted': true,
@@ -1856,7 +1956,7 @@ void suite122() {
     ownerAccount =
         (await sdk.getWalletState().result).defaultAccount!.accountId;
     signatures = 0;
-    boundRev = 1;
+    sessionToken = 'sqs_fixture_original';
     security = Security();
     current = Current();
     sessions = Sessions();
@@ -1885,7 +1985,7 @@ void suite122() {
   test('本地查看搜索所需数据不获取会话，不同步未变内容', () async {
     final s = service(automatic: false);
     await add(s);
-    await s.renameContact('CID-2', 'Alice');
+    await s.renameContact(contactKey('CID-2'), 'Alice');
     final contact = (await s.getContacts()).single;
     await s.readSyncState();
     expect(contact.contactRemark, 'Alice');
@@ -1894,13 +1994,47 @@ void suite122() {
     await s.flushPending();
     final calls = sessions.calls;
     await add(s, remark: 'Alice');
-    await s.renameContact('CID-2', 'Alice');
+    await s.renameContact(contactKey('CID-2'), 'Alice');
     await s.getContacts();
     await s.flushPending();
     expect(api.puts, 1);
     expect(api.reads, 0);
     expect(sessions.calls, calls);
   });
+  test('云端联系人必须返回完整登记链来源', () {
+    expect(
+      () => UserContact.fromCloudJson({
+        'cid_number': 'CID-2',
+        'chain_id': null,
+        'genesis_hash': null,
+        'contact_remark': '',
+        'change_version': 1,
+        'deleted': false,
+      }),
+      throwsFormatException,
+    );
+  });
+
+  test('同一 CID 的不同登记链或创世哈希分别落库', () async {
+    final contacts = service(automatic: false);
+    await add(contacts);
+    await contacts.addContact(
+      cidNumber: 'CID-2',
+      chainId: 'another-registry',
+      genesisHash: _originHash,
+    );
+    await contacts.addContact(
+      cidNumber: 'CID-2',
+      chainId: _originChain,
+      genesisHash: '0x${'cd' * 32}',
+    );
+    final saved = await contacts.getContacts();
+    expect(saved, hasLength(3));
+    expect(saved.map((contact) => contact.key).toSet(), hasLength(3));
+    expect(sessions.calls, 0);
+    expect(api.sent, isEmpty);
+  });
+
   test('断网扫码立即保存三个字段，联网后独立数据库恢复', () async {
     final core = await openTestSdk(modules: CitizenSdkModules.qr);
     final sender = service(automatic: false);
@@ -1939,7 +2073,7 @@ void suite122() {
       ('CID-2', _originChain, _originHash),
     );
     expect(saved.pendingAction, 'put');
-    await sender.renameContact('CID-2', '同事');
+    await sender.renameContact(contactKey('CID-2'), '同事');
     await sender.flushPending();
     final requests = List.of(api.sent);
     final duplicate = await scan();
@@ -1968,7 +2102,7 @@ void suite122() {
     await s.flushPending();
     expect(api.puts, 1);
     expect(api.records['CID-2']!['contact_remark'], '同事');
-    await s.renameContact('CID-2', 'Bob');
+    await s.renameContact(contactKey('CID-2'), 'Bob');
     await s.flushPending();
     expect(api.puts, 2);
     expect(api.reads, 0);
@@ -1980,7 +2114,7 @@ void suite122() {
   test('离线变更同条落盘，重新打开后只补发最终值', () async {
     final s = service(automatic: false);
     await add(s);
-    await s.renameContact('CID-2', 'Bob');
+    await s.renameContact(contactKey('CID-2'), 'Bob');
     await (await store.UserIsar.instance.db()).close();
     final reopened = service(automatic: false);
     expect((await reopened.getContacts()).single.contactRemark, 'Bob');
@@ -1993,7 +2127,7 @@ void suite122() {
     final s = service(automatic: false);
     await add(s);
     await s.flushPending();
-    expect(await s.deleteContact('CID-2', signer: sign), isEmpty);
+    expect(await s.deleteContact(contactKey('CID-2'), signer: sign), isEmpty);
     expect(await rowCount(), 1);
     api.deleteFailure = const SocketException('synthetic');
     await s.flushPending();
@@ -2006,7 +2140,7 @@ void suite122() {
     expect(api.records['CID-2']!['deleted'], isTrue);
     expect(signatures, 1);
     final requests = api.sent.length;
-    await s.deleteContact('CID-2', signer: sign);
+    await s.deleteContact(contactKey('CID-2'), signer: sign);
     await s.flushPending();
     expect(api.sent.length, requests);
   });
@@ -2049,7 +2183,7 @@ void suite122() {
     final s = service();
     await add(s);
     await api.waitForPut(1);
-    await s.renameContact('CID-2', 'Bob');
+    await s.renameContact(contactKey('CID-2'), 'Bob');
     api.putGates[0].complete();
     await api.waitForPut(2);
     expect((await row()).pendingAction, 'put');
@@ -2066,7 +2200,7 @@ void suite122() {
     api.listGate = Completer<void>();
     final refreshing = s.sync();
     await api.listStarted.future;
-    await s.renameContact('CID-2', 'Bob');
+    await s.renameContact(contactKey('CID-2'), 'Bob');
     api.listGate!.complete();
     await refreshing;
     await s.flushPending();
@@ -2133,7 +2267,7 @@ void suite122() {
     expect(api.reads, 0);
   });
   test('身份读取不在主库事务内，迟到回执不能清除原属主待发动作', () async {
-    security.probeDatabase = true;
+    current.probeDatabase = true;
     final s = service(automatic: false);
     await add(s);
     api.afterPut = () => current.changed = true;
@@ -2174,7 +2308,11 @@ void suite122() {
       contactRemark: '朋友',
     );
     await a.flushPending();
-    await a.deleteContacts(['CID-3', 'CID-2', 'CID-2'], signer: sign);
+    await a.deleteContacts([
+      contactKey('CID-3'),
+      contactKey('CID-2'),
+      contactKey('CID-2'),
+    ], signer: sign);
     expect(signatures, 1);
     expect(await a.getContacts(), isEmpty);
     api.deleteFailure = const SocketException('synthetic');
@@ -2188,6 +2326,9 @@ void suite122() {
         await db.collection<store.Contact>().put(
           store.Contact()
             ..ownerCidNumber = owner
+            ..ownerIdentity = contactKey(owner)
+            ..chainId = _originChain
+            ..genesisHash = _originHash
             ..cidNumber = cid
             ..contactRemark = '朋友'
             ..changeVersion = 1
@@ -2204,7 +2345,7 @@ void suite122() {
     final s = service(automatic: false);
     await add(s);
     await s.flushPending();
-    await s.renameContact('CID-2', '旧修改');
+    await s.renameContact(contactKey('CID-2'), '旧修改');
     api.records['CID-2'] = {
       'cid_number': 'CID-2',
       'contact_remark': '',
@@ -2235,7 +2376,10 @@ void suite122() {
     final s = service(automatic: false);
     await add(s);
     await expectLater(
-      s.deleteContact('CID-2', signer: (_, _) async => Uint8List(64)),
+      s.deleteContact(
+        contactKey('CID-2'),
+        signer: (_, _) async => Uint8List(64),
+      ),
       throwsA(isA<Exception>()),
     );
     expect(await s.getContacts(), hasLength(1));
@@ -2247,7 +2391,7 @@ void suite122() {
     expect((await row()).changeVersion, 0);
     await s.flushPending();
     expect((await row()).changeVersion, 1);
-    await s.renameContact('CID-2', '新备注');
+    await s.renameContact(contactKey('CID-2'), '新备注');
     expect((await row()).changeVersion, 1);
     await s.flushPending();
     expect((await row()).changeVersion, 2);
@@ -2272,7 +2416,7 @@ void suite122() {
     final s = service(automatic: false);
     await add(s);
     await s.flushPending();
-    await s.deleteContact('CID-2', signer: sign);
+    await s.deleteContact(contactKey('CID-2'), signer: sign);
     await s.addContact(
       cidNumber: 'CID-2',
       chainId: _originChain,
@@ -2289,10 +2433,10 @@ void suite122() {
     await add(s);
     await s.flushPending();
     api.putGates.addAll([Completer<void>()..complete(), Completer<void>()]);
-    await s.renameContact('CID-2', '旧修改');
+    await s.renameContact(contactKey('CID-2'), '旧修改');
     final flushing = s.flushPending();
     await api.waitForPut(2);
-    await s.renameContact('CID-2', '再次修改');
+    await s.renameContact(contactKey('CID-2'), '再次修改');
     api.records['CID-2'] = {
       'cid_number': 'CID-2',
       'contact_remark': '',
@@ -2311,6 +2455,9 @@ void suite122() {
       (db) => db.collection<store.Contact>().put(
         store.Contact()
           ..ownerCidNumber = owner
+          ..ownerIdentity = contactKey(owner)
+          ..chainId = _originChain
+          ..genesisHash = _originHash
           ..cidNumber = 'CID-2'
           ..contactRemark = '未备份'
           ..changeVersion = 8
@@ -2331,7 +2478,7 @@ void suite122() {
     expect((await row()).pendingAction, isEmpty);
     expect((await row()).changeVersion, 9);
     expect(api.puts, 1);
-    await s.renameContact('CID-2', '未备份');
+    await s.renameContact(contactKey('CID-2'), '未备份');
     await s.flushPending();
     expect(api.records['CID-2']!['contact_remark'], '未备份');
     expect((await row()).changeVersion, 9);
@@ -2343,6 +2490,9 @@ void suite122() {
       (db) => db.collection<store.Contact>().put(
         store.Contact()
           ..ownerCidNumber = owner
+          ..ownerIdentity = contactKey(owner)
+          ..chainId = _originChain
+          ..genesisHash = _originHash
           ..cidNumber = 'CID-2'
           ..contactRemark = '本机资料'
           ..changeVersion = 8,
@@ -2362,6 +2512,9 @@ void suite122() {
       (db) => db.collection<store.Contact>().put(
         store.Contact()
           ..ownerCidNumber = owner
+          ..ownerIdentity = contactKey(owner)
+          ..chainId = _originChain
+          ..genesisHash = _originHash
           ..cidNumber = 'CID-2'
           ..contactRemark = '原本机'
           ..changeVersion = 8,
@@ -2376,7 +2529,7 @@ void suite122() {
     api.listGate = Completer<void>();
     final syncing = s.sync();
     await api.listStarted.future;
-    await s.renameContact('CID-2', '新编辑');
+    await s.renameContact(contactKey('CID-2'), '新编辑');
     api.listGate!.complete();
     await syncing;
     expect((await row()).contactRemark, '新编辑');
@@ -2390,6 +2543,9 @@ void suite122() {
       (db) => db.collection<store.Contact>().put(
         store.Contact()
           ..ownerCidNumber = owner
+          ..ownerIdentity = contactKey(owner)
+          ..chainId = _originChain
+          ..genesisHash = _originHash
           ..cidNumber = 'CID-2'
           ..contactRemark = '同事'
           ..changeVersion = 1
@@ -2408,7 +2564,7 @@ void suite122() {
     expect((await row()).pendingAction, 'delete');
     expect((await row()).deleteBatch, isEmpty);
     expect(await s.getContacts(), hasLength(1));
-    await s.deleteContact('CID-2', signer: sign);
+    await s.deleteContact(contactKey('CID-2'), signer: sign);
     await s.flushPending();
     expect(signatures, 1);
     expect(api.records['CID-2']!['deleted'], isTrue);
@@ -2417,8 +2573,8 @@ void suite122() {
     final s = service(automatic: false);
     await add(s);
     await s.flushPending();
-    await s.deleteContact('CID-2', signer: sign);
-    boundRev = 2;
+    await s.deleteContact(contactKey('CID-2'), signer: sign);
+    sessionToken = 'sqs_fixture_reissued';
     security.revision.value++;
     await s.addContact(
       cidNumber: 'CID-3',
@@ -2451,7 +2607,10 @@ void suite122() {
       contactRemark: '朋友',
     );
     await s.flushPending();
-    await s.deleteContacts(['CID-2', 'CID-3'], signer: sign);
+    await s.deleteContacts([
+      contactKey('CID-2'),
+      contactKey('CID-3'),
+    ], signer: sign);
     api.partialDeleteFailure = true;
     await s.flushPending();
     api.partialDeleteFailure = false;
@@ -2477,7 +2636,7 @@ void suite122() {
     s.setForeground(false);
     s.setForeground(true);
     s.invalidate();
-    await s.renameContact('CID-2', '新备注');
+    await s.renameContact(contactKey('CID-2'), '新备注');
     await s.flushPending();
     await s.sync();
     expect(api.puts, 1);
@@ -2526,7 +2685,7 @@ void suite122() {
     expect(await b.getContacts(), hasLength(1));
     await (await store.UserIsar.instance.db()).close();
     IsarCoreBootstrap.debugTestDirectoryOverride = directoryA;
-    await a.deleteContact('CID-2', signer: sign);
+    await a.deleteContact(contactKey('CID-2'), signer: sign);
     await a.flushPending();
     expect(signatures, 1);
     await (await store.UserIsar.instance.db()).close();
@@ -2542,7 +2701,7 @@ void suite122() {
     await s.flushPending();
     api.listFailure = const SocketException('synthetic');
     await s.sync();
-    await s.renameContact('CID-2', '新备注');
+    await s.renameContact(contactKey('CID-2'), '新备注');
     await s.flushPending();
     expect(api.reads, 1);
     expect(api.records['CID-2']!['contact_remark'], '新备注');

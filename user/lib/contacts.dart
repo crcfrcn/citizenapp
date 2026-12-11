@@ -2,25 +2,47 @@ part of 'user.dart';
 
 // 管理联系人、私有备注、排序、扫码添加及同步。 / Manage contacts, private notes, sort, scan code to add and synchronize.
 
-// 按CID管理联系人与私有备注，协调增量备份、合并和身份隔离。 / Manage contacts and private notes according to CID, and coordinate incremental backup, merge and identity isolation.
+// 按完整用户身份管理联系人、私人备注和增量备份。
 
-/// 按 CID 保存联系人、登记来源及私人备注。
+String _contactKey(String cid, String chain, String genesis) =>
+    '$chain/$genesis/$cid';
+
+String _userKey(ServiceUserIdentity id) =>
+    _contactKey(id.cidNumber, id.chainId, id.genesisHash);
+
+Map<String, String> _identityJson(ServiceUserIdentity user) => {
+  'cid_number': user.cidNumber,
+  'chain_id': user.chainId,
+  'genesis_hash': user.genesisHash,
+};
+
+String _rowKey(store.Contact row) =>
+    _contactKey(row.cidNumber, row.chainId!, row.genesisHash!);
+
+/// 登记链限定的联系人及私人备注。
 class UserContact {
   const UserContact({
     required this.cidNumber,
     required this.contactRemark,
     required this.changeVersion,
-    this.chainId,
-    this.genesisHash,
+    required this.chainId,
+    required this.genesisHash,
     this.deleted = false,
   });
 
   final String cidNumber;
-  final String? chainId;
-  final String? genesisHash;
+  final String chainId;
+  final String genesisHash;
   final String contactRemark;
   final int changeVersion;
   final bool deleted;
+
+  ServiceUserIdentity get userIdentity => ServiceUserIdentity(
+    cidNumber: cidNumber,
+    chainId: chainId,
+    genesisHash: genesisHash,
+  );
+  String get key => _contactKey(cidNumber, chainId, genesisHash);
 
   factory UserContact.fromCloudJson(Map<String, dynamic> value) {
     if (value.length != 6 ||
@@ -44,8 +66,8 @@ class UserContact {
       cidNumber: UserContactService.requireCidNumber(
         value['cid_number'] as String,
       ),
-      chainId: chain as String?,
-      genesisHash: hash as String?,
+      chainId: chain as String,
+      genesisHash: hash as String,
       contactRemark: validateContactRemark(value['contact_remark'] as String),
       changeVersion: value['change_version'] as int,
       deleted: value['deleted'] as bool,
@@ -109,7 +131,7 @@ class UserContactService {
   int _retryAttempt = 0;
   bool _deleting = false;
   static const deleteAction = CitizenQrActions.contactsDelete;
-  static const deleteScope = 'citizenapp.contacts.delete.v1';
+  static const deleteScope = 'citizenapp.contacts.delete.v2';
   static const _retryDelays = [5, 15, 60];
   void setForeground(bool foreground) {
     _foreground = foreground;
@@ -117,7 +139,7 @@ class UserContactService {
 
   bool _foreground = true;
   void invalidate() {
-    // 保留已有等待窗口，身份广播不能绕过同一CID的限流。 / Keep the existing waiting window, and the identity broadcast cannot bypass the flow limit of the same CID.
+    // 保留完整属主身份的等待窗口，身份广播不能绕过限流。
     _retryAttempt = 0;
     _state(ContactSyncPhase.idle, resetPull: true);
   }
@@ -134,13 +156,14 @@ class UserContactService {
   bool _canSend(_Owner owner) =>
       !_disposed &&
       _foreground &&
-      !(_retryTimers[owner.cidNumber]?.isActive ?? false);
+      !(_retryTimers[owner.key]?.isActive ?? false);
   static const _conflict = SquareApiException(
     '同步失败，点击重试',
     errorCode: 'contact_version_conflict',
   );
   static const _terminalDelete = {
     'contact_delete_signature_invalid',
+    'contact_delete_session_revoked',
     'contact_delete_batch_conflict',
     'invalid_contact_delete',
     'invalid_contact_delete_subset',
@@ -158,7 +181,7 @@ class UserContactService {
   _Owner? _syncOwner;
 
   Future<T> _serial<T>(_Owner owner, Future<T> Function() work) async {
-    final key = (_security, owner.cidNumber);
+    final key = (_security, owner.key);
     final previous = _tails[key] ?? Future<void>.value();
     final task = previous.then((_) async {
       await _assertOwner(owner);
@@ -190,25 +213,23 @@ class UserContactService {
         stage: SquareApiStage.identity,
       );
     }
-    return _Owner(
-      requireCidNumber(identity.cidNumber),
-      _requireOwnerAccountId(identity.accountId),
-      identity.bindRev,
-      revision,
-    );
+    final user = identity.binding?.userIdentity;
+    if (user == null || !user.isValid) {
+      throw const SquareApiException(
+        '当前公民服务端用户信息暂不可用',
+        errorCode: 'identity_local_missing',
+        stage: SquareApiStage.identity,
+      );
+    }
+    return _Owner(user, _requireOwnerAccountId(identity.accountId), revision);
   }
 
   Future<void> _assertOwner(_Owner owner) async {
-    if (_disposed) throw const AccountSecurityException('通讯录已关闭');
+    if (_disposed) throw StateError('通讯录已关闭');
     final current = await _current.resolve();
-    final binding = await _security.readIdentityBindingForCid(owner.cidNumber);
     if (_security.revision.value != owner.accountRevision ||
-        current?.cidNumber != owner.cidNumber ||
-        current?.accountId != owner.accountId ||
-        current?.bindRev != owner.bindRev ||
-        current?.isRegistered != true ||
-        binding?.accountId != owner.accountId ||
-        binding?.bindRev != owner.bindRev) {
+        current?.binding?.userIdentity != owner.identity ||
+        current?.accountId != owner.accountId) {
       throw const AccountSecurityException('通讯录当前身份已变化');
     }
   }
@@ -234,9 +255,9 @@ class UserContactService {
     final value = await _sessions.ensureContactSession();
     await _assertOwner(owner);
     if (value == null ||
-        value.cidNumber != owner.cidNumber ||
+        value.userIdentity != owner.identity ||
         value.accountId != owner.accountId ||
-        value.bindRev != owner.bindRev) {
+        !value.isUsable) {
       throw const SquareApiException('通讯录会话不可用');
     }
     return value;
@@ -248,7 +269,7 @@ class UserContactService {
       (db) => db
           .collection<store.Contact>()
           .where()
-          .ownerCidNumberEqualToAnyCidNumber(owner.cidNumber)
+          .ownerIdentityEqualTo(owner.key)
           .findAll(),
     );
     await _assertOwner(owner);
@@ -261,7 +282,7 @@ class UserContactService {
       (db) => db
           .collection<store.Contact>()
           .where()
-          .ownerCidNumberEqualToAnyCidNumber(owner.cidNumber)
+          .ownerIdentityEqualTo(owner.key)
           .filter()
           .group(
             (q) => q
@@ -275,10 +296,19 @@ class UserContactService {
     return rows;
   }
 
+  Future<store.Contact?> _findRow(Isar db, _Owner owner, String key) async {
+    final rows = await db
+        .collection<store.Contact>()
+        .where()
+        .ownerIdentityEqualTo(owner.key)
+        .findAll();
+    return rows.where((row) => _rowKey(row) == key).firstOrNull;
+  }
+
   UserContact _view(store.Contact row) => UserContact(
     cidNumber: row.cidNumber,
-    chainId: row.chainId,
-    genesisHash: row.genesisHash,
+    chainId: row.chainId!,
+    genesisHash: row.genesisHash!,
     contactRemark: row.contactRemark,
     changeVersion: row.changeVersion,
     deleted: row.deleted,
@@ -367,7 +397,7 @@ class UserContactService {
         failure.status == SquareSessionStatus.networkUnavailable ||
         error is SquareApiException &&
             [408, 429, 500, 502, 503, 504].contains(error.statusCode);
-    if (!transient || (_retryTimers[owner.cidNumber]?.isActive ?? false)) {
+    if (!transient || (_retryTimers[owner.key]?.isActive ?? false)) {
       return;
     }
     final automatic =
@@ -383,25 +413,26 @@ class UserContactService {
     if (wait <= Duration.zero) return;
     late final Timer timer;
     timer = Timer(wait, () async {
-      if (identical(_retryTimers[owner.cidNumber], timer)) {
-        _retryTimers.remove(owner.cidNumber);
+      if (identical(_retryTimers[owner.key], timer)) {
+        _retryTimers.remove(owner.key);
       }
       if (!automatic || _disposed || !_foreground) return;
       try {
-        if ((await _current.resolve())?.cidNumber == owner.cidNumber) {
+        if ((await _current.resolve())?.binding?.userIdentity ==
+            owner.identity) {
           await flushPending();
         }
       } on Object {
         /* 旧身份等待结束不触发其它CID的补传。 / The old identity waits for the end without triggering the supplementary transmission of other CIDs. */
       }
     });
-    _retryTimers[owner.cidNumber] = timer;
+    _retryTimers[owner.key] = timer;
   }
 
   static void _cloud(store.Contact row, UserContact contact) {
     row.changeVersion = contact.changeVersion;
-    row.chainId = contact.chainId ?? row.chainId;
-    row.genesisHash = contact.genesisHash ?? row.genesisHash;
+    row.chainId = contact.chainId;
+    row.genesisHash = contact.genesisHash;
     row.contactRemark = contact.contactRemark;
     row.deleted = contact.deleted;
     row.pendingAction = '';
@@ -437,7 +468,7 @@ class UserContactService {
         final rows = await db
             .collection<store.Contact>()
             .where()
-            .ownerCidNumberEqualToAnyCidNumber(owner.cidNumber)
+            .ownerIdentityEqualTo(owner.key)
             .filter()
             .deleteBatchEqualTo(batch.batchId)
             .findAll();
@@ -460,7 +491,7 @@ class UserContactService {
       (db) => db
           .collection<store.ContactDeleteBatch>()
           .where()
-          .ownerCidEqualToAnyBatchId(owner.cidNumber)
+          .ownerIdentityEqualTo(owner.key)
           .findAll(),
     );
     for (final batch in batches) {
@@ -468,12 +499,13 @@ class UserContactService {
           .cast<String, dynamic>();
       final expected = <String, int>{
         for (final raw in (signed['intent'] as Map)['contacts'] as List)
-          (raw as Map)['cid_number'] as String: raw['change_version'] as int,
+          _userKey(ServiceUserIdentity.fromJson((raw as Map)['user'])!):
+              raw['change_version'] as int,
       };
       final selected =
           (await _pending(owner))
               .where((r) => r.deleteBatch == batch.batchId)
-              .map((r) => r.cidNumber)
+              .map(_rowKey)
               .toList()
             ..sort();
       if (selected.isEmpty) {
@@ -492,7 +524,7 @@ class UserContactService {
         reply = await _api.deleteUserContacts(
           session: session,
           signed: signed,
-          remainingCids: selected,
+          remainingContacts: selected,
         );
       } on SquareApiException catch (error) {
         if (!_terminalDelete.contains(error.errorCode)) rethrow;
@@ -504,7 +536,7 @@ class UserContactService {
       if (reply['is_ok'] != true || reply['results'] is! List) {
         throw const FormatException('联系人删除回执无效');
       }
-      final remaining = reply['remaining_cids'] ?? <String>[];
+      final remaining = reply['remaining_contacts'] ?? <String>[];
       if (remaining is! List || remaining.any((cid) => cid is! String)) {
         throw const FormatException('联系人删除回执无效');
       }
@@ -521,14 +553,14 @@ class UserContactService {
         final contact = UserContact.fromCloudJson(
           (raw['contact'] as Map).cast<String, dynamic>(),
         );
-        if (!selected.contains(contact.cidNumber) ||
-            left.contains(contact.cidNumber) ||
-            results.containsKey(contact.cidNumber) ||
-            contact.changeVersion <= expected[contact.cidNumber]! ||
+        if (!selected.contains(contact.key) ||
+            left.contains(contact.key) ||
+            results.containsKey(contact.key) ||
+            contact.changeVersion <= expected[contact.key]! ||
             raw['conflict'] == false && !contact.deleted) {
           throw const FormatException('联系人删除回执不匹配');
         }
-        results[contact.cidNumber] = (contact, raw['conflict'] as bool);
+        results[contact.key] = (contact, raw['conflict'] as bool);
         if (raw['conflict'] == true) failure ??= _conflict;
       }
       if (results.length + left.length != selected.length) {
@@ -548,10 +580,7 @@ class UserContactService {
       await _write(owner, (db) async {
         final collection = db.collection<store.Contact>();
         for (final entry in results.entries) {
-          final row = await collection.getByOwnerCidNumberCidNumber(
-            owner.cidNumber,
-            entry.key,
-          );
+          final row = await _findRow(db, owner, entry.key);
           if (row == null || row.deleteBatch != batch.batchId) continue;
           _receipt(
             row,
@@ -582,8 +611,8 @@ class UserContactService {
       final reply = await _api.saveUserContact(
         session: session,
         cidNumber: sent.cidNumber,
-        chainId: sent.chainId,
-        genesisHash: sent.genesisHash,
+        chainId: sent.chainId!,
+        genesisHash: sent.genesisHash!,
         contactRemark: sent.contactRemark,
         changeVersion: sent.changeVersion,
       );
@@ -597,7 +626,7 @@ class UserContactService {
       final confirmed = UserContact.fromCloudJson(
         (reply['contact'] as Map).cast<String, dynamic>(),
       );
-      if (confirmed.cidNumber != sent.cidNumber ||
+      if (confirmed.key != _rowKey(sent) ||
           confirmed.changeVersion < sent.changeVersion ||
           !conflict &&
               (confirmed.changeVersion == sent.changeVersion ||
@@ -611,10 +640,7 @@ class UserContactService {
       if (conflict) failure ??= _conflict;
       await _write(owner, (db) async {
         final collection = db.collection<store.Contact>();
-        final saved = await collection.getByOwnerCidNumberCidNumber(
-          owner.cidNumber,
-          sent.cidNumber,
-        );
+        final saved = await _findRow(db, owner, _rowKey(sent));
         if (saved == null || saved.rowId != sent.rowId) return;
         _receipt(
           saved,
@@ -637,7 +663,7 @@ class UserContactService {
       final more = await _flush(owner);
       failure ??= more;
     }
-    _retryTimers.remove(owner.cidNumber)?.cancel();
+    _retryTimers.remove(owner.key)?.cancel();
     _retryAttempt = 0;
     return failure;
   }
@@ -716,62 +742,49 @@ class UserContactService {
     final owner = await _owner();
     final cid = requireCidNumber(cidNumber);
     final remark = normalizeContactRemark(contactRemark);
-    if (cid == owner.cidNumber) {
+    final target = ServiceUserIdentity(
+      cidNumber: cid,
+      chainId: chainId,
+      genesisHash: genesisHash,
+    );
+    if (target == owner.identity) {
       throw const FormatException('不能把自己加入通讯录');
     }
-    var supplemented = false;
+    final key = _userKey(target);
     final result = await _write(owner, (db) async {
       final rows = db.collection<store.Contact>();
-      final prior = await rows.getByOwnerCidNumberCidNumber(
-        owner.cidNumber,
-        cid,
-      );
-      if (prior != null &&
-          prior.chainId != null &&
-          (prior.chainId != chainId || prior.genesisHash != genesisHash)) {
-        throw const SquareApiException(
-          '该公民号的登记来源与现有联系人不一致',
-          errorCode: 'contact_origin_conflict',
-        );
-      }
+      final prior = await _findRow(db, owner, key);
       if (prior != null && !_authorizedDelete(prior) && !prior.deleted) {
-        if (prior.chainId == null) {
-          prior.chainId = chainId;
-          prior.genesisHash = genesisHash;
-          prior.pendingAction = 'put';
-          await rows.put(prior);
-          supplemented = true;
-        }
         return ContactImportResult(contact: _view(prior), created: false);
       }
       final row =
           prior ??
           (store.Contact()
             ..ownerCidNumber = owner.cidNumber
-            ..cidNumber = cid);
-      row.chainId = chainId;
-      row.genesisHash = genesisHash;
+            ..ownerIdentity = owner.key
+            ..cidNumber = cid
+            ..chainId = chainId
+            ..genesisHash = genesisHash);
       row.contactRemark = remark;
       row.pendingAction = 'put';
       row.deleted = false;
       await rows.put(row);
       return ContactImportResult(contact: _view(row), created: true);
     });
-    if (result.created || supplemented) await _afterMutation(owner);
+    if (result.created) await _afterMutation(owner);
     return result;
   }
 
   Future<List<UserContact>> renameContact(
-    String cidNumber,
+    String contactKey,
     String contactRemark,
   ) async {
     final owner = await _owner(),
-        cid = requireCidNumber(cidNumber),
         remark = normalizeContactRemark(contactRemark);
     var changed = false;
     await _write(owner, (db) async {
       final rows = db.collection<store.Contact>();
-      final row = await rows.getByOwnerCidNumberCidNumber(owner.cidNumber, cid);
+      final row = await _findRow(db, owner, contactKey);
       if (row == null || _authorizedDelete(row) || row.deleted) {
         throw StateError('未找到联系人');
       }
@@ -788,25 +801,25 @@ class UserContactService {
   }
 
   Future<List<UserContact>> deleteContact(
-    String cidNumber, {
+    String contactKey, {
     required Future<Uint8List> Function(String, Uint8List) signer,
-  }) => deleteContacts([cidNumber], signer: signer);
+  }) => deleteContacts([contactKey], signer: signer);
 
   Future<List<UserContact>> deleteContacts(
-    List<String> cidNumbers, {
+    List<String> contactKeys, {
     required Future<Uint8List> Function(String, Uint8List) signer,
   }) async {
     if (_deleting) throw StateError('正在确认删除');
     _deleting = true;
     try {
       final owner = await _owner();
-      await _tails[(_security, owner.cidNumber)];
+      await _tails[(_security, owner.key)];
       await _assertOwner(owner);
-      final ids = cidNumbers.map(requireCidNumber).toSet().toList()..sort();
-      if (ids.length > 128 || ids.contains(owner.cidNumber)) {
+      final ids = contactKeys.toSet().toList()..sort();
+      if (ids.length > 128 || ids.contains(owner.key)) {
         throw const FormatException('删除名单无效');
       }
-      final existing = {for (final r in await _rows(owner)) r.cidNumber: r};
+      final existing = {for (final r in await _rows(owner)) _rowKey(r): r};
       final targets = [
         for (final cid in ids)
           if (existing[cid] != null &&
@@ -815,6 +828,7 @@ class UserContactService {
             existing[cid]!,
       ];
       if (targets.isEmpty) return await _contacts(owner);
+      final session = await _session(owner);
       final random = Random.secure();
       final batchId = List.generate(
         16,
@@ -822,13 +836,22 @@ class UserContactService {
       ).join();
       final intent = <String, dynamic>{
         'scope': deleteScope,
-        'cid_number': owner.cidNumber,
+        'owner': _identityJson(owner.identity),
         'account_id': owner.accountId,
-        'bind_rev': owner.bindRev,
+        'session_hash': sha256
+            .convert(utf8.encode(session.sessionToken))
+            .toString(),
         'batch_id': batchId,
         'contacts': [
           for (final row in targets)
-            {'cid_number': row.cidNumber, 'change_version': row.changeVersion},
+            {
+              'user': {
+                'cid_number': row.cidNumber,
+                'chain_id': row.chainId,
+                'genesis_hash': row.genesisHash,
+              },
+              'change_version': row.changeVersion,
+            },
         ],
       };
       final payload = Uint8List.fromList(utf8.encode(jsonEncode(intent)));
@@ -844,10 +867,7 @@ class UserContactService {
       await _write(owner, (db) async {
         final collection = db.collection<store.Contact>();
         for (final sent in targets) {
-          final current = await collection.getByOwnerCidNumberCidNumber(
-            owner.cidNumber,
-            sent.cidNumber,
-          );
+          final current = await _findRow(db, owner, _rowKey(sent));
           if (current == null ||
               current.rowId != sent.rowId ||
               current.changeVersion != sent.changeVersion ||
@@ -864,6 +884,7 @@ class UserContactService {
         await db.collection<store.ContactDeleteBatch>().put(
           store.ContactDeleteBatch()
             ..ownerCid = owner.cidNumber
+            ..ownerIdentity = owner.key
             ..batchId = batchId
             ..signedData = jsonEncode(signed),
         );
@@ -889,11 +910,11 @@ class UserContactService {
     final collection = db.collection<store.Contact>();
     final old = await collection
         .where()
-        .ownerCidNumberEqualToAnyCidNumber(owner.cidNumber)
+        .ownerIdentityEqualTo(owner.key)
         .findAll();
-    final existing = {for (final row in old) row.cidNumber: row};
+    final existing = {for (final row in old) _rowKey(row): row};
     for (final contact in incoming.values) {
-      final prior = existing[contact.cidNumber];
+      final prior = existing[contact.key];
       if (prior != null && contact.changeVersion <= prior.changeVersion) {
         continue;
       }
@@ -901,16 +922,19 @@ class UserContactService {
           prior ??
           (store.Contact()
             ..ownerCidNumber = owner.cidNumber
-            ..cidNumber = contact.cidNumber);
+            ..ownerIdentity = owner.key
+            ..cidNumber = contact.cidNumber
+            ..chainId = contact.chainId
+            ..genesisHash = contact.genesisHash);
       if (row.pendingAction.isNotEmpty) failure ??= _conflict;
       _cloud(row, contact);
-      existing[contact.cidNumber] = row;
+      existing[contact.key] = row;
       await collection.put(row);
     }
     final batches = await db
         .collection<store.ContactDeleteBatch>()
         .where()
-        .ownerCidEqualToAnyBatchId(owner.cidNumber)
+        .ownerIdentityEqualTo(owner.key)
         .findAll();
     final referenced = {
       for (final r in existing.values)
@@ -943,11 +967,11 @@ class UserContactService {
         final contact = UserContact.fromCloudJson(
           (raw as Map).cast<String, dynamic>(),
         );
-        if (contact.cidNumber == owner.cidNumber ||
-            incoming.containsKey(contact.cidNumber)) {
+        if (contact.userIdentity == owner.identity ||
+            incoming.containsKey(contact.key)) {
           throw const FormatException('通讯录联系人无效或重复');
         }
-        incoming[contact.cidNumber] = contact;
+        incoming[contact.key] = contact;
       }
       cursor = page['next_cursor'] as String?;
       if (cursor != null && (cursor.isEmpty || !cursors.add(cursor))) {
@@ -991,11 +1015,10 @@ class UserContactService {
   static final _genesisHash = RegExp(r'^0x[0-9a-f]{64}$');
 
   static bool validOrigin(Object? chainId, Object? genesisHash) =>
-      chainId == null && genesisHash == null ||
       chainId is String &&
-          genesisHash is String &&
-          _chainId.hasMatch(chainId) &&
-          _genesisHash.hasMatch(genesisHash);
+      genesisHash is String &&
+      _chainId.hasMatch(chainId) &&
+      _genesisHash.hasMatch(genesisHash);
 
   static String requireCidNumber(String value) {
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(value)) {
@@ -1014,24 +1037,20 @@ class UserContactService {
 }
 
 class _Owner {
-  const _Owner(
-    this.cidNumber,
-    this.accountId,
-    this.bindRev,
-    this.accountRevision,
-  );
-  final String cidNumber, accountId;
-  final int bindRev, accountRevision;
+  const _Owner(this.identity, this.accountId, this.accountRevision);
+  final ServiceUserIdentity identity;
+  final String accountId;
+  final int accountRevision;
+  String get cidNumber => identity.cidNumber;
+  String get key => _userKey(identity);
   @override
   bool operator ==(Object other) =>
       other is _Owner &&
-      other.cidNumber == cidNumber &&
-      other.accountId == accountId &&
-      other.bindRev == bindRev &&
-      other.accountRevision == accountRevision;
+      identity == other.identity &&
+      accountId == other.accountId &&
+      accountRevision == other.accountRevision;
   @override
-  int get hashCode =>
-      Object.hash(cidNumber, accountId, bindRev, accountRevision);
+  int get hashCode => Object.hash(identity, accountId, accountRevision);
 }
 
 /// 先把用户码中的 CID 和登记链信息写入本机，再交后台同步。
@@ -1173,11 +1192,11 @@ class _ContactBookPageState extends State<ContactBookPage> {
 
   List<UserContact> _contacts = const <UserContact>[];
 
-  /// 公开资料按身份主键 身份CID号缓存（键 = cid_number，与资料接口寻址一致）。 / Public information is cached according to the identity primary key identity CID number (key = cid_number, consistent with the address of the data interface).
+  /// 名片与头像按完整联系人身份缓存。
   final Map<String, CitizenProfile> _profiles = <String, CitizenProfile>{};
   final Map<String, CitizenProfileMediaSnapshot> _profileMedia =
       <String, CitizenProfileMediaSnapshot>{};
-  final Set<String> _resolvedProfileCidNumbers = <String>{};
+  final Set<String> _resolvedProfileKeys = <String>{};
 
   ContactSyncState _syncState = const ContactSyncState(
     phase: ContactSyncPhase.idle,
@@ -1187,12 +1206,12 @@ class _ContactBookPageState extends State<ContactBookPage> {
   Future<void>? _localRead;
   bool _localReadAgain = false;
 
-  /// 当前钱包未注册 CID(合法状态,非故障)。置真时整页显示统一注册引导, / The current wallet is not registered CID (legal status, non-fault). When it is true, the whole page displays a unified registration guide,
-  /// 且**不读通讯录**——通讯录属主就是 CID,没有 CID 连读都不该读。 / And **don't read the address book** - the address book belongs to the main one is CID. Without CID, you should not even read it.
+  /// 已确认未注册时显示统一注册引导，并跳过本机通讯录读取。
   bool _unregistered = false;
   String _query = '';
   final Set<String> _selected = {};
-  String _ownerCid = '';
+  String _ownerKey = '';
+  ServiceUserIdentity? _ownerIdentity;
   int _loadGeneration = 0;
   Future<void> _profileRestore = Future<void>.value();
   Future<void> _cacheReads = Future<void>.value();
@@ -1201,7 +1220,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
   void initState() {
     super.initState();
     _profiles.addAll(widget.initialProfiles);
-    _resolvedProfileCidNumbers.addAll(widget.initialProfiles.keys);
+    _resolvedProfileKeys.addAll(widget.initialProfiles.keys);
     MembershipRevision.instance.listenable.addListener(_onMembershipChanged);
     CitizenProfileCache.revision.addListener(_onProfileChanged);
   }
@@ -1313,8 +1332,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
     await task;
   }
 
-  /// CID finalized 后即使绑定账户没变也要退出“尚未注册”态；当前用户快照已在广播前 / After CID finalized, even if the binding account has not changed, you should exit the "not registered" state; the current user snapshot has been broadcast before
-  /// 失效，此处重读即可得到新的 cid_number，不依赖当前注册引导的局部回调。 / Invalid, reread here to get a new cid_number, without relying on the local callback of the current registration guide.
+  /// 服务端用户状态变化后重新按完整身份装配通讯录。
   void _onIdentityChanged() {
     if (mounted) {
       setState(() {
@@ -1329,7 +1347,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
   void _notifySelection() {
     widget.onSelectionChanged?.call([
       for (final contact in _contacts)
-        if (_selected.contains(contact.cidNumber)) contact,
+        if (_selected.contains(contact.key)) contact,
     ]);
   }
 
@@ -1345,12 +1363,13 @@ class _ContactBookPageState extends State<ContactBookPage> {
   void _toggleContact(UserContact contact) {
     if (!widget.selectionEnabled ||
         _loading ||
-        contact.cidNumber == _ownerCid) {
+        contact.key == _ownerKey ||
+        !_requireLocalRegistry(contact)) {
       return;
     }
     setState(() {
-      if (!_selected.add(contact.cidNumber)) {
-        _selected.remove(contact.cidNumber);
+      if (!_selected.add(contact.key)) {
+        _selected.remove(contact.key);
       }
     });
     _notifySelection();
@@ -1359,13 +1378,13 @@ class _ContactBookPageState extends State<ContactBookPage> {
   List<UserContact> _filterContacts(List<UserContact> contacts) =>
       widget.mode == ContactPickMode.pickForChat
       ? contacts
-            .where((contact) => contact.cidNumber != _ownerCid)
+            .where((contact) => contact.key != _ownerKey)
             .toList(growable: false)
       : contacts;
 
   void _reconcileSelection() {
-    final available = _contacts.map((contact) => contact.cidNumber).toSet()
-      ..remove(_ownerCid);
+    final available = _contacts.map((contact) => contact.key).toSet()
+      ..remove(_ownerKey);
     _selected.removeWhere((cid) => !available.contains(cid));
     if (widget.mode == ContactPickMode.pickForChat) _notifySelection();
   }
@@ -1402,7 +1421,10 @@ class _ContactBookPageState extends State<ContactBookPage> {
       var next = 0;
       Future<void> read() async {
         while (current() && next < contacts.length) {
-          final cid = contacts[next++].cidNumber;
+          final contact = contacts[next++];
+          final user = contact.userIdentity;
+          final cid = user.cidNumber;
+          final key = contact.key;
           try {
             final result = await _profileApi.refreshOnEntry(
               cid,
@@ -1412,17 +1434,18 @@ class _ContactBookPageState extends State<ContactBookPage> {
               mediaCache: _profileMediaCache,
               isCurrentIdentity: current,
               contactCard: true,
+              contactUser: user,
             );
             if (!current()) return;
             if (result != null) {
-              _profiles[cid] = result.profile.profile;
-              _resolvedProfileCidNumbers.add(cid);
+              _profiles[key] = result.profile.profile;
+              _resolvedProfileKeys.add(key);
               try {
                 final media = await _profileMediaCache.read(
                   result.profile.profile,
                 );
                 if (!current()) return;
-                _profileMedia[cid] = media;
+                _profileMedia[key] = media;
               } on Object {
                 /* 单个媒体失败仍显示已恢复的昵称。 / A single media failure still shows the recovered nickname. */
               }
@@ -1441,8 +1464,8 @@ class _ContactBookPageState extends State<ContactBookPage> {
   Future<void> _refreshMembershipProfiles(List<UserContact> contacts) async {
     final generation = _loadGeneration;
     for (final contact in contacts) {
-      _profiles.remove(contact.cidNumber);
-      _profileMedia.remove(contact.cidNumber);
+      _profiles.remove(contact.key);
+      _profileMedia.remove(contact.key);
     }
     await _loadCachedProfiles(contacts, generation: generation);
     if (mounted && generation == _loadGeneration) setState(() {});
@@ -1451,12 +1474,8 @@ class _ContactBookPageState extends State<ContactBookPage> {
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     try {
-      // 未注册 CID 必须在此短路:通讯录属主 = CID,`getContacts()` 第一步 / Unregistered CID must be short-circuited here: address book belongs to the master = CID, `getContacts()` Step 1
-      // 身份未知或未注册返回精确门禁错误，catch 后 / The identity is unknown or unregistered returns an accurate access control error. After catch
-      // `_contacts` 保持空,渲染会落到「空通讯录」——把"你没注册"显示成"你没有联系人", / `_contacts` remains empty, and the rendering will fall into "empty address book" - display "you are not registered" as "you have no contact",
-      // 与广场当初把权限态伪装成"加载失败"是同一类错误。 / It is the same kind of error as the square disguised the permission state as "loading failure" at the beginning.
-      // 公开同步独立完成；页面只消费已核实状态，不借会话入口查链或登记设备。 / Public synchronization is completed independently; the page only consumes the verified status, and does not use the conversation entrance to check the chain or register the device.
-      var identity = await _currentUserContext.resolve();
+      // 首屏使用已保存的服务端用户身份，联系人资料独立通过服务端补齐。
+      final identity = await _currentUserContext.resolve();
       if (!mounted || generation != _loadGeneration) return;
       if (identity == null) {
         setState(() {
@@ -1481,7 +1500,16 @@ class _ContactBookPageState extends State<ContactBookPage> {
           stage: SquareApiStage.identity,
         );
       }
-      _ownerCid = identity.cidNumber;
+      final owner = identity.binding?.userIdentity;
+      if (owner == null || !owner.isValid) {
+        throw const SquareApiException(
+          '当前公民服务端用户信息暂不可用',
+          errorCode: 'identity_local_missing',
+          stage: SquareApiStage.identity,
+        );
+      }
+      _ownerKey = _userKey(owner);
+      _ownerIdentity = owner;
       if (_unregistered) setState(() => _unregistered = false);
       final contacts = _filterContacts(await _service.getContacts());
       final syncState = await _service.readSyncState();
@@ -1549,9 +1577,23 @@ class _ContactBookPageState extends State<ContactBookPage> {
     }
   }
 
-  /// 联系人关系已强制携带永久 CID，公开资料无需再按 account_id 临时链读。 / The contact relationship has been forced to carry a permanent CID, and there is no need to read the public information according to the account_id temporary chain.
-  CitizenProfile? _profileOf(UserContact contact) =>
-      _profiles[contact.cidNumber];
+  CitizenProfile? _profileOf(UserContact contact) => _profiles[contact.key];
+
+  bool _inLocalRegistry(UserContact contact) {
+    final peer = contact.userIdentity;
+    final owner = _ownerIdentity;
+    return owner != null &&
+        peer.chainId == owner.chainId &&
+        peer.genesisHash == owner.genesisHash;
+  }
+
+  bool _requireLocalRegistry(UserContact contact) {
+    if (_inLocalRegistry(contact)) return true;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('当前服务不能按公民号打开这位联系人')));
+    return false;
+  }
 
   /// 联系人关系和公开资料缓存先在内存中完成同一首帧装配，再一次性显示列表；资料尚未 / Contact relationship and public data cache first complete the same first-frame assembly in memory, and then display the list at one time; the data has not yet
   /// 解析时保持中性占位，不能把“未知”误画成用户从未设置头像的内置照片。 / Maintain a neutral placeholder when parsing, and do not misdraw "unknown" as a built-in photo that the user has never set up an avatar.
@@ -1566,19 +1608,22 @@ class _ContactBookPageState extends State<ContactBookPage> {
             generation == _loadGeneration &&
             next < contacts.length) {
           final contact = contacts[next++];
-          final cidNumber = contact.cidNumber;
+          final key = contact.key;
           try {
             final profile =
-                _profiles[cidNumber] ?? await _profileCache.read(cidNumber);
+                _profiles[key] ??
+                (_inLocalRegistry(contact)
+                    ? await _profileCache.read(contact.cidNumber)
+                    : null);
             if (profile == null || !mounted || generation != _loadGeneration) {
               continue;
             }
-            _profiles[cidNumber] = profile;
-            _resolvedProfileCidNumbers.add(cidNumber);
+            _profiles[key] = profile;
+            _resolvedProfileKeys.add(key);
             try {
               final media = await _profileMediaCache.read(profile);
               if (!mounted || generation != _loadGeneration) continue;
-              _profileMedia[cidNumber] = media;
+              _profileMedia[key] = media;
             } on Object {
               // 资料 JSON 已解析时仍可显示真实昵称和徽章；单个媒体文件故障不阻塞联系人。 / When the data JSON is parsed, the real nickname and badge can still be displayed; a single media file failure does not block the contact.
             }
@@ -1649,13 +1694,14 @@ class _ContactBookPageState extends State<ContactBookPage> {
       ),
     );
     if (remark == null || !mounted || generation != _loadGeneration) return;
-    final contacts = await _service.renameContact(contact.cidNumber, remark);
+    final contacts = await _service.renameContact(contact.key, remark);
     if (mounted && generation == _loadGeneration) {
       setState(() => _contacts = contacts);
     }
   }
 
   Future<void> _transfer(UserContact contact) async {
+    if (!_requireLocalRegistry(contact)) return;
     if (widget.mode == ContactPickMode.pickForTransfer) {
       Navigator.of(context).pop(contact.cidNumber);
       return;
@@ -1666,6 +1712,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
   }
 
   Future<void> _message(UserContact contact) async {
+    if (!_requireLocalRegistry(contact)) return;
     final profile = _profileOf(contact);
     final title = ProfilePresentation.forIdentityKey(
       contact.cidNumber,
@@ -1680,7 +1727,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
 
   Future<void> _delete(UserContact contact) async {
     final generation = _loadGeneration;
-    final selected = <String>{contact.cidNumber};
+    final selected = <String>{contact.key};
     final confirmed = await showDialog<Set<String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1703,14 +1750,14 @@ class _ContactBookPageState extends State<ContactBookPage> {
                     itemBuilder: (context, index) {
                       final item = _contacts[index];
                       return CheckboxListTile(
-                        value: selected.contains(item.cidNumber),
+                        value: selected.contains(item.key),
                         title: Text(_contactDisplayName(item)),
                         subtitle: Text(formatIdentityCidText(item.cidNumber)),
                         onChanged: (value) => update(() {
                           if (value == true) {
-                            selected.add(item.cidNumber);
+                            selected.add(item.key);
                           } else {
-                            selected.remove(item.cidNumber);
+                            selected.remove(item.key);
                           }
                         }),
                       );
@@ -1780,20 +1827,23 @@ class _ContactBookPageState extends State<ContactBookPage> {
     }
   }
 
-  /// 打开联系人主页：通讯录只接受已经完成双向绑定解析的永久 CID。 / Open the contact homepage: the address book only accepts permanent CIDs that have completed two-way binding analysis.
+  /// 当前服务只按同一登记链上的完整联系人身份打开资料。
   Future<void> _openProfile(UserContact contact) async {
+    if (!_requireLocalRegistry(contact)) return;
     final cidNumber = contact.cidNumber;
     await UserProfilePage.open(
       context,
       UserProfilePage(
         cidNumber: cidNumber,
         isSelf: false,
-        initialProfile: _profiles[cidNumber],
-        initialProfileMedia: _profileMedia[cidNumber],
+        initialProfile: _profiles[contact.key],
+        initialProfileMedia: _profileMedia[contact.key],
+        contactIdentity: contact.userIdentity,
         api: _profileApi,
         cache: _profileCache,
         mediaCache: _profileMediaCache,
         sessionProvider: _sessionProvider,
+        currentUserContext: _currentUserContext,
       ),
     );
   }
@@ -1918,15 +1968,13 @@ class _ContactBookPageState extends State<ContactBookPage> {
               _ContactCard(
                 contact: contact,
                 profile: _profileOf(contact),
-                profileResolved: _resolvedProfileCidNumbers.contains(
-                  contact.cidNumber,
-                ),
-                avatarPath: _profileMedia[contact.cidNumber]?.avatarPath,
-                avatarUrl: _avatarUrl(_profileOf(contact)),
+                profileResolved: _resolvedProfileKeys.contains(contact.key),
+                avatarPath: _profileMedia[contact.key]?.avatarPath,
+                avatarUrl: _avatarUrl(contact, _profileOf(contact)),
 
                 showActions: widget.mode != ContactPickMode.pickForChat,
                 selected: widget.mode == ContactPickMode.pickForChat
-                    ? _selected.contains(contact.cidNumber)
+                    ? _selected.contains(contact.key)
                     : null,
                 onTap:
                     widget.mode == ContactPickMode.pickForChat &&
@@ -1945,11 +1993,11 @@ class _ContactBookPageState extends State<ContactBookPage> {
     );
   }
 
-  String? _avatarUrl(CitizenProfile? profile) {
+  String? _avatarUrl(UserContact contact, CitizenProfile? profile) {
     final key = profile?.avatarKey;
     return key == null
         ? null
-        : _profileApi.cardMediaUrl(key, updatedAt: profile?.profileAt);
+        : _profileApi.cardMediaUrl(key, contactUser: contact.userIdentity);
   }
 
   String _contactDisplayName(UserContact contact) {
@@ -2017,7 +2065,7 @@ class _ContactCard extends StatelessWidget {
         ? contentHeight.ceilToDouble()
         : baselineHeight;
     return Material(
-      key: ValueKey('contact-card-${contact.cidNumber}'),
+      key: ValueKey('contact-card-${contact.key}'),
       color: AppTheme.surfaceCard,
       borderRadius: BorderRadius.circular(AppLayout.scaledValue(16)),
       child: InkWell(
@@ -2069,6 +2117,10 @@ class _ContactCard extends StatelessWidget {
                       : true,
                   borderRadius: 14,
                   badgeOverflow: ProfileAvatar.compactBadgeOverflow,
+                  watchChain: false,
+                  cidLevel: profile?.cidLevel,
+                  memberLevel: profile?.memberLevel,
+                  membergateActive: profile?.membergateActive ?? false,
                 ),
                 SizedBox(width: AppLayout.scaled(context, 12)),
                 Expanded(
@@ -2323,8 +2375,8 @@ mixin _ContactsApi on _UserTransport {
   Future<Map<String, dynamic>> saveUserContact({
     required SquareSession session,
     required String cidNumber,
-    String? chainId,
-    String? genesisHash,
+    required String chainId,
+    required String genesisHash,
     required String contactRemark,
     required int changeVersion,
   }) => putProtectedJson('/user/contacts/${Uri.encodeComponent(cidNumber)}', {
@@ -2336,9 +2388,9 @@ mixin _ContactsApi on _UserTransport {
   Future<Map<String, dynamic>> deleteUserContacts({
     required SquareSession session,
     required Map<String, dynamic> signed,
-    List<String>? remainingCids,
+    List<String>? remainingContacts,
   }) => postProtectedJson('/user/contacts/delete', {
     ...signed,
-    'remaining_cids': ?remainingCids,
+    'remaining_contacts': ?remainingContacts,
   }, session: session);
 }

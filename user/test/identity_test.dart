@@ -6,7 +6,7 @@ import 'package:citizen_chat/chat.dart';
 import 'package:citizen_citizen/directory.dart' show AdminDivisionStore;
 import 'package:citizen_system/auth.dart' show bytesToHex, hexToBytes;
 import 'package:citizen_system/session.dart'
-    show SquareSession, SquareSessionStatus;
+    show ServiceUserIdentity, SquareSession, SquareSessionStatus;
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_storage/user.dart' as user_store show Identity;
 import 'package:citizen_system/format.dart';
@@ -3211,18 +3211,30 @@ void suite92() {
       txHash: evidence.txHash,
       chainId: 'registration-chain',
     );
-    SquareSession session(String cid) => SquareSession(
-      sessionToken: 'public-registration-fixture',
-      cidNumber: cid,
-      accountId: binding.accountId,
-      bindRev: binding.bindRev,
-      deviceId: 'ab' * 32,
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-    );
-    await expectLater(
-      codeStore.issueUserCode(finalized, session('wrong-cid'), sdk.sdk),
-      throwsA(isA<RegistrationException>()),
-    );
+    SquareSession session(String cid, {String? chainId, String? genesisHash}) =>
+        SquareSession(
+          sessionToken: 'public-registration-fixture',
+          cidNumber: cid,
+          accountId: binding.accountId,
+          bindRev: 1,
+          userIdentity: ServiceUserIdentity(
+            cidNumber: cid,
+            chainId: chainId ?? finalized.chainId!,
+            genesisHash: genesisHash ?? binding.genesisHash,
+          ),
+          deviceId: 'ab' * 32,
+          expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+        );
+    for (final invalid in [
+      session('wrong-cid'),
+      session(binding.cidNumber, chainId: 'other-chain'),
+      session(binding.cidNumber, genesisHash: '0x${'bc' * 32}'),
+    ]) {
+      await expectLater(
+        codeStore.issueUserCode(finalized, invalid, sdk.sdk),
+        throwsA(isA<RegistrationException>()),
+      );
+    }
     expect(await codeStore.readUserCode(binding), isNull);
     await codeStore.issueUserCode(
       finalized,

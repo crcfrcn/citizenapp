@@ -5,7 +5,11 @@ import 'dart:convert';
 
 import 'package:isar_community/isar.dart';
 import 'package:citizen_system/sdk.dart'
-    show citizenCc58FromAccountId, isCitizenAccountId, CitizenNetwork, CitizenStorageScope;
+    show
+        citizenCc58FromAccountId,
+        isCitizenAccountId,
+        CitizenNetwork,
+        CitizenStorageScope;
 import 'package:citizen_system/security.dart';
 import 'package:citizen_storage/core.dart';
 part 'user.g.dart';
@@ -248,8 +252,11 @@ class Contact {
   @Name('id')
   Id rowId = Isar.autoIncrement;
   @Name('owner_cid')
-  @Index(composite: [CompositeIndex('cidNumber')], unique: true, replace: true)
+  @Index()
   late String ownerCidNumber;
+  @Name('owner_identity')
+  @Index()
+  String? ownerIdentity;
   @Name('cid_number')
   late String cidNumber;
   @Name('chain_id')
@@ -278,6 +285,9 @@ class ContactDeleteBatch {
   @Index(composite: [CompositeIndex('batchId')], unique: true, replace: true)
   @Name('owner_cid')
   late String ownerCid;
+  @Name('owner_identity')
+  @Index()
+  String? ownerIdentity;
   @Name('batch_id')
   late String batchId;
   @Name('signed_data')
@@ -997,7 +1007,10 @@ class UserIsar {
     String genesis,
     String cid,
     String data,
-  ) => _writeInstitutionSnapshot('institution-proposals:$genesis:$cid', (_) => data);
+  ) => _writeInstitutionSnapshot(
+    'institution-proposals:$genesis:$cid',
+    (_) => data,
+  );
 
   Future<void> _writeInstitutionSnapshot(
     String key,

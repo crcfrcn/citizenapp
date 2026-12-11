@@ -13318,8 +13318,13 @@ const ContactSchema = CollectionSchema(
       name: r'owner_cid',
       type: IsarType.string,
     ),
-    r'pending_action': PropertySchema(
+    r'owner_identity': PropertySchema(
       id: 8,
+      name: r'owner_identity',
+      type: IsarType.string,
+    ),
+    r'pending_action': PropertySchema(
+      id: 9,
       name: r'pending_action',
       type: IsarType.string,
     ),
@@ -13331,19 +13336,27 @@ const ContactSchema = CollectionSchema(
   deserializeProp: _contactDeserializeProp,
   idName: r'id',
   indexes: {
-    r'owner_cid_cid_number': IndexSchema(
-      id: -7735729473116080005,
-      name: r'owner_cid_cid_number',
-      unique: true,
-      replace: true,
+    r'owner_cid': IndexSchema(
+      id: 7665088466732748234,
+      name: r'owner_cid',
+      unique: false,
+      replace: false,
       properties: [
         IndexPropertySchema(
           name: r'owner_cid',
           type: IndexType.hash,
           caseSensitive: true,
         ),
+      ],
+    ),
+    r'owner_identity': IndexSchema(
+      id: -9037713467426899728,
+      name: r'owner_identity',
+      unique: false,
+      replace: false,
+      properties: [
         IndexPropertySchema(
-          name: r'cid_number',
+          name: r'owner_identity',
           type: IndexType.hash,
           caseSensitive: true,
         ),
@@ -13381,6 +13394,12 @@ int _contactEstimateSize(
     }
   }
   bytesCount += 3 + object.ownerCidNumber.length * 3;
+  {
+    final value = object.ownerIdentity;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.pendingAction.length * 3;
   return bytesCount;
 }
@@ -13399,7 +13418,8 @@ void _contactSerialize(
   writer.writeString(offsets[5], object.genesisHash);
   writer.writeBool(offsets[6], object.deleted);
   writer.writeString(offsets[7], object.ownerCidNumber);
-  writer.writeString(offsets[8], object.pendingAction);
+  writer.writeString(offsets[8], object.ownerIdentity);
+  writer.writeString(offsets[9], object.pendingAction);
 }
 
 Contact _contactDeserialize(
@@ -13418,7 +13438,8 @@ Contact _contactDeserialize(
   object.rowId = id;
   object.deleted = reader.readBool(offsets[6]);
   object.ownerCidNumber = reader.readString(offsets[7]);
-  object.pendingAction = reader.readString(offsets[8]);
+  object.ownerIdentity = reader.readStringOrNull(offsets[8]);
+  object.pendingAction = reader.readString(offsets[9]);
   return object;
 }
 
@@ -13446,6 +13467,8 @@ P _contactDeserializeProp<P>(
     case 7:
       return (reader.readString(offset)) as P;
     case 8:
+      return (reader.readStringOrNull(offset)) as P;
+    case 9:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -13462,134 +13485,6 @@ List<IsarLinkBase<dynamic>> _contactGetLinks(Contact object) {
 
 void _contactAttach(IsarCollection<dynamic> col, Id id, Contact object) {
   object.rowId = id;
-}
-
-extension ContactByIndex on IsarCollection<Contact> {
-  Future<Contact?> getByOwnerCidNumberCidNumber(
-    String ownerCidNumber,
-    String cidNumber,
-  ) {
-    return getByIndex(r'owner_cid_cid_number', [ownerCidNumber, cidNumber]);
-  }
-
-  Contact? getByOwnerCidNumberCidNumberSync(
-    String ownerCidNumber,
-    String cidNumber,
-  ) {
-    return getByIndexSync(r'owner_cid_cid_number', [ownerCidNumber, cidNumber]);
-  }
-
-  Future<bool> deleteByOwnerCidNumberCidNumber(
-    String ownerCidNumber,
-    String cidNumber,
-  ) {
-    return deleteByIndex(r'owner_cid_cid_number', [ownerCidNumber, cidNumber]);
-  }
-
-  bool deleteByOwnerCidNumberCidNumberSync(
-    String ownerCidNumber,
-    String cidNumber,
-  ) {
-    return deleteByIndexSync(r'owner_cid_cid_number', [
-      ownerCidNumber,
-      cidNumber,
-    ]);
-  }
-
-  Future<List<Contact?>> getAllByOwnerCidNumberCidNumber(
-    List<String> ownerCidNumberValues,
-    List<String> cidNumberValues,
-  ) {
-    final len = ownerCidNumberValues.length;
-    assert(
-      cidNumberValues.length == len,
-      'All index values must have the same length',
-    );
-    final values = <List<dynamic>>[];
-    for (var i = 0; i < len; i++) {
-      values.add([ownerCidNumberValues[i], cidNumberValues[i]]);
-    }
-
-    return getAllByIndex(r'owner_cid_cid_number', values);
-  }
-
-  List<Contact?> getAllByOwnerCidNumberCidNumberSync(
-    List<String> ownerCidNumberValues,
-    List<String> cidNumberValues,
-  ) {
-    final len = ownerCidNumberValues.length;
-    assert(
-      cidNumberValues.length == len,
-      'All index values must have the same length',
-    );
-    final values = <List<dynamic>>[];
-    for (var i = 0; i < len; i++) {
-      values.add([ownerCidNumberValues[i], cidNumberValues[i]]);
-    }
-
-    return getAllByIndexSync(r'owner_cid_cid_number', values);
-  }
-
-  Future<int> deleteAllByOwnerCidNumberCidNumber(
-    List<String> ownerCidNumberValues,
-    List<String> cidNumberValues,
-  ) {
-    final len = ownerCidNumberValues.length;
-    assert(
-      cidNumberValues.length == len,
-      'All index values must have the same length',
-    );
-    final values = <List<dynamic>>[];
-    for (var i = 0; i < len; i++) {
-      values.add([ownerCidNumberValues[i], cidNumberValues[i]]);
-    }
-
-    return deleteAllByIndex(r'owner_cid_cid_number', values);
-  }
-
-  int deleteAllByOwnerCidNumberCidNumberSync(
-    List<String> ownerCidNumberValues,
-    List<String> cidNumberValues,
-  ) {
-    final len = ownerCidNumberValues.length;
-    assert(
-      cidNumberValues.length == len,
-      'All index values must have the same length',
-    );
-    final values = <List<dynamic>>[];
-    for (var i = 0; i < len; i++) {
-      values.add([ownerCidNumberValues[i], cidNumberValues[i]]);
-    }
-
-    return deleteAllByIndexSync(r'owner_cid_cid_number', values);
-  }
-
-  Future<Id> putByOwnerCidNumberCidNumber(Contact object) {
-    return putByIndex(r'owner_cid_cid_number', object);
-  }
-
-  Id putByOwnerCidNumberCidNumberSync(Contact object, {bool saveLinks = true}) {
-    return putByIndexSync(
-      r'owner_cid_cid_number',
-      object,
-      saveLinks: saveLinks,
-    );
-  }
-
-  Future<List<Id>> putAllByOwnerCidNumberCidNumber(List<Contact> objects) {
-    return putAllByIndex(r'owner_cid_cid_number', objects);
-  }
-
-  List<Id> putAllByOwnerCidNumberCidNumberSync(
-    List<Contact> objects, {
-    bool saveLinks = true,
-  }) {
-    return putAllByIndexSync(
-      r'owner_cid_cid_number',
-      objects,
-      saveLinks: saveLinks,
-    );
-  }
 }
 
 extension ContactQueryWhereSort on QueryBuilder<Contact, Contact, QWhere> {
@@ -13671,26 +13566,28 @@ extension ContactQueryWhere on QueryBuilder<Contact, Contact, QWhereClause> {
     });
   }
 
-  QueryBuilder<Contact, Contact, QAfterWhereClause>
-  ownerCidNumberEqualToAnyCidNumber(String ownerCidNumber) {
+  QueryBuilder<Contact, Contact, QAfterWhereClause> ownerCidNumberEqualTo(
+    String ownerCidNumber,
+  ) {
     return QueryBuilder.apply(this, (query) {
       return query.addWhereClause(
         IndexWhereClause.equalTo(
-          indexName: r'owner_cid_cid_number',
+          indexName: r'owner_cid',
           value: [ownerCidNumber],
         ),
       );
     });
   }
 
-  QueryBuilder<Contact, Contact, QAfterWhereClause>
-  ownerCidNumberNotEqualToAnyCidNumber(String ownerCidNumber) {
+  QueryBuilder<Contact, Contact, QAfterWhereClause> ownerCidNumberNotEqualTo(
+    String ownerCidNumber,
+  ) {
     return QueryBuilder.apply(this, (query) {
       if (query.whereSort == Sort.asc) {
         return query
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
+                indexName: r'owner_cid',
                 lower: [],
                 upper: [ownerCidNumber],
                 includeUpper: false,
@@ -13698,7 +13595,7 @@ extension ContactQueryWhere on QueryBuilder<Contact, Contact, QWhereClause> {
             )
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
+                indexName: r'owner_cid',
                 lower: [ownerCidNumber],
                 includeLower: false,
                 upper: [],
@@ -13708,7 +13605,7 @@ extension ContactQueryWhere on QueryBuilder<Contact, Contact, QWhereClause> {
         return query
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
+                indexName: r'owner_cid',
                 lower: [ownerCidNumber],
                 includeLower: false,
                 upper: [],
@@ -13716,7 +13613,7 @@ extension ContactQueryWhere on QueryBuilder<Contact, Contact, QWhereClause> {
             )
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
+                indexName: r'owner_cid',
                 lower: [],
                 upper: [ownerCidNumber],
                 includeUpper: false,
@@ -13726,57 +13623,77 @@ extension ContactQueryWhere on QueryBuilder<Contact, Contact, QWhereClause> {
     });
   }
 
-  QueryBuilder<Contact, Contact, QAfterWhereClause>
-  ownerCidNumberCidNumberEqualTo(String ownerCidNumber, String cidNumber) {
+  QueryBuilder<Contact, Contact, QAfterWhereClause> ownerIdentityIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addWhereClause(
-        IndexWhereClause.equalTo(
-          indexName: r'owner_cid_cid_number',
-          value: [ownerCidNumber, cidNumber],
+        IndexWhereClause.equalTo(indexName: r'owner_identity', value: [null]),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterWhereClause> ownerIdentityIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'owner_identity',
+          lower: [null],
+          includeLower: false,
+          upper: [],
         ),
       );
     });
   }
 
-  QueryBuilder<Contact, Contact, QAfterWhereClause>
-  ownerCidNumberEqualToCidNumberNotEqualTo(
-    String ownerCidNumber,
-    String cidNumber,
+  QueryBuilder<Contact, Contact, QAfterWhereClause> ownerIdentityEqualTo(
+    String? ownerIdentity,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(
+          indexName: r'owner_identity',
+          value: [ownerIdentity],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterWhereClause> ownerIdentityNotEqualTo(
+    String? ownerIdentity,
   ) {
     return QueryBuilder.apply(this, (query) {
       if (query.whereSort == Sort.asc) {
         return query
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
-                lower: [ownerCidNumber],
-                upper: [ownerCidNumber, cidNumber],
+                indexName: r'owner_identity',
+                lower: [],
+                upper: [ownerIdentity],
                 includeUpper: false,
               ),
             )
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
-                lower: [ownerCidNumber, cidNumber],
+                indexName: r'owner_identity',
+                lower: [ownerIdentity],
                 includeLower: false,
-                upper: [ownerCidNumber],
+                upper: [],
               ),
             );
       } else {
         return query
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
-                lower: [ownerCidNumber, cidNumber],
+                indexName: r'owner_identity',
+                lower: [ownerIdentity],
                 includeLower: false,
-                upper: [ownerCidNumber],
+                upper: [],
               ),
             )
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'owner_cid_cid_number',
-                lower: [ownerCidNumber],
-                upper: [ownerCidNumber, cidNumber],
+                indexName: r'owner_identity',
+                lower: [],
+                upper: [ownerIdentity],
                 includeUpper: false,
               ),
             );
@@ -14824,6 +14741,171 @@ extension ContactQueryFilter
     });
   }
 
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'owner_identity'),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition>
+  ownerIdentityIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'owner_identity'),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition>
+  ownerIdentityGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'owner_identity',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'owner_identity',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition> ownerIdentityIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'owner_identity', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterFilterCondition>
+  ownerIdentityIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'owner_identity', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterFilterCondition> pendingActionEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -15076,6 +15158,18 @@ extension ContactQuerySortBy on QueryBuilder<Contact, Contact, QSortBy> {
     });
   }
 
+  QueryBuilder<Contact, Contact, QAfterSortBy> sortByOwnerIdentity() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterSortBy> sortByOwnerIdentityDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.desc);
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterSortBy> sortByPendingAction() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'pending_action', Sort.asc);
@@ -15199,6 +15293,18 @@ extension ContactQuerySortThenBy
     });
   }
 
+  QueryBuilder<Contact, Contact, QAfterSortBy> thenByOwnerIdentity() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Contact, Contact, QAfterSortBy> thenByOwnerIdentityDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.desc);
+    });
+  }
+
   QueryBuilder<Contact, Contact, QAfterSortBy> thenByPendingAction() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'pending_action', Sort.asc);
@@ -15277,6 +15383,17 @@ extension ContactQueryWhereDistinct
     });
   }
 
+  QueryBuilder<Contact, Contact, QDistinct> distinctByOwnerIdentity({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'owner_identity',
+        caseSensitive: caseSensitive,
+      );
+    });
+  }
+
   QueryBuilder<Contact, Contact, QDistinct> distinctByPendingAction({
     bool caseSensitive = true,
   }) {
@@ -15345,6 +15462,12 @@ extension ContactQueryProperty
     });
   }
 
+  QueryBuilder<Contact, String?, QQueryOperations> ownerIdentityProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'owner_identity');
+    });
+  }
+
   QueryBuilder<Contact, String, QQueryOperations> pendingActionProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'pending_action');
@@ -15374,8 +15497,13 @@ const ContactDeleteBatchSchema = CollectionSchema(
       name: r'owner_cid',
       type: IsarType.string,
     ),
-    r'signed_data': PropertySchema(
+    r'owner_identity': PropertySchema(
       id: 2,
+      name: r'owner_identity',
+      type: IsarType.string,
+    ),
+    r'signed_data': PropertySchema(
+      id: 3,
       name: r'signed_data',
       type: IsarType.string,
     ),
@@ -15405,6 +15533,19 @@ const ContactDeleteBatchSchema = CollectionSchema(
         ),
       ],
     ),
+    r'owner_identity': IndexSchema(
+      id: -9037713467426899728,
+      name: r'owner_identity',
+      unique: false,
+      replace: false,
+      properties: [
+        IndexPropertySchema(
+          name: r'owner_identity',
+          type: IndexType.hash,
+          caseSensitive: true,
+        ),
+      ],
+    ),
   },
   links: {},
   embeddedSchemas: {},
@@ -15423,6 +15564,12 @@ int _contactDeleteBatchEstimateSize(
   var bytesCount = offsets.last;
   bytesCount += 3 + object.batchId.length * 3;
   bytesCount += 3 + object.ownerCid.length * 3;
+  {
+    final value = object.ownerIdentity;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.signedData.length * 3;
   return bytesCount;
 }
@@ -15435,7 +15582,8 @@ void _contactDeleteBatchSerialize(
 ) {
   writer.writeString(offsets[0], object.batchId);
   writer.writeString(offsets[1], object.ownerCid);
-  writer.writeString(offsets[2], object.signedData);
+  writer.writeString(offsets[2], object.ownerIdentity);
+  writer.writeString(offsets[3], object.signedData);
 }
 
 ContactDeleteBatch _contactDeleteBatchDeserialize(
@@ -15448,7 +15596,8 @@ ContactDeleteBatch _contactDeleteBatchDeserialize(
   object.batchId = reader.readString(offsets[0]);
   object.id = id;
   object.ownerCid = reader.readString(offsets[1]);
-  object.signedData = reader.readString(offsets[2]);
+  object.ownerIdentity = reader.readStringOrNull(offsets[2]);
+  object.signedData = reader.readString(offsets[3]);
   return object;
 }
 
@@ -15464,6 +15613,8 @@ P _contactDeleteBatchDeserializeProp<P>(
     case 1:
       return (reader.readString(offset)) as P;
     case 2:
+      return (reader.readStringOrNull(offset)) as P;
+    case 3:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -15787,6 +15938,84 @@ extension ContactDeleteBatchQueryWhere
                 indexName: r'owner_cid_batch_id',
                 lower: [ownerCid],
                 upper: [ownerCid, batchId],
+                includeUpper: false,
+              ),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterWhereClause>
+  ownerIdentityIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(indexName: r'owner_identity', value: [null]),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterWhereClause>
+  ownerIdentityIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'owner_identity',
+          lower: [null],
+          includeLower: false,
+          upper: [],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterWhereClause>
+  ownerIdentityEqualTo(String? ownerIdentity) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(
+          indexName: r'owner_identity',
+          value: [ownerIdentity],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterWhereClause>
+  ownerIdentityNotEqualTo(String? ownerIdentity) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'owner_identity',
+                lower: [],
+                upper: [ownerIdentity],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'owner_identity',
+                lower: [ownerIdentity],
+                includeLower: false,
+                upper: [],
+              ),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'owner_identity',
+                lower: [ownerIdentity],
+                includeLower: false,
+                upper: [],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'owner_identity',
+                lower: [],
+                upper: [ownerIdentity],
                 includeUpper: false,
               ),
             );
@@ -16135,6 +16364,165 @@ extension ContactDeleteBatchQueryFilter
   }
 
   QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'owner_identity'),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'owner_identity'),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityEqualTo(String? value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'owner_identity',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'owner_identity',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'owner_identity',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'owner_identity', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
+  ownerIdentityIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'owner_identity', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterFilterCondition>
   signedDataEqualTo(String value, {bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -16313,6 +16701,20 @@ extension ContactDeleteBatchQuerySortBy
   }
 
   QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterSortBy>
+  sortByOwnerIdentity() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.asc);
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterSortBy>
+  sortByOwnerIdentityDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.desc);
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterSortBy>
   sortBySignedData() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'signed_data', Sort.asc);
@@ -16372,6 +16774,20 @@ extension ContactDeleteBatchQuerySortThenBy
   }
 
   QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterSortBy>
+  thenByOwnerIdentity() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.asc);
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterSortBy>
+  thenByOwnerIdentityDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'owner_identity', Sort.desc);
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QAfterSortBy>
   thenBySignedData() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'signed_data', Sort.asc);
@@ -16403,6 +16819,16 @@ extension ContactDeleteBatchQueryWhereDistinct
   }
 
   QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QDistinct>
+  distinctByOwnerIdentity({bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(
+        r'owner_identity',
+        caseSensitive: caseSensitive,
+      );
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, ContactDeleteBatch, QDistinct>
   distinctBySignedData({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'signed_data', caseSensitive: caseSensitive);
@@ -16428,6 +16854,13 @@ extension ContactDeleteBatchQueryProperty
   ownerCidProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'owner_cid');
+    });
+  }
+
+  QueryBuilder<ContactDeleteBatch, String?, QQueryOperations>
+  ownerIdentityProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'owner_identity');
     });
   }
 

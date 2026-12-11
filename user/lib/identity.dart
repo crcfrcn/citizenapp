@@ -4248,18 +4248,18 @@ class RegistrationStore {
     SquareSession session,
     CitizenSdk sdk,
   ) async {
-    if (await readUserCode(binding) != null) return;
+    final user = binding.userIdentity;
+    if (user == null || await readUserCode(binding) != null) return;
     final raw = await _records.read(
       jsonEncode([binding.genesisHash, binding.accountId]),
     );
     if (raw == null) return;
     final result = RegistrationRecord.decode(raw).finalized;
     if (result == null ||
-        result.chainId == null ||
-        result.binding.cidNumber != binding.cidNumber ||
+        result.chainId != user.chainId ||
+        result.binding.cidNumber != user.cidNumber ||
         result.binding.accountId != binding.accountId ||
-        result.binding.genesisHash != binding.genesisHash ||
-        result.binding.bindRev != binding.bindRev) {
+        result.binding.genesisHash != user.genesisHash) {
       return;
     }
     await issueUserCode(result, session, sdk);
@@ -4272,10 +4272,17 @@ class RegistrationStore {
   ) async {
     final binding = registration.binding;
     final chainId = registration.chainId;
-    if (chainId == null ||
-        session.cidNumber != binding.cidNumber ||
-        session.accountId != binding.accountId ||
-        session.bindRev != binding.bindRev) {
+    if (chainId == null) {
+      throw const RegistrationException('公民 App 登记回执缺少登记链 ID');
+    }
+    final user = ServiceUserIdentity(
+      cidNumber: binding.cidNumber,
+      chainId: chainId,
+      genesisHash: binding.genesisHash,
+    );
+    if (!user.isValid ||
+        session.userIdentity != user ||
+        session.accountId != binding.accountId) {
       throw const RegistrationException('公民 App 登记回执与身份登记结果不一致');
     }
     await session.validateCurrent();

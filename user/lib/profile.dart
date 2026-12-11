@@ -301,9 +301,29 @@ class CitizenProfileApi {
     CitizenProfileMediaCache? mediaCache,
     bool Function()? isCurrentIdentity,
     bool contactCard = false,
+    ServiceUserIdentity? contactUser,
   }) {
+    final address = contactCard
+        ? [
+            _client.baseUrl,
+            'card',
+            binding.cidNumber,
+            binding.chainId,
+            binding.genesisHash,
+            contactUser?.cidNumber,
+            contactUser?.chainId,
+            contactUser?.genesisHash,
+          ]
+        : [
+            _client.baseUrl,
+            binding.genesisHash,
+            binding.cidNumber,
+            binding.accountId,
+            binding.bindRev,
+            targetCid,
+          ];
     final key =
-        'profile.entry.${sha256.convert(utf8.encode(jsonEncode([_client.baseUrl, binding.genesisHash, binding.cidNumber, binding.accountId, binding.bindRev, targetCid, if (contactCard) 'card'])))}';
+        'profile.entry.${sha256.convert(utf8.encode(jsonEncode(address)))}';
     final running = _entryRefreshes[key];
     if (running != null) return running;
     late final Future<ProfileEntryRefreshResult?> task;
@@ -325,11 +345,15 @@ class CitizenProfileApi {
             session == null ||
             session.cidNumber != binding.cidNumber ||
             session.accountId != binding.accountId ||
-            session.bindRev != binding.bindRev) {
+            (contactCard
+                ? session.userIdentity != binding.userIdentity
+                : session.bindRev != binding.bindRev)) {
           throw StateError('主页刷新身份尚未就绪');
         }
         if (contactCard) {
-          final card = await fetchCard(targetCid, session: session);
+          final peer = contactUser;
+          if (peer == null) return null;
+          final card = await fetchContactCard(peer, session);
           await session.validateCurrent();
           if (!(isCurrentIdentity?.call() ?? true)) return null;
           final stored = await (cache ?? const CitizenProfileCache()).read(
@@ -340,7 +364,12 @@ class CitizenProfileApi {
               : card;
           if (mediaCache != null) {
             try {
-              await refreshCardMedia(card, session: session, cache: mediaCache);
+              await refreshCardMedia(
+                card,
+                session: session,
+                cache: mediaCache,
+                contactUser: peer,
+              );
             } on Object {
               // 头像请求失败时仍可展示已取得的名片。
             }
@@ -527,6 +556,7 @@ class CitizenProfileApi {
     CitizenProfile profile, {
     required SquareSession session,
     required CitizenProfileMediaCache cache,
+    ServiceUserIdentity? contactUser,
   }) async {
     final reader = _client.profileMediaClient(session);
     try {
@@ -535,7 +565,7 @@ class CitizenProfileApi {
         profile: profile,
         avatarUrl: profile.avatarKey == null
             ? null
-            : cardMediaUrl(profile.avatarKey!, updatedAt: profile.profileAt),
+            : cardMediaUrl(profile.avatarKey!, contactUser: contactUser),
         bannerUrl: null,
       );
     } finally {
@@ -543,17 +573,32 @@ class CitizenProfileApi {
     }
   }
 
+  Future<CitizenProfileCard> fetchContactCard(
+    ServiceUserIdentity user,
+    SquareSession session,
+  ) => _client.fetchUserCard(
+    cidNumber: user.cidNumber,
+    session: session,
+    contactUser: user,
+  );
+
   Future<CitizenProfileCard> fetchCard(
     String cidNumber, {
     SquareSession? session,
   }) => _client.fetchUserCard(cidNumber: cidNumber, session: session);
 
-  String cardMediaUrl(String objectKey, {int? updatedAt}) {
+  String cardMediaUrl(
+    String objectKey, {
+    int? updatedAt,
+    ServiceUserIdentity? contactUser,
+  }) {
     final asset = CitizenProfile.parseAssetKey(objectKey);
-    if (asset == null || asset.kind != 'avatar') {
-      throw const SquareApiException('聊天资料卡只能读取头像');
+    if (asset == null ||
+        asset.kind != 'avatar' ||
+        (contactUser != null && contactUser.cidNumber != asset.cid)) {
+      throw const SquareApiException('名片只能读取本人头像');
     }
-    return _client.cardAvatarUrl(asset.cid);
+    return _client.cardAvatarUrl(asset.cid, contactUser: contactUser);
   }
 
   /// 拉取主页资料（按身份主键 cid_number）；[session] 存在时响应附带 is_following。 / Pull the home page information (by identity primary key cid_number); [session] responds with is_following when it exists.
@@ -2680,7 +2725,9 @@ class UserProfilePage extends StatefulWidget {
               ?.resolve();
       final viewer = identity?.cidNumber ?? await sessions.currentCitizenId();
       if (viewer != page.cidNumber) {
-        final session = await sessions.ensureSession();
+        final session = page.contactIdentity == null
+            ? await sessions.ensureSession()
+            : await sessions.ensureContactSession();
         if (session == null) throw StateError('当前会话不可用');
         if (viewer != null && session.cidNumber != viewer) {
           throw StateError('当前身份已变化');
@@ -2695,6 +2742,8 @@ class UserProfilePage extends StatefulWidget {
               sessions: sessions,
               cache: page.cache,
               mediaCache: page.mediaCache,
+              contactCard: page.contactIdentity != null,
+              contactUser: page.contactIdentity,
               isCurrentIdentity: () => revision == security?.revision.value,
             );
           } on Object catch (error) {
@@ -2702,7 +2751,7 @@ class UserProfilePage extends StatefulWidget {
             if (_privacyDenied(error)) rethrow;
           }
         }
-        if (entryProfile == null) {
+        if (entryProfile == null || page.contactIdentity != null) {
           await api.requireProfileAccess(page.cidNumber, session);
         }
         await session.validateCurrent();
@@ -2717,7 +2766,9 @@ class UserProfilePage extends StatefulWidget {
               revision == security?.revision.value &&
               current.cidNumber == session.cidNumber &&
               current.accountId == session.accountId &&
-              current.bindRev == session.bindRev;
+              (page.contactIdentity == null
+                  ? current.bindRev == session.bindRev
+                  : current.userIdentity == session.userIdentity);
         };
       }
       if (!context.mounted) return;
@@ -2795,6 +2846,7 @@ class UserProfilePage extends StatefulWidget {
     required this.cidNumber,
     required this.isSelf,
     this.initialProfile,
+    this.contactIdentity,
     this.initialProfileMedia,
     this.api,
     this.profileContent,
@@ -2815,6 +2867,7 @@ class UserProfilePage extends StatefulWidget {
 
   /// 本人主页（可编辑资料）还是他人主页。 / My homepage (editable information) or someone else's homepage.
   final bool isSelf;
+  final ServiceUserIdentity? contactIdentity;
 
   /// 当前浏览者账户加载器（测试可注入）；默认取本机默认热钱包地址。 / Current browser account loader (test can be injected); default to the default hot wallet address of the local machine.
   /// 用于判定「他人视角看的其实是自己账户」时把动作按钮置灰。 / It is used to turn the action button gray when determining that "other people's perspective is actually your own account".
@@ -2938,11 +2991,13 @@ class _UserProfilePageState extends State<UserProfilePage>
     final profileContent =
         widget.profileContent ??
         context.read<UserNavigation?>()?.profileContent;
-    _profileContent = profileContent?.call(_api);
+    _profileContent = widget.contactIdentity == null
+        ? profileContent?.call(_api)
+        : null;
     final injectedSubscription = widget.subscriptionService;
     if (injectedSubscription != null) {
       _subscriptionService = injectedSubscription;
-    } else {
+    } else if (widget.contactIdentity == null) {
       final sdk = context.read<CitizenSdk?>();
       final identityResolver = context.read<FinalizedIdentityResolver?>();
       if (sdk != null && identityResolver != null) {
@@ -3021,7 +3076,10 @@ class _UserProfilePageState extends State<UserProfilePage>
             local != null &&
                 local.binding != null &&
                 (session.accountId != local.accountId ||
-                    session.bindRev != local.bindRev)) {
+                    (widget.contactIdentity == null
+                        ? session.bindRev != local.bindRev
+                        : session.userIdentity !=
+                              local.binding?.userIdentity))) {
           throw StateError('当前公民会话不可用');
         }
         if (entry?.consume(session, revision) == true) {
@@ -3071,6 +3129,8 @@ class _UserProfilePageState extends State<UserProfilePage>
           sessions: _sessionProvider,
           cache: _cache,
           mediaCache: _mediaCache,
+          contactCard: widget.contactIdentity != null,
+          contactUser: widget.contactIdentity,
           isCurrentIdentity: () => revision == security?.revision.value,
         );
       }
@@ -3296,7 +3356,27 @@ class _UserProfilePageState extends State<UserProfilePage>
           revision == _profileSecurity?.revision.value &&
           _session?.cidNumber == session.cidNumber &&
           _session?.accountId == session.accountId &&
-          _session?.bindRev == session.bindRev;
+          (widget.contactIdentity == null
+              ? _session?.bindRev == session.bindRev
+              : _session?.userIdentity == session.userIdentity);
+      if (widget.contactIdentity case final peer?) {
+        await _api.requireProfileAccess(peer.cidNumber, session);
+        final card = await _api.fetchContactCard(peer, session);
+        await _api.refreshCardMedia(
+          card,
+          session: session,
+          cache: _mediaCache,
+          contactUser: peer,
+        );
+        await session.validateCurrent();
+        if (!current()) return;
+        setState(() {
+          _profile = card;
+          _relationsReady = true;
+        });
+        await _loadProfileMedia(card);
+        return;
+      }
       CitizenProfileLoadResult? profileResult;
       await Future.wait<void>([
         _api
@@ -3405,7 +3485,12 @@ class _UserProfilePageState extends State<UserProfilePage>
   Future<SquareSession?> _resolveSession(bool refresh) async {
     final generation = _accessGeneration;
     final revision = _profileSecurity?.revision.value;
-    final resolution = await _sessionProvider.resolveSession(refresh: refresh);
+    final resolution = widget.contactIdentity == null
+        ? await _sessionProvider.resolveSession(refresh: refresh)
+        : SquareSessionResolution(
+            SquareSessionStatus.ready,
+            session: await _sessionProvider.ensureContactSession(),
+          );
     if (!mounted ||
         generation != _accessGeneration ||
         revision != _profileSecurity?.revision.value) {
@@ -3712,9 +3797,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     final qrData = await store.readUserCode(binding);
     final current = await _currentUser?.resolve();
     if (!mounted ||
-        current?.binding?.cidNumber != binding.cidNumber ||
-        current?.binding?.genesisHash != binding.genesisHash ||
-        current?.binding?.bindRev != binding.bindRev ||
+        current?.binding?.userIdentity != binding.userIdentity ||
         current?.accountId != binding.accountId) {
       return;
     }
@@ -3939,6 +4022,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                         foreground: ProfileHeaderCard(
                           cidNumber: widget.cidNumber,
                           profile: _profile,
+                          watchChain: widget.contactIdentity == null,
                           avatarPath: _profileMedia.avatarPath,
                           avatarImage: null,
                           confirmedMembershipLevel:
@@ -4017,6 +4101,7 @@ class ProfileHeaderCard extends StatelessWidget {
   const ProfileHeaderCard({
     super.key,
     required this.cidNumber,
+    this.watchChain = true,
     required this.profile,
     required this.actions,
     this.avatarPath,
@@ -4033,6 +4118,7 @@ class ProfileHeaderCard extends StatelessWidget {
   /// 主页身份主键 cid_number（默认昵称/头像的稳定派生种子）。展示用的当前绑定 / Homepage identity primary key cid_number (stable derived seed of default nickname/avatar). The current binding for display
   /// 钱包账户从 [profile].account_id 取。 / The wallet account is taken from [profile].account_id.
   final String cidNumber;
+  final bool watchChain;
   final CitizenProfile? profile;
 
   /// 已校验的本机用户头像缓存；存在时优先于网络 URL。 / The verified local user avatar cache; it takes precedence over the network URL when it exists.
@@ -4236,6 +4322,7 @@ class ProfileHeaderCard extends StatelessWidget {
             top: -_avatarOverlap,
             child: ProfileAvatar(
               size: _avatarSize,
+              watchChain: watchChain,
               cidLevel: _identityLevel,
               memberLevel: _membershipLevel,
               membergateActive: _membershipActive,
@@ -4904,6 +4991,7 @@ class ProfileAvatar extends StatefulWidget {
     this.borderWidth = 0,
     this.borderRadius,
     this.showBadge = true,
+    this.watchChain = true,
     this.badgeOverflow = 2,
   });
 
@@ -4925,6 +5013,7 @@ class ProfileAvatar extends StatefulWidget {
   final double borderWidth;
   final double? borderRadius;
   final bool showBadge;
+  final bool watchChain;
 
   /// 徽章向头像右下角外溢的逻辑像素。默认值保持各公共列表现状；需要抵消头像边框或 / The logical pixel overflowing from the badge to the lower right corner of the avatar. The default value maintains the status of each public list; it needs to offset the avatar border or
   /// 特殊头部视觉边界时，由调用入口明确覆盖，徽章样式和身份判断仍只有一套实现。 / When the visual boundary of the special head is clearly covered by the call entrance, there is still only one set of badge style and identity judgment.
@@ -4940,7 +5029,11 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final source = context.read<ChainDataService?>();
+    _updateChainSource();
+  }
+
+  void _updateChainSource() {
+    final source = widget.watchChain ? context.read<ChainDataService?>() : null;
     if (!identical(source, _source)) {
       _source?.removeListener(_changed);
       _release?.call();
@@ -4953,7 +5046,11 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   @override
   void didUpdateWidget(ProfileAvatar old) {
     super.didUpdateWidget(old);
-    if (old.seed != widget.seed || old.showBadge != widget.showBadge) _bind();
+    if (old.watchChain != widget.watchChain) {
+      _updateChainSource();
+    } else if (old.seed != widget.seed || old.showBadge != widget.showBadge) {
+      _bind();
+    }
   }
 
   void _bind() {
@@ -5153,9 +5250,10 @@ mixin _ProfileApi on _UserTransport {
   Future<CitizenProfileCard> fetchUserCard({
     required String cidNumber,
     SquareSession? session,
+    ServiceUserIdentity? contactUser,
   }) async {
     final data = await getProtectedJson(
-      '/user/cards/${Uri.encodeComponent(cidNumber)}',
+      '/user/cards/${Uri.encodeComponent(cidNumber)}${_cardScope(contactUser)}',
       session: session,
     );
     final card = data['card'];
@@ -5169,8 +5267,13 @@ mixin _ProfileApi on _UserTransport {
     return CitizenProfileCard(card);
   }
 
-  String cardAvatarUrl(String cidNumber) =>
-      '$baseUrl/user/cards/${Uri.encodeComponent(cidNumber)}/avatar';
+  String _cardScope(ServiceUserIdentity? user) {
+    if (user == null) return '';
+    return '?${Uri(queryParameters: {'chain_id': user.chainId, 'genesis_hash': user.genesisHash}).query}';
+  }
+
+  String cardAvatarUrl(String cidNumber, {ServiceUserIdentity? contactUser}) =>
+      '$baseUrl/user/cards/${Uri.encodeComponent(cidNumber)}/avatar${_cardScope(contactUser)}';
 
   Future<CitizenProfile> fetchUserProfile({
     required String cidNumber,
@@ -5273,10 +5376,24 @@ mixin _ProfileApi on _UserTransport {
     required SquareSession session,
   }) async {
     final uri = Uri.parse(url);
-    if (uri.origin != baseUri.origin ||
-        !RegExp(r'^/api/user/cards/[A-Za-z0-9-]+/avatar$').hasMatch(uri.path) ||
-        uri.hasQuery ||
-        uri.hasFragment) {
+    final target = RegExp(
+      r'^/api/user/cards/([A-Za-z0-9-]+)/avatar$',
+    ).firstMatch(uri.path);
+    final signedIn = session.userIdentity;
+    final scoped = target != null && signedIn != null
+        ? ServiceUserIdentity(
+            cidNumber: target.group(1)!,
+            chainId: signedIn.chainId,
+            genesisHash: signedIn.genesisHash,
+          )
+        : null;
+    if (target == null ||
+        uri.origin != baseUri.origin ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        (uri.hasQuery &&
+            (scoped == null ||
+                url != cardAvatarUrl(scoped.cidNumber, contactUser: scoped)))) {
       throw const SquareApiException('名片图片地址无效');
     }
     return sendProtected(

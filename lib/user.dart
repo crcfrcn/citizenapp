@@ -481,9 +481,7 @@ class _ProfilePageState extends State<MyTab> {
     final qrData = await store.readUserCode(binding);
     final current = await _currentUserContext.resolve();
     if (!mounted ||
-        current?.binding?.cidNumber != binding.cidNumber ||
-        current?.binding?.genesisHash != binding.genesisHash ||
-        current?.binding?.bindRev != binding.bindRev ||
+        current?.binding?.userIdentity != binding.userIdentity ||
         current?.accountId != binding.accountId) {
       return;
     }

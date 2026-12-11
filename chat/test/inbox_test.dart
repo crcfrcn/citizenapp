@@ -887,6 +887,9 @@ final _groupPreview = ChatConversationPreview(
 
 const _contact = UserContact(
   cidNumber: _peerUserId,
+  chainId: 'citizenchain-cn',
+  genesisHash:
+      '0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd',
   contactRemark: '张三',
   changeVersion: 2,
 );

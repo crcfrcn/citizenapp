@@ -1128,6 +1128,9 @@ void main() {
         _FakeContactService([
           const UserContact(
             cidNumber: _peerUserId,
+            chainId: 'citizenchain-cn',
+            genesisHash:
+                '0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd',
             contactRemark: '乙备注',
             changeVersion: 1,
           ),
@@ -1139,6 +1142,9 @@ void main() {
     delayed.held.complete([
       const UserContact(
         cidNumber: _peerUserId,
+        chainId: 'citizenchain-cn',
+        genesisHash:
+            '0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd',
         contactRemark: '甲备注',
         changeVersion: 1,
       ),
@@ -1307,6 +1313,9 @@ void main() {
             contactService: _FakeContactService(<UserContact>[
               const UserContact(
                 cidNumber: _peerUserId,
+                chainId: 'citizenchain-cn',
+                genesisHash:
+                    '0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd',
                 contactRemark: '同事',
                 changeVersion: 1,
               ),

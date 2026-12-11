@@ -385,16 +385,37 @@ const _self = 'CN220-CTZN2-100000001-2026';
 const _peer = 'CN220-CTZN2-100000002-2026';
 const _other = 'CN220-CTZN2-100000003-2026';
 final _account = '0x${'ab' * 32}';
+const _contactChain = 'citizenchain-cn';
+const _contactGenesis =
+    '0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
 const _contacts = [
-  UserContact(cidNumber: _self, contactRemark: '自己', changeVersion: 1),
-  UserContact(cidNumber: _peer, contactRemark: '联系人甲', changeVersion: 1),
-  UserContact(cidNumber: _other, contactRemark: '联系人乙', changeVersion: 1),
+  UserContact(
+    cidNumber: _self,
+    chainId: _contactChain,
+    genesisHash: _contactGenesis,
+    contactRemark: '自己',
+    changeVersion: 1,
+  ),
+  UserContact(
+    cidNumber: _peer,
+    chainId: _contactChain,
+    genesisHash: _contactGenesis,
+    contactRemark: '联系人甲',
+    changeVersion: 1,
+  ),
+  UserContact(
+    cidNumber: _other,
+    chainId: _contactChain,
+    genesisHash: _contactGenesis,
+    contactRemark: '联系人乙',
+    changeVersion: 1,
+  ),
 ];
 
 class _Identity extends Fake implements CurrentUserContext {
   String cid = _self;
   String accountValue = _account;
-  String genesis = '0x${'cd' * 32}';
+  String genesis = _contactGenesis;
   int revision = 1;
   int failReads = 0;
   @override
@@ -413,6 +434,7 @@ class _Identity extends Fake implements CurrentUserContext {
       ),
       binding: IdentityBinding(
         genesisHash: genesis,
+        chainId: _contactChain,
         cidNumber: cid,
         accountId: accountValue,
         bindRev: revision,
