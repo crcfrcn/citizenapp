@@ -346,6 +346,23 @@ mixin MembershipClient {
 }
 
 abstract final class MembershipApi {
+  static SquareResourceAuthorization decodeLocalPublicationAuthorization(
+    Map<String, dynamic> data,
+    SquareSession session,
+  ) {
+    if (!session.matchesLocalMembergate(data['gate'])) {
+      throw const SquareApiException(
+        '本地会员门禁响应与当前会话不一致',
+        errorCode: 'square_local_entitlement_unavailable',
+      );
+    }
+    final authorization = decodeResourceAuthorization(data);
+    if (authorization.validUntil > session.expiresAt) {
+      throw const SquareApiException('本地会员门禁期限超过当前会话');
+    }
+    return authorization;
+  }
+
   static SquareResourceAuthorization decodeResourceAuthorization(
     Map<String, dynamic> data,
   ) {

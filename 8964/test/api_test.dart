@@ -8,6 +8,7 @@ import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizen_square/models.dart';
 import '../../chat/test/authentication.dart';
+import '../../membership/test/fixtures.dart' show resourceAuthorizationFixture;
 import 'package:citizen_square/api.dart'
     show SquareContentClient, SquarePreparedMediaUpload;
 import 'package:crypto/crypto.dart';
@@ -575,6 +576,62 @@ void _registerSquareFeedService() {
 }
 
 void _registerSquarePublishingApi() {
+  test('广场只向已确认的本地门禁发送受保护 GET', () async {
+    final old = _session();
+    final fingerprint = sha256
+        .convert(utf8.encode(old.sessionToken))
+        .toString();
+    final local = SquareSession(
+      sessionToken: old.sessionToken,
+      userIdentity: old.userIdentity,
+      accountId: old.accountId,
+      deviceId: old.deviceId,
+      expiresAt: old.expiresAt,
+      authenticateRequest: old.authenticateRequest,
+      localMembergate: (
+        origin: 'https://square.test',
+        fingerprint: fingerprint,
+      ),
+    );
+    final response = {...resourceAuthorizationFixture()};
+    final gate = <String, dynamic>{
+      ...(response['gate'] as Map).cast<String, dynamic>(),
+      'version': 3,
+      'user': local.userIdentity.toJson(),
+      'cid_number': local.cidNumber,
+      'account_id': local.accountId,
+      'device_id': local.deviceId,
+      'session': fingerprint,
+      'valid_until': local.expiresAt,
+    };
+    response['gate'] = gate;
+    final calls = <http.Request>[];
+    final api = SquareContentClient(
+      baseUrl: 'https://square.test/api',
+      httpClient: MockClient((request) async {
+        calls.add(request);
+        return http.Response(jsonEncode(response), 200);
+      }),
+    );
+    addTearDown(api.close);
+    await expectLater(
+      api.fetchLocalPublicationAuthorization(old),
+      throwsA(isA<SquareApiException>()),
+    );
+    expect(calls, isEmpty);
+    final actual = await api.fetchLocalPublicationAuthorization(local);
+    expect(actual.allowed, isTrue);
+    expect(calls.single.method, 'GET');
+    expect(calls.single.url.path, '/api/membergate');
+    expect(calls.single.headers['x-mls-proof'], isNotEmpty);
+    gate['version'] = 2;
+    await expectLater(
+      api.fetchLocalPublicationAuthorization(local),
+      throwsA(isA<SquareApiException>()),
+    );
+    expect(calls, hasLength(2));
+  });
+
   test('紧凑回执核对完整用户，发布只提交 ID，不补查详情', () async {
     final session = _session();
     final calls = <String>[];

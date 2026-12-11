@@ -699,6 +699,7 @@ final _publicationPlan = membergatePlansFixture().firstWhere(
 SquareSession _registeredSession({
   String cid = cidA,
   String chainId = 'fixture-chain',
+  bool localMembergate = true,
   Future<void> Function()? requireCurrent,
 }) {
   final account = identity(cid).accountId;
@@ -713,6 +714,14 @@ SquareSession _registeredSession({
     sessionToken: fixture.sessionToken,
     deviceId: fixture.deviceId,
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+    localMembergate: localMembergate
+        ? (
+            origin: 'https://square.test',
+            fingerprint: sha256
+                .convert(utf8.encode(fixture.sessionToken))
+                .toString(),
+          )
+        : null,
     authenticateRequest: fixture.authenticateRequest,
     requireCurrent: requireCurrent,
   );
@@ -1004,7 +1013,7 @@ void _registerComposeService() {
   });
 
   test('未接入本地权益时拒绝发帖，不访问旧会员门禁', () async {
-    final session = _registeredSession();
+    final session = _registeredSession(localMembergate: false);
     final fixture = _PublicationFixture(session);
     final api = fixture.client();
     final uploader = SquareUploadService(apiClient: api);

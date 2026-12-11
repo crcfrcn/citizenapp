@@ -208,12 +208,15 @@ final class MembershipResourceGate implements SquareResourceGate {
     }
     final raw = data['gate'];
     if (raw is! Map<String, dynamic> ||
-        raw['version'] != 2 ||
         raw['cid_number'] != session.cidNumber ||
         raw['account_id'] != session.accountId ||
         raw['device_id'] != session.deviceId) {
       return;
     }
+    final matchesSession = session.supportsLocalMembergate(origin)
+        ? session.matchesLocalMembergate(raw)
+        : raw['version'] == 2;
+    if (!matchesSession) return;
     final now = raw['server_time'],
         end = raw['valid_until'],
         day = raw['day_millis'];

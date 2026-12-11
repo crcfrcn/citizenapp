@@ -81,6 +81,7 @@ class SquareSession {
     required this.accountId,
     required this.deviceId,
     required this.expiresAt,
+    this.localMembergate,
     this.authenticateRequest,
     this.requireCurrent,
   });
@@ -93,6 +94,7 @@ class SquareSession {
   final String accountId;
   final int expiresAt;
   final String deviceId;
+  final ({String origin, String fingerprint})? localMembergate;
   final MlsRequestAuthenticator? authenticateRequest;
   final Future<void> Function()? requireCurrent;
 
@@ -102,6 +104,36 @@ class SquareSession {
   }
 
   bool get isUsable => expiresAt > DateTime.now().millisecondsSinceEpoch;
+
+  bool supportsLocalMembergate(String origin) =>
+      localMembergate?.origin == origin;
+
+  bool matchesLocalMembergate(Object? gate) {
+    final capability = localMembergate;
+    return capability != null &&
+        isLocalMembergateScope(
+          gate,
+          user: userIdentity,
+          accountId: accountId,
+          deviceId: deviceId,
+          fingerprint: capability.fingerprint,
+        );
+  }
+
+  static bool isLocalMembergateScope(
+    Object? gate, {
+    required ServiceUserIdentity user,
+    required String accountId,
+    required String deviceId,
+    required String fingerprint,
+  }) =>
+      gate is Map<String, dynamic> &&
+      gate['version'] == 3 &&
+      ServiceUserIdentity.fromJson(gate['user']) == user &&
+      gate['cid_number'] == user.cidNumber &&
+      gate['account_id'] == accountId &&
+      gate['device_id'] == deviceId &&
+      gate['session'] == fingerprint;
 }
 
 enum SquareSessionStatus {

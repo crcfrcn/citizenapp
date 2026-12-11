@@ -4,7 +4,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:citizen_membership/membership.dart'
-    show SquarePreflightException;
+    show
+        MembershipAccess,
+        MembershipApi,
+        SquarePreflightException,
+        SquareResourceAuthorization;
 import 'package:citizen_system/http.dart' show CitizenServeApiConfig;
 import 'package:citizen_system/session.dart';
 import 'package:citizen_user/user.dart'
@@ -81,6 +85,19 @@ class SquareContentClient extends SquareApiClient
 
   static const int _r2UploadAttempts = 3;
 
+  Future<SquareResourceAuthorization> fetchLocalPublicationAuthorization(
+    SquareSession session,
+  ) async {
+    if (!session.supportsLocalMembergate(baseUri.origin)) {
+      throw const SquareApiException(
+        '广场本地会员权益尚不可用，请恢复当前公民服务会话',
+        errorCode: 'square_local_entitlement_unavailable',
+      );
+    }
+    final data = await requestAuthenticatedJson('/membergate', session);
+    return MembershipApi.decodeLocalPublicationAuthorization(data, session);
+  }
+
   Future<List<SquarePreparedMediaUpload>> beginUpload({
     required SquareSession session,
     required String postId,
@@ -100,6 +117,7 @@ class SquareContentClient extends SquareApiClient
     final result = decodeServiceResponse(
       await protectedJsonRequest(request, session),
     );
+    MembershipAccess.invalidateSquarePublicationRules(session);
     final targets = result['uploads'];
     if (targets is! List || targets.length > 220) {
       throw const SquareApiException('上传授权不完整');
@@ -187,6 +205,7 @@ class SquareContentClient extends SquareApiClient
     final data = await postProtectedJson('/8964/posts', {
       'post_id': postId,
     }, session: session);
+    MembershipAccess.invalidateSquarePublicationRules(session);
     final post = data['post'];
     if (data['is_ok'] != true ||
         post is! Map<String, dynamic> ||
@@ -243,6 +262,7 @@ class SquareContentClient extends SquareApiClient
       '/8964/uploads/${Uri.encodeComponent(uploadId)}',
       session: session,
     );
+    MembershipAccess.invalidateSquarePublicationRules(session);
   }
 
   /// 拉取本人已发布内容的规范 manifest 原始字节。 / Pull the original byte of the specification manifest of the content I have published.

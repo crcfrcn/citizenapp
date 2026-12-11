@@ -10,6 +10,40 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('广场仅合并相同读取入口和会话，用量变化后拒绝迟到的授权', () async {
+    final session = ResourceSessions().session;
+    final first = Completer<SquareResourceAuthorization>();
+    var gets = 0;
+    final rules = SquareResourceAuthorization(
+      allowed: true,
+      validUntil: session.expiresAt,
+    );
+    Future<SquareResourceAuthorization> read(_) {
+      gets++;
+      return gets == 1 ? first.future : Future.value(rules);
+    }
+
+    final one = MembershipAccess.squarePublicationRules(session, read);
+    final two = MembershipAccess.squarePublicationRules(session, read);
+    final invalidOne = expectLater(one, throwsA(isA<SubscriptionException>()));
+    final invalidTwo = expectLater(two, throwsA(isA<SubscriptionException>()));
+    await Future<void>.delayed(Duration.zero);
+    expect(gets, 1);
+    MembershipAccess.invalidateSquarePublicationRules(session);
+    first.complete(rules);
+    await Future.wait([invalidOne, invalidTwo]);
+    expect(
+      await MembershipAccess.squarePublicationRules(session, read),
+      same(rules),
+    );
+    expect(
+      await MembershipAccess.squarePublicationRules(session, read),
+      same(rules),
+    );
+    expect(gets, 2);
+    MembershipAccess.invalidateSquarePublicationRules(session);
+  });
+
   test('同一会话合并并行资源请求并复用有效许可', () async {
     final sessions = ResourceSessions();
     final response = Completer<http.Response>();

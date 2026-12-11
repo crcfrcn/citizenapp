@@ -1455,10 +1455,7 @@ class _SquareComposePageState extends State<SquareComposePage>
     final api = context.read<SquareContentClient?>() ?? SquareContentClient();
     final created = SquarePublishService(
       publicationService: api,
-      uploadService: SquareUploadService(
-        apiClient: api,
-        loadRules: context.read<SquarePublishRulesLoader?>(),
-      ),
+      uploadService: SquareUploadService(apiClient: api),
     );
     _publishService = created;
     return created;
@@ -1490,7 +1487,7 @@ class _SquareComposePageState extends State<SquareComposePage>
           draft.identity?.accountId != identity.accountId) {
         throw StateError('发布身份已变化');
       }
-      final session = await sessions.ensureContactSession();
+      var session = await sessions.ensureContactSession();
       owner = session?.userIdentity;
       if (session == null ||
           session.accountId != identity.accountId ||
@@ -1505,6 +1502,15 @@ class _SquareComposePageState extends State<SquareComposePage>
         draft.id,
         owner: owner,
       );
+      if (pending == null && session.localMembergate == null) {
+        final refreshed = await sessions.refreshContactSession();
+        if (refreshed == null ||
+            refreshed.accountId != session.accountId ||
+            refreshed.userIdentity != owner) {
+          throw const SquarePublishException('请先恢复当前公民服务会话');
+        }
+        session = refreshed;
+      }
       if (pending == null && draft.snapshot != null) {
         await _writeSnapshot(draft, cid, draft.snapshot!, draft.visibility);
       }

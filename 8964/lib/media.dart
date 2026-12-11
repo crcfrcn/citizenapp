@@ -1878,7 +1878,7 @@ class SquarePreparedContent {
 typedef SquareSessionResolver =
     Future<SquareSession> Function(String accountId);
 
-/// 只消费已登记会话对应的服务端本地权益。未接入时不读取旧会员接口。
+/// 广场消费已登记会话对应的服务端本地权益，隔离单测可注入读取边界。
 typedef SquarePublishRulesLoader =
     Future<SquareResourceAuthorization> Function(SquareSession session);
 
@@ -1954,18 +1954,9 @@ class SquareUploadService
   }) async {
     onStage?.call(SquarePublishStage.signingIn);
     final session = await sessionForAccount(accountId);
-    // 发布读取 CitizenServe 的资源授权与实际用量。 / Publish and read CitizenServe resource authorization and actual usage.
-    // 与会员页/附件共用同一请求和结果；缺失或到期才读取，不每次强刷。 / Share the same request and result with member page/attachments; read only when missing or expired, not forcibly refreshed every time.
-    final loadRules = _loadRules;
-    if (loadRules == null) {
-      throw const SquareApiException(
-        '广场本地会员权益尚不可用',
-        errorCode: 'square_local_entitlement_unavailable',
-      );
-    }
     final membership = await MembershipAccess.squarePublicationRules(
       session,
-      loadRules,
+      _loadRules ?? _api.fetchLocalPublicationAuthorization,
     );
     await session.validateCurrent();
     final plan = membership.plan;

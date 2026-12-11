@@ -36,6 +36,7 @@ abstract final class MembershipAccess {
       left.accountId == right.accountId &&
       left.userIdentity == right.userIdentity &&
       left.deviceId == right.deviceId &&
+      left.localMembergate == right.localMembergate &&
       left.expiresAt == right.expiresAt &&
       left.sessionToken == right.sessionToken;
 
@@ -254,7 +255,7 @@ abstract final class MembershipAccess {
   })?
   _squarePublicationRules;
 
-  /// The publication path only shares results from its injected local entitlement reader.
+  /// 广场只缓存本地门禁读取结果，避免复用旧会员查询的权益。
   static Future<SquareResourceAuthorization> squarePublicationRules(
     SquareSession session,
     Future<SquareResourceAuthorization> Function(SquareSession) load,
@@ -262,10 +263,13 @@ abstract final class MembershipAccess {
     await _validateSession(session);
     final cached = _squarePublicationRules;
     if (cached != null &&
-        identical(cached.load, load) &&
+        cached.load == load &&
         _sameSession(cached.session, session)) {
       final rules = await cached.future;
       await _validateSession(session);
+      if (!identical(_squarePublicationRules?.future, cached.future)) {
+        throw const SubscriptionException('广场会员许可已变化');
+      }
       if (rules.validUntil > _now()) return rules;
       if (identical(_squarePublicationRules?.future, cached.future))
         _squarePublicationRules = null;
@@ -278,11 +282,21 @@ abstract final class MembershipAccess {
     try {
       final rules = await request;
       await _validateSession(session);
+      if (!identical(_squarePublicationRules?.future, request)) {
+        throw const SubscriptionException('广场会员许可已变化');
+      }
       return rules;
     } catch (_) {
       if (identical(_squarePublicationRules?.future, request))
         _squarePublicationRules = null;
       rethrow;
+    }
+  }
+
+  static void invalidateSquarePublicationRules(SquareSession session) {
+    final cached = _squarePublicationRules;
+    if (cached != null && _sameSession(cached.session, session)) {
+      _squarePublicationRules = null;
     }
   }
 

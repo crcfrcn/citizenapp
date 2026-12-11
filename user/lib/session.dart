@@ -1263,12 +1263,23 @@ mixin _SessionApi on _UserTransport {
       AppLog.failure(stage: 'session', code: 'response_invalid');
       throw const MlsAuthenticationException('MLS会话响应与当前身份不一致');
     }
+    final fingerprint = sha256.convert(utf8.encode(token)).toString();
+    final localMembergate = SquareSession.isLocalMembergateScope(
+      response['gate'],
+      user: user,
+      accountId: identity.accountId,
+      deviceId: identity.deviceId,
+      fingerprint: fingerprint,
+    );
     final next = SquareSession(
       sessionToken: token,
       deviceId: identity.deviceId,
       accountId: identity.accountId,
       expiresAt: expiry,
       userIdentity: user,
+      localMembergate: localMembergate
+          ? (origin: baseUri.origin, fingerprint: fingerprint)
+          : null,
       requireCurrent: () =>
           _requireAuthenticationCurrent(identity, authentication, generation),
       authenticateRequest:

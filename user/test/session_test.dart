@@ -1935,6 +1935,52 @@ void _requestProofTests() {
       throwsA(isA<MlsAuthenticationException>()),
     );
   });
+  test('只有与当前登录匹配的 v3 回执标记本地会员门禁', () async {
+    final tokenHash = sha256.convert(utf8.encode('tok')).toString();
+    final response = fakeMlsSession();
+    final gate = <String, Object>{
+      'version': 3,
+      'user': response['user']!,
+      'cid_number': testMlsCidNumber,
+      'device_id': testMlsDeviceId,
+      'account_id': testMlsAccountId,
+      'session': tokenHash,
+    };
+    for (final changes in <Map<String, Object>>[
+      {},
+      {'version': 2},
+      {'session': 'foreign-session'},
+      {'device_id': 'foreign-device'},
+      {
+        'user': {...testMlsUser.toJson(), 'chain_id': 'foreign-chain'},
+      },
+    ]) {
+      final client = SquareApiClient(
+        baseUrl: 'https://worker.test/api',
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/user/sessions');
+          return http.Response(
+            jsonEncode({
+              ...response,
+              'gate': {...gate, ...changes},
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(client.close);
+      final session = await client.ensureSession(
+        accountId: testMlsAccountId,
+        authentication: FakeMlsAuthentication(),
+      );
+      expect(
+        session.supportsLocalMembergate('https://worker.test'),
+        changes.isEmpty,
+      );
+      expect(session.supportsLocalMembergate('https://other.test'), isFalse);
+    }
+  });
+
   for (final field in ['device_id', 'extra', 'account_id', 'bind_rev']) {
     test('会话响应$field与当前公开身份不符或多字段时拒绝缓存', () async {
       final source = FakeMlsAuthentication();
