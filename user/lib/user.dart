@@ -57,7 +57,7 @@ part 'contacts.dart';
 part 'context.dart';
 part 'deletion.dart';
 part 'identity.dart';
-part 'notifications.dart';
+part 'notify.dart';
 part 'privacy.dart';
 part 'profile.dart';
 part 'session.dart';

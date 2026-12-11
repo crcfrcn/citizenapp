@@ -268,7 +268,7 @@ void main() {
   });
 
   test('普通应用推送由CitizenServe会话登记且不使用聊天数据面', () {
-    final client = File('user/lib/notifications.dart').readAsStringSync();
+    final client = File('user/lib/notify.dart').readAsStringSync();
     final main = File('lib/main.dart').readAsStringSync();
     expect(
       client,
