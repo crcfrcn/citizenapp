@@ -1415,6 +1415,49 @@ void suite97() {
       }
     });
 
+    test('主页缓存只比较完整用户键相同的资料版本', () async {
+      const cache = CitizenProfileCache();
+      final target = ServiceUserIdentity(
+        cidNumber: cid,
+        chainId: 'registry',
+        genesisHash: f.hash(0),
+      );
+      final otherChain = ServiceUserIdentity(
+        cidNumber: cid,
+        chainId: 'other-registry',
+        genesisHash: target.genesisHash,
+      );
+      final otherGenesis = ServiceUserIdentity(
+        cidNumber: cid,
+        chainId: target.chainId,
+        genesisHash: f.hash(1),
+      );
+      for (final cachedOwner in [otherChain, otherGenesis, null, target]) {
+        for (final version in [0, 100]) {
+          await cache.write(CitizenProfile.fromJson({
+            ..._profileJson(displayName: '本地高版本'),
+            'user': cachedOwner?.toJson(),
+            'profile_at': 200,
+          }));
+          final remote = CitizenProfile.fromJson({
+            ..._profileJson(displayName: '当前登记链'),
+            'user': target.toJson(),
+            'profile_at': version,
+          });
+          final result = await cache.receiveRemote(remote, expectedCid: cid);
+          final matches = cachedOwner == target;
+          expect(result.profile.userIdentity, target);
+          expect(result.usedLocal, matches);
+          expect(result.profile.profileAt, matches ? 200 : version);
+          expect(
+            result.profile.displayName,
+            matches ? '本地高版本' : '当前登记链',
+          );
+          expect((await cache.read(cid))?.userIdentity, target);
+        }
+      }
+    });
+
     test('远端版本0保留本机资料正文，使用本次SQL计数与浏览者关系', () async {
       const cache = CitizenProfileCache();
       final local = CitizenProfile.fromJson(
@@ -2029,6 +2072,13 @@ void suite97() {
     test(
       'fetchUserProfile parses the profile and forwards the session',
       () async {
+        final session = _session();
+        final owner = ServiceUserIdentity(
+          cidNumber: _profileCid,
+          chainId: session.userIdentity.chainId,
+          genesisHash: session.userIdentity.genesisHash,
+        );
+        var includeOwner = true;
         String? authHeader;
         final client = _client(
           MockClient((request) async {
@@ -2038,23 +2088,35 @@ void suite97() {
             expect(request.headers['x-mls-proof'], isNotEmpty);
             return _ok({
               'is_ok': true,
-              'profile': _profileJson(isFollowing: true),
+              if (includeOwner) 'user': owner.toJson(),
+              'profile': {
+                ..._profileJson(isFollowing: true),
+                'user': owner.toJson(),
+              },
             });
           }),
         );
 
         final profile = await client.fetchUserProfile(
           cidNumber: _profileCid,
-          session: _session(),
+          session: session,
         );
 
         expect(authHeader, 'Bearer tok');
         expect(profile.isFollowing, isTrue);
+        expect(profile.userIdentity, owner);
         expect(profile.followers, 128);
         expect(profile.mutualFollowing, 8);
         expect(profile.campaigns, 6);
         expect(profile.videos, 4);
         expect(profile.articles, 12);
+
+        includeOwner = false;
+        final unscoped = await client.fetchUserProfile(
+          cidNumber: _profileCid,
+          session: session,
+        );
+        expect(unscoped.userIdentity, isNull);
       },
     );
 
@@ -6451,6 +6513,95 @@ void suite102() {
       expect(badges.map((badge) => badge.style.color), [
         membershipTierColor('spark'), const Color(0xFF06B6D4), AppTheme.textTertiary,
       ]);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      levels.dispose();
+      MembershipAccess.invalidateCitizenAccount(viewer.accountId);
+    }
+  });
+
+  testWidgets('同号跨链缓存先保持中性，只用当前链目标查询并显示档位', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final viewer = fakeSession();
+    final target = ServiceUserIdentity(
+      cidNumber: _profileCid,
+      chainId: viewer.userIdentity.chainId,
+      genesisHash: viewer.userIdentity.genesisHash,
+    );
+    final foreign = ServiceUserIdentity(
+      cidNumber: target.cidNumber,
+      chainId: target.chainId,
+      genesisHash: f.hash(1),
+    );
+    final stale = CitizenProfile.fromJson({
+      ..._profileJson(displayName: '另一登记链缓存'),
+      'avatar_key': null,
+      'user': foreign.toJson(),
+      'profile_at': 900,
+    });
+    final current = CitizenProfile.fromJson({
+      ..._profileJson(displayName: '当前登记链资料'),
+      'avatar_key': null,
+      'user': target.toJson(),
+      'profile_at': 100,
+    });
+    final pending = Completer<void>();
+    final profileApi = _DeferredProfileApi(current, pending.future);
+    final targets = <ServiceUserIdentity?>[];
+    final levels = AvatarMemberLevels(
+      client: () => SquareApiClient(
+        baseUrl: 'https://fixture.test/api',
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/member/avatar-levels');
+          final rows = (jsonDecode(request.body) as Map)['targets'] as List;
+          targets.addAll(rows.map(ServiceUserIdentity.fromJson));
+          return http.Response(jsonEncode({
+            'is_ok': true,
+            'levels': [
+              for (final key in rows)
+                {
+                  'target': key,
+                  'status': 'active',
+                  'level': key['genesis_hash'] == target.genesisHash
+                      ? 'spark'
+                      : 'democracy',
+                  'valid_for_ms': 10000,
+                },
+            ],
+          }), 200);
+        }),
+      ),
+    );
+    MembershipAccess.rememberCitizenSession(viewer);
+    try {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AvatarMemberLevels>.value(
+          value: levels,
+          child: TestLanguageApp(
+            home: UserProfilePage(
+              cidNumber: _profileCid,
+              isSelf: false,
+              initialProfile: stale,
+              api: profileApi,
+              cache: FakeProfileCache(stale),
+              sessionProvider: FakeSessionProvider(viewer),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final badge = find.byType(IdentityBadge);
+      expect(tester.widget<IdentityBadge>(badge).style.color, AppTheme.textTertiary);
+      expect(targets, isEmpty);
+      expect(find.text('另一登记链缓存'), findsNothing);
+
+      pending.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('当前登记链资料'), findsWidgets);
+      expect(targets, [target]);
+      expect(tester.widget<IdentityBadge>(badge).style.memberLevel, 'spark');
+      expect(tester.widget<IdentityBadge>(badge).style.color, membershipTierColor('spark'));
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       levels.dispose();

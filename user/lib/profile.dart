@@ -383,7 +383,10 @@ class CitizenProfileApi {
           final stored = await (cache ?? const CitizenProfileCache()).read(
             targetCid,
           );
-          final visible = stored != null && stored.profileAt >= card.profileAt
+          final visible =
+              stored != null &&
+                  stored.userIdentity == peer &&
+                  stored.profileAt >= card.profileAt
               ? stored
               : card;
           if (mediaCache != null) {
@@ -508,8 +511,8 @@ class CitizenProfileApi {
       final local = await target.read(cidNumber);
       await session.validateCurrent();
       check();
-      if (local == null) rethrow;
-      // 迟到结果只返回当前本地快照，不落盘、不刷新旧图片或新增提示。 / The late result only returns to the current local snapshot, without dropping disk, refreshing old pictures or adding tips.
+      if (local == null || local.userIdentity != remote.userIdentity) rethrow;
+      // 迟到结果只能返回同一登记身份的本地快照。
       return CitizenProfileLoadResult(
         local,
         CitizenProfileLoadStatus.unchanged,
@@ -1114,7 +1117,7 @@ class CitizenProfileCache {
     );
   }
 
-  /// 远端缺失/落后只决定展示资料，不是编辑提交成功，也不能删除或降级本地记录。 / The remote missing/lagging only determines the display data. It is not the successful editing submission, and the local record cannot be deleted or downgraded.
+  /// 同一完整用户键内按版本保留正文。跨登记身份的资料版本独立。
   static CitizenProfileLoadResult selectRemote(
     CitizenProfile? local,
     CitizenProfile remote,
@@ -1129,10 +1132,13 @@ class CitizenProfileCache {
             local is CitizenProfileCard)) {
       throw StateError('本地资料归属或版本无效');
     }
+    final matchingLocal = local?.userIdentity == remote.userIdentity
+        ? local
+        : null;
     if (remote.profileAt == 0 ||
-        local != null && local.profileAt > remote.profileAt) {
+        matchingLocal != null && matchingLocal.profileAt > remote.profileAt) {
       // 资料正文按R2版本保留；SQL计数与关系独立，只取本次已鉴权响应。 / The body of the data is kept according to the R2 version; the SQL count is independent of the relationship, and only the authentication response is taken.
-      final effective = (local ?? remote).copyWith(
+      final effective = (matchingLocal ?? remote).copyWith(
         following: remote.following,
         followers: remote.followers,
         mutualFollowing: remote.mutualFollowing,
@@ -1149,12 +1155,13 @@ class CitizenProfileCache {
         remote.profileAt == 0
             ? CitizenProfileLoadStatus.remoteMissing
             : CitizenProfileLoadStatus.remoteOlder,
-        usedLocal: local != null,
+        usedLocal: matchingLocal != null,
       );
     }
     return CitizenProfileLoadResult(
       remote,
-      local != null && jsonEncode(local.toJson()) == jsonEncode(remote.toJson())
+      matchingLocal != null &&
+              jsonEncode(matchingLocal.toJson()) == jsonEncode(remote.toJson())
           ? CitizenProfileLoadStatus.unchanged
           : CitizenProfileLoadStatus.updated,
     );
@@ -3122,6 +3129,16 @@ class _UserProfilePageState extends State<UserProfilePage>
         _selfStatus = isSelf
             ? (cachedSelf ? _SelfStatus.cached : _SelfStatus.verified)
             : _SelfStatus.other;
+        final cachedOwner = _profile?.userIdentity;
+        final session = _session;
+        if (!isSelf &&
+            cachedOwner != null &&
+            session != null &&
+            (cachedOwner.cidNumber != widget.cidNumber ||
+                !_profileMatchesRegistry(cachedOwner, session))) {
+          _profile = null;
+          _profileMedia = const CitizenProfileMediaSnapshot();
+        }
         _accessAllowed = true;
         _accessError = null;
       });
@@ -3282,6 +3299,18 @@ class _UserProfilePageState extends State<UserProfilePage>
     };
   }
 
+  ServiceUserIdentity? get _avatarMemberUser {
+    final session = _session;
+    if (session == null || !session.isUsable) return null;
+    if (_verifiedSelf) return session.userIdentity;
+    final owner = widget.contactIdentity ?? _profile?.userIdentity;
+    return owner != null &&
+            owner.cidNumber == widget.cidNumber &&
+            _profileMatchesRegistry(owner, session)
+        ? owner
+        : null;
+  }
+
   void _onProfileChanged() {
     if (CitizenProfileCache.revision.value?.cidNumber == widget.cidNumber) {
       unawaited(_load());
@@ -3294,7 +3323,17 @@ class _UserProfilePageState extends State<UserProfilePage>
     try {
       final local = await _cache.read(widget.cidNumber);
       if (!mounted || generation != _profileLoadGeneration) return;
+      final session = _session;
+      final target = widget.contactIdentity;
+      final owner = local?.userIdentity;
+      final sameScope = target != null
+          ? owner == target
+          : session == null ||
+                (owner == null
+                    ? _isSelf
+                    : _profileMatchesRegistry(owner, session));
       if (local != null &&
+          sameScope &&
           local.cidNumber == widget.cidNumber &&
           (_profile == null ||
               _profile is CitizenProfileCard ||
@@ -4065,9 +4104,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                           avatarImage: null,
                           confirmedMembershipLevel:
                               _membershipState?.memberLevel,
-                          memberUser: _verifiedSelf
-                              ? _session?.userIdentity
-                              : widget.contactIdentity ?? _profile?.userIdentity,
+                          memberUser: _avatarMemberUser,
                           confirmedMembershipActive: _confirmedMembershipActive,
                           onFollowing: () =>
                               _openFollows(FollowsType.following),
@@ -5396,10 +5433,7 @@ mixin _ProfileApi on _UserTransport {
         !_profileMatchesRegistry(user, session)) {
       throw const SquareApiException('主页身份归属不一致');
     }
-    return CitizenProfile.fromJson({
-      ...profile,
-      if (user != null) 'user': user.toJson(),
-    });
+    return CitizenProfile.fromJson({...profile, 'user': user?.toJson()});
   }
 
   /// 申请头像/背景上传授权：返回object_key与短期上传URL；请求摘要只有原成品一份。 / Apply for avatar/background upload authorization: return object_key and short-term upload URL; request only one original finished product.
