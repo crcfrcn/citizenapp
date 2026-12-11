@@ -129,6 +129,62 @@ void main() {
     );
   });
 
+  test('裸 CID 仅在最小名片确认完整用户键后查询档位', () async {
+    final session = ResourceSessions().session;
+    final confirmed = ServiceUserIdentity(
+      cidNumber: 'CN321',
+      chainId: session.userIdentity.chainId,
+      genesisHash: session.userIdentity.genesisHash,
+    );
+    const unconfirmed = 'CN322';
+    final lookups = <Object?>[];
+    final levels = AvatarMemberLevels(
+      client: () => SquareApiClient(
+        baseUrl: 'https://scope.test/api',
+        httpClient: MockClient((request) async {
+          if (request.method == 'GET') {
+            final cid = request.url.pathSegments.last;
+            return http.Response(
+              jsonEncode({
+                'is_ok': true,
+                'card': {'cid_number': cid, 'display_name': '', 'profile_at': 1},
+                if (cid == confirmed.cidNumber) 'user': confirmed.toJson(),
+              }),
+              200,
+            );
+          }
+          lookups.add((jsonDecode(request.body) as Map)['targets']);
+          return http.Response(
+            jsonEncode({
+              'is_ok': true,
+              'levels': [
+                {
+                  'target': confirmed.toJson(),
+                  'status': 'inactive',
+                  'level': null,
+                  'valid_for_ms': 15000,
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      ),
+    );
+    addTearDown(levels.dispose);
+    expect(levels.view(session, scopedCid: confirmed.cidNumber), isNull);
+    expect(levels.view(session, scopedCid: unconfirmed), isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(lookups, [
+      [confirmed.toJson()],
+    ]);
+    expect(
+      levels.view(session, scopedCid: confirmed.cidNumber)?.status,
+      AvatarMemberStatus.inactive,
+    );
+    expect(levels.view(session, scopedCid: unconfirmed), isNull);
+  });
+
   test('头像查档合并重复目标且账号切换后拒收旧响应', () async {
     final first = ResourceSessions().session;
     final next = SquareSession(
