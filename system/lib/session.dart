@@ -46,7 +46,7 @@ final class ServiceUserIdentity {
       'chain_id': final String chain,
       'genesis_hash': final String hash,
     }) {
-      if (value is! Map || value.length != 3) return null;
+      if (value.length != 3) return null;
       final identity = ServiceUserIdentity(
         cidNumber: cid,
         chainId: chain,
