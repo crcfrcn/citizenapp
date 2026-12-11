@@ -128,6 +128,48 @@ mixin _DeletionApi on _SessionApi {
     await check();
     final cached = _sessions[binding.accountId];
     final session = cached != null && cached.isUsable ? cached : null;
+    final user = binding.userIdentity ?? session?.userIdentity;
+    final receiptStore = SystemProtectedRecordStore.registration;
+    final receiptKey = user == null
+        ? null
+        : jsonEncode([
+            'account_deletion',
+            user.cidNumber,
+            user.chainId,
+            user.genesisHash,
+          ]);
+    final accepted = receiptKey == null
+        ? null
+        : await receiptStore.read(receiptKey);
+    if (accepted != null && user != null && receiptKey != null) {
+      await check();
+      final result = await postProtectedJson('/user/deletion/status', {
+        'user': {
+          'cid_number': user.cidNumber,
+          'chain_id': user.chainId,
+          'genesis_hash': user.genesisHash,
+        },
+        'deletion_id': accepted,
+      });
+      await check();
+      if (result['is_ok'] != true ||
+          result['deletion_id'] != accepted ||
+          ServiceUserIdentity.fromJson(result['user']) != user) {
+        throw const SquareApiException('注销回执与当前身份不一致');
+      }
+      if (result['state'] == 'pending') {
+        throw const SquareAccountDeletionPendingException();
+      }
+      if (result['state'] != 'complete') {
+        throw const SquareApiException('注销回执与当前身份不一致');
+      }
+      await receiptStore.compareAndSet(
+        receiptKey,
+        expected: accepted,
+        next: null,
+      );
+      return;
+    }
     if (session != null &&
         (session.cidNumber != binding.cidNumber ||
             session.bindRev != binding.bindRev)) {
@@ -145,10 +187,10 @@ mixin _DeletionApi on _SessionApi {
       } on SquareApiException catch (error) {
         if (error.statusCode != 401) rethrow;
         purpose = 'status';
-        challenge = await postProtectedJson('/user/deletion/status/challenges', {
-          'cid_number': binding.cidNumber,
-          'account_id': binding.accountId,
-        });
+        challenge = await postProtectedJson(
+          '/user/deletion/status/challenges',
+          {'cid_number': binding.cidNumber, 'account_id': binding.accountId},
+        );
       }
     } else {
       challenge = await postProtectedJson('/user/deletion/status/challenges', {
@@ -200,6 +242,16 @@ mixin _DeletionApi on _SessionApi {
       throw const SquareApiException('没有待恢复的注销任务，请先完成登录再注销');
     }
     if (state == 'pending') {
+      if (receiptKey != null &&
+          id is String &&
+          !await receiptStore.compareAndSet(
+            receiptKey,
+            expected: null,
+            next: id,
+          ) &&
+          await receiptStore.read(receiptKey) != id) {
+        throw const SquareApiException('注销回执保存失败');
+      }
       clearSession(binding.accountId);
       throw const SquareAccountDeletionPendingException();
     }

@@ -23,6 +23,51 @@ class SquareApiException implements Exception {
   String toString() => message;
 }
 
+/// 服务端用户的公开身份，由完整 CID 和登记链共同确定。
+final class ServiceUserIdentity {
+  const ServiceUserIdentity({
+    required this.cidNumber,
+    required this.chainId,
+    required this.genesisHash,
+  });
+
+  final String cidNumber;
+  final String chainId;
+  final String genesisHash;
+
+  bool get isValid =>
+      RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(cidNumber) &&
+      RegExp(r'^[A-Za-z0-9_.-]{1,128}$').hasMatch(chainId) &&
+      RegExp(r'^0x[0-9a-f]{64}$').hasMatch(genesisHash);
+
+  static ServiceUserIdentity? fromJson(Object? value) {
+    if (value case {
+      'cid_number': final String cid,
+      'chain_id': final String chain,
+      'genesis_hash': final String hash,
+    }) {
+      if (value is! Map || value.length != 3) return null;
+      final identity = ServiceUserIdentity(
+        cidNumber: cid,
+        chainId: chain,
+        genesisHash: hash,
+      );
+      if (identity.isValid) return identity;
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ServiceUserIdentity &&
+      cidNumber == other.cidNumber &&
+      chainId == other.chainId &&
+      genesisHash == other.genesisHash;
+
+  @override
+  int get hashCode => Object.hash(cidNumber, chainId, genesisHash);
+}
+
 class SquareSession {
   const SquareSession({
     required this.sessionToken,
@@ -31,13 +76,17 @@ class SquareSession {
     required this.accountId,
     required this.deviceId,
     required this.expiresAt,
+    this.userIdentity,
     this.authenticateRequest,
     this.requireCurrent,
   });
 
   final String sessionToken;
 
-  /// 本会话的身份主键 CID 号（Worker 登录响应下发；广场/聊天一切归属与寻址的主键）。 / The identity primary key of this session is the CID number (the Worker login response is issued; the primary key of all attribution and addressing in the square/chat).
+  /// 服务端登录回执核验的完整用户键。
+  final ServiceUserIdentity? userIdentity;
+
+  /// 过渡消费者使用的 CID 字段。服务端身份归属使用 [userIdentity]。
   final String cidNumber;
 
   /// 本会话签发时的 finalized 绑定版本；与 CID、账户共同锁定当前授权。 / The finalized binding version at the time of issuance of this session; pinned with CID and account for current authorization.

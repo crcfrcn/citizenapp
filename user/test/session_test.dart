@@ -1,5 +1,6 @@
 import 'package:citizen_system/session.dart'
     show
+        ServiceUserIdentity,
         SquareApiException,
         SquareApiStage,
         SquareSession,
@@ -18,6 +19,7 @@ import '../../system/test/sdk.dart';
 import 'package:citizen_user/user.dart'
     show
         AccountSecurityService,
+        AppBindingReceipt,
         CidBusinessDecision,
         CidBusinessGate,
         CidBusinessStatus,
@@ -34,6 +36,7 @@ import 'package:citizen_user/user.dart'
         SquareApiClient,
         SquareSessionProvider,
         SquareSessionResolution,
+        UserRegistrationChain,
         buildMlsDeviceBindingSigningMessage,
         deviceRegistrationProofKey,
         encodeMlsDeviceBindingPayload;
@@ -109,6 +112,7 @@ class _SessionApi extends SquareApiClient {
   Future<SquareSession> ensureSession({
     required String accountId,
     required MlsAuthenticationSource authentication,
+    ServiceUserIdentity? expectedUser,
     Future<void> Function(MlsAuthenticationIdentity)? onDeviceNotRegistered,
   }) async {
     final identity = await authentication.readIdentity();
@@ -162,7 +166,10 @@ class _SessionWalletManager implements AccountSecurityService {
   }) async {}
 
   @override
-  Future<void> registerMlsDeviceForBinding(IdentityBinding binding) async {
+  Future<void> registerMlsDeviceForBinding(
+    IdentityBinding binding, {
+    UserRegistrationChain? createUser,
+  }) async {
     registrationCalls++;
     if (registrationFailure != null) throw registrationFailure!;
   }
@@ -503,6 +510,7 @@ void suite83() {
             required cidNumber,
             required bindRev,
             required accountId,
+            createUser,
             required signBinding,
           }) async {
             await signBinding(
@@ -1500,7 +1508,10 @@ class _DiagnosticSecurity implements AccountSecurityService {
   int deviceRegistrations = 0;
   final unexpected = <Symbol>[];
   @override
-  Future<void> registerMlsDeviceForBinding(IdentityBinding binding) async {
+  Future<void> registerMlsDeviceForBinding(
+    IdentityBinding binding, {
+    UserRegistrationChain? createUser,
+  }) async {
     deviceRegistrations++;
   }
 
@@ -1665,6 +1676,43 @@ const _goldenHex =
 void suite114() {
   TestWidgetsFlutterBinding.ensureInitialized();
   TestCitizenSdkHarness();
+  test('服务端用户证明覆盖登记链与换绑回执且无需绑定版本', () async {
+    Future<String> digest(AppBindingReceipt? receipt) async {
+      final payload = await encodeMlsDeviceBindingPayload(
+        cidNumber: _cidNumber,
+        bindRev: 0,
+        accountId: _bindingAccountId,
+        publicKey: _publicKey,
+        issuedAtMillis: _issuedAt,
+        createUser: (
+          chainId: 'fixture-one',
+          genesisHash: '0x${'22' * 32}',
+          bindingTransaction: receipt,
+        ),
+      );
+      return bytesToHex(
+        await CitizenSdk.encodePayload(
+          CitizenSigningPayload.message(
+            opTag: kOpSignMlsDeviceBind,
+            scalePayload: payload,
+          ),
+        ),
+      );
+    }
+
+    expect(
+      await digest(null),
+      'dd99fa78793cf7326cf672645b95f62b10c0302b443058596a2ddc8f068285c2',
+    );
+    expect(
+      await digest((
+        txHash: '0x${'31' * 32}',
+        blockHash: '0x${'32' * 32}',
+        signer: '0x${'33' * 32}',
+      )),
+      '26be6121ad759e956bcf916a327c8725ebaf33a7d7a01605c9fd71907fcb8330',
+    );
+  });
   test(
     'buildMlsDeviceBindingSigningMessage matches Worker golden (0x1C)',
     () async {

@@ -2,7 +2,11 @@
 
 import 'package:citizen_system/security.dart';
 import 'package:citizen_user/user.dart'
-    show AccountSecurityService, PublicIdentityRecordStore, PublicIdentityStore;
+    show
+        AccountSecurityService,
+        PublicIdentityRecordStore,
+        PublicIdentityStore,
+        UserRegistrationChain;
 import '../../system/test/sdk.dart';
 import 'dart:async';
 import 'dart:typed_data';
@@ -251,6 +255,7 @@ final class _FakeWallet extends TestWalletReads {
 }
 
 Future<void> _registerNothing({
+  UserRegistrationChain? createUser,
   required String cidNumber,
   required int bindRev,
   required String accountId,

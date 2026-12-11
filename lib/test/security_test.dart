@@ -162,6 +162,7 @@ void _registerDuress() {
               required cidNumber,
               required bindRev,
               required accountId,
+              createUser,
               required signBinding,
             }) async => throw StateError('unexpected device registration'),
         coldMlsDeviceBindingSigner:
@@ -196,6 +197,7 @@ void _registerDuress() {
             required cidNumber,
             required bindRev,
             required accountId,
+            createUser,
             required signBinding,
           }) async => throw StateError('unexpected registration'),
       coldMlsDeviceBindingSigner:
@@ -320,6 +322,7 @@ void _registerDuress() {
             required cidNumber,
             required bindRev,
             required accountId,
+            createUser,
             required signBinding,
           }) async => throw StateError('恢复清理不登记设备'),
       coldMlsDeviceBindingSigner:

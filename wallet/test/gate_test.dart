@@ -32,6 +32,7 @@ void main() {
     Future<CitizenWalletState> Function()? loader, {
     Duration timeout = const Duration(seconds: 5),
     VoidCallback? introduced,
+    Future<void> Function(CitizenWalletState)? onWalletReady,
     NavigatorObserver? observer,
   }) => Provider<CitizenSdk>.value(
     value: core.sdk,
@@ -45,6 +46,7 @@ void main() {
           return (diagnostics ?? core.sdk.readDiagnostics)();
         },
         loadTimeout: timeout,
+        onWalletReady: onWalletReady,
         onInitialized: introduced == null ? null : (_) => introduced(),
         child: const Scaffold(body: Text('main-shell')),
       ),
@@ -236,11 +238,14 @@ void main() {
 
   testWidgets('无钱包保留原App入口，SDK就绪事件不越过原备份结束回调', (tester) async {
     var ready = false, introduced = 0;
+    final completed = <String?>[];
     await tester.pumpWidget(
       gate(
         () async =>
             ready ? _state([_account(CitizenWalletSignMode.cold)]) : _state([]),
         introduced: () => introduced++,
+        onWalletReady: (state) async =>
+            completed.add(state.defaultAccount?.accountId),
       ),
     );
     await tester.pumpAndSettle();
@@ -274,6 +279,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('main-shell'), findsNothing);
+    expect(completed, isEmpty);
     tester
         .widget<CreateWalletOnboardingPage>(
           find.byType(CreateWalletOnboardingPage),
@@ -282,6 +288,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('main-shell'), findsOneWidget);
     expect(introduced, 1);
+    expect(completed, [testCitizenAccountId]);
     expect(core.fixture.calls, isNot(contains('initializeWallet')));
   });
 

@@ -62,6 +62,7 @@ import 'package:citizen_user/user.dart'
         RegistrationVerification,
         SelfRebindAuthorizationContext,
         SquareSessionProvider,
+        UserRegistrationChain,
         SquareSessionResolution,
         VotingIdentityConsentPayload,
         ensureCidRegisteredOrPrompt,
@@ -2007,6 +2008,7 @@ class _FlowService implements MyIdService {
         bindRev: 1,
         accountId: accountId,
       ),
+      chainId: 'fixture-chain',
       blockHash: '0x${'aa' * 32}',
     );
   }
@@ -2026,6 +2028,7 @@ class _FlowService implements MyIdService {
 
 // Widget测试替换编排边界，真实验证/保存/取消/恢复顺序另由coordinator测试覆盖。 / Widget test replaces the arrangement boundary, and the real verification/save/cancel/restore order is overwritten by the coordinator test.
 class _FlowCoordinator extends RegistrationCoordinator {
+  _FlowCoordinator() : super(store: _FlowRegistrationStore());
   @override
   Future<FinalizedRegistration> run({
     required RegistrationContext context,
@@ -2045,12 +2048,32 @@ class _FlowCoordinator extends RegistrationCoordinator {
   }
 }
 
+class _FlowRegistrationStore extends RegistrationStore {
+  @override
+  Future<void> issueUserCode(
+    FinalizedRegistration registration,
+    SquareSession session,
+    CitizenSdk sdk,
+  ) async {
+    expect(registration.binding.cidNumber, session.cidNumber);
+    expect(registration.chainId, 'fixture-chain');
+  }
+}
+
 class _ReadySession implements SquareSessionProvider {
-  _ReadySession({this.missing = false, this.cancel = false});
+  _ReadySession({
+    this.missing = false,
+    this.cancel = false,
+    this.cid = 'CN220-CTZN2-100000001-2026',
+  });
   bool missing, cancel;
+  final String cid;
   int registrations = 0;
   @override
-  Future<SquareSession?> registerCurrentDevice() async {
+  Future<SquareSession?> registerCurrentDevice({
+    String? expectedAccountId,
+    UserRegistrationChain? createUser,
+  }) async {
     registrations++;
     if (cancel) {
       throw const CitizenSdkException(
@@ -2074,7 +2097,7 @@ class _ReadySession implements SquareSessionProvider {
           SquareSessionStatus.ready,
           session: SquareSession(
             sessionToken: 'ordinary',
-            cidNumber: 'CN220-CTZN2-100000001-2026',
+            cidNumber: cid,
             bindRev: 1,
             accountId: _accountId,
             deviceId: '33' * 32,
@@ -2094,6 +2117,7 @@ Widget _harness(
   bool directRegistration = false,
   _ReadySession? sessions,
   CurrentUserContext? currentUser,
+  CitizenSdk? sdk,
 }) {
   return MultiProvider(
     providers: [
@@ -2101,6 +2125,7 @@ Widget _harness(
         Provider<CurrentUserContext>.value(value: currentUser),
       Provider<FinalizedIdentityResolver>.value(value: resolver),
       Provider<RegistrationCoordinator>.value(value: _FlowCoordinator()),
+      if (sdk != null) Provider<CitizenSdk>.value(value: sdk),
       Provider<SquareSessionProvider>.value(value: sessions ?? _ReadySession()),
     ],
     child: TestLanguageApp(
@@ -2147,6 +2172,7 @@ class _VisitorRegistrationResolver extends _ThrowingCache {
 }
 
 void suite87() {
+  final core = TestCitizenSdkHarness();
   testWidgets('已确认访客先弹注册，等待钱包目录时禁用提交，账户变动后拒绝旧表单', (tester) async {
     final accountDirectory = Completer<List<CitizenWalletStateAccount>>();
     final service = _FlowService(accountsPending: accountDirectory.future);
@@ -2261,7 +2287,14 @@ void suite87() {
     final service = _FlowService();
     final results = <bool>[];
     await tester.pumpWidget(
-      _harness(results, service, cache, directRegistration: true),
+      _harness(
+        results,
+        service,
+        cache,
+        directRegistration: true,
+        sdk: core.sdk,
+        sessions: _ReadySession(cid: 'CN220-CTZN2-100000009-2026'),
+      ),
     );
 
     await tester.tap(find.text('触发动作'));
@@ -5328,6 +5361,7 @@ void suite85() {
     CitizenSdk? signing,
     bool useDefaultSigner = false,
     bool sdkSwitchesDefault = true,
+    bool reportBinding = false,
     _FakeWalletManager? wallet,
     TestChainReads? chain,
     FinalizedIdentityResolver? identityResolver,
@@ -5349,12 +5383,36 @@ void suite85() {
     }
     final actualChain = chain ?? _FakeChain();
     final actualRuntime = runtime ?? _BindingRuntime();
+    final receiptDirectory = reportBinding
+        ? Directory.systemTemp.createTempSync('binding-report-')
+        : null;
+    if (receiptDirectory != null)
+      addTearDown(() => receiptDirectory.deleteSync(recursive: true));
     addTearDown(actualRuntime.close);
     return (() {
       final reads0 = TestTransactionCalls();
       return MyIdService(
         getWalletState: actualWallet.getWalletState,
         signing: signing ?? core.sdk,
+        registrationNetwork: reportBinding
+            ? CitizenNetwork.fromConfiguration(
+                'CN',
+                Uint8List.fromList(
+                  utf8.encode(
+                    jsonEncode({
+                      'id': 'fixture-chain',
+                      'properties': {'genesisHash': '0x${'42' * 32}'},
+                    }),
+                  ),
+                ),
+              )
+            : null,
+        bindingReportStore: receiptDirectory == null
+            ? null
+            : SystemProtectedRecordStore(
+                'registration.json',
+                directory: () => receiptDirectory.resolveSymbolicLinks(),
+              ),
         payloadSigner: useDefaultSigner ? null : actualWallet.signPayload,
         accountSecurity: actualWallet,
         currentUserContext:
@@ -6102,10 +6160,10 @@ void suite85() {
     final service = testService(
       signing: hot.sdk,
       useDefaultSigner: true,
+      reportBinding: true,
       wallet: wallet,
       identityTransaction: transaction,
       identityResolver: _SequenceResolver([
-        _registeredIdentity(old),
         _registeredIdentity(target, bindRev: 2),
       ]),
     );
@@ -6176,12 +6234,12 @@ void suite85() {
     final fakeRpc = _FakeIdentityTransaction();
     final fakeWallet = _FakeWalletManager(_aliceWallet, accounts: [newAccount]);
     final resolver = _SequenceResolver(<FinalizedIdentity>[
-      _registeredIdentity(_validAccountId),
       _registeredIdentity(newAccount.accountId, bindRev: 2),
     ]);
     final metadataRuntime = _BindingRuntime();
     final service = testService(
       runtime: metadataRuntime,
+      reportBinding: true,
       badgeSnapshotStore: IdentityBadgeSnapshotStore(),
       wallet: fakeWallet,
       chain: _FakeChain(),
@@ -6220,7 +6278,7 @@ void suite85() {
     // finalized 激活新绑定后同步原设备，不重新占号或创建设备。 / Finalized synchronizes the original device after activating the new binding, without reoccupying the number or creating the device.
     expect(fakeWallet.bindings.single.accountId, newAccount.accountId);
     expect(fakeWallet.bindings.single.bindingRevision, 2);
-    expect(fakeWallet.mlsDeviceRegistrationCalls, 0);
+    expect(fakeWallet.mlsDeviceRegistrationCalls, 1);
     expect(metadataRuntime.observed!.userId, 'GD-CTZN1-8F3A2B');
     expect(metadataRuntime.observed!.accountId, newAccount.accountId);
     expect(metadataRuntime.observed!.bindingRevision, 2);
@@ -6244,6 +6302,7 @@ void suite85() {
     final service = testService(
       wallet: wallet,
       sdkSwitchesDefault: false,
+      reportBinding: true,
       identityResolver: _FakeIdentityResolver(
         _registeredIdentity(_validAccountId),
       ),
@@ -6279,6 +6338,7 @@ void suite85() {
     final service = testService(
       wallet: fakeWallet,
       chain: _FakeChain(),
+      reportBinding: true,
       identityTransaction: _FakeIdentityTransaction(
         onRebound: () =>
             resolver.setAccountId(newAccount.accountId, bindRev: 2),
@@ -6286,20 +6346,25 @@ void suite85() {
       identityResolver: resolver,
     );
 
-    await service.rebindCidTo(
-      buildContext: null,
-      cidNumber: 'GD-CTZN1-8F3A2B',
-      newAccountId: newAccount.accountId,
+    fakeWallet.bindingSyncSucceeds = false;
+    await expectLater(
+      service.rebindCidTo(
+        buildContext: null,
+        cidNumber: 'GD-CTZN1-8F3A2B',
+        newAccountId: newAccount.accountId,
+      ),
+      throwsStateError,
     );
     expect(fakeWallet.bindings.single.accountId, newAccount.accountId);
-    expect(fakeWallet.mlsDeviceRegistrationCalls, 0);
-    expect(fakeWallet.bindingSyncs.single.accountId, newAccount.accountId);
-    expect(fakeWallet.bindingSyncs.single.bindRev, 2);
-    fakeWallet.bindingSyncSucceeds = false;
-    await service.refreshState();
+    expect(fakeWallet.mlsDeviceRegistrationCalls, 1);
+    expect(
+      fakeWallet.bindingReports.single?.bindingTransaction?.signer,
+      newAccount.accountId,
+    );
     fakeWallet.bindingSyncSucceeds = true;
     await service.refreshState();
-    expect(fakeWallet.bindingSyncs, hasLength(3));
+    expect(fakeWallet.bindingReports, hasLength(2));
+    expect(fakeWallet.bindingReports.last, fakeWallet.bindingReports.first);
     expect(fakeWallet.signCalls, 1, reason: '同步重试不得重新提交链上换绑');
   });
 
@@ -6541,6 +6606,7 @@ class _FakeWalletManager extends TestWalletReads
 
   int mlsDeviceRegistrationCalls = 0;
   final bindingSyncs = <IdentityBinding>[];
+  final bindingReports = <UserRegistrationChain?>[];
   bool bindingSyncSucceeds = true;
 
   /// finalized公开绑定激活记录。 / Finalized public binding activation record.
@@ -6628,8 +6694,15 @@ class _FakeWalletManager extends TestWalletReads
   }
 
   @override
-  Future<void> registerMlsDeviceForBinding(IdentityBinding binding) async {
+  Future<void> registerMlsDeviceForBinding(
+    IdentityBinding binding, {
+    UserRegistrationChain? createUser,
+  }) async {
     mlsDeviceRegistrationCalls++;
+    bindingReports.add(createUser);
+    if (createUser?.bindingTransaction != null && !bindingSyncSucceeds) {
+      throw StateError('服务端暂时不可用');
+    }
   }
 
   @override
@@ -7100,7 +7173,10 @@ class _SyncSessions implements SquareSessionProvider {
   void invalidateAccount(String accountId) =>
       invalidatedAccounts.add(accountId);
   @override
-  Future<SquareSession?> registerCurrentDevice() async {
+  Future<SquareSession?> registerCurrentDevice({
+    String? expectedAccountId,
+    UserRegistrationChain? createUser,
+  }) async {
     registrations++;
     return SquareSession(
       sessionToken: 'ordinary',

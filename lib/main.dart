@@ -1182,6 +1182,23 @@ class _AppLockGateState extends State<_AppLockGate>
   static const Duration _sessionTimeout = Duration(minutes: 5);
   DateTime? _pausedAt;
 
+  Future<void> _onWalletReady(CitizenWalletState wallet) async {
+    final identity = context.read<MyIdService?>();
+    if (identity == null) return;
+    try {
+      await identity.completeExistingUser(
+        wallet,
+        context.read<RegistrationCoordinator>().store,
+        context.read<CitizenSdk>(),
+      );
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('公民 App 用户登记尚未完成')));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1328,7 +1345,12 @@ class _AppLockGateState extends State<_AppLockGate>
 
     if (_authenticated) {
       // 账户门禁排在最后一环：任一热／冷账户均放行，目录为空才进入SDK唯一初始化页。 / Account access control is in the last ring: any hot/cold account is released, and the directory is empty to enter the only initialization page of the SDK.
-      return const AppPermissionGate(child: WalletGate(child: HomeTabGate()));
+      return AppPermissionGate(
+        child: WalletGate(
+          onWalletReady: _onWalletReady,
+          child: const HomeTabGate(),
+        ),
+      );
     }
 
     if (_showDeviceLock) {

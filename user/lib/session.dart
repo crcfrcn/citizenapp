@@ -180,23 +180,46 @@ Future<Uint8List> encodeMlsDeviceBindingPayload({
   required String accountId,
   required String publicKey,
   required int issuedAtMillis,
+  UserRegistrationChain? createUser,
 }) async {
   if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(cidNumber) ||
-      bindRev <= 0 ||
-      bindRev > 9007199254740991 ||
+      (createUser == null && (bindRev <= 0 || bindRev > 9007199254740991)) ||
       !isCitizenAccountId(accountId) ||
       !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(publicKey) ||
       issuedAtMillis <= 0 ||
       issuedAtMillis > 9007199254740991) {
     throw const FormatException('MLS设备登记载荷无效');
   }
+  if (createUser != null &&
+      (!RegExp(r'^[A-Za-z0-9_.-]{1,128}$').hasMatch(createUser.chainId) ||
+          !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(createUser.genesisHash))) {
+    throw const FormatException('服务端用户登记链无效');
+  }
+  final receipt = createUser?.bindingTransaction;
+  final receiptFields = receipt == null
+      ? const <String>[]
+      : [receipt.txHash, receipt.blockHash, receipt.signer];
+  if (receiptFields.any(
+    (value) => !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(value),
+  )) {
+    throw const FormatException('链上换绑回执无效');
+  }
   return Uint8List.fromList([
+    if (createUser != null) 0,
     ...await CitizenSdk.encodePayload(
       CitizenSigningPayload.scaleString(cidNumber),
     ),
-    ...await CitizenSdk.encodePayload(
-      CitizenSigningPayload.u64Le(BigInt.from(bindRev)),
-    ),
+    if (createUser == null)
+      ...await CitizenSdk.encodePayload(
+        CitizenSigningPayload.u64Le(BigInt.from(bindRev)),
+      )
+    else ...[
+      ...await CitizenSdk.encodePayload(
+        CitizenSigningPayload.scaleString(createUser.chainId),
+      ),
+      for (var i = 2; i < createUser.genesisHash.length; i += 2)
+        int.parse(createUser.genesisHash.substring(i, i + 2), radix: 16),
+    ],
     ...await CitizenSdk.encodePayload(
       CitizenSigningPayload.scaleString(accountId),
     ),
@@ -206,6 +229,9 @@ Future<Uint8List> encodeMlsDeviceBindingPayload({
     ...await CitizenSdk.encodePayload(
       CitizenSigningPayload.u64Le(BigInt.from(issuedAtMillis)),
     ),
+    for (final value in receiptFields)
+      for (var i = 2; i < value.length; i += 2)
+        int.parse(value.substring(i, i + 2), radix: 16),
   ]);
 }
 
@@ -261,8 +287,14 @@ class MlsDeviceRegistrar {
     required String accountId,
     required DeviceBindingSigner signBinding,
     int? issuedAtMillis,
+    UserRegistrationChain? createUser,
   }) {
-    final key = deviceRegistrationProofKey(cidNumber, bindRev, accountId);
+    final key = deviceRegistrationProofKey(
+      cidNumber,
+      bindRev,
+      accountId,
+      createUser: createUser,
+    );
     return _flights.putIfAbsent(
       key,
       () =>
@@ -272,6 +304,7 @@ class MlsDeviceRegistrar {
             accountId: accountId,
             signBinding: signBinding,
             issuedAtMillis: issuedAtMillis,
+            createUser: createUser,
           ).whenComplete(() {
             _flights.remove(key);
           }),
@@ -284,6 +317,7 @@ class MlsDeviceRegistrar {
     required String accountId,
     required DeviceBindingSigner signBinding,
     int? issuedAtMillis,
+    UserRegistrationChain? createUser,
   }) async {
     final identity = await _authentication.readIdentity();
     if (identity.cidNumber != cidNumber ||
@@ -294,7 +328,12 @@ class MlsDeviceRegistrar {
         code: 'identityChanged',
       );
     }
-    final proofKey = deviceRegistrationProofKey(cidNumber, bindRev, accountId);
+    final proofKey = deviceRegistrationProofKey(
+      cidNumber,
+      bindRev,
+      accountId,
+      createUser: createUser,
+    );
     final rawProof = await _proofStore.read(proofKey);
     await _authentication.requireCurrent(identity);
     late final int issuedAt;
@@ -308,7 +347,11 @@ class MlsDeviceRegistrar {
           bindRev: bindRev,
           accountId: accountId,
         );
-        reusable = proof['public_key'] == identity.publicKey;
+        reusable =
+            proof['public_key'] == identity.publicKey &&
+            (createUser == null ||
+                (proof['issued_at'] as int) + 60000 >
+                    (issuedAtMillis ?? DateTime.now().millisecondsSinceEpoch));
         if (reusable) {
           issuedAt = proof['issued_at'] as int;
           signature = proof['signature'] as String;
@@ -329,13 +372,13 @@ class MlsDeviceRegistrar {
         accountId: accountId,
         publicKey: identity.publicKey,
         issuedAtMillis: issuedAt,
+        createUser: createUser,
       );
-      final message = await buildMlsDeviceBindingSigningMessage(
-        cidNumber,
-        bindRev,
-        accountId,
-        identity.publicKey,
-        issuedAt,
+      final message = await CitizenSdk.encodePayload(
+        CitizenSigningPayload.message(
+          opTag: kOpSignMlsDeviceBind,
+          scalePayload: payload,
+        ),
       );
       await _authentication.requireCurrent(identity);
       signature = await signBinding(
@@ -379,6 +422,7 @@ class MlsDeviceRegistrar {
       authentication: _authentication,
       issuedAt: issuedAt,
       bindingSignatureHex: signature,
+      createUser: createUser,
     );
     await _authentication.requireCurrent(identity);
   }
@@ -601,7 +645,8 @@ class SquareSessionProvider implements MembershipSessionProvider {
   final Future<void> Function(IdentityBinding, SquareSession)?
   _onRegistrationSession;
   SquareSession? _registrationSessionSeen;
-  final Map<(String, int, bool), Future<SquareSession?>> _sessionFlights = {};
+  final Map<(String, int, bool, UserRegistrationChain?), Future<SquareSession?>>
+  _sessionFlights = {};
   final Set<(String, String, int)> _blockedAuthorization = {};
   MlsAuthenticationSource get authentication => _sessionAuthentication;
   CurrentUserContext get _currentUser => _currentUserContext;
@@ -660,8 +705,14 @@ class SquareSessionProvider implements MembershipSessionProvider {
       _ensureSession(recoverBinding: false);
 
   /// 主动重试只恢复内部准备，不进入公民号注册或真人验证。 / An explicit retry resumes internal preparation only, without entering citizen-ID registration or human verification.
-  Future<SquareSession?> registerCurrentDevice() =>
-      _ensureSession(userInitiated: true);
+  Future<SquareSession?> registerCurrentDevice({
+    String? expectedAccountId,
+    UserRegistrationChain? createUser,
+  }) => _ensureSession(
+    userInitiated: true,
+    expectedAccountId: expectedAccountId,
+    createUser: createUser,
+  );
 
   /// 所有消费者共用当前账户的 MLS 与服务会话准备任务。 / All consumers share the MLS and service session preparation tasks of the current account.
   Future<SquareSession?> _ensureSession({
@@ -669,6 +720,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
     bool allowWalletAuthorization = true,
     bool recoverBinding = true,
     String? expectedAccountId,
+    UserRegistrationChain? createUser,
   }) async {
     try {
       if (recoverBinding) {
@@ -707,7 +759,12 @@ class SquareSessionProvider implements MembershipSessionProvider {
         );
       }
       final revision = _accountSecurity.revision.value;
-      final key = (binding.accountId, revision, allowWalletAuthorization);
+      final key = (
+        binding.accountId,
+        revision,
+        allowWalletAuthorization,
+        createUser,
+      );
       final existing = _sessionFlights[key];
       if (existing != null) return await existing;
       late final Future<SquareSession?> task;
@@ -717,6 +774,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
             allowWalletAuthorization: allowWalletAuthorization,
             binding: binding,
             revision: revision,
+            createUser: createUser,
           ).whenComplete(() {
             if (identical(_sessionFlights[key], task)) {
               _sessionFlights.remove(key);
@@ -753,6 +811,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
     required bool allowWalletAuthorization,
     required IdentityBinding binding,
     required int revision,
+    UserRegistrationChain? createUser,
   }) async {
     Future<void> requireCurrent() async {
       final latest = await _currentUser.resolve();
@@ -772,6 +831,15 @@ class SquareSessionProvider implements MembershipSessionProvider {
     final session = await _client.ensureSession(
       accountId: binding.accountId,
       authentication: _sessionAuthentication,
+      expectedUser:
+          binding.userIdentity ??
+          (createUser == null
+              ? null
+              : ServiceUserIdentity(
+                  cidNumber: binding.cidNumber,
+                  chainId: createUser.chainId,
+                  genesisHash: createUser.genesisHash,
+                )),
       onDeviceNotRegistered: (context) async {
         await requireCurrent();
         if (context.accountId != binding.accountId ||
@@ -797,7 +865,10 @@ class SquareSessionProvider implements MembershipSessionProvider {
           );
         }
         try {
-          await _registerMissingMlsDevice(binding);
+          await _accountSecurity.registerMlsDeviceForBinding(
+            binding,
+            createUser: createUser,
+          );
         } on Object catch (error) {
           // 明确取消后只接受下一次主动重试；渲染、前台恢复和推送不得反复请求授权。 / After clear cancellation, only the next active retry is accepted; rendering, front-end recovery and push are not allowed to request authorization repeatedly.
           if (error is AccountSecurityException ||
@@ -914,11 +985,6 @@ class SquareSessionProvider implements MembershipSessionProvider {
   /// 目标账户仍须是当前默认账户；与普通入口共用同一自动准备和缓存。 / The target account must still be the current default account; share the same automatic preparation and cache as the ordinary entrance.
   Future<SquareSession?> ensureSessionForAccountId(String accountId) =>
       _ensureSession(expectedAccountId: accountId);
-
-  /// Worker 是设备登记状态真源；只有它明确报告未登记时才进入一次钱包鉴权。 / Worker is the true source of the device registration status; only when it clearly reports that it is not registered will it enter the wallet for authentication.
-  Future<void> _registerMissingMlsDevice(IdentityBinding binding) async {
-    await _accountSecurity.registerMlsDeviceForBinding(binding);
-  }
 }
 
 /// CitizenServe 签发的短期聊天服务访问结果；登录态和 HTTP 合同只属于服务客户端。 / Short-term chat service access results issued by CitizenServe; the login state and HTTP contract only belong to the service client.
@@ -973,7 +1039,8 @@ class _FinalizedSessionBinding {
 mixin _SessionApi on _UserTransport {
   final Map<String, SquareSession> _sessions = {};
   // 进行中的握手：同账户并发调用共享同一 Future，杜绝冷启动握手风暴。 / Handshake in progress: concurrent calls for the same account share one Future, preventing a cold-start handshake storm.
-  final Map<String, Future<SquareSession>> _inflightSessions = {};
+  final Map<(String, ServiceUserIdentity?), Future<SquareSession>>
+  _inflightSessions = {};
   final Map<String, int> _sessionGenerations = {};
 
   static void _trackClient(SquareApiClient client) {
@@ -1033,6 +1100,7 @@ mixin _SessionApi on _UserTransport {
   Future<SquareSession> ensureSession({
     required String accountId,
     required MlsAuthenticationSource authentication,
+    ServiceUserIdentity? expectedUser,
     Future<void> Function(MlsAuthenticationIdentity identity)?
     onDeviceNotRegistered,
   }) async {
@@ -1055,6 +1123,7 @@ mixin _SessionApi on _UserTransport {
         cached.isUsable &&
         cached.cidNumber == identity.cidNumber &&
         cached.bindRev == identity.bindRev &&
+        (expectedUser == null || cached.userIdentity == expectedUser) &&
         cached.deviceId == identity.deviceId &&
         (_finalizedSessionBinding == null ||
             _finalizedSessionBinding!.matches(cached))) {
@@ -1063,13 +1132,18 @@ mixin _SessionApi on _UserTransport {
     }
     SquareApiClient.resourceGate?.invalidate(accountId);
     _sessions.remove(accountId);
-    final key = identity.cacheKey;
+    final key = (identity.cacheKey, expectedUser);
     final pending = _inflightSessions[key];
     if (pending != null) return pending;
     late final Future<SquareSession> future;
     future = () async {
       try {
-        return await _establishSession(identity, authentication, generation);
+        return await _establishSession(
+          identity,
+          authentication,
+          generation,
+          expectedUser,
+        );
       } on SquareApiException catch (error) {
         // 服务不可用必须保留原失败，即使响应携带未登记码也不能触发设备登记。 / If the service is not available, the original failure must be retained. Even if the response carries an unregistered code, the device registration cannot be triggered.
         if (error.statusCode == 503 ||
@@ -1088,7 +1162,12 @@ mixin _SessionApi on _UserTransport {
           authentication,
           generation,
         );
-        return _establishSession(identity, authentication, generation);
+        return _establishSession(
+          identity,
+          authentication,
+          generation,
+          expectedUser,
+        );
       }
     }();
     _inflightSessions[key] = future;
@@ -1226,6 +1305,7 @@ mixin _SessionApi on _UserTransport {
     MlsAuthenticationIdentity identity,
     MlsAuthenticationSource authentication,
     int generation,
+    ServiceUserIdentity? expectedUser,
   ) async {
     final body = jsonEncode({'account_id': identity.accountId});
     final headers = await _authenticationHeaders(
@@ -1253,9 +1333,11 @@ mixin _SessionApi on _UserTransport {
       'expires_at',
       'gate',
       'usage',
+      'user',
     };
     final token = response['session_token'];
     final expiry = response['expires_at'];
+    final user = ServiceUserIdentity.fromJson(response['user']);
     if (!response.keys.every(fields.contains) ||
         response['is_ok'] != true ||
         token is! String ||
@@ -1266,7 +1348,10 @@ mixin _SessionApi on _UserTransport {
         response['cid_number'] != identity.cidNumber ||
         response['device_id'] != identity.deviceId ||
         response['account_id'] != identity.accountId ||
-        response['bind_rev'] != identity.bindRev) {
+        response['bind_rev'] != identity.bindRev ||
+        (response.containsKey('user') &&
+            user?.cidNumber != identity.cidNumber) ||
+        (expectedUser != null && expectedUser != user)) {
       AppLog.failure(stage: 'session', code: 'response_invalid');
       throw const MlsAuthenticationException('MLS会话响应与当前身份不一致');
     }
@@ -1277,6 +1362,7 @@ mixin _SessionApi on _UserTransport {
       bindRev: identity.bindRev,
       accountId: identity.accountId,
       expiresAt: expiry,
+      userIdentity: user,
       requireCurrent: () =>
           _requireAuthenticationCurrent(identity, authentication, generation),
       authenticateRequest:
@@ -1327,6 +1413,7 @@ mixin _SessionApi on _UserTransport {
     required MlsAuthenticationSource authentication,
     required int issuedAt,
     required String bindingSignatureHex,
+    UserRegistrationChain? createUser,
   }) async {
     final generation = _sessionGenerations.putIfAbsent(
       identity.accountId,
@@ -1337,6 +1424,18 @@ mixin _SessionApi on _UserTransport {
       'public_key': identity.publicKey,
       'issued_at': issuedAt,
       'binding_signature': bindingSignatureHex,
+      if (createUser != null)
+        'create_user': {
+          'cid_number': identity.cidNumber,
+          'chain_id': createUser.chainId,
+          'genesis_hash': createUser.genesisHash,
+        },
+      if (createUser?.bindingTransaction case final receipt?)
+        'binding_transaction': {
+          'tx_hash': receipt.txHash,
+          'block_hash': receipt.blockHash,
+          'signer': receipt.signer,
+        },
     });
     final headers = await _authenticationHeaders(
       identity: identity,
@@ -1353,12 +1452,19 @@ mixin _SessionApi on _UserTransport {
       proofHeaders: headers,
     );
     await _requireAuthenticationCurrent(identity, authentication, generation);
-    const fields = {'is_ok', 'cid_number', 'bind_rev', 'device_id'};
+    const fields = {'is_ok', 'cid_number', 'bind_rev', 'device_id', 'user'};
+    final user = response['user'];
     if (!response.keys.every(fields.contains) ||
         response['is_ok'] != true ||
         response['cid_number'] != identity.cidNumber ||
         response['device_id'] != identity.deviceId ||
-        response['bind_rev'] != identity.bindRev) {
+        response['bind_rev'] != identity.bindRev ||
+        (createUser != null &&
+            (user is! Map<String, dynamic> ||
+                user.length != 3 ||
+                user['cid_number'] != identity.cidNumber ||
+                user['chain_id'] != createUser.chainId ||
+                user['genesis_hash'] != createUser.genesisHash))) {
       AppLog.failure(stage: 'registration', code: 'response_invalid');
       throw const MlsAuthenticationException('MLS登记回执与当前身份不一致');
     }

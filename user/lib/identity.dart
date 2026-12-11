@@ -116,6 +116,8 @@ class MyIdService {
     })
     onChatBindingChanged,
     CitizenSdk? chain,
+    CitizenNetwork? registrationNetwork,
+    SystemProtectedRecordStore? bindingReportStore,
     CitizenSdk? transactions,
     AdminDivisionStore? divisionStore,
     IdentityBadgeSnapshotStore? badgeSnapshotStore,
@@ -208,7 +210,9 @@ class MyIdService {
        _nowProvider = nowProvider ?? _beijingNow,
        _cidYearProvider = cidYearProvider ?? _utcYear,
        _history = history,
-       _registrationNetwork = chain?.network {
+       _registrationNetwork = registrationNetwork ?? chain?.network,
+       _bindingReportStore =
+           bindingReportStore ?? SystemProtectedRecordStore.registration {
     _identityTransaction =
         identityTransaction ??
         CitizenIdentityTransaction(
@@ -252,6 +256,7 @@ class MyIdService {
   late final CitizenIdentityTransaction _identityTransaction;
   final CitizenSdk? _history;
   final CitizenNetwork? _registrationNetwork;
+  final SystemProtectedRecordStore _bindingReportStore;
   Future<void> Function(Map<String, dynamic>)? _registrationCheckpoint;
 
   final CitizenIdentityChainReader _chainReader;
@@ -681,12 +686,14 @@ class MyIdService {
     );
     final source = IdentityBinding(
       genesisHash: '0x${_bytesToHex(context.genesisHash)}',
+      chainId: _registrationNetwork?.chainId,
       cidNumber: cidNumber,
       bindRev: context.expectedBindingRevision.toInt(),
       accountId: currentAccountId,
     );
     final target = IdentityBinding(
       genesisHash: source.genesisHash,
+      chainId: source.chainId,
       cidNumber: cidNumber,
       bindRev: source.bindRev + 1,
       accountId: slot == 0 ? newAccount.accountId : selectedAccountId,
@@ -724,7 +731,7 @@ class MyIdService {
       throw const AccountSecurityException('当前页面已经关闭');
     }
     onProgress?.call('等待新钱包签名并提交');
-    await _identityTransaction.selfRebindCidAccount(
+    final transaction = await _identityTransaction.selfRebindCidAccount(
       cidNumber: cidNumber,
       newAccountId: newAccount.accountId,
       currentAccountId: currentAccountId,
@@ -736,15 +743,39 @@ class MyIdService {
           ? Future<String?>.value()
           : _identityQr(buildContext, pending, onProgress: onProgress),
     );
+    await _rememberBindingReceipt(target.cidNumber, target.genesisHash, (
+      txHash: transaction.txHash,
+      blockHash: transaction.blockHash,
+      signer: newAccount.accountId,
+    ));
     onProgress?.call('交易已确认，正在更新绑定');
     // SDK 已用同次换绑证明提交默认目录；展示不能先于该真实提交接管。 / The SDK has submitted the default directory with the same binding certificate; the display cannot be taken over before the real submission.
     final wallet = await _getWalletState().result;
     if (slot == 0 && wallet.defaultAccount?.accountId != newAccount.accountId) {
       throw const AccountSecurityException('链上已换绑，本机默认账户尚未同步，请勿重复换绑');
     }
-    final identity = await _chainReader.readByAccountId(target.accountId);
-    await _finishFinalizedBinding(target, identity: identity);
-    await _accountSecurity.synchronizeMlsBinding(target);
+    final resolved = await _identityResolver.resolve();
+    final identity = resolved?.snapshot;
+    final wallets = identity?.binding?.accounts
+        .map(citizenAccountIdFromBytes)
+        .toList();
+    if (identity == null ||
+        resolved?.accountId != target.accountId ||
+        identity.cidNumber != cidNumber ||
+        wallets == null ||
+        slot >= wallets.length ||
+        wallets[slot] != newAccount.accountId) {
+      throw const AccountSecurityException('链上绑定已发生变化，请刷新身份');
+    }
+    final latest = IdentityBinding(
+      genesisHash: target.genesisHash,
+      chainId: target.chainId,
+      cidNumber: target.cidNumber,
+      accountId: target.accountId,
+      bindRev: identity.bindRev,
+    );
+    await _finishFinalizedBinding(latest, identity: identity);
+    await _reportPendingBinding(latest);
   }
 
   Future<List<Uint8List>> _authorizeBackups(
@@ -814,7 +845,7 @@ class MyIdService {
     _requireBindingWallets(signingWallet, binding.currentAccountId, backups);
     if (!context.mounted) return;
     onProgress?.call('等待主账户签名并提交');
-    await _identityTransaction.bindBackups(
+    final receipt = await _identityTransaction.bindBackups(
       cidNumber: cid,
       binding: binding,
       backups: backups,
@@ -823,7 +854,7 @@ class MyIdService {
           _identityQr(context, pending, onProgress: onProgress),
     );
     onProgress?.call('交易已确认，正在更新绑定');
-    await _refreshCidBinding(cid, binding.genesisHash);
+    await _refreshCidBinding(cid, binding.genesisHash, receipt);
   }
 
   Future<
@@ -916,7 +947,7 @@ class MyIdService {
     _requireWalletsAfterRebind(wallet, current.accounts, slot, address);
     if (!context.mounted) return;
     onProgress?.call('等待第二个钱包签名并提交');
-    await _identityTransaction.dualRebind(
+    final receipt = await _identityTransaction.dualRebind(
       cidNumber: cid,
       binding: proof.binding,
       slot: slot,
@@ -927,7 +958,7 @@ class MyIdService {
           _identityQr(context, pending, onProgress: onProgress),
     );
     onProgress?.call('交易已确认，正在更新绑定');
-    await _refreshCidBinding(cid, current.genesisHash);
+    await _refreshCidBinding(cid, current.genesisHash, receipt);
   }
 
   Future<String?> _identityQr(
@@ -946,12 +977,18 @@ class MyIdService {
     return response;
   }
 
-  Future<void> _refreshCidBinding(String cid, Uint8List genesisHash) async {
+  Future<void> _refreshCidBinding(
+    String cid,
+    Uint8List genesisHash,
+    AppBindingReceipt receipt,
+  ) async {
+    final genesis = '0x${_bytesToHex(genesisHash)}';
+    await _rememberBindingReceipt(cid, genesis, receipt);
     final wallet = await _getWalletState().result;
-    final binding = await _chainReader.readBindingByCidNumber(cid);
     final defaultId = wallet.defaultAccount?.accountId;
+    if (defaultId == null) return;
+    final binding = await _chainReader.readBindingByCidNumber(cid);
     if (binding == null ||
-        defaultId == null ||
         !binding.accounts.map(citizenAccountIdFromBytes).contains(defaultId)) {
       return;
     }
@@ -960,15 +997,71 @@ class MyIdService {
       at: binding.block,
     );
     if (identity == null) return;
-    await _finishFinalizedBinding(
-      IdentityBinding(
-        genesisHash: '0x${_bytesToHex(genesisHash)}',
-        cidNumber: cid,
-        bindRev: identity.bindRev,
-        accountId: defaultId,
-      ),
-      identity: identity,
+    final latest = IdentityBinding(
+      genesisHash: genesis,
+      chainId: _chainIdForGenesis(genesis),
+      cidNumber: cid,
+      bindRev: identity.bindRev,
+      accountId: defaultId,
     );
+    await _finishFinalizedBinding(latest, identity: identity);
+    await _reportPendingBinding(latest);
+  }
+
+  String _bindingReceiptKey(String cid, String chain, String genesisHash) =>
+      jsonEncode(['binding_receipt', cid, chain, genesisHash]);
+
+  Future<void> _rememberBindingReceipt(
+    String cid,
+    String genesisHash,
+    AppBindingReceipt receipt,
+  ) async {
+    final chain = _chainIdForGenesis(genesisHash);
+    if (chain == null) throw const RegistrationException('登记链 ID 缺失');
+    final storage = _bindingReportStore;
+    final key = _bindingReceiptKey(cid, chain, genesisHash);
+    final previous = await storage.read(key);
+    final next = jsonEncode({
+      'tx_hash': receipt.txHash,
+      'block_hash': receipt.blockHash,
+      'signer': receipt.signer,
+    });
+    if (!await storage.compareAndSet(key, expected: previous, next: next) &&
+        await storage.read(key) != next) {
+      throw const RegistrationException('换绑回执保存失败，请刷新身份后重试');
+    }
+  }
+
+  Future<void> _reportPendingBinding(IdentityBinding binding) async {
+    final chain = _registrationChainId(binding);
+    if (chain == null) return;
+    final storage = _bindingReportStore;
+    final key = _bindingReceiptKey(
+      binding.cidNumber,
+      chain,
+      binding.genesisHash,
+    );
+    final raw = await storage.read(key);
+    if (raw == null) return;
+    final decoded = jsonDecode(raw);
+    if (decoded case {
+      'tx_hash': final String tx,
+      'block_hash': final String block,
+      'signer': final String signer,
+    }) {
+      await _accountSecurity.registerMlsDeviceForBinding(
+        binding,
+        createUser: (
+          chainId: chain,
+          genesisHash: binding.genesisHash,
+          bindingTransaction: (txHash: tx, blockHash: block, signer: signer),
+        ),
+      );
+      await storage.compareAndSet(key, expected: raw, next: null);
+      _sessionProvider.invalidateAccount(binding.accountId);
+    } else {
+      throw const RegistrationException('换绑回执无效');
+    }
   }
 
   /// 注册身份前的自付能力测算:返回门槛与该账户当前余额(均为**分**)。 / Self-payment capacity measurement before registration: return threshold and the current balance of the account (both ** points**).
@@ -999,6 +1092,9 @@ class MyIdService {
     }
     return IdentityBinding(
       genesisHash: genesisHash,
+      chainId: _registrationNetwork?.genesisHash == genesisHash
+          ? _registrationNetwork?.chainId
+          : null,
       cidNumber: snapshot.cidNumber,
       bindRev: snapshot.bindRev,
       accountId: resolved.accountId,
@@ -1060,10 +1156,11 @@ class MyIdService {
       existingRuntimeOnly: true,
       requireCurrent: requireWallet,
     );
-    // 已换绑的历史漏同步及失败请求沿用同一收尾；完成记录防止重复签署。 / Historical missed synchronization after rebinding and failed requests use the same completion path; completion records prevent duplicate signatures.
-    if (binding.bindRev > 1) {
+    try {
       await requireWallet();
-      await _accountSecurity.synchronizeMlsBinding(binding);
+      await _reportPendingBinding(binding);
+    } on Object {
+      AppLog.d('identity_binding_report_pending');
     }
   }
 
@@ -1119,6 +1216,7 @@ class MyIdService {
       await requireCurrent?.call();
       if (previous != null &&
           previous.genesisHash == current.genesisHash &&
+          previous.chainId == current.chainId &&
           previous.cidNumber == current.cidNumber &&
           previous.accountId == current.accountId &&
           previous.bindRev == current.bindRev) {
@@ -1232,10 +1330,44 @@ class MyIdService {
 
   Future<String> registrationChainScope() => _getGenesisHash();
 
-  String? _registrationChainId(IdentityBinding binding) {
+  /// 钱包创建或导入完成后，已有链身份直接准备服务端用户。
+  Future<void> completeExistingUser(
+    CitizenWalletState wallet,
+    RegistrationStore store,
+    CitizenSdk sdk,
+  ) async {
+    final account = wallet.defaultAccount;
+    if (account == null) return;
+    final verified = await _identityResolver.resolve();
+    if (verified?.accountId != account.accountId ||
+        verified?.snapshot == null) {
+      return;
+    }
+    final resolved = verified!;
+    if (resolved.walletRevision != wallet.revision) return;
+    await synchronizeIdentity(resolved);
+    final registration = await readRegistrationIdentity(account.accountId);
+    if (registration == null) return;
+    final latest = await _getWalletState().result;
+    if (latest.defaultAccount?.accountId != account.accountId ||
+        latest.revision != wallet.revision) {
+      return;
+    }
+    final session = await _sessionProvider.registerCurrentDevice(
+      expectedAccountId: account.accountId,
+      createUser: registration.userRegistrationChain,
+    );
+    if (session == null) throw const RegistrationException('公民 App 用户登记尚未完成');
+    await store.issueUserCode(registration, session, sdk);
+  }
+
+  String? _registrationChainId(IdentityBinding binding) =>
+      _chainIdForGenesis(binding.genesisHash);
+
+  String? _chainIdForGenesis(String genesisHash) {
     final network = _registrationNetwork;
     if (network == null) return null;
-    if (network.genesisHash != binding.genesisHash) {
+    if (network.genesisHash != genesisHash) {
       throw const RegistrationException('身份登记结果与 SDK 所连接的链不一致');
     }
     return network.chainId;
@@ -2721,7 +2853,10 @@ Future<bool> _showCidRegistration(
         }
         final sessions = context.read<SquareSessionProvider>();
         final sdk = context.read<CitizenSdk>();
-        final session = await sessions.registerCurrentDevice();
+        final session = await sessions.registerCurrentDevice(
+          expectedAccountId: result.binding.accountId,
+          createUser: result.userRegistrationChain,
+        );
         if (session == null) {
           throw const RegistrationException('公民 App 用户登记尚未完成');
         }
@@ -3875,6 +4010,16 @@ class FinalizedRegistration {
   final String blockHash;
   final String? txHash;
   final String? chainId;
+  UserRegistrationChain get userRegistrationChain {
+    final chain = chainId;
+    if (chain == null) throw const RegistrationException('登记链 ID 缺失');
+    return (
+      chainId: chain,
+      genesisHash: binding.genesisHash,
+      bindingTransaction: null,
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'binding': binding.toJson(),
     if (chainId case final id?) 'chain_id': id,
@@ -7276,7 +7421,7 @@ class CitizenIdentityTransaction {
   static BigInt _authorizationExpiry() =>
       BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000 + 300);
 
-  Future<void> bindBackups({
+  Future<AppBindingReceipt> bindBackups({
     required String cidNumber,
     required SelfRebindAuthorizationContext binding,
     required List<String> backups,
@@ -7309,9 +7454,14 @@ class CitizenIdentityTransaction {
       expectedBindingRevision: binding.expectedBindingRevision + BigInt.one,
       finalizedBlock: result.completed.execution!.block,
     );
+    return (
+      txHash: _hex(result.completed.transactionHash),
+      blockHash: result.completed.execution!.block.hash,
+      signer: binding.currentAccountId,
+    );
   }
 
-  Future<void> dualRebind({
+  Future<AppBindingReceipt> dualRebind({
     required String cidNumber,
     required SelfRebindAuthorizationContext binding,
     required int slot,
@@ -7350,6 +7500,11 @@ class CitizenIdentityTransaction {
       expectedBackups: expected.skip(1).toList(),
       expectedBindingRevision: binding.expectedBindingRevision + BigInt.one,
       finalizedBlock: result.completed.execution!.block,
+    );
+    return (
+      txHash: _hex(result.completed.transactionHash),
+      blockHash: result.completed.execution!.block.hash,
+      signer: submitter,
     );
   }
 

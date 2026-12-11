@@ -24,6 +24,7 @@ class WalletGate extends StatefulWidget {
     this.walletStateLoader,
     this.walletOperation,
     this.diagnosticsLoader,
+    this.onWalletReady,
     this.onInitialized,
     this.loadTimeout = const Duration(seconds: 5),
   });
@@ -38,6 +39,9 @@ class WalletGate extends StatefulWidget {
 
   /// 只读诊断边界，与钱包读取、初始化及修复分离。 / Read-only diagnostic boundaries are separated from wallet reading, initialization and repair.
   final Future<List<CitizenSdkDiagnostic>> Function()? diagnosticsLoader;
+
+  /// 只在用户完成创建或导入后通知宿主，普通启动读取目录不会触发。
+  final Future<void> Function(CitizenWalletState state)? onWalletReady;
 
   /// 测试可替换首次初始化后的一次性导航。热钱包打开「我的钱包」，冷钱包沿用身份引导。 / The test can replace the one-time navigation after the first initialization. The hot wallet opens "My Wallet", and the cold wallet follows the identity guidance.
   final void Function(BuildContext context)? onInitialized;
@@ -199,6 +203,7 @@ class _WalletGateState extends State<WalletGate> {
   }
 
   Future<void> _afterCreated() async {
+    if (_status != _GateStatus.needsWallet || _stateRead != null) return;
     try {
       final state = await _loadState();
       if (!mounted) return;
@@ -209,7 +214,10 @@ class _WalletGateState extends State<WalletGate> {
         );
       }
       setState(() => _status = _GateStatus.ready);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final onWalletReady = widget.onWalletReady;
+        if (onWalletReady != null) await onWalletReady(state);
         if (!mounted) return;
         final onInitialized = widget.onInitialized;
         if (onInitialized != null) {

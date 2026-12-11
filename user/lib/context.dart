@@ -138,18 +138,31 @@ final class IdentityBinding implements MembershipBinding {
     required this.cidNumber,
     required this.bindRev,
     required this.accountId,
+    this.chainId,
   });
   @override
   final String genesisHash;
+  final String? chainId;
   @override
   final String cidNumber;
   @override
   final int bindRev;
   @override
   final String accountId;
+  ServiceUserIdentity? get userIdentity {
+    final chain = chainId;
+    if (chain == null) return null;
+    return ServiceUserIdentity(
+      cidNumber: cidNumber,
+      chainId: chain,
+      genesisHash: genesisHash,
+    );
+  }
+
   static final _hash = RegExp(r'^0x[0-9a-f]{64}$');
   void validate() {
     if (!_hash.hasMatch(genesisHash) ||
+        userIdentity?.isValid == false ||
         !isCitizenAccountId(accountId) ||
         !RegExp(r'^[\x21-\x39\x3b-\x7e]{1,32}$').hasMatch(cidNumber) ||
         bindRev <= 0 ||
@@ -160,6 +173,7 @@ final class IdentityBinding implements MembershipBinding {
 
   Map<String, Object> toJson() => {
     'genesis_hash': genesisHash,
+    if (chainId case final chain?) 'chain_id': chain,
     'cid_number': cidNumber,
     'bind_rev': bindRev,
     'account_id': accountId,
@@ -168,7 +182,8 @@ final class IdentityBinding implements MembershipBinding {
     try {
       final value = jsonDecode(raw);
       if (value is! Map<String, dynamic> ||
-          value.length != 4 ||
+          value.length != (value.containsKey('chain_id') ? 5 : 4) ||
+          (value.containsKey('chain_id') && value['chain_id'] is! String) ||
           value['genesis_hash'] is! String ||
           value['cid_number'] is! String ||
           value['bind_rev'] is! int ||
@@ -177,6 +192,7 @@ final class IdentityBinding implements MembershipBinding {
       }
       final binding = IdentityBinding(
         genesisHash: value['genesis_hash'] as String,
+        chainId: value['chain_id'] as String?,
         cidNumber: value['cid_number'] as String,
         bindRev: value['bind_rev'] as int,
         accountId: value['account_id'] as String,
@@ -246,11 +262,19 @@ enum ContactPickMode {
 
 // 协调公开身份、换绑后的服务端同步、MLS设备授权及所属记录清理。 / Coordinate the disclosure of identity, server-side synchronization after tying, MLS device authorization and record cleaning.
 
+typedef AppBindingReceipt = ({String txHash, String blockHash, String signer});
+typedef UserRegistrationChain = ({
+  String chainId,
+  String genesisHash,
+  AppBindingReceipt? bindingTransaction,
+});
+
 typedef AccountMlsDeviceRegistrar =
     Future<void> Function({
       required String cidNumber,
       required int bindRev,
       required String accountId,
+      UserRegistrationChain? createUser,
       required Future<String> Function({
         required Uint8List payload,
         required Uint8List signingMessage,
@@ -324,8 +348,10 @@ interface class AccountSecurityService {
     bool notify = true,
     List<String> finalizedAccounts = const [],
   }) async {
+    final network = _signing?.network;
     final next = IdentityBinding(
       genesisHash: genesisHash,
+      chainId: network?.genesisHash == genesisHash ? network?.chainId : null,
       cidNumber: cidNumber,
       bindRev: bindRev,
       accountId: accountId,
@@ -342,10 +368,29 @@ interface class AccountSecurityService {
     if (notify) notifyIdentityBindingChanged();
   }
 
-  Future<IdentityBinding?> readIdentityBindingForCid(String cid) =>
-      _bindings.readForCid(cid);
-  Future<IdentityBinding?> readIdentityBindingForAccountId(String accountId) =>
-      _bindings.readForAccountId(accountId);
+  Future<IdentityBinding?> readIdentityBindingForCid(String cid) async =>
+      _withRegistrationChain(await _bindings.readForCid(cid));
+  Future<IdentityBinding?> readIdentityBindingForAccountId(
+    String accountId,
+  ) async =>
+      _withRegistrationChain(await _bindings.readForAccountId(accountId));
+
+  IdentityBinding? _withRegistrationChain(IdentityBinding? binding) {
+    final network = _signing?.network;
+    if (binding == null ||
+        binding.chainId != null ||
+        network == null ||
+        network.genesisHash != binding.genesisHash)
+      return binding;
+    return IdentityBinding(
+      genesisHash: binding.genesisHash,
+      chainId: network.chainId,
+      cidNumber: binding.cidNumber,
+      bindRev: binding.bindRev,
+      accountId: binding.accountId,
+    );
+  }
+
   Future<IdentityBinding> identityBindingForAccountId(String accountId) async {
     final value = await readIdentityBindingForAccountId(accountId);
     if (value == null) throw const AccountSecurityException('当前身份公开绑定尚未确认');
@@ -354,7 +399,7 @@ interface class AccountSecurityService {
 
   String _owner(IdentityBinding b) => jsonEncode(b.toJson());
   Future<void> _requireCurrent(IdentityBinding binding, int generation) async {
-    final current = await _bindings.readForCid(binding.cidNumber);
+    final current = await readIdentityBindingForCid(binding.cidNumber);
     if (revision.value != generation ||
         current == null ||
         _owner(current) != _owner(binding) ||
@@ -389,13 +434,24 @@ interface class AccountSecurityService {
   }
 
   /// 明确未登记或已确认换绑时复用；并发请求合并，不派生其他材料。 / Reuse this when nonregistration is explicit or rebinding is confirmed; coalesce concurrent requests without deriving other material.
-  Future<void> registerMlsDeviceForBinding(IdentityBinding binding) {
+  Future<void> registerMlsDeviceForBinding(
+    IdentityBinding binding, {
+    UserRegistrationChain? createUser,
+  }) {
     binding.validate();
-    final key = _owner(binding);
+    if (createUser != null && createUser.genesisHash != binding.genesisHash) {
+      throw const AccountSecurityException('服务端用户登记链与绑定不一致');
+    }
+    final key = deviceRegistrationProofKey(
+      binding.cidNumber,
+      binding.bindRev,
+      binding.accountId,
+      createUser: createUser,
+    );
     final existing = _registrationFlights[key];
     if (existing != null) return existing;
     late final Future<void> created;
-    created = _register(binding).whenComplete(() {
+    created = _register(binding, createUser: createUser).whenComplete(() {
       if (identical(_registrationFlights[key], created)) {
         _registrationFlights.remove(key);
       }
@@ -404,7 +460,10 @@ interface class AccountSecurityService {
     return created;
   }
 
-  Future<void> _register(IdentityBinding binding) async {
+  Future<void> _register(
+    IdentityBinding binding, {
+    UserRegistrationChain? createUser,
+  }) async {
     final generation = revision.value;
     await _requireCurrent(binding, generation);
     final account = (await _account(binding.accountId))!;
@@ -412,6 +471,7 @@ interface class AccountSecurityService {
       cidNumber: binding.cidNumber,
       bindRev: binding.bindRev,
       accountId: binding.accountId,
+      createUser: createUser,
       signBinding:
           ({
             required payload,
@@ -422,7 +482,9 @@ interface class AccountSecurityService {
             await _requireCurrent(binding, generation);
             // 尝试归属实际设备公钥；新设备不能被上一设备的尝试永久阻断。 / Try to attribute the actual device public key; the new device cannot be permanently blocked by the previous device's attempt.
             final attempt = 'mls.registration.attempt:${_owner(binding)}';
-            final previousAttempt = await _records.read(attempt);
+            final previousAttempt = createUser == null
+                ? await _records.read(attempt)
+                : null;
             var previousKey = previousAttempt;
             if (previousAttempt == 'attempted') {
               final raw = await _records.read(
@@ -444,16 +506,17 @@ interface class AccountSecurityService {
                         as String;
               }
             }
-            if (previousKey == 'attempted' ||
-                previousKey == publicKey ||
-                (previousKey != null &&
-                    !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(previousKey)) ||
-                !await _records.compareAndSet(
-                  attempt,
-                  expected: previousAttempt,
-                  next: publicKey,
-                ) ||
-                await _records.read(attempt) != publicKey) {
+            if (createUser == null &&
+                (previousKey == 'attempted' ||
+                    previousKey == publicKey ||
+                    (previousKey != null &&
+                        !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(previousKey)) ||
+                    !await _records.compareAndSet(
+                      attempt,
+                      expected: previousAttempt,
+                      next: publicKey,
+                    ) ||
+                    await _records.read(attempt) != publicKey)) {
               throw const AccountSecurityException(
                 '首次登记授权已尝试，不能自动重复',
                 code: 'authenticationRequired',
@@ -524,6 +587,7 @@ interface class AccountSecurityService {
                       error.code == 'authenticationCancelled';
               // 这里只捕获签名回调尚未交付的明确取消；已签回执和未知失败绝不删除。 / Only the clear cancellation of the signature callback that has not been delivered here; the signed receipt and unknown failure will never be deleted.
               if (cancelled &&
+                  createUser == null &&
                   !await _records.compareAndSet(
                     attempt,
                     expected: publicKey,
@@ -684,8 +748,15 @@ final class SystemPublicIdentityRecordStore
 String deviceRegistrationProofKey(
   String cidNumber,
   int revision,
-  String accountId,
-) => 'mls.registration:${Uri.encodeComponent(cidNumber)}:$revision:$accountId';
+  String accountId, {
+  UserRegistrationChain? createUser,
+}) {
+  final key =
+      'mls.registration:${Uri.encodeComponent(cidNumber)}:$revision:$accountId';
+  return createUser == null
+      ? key
+      : '$key:${Uri.encodeComponent(createUser.chainId)}:${createUser.genesisHash}:${createUser.bindingTransaction?.txHash ?? ''}';
+}
 
 /// 同一严格六字段解码供登记及尝试归属核对复用，损坏记录不授予重新签署。 / The same strict six-field decoding is used for registration and attempted attribution verification and reuse, and the damaged record is not granted for re-signing.
 Map<String, dynamic> decodeDeviceRegistrationProof(
