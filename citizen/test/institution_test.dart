@@ -840,15 +840,36 @@ Widget _wrap(
   ),
 );
 
-Future<void> _pullToRefresh(WidgetTester tester) async {
+Future<void> _mountDetails(WidgetTester tester, Widget page) async {
+  await tester.runAsync(() => tester.pumpWidget(page));
+  await tester.pumpAndSettle();
+  final genesis = testCitizenNetwork.genesisHash;
+  // 等页面依次启动的名册和提案快照读取离开 Isar 队列。
+  await tester.runAsync(() async {
+    await UserIsar.instance.readInstitutionRoster(genesis, _cid);
+    await UserIsar.instance.readInstitutionProposalList(genesis, _cid);
+  });
+  await tester.pumpAndSettle();
+}
+
+Future<void> _refreshDetails(
+  WidgetTester tester, {
+  Future<void> Function()? duringRefresh,
+}) async {
   expect(find.text('读取最新'), findsNothing);
-  final scroll = find.descendant(
-    of: find.byType(RefreshIndicator),
-    matching: find.byType(Scrollable),
+  final indicator = tester.widget<RefreshIndicator>(
+    find.byType(RefreshIndicator),
   );
-  await tester.drag(scroll, const Offset(0, 400));
-  await tester.pump(const Duration(milliseconds: 200));
-  await tester.pump();
+  // 名册与提案快照使用真实 Isar，测试须等本轮读写完成。
+  await tester.runAsync(() async {
+    final refresh = indicator.onRefresh();
+    try {
+      await duringRefresh?.call();
+    } finally {
+      await refresh;
+    }
+  });
+  await tester.pumpAndSettle();
 }
 
 Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
@@ -871,7 +892,8 @@ Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
       }),
     ],
   );
-  await tester.pumpWidget(
+  await _mountDetails(
+    tester,
     MultiProvider(
       providers: [Provider<CitizenBalances>.value(value: chain.balances)],
       child: TestLanguageApp(
@@ -891,9 +913,6 @@ Future<void> _openDetails(WidgetTester tester, _FakeChainState chain) async {
       ),
     ),
   );
-  for (var i = 0; i < 8; i++) {
-    await tester.pump();
-  }
 }
 
 void _registerPageTests() {
@@ -1308,23 +1327,29 @@ void _registerPageTests() {
   });
 
   testWidgets('任职未完成时不伪造0人，完成后才显示真实空集', (tester) async {
-    final result = Completer<List<InstitutionPersonView>>();
+    final result = Completer<List<InstitutionPersonView>>.sync();
     final chain = _FakeChainState()..reader = (_) => result.future;
     await _openDetails(tester, chain);
     expect(chain.rosterReads, 0);
     expect(find.text('尚无已核验数据'), findsOneWidget);
-    await _pullToRefresh(tester);
-    await tester.pump();
-    expect(find.text('正在读取任职'), findsOneWidget);
-    expect(find.text('共 0 位人员'), findsNothing);
-    result.complete([]);
-    await tester.pumpAndSettle();
+    await _refreshDetails(
+      tester,
+      duringRefresh: () async {
+        try {
+          expect(chain.rosterReads, 1);
+          await tester.pump();
+          expect(find.text('正在读取任职'), findsOneWidget);
+          expect(find.text('共 0 位人员'), findsNothing);
+        } finally {
+          result.complete([]);
+        }
+      },
+    );
     expect(find.text('共 0 位人员'), findsOneWidget);
     expect(chain.rosterReads, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await _openDetails(tester, chain);
-    await tester.pumpAndSettle();
     expect(find.text('共 0 位人员'), findsOneWidget);
     expect(chain.rosterReads, 1);
   });
@@ -1332,29 +1357,26 @@ void _registerPageTests() {
     final chain = _FakeChainState()
       ..reader = (_) async => throw StateError('人员链读失败');
     await _openDetails(tester, chain);
-    await _pullToRefresh(tester);
-    await tester.pumpAndSettle();
+    await _refreshDetails(tester);
     expect(find.text('人员任职暂不可用'), findsOneWidget);
     expect(find.text('共 0 位人员'), findsNothing);
     expect(find.text('合成机构'), findsWidgets);
   });
   testWidgets('退出详情后迟到任职不回填已销毁页面', (tester) async {
-    final result = Completer<List<InstitutionPersonView>>();
+    final result = Completer<List<InstitutionPersonView>>.sync();
     final chain = _FakeChainState()..reader = (_) => result.future;
     await _openDetails(tester, chain);
-    await _pullToRefresh(tester);
-    await tester.pump();
-    await tester.pumpWidget(
-      TestLanguageApp(
-        builder: (context, child) => Provider<CitizenNetwork>.value(
-          value: testCitizenNetwork,
-          child: child,
-        ),
-        home: SizedBox.shrink(),
-      ),
+    await _refreshDetails(
+      tester,
+      duringRefresh: () async {
+        try {
+          expect(chain.rosterReads, 1);
+          await tester.pumpWidget(const SizedBox.shrink());
+        } finally {
+          result.complete([_person(null)]);
+        }
+      },
     );
-    result.complete([_person(null)]);
-    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
   testWidgets('联邦安全局全部账户页显示 FCSF 正确余额', (tester) async {
@@ -1421,7 +1443,8 @@ void _registerPageTests() {
         ),
       ],
     );
-    await tester.pumpWidget(
+    await _mountDetails(
+      tester,
       _wrap(
         InstitutionDetailPage(
           cidNumber: _cid,
@@ -1434,8 +1457,6 @@ void _registerPageTests() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-
     expect(
       find.text('辽宁省身份注册局'),
       findsWidgets,
@@ -1459,8 +1480,7 @@ void _registerPageTests() {
     expect(find.text('发起提案'), findsOneWidget);
     // 人员任职入口。 / Personnel's entry.
     expect(find.text('人员任职'), findsOneWidget);
-    await _pullToRefresh(tester);
-    await tester.pumpAndSettle();
+    await _refreshDetails(tester);
     expect(find.text('共 1 位人员'), findsOneWidget);
     // 提案列表。 / List of proposals.
     expect(find.text('提案列表'), findsOneWidget);
@@ -1496,7 +1516,8 @@ void _registerPageTests() {
       ],
       cityNames: const {'LN|001': '中央'},
     );
-    await tester.pumpWidget(
+    await _mountDetails(
+      tester,
       _wrap(
         InstitutionDetailPage(
           cidNumber: _cid,
@@ -1509,10 +1530,7 @@ void _registerPageTests() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-
-    await _pullToRefresh(tester);
-    await tester.pumpAndSettle();
+    await _refreshDetails(tester);
     await tester.ensureVisible(find.text('人员任职'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('人员任职'));
