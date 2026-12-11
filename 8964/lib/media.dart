@@ -2043,7 +2043,8 @@ class SquareUploadService
           'body_hash': digest,
           'pixel_width': draft.pixelWidth,
           'pixel_height': draft.pixelHeight,
-          if (draft.videoSecs != null) 'video_secs': draft.videoSecs,
+          // 服务端按规范字节读取卡片前缀，图片的时长字段也显式编码。
+          'video_secs': draft.videoSecs,
         });
       }
       for (final derivative in derivatives) {

@@ -941,6 +941,18 @@ void _registerComposeService() {
     final raw =
         jsonDecode(utf8.decode(fixture.original!)) as Map<String, dynamic>;
     final media = (raw['media_items'] as List).single as Map<String, dynamic>;
+    expect(media.keys, [
+      'file_name',
+      'media_kind',
+      'byte_size',
+      'body_hash',
+      'pixel_width',
+      'pixel_height',
+      'video_secs',
+      'preview_bytes',
+      'preview_hash',
+    ]);
+    expect(media['video_secs'], isNull);
     expect(
       sha256.convert(fixture.uploaded['/$id/0/source']!).toString(),
       media['body_hash'],
