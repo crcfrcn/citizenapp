@@ -5443,7 +5443,7 @@ void suite105() {
     );
   });
 
-  testWidgets('注册匿名公民显示青色小人徽章', (tester) async {
+  testWidgets('档位尚未核验的匿名公民保留中性小人徽章', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5458,11 +5458,11 @@ void suite105() {
     await tester.pumpAndSettle();
 
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.color, AppTheme.identityBadgeWithoutMembership);
+    expect(badge.style.color, AppTheme.textTertiary);
     expect(badge.style.kind, IdentityBadgeKind.anonymousCitizen);
   });
 
-  testWidgets('无会员的投票公民显示青底投票图标', (tester) async {
+  testWidgets('档位尚未核验的投票公民保留中性投票图标', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5474,7 +5474,7 @@ void suite105() {
     );
     await tester.pumpAndSettle();
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.color, AppTheme.identityBadgeWithoutMembership);
+    expect(badge.style.color, AppTheme.textTertiary);
     expect(badge.style.kind, IdentityBadgeKind.votingCitizen);
   });
 

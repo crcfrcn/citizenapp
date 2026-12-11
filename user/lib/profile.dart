@@ -4354,6 +4354,7 @@ class ProfileHeaderCard extends StatelessWidget {
               cidLevel: _identityLevel,
               memberLevel: _membershipLevel,
               memberUser: memberUser,
+              membershipKnown: confirmedMembershipActive != null,
               membergateActive: _membershipActive,
               imagePath: avatarPath,
               imageUrl: avatarUrl,
@@ -5017,6 +5018,7 @@ class ProfileAvatar extends StatefulWidget {
     this.memberLevel,
     this.membergateActive = false,
     this.memberUser,
+    this.membershipKnown = false,
     this.borderColor,
     this.borderWidth = 0,
     this.borderRadius,
@@ -5040,6 +5042,7 @@ class ProfileAvatar extends StatefulWidget {
   final String? memberLevel;
   final bool membergateActive;
   final ServiceUserIdentity? memberUser;
+  final bool membershipKnown;
   final Color? borderColor;
   final double borderWidth;
   final double? borderRadius;
@@ -5134,7 +5137,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
       cidLevel: cidLevel ?? widget.cidLevel,
       memberLevel: memberLevel,
       membergateActive: membergateActive,
-      membershipKnown: membership != null || widget.membergateActive,
+      membershipKnown: membership != null || widget.membershipKnown || widget.membergateActive,
     );
     final path = widget.imagePath?.trim();
     final file = path == null || path.isEmpty ? null : File(path);
