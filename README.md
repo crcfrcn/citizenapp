@@ -112,7 +112,8 @@ node scripts/build.mjs compile ios
 | [`lib/`](lib/) | 应用启动、导航、安全与测试调度 |
 | [`wallet/`](wallet/)、[`chain/`](chain/) | 钱包、链上转账、链下清算及链读取 |
 | [`user/`](user/)、[`citizen/`](citizen/) | 用户资料、身份、服务会话管理及机构公共事务入口 |
-| [`membership/`](membership/) | 平台会员、创作者订阅及资源用量回执 |
+| [`user/lib/member.dart`](user/lib/member.dart) | 平台会员、订阅与本地权益展示 |
+| [`creator/`](creator/) | 创作者订阅 |
 | [`personal/`](personal/)、[`multisig/`](multisig/) | 个人多签与机构资金交互 |
 | [`system/`](system/) | CitizenSDK 接入、共享 HTTPS、请求认证与会话类型 |
 | [`chat/`](chat/) | 聊天、消息与媒体传输，[聊天协议源码](chat/proto/)供 App 与 CitizenServe 共用 |

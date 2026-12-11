@@ -1829,7 +1829,7 @@ membershipRequestPolicy(
   );
 }
 
-/// 平台会员办理只使用公民服务端保存的订阅与待办。
+/// 报价与已付权益由服务端确认。交易提交后保留原订单用于核销。
 class SubscriptionService {
   SubscriptionService({MembershipClient? api}) : _suppliedClient = api;
 
@@ -1854,11 +1854,13 @@ class SubscriptionService {
       authorizeResources(session, forceRefresh: true),
       _api.requestAuthenticatedJson('/member/subscription', session),
       _api.requestAuthenticatedJson('/member/plans', session),
-      _readMemberIntent(session),
     ]);
     await session.validateCurrent();
     final resources = results[0] as SquareResourceAuthorization;
-    final record = (results[1] as Map<String, dynamic>)['subscription'];
+    final member = results[1] as Map<String, dynamic>;
+    final record = member['subscription'];
+    final pending = member['pending'];
+    await _restorePending(session, pending);
     final prices = (results[2] as Map<String, dynamic>)['prices'];
     if (prices is! List || record != null && record is! Map<String, dynamic>) {
       throw const SubscriptionException('平台会员响应无效');
@@ -1896,69 +1898,217 @@ class SubscriptionService {
         cleanupAfter: resources.cleanupAfter,
       ),
       byLevel,
-      results[3] as Map<String, dynamic>?,
+      pending as Map<String, dynamic>?,
     );
   }
 
-  Future<void> begin(
+  Future<void> _restorePending(SquareSession session, Object? remote) async {
+    final local = await _readMemberIntent(session);
+    if (remote == null) {
+      final id = local?['request_id'];
+      if (local?['submitted'] == true && id is String) {
+        await confirm(session, id);
+      }
+      return;
+    }
+    if (remote is! Map<String, dynamic> ||
+        remote['quote'] is! Map<String, dynamic>) {
+      throw const SubscriptionException('平台待核验订单无效');
+    }
+    final data = remote['quote'] as Map<String, dynamic>;
+    final id = data['request_id'];
+    if (id is! String) throw const SubscriptionException('平台待核验订单无效');
+    final quote = MemberPaymentQuote.read(data, session, id);
+    if ((await _readMemberIntent(session)) == null &&
+        remote['state'] == 'pending') {
+      await _writeMemberIntent(session, {
+        'request_id': id,
+        'action': quote.action == 'cancel' ? 'cancel' : 'subscribe',
+        if (quote.action != 'cancel') 'level': quote.level,
+        if (quote.action != 'cancel') 'price_version': quote.priceVersion,
+      });
+    }
+  }
+
+  Future<MemberPaymentQuote> begin(
     SquareSession session,
     String level,
     MemberPrice price,
-  ) async {
+  ) => _quote(session, level: level, price: price);
+
+  Future<MemberPaymentQuote> cancel(SquareSession session) => _quote(session);
+
+  Future<MemberPaymentQuote> _quote(
+    SquareSession session, {
+    String? level,
+    MemberPrice? price,
+  }) async {
     final pending = await _readMemberIntent(session);
+    final action = level == null ? 'cancel' : 'subscribe';
     if (pending != null &&
-        (pending['level'] != level ||
-            pending['price_version'] != price.version)) {
-      throw const SubscriptionException('请先撤销上一次待办理申请');
+        (pending['action'] != action ||
+            pending['level'] != level ||
+            pending['price_version'] != price?.version ||
+            pending['submitted'] == true)) {
+      throw const SubscriptionException('请先核对上一次办理的结果');
     }
-    final body =
-        pending ??
-        <String, dynamic>{
-          'request_id': _memberRequestId(),
-          'level': level,
-          'price_version': price.version,
-        };
-    await _writeMemberIntent(session, body);
+    final id = pending?['request_id'] as String? ?? _memberRequestId();
+    final input = <String, dynamic>{
+      'request_id': id,
+      if (level != null) 'level': level,
+      if (price != null) 'price_version': price.version,
+    };
+    await _writeMemberIntent(session, {...input, 'action': action});
     try {
-      await _api.writeMemberRequest(
-        '/member/subscription/intents',
+      final data = await _api.writeMemberRequest(
+        level == null
+            ? '/member/subscription/cancel'
+            : '/member/subscription/intents',
         session,
-        body,
+        input,
       );
+      final quote = MemberPaymentQuote.read(data['intent'], session, id);
+      if (data['state'] != 'pending' ||
+          (quote.action == 'cancel') != (action == 'cancel') ||
+          (level != null &&
+              (quote.level != level || quote.priceVersion != price?.version))) {
+        throw const SubscriptionException('平台订单已发生变化');
+      }
+      return quote;
     } on SquareApiException catch (error) {
       if ([
         'member_price_changed',
         'member_quote_changed',
-        'member_intent_conflict',
-      ].contains(error.errorCode))
+        'member_payment_conflict',
+        'member_payment_unavailable',
+        'member_payment_contract_unavailable',
+      ].contains(error.errorCode)) {
         await _writeMemberIntent(session, null);
+      }
       rethrow;
     }
   }
 
-  Future<void> cancelPending(SquareSession session) async {
+  Future<String> authorize(
+    SquareSession session,
+    MemberPaymentQuote quote,
+    Future<bool> Function() submit,
+  ) async {
     final pending = await _readMemberIntent(session);
-    if (pending == null) return;
-    try {
-      await _api.writeMemberRequest(
-        '/member/subscription/intents/cancel',
-        session,
-        {'request_id': pending['request_id']},
-      );
-    } on SquareApiException catch (error) {
-      if (error.errorCode != 'member_intent_not_found') rethrow;
+    if (pending == null ||
+        pending['request_id'] != quote.id ||
+        pending['submitted'] == true ||
+        session.userIdentity != quote.user) {
+      throw const SubscriptionException('平台订单已发生变化');
     }
-    await _writeMemberIntent(session, null);
+    // 提交状态不明时只核销原订单，避免网络中断后重复发起签约。
+    await _writeMemberIntent(session, {...pending, 'submitted': true});
+    if (!await submit()) {
+      await _writeMemberIntent(session, pending);
+      return 'signing_cancelled';
+    }
+    return confirm(session, quote.id);
   }
 
-  Future<void> cancel(SquareSession session) async {
-    await _api.writeMemberRequest(
-      '/member/subscription/cancel',
+  Future<String> confirm(SquareSession session, String id) async {
+    final response = await _api.writeMemberRequest(
+      '/member/subscription/confirmations',
       session,
-      const {},
+      {'request_id': id},
     );
-    MembershipRevision.instance.notifyChanged(session.cidNumber);
-    MembershipAccess.invalidateBusinessMembership(session.cidNumber);
+    final value = response['state'];
+    if (response['is_ok'] != true ||
+        value is! String ||
+        !const {
+          'pending',
+          'withdrawn',
+          'expired',
+          'applied',
+          'failed',
+        }.contains(value)) {
+      throw const SubscriptionException('平台核销结果无效');
+    }
+    if (const {'applied', 'expired', 'failed'}.contains(value)) {
+      if ((await _readMemberIntent(session))?['request_id'] == id) {
+        await _writeMemberIntent(session, null);
+      }
+      if (value == 'applied') {
+        MembershipAccess.invalidateBusinessMembership(session.cidNumber);
+        MembershipRevision.instance.notifyChanged(session.cidNumber);
+      }
+    }
+    return value;
+  }
+
+  Future<String> cancelPending(SquareSession session, String id) async {
+    final pending = await _readMemberIntent(session);
+    if (pending?['submitted'] == true) return confirm(session, id);
+    await _api.writeMemberRequest(
+      '/member/subscription/intents/cancel',
+      session,
+      {'request_id': id},
+    );
+    if (pending?['request_id'] == id) await _writeMemberIntent(session, null);
+    return confirm(session, id);
+  }
+}
+
+final class MemberPaymentQuote {
+  MemberPaymentQuote._(Map<String, dynamic> data, this.user)
+    : payload = Map.unmodifiable(data);
+  final Map<String, dynamic> payload;
+  final ServiceUserIdentity user;
+
+  String get id => payload['request_id'] as String;
+  String get action => payload['action'] as String;
+  String get level => payload['level'] as String;
+  int get priceVersion => payload['price_version'] as int;
+  int get amount => payload['amount_fen'] as int;
+  int get renewal => payload['renewal_fen'] as int;
+  int get nextDue => payload['quoted_paid_until'] as int;
+  String get recipient =>
+      (payload['merchant'] as Map)['recipient_cid'] as String;
+
+  static MemberPaymentQuote read(
+    Object? raw,
+    SquareSession session,
+    String id,
+  ) {
+    final rawMerchant = raw is Map<String, dynamic> ? raw['merchant'] : null;
+    final hex = RegExp(r'^0x[0-9a-f]{64}$');
+    if (raw is! Map<String, dynamic> ||
+        raw['request_id'] != id ||
+        ServiceUserIdentity.fromJson(raw['user']) != session.userIdentity ||
+        !const {'start', 'change', 'cancel'}.contains(raw['action']) ||
+        !_tierOrder.contains(raw['level']) ||
+        raw['authorization_id'] is! String ||
+        !hex.hasMatch(raw['authorization_id'] as String) ||
+        raw['quote_digest'] is! String ||
+        !hex.hasMatch(raw['quote_digest'] as String) ||
+        rawMerchant is! Map<String, dynamic> ||
+        rawMerchant['recipient_cid'] is! String ||
+        rawMerchant['recipient_account'] is! String ||
+        !hex.hasMatch(rawMerchant['recipient_account'] as String)) {
+      throw const SubscriptionException('平台付款条款无效');
+    }
+    for (final field in const [
+      'amount_fen',
+      'renewal_fen',
+      'price_version',
+      'expires_at',
+      'quoted_paid_until',
+    ]) {
+      final n = raw[field];
+      if (n is! int || n < 0 || n > 9007199254740991) {
+        throw const SubscriptionException('平台付款金额或期限无效');
+      }
+    }
+    final quote = MemberPaymentQuote._(raw, session.userIdentity);
+    if ((quote.action == 'cancel' && quote.amount != 0) ||
+        (quote.action != 'cancel' && quote.renewal == 0)) {
+      throw const SubscriptionException('平台付款金额无效');
+    }
+    return quote;
   }
 }
 
@@ -1981,7 +2131,7 @@ String _memberRequestId() => List.generate(
 ).join();
 
 String _memberIntentKey(SquareSession session) =>
-    'member.intent.${jsonEncode(session.userIdentity.toJson())}';
+    'member.citizenpay.intent.${jsonEncode(session.userIdentity.toJson())}';
 
 Future<Map<String, dynamic>?> _readMemberIntent(SquareSession session) async {
   await session.validateCurrent();
@@ -2036,7 +2186,7 @@ class _MembershipPageState extends State<MembershipPage>
   MembershipUserContext? _currentUser;
   SquareSession? _memberSession;
   Map<String, MemberPrice> _prices = {};
-  bool _pending = false;
+  Map<String, dynamic>? _pending;
   int _generation = 0;
   String? _loadFailure;
   bool get _canSubscribe => !_loading && _memberSession != null;
@@ -2093,7 +2243,7 @@ class _MembershipPageState extends State<MembershipPage>
     setState(() {
       _memberSession = null;
       _prices = {};
-      _pending = false;
+      _pending = null;
       _unregistered = false;
       _busy = false;
       _state = _emptyMembershipState;
@@ -2123,7 +2273,7 @@ class _MembershipPageState extends State<MembershipPage>
       if (!_current(generation)) return;
       _memberSession = session;
       _prices = data.prices;
-      _pending = data.pending != null;
+      _pending = data.pending;
       if (_state.memberLevel != data.state.memberLevel) {
         _page = _tierIndexOfLevel(data.state.memberLevel).toDouble();
       }
@@ -2143,29 +2293,44 @@ class _MembershipPageState extends State<MembershipPage>
     String level,
     _SubscribeAction requested, {
     bool pendingOnly = false,
+    bool withdraw = false,
   }) async {
     final session = _memberSession;
     if (_busy || session == null || !_canSubscribe) return;
     final generation = _generation;
     setState(() => _busy = true);
     try {
+      final String state;
       if (pendingOnly) {
-        await _subscriptionService.cancelPending(session);
-      } else if (requested == _SubscribeAction.cancel) {
-        await _subscriptionService.cancel(session);
+        final order = _pending?['quote'];
+        final id = order is Map ? order['request_id'] : null;
+        if (id is! String) return;
+        state = withdraw
+            ? await _subscriptionService.cancelPending(session, id)
+            : await _subscriptionService.confirm(session, id);
       } else {
         final price = _prices[level];
-        if (price == null) throw const SubscriptionException('当前平台价格尚未发布');
-        await _subscriptionService.begin(session, level, price);
+        if (requested != _SubscribeAction.cancel && price == null) {
+          throw const SubscriptionException('当前平台价格尚未发布');
+        }
+        final quote = requested == _SubscribeAction.cancel
+            ? await _subscriptionService.cancel(session)
+            : await _subscriptionService.begin(session, level, price!);
+        if (!_current(generation) || !await _reviewPayment(quote)) return;
+        if (!_current(generation)) return;
+        state = await _executePayment(session, quote, generation);
       }
       if (!_current(generation)) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            requested == _SubscribeAction.cancel ? '已处理取消请求' : '已提交办理申请，等待后续授权',
-          ),
-        ),
-      );
+      final message = switch (state) {
+        'applied' => '付款或取消结果已核验',
+        'expired' => '原办理申请已到期，请重新报价',
+        'failed' => '付款未完成，请重新报价',
+        'signing_cancelled' => '已取消本次签名',
+        'withdrawn' => '已申请撤回，等待链上核对',
+        _ => '正在核验链上结果',
+      };
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } on Object catch (error) {
       if (_current(generation)) {
         final message = switch (error) {
@@ -2174,14 +2339,117 @@ class _MembershipPageState extends State<MembershipPage>
           SubscriptionException(:final message) => message,
           _ => '会员操作失败，请重试',
         };
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (_current(generation)) {
         setState(() => _busy = false);
         await _load();
+      }
+    }
+  }
+
+  Future<bool> _reviewPayment(MemberPaymentQuote quote) async {
+    String amount(int fen) =>
+        '${fen ~/ 100}.${(fen % 100).toString().padLeft(2, '0')} 元';
+    final date = DateTime.fromMillisecondsSinceEpoch(quote.nextDue).toLocal();
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(quote.action == 'cancel' ? '确认取消续费' : '确认平台订阅'),
+            content: Text(
+              quote.action == 'cancel'
+                  ? '终止后续自动扣款，已付权益持续到期。'
+                  : '收款机构 ${quote.recipient}\n'
+                        '本次支付 ${amount(quote.amount)}\n'
+                        '以后每期 ${amount(quote.renewal)}\n'
+                        '${quote.action == 'start' ? '预计续费日' : '下一扣款日'} ${date.toString().substring(0, 16)}\n'
+                        '由该 CID 当前主钱包付款。',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('返回'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('选择签名钱包'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<String> _executePayment(
+    SquareSession session,
+    MemberPaymentQuote quote,
+    int generation,
+  ) async {
+    final sdk = context.read<CitizenSdk>();
+    final resolver = MembershipHost.current.identity(context);
+    final identity = await resolver?.resolve();
+    final snapshot = identity?.snapshot;
+    if (!_current(generation) ||
+        identity == null ||
+        snapshot?.binding == null ||
+        snapshot?.cidNumber != session.cidNumber) {
+      throw const SubscriptionException('当前 CID 钱包绑定尚未确认');
+    }
+    final wallet = await sdk.getWalletState().result;
+    if (!_current(generation)) throw const SubscriptionException('当前身份已变化');
+    final signer = await MembershipHost.current.signer(
+      identity,
+      wallet,
+      context,
+    );
+    await session.validateCurrent();
+    if (!_current(generation)) throw const SubscriptionException('当前身份已变化');
+    final prepared = await sdk.prepareCitizenAppMembership(
+      quote.payload,
+      signer.accountId,
+    );
+    try {
+      if (citizenAccountIdFromBytes(prepared.sourceAccountId) !=
+          signer.accountId) {
+        throw const SubscriptionException('公民付签名钱包不一致');
+      }
+      return await _subscriptionService.authorize(session, quote, () async {
+        await session.validateCurrent();
+        if (!_current(generation)) return false;
+        final started = await sdk.executePreparedTransaction(
+          prepared.preparationId,
+        );
+        final completed = await completeCitizenTransaction(
+          started,
+          requestResponse: (pending) async {
+            if (!_current(generation)) return null;
+            return showCitizenSdkQrResponse(
+              context,
+              request: pending.qrRequest,
+              expiresAt: BigInt.from(
+                pending.expiresAt.millisecondsSinceEpoch ~/ 1000,
+              ),
+            );
+          },
+          consumeResponse: (id, receipt) async {
+            await session.validateCurrent();
+            if (!_current(generation))
+              throw const SubscriptionException('当前身份已变化');
+            return sdk.consumePreparedTransactionQrResponse(id, receipt);
+          },
+          cancelExecution: sdk.cancelPreparedTransactionExecution,
+        );
+        return completed != null;
+      });
+    } finally {
+      try {
+        await sdk.cancelPreparedTransaction(prepared.preparationId);
+      } on CitizenSdkException catch (error) {
+        if (error.code != CitizenSdkErrorCode.invalidHandle &&
+            error.code != CitizenSdkErrorCode.invalidState)
+          rethrow;
       }
     }
   }
@@ -2317,7 +2585,7 @@ class _MembershipPageState extends State<MembershipPage>
             ),
           ),
         if (state.hasSubscriptionWindow) _ActiveMembershipBanner(state: state),
-        if (_pending)
+        if (_pending != null)
           TextButton(
             onPressed: _busy
                 ? null
@@ -2326,7 +2594,14 @@ class _MembershipPageState extends State<MembershipPage>
                     _SubscribeAction.cancel,
                     pendingOnly: true,
                   ),
-            child: const Text('待办理 · 撤销申请'),
+            child: const Text('待办理 · 核对结果'),
+          ),
+        if (_pending?['state'] == 'pending')
+          TextButton(
+            onPressed: _busy ? null : () => _handleAction(
+              '', _SubscribeAction.cancel, pendingOnly: true, withdraw: true,
+            ),
+            child: const Text('撤回待办理申请'),
           ),
         Expanded(
           child: GestureDetector(

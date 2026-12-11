@@ -3481,6 +3481,20 @@ class CitizenSdk implements CitizenOnchainTransfers {
     readRecord: () => getOnchainTransferRecord(transfer),
   );
 
+  /// 报价与签名钱包单独交给公民付。链端业务调用编码由 SDK 负责。
+  Future<CitizenPreparedTransaction> prepareCitizenAppMembership(
+    Map<String, dynamic> quote, String signer,
+  ) async {
+    final user = quote['user'] as Map;
+    final request = jsonEncode({
+      'genesisHash': user['genesis_hash'],
+      'action': {'op': 'prepareCitizenAppSubscription', 'signer': signer, 'quote': quote},
+    });
+    return _readPrepared(await _call('prepareCitizenAppMembership', {
+      'request': Uint8List.fromList(utf8.encode(request)),
+    }));
+  }
+
   Future<CitizenPreparedTransaction> prepareTransaction(
     Uint8List sourceAccountId,
     Uint8List callData,

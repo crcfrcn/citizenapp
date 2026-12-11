@@ -1340,6 +1340,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "confirmOnchainTransfer"->future(s.confirmOnchainTransfer(data(a,"request")))
             "cancelOnchainTransfer"->tracked(s.cancelOnchainTransfer(data(a,"request")).thenApply<Any?> { null })
             "getOnchainTransferRecord"->future(s.getOnchainTransferRecord(data(a,"request")))
+            "prepareCitizenAppMembership"->future(s.prepareCitizenPay(data(a,"request")))
             "cancelPreparedTransaction"->{s.cancelPreparedTransaction(text(a,"preparationId"));ready(null)}
             "executePreparedTransaction"->future(s.executePreparedTransaction(text(a,"preparationId")))
             "consumePreparedTransactionQrResponse"->future(s.consumePreparedTransactionQrResponse(text(a,"executionId"),text(a,"response")))
