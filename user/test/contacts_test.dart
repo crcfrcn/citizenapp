@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:citizen_chain/service.dart';
+import 'package:citizen_membership/membership.dart' show MembershipHost;
 import 'package:citizen_system/session.dart'
     show
         ServiceUserIdentity,
@@ -47,11 +48,15 @@ import 'package:citizen_user/user.dart'
         ProfileAvatar,
         ProfileEntryRefreshResult,
         ProfilePresentation,
+        ProfileTab,
         SquareApiClient,
         SquareSessionProvider,
         SquareSessionResolution,
         UserContact,
         UserContactService,
+        UserMembershipHost,
+        UserNavigation,
+        UserProfileContent,
         UserProfilePage,
         addUserQrContact,
         compareContactKeys,
@@ -70,6 +75,7 @@ const _originHash =
     '0xabababababababababababababababababababababababababababababababab';
 
 void main() {
+  MembershipHost.current = const UserMembershipHost();
   test('通讯录唯一版本和整批授权正文进入同一请求证明', () async {
     final signed = <List<int>>[];
     final sent = <http.Request>[];
@@ -397,6 +403,8 @@ class _PendingProfileApi extends CitizenProfileApi {
 }
 
 class _FakeSessionProvider implements SquareSessionProvider {
+  int contactRefreshes = 0;
+
   @override
   Future<String?> currentCitizenId() async => _ownerBinding().cidNumber;
   @override
@@ -412,6 +420,12 @@ class _FakeSessionProvider implements SquareSessionProvider {
     accountId: _accountId,
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
   );
+
+  @override
+  Future<SquareSession?> refreshContactSession() {
+    contactRefreshes++;
+    return ensureContactSession();
+  }
 
   @override
   Future<SquareSessionResolution> resolveSession({bool refresh = false}) async {
@@ -476,6 +490,7 @@ Widget _page({
   CurrentUserContext? currentUserContext,
   Listenable? identityRevision,
   SquareSessionProvider? sessionProvider,
+  UserProfileContent? profileContent,
   ValueChanged<List<UserContact>>? onSelectionChanged,
   bool selectionEnabled = true,
   TextScaler textScaler = TextScaler.noScaling,
@@ -497,7 +512,7 @@ Widget _page({
     currentUserContext: currentUserContext ?? _RegisteredIdentityCache(),
     identityRevision: identityRevision,
   );
-  return Provider<CidBusinessGate>.value(
+  final app = Provider<CidBusinessGate>.value(
     value: _ReadyBusinessGate(),
     child: TestLanguageApp(
       theme: AppTheme.lightTheme.copyWith(platform: platform),
@@ -507,6 +522,18 @@ Widget _page({
       ),
       home: mode == ContactPickMode.pickForChat ? Scaffold(body: page) : page,
     ),
+  );
+  if (profileContent == null) return app;
+  return Provider<UserNavigation>.value(
+    value: UserNavigation(
+      openDirectChat: (_, {required peerUserId, required title}) async {},
+      openTransfer: (_, {required cidNumber}) async {},
+      onChatBindingChanged: (_) async {},
+      clearChatHistory: ({required userId, required accountId}) async {},
+      clearPublishedPosts: (_) async => 0,
+      profileContent: (_) => profileContent,
+    ),
+    child: app,
   );
 }
 
@@ -1290,18 +1317,44 @@ void contactsPageTests() {
     expect(find.textContaining('CC58：'), findsNothing);
   });
 
-  testWidgets('普通点击进入唯一 UserProfilePage', (tester) async {
-    await tester.pumpWidget(_page());
+  testWidgets('点击联系人进入原完整主页，加载完整资料和原四个分类', (tester) async {
+    final api = _FullContactProfileApi();
+    final sessions = _FakeSessionProvider();
+    await tester.pumpWidget(
+      _page(
+        profileApi: api,
+        profileContent: _ContactProfileContent(),
+        sessionProvider: sessions,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Rhett'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
     expect(find.byType(UserProfilePage), findsOneWidget);
+    expect(api.opened, [_contact.userIdentity]);
+    expect(find.text(_profile.profileBio), findsOneWidget);
+    for (final label in ['公文{3}', '竞选{0}', '视频{1}', '文章{1}']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      final tab = label.split('{').first;
+      expect(find.byKey(ValueKey('existing-content-$tab')), findsOneWidget);
+    }
+    final refresh = tester.state<RefreshIndicatorState>(
+      find.descendant(
+        of: find.byType(UserProfilePage),
+        matching: find.byType(RefreshIndicator),
+      ),
+    );
+    unawaited(refresh.show());
+    await tester.pumpAndSettle();
+    expect(sessions.contactRefreshes, 1);
+    expect(api.fullRefreshes, [_contactCidNumber]);
+    expect(api.cardReads, 0);
   });
 
-  testWidgets('拿到服务端名片仍须通过主页隐私检查', (tester) async {
+  testWidgets('已有联系人名片时仍须通过完整主页隐私检查', (tester) async {
     final api = _PrivateContactProfileApi();
     await tester.pumpWidget(_page(profileApi: api));
     await tester.pumpAndSettle();
@@ -1544,6 +1597,80 @@ class _LateSyncContacts extends _FakeContacts {
   Future<List<UserContact>> sync() => completion.future;
 }
 
+class _FullContactProfileApi extends _FakeProfileApi {
+  _FullContactProfileApi() : super(_profile);
+
+  final opened = <ServiceUserIdentity?>[];
+  final fullRefreshes = <String>[];
+
+  @override
+  Future<CitizenProfileLoadResult> refreshProfile(
+    String cidNumber, {
+    required SquareSession session,
+    required bool userInitiated,
+    bool Function()? isCurrent,
+    CitizenProfileCache? cache,
+    CitizenProfileMediaCache? mediaCache,
+  }) async {
+    fullRefreshes.add(cidNumber);
+    return const CitizenProfileLoadResult(
+      _profile,
+      CitizenProfileLoadStatus.updated,
+    );
+  }
+
+  @override
+  Future<ProfileEntryRefreshResult?> refreshOnEntry(
+    String targetCid, {
+    required IdentityBinding binding,
+    required SquareSessionProvider sessions,
+    CitizenProfileCache? cache,
+    CitizenProfileMediaCache? mediaCache,
+    bool Function()? isCurrentIdentity,
+    bool contactCard = false,
+    ServiceUserIdentity? contactUser,
+  }) async {
+    if (contactCard) return null;
+    opened.add(contactUser);
+    return ProfileEntryRefreshResult(
+      const CitizenProfileLoadResult(
+        _profile,
+        CitizenProfileLoadStatus.updated,
+      ),
+      (await sessions.ensureContactSession())!,
+    );
+  }
+}
+
+class _ContactProfileContent implements UserProfileContent {
+  @override
+  Widget buildTab(
+    BuildContext context, {
+    required ProfileTab tab,
+    required int revision,
+    required String cidNumber,
+    required SquareSession? session,
+    required bool sessionReady,
+    required Future<SquareSession?> Function() onSessionExpired,
+    required void Function(SquareApiException) onAccessDenied,
+    required bool isSelf,
+    required bool refreshFailed,
+    required VoidCallback onChanged,
+  }) {
+    expect(cidNumber, _contactCidNumber);
+    return Center(key: ValueKey('existing-content-${tab.label}'));
+  }
+
+  @override
+  Future<void> warmLocalPosts(String cidNumber) async {}
+
+  @override
+  Future<void> syncOwnPosts(
+    SquareSession session,
+    bool Function() isCurrent,
+  ) async {}
+}
+
 class _PrivateContactProfileApi extends _FakeProfileApi {
   _PrivateContactProfileApi() : super(_profile);
 
@@ -1561,7 +1688,7 @@ class _PrivateContactProfileApi extends _FakeProfileApi {
     ServiceUserIdentity? contactUser,
   }) async => ProfileEntryRefreshResult(
     CitizenProfileLoadResult(
-      CitizenProfileCard(profile.toJson()),
+      contactCard ? CitizenProfileCard(profile.toJson()) : profile,
       CitizenProfileLoadStatus.updated,
     ),
     (await sessions.ensureContactSession())!,

@@ -264,7 +264,10 @@ class ProfileEntryRefreshResult {
   final SquareSession session;
 }
 
-bool _profileMatchesRegistry(ServiceUserIdentity target, SquareSession session) {
+bool _profileMatchesRegistry(
+  ServiceUserIdentity target,
+  SquareSession session,
+) {
   final viewer = session.userIdentity;
   return target.isValid &&
       viewer != null &&
@@ -2735,8 +2738,11 @@ class UserProfilePage extends StatefulWidget {
           await (page.currentUserContext ?? context.read<CurrentUserContext?>())
               ?.resolve();
       final viewer = identity?.cidNumber ?? await sessions.currentCitizenId();
-      if (viewer != page.cidNumber) {
-        final peer = page.contactIdentity;
+      final peer = page.contactIdentity;
+      final isSelf = peer == null
+          ? viewer == page.cidNumber
+          : identity?.binding?.userIdentity == peer;
+      if (!isSelf) {
         final session = peer == null
             ? await sessions.ensureSession()
             : await sessions.ensureContactSession();
@@ -2765,7 +2771,7 @@ class UserProfilePage extends StatefulWidget {
             if (_privacyDenied(error)) rethrow;
           }
         }
-        if (entryProfile == null) {
+        if (entryProfile == null || peer != null) {
           await api.requireProfileAccess(page.cidNumber, session);
         }
         await session.validateCurrent();
@@ -3489,12 +3495,12 @@ class _UserProfilePageState extends State<UserProfilePage>
   Future<SquareSession?> _resolveSession(bool refresh) async {
     final generation = _accessGeneration;
     final revision = _profileSecurity?.revision.value;
-    final resolution = widget.contactIdentity == null
-        ? await _sessionProvider.resolveSession(refresh: refresh)
-        : SquareSessionResolution(
-            SquareSessionStatus.ready,
-            session: await _sessionProvider.ensureContactSession(),
-          );
+    final SquareSessionResolution resolution;
+    if (widget.contactIdentity == null) {
+      resolution = await _sessionProvider.resolveSession(refresh: refresh);
+    } else {
+      resolution = await _resolveContactProfileSession(refresh);
+    }
     if (!mounted ||
         generation != _accessGeneration ||
         revision != _profileSecurity?.revision.value) {
@@ -3508,6 +3514,33 @@ class _UserProfilePageState extends State<UserProfilePage>
       });
     }
     return resolution.session;
+  }
+
+  Future<SquareSessionResolution> _resolveContactProfileSession(
+    bool refresh,
+  ) async {
+    try {
+      final session = await (refresh
+          ? _sessionProvider.refreshContactSession()
+          : _sessionProvider.ensureContactSession());
+      if (session == null) {
+        return const SquareSessionResolution(SquareSessionStatus.noWallet);
+      }
+      final peer = widget.contactIdentity!;
+      if (peer.cidNumber != widget.cidNumber ||
+          !_profileMatchesRegistry(peer, session)) {
+        throw const AccountSecurityException(
+          '当前联系人服务端归属已变化',
+          code: 'identityChanged',
+        );
+      }
+      return SquareSessionResolution(
+        SquareSessionStatus.ready,
+        session: session,
+      );
+    } on Object catch (error) {
+      return SquareSessionResolution.fromError(error);
+    }
   }
 
   /// 帖子请求收到 401 时清缓存并只重新握手一次；新 Session 仍由本页统一持有。 / When the post request receives 401, the cache is cleared and only shakes again once; the new Session is still held by this page.

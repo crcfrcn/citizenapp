@@ -995,7 +995,14 @@ class SquareSessionProvider implements MembershipSessionProvider {
   ///
   /// 仅供已经收到未授权响应的前台请求调用；普通首次加载仍走 [ensureSession] 的缓存与 / Only for front-end request calls that have received unauthorized responses; ordinary first loading still goes through the cache of [ensureSession] and
   /// in-flight 去重，避免把每次页面进入都放大成新的会话请求。 / In-flight de-weighting to avoid enlarging each page into a new session request.
-  Future<SquareSession?> refreshSession() async {
+  Future<SquareSession?> refreshSession() => _refreshSession();
+
+  Future<SquareSession?> refreshContactSession() =>
+      _refreshSession(allowWalletAuthorization: false);
+
+  Future<SquareSession?> _refreshSession({
+    bool allowWalletAuthorization = true,
+  }) async {
     final current = await _currentUser.resolve();
     if (current == null) return null;
     if (current.accountId.isEmpty) {
@@ -1005,7 +1012,10 @@ class SquareSessionProvider implements MembershipSessionProvider {
       );
     }
     _client.clearSession(current.accountId);
-    return ensureSession();
+    return _ensureSession(
+      allowWalletAuthorization: allowWalletAuthorization,
+      expectedAccountId: current.accountId,
+    );
   }
 
   /// 账户换绑时只由会话所有者清理准确账户的 CitizenServe 登录态。 / When changing the account, only the session owner cleans up the CitizenServe login state of the exact account.
