@@ -4,8 +4,14 @@ import 'dart:async';
 import 'package:citizen_system/session.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/user.dart'
-    show CitizenProfileApi, CitizenServiceGate, ProfileTab, UserProfileContent;
+    show
+        CitizenProfileApi,
+        CitizenServiceGate,
+        CurrentUserContext,
+        ProfileTab,
+        UserProfileContent;
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:language/language.dart';
 
 import 'api.dart';
@@ -318,7 +324,10 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
         oldWidget.category != widget.category ||
         oldWidget.postType != widget.postType ||
         oldWidget.mediaKind != widget.mediaKind ||
-        oldWidget.isSelf != widget.isSelf;
+        oldWidget.isSelf != widget.isSelf ||
+        (oldWidget.session != null &&
+            widget.session != null &&
+            oldWidget.session?.userIdentity != widget.session?.userIdentity);
     final incomingSessionChanged =
         _sessionKey(widget.session) != _sessionKey(_requestSession) ||
         oldWidget.sessionReady != widget.sessionReady;
@@ -346,11 +355,20 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
     var localHasContent = _posts.isNotEmpty;
     if (widget.isSelf && reloadLocal) {
       try {
+        final owner =
+            widget.session?.userIdentity ??
+            (await context.read<CurrentUserContext?>()?.resolve())
+                ?.binding
+                ?.userIdentity;
+        if (!mounted || generation != _loadGeneration) return;
+        final selectedCid = widget.cidNumber;
         final localCopies = await widget.api.fetchLocalPublishedPosts(
-          widget.cidNumber,
+          selectedCid,
         );
         final presentations = localCopies
-            .where((item) => item.cidNumber == widget.cidNumber)
+            .where(
+              (item) => item.cidNumber == selectedCid && item.owner == owner,
+            )
             .map(_localPresenter.present)
             .where(_matchesLocalFilters)
             .toList(growable: false);

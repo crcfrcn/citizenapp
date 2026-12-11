@@ -2352,12 +2352,13 @@ class IdentityBadgeSnapshotStore {
 /// 广场身份状态。 / Square identity status.
 ///
 /// 普通展示读取本地绑定及完整验真后保存的快照；该状态不能证明当前发布权限。 / The general display is the snapshot saved after reading the local binding and complete verification; this status cannot prove the current publishing permission.
-/// 实际发布必须由统一解析器完成链上双向绑定及身份有效性验真。 / The actual release must be completed by the unified parser to complete the two-way binding on the chain and identity validity verification.
+/// 发布资格由服务端会话和本地权益确认。
 class SquareIdentityState {
   const SquareIdentityState({
     required this.accountId,
     this.displayName,
     this.cidNumber,
+    this.userIdentity,
     this.walletIndex,
     this.accountAddress,
     this.signMode,
@@ -2367,6 +2368,7 @@ class SquareIdentityState {
   final String accountId;
   final String? displayName;
   final String? cidNumber;
+  final ServiceUserIdentity? userIdentity;
   final int? walletIndex;
   final String? accountAddress;
 
@@ -2412,7 +2414,7 @@ class SquareIdentityService {
   final CurrentUserContext _stateUserContext;
   final CitizenProfileCache? profileCache;
 
-  /// 广场与编辑页只读取本地身份；实际发布在动作服务调用统一验真入口。 / The square and editor read local identity only; actual publication invokes the shared verification entry point through the action service.
+  /// 广场与编辑页只读取本地身份；发布使用已登记的服务会话。 / The square and editor read local identity only; actual publication invokes the shared verification entry point through the action service.
   Future<SquareIdentityState> loadCurrent() async {
     final defaultAccount = (await _stateWalletState().result).defaultAccount;
     if (defaultAccount == null) return const SquareIdentityState(accountId: '');
@@ -2450,6 +2452,10 @@ class SquareIdentityService {
       accountId: identityAccountId,
       displayName: displayName,
       cidNumber: cidNumber,
+      userIdentity: current?.accountId == identityAccountId &&
+              current?.binding?.userIdentity?.cidNumber == cidNumber
+          ? current?.binding?.userIdentity
+          : null,
       walletIndex: defaultAccount.walletIndex,
       accountAddress: identityCc58,
       signMode: defaultAccount.signMode,

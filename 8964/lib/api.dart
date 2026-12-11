@@ -51,19 +51,12 @@ abstract class SquareFeedSource {
   });
 }
 
-abstract class SquarePublicationConfirmer {
-  /// 仅查询已发布事实；未知结果必须保留本机恢复记录，不得重新发交易。 / Only query the published facts; unknown results must keep the local recovery record, and the transaction must not be reissued.
-  Future<({SquarePost post, String blockHash, String txHash})>
-  readPublishedProof({required SquareSession session, required String postId});
-  Future<SquarePost> confirmPublishedPost({
+abstract class SquarePublicationService {
+  Future<SquarePublishReceipt> publishPost({
     required SquareSession session,
     required String postId,
-    required String blockHash,
-    required String txHash,
-    String? signerAccountId,
   });
 
-  /// 删除没有形成 finalized 发布事实的当前 CID 上传；服务端必须再次查链后决定。 / Delete the current CID upload that has not formed the finalized release fact; the server must check the chain again and make a decision.
   Future<void> abortUpload({
     required SquareSession session,
     required String uploadId,
@@ -82,7 +75,7 @@ abstract class SquarePostDeletionService {
 class SquareContentClient extends SquareApiClient
     implements
         SquareFeedSource,
-        SquarePublicationConfirmer,
+        SquarePublicationService,
         SquarePostDeletionService {
   SquareContentClient({super.baseUrl, super.httpClient});
 
@@ -91,7 +84,6 @@ class SquareContentClient extends SquareApiClient
   Future<List<SquarePreparedMediaUpload>> beginUpload({
     required SquareSession session,
     required String postId,
-    required String txHash,
     required Uint8List manifest,
     required SquarePostVisibility postVisibility,
   }) async {
@@ -99,7 +91,7 @@ class SquareContentClient extends SquareApiClient
         http.Request(
             'PUT',
             serviceUri(
-              '/8964/uploads/${Uri.encodeComponent(postId)}/manifest?tx_hash=$txHash&post_visibility=${postVisibility.name}',
+              '/8964/uploads/${Uri.encodeComponent(postId)}/manifest?post_visibility=${postVisibility.name}',
             ),
           )
           ..followRedirects = false
@@ -188,35 +180,58 @@ class SquareContentClient extends SquareApiClient
   }
 
   @override
-  Future<SquarePost> confirmPublishedPost({
+  Future<SquarePublishReceipt> publishPost({
     required SquareSession session,
     required String postId,
-    required String blockHash,
-    required String txHash,
-    String? signerAccountId,
   }) async {
-    final data = await postProtectedJson('/8964/posts/confirm', {
+    final data = await postProtectedJson('/8964/posts', {
       'post_id': postId,
-      'block_hash': blockHash,
-      'tx_hash': txHash,
-      if (signerAccountId != null && signerAccountId != session.accountId)
-        'signer_account_id': signerAccountId,
     }, session: session);
-    if (data['state'] == 'failed') {
-      throw const SquareApiException(
-        '发布交易最终失败，服务端正在清理本次上传',
-        errorCode: 'post_chain_failed',
-      );
+    final post = data['post'];
+    if (data['is_ok'] != true ||
+        post is! Map<String, dynamic> ||
+        post['post_id'] != postId ||
+        post['post_state'] != 'published' ||
+        _owner(post) != session.userIdentity) {
+      throw const SquareApiException('发布回执归属或状态不一致');
     }
-    final post = _publishedProof(
-      data,
-      postId,
-      session,
-      txHash: txHash,
-      blockHash: blockHash,
-    ).post;
-    CitizenProfileCache.invalidateReads(session.cidNumber);
-    return post;
+    final hash = requireExactResponseString(post, 'content_hash');
+    final category = post['post_category'];
+    final publishedAt = post['published_at'];
+    final storageUntil = post['storage_until'];
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hash) ||
+        !const {'normal', 'campaign'}.contains(category) ||
+        publishedAt is! int ||
+        storageUntil is! int ||
+        publishedAt <= 0 ||
+        storageUntil <= publishedAt ||
+        storageUntil > 9007199254740991) {
+      throw const SquareApiException('发布回执字段无效');
+    }
+    return SquarePublishReceipt(
+      postId: postId,
+      owner: session.userIdentity,
+      contentHash: hash,
+      postCategory: _parseCategory(category),
+      postType: _parsePostType(post['post_type']),
+      postVisibility: SquarePostVisibility.parse(post['post_visibility']),
+      publishedAt: publishedAt,
+      storageUntil: storageUntil,
+    );
+  }
+
+  static ServiceUserIdentity? _owner(Map<String, dynamic> post) =>
+      ServiceUserIdentity.fromJson({
+        'cid_number': post['cid_number'],
+        'chain_id': post['chain_id'],
+        'genesis_hash': post['genesis_hash'],
+      });
+
+  static ServiceUserIdentity? _readOwner(Map<String, dynamic> post) {
+    if (!post.containsKey('chain_id') && !post.containsKey('genesis_hash')) {
+      return null; // 历史展示记录不能作为本人副本的归属证明。
+    }
+    return _owner(post) ?? (throw const SquareApiException('帖子登记链归属不合法'));
   }
 
   @override
@@ -263,7 +278,7 @@ class SquareContentClient extends SquareApiClient
     final items = <SquareLocalPost>[];
     for (final post in rawItems) {
       if (post is! Map<String, dynamic> ||
-          post['cid_number'] != session.cidNumber) {
+          _owner(post) != session.userIdentity) {
         throw const SquareApiException('本人帖子归属不一致');
       }
       final postId = requireExactResponseString(post, 'post_id');
@@ -290,7 +305,8 @@ class SquareContentClient extends SquareApiClient
           SquareLocalPost(
             postId: postId,
             cidNumber: session.cidNumber,
-            accountId: requireExactResponseString(post, 'account_id'),
+            accountId: session.accountId,
+            owner: session.userIdentity,
             postCategory: requireExactResponseString(post, 'post_category'),
             postType: requireExactResponseString(post, 'post_type'),
             postVisibility: SquarePostVisibility.parse(
@@ -298,8 +314,7 @@ class SquareContentClient extends SquareApiClient
             ).name,
             manifestBytes: manifest.takeBytes(),
             contentHash: requireExactResponseString(post, 'content_hash'),
-            receiptId: requireExactResponseString(post, 'receipt_id'),
-            chainBlock: optionalResponseInt(post['chain_block']),
+            storageUntil: responseInt(post['storage_until']),
             publishedAt: responseInt(post['published_at']),
             postState: requireExactResponseString(post, 'post_state'),
           ),
@@ -359,55 +374,6 @@ class SquareContentClient extends SquareApiClient
     );
   }
 
-  /// 显式恢复读取服务器已确认的发布证明，不签名、不重新提交交易。 / The explicit recovery of reading the release certificate confirmed by the server does not sign or resubmit the transaction.
-  @override
-  Future<({SquarePost post, String blockHash, String txHash})>
-  readPublishedProof({
-    required SquareSession session,
-    required String postId,
-  }) async {
-    final data = await getProtectedJson(
-      '/8964/posts/${Uri.encodeComponent(postId)}',
-      session: session,
-    );
-    return _publishedProof(data, postId, session);
-  }
-
-  ({SquarePost post, String blockHash, String txHash}) _publishedProof(
-    Map<String, dynamic> data,
-    String postId,
-    SquareSession session, {
-    String? txHash,
-    String? blockHash,
-  }) {
-    final raw = data['post'];
-    if (raw is! Map<String, dynamic> ||
-        raw['post_id'] != postId ||
-        raw['cid_number'] != session.cidNumber ||
-        raw['post_state'] != 'published') {
-      throw const SquareApiException('发布证明归属或状态不一致');
-    }
-    final block = raw['block_hash'];
-    final tx = raw['tx_hash'];
-    if (block is! String ||
-        tx is! String ||
-        (blockHash != null && blockHash != block) ||
-        (txHash != null && txHash != tx) ||
-        !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(block) ||
-        !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(tx)) {
-      throw const SquareApiException('发布证明缺少区块或交易哈希');
-    }
-    final manifest = data['manifest'];
-    if (manifest is! Map<String, dynamic>) {
-      throw const SquareApiException('发布证明缺少清单');
-    }
-    return (
-      post: _parsePost(this, raw, manifest: manifest),
-      blockHash: block,
-      txHash: tx,
-    );
-  }
-
   /// 正文已由原始manifest验真；详情只提供下载位置，媒体声明仍必须逐项匹配manifest。 / The text has been verified by the original manifest; the details only provide the download location, and the media statement must still match the manifest item by item.
   Future<List<Map<String, dynamic>>> fetchPostMedia({
     required SquareSession session,
@@ -420,7 +386,8 @@ class SquareContentClient extends SquareApiClient
     final raw = data['post'];
     if (raw is! Map<String, dynamic> ||
         raw['post_id'] != post.postId ||
-        raw['cid_number'] != post.cidNumber ||
+        _owner(raw) != session.userIdentity ||
+        post.owner != session.userIdentity ||
         raw['content_hash'] != post.contentHash ||
         raw['media_items'] is! List) {
       throw const SquareApiException('媒体详情与本人发布事实不一致');
@@ -685,7 +652,10 @@ class SquareContentClient extends SquareApiClient
     return SquarePost(
       postId: requireResponseString(data, 'post_id'),
       author: SquareAuthor(
-        accountId: requireResponseString(data, 'account_id'),
+        accountId: data['account_id'] is String
+            ? data['account_id'] as String
+            : '',
+        userIdentity: _readOwner(data),
         cidNumber: data['cid_number']?.toString(),
         // 昵称与头像引用来自Worker的user_data作者投影；缺失时 / Nickname and avatar quoted from Worker's user_data author projection; when missing
         // Flutter 优先按作者永久 CID 稳定选择本地默认昵称和照片；纯访客才按账户兜底。 / Flutter selects stable local default nicknames and photos by the author's permanent CID first; only guests fall back to their account.
@@ -722,8 +692,7 @@ class SquareContentClient extends SquareApiClient
       ),
       mediaItems: mediaItems,
       contentHash: data['content_hash']?.toString(),
-      receiptId: data['receipt_id']?.toString(),
-      chainBlock: optionalResponseInt(data['chain_block']),
+      hasPublishedIdentity: data['post_state'] == 'published',
       // 竞选目标（预留）：Worker 暂未返回，待公民身份上链落地后填充。 / Campaign goal (reserved): Worker has not returned for the time being, and will be filled in after the citizenship is on-chain.
       campaignInstitutionCid: data['campaign_institution_cid']?.toString(),
       campaignPosition: data['campaign_position']?.toString(),

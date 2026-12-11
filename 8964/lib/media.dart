@@ -1828,7 +1828,7 @@ class _DigestSink implements Sink<Digest> {
   void close() {}
 }
 
-// 保留内容上传、处理状态与原收据确认流程。 / Upload the retained content, confirm the processing status and the original receipt confirmation process.
+// 复用素材处理、直传与上传校验。
 
 // 以当前会话准备Manifest和媒体上传，处理授权、实际用量及文件重试。 / Prepare Manifest and media upload with the current session, and process authorization, actual usage and file retry.
 
@@ -1878,6 +1878,10 @@ class SquarePreparedContent {
 typedef SquareSessionResolver =
     Future<SquareSession> Function(String accountId);
 
+/// 只消费已登记会话对应的服务端本地权益。未接入时不读取旧会员接口。
+typedef SquarePublishRulesLoader =
+    Future<SquareResourceAuthorization> Function(SquareSession session);
+
 abstract class SquareContentUploader {
   Future<SquareSession> resumeSession(
     String accountId,
@@ -1904,7 +1908,6 @@ abstract class SquareContentUploader {
   );
   Future<SquareUploadedContent> uploadPreparedContent(
     SquarePreparedContent prepared, {
-    required String txHash,
     void Function(SquarePublishStage stage)? onStage,
   });
 }
@@ -1917,16 +1920,16 @@ abstract interface class SquareMediaProcessingController {
 class SquareUploadService
     implements SquareContentUploader, SquareMediaProcessingController {
   SquareUploadService({
-    required SubscriptionService subscriptionService,
+    SquarePublishRulesLoader? loadRules,
     SquareContentClient? apiClient,
     SquareMediaProcessor? mediaProcessor,
   }) : _api = apiClient ?? SquareContentClient(),
        _mediaProcessor = mediaProcessor ?? SquareMediaProcessor(),
-       _subscriptionService = subscriptionService;
+       _loadRules = loadRules;
 
   final SquareContentClient _api;
   final SquareMediaProcessor _mediaProcessor;
-  final SubscriptionService _subscriptionService;
+  final SquarePublishRulesLoader? _loadRules;
 
   @override
   Future<SquareSession> resumeSession(
@@ -1953,10 +1956,24 @@ class SquareUploadService
     final session = await sessionForAccount(accountId);
     // 发布读取 CitizenServe 的资源授权与实际用量。 / Publish and read CitizenServe resource authorization and actual usage.
     // 与会员页/附件共用同一请求和结果；缺失或到期才读取，不每次强刷。 / Share the same request and result with member page/attachments; read only when missing or expired, not forcibly refreshed every time.
-    final membership = await _subscriptionService.authorizeResources(session);
+    final loadRules = _loadRules;
+    if (loadRules == null) {
+      throw const SquareApiException(
+        '广场本地会员权益尚不可用',
+        errorCode: 'square_local_entitlement_unavailable',
+      );
+    }
+    final membership = await MembershipAccess.squarePublicationRules(
+      session,
+      loadRules,
+    );
+    await session.validateCurrent();
     final plan = membership.plan;
     final usageState = membership.usageState;
-    if (plan == null || usageState == null) {
+    if (!membership.allowed ||
+        plan == null ||
+        usageState == null ||
+        membership.validUntil <= DateTime.now().millisecondsSinceEpoch) {
       throw const SquareApiException('需要有效会员才能发布广场内容');
     }
     final earlyError = validateSquarePostContent(
@@ -1980,13 +1997,17 @@ class SquareUploadService
     );
     SquareProcessedMediaBatch? processedMedia;
     try {
-      onStage?.call(SquarePublishStage.processingMedia);
-      processedMedia = await _mediaProcessor.process(
-        mediaDrafts: mediaDrafts,
-        membershipPlan: plan,
-      );
-      final finalMediaDrafts = processedMedia.mediaDrafts;
-      final derivatives = processedMedia.derivatives;
+      if (mediaDrafts.isNotEmpty) {
+        onStage?.call(SquarePublishStage.processingMedia);
+        processedMedia = await _mediaProcessor.process(
+          mediaDrafts: mediaDrafts,
+          membershipPlan: plan,
+        );
+      }
+      final finalMediaDrafts =
+          processedMedia?.mediaDrafts ?? const <SquareLocalMediaDraft>[];
+      final derivatives =
+          processedMedia?.derivatives ?? const <SquareMediaDerivative>[];
       if (derivatives.length != finalMediaDrafts.length) {
         throw const SquareApiException('本地媒体衍生图数量不一致');
       }
@@ -2123,7 +2144,6 @@ class SquareUploadService
   @override
   Future<SquareUploadedContent> uploadPreparedContent(
     SquarePreparedContent prepared, {
-    required String txHash,
     void Function(SquarePublishStage stage)? onStage,
   }) async {
     const store = SquareMediaStore();
@@ -2133,7 +2153,6 @@ class SquareUploadService
       final targets = await _api.beginUpload(
         session: session,
         postId: prepared.postId,
-        txHash: txHash,
         manifest: prepared.manifestBytes,
         postVisibility: prepared.postVisibility,
       );

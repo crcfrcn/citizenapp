@@ -8,7 +8,8 @@ import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizen_square/models.dart';
 import '../../chat/test/authentication.dart';
-import 'package:citizen_square/api.dart' show SquareContentClient, SquarePreparedMediaUpload;
+import 'package:citizen_square/api.dart'
+    show SquareContentClient, SquarePreparedMediaUpload;
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -44,10 +45,12 @@ void _registerSquareCircleApi() {
         userIdentity: ServiceUserIdentity(
           cidNumber: testMlsCidNumber,
           chainId: 'fixture-chain',
-          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+          genesisHash:
+              '0x0000000000000000000000000000000000000000000000000000000000000000',
         ),
 
-        accountId: '0x8888888888888888888888888888888888888888888888888888888888888888',
+        accountId:
+            '0x8888888888888888888888888888888888888888888888888888888888888888',
         expiresAt: 1800000000000,
         authenticateRequest: fakeMlsRequestHeaders,
       ),
@@ -76,7 +79,8 @@ void _registerSquareCircleApi() {
       userIdentity: ServiceUserIdentity(
         cidNumber: testMlsCidNumber,
         chainId: 'fixture-chain',
-        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        genesisHash:
+            '0x0000000000000000000000000000000000000000000000000000000000000000',
       ),
 
       accountId:
@@ -177,8 +181,6 @@ void _registerSquareFeedService() {
                 "post_type": "document",
                 "post_excerpt": "竞选公文摘要",
                 "content_hash": "0x1111",
-                "receipt_id": "sqr_001",
-                "chain_block": 88,
                 "published_at": 1800000000000,
                 "post_state": "published",
                 "post_visibility": "public",
@@ -217,7 +219,7 @@ void _registerSquareFeedService() {
       posts.posts.first.author.avatarKey,
       'profile/1111111111111111111111111111111111111111111111111111111111111111/avatar',
     );
-    expect(posts.posts.first.chainBlock, 88);
+    expect(posts.posts.first.hasPublishedIdentity, isTrue);
     expect(
       posts.posts.first.mediaItems.single.mediaKind,
       SquareMediaKind.image,
@@ -382,16 +384,12 @@ void _registerSquareFeedService() {
 
   test('原始清单接口只提交一次正文并解析精确媒体目标', () async {
     final raw = Uint8List.fromList(utf8.encode('{"text":"原件"}'));
-    final tx = '0x${'11' * 32}';
     final client = SquareContentClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((request) async {
         expect(request.method, 'PUT');
         expect(request.url.path, '/api/8964/uploads/sqp_test/manifest');
-        expect(request.url.queryParameters, {
-          'tx_hash': tx,
-          'post_visibility': 'public',
-        });
+        expect(request.url.queryParameters, {'post_visibility': 'public'});
         expect(request.bodyBytes, raw);
         return http.Response(
           jsonEncode({
@@ -420,7 +418,6 @@ void _registerSquareFeedService() {
       postVisibility: SquarePostVisibility.public,
       session: _session(),
       postId: 'sqp_test',
-      txHash: tx,
       manifest: raw,
     );
     expect(targets.map((e) => e.objectKey), [
@@ -514,13 +511,11 @@ void _registerSquareFeedService() {
             'items': [
               {
                 'post_id': 'sqp_self',
-                'cid_number': _session().cidNumber,
-                'account_id': _session().accountId,
+                ..._session().userIdentity.toJson(),
                 'post_category': 'normal',
                 'post_type': 'document',
                 'content_hash': contentHash,
-                'receipt_id': 'sqr_self',
-                'chain_block': 88,
+                'storage_until': 1800100000000,
                 'published_at': 1800000000000,
                 'post_state': 'published',
                 'post_visibility': 'public',
@@ -580,142 +575,64 @@ void _registerSquareFeedService() {
 }
 
 void _registerSquarePublishingApi() {
-  test('发布确认直接核对同一交易和正文，无额外详情查询', () async {
-    final paths = <String>[];
-    final hash = '11' * 32, block = '0x${'22' * 32}', tx = '0x${'33' * 32}';
-    final session = SquareSession(
-      deviceId: testMlsDeviceId,
-      sessionToken: 'synthetic',
-      userIdentity: ServiceUserIdentity(
-        cidNumber: testMlsCidNumber,
-        chainId: 'fixture-chain',
-        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
-      ),
-      accountId: testMlsAccountId,
-
-      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest: fakeMlsRequestHeaders,
-    );
-    final index = <String, dynamic>{
+  test('紧凑回执核对完整用户，发布只提交 ID，不补查详情', () async {
+    final session = _session();
+    final calls = <String>[];
+    final good = <String, dynamic>{
+      ...session.userIdentity.toJson(),
       'post_id': 'post',
-      'account_id': testMlsAccountId,
-      'cid_number': testMlsCidNumber,
       'post_category': 'normal',
       'post_type': 'document',
-      'post_title': null,
-      'post_excerpt': '摘要',
-      'content_hash': hash,
-      'receipt_id': 'receipt',
-      'chain_block': 1,
-      'block_hash': block,
-      'tx_hash': tx,
+      'content_hash': '11' * 32,
       'published_at': 1000,
+      'storage_until': 2000,
       'post_state': 'published',
       'post_visibility': 'public',
-      'media_items': <Object>[],
     };
-    final manifest = <String, dynamic>{
-      'schema': 'citizenapp.square.post',
-      'cid_number': testMlsCidNumber,
-      'post_type': 'document',
-      'text': '真实清单正文',
-      'media_items': <Object>[],
-    };
-    final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        paths.add('${request.method} ${request.url.path}');
-        return http.Response(
-          jsonEncode({'is_ok': true, 'post': index, 'manifest': manifest}),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
-    );
-    addTearDown(api.close);
-    final post = await api.confirmPublishedPost(
-      session: session,
-      postId: 'post',
-      blockHash: block,
-      txHash: tx,
-    );
-    expect(post.text, '真实清单正文');
-    expect(post.contentHash, hash);
-    expect(paths, ['POST /api/8964/posts/confirm']);
-    for (final bad in ['block', 'tx', 'schema', 'author', 'type', 'http']) {
-      final calls = <String>[];
-      final invalidIndex = {...index};
-      final invalidManifest = {...manifest};
-      switch (bad) {
-        case 'block':
-          invalidIndex['block_hash'] = '0x${'44' * 32}';
-        case 'tx':
-          invalidIndex['tx_hash'] = '0x${'44' * 32}';
-        case 'schema':
-          invalidManifest['schema'] = 'unknown';
-        case 'author':
-          invalidManifest['cid_number'] = 'other';
-        case 'type':
-          invalidManifest['post_type'] = 'article';
-      }
-      final invalid = SquareContentClient(
-        baseUrl: 'https://square.test/api',
-        httpClient: MockClient((request) async {
-          calls.add('${request.method} ${request.url.path}');
-          return http.Response(
-            jsonEncode({
-              'is_ok': true,
-              'post': invalidIndex,
-              'manifest': invalidManifest,
-            }),
-            bad == 'http' ? 503 : 200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }),
-      );
-      try {
-        await expectLater(
-          invalid.confirmPublishedPost(
-            session: session,
-            postId: 'post',
-            blockHash: block,
-            txHash: tx,
-          ),
-          throwsA(isA<SquareApiException>()),
-        );
-        expect(calls, ['POST /api/8964/posts/confirm']);
-      } finally {
-        invalid.close();
-      }
-    }
-    final old = SquareContentClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'is_ok': true,
-            'post': {...index, 'text': '旧内联正文'},
+    SquareContentClient client(Map<String, dynamic> post) =>
+        SquareContentClient(
+          baseUrl: 'https://square.test/api',
+          httpClient: MockClient((request) async {
+            calls.add('${request.method} ${request.url.path}');
+            expect(jsonDecode(request.body), {'post_id': 'post'});
+            return http.Response(
+              jsonEncode({'is_ok': true, 'post': post}),
+              200,
+            );
           }),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ),
-      ),
-    );
-    addTearDown(old.close);
-    await expectLater(
-      old.fetchPostDetail(session: session, postId: 'post'),
-      throwsA(isA<SquareApiException>()),
-    );
+        );
+    final api = client(good);
+    addTearDown(api.close);
+    final receipt = await api.publishPost(session: session, postId: 'post');
+    expect(receipt.owner, session.userIdentity);
+    expect(receipt.contentHash, '11' * 32);
+    expect(calls, ['POST /api/8964/posts']);
+    for (final bad in [
+      {'chain_id': 'wrong-chain'},
+      {'genesis_hash': '0x${'ff' * 32}'},
+      {'post_id': 'other'},
+      {'content_hash': 'bad'},
+      {'storage_until': 1000},
+      {'post_state': 'pending'},
+    ]) {
+      final invalid = client({...good, ...bad});
+      addTearDown(invalid.close);
+      await expectLater(
+        invalid.publishPost(session: session, postId: 'post'),
+        throwsA(isA<SquareApiException>()),
+      );
+    }
   });
 
-  test('上传签名绑定帖子、交易哈希和原始正文，complete只签空正文', () async {
+  test('上传证明绑定帖子和原始正文，complete只签空正文', () async {
     final requests = <http.Request>[];
     final session = SquareSession(
       sessionToken: 'ordinary',
       userIdentity: ServiceUserIdentity(
         cidNumber: testMlsCidNumber,
         chainId: 'fixture-chain',
-        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        genesisHash:
+            '0x0000000000000000000000000000000000000000000000000000000000000000',
       ),
 
       accountId: testMlsAccountId,
@@ -738,23 +655,18 @@ void _registerSquarePublishingApi() {
       }),
     );
     addTearDown(api.close);
-    final hash = '0x${'ab' * 32}';
     final raw = Uint8List.fromList(utf8.encode('{"text":"正文"}'));
     expect(
       await api.beginUpload(
         postVisibility: SquarePostVisibility.public,
         session: session,
         postId: 'post',
-        txHash: hash,
         manifest: raw,
       ),
       isEmpty,
     );
     expect(requests.single.url.path, '/api/8964/uploads/post/manifest');
-    expect(requests.single.url.queryParameters, {
-      'tx_hash': hash,
-      'post_visibility': 'public',
-    });
+    expect(requests.single.url.queryParameters, {'post_visibility': 'public'});
     expect(requests.single.bodyBytes, raw);
     expect(await api.completeUpload(session: session, postId: 'post'), isTrue);
     expect(requests.last.url.path, '/api/8964/uploads/post/complete');

@@ -313,6 +313,7 @@ final class MembershipResourceGate implements SquareResourceGate {
     final current = scope;
     final plan = switch (operation) {
       'chat' => MembershipAccess._authorizedPlan(session),
+      'square' || 'square_feed' || 'square_post' || 'square_publish' || 'media' => null,
       'contacts' || 'card' || 'card_avatar' => null,
       _ => MembershipAccess._lightPlan(session),
     };
@@ -696,19 +697,9 @@ membershipRequestPolicy(
         ? 'square_feed'
         : RegExp(r'^/8964/posts/[^/]+$').hasMatch(path) && method == 'GET'
         ? 'square_post'
-        : path.endsWith('/confirm')
+        : path == '/8964/posts' && method == 'POST'
         ? 'square_publish'
         : 'square';
-  }
-  if (path == '/8964/uploads' && method == 'POST') {
-    final data = jsonDecode(body()) as Map<String, dynamic>;
-    final media = data['media_items'] as List;
-    costs['storage_bytes'] =
-        (data['manifest_bytes'] as int) +
-        media.fold<int>(
-          0,
-          (n, v) => n + (v['byte_size'] as int) + (v['preview_bytes'] as int),
-        );
   }
   if (operation == 'profile_asset' || operation == 'card_avatar') {
     actions['profile_read'] = const {};

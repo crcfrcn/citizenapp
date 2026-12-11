@@ -11,6 +11,7 @@ import 'package:citizen_storage/social.dart'
     as social_store
     show Cleanup, Draft, Media, Publish;
 import 'package:citizen_system/theme.dart';
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:flutter/material.dart';
 import 'package:isar_community/isar.dart';
 import 'package:language/language.dart';
@@ -346,6 +347,7 @@ class SquareComposeDraft {
   const SquareComposeDraft({
     required this.draftId,
     required this.cidNumber,
+    this.owner,
     required this.postType,
     this.postVisibility = SquarePostVisibility.public,
     this.title,
@@ -357,8 +359,9 @@ class SquareComposeDraft {
 
   final String draftId;
 
-  /// 草稿永久属于 CID；发布时再读取该 CID 当前绑定账户完成签名与付款。 / The draft is permanently owned by CID; read the CID's currently linked account when publishing to complete signing and payment.
+  /// 新草稿记录完整服务端用户；旧草稿可缺少登记链。
   final String cidNumber;
+  final ServiceUserIdentity? owner;
   final SquarePostType postType;
   final SquarePostVisibility postVisibility;
   final String? title;
@@ -392,6 +395,7 @@ class SquareComposeDraft {
     return SquareComposeDraft(
       draftId: draftId,
       cidNumber: cidNumber,
+      owner: owner,
       postType: postType,
       postVisibility: postVisibility ?? this.postVisibility,
       title: title,
@@ -405,6 +409,7 @@ class SquareComposeDraft {
   Map<String, Object?> toJson() => {
     'draft_id': draftId,
     'cid_number': cidNumber,
+    if (owner != null) 'owner': owner!.toJson(),
     'post_type': postType.workerValue,
     'post_visibility': postVisibility.name,
     if (title != null) 'title': title,
@@ -442,9 +447,15 @@ class SquareComposeDraft {
         (rawSections != null && rawSections is! List)) {
       throw const FormatException('草稿主键或时间不合法');
     }
+    final rawOwner = json['owner'];
+    final owner = ServiceUserIdentity.fromJson(rawOwner);
+    if (rawOwner != null && (owner == null || owner.cidNumber != cidNumber)) {
+      throw const FormatException('草稿登记链归属不一致');
+    }
     return SquareComposeDraft(
       draftId: draftId,
       cidNumber: cidNumber,
+      owner: owner,
       postType: _postTypeFromJson(json['post_type']),
       postVisibility: SquarePostVisibility.parse(json['post_visibility']),
       title: json['title']?.toString(),
@@ -563,6 +574,11 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
   @override
   Future<void> save(SquareComposeDraft draft) async {
     _validateIdentity(cidNumber: draft.cidNumber, draftId: draft.draftId);
+    if (draft.owner != null &&
+        (draft.owner?.isValid != true ||
+            draft.owner?.cidNumber != draft.cidNumber)) {
+      throw const SquareComposeDraftStoreException('草稿登记链归属不一致');
+    }
     if (draft.updatedAt <= 0) {
       throw const SquareComposeDraftStoreException('草稿时间不合法');
     }
@@ -620,7 +636,13 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
       final existing = await isar
           .collection<social_store.Draft>()
           .getByCidNumberDraftId(prepared.cidNumber, prepared.draftId);
-      if (existing != null) prepared.rowId = existing.rowId;
+      if (existing != null) {
+        if (existing.chainId != prepared.chainId ||
+            existing.genesisHash != prepared.genesisHash) {
+          throw const SquareComposeDraftStoreException('旧草稿归属无法确认，已保留原件');
+        }
+        prepared.rowId = existing.rowId;
+      }
       await isar.collection<social_store.Draft>().putByCidNumberDraftId(
         prepared,
       );
@@ -796,6 +818,8 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
     final json = draft.toJson();
     return social_store.Draft()
       ..cidNumber = draft.cidNumber
+      ..chainId = draft.owner?.chainId
+      ..genesisHash = draft.owner?.genesisHash
       ..draftId = draft.draftId
       ..postType = draft.postType.workerValue
       ..postVisibility = draft.postVisibility.name
@@ -838,6 +862,12 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
       return SquareComposeDraft.fromJson(<String, dynamic>{
         'draft_id': entity.draftId,
         'cid_number': entity.cidNumber,
+        if (entity.chainId != null || entity.genesisHash != null)
+          'owner': {
+            'cid_number': entity.cidNumber,
+            'chain_id': entity.chainId,
+            'genesis_hash': entity.genesisHash,
+          },
         'post_type': entity.postType,
         'post_visibility': entity.postVisibility,
         if (entity.title != null) 'title': entity.title,
@@ -857,6 +887,8 @@ class SquareComposeDraftStore implements SquareComposeDraftRepository {
       social_store.Draft()
         ..rowId = source.rowId
         ..cidNumber = source.cidNumber
+        ..chainId = source.chainId
+        ..genesisHash = source.genesisHash
         ..draftId = source.draftId
         ..postType = source.postType
         ..postVisibility = source.postVisibility
@@ -898,10 +930,12 @@ class DraftsPage extends StatefulWidget {
     super.key,
     required this.cidNumber,
     required this.postType,
+    this.owner,
     this.store,
   });
 
   final String cidNumber;
+  final ServiceUserIdentity? owner;
   final SquarePostType postType;
   final SquareComposeDraftRepository? store;
 
@@ -943,7 +977,10 @@ class _DraftsPageState extends State<DraftsPage> {
         .then(
           (drafts) => drafts
               .where(
-                (draft) => draft.cidNumber == cid && draft.postType == type,
+                (draft) =>
+                    draft.cidNumber == cid &&
+                    draft.postType == type &&
+                    draft.owner == widget.owner,
               )
               .toList(growable: false),
         );

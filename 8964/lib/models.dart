@@ -1,5 +1,6 @@
 // 帖子、作者、发布范围与媒体共用的数据模型。
 
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_user/user.dart' show ProfilePresentation;
 
 // 定义帖子、媒体、评论和信息流的原业务模型。 / Define the original business model of posts, media, comments and information flow.
@@ -8,7 +9,7 @@ import 'package:citizen_user/user.dart' show ProfilePresentation;
 
 /// 广场前端模型。 / Square front-end model.
 ///
-/// 广场正文和媒体最终统一进入 R2；链上只记录发布索引、内容哈希和存储回执。 / The square text and media are finally unified into R2; only the release index, content hash and storage receipt are recorded on the chain.
+/// 广场正文和媒体进入 R2，发布索引和内容哈希由服务端确认。 / The server confirms publication metadata and the content digest.
 enum SquareFeedKind {
   recommended('推荐', 'recommended'),
   circle('公民圈', 'circle'),
@@ -59,7 +60,7 @@ enum SquarePostCategory {
 
 /// 用户在广场发布入口选择的唯一内容类型。 / The only content type selected by the user at the entrance of the square.
 ///
-/// [SquarePostCategory] 是 runtime 按发布者身份派生的普通/竞选分类，二者正交； / [SquarePostCategory] is a general/election classification derived from the identity of the publisher of runtime, and the two are orthogonal;
+/// [SquarePostCategory] 是服务端按发布者身份派生的普通／竞选分类。 / [SquarePostCategory] is a general/election classification derived from the identity of the publisher of runtime, and the two are orthogonal;
 /// 客户端只能选择本枚举，不能选择或伪造发布分类。 / The client can only select this enumeration, and cannot select or falsify the publication classification.
 enum SquarePostType {
   document('公文', 'document'),
@@ -84,15 +85,12 @@ enum SquareMediaKind {
 
 enum SquarePublishStage {
   idle('待发布'),
-  checkingBalance('校验余额'),
-  signingIn('钱包登录'),
+  signingIn('检查服务会话'),
   processingMedia('处理媒体'),
   preparingStorage('准备存储'),
-  submittingChain('扣费入块'),
-  waitingInBlock('等待入块'),
   uploadingMedia('上传媒体'),
   completingStorage('确认存储'),
-  confirmingPost('发布可见'),
+  confirmingPost('提交发布'),
   completed('已发布');
 
   const SquarePublishStage(this.label);
@@ -104,6 +102,7 @@ class SquareAuthor {
   const SquareAuthor({
     required this.accountId,
     this.cidNumber,
+    this.userIdentity,
     this.displayName,
     this.avatarKey,
     this.cidLevel,
@@ -113,6 +112,7 @@ class SquareAuthor {
 
   final String accountId;
   final String? cidNumber;
+  final ServiceUserIdentity? userIdentity;
   final String? displayName;
 
   /// 作者头像对象键（profile.json 的 avatar_key）；缺失或读取失败时由 / The author's avatar object key (avatar_key of profile.json); missing or failed to read by
@@ -320,6 +320,7 @@ class SquarePost {
     this.campaignInstitutionCid,
     this.campaignPosition,
     this.isLocal = false,
+    this.hasPublishedIdentity = false,
     this.postVisibility = SquarePostVisibility.public,
   });
 
@@ -327,11 +328,12 @@ class SquarePost {
 
   /// 仅表示展示来源，不能用于写操作身份授权。 / It only indicates the display source and cannot be used for writing operation identity authorization.
   final bool isLocal;
+  final bool hasPublishedIdentity;
   final SquareAuthor author;
   final SquarePostCategory postCategory;
   final SquarePostVisibility postVisibility;
 
-  /// 用户选择的发布类型；普通/竞选分类由 runtime 独立派生。 / The release type selected by the user; the general/campaign classification is independently derived from runtime.
+  /// 用户选择的发布类型；普通／竞选分类由服务端派生。 / The release type selected by the user; the general/campaign classification is independently derived from runtime.
   final SquarePostType postType;
 
   /// 文章标题；公文和视频为空。 / The title of the article; the official document and video are empty.
@@ -355,6 +357,29 @@ class SquarePost {
 
   /// 竞选目标岗位；竞选卡头部有值时展示（如"市长候选人"），Worker 暂未回传则为空只显时间。 / The target position of the campaign; it is displayed when the head of the campaign card is valuable (such as "mayor candidate"), and if the Worker is not returned for the time being, it is empty and only the time is displayed.
   final String? campaignPosition;
+}
+
+/// 服务端发布回执。正文和媒体仍使用本次已保存的原始清单。
+class SquarePublishReceipt {
+  const SquarePublishReceipt({
+    required this.postId,
+    required this.owner,
+    required this.contentHash,
+    required this.postCategory,
+    required this.postType,
+    required this.postVisibility,
+    required this.publishedAt,
+    required this.storageUntil,
+  });
+
+  final String postId;
+  final ServiceUserIdentity owner;
+  final String contentHash;
+  final SquarePostCategory postCategory;
+  final SquarePostType postType;
+  final SquarePostVisibility postVisibility;
+  final int publishedAt;
+  final int storageUntil;
 }
 
 /// 评论/回复唯一客户端模型；已删除正文必须为空，坏响应不能冒充空评论列表。 / Comment/reply unique client model; the deleted body must be empty, and bad responses cannot be impersonated as an empty comment list.

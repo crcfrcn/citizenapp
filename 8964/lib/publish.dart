@@ -1,17 +1,11 @@
-// 发布菜单、统一发布页、交易编排与发布服务。
+// 发布菜单、统一发布页与服务端发布编排。
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:citizen_chain/service.dart';
-import 'package:citizen_citizen/data.dart' show PalletRegistry;
-import 'package:citizen_membership/membership.dart';
-import 'package:citizen_chain/subscription.dart';
 import 'package:citizen_system/session.dart'
-    show SquareApiException, SquareSession;
-import 'package:citizen_system/sign.dart';
+    show ServiceUserIdentity, SquareApiException, SquareSession;
 import 'package:citizen_square/article.dart';
 import 'package:citizen_square/draft.dart';
 import 'package:citizen_square/media.dart';
@@ -22,16 +16,11 @@ import 'package:citizen_system/log.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_square/api.dart'
-    show SquareContentClient, SquarePublicationConfirmer;
+    show SquareContentClient, SquarePublicationService;
 import 'package:citizen_user/user.dart' show CurrentUserContext;
 import 'package:citizen_user/user.dart' show SquareSessionProvider;
 import 'package:citizen_user/user.dart'
-    show
-        FinalizedIdentity,
-        FinalizedIdentityResolver,
-        SquareIdentityService,
-        SquareIdentityState,
-        selectCidSigner;
+    show SquareIdentityService, SquareIdentityState;
 import 'package:citizen_user/user.dart'
     show CitizenProfileCache, CitizenProfileMediaCache;
 import 'package:citizen_user/user.dart' show ProfileAvatar;
@@ -40,455 +29,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:language/language.dart';
 import 'package:provider/provider.dart';
-
-// 通过原链调用发布内容，保留交易结果与事件确认。 / Publish content through original chain calls, retaining transaction results and event confirmation.
-
-// 准备广场发布链调用，关联本次签名并核对准确最终执行结果。 / Prepare to publish the chain call on the plaza, associate this signature and verify the accurate final execution result.
-
-class SquareChainPublishedResult {
-  const SquareChainPublishedResult({
-    required this.txHash,
-    required this.blockHash,
-    this.failed = false,
-  });
-
-  final String txHash;
-  final String blockHash;
-  final bool failed;
-}
-
-class SquareChainPublishException implements Exception {
-  const SquareChainPublishException(
-    this.message, {
-    required this.canAbortUpload,
-  });
-
-  final String message;
-
-  /// 只有 finalized ExtrinsicFailed 等确定未写入 SquarePosts 的结果才允许清理上传。 / Only finalized ExtrinsicFailed results that are confirmed not to be written to SquarePosts allow for cleanup of uploads.
-  final bool canAbortUpload;
-
-  @override
-  String toString() => message;
-}
-
-abstract class SquarePostChainPublisher {
-  Future<SquareChainPublishedResult> publishPost({
-    required Uint8List signerPublicKey,
-    required String postId,
-    required SquarePostType postType,
-    required String contentHashHex,
-    required String receiptId,
-    required Future<String?> Function(
-      CitizenTransactionExternalSigningPending pending,
-    )
-    externalSigning,
-    void Function(String txHash)? onSigned,
-  });
-  Future<SquareChainPublishedResult?> recoverPost({
-    required String accountId,
-    required String postId,
-    required SquarePostType postType,
-    required String contentHash,
-    required String receiptId,
-  });
-}
-
-class SquareChainService implements SquarePostChainPublisher {
-  SquareChainService({
-    CitizenSdk? chain,
-    CitizenSdk? transactions,
-    CitizenIdentityChainReader? identityChainReader,
-    Future<CitizenBlockRef> Function()? getFinalizedHead,
-    Future<CitizenRuntimeContext> Function(CitizenBlockRef)? getRuntimeContext,
-    Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)?
-    getStorage,
-    Future<List<Uint8List?>> Function(
-      CitizenBlockRef block,
-      List<Uint8List> keys,
-    )?
-    getStorageBatch,
-    Future<CitizenPreparedTransaction> Function(
-      Uint8List sourceAccountId,
-      Uint8List callData,
-    )?
-    prepareTransaction,
-    Future<CitizenTransactionExecution> Function(String preparationId)?
-    executePreparedTransaction,
-    Future<void> Function(String executionId)?
-    cancelPreparedTransactionExecution,
-    Future<CitizenTransactionExecutionCompleted> Function(
-      String executionId,
-      String response,
-    )?
-    consumePreparedTransactionQrResponse,
-    Stream<CitizenSdkEvent>? events,
-    CitizenHistoryReader? getHistory,
-  }) : _events = events ?? transactions?.events,
-       _getHistory = getHistory ?? transactions?.getTransactionHistory,
-       _identityChainReader =
-           identityChainReader ??
-           CitizenIdentityChainReader(
-             chain: chain,
-             getFinalizedHead: getFinalizedHead,
-             getRuntimeContext: getRuntimeContext,
-             getStorageBatch: getStorageBatch,
-             getStorage: getStorage,
-           ),
-       _getFinalizedHead =
-           getFinalizedHead ??
-           chain?.getFinalizedHead ??
-           (() => throw StateError('未配置getFinalizedHead')),
-       _getRuntimeContext =
-           getRuntimeContext ??
-           chain?.getRuntimeContext ??
-           ((block) => throw StateError('未配置getRuntimeContext')),
-       _getStorage =
-           getStorage ??
-           chain?.getStorage ??
-           ((CitizenBlockRef block, Uint8List key) =>
-               throw StateError('未配置getStorage')),
-       _getStorageBatch =
-           getStorageBatch ??
-           chain?.getStorageBatch ??
-           ((CitizenBlockRef block, List<Uint8List> keys) =>
-               throw StateError('未配置getStorageBatch')),
-       _prepareTransaction =
-           prepareTransaction ??
-           transactions?.prepareTransaction ??
-           ((Uint8List sourceAccountId, Uint8List callData) =>
-               throw StateError('未配置prepareTransaction')),
-       _executePreparedTransaction =
-           executePreparedTransaction ??
-           transactions?.executePreparedTransaction ??
-           ((String preparationId) =>
-               throw StateError('未配置executePreparedTransaction')),
-       _cancelPreparedTransactionExecution =
-           cancelPreparedTransactionExecution ??
-           transactions?.cancelPreparedTransactionExecution ??
-           ((String executionId) =>
-               throw StateError('未配置cancelPreparedTransactionExecution')),
-       _consumePreparedTransactionQrResponse =
-           consumePreparedTransactionQrResponse ??
-           transactions?.consumePreparedTransactionQrResponse ??
-           ((String executionId, String response) =>
-               throw StateError('未配置consumePreparedTransactionQrResponse'));
-  final Future<CitizenBlockRef> Function() _getFinalizedHead;
-  final Future<CitizenRuntimeContext> Function(CitizenBlockRef)
-  _getRuntimeContext;
-  final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
-  _getStorage;
-  final Future<List<Uint8List?>> Function(
-    CitizenBlockRef block,
-    List<Uint8List> keys,
-  )
-  _getStorageBatch;
-  final Future<CitizenPreparedTransaction> Function(
-    Uint8List sourceAccountId,
-    Uint8List callData,
-  )
-  _prepareTransaction;
-  final Future<CitizenTransactionExecution> Function(String preparationId)
-  _executePreparedTransaction;
-  final Future<void> Function(String executionId)
-  _cancelPreparedTransactionExecution;
-  final Future<CitizenTransactionExecutionCompleted> Function(
-    String executionId,
-    String response,
-  )
-  _consumePreparedTransactionQrResponse;
-
-  final CitizenIdentityChainReader _identityChainReader;
-
-  final Stream<CitizenSdkEvent>? _events;
-  final CitizenHistoryReader? _getHistory;
-
-  static String _hash(String s) => s.startsWith('0x') ? s : '0x$s';
-  Future<CitizenTransactionHistoryRecord?> _matching(
-    String account,
-    String call,
-  ) async {
-    final history = await _getHistory?.call(limit: 4);
-    if (history == null) return null;
-    for (final record in history.records) {
-      if (record.sourceAccountId == account &&
-          _hash(record.callDataHash) == _hash(call)) {
-        return record;
-      }
-    }
-    return null;
-  }
-
-  @override
-  Future<SquareChainPublishedResult?> recoverPost({
-    required String accountId,
-    required String postId,
-    required SquarePostType postType,
-    required String contentHash,
-    required String receiptId,
-  }) async {
-    final call = buildPublishPostCallData(
-      postId: postId,
-      postType: postType,
-      contentHashHex: contentHash,
-      receiptId: receiptId,
-    );
-    final record = await _matching(
-      accountId,
-      hexEncode(CitizenScale.blake2b256(call)),
-    );
-    if (record == null) return null;
-    final finalBlock = record.execution?.block.hash;
-    return SquareChainPublishedResult(
-      txHash: _hash(record.transactionHash),
-      blockHash: finalBlock ?? '',
-      failed: record.status == CitizenTransactionHistoryStatus.finalizedFailed,
-    );
-  }
-
-  static const int palletIndex = PalletRegistry.squarePallet;
-  static const int publishPostCallIndex = PalletRegistry.publishPostCall;
-  static const int maxPostIdBytes = 64;
-  static const int maxStorageReceiptIdBytes = 96;
-
-  @override
-  Future<SquareChainPublishedResult> publishPost({
-    required Uint8List signerPublicKey,
-    required String postId,
-    required SquarePostType postType,
-    required String contentHashHex,
-    required String receiptId,
-    required Future<String?> Function(
-      CitizenTransactionExternalSigningPending pending,
-    )
-    externalSigning,
-    void Function(String txHash)? onSigned,
-  }) async {
-    final callData = buildPublishPostCallData(
-      postId: postId,
-      postType: postType,
-      contentHashHex: contentHashHex,
-      receiptId: receiptId,
-    );
-    final prepared = await _prepareTransaction(signerPublicKey, callData);
-    String? observed;
-    var closed = false;
-    void signed(String hash) {
-      if (closed || observed != null) return;
-      observed = hash;
-      onSigned?.call(hash);
-    }
-
-    final events = _events;
-    final getHistory = _getHistory;
-    // 同一准备标识观察 SDK 已持久化的本次签名，上传仍由广场决定。 / The signature of the same prepared identifier observation SDK that has been persisted this time is uploaded by the Square, as decided.
-    final listener = onSigned == null || events == null || getHistory == null
-        ? null
-        : watchCitizenPreparedTransaction(
-            prepared: prepared,
-            events: events,
-            getHistory: getHistory,
-          ).listen(
-            (record) => signed(_hash(record.transactionHash)),
-            onError: (Object _) {
-              // 最终回执仍交付同一哈希。观察失败由原发布流程处理。 / The final receipt is still delivered with the same hash. The failure to observe will be handled by the original publishing process.
-            },
-          );
-    try {
-      final completed = await completeCitizenTransaction(
-        await _executePreparedTransaction(prepared.preparationId),
-        requestResponse: externalSigning,
-        consumeResponse: _consumePreparedTransactionQrResponse,
-        cancelExecution: _cancelPreparedTransactionExecution,
-      );
-      if (completed == null) {
-        throw const SquareChainPublishException(
-          '广场发布签名已取消',
-          canAbortUpload: true,
-        );
-      }
-      final hash = _hash(hexEncode(completed.transactionHash));
-      if (observed != null && observed != hash) {
-        throw const SquareChainPublishException(
-          '签名和最终交易哈希不一致',
-          canAbortUpload: false,
-        );
-      }
-      signed(hash);
-      final execution = completed.execution;
-      if (execution == null ||
-          completed.resolution == CitizenTransactionResolution.poolRejected) {
-        throw const SquareChainPublishException(
-          '交易最终结果未确定',
-          canAbortUpload: false,
-        );
-      }
-      // 成功或失败都上报同一最终区块。广场状态由服务端独立验证。 / Both success and failure are reported to the same final block. The plaza status is independently verified by the server.
-      return SquareChainPublishedResult(
-        txHash: hash,
-        blockHash: execution.block.hash,
-        failed:
-            completed.resolution ==
-            CitizenTransactionResolution.finalizedFailed,
-      );
-    } finally {
-      closed = true;
-      await listener?.cancel();
-    }
-  }
-
-  Future<String?> fetchNormalCitizenCidNumber(String accountId) async {
-    final identity = await _identityChainReader.readByAccountId(accountId);
-    // 广场普通帖子只要求 active CID；匿名已注册同样拥有稳定的 CID 归属。 / Ordinary posts on the forum only require active CID; anonymous users registered with a similarly stable CID belong.
-    return identity?.cidNumber;
-  }
-
-  /// 读链上身份档：有效投票身份的 cid + 是否竞选公民。 / Read the identity file on the chain: cid of valid voting identity + whether to run for citizenship.
-  /// cid_level = visitor（无有效投票身份）/ voting / candidate（另有候选记录）。 / cid_level = visitor (no valid voting identity) / voting / candidate (there are other candidate records).
-  Future<({String? cidNumber, String identityLevel})> fetchIdentity(
-    String accountId,
-  ) async {
-    final identity = await _identityChainReader.readByAccountId(accountId);
-    // 匿名已注册仍暴露 CID 作为帖子归属，但不升级投票/竞选身份徽章。 / Anonymous registered users still expose CID as post attribution, but do not upgrade voting/election identity badges.
-    final voting = identity?.votingIdentity;
-    if (voting == null || !votingIdentityIsActive(voting)) {
-      return (cidNumber: identity?.cidNumber, identityLevel: 'visitor');
-    }
-    return (
-      cidNumber: identity!.cidNumber,
-      identityLevel: identity.candidateIdentity != null
-          ? 'candidate'
-          : 'voting',
-    );
-  }
-
-  /// 读链上平台会员某档月价：`PlatformPrice[level]`（u128 分，OptionQuery）。 / Read the monthly price of a certain category of Platform member on the chain: `PlatformPrice[level]` (u128 points, OptionQuery).
-  /// 平台价链上单源（治理设置），未设该档返回 null，页面据此显示占位。 / The source of the order on the platform price chain (governance setting), if not set, returns null, and the page displays a placeholder based on this.
-  Future<int?> fetchPlatformPriceFen(String level) async {
-    final finalized = await _getFinalizedHead();
-    final runtime = await _getRuntimeContext(finalized);
-    final data = await _getStorage(
-      finalized,
-      _platformPriceKey(runtime, level),
-    );
-    return decodePlatformPriceFen(data);
-  }
-
-  /// 一次批量读三档平台价（自由/民主/薪火），会员页据此逐档展示；缺档不入表。 / Read the platform prices of three files in bulk at once (freedom/democracy/salary), and the member page will display them one by one according to this; missing files will not be included in the table.
-  Future<Map<String, int>> fetchAllPlatformPrices({
-    bool forceFresh = false,
-  }) async {
-    const levels = ['freedom', 'democracy', 'spark'];
-    final finalized = await _getFinalizedHead();
-    final runtime = await _getRuntimeContext(finalized);
-    final values = await _getStorageBatch(finalized, [
-      for (final level in levels) _platformPriceKey(runtime, level),
-    ]);
-    final prices = <String, int>{};
-    for (var index = 0; index < levels.length; index++) {
-      final level = levels[index];
-      final fen = decodePlatformPriceFen(values[index]);
-      if (fen != null) prices[level] = fen;
-    }
-    return prices;
-  }
-
-  static Uint8List _platformPriceKey(
-    CitizenRuntimeContext runtime,
-    String level,
-  ) => runtime.storageKey('Square', 'PlatformPrice', [
-    SubscriptionChain.membershipLevelVariant(level),
-  ]);
-
-  /// 解码 `PlatformPrice` 值：u128 小端 16 字节 → int（分级金额在 int 安全范围）。 / Decode the `PlatformPrice` value: u128 little-endian 16 bytes → int (the tiered amount is within the int safe range).
-  /// 未设（null）或字节不足返回 null。 / Returns null if not set (null) or if there are insufficient bytes.
-  @visibleForTesting
-  static int? decodePlatformPriceFen(Uint8List? data) {
-    if (data == null || data.length < 16) return null;
-    return CitizenScale.readUnsigned(data, 0, 16).toInt();
-  }
-
-  @visibleForTesting
-  static Uint8List buildPublishPostCallData({
-    required String postId,
-    required SquarePostType postType,
-    required String contentHashHex,
-    required String receiptId,
-  }) {
-    final postIdBytes = Uint8List.fromList(utf8.encode(postId.trim()));
-    if (postIdBytes.isEmpty || postIdBytes.length > maxPostIdBytes) {
-      throw ArgumentError('post_id 长度需在 1..=$maxPostIdBytes 字节');
-    }
-
-    final receiptBytes = Uint8List.fromList(utf8.encode(receiptId.trim()));
-    if (receiptBytes.isEmpty ||
-        receiptBytes.length > maxStorageReceiptIdBytes) {
-      throw ArgumentError(
-        'storage_receipt_id 长度需在 1..=$maxStorageReceiptIdBytes 字节',
-      );
-    }
-
-    final contentHash = hexDecode(contentHashHex);
-    if (contentHash.length != 32 || contentHash.every((byte) => byte == 0)) {
-      throw ArgumentError('content_hash 必须是非零 32 字节 sha256 hex');
-    }
-    final output = CitizenScaleWriter();
-    output.pushByte(palletIndex);
-    output.pushByte(publishPostCallIndex);
-    writeCompactBytes(output, postIdBytes);
-    output.pushByte(postType.index);
-    output.write(contentHash);
-    writeCompactBytes(output, receiptBytes);
-    return output.toBytes();
-  }
-
-  @visibleForTesting
-  static bool votingIdentityIsActive(Uint8List data, {int? today}) {
-    try {
-      if (!CitizenIdentityChainReader.votingIdentityLayoutIsValid(data)) {
-        return false;
-      }
-      var offset = 0;
-      final validFrom = CitizenScale.readUnsigned(data, offset, 4).toInt();
-      offset += 4;
-      final validUntil = CitizenScale.readUnsigned(data, offset, 4).toInt();
-      offset += 4;
-      final citizenStatus = data[offset];
-      if (citizenStatus != 0) return false;
-      final beijingNow = DateTime.now().toUtc().add(const Duration(hours: 8));
-      final currentDate =
-          today ??
-          beijingNow.year * 10000 + beijingNow.month * 100 + beijingNow.day;
-      return currentDate >= validFrom && currentDate <= validUntil;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static void writeCompactBytes(CitizenScaleWriter output, Uint8List bytes) {
-    output.write(CitizenScale.compact(bytes.length));
-    output.write(bytes);
-  }
-
-  static String hexEncode(List<int> bytes) =>
-      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-
-  static Uint8List hexDecode(String hex) {
-    final h = hex.startsWith('0x') ? hex.substring(2) : hex;
-    if (h.isEmpty || h.length.isOdd || !RegExp(r'^[0-9a-fA-F]+$').hasMatch(h)) {
-      throw FormatException('非法 hex: $hex');
-    }
-    final result = Uint8List(h.length ~/ 2);
-    for (var i = 0; i < result.length; i++) {
-      result[i] = int.parse(h.substring(i * 2, i * 2 + 2), radix: 16);
-    }
-    return result;
-  }
-}
-
-// 协调发布预检、上传、链确认和本地原件回写。 / Coordinate the release of pre-inspection, upload, chain confirmation and local original copy return.
-
-// 协调身份验真、媒体上传、链确认和本地收尾及发布恢复。 / Coordinate identity verification, media uploads, chain confirmation, local completion, and publication recovery.
 
 class SquarePublishException implements Exception {
   const SquarePublishException(this.message);
@@ -500,115 +40,35 @@ class SquarePublishException implements Exception {
 }
 
 class SquarePublishResult {
-  const SquarePublishResult({
-    required this.post,
-    required this.txHash,
-    required this.blockHash,
-    this.completionWarning,
-  });
+  const SquarePublishResult({required this.post, this.completionWarning});
 
   final SquarePost post;
-  final String txHash;
-  final String blockHash;
-
-  /// 远端已发布、本地收尾或原帖删除仍待显式恢复时的成功告警。 / A success warning indicating that remote publication succeeded but local completion or deletion of the original post still requires explicit recovery.
   final String? completionWarning;
-}
-
-abstract class SquarePublishBalanceReader {
-  Future<BigInt> fetchFreshFinalizedBalanceFen(String accountId);
-
-  /// 自付一笔最低链上交易所需的余额门槛(分),取自链上常量,App 侧无副本。 / The minimum balance threshold (units) required for a one-time on-chain transaction is paid by the user, derived from on-chain constants, and there is no copy on the App side.
-  Future<BigInt> fetchMinSelfPayBalanceFen();
-}
-
-class SquareChainBalanceReader implements SquarePublishBalanceReader {
-  const SquareChainBalanceReader(this._chain);
-
-  final CitizenSdk? _chain;
-
-  @override
-  Future<BigInt> fetchFreshFinalizedBalanceFen(String accountId) async {
-    final balance = await _chain!.getAccountBalance(
-      accountId,
-      forceRefresh: true,
-    );
-    return balance.freeFen;
-  }
-
-  @override
-  Future<BigInt> fetchMinSelfPayBalanceFen() async {
-    final fees = await _chain!.getFeeSnapshot();
-    return fees.minimumSelfPayFen;
-  }
 }
 
 class SquarePublishService {
   SquarePublishService({
     required SquareContentUploader uploadService,
-    required FinalizedIdentityResolver identityResolver,
-    CitizenSdk? chain,
-    CitizenSdk? transactions,
-    SquarePostChainPublisher? chainService,
-    SquarePublicationConfirmer? publicationConfirmer,
+    SquarePublicationService? publicationService,
     SquarePostDeleteCoordinator? postDeletionCoordinator,
-    SquarePublishBalanceReader? balanceReader,
     SquareLocalPostWriter? localPostWriter,
-    Future<CitizenBlockRef> Function()? getFinalizedHead,
-    Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)?
-    getStorage,
-    Future<List<Uint8List?>> Function(
-      CitizenBlockRef block,
-      List<Uint8List> keys,
-    )?
-    getStorageBatch,
-    Future<CitizenPreparedTransaction> Function(
-      Uint8List sourceAccountId,
-      Uint8List callData,
-    )?
-    prepareTransaction,
-    Future<CitizenTransactionExecution> Function(String preparationId)?
-    executePreparedTransaction,
-    Future<void> Function(String executionId)?
-    cancelPreparedTransactionExecution,
-    Future<CitizenTransactionExecutionCompleted> Function(
-      String executionId,
-      String response,
-    )?
-    consumePreparedTransactionQrResponse,
-  }) : _identityResolver = identityResolver,
-       _uploadService = uploadService,
-       _chainService =
-           chainService ??
-           SquareChainService(
-             chain: chain,
-             transactions: transactions,
-             getFinalizedHead: getFinalizedHead,
-             getStorage: getStorage,
-             getStorageBatch: getStorageBatch,
-             prepareTransaction: prepareTransaction,
-             executePreparedTransaction: executePreparedTransaction,
-             cancelPreparedTransactionExecution:
-                 cancelPreparedTransactionExecution,
-             consumePreparedTransactionQrResponse:
-                 consumePreparedTransactionQrResponse,
-           ),
-       _publicationConfirmer = publicationConfirmer ?? SquareContentClient(),
+  }) : _uploadService = uploadService,
+       _publicationService = publicationService ?? SquareContentClient(),
        _postDeletionCoordinator =
            postDeletionCoordinator ?? SquarePostDeletionCoordinator(),
-       _balanceReader = balanceReader ?? SquareChainBalanceReader(chain),
        _localPostWriter = localPostWriter ?? const SquarePostStore();
 
-  final FinalizedIdentityResolver _identityResolver;
   final SquareContentUploader _uploadService;
-  final SquarePostChainPublisher _chainService;
-  final SquarePublicationConfirmer _publicationConfirmer;
+  final SquarePublicationService _publicationService;
   final SquarePostDeleteCoordinator _postDeletionCoordinator;
-  final SquarePublishBalanceReader _balanceReader;
   final SquareLocalPostWriter _localPostWriter;
   static const _postStore = SquarePostStore();
+  static final _inFlight =
+      <
+        (ServiceUserIdentity, String),
+        ({SquareSession session, Future<SquarePublishResult> result})
+      >{};
 
-  /// 只取消尚未上传的本地媒体处理；链上或云端阶段不接受客户端取消。 / Only cancel the local media processing that has not been uploaded; client cancellation is not accepted at the chain or cloud stage.
   Future<void> cancelMediaProcessing() async {
     final uploader = _uploadService;
     if (uploader is SquareMediaProcessingController) {
@@ -618,301 +78,262 @@ class SquarePublishService {
   }
 
   Future<SquarePublishResult> publish({
-    required SquareIdentityState identity,
+    required SquareSession session,
     required String draftId,
     required SquarePostType postType,
     SquarePostVisibility postVisibility = SquarePostVisibility.public,
     required String text,
     required List<SquareLocalMediaDraft> mediaDrafts,
-    required SquareSessionResolver sessionForAccount,
-    required Future<String?> Function(
-      CitizenTransactionExternalSigningPending pending,
-    )
-    externalSigning,
     String? title,
     List<Map<String, Object?>>? contentSections,
     String? replaceId,
-    Future<String> Function(FinalizedIdentity identity)? chooseSigner,
     void Function(SquarePublishStage stage)? onStage,
   }) async {
-    final trimmedText = text.trim();
-    if (!identity.hasWallet || identity.accountAddress == null) {
-      throw const SquarePublishException('请先创建或选择钱包');
-    }
-    if (trimmedText.isEmpty && mediaDrafts.isEmpty) {
-      throw const SquarePublishException('发布内容不能为空');
-    }
-
-    final cid = identity.cidNumber;
-    final pending = cid == null
-        ? null
-        : await _postStore.readPublication(cid, draftId);
-    if (pending?.jobState == 'confirmed') {
-      // 远端成功事实已在本机：仅恢复本地事务，不再验真、上传或发起交易。 / The remote success is already recorded locally: recover only the local transaction; do not verify identity again, upload again, or submit another transaction.
-      final local = SquarePostStore.confirmedPublication(pending!);
-      final warning = await _finishLocal(pending);
-      return SquarePublishResult(
-        post: const SquareLocalPostPresenter().present(local).post,
-        txHash: pending.txHash!,
-        blockHash: pending.blockHash!,
-        completionWarning:
-            warning ?? (pending.replaceId == null ? null : '本地副本已恢复，请检查原帖删除状态'),
-      );
-    }
-
-    // 点击发布才验真一次；后续上传与签名只复用此结果和本机版本校验。 / Only one verification is done after clicking to publish; subsequent uploads and signatures can only reuse this result and verify the version of this machine.
-    final verified = await _identityResolver.resolve();
-    if (verified == null || verified.snapshot == null) {
-      throw const SquarePublishException('请先注册公民号');
-    }
-    if (verified.accountId != identity.accountId ||
-        (identity.cidNumber?.isNotEmpty == true &&
-            identity.cidNumber != verified.snapshot!.cidNumber)) {
-      throw const SquarePublishException('身份已变化，请重新进入发布');
-    }
-    final snapshot = verified.snapshot!;
-    final signer =
-        pending?.accountId ??
-        await chooseSigner?.call(verified) ??
-        verified.accountId;
-    if (!(snapshot.binding?.accounts
-                .map(citizenAccountIdFromBytes)
-                .contains(signer) ??
-            (signer == verified.accountId)) &&
-        pending == null) {
-      throw const SquarePublishException('签名钱包不是当前 CID 的绑定账户');
-    }
-    identity = SquareIdentityState(
-      accountId: verified.accountId,
-      cidNumber: snapshot.cidNumber,
-      accountAddress: verified.accountAddress,
-      displayName: identity.displayName,
-      walletIndex: identity.walletIndex,
-      signMode: identity.signMode,
-      cidLevel: snapshot.votingIdentity == null
-          ? 'visitor'
-          : snapshot.candidateIdentity == null
-          ? 'voting'
-          : 'candidate',
-    );
-    await _identityResolver.assertCurrent(verified);
-
+    await _requireCurrent(session);
+    final key = (session.userIdentity, draftId);
+    final pending = _inFlight[key];
     if (pending != null) {
-      final session = await _uploadService.resumeSession(
-        identity.accountId,
-        sessionForAccount,
-      );
-      if (session.cidNumber != pending.cidNumber ||
-          session.accountId != verified.accountId) {
-        throw const SquarePublishException('发布恢复会话与原发布归属不一致');
+      if (pending.session.sessionToken != session.sessionToken ||
+          pending.session.deviceId != session.deviceId) {
+        throw const SquarePublishException('原发布正在结束，请使用当前会话重试');
       }
-      final evidence = pending.blockHash == null
-          ? await _chainService.recoverPost(
-              accountId: pending.accountId,
-              postId: pending.postId,
-              postType: SquarePostType.values.byName(pending.postType),
-              contentHash: pending.contentHash,
-              receiptId: pending.receiptId,
-            )
-          : SquareChainPublishedResult(
-              txHash: pending.txHash!,
-              blockHash: pending.blockHash!,
-            );
-      final tx = pending.txHash ?? evidence?.txHash;
-      if (tx == null || (evidence != null && evidence.txHash != tx)) {
-        throw const SquarePublishException('正在核对原发布交易，请稍后继续');
-      }
-      if (evidence != null &&
-          (pending.jobState == 'finalized' || evidence.failed)) {
-        pending.txHash = tx;
-        return _confirm(pending, session, evidence, onStage);
-      }
-      pending.txHash = tx;
-      await _postStore.savePublication(pending);
-      final prepared = await _uploadService.resumePreparedContent(
-        session,
-        pending.postId,
-        pending.contentHash,
-        Uint8List.fromList(pending.manifestBytes),
-        SquarePostVisibility.parse(pending.postVisibility),
-      );
-      await _uploadService.uploadPreparedContent(
-        prepared,
-        txHash: tx,
-        onStage: onStage,
-      );
-      if (evidence == null || evidence.blockHash.isEmpty) {
-        throw const SquarePublishException('上传已完成，等待原交易最终确认');
-      }
-      return _confirm(pending, session, evidence, onStage);
+      return pending.result;
     }
-
-    final prepared = await _uploadService.preparePostContent(
-      accountId: identity.accountId,
+    final publication = _publish(
+      session: session,
+      draftId: draftId,
       postType: postType,
       postVisibility: postVisibility,
-      text: trimmedText,
+      text: text,
       mediaDrafts: mediaDrafts,
-      sessionForAccount: sessionForAccount,
       title: title,
       contentSections: contentSections,
+      replaceId: replaceId,
       onStage: onStage,
     );
-    social_store.Publish? publication;
+    _inFlight[key] = (session: session, result: publication);
     try {
-      if (prepared.session.accountId != verified.accountId ||
-          prepared.session.cidNumber != snapshot.cidNumber ||
-          prepared.session.cidNumber != snapshot.cidNumber ||
-          prepared.postVisibility != postVisibility) {
-        throw const SquarePublishException('发布准备与当前身份或范围不一致，请重新操作');
-      }
-      onStage?.call(SquarePublishStage.checkingBalance);
-      await _ensurePublishBalance(signer);
-      await _identityResolver.assertCurrent(verified);
-      final row = social_store.Publish()
-        ..cidNumber = prepared.session.cidNumber
-        ..draftId = draftId
-        ..accountId = signer
-        ..postId = prepared.postId
-        ..postType = postType.workerValue
-        ..postVisibility = postVisibility.name
-        ..contentHash = prepared.contentHash
-        ..receiptId = prepared.receiptId
-        ..uploadId = prepared.postId
-        ..manifestBytes = prepared.manifestBytes
-        ..jobState = 'submitting'
-        ..replaceId = replaceId;
-      await _postStore.savePublication(
-        row,
-        references: prepared.mediaReferences,
-      );
-      publication = row;
-
-      final signed = Completer<String>();
-      void observe(String hash) {
-        if (!signed.isCompleted) signed.complete(hash);
-      }
-
-      final upload = signed.future.then((hash) async {
-        row.txHash = hash;
-        await _postStore.savePublication(row);
-        return _uploadService.uploadPreparedContent(
-          prepared,
-          txHash: hash,
-          onStage: onStage,
-        );
-      });
-      onStage?.call(SquarePublishStage.submittingChain);
-      SquareChainPublishedResult? finalized;
-      final chain =
-          Future.sync(
-            () => _chainService.publishPost(
-              signerPublicKey: citizenAccountIdBytes(signer),
-              postId: prepared.postId,
-              postType: postType,
-              contentHashHex: prepared.contentHash,
-              receiptId: prepared.receiptId,
-              externalSigning: externalSigning,
-              onSigned: observe,
-            ),
-          ).then(
-            (result) {
-              observe(result.txHash);
-              finalized = result;
-              return result;
-            },
-            onError: (Object e, StackTrace stack) {
-              if (!signed.isCompleted) signed.completeError(e, stack);
-              Error.throwWithStackTrace(e, stack);
-            },
-          );
-      // 等在途上传退出。最终失败可先核验并清理，成功仍须完整上传。 / Upload and exit in progress. If it fails at the end, you can verify and clean it up first, but if it succeeds, you still need to upload it completely.
-      try {
-        await Future.wait<Object>([chain, upload]);
-      } on Object {
-        final evidence = finalized;
-        if (evidence == null) rethrow;
-        if (evidence.failed) {
-          return await _confirm(row, prepared.session, evidence, onStage);
-        }
-        row.blockHash = evidence.blockHash;
-        await _postStore.savePublication(row);
-        rethrow;
-      }
-      return await _confirm(row, prepared.session, finalized!, onStage);
-    } catch (e) {
-      if (publication != null &&
-          publication.txHash == null &&
-          e is SquareChainPublishException &&
-          e.canAbortUpload) {
-        await _postStore.discardPublication(
-          publication.cidNumber,
-          draftId,
-          publication.postId,
-          definitiveFailure: true,
-        );
-      }
-      throw SquarePublishException(_messageOf(e));
+      return await publication;
     } finally {
-      await prepared.deleteTemporaryMedia();
+      if (identical(_inFlight[key]?.result, publication)) _inFlight.remove(key);
     }
   }
 
-  Future<SquarePublishResult> _confirm(
-    social_store.Publish row,
-    SquareSession session,
-    SquareChainPublishedResult evidence,
-    void Function(SquarePublishStage)? onStage,
-  ) async {
-    if (row.txHash != evidence.txHash || evidence.blockHash.isEmpty) {
-      throw const SquarePublishException('原发布交易最终证明不完整');
+  Future<SquarePublishResult> _publish({
+    required SquareSession session,
+    required String draftId,
+    required SquarePostType postType,
+    required SquarePostVisibility postVisibility,
+    required String text,
+    required List<SquareLocalMediaDraft> mediaDrafts,
+    required String? title,
+    required List<Map<String, Object?>>? contentSections,
+    required String? replaceId,
+    required void Function(SquarePublishStage stage)? onStage,
+  }) async {
+    final owner = session.userIdentity;
+    final pending = await _postStore.readPublication(
+      owner.cidNumber,
+      draftId,
+      owner: owner,
+    );
+    await _requireCurrent(session);
+    if (pending?.jobState == 'confirmed') {
+      return _complete(pending!, session, onStage);
     }
-    row
-      ..blockHash = evidence.blockHash
-      ..jobState = 'finalized';
-    await _postStore.savePublication(row);
-    onStage?.call(SquarePublishStage.confirmingPost);
-    late final SquarePost post;
+
+    late final social_store.Publish row;
+    late final SquarePublishReceipt receipt;
+    social_store.Publish? saved;
     try {
-      post = await _publicationConfirmer.confirmPublishedPost(
-        session: session,
-        postId: row.postId,
-        blockHash: evidence.blockHash,
-        txHash: evidence.txHash,
-        signerAccountId: row.accountId,
-      );
-    } on SquareApiException catch (e) {
-      if (e.errorCode == 'post_chain_failed') {
+      if (pending == null) {
+        final trimmed = text.trim();
+        if (trimmed.isEmpty && mediaDrafts.isEmpty) {
+          throw const SquarePublishException('发布内容不能为空');
+        }
+        final prepared = await _uploadService.preparePostContent(
+          accountId: session.accountId,
+          postType: postType,
+          postVisibility: postVisibility,
+          text: trimmed,
+          mediaDrafts: mediaDrafts,
+          sessionForAccount: (_) async => session,
+          title: title,
+          contentSections: contentSections,
+          onStage: onStage,
+        );
+        try {
+          await _requireCurrent(session);
+          _verifyPrepared(prepared, session, postVisibility);
+          row = social_store.Publish()
+            ..cidNumber = owner.cidNumber
+            ..chainId = owner.chainId
+            ..genesisHash = owner.genesisHash
+            ..draftId = draftId
+            ..accountId = session.accountId
+            ..postId = prepared.postId
+            ..postType = postType.workerValue
+            ..postVisibility = postVisibility.name
+            ..contentHash = prepared.contentHash
+            ..receiptId = prepared.postId
+            ..uploadId = prepared.postId
+            ..manifestBytes = prepared.manifestBytes
+            ..jobState = 'prepared'
+            ..replaceId = replaceId;
+          await _postStore.savePublication(
+            row,
+            references: prepared.mediaReferences,
+          );
+          saved = row;
+          await _upload(row, prepared, session, onStage);
+        } finally {
+          await prepared.deleteTemporaryMedia();
+        }
+      } else {
+        row = pending;
+        saved = row;
+        if (row.jobState == 'prepared') {
+          await _resumeUpload(row, session, onStage);
+        }
+      }
+
+      onStage?.call(SquarePublishStage.confirmingPost);
+      await _requireCurrent(session);
+      try {
+        receipt = await _publicationService.publishPost(
+          session: session,
+          postId: row.postId,
+        );
+      } on SquareApiException catch (error) {
+        if (error.errorCode != 'post_not_ready') rethrow;
+        // 档位变化或素材未就绪时，复核原上传，再以同一发布 ID 提交一次。
+        await _resumeUpload(row, session, onStage);
+        await _requireCurrent(session);
+        onStage?.call(SquarePublishStage.confirmingPost);
+        receipt = await _publicationService.publishPost(
+          session: session,
+          postId: row.postId,
+        );
+      }
+    } on SquareApiException catch (error) {
+      if (error.errorCode == 'post_publication_expired' && saved != null) {
+        await _requireCurrent(session);
         await _postStore.discardPublication(
-          row.cidNumber,
-          row.draftId,
-          row.postId,
+          owner.cidNumber,
+          draftId,
+          saved.postId,
+          owner: owner,
           definitiveFailure: true,
         );
       }
       rethrow;
     }
-    _recordConfirmation(row, post);
-    String? warning;
+    await _requireCurrent(session);
+    if (receipt.postId != row.postId ||
+        receipt.owner != owner ||
+        receipt.contentHash != row.contentHash ||
+        receipt.postType.workerValue != row.postType ||
+        receipt.postVisibility.name != row.postVisibility) {
+      throw const SquarePublishException('远端确认与本机发布记录不一致');
+    }
+    row
+      ..jobState = 'confirmed'
+      ..postCategory = receipt.postCategory.workerValue
+      ..publishedAt = receipt.publishedAt
+      ..storageUntil = receipt.storageUntil;
     try {
       await _postStore.savePublication(row);
-      warning = await _finishLocal(row);
-    } catch (e) {
-      AppLog.d('[SquarePublishService] local copy pending: $e');
-      warning = '内容已发布，本地收尾尚未完成';
+    } catch (error) {
+      AppLog.d('[SquarePublishService] save receipt pending: $error');
+      final local = SquarePostStore.confirmedPublication(row);
+      return SquarePublishResult(
+        post: const SquareLocalPostPresenter().present(local).post,
+        completionWarning: '内容已发布，本地收尾尚未完成；请从草稿重试恢复',
+      );
     }
-    final cleanup = await _deleteReplacedPostAfterSuccess(
-      session: session,
-      newPostId: row.postId,
-      replaceId: row.replaceId,
+    return _complete(row, session, onStage);
+  }
+
+  Future<void> _resumeUpload(
+    social_store.Publish row,
+    SquareSession session,
+    void Function(SquarePublishStage)? onStage,
+  ) async {
+    final visibility = SquarePostVisibility.parse(row.postVisibility);
+    final prepared = await _uploadService.resumePreparedContent(
+      session,
+      row.postId,
+      row.contentHash,
+      Uint8List.fromList(row.manifestBytes),
+      visibility,
     );
-    final warnings = <String>[?warning, ?cleanup].join('\n');
+    _verifyPrepared(prepared, session, visibility);
+    await _upload(row, prepared, session, onStage);
+  }
+
+  Future<void> _upload(
+    social_store.Publish row,
+    SquarePreparedContent prepared,
+    SquareSession session,
+    void Function(SquarePublishStage)? onStage,
+  ) async {
+    await _requireCurrent(session);
+    final uploaded = await _uploadService.uploadPreparedContent(
+      prepared,
+      onStage: onStage,
+    );
+    await _requireCurrent(session);
+    if (uploaded.session.userIdentity != session.userIdentity ||
+        uploaded.postId != row.postId ||
+        uploaded.contentHash != row.contentHash) {
+      throw const SquarePublishException('上传结果与本机发布记录不一致');
+    }
+    if (row.jobState == 'prepared') {
+      row.jobState = 'uploaded';
+      await _postStore.savePublication(row);
+    }
+  }
+
+  static void _verifyPrepared(
+    SquarePreparedContent prepared,
+    SquareSession session,
+    SquarePostVisibility visibility,
+  ) {
+    if (prepared.session.userIdentity != session.userIdentity ||
+        prepared.session.sessionToken != session.sessionToken ||
+        prepared.postVisibility != visibility) {
+      throw const SquarePublishException('发布准备与当前会话或范围不一致');
+    }
+  }
+
+  static Future<void> _requireCurrent(SquareSession session) async {
+    await session.validateCurrent();
+    if (!session.isUsable || !session.userIdentity.isValid) {
+      throw const SquarePublishException('当前公民服务会话不可用');
+    }
+  }
+
+  Future<SquarePublishResult> _complete(
+    social_store.Publish row,
+    SquareSession session,
+    void Function(SquarePublishStage)? onStage,
+  ) async {
+    await _requireCurrent(session);
+    final local = SquarePostStore.confirmedPublication(row);
+    final warning = await _finishLocal(row);
+    final cleanup = warning == null
+        ? await _deleteReplacedPostAfterSuccess(
+            session: session,
+            newPostId: row.postId,
+            replaceId: row.replaceId,
+          )
+        : null;
+    await _requireCurrent(session);
     onStage?.call(SquarePublishStage.completed);
+    final warnings = <String>[?warning, ?cleanup];
     return SquarePublishResult(
-      post: post,
-      txHash: evidence.txHash,
-      blockHash: evidence.blockHash,
-      completionWarning: warnings.isEmpty ? null : warnings,
+      post: const SquareLocalPostPresenter().present(local).post,
+      completionWarning: warnings.isEmpty ? null : warnings.join('\n'),
     );
   }
 
@@ -933,23 +354,6 @@ class SquarePublishService {
     } catch (_) {
       return '内容已发布并保存在数据库，临时媒体文件仍待清理';
     }
-  }
-
-  static void _recordConfirmation(social_store.Publish row, SquarePost post) {
-    if (post.postId != row.postId ||
-        post.author.cidNumber != row.cidNumber ||
-        post.author.accountId != row.accountId ||
-        post.contentHash != row.contentHash ||
-        post.receiptId != row.receiptId ||
-        post.postType.workerValue != row.postType ||
-        post.postVisibility.name != row.postVisibility) {
-      throw const SquarePublishException('远端确认与本机发布记录不一致');
-    }
-    row
-      ..jobState = 'confirmed'
-      ..postCategory = post.postCategory.workerValue
-      ..chainBlock = post.chainBlock
-      ..publishedAt = post.publishedAt.millisecondsSinceEpoch;
   }
 
   Future<String?> _deleteReplacedPostAfterSuccess({
@@ -973,24 +377,6 @@ class SquarePublishService {
       final message = '新内容已发布，但旧内容清理失败：${_messageOf(error)}';
       AppLog.d('[SquarePublishService] $message');
       return message;
-    }
-  }
-
-  /// 发布前余额闸。发布是自签自付的链上交易，余额不够连入池预检都过不了。 / Balance gate before posting. Posting is a on-chain transaction that is self-signed and self-paid; if the balance is insufficient, you cannot even pass the pre-inspection of the pool.
-  ///
-  /// 门槛 = 链上 `OnchainMinFee + ExistentialDeposit`，两个数**现取自链上 metadata**： / Threshold = On-chain `OnchainMinFee + ExistentialDeposit`, the two numbers are **currently taken from on-chain metadata**:
-  /// 交易费常量的真源恒为区块链常量库（`primitives::fee_policy`，经 runtime 转发）， / Transaction fees are the true source of constants in the blockchain constant library (`primitives::fee_policy`, forwarded by runtime),
-  /// App 侧一律不留副本。链读失败不吞，上抛由发布流程按失败处理。 / The app will never keep a copy on the side. If the chain read fails and it is not swallowed, the upload will be handled by the publishing process according to the failure.
-  Future<void> _ensurePublishBalance(String accountId) async {
-    final requiredFen = await _balanceReader.fetchMinSelfPayBalanceFen();
-    final balanceFen = await _balanceReader.fetchFreshFinalizedBalanceFen(
-      accountId,
-    );
-    if (balanceFen < requiredFen) {
-      throw SquarePublishException(
-        '钱包余额不足，发布内容需至少 ${formatFen(requiredFen, group: false)} 元'
-        '（含账户存在最低余额与链上最低交易费）',
-      );
     }
   }
 
@@ -1419,6 +805,7 @@ class _DraftEditor {
       recovering = false,
       installing = false;
   String? get cid => identity?.cidNumber;
+  ServiceUserIdentity? get owner => identity?.userIdentity;
 }
 
 class _SquareComposePageState extends State<SquareComposePage>
@@ -1565,10 +952,11 @@ class _SquareComposePageState extends State<SquareComposePage>
       final old = original.identity;
       final sameOwner =
           old == null ||
-          (old.cidNumber?.isNotEmpty == true &&
-              old.cidNumber == identity.cidNumber) ||
-          (old.cidNumber?.isNotEmpty != true &&
-              old.accountId == identity.accountId);
+          (old.userIdentity != null || identity.userIdentity != null
+              ? old.userIdentity == identity.userIdentity
+              : (old.cidNumber?.isNotEmpty == true
+                    ? old.cidNumber == identity.cidNumber
+                    : old.accountId == identity.accountId));
       if (!sameOwner) _resetEditor();
       final draft = _draft;
       draft.identity = identity;
@@ -1759,6 +1147,7 @@ class _SquareComposePageState extends State<SquareComposePage>
       SquareComposeDraft(
         draftId: draft.id,
         cidNumber: cid,
+        owner: draft.owner,
         postType: draft.type,
         postVisibility: visibility,
         title: snapshot.title,
@@ -2002,6 +1391,7 @@ class _SquareComposePageState extends State<SquareComposePage>
             }
             return DraftsPage(
               cidNumber: cid,
+              owner: draft?.owner,
               postType: draft!.type,
               store: draft.store,
             );
@@ -2011,7 +1401,9 @@ class _SquareComposePageState extends State<SquareComposePage>
     );
     if (selected == null || !mounted || _changingIdentity) return;
     final owner = _draft;
-    if (selected.cidNumber != owner.cid || selected.postType != owner.type) {
+    if (selected.cidNumber != owner.cid ||
+        selected.owner != owner.owner ||
+        selected.postType != owner.type) {
       _showError('草稿身份或类型已变化，请重新选择');
       return;
     }
@@ -2029,6 +1421,7 @@ class _SquareComposePageState extends State<SquareComposePage>
     final pending = await const SquarePostStore().readPublication(
       selected.cidNumber,
       restored.draftId,
+      owner: owner.owner,
     );
     if (!mounted || !_current(owner) || _changingIdentity) return;
     final draft =
@@ -2059,19 +1452,12 @@ class _SquareComposePageState extends State<SquareComposePage>
   SquarePublishService _requirePublishService() {
     final existing = _publishService;
     if (existing != null) return existing;
-    final sdk = context.read<CitizenSdk>();
+    final api = context.read<SquareContentClient?>() ?? SquareContentClient();
     final created = SquarePublishService(
-      identityResolver: context.read<FinalizedIdentityResolver>(),
-      chain: sdk,
-      transactions: sdk,
+      publicationService: api,
       uploadService: SquareUploadService(
-        subscriptionService: SubscriptionService(
-          wallet: sdk,
-          chain: sdk,
-          transactions: sdk,
-          identityResolver: context.read<FinalizedIdentityResolver>(),
-          chainData: context.read<ChainDataService>(),
-        ),
+        apiClient: api,
+        loadRules: context.read<SquarePublishRulesLoader?>(),
       ),
     );
     _publishService = created;
@@ -2096,6 +1482,7 @@ class _SquareComposePageState extends State<SquareComposePage>
       _stage = SquarePublishStage.signingIn;
     });
     final sessions = context.read<SquareSessionProvider>();
+    ServiceUserIdentity? owner;
     try {
       await _saveChain;
       if (!_current(draft) ||
@@ -2103,11 +1490,20 @@ class _SquareComposePageState extends State<SquareComposePage>
           draft.identity?.accountId != identity.accountId) {
         throw StateError('发布身份已变化');
       }
-      final cid = identity.cidNumber;
-      if (cid == null) throw StateError('保存发布草稿前必须取得 CID');
+      final session = await sessions.ensureContactSession();
+      owner = session?.userIdentity;
+      if (session == null ||
+          session.accountId != identity.accountId ||
+          session.cidNumber != identity.cidNumber ||
+          (identity.userIdentity != null &&
+              session.userIdentity != identity.userIdentity)) {
+        throw const SquarePublishException('请先恢复当前公民服务会话');
+      }
+      final cid = session.cidNumber;
       final pending = await const SquarePostStore().readPublication(
         cid,
         draft.id,
+        owner: owner,
       );
       if (pending == null && draft.snapshot != null) {
         await _writeSnapshot(draft, cid, draft.snapshot!, draft.visibility);
@@ -2119,45 +1515,13 @@ class _SquareComposePageState extends State<SquareComposePage>
       }
       final result = await service.publish(
         draftId: draft.id,
-        identity: identity,
-        chooseSigner: (verified) async {
-          if (!mounted || !_current(draft) || _changingIdentity) {
-            throw StateError('发布身份已变化');
-          }
-          final wallet = await context
-              .read<CitizenSdk>()
-              .getWalletState()
-              .result;
-          if (!mounted || !_current(draft) || _changingIdentity) {
-            throw StateError('发布身份已变化');
-          }
-          final signer = await selectCidSigner(verified, wallet, context);
-          if (!mounted || !_current(draft) || _changingIdentity) {
-            throw StateError('发布身份已变化');
-          }
-          return signer.accountId;
-        },
+        session: session,
         postType: draft.type,
         postVisibility: draft.visibility,
         text: payload.text,
         title: payload.title,
         contentSections: payload.contentSections,
         mediaDrafts: payload.mediaDrafts,
-        sessionForAccount: (accountId) async =>
-            await sessions.ensureSessionForAccountId(accountId) ??
-            (throw StateError('MLS会话不可用')),
-        externalSigning: (pending) {
-          if (!mounted || !_current(draft) || _changingIdentity) {
-            throw StateError('发布身份已变化');
-          }
-          return showCitizenSdkQrResponse(
-            context,
-            request: pending.qrRequest,
-            expiresAt: BigInt.from(
-              pending.expiresAt.millisecondsSinceEpoch ~/ 1000,
-            ),
-          );
-        },
         replaceId: draft.replaceId,
         onStage: (stage) {
           if (mounted && _current(draft)) setState(() => _stage = stage);
@@ -2182,13 +1546,18 @@ class _SquareComposePageState extends State<SquareComposePage>
     } catch (e) {
       // 失败保留已提交草稿；存在发布恢复行时重试只继续确认/收尾，禁止重发。 / On failure, retain the submitted draft. If a publication recovery record exists, retries may only resume confirmation or local completion; never publish it again.
       final cid = identity.cidNumber;
-      if (cid != null) {
-        final pending = await const SquarePostStore().readPublication(
-          cid,
-          draft.id,
-        );
-        draft.recovering = pending != null;
-        if (mounted && _current(draft)) setState(() {});
+      if (cid != null && owner != null) {
+        try {
+          final pending = await const SquarePostStore().readPublication(
+            cid,
+            draft.id,
+            owner: owner,
+          );
+          draft.recovering = pending != null;
+          if (mounted && _current(draft)) setState(() {});
+        } on SquarePostStoreException {
+          // 保留原记录及原错误，由用户显式恢复。
+        }
       }
       if (mounted && _current(draft)) _showError('发布未完成：$e');
     } finally {

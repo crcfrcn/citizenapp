@@ -90,7 +90,7 @@ class SquarePostCard extends StatelessWidget {
               _buildBody(context),
               SizedBox(height: AppLayout.scaled(context, 12)),
               SquarePostActions(
-                postId: post.chainBlock != null || !post.isLocal
+                postId: post.hasPublishedIdentity || !post.isLocal
                     ? post.postId
                     : null,
                 onComment: onTap,
@@ -677,6 +677,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
         final local = await const SquarePostStore().read(
           cidNumber: cid,
           postId: _post.postId,
+          owner: _post.author.userIdentity,
         );
         if (local == null) throw StateError('本地尚未保存内容');
         final presentation = const SquareLocalPostPresenter().present(local);
@@ -829,7 +830,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
 
                   displayMode: SquarePostCardDisplayMode.detail,
                 ),
-                if (!post.isLocal || post.chainBlock != null)
+                if (!post.isLocal || post.hasPublishedIdentity)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

@@ -1048,7 +1048,7 @@ void _registerSquarePostSyncService() {
       ['sqp_3', 'sqp_2', 'sqp_1'],
     );
     final firstCheckpoint = await const SquarePostStore().readSyncCheckpoint(
-      _cid,
+      _cid, owner: _syncSession.userIdentity,
     );
     expect(firstCheckpoint?.postId, 'sqp_3');
     expect(firstCheckpoint?.publishedAt, 3000);
@@ -1074,7 +1074,7 @@ void _registerSquarePostSyncService() {
       ['sqp_4', 'sqp_3', 'sqp_2', 'sqp_1'],
     );
     final nextCheckpoint = await const SquarePostStore().readSyncCheckpoint(
-      _cid,
+      _cid, owner: _syncSession.userIdentity,
     );
     expect(nextCheckpoint?.postId, 'sqp_4');
     expect(nextCheckpoint?.publishedAt, 4000);
@@ -1111,7 +1111,7 @@ void _registerSquarePostSyncService() {
     await service.sync(_syncSession, userInitiated: true);
 
     expect((await store.listByCid(_cid)).single.postId, 'sqp_local');
-    final checkpoint = await store.readSyncCheckpoint(_cid);
+    final checkpoint = await store.readSyncCheckpoint(_cid, owner: _syncSession.userIdentity);
     expect(checkpoint?.postId, isNull);
     expect(checkpoint?.publishedAt, 0);
   });

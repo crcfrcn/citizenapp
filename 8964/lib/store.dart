@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:citizen_system/session.dart'
-    show SquareApiException, SquareSession;
+    show ServiceUserIdentity, SquareApiException, SquareSession;
 import 'package:citizen_square/draft.dart';
 import 'package:citizen_square/media.dart';
 import 'package:citizen_square/models.dart';
@@ -37,8 +37,10 @@ class SquareLocalPost {
     this.postVisibility = 'public',
     required Uint8List manifestBytes,
     required this.contentHash,
-    required this.receiptId,
-    required this.chainBlock,
+    this.receiptId = '',
+    this.chainBlock,
+    this.owner,
+    this.storageUntil,
     required this.publishedAt,
     required this.postState,
   }) : manifestBytes = Uint8List.fromList(manifestBytes);
@@ -53,6 +55,8 @@ class SquareLocalPost {
   final String contentHash;
   final String receiptId;
   final int? chainBlock;
+  final ServiceUserIdentity? owner;
+  final int? storageUntil;
   final int publishedAt;
   final String postState;
 }
@@ -145,13 +149,15 @@ class SquarePostStore
       if (pending == null ||
           pending.jobState != 'confirmed' ||
           pending.postId != post.postId ||
-          pending.accountId != post.accountId ||
+          publicationOwner(pending) != post.owner ||
+          (post.owner == null && pending.accountId != post.accountId) ||
           pending.contentHash != post.contentHash ||
           pending.receiptId != post.receiptId ||
           pending.postCategory != post.postCategory ||
           pending.postVisibility != post.postVisibility ||
           pending.publishedAt != post.publishedAt ||
-          pending.chainBlock != post.chainBlock) {
+          pending.chainBlock != post.chainBlock ||
+          pending.storageUntil != post.storageUntil) {
         throw const SquarePostStoreException('发布恢复事实与帖子不一致');
       }
       final refs = await db
@@ -183,6 +189,8 @@ class SquarePostStore
         await db.collection<social_store.Erase>().put(
           social_store.Erase()
             ..cidNumber = post.cidNumber
+            ..chainId = post.owner?.chainId
+            ..genesisHash = post.owner?.genesisHash
             ..postId = replaced
             ..jobState = 'pending',
         );
@@ -211,34 +219,68 @@ class SquarePostStore
         contentKind: 'publication',
         contentId: post.postId,
       );
-      await SquareMediaStore.removeContentInTransaction(
-        db,
-        cidNumber: post.cidNumber,
-        contentKind: 'draft',
-        contentId: draftId,
-      );
-      await db.collection<social_store.Draft>().deleteByCidNumberDraftId(
-        post.cidNumber,
-        draftId,
-      );
-      await SquareComposeDraftStore.planCleanupInTransaction(
-        db,
-        post.cidNumber,
-        draftId,
-      );
+      final draft = await db
+          .collection<social_store.Draft>()
+          .getByCidNumberDraftId(post.cidNumber, draftId);
+      if (draft == null
+          ? post.owner == null
+          : _owner(draft.cidNumber, draft.chainId, draft.genesisHash) ==
+                post.owner) {
+        await SquareMediaStore.removeContentInTransaction(
+          db,
+          cidNumber: post.cidNumber,
+          contentKind: 'draft',
+          contentId: draftId,
+        );
+        await db.collection<social_store.Draft>().deleteByCidNumberDraftId(
+          post.cidNumber,
+          draftId,
+        );
+        await SquareComposeDraftStore.planCleanupInTransaction(
+          db,
+          post.cidNumber,
+          draftId,
+        );
+      }
       await db.collection<social_store.Publish>().delete(pending.rowId);
     });
     _notify(post.cidNumber);
   }
 
-  Future<social_store.Publish?> readPublication(String cid, String draftId) {
+  static ServiceUserIdentity? publicationOwner(social_store.Publish row) =>
+      _owner(row.cidNumber, row.chainId, row.genesisHash);
+
+  static ServiceUserIdentity? _owner(
+    String cid,
+    String? chain,
+    String? genesis,
+  ) {
+    if (chain == null && genesis == null) return null;
+    final owner = ServiceUserIdentity.fromJson({
+      'cid_number': cid,
+      'chain_id': chain,
+      'genesis_hash': genesis,
+    });
+    if (owner == null) throw const SquarePostStoreException('广场记录缺少完整的登记链归属');
+    return owner;
+  }
+
+  Future<social_store.Publish?> readPublication(
+    String cid,
+    String draftId, {
+    ServiceUserIdentity? owner,
+  }) {
     _validateCidNumber(cid);
     _requireNonEmpty(draftId, 'draft_id');
     return SocialIsar.instance.read((db) async {
       final row = await db
           .collection<social_store.Publish>()
           .getByCidNumberDraftId(cid, draftId);
-      if (row != null) _validatePublication(row);
+      if (row == null) return null;
+      if (owner != null && publicationOwner(row) != owner) {
+        throw const SquarePostStoreException('原发布记录已保留，请用当前用户的新草稿发帖');
+      }
+      _validatePublication(row);
       return row;
     });
   }
@@ -249,7 +291,8 @@ class SquarePostStore
     List<SquareMediaReference>? references,
   }) async {
     _validatePublication(row);
-    const states = ['prepared', 'submitting', 'finalized', 'confirmed'];
+    final owner = publicationOwner(row);
+    final states = _publicationStates(owner);
     final next = states.indexOf(row.jobState);
     await SocialIsar.instance.writeTxn((db) async {
       final current = await db
@@ -259,7 +302,8 @@ class SquarePostStore
         final old = states.indexOf(current.jobState);
         if (old < 0 ||
             current.postId != row.postId ||
-            current.accountId != row.accountId ||
+            publicationOwner(current) != owner ||
+            (owner == null && current.accountId != row.accountId) ||
             current.contentHash != row.contentHash ||
             current.postVisibility != row.postVisibility ||
             current.receiptId != row.receiptId ||
@@ -267,8 +311,9 @@ class SquarePostStore
             current.replaceId != row.replaceId ||
             (current.txHash != null && current.txHash != row.txHash) ||
             (current.blockHash != null && current.blockHash != row.blockHash) ||
-            (old >= 3 &&
-                (current.publishedAt != row.publishedAt ||
+            (current.jobState == 'confirmed' &&
+                (current.storageUntil != row.storageUntil ||
+                    current.publishedAt != row.publishedAt ||
                     current.postCategory != row.postCategory ||
                     current.chainBlock != row.chainBlock)) ||
             next < old ||
@@ -330,14 +375,29 @@ class SquarePostStore
         manifest['post_type'] != row.postType) {
       throw const SquarePostStoreException('发布恢复记录归属不一致');
     }
-    const states = ['prepared', 'submitting', 'finalized', 'confirmed'];
-    final next = states.indexOf(row.jobState);
+    final owner = publicationOwner(row);
+    final next = _publicationStates(owner).indexOf(row.jobState);
     if (next < 0 ||
-        (next >= 2 && (row.txHash == null || row.blockHash == null)) ||
-        (next == 3 && (row.publishedAt == null || row.postCategory == null))) {
+        (owner == null &&
+            next >= 2 &&
+            (row.txHash == null || row.blockHash == null)) ||
+        (owner != null &&
+            (row.txHash != null ||
+                row.blockHash != null ||
+                row.chainBlock != null)) ||
+        (row.jobState == 'confirmed' &&
+            (row.publishedAt == null ||
+                row.postCategory == null ||
+                (owner != null &&
+                    (row.storageUntil ?? 0) <= row.publishedAt!)))) {
       throw const SquarePostStoreException('发布恢复阶段缺少确认事实');
     }
   }
+
+  static List<String> _publicationStates(ServiceUserIdentity? owner) =>
+      owner == null
+      ? const ['prepared', 'submitting', 'finalized', 'confirmed']
+      : const ['prepared', 'uploaded', 'confirmed'];
 
   /// 只在尚未提交或服务端/SDK已明确确认失败的当前动作中释放准备记录。 / Release the preparation record only in the current action that has not been submitted or the server/SDK has clearly confirmed the failure.
   Future<void> discardPublication(
@@ -345,6 +405,7 @@ class SquarePostStore
     String draftId,
     String postId, {
     bool definitiveFailure = false,
+    ServiceUserIdentity? owner,
   }) async {
     _validateCidNumber(cid);
     await SocialIsar.instance.writeTxn((db) async {
@@ -353,10 +414,15 @@ class SquarePostStore
           .getByCidNumberDraftId(cid, draftId);
       if (row == null) return;
       if (row.postId != postId ||
+          (owner != null && publicationOwner(row) != owner) ||
           (row.jobState != 'prepared' &&
               !(definitiveFailure &&
-                  {'submitting', 'finalized'}.contains(row.jobState)))) {
-        throw const SquarePostStoreException('交易未明确失败，不能丢弃发布记录');
+                  {
+                    'submitting',
+                    'finalized',
+                    'uploaded',
+                  }.contains(row.jobState)))) {
+        throw const SquarePostStoreException('发布结果未明确失败，不能丢弃发布记录');
       }
       await SquareMediaStore.removeContentInTransaction(
         db,
@@ -384,6 +450,8 @@ class SquarePostStore
         contentHash: row.contentHash,
         receiptId: row.receiptId,
         chainBlock: row.chainBlock,
+        owner: publicationOwner(row),
+        storageUntil: row.storageUntil,
         publishedAt: row.publishedAt!,
         postState: publishedState,
       ),
@@ -450,6 +518,9 @@ class SquarePostStore
     entity
       ..postId = post.postId
       ..cidNumber = post.cidNumber
+      ..chainId = post.owner?.chainId
+      ..genesisHash = post.owner?.genesisHash
+      ..storageUntil = post.storageUntil
       ..accountId = post.accountId
       ..postCategory = post.postCategory
       ..postType = post.postType
@@ -537,13 +608,22 @@ class SquarePostStore
     }
   }
 
-  Future<social_store.Erase?> readDeletion(String cid, String postId) {
+  Future<social_store.Erase?> readDeletion(
+    String cid,
+    String postId, {
+    ServiceUserIdentity? owner,
+  }) {
     _validateCidNumber(cid);
     _requireNonEmpty(postId, 'post_id');
-    return SocialIsar.instance.read(
-      (db) =>
-          db.collection<social_store.Erase>().getByCidNumberPostId(cid, postId),
-    );
+    return SocialIsar.instance.read((db) async {
+      final row = await db
+          .collection<social_store.Erase>()
+          .getByCidNumberPostId(cid, postId);
+      if (row == null || owner == null) return row;
+      return _owner(row.cidNumber, row.chainId, row.genesisHash) == owner
+          ? row
+          : null;
+    });
   }
 
   /// 删除意图先落盘；confirmed永久保留，既用于本地失败重试，也阻止旧同步复活。 / Persist the deletion intent first. Retain confirmed records permanently, both to support retries after local failures and to prevent old synchronization results from resurrecting deleted content.
@@ -551,6 +631,7 @@ class SquarePostStore
     String cid,
     String postId, {
     bool confirmed = false,
+    ServiceUserIdentity? owner,
   }) async {
     _validateCidNumber(cid);
     _requireNonEmpty(postId, 'post_id');
@@ -562,7 +643,15 @@ class SquarePostStore
           current ??
           (social_store.Erase()
             ..cidNumber = cid
+            ..chainId = owner?.chainId
+            ..genesisHash = owner?.genesisHash
             ..postId = postId);
+      if (current != null &&
+          owner != null &&
+          _owner(current.cidNumber, current.chainId, current.genesisHash) !=
+              owner) {
+        throw const SquarePostStoreException('删除记录归属不一致，已保留旧记录');
+      }
       if (current != null &&
           !{'pending', 'confirmed'}.contains(current.jobState)) {
         throw const SquarePostStoreException('删除恢复状态损坏');
@@ -574,7 +663,10 @@ class SquarePostStore
     });
   }
 
-  Future<List<social_store.Erase>> deletionsToRecover(String cid) {
+  Future<List<social_store.Erase>> deletionsToRecover(
+    String cid, {
+    ServiceUserIdentity? owner,
+  }) {
     _validateCidNumber(cid);
     return SocialIsar.instance.read((db) async {
       final rows = await db
@@ -584,6 +676,9 @@ class SquarePostStore
           .findAll();
       final result = <social_store.Erase>[];
       for (final row in rows) {
+        if (owner != null &&
+            _owner(row.cidNumber, row.chainId, row.genesisHash) != owner)
+          continue;
         if (!{'pending', 'confirmed'}.contains(row.jobState)) {
           throw const SquarePostStoreException('删除恢复状态损坏');
         }
@@ -598,12 +693,19 @@ class SquarePostStore
   }
 
   /// 读取已完成回灌检查点；损坏值 fail-closed，禁止把错误标记当作同步完成。 / Read the completed backfill checkpoint; the damaged value is fail-closed, and it is forbidden to treat the error mark as synchronous completion.
-  Future<SquarePostSyncCheckpoint?> readSyncCheckpoint(String cidNumber) async {
+  Future<SquarePostSyncCheckpoint?> readSyncCheckpoint(
+    String cidNumber, {
+    ServiceUserIdentity? owner,
+  }) async {
     _validateCidNumber(cidNumber);
     return SocialIsar.instance.read((isar) async {
       final entity = await isar
           .collection<social_store.PostCursor>()
-          .getByCidNumber(cidNumber);
+          .getByCidNumberChainIdGenesisHash(
+            cidNumber,
+            owner?.chainId,
+            owner?.genesisHash,
+          );
       if (entity == null) return null;
       final postId = entity.postId;
       final createdAt = entity.publishedAt;
@@ -621,6 +723,7 @@ class SquarePostStore
   Future<void> writeSyncCheckpoint({
     required String cidNumber,
     required SquarePostSyncCheckpoint checkpoint,
+    ServiceUserIdentity? owner,
   }) async {
     _validateCidNumber(cidNumber);
     final postId = checkpoint.postId;
@@ -634,21 +737,30 @@ class SquarePostStore
     }
     await SocialIsar.instance.writeTxn((isar) async {
       final entity =
-          await isar.collection<social_store.PostCursor>().getByCidNumber(
-            cidNumber,
-          ) ??
+          await isar
+              .collection<social_store.PostCursor>()
+              .getByCidNumberChainIdGenesisHash(
+                cidNumber,
+                owner?.chainId,
+                owner?.genesisHash,
+              ) ??
           social_store.PostCursor();
       entity
         ..cidNumber = cidNumber
+        ..chainId = owner?.chainId
+        ..genesisHash = owner?.genesisHash
         ..postId = postId
         ..publishedAt = checkpoint.publishedAt;
-      await isar.collection<social_store.PostCursor>().putByCidNumber(entity);
+      await isar
+          .collection<social_store.PostCursor>()
+          .putByCidNumberChainIdGenesisHash(entity);
     });
   }
 
   Future<SquareLocalPost?> read({
     required String cidNumber,
     required String postId,
+    ServiceUserIdentity? owner,
   }) async {
     _validateCidNumber(cidNumber);
     _requireNonEmpty(postId, 'post_id');
@@ -656,7 +768,11 @@ class SquarePostStore
       final entity = await isar.collection<social_store.Post>().getByPostId(
         postId,
       );
-      if (entity == null || entity.cidNumber != cidNumber) {
+      if (entity == null ||
+          entity.cidNumber != cidNumber ||
+          (owner != null &&
+              _owner(entity.cidNumber, entity.chainId, entity.genesisHash) !=
+                  owner)) {
         return null;
       }
       return _fromEntity(entity);
@@ -666,7 +782,10 @@ class SquarePostStore
   /// 按 Worker 时间倒序、post_id 倒序返回指定 CID 的全部本人副本。 / Return all copies of the specified CID in reverse order of Worker time and post_id.
   ///
   /// 排序不用设备时间；post_id 是同毫秒发布时的稳定次级排序键。 / Sorting does not use device time; post_id is a stable secondary sorting key when released in milliseconds.
-  Future<List<SquareLocalPost>> listByCid(String cidNumber) async {
+  Future<List<SquareLocalPost>> listByCid(
+    String cidNumber, {
+    ServiceUserIdentity? owner,
+  }) async {
     _validateCidNumber(cidNumber);
     return SocialIsar.instance.read((isar) async {
       final entities = await isar
@@ -679,7 +798,14 @@ class SquarePostStore
         if (byCreatedAt != 0) return byCreatedAt;
         return right.postId.compareTo(left.postId);
       });
-      return entities.map(_fromEntity).toList(growable: false);
+      return entities
+          .where(
+            (post) =>
+                owner == null ||
+                _owner(post.cidNumber, post.chainId, post.genesisHash) == owner,
+          )
+          .map(_fromEntity)
+          .toList(growable: false);
     });
   }
 
@@ -688,6 +814,7 @@ class SquarePostStore
   Future<bool> delete({
     required String cidNumber,
     required String postId,
+    ServiceUserIdentity? owner,
   }) async {
     _validateCidNumber(cidNumber);
     _requireNonEmpty(postId, 'post_id');
@@ -695,7 +822,15 @@ class SquarePostStore
       final entity = await isar.collection<social_store.Post>().getByPostId(
         postId,
       );
-      if (entity != null && entity.cidNumber != cidNumber) {
+      if (entity != null &&
+          (entity.cidNumber != cidNumber ||
+              (owner != null &&
+                  _owner(
+                        entity.cidNumber,
+                        entity.chainId,
+                        entity.genesisHash,
+                      ) !=
+                      owner))) {
         return false;
       }
       await SquareMediaStore.removeContentInTransaction(
@@ -740,14 +875,11 @@ class SquarePostStore
           : await isar.collection<social_store.Post>().deleteAll(
               entities.map((entity) => entity.rowId).toList(),
             );
-      final checkpoint = await isar
+      await isar
           .collection<social_store.PostCursor>()
-          .getByCidNumber(cidNumber);
-      if (checkpoint != null) {
-        await isar.collection<social_store.PostCursor>().delete(
-          checkpoint.rowId,
-        );
-      }
+          .filter()
+          .cidNumberEqualTo(cidNumber)
+          .deleteAll();
       return deleted;
     });
     _notify(cidNumber);
@@ -774,7 +906,13 @@ class SquarePostStore
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(post.contentHash)) {
       throw const SquarePostStoreException('content_hash 格式不合法');
     }
-    _requireNonEmpty(post.receiptId, 'receipt_id');
+    if (post.owner == null) {
+      _requireNonEmpty(post.receiptId, 'receipt_id');
+    } else if (post.owner?.isValid != true ||
+        post.owner?.cidNumber != post.cidNumber ||
+        (post.storageUntil ?? 0) <= post.publishedAt) {
+      throw const SquarePostStoreException('服务端帖子归属或保存期限不合法');
+    }
     if (post.chainBlock != null && post.chainBlock! < 0) {
       throw const SquarePostStoreException('chain_block 不合法');
     }
@@ -816,6 +954,8 @@ class SquarePostStore
       contentHash: post.contentHash,
       receiptId: post.receiptId,
       chainBlock: post.chainBlock,
+      owner: post.owner,
+      storageUntil: post.storageUntil,
       publishedAt: post.publishedAt,
       postState: post.postState,
     );
@@ -847,6 +987,8 @@ class SquarePostStore
       contentHash: entity.contentHash,
       receiptId: entity.receiptId,
       chainBlock: entity.chainBlock,
+      owner: _owner(entity.cidNumber, entity.chainId, entity.genesisHash),
+      storageUntil: entity.storageUntil,
       publishedAt: entity.publishedAt,
       postState: entity.postState,
     );
@@ -863,13 +1005,16 @@ class SquarePostStore
     SquareLocalPost incoming,
   ) {
     if (existing.cidNumber != incoming.cidNumber ||
-        existing.accountId != incoming.accountId ||
+        (incoming.owner == null && existing.accountId != incoming.accountId) ||
         existing.postCategory != incoming.postCategory ||
         existing.postType != incoming.postType ||
         existing.postVisibility != incoming.postVisibility ||
         !_bytesEqual(existing.manifestBytes, incoming.manifestBytes) ||
         existing.contentHash != incoming.contentHash ||
         existing.receiptId != incoming.receiptId ||
+        _owner(existing.cidNumber, existing.chainId, existing.genesisHash) !=
+            incoming.owner ||
+        existing.storageUntil != incoming.storageUntil ||
         existing.chainBlock != incoming.chainBlock ||
         existing.publishedAt != incoming.publishedAt ||
         existing.postState != incoming.postState) {
@@ -999,6 +1144,7 @@ class SquareLocalPostPresenter {
         author: SquareAuthor(
           accountId: local.accountId,
           cidNumber: local.cidNumber,
+          userIdentity: local.owner,
         ),
         postCategory: postCategory,
         postType: postType,
@@ -1012,6 +1158,7 @@ class SquareLocalPostPresenter {
         contentHash: local.contentHash,
         receiptId: local.receiptId,
         chainBlock: local.chainBlock,
+        hasPublishedIdentity: local.owner != null || local.chainBlock != null,
       ),
     );
   }
@@ -1286,10 +1433,9 @@ class SquarePostSyncService {
   final SquarePostStore _store;
   final SquareContentClient _api;
   static const _media = SquareMediaStore();
-  static final Map<String, Future<void>> _inflightByCid =
-      <String, Future<void>>{};
+  static final _inflight = <ServiceUserIdentity, Future<void>>{};
 
-  static final Map<String, String> _bindings = {};
+  static final _bindings = <ServiceUserIdentity, String>{};
 
   /// 只接受明确的用户操作；同CID和绑定的在途刷新跨服务实例合并。 / Only clear user operations are accepted; merge with CID and bound in-the-way refresh cross-service instances.
   Future<void> sync(
@@ -1307,27 +1453,28 @@ class SquarePostSyncService {
     }
 
     check();
-    final running = _inflightByCid[session.cidNumber];
+    final owner = session.userIdentity;
+    final running = _inflight[owner];
     if (running != null) {
-      if (_bindings[session.cidNumber] != binding) {
+      if (_bindings[owner] != binding) {
         throw StateError('不能共用旧身份的同步任务');
       }
       return running;
     }
-    _bindings[session.cidNumber] = binding;
+    _bindings[owner] = binding;
 
     late final Future<void> task;
     task = () async {
       try {
         await _sync(session, check);
       } finally {
-        if (identical(_inflightByCid[session.cidNumber], task)) {
-          _inflightByCid.remove(session.cidNumber);
-          _bindings.remove(session.cidNumber);
+        if (identical(_inflight[owner], task)) {
+          _inflight.remove(owner);
+          _bindings.remove(owner);
         }
       }
     }();
-    _inflightByCid[session.cidNumber] = task;
+    _inflight[owner] = task;
     return task;
   }
 
@@ -1335,9 +1482,15 @@ class SquarePostSyncService {
     // 删除恢复先于拉取，避免同轮把用户已删除内容重新导入。 / Delete and restore before pulling, to avoid re-importing the user's deleted content in the same round.
     await SquarePostDeletionCoordinator(remoteDeletion: _api).recover(session);
     check();
-    final checkpoint = await _store.readSyncCheckpoint(session.cidNumber);
+    final checkpoint = await _store.readSyncCheckpoint(
+      session.cidNumber,
+      owner: session.userIdentity,
+    );
     var repairMedia = false;
-    for (final post in await _store.listByCid(session.cidNumber)) {
+    for (final post in await _store.listByCid(
+      session.cidNumber,
+      owner: session.userIdentity,
+    )) {
       if (await _existingMedia(post) == null) {
         repairMedia = true;
         break;
@@ -1360,7 +1513,8 @@ class SquarePostSyncService {
       }
 
       for (final item in page.items) {
-        if (item.cidNumber != session.cidNumber) {
+        if (item.cidNumber != session.cidNumber ||
+            (item.owner != null && item.owner != session.userIdentity)) {
           throw const SquarePostStoreException('回灌内容不属于当前会话 CID');
         }
         final previous = previousItem;
@@ -1407,6 +1561,7 @@ class SquarePostSyncService {
     check();
     await _store.writeSyncCheckpoint(
       cidNumber: session.cidNumber,
+      owner: session.userIdentity,
       checkpoint: SquarePostSyncCheckpoint(
         postId: remoteNewest?.postId,
         publishedAt: remoteNewest?.publishedAt ?? 0,
@@ -1443,7 +1598,10 @@ class SquarePostDeletionCoordinator implements SquarePostDeleteCoordinator {
 
   /// 仅显式刷新或用户继续操作时恢复；confirmed只重试本地，不重复访问远端。 / Recover only on an explicit refresh or when the user continues the operation; confirmed records retry only local work without contacting the remote service again.
   Future<void> recover(SquareSession session) async {
-    for (final row in await _journal.deletionsToRecover(session.cidNumber)) {
+    for (final row in await _journal.deletionsToRecover(
+      session.cidNumber,
+      owner: session.userIdentity,
+    )) {
       await delete(
         session: session,
         cidNumber: row.cidNumber,
@@ -1466,8 +1624,10 @@ class SquarePostDeletionCoordinator implements SquarePostDeleteCoordinator {
       );
     }
 
-    await _journal.recordDeletion(cidNumber, postId);
-    final record = await _journal.readDeletion(cidNumber, postId);
+    await session.validateCurrent();
+    final owner = session.userIdentity;
+    await _journal.recordDeletion(cidNumber, postId, owner: owner);
+    final record = await _journal.readDeletion(cidNumber, postId, owner: owner);
     if (record!.jobState != 'confirmed') {
       try {
         await _remoteDeletion.deletePost(session: session, postId: postId);
@@ -1476,9 +1636,20 @@ class SquarePostDeletionCoordinator implements SquarePostDeleteCoordinator {
             error.statusCode == 404 && error.errorCode == 'post_not_found';
         if (!alreadyAbsent) rethrow;
       }
-      await _journal.recordDeletion(cidNumber, postId, confirmed: true);
+      await _journal.recordDeletion(
+        cidNumber,
+        postId,
+        confirmed: true,
+        owner: owner,
+      );
     }
 
-    await _localStore.delete(cidNumber: cidNumber, postId: postId);
+    await session.validateCurrent();
+    final local = _localStore;
+    if (local is SquarePostStore) {
+      await local.delete(cidNumber: cidNumber, postId: postId, owner: owner);
+    } else {
+      await local.delete(cidNumber: cidNumber, postId: postId);
+    }
   }
 }

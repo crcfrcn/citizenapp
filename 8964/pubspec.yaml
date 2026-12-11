@@ -11,10 +11,8 @@ dependencies:
   citizen_membership: any
   language:
     path: ../../citizenchain/crates/language
-  citizen_chain: any
   citizen_user: any
   citizen_assets: any
-  citizen_citizen: any
   citizen_storage: any
   citizen_system: any
   citizen_wallet: any
@@ -34,6 +32,7 @@ dependencies:
   wechat_assets_picker: ^10.1.2
 
 dev_dependencies:
+  citizen_chain: any
   polkadart: 0.7.3
   polkadart_scale_codec: 1.6.0
   flutter_test:

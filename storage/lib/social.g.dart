@@ -1,7 +1,5 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-// ignore_for_file: experimental_member_use
-
 part of 'social.dart';
 
 // **************************************************************************
@@ -1303,17 +1301,27 @@ const EraseSchema = CollectionSchema(
   name: r'erase',
   id: 2609326287918503661,
   properties: {
-    r'cid_number': PropertySchema(
+    r'chain_id': PropertySchema(
       id: 0,
+      name: r'chain_id',
+      type: IsarType.string,
+    ),
+    r'cid_number': PropertySchema(
+      id: 1,
       name: r'cid_number',
       type: IsarType.string,
     ),
+    r'genesis_hash': PropertySchema(
+      id: 2,
+      name: r'genesis_hash',
+      type: IsarType.string,
+    ),
     r'job_state': PropertySchema(
-      id: 1,
+      id: 3,
       name: r'job_state',
       type: IsarType.string,
     ),
-    r'post_id': PropertySchema(id: 2, name: r'post_id', type: IsarType.string),
+    r'post_id': PropertySchema(id: 4, name: r'post_id', type: IsarType.string),
   },
 
   estimateSize: _eraseEstimateSize,
@@ -1356,7 +1364,19 @@ int _eraseEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.chainId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.cidNumber.length * 3;
+  {
+    final value = object.genesisHash;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.jobState.length * 3;
   bytesCount += 3 + object.postId.length * 3;
   return bytesCount;
@@ -1368,9 +1388,11 @@ void _eraseSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeString(offsets[0], object.cidNumber);
-  writer.writeString(offsets[1], object.jobState);
-  writer.writeString(offsets[2], object.postId);
+  writer.writeString(offsets[0], object.chainId);
+  writer.writeString(offsets[1], object.cidNumber);
+  writer.writeString(offsets[2], object.genesisHash);
+  writer.writeString(offsets[3], object.jobState);
+  writer.writeString(offsets[4], object.postId);
 }
 
 Erase _eraseDeserialize(
@@ -1380,10 +1402,12 @@ Erase _eraseDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = Erase();
-  object.cidNumber = reader.readString(offsets[0]);
+  object.chainId = reader.readStringOrNull(offsets[0]);
+  object.cidNumber = reader.readString(offsets[1]);
+  object.genesisHash = reader.readStringOrNull(offsets[2]);
   object.rowId = id;
-  object.jobState = reader.readString(offsets[1]);
-  object.postId = reader.readString(offsets[2]);
+  object.jobState = reader.readString(offsets[3]);
+  object.postId = reader.readString(offsets[4]);
   return object;
 }
 
@@ -1395,10 +1419,14 @@ P _eraseDeserializeProp<P>(
 ) {
   switch (propertyId) {
     case 0:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 1:
       return (reader.readString(offset)) as P;
     case 2:
+      return (reader.readStringOrNull(offset)) as P;
+    case 3:
+      return (reader.readString(offset)) as P;
+    case 4:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1721,6 +1749,168 @@ extension EraseQueryWhere on QueryBuilder<Erase, Erase, QWhereClause> {
 }
 
 extension EraseQueryFilter on QueryBuilder<Erase, Erase, QFilterCondition> {
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'chain_id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'chain_id',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> chainIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Erase, Erase, QAfterFilterCondition> cidNumberEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -1863,6 +2053,168 @@ extension EraseQueryFilter on QueryBuilder<Erase, Erase, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'cid_number', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'genesis_hash',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'genesis_hash',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'genesis_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterFilterCondition> genesisHashIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'genesis_hash', value: ''),
       );
     });
   }
@@ -2222,6 +2574,18 @@ extension EraseQueryObject on QueryBuilder<Erase, Erase, QFilterCondition> {}
 extension EraseQueryLinks on QueryBuilder<Erase, Erase, QFilterCondition> {}
 
 extension EraseQuerySortBy on QueryBuilder<Erase, Erase, QSortBy> {
+  QueryBuilder<Erase, Erase, QAfterSortBy> sortByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> sortByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Erase, Erase, QAfterSortBy> sortByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -2231,6 +2595,18 @@ extension EraseQuerySortBy on QueryBuilder<Erase, Erase, QSortBy> {
   QueryBuilder<Erase, Erase, QAfterSortBy> sortByCidNumberDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> sortByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> sortByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -2260,6 +2636,18 @@ extension EraseQuerySortBy on QueryBuilder<Erase, Erase, QSortBy> {
 }
 
 extension EraseQuerySortThenBy on QueryBuilder<Erase, Erase, QSortThenBy> {
+  QueryBuilder<Erase, Erase, QAfterSortBy> thenByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> thenByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Erase, Erase, QAfterSortBy> thenByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -2269,6 +2657,18 @@ extension EraseQuerySortThenBy on QueryBuilder<Erase, Erase, QSortThenBy> {
   QueryBuilder<Erase, Erase, QAfterSortBy> thenByCidNumberDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> thenByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QAfterSortBy> thenByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -2310,11 +2710,27 @@ extension EraseQuerySortThenBy on QueryBuilder<Erase, Erase, QSortThenBy> {
 }
 
 extension EraseQueryWhereDistinct on QueryBuilder<Erase, Erase, QDistinct> {
+  QueryBuilder<Erase, Erase, QDistinct> distinctByChainId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'chain_id', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Erase, Erase, QDistinct> distinctByCidNumber({
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'cid_number', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Erase, Erase, QDistinct> distinctByGenesisHash({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'genesis_hash', caseSensitive: caseSensitive);
     });
   }
 
@@ -2342,9 +2758,21 @@ extension EraseQueryProperty on QueryBuilder<Erase, Erase, QQueryProperty> {
     });
   }
 
+  QueryBuilder<Erase, String?, QQueryOperations> chainIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'chain_id');
+    });
+  }
+
   QueryBuilder<Erase, String, QQueryOperations> cidNumberProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'cid_number');
+    });
+  }
+
+  QueryBuilder<Erase, String?, QQueryOperations> genesisHashProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'genesis_hash');
     });
   }
 
@@ -2382,51 +2810,66 @@ const PostSchema = CollectionSchema(
       name: r'chain_block',
       type: IsarType.long,
     ),
-    r'cid_number': PropertySchema(
+    r'chain_id': PropertySchema(
       id: 2,
+      name: r'chain_id',
+      type: IsarType.string,
+    ),
+    r'cid_number': PropertySchema(
+      id: 3,
       name: r'cid_number',
       type: IsarType.string,
     ),
     r'content_hash': PropertySchema(
-      id: 3,
+      id: 4,
       name: r'content_hash',
       type: IsarType.string,
     ),
+    r'genesis_hash': PropertySchema(
+      id: 5,
+      name: r'genesis_hash',
+      type: IsarType.string,
+    ),
     r'manifest_bytes': PropertySchema(
-      id: 4,
+      id: 6,
       name: r'manifest_bytes',
       type: IsarType.byteList,
     ),
     r'post_category': PropertySchema(
-      id: 5,
+      id: 7,
       name: r'post_category',
       type: IsarType.string,
     ),
-    r'post_id': PropertySchema(id: 6, name: r'post_id', type: IsarType.string),
+    r'post_id': PropertySchema(id: 8, name: r'post_id', type: IsarType.string),
     r'post_state': PropertySchema(
-      id: 7,
+      id: 9,
       name: r'post_state',
       type: IsarType.string,
     ),
     r'post_type': PropertySchema(
-      id: 8,
+      id: 10,
       name: r'post_type',
       type: IsarType.string,
     ),
     r'post_visibility': PropertySchema(
-      id: 9,
+      id: 11,
       name: r'post_visibility',
       type: IsarType.string,
     ),
     r'published_at': PropertySchema(
-      id: 10,
+      id: 12,
       name: r'published_at',
       type: IsarType.long,
     ),
     r'receipt_id': PropertySchema(
-      id: 11,
+      id: 13,
       name: r'receipt_id',
       type: IsarType.string,
+    ),
+    r'storage_until': PropertySchema(
+      id: 14,
+      name: r'storage_until',
+      type: IsarType.long,
     ),
   },
 
@@ -2492,8 +2935,20 @@ int _postEstimateSize(
 ) {
   var bytesCount = offsets.last;
   bytesCount += 3 + object.accountId.length * 3;
+  {
+    final value = object.chainId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.cidNumber.length * 3;
   bytesCount += 3 + object.contentHash.length * 3;
+  {
+    final value = object.genesisHash;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.manifestBytes.length;
   bytesCount += 3 + object.postCategory.length * 3;
   bytesCount += 3 + object.postId.length * 3;
@@ -2512,16 +2967,19 @@ void _postSerialize(
 ) {
   writer.writeString(offsets[0], object.accountId);
   writer.writeLong(offsets[1], object.chainBlock);
-  writer.writeString(offsets[2], object.cidNumber);
-  writer.writeString(offsets[3], object.contentHash);
-  writer.writeByteList(offsets[4], object.manifestBytes);
-  writer.writeString(offsets[5], object.postCategory);
-  writer.writeString(offsets[6], object.postId);
-  writer.writeString(offsets[7], object.postState);
-  writer.writeString(offsets[8], object.postType);
-  writer.writeString(offsets[9], object.postVisibility);
-  writer.writeLong(offsets[10], object.publishedAt);
-  writer.writeString(offsets[11], object.receiptId);
+  writer.writeString(offsets[2], object.chainId);
+  writer.writeString(offsets[3], object.cidNumber);
+  writer.writeString(offsets[4], object.contentHash);
+  writer.writeString(offsets[5], object.genesisHash);
+  writer.writeByteList(offsets[6], object.manifestBytes);
+  writer.writeString(offsets[7], object.postCategory);
+  writer.writeString(offsets[8], object.postId);
+  writer.writeString(offsets[9], object.postState);
+  writer.writeString(offsets[10], object.postType);
+  writer.writeString(offsets[11], object.postVisibility);
+  writer.writeLong(offsets[12], object.publishedAt);
+  writer.writeString(offsets[13], object.receiptId);
+  writer.writeLong(offsets[14], object.storageUntil);
 }
 
 Post _postDeserialize(
@@ -2533,17 +2991,20 @@ Post _postDeserialize(
   final object = Post();
   object.accountId = reader.readString(offsets[0]);
   object.chainBlock = reader.readLongOrNull(offsets[1]);
-  object.cidNumber = reader.readString(offsets[2]);
-  object.contentHash = reader.readString(offsets[3]);
+  object.chainId = reader.readStringOrNull(offsets[2]);
+  object.cidNumber = reader.readString(offsets[3]);
+  object.contentHash = reader.readString(offsets[4]);
+  object.genesisHash = reader.readStringOrNull(offsets[5]);
   object.rowId = id;
-  object.manifestBytes = reader.readByteList(offsets[4]) ?? [];
-  object.postCategory = reader.readString(offsets[5]);
-  object.postId = reader.readString(offsets[6]);
-  object.postState = reader.readString(offsets[7]);
-  object.postType = reader.readString(offsets[8]);
-  object.postVisibility = reader.readString(offsets[9]);
-  object.publishedAt = reader.readLong(offsets[10]);
-  object.receiptId = reader.readString(offsets[11]);
+  object.manifestBytes = reader.readByteList(offsets[6]) ?? [];
+  object.postCategory = reader.readString(offsets[7]);
+  object.postId = reader.readString(offsets[8]);
+  object.postState = reader.readString(offsets[9]);
+  object.postType = reader.readString(offsets[10]);
+  object.postVisibility = reader.readString(offsets[11]);
+  object.publishedAt = reader.readLong(offsets[12]);
+  object.receiptId = reader.readString(offsets[13]);
+  object.storageUntil = reader.readLongOrNull(offsets[14]);
   return object;
 }
 
@@ -2559,15 +3020,15 @@ P _postDeserializeProp<P>(
     case 1:
       return (reader.readLongOrNull(offset)) as P;
     case 2:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 3:
       return (reader.readString(offset)) as P;
     case 4:
-      return (reader.readByteList(offset) ?? []) as P;
+      return (reader.readString(offset)) as P;
     case 5:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 6:
-      return (reader.readString(offset)) as P;
+      return (reader.readByteList(offset) ?? []) as P;
     case 7:
       return (reader.readString(offset)) as P;
     case 8:
@@ -2575,9 +3036,15 @@ P _postDeserializeProp<P>(
     case 9:
       return (reader.readString(offset)) as P;
     case 10:
-      return (reader.readLong(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 11:
       return (reader.readString(offset)) as P;
+    case 12:
+      return (reader.readLong(offset)) as P;
+    case 13:
+      return (reader.readString(offset)) as P;
+    case 14:
+      return (reader.readLongOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -3171,6 +3638,168 @@ extension PostQueryFilter on QueryBuilder<Post, Post, QFilterCondition> {
     });
   }
 
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'chain_id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'chain_id',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> chainIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Post, Post, QAfterFilterCondition> cidNumberEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -3459,6 +4088,168 @@ extension PostQueryFilter on QueryBuilder<Post, Post, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'content_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'genesis_hash',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'genesis_hash',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'genesis_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> genesisHashIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'genesis_hash', value: ''),
       );
     });
   }
@@ -4564,6 +5355,81 @@ extension PostQueryFilter on QueryBuilder<Post, Post, QFilterCondition> {
       );
     });
   }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> storageUntilIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'storage_until'),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> storageUntilIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'storage_until'),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> storageUntilEqualTo(
+    int? value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'storage_until', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> storageUntilGreaterThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'storage_until',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> storageUntilLessThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'storage_until',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterFilterCondition> storageUntilBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'storage_until',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
 }
 
 extension PostQueryObject on QueryBuilder<Post, Post, QFilterCondition> {}
@@ -4595,6 +5461,18 @@ extension PostQuerySortBy on QueryBuilder<Post, Post, QSortBy> {
     });
   }
 
+  QueryBuilder<Post, Post, QAfterSortBy> sortByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> sortByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Post, Post, QAfterSortBy> sortByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -4616,6 +5494,18 @@ extension PostQuerySortBy on QueryBuilder<Post, Post, QSortBy> {
   QueryBuilder<Post, Post, QAfterSortBy> sortByContentHashDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'content_hash', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> sortByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> sortByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -4702,6 +5592,18 @@ extension PostQuerySortBy on QueryBuilder<Post, Post, QSortBy> {
       return query.addSortBy(r'receipt_id', Sort.desc);
     });
   }
+
+  QueryBuilder<Post, Post, QAfterSortBy> sortByStorageUntil() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> sortByStorageUntilDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.desc);
+    });
+  }
 }
 
 extension PostQuerySortThenBy on QueryBuilder<Post, Post, QSortThenBy> {
@@ -4729,6 +5631,18 @@ extension PostQuerySortThenBy on QueryBuilder<Post, Post, QSortThenBy> {
     });
   }
 
+  QueryBuilder<Post, Post, QAfterSortBy> thenByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> thenByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Post, Post, QAfterSortBy> thenByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -4750,6 +5664,18 @@ extension PostQuerySortThenBy on QueryBuilder<Post, Post, QSortThenBy> {
   QueryBuilder<Post, Post, QAfterSortBy> thenByContentHashDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'content_hash', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> thenByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> thenByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -4848,6 +5774,18 @@ extension PostQuerySortThenBy on QueryBuilder<Post, Post, QSortThenBy> {
       return query.addSortBy(r'receipt_id', Sort.desc);
     });
   }
+
+  QueryBuilder<Post, Post, QAfterSortBy> thenByStorageUntil() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Post, Post, QAfterSortBy> thenByStorageUntilDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.desc);
+    });
+  }
 }
 
 extension PostQueryWhereDistinct on QueryBuilder<Post, Post, QDistinct> {
@@ -4865,6 +5803,14 @@ extension PostQueryWhereDistinct on QueryBuilder<Post, Post, QDistinct> {
     });
   }
 
+  QueryBuilder<Post, Post, QDistinct> distinctByChainId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'chain_id', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Post, Post, QDistinct> distinctByCidNumber({
     bool caseSensitive = true,
   }) {
@@ -4878,6 +5824,14 @@ extension PostQueryWhereDistinct on QueryBuilder<Post, Post, QDistinct> {
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'content_hash', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Post, Post, QDistinct> distinctByGenesisHash({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'genesis_hash', caseSensitive: caseSensitive);
     });
   }
 
@@ -4946,6 +5900,12 @@ extension PostQueryWhereDistinct on QueryBuilder<Post, Post, QDistinct> {
       return query.addDistinctBy(r'receipt_id', caseSensitive: caseSensitive);
     });
   }
+
+  QueryBuilder<Post, Post, QDistinct> distinctByStorageUntil() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'storage_until');
+    });
+  }
 }
 
 extension PostQueryProperty on QueryBuilder<Post, Post, QQueryProperty> {
@@ -4967,6 +5927,12 @@ extension PostQueryProperty on QueryBuilder<Post, Post, QQueryProperty> {
     });
   }
 
+  QueryBuilder<Post, String?, QQueryOperations> chainIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'chain_id');
+    });
+  }
+
   QueryBuilder<Post, String, QQueryOperations> cidNumberProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'cid_number');
@@ -4976,6 +5942,12 @@ extension PostQueryProperty on QueryBuilder<Post, Post, QQueryProperty> {
   QueryBuilder<Post, String, QQueryOperations> contentHashProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'content_hash');
+    });
+  }
+
+  QueryBuilder<Post, String?, QQueryOperations> genesisHashProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'genesis_hash');
     });
   }
 
@@ -5026,6 +5998,12 @@ extension PostQueryProperty on QueryBuilder<Post, Post, QQueryProperty> {
       return query.addPropertyName(r'receipt_id');
     });
   }
+
+  QueryBuilder<Post, int?, QQueryOperations> storageUntilProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'storage_until');
+    });
+  }
 }
 
 // coverage:ignore-file
@@ -5039,48 +6017,58 @@ const DraftSchema = CollectionSchema(
   name: r'draft',
   id: 1941013616773274821,
   properties: {
-    r'cid_number': PropertySchema(
+    r'chain_id': PropertySchema(
       id: 0,
+      name: r'chain_id',
+      type: IsarType.string,
+    ),
+    r'cid_number': PropertySchema(
+      id: 1,
       name: r'cid_number',
       type: IsarType.string,
     ),
     r'draft_id': PropertySchema(
-      id: 1,
+      id: 2,
       name: r'draft_id',
       type: IsarType.string,
     ),
+    r'genesis_hash': PropertySchema(
+      id: 3,
+      name: r'genesis_hash',
+      type: IsarType.string,
+    ),
     r'media_data': PropertySchema(
-      id: 2,
+      id: 4,
       name: r'media_data',
       type: IsarType.string,
     ),
     r'post_text': PropertySchema(
-      id: 3,
+      id: 5,
       name: r'post_text',
       type: IsarType.string,
     ),
     r'post_title': PropertySchema(
-      id: 4,
+      id: 6,
       name: r'post_title',
       type: IsarType.string,
     ),
     r'post_type': PropertySchema(
-      id: 5,
+      id: 7,
       name: r'post_type',
       type: IsarType.string,
     ),
     r'post_visibility': PropertySchema(
-      id: 6,
+      id: 8,
       name: r'post_visibility',
       type: IsarType.string,
     ),
     r'section_data': PropertySchema(
-      id: 7,
+      id: 9,
       name: r'section_data',
       type: IsarType.string,
     ),
     r'updated_at': PropertySchema(
-      id: 8,
+      id: 10,
       name: r'updated_at',
       type: IsarType.long,
     ),
@@ -5139,8 +6127,20 @@ int _draftEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.chainId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.cidNumber.length * 3;
   bytesCount += 3 + object.draftId.length * 3;
+  {
+    final value = object.genesisHash;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.mediaData.length * 3;
   bytesCount += 3 + object.text.length * 3;
   {
@@ -5166,15 +6166,17 @@ void _draftSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeString(offsets[0], object.cidNumber);
-  writer.writeString(offsets[1], object.draftId);
-  writer.writeString(offsets[2], object.mediaData);
-  writer.writeString(offsets[3], object.text);
-  writer.writeString(offsets[4], object.title);
-  writer.writeString(offsets[5], object.postType);
-  writer.writeString(offsets[6], object.postVisibility);
-  writer.writeString(offsets[7], object.sectionData);
-  writer.writeLong(offsets[8], object.updatedAt);
+  writer.writeString(offsets[0], object.chainId);
+  writer.writeString(offsets[1], object.cidNumber);
+  writer.writeString(offsets[2], object.draftId);
+  writer.writeString(offsets[3], object.genesisHash);
+  writer.writeString(offsets[4], object.mediaData);
+  writer.writeString(offsets[5], object.text);
+  writer.writeString(offsets[6], object.title);
+  writer.writeString(offsets[7], object.postType);
+  writer.writeString(offsets[8], object.postVisibility);
+  writer.writeString(offsets[9], object.sectionData);
+  writer.writeLong(offsets[10], object.updatedAt);
 }
 
 Draft _draftDeserialize(
@@ -5184,16 +6186,18 @@ Draft _draftDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = Draft();
-  object.cidNumber = reader.readString(offsets[0]);
-  object.draftId = reader.readString(offsets[1]);
+  object.chainId = reader.readStringOrNull(offsets[0]);
+  object.cidNumber = reader.readString(offsets[1]);
+  object.draftId = reader.readString(offsets[2]);
+  object.genesisHash = reader.readStringOrNull(offsets[3]);
   object.rowId = id;
-  object.mediaData = reader.readString(offsets[2]);
-  object.text = reader.readString(offsets[3]);
-  object.title = reader.readStringOrNull(offsets[4]);
-  object.postType = reader.readString(offsets[5]);
-  object.postVisibility = reader.readString(offsets[6]);
-  object.sectionData = reader.readStringOrNull(offsets[7]);
-  object.updatedAt = reader.readLong(offsets[8]);
+  object.mediaData = reader.readString(offsets[4]);
+  object.text = reader.readString(offsets[5]);
+  object.title = reader.readStringOrNull(offsets[6]);
+  object.postType = reader.readString(offsets[7]);
+  object.postVisibility = reader.readString(offsets[8]);
+  object.sectionData = reader.readStringOrNull(offsets[9]);
+  object.updatedAt = reader.readLong(offsets[10]);
   return object;
 }
 
@@ -5205,22 +6209,26 @@ P _draftDeserializeProp<P>(
 ) {
   switch (propertyId) {
     case 0:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 1:
       return (reader.readString(offset)) as P;
     case 2:
       return (reader.readString(offset)) as P;
     case 3:
-      return (reader.readString(offset)) as P;
-    case 4:
       return (reader.readStringOrNull(offset)) as P;
+    case 4:
+      return (reader.readString(offset)) as P;
     case 5:
       return (reader.readString(offset)) as P;
     case 6:
-      return (reader.readString(offset)) as P;
-    case 7:
       return (reader.readStringOrNull(offset)) as P;
+    case 7:
+      return (reader.readString(offset)) as P;
     case 8:
+      return (reader.readString(offset)) as P;
+    case 9:
+      return (reader.readStringOrNull(offset)) as P;
+    case 10:
       return (reader.readLong(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -5656,6 +6664,168 @@ extension DraftQueryWhere on QueryBuilder<Draft, Draft, QWhereClause> {
 }
 
 extension DraftQueryFilter on QueryBuilder<Draft, Draft, QFilterCondition> {
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'chain_id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'chain_id',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> chainIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Draft, Draft, QAfterFilterCondition> cidNumberEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -5944,6 +7114,168 @@ extension DraftQueryFilter on QueryBuilder<Draft, Draft, QFilterCondition> {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'draft_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'genesis_hash',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'genesis_hash',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'genesis_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterFilterCondition> genesisHashIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'genesis_hash', value: ''),
       );
     });
   }
@@ -6978,6 +8310,18 @@ extension DraftQueryObject on QueryBuilder<Draft, Draft, QFilterCondition> {}
 extension DraftQueryLinks on QueryBuilder<Draft, Draft, QFilterCondition> {}
 
 extension DraftQuerySortBy on QueryBuilder<Draft, Draft, QSortBy> {
+  QueryBuilder<Draft, Draft, QAfterSortBy> sortByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterSortBy> sortByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Draft, Draft, QAfterSortBy> sortByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -6999,6 +8343,18 @@ extension DraftQuerySortBy on QueryBuilder<Draft, Draft, QSortBy> {
   QueryBuilder<Draft, Draft, QAfterSortBy> sortByDraftIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'draft_id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterSortBy> sortByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterSortBy> sortByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -7088,6 +8444,18 @@ extension DraftQuerySortBy on QueryBuilder<Draft, Draft, QSortBy> {
 }
 
 extension DraftQuerySortThenBy on QueryBuilder<Draft, Draft, QSortThenBy> {
+  QueryBuilder<Draft, Draft, QAfterSortBy> thenByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterSortBy> thenByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Draft, Draft, QAfterSortBy> thenByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -7109,6 +8477,18 @@ extension DraftQuerySortThenBy on QueryBuilder<Draft, Draft, QSortThenBy> {
   QueryBuilder<Draft, Draft, QAfterSortBy> thenByDraftIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'draft_id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterSortBy> thenByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QAfterSortBy> thenByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -7210,6 +8590,14 @@ extension DraftQuerySortThenBy on QueryBuilder<Draft, Draft, QSortThenBy> {
 }
 
 extension DraftQueryWhereDistinct on QueryBuilder<Draft, Draft, QDistinct> {
+  QueryBuilder<Draft, Draft, QDistinct> distinctByChainId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'chain_id', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Draft, Draft, QDistinct> distinctByCidNumber({
     bool caseSensitive = true,
   }) {
@@ -7223,6 +8611,14 @@ extension DraftQueryWhereDistinct on QueryBuilder<Draft, Draft, QDistinct> {
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'draft_id', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Draft, Draft, QDistinct> distinctByGenesisHash({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'genesis_hash', caseSensitive: caseSensitive);
     });
   }
 
@@ -7291,6 +8687,12 @@ extension DraftQueryProperty on QueryBuilder<Draft, Draft, QQueryProperty> {
     });
   }
 
+  QueryBuilder<Draft, String?, QQueryOperations> chainIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'chain_id');
+    });
+  }
+
   QueryBuilder<Draft, String, QQueryOperations> cidNumberProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'cid_number');
@@ -7300,6 +8702,12 @@ extension DraftQueryProperty on QueryBuilder<Draft, Draft, QQueryProperty> {
   QueryBuilder<Draft, String, QQueryOperations> draftIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'draft_id');
+    });
+  }
+
+  QueryBuilder<Draft, String?, QQueryOperations> genesisHashProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'genesis_hash');
     });
   }
 
@@ -7357,14 +8765,24 @@ const PostCursorSchema = CollectionSchema(
   name: r'cursor',
   id: -7058571471948605105,
   properties: {
-    r'cid_number': PropertySchema(
+    r'chain_id': PropertySchema(
       id: 0,
+      name: r'chain_id',
+      type: IsarType.string,
+    ),
+    r'cid_number': PropertySchema(
+      id: 1,
       name: r'cid_number',
       type: IsarType.string,
     ),
-    r'post_id': PropertySchema(id: 1, name: r'post_id', type: IsarType.string),
-    r'published_at': PropertySchema(
+    r'genesis_hash': PropertySchema(
       id: 2,
+      name: r'genesis_hash',
+      type: IsarType.string,
+    ),
+    r'post_id': PropertySchema(id: 3, name: r'post_id', type: IsarType.string),
+    r'published_at': PropertySchema(
+      id: 4,
       name: r'published_at',
       type: IsarType.long,
     ),
@@ -7376,14 +8794,24 @@ const PostCursorSchema = CollectionSchema(
   deserializeProp: _postCursorDeserializeProp,
   idName: r'id',
   indexes: {
-    r'cid_number': IndexSchema(
-      id: 5073804840546792610,
-      name: r'cid_number',
+    r'cid_number_chain_id_genesis_hash': IndexSchema(
+      id: -3513236138062732733,
+      name: r'cid_number_chain_id_genesis_hash',
       unique: true,
       replace: true,
       properties: [
         IndexPropertySchema(
           name: r'cid_number',
+          type: IndexType.hash,
+          caseSensitive: true,
+        ),
+        IndexPropertySchema(
+          name: r'chain_id',
+          type: IndexType.hash,
+          caseSensitive: true,
+        ),
+        IndexPropertySchema(
+          name: r'genesis_hash',
           type: IndexType.hash,
           caseSensitive: true,
         ),
@@ -7405,7 +8833,19 @@ int _postCursorEstimateSize(
   Map<Type, List<int>> allOffsets,
 ) {
   var bytesCount = offsets.last;
+  {
+    final value = object.chainId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.cidNumber.length * 3;
+  {
+    final value = object.genesisHash;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   {
     final value = object.postId;
     if (value != null) {
@@ -7421,9 +8861,11 @@ void _postCursorSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeString(offsets[0], object.cidNumber);
-  writer.writeString(offsets[1], object.postId);
-  writer.writeLong(offsets[2], object.publishedAt);
+  writer.writeString(offsets[0], object.chainId);
+  writer.writeString(offsets[1], object.cidNumber);
+  writer.writeString(offsets[2], object.genesisHash);
+  writer.writeString(offsets[3], object.postId);
+  writer.writeLong(offsets[4], object.publishedAt);
 }
 
 PostCursor _postCursorDeserialize(
@@ -7433,10 +8875,12 @@ PostCursor _postCursorDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = PostCursor();
-  object.cidNumber = reader.readString(offsets[0]);
+  object.chainId = reader.readStringOrNull(offsets[0]);
+  object.cidNumber = reader.readString(offsets[1]);
+  object.genesisHash = reader.readStringOrNull(offsets[2]);
   object.rowId = id;
-  object.postId = reader.readStringOrNull(offsets[1]);
-  object.publishedAt = reader.readLong(offsets[2]);
+  object.postId = reader.readStringOrNull(offsets[3]);
+  object.publishedAt = reader.readLong(offsets[4]);
   return object;
 }
 
@@ -7448,10 +8892,14 @@ P _postCursorDeserializeProp<P>(
 ) {
   switch (propertyId) {
     case 0:
-      return (reader.readString(offset)) as P;
-    case 1:
       return (reader.readStringOrNull(offset)) as P;
+    case 1:
+      return (reader.readString(offset)) as P;
     case 2:
+      return (reader.readStringOrNull(offset)) as P;
+    case 3:
+      return (reader.readStringOrNull(offset)) as P;
+    case 4:
       return (reader.readLong(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -7471,59 +8919,156 @@ void _postCursorAttach(IsarCollection<dynamic> col, Id id, PostCursor object) {
 }
 
 extension PostCursorByIndex on IsarCollection<PostCursor> {
-  Future<PostCursor?> getByCidNumber(String cidNumber) {
-    return getByIndex(r'cid_number', [cidNumber]);
+  Future<PostCursor?> getByCidNumberChainIdGenesisHash(
+    String cidNumber,
+    String? chainId,
+    String? genesisHash,
+  ) {
+    return getByIndex(r'cid_number_chain_id_genesis_hash', [
+      cidNumber,
+      chainId,
+      genesisHash,
+    ]);
   }
 
-  PostCursor? getByCidNumberSync(String cidNumber) {
-    return getByIndexSync(r'cid_number', [cidNumber]);
+  PostCursor? getByCidNumberChainIdGenesisHashSync(
+    String cidNumber,
+    String? chainId,
+    String? genesisHash,
+  ) {
+    return getByIndexSync(r'cid_number_chain_id_genesis_hash', [
+      cidNumber,
+      chainId,
+      genesisHash,
+    ]);
   }
 
-  Future<bool> deleteByCidNumber(String cidNumber) {
-    return deleteByIndex(r'cid_number', [cidNumber]);
+  Future<bool> deleteByCidNumberChainIdGenesisHash(
+    String cidNumber,
+    String? chainId,
+    String? genesisHash,
+  ) {
+    return deleteByIndex(r'cid_number_chain_id_genesis_hash', [
+      cidNumber,
+      chainId,
+      genesisHash,
+    ]);
   }
 
-  bool deleteByCidNumberSync(String cidNumber) {
-    return deleteByIndexSync(r'cid_number', [cidNumber]);
+  bool deleteByCidNumberChainIdGenesisHashSync(
+    String cidNumber,
+    String? chainId,
+    String? genesisHash,
+  ) {
+    return deleteByIndexSync(r'cid_number_chain_id_genesis_hash', [
+      cidNumber,
+      chainId,
+      genesisHash,
+    ]);
   }
 
-  Future<List<PostCursor?>> getAllByCidNumber(List<String> cidNumberValues) {
-    final values = cidNumberValues.map((e) => [e]).toList();
-    return getAllByIndex(r'cid_number', values);
+  Future<List<PostCursor?>> getAllByCidNumberChainIdGenesisHash(
+    List<String> cidNumberValues,
+    List<String?> chainIdValues,
+    List<String?> genesisHashValues,
+  ) {
+    final len = cidNumberValues.length;
+    assert(
+      chainIdValues.length == len && genesisHashValues.length == len,
+      'All index values must have the same length',
+    );
+    final values = <List<dynamic>>[];
+    for (var i = 0; i < len; i++) {
+      values.add([cidNumberValues[i], chainIdValues[i], genesisHashValues[i]]);
+    }
+
+    return getAllByIndex(r'cid_number_chain_id_genesis_hash', values);
   }
 
-  List<PostCursor?> getAllByCidNumberSync(List<String> cidNumberValues) {
-    final values = cidNumberValues.map((e) => [e]).toList();
-    return getAllByIndexSync(r'cid_number', values);
+  List<PostCursor?> getAllByCidNumberChainIdGenesisHashSync(
+    List<String> cidNumberValues,
+    List<String?> chainIdValues,
+    List<String?> genesisHashValues,
+  ) {
+    final len = cidNumberValues.length;
+    assert(
+      chainIdValues.length == len && genesisHashValues.length == len,
+      'All index values must have the same length',
+    );
+    final values = <List<dynamic>>[];
+    for (var i = 0; i < len; i++) {
+      values.add([cidNumberValues[i], chainIdValues[i], genesisHashValues[i]]);
+    }
+
+    return getAllByIndexSync(r'cid_number_chain_id_genesis_hash', values);
   }
 
-  Future<int> deleteAllByCidNumber(List<String> cidNumberValues) {
-    final values = cidNumberValues.map((e) => [e]).toList();
-    return deleteAllByIndex(r'cid_number', values);
+  Future<int> deleteAllByCidNumberChainIdGenesisHash(
+    List<String> cidNumberValues,
+    List<String?> chainIdValues,
+    List<String?> genesisHashValues,
+  ) {
+    final len = cidNumberValues.length;
+    assert(
+      chainIdValues.length == len && genesisHashValues.length == len,
+      'All index values must have the same length',
+    );
+    final values = <List<dynamic>>[];
+    for (var i = 0; i < len; i++) {
+      values.add([cidNumberValues[i], chainIdValues[i], genesisHashValues[i]]);
+    }
+
+    return deleteAllByIndex(r'cid_number_chain_id_genesis_hash', values);
   }
 
-  int deleteAllByCidNumberSync(List<String> cidNumberValues) {
-    final values = cidNumberValues.map((e) => [e]).toList();
-    return deleteAllByIndexSync(r'cid_number', values);
+  int deleteAllByCidNumberChainIdGenesisHashSync(
+    List<String> cidNumberValues,
+    List<String?> chainIdValues,
+    List<String?> genesisHashValues,
+  ) {
+    final len = cidNumberValues.length;
+    assert(
+      chainIdValues.length == len && genesisHashValues.length == len,
+      'All index values must have the same length',
+    );
+    final values = <List<dynamic>>[];
+    for (var i = 0; i < len; i++) {
+      values.add([cidNumberValues[i], chainIdValues[i], genesisHashValues[i]]);
+    }
+
+    return deleteAllByIndexSync(r'cid_number_chain_id_genesis_hash', values);
   }
 
-  Future<Id> putByCidNumber(PostCursor object) {
-    return putByIndex(r'cid_number', object);
+  Future<Id> putByCidNumberChainIdGenesisHash(PostCursor object) {
+    return putByIndex(r'cid_number_chain_id_genesis_hash', object);
   }
 
-  Id putByCidNumberSync(PostCursor object, {bool saveLinks = true}) {
-    return putByIndexSync(r'cid_number', object, saveLinks: saveLinks);
+  Id putByCidNumberChainIdGenesisHashSync(
+    PostCursor object, {
+    bool saveLinks = true,
+  }) {
+    return putByIndexSync(
+      r'cid_number_chain_id_genesis_hash',
+      object,
+      saveLinks: saveLinks,
+    );
   }
 
-  Future<List<Id>> putAllByCidNumber(List<PostCursor> objects) {
-    return putAllByIndex(r'cid_number', objects);
+  Future<List<Id>> putAllByCidNumberChainIdGenesisHash(
+    List<PostCursor> objects,
+  ) {
+    return putAllByIndex(r'cid_number_chain_id_genesis_hash', objects);
   }
 
-  List<Id> putAllByCidNumberSync(
+  List<Id> putAllByCidNumberChainIdGenesisHashSync(
     List<PostCursor> objects, {
     bool saveLinks = true,
   }) {
-    return putAllByIndexSync(r'cid_number', objects, saveLinks: saveLinks);
+    return putAllByIndexSync(
+      r'cid_number_chain_id_genesis_hash',
+      objects,
+      saveLinks: saveLinks,
+    );
   }
 }
 
@@ -7612,25 +9157,26 @@ extension PostCursorQueryWhere
     });
   }
 
-  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause> cidNumberEqualTo(
-    String cidNumber,
-  ) {
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberEqualToAnyChainIdGenesisHash(String cidNumber) {
     return QueryBuilder.apply(this, (query) {
       return query.addWhereClause(
-        IndexWhereClause.equalTo(indexName: r'cid_number', value: [cidNumber]),
+        IndexWhereClause.equalTo(
+          indexName: r'cid_number_chain_id_genesis_hash',
+          value: [cidNumber],
+        ),
       );
     });
   }
 
-  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause> cidNumberNotEqualTo(
-    String cidNumber,
-  ) {
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberNotEqualToAnyChainIdGenesisHash(String cidNumber) {
     return QueryBuilder.apply(this, (query) {
       if (query.whereSort == Sort.asc) {
         return query
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'cid_number',
+                indexName: r'cid_number_chain_id_genesis_hash',
                 lower: [],
                 upper: [cidNumber],
                 includeUpper: false,
@@ -7638,7 +9184,7 @@ extension PostCursorQueryWhere
             )
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'cid_number',
+                indexName: r'cid_number_chain_id_genesis_hash',
                 lower: [cidNumber],
                 includeLower: false,
                 upper: [],
@@ -7648,7 +9194,7 @@ extension PostCursorQueryWhere
         return query
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'cid_number',
+                indexName: r'cid_number_chain_id_genesis_hash',
                 lower: [cidNumber],
                 includeLower: false,
                 upper: [],
@@ -7656,9 +9202,185 @@ extension PostCursorQueryWhere
             )
             .addWhereClause(
               IndexWhereClause.between(
-                indexName: r'cid_number',
+                indexName: r'cid_number_chain_id_genesis_hash',
                 lower: [],
                 upper: [cidNumber],
+                includeUpper: false,
+              ),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberEqualToChainIdIsNullAnyGenesisHash(String cidNumber) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(
+          indexName: r'cid_number_chain_id_genesis_hash',
+          value: [cidNumber, null],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberEqualToChainIdIsNotNullAnyGenesisHash(String cidNumber) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'cid_number_chain_id_genesis_hash',
+          lower: [cidNumber, null],
+          includeLower: false,
+          upper: [cidNumber],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberChainIdEqualToAnyGenesisHash(String cidNumber, String? chainId) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(
+          indexName: r'cid_number_chain_id_genesis_hash',
+          value: [cidNumber, chainId],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberEqualToChainIdNotEqualToAnyGenesisHash(
+    String cidNumber,
+    String? chainId,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber],
+                upper: [cidNumber, chainId],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber, chainId],
+                includeLower: false,
+                upper: [cidNumber],
+              ),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber, chainId],
+                includeLower: false,
+                upper: [cidNumber],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber],
+                upper: [cidNumber, chainId],
+                includeUpper: false,
+              ),
+            );
+      }
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberChainIdEqualToGenesisHashIsNull(String cidNumber, String? chainId) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(
+          indexName: r'cid_number_chain_id_genesis_hash',
+          value: [cidNumber, chainId, null],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberChainIdEqualToGenesisHashIsNotNull(
+    String cidNumber,
+    String? chainId,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'cid_number_chain_id_genesis_hash',
+          lower: [cidNumber, chainId, null],
+          includeLower: false,
+          upper: [cidNumber, chainId],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberChainIdGenesisHashEqualTo(
+    String cidNumber,
+    String? chainId,
+    String? genesisHash,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(
+          indexName: r'cid_number_chain_id_genesis_hash',
+          value: [cidNumber, chainId, genesisHash],
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterWhereClause>
+  cidNumberChainIdEqualToGenesisHashNotEqualTo(
+    String cidNumber,
+    String? chainId,
+    String? genesisHash,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      if (query.whereSort == Sort.asc) {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber, chainId],
+                upper: [cidNumber, chainId, genesisHash],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber, chainId, genesisHash],
+                includeLower: false,
+                upper: [cidNumber, chainId],
+              ),
+            );
+      } else {
+        return query
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber, chainId, genesisHash],
+                includeLower: false,
+                upper: [cidNumber, chainId],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'cid_number_chain_id_genesis_hash',
+                lower: [cidNumber, chainId],
+                upper: [cidNumber, chainId, genesisHash],
                 includeUpper: false,
               ),
             );
@@ -7669,6 +9391,171 @@ extension PostCursorQueryWhere
 
 extension PostCursorQueryFilter
     on QueryBuilder<PostCursor, PostCursor, QFilterCondition> {
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  chainIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  chainIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'chain_id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'chain_id',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> chainIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  chainIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition> cidNumberEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -7812,6 +9699,165 @@ extension PostCursorQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'cid_number', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashEqualTo(String? value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'genesis_hash',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashStartsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashEndsWith(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashContains(String value, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashMatches(String pattern, {bool caseSensitive = true}) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'genesis_hash',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'genesis_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterFilterCondition>
+  genesisHashIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'genesis_hash', value: ''),
       );
     });
   }
@@ -8103,6 +10149,18 @@ extension PostCursorQueryLinks
 
 extension PostCursorQuerySortBy
     on QueryBuilder<PostCursor, PostCursor, QSortBy> {
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> sortByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> sortByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<PostCursor, PostCursor, QAfterSortBy> sortByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -8112,6 +10170,18 @@ extension PostCursorQuerySortBy
   QueryBuilder<PostCursor, PostCursor, QAfterSortBy> sortByCidNumberDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.desc);
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> sortByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> sortByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -8142,6 +10212,18 @@ extension PostCursorQuerySortBy
 
 extension PostCursorQuerySortThenBy
     on QueryBuilder<PostCursor, PostCursor, QSortThenBy> {
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> thenByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> thenByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<PostCursor, PostCursor, QAfterSortBy> thenByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -8151,6 +10233,18 @@ extension PostCursorQuerySortThenBy
   QueryBuilder<PostCursor, PostCursor, QAfterSortBy> thenByCidNumberDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.desc);
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> thenByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QAfterSortBy> thenByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -8193,11 +10287,27 @@ extension PostCursorQuerySortThenBy
 
 extension PostCursorQueryWhereDistinct
     on QueryBuilder<PostCursor, PostCursor, QDistinct> {
+  QueryBuilder<PostCursor, PostCursor, QDistinct> distinctByChainId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'chain_id', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<PostCursor, PostCursor, QDistinct> distinctByCidNumber({
     bool caseSensitive = true,
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'cid_number', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<PostCursor, PostCursor, QDistinct> distinctByGenesisHash({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'genesis_hash', caseSensitive: caseSensitive);
     });
   }
 
@@ -8224,9 +10334,21 @@ extension PostCursorQueryProperty
     });
   }
 
+  QueryBuilder<PostCursor, String?, QQueryOperations> chainIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'chain_id');
+    });
+  }
+
   QueryBuilder<PostCursor, String, QQueryOperations> cidNumberProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'cid_number');
+    });
+  }
+
+  QueryBuilder<PostCursor, String?, QQueryOperations> genesisHashProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'genesis_hash');
     });
   }
 
@@ -14351,65 +16473,80 @@ const PublishSchema = CollectionSchema(
       name: r'chain_block',
       type: IsarType.long,
     ),
-    r'cid_number': PropertySchema(
+    r'chain_id': PropertySchema(
       id: 3,
+      name: r'chain_id',
+      type: IsarType.string,
+    ),
+    r'cid_number': PropertySchema(
+      id: 4,
       name: r'cid_number',
       type: IsarType.string,
     ),
     r'content_hash': PropertySchema(
-      id: 4,
+      id: 5,
       name: r'content_hash',
       type: IsarType.string,
     ),
     r'draft_id': PropertySchema(
-      id: 5,
+      id: 6,
       name: r'draft_id',
       type: IsarType.string,
     ),
+    r'genesis_hash': PropertySchema(
+      id: 7,
+      name: r'genesis_hash',
+      type: IsarType.string,
+    ),
     r'job_state': PropertySchema(
-      id: 6,
+      id: 8,
       name: r'job_state',
       type: IsarType.string,
     ),
     r'manifest_bytes': PropertySchema(
-      id: 7,
+      id: 9,
       name: r'manifest_bytes',
       type: IsarType.byteList,
     ),
     r'post_category': PropertySchema(
-      id: 8,
+      id: 10,
       name: r'post_category',
       type: IsarType.string,
     ),
-    r'post_id': PropertySchema(id: 9, name: r'post_id', type: IsarType.string),
+    r'post_id': PropertySchema(id: 11, name: r'post_id', type: IsarType.string),
     r'post_type': PropertySchema(
-      id: 10,
+      id: 12,
       name: r'post_type',
       type: IsarType.string,
     ),
     r'post_visibility': PropertySchema(
-      id: 11,
+      id: 13,
       name: r'post_visibility',
       type: IsarType.string,
     ),
     r'published_at': PropertySchema(
-      id: 12,
+      id: 14,
       name: r'published_at',
       type: IsarType.long,
     ),
     r'receipt_id': PropertySchema(
-      id: 13,
+      id: 15,
       name: r'receipt_id',
       type: IsarType.string,
     ),
     r'replace_id': PropertySchema(
-      id: 14,
+      id: 16,
       name: r'replace_id',
       type: IsarType.string,
     ),
-    r'tx_hash': PropertySchema(id: 15, name: r'tx_hash', type: IsarType.string),
+    r'storage_until': PropertySchema(
+      id: 17,
+      name: r'storage_until',
+      type: IsarType.long,
+    ),
+    r'tx_hash': PropertySchema(id: 18, name: r'tx_hash', type: IsarType.string),
     r'upload_id': PropertySchema(
-      id: 16,
+      id: 19,
       name: r'upload_id',
       type: IsarType.string,
     ),
@@ -14462,9 +16599,21 @@ int _publishEstimateSize(
       bytesCount += 3 + value.length * 3;
     }
   }
+  {
+    final value = object.chainId;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.cidNumber.length * 3;
   bytesCount += 3 + object.contentHash.length * 3;
   bytesCount += 3 + object.draftId.length * 3;
+  {
+    final value = object.genesisHash;
+    if (value != null) {
+      bytesCount += 3 + value.length * 3;
+    }
+  }
   bytesCount += 3 + object.jobState.length * 3;
   bytesCount += 3 + object.manifestBytes.length;
   {
@@ -14502,20 +16651,23 @@ void _publishSerialize(
   writer.writeString(offsets[0], object.accountId);
   writer.writeString(offsets[1], object.blockHash);
   writer.writeLong(offsets[2], object.chainBlock);
-  writer.writeString(offsets[3], object.cidNumber);
-  writer.writeString(offsets[4], object.contentHash);
-  writer.writeString(offsets[5], object.draftId);
-  writer.writeString(offsets[6], object.jobState);
-  writer.writeByteList(offsets[7], object.manifestBytes);
-  writer.writeString(offsets[8], object.postCategory);
-  writer.writeString(offsets[9], object.postId);
-  writer.writeString(offsets[10], object.postType);
-  writer.writeString(offsets[11], object.postVisibility);
-  writer.writeLong(offsets[12], object.publishedAt);
-  writer.writeString(offsets[13], object.receiptId);
-  writer.writeString(offsets[14], object.replaceId);
-  writer.writeString(offsets[15], object.txHash);
-  writer.writeString(offsets[16], object.uploadId);
+  writer.writeString(offsets[3], object.chainId);
+  writer.writeString(offsets[4], object.cidNumber);
+  writer.writeString(offsets[5], object.contentHash);
+  writer.writeString(offsets[6], object.draftId);
+  writer.writeString(offsets[7], object.genesisHash);
+  writer.writeString(offsets[8], object.jobState);
+  writer.writeByteList(offsets[9], object.manifestBytes);
+  writer.writeString(offsets[10], object.postCategory);
+  writer.writeString(offsets[11], object.postId);
+  writer.writeString(offsets[12], object.postType);
+  writer.writeString(offsets[13], object.postVisibility);
+  writer.writeLong(offsets[14], object.publishedAt);
+  writer.writeString(offsets[15], object.receiptId);
+  writer.writeString(offsets[16], object.replaceId);
+  writer.writeLong(offsets[17], object.storageUntil);
+  writer.writeString(offsets[18], object.txHash);
+  writer.writeString(offsets[19], object.uploadId);
 }
 
 Publish _publishDeserialize(
@@ -14528,21 +16680,24 @@ Publish _publishDeserialize(
   object.accountId = reader.readString(offsets[0]);
   object.blockHash = reader.readStringOrNull(offsets[1]);
   object.chainBlock = reader.readLongOrNull(offsets[2]);
-  object.cidNumber = reader.readString(offsets[3]);
-  object.contentHash = reader.readString(offsets[4]);
-  object.draftId = reader.readString(offsets[5]);
+  object.chainId = reader.readStringOrNull(offsets[3]);
+  object.cidNumber = reader.readString(offsets[4]);
+  object.contentHash = reader.readString(offsets[5]);
+  object.draftId = reader.readString(offsets[6]);
+  object.genesisHash = reader.readStringOrNull(offsets[7]);
   object.rowId = id;
-  object.jobState = reader.readString(offsets[6]);
-  object.manifestBytes = reader.readByteList(offsets[7]) ?? [];
-  object.postCategory = reader.readStringOrNull(offsets[8]);
-  object.postId = reader.readString(offsets[9]);
-  object.postType = reader.readString(offsets[10]);
-  object.postVisibility = reader.readString(offsets[11]);
-  object.publishedAt = reader.readLongOrNull(offsets[12]);
-  object.receiptId = reader.readString(offsets[13]);
-  object.replaceId = reader.readStringOrNull(offsets[14]);
-  object.txHash = reader.readStringOrNull(offsets[15]);
-  object.uploadId = reader.readString(offsets[16]);
+  object.jobState = reader.readString(offsets[8]);
+  object.manifestBytes = reader.readByteList(offsets[9]) ?? [];
+  object.postCategory = reader.readStringOrNull(offsets[10]);
+  object.postId = reader.readString(offsets[11]);
+  object.postType = reader.readString(offsets[12]);
+  object.postVisibility = reader.readString(offsets[13]);
+  object.publishedAt = reader.readLongOrNull(offsets[14]);
+  object.receiptId = reader.readString(offsets[15]);
+  object.replaceId = reader.readStringOrNull(offsets[16]);
+  object.storageUntil = reader.readLongOrNull(offsets[17]);
+  object.txHash = reader.readStringOrNull(offsets[18]);
+  object.uploadId = reader.readString(offsets[19]);
   return object;
 }
 
@@ -14560,7 +16715,7 @@ P _publishDeserializeProp<P>(
     case 2:
       return (reader.readLongOrNull(offset)) as P;
     case 3:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 4:
       return (reader.readString(offset)) as P;
     case 5:
@@ -14568,24 +16723,30 @@ P _publishDeserializeProp<P>(
     case 6:
       return (reader.readString(offset)) as P;
     case 7:
-      return (reader.readByteList(offset) ?? []) as P;
-    case 8:
       return (reader.readStringOrNull(offset)) as P;
+    case 8:
+      return (reader.readString(offset)) as P;
     case 9:
-      return (reader.readString(offset)) as P;
+      return (reader.readByteList(offset) ?? []) as P;
     case 10:
-      return (reader.readString(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 11:
       return (reader.readString(offset)) as P;
     case 12:
-      return (reader.readLongOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 13:
       return (reader.readString(offset)) as P;
     case 14:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readLongOrNull(offset)) as P;
     case 15:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 16:
+      return (reader.readStringOrNull(offset)) as P;
+    case 17:
+      return (reader.readLongOrNull(offset)) as P;
+    case 18:
+      return (reader.readStringOrNull(offset)) as P;
+    case 19:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -15291,6 +17452,168 @@ extension PublishQueryFilter
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'chain_id'),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'chain_id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'chain_id',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'chain_id',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> chainIdIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'chain_id', value: ''),
+      );
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterFilterCondition> cidNumberEqualTo(
     String value, {
     bool caseSensitive = true,
@@ -15726,6 +18049,169 @@ extension PublishQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'draft_id', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'genesis_hash'),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashEqualTo(
+    String? value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashGreaterThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashLessThan(
+    String? value, {
+    bool include = false,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashBetween(
+    String? lower,
+    String? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'genesis_hash',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashStartsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.startsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashEndsWith(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.endsWith(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashContains(
+    String value, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.contains(
+          property: r'genesis_hash',
+          value: value,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashMatches(
+    String pattern, {
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.matches(
+          property: r'genesis_hash',
+          wildcard: pattern,
+          caseSensitive: caseSensitive,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> genesisHashIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'genesis_hash', value: ''),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition>
+  genesisHashIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(property: r'genesis_hash', value: ''),
       );
     });
   }
@@ -17026,6 +19512,82 @@ extension PublishQueryFilter
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> storageUntilIsNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'storage_until'),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition>
+  storageUntilIsNotNull() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'storage_until'),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> storageUntilEqualTo(
+    int? value,
+  ) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'storage_until', value: value),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> storageUntilGreaterThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'storage_until',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> storageUntilLessThan(
+    int? value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'storage_until',
+          value: value,
+        ),
+      );
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterFilterCondition> storageUntilBetween(
+    int? lower,
+    int? upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'storage_until',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterFilterCondition> txHashIsNull() {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
@@ -17378,6 +19940,18 @@ extension PublishQuerySortBy on QueryBuilder<Publish, Publish, QSortBy> {
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterSortBy> sortByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -17411,6 +19985,18 @@ extension PublishQuerySortBy on QueryBuilder<Publish, Publish, QSortBy> {
   QueryBuilder<Publish, Publish, QAfterSortBy> sortByDraftIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'draft_id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -17510,6 +20096,18 @@ extension PublishQuerySortBy on QueryBuilder<Publish, Publish, QSortBy> {
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByStorageUntil() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> sortByStorageUntilDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.desc);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterSortBy> sortByTxHash() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'tx_hash', Sort.asc);
@@ -17573,6 +20171,18 @@ extension PublishQuerySortThenBy
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByChainId() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByChainIdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'chain_id', Sort.desc);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterSortBy> thenByCidNumber() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'cid_number', Sort.asc);
@@ -17606,6 +20216,18 @@ extension PublishQuerySortThenBy
   QueryBuilder<Publish, Publish, QAfterSortBy> thenByDraftIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'draft_id', Sort.desc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByGenesisHash() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByGenesisHashDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'genesis_hash', Sort.desc);
     });
   }
 
@@ -17717,6 +20339,18 @@ extension PublishQuerySortThenBy
     });
   }
 
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByStorageUntil() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.asc);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QAfterSortBy> thenByStorageUntilDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'storage_until', Sort.desc);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QAfterSortBy> thenByTxHash() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'tx_hash', Sort.asc);
@@ -17766,6 +20400,14 @@ extension PublishQueryWhereDistinct
     });
   }
 
+  QueryBuilder<Publish, Publish, QDistinct> distinctByChainId({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'chain_id', caseSensitive: caseSensitive);
+    });
+  }
+
   QueryBuilder<Publish, Publish, QDistinct> distinctByCidNumber({
     bool caseSensitive = true,
   }) {
@@ -17787,6 +20429,14 @@ extension PublishQueryWhereDistinct
   }) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'draft_id', caseSensitive: caseSensitive);
+    });
+  }
+
+  QueryBuilder<Publish, Publish, QDistinct> distinctByGenesisHash({
+    bool caseSensitive = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'genesis_hash', caseSensitive: caseSensitive);
     });
   }
 
@@ -17864,6 +20514,12 @@ extension PublishQueryWhereDistinct
     });
   }
 
+  QueryBuilder<Publish, Publish, QDistinct> distinctByStorageUntil() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'storage_until');
+    });
+  }
+
   QueryBuilder<Publish, Publish, QDistinct> distinctByTxHash({
     bool caseSensitive = true,
   }) {
@@ -17907,6 +20563,12 @@ extension PublishQueryProperty
     });
   }
 
+  QueryBuilder<Publish, String?, QQueryOperations> chainIdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'chain_id');
+    });
+  }
+
   QueryBuilder<Publish, String, QQueryOperations> cidNumberProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'cid_number');
@@ -17922,6 +20584,12 @@ extension PublishQueryProperty
   QueryBuilder<Publish, String, QQueryOperations> draftIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'draft_id');
+    });
+  }
+
+  QueryBuilder<Publish, String?, QQueryOperations> genesisHashProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'genesis_hash');
     });
   }
 
@@ -17976,6 +20644,12 @@ extension PublishQueryProperty
   QueryBuilder<Publish, String?, QQueryOperations> replaceIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'replace_id');
+    });
+  }
+
+  QueryBuilder<Publish, int?, QQueryOperations> storageUntilProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'storage_until');
     });
   }
 

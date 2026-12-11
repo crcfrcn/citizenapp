@@ -34,6 +34,10 @@ class Erase {
   @Name('cid_number')
   @Index(composite: [CompositeIndex('postId')], unique: true)
   late String cidNumber;
+  @Name('chain_id')
+  String? chainId;
+  @Name('genesis_hash')
+  String? genesisHash;
   @Name('post_id')
   late String postId;
   @Name('job_state')
@@ -42,7 +46,7 @@ class Erase {
 
 /// 本人已发布广场内容的设备本地副本。 / I have released a local copy of the equipment of the content of the square.
 ///
-/// [cidNumber] 是内容归属真源，[accountId] 只记录发布时的链上签名账户事实。 / [cidNumber] is the content belonging to the true source, and [accountId] only records the fact of the on-chain signature account at the time of publication.
+/// 新发布使用 CID 和登记链记录归属，账户只辅助本地展示。 / [cidNumber] is the content belonging to the true source, and [accountId] only records the fact of the on-chain signature account at the time of publication.
 /// 正文与媒体声明只保存已经由内容哈希确认的原始 manifest 字节。 / Text and media statements only save the original manifest bytes that have been confirmed by the content hash.
 @Name('post')
 @collection
@@ -60,6 +64,10 @@ class Post {
   @Name('cid_number')
   @Index()
   late String cidNumber;
+  @Name('chain_id')
+  String? chainId;
+  @Name('genesis_hash')
+  String? genesisHash;
 
   @Name('account_id')
   late String accountId;
@@ -82,6 +90,8 @@ class Post {
 
   @Name('post_state')
   late String postState;
+  @Name('storage_until')
+  int? storageUntil;
 }
 
 /// 广场发帖草稿。 / Post the draft in the square.
@@ -101,6 +111,10 @@ class Draft {
   @Name('cid_number')
   @Index(composite: [CompositeIndex('draftId')], unique: true, replace: true)
   late String cidNumber;
+  @Name('chain_id')
+  String? chainId;
+  @Name('genesis_hash')
+  String? genesisHash;
 
   @Name('draft_id')
   late String draftId;
@@ -130,8 +144,12 @@ class PostCursor {
   Id rowId = Isar.autoIncrement;
 
   @Name('cid_number')
-  @Index(unique: true, replace: true)
+  @Index(composite: [CompositeIndex('chainId'), CompositeIndex('genesisHash')], unique: true, replace: true)
   late String cidNumber;
+  @Name('chain_id')
+  String? chainId;
+  @Name('genesis_hash')
+  String? genesisHash;
 
   @Name('post_id')
   String? postId;
@@ -249,7 +267,7 @@ class MediaLink {
   late String mediaRole;
 }
 
-/// 一次发布的持久恢复事实，不保存会话凭据；交易提交后禁止重新发起同一草稿。 / The persistent recovery fact of a single release does not save the session credentials; it is forbidden to re-initiate the same draft after the transaction is submitted.
+/// 一次发布的持久恢复事实。上传和重试共用发布 ID，会话凭据不落盘。 / The persistent recovery fact of a single release does not save the session credentials; it is forbidden to re-initiate the same draft after the transaction is submitted.
 /// 远端确认后与帖子、媒体关联及草稿删除在同一事务中收尾。 / After remote confirmation, complete the post, media references, and draft deletion within the same transaction.
 @Name('publish')
 @collection
@@ -263,6 +281,10 @@ class Publish {
   @Name('cid_number')
   @Index(composite: [CompositeIndex('draftId')], unique: true)
   late String cidNumber;
+  @Name('chain_id')
+  String? chainId;
+  @Name('genesis_hash')
+  String? genesisHash;
   @Name('draft_id')
   late String draftId;
   @Name('account_id')
@@ -293,6 +315,8 @@ class Publish {
   int? chainBlock;
   @Name('published_at')
   int? publishedAt;
+  @Name('storage_until')
+  int? storageUntil;
 }
 
 enum _SocialIsarLifecycle { active, closing, closed }

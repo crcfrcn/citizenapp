@@ -78,6 +78,8 @@ abstract final class MembershipAccess {
   }
 
   static void invalidateCitizenAccount(String accountId) {
+    if (_squarePublicationRules?.session.accountId == accountId)
+      _squarePublicationRules = null;
     resourceGate.invalidate(accountId);
     _cacheGeneration++;
     _authorizations.clear();
@@ -86,6 +88,10 @@ abstract final class MembershipAccess {
 
   /// 只有明确失效路径调用；MembershipRevision表示缓存已推进，不能反向删除它。 / Only clear failure path calls; MembershipRevision indicates that the cache has been advanced and cannot be deleted in reverse.
   static void invalidateBusinessMembership(String? cidNumber) {
+    if (cidNumber == null ||
+        _squarePublicationRules?.session.cidNumber == cidNumber) {
+      _squarePublicationRules = null;
+    }
     resourceGate.expireMember(cidNumber);
     if (cidNumber == null) {
       return;
@@ -239,6 +245,45 @@ abstract final class MembershipAccess {
       end = entry.session.expiresAt;
     }
     entry.deadline = end;
+  }
+
+  static ({
+    SquareSession session,
+    Future<SquareResourceAuthorization> Function(SquareSession) load,
+    Future<SquareResourceAuthorization> future,
+  })?
+  _squarePublicationRules;
+
+  /// The publication path only shares results from its injected local entitlement reader.
+  static Future<SquareResourceAuthorization> squarePublicationRules(
+    SquareSession session,
+    Future<SquareResourceAuthorization> Function(SquareSession) load,
+  ) async {
+    await _validateSession(session);
+    final cached = _squarePublicationRules;
+    if (cached != null &&
+        identical(cached.load, load) &&
+        _sameSession(cached.session, session)) {
+      final rules = await cached.future;
+      await _validateSession(session);
+      if (rules.validUntil > _now()) return rules;
+      if (identical(_squarePublicationRules?.future, cached.future))
+        _squarePublicationRules = null;
+      return squarePublicationRules(session, load);
+    }
+    final request = Future<SquareResourceAuthorization>.sync(
+      () => load(session),
+    );
+    _squarePublicationRules = (session: session, load: load, future: request);
+    try {
+      final rules = await request;
+      await _validateSession(session);
+      return rules;
+    } catch (_) {
+      if (identical(_squarePublicationRules?.future, request))
+        _squarePublicationRules = null;
+      rethrow;
+    }
   }
 
   static Future<SquareResourceAuthorization> _authorizeSession(

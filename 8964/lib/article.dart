@@ -1870,7 +1870,7 @@ class SquareArticleCard extends StatelessWidget {
               ],
               SizedBox(height: AppLayout.scaled(context, 12)),
               SquarePostActions(
-                postId: post.chainBlock != null || !post.isLocal
+                postId: post.hasPublishedIdentity || !post.isLocal
                     ? post.postId
                     : null,
                 onComment: onTap,
@@ -2064,6 +2064,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
         final local = await const SquarePostStore().read(
           cidNumber: cid,
           postId: _post.postId,
+          owner: _post.author.userIdentity,
         );
         if (local == null) throw StateError('本地尚未保存内容');
         final presentation = const SquareLocalPostPresenter().present(local);
@@ -2242,7 +2243,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
                       ),
                       SizedBox(height: AppLayout.scaled(context, 16)),
                       ..._buildBody(media),
-                      if (!post.isLocal || post.chainBlock != null)
+                      if (!post.isLocal || post.hasPublishedIdentity)
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
