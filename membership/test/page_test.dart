@@ -72,6 +72,35 @@ void main() {
       expect(reader.calls.length, reads);
       expect(find.text('${entry.value} · 链上到期自动续费'), findsOneWidget);
       expect(find.text('会员 · 链上到期自动续费'), findsNothing);
+      final benefits = find.descendant(
+        of: find.byKey(ValueKey('membership-tier-card-${entry.key}')),
+        matching: find.text('查看详细权益'),
+      );
+      await tester.ensureVisible(benefits);
+      await tester.tap(benefits);
+      await tester.pumpAndSettle();
+
+      final header = find.byKey(
+        ValueKey('membership-detail-header-${entry.key}'),
+      );
+      final text = find.descendant(of: header, matching: find.byType(Text));
+      expect(text, findsNWidgets(4));
+      for (final item in tester.widgetList<Text>(text)) {
+        expect(item.style?.color?.withValues(alpha: 1), Colors.white);
+      }
+      final mark = tester.widget<Image>(
+        find.byKey(ValueKey('membership-detail-price-gmb-mark-${entry.key}')),
+      );
+      expect(mark.color, Colors.white);
+      final details = tester.widget<MembershipDetailPage>(
+        find.byType(MembershipDetailPage),
+      );
+      expect(details.subscribeEnabled, isTrue);
+      final action = find.text(details.actionLabel);
+      await tester.scrollUntilVisible(action, 400);
+      expect(tester.widget<Text>(action).style?.color, Colors.white);
+      expect(resources.calls, 0);
+      expect(reader.calls.length, reads);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

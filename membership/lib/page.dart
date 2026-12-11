@@ -1,6 +1,7 @@
 part of 'membership.dart';
 
 const _tierOrder = SubscriptionChain.platformLevels;
+const _tierForeground = Colors.white;
 const _displayPricesFen = {
   'freedom': 199900,
   'democracy': 599900,
@@ -758,7 +759,7 @@ class _MembershipTierCard extends StatelessWidget {
     bool isCurrentTier,
     int priceFen,
   ) {
-    const onTier = Colors.white;
+    const onTier = _tierForeground;
     final titleColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -1026,7 +1027,7 @@ class _SubscribeButton extends StatelessWidget {
       label: Text(label),
       style: FilledButton.styleFrom(
         backgroundColor: color,
-        foregroundColor: Colors.white,
+        foregroundColor: _tierForeground,
         minimumSize: Size.fromHeight(AppLayout.scaled(context, 46)),
         textStyle: TextStyle(
           fontSize: AppLayout.scaled(context, 14),
@@ -1269,10 +1270,6 @@ const SquareMembershipState _emptyMembershipState = SquareMembershipState(
 Color _tierColor(String level) =>
     membershipTierColor(level) ?? AppTheme.primary;
 
-/// 会员详情页的自由档顶带用深色前景。
-Color _onTierColor(String level) =>
-    level == 'freedom' ? const Color(0xFF02180F) : Colors.white;
-
 /// 会员宣传语是稳定的本地 UI 文案，不进入会员套餐 DTO 或订阅契约。 / The member's slogan is a stable local UI copy, and does not enter the membership package DTO or subscription contract.
 String _membershipMotto(String level) => switch (level) {
   'freedom' => '生命诚可贵.爱情价更高.若为自由故.两者皆可抛',
@@ -1323,7 +1320,6 @@ class MembershipDetailPage extends StatelessWidget {
     final plan = this.plan;
     final benefits = membershipBenefits(level, plan);
     final tierColor = _tierColor(level);
-    final onTier = _onTierColor(level);
     return Scaffold(
       appBar: AppBar(
         title: Text(Language.of(context).uiMemberDetails),
@@ -1332,7 +1328,7 @@ class MembershipDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          _header(context, level, tierColor, onTier),
+          _header(context, level, tierColor),
           SizedBox(height: AppLayout.scaled(context, 16)),
           _section(tierColor, Icons.chat_bubble_outline, '聊天', [
             _row('消息', '文字、表情、贴纸、图片'),
@@ -1435,19 +1431,16 @@ class MembershipDetailPage extends StatelessWidget {
             ]),
           ],
           SizedBox(height: AppLayout.scaled(context, 20)),
-          _subscribeButton(context, tierColor, onTier),
+          _subscribeButton(context, tierColor),
         ],
       ),
     );
   }
 
-  Widget _header(
-    BuildContext context,
-    String level,
-    Color tierColor,
-    Color onTier,
-  ) {
+  Widget _header(BuildContext context, String level, Color tierColor) {
+    const onTier = _tierForeground;
     return Container(
+      key: ValueKey('membership-detail-header-$level'),
       padding: EdgeInsets.all(AppLayout.scaledValue(16)),
       decoration: BoxDecoration(
         color: tierColor,
@@ -1601,7 +1594,7 @@ class MembershipDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _subscribeButton(BuildContext context, Color tierColor, Color onTier) {
+  Widget _subscribeButton(BuildContext context, Color tierColor) {
     return Material(
       color: subscribeEnabled ? tierColor : AppTheme.border,
       borderRadius: BorderRadius.circular(AppLayout.scaledValue(12)),
@@ -1624,7 +1617,9 @@ class MembershipDetailPage extends StatelessWidget {
               // “服务不可用/添加钱包”等状态与金额拼成一句错误文案。 / The status of "service is not available/add wallet" and the amount are put together into a wrong copy.
               actionLabel,
               style: TextStyle(
-                color: subscribeEnabled ? onTier : AppTheme.textTertiary,
+                color: subscribeEnabled
+                    ? _tierForeground
+                    : AppTheme.textTertiary,
                 fontSize: AppLayout.scaled(context, 15),
                 fontWeight: FontWeight.w700,
               ),
