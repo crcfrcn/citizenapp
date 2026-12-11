@@ -24,7 +24,7 @@ import 'package:citizen_system/security.dart';
 
 import 'dart:convert';
 
-import 'package:citizen_user/user.dart' show Notifications;
+import 'package:citizen_user/user.dart' show Notify;
 
 import 'dart:async';
 
@@ -1559,8 +1559,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     _currentIndex = widget.initialTabIndex;
     _selectedTab = ValueNotifier<int>(_currentIndex);
-    Notifications.instance.addListener(_onSquareNotificationState);
-    _squareNotifyCount = Notifications.instance.unread;
+    Notify.instance.addListener(_onSquareNotificationState);
+    _squareNotifyCount = Notify.instance.unread;
     _updateController.addListener(_handleUpdateStateChanged);
     _checkRootStatus();
     // 启动后异步检查 Release 更新，只更新设置页状态，不阻塞主界面进入。 / After startup, check the Release update asynchronously, only update the status of the setting page, and do not block the main interface to enter.
@@ -1581,7 +1581,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         sessions = context.read<SquareSessionProvider?>(),
         user = context.read<CurrentUserContext?>();
     if (api != null && sessions != null && user != null) {
-      Notifications.instance.configure(
+      Notify.instance.configure(
         api: api,
         sessions: sessions,
         user: user,
@@ -1616,7 +1616,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _onPreparationIdentityChanged() {
-    Notifications.instance.invalidate();
+    Notify.instance.invalidate();
     context.read<UserContactService?>()?.invalidate();
     _schedulePreparation();
   }
@@ -1626,7 +1626,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(context.read<SquareSessionProvider?>()?.resolveSession());
-        unawaited(Notifications.instance.calibrate());
+        unawaited(Notify.instance.calibrate());
         _syncContacts();
       }
     });
@@ -1634,13 +1634,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    Notifications.instance.setForeground(state == AppLifecycleState.resumed);
+    Notify.instance.setForeground(state == AppLifecycleState.resumed);
     context.read<UserContactService?>()?.setForeground(
       state == AppLifecycleState.resumed,
     );
     if (state == AppLifecycleState.resumed) {
       _schedulePreparation();
-      unawaited(Notifications.instance.calibrate(force: true));
+      unawaited(Notify.instance.calibrate(force: true));
     }
   }
 
@@ -1687,7 +1687,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     // 充值结果独立于广场CID认证，先验真并更新原行，不导航至广场。 / The recharge result is independent of the CID authentication of the square. It is verified in advance and the original line is updated, and it is not navigated to the square.
     if (payload['kind'] == 'topup_result') return;
-    await Notifications.instance.receive(data);
+    await Notify.instance.receive(data);
     if (!mounted) return;
     if (payload['post_id'] is String &&
         ['square_post', 'notification_state'].contains(payload['kind'])) {
@@ -1748,19 +1748,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _preparationSecurity?.revision.removeListener(
       _onPreparationIdentityChanged,
     );
-    Notifications.instance.stop();
+    Notify.instance.stop();
     unawaited(_contactNetworkSub?.cancel());
     _updateController.removeListener(_handleUpdateStateChanged);
     unawaited(_pushOpenSub?.cancel());
     unawaited(_pushTokenSub?.cancel());
-    Notifications.instance.removeListener(_onSquareNotificationState);
+    Notify.instance.removeListener(_onSquareNotificationState);
     _selectedTab.dispose();
     super.dispose();
   }
 
   void _onSquareNotificationState() {
-    if (mounted && _squareNotifyCount != Notifications.instance.unread) {
-      setState(() => _squareNotifyCount = Notifications.instance.unread);
+    if (mounted && _squareNotifyCount != Notify.instance.unread) {
+      setState(() => _squareNotifyCount = Notify.instance.unread);
     }
   }
 

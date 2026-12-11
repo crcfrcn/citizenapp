@@ -173,7 +173,7 @@ String? _httpStage(Uri uri) {
     _ when path.startsWith('/membergate') => 'membergate',
     _ when path.startsWith('/user/cards/') => 'card',
     _ when path.startsWith('/user/profile') => 'profile',
-    _ when path.startsWith('/notifications') => 'notifications',
+    _ when path == '/notify' || path.startsWith('/notify/') => 'notify',
     _ when path.startsWith('/8964/follows') => 'follows',
     _ when path.startsWith('/8964/') && path.endsWith('/comments') =>
       'comments',

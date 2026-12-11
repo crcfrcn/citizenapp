@@ -65,7 +65,7 @@ void _registerSquareTabOrderStore() {
       SquareFeedKind.circle,
       SquareFeedKind.following,
       SquareFeedKind.campaign,
-      SquareFeedKind.notifications,
+      SquareFeedKind.notify,
     ]);
   });
 
@@ -142,8 +142,8 @@ void _registerSquareFeedTabs() {
     expect(find.byIcon(Icons.forum_outlined), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
     await tester.tap(find.text('互动'));
-    expect(selected, SquareFeedKind.notifications);
-    expect(selected!.workerValue, 'notifications');
+    expect(selected, SquareFeedKind.notify);
+    expect(selected!.workerValue, 'notify');
   });
 
   testWidgets('关注子 tab 有未读时显示红点数字', (tester) async {

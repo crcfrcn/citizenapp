@@ -25,7 +25,7 @@ import 'package:citizen_user/user.dart'
     show SquareSessionProvider, SquareSessionResolution;
 import 'package:citizen_user/user.dart'
     show IdentityBadgeSnapshotStore, SquareIdentityService, SquareIdentityState;
-import 'package:citizen_user/user.dart' show NotificationScope, Notifications;
+import 'package:citizen_user/user.dart' show NotificationScope, Notify;
 import 'package:citizen_user/user.dart' show CitizenProfileApi;
 import 'package:citizen_user/user.dart' show UserProfilePage;
 import 'package:citizen_user/user.dart' show AccountSecurityService;
@@ -169,8 +169,8 @@ class _SquareHomePageState extends State<SquareHomePage> {
     // 本页常驻 IndexedStack；切换身份账户（CID 换绑 / 切钱包）后经 / This page resides in IndexedStack; after switching the identity account (CID change binding / cut wallet)
     // 账户／身份 revision 广播重载身份，保证身份图标与作者点击的 isSelf / Account/Identity revision Broadcast reloads identity, ensuring the identity icon and the author's click isSelf
     // 判定始终基于当前身份账户。 / The judgment is always based on the current identity account.
-    Notifications.instance.addListener(_onNotificationChanged);
-    _followingUnread = Notifications.instance.followingUnread;
+    Notify.instance.addListener(_onNotificationChanged);
+    _followingUnread = Notify.instance.followingUnread;
     _dependenciesReady = true;
     _scheduleSquareRead();
   }
@@ -184,7 +184,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
     IdentityBadgeSnapshotStore.revision.removeListener(
       _onIdentitySnapshotChanged,
     );
-    Notifications.instance.removeListener(_onNotificationChanged);
+    Notify.instance.removeListener(_onNotificationChanged);
     super.dispose();
   }
 
@@ -215,8 +215,8 @@ class _SquareHomePageState extends State<SquareHomePage> {
 
   void _onNotificationChanged() {
     if (!mounted) return;
-    widget.onSquareUnreadChanged?.call(Notifications.instance.unread);
-    setState(() => _followingUnread = Notifications.instance.followingUnread);
+    widget.onSquareUnreadChanged?.call(Notify.instance.unread);
+    setState(() => _followingUnread = Notify.instance.followingUnread);
     _scheduleSquareRead();
     if (_squareVisible && _sessionProvider != null) {
       for (final id in _interactionPosts) {
@@ -253,24 +253,24 @@ class _SquareHomePageState extends State<SquareHomePage> {
     if (!_squareVisible ||
         !_squareReadPending ||
         (_squareReadFlight &&
-            _squareReadOwner == Notifications.instance.scope)) {
+            _squareReadOwner == Notify.instance.scope)) {
       return;
     }
     final generation = ++_squareReadGeneration;
     _squareReadFlight = true;
-    _squareReadOwner = Notifications.instance.scope;
+    _squareReadOwner = Notify.instance.scope;
     _squareReadPending = false;
     try {
-      if (!await Notifications.instance.restore() ||
+      if (!await Notify.instance.restore() ||
           !_squareVisible ||
           generation != _squareReadGeneration) {
         return;
       }
-      final owner = Notifications.instance.scope!;
+      final owner = Notify.instance.scope!;
       _squareReadOwner = owner;
-      final through = Notifications.instance.through;
-      if (through > 0 && Notifications.instance.unread > 0) {
-        await Notifications.instance.read(
+      final through = Notify.instance.through;
+      if (through > 0 && Notify.instance.unread > 0) {
+        await Notify.instance.read(
           owner: owner,
           scope: 'square',
           through: through,
@@ -501,13 +501,13 @@ class _SquareHomePageState extends State<SquareHomePage> {
                       order: _tabOrder,
                       followingUnread: _followingUnread,
                       notificationsUnread:
-                          Notifications.instance.notificationUnread,
+                          Notify.instance.notificationUnread,
                       onReorder: _tabOrderReady
                           ? (from, to) => unawaited(_reorderTabs(from, to))
                           : null,
                       onChanged: (feed) {
                         if (!_tabOrderReady) return;
-                        if (feed == SquareFeedKind.notifications &&
+                        if (feed == SquareFeedKind.notify &&
                             _selectedFeed == feed) {
                           unawaited(_notificationsKey.currentState?.refresh());
                           return;
@@ -556,7 +556,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
                           ),
                         ),
                       ),
-                      if (_selectedFeed == SquareFeedKind.notifications)
+                      if (_selectedFeed == SquareFeedKind.notify)
                         SquareNotificationsPage(
                           key: _notificationsKey,
                           selectedTab: widget.selectedTab,
@@ -690,7 +690,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
     bool syncSelf = false,
     String? cursor,
   }) async {
-    if (feedKind == SquareFeedKind.notifications) return const [];
+    if (feedKind == SquareFeedKind.notify) return const [];
     SquareSession? session;
     SquareSessionProvider? sessionProvider;
     if (_feedSource is SquareContentClient) {
@@ -870,7 +870,7 @@ class _SquareHomePageState extends State<SquareHomePage> {
           final byTime = b.publishedAt.compareTo(a.publishedAt);
           return byTime != 0 ? byTime : b.postId.compareTo(a.postId);
         });
-      case SquareFeedKind.notifications:
+      case SquareFeedKind.notify:
         return const [];
       case SquareFeedKind.following:
         return visibleServer;
@@ -1059,7 +1059,7 @@ class SquareFeedTabs extends StatelessWidget {
   static IconData iconFor(SquareFeedKind kind) => switch (kind) {
     SquareFeedKind.recommended => Icons.explore_outlined,
     SquareFeedKind.circle => Icons.diversity_3_outlined,
-    SquareFeedKind.notifications => Icons.forum_outlined,
+    SquareFeedKind.notify => Icons.forum_outlined,
     SquareFeedKind.following => Icons.people_alt_outlined,
     SquareFeedKind.campaign => Icons.campaign_outlined,
     SquareFeedKind.article => Icons.article_outlined,
@@ -1112,7 +1112,7 @@ class SquareFeedTabs extends StatelessWidget {
                           selected: kind == selected,
                           unread: kind == SquareFeedKind.following
                               ? followingUnread
-                              : kind == SquareFeedKind.notifications
+                              : kind == SquareFeedKind.notify
                               ? notificationsUnread
                               : 0,
                           onTap: () => onChanged(kind),

@@ -316,7 +316,7 @@ class AppLog {
       'card',
       'feed',
       'follows',
-      'notifications',
+      'notify',
       'comments',
       'contacts',
       'topup_confirm',

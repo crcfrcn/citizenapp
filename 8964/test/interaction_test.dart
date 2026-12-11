@@ -14,7 +14,6 @@ import 'package:citizen_system/push.dart';
 import 'package:citizen_system/sdk.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
-import '../../system/test/sdk.dart' show testCitizenNetwork;
 import 'package:citizen_square/api.dart' show SquareContentClient;
 import 'package:citizen_user/user.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
@@ -22,7 +21,7 @@ import 'package:citizen_user/user.dart' show SquareSessionProvider;
 import 'package:citizen_user/user.dart'
     show SquareIdentityService, SquareIdentityState;
 import 'package:citizen_user/user.dart'
-    show NotificationListSnapshot, Notifications;
+    show NotificationListSnapshot, Notify;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +34,9 @@ import 'package:provider/provider.dart';
 const cid = 'CN220-CTZN2-100000077-2026';
 const peerCid = 'CN220-CTZN2-100000078-2026';
 const thirdCid = 'CN220-CTZN2-100000079-2026';
+const _fixtureChainId = 'fixture-chain';
+const _fixtureGenesisHash =
+    '0x0000000000000000000000000000000000000000000000000000000000000000';
 
 class User implements CurrentUserContext {
   String currentCid = cid;
@@ -53,7 +55,8 @@ class User implements CurrentUserContext {
       signMode: CitizenWalletSignMode.hot,
     ),
     binding: IdentityBinding(
-      genesisHash: '0x${'22' * 32}',
+      chainId: _fixtureChainId,
+      genesisHash: _fixtureGenesisHash,
       cidNumber: currentCid,
       accountId: fixtureAccountId,
       bindRev: bindRev,
@@ -75,8 +78,8 @@ class Sessions implements SquareSessionProvider {
       sessionToken: 'test',
       userIdentity: ServiceUserIdentity(
         cidNumber: user.currentCid,
-        chainId: 'fixture-chain',
-        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        chainId: _fixtureChainId,
+        genesisHash: _fixtureGenesisHash,
       ),
       accountId: user.fixtureAccountId,
 
@@ -142,7 +145,7 @@ class Api extends SquareContentClient {
     'bind_rev': user.bindRev,
     'notice_rev': revision,
     'square_unread': square,
-    'notifications_unread': tab,
+    'notify_unread': tab,
     'following_unread': 0,
     'interaction_unread': post,
     'through': sequence,
@@ -178,7 +181,7 @@ class Api extends SquareContentClient {
       square = 0;
       revision++;
     }
-    if (scope == 'notifications' && tab > 0) {
+    if (scope == 'notify' && tab > 0) {
       tab = 0;
       revision++;
     }
@@ -186,7 +189,7 @@ class Api extends SquareContentClient {
       post = 0;
       revision++;
     }
-    if (scope == 'notifications' && heldNotificationRead != null) {
+    if (scope == 'notify' && heldNotificationRead != null) {
       final held = heldNotificationRead!;
       heldNotificationRead = null;
       capturedNotificationRead = Map<String, dynamic>.of(state);
@@ -382,12 +385,12 @@ void _registerFeedInteractions() {
     user = User();
     api = Api(user);
     sessions = Sessions(user);
-    Notifications.instance.configure(api: api, sessions: sessions, user: user);
-    await Notifications.instance.restore();
-    await Notifications.instance.accept(api.state);
+    Notify.instance.configure(api: api, sessions: sessions, user: user);
+    await Notify.instance.restore();
+    await Notify.instance.accept(api.state);
   });
   tearDown(() {
-    Notifications.instance.stop();
+    Notify.instance.stop();
     api.close();
   });
   Widget wrap(Widget child) => MultiProvider(
@@ -404,7 +407,7 @@ void _registerFeedInteractions() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     api.square = api.tab = api.post = 0;
-    await driveIo(tester, Notifications.instance.accept(api.state));
+    await driveIo(tester, Notify.instance.accept(api.state));
     api.onFeed = (kind, cursor) async {
       final page = cursor == null ? 1 : int.parse(cursor);
       return SquareFeedPage(
@@ -456,17 +459,17 @@ void _registerFeedInteractions() {
     }
     // 通知变化仍更新当前分类已经展示的互动，不涉及被分类过滤的公文。 / Notification changes still update the interactions that have been displayed in the current classification, and do not involve the official documents filtered by the classification.
     api.revision++;
-    await driveIo(tester, Notifications.instance.accept(api.state));
+    await driveIo(tester, Notify.instance.accept(api.state));
     await drain(tester);
     expect(articleCalls().where((id) => id.contains('document')), isEmpty);
     expect(articleCalls().length, 6);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   test('三级清读请求范围独立，离线内容级意图持久化并按原范围重放', () async {
-    final n = Notifications.instance;
+    final n = Notify.instance;
     await n.read(owner: n.scope, scope: 'square', through: 10);
     expect([n.unread, n.notificationUnread], [0, 3]);
-    await n.read(owner: n.scope, scope: 'notifications', through: 10);
+    await n.read(owner: n.scope, scope: 'notify', through: 10);
     expect([n.unread, n.notificationUnread, api.post], [0, 0, 3]);
     api.offline = true;
     await n.read(owner: n.scope, scope: 'post', postId: 'p', through: 10);
@@ -484,16 +487,16 @@ void _registerFeedInteractions() {
     expect(n.unread, 0);
   });
   for (final scopes in [
-    ['square', 'notifications', 'post'],
-    ['square', 'post', 'notifications'],
-    ['notifications', 'square', 'post'],
-    ['notifications', 'post', 'square'],
-    ['post', 'square', 'notifications'],
-    ['post', 'notifications', 'square'],
+    ['square', 'notify', 'post'],
+    ['square', 'post', 'notify'],
+    ['notify', 'square', 'post'],
+    ['notify', 'post', 'square'],
+    ['post', 'square', 'notify'],
+    ['post', 'notify', 'square'],
   ]) {
     test('三级独立清读顺序 ${scopes.join(' → ')}，只提交并清除对应范围', () async {
-      final n = Notifications.instance;
-      final expected = {'square': 3, 'notifications': 4, 'post': 5};
+      final n = Notify.instance;
+      final expected = {'square': 3, 'notify': 4, 'post': 5};
       api.tab = 4;
       api.post = 5;
       api.revision++;
@@ -511,7 +514,7 @@ void _registerFeedInteractions() {
         expected[scope] = 0;
         expect(
           [n.unread, n.notificationUnread, api.post],
-          [expected['square'], expected['notifications'], expected['post']],
+          [expected['square'], expected['notify'], expected['post']],
         );
         expect(api.reads.last, {
           'scope': scope,
@@ -529,12 +532,12 @@ void _registerFeedInteractions() {
   }) async {
     api.tab = 0;
     api.revision++;
-    await driveIo(tester, Notifications.instance.accept(api.state));
+    await driveIo(tester, Notify.instance.accept(api.state));
     final page = api.page();
     await driveIo(
       tester,
-      Notifications.instance.cacheList(
-        Notifications.instance.scope!,
+      Notify.instance.cacheList(
+        Notify.instance.scope!,
         NotificationListSnapshot(
           revision: api.revision,
           sequence: api.sequence,
@@ -550,9 +553,9 @@ void _registerFeedInteractions() {
 
   testWidgets('关闭重开后只展示按当前拉黑关系读取的通知', (tester) async {
     await seedList(tester);
-    Notifications.instance.stop();
+    Notify.instance.stop();
     await driveIo(tester, UserIsar.instance.db().then((db) => db.close()));
-    Notifications.instance.configure(api: api, sessions: sessions, user: user);
+    Notify.instance.configure(api: api, sessions: sessions, user: user);
     Widget page() => wrap(
       SquareNotificationsPage(
         api: api,
@@ -600,7 +603,7 @@ void _registerFeedInteractions() {
     held.complete(api.page());
     await drain(tester);
     expect(
-      api.reads.where((read) => read['scope'] == 'notifications'),
+      api.reads.where((read) => read['scope'] == 'notify'),
       isEmpty,
     );
     navigator.pop();
@@ -608,7 +611,7 @@ void _registerFeedInteractions() {
     expect(find.text('有通知的内容'), findsOneWidget);
     expect(api.notificationRequests, hasLength(2));
     expect(
-      api.reads.where((read) => read['scope'] == 'notifications'),
+      api.reads.where((read) => read['scope'] == 'notify'),
       hasLength(1),
     );
     await tester.pumpWidget(const SizedBox());
@@ -682,7 +685,7 @@ void _registerFeedInteractions() {
     expect(find.text('第二页'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await drain(tester);
-    Notifications.instance.invalidate();
+    Notify.instance.invalidate();
     api.onNotifications = null;
     await tester.pumpWidget(page());
     await drain(tester);
@@ -768,7 +771,7 @@ void _registerFeedInteractions() {
           'comment_unread': 1,
         },
       ];
-      await driveIo(tester, Notifications.instance.accept(api.state));
+      await driveIo(tester, Notify.instance.accept(api.state));
       await drain(tester);
       expect(api.notificationRequests, hasLength(1));
       selected.value = 0;
@@ -806,7 +809,7 @@ void _registerFeedInteractions() {
     expect(api.tab, 0);
     expect(api.square, 3);
     expect(api.post, 3);
-    expect(api.reads.every((r) => r['scope'] == 'notifications'), isTrue);
+    expect(api.reads.every((r) => r['scope'] == 'notify'), isTrue);
     await tester.tap(find.text('有通知的内容'));
     await tester.pump();
     expect(opened, 'notification-post');
@@ -882,7 +885,7 @@ void _registerFeedInteractions() {
     );
     expect(
       api.reads.any(
-        (r) => r['scope'] == 'square' || r['scope'] == 'notifications',
+        (r) => r['scope'] == 'square' || r['scope'] == 'notify',
       ),
       isFalse,
     );
@@ -957,11 +960,11 @@ void _registerFeedInteractions() {
       api.square = 1;
       api.tab = 4;
       api.post = 4;
-      await driveIo(tester, Notifications.instance.accept(api.state));
+      await driveIo(tester, Notify.instance.accept(api.state));
       held.complete(api.capturedSquareRead!);
       await drain(tester);
       if (hidden) {
-        expect(Notifications.instance.unread, 1);
+        expect(Notify.instance.unread, 1);
         expect(api.reads, hasLength(1));
         selected.value = 0;
         await drain(tester);
@@ -972,8 +975,8 @@ void _registerFeedInteractions() {
       ]);
       expect(
         [
-          Notifications.instance.unread,
-          Notifications.instance.notificationUnread,
+          Notify.instance.unread,
+          Notify.instance.notificationUnread,
           api.post,
         ],
         [0, 4, 4],
@@ -1005,15 +1008,15 @@ void _registerFeedInteractions() {
       api.square = 2;
       api.tab = 4;
       api.post = 5;
-      Notifications.instance.invalidate();
-      await driveIo(tester, Notifications.instance.accept(api.state));
+      Notify.instance.invalidate();
+      await driveIo(tester, Notify.instance.accept(api.state));
       await drain(tester);
       expect(held.isCompleted, isFalse);
       expect(api.readOwners, [cid, peerCid]);
       expect(
         [
-          Notifications.instance.unread,
-          Notifications.instance.notificationUnread,
+          Notify.instance.unread,
+          Notify.instance.notificationUnread,
           api.post,
         ],
         [0, 4, 5],
@@ -1025,11 +1028,11 @@ void _registerFeedInteractions() {
       }
       await drain(tester);
       expect(api.readOwners, [cid, peerCid]);
-      expect(Notifications.instance.cidNumber, peerCid);
+      expect(Notify.instance.cidNumber, peerCid);
       expect(
         [
-          Notifications.instance.unread,
-          Notifications.instance.notificationUnread,
+          Notify.instance.unread,
+          Notify.instance.notificationUnread,
           api.post,
         ],
         [0, 4, 5],
@@ -1091,9 +1094,9 @@ void _registerFeedInteractions() {
   testWidgets('持久化通知为首项后真实加载通知；隐藏期间不刷新或清读，返回后分别清两级', (tester) async {
     await tester.runAsync(
       () => const SquareTabOrderStore().write([
-        SquareFeedKind.notifications,
+        SquareFeedKind.notify,
         ...SquareFeedKind.values.where(
-          (kind) => kind != SquareFeedKind.notifications,
+          (kind) => kind != SquareFeedKind.notify,
         ),
       ]),
     );
@@ -1119,7 +1122,7 @@ void _registerFeedInteractions() {
     await drain(tester);
     expect(
       tester.widget<SquareFeedTabs>(find.byType(SquareFeedTabs)).order.first,
-      SquareFeedKind.notifications,
+      SquareFeedKind.notify,
     );
     expect(find.text('有通知的内容'), findsOneWidget);
     expect(find.byTooltip('互动'), findsNothing);
@@ -1135,7 +1138,7 @@ void _registerFeedInteractions() {
     api.square = 1;
     api.tab = 1;
     api.post = 4;
-    await driveIo(tester, Notifications.instance.accept(api.state));
+    await driveIo(tester, Notify.instance.accept(api.state));
     await drain(tester);
     expect(find.text('其他底部页面'), findsOneWidget);
     expect(api.notificationRequests.length, requests);
@@ -1216,7 +1219,7 @@ void _registerFeedInteractions() {
     api.tab = 1;
     api.revision++;
     api.sequence++;
-    await driveIo(tester, Notifications.instance.accept(api.state));
+    await driveIo(tester, Notify.instance.accept(api.state));
     await pumpIo(tester);
     expect(api.notificationRequests.length, requests);
     expect(api.reads, isEmpty);
@@ -1275,7 +1278,7 @@ void _registerFeedInteractions() {
           },
         ];
       }
-      await driveIo(tester, Notifications.instance.accept(api.state));
+      await driveIo(tester, Notify.instance.accept(api.state));
       await pumpIo(tester);
       held.complete(old);
       await drain(tester);
@@ -1286,7 +1289,7 @@ void _registerFeedInteractions() {
         expect(api.reads, isNotEmpty);
         expect(
           api.reads.every(
-            (r) => r['scope'] == 'notifications' && r['through'] == 11,
+            (r) => r['scope'] == 'notify' && r['through'] == 11,
           ),
           isTrue,
         );
@@ -1384,9 +1387,9 @@ void _registerFeedInteractions() {
           );
         }),
       );
-      Notifications.instance.invalidate();
-      await driveIo(tester, Notifications.instance.restore());
-      expect(Notifications.instance.noticeRev, sameRevision);
+      Notify.instance.invalidate();
+      await driveIo(tester, Notify.instance.restore());
+      expect(Notify.instance.noticeRev, sameRevision);
       await drain(tester);
       expect(held.isCompleted, isFalse);
       expect(api.notificationRequests, contains(user.currentCid));
@@ -1457,14 +1460,14 @@ void _registerFeedInteractions() {
         'comment_unread': 1,
       },
     ];
-    await driveIo(tester, Notifications.instance.accept(api.state));
+    await driveIo(tester, Notify.instance.accept(api.state));
     held.complete(api.capturedNotificationRead!);
     await drain(tester);
     expect(find.text('清读期间的新通知'), findsOneWidget);
     expect(find.text('有通知的内容'), findsNothing);
     expect(
       api.reads
-          .where((row) => row['scope'] == 'notifications')
+          .where((row) => row['scope'] == 'notify')
           .map((row) => row['through'])
           .toList(),
       [10, 11],
@@ -1490,7 +1493,7 @@ class _UserFeedNotifications implements CurrentUserContext {
     return CurrentUser(
       account: CitizenWalletStateAccount(
         accountId: account,
-        cc58Address: citizenCc58FromAccountId(testCitizenNetwork, account),
+        cc58Address: 'synthetic',
         name: '测试',
         walletIndex: 0,
         accountIndex: 0,
@@ -1499,7 +1502,8 @@ class _UserFeedNotifications implements CurrentUserContext {
         signMode: CitizenWalletSignMode.hot,
       ),
       binding: IdentityBinding(
-        genesisHash: '0x${'22' * 32}',
+        chainId: _fixtureChainId,
+        genesisHash: _fixtureGenesisHash,
         cidNumber: cid,
         accountId: account,
         bindRev: bindRev,
@@ -1524,8 +1528,8 @@ class _SessionsFeedNotifications implements SquareSessionProvider {
       sessionToken: 'synthetic',
       userIdentity: ServiceUserIdentity(
         cidNumber: user.cid,
-        chainId: 'fixture-chain',
-        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        chainId: _fixtureChainId,
+        genesisHash: _fixtureGenesisHash,
       ),
       accountId: '0x${'11' * 32}',
 
@@ -1549,7 +1553,7 @@ Map<String, dynamic> _state(
   'bind_rev': bindRev,
   'notice_rev': noticeRev,
   'square_unread': unread,
-  'notifications_unread': 0,
+  'notify_unread': 0,
   'following_unread': unread,
   'interaction_unread': 0,
   'interaction_sequence': 0,
@@ -1559,7 +1563,7 @@ Map<String, dynamic> _state(
 };
 
 class _ApiFeedNotifications extends SquareContentClient {
-  _ApiFeedNotifications() : super(baseUrl: 'https://notifications.test/api');
+  _ApiFeedNotifications() : super(baseUrl: 'https://notify.test/api');
   int reads = 0, writes = 0;
   final readThrough = <int?>[];
   bool offline = false;
@@ -1603,12 +1607,12 @@ void _registerFeedNotifications() {
   late _UserFeedNotifications user;
   late _ApiFeedNotifications api;
   late _SessionsFeedNotifications sessions;
-  late Notifications service;
+  late Notify service;
   setUp(() {
     user = _UserFeedNotifications();
     api = _ApiFeedNotifications();
     sessions = _SessionsFeedNotifications(user);
-    service = Notifications(api: api, sessions: sessions, user: user);
+    service = Notify(api: api, sessions: sessions, user: user);
   });
   tearDown(() {
     service.dispose();
@@ -1643,7 +1647,7 @@ void _registerFeedNotifications() {
     expect(saved.listData, isNot(contains('session_token')));
     expect(saved.listData, isNot(contains('cid_number')));
     await (await UserIsar.instance.db()).close();
-    final restored = Notifications(api: api, sessions: sessions, user: user);
+    final restored = Notify(api: api, sessions: sessions, user: user);
     addTearDown(restored.dispose);
     expect(await restored.restore(), isTrue);
     expect(restored.cachedList!.nextCursor, 'opaque.cursor');
@@ -1775,7 +1779,7 @@ void _registerFeedNotifications() {
   test('云端确认后本机保存失败，重复意图只补保存不再POST', () async {
     var failAckSave = true;
     String? pending;
-    final controlled = Notifications(
+    final controlled = Notify(
       api: api,
       sessions: sessions,
       user: user,
@@ -1843,7 +1847,7 @@ void _registerFeedNotifications() {
     api.value = cacheState(3);
     await service.read(
       owner: service.scope,
-      scope: 'notifications',
+      scope: 'notify',
       through: 10,
     );
     expect(service.listRevision, 1);
@@ -1899,7 +1903,7 @@ void _registerFeedNotifications() {
     ))!;
     expect(row.cidNumber, _cidFeedNotifications);
     expect((jsonDecode(row.stateData) as Map).containsKey('cid_number'), false);
-    final restored = Notifications(api: api, sessions: sessions, user: user);
+    final restored = Notify(api: api, sessions: sessions, user: user);
     addTearDown(restored.dispose);
     expect(await restored.restore(), true);
     expect(restored.unread, 3);
@@ -1912,7 +1916,18 @@ void _registerFeedNotifications() {
     await service.accept(_state(2, 9));
     await service.accept(_state(4, 9, cid: 'CN220-CTZN2-100000009-2026'));
     await service.accept({..._state(4, 9), 'interaction_unread': -1});
-    await service.accept({..._state(4, 9), 'notifications_unread': -1});
+    await service.accept({..._state(4, 9), 'notify_unread': -1});
+    final retiredCounter = _state(4, 9)..remove('notify_unread');
+    retiredCounter['notifications_unread'] = 9;
+    expect(await service.accept(retiredCounter), isFalse);
+    expect(
+      await service.read(
+        owner: service.scope,
+        scope: 'notifications',
+        through: 10,
+      ),
+      isFalse,
+    );
     expect(service.unread, 5);
     expect(service.noticeRev, 3);
     expect(api.reads, 0);
@@ -1920,14 +1935,14 @@ void _registerFeedNotifications() {
   test('独立通知子tab计数按版本持久恢复，不从内容未读或关注计数推算', () async {
     await service.accept({
       ..._state(3, 5),
-      'notifications_unread': 2,
+      'notify_unread': 2,
       'interaction_unread': 7,
     });
     expect(
       [service.unread, service.notificationUnread, service.followingUnread],
       [5, 2, 5],
     );
-    final restored = Notifications(api: api, sessions: sessions, user: user);
+    final restored = Notify(api: api, sessions: sessions, user: user);
     addTearDown(restored.dispose);
     await restored.restore();
     expect(
@@ -1956,7 +1971,7 @@ void _registerFeedNotifications() {
   });
   test('本地基线恢复不联网，换绑代次不采用此前状态', () async {
     await service.accept(_state(3, 5));
-    final restored = Notifications(api: api, sessions: sessions, user: user);
+    final restored = Notify(api: api, sessions: sessions, user: user);
     addTearDown(restored.dispose);
     await restored.restore();
     expect(restored.unread, 5);
@@ -1974,7 +1989,7 @@ void _registerFeedNotifications() {
     api.offline = true;
     await service.read(owner: service.scope, ids: [1]);
     expect(service.unread, 2);
-    final restored = Notifications(api: api, sessions: sessions, user: user);
+    final restored = Notify(api: api, sessions: sessions, user: user);
     addTearDown(restored.dispose);
     api.offline = false;
     api.value = _state(2, 0);
@@ -2094,7 +2109,7 @@ void _registerFeedNotifications() {
   test('通知保存失败后同版本补存，页面与会员展示只在保存成功后推进', () async {
     var attempts = 0, notifications = 0;
     Map<String, dynamic>? saved;
-    final cache = Notifications(
+    final cache = Notify(
       api: api,
       sessions: sessions,
       user: user,
@@ -2224,9 +2239,8 @@ class _SessionsInteractionComments implements SquareSessionProvider {
     sessionToken: 'synthetic',
     userIdentity: ServiceUserIdentity(
       cidNumber: _cidInteractionComments,
-      chainId: 'fixture-chain',
-      genesisHash:
-          '0x0000000000000000000000000000000000000000000000000000000000000000',
+      chainId: _fixtureChainId,
+      genesisHash: _fixtureGenesisHash,
     ),
     accountId: '0x${'11' * 32}',
 
@@ -2255,7 +2269,8 @@ class _UserInteractionComments implements CurrentUserContext {
         signMode: CitizenWalletSignMode.hot,
       ),
       binding: IdentityBinding(
-        genesisHash: '0x${'22' * 32}',
+        chainId: _fixtureChainId,
+        genesisHash: _fixtureGenesisHash,
         cidNumber: cid,
         accountId: '0x${'11' * 32}',
         bindRev: 1,
@@ -2273,7 +2288,7 @@ Map<String, dynamic> _notice(int revision) => {
   'bind_rev': 1,
   'notice_rev': revision,
   'square_unread': 0,
-  'notifications_unread': 0,
+  'notify_unread': 0,
   'following_unread': 0,
   'interaction_unread': 0,
   'interaction_sequence': 0,
@@ -2383,7 +2398,7 @@ Future<void> _complete(
 // Widget用例在仍可驱动原生异步任务时关库，失败用例也不污染下一用例。 / The Widget use case closes the library when it can still drive native asynchronous tasks, and the failed use case will not pollute the next use case.
 Future<void> _check(WidgetTester tester, Future<void> Function() body) async {
   final notices = _ApiInteractionComments();
-  Notifications.instance.configure(
+  Notify.instance.configure(
     api: notices,
     sessions: _SessionsInteractionComments(),
     user: _UserInteractionComments(),
@@ -2391,7 +2406,7 @@ Future<void> _check(WidgetTester tester, Future<void> Function() body) async {
   try {
     await body();
   } finally {
-    Notifications.instance.stop();
+    Notify.instance.stop();
     notices.close();
     await tester.pumpWidget(const SizedBox.shrink());
     for (var i = 0; i < 10; i++) {
@@ -2794,12 +2809,12 @@ void _registerInteractionComments() {
               'items': [_comment(replyText: '新通知评论')],
               'next_cursor': null,
             };
-      Notifications.instance.configure(
+      Notify.instance.configure(
         api: api,
         sessions: _SessionsInteractionComments(),
         user: _UserInteractionComments(),
       );
-      await _complete(tester, () => Notifications.instance.accept(_notice(5)));
+      await _complete(tester, () => Notify.instance.accept(_notice(5)));
       await tester.pumpWidget(
         TestLanguageApp(
           home: Scaffold(
@@ -2820,10 +2835,10 @@ void _registerInteractionComments() {
         'post_id': 'another-post',
         'comment_id': 'comment',
       };
-      await _complete(tester, () => Notifications.instance.receive(event));
+      await _complete(tester, () => Notify.instance.receive(event));
       await _complete(
         tester,
-        () => Notifications.instance.receive({
+        () => Notify.instance.receive({
           ...event,
           'state': {..._notice(5), 'through': 9, 'interaction_sequence': 9},
         }),
@@ -2846,7 +2861,7 @@ void _registerInteractionComments() {
       }
       await _complete(
         tester,
-        () => Notifications.instance.receive({
+        () => Notify.instance.receive({
           ...event,
           'state': {..._notice(5), 'through': 10, 'interaction_sequence': 10},
         }),
@@ -2875,7 +2890,7 @@ void _registerInteractionComments() {
       await tester.pumpAndSettle();
       await _complete(
         tester,
-        () => Notifications.instance.receive({
+        () => Notify.instance.receive({
           ...event,
           'state': {..._notice(5), 'through': 11, 'interaction_sequence': 11},
         }),
@@ -2946,7 +2961,7 @@ void _registerInteractionComments() {
       final api = _ApiInteractionComments()..failSend = true;
       final user = _UserInteractionComments();
       addTearDown(api.close);
-      Notifications.instance.configure(
+      Notify.instance.configure(
         api: api,
         sessions: _SessionsInteractionComments(),
         user: user,
@@ -2973,7 +2988,7 @@ void _registerInteractionComments() {
       await tester.tap(find.byKey(const ValueKey('comment-send')));
       await _drain(tester, () => find.text('重试发送').evaluate().isNotEmpty);
       user.cid = 'CN220-CTZN2-100000098-2026';
-      Notifications.instance.invalidate();
+      Notify.instance.invalidate();
       await _drain(
         tester,
         () => find.text('评论身份已变化，请重新打开详情').evaluate().isNotEmpty,
@@ -3012,13 +3027,13 @@ void _registerInteractionComments() {
           api = _ApiInteractionComments(),
           release = Completer<void>();
       addTearDown(api.close);
-      Notifications.instance.configure(
+      Notify.instance.configure(
         api: api,
         sessions: _SessionsInteractionComments(),
         user: user,
       );
       var restored = false, held = false, released = false;
-      unawaited(Notifications.instance.restore().then((_) => restored = true));
+      unawaited(Notify.instance.restore().then((_) => restored = true));
       await _drain(tester, () => restored);
       await tester.runAsync(() => SocialIsar.instance.read((_) async => null));
       unawaited(
@@ -3048,7 +3063,7 @@ void _registerInteractionComments() {
         await tester.pump();
         expect(find.byType(LinearProgressIndicator), findsOneWidget);
         user.cid = 'CN220-CTZN2-100000098-2026';
-        Notifications.instance.invalidate();
+        Notify.instance.invalidate();
         await _drain(
           tester,
           () => find.text('评论身份已变化，请重新打开详情').evaluate().isNotEmpty,
@@ -3222,7 +3237,7 @@ void _registerInteractionComments() {
       final user = _UserInteractionComments()..fail = true,
           api = _ApiInteractionComments();
       addTearDown(api.close);
-      Notifications.instance.configure(
+      Notify.instance.configure(
         api: api,
         sessions: _SessionsInteractionComments(),
         user: user,

@@ -1797,7 +1797,7 @@ membershipRequestPolicy(
     if (method != 'HEAD') {
       actions['media_body'] = {'bytes': expectedBytes ?? 1};
     }
-  } else if (path == '/notifications' &&
+  } else if (path == '/notify' &&
       method == 'GET' &&
       uri.queryParameters['group'] == 'post') {
     operation =

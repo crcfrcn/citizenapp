@@ -18,7 +18,7 @@ import 'package:citizen_user/user.dart' show CurrentUserContext;
 import 'package:citizen_user/user.dart' show CitizenServiceGate;
 import 'package:citizen_user/user.dart'
     show SquareSessionProvider, SquareSessionResolution;
-import 'package:citizen_user/user.dart' show Notifications;
+import 'package:citizen_user/user.dart' show Notify;
 import 'package:citizen_user/user.dart'
     show
         CitizenProfile,
@@ -706,8 +706,8 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
       _viewerAccount = session.accountId;
       _viewerIdentity = session.userIdentity;
       await MembershipAccess.requireSquareSession(session);
-      await Notifications.instance.restore();
-      final notificationOwner = Notifications.instance.scope;
+      await Notify.instance.restore();
+      final notificationOwner = Notify.instance.scope;
       await session.validateCurrent();
       if (notificationOwner != null &&
           (notificationOwner.cidNumber != session.cidNumber ||
@@ -717,7 +717,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
         _verifiedLocal = false;
         throw StateError('内容详情身份已变化');
       }
-      final readThrough = Notifications.instance.through;
+      final readThrough = Notify.instance.through;
       final detail =
           !refresh &&
               widget.initialRead?.matches(session, revision, _post.postId) ==
@@ -727,7 +727,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
       await session.validateCurrent();
       if (!current() ||
           (notificationOwner != null &&
-              !Notifications.instance.isCurrent(notificationOwner))) {
+              !Notify.instance.isCurrent(notificationOwner))) {
         return;
       }
       setState(() {
@@ -744,7 +744,7 @@ class _SquarePostDetailPageState extends State<SquarePostDetailPage>
             ),
           );
           unawaited(
-            Notifications.instance.read(
+            Notify.instance.read(
               owner: notificationOwner,
               postIds: [post.postId],
             ),

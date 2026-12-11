@@ -5611,7 +5611,7 @@ mixin _ProfileApi on _UserTransport {
     required bool enabled,
   }) async {
     await putProtectedJson(
-      '/8964/follows/${Uri.encodeComponent(peerCid)}/notifications',
+      '/8964/follows/${Uri.encodeComponent(peerCid)}/notify',
       {'enabled': enabled},
       session: session,
     );

@@ -139,7 +139,7 @@ void main() {
             'is_ok': true,
             'items': [],
             'square_unread': 0,
-            'notifications_unread': 0,
+            'notify_unread': 0,
             'following_unread': 0,
             'interaction_unread': 0,
           }),
@@ -178,9 +178,9 @@ void main() {
       '/api/8964/feed/recommended',
       '/api/8964/posts',
       '/api/8964/follows',
-      '/api/8964/follows/$testMlsCidNumber/notifications',
-      '/api/notifications/unread',
-      '/api/notifications/read',
+      '/api/8964/follows/$testMlsCidNumber/notify',
+      '/api/notify/unread',
+      '/api/notify/read',
     ]);
     for (var i = 0; i < sent.length; i++) {
       expect(signed[i].method, sent[i].method);

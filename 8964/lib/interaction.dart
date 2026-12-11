@@ -14,7 +14,7 @@ import 'package:citizen_square/api.dart' show SquareContentClient;
 import 'package:citizen_user/user.dart' show CurrentUserContext;
 import 'package:citizen_user/user.dart' show SquareSessionProvider;
 import 'package:citizen_user/user.dart'
-    show NotificationListSnapshot, NotificationScope, Notifications;
+    show NotificationListSnapshot, NotificationScope, Notify;
 import 'package:citizen_user/user.dart' show CitizenProfileApi;
 import 'package:citizen_user/user.dart' show UserProfilePage;
 import 'package:citizen_user/user.dart' show AccountSecurityService;
@@ -38,9 +38,9 @@ class SquareInteractionService extends ChangeNotifier {
   SquareContentClient? _api;
   SquareSessionProvider? _sessions;
   Map<String, dynamic>? state(String post) =>
-      _states['${Notifications.instance.scope?.cidNumber}:$post'];
+      _states['${Notify.instance.scope?.cidNumber}:$post'];
   bool busy(String post) =>
-      _busy.contains('${Notifications.instance.scope?.cidNumber}:$post');
+      _busy.contains('${Notify.instance.scope?.cidNumber}:$post');
   Future<void> load(
     String post,
     SquareContentClient api,
@@ -63,12 +63,12 @@ class SquareInteractionService extends ChangeNotifier {
     try {
       if (api == null ||
           sessions == null ||
-          !await Notifications.instance.restore()) {
+          !await Notify.instance.restore()) {
         return;
       }
       final session = await sessions.ensureSession();
       if (session == null) return;
-      final owner = Notifications.instance.scope;
+      final owner = Notify.instance.scope;
       if (owner == null ||
           owner.cidNumber != session.cidNumber ||
           owner.userIdentity != session.userIdentity) {
@@ -87,7 +87,7 @@ class SquareInteractionService extends ChangeNotifier {
           postIds: ids.skip(at).take(batchSize).toList(),
         );
         await session.validateCurrent();
-        if (!Notifications.instance.isCurrent(owner)) return;
+        if (!Notify.instance.isCurrent(owner)) return;
         for (final item in (result['items'] as List).whereType<Map>()) {
           final row = item.cast<String, dynamic>();
           final key = '${session.cidNumber}:${row['post_id']}';
@@ -107,7 +107,7 @@ class SquareInteractionService extends ChangeNotifier {
   }
 
   void install(SquareSession session, Map<String, dynamic> row) {
-    final owner = Notifications.instance.scope;
+    final owner = Notify.instance.scope;
     if (owner == null ||
         owner.cidNumber != session.cidNumber ||
         owner.userIdentity != session.userIdentity) {
@@ -127,8 +127,8 @@ class SquareInteractionService extends ChangeNotifier {
     SquareContentClient api,
     SquareSessionProvider sessions,
   ) async {
-    if (!await Notifications.instance.restore()) throw StateError('当前身份不可用');
-    final owner = Notifications.instance.scope!;
+    if (!await Notify.instance.restore()) throw StateError('当前身份不可用');
+    final owner = Notify.instance.scope!;
     final key = '${owner.cidNumber}:$post';
     if (!_busy.add(key)) return;
     _versions[key] = (_versions[key] ?? 0) + 1;
@@ -148,7 +148,7 @@ class SquareInteractionService extends ChangeNotifier {
                 _states[key]?['liked_by_me'] == 1),
       );
       await session.validateCurrent();
-      if (Notifications.instance.isCurrent(owner)) {
+      if (Notify.instance.isCurrent(owner)) {
         _states[key] = {
           ...?_states[key],
           ...(result['state'] as Map).cast<String, dynamic>(),
@@ -161,9 +161,9 @@ class SquareInteractionService extends ChangeNotifier {
   }
 
   Future<void> viewed(String post, {int? through}) {
-    final owner = Notifications.instance.scope;
+    final owner = Notify.instance.scope;
     if (owner == null) return Future.value();
-    final bound = through ?? Notifications.instance.through;
+    final bound = through ?? Notify.instance.through;
     final key = '$owner:$post:$bound';
     return _reading[key] ??= _viewed(
       post,
@@ -180,13 +180,13 @@ class SquareInteractionService extends ChangeNotifier {
     if (through <= 0) return;
     final key = '${owner.cidNumber}:$post';
     _versions[key] = (_versions[key] ?? 0) + 1;
-    final queued = await Notifications.instance.read(
+    final queued = await Notify.instance.read(
       owner: owner,
       scope: 'post',
       postId: post,
       through: through,
     );
-    if (queued && Notifications.instance.isCurrent(owner)) {
+    if (queued && Notify.instance.isCurrent(owner)) {
       final key = '${owner.cidNumber}:$post';
       final previous = _states[key];
       if (previous != null && ((previous['through'] as int?) ?? 0) <= through) {
@@ -240,7 +240,7 @@ class _SquarePostActionsState extends State<SquarePostActions> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([service, Notifications.instance]),
+    listenable: Listenable.merge([service, Notify.instance]),
     builder: (context, _) {
       final state = widget.postId == null
           ? null
@@ -395,7 +395,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
     _ready = true;
     _api = widget.api ?? context.read<SquareContentClient>();
     _sessions = widget.sessionProvider ?? context.read<SquareSessionProvider>();
-    Notifications.instance.addListener(_onNotice);
+    Notify.instance.addListener(_onNotice);
     WidgetsBinding.instance.addObserver(this);
     unawaited(_restore());
   }
@@ -438,9 +438,9 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
         });
         return;
       }
-      final restored = await Notifications.instance.restore();
+      final restored = await Notify.instance.restore();
       if (!mounted || generation != _generation) return;
-      if (!restored || Notifications.instance.scope?.cidNumber != owner) {
+      if (!restored || Notify.instance.scope?.cidNumber != owner) {
         // 旧详情的ownerCid不能把新身份切换回旧草稿或继续发送。 / The ownerCid of the old details cannot switch back to the new identity to the old draft or continue sending.
         setState(() {
           _cid = '';
@@ -451,9 +451,9 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
         });
         return;
       }
-      final scope = Notifications.instance.scope!;
+      final scope = Notify.instance.scope!;
       _ownerScope = scope;
-      _notice = Notifications.instance.interactionSequence;
+      _notice = Notify.instance.interactionSequence;
       final saved = await SocialIsar.instance.read(
         (db) async => await db
             .collection<social_store.Reply>()
@@ -461,7 +461,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       );
       if (!mounted ||
           generation != _generation ||
-          !Notifications.instance.isCurrent(scope)) {
+          !Notify.instance.isCurrent(scope)) {
         return;
       }
       // 完整缓存校验后才安装CID；失败保留原记录并阻断操作。 / CID will only be installed after complete cache verification; if failed, the original record will be retained and the operation will be blocked.
@@ -493,7 +493,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
       }
       if (!mounted ||
           generation != _generation ||
-          !Notifications.instance.isCurrent(scope)) {
+          !Notify.instance.isCurrent(scope)) {
         return;
       }
       _cid = owner;
@@ -571,7 +571,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
         _reloadPending = true;
         return;
       }
-      final readThrough = Notifications.instance.through;
+      final readThrough = Notify.instance.through;
       final page = await _api.fetchComments(
         session: session,
         postId: widget.postId,
@@ -841,7 +841,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
 
   void _onNotice() {
     if (!mounted) return;
-    final notifications = Notifications.instance;
+    final notifications = Notify.instance;
     if ((_ownerScope != null && !notifications.isCurrent(_ownerScope)) ||
         (_cid.isNotEmpty && notifications.cidNumber != _cid)) {
       _rows = [];
@@ -939,7 +939,7 @@ class _CommentsState extends State<Comments> with WidgetsBindingObserver {
   @override
   void dispose() {
     _generation++;
-    Notifications.instance.removeListener(_onNotice);
+    Notify.instance.removeListener(_onNotice);
     WidgetsBinding.instance.removeObserver(this);
     _text.dispose();
     super.dispose();
@@ -1305,8 +1305,8 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
   void initState() {
     super.initState();
     service.addListener(_changed);
-    Notifications.instance.addListener(_identityChanged);
-    _owner = Notifications.instance.scope;
+    Notify.instance.addListener(_identityChanged);
+    _owner = Notify.instance.scope;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_load());
     });
@@ -1323,7 +1323,7 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
   }
 
   void _identityChanged() {
-    final owner = Notifications.instance.scope;
+    final owner = Notify.instance.scope;
     if (owner == _owner) return;
     _owner = owner;
     setState(() {
@@ -1368,7 +1368,7 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
       );
       await session.validateCurrent();
       if (!mounted) return;
-      final owner = Notifications.instance.scope;
+      final owner = Notify.instance.scope;
       if (owner != null &&
           (owner.cidNumber != session.cidNumber ||
               owner.userIdentity != session.userIdentity)) {
@@ -1398,7 +1398,7 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
       if (mounted &&
           _reloadPending &&
           !service.busy(widget.postId) &&
-          Notifications.instance.scope != null &&
+          Notify.instance.scope != null &&
           ModalRoute.isCurrentOf(context) != false) {
         unawaited(_load());
       }
@@ -1408,7 +1408,7 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
   @override
   void dispose() {
     service.removeListener(_changed);
-    Notifications.instance.removeListener(_identityChanged);
+    Notify.instance.removeListener(_identityChanged);
     super.dispose();
   }
 
@@ -1561,7 +1561,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
   @override
   void initState() {
     super.initState();
-    final notifications = Notifications.instance;
+    final notifications = Notify.instance;
     _observedOwner = notifications.scope;
     _observedRevision = notifications.listRevision;
     _observedSequence = notifications.interactionSequence;
@@ -1633,7 +1633,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
 
   void _changed() {
     if (!mounted) return;
-    final notifications = Notifications.instance, owner = notifications.scope;
+    final notifications = Notify.instance, owner = notifications.scope;
     if (owner != _observedOwner) {
       _request++;
       _loadFlight = null;
@@ -1661,7 +1661,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
   }
 
   bool _isCurrent(int request, NotificationScope owner) =>
-      mounted && request == _request && Notifications.instance.isCurrent(owner);
+      mounted && request == _request && Notify.instance.isCurrent(owner);
   Future<void> refresh() async {
     if (!_visible) {
       _dirty = true;
@@ -1669,7 +1669,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
       return;
     }
     if (_loading) {
-      final owner = Notifications.instance.scope;
+      final owner = Notify.instance.scope;
       final needsReset = !_resetFlight || !_networkStarted;
       if (!_networkStarted) {
         _forceRefresh = true;
@@ -1684,7 +1684,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
       if (needsReset &&
           mounted &&
           _visible &&
-          Notifications.instance.isCurrent(owner)) {
+          Notify.instance.isCurrent(owner)) {
         if (_loading && _resetFlight) {
           await _loadFlight;
         } else if (_dirty && _forceRefresh) {
@@ -1716,14 +1716,14 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
         through <= 0 ||
         !_visible ||
         !_isCurrent(request, owner) ||
-        Notifications.instance.notificationUnread <= 0) {
+        Notify.instance.notificationUnread <= 0) {
       return;
     }
     await WidgetsBinding.instance.endOfFrame;
     if (_isCurrent(request, owner) && _visible) {
-      await Notifications.instance.read(
+      await Notify.instance.read(
         owner: owner,
-        scope: 'notifications',
+        scope: 'notify',
         through: through,
       );
     }
@@ -1755,7 +1755,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
 
   Future<void> _loadCurrent(int request, bool reset) async {
     NotificationScope? owner;
-    final notifications = Notifications.instance;
+    final notifications = Notify.instance;
     try {
       if (!await notifications.restore()) throw StateError('当前身份不可用');
       if (!mounted || request != _request) return;
@@ -1778,7 +1778,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
       await session.validateCurrent();
       if (!_isCurrent(request, owner)) return;
       final state = page;
-      if (!Notifications.valid(state, owner.cidNumber) ||
+      if (!Notify.valid(state, owner.cidNumber) ||
           state['bind_rev'] != owner.bindRev) {
         throw const FormatException('互动列表状态无效');
       }
@@ -1836,7 +1836,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
   @override
   void dispose() {
     _request++;
-    Notifications.instance.removeListener(_changed);
+    Notify.instance.removeListener(_changed);
     widget.selectedTab?.removeListener(_activityChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

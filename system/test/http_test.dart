@@ -57,7 +57,7 @@ void _httpTimingTests() {
       '/api/8964/follows': 'follows',
       '/api/8964/feed': 'feed',
       '/api/8964/posts/synthetic/comments': 'comments',
-      '/api/notifications': 'notifications',
+      '/api/notify': 'notify',
       '/api/topup/confirm': 'topup_confirm',
       '/api/topup/status': 'topup_status',
       '/api/chat/access': 'chat_access',

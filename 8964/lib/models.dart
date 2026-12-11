@@ -18,7 +18,7 @@ enum SquareFeedKind {
   // 内容型分类：服务端仍取推荐流（workerValue=recommended），前端按明确发布类型过滤。 / Content classification: The server still takes the recommended stream (workerValue=recommended), and the front-end filters according to the explicit release type.
   article('文章', 'recommended'),
   videos('视频', 'recommended'),
-  notifications('互动', 'notifications');
+  notify('互动', 'notify');
 
   const SquareFeedKind(this.label, this.workerValue);
 

@@ -112,8 +112,8 @@ class NotificationListSnapshot {
 }
 
 /// CID通知唯一展示状态；恢复、校准和已读各自合并在途任务，推送不生成业务许可。 / CID notifies the unique display status; recovery, calibration and read respectively merged in-the-way tasks, and the push does not generate a business license.
-class Notifications extends ChangeNotifier {
-  Notifications({
+class Notify extends ChangeNotifier {
+  Notify({
     SquareApiClient? api,
     SquareSessionProvider? sessions,
     CurrentUserContext? user,
@@ -123,7 +123,7 @@ class Notifications extends ChangeNotifier {
        _user = user,
 
        _cacheWriter = cacheWriter ?? _writeCache;
-  static final instance = Notifications();
+  static final instance = Notify();
   SquareApiClient? _api;
   SquareSessionProvider? _sessions;
   CurrentUserContext? _user;
@@ -171,10 +171,7 @@ class Notifications extends ChangeNotifier {
   String get cidNumber => _cidNumber;
   int get receivedAt => (_state['_received_at'] as int?) ?? 0;
   int get unread => (_state['square_unread'] as int?) ?? 0;
-  int get notificationUnread =>
-      (_state['notifications_unread'] as int?) ??
-      (_state['interaction_unread'] as int?) ??
-      0;
+  int get notificationUnread => (_state['notify_unread'] as int?) ?? 0;
   int get through => (_state['through'] as int?) ?? 0;
   int get followingUnread => (_state['following_unread'] as int?) ?? 0;
   int get noticeRev => (_state['notice_rev'] as int?) ?? 0;
@@ -302,7 +299,7 @@ class Notifications extends ChangeNotifier {
               'square_unread',
               'following_unread',
               'interaction_unread',
-              'notifications_unread',
+              'notify_unread',
               'square_sequence',
               'interaction_sequence',
               'state',
@@ -389,6 +386,7 @@ class Notifications extends ChangeNotifier {
       'square_unread',
       'following_unread',
       'interaction_unread',
+      'notify_unread',
       'through',
       'interaction_sequence',
     ]) {
@@ -396,11 +394,7 @@ class Notifications extends ChangeNotifier {
       if (n is! int || n < 0 || n > 9007199254740991) return false;
     }
     return (value['interaction_sequence'] as int) <=
-            (value['through'] as int) &&
-        (value['notifications_unread'] == null ||
-            (value['notifications_unread'] is int &&
-                (value['notifications_unread'] as int) >= 0 &&
-                (value['notifications_unread'] as int) <= 9007199254740991));
+        (value['through'] as int);
   }
 
   Future<void> receive(Map<String, dynamic> data) async {
@@ -459,12 +453,11 @@ class Notifications extends ChangeNotifier {
         'square_unread',
         'following_unread',
         'interaction_unread',
+        'notify_unread',
         'through',
       ]) {
         merged[key] = value[key];
       }
-      merged['notifications_unread'] =
-          value['notifications_unread'] ?? value['interaction_unread'];
       _known = true;
     }
     merged['interaction_sequence'] = interaction
@@ -542,7 +535,7 @@ class Notifications extends ChangeNotifier {
     final scope = value['scope'];
     if (![
       'square',
-      'notifications',
+      'notify',
       'post',
       'following',
       'interaction',
@@ -576,7 +569,7 @@ class Notifications extends ChangeNotifier {
           (comments as List).isEmpty;
     }
     if (value['post_id'] != null) return false;
-    if (scope == 'square' || scope == 'notifications') {
+    if (scope == 'square' || scope == 'notify') {
       return number(through) &&
           ids.isEmpty &&
           (posts as List).isEmpty &&
@@ -762,7 +755,7 @@ class Notifications extends ChangeNotifier {
               value,
               listChanged: ![
                 'square',
-                'notifications',
+                'notify',
               ].contains(intent['scope']),
             );
           } finally {
@@ -815,7 +808,7 @@ class Notifications extends ChangeNotifier {
   }
 }
 
-mixin _NotificationsApi on _UserTransport {
+mixin _NotifyApi on _UserTransport {
   /// 幂等登记CitizenServe普通应用通知端点；设备身份只由已验签Session决定。 / Idempotently register the ordinary CitizenServe app-notification endpoint; device identity is determined only by the signature-verified Session.
   Future<void> registerPushEndpoint({
     required SquareSession session,
@@ -836,7 +829,7 @@ mixin _NotificationsApi on _UserTransport {
     final expiresAt = DateTime.now()
         .add(const Duration(days: 90))
         .millisecondsSinceEpoch;
-    final data = await putProtectedJson('/notifications/endpoint', <String, Object?>{
+    final data = await putProtectedJson('/notify/endpoint', <String, Object?>{
       'push_provider': provider,
       'push_token': token,
       'apns_env': environment,
@@ -850,7 +843,7 @@ mixin _NotificationsApi on _UserTransport {
   /// 仅启动、重连、切身份或缺失基线时校准；没有周期轮询。 / Only calibrate when starting, reconnecting, cutting identity or missing baseline; no cycle polling.
   Future<Map<String, dynamic>> fetchNotificationState({
     required SquareSession session,
-  }) => getProtectedJson('/notifications/unread', session: session);
+  }) => getProtectedJson('/notify/unread', session: session);
   Future<Map<String, dynamic>> fetchNotifications({
     required SquareSession session,
     String? cursor,
@@ -865,7 +858,7 @@ mixin _NotificationsApi on _UserTransport {
         'through': '$through',
     };
     return getProtectedJson(
-      '/notifications?${Uri(queryParameters: params).query}',
+      '/notify?${Uri(queryParameters: params).query}',
       session: session,
     );
   }
@@ -878,7 +871,7 @@ mixin _NotificationsApi on _UserTransport {
     int? through,
     List<String> postIds = const [],
     List<String> commentIds = const [],
-  }) => postProtectedJson('/notifications/read', {
+  }) => postProtectedJson('/notify/read', {
     'scope': scope,
     'post_id': postId,
     'ids': ids,

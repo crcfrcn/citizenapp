@@ -36,7 +36,7 @@ void main() {
     expect(source, contains('_topupUpdates.close()'));
     expect(
       source.indexOf("if (payload['kind'] == 'topup_result') return;"),
-      lessThan(source.indexOf('await Notifications.instance.receive(data);')),
+      lessThan(source.indexOf('await Notify.instance.receive(data);')),
     );
     final topup = File('topup/lib/api.dart').readAsStringSync();
     final recovery = topup.substring(
@@ -272,7 +272,7 @@ void main() {
     final main = File('lib/main.dart').readAsStringSync();
     expect(
       client,
-      matches(RegExp(r"putProtectedJson\(\s*'/notifications/endpoint'")),
+      matches(RegExp(r"putProtectedJson\(\s*'/notify/endpoint'")),
     );
     expect(main, contains('registerPushEndpoint'));
     expect(main, contains("payload['kind'] == 'storage_cleanup'"));

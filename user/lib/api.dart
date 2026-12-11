@@ -402,7 +402,7 @@ class SquareApiClient extends _UserTransport
         _DeletionApi,
         _PrivacyApi,
         _ProfileApi,
-        _NotificationsApi,
+        _NotifyApi,
         _ContactsApi {
   SquareApiClient({super.baseUrl, super.httpClient}) {
     _SessionApi._trackClient(this);

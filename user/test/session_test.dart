@@ -1799,7 +1799,7 @@ void _requestProofTests() {
           expect(jsonDecode(request.body), {'account_id': testMlsAccountId});
           return http.Response(jsonEncode(fakeMlsSession()), 200);
         }
-        expect(request.url.path, '/api/notifications/endpoint');
+        expect(request.url.path, '/api/notify/endpoint');
         expect(request.method, 'PUT');
         expect(request.headers['authorization'], 'Bearer tok');
         pushBody = jsonDecode(request.body) as Map<String, dynamic>;
