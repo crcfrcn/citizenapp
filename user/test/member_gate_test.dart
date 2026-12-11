@@ -1,5 +1,5 @@
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import '../../chat/test/authentication.dart';

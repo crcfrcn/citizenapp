@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizen_square/article.dart';

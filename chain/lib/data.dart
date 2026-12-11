@@ -4,21 +4,13 @@ import 'dart:convert';
 import 'package:citizen_system/sdk.dart';
 
 import 'identity.dart';
-import 'subscription.dart';
 
-// 定义带最终块锚点的公民绑定、会员、创作者及独立价格展示快照。 / Define citizen binding, membership, creator and independent price display snapshots with the final block anchor point.
+// 定义带最终块锚点的公民身份快照。
 
 final class ChainCitizenData {
-  const ChainCitizenData({
-    required this.cidNumber,
-    required this.identity,
-    required this.platform,
-    required this.creatorTiers,
-  });
+  const ChainCitizenData({required this.cidNumber, required this.identity});
   final String cidNumber;
   final CitizenIdentityChainSnapshot? identity;
-  final ChainSubscriptionState? platform;
-  final List<ChainCreatorTier>? creatorTiers;
   String identityLevelAt(int millis) {
     final voting = identity?.votingIdentity;
     if (voting == null ||
@@ -48,23 +40,15 @@ final class ChainDataSnapshot {
     required this.chainNowMs,
     required this.ownCid,
     required Map<String, ChainCitizenData> citizens,
-    required Map<String, ChainSubscriptionState?> subscriptions,
-    required Map<String, int> prices,
-    this.pricesLoaded = false,
     this.runtimeSpecVersion,
     this.runtimeTransactionVersion,
-  }) : citizens = Map.unmodifiable(citizens),
-       subscriptions = Map.unmodifiable(subscriptions),
-       prices = Map.unmodifiable(prices);
+  }) : citizens = Map.unmodifiable(citizens);
   final String genesisHash;
   final String accountId;
   final CitizenBlockRef block;
   final int chainNowMs;
   final String? ownCid;
   final Map<String, ChainCitizenData> citizens;
-  final Map<String, ChainSubscriptionState?> subscriptions;
-  final Map<String, int> prices;
-  final bool pricesLoaded;
   final int? runtimeSpecVersion;
   final int? runtimeTransactionVersion;
   ChainCitizenData? get own => citizens[ownCid];
@@ -86,12 +70,6 @@ final class ChainDataSnapshot {
         : 'voting';
   }
 
-  bool memberActive(String cid) =>
-      citizens[cid]?.identity != null &&
-      citizens[cid]?.platform?.isEffectiveAt(chainNowMs) == true;
-  String? memberLevel(String cid) =>
-      memberActive(cid) ? citizens[cid]?.platform?.plan.memberLevel : null;
-
   // 最终高度和时间变化本身不引起数据库重写；到期造成的业务变化必须通知。 / The final height and time changes themselves do not cause database rewriting; business changes caused by expiration must be notified.
   String get contentKey => jsonEncode(
     _canonical({
@@ -101,7 +79,6 @@ final class ChainDataSnapshot {
       'identity_levels': {
         for (final cid in citizens.keys) cid: identityLevel(cid),
       },
-      'effective': {for (final cid in citizens.keys) cid: memberActive(cid)},
     }),
   );
   Map<String, Object?> toJson() => {
@@ -111,34 +88,11 @@ final class ChainDataSnapshot {
     'block': {'hash': block.hash, 'number': block.number.toString()},
     'chain_now': chainNowMs,
     'own_cid': ownCid,
-    'prices': prices,
-    'prices_loaded': pricesLoaded,
     'runtime_spec': runtimeSpecVersion,
     'runtime_transaction': runtimeTransactionVersion,
     'citizens': {
       for (final e in citizens.entries)
-        e.key: {
-          'identity': _identityJson(e.value.identity),
-          'platform': cachedSubscriptionJson(e.value.platform),
-          'tiers': e.value.creatorTiers == null
-              ? null
-              : [
-                  for (final t
-                      in e.value.creatorTiers ?? const <ChainCreatorTier>[])
-                    {
-                      'id': t.tierId,
-                      'name': t.tierName,
-                      'prices': {
-                        for (final p in t.pricesFen.entries)
-                          p.key: p.value.toString(),
-                      },
-                    },
-                ],
-        },
-    },
-    'subscriptions': {
-      for (final e in subscriptions.entries)
-        e.key: cachedSubscriptionJson(e.value),
+        e.key: {'identity': _identityJson(e.value.identity)},
     },
   };
 
@@ -163,25 +117,7 @@ final class ChainDataSnapshot {
       if (identity != null && identity.cidNumber != e.key) {
         throw const FormatException('CID不一致');
       }
-      citizens[e.key] = ChainCitizenData(
-        cidNumber: e.key,
-        identity: identity,
-        platform: cachedSubscriptionFrom(value['platform']),
-        creatorTiers: value['tiers'] == null
-            ? null
-            : List.unmodifiable([
-                for (final t in value['tiers'] as List)
-                  ChainCreatorTier(
-                    tierId: t['id'] as String,
-                    tierName: t['name'] as String?,
-                    pricesFen: Map.unmodifiable(
-                      (t['prices'] as Map<String, dynamic>).map(
-                        (k, v) => MapEntry(k, _amount(v)),
-                      ),
-                    ),
-                  ),
-              ]),
-      );
+      citizens[e.key] = ChainCitizenData(cidNumber: e.key, identity: identity);
     }
     final ownCid = v['own_cid'] as String?;
     final ownIdentity = citizens[ownCid]?.identity;
@@ -201,15 +137,8 @@ final class ChainDataSnapshot {
       chainNowMs: v['chain_now'] as int,
       ownCid: ownCid,
       citizens: citizens,
-      subscriptions: (v['subscriptions'] as Map<String, dynamic>).map(
-        (k, v) => MapEntry(k, cachedSubscriptionFrom(v)),
-      ),
-      pricesLoaded: v['prices_loaded'] == true,
       runtimeSpecVersion: v['runtime_spec'] as int?,
       runtimeTransactionVersion: v['runtime_transaction'] as int?,
-      prices: (v['prices'] as Map<String, dynamic>).map(
-        (k, v) => MapEntry(k, v as int),
-      ),
     );
   }
 }
@@ -247,14 +176,6 @@ CitizenIdentityChainSnapshot? _identityFrom(dynamic v) {
         ? null
         : base64Decode(v['candidate'] as String),
   );
-}
-
-BigInt _amount(dynamic v) {
-  final n = BigInt.parse(v as String);
-  if (n < BigInt.zero || n.bitLength > 128) {
-    throw const FormatException('金额无效');
-  }
-  return n;
 }
 
 Object? _canonical(Object? value) {

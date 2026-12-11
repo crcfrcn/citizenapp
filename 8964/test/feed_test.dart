@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareApiStage, SquareSession, SquareSessionStatus;
 import 'package:citizen_square/draft.dart';

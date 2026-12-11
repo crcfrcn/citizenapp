@@ -1,8 +1,8 @@
-import '../../membership/test/fixtures.dart'
+import '../../user/test/member_fixtures.dart'
     show membergatePlanFixture, membergatePlansFixture;
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart' show SquareApiException;
 import 'package:citizen_square/media.dart';
 import 'package:citizen_square/models.dart';

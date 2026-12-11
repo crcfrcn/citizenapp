@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:citizen_membership/membership.dart';
-import 'fixtures.dart';
+import 'package:citizen_user/user.dart';
+import 'member_fixtures.dart';
 import 'package:citizen_system/session.dart' show SquareApiException;
 import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:flutter_test/flutter_test.dart';

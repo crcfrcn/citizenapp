@@ -3016,18 +3016,8 @@ class _UserProfilePageState extends State<UserProfilePage>
     final injectedSubscription = widget.subscriptionService;
     if (injectedSubscription != null) {
       _subscriptionService = injectedSubscription;
-    } else if (widget.contactIdentity == null) {
-      final sdk = context.read<CitizenSdk?>();
-      final identityResolver = context.read<FinalizedIdentityResolver?>();
-      if (sdk != null && identityResolver != null) {
-        _subscriptionService = SubscriptionService(
-          chainData: context.read<ChainDataService?>(),
-          wallet: sdk,
-          chain: sdk,
-          transactions: sdk,
-          identityResolver: identityResolver,
-        );
-      }
+    } else {
+      _subscriptionService = SubscriptionService(api: _api._client);
     }
     _currentUser =
         widget.currentUserContext ?? context.read<CurrentUserContext?>();
@@ -3918,21 +3908,20 @@ class _UserProfilePageState extends State<UserProfilePage>
     return const ColoredBox(color: AppTheme.surfaceMuted);
   }
 
-  /// 他人主页的创作者订阅入口：Square 以公民 CID 为创作者唯一主键。 / Creator subscription entrance of other people's homepage: Square takes citizen CID as the creator's only primary key.
-  /// 本人主页不显示；CID 不因换绑改变，因此换绑不会重建或丢失订阅态。 / My homepage is not displayed; CID does not change due to the change of binding, so the change of binding will not rebuild or lose the subscription status.
+  /// 创作者计划通过独立的服务端入口查询。
   Widget? _creatorSubscribeButton() {
-    if (_isSelf || !_accessAllowed || !_relationsReady || _session == null) {
-      return null;
-    }
-    final creatorCid = widget.cidNumber.trim();
-    if (creatorCid.isEmpty) {
-      return null;
-    }
+    final session = _session ?? MembershipAccess.currentSession;
+    if (_isSelf || _verifiedSelf || session == null) return null;
+    final viewer = session.userIdentity;
+    final creator = widget.contactIdentity ?? ServiceUserIdentity(
+      cidNumber: widget.cidNumber.trim(),
+      chainId: viewer.chainId,
+      genesisHash: viewer.genesisHash,
+    );
+    if (!creator.isValid || creator == viewer) return null;
     return CreatorSubscribeButton(
-      key: ValueKey<String>('creator-subscribe:$creatorCid'),
-      creatorCid: creatorCid,
-      enabled: !_verifiedSelf,
-      sessionProvider: _sessionProvider,
+      key: ValueKey(creator),
+      creator: creator,
     );
   }
 
@@ -4063,6 +4052,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                           avatarImage: null,
                           confirmedMembershipLevel:
                               _membershipState?.memberLevel,
+                          memberUser: _verifiedSelf ? _session?.userIdentity : null,
                           confirmedMembershipActive: _confirmedMembershipActive,
                           onFollowing: () =>
                               _openFollows(FollowsType.following),
@@ -4146,6 +4136,7 @@ class ProfileHeaderCard extends StatelessWidget {
     this.avatarImage,
     this.confirmedMembershipLevel,
     this.confirmedMembershipActive,
+    this.memberUser,
     this.onFollowing,
     this.onFollowers,
     this.onMutualFollowing,
@@ -4170,6 +4161,7 @@ class ProfileHeaderCard extends StatelessWidget {
   /// null 表示尚未确认；提示不授予业务权限，也不从公开资料恢复链上状态。 / Null means that it has not been confirmed; the prompt does not grant business permissions and does not restore the status on the chain from public data.
   final String? confirmedMembershipLevel;
   final bool? confirmedMembershipActive;
+  final ServiceUserIdentity? memberUser;
 
   /// 右上三图标（[ProfileActionIcons]）。 / Three icons in the upper right ([ProfileActionIcons]).
   final Widget actions;
@@ -4361,6 +4353,7 @@ class ProfileHeaderCard extends StatelessWidget {
               watchChain: watchChain,
               cidLevel: _identityLevel,
               memberLevel: _membershipLevel,
+              memberUser: memberUser,
               membergateActive: _membershipActive,
               imagePath: avatarPath,
               imageUrl: avatarUrl,
@@ -5023,6 +5016,7 @@ class ProfileAvatar extends StatefulWidget {
     this.cidLevel,
     this.memberLevel,
     this.membergateActive = false,
+    this.memberUser,
     this.borderColor,
     this.borderWidth = 0,
     this.borderRadius,
@@ -5045,6 +5039,7 @@ class ProfileAvatar extends StatefulWidget {
   final String? cidLevel;
   final String? memberLevel;
   final bool membergateActive;
+  final ServiceUserIdentity? memberUser;
   final Color? borderColor;
   final double borderWidth;
   final double? borderRadius;
@@ -5062,6 +5057,12 @@ class ProfileAvatar extends StatefulWidget {
 class _ProfileAvatarState extends State<ProfileAvatar> {
   ChainDataService? _source;
   VoidCallback? _release;
+  @override
+  void initState() {
+    super.initState();
+    MembershipRevision.instance.listenable.addListener(_changed);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -5114,6 +5115,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   void dispose() {
     _release?.call();
     _source?.removeListener(_changed);
+    MembershipRevision.instance.listenable.removeListener(_changed);
     super.dispose();
   }
 
@@ -5124,17 +5126,15 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     final cidLevel = _source == null
         ? widget.cidLevel
         : snapshot?.identityBadgeLevel(widget.seed);
-    final memberLevel = _source == null
-        ? widget.memberLevel
-        : snapshot?.memberLevel(widget.seed);
-    final membergateActive = _source == null
-        ? widget.membergateActive
-        : snapshot?.memberActive(widget.seed) == true;
+    final membership = MembershipAccess.confirmedAvatarMembership(widget.memberUser);
+    final memberLevel = membership?.plan?.memberLevel ?? widget.memberLevel;
+    final membergateActive = membership?.allowed ?? widget.membergateActive;
     final badge = identityBadgeStyle(
       cidNumber: widget.seed,
-      cidLevel: cidLevel,
+      cidLevel: cidLevel ?? widget.cidLevel,
       memberLevel: memberLevel,
       membergateActive: membergateActive,
+      membershipKnown: membership != null || widget.membergateActive,
     );
     final path = widget.imagePath?.trim();
     final file = path == null || path.isEmpty ? null : File(path);

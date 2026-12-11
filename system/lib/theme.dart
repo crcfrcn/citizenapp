@@ -194,7 +194,7 @@ class AppTheme {
   static const Color identityVisitor = gold; // 0xFFE5A100
   static const Color identityVoting = voting; // 0xFF3B82F6
   static const Color identityCandidate = danger; // 0xFFEF4444
-  static const Color identityBadgeWithoutMembership = Color(0xFF10B981);
+  static const Color identityBadgeWithoutMembership = Color(0xFF06B6D4);
 
   /// 已通过 (绿) / Passed (green)
   static const Color passed = Color(0xFF22C55E);

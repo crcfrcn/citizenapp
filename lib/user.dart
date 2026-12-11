@@ -1,12 +1,12 @@
 // 装配「我的」与设置页面，处理资料、账户和隐私入口。
 
+import 'package:citizen_creator/creator.dart';
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizenapp/main.dart' show AppLanguage;
 import 'package:citizen_system/format.dart';
-import 'package:citizen_chain/service.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/sdk.dart';
 
@@ -35,7 +35,7 @@ import 'package:citizen_user/user.dart'
     show DmPolicy, ProfileVisibility, SquareApiClient;
 import 'package:citizen_user/user.dart' show CurrentUserContext;
 import 'package:citizen_user/user.dart'
-    show FinalizedIdentityResolver, IdentityBadgeSnapshotStore, MyIdService;
+    show IdentityBadgeSnapshotStore, MyIdService;
 
 import 'package:citizen_user/user.dart' show MyIdPage;
 
@@ -174,14 +174,7 @@ class _ProfilePageState extends State<MyTab> {
         widget.sessionProvider ?? context.read<SquareSessionProvider>();
     _subscriptionService =
         widget.subscriptionService ??
-        SubscriptionService(
-          chainData: context.read<ChainDataService?>(),
-          wallet: _wallet,
-          chain: sdk,
-          transactions: sdk,
-          identityResolver: context.read<FinalizedIdentityResolver>(),
-          api: widget.squareApi ?? SquareApiClient(),
-        );
+        SubscriptionService(api: widget.squareApi ?? SquareApiClient());
     // 本页常驻 IndexedStack；SDK 账户目录或 finalized CID 绑定变化后重读身份。 / This page resides in IndexedStack; re-read the identity after the SDK account directory or finalized CID binding changes.
     _accountSecurity = accountSecurity;
     accountSecurity.revision.addListener(_onWalletsChanged);
@@ -521,10 +514,7 @@ class _ProfilePageState extends State<MyTab> {
     // 创作者页通过当前用户单源核对账户绑定，再复用共享链缓存。 / The creator page checks the account binding through the current user's single source, and then reuses the shared chain cache.
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => CreatorPage(
-          service: widget.creatorService,
-          currentUserContext: _currentUserContext,
-        ),
+        builder: (_) => CreatorPage(service: widget.creatorService),
       ),
     );
   }
@@ -549,6 +539,7 @@ class _ProfilePageState extends State<MyTab> {
                 ? _communicationAccountId
                 : _identityCidNumber,
             cidLevel: _defaultWalletIdentityLevel,
+            memberUser: MembershipAccess.currentSession?.userIdentity,
             memberLevel: null,
             membergateActive: false,
           ),

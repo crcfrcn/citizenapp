@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_membership/membership.dart' show MembershipHost;
+import 'package:citizen_user/user.dart' show MembershipHost;
 import 'package:citizen_system/session.dart'
     show
         ServiceUserIdentity,
@@ -960,8 +960,6 @@ void contactsPageTests() {
             account,
             cidNumber: _ownerBinding().cidNumber,
             citizens: citizens,
-            creators: creators,
-            hasMembership: block.number < BigInt.from(104),
           );
         };
         final source = ChainDataService(

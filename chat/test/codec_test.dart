@@ -1,4 +1,4 @@
-import 'package:citizen_membership/receipt.dart';
+import 'package:citizen_system/resource_usage.dart';
 // 验证帧、消息及密文字段编解码。 / Verify the coding and decoding of frames, messages and ciphertext segments.
 
 import 'package:fixnum/fixnum.dart';

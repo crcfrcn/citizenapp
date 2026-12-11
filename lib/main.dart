@@ -2,8 +2,9 @@
 
 import 'package:citizen_wallet/bank.dart' show ClearingBankPrefs;
 import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
-import 'package:citizen_user/user.dart' show UserMembershipHost;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_creator/creator.dart' show CreatorHost;
+import 'package:citizen_user/user.dart' show UserMembershipHost, UserCreatorHost;
+import 'package:citizen_user/user.dart';
 import 'package:citizen_wallet/transfer.dart';
 import 'package:citizen_chain/balance.dart';
 import 'package:citizen_chain/service.dart';
@@ -77,6 +78,7 @@ final appNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   MembershipHost.current = const UserMembershipHost();
+  CreatorHost.current = const UserCreatorHost();
   final binding = WidgetsFlutterBinding.ensureInitialized();
   final ios = defaultTargetPlatform == TargetPlatform.iOS;
   // iOS 原生层可独立绘制，首个 Flutter 帧直接提交初始化结果。

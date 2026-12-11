@@ -1004,3 +1004,33 @@ final class UserMembershipHost implements MembershipHost {
     BuildContext? context,
   ) => selectCidSigner(identity, wallet, context);
 }
+
+/// 创作者操作使用用户包既有的会话及 MLS 请求传输。
+final class UserCreatorHost implements CreatorHost {
+  const UserCreatorHost();
+
+  @override
+  Future<SquareSession?> session(BuildContext context) async =>
+      context.read<SquareSessionProvider?>()?.ensureContactSession();
+
+  @override
+  ValueListenable<int>? revision(BuildContext context) =>
+      context.read<AccountSecurityService?>()?.revision;
+
+  @override
+  Future<Map<String, dynamic>> request(
+    SquareSession session, String method, String path, {Map<String, Object?>? body}
+  ) async {
+    final client = SquareApiClient();
+    try {
+      return await switch (method) {
+        'GET' => client.getProtectedJson(path, session: session),
+        'POST' => client.postProtectedJson(path, body!, session: session),
+        'PUT' => client.putProtectedJson(path, body!, session: session),
+        _ => throw UnsupportedError(method),
+      };
+    } finally {
+      client.close();
+    }
+  }
+}

@@ -1,6 +1,5 @@
 // 构造链上快照、读取端及内存缓存测试替身。
 
-import 'package:citizen_chain/subscription.dart';
 
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_system/sdk.dart';
@@ -19,24 +18,12 @@ ChainDataSnapshot snapshot(
   CitizenBlockRef b,
   String owner, {
   Set<String> citizens = const {},
-  Set<String> creators = const {},
-  int paidUntil = 100000,
   int? now,
   String? cidNumber,
-  bool hasMembership = true,
-  List<ChainCreatorTier> creatorTiers = const [],
-  bool ownCreator = false,
-  String memberLevel = 'freedom',
-  String subState = 'active',
   int bindRev = 1,
   String? genesisHash,
   int runtimeSpecVersion = 1,
   int runtimeTransactionVersion = 4,
-  Map<String, int> priceValues = const {
-    'freedom': 100,
-    'democracy': 200,
-    'spark': 300,
-  },
 }) {
   final cid = cidNumber ?? (owner == account(1) ? cidA : cidB);
   ChainCitizenData person(String key) => ChainCitizenData(
@@ -47,21 +34,6 @@ ChainDataSnapshot snapshot(
       bindRev: bindRev,
       votingIdentity: null,
     ),
-    platform: hasMembership
-        ? ChainSubscriptionState(
-            plan: ChainSubscriptionPlan.platform(memberLevel),
-            startedAt: 1,
-            chargeAt: 1,
-            chargeFen: BigInt.from(100),
-            paidUntil: paidUntil,
-            subState: subState,
-            priceFen: BigInt.from(100),
-            suspendReason: null,
-          )
-        : null,
-    creatorTiers: creators.contains(key) || ownCreator && key == cid
-        ? creatorTiers
-        : null,
   );
   return ChainDataSnapshot(
     genesisHash: genesisHash ?? hash(0),
@@ -70,10 +42,8 @@ ChainDataSnapshot snapshot(
     chainNowMs: now ?? 1000 + b.number.toInt(),
     ownCid: cid,
     citizens: {
-      for (final key in {...citizens, ...creators, cid}) key: person(key),
+      for (final key in {...citizens, cid}) key: person(key),
     },
-    subscriptions: {for (final key in creators) key: null},
-    prices: priceValues,
     runtimeSpecVersion: runtimeSpecVersion,
     runtimeTransactionVersion: runtimeTransactionVersion,
   );
@@ -86,7 +56,6 @@ class Reader extends ChainDataReader {
         getStorageBatch: (_, _) async => throw StateError('unused'),
       );
   final calls = <(String, int)>[];
-  final priceCalls = <(String, int)>[];
   Future<ChainDataSnapshot> Function(
     String,
     CitizenBlockRef,
@@ -94,39 +63,18 @@ class Reader extends ChainDataReader {
     Set<String>,
   )?
   behavior;
-  Future<ChainDataSnapshot> Function(
-    String,
-    CitizenBlockRef,
-    Set<String>,
-    Set<String>,
-    bool,
-  )?
-  ownBehavior;
   @override
   Future<ChainDataSnapshot> read({
     required String genesisHash,
     required String accountId,
     required CitizenBlockRef block,
     Set<String> citizens = const {},
-    Set<String> creators = const {},
-    bool ownCreator = false,
-    bool prices = false,
     ({String cidNumber, CitizenIdentityChainSnapshot? snapshot})? localIdentity,
   }) async {
     calls.add((accountId, block.number.toInt()));
-    if (prices) priceCalls.add((accountId, block.number.toInt()));
-    final data = ownBehavior != null
-        ? await ownBehavior!(accountId, block, citizens, creators, ownCreator)
-        : behavior != null
-        ? await behavior!(accountId, block, citizens, creators)
-        : snapshot(
-            block,
-            accountId,
-            citizens: citizens,
-            creators: creators,
-            ownCreator: ownCreator,
-            genesisHash: genesisHash,
-          );
+    final data = behavior != null
+        ? await behavior!(accountId, block, citizens, const {})
+        : snapshot(block, accountId, citizens: citizens, genesisHash: genesisHash);
     return ChainDataSnapshot(
       genesisHash: data.genesisHash,
       accountId: data.accountId,
@@ -134,9 +82,6 @@ class Reader extends ChainDataReader {
       chainNowMs: data.chainNowMs,
       ownCid: data.ownCid,
       citizens: data.citizens,
-      subscriptions: data.subscriptions,
-      prices: prices ? data.prices : {},
-      pricesLoaded: prices,
       runtimeSpecVersion: data.runtimeSpecVersion,
       runtimeTransactionVersion: data.runtimeTransactionVersion,
     );
@@ -146,19 +91,6 @@ class Reader extends ChainDataReader {
 class Store implements ChainDataStore {
   final writes = <ChainDataSnapshot>[];
   ChainDataSnapshot? cached;
-  ChainPriceSnapshot? cachedPrices;
-  final priceWrites = <ChainPriceSnapshot>[];
-  @override
-  Future<ChainPriceSnapshot?> readPrices(String genesis) async =>
-      cachedPrices?.genesisHash == genesis ? cachedPrices : null;
-  @override
-  Future<void> writePrices(
-    ChainPriceSnapshot value,
-    bool Function() current,
-  ) async {
-    if (current()) priceWrites.add(value);
-  }
-
   @override
   Future<ChainDataSnapshot?> read(String genesis, String account) async =>
       cached?.accountId == account && cached?.genesisHash == genesis

@@ -13,7 +13,7 @@ void main() {
     await store.write(f.snapshot(f.block(103), owner), () => true);
     final restored = await store.read(f.hash(0), owner);
     expect(restored!.block.number, BigInt.from(103));
-    expect(restored.memberActive(f.cidA), isTrue);
+    expect(restored.own?.identity?.cidNumber, f.cidA);
     expect(await store.read(f.hash(0), f.account(2)), isNull);
     expect(await store.read(f.hash(1), owner), isNull);
     await store.write(f.snapshot(f.block(86), owner), () => true);

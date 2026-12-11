@@ -4987,15 +4987,18 @@ class _MyIdPageState extends State<MyIdPage> {
     final subtitle = cid == null || cid.isEmpty
         ? (isVisitor ? language.identityVisitor : null)
         : formatIdentityCidText(cid);
-    final memberLevel = context.select<ChainDataService?, String?>(
-      (service) => cid == null ? null : service?.snapshot?.memberLevel(cid),
-    );
+    final viewer = MembershipAccess.currentSession?.userIdentity;
+    final membership = viewer?.cidNumber == cid
+        ? MembershipAccess.confirmedAvatarMembership(viewer)
+        : null;
+    final memberLevel = membership?.plan?.memberLevel;
     final badge = cid != null && cid.isNotEmpty
         ? identityBadgeStyle(
             cidNumber: cid,
             cidLevel: _state.cidLevel,
             memberLevel: memberLevel,
-            membergateActive: memberLevel != null,
+            membergateActive: membership?.allowed == true,
+            membershipKnown: membership != null,
           )
         : null;
     return _IdentityCard(
@@ -6022,6 +6025,7 @@ IdentityBadgeStyle? identityBadgeStyle({
   required String? cidLevel,
   required String? memberLevel,
   required bool membergateActive,
+  bool membershipKnown = true,
 }) {
   final institution = _badgeCidInstitution(cidNumber);
   final kind = institution == kCidInstitutionResident
@@ -6040,7 +6044,7 @@ IdentityBadgeStyle? identityBadgeStyle({
       : null;
   return IdentityBadgeStyle(
     kind: kind,
-    color: memberColor ?? AppTheme.identityBadgeWithoutMembership,
+    color: memberColor ?? (membershipKnown ? AppTheme.identityBadgeWithoutMembership : AppTheme.textTertiary),
     memberLevel: memberColor == null ? null : memberLevel,
   );
 }

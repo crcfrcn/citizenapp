@@ -11,7 +11,7 @@ import 'package:citizen_chat/message.dart';
 import 'package:citizen_chat/mls.dart';
 import 'package:citizen_chat/store.dart';
 import 'package:citizen_chat/transport.dart';
-import 'package:citizen_membership/membership.dart' show MembershipAccess;
+import 'package:citizen_user/user.dart' show MembershipAccess;
 import 'package:citizen_system/security.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:crypto/crypto.dart' as crypto;

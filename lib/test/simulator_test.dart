@@ -1,4 +1,4 @@
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_user/user.dart' show UserMembershipHost;
 // 保留显式设备测试选组入口。 / Keep the explicit device test group selection entrance.
 
@@ -14,7 +14,7 @@ import '../../user/test/profile_test.dart' as posts show suite107;
 import '../../user/test/profile_test.dart' as follows show suite99;
 import '../../user/test/contacts_test.dart' as contacts show contactsPageTests;
 import '../../8964/test/feed_test.dart' as square;
-import '../../membership/test/page_test.dart' as membership show main;
+import '../../user/test/member_page_test.dart' as membership show main;
 import '../../user/test/session_test.dart' as session show suite93;
 import 'chat_test.dart' as chat;
 

@@ -1,13 +1,13 @@
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 
-import '../../membership/test/fixtures.dart'
-    show CreatorTestSecurity, CreatorTestUser, preflightGateFixture;
+import '../../user/test/member_fixtures.dart'
+    show CreatorTestSecurity, CreatorTestUser, preflightGateFixture, resourceAuthorizationFixture;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show
         SquareApiException,
@@ -6368,130 +6368,43 @@ void suite104() {
 // 验证头像徽章仅消费最终链事实及CID年份边界。 / Verify that the avatar badge only consumes the final chain facts and the CID year boundary.
 
 void suite102() {
-  testWidgets('轻节点尚无该公民数据时不把旧参数显示成身份或会员徽章', (tester) async {
-    final reader = f.Reader();
-    final reading = Completer<void>();
-    reader.behavior = (account, block, citizens, creators) async {
-      if (citizens.contains(f.cidB)) await reading.future;
-      return f.snapshot(block, account, citizens: citizens, creators: creators);
-    };
-    final source = ChainDataService(
-      reader: reader,
-      getFinalizedHead: () async => f.block(103),
-      getGenesisHash: () async => f.hash(0),
-      getAccount: () async => f.account(1),
+  testWidgets('本人头像从服务端权益切换档位色和青色，未知归属维持待查', (tester) async {
+    var active = true;
+    final user = ServiceUserIdentity(
+      cidNumber: f.cidA, chainId: 'fixture-chain', genesisHash: f.hash(0),
     );
-    addTearDown(source.close);
-    await source.start();
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: ChangeNotifierProvider<ChainDataService>.value(
-          value: source,
-          child: const TestLanguageApp(
-            home: Scaffold(
-              body: ProfileAvatar(
-                seed: f.cidB,
-                size: 80,
-                cidLevel: 'candidate',
-                memberLevel: 'spark',
-                membergateActive: true,
-              ),
-            ),
-          ),
-        ),
-      ),
+    final session = SquareSession(
+      accountId: f.account(1), deviceId: testMlsDeviceId, userIdentity: user,
+      sessionToken: 'avatar-fixture',
+      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+      authenticateRequest: fakeMlsRequestHeaders,
     );
-    await tester.pumpAndSettle();
-    final pending = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(pending.style.color, AppTheme.identityBadgeWithoutMembership);
-    expect(pending.style.kind, IdentityBadgeKind.anonymousCitizen);
-    reading.complete();
-    await tester.pumpAndSettle();
-    final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
-    expect(badge.style.color, AppTheme.primary);
-    expect(badge.style.memberLevel, 'freedom');
-    expect(badge.tooltip, '匿名公民 · 自由会员');
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
+    final api = SquareApiClient(
+      baseUrl: 'https://fixture.test/api',
+      httpClient: MockClient((r) async {
+        expect(r.url.path, '/api/membergate');
+        return http.Response(jsonEncode(resourceAuthorizationFixture(allowed: active, level: 'spark')), 200);
+      }),
     );
+    final service = SubscriptionService(api: api);
+    addTearDown(api.close);
+    addTearDown(() => MembershipAccess.invalidateCitizenAccount(session.accountId));
+    await tester.pumpWidget(TestLanguageApp(home: Scaffold(body: Column(children: [
+      ProfileAvatar(seed: f.cidA, memberUser: user, watchChain: false, size: 80),
+      const ProfileAvatar(seed: f.cidB, watchChain: false, size: 80),
+    ]))));
+    await tester.runAsync(() => service.authorizeResources(session, forceRefresh: true));
+    await tester.pump();
+    var badges = tester.widgetList<IdentityBadge>(find.byType(IdentityBadge)).toList();
+    expect(badges[0].style.memberLevel, 'spark');
+    expect(badges[1].style.color, AppTheme.textTertiary);
+    active = false;
+    await tester.runAsync(() => service.authorizeResources(session, forceRefresh: true));
+    await tester.pump();
+    badges = tester.widgetList<IdentityBadge>(find.byType(IdentityBadge)).toList();
+    expect(badges[0].style.color, const Color(0xFF06B6D4));
+    expect(badges[0].style.memberLevel, isNull);
   });
-  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets('$platform头像随最终块会员变更，不接受旧展示参数覆盖', (tester) async {
-      final reader = f.Reader();
-      var head = f.block(103);
-      reader.behavior = (a, b, c, d) async => f.snapshot(
-        b,
-        a,
-        citizens: c,
-        creators: d,
-        hasMembership: b.number < BigInt.from(104),
-      );
-      final source = ChainDataService(
-        reader: reader,
-        getFinalizedHead: () async => head,
-        getGenesisHash: () async => f.hash(0),
-        getAccount: () async => f.account(1),
-      );
-      addTearDown(source.close);
-      await source.start();
-      await tester.pumpWidget(
-        Provider<CitizenNetwork>.value(
-          value: testCitizenNetwork,
-          child: ChangeNotifierProvider<ChainDataService>.value(
-            value: source,
-            child: TestLanguageApp(
-              theme: ThemeData(platform: platform),
-              home: const Scaffold(
-                body: ProfileAvatar(
-                  seed: f.cidA,
-                  size: 80,
-                  cidLevel: 'candidate',
-                  membergateActive: true,
-                  memberLevel: 'spark',
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<IdentityBadge>(find.byType(IdentityBadge))
-            .style
-            .memberLevel,
-        'freedom',
-      );
-      expect(
-        tester.widget<IdentityBadge>(find.byType(IdentityBadge)).tooltip,
-        '匿名公民 · 自由会员',
-      );
-      head = f.block(104);
-      await source.refresh();
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<IdentityBadge>(find.byType(IdentityBadge))
-            .style
-            .memberLevel,
-        isNull,
-      );
-      expect(
-        tester.widget<IdentityBadge>(find.byType(IdentityBadge)).tooltip,
-        '匿名公民',
-      );
-      await tester.pumpWidget(
-        Provider<CitizenNetwork>.value(
-          value: testCitizenNetwork,
-          child: const SizedBox(),
-        ),
-      );
-    });
-  }
   for (final year in [
     '0000',
     '2026',
@@ -6507,7 +6420,7 @@ void suite102() {
       final reader = f.Reader();
       reader.behavior = (a, b, citizens, creators) async {
         watched.addAll(citizens);
-        return f.snapshot(b, a, citizens: citizens, creators: creators);
+        return f.snapshot(b, a, citizens: citizens);
       };
       final source = ChainDataService(
         reader: reader,

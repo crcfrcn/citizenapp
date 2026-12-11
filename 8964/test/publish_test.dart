@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:image/image.dart' as img;
-import '../../membership/test/fixtures.dart' show membergatePlansFixture;
+import '../../user/test/member_fixtures.dart' show membergatePlansFixture;
 import 'dart:typed_data';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
@@ -19,7 +19,7 @@ import '../../chat/test/authentication.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
 import 'package:citizen_square/api.dart' show SquareContentClient;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:citizen_user/user.dart' show SquareSessionProvider;

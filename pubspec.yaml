@@ -9,7 +9,7 @@ environment:
 workspace:
   - chain
   - user
-  - membership
+  - creator
   - wallet
   - multisig
   - personal
@@ -22,7 +22,7 @@ workspace:
   - assets
 
 dependencies:
-  citizen_membership: any
+  citizen_creator: any
   language:
     path: ../citizenchain/crates/language
   citizen_chain: any

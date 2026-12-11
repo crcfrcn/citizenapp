@@ -1,0 +1,15 @@
+name: citizen_creator
+description: 公民 App 创作者计划及订阅。
+publish_to: none
+version: 1.0.0
+resolution: workspace
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+dependencies:
+  citizen_system: any
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.5
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -8,13 +8,14 @@ import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 import 'dart:ui' as ui;
 import 'package:citizen_chain/service.dart';
+import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
 import 'package:citizen_citizen/directory.dart'
     show
         AdminDivisionStore,
         IsarAdminDivisionStore,
         formatAreaPath,
         provinceDisplayNameByCode;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_creator/creator.dart';
 import 'package:citizen_system/auth.dart';
 import 'package:citizen_system/auth.dart' as mls;
 import 'package:citizen_system/http.dart';
@@ -60,3 +61,5 @@ part 'notifications.dart';
 part 'privacy.dart';
 part 'profile.dart';
 part 'session.dart';
+
+part 'member.dart';

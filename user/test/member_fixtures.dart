@@ -1,18 +1,17 @@
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 
-import 'dart:typed_data';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 
-import 'package:citizen_chain/subscription.dart';
 import 'package:citizen_system/session.dart'
     show SquareSession, SquareSessionStatus;
 import '../../chat/test/authentication.dart';
 import 'package:citizen_user/user.dart'
     show SquareSessionProvider, SquareSessionResolution;
 import 'package:citizen_user/user.dart' show FinalizedIdentityResolver;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 // 提供创作者、会员和主页测试共用的夹具。 / Provide fixtures shared by creators, members and homepage tests.
 
-import '../../system/test/sdk.dart' show testCitizenNetwork;
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_system/sdk.dart';
 import '../../chain/test/fixtures.dart' as f;
@@ -21,10 +20,8 @@ import 'package:citizen_user/user.dart'
     show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
 import 'package:citizen_user/user.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
-import '../../system/test/language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 
 // 提供创作者页面的身份、门禁和服务测试端口。 / Provide the identity, access control and service test port of the creator's page.
 
@@ -37,7 +34,7 @@ class CreatorTestUser extends Fake implements CurrentUserContext {
   Future<CurrentUser?> resolve() async => CurrentUser(
     account: CitizenWalletStateAccount(
       accountId: ownerAccountId,
-      cc58Address: citizenCc58FromAccountId(testCitizenNetwork, ownerAccountId),
+      cc58Address: ownerAccountId,
       name: '测试',
       walletIndex: 0,
       accountIndex: 0,
@@ -72,42 +69,6 @@ class CreatorTestSecurity extends Fake implements AccountSecurityService {
   @override
   final revision = ValueNotifier<int>(0);
 }
-
-class CreatorTestService extends Fake implements CreatorService {
-  int loadCalls = 0;
-  int cacheCalls = 0;
-  Future<CreatorOverview?> Function(String)? readOverview;
-  Future<CreatorPageData> Function()? refresh;
-  @override
-  Future<CreatorOverview?> cachedOverview(String cid) async {
-    cacheCalls++;
-    return readOverview == null ? null : await readOverview!(cid);
-  }
-
-  @override
-  Future<CreatorPageData> load({String? expectedCidNumber}) async {
-    loadCalls++;
-    return refresh == null ? const CreatorPageData() : await refresh!();
-  }
-}
-
-Widget creatorTestApp({
-  required ChainDataService source,
-  required CreatorTestUser user,
-  required CreatorTestService service,
-  CreatorTestGate? gate,
-  CreatorTestSecurity? security,
-  Widget? home,
-}) => MultiProvider(
-  providers: [
-    ChangeNotifierProvider<ChainDataService>.value(value: source),
-    Provider<CurrentUserContext>.value(value: user),
-    Provider<CidBusinessGate>.value(value: gate ?? CreatorTestGate(user)),
-    if (security != null)
-      Provider<AccountSecurityService>.value(value: security),
-  ],
-  child: TestLanguageApp(home: home ?? CreatorPage(service: service)),
-);
 
 class ResourceSessions extends Fake implements SquareSessionProvider {
   final session = SquareSession(
@@ -273,7 +234,9 @@ Map<String, dynamic> preflightGateFixture(
 }) {
   final time = now ?? DateTime.now().millisecondsSinceEpoch;
   return {
-    'version': 2,
+    'version': 3,
+    'user': s.userIdentity.toJson(),
+    'session': sha256.convert(utf8.encode(s.sessionToken)).toString(),
     'cid_number': s.cidNumber,
     'account_id': s.accountId,
     'device_id': s.deviceId,
@@ -287,6 +250,7 @@ Map<String, dynamic> preflightGateFixture(
       'profile_asset': {'self': 'base', 'other': 'member'},
     },
     'daily_limits': {'media_requests': limit, 'delivery_bytes': 10},
+    'base_daily_limits': {'media_requests': limit, 'delivery_bytes': 10},
     'device_limits': {
       'window_millis': 60000,
       'frames': 2,
@@ -341,83 +305,27 @@ Map<String, dynamic> resourceAuthorizationFixture({
   };
 }
 
-_LightMembership? _lightMembership;
-void setChatLightData(String cid, int? maximum) {
+
+Future<void> setChatLightData(String cid, int? maximum) async {
   if (maximum == null) {
-    _lightMembership?.stale = true;
+    MembershipAccess.invalidateBusinessMembership(cid);
     return;
   }
   final session = MembershipAccess.currentSession!;
-  final source = _LightMembership(session, maximum > 0);
-  _lightMembership = source;
-  SubscriptionService(chainData: source, identityResolver: _UnusedIdentity());
-  final plan = membergatePlanFixture('freedom')..remove('price_fen');
-  (plan['plan'] as Map)['file_limit'] = maximum;
-  MembershipAccess.resourceGate.observe('https://fixture.test', session, {
-    'gate': {
-      ...preflightGateFixture(session),
-      'plans': [
-        plan,
-        for (final level in ['democracy', 'spark'])
-          membergatePlanFixture(level)..remove('price_fen'),
-      ],
-    },
-  });
+  final data = resourceAuthorizationFixture(allowed: maximum > 0);
+  if (maximum > 0) {
+    final plan = (data['authorization'] as Map)['plan'] as Map;
+    (plan['plan'] as Map)['file_limit'] = maximum;
+  }
+  await SubscriptionService(api: _LocalRules(data))
+      .authorizeResources(session, forceRefresh: true);
 }
 
-class _UnusedIdentity implements FinalizedIdentityResolver {
+class _LocalRules with MembershipClient {
+  _LocalRules(this.data);
+  final Map<String, dynamic> data;
   @override
-  dynamic noSuchMethod(Invocation i) =>
-      throw UnimplementedError('UI hint does not resolve identity');
-}
-
-class _LightMembership implements ChainDataService {
-  _LightMembership(SquareSession s, bool active)
-    : snapshot = ChainDataSnapshot(
-        genesisHash: '0x${'00' * 32}',
-        accountId: s.accountId,
-        block: CitizenBlockRef(
-          hash: '0x${'11' * 32}',
-          number: BigInt.one,
-          finality: CitizenBlockFinality.finalized,
-        ),
-        chainNowMs: 1000,
-        ownCid: s.cidNumber,
-        citizens: {
-          s.cidNumber: ChainCitizenData(
-            cidNumber: s.cidNumber,
-            identity: CitizenIdentityChainSnapshot(
-              cidNumber: s.cidNumber,
-              accountId: Uint8List(32),
-              bindRev: 1,
-              votingIdentity: null,
-            ),
-            platform: active
-                ? ChainSubscriptionState(
-                    plan: const ChainSubscriptionPlan.platform('freedom'),
-                    startedAt: 1,
-                    chargeAt: 1,
-                    chargeFen: BigInt.one,
-                    paidUntil: DateTime.now().millisecondsSinceEpoch + 60000,
-                    subState: 'active',
-                    priceFen: BigInt.one,
-                    suspendReason: null,
-                  )
-                : null,
-            creatorTiers: null,
-          ),
-        },
-        subscriptions: const {},
-        prices: const {},
-      );
-  @override
-  Future<ChainDataSnapshot?> refresh() async => snapshot;
-  bool stale = false;
-  @override
-  bool get isStale => stale;
-  @override
-  final ChainDataSnapshot snapshot;
-  @override
-  dynamic noSuchMethod(Invocation i) =>
-      throw UnimplementedError('unused light boundary');
+  Future<Map<String, dynamic>> requestAuthenticatedJson(
+    String path, SquareSession session,
+  ) async => data;
 }

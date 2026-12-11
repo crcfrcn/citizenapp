@@ -1313,7 +1313,21 @@ mixin _SessionApi on _UserTransport {
     }
     SquareApiClient.resourceGate?.observe(baseUri.origin, next, response);
     _sessions[identity.accountId] = next;
+    if (SquareApiClient.resourceGate is MembershipResourceGate) {
+      unawaited(_refreshMemberBadge(next));
+    }
     return next;
+  }
+
+  Future<void> _refreshMemberBadge(SquareSession session) async {
+    try {
+      await MembershipAccess._authorizeSession(
+        session,
+        client: this,
+      );
+    } on Object {
+      // Leave the badge unresolved until a service read succeeds.
+    }
   }
 
   /// 清除某账户的本地会话缓存（注销后调用，配合 Worker 端会话失效实现零残留）。 / Clear the local session cache of an account (call after logging out, and cooperate with the Worker-end session failure to achieve zero residue).

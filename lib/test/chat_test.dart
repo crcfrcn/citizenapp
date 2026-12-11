@@ -2,10 +2,10 @@ import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession, SquareSessionStatus;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 // 验证聊天Tab及既有交互。 / Verify the chat Tab and the existing interaction.
 
-import '../../membership/test/fixtures.dart';
+import '../../user/test/member_fixtures.dart';
 import 'package:flutter/services.dart';
 import 'package:citizen_system/security.dart';
 import 'package:http/http.dart' as http;
@@ -92,7 +92,7 @@ const _peerProfile = CitizenProfile(
 
 void main() {
   MembershipHost.current = const UserMembershipHost();
-  setUp(() {
+  setUp(() async {
     // 公民会话与附件会员许可分别提供，普通贴纸不以会员额度证明身份。 / The citizen session and the attached member license are provided separately, and ordinary stickers are not certified by the membership quota.
     MembershipAccess.rememberCitizenSession(
       SquareSession(
@@ -108,7 +108,7 @@ void main() {
         expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       ),
     );
-    setChatLightData(_ownerUserId, 10 * 1024 * 1024);
+    await setChatLightData(_ownerUserId, 10 * 1024 * 1024);
   });
   tearDown(() => setChatLightData(_ownerUserId, null));
 
@@ -344,7 +344,7 @@ void main() {
     expect(provider.calls, 1);
     final membership = SubscriptionService(
       api: _ChatMembergateApi(),
-      identityResolver: _NoChatChainRecovery(),
+
     );
     await membership.authorizeResources(provider.value, forceRefresh: true);
     expect(

@@ -1,10 +1,10 @@
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 
-import '../../membership/test/fixtures.dart' show resourceAuthorizationFixture;
+import '../../user/test/member_fixtures.dart' show resourceAuthorizationFixture;
 
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizen_square/article.dart';

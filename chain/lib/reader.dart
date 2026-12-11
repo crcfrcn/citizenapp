@@ -1,4 +1,4 @@
-// 在同一最终区块批量读取身份、会员、创作者和价格事实。 / Read identity, membership, creator and price facts in batches in the same final block.
+// 在同一最终区块读取链时间并装配本地已建立的身份。
 
 import 'dart:async';
 import 'dart:convert';
@@ -6,9 +6,6 @@ import 'dart:typed_data';
 import 'package:citizen_system/sdk.dart';
 import 'data.dart';
 import 'identity.dart';
-import 'subscription.dart';
-
-// 固定同一最终块批读身份、会员、创作者档位和价格事实。 / Fix the same final block approval identity, membership, creator file and price facts.
 
 typedef ChainStorageRead =
     Future<List<Uint8List?>> Function(CitizenBlockRef, List<Uint8List>);
@@ -27,9 +24,6 @@ class ChainDataReader {
     required String accountId,
     required CitizenBlockRef block,
     Set<String> citizens = const {},
-    Set<String> creators = const {},
-    bool ownCreator = false,
-    bool prices = false,
     ({String cidNumber, CitizenIdentityChainSnapshot? snapshot})? localIdentity,
   }) async {
     if (block.finality != CitizenBlockFinality.finalized) {
@@ -41,73 +35,18 @@ class ChainDataReader {
       throw StateError('runtime区块不一致');
     }
     final batch = _BlockStorage(block, getStorageBatch);
-    final subscriptions = SubscriptionChain(
-      getFinalizedHead: () async => block,
-      getRuntimeContext: (_) async => runtime,
-      getStorageBatch: batch.read,
-      getStorage: batch.single,
-    );
     final ownCid = localIdentity?.cidNumber;
-    final nowFuture = batch.single(
+    final data = {
+      for (final cid in {...citizens, if (ownCid != null) ownCid})
+        cid: ChainCitizenData(
+          cidNumber: cid,
+          identity: cid == ownCid ? localIdentity?.snapshot : null,
+        ),
+    };
+    final now = await batch.single(
       block,
       runtime.storageKey('Timestamp', 'Now'),
     );
-    final pricesFuture = prices
-        ? subscriptions.platformPrices(block, runtime)
-        : Future.value(const <String, int>{});
-    final data = <String, Future<ChainCitizenData>>{};
-    Future<ChainCitizenData> citizen(
-      String cid, [
-      CitizenIdentityChainSnapshot? own,
-      bool loadOwnTiers = false,
-    ]) async {
-      final values = await Future.wait<Object?>([
-        subscriptions.fetchSubscriptionSnapshot(cidNumber: cid, at: block),
-        creators.contains(cid) || loadOwnTiers
-            ? subscriptions.fetchCreatorPlansAtBlock(cid, block)
-            : Future.value(null),
-      ]);
-      return ChainCitizenData(
-        cidNumber: cid,
-        identity: own,
-        platform: (values[0] as FinalizedSubscriptionSnapshot).state,
-        creatorTiers: values[1] == null
-            ? null
-            : List.unmodifiable(values[1] as List<ChainCreatorTier>),
-      );
-    }
-
-    for (final cid in {...citizens, ...creators, if (ownCid != null) ownCid}) {
-      data[cid] = citizen(
-        cid,
-        cid == ownCid ? localIdentity?.snapshot : null,
-        cid == ownCid && ownCreator,
-      );
-    }
-    final common = Future.wait<Object?>([
-      nowFuture,
-      pricesFuture,
-      Future.wait(
-        data.entries.map((e) async => MapEntry(e.key, await e.value)),
-      ),
-    ]);
-    final resolved = await common;
-    final entries = resolved[2] as List<MapEntry<String, ChainCitizenData>>;
-    final subscribed = <String, ChainSubscriptionState?>{};
-    if (ownCid != null) {
-      final values = await Future.wait([
-        for (final cid in creators)
-          subscriptions.fetchSubscriptionSnapshot(
-            cidNumber: ownCid,
-            creatorCid: cid,
-            at: block,
-          ),
-      ]);
-      for (var i = 0; i < creators.length; i++) {
-        subscribed[creators.elementAt(i)] = values[i].state;
-      }
-    }
-    final now = resolved[0] as Uint8List?;
     if (now == null || now.length != 8) {
       throw const FormatException('链时间无效');
     }
@@ -121,43 +60,9 @@ class ChainDataReader {
       block: block,
       chainNowMs: chainNow,
       ownCid: ownCid,
-      citizens: Map.fromEntries(entries),
-      subscriptions: subscribed,
-      prices: resolved[1] as Map<String, int>,
-      pricesLoaded: prices,
+      citizens: data,
       runtimeSpecVersion: runtime.specVersion,
       runtimeTransactionVersion: runtime.transactionVersion,
-    );
-  }
-
-  Future<CitizenBlockRef> readCreatorSubscriptions({
-    required CitizenBlockRef block,
-    required String creator,
-    required Set<String> candidates,
-    required void Function(int chainNowMs, ChainSubscriptionState? state)
-    onSubscription,
-  }) async {
-    if (block.finality != CitizenBlockFinality.finalized) {
-      throw StateError('统计只接受最终块');
-    }
-    final runtime = await getRuntimeContext(block);
-    if (runtime.block.hash != block.hash ||
-        runtime.block.number != block.number) {
-      throw StateError('统计Runtime错块');
-    }
-    final batch = _BlockStorage(block, getStorageBatch);
-    final subs = SubscriptionChain(
-      getFinalizedHead: () async => block,
-      getRuntimeContext: (_) async => runtime,
-      getStorageBatch: batch.read,
-      getStorage: batch.single,
-    );
-    return subs.readCreatorSubscriptions(
-      block: block,
-      runtime: runtime,
-      creator: creator,
-      candidates: candidates,
-      onSubscription: onSubscription,
     );
   }
 }

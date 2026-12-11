@@ -1,12 +1,12 @@
 import 'package:citizen_system/auth.dart' show ChatDevice;
-import 'package:citizen_membership/receipt.dart' show ResourceUsage;
+import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:citizen_chat/media.dart';
 import 'package:citizen_chat/transport.dart';
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_chat/frame.dart';
 import './runtime.dart';
 import 'package:crypto/crypto.dart' as crypto;

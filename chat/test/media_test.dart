@@ -1,5 +1,5 @@
 import 'package:citizen_system/auth.dart' show MlsException;
-import 'package:citizen_membership/receipt.dart' show ResourceUsage;
+import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
 import 'package:citizen_chat/frame.dart'
     show EncryptedMessage, EncryptedMessageDeliveryView;
 import 'dart:async';
@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:citizen_chat/chat.dart';
-import 'package:citizen_membership/membership.dart';
+import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show ServiceUserIdentity, SquareSession;
 
@@ -15,7 +15,7 @@ import './native.dart';
 import './runtime.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
-import '../../membership/test/fixtures.dart';
+import '../../user/test/member_fixtures.dart';
 import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
 import 'package:citizen_user/user.dart' show FinalizedIdentityResolver;
@@ -1871,7 +1871,7 @@ void _runModels() {
       expiresAt: now + 360000,
     );
     gate = _Membergate()..until = now + 60000;
-    service = SubscriptionService(api: gate, identityResolver: _NoChain());
+    service = SubscriptionService(api: gate);
     await service.authorizeResources(session, forceRefresh: true);
   });
   tearDown(() {

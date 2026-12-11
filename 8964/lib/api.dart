@@ -3,11 +3,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:citizen_membership/membership.dart'
-    show
-        MembershipAccess,
-        MembershipApi,
-        SquarePreflightException,
+import 'package:citizen_user/user.dart'
+    show MembershipAccess, MembershipApi, SquarePreflightException,
         SquareResourceAuthorization;
 import 'package:citizen_system/http.dart' show CitizenServeApiConfig;
 import 'package:citizen_system/session.dart';

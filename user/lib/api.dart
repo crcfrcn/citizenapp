@@ -32,6 +32,11 @@ abstract class _UserTransport with MembershipClient {
     SquareSession? session,
   ) => getProtectedJson(path, session: session);
 
+  @override
+  Future<Map<String, dynamic>> writeMemberRequest(
+    String path, SquareSession session, Map<String, Object?> data,
+  ) => postProtectedJson(path, data, session: session);
+
   @protected
   Future<Map<String, dynamic>> getProtectedJson(
     String path, {
