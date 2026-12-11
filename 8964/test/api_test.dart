@@ -8,7 +8,7 @@ import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizen_square/models.dart';
 import '../../chat/test/authentication.dart';
-import '../../membership/test/fixtures.dart' show resourceAuthorizationFixture;
+import '../../user/test/member_fixtures.dart' show resourceAuthorizationFixture;
 import 'package:citizen_square/api.dart'
     show SquareContentClient, SquarePreparedMediaUpload;
 import 'package:crypto/crypto.dart';

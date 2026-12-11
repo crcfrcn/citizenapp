@@ -238,11 +238,4 @@ class PalletRegistry {
   static const int executiveSignCall = 3;
   static const int overrideSignCall = 4;
   static const int guardVoteCall = 5;
-
-  // ---- Square (34) · 广场发帖 + 会员订阅价格治理 ---- / ---- Square (34) · Square Posting + Member Subscription Price Governance ----
-  static const int subscribeCall = 1;
-  static const int cancelSubscriptionCall = 2;
-  static const int setCreatorPlansCall = 3;
-  static const int changeSubscriptionPlanCall = 4;
-  static const int updateCreatorTierNameCall = 6;
 }
