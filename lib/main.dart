@@ -45,7 +45,11 @@ import 'package:citizen_wallet/history.dart'
 import 'package:citizenapp/user.dart';
 
 import 'package:citizen_user/user.dart'
-    show FinalizedIdentityResolver, CidBusinessGate, MyIdService, MyIdStatus;
+    show
+        FinalizedIdentityResolver,
+        CidBusinessGate,
+        MyIdService,
+        IdentityBadgeSnapshotStore;
 
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/update.dart';
@@ -331,8 +335,20 @@ Future<Widget> _initializeApplication() async {
       accountSecurity: accountSecurity,
     );
     final chainData = ChainDataService.forSdk(citizenSdk);
+    chainData.readLocalIdentity = (accountId) async {
+      final current = await currentUserContext.resolve();
+      final binding = current?.binding;
+      if (binding == null || binding.accountId != accountId) return null;
+      final cached = await IdentityBadgeSnapshotStore().readForAccountId(
+        accountId,
+      );
+      final identity = cached?.identity;
+      return (
+        cidNumber: binding.cidNumber,
+        snapshot: identity?.cidNumber == binding.cidNumber ? identity : null,
+      );
+    };
     final finalizedIdentityResolver = FinalizedIdentityResolver(
-      chainData: chainData,
       wallet: citizenSdk,
       chain: citizenSdk,
       identityRevision: accountSecurity.revision,
@@ -345,17 +361,40 @@ Future<Widget> _initializeApplication() async {
     chat.ChatRuntime? sharedChatRuntime;
     final cidBusinessGate = CidBusinessGate(
       currentUserContext: currentUserContext,
-      identityResolver: finalizedIdentityResolver,
       revision: accountSecurity.revision,
-      synchronizeIdentity: (verified) =>
-          identityService.synchronizeIdentity(verified),
     );
     squareSessionProvider = SquareSessionProvider(
       accountSecurity: accountSecurity,
       currentUserContext: currentUserContext,
       client: squareApiClient,
       authentication: authentication,
-      cidBusinessGate: cidBusinessGate,
+      lookupExistingUser: (accountId) async {
+        final network = citizenSdk.network;
+        if (network == null) return null;
+        return squareApiClient.lookupRegisteredWallet(
+          network: network,
+          accountId: accountId,
+          sign: (payload) async {
+            final wallet = await citizenSdk.getWalletState().result;
+            if (wallet.defaultAccount?.accountId != accountId) {
+              throw const AccountSecurityException(
+                '当前用户已变化，请重试',
+                code: 'identityChanged',
+              );
+            }
+            return signCitizenPayload(
+              signing: citizenSdk,
+              context: appNavigatorKey.currentContext,
+              accountId: accountId,
+              payload: payload,
+              action: CitizenQrActions.mlsDeviceBind,
+              transform: CitizenSigningTransform.blake2Domain(
+                Uint8List.fromList([...kGmbSignDomain, kOpSignMlsDeviceBind]),
+              ),
+            );
+          },
+        );
+      },
       onRegistrationSession: (binding, session) async {
         try {
           await registrationCoordinator.store.resumeUserCode(
@@ -749,29 +788,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
   Future<void> _chainStartup = Future<void>.value();
   bool _closing = false;
   StreamSubscription<CitizenSdkEvent>? _identityEvents;
-  String? _identityAccount;
-  bool _identityRetry = true;
-  bool _identityRequested = false;
-  Future<void>? _identitySync;
   late final _chainData = ChainDataService.forSdk(widget.sdk);
-  String? _chainIdentityKey;
-  void _onChainData() {
-    if (_closing || _chainData.isStale) return;
-    final value = _chainData.snapshot;
-    if (value == null) return;
-    final identity = value.own?.identity;
-    final key = jsonEncode([
-      value.accountId,
-      value.ownCid,
-      identity?.bindRev,
-      identity?.votingIdentity,
-      identity?.candidateIdentity,
-    ]);
-    if (_chainIdentityKey == key) return;
-    _chainIdentityKey = key;
-    _identityRetry = true;
-    _requestIdentitySync();
-  }
 
   late final _topupUpdates = TopupUpdates(
     readArrival: widget.transactionHistory.readIncomingTransfer,
@@ -839,55 +856,10 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     });
   }
 
-  /// 身份生命周期独立于聊天；只在账户变化或首次缺绑定时做公开同步。 / Identity lifecycle is independent of chat; public synchronization is only done when the account changes or the binding is missing for the first time.
-  void _requestIdentitySync() {
-    if (_closing || widget.identityService == null) return;
-    _identityRequested = true;
-    if (_identitySync != null) return;
-    _identitySync = _synchronizeIdentity().whenComplete(() {
-      _identitySync = null;
-      if (_identityRequested && !_closing) _requestIdentitySync();
-    });
-  }
-
-  Future<void> _synchronizeIdentity() async {
-    while (_identityRequested && !_closing) {
-      _identityRequested = false;
-      try {
-        final account =
-            (await widget.sdk.getWalletState().result).defaultAccount;
-        if (_closing) return;
-        if (account == null) {
-          _identityAccount = null;
-          _identityRetry = true;
-          widget.currentUserContext.invalidate();
-          continue;
-        }
-        final changed = _identityAccount != account.accountId;
-        if (changed) widget.currentUserContext.invalidate();
-        await widget.currentUserContext.resolve();
-        if (!changed && !_identityRetry) continue;
-        _identityAccount = account.accountId;
-        final state = await widget.identityService!.refreshState();
-        if (state.status == null && state.cidNumber == null) {
-          await widget.currentUserContext.resolve();
-        }
-        _identityRetry =
-            state.status == MyIdStatus.queryFailed ||
-            state.status == MyIdStatus.unknown;
-      } on Object {
-        _identityRetry = true;
-        AppLog.d('identity_sync_unavailable');
-      }
-    }
-  }
-
   Future<void> _startChain() async {
     try {
       await widget.startChain?.call();
       if (!_closing) {
-        // 身份同步不等待交易历史恢复；仍使用同一SDK和当前默认账户。 / Identity synchronization does not wait for the transaction history to be restored; the same SDK and the current default account are still used.
-        _requestIdentitySync();
         await widget.transactionHistory.start();
         await _chainData.start();
       }
@@ -917,14 +889,12 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
       // 身份监听撤销失败也必须继续原SDK的有序关闭。 / If the identity monitoring cancellation fails, the original SDK must continue to be closed in an orderly manner.
       AppLog.d('identity_listener_close_failed');
     }
-    _chainData.removeListener(_onChainData);
     try {
       await _chainData.close();
     } on Object {
       AppLog.d('chain_data_close_unavailable');
     }
     await _chainStartup;
-    await _identitySync;
     try {
       await _closeCitizenSdk(
         widget.sdk,
@@ -967,7 +937,6 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     super.initState();
     _walletPromptLocale = AppLanguage.instance.effectiveLocale;
     AppLanguage.instance.addListener(_onLanguageChanged);
-    _chainData.addListener(_onChainData);
     _startTopupUpdates();
     WidgetsBinding.instance.addObserver(this);
     widget.squareSessionProvider.installMlsAuthentication(
@@ -979,11 +948,6 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     _identityEvents = widget.sdk.events.listen((event) {
       if (event is CitizenSdkWalletChanged) {
         widget.currentUserContext.invalidate();
-        _requestIdentitySync();
-      } else if ((event is CitizenSdkFinalizedBlockChanged ||
-              event is CitizenSdkCapabilitiesChanged) &&
-          _identityRetry) {
-        _requestIdentitySync();
       }
     });
     _chainStartup = _startChain();
@@ -1182,22 +1146,8 @@ class _AppLockGateState extends State<_AppLockGate>
   static const Duration _sessionTimeout = Duration(minutes: 5);
   DateTime? _pausedAt;
 
-  Future<void> _onWalletReady(CitizenWalletState wallet) async {
-    final identity = context.read<MyIdService?>();
-    if (identity == null) return;
-    try {
-      await identity.completeExistingUser(
-        wallet,
-        context.read<RegistrationCoordinator>().store,
-        context.read<CitizenSdk>(),
-      );
-    } on Object {
-      if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(const SnackBar(content: Text('公民 App 用户登记尚未完成')));
-    }
-  }
+  Future<void> _onWalletReady(CitizenWalletState wallet) =>
+      completeWalletIdentity(context, wallet);
 
   @override
   void initState() {

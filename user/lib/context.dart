@@ -100,7 +100,10 @@ interface class CurrentUserContext implements MembershipUserContext {
     } on Object {
       // 展示库不可读不能触发查链，也不能把缓存缺失认作未注册。 / The display library is unreadable and cannot trigger the check chain, and the missing cache cannot be regarded as unregistered.
     }
-    final unregistered = saved?.verified == true && saved?.identity == null;
+    final unregistered =
+        binding?.userIdentity == null &&
+        saved?.verified == true &&
+        saved?.identity == null;
     if (unregistered) binding = null;
     final current = CurrentUser(
       account: account,

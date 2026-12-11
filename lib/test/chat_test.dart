@@ -460,8 +460,6 @@ void main() {
           Provider<CidBusinessGate>.value(
             value: CidBusinessGate(
               currentUserContext: currentUser,
-              identityResolver: resolver,
-              synchronizeIdentity: (_) async => fail('聊天页触发身份恢复'),
               revision: security.revision,
             ),
           ),

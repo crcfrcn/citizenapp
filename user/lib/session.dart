@@ -613,13 +613,13 @@ class SquareSessionProvider implements MembershipSessionProvider {
     required CurrentUserContext currentUserContext,
     SquareApiClient? client,
     MlsAuthenticationSource? authentication,
-    CidBusinessGate? cidBusinessGate,
+    Future<IdentityBinding?> Function(String accountId)? lookupExistingUser,
     Future<void> Function(IdentityBinding, SquareSession)?
     onRegistrationSession,
   }) : _client = client ?? SquareApiClient(),
        _accountSecurity = accountSecurity,
        _currentUserContext = currentUserContext,
-       _cidBusinessGate = cidBusinessGate,
+       _lookupExistingUser = lookupExistingUser,
        _onRegistrationSession = onRegistrationSession {
     _sessionAuthentication =
         authentication ??
@@ -641,7 +641,9 @@ class SquareSessionProvider implements MembershipSessionProvider {
   Future<mls.ChatDevice> Function()? _sessionLocalIdentity;
   Future<mls.MlsAuthenticationProof> Function(mls.MlsAuthenticationRequest)?
   _createMlsProof;
-  final CidBusinessGate? _cidBusinessGate;
+  final Future<IdentityBinding?> Function(String accountId)?
+  _lookupExistingUser;
+  final _userLookupFlights = <String, Future<void>>{};
   final Future<void> Function(IdentityBinding, SquareSession)?
   _onRegistrationSession;
   SquareSession? _registrationSessionSeen;
@@ -698,11 +700,10 @@ class SquareSessionProvider implements MembershipSessionProvider {
   Future<SquareSession?> ensureSession() => _ensureSession();
 
   Future<SquareSession?> ensureContactSession() =>
-      _ensureSession(allowWalletAuthorization: false, recoverBinding: false);
+      _ensureSession(allowWalletAuthorization: false);
 
   /// 聊天消费本机已经核验的绑定，缺失时由身份页负责恢复。 / The binding that has been verified by the chat consumption machine is missing, and the identity page is responsible for restoring it.
-  Future<SquareSession?> ensureChatSession() =>
-      _ensureSession(recoverBinding: false);
+  Future<SquareSession?> ensureChatSession() => _ensureSession();
 
   /// 主动重试只恢复内部准备，不进入公民号注册或真人验证。 / An explicit retry resumes internal preparation only, without entering citizen-ID registration or human verification.
   Future<SquareSession?> registerCurrentDevice({
@@ -718,27 +719,11 @@ class SquareSessionProvider implements MembershipSessionProvider {
   Future<SquareSession?> _ensureSession({
     bool userInitiated = false,
     bool allowWalletAuthorization = true,
-    bool recoverBinding = true,
     String? expectedAccountId,
     UserRegistrationChain? createUser,
   }) async {
     try {
-      if (recoverBinding) {
-        final decision = await _cidBusinessGate?.resolve();
-        if (decision != null && decision.status != CidBusinessStatus.ready) {
-          if (decision.status == CidBusinessStatus.noWallet) return null;
-          throw SquareApiException(
-            decision.status == CidBusinessStatus.unregistered
-                ? '当前账户尚未注册公民号'
-                : '身份读取失败，请重试',
-            errorCode: decision.status == CidBusinessStatus.unregistered
-                ? 'identity_unregistered'
-                : 'identity_projection_unavailable',
-            stage: SquareApiStage.identity,
-          );
-        }
-      }
-      final current = await _currentUser.resolve();
+      var current = await _currentUser.resolve();
       if (current == null) return null;
       if (current.accountId.isEmpty ||
           (expectedAccountId != null &&
@@ -747,6 +732,31 @@ class SquareSessionProvider implements MembershipSessionProvider {
           '当前用户已变化',
           code: 'identityChanged',
         );
+      }
+      if (current.binding == null &&
+          userInitiated &&
+          createUser == null &&
+          _lookupExistingUser != null) {
+        final account = current.accountId;
+        final cached = _userLookupFlights[account];
+        if (cached != null) {
+          await cached;
+        } else {
+          final task = _restoreServiceIdentity(account);
+          _userLookupFlights[account] = task;
+          try {
+            await task;
+          } finally {
+            _userLookupFlights.remove(account);
+          }
+        }
+        current = await _currentUser.resolve();
+        if (current == null || current.accountId != account) {
+          throw const AccountSecurityException(
+            '当前用户已变化，请重试',
+            code: 'identityChanged',
+          );
+        }
       }
       final binding = current.binding;
       if (binding == null || binding.accountId != current.accountId) {
@@ -804,6 +814,25 @@ class SquareSessionProvider implements MembershipSessionProvider {
       }
       rethrow;
     }
+  }
+
+  Future<void> _restoreServiceIdentity(String accountId) async {
+    final saved = await _lookupExistingUser!(accountId);
+    if (saved == null) return;
+    final current = await _currentUser.resolve();
+    if (current?.accountId != accountId || saved.accountId != accountId) {
+      throw const AccountSecurityException(
+        '当前用户已变化，请重试',
+        code: 'identityChanged',
+      );
+    }
+    await _accountSecurity.activateIdentityBinding(
+      genesisHash: saved.genesisHash,
+      cidNumber: saved.cidNumber,
+      bindRev: saved.bindRev,
+      accountId: accountId,
+    );
+    _currentUser.invalidate();
   }
 
   Future<SquareSession> _prepareSession({
@@ -1009,6 +1038,7 @@ Future<SquareSessionResolution> resolveCitizenSessionForAction(
     var resolution = await provider.resolveSession();
     if (!context.mounted) return resolution;
     if (resolution.errorCode == 'device_not_registered' ||
+        resolution.errorCode == 'identity_local_missing' ||
         resolution.errorCode == 'authenticationRequired') {
       await provider.registerCurrentDevice();
       resolution = await provider.resolveSession();
@@ -1468,6 +1498,81 @@ mixin _SessionApi on _UserTransport {
       AppLog.failure(stage: 'registration', code: 'response_invalid');
       throw const MlsAuthenticationException('MLS登记回执与当前身份不一致');
     }
+  }
+
+  /// 无本机身份记录时，只向服务端查询已有账号。钱包签名覆盖服务、登记链和一次性 nonce。
+  Future<IdentityBinding?> lookupRegisteredWallet({
+    required CitizenNetwork network,
+    required String accountId,
+    required Future<Uint8List> Function(Uint8List payload) sign,
+  }) async {
+    final issuedAt = DateTime.now().millisecondsSinceEpoch;
+    final random = Random.secure();
+    final nonce = Uint8List.fromList(
+      List.generate(32, (_) => random.nextInt(256)),
+    );
+    final hash = network.genesisHash;
+    if (!RegExp(r'^0x[0-9a-f]{64}$').hasMatch(hash) ||
+        !isCitizenAccountId(accountId)) {
+      throw const MlsAuthenticationException('服务端身份请求无效');
+    }
+    Future<Uint8List> scale(String value) =>
+        CitizenSdk.encodePayload(CitizenSigningPayload.scaleString(value));
+    final payload = Uint8List.fromList([
+      1,
+      ...await scale(network.chainId),
+      for (var i = 2; i < hash.length; i += 2)
+        int.parse(hash.substring(i, i + 2), radix: 16),
+      ...await scale(accountId),
+      ...await scale(baseUri.origin),
+      ...await CitizenSdk.encodePayload(
+        CitizenSigningPayload.u64Le(BigInt.from(issuedAt)),
+      ),
+      ...nonce,
+    ]);
+    final signature = await sign(payload);
+    final proof = base64UrlEncode(
+      utf8.encode(
+        jsonEncode({
+          'chain_id': network.chainId,
+          'genesis_hash': hash,
+          'account_id': accountId,
+          'issued_at': issuedAt,
+          'nonce_id': '0x${bytesToHex(nonce)}',
+          'signature': '0x${bytesToHex(signature)}',
+        }),
+      ),
+    ).replaceAll('=', '');
+    final Map<String, dynamic> response;
+    try {
+      response = await _postAuthentication(
+        '/user/devices',
+        '{"purpose":"lookup_user"}',
+        proofHeaders: {'x-mls-proof': proof},
+      );
+    } on SquareApiException catch (error) {
+      if (error.statusCode == 404 && error.errorCode == 'user_not_found')
+        return null;
+      rethrow;
+    }
+    final user = ServiceUserIdentity.fromJson(response['user']);
+    final bindRev = response['bind_rev'];
+    if (response.length != 4 ||
+        response['is_ok'] != true ||
+        response['account_id'] != accountId ||
+        user == null ||
+        user.chainId != network.chainId ||
+        user.genesisHash != hash ||
+        bindRev is! int) {
+      throw const MlsAuthenticationException('服务端用户查找回执无效');
+    }
+    return IdentityBinding(
+      genesisHash: hash,
+      chainId: user.chainId,
+      cidNumber: user.cidNumber,
+      accountId: accountId,
+      bindRev: bindRev,
+    )..validate();
   }
 
   /// 许可由宿主当前会话签发；传输可用性仍由聊天适配交付验收。 / The license is issued by the host's current session; the transmission availability is still delivered by chat adaptation for acceptance.

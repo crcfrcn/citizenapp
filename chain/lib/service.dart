@@ -5,6 +5,7 @@ import 'package:citizen_system/sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'subscription.dart' show ChainPriceSnapshot, ChainSubscriptionState;
 import 'data.dart';
+import 'identity.dart' show CitizenIdentityChainSnapshot;
 import 'reader.dart';
 import 'cache.dart';
 
@@ -57,6 +58,9 @@ class ChainDataService extends ChangeNotifier {
   final Future<CitizenBlockRef> Function() _head;
   final Future<String> Function() _genesis;
   final Future<String?> Function() _account;
+  Future<({String cidNumber, CitizenIdentityChainSnapshot? snapshot})?>
+  Function(String accountId)?
+  readLocalIdentity;
   final Stream<CitizenSdkEvent>? _events;
   final ChainDataStore? _store;
   final DateTime Function() _now;
@@ -611,17 +615,17 @@ class ChainDataService extends ChangeNotifier {
           generation == _generation &&
           account == _activeAccount;
       try {
+        final localIdentity = await readLocalIdentity?.call(account);
+        if (!current()) continue;
         final value = await _reader.read(
           genesisHash: scope,
           accountId: account,
           block: block,
-          citizens: {
-            ..._citizens.keys,
-            if (_snapshot?.ownCid != null) _snapshot!.ownCid!,
-          },
+          citizens: _citizens.keys.toSet(),
           creators: _creators.keys.toSet(),
           ownCreator: _ownCreatorRequested,
           prices: _priceWatchers > 0,
+          localIdentity: localIdentity,
         );
         if (!current()) {
           continue;

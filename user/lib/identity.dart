@@ -341,8 +341,10 @@ class MyIdService {
 
   final _identityReads = <(String, BigInt, int), Future<MyIdState>>{};
 
-  /// 启动、账户变更和身份页共用一次公开同步；不登记设备或请求钱包签名。 / Start, account change and identity page share a public synchronization; do not register the device or request a wallet signature.
-  Future<MyIdState> refreshState() async {
+  Future<MyIdState> refreshState() => getState();
+
+  /// 在显式占号或绑换绑操作后核对最新最终区块并保存公开快照。
+  Future<MyIdState> refreshFinalizedState() async {
     try {
       final wallet = await _getWalletState().result;
       final account = wallet.defaultAccount;
@@ -1334,18 +1336,19 @@ class MyIdService {
   Future<void> completeExistingUser(
     CitizenWalletState wallet,
     RegistrationStore store,
-    CitizenSdk sdk,
-  ) async {
+    CitizenSdk sdk, {
+    FinalizedIdentity? verifiedIdentity,
+  }) async {
     final account = wallet.defaultAccount;
     if (account == null) return;
-    final verified = await _identityResolver.resolve();
-    if (verified?.accountId != account.accountId ||
-        verified?.snapshot == null) {
+    final verified = verifiedIdentity ?? await _identityResolver.resolve();
+    if (verified?.accountId != account.accountId) {
       return;
     }
     final resolved = verified!;
     if (resolved.walletRevision != wallet.revision) return;
     await synchronizeIdentity(resolved);
+    if (resolved.snapshot == null) return;
     final registration = await readRegistrationIdentity(account.accountId);
     if (registration == null) return;
     final latest = await _getWalletState().result;
@@ -1353,12 +1356,43 @@ class MyIdService {
         latest.revision != wallet.revision) {
       return;
     }
-    final session = await _sessionProvider.registerCurrentDevice(
-      expectedAccountId: account.accountId,
-      createUser: registration.userRegistrationChain,
+    await _completeServiceEnrollment(
+      registration,
+      _sessionProvider,
+      store,
+      sdk,
     );
-    if (session == null) throw const RegistrationException('公民 App 用户登记尚未完成');
-    await store.issueUserCode(registration, session, sdk);
+  }
+
+  Future<bool> resumeServiceEnrollment(
+    CitizenWalletState wallet,
+    RegistrationStore store,
+    CitizenSdk sdk,
+  ) async {
+    final account = wallet.defaultAccount;
+    final network = _registrationNetwork;
+    if (account == null || network == null) return false;
+    final result = await store.pendingEnrollment(
+      network.genesisHash,
+      account.accountId,
+    );
+    if (result == null || result.chainId != network.chainId) return false;
+
+    Future<void> requireWallet() async {
+      final current = await _getWalletState().result;
+      if (current.revision != wallet.revision ||
+          current.defaultAccount?.accountId != account.accountId) {
+        throw const RegistrationException('当前用户已变化，请重试');
+      }
+    }
+
+    await requireWallet();
+    await _finishFinalizedBinding(
+      result.binding,
+      requireCurrent: requireWallet,
+    );
+    await _completeServiceEnrollment(result, _sessionProvider, store, sdk);
+    return true;
   }
 
   String? _registrationChainId(IdentityBinding binding) =>
@@ -1776,150 +1810,44 @@ final class CidBusinessDecision {
   final String? cidNumber;
 }
 
-/// 先用当前钱包身份判断公民号。只有本机身份未知时才核对链事实并同步公开绑定。 / First, judge the citizen number by the current wallet identity. Only when the identity of the local machine is unknown will the chain facts be checked and the binding will be open synchronously.
-/// 链故障、账户切换和同步失败均为未知状态，不能冒充未注册。 / Chain failure, account switching and synchronization failure are all unknown states, and cannot be pretended to be unregistered.
+/// 服务功能只消费已保存的用户身份，不查询登记链。
 interface class CidBusinessGate {
   CidBusinessGate({
     required CurrentUserContext currentUserContext,
-    required FinalizedIdentityResolver identityResolver,
-    required Future<void> Function(FinalizedIdentity) synchronizeIdentity,
     required this.revision,
-  }) : _currentUser = currentUserContext,
-       _resolver = identityResolver,
-       _synchronize = synchronizeIdentity;
+  }) : _currentUser = currentUserContext;
 
   final CurrentUserContext _currentUser;
-  final FinalizedIdentityResolver _resolver;
-  final Future<void> Function(FinalizedIdentity) _synchronize;
   final ValueListenable<int> revision;
-  final Map<(String, int), Future<CidBusinessDecision>> _inflight = {};
 
   Future<CidBusinessDecision> resolve() async {
-    late final Future<CidBusinessDecision> pending;
+    final expectedRevision = revision.value;
     try {
       final current = await _currentUser.resolve();
+      if (revision.value != expectedRevision) {
+        return const CidBusinessDecision(CidBusinessStatus.unavailable);
+      }
       if (current == null) {
         return const CidBusinessDecision(CidBusinessStatus.noWallet);
       }
-      final key = (current.accountId, revision.value);
-      final existing = _inflight[key];
-      if (existing != null) {
-        pending = existing;
-      } else {
-        late final Future<CidBusinessDecision> task;
-        task = _resolve(current, key.$2).whenComplete(() {
-          if (identical(_inflight[key], task)) {
-            _inflight.remove(key);
-          }
-        });
-        _inflight[key] = task;
-        pending = task;
-      }
-    } on Object {
-      return const CidBusinessDecision(CidBusinessStatus.unavailable);
-    }
-    // 在 try 外交付原 Future，保留去重任务既有的异步异常传播范围。 / Deliver the original Future outside the try, and keep the existing asynchronous abnormal propagation range of the de-heavy task.
-    return pending;
-  }
-
-  Future<CidBusinessDecision> _resolve(
-    CurrentUser current,
-    int expectedRevision,
-  ) async {
-    try {
       if (current.isUnregistered) {
         return const CidBusinessDecision(CidBusinessStatus.unregistered);
       }
-      final local = current.binding;
-      if (local != null && local.accountId == current.accountId) {
+      final binding = current.binding;
+      if (binding != null && binding.accountId == current.accountId) {
         return CidBusinessDecision(
           CidBusinessStatus.ready,
-          cidNumber: local.cidNumber,
+          cidNumber: binding.cidNumber,
         );
       }
-
-      final verified = await _resolver.resolve();
-      if (verified == null) {
-        return const CidBusinessDecision(CidBusinessStatus.noWallet);
-      }
-      // 链读取期间默认账户可能变化；未注册结论也必须绑定仍然有效的账户。 / The default account may change during chain reading; unregistered conclusions must also bind accounts that are still valid.
-      final latest = await _currentUser.resolve();
-      if (verified.accountId != current.accountId ||
-          latest?.accountId != current.accountId) {
-        return const CidBusinessDecision(CidBusinessStatus.unavailable);
-      }
-      final restoredBinding = latest?.binding;
-      if (restoredBinding != null &&
-          restoredBinding.accountId == current.accountId &&
-          restoredBinding.cidNumber == verified.snapshot?.cidNumber &&
-          restoredBinding.bindRev == verified.snapshot?.bindRev) {
-        return CidBusinessDecision(
-          CidBusinessStatus.ready,
-          cidNumber: restoredBinding.cidNumber,
-        );
-      }
-      if (revision.value != expectedRevision || restoredBinding != null) {
-        return const CidBusinessDecision(CidBusinessStatus.unavailable);
-      }
-      final snapshot = verified.snapshot;
-      if (snapshot == null) {
-        await _synchronize(verified);
-        _currentUser.invalidate();
-        final refreshed = await _currentUser.resolve();
-        return CidBusinessDecision(
-          refreshed?.accountId == current.accountId &&
-                  refreshed?.binding == null
-              ? CidBusinessStatus.unregistered
-              : CidBusinessStatus.unavailable,
-        );
-      }
-
-      // 只同步已验证的公开绑定；原有单源负责通知会话和聊天身份变更。 / Only synchronize verified public bindings; the original single source is responsible for notifying session and chat identity changes.
-      await _synchronize(verified);
-      _currentUser.invalidate();
-      final restored = await _currentUser.resolve();
-      final binding = restored?.binding;
-      if (restored?.accountId != verified.accountId ||
-          binding?.cidNumber != snapshot.cidNumber ||
-          binding?.bindRev != snapshot.bindRev ||
-          binding?.accountId != verified.accountId) {
-        return const CidBusinessDecision(CidBusinessStatus.unavailable);
-      }
-      return CidBusinessDecision(
-        CidBusinessStatus.ready,
-        cidNumber: binding!.cidNumber,
-      );
-    } on CitizenSdkException {
-      // 原生完整性及链读取错误不能被本地缓存掩盖。 / Native integrity and chain reading errors cannot be covered up by local cache.
-      return const CidBusinessDecision(CidBusinessStatus.unavailable);
-    } on FormatException {
-      return const CidBusinessDecision(CidBusinessStatus.unavailable);
     } on Object {
-      // 另一公开同步完成可能使在途验真过期；仅接纳当前同账户的已保存绑定。 / Another public synchronization completion may cause the authenticity on the way to expire; only the saved binding of the current account is accepted.
-      try {
-        final latest = await _currentUser.resolve();
-        final binding = latest?.binding;
-        if (latest?.accountId == current.accountId &&
-            binding?.accountId == current.accountId) {
-          return CidBusinessDecision(
-            CidBusinessStatus.ready,
-            cidNumber: binding!.cidNumber,
-          );
-        }
-      } on Object {
-        /* 本机状态不确定时继续拒绝。 / Continue to refuse when the status of the machine is uncertain. */
-      }
-      return const CidBusinessDecision(CidBusinessStatus.unavailable);
+      // 无法恢复本机身份时，页面提示重试或完成明确登记。
     }
+    return const CidBusinessDecision(CidBusinessStatus.unavailable);
   }
 }
 
-// 在最终块闭环校验CID和当前账户，供动权动钱路径使用。 / Check CID and the current account in the closed loop of the final block, and use it for the power to move money path.
-
-/// 动权/动钱路径的 finalized 身份解析结果。 / The result of the finalized identity analysis of the power/money path.
-///
-/// 普通业务由 `CidBusinessGate` 在本机绑定缺失时用本结果区分未注册与待恢复； / Ordinary business is distinguished by `CidBusinessGate` with this result when the binding is missing from unregistered and to be restored;
-/// 页面后续仍消费 `CurrentUserContext` 的已恢复绑定与公民服务会话。 / The page will continue to consume the restored binding and citizen service session of `CurrentUserContext`.
+/// 显式办理登记、绑换绑及链上资格操作使用的最终链身份。
 class FinalizedIdentity implements MembershipIdentity {
   const FinalizedIdentity({
     required this.accountId,
@@ -1998,7 +1926,6 @@ Future<CitizenWalletStateAccount> selectCidSigner(
 
 class FinalizedIdentityResolver implements MembershipResolver {
   FinalizedIdentityResolver({
-    ChainDataService? chainData,
     CitizenSdk? wallet,
     CitizenSdk? chain,
     CitizenIdentityChainReader? chainReader,
@@ -2012,8 +1939,7 @@ class FinalizedIdentityResolver implements MembershipResolver {
     getStorageBatch,
     Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)?
     getStorage,
-  }) : _chainData = chainData,
-       _identityRevision = identityRevision,
+  }) : _identityRevision = identityRevision,
        _finalizedChainReader =
            chainReader ??
            CitizenIdentityChainReader(
@@ -2030,7 +1956,6 @@ class FinalizedIdentityResolver implements MembershipResolver {
   _finalizedWalletState;
 
   final CitizenIdentityChainReader _finalizedChainReader;
-  final ChainDataService? _chainData;
   final ValueListenable<int>? _identityRevision;
   final _finalizedInflight =
       <(String, BigInt, int), Future<FinalizedIdentity?>>{};
@@ -2079,15 +2004,7 @@ class FinalizedIdentityResolver implements MembershipResolver {
     final elapsed = Stopwatch()..start();
     final CitizenIdentityChainSnapshot? snapshot;
     try {
-      // 仅复用已经核实且属于当前账户的共享快照；缺失时只读身份闭环， / Only reuse the shared snapshots that have been verified and belong to the current account; read-only identity closed loop when missing,
-      // 不等待会员、价格和其他CID的整批任务，仍保留原finalized完整性校验。 / Do not wait for the whole batch of tasks of membership, price and other CID, and still keep the original finalized integrity check.
-      final data = _chainData?.snapshot;
-      snapshot =
-          data != null &&
-              !_chainData!.isStale &&
-              data.accountId == account.accountId
-          ? data.own?.identity
-          : await _finalizedChainReader.readByAccountId(account.accountId);
+      snapshot = await _finalizedChainReader.readByAccountId(account.accountId);
       AppLog.identitySync(stage: 'read', elapsed: elapsed.elapsed);
     } catch (error) {
       AppLog.identitySync(
@@ -2637,7 +2554,6 @@ final _registrationNavigators = <NavigatorState>{};
 Future<bool> _startCidRegistration(
   BuildContext context, {
   MyIdService? myIdService,
-  CurrentUser? confirmedVisitor,
   ValueChanged<bool>? onSubmitting,
   Future<void> Function(BuildContext, String)? openTopup,
 }) async {
@@ -2646,48 +2562,48 @@ Future<bool> _startCidRegistration(
   if (!_registrationNavigators.add(navigator)) return false;
   try {
     final revision = context.read<AccountSecurityService?>()?.revision;
-    final expectedRevision = revision?.value;
-    CurrentUser? current = confirmedVisitor;
-    if (current == null) {
-      try {
-        current = await context.read<CurrentUserContext?>()?.resolve();
-      } on Object {
-        // The finalized resolver can recover an unavailable local identity.
-      }
-    }
-    if (!context.mounted) return false;
-
     final service =
         myIdService ??
         context.read<MyIdService?>() ??
         _registrationService(context);
     final resolver = context.read<FinalizedIdentityResolver>();
-    if (current != null &&
-        current.isUnregistered &&
-        revision?.value == expectedRevision) {
-      return await _showCidRegistration(
-        context,
-        service: service,
-        visitor: FinalizedIdentity(
-          accountId: current.accountId,
-          accountAddress: current.accountAddress,
-          snapshot: null,
-          walletRevision: current.walletRevision,
-          identityRevision: expectedRevision,
-        ),
-        assertVisitorCurrent: resolver.assertCurrent,
-        onSubmitting: onSubmitting,
-        openTopup: openTopup,
+    final sdk = context.read<CitizenSdk?>();
+    final store = context.read<RegistrationCoordinator>().store;
+    final current = await context.read<CurrentUserContext?>()?.resolve();
+    final network = sdk?.network;
+    if (!context.mounted) return false;
+    if (sdk != null && network != null && current != null) {
+      final pending = await store.pendingEnrollment(
+        network.genesisHash,
+        current.accountId,
       );
+      if (pending != null) {
+        final wallet = await sdk.getWalletState().result;
+        if (await service.resumeServiceEnrollment(wallet, store, sdk))
+          return true;
+      }
     }
+    if (!context.mounted) return false;
 
     final verified = await resolver.resolve();
-    if (verified == null) return false;
+    if (verified == null || !context.mounted) return false;
+    if (verified.isRegistered) {
+      if (sdk != null) {
+        final wallet = await sdk.getWalletState().result;
+        await service.completeExistingUser(
+          wallet,
+          store,
+          sdk,
+          verifiedIdentity: verified,
+        );
+      } else {
+        await service.synchronizeIdentity(verified);
+      }
+      if (!context.mounted) return false;
+      return await ensureCidRegisteredOrPrompt(context);
+    }
     await service.synchronizeIdentity(verified);
     if (!context.mounted) return false;
-    if (verified.isRegistered) {
-      return await ensureCidRegisteredOrPrompt(context, myIdService: service);
-    }
     return await _showCidRegistration(
       context,
       service: service,
@@ -2773,10 +2689,7 @@ Future<bool> allowCidActionOrOpenRegistration(
           return false;
       }
     }
-    final registered = await _startCidRegistration(
-      context,
-      confirmedVisitor: visitor,
-    );
+    final registered = await _startCidRegistration(context);
     if (registered && context.mounted) onRegistered?.call();
   } on Object {
     if (context.mounted) {
@@ -2853,14 +2766,12 @@ Future<bool> _showCidRegistration(
         }
         final sessions = context.read<SquareSessionProvider>();
         final sdk = context.read<CitizenSdk>();
-        final session = await sessions.registerCurrentDevice(
-          expectedAccountId: result.binding.accountId,
-          createUser: result.userRegistrationChain,
+        await _completeServiceEnrollment(
+          result,
+          sessions,
+          coordinator.store,
+          sdk,
         );
-        if (session == null) {
-          throw const RegistrationException('公民 App 用户登记尚未完成');
-        }
-        await coordinator.store.issueUserCode(result, session, sdk);
         return RegistrationSubmitOutcome.success(
           '身份CID号 已注册:${formatIdentityCidText(result.binding.cidNumber)}',
         );
@@ -2887,66 +2798,47 @@ Future<bool> _showCidRegistration(
 /// 在动作入口调用本函数。 / Call this function at the entrance of the action.
 ///
 /// - 已注册 → 返回 true,动作继续; / - Registered → Return to true, the action continues;
-/// - 无钱包 → 返回 false，外层 WalletGate 清栈回钱包初始化页; / - No wallet → return false, the outer WalletGate clears the stack back to the wallet initialization page;
-/// - 未注册 → 返回 false，所属页面显示统一注册引导；只能由引导的注册按钮 / - Unregistered → Return to false, the page to which it belongs shows a unified registration guide; it can only be guided by the registration button
-///   打开 [startCidRegistrationFlow]，动作不得越过页面直接弹面板; / Open [startCidRegistrationFlow], and the action must not cross the page and bounce the panel directly;
-/// - 身份链读失败 → fail-closed 提示稍后重试,绝不把"没读到链"当成"未注册"。 / If the identity chain read fails, fail closed and ask the user to retry later; never equate an unreadable chain with an unregistered identity.
-///
-/// [myIdService] 仅测试注入,生产一律省缺。 / [myIdService] Only test injection, and all production will be saved.
-Future<bool> ensureCidRegisteredOrPrompt(
-  BuildContext context, {
-  MyIdService? myIdService,
-  FinalizedIdentityResolver? identityResolver,
-}) async {
-  final FinalizedIdentity? identity;
-  try {
-    identity =
-        await (identityResolver ?? context.read<FinalizedIdentityResolver>())
-            .resolve();
-  } on Exception {
-    if (!context.mounted) return false;
-    _showSnack(context, '暂时无法验证身份，请稍后重试');
-    return false;
+Future<void> _completeServiceEnrollment(
+  FinalizedRegistration result,
+  SquareSessionProvider sessions,
+  RegistrationStore store,
+  CitizenSdk sdk,
+) async {
+  final registration = result.userRegistrationChain;
+  await store.rememberPendingEnrollment(result);
+  final session = await sessions.registerCurrentDevice(
+    expectedAccountId: result.binding.accountId,
+    createUser: registration,
+  );
+  if (session == null ||
+      session.userIdentity !=
+          ServiceUserIdentity(
+            cidNumber: result.binding.cidNumber,
+            chainId: registration.chainId,
+            genesisHash: registration.genesisHash,
+          )) {
+    throw const RegistrationException('公民 App 用户登记尚未完成');
   }
+  await session.validateCurrent();
+  await store.finishPendingEnrollment(result);
+  await store.issueUserCode(result, session, sdk);
+}
+
+/// 为日常服务操作准备现有用户会话。
+Future<bool> ensureCidRegisteredOrPrompt(BuildContext context) async {
+  final provider = context.read<SquareSessionProvider>();
+  final resolution = await resolveCitizenSessionForAction(
+    context,
+    provider: provider,
+  );
   if (!context.mounted) return false;
-  if (identity == null) {
-    return false;
+  if (resolution.status == SquareSessionStatus.ready &&
+      resolution.session != null)
+    return true;
+  if (resolution.status != SquareSessionStatus.identityUnbound &&
+      resolution.status != SquareSessionStatus.noWallet) {
+    _showSnack(context, resolution.message, isError: true);
   }
-  try {
-    final service = myIdService ?? context.read<MyIdService?>();
-    if (service != null) await service.synchronizeIdentity(identity);
-  } on Object {
-    if (context.mounted) _showSnack(context, '身份同步失败，请重试', isError: true);
-    return false;
-  }
-  if (!context.mounted) return false;
-  if (identity.isRegistered) {
-    try {
-      final provider = context.read<SquareSessionProvider>();
-      final resolution = await resolveCitizenSessionForAction(
-        context,
-        provider: provider,
-      );
-      if (!context.mounted) return false;
-      if (resolution.status == SquareSessionStatus.ready &&
-          resolution.session?.accountId == identity.accountId &&
-          resolution.session?.cidNumber == identity.snapshot?.cidNumber &&
-          resolution.session?.bindRev == identity.snapshot?.bindRev) {
-        return true;
-      }
-      _showSnack(context, resolution.message, isError: true);
-    } on Object catch (error) {
-      if (context.mounted) {
-        _showSnack(
-          context,
-          SquareSessionResolution.fromError(error).message,
-          isError: true,
-        );
-      }
-    }
-    return false;
-  }
-  // 统一注册页面的按钮是唯一入口；动作自身不越过引导直接打开注册面板。 / The button of the unified registration page is the only entrance; the action itself does not cross the guide to open the registration panel directly.
   return false;
 }
 
@@ -3893,6 +3785,7 @@ class RegistrationCoordinator {
     if (saved == null || saved.chainId == null && finalized.chainId != null) {
       final next = (record ?? RegistrationRecord(context: context)).next(
         finalized: finalized,
+        serviceEnrollmentPending: true,
       );
       await store.save(record, next);
       await guard();
@@ -4056,33 +3949,49 @@ class FinalizedRegistration {
   }
 }
 
-/// 仅保存原链交易检查点和真实最终结果；不保存人验、服务端状态或恢复秘密。 / Only save the original chain transaction checkpoints and the real final results; do not save the verification, server status or recovery secrets.
+/// 保存链交易检查点、最终结果和待提交的服务端建档意图。
 class RegistrationRecord {
   const RegistrationRecord({
     required this.context,
     this.checkpoint,
     this.finalized,
+    this.serviceEnrollmentPending = false,
   });
   final RegistrationContext context;
   final Map<String, dynamic>? checkpoint;
   final FinalizedRegistration? finalized;
+  final bool serviceEnrollmentPending;
   RegistrationRecord next({
     Map<String, dynamic>? checkpoint,
     FinalizedRegistration? finalized,
+    bool? serviceEnrollmentPending,
   }) => RegistrationRecord(
     context: context,
     checkpoint: checkpoint ?? this.checkpoint,
     finalized: finalized ?? this.finalized,
+    serviceEnrollmentPending:
+        serviceEnrollmentPending ?? this.serviceEnrollmentPending,
   );
   String encode() => jsonEncode({
     'context': context.toRecord(),
     'checkpoint': checkpoint,
     'finalized': finalized?.toJson(),
+    if (serviceEnrollmentPending) 'service_enrollment_pending': true,
   });
   factory RegistrationRecord.decode(String text) {
     final raw = jsonDecode(text);
     if (raw is! Map<String, dynamic>) throw const FormatException('链注册记录无效');
-    registrationFields(raw, {'context', 'checkpoint', 'finalized'});
+    registrationFields(raw, {
+      'context',
+      'checkpoint',
+      'finalized',
+      if (raw.containsKey('service_enrollment_pending'))
+        'service_enrollment_pending',
+    });
+    final pending = raw['service_enrollment_pending'] == true;
+    if (raw.containsKey('service_enrollment_pending') && !pending) {
+      throw const FormatException('服务端建档检查点无效');
+    }
     if (raw['context'] is! Map<String, dynamic>) {
       throw const FormatException('链注册属主无效');
     }
@@ -4097,6 +4006,8 @@ class RegistrationRecord {
         : FinalizedRegistration.fromJson(
             raw['finalized'] as Map<String, dynamic>,
           );
+    if (pending && finalized == null)
+      throw const FormatException('建档检查点缺少最终链结果');
     if (finalized != null &&
         (finalized.binding.accountId != context.accountId ||
             finalized.binding.genesisHash != context.chainScope)) {
@@ -4136,6 +4047,7 @@ class RegistrationRecord {
       context: context,
       checkpoint: checkpoint as Map<String, dynamic>?,
       finalized: finalized,
+      serviceEnrollmentPending: pending,
     );
   }
 }
@@ -4236,6 +4148,106 @@ class RegistrationStore {
     : _records = records ?? SystemProtectedRecordStore.registration;
   final SystemProtectedRecordStore _records;
 
+  static String _enrollmentKey(String genesisHash, String accountId) =>
+      jsonEncode(['pending_enrollment', genesisHash, accountId]);
+
+  Future<FinalizedRegistration?> pendingEnrollment(
+    String genesisHash,
+    String accountId,
+  ) async {
+    final raw = await _records.read(_enrollmentKey(genesisHash, accountId));
+    final FinalizedRegistration? result;
+    if (raw != null) {
+      result = FinalizedRegistration.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+    } else {
+      final chainRecord = await _records.read(
+        jsonEncode([genesisHash, accountId]),
+      );
+      if (chainRecord == null) return null;
+      final saved = RegistrationRecord.decode(chainRecord);
+      if (!saved.serviceEnrollmentPending) return null;
+      result = saved.finalized;
+    }
+    if (result == null) return null;
+    if (result.binding.genesisHash != genesisHash ||
+        result.binding.accountId != accountId) {
+      throw const FormatException('服务端建档检查点归属不一致');
+    }
+    return result;
+  }
+
+  Future<void> rememberPendingEnrollment(FinalizedRegistration result) async {
+    final binding = result.binding;
+    final pending = await pendingEnrollment(
+      binding.genesisHash,
+      binding.accountId,
+    );
+    if (pending != null) {
+      if (pending.binding.cidNumber != binding.cidNumber ||
+          pending.chainId != result.chainId) {
+        throw const RegistrationException('已有建档检查点的用户身份不同');
+      }
+      return;
+    }
+    final key = _enrollmentKey(binding.genesisHash, binding.accountId);
+    if (await _records.read(key) == null &&
+        !await _records.compareAndSet(
+          key,
+          expected: null,
+          next: jsonEncode(result.toJson()),
+        ) &&
+        await _records.read(key) == null) {
+      throw StateError('服务端建档检查点未保存');
+    }
+    final saved = await pendingEnrollment(
+      binding.genesisHash,
+      binding.accountId,
+    );
+    if (saved?.binding.cidNumber != binding.cidNumber ||
+        saved?.chainId != result.chainId) {
+      throw const RegistrationException('已有建档检查点的用户身份不同');
+    }
+  }
+
+  Future<void> finishPendingEnrollment(FinalizedRegistration result) async {
+    final binding = result.binding;
+    final chainKey = jsonEncode([binding.genesisHash, binding.accountId]);
+    final oldChainRecord = await _records.read(chainKey);
+    if (oldChainRecord != null) {
+      final record = RegistrationRecord.decode(oldChainRecord);
+      if (record.serviceEnrollmentPending &&
+          record.finalized?.binding.cidNumber == binding.cidNumber &&
+          record.finalized?.chainId == result.chainId) {
+        final next = record.next(serviceEnrollmentPending: false).encode();
+        if (!await _records.compareAndSet(
+              chainKey,
+              expected: oldChainRecord,
+              next: next,
+            ) &&
+            await _records.read(chainKey) != next) {
+          throw StateError('服务端建档检查点未清理');
+        }
+      }
+    }
+    final key = _enrollmentKey(binding.genesisHash, binding.accountId);
+    final expected = await _records.read(key);
+    if (expected == null) return;
+    final saved = FinalizedRegistration.fromJson(
+      jsonDecode(expected) as Map<String, dynamic>,
+    );
+    if (saved.binding.cidNumber == binding.cidNumber &&
+        saved.binding.accountId == binding.accountId &&
+        saved.binding.genesisHash == binding.genesisHash &&
+        saved.chainId == result.chainId) {
+      if (!await _records.compareAndSet(key, expected: expected, next: null) &&
+          await _records.read(key) == expected) {
+        throw StateError('服务端建档检查点未清理');
+      }
+    }
+  }
+
   static String _userCodeKey(IdentityBinding binding) =>
       jsonEncode(['user_code', binding.genesisHash, binding.cidNumber]);
 
@@ -4249,7 +4261,20 @@ class RegistrationStore {
     CitizenSdk sdk,
   ) async {
     final user = binding.userIdentity;
-    if (user == null || await readUserCode(binding) != null) return;
+    if (user == null ||
+        session.userIdentity != user ||
+        session.accountId != binding.accountId)
+      return;
+    final pending = await pendingEnrollment(
+      binding.genesisHash,
+      binding.accountId,
+    );
+    if (pending?.chainId == user.chainId &&
+        pending?.binding.cidNumber == user.cidNumber) {
+      await session.validateCurrent();
+      await finishPendingEnrollment(pending!);
+    }
+    if (await readUserCode(binding) != null) return;
     final raw = await _records.read(
       jsonEncode([binding.genesisHash, binding.accountId]),
     );
@@ -4370,7 +4395,8 @@ class _MyIdPageState extends State<MyIdPage> {
 
   /// 纯访客从右上角注册，已注册账户在绑定行旁操作。 / Visitors register at the top right; registered wallets have actions beside their rows.
   String? get _actionLabel {
-    if (_isQueryFailed || _state.status == MyIdStatus.unknown) return null;
+    if (_isQueryFailed) return null;
+    if (_state.status == MyIdStatus.unknown) return '核对身份';
     if (_state.tier == MyIdTier.visitor && !_state.isAnonymousRegistered) {
       return '注册';
     }
@@ -4906,7 +4932,7 @@ class _MyIdPageState extends State<MyIdPage> {
       });
       if (!mounted) return;
       final cid = _state.cidNumber;
-      final updated = await _myIdService!.refreshState();
+      final updated = await _myIdService!.refreshFinalizedState();
       if (!mounted) return;
       setState(() => _state = updated);
       if (_state.status == MyIdStatus.queryFailed || _state.cidNumber != cid) {

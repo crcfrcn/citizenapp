@@ -264,6 +264,14 @@ class ProfileEntryRefreshResult {
   final SquareSession session;
 }
 
+bool _profileMatchesRegistry(ServiceUserIdentity target, SquareSession session) {
+  final viewer = session.userIdentity;
+  return target.isValid &&
+      viewer != null &&
+      target.chainId == viewer.chainId &&
+      target.genesisHash == viewer.genesisHash;
+}
+
 /// 用户主页的资料读取、媒体和更新入口。
 ///
 /// 网络细节（登录态、解析、Worker 地址）复用 [SquareApiClient]，本类只做语义聚合。 / Network details (login state, parsing, Worker address) are reused [SquareApiClient], and this class only uses semantic aggregation.
@@ -303,16 +311,17 @@ class CitizenProfileApi {
     bool contactCard = false,
     ServiceUserIdentity? contactUser,
   }) {
-    final address = contactCard
+    final address = contactUser != null
         ? [
             _client.baseUrl,
-            'card',
+            contactCard ? 'card' : 'profile',
             binding.cidNumber,
             binding.chainId,
             binding.genesisHash,
-            contactUser?.cidNumber,
-            contactUser?.chainId,
-            contactUser?.genesisHash,
+            binding.accountId,
+            contactUser.cidNumber,
+            contactUser.chainId,
+            contactUser.genesisHash,
           ]
         : [
             _client.baseUrl,
@@ -338,15 +347,17 @@ class CitizenProfileApi {
         }
         if (!(isCurrentIdentity?.call() ?? true)) return null;
         if (!await prefs.setInt(key, now)) throw StateError('自动刷新限速记录保存失败');
-        final session = contactCard
+        final session = contactUser != null
             ? await sessions.ensureContactSession()
             : (await sessions.resolveSession()).session;
         if (!(isCurrentIdentity?.call() ?? true) ||
             session == null ||
             session.cidNumber != binding.cidNumber ||
             session.accountId != binding.accountId ||
-            (contactCard
-                ? session.userIdentity != binding.userIdentity
+            (contactUser != null
+                ? session.userIdentity != binding.userIdentity ||
+                      contactUser.cidNumber != targetCid ||
+                      !_profileMatchesRegistry(contactUser, session)
                 : session.bindRev != binding.bindRev)) {
           throw StateError('主页刷新身份尚未就绪');
         }
@@ -411,7 +422,7 @@ class CitizenProfileApi {
       cidNumber,
       session.cidNumber,
       session.accountId,
-      session.bindRev,
+      sha256.convert(utf8.encode(session.sessionToken)).toString(),
       CitizenProfileCache.readGeneration(cidNumber),
     ]);
     void check() {
@@ -2725,11 +2736,15 @@ class UserProfilePage extends StatefulWidget {
               ?.resolve();
       final viewer = identity?.cidNumber ?? await sessions.currentCitizenId();
       if (viewer != page.cidNumber) {
-        final session = page.contactIdentity == null
+        final peer = page.contactIdentity;
+        final session = peer == null
             ? await sessions.ensureSession()
             : await sessions.ensureContactSession();
         if (session == null) throw StateError('当前会话不可用');
-        if (viewer != null && session.cidNumber != viewer) {
+        if (viewer != null && session.cidNumber != viewer ||
+            peer != null &&
+                (peer.cidNumber != page.cidNumber ||
+                    !_profileMatchesRegistry(peer, session))) {
           throw StateError('当前身份已变化');
         }
         final api = page.api ?? CitizenProfileApi();
@@ -2742,8 +2757,7 @@ class UserProfilePage extends StatefulWidget {
               sessions: sessions,
               cache: page.cache,
               mediaCache: page.mediaCache,
-              contactCard: page.contactIdentity != null,
-              contactUser: page.contactIdentity,
+              contactUser: peer,
               isCurrentIdentity: () => revision == security?.revision.value,
             );
           } on Object catch (error) {
@@ -2751,7 +2765,7 @@ class UserProfilePage extends StatefulWidget {
             if (_privacyDenied(error)) rethrow;
           }
         }
-        if (entryProfile == null || page.contactIdentity != null) {
+        if (entryProfile == null) {
           await api.requireProfileAccess(page.cidNumber, session);
         }
         await session.validateCurrent();
@@ -2766,9 +2780,10 @@ class UserProfilePage extends StatefulWidget {
               revision == security?.revision.value &&
               current.cidNumber == session.cidNumber &&
               current.accountId == session.accountId &&
-              (page.contactIdentity == null
+              (peer == null
                   ? current.bindRev == session.bindRev
-                  : current.userIdentity == session.userIdentity);
+                  : current.userIdentity == session.userIdentity &&
+                        current.sessionToken == session.sessionToken);
         };
       }
       if (!context.mounted) return;
@@ -2991,9 +3006,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     final profileContent =
         widget.profileContent ??
         context.read<UserNavigation?>()?.profileContent;
-    _profileContent = widget.contactIdentity == null
-        ? profileContent?.call(_api)
-        : null;
+    _profileContent = profileContent?.call(_api);
     final injectedSubscription = widget.subscriptionService;
     if (injectedSubscription != null) {
       _subscriptionService = injectedSubscription;
@@ -3044,6 +3057,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         revision == _profileSecurity?.revision.value;
     try {
       final local = await _currentUser?.resolve();
+      final peer = widget.contactIdentity;
       var citizen = local?.cidNumber;
       var cachedSelf = false;
       if (local != null && local.binding == null && !local.isUnregistered) {
@@ -3066,17 +3080,22 @@ class _UserProfilePageState extends State<UserProfilePage>
       if (!current()) return;
       if (citizen == null || citizen.isEmpty) throw StateError('当前公民身份尚未就绪');
       _viewerCid = citizen;
-      final isSelf = citizen == widget.cidNumber;
+      final isSelf = peer == null
+          ? citizen == widget.cidNumber
+          : local?.binding?.userIdentity == peer;
       ProfileEntryRefreshResult? result;
       if (!isSelf) {
         final session = await _ensureSession();
         if (!current() ||
             session == null ||
             session.cidNumber != citizen ||
+            peer != null &&
+                (peer.cidNumber != widget.cidNumber ||
+                    !_profileMatchesRegistry(peer, session)) ||
             local != null &&
                 local.binding != null &&
                 (session.accountId != local.accountId ||
-                    (widget.contactIdentity == null
+                    (peer == null
                         ? session.bindRev != local.bindRev
                         : session.userIdentity !=
                               local.binding?.userIdentity))) {
@@ -3129,8 +3148,7 @@ class _UserProfilePageState extends State<UserProfilePage>
           sessions: _sessionProvider,
           cache: _cache,
           mediaCache: _mediaCache,
-          contactCard: widget.contactIdentity != null,
-          contactUser: widget.contactIdentity,
+          contactUser: peer,
           isCurrentIdentity: () => revision == security?.revision.value,
         );
       }
@@ -3356,26 +3374,12 @@ class _UserProfilePageState extends State<UserProfilePage>
           revision == _profileSecurity?.revision.value &&
           _session?.cidNumber == session.cidNumber &&
           _session?.accountId == session.accountId &&
-          (widget.contactIdentity == null
-              ? _session?.bindRev == session.bindRev
-              : _session?.userIdentity == session.userIdentity);
+          _session?.sessionToken == session.sessionToken;
       if (widget.contactIdentity case final peer?) {
-        await _api.requireProfileAccess(peer.cidNumber, session);
-        final card = await _api.fetchContactCard(peer, session);
-        await _api.refreshCardMedia(
-          card,
-          session: session,
-          cache: _mediaCache,
-          contactUser: peer,
-        );
-        await session.validateCurrent();
-        if (!current()) return;
-        setState(() {
-          _profile = card;
-          _relationsReady = true;
-        });
-        await _loadProfileMedia(card);
-        return;
+        if (peer.cidNumber != widget.cidNumber ||
+            !_profileMatchesRegistry(peer, session)) {
+          throw StateError('当前联系人服务端归属已变化');
+        }
       }
       CitizenProfileLoadResult? profileResult;
       await Future.wait<void>([
@@ -3539,7 +3543,7 @@ class _UserProfilePageState extends State<UserProfilePage>
           widget.cidNumber == target &&
           _session?.cidNumber == session.cidNumber &&
           _session?.accountId == session.accountId &&
-          _session?.bindRev == session.bindRev;
+          _session?.sessionToken == session.sessionToken;
       if (!current()) {
         return;
       }
@@ -3663,8 +3667,7 @@ class _UserProfilePageState extends State<UserProfilePage>
   /// 注销用户（仅本人）：二次确认 → 主钥签名(生物识别) → 服务端硬删 → 清本地 → 回落空态。 / Log out of users (only myself): second confirmation → master key signature (biometric identification) → server hard deletion → clear local → return to empty state.
   /// 无冷静期、硬删不可逆；链上数据与本地钱包不受影响。 / There is no cooling-off period, hard deletion is irreversible; on-chain data and local wallets are not affected.
   Future<void> _openDeleteAccount() async {
-    // 注销目标始终是页面永久 CID；本机已验证绑定账户完成 / The logout target is always the page permanent CID; this machine has verified that the binding account has been completed.
-    // 会话与主钥签名授权，Worker 会再用 finalized 链双向绑定复核，不能决定删除范围。 / After the session and the main key signature authorization, Worker will use the finalized chain two-way binding to review, and the scope of deletion cannot be decided.
+    // 本机钱包签署当前服务端用户的注销授权，由服务端会话确定删除属主。
     final local = await context.read<CurrentUserContext?>()?.resolve();
     if (!mounted) {
       return;
@@ -3673,7 +3676,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         ? local?.binding?.accountId ?? ''
         : '';
     if (selfAccountId.isEmpty) {
-      _snack('轻节点绑定尚未核验，请刷新重试');
+      _snack('本机服务端身份尚未恢复，请刷新重试');
       return;
     }
     final sdk = context.read<CitizenSdk>();

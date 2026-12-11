@@ -111,6 +111,7 @@ class Reader extends ChainDataReader {
     Set<String> creators = const {},
     bool ownCreator = false,
     bool prices = false,
+    ({String cidNumber, CitizenIdentityChainSnapshot? snapshot})? localIdentity,
   }) async {
     calls.add((accountId, block.number.toInt()));
     if (prices) priceCalls.add((accountId, block.number.toInt()));

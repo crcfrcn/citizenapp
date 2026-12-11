@@ -30,6 +30,7 @@ class ChainDataReader {
     Set<String> creators = const {},
     bool ownCreator = false,
     bool prices = false,
+    ({String cidNumber, CitizenIdentityChainSnapshot? snapshot})? localIdentity,
   }) async {
     if (block.finality != CitizenBlockFinality.finalized) {
       throw StateError('只接受最终区块');
@@ -40,19 +41,13 @@ class ChainDataReader {
       throw StateError('runtime区块不一致');
     }
     final batch = _BlockStorage(block, getStorageBatch);
-    final identities = CitizenIdentityChainReader(
-      getFinalizedHead: () async => block,
-      getRuntimeContext: (_) async => runtime,
-      getStorageBatch: batch.read,
-      getStorage: batch.single,
-    );
     final subscriptions = SubscriptionChain(
       getFinalizedHead: () async => block,
       getRuntimeContext: (_) async => runtime,
       getStorageBatch: batch.read,
       getStorage: batch.single,
     );
-    final ownFuture = identities.readByAccountId(accountId, at: block);
+    final ownCid = localIdentity?.cidNumber;
     final nowFuture = batch.single(
       block,
       runtime.storageKey('Timestamp', 'Now'),
@@ -67,9 +62,6 @@ class ChainDataReader {
       bool loadOwnTiers = false,
     ]) async {
       final values = await Future.wait<Object?>([
-        own == null
-            ? identities.readByCidNumber(cid, at: block)
-            : Future.value(own),
         subscriptions.fetchSubscriptionSnapshot(cidNumber: cid, at: block),
         creators.contains(cid) || loadOwnTiers
             ? subscriptions.fetchCreatorPlansAtBlock(cid, block)
@@ -77,39 +69,36 @@ class ChainDataReader {
       ]);
       return ChainCitizenData(
         cidNumber: cid,
-        identity: values[0] as CitizenIdentityChainSnapshot?,
-        platform: (values[1] as FinalizedSubscriptionSnapshot).state,
-        creatorTiers: values[2] == null
+        identity: own,
+        platform: (values[0] as FinalizedSubscriptionSnapshot).state,
+        creatorTiers: values[1] == null
             ? null
-            : List.unmodifiable(values[2] as List<ChainCreatorTier>),
+            : List.unmodifiable(values[1] as List<ChainCreatorTier>),
       );
     }
 
-    for (final cid in {...citizens, ...creators}) {
-      data[cid] = citizen(cid);
+    for (final cid in {...citizens, ...creators, if (ownCid != null) ownCid}) {
+      data[cid] = citizen(
+        cid,
+        cid == ownCid ? localIdentity?.snapshot : null,
+        cid == ownCid && ownCreator,
+      );
     }
-    // 立即挂接错误处理器，包括发现默认CID期间。 / Attach error handlers immediately, including while the default CID is being discovered.
-    final targets = Future.wait(data.values);
     final common = Future.wait<Object?>([
-      ownFuture,
       nowFuture,
       pricesFuture,
-      targets,
+      Future.wait(
+        data.entries.map((e) async => MapEntry(e.key, await e.value)),
+      ),
     ]);
     final resolved = await common;
-    final own = resolved[0] as CitizenIdentityChainSnapshot?;
-    if (own != null && (!data.containsKey(own.cidNumber) || ownCreator)) {
-      data[own.cidNumber] = citizen(own.cidNumber, own, ownCreator);
-    }
-    final entries = await Future.wait(
-      data.entries.map((e) async => MapEntry(e.key, await e.value)),
-    );
+    final entries = resolved[2] as List<MapEntry<String, ChainCitizenData>>;
     final subscribed = <String, ChainSubscriptionState?>{};
-    if (own != null) {
+    if (ownCid != null) {
       final values = await Future.wait([
         for (final cid in creators)
           subscriptions.fetchSubscriptionSnapshot(
-            cidNumber: own.cidNumber,
+            cidNumber: ownCid,
             creatorCid: cid,
             at: block,
           ),
@@ -118,7 +107,7 @@ class ChainDataReader {
         subscribed[creators.elementAt(i)] = values[i].state;
       }
     }
-    final now = resolved[1] as Uint8List?;
+    final now = resolved[0] as Uint8List?;
     if (now == null || now.length != 8) {
       throw const FormatException('链时间无效');
     }
@@ -131,10 +120,10 @@ class ChainDataReader {
       accountId: accountId,
       block: block,
       chainNowMs: chainNow,
-      ownCid: own?.cidNumber,
+      ownCid: ownCid,
       citizens: Map.fromEntries(entries),
       subscriptions: subscribed,
-      prices: resolved[2] as Map<String, int>,
+      prices: resolved[1] as Map<String, int>,
       pricesLoaded: prices,
       runtimeSpecVersion: runtime.specVersion,
       runtimeTransactionVersion: runtime.transactionVersion,

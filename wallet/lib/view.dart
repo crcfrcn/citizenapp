@@ -30,6 +30,7 @@ final class WalletNavigation {
     required this.pettyWallet,
     required this.identity,
     required this.recordDetail,
+    this.onWalletReady,
   });
   final Future<void> Function(BuildContext context, {required String accountId})
   transfer;
@@ -47,6 +48,7 @@ final class WalletNavigation {
   final Widget Function({required String accountId}) pettyWallet;
   final Widget Function() identity;
   final Widget Function({required wallet_store.Entry record}) recordDetail;
+  final Future<void> Function(BuildContext, CitizenWalletState)? onWalletReady;
 }
 
 // 展示可见账户在SDK验证最终块上的精确链上总余额。 / Display the exact total balance on the chain of the visible account on the final block of SDK verification.

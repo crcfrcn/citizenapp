@@ -1484,6 +1484,9 @@ class _FakeMyIdService implements MyIdService {
   }
 
   @override
+  Future<MyIdState> refreshFinalizedState() => refreshState();
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -2050,6 +2053,12 @@ class _FlowCoordinator extends RegistrationCoordinator {
 
 class _FlowRegistrationStore extends RegistrationStore {
   @override
+  Future<void> rememberPendingEnrollment(FinalizedRegistration result) async {}
+
+  @override
+  Future<void> finishPendingEnrollment(FinalizedRegistration result) async {}
+
+  @override
   Future<void> issueUserCode(
     FinalizedRegistration registration,
     SquareSession session,
@@ -2065,9 +2074,12 @@ class _ReadySession implements SquareSessionProvider {
     this.missing = false,
     this.cancel = false,
     this.cid = 'CN220-CTZN2-100000001-2026',
+    this.unavailable,
   });
   bool missing, cancel;
   final String cid;
+  final SquareSessionStatus? unavailable;
+  ServiceUserIdentity? userIdentity;
   int registrations = 0;
   @override
   Future<SquareSession?> registerCurrentDevice({
@@ -2082,13 +2094,22 @@ class _ReadySession implements SquareSessionProvider {
       );
     }
     missing = false;
+    if (createUser != null) {
+      userIdentity = ServiceUserIdentity(
+        cidNumber: cid,
+        chainId: createUser.chainId,
+        genesisHash: createUser.genesisHash,
+      );
+    }
     return (await resolveSession()).session;
   }
 
   @override
   Future<SquareSessionResolution> resolveSession({
     bool refresh = false,
-  }) async => missing
+  }) async => unavailable != null
+      ? SquareSessionResolution(unavailable!)
+      : missing
       ? const SquareSessionResolution(
           SquareSessionStatus.deviceUnavailable,
           errorCode: 'device_not_registered',
@@ -2102,6 +2123,7 @@ class _ReadySession implements SquareSessionProvider {
             accountId: _accountId,
             deviceId: '33' * 32,
             expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+            userIdentity: userIdentity,
           ),
         );
 
@@ -2126,7 +2148,17 @@ Widget _harness(
       Provider<FinalizedIdentityResolver>.value(value: resolver),
       Provider<RegistrationCoordinator>.value(value: _FlowCoordinator()),
       if (sdk != null) Provider<CitizenSdk>.value(value: sdk),
-      Provider<SquareSessionProvider>.value(value: sessions ?? _ReadySession()),
+      Provider<SquareSessionProvider>.value(
+        value:
+            sessions ??
+            _ReadySession(
+              unavailable: switch (resolver) {
+                _UnregisteredCache() => SquareSessionStatus.identityUnbound,
+                _ThrowingCache() => SquareSessionStatus.identityUnavailable,
+                _ => null,
+              },
+            ),
+      ),
     ],
     child: TestLanguageApp(
       theme: AppTheme.lightTheme,
@@ -2137,10 +2169,7 @@ Widget _harness(
               results.add(
                 await (directRegistration
                     ? startCidRegistrationFlow(context, myIdService: service)
-                    : ensureCidRegisteredOrPrompt(
-                        context,
-                        myIdService: service,
-                      )),
+                    : ensureCidRegisteredOrPrompt(context)),
               );
             },
             child: const Text('触发动作'),
@@ -2156,9 +2185,14 @@ class _VisitorRegistrationResolver extends _ThrowingCache {
   int chainReads = 0;
 
   @override
-  Future<FinalizedIdentity?> resolve() {
+  Future<FinalizedIdentity?> resolve() async {
     chainReads++;
-    return super.resolve();
+    return FinalizedIdentity(
+      accountId: _accountId,
+      accountAddress: 'cc58-demo',
+      snapshot: null,
+      walletRevision: BigInt.one,
+    );
   }
 
   @override
@@ -2205,8 +2239,8 @@ void suite87() {
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     final submit = find.widgetWithText(FilledButton, '确认注册');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-    expect(resolver.chainReads, 0);
-    expect(service.synchronizations, 0);
+    expect(resolver.chainReads, 1);
+    expect(service.synchronizations, 1);
     expect(results, [false]);
 
     accountDirectory.complete(registrationTestAccounts(mainId: _accountId));
@@ -2259,7 +2293,7 @@ void suite87() {
       await tester.tap(find.text('触发动作'));
       await tester.pumpAndSettle();
       expect(sessions.registrations, 1);
-      expect(service.synchronizations, 1);
+      expect(service.synchronizations, 0);
       expect(service.registerCalls, 0);
       expect(results, [!cancelled]);
       if (cancelled) expect(find.text('设备授权已取消，可再次主动发起'), findsOneWidget);
@@ -2278,7 +2312,7 @@ void suite87() {
 
     expect(find.text('确认注册'), findsNothing);
     expect(results, [false]);
-    expect(service.synchronizations, 1);
+    expect(service.synchronizations, 0);
     expect(service.registerCalls, 0);
   });
 
@@ -2340,7 +2374,7 @@ void suite87() {
     });
   }
 
-  testWidgets('身份链读失败 → fail-closed 提示,不弹面板不放行', (tester) async {
+  testWidgets('普通服务身份不可用时提示重试，不打开注册面板', (tester) async {
     final results = <bool>[];
     await tester.pumpWidget(
       _harness(results, _FlowService(), _ThrowingCache()),
@@ -2351,7 +2385,7 @@ void suite87() {
 
     expect(results, [false]);
     expect(find.text('确认注册'), findsNothing);
-    expect(find.text('暂时无法验证身份，请稍后重试'), findsOneWidget);
+    expect(find.text('身份同步中，请稍后重试'), findsOneWidget);
   });
 }
 
@@ -3186,6 +3220,48 @@ void suite92() {
     },
     finalized: chainResult(),
   );
+  test('服务端未确认的建档检查点可跨实例读取，确认后清除', () async {
+    final original = chainResult();
+    final enrollment = FinalizedRegistration(
+      binding: original.binding,
+      chainId: 'fixture-chain',
+      blockHash: original.blockHash,
+      txHash: original.txHash,
+    );
+    await store().rememberPendingEnrollment(enrollment);
+    final binding = enrollment.binding;
+    final restored = await store().pendingEnrollment(
+      binding.genesisHash,
+      binding.accountId,
+    );
+    expect(restored?.toJson(), enrollment.toJson());
+    await store().finishPendingEnrollment(enrollment);
+    expect(
+      await store().pendingEnrollment(binding.genesisHash, binding.accountId),
+      isNull,
+    );
+    final chainRecord = record().next(
+      finalized: enrollment,
+      serviceEnrollmentPending: true,
+    );
+    await store().save(null, chainRecord);
+    expect(
+      (await store().pendingEnrollment(
+        binding.genesisHash,
+        binding.accountId,
+      ))?.toJson(),
+      enrollment.toJson(),
+    );
+    await store().finishPendingEnrollment(enrollment);
+    expect(
+      (await store().read(chainRecord.context))?.serviceEnrollmentPending,
+      false,
+    );
+    expect(
+      await store().pendingEnrollment(binding.genesisHash, binding.accountId),
+      isNull,
+    );
+  });
   test('原生保护记录CAS并发只有一个胜者，重启保留真实交易事实', () async {
     final value = record();
     final wins = await Future.wait([
@@ -4199,25 +4275,6 @@ class _Current implements CurrentUserContext {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Resolver implements FinalizedIdentityResolver {
-  FinalizedIdentity? value;
-  Completer<FinalizedIdentity?>? pending;
-  bool fails = false;
-  int reads = 0;
-  _Resolver(this.value);
-
-  @override
-  Future<FinalizedIdentity?> resolve() async {
-    reads++;
-    if (fails) throw StateError('链状态不可用');
-    if (pending != null) return pending!.future;
-    return value;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 class _FixedGate implements CidBusinessGate {
   _FixedGate(this.decision);
   CidBusinessDecision decision;
@@ -4228,59 +4285,6 @@ class _FixedGate implements CidBusinessGate {
 }
 
 void suite75() {
-  test('链完整性失败不能因并发出现本地绑定而放行', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(null)..pending = Completer<FinalizedIdentity?>();
-    final revision = ValueNotifier(0);
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: revision,
-      synchronizeIdentity: (_) async => fail('不应同步失败结果'),
-    );
-    final result = gate.resolve();
-    await Future<void>.delayed(Duration.zero);
-    current.value = CurrentUser(account: account(accountId), binding: binding);
-    revision.value++;
-    resolver.pending!.completeError(
-      const CitizenSdkException(
-        code: CitizenSdkErrorCode.integrity,
-        message: '合成完整性失败',
-      ),
-    );
-    expect((await result).status, CidBusinessStatus.unavailable);
-    revision.dispose();
-  });
-
-  test('并发同步已保存同一绑定时不误报不可用', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(null)..pending = Completer<FinalizedIdentity?>();
-    final revision = ValueNotifier(0);
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: revision,
-      synchronizeIdentity: (_) async => fail('不得重复保存已完成绑定'),
-    );
-    final result = gate.resolve();
-    await Future<void>.delayed(Duration.zero);
-    current.value = CurrentUser(account: account(accountId), binding: binding);
-    revision.value++;
-    resolver.pending!.complete(
-      FinalizedIdentity(
-        accountId: accountId,
-        accountAddress: 'test',
-        snapshot: snapshot(),
-      ),
-    );
-    expect((await result).status, CidBusinessStatus.ready);
-    revision.dispose();
-  });
-
   for (final status in [
     CidBusinessStatus.unregistered,
     CidBusinessStatus.unavailable,
@@ -4344,234 +4348,31 @@ void suite75() {
     expect(find.text('已授权内容'), findsNothing);
   });
 
-  test('无钱包交给外层钱包门禁，不读链也不恢复绑定', () async {
+  test('业务门禁只读取当前本机身份，缺缓存与确认无 CID 分开', () async {
     final current = _Current(null);
-    final resolver = _Resolver(null);
-    var restores = 0;
+    final revision = ValueNotifier<int>(0);
+    addTearDown(revision.dispose);
     final gate = CidBusinessGate(
       currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {
-        restores++;
-      },
+      revision: revision,
     );
     expect((await gate.resolve()).status, CidBusinessStatus.noWallet);
-    expect(resolver.reads, 0);
-    expect(restores, 0);
-  });
 
-  test('本机已有当前账户绑定时直接放行，不读取链或恢复绑定', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: binding),
-    );
-    final resolver = _Resolver(null)..fails = true;
-    var restores = 0;
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {
-        restores++;
-      },
-    );
-    final decision = await gate.resolve();
-    expect(decision.status, CidBusinessStatus.ready);
-    expect(decision.cidNumber, cidNumber);
-    expect(resolver.reads, 0);
-    expect(restores, 0);
-  });
+    current.value = CurrentUser(account: account(accountId), binding: null);
+    expect((await gate.resolve()).status, CidBusinessStatus.unavailable);
 
-  test('已核实未注册直接显示引导，不重复查链或同步', () async {
-    final current = _Current(
-      CurrentUser(
-        account: account(accountId),
-        binding: null,
-        verifiedUnregistered: true,
-      ),
-    );
-    final resolver = _Resolver(null)..fails = true;
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async => fail('已核实状态不应重新同步'),
-    );
-    expect((await gate.resolve()).status, CidBusinessStatus.unregistered);
-    expect(resolver.reads, 0);
-  });
-
-  test('并发入口共用当前账户一次链核对', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(null)..pending = Completer<FinalizedIdentity?>();
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {},
-    );
-    final first = gate.resolve();
-    final second = gate.resolve();
-    await Future<void>.delayed(Duration.zero);
-    expect(resolver.reads, 1);
-    resolver.pending!.complete(
-      FinalizedIdentity(
-        accountId: accountId,
-        accountAddress: account(accountId).cc58Address,
-        snapshot: null,
-      ),
-    );
-    expect((await first).status, CidBusinessStatus.unregistered);
-    expect((await second).status, CidBusinessStatus.unregistered);
-  });
-
-  test('链读取期间切换账户不显示旧账户的未注册引导', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(null)..pending = Completer<FinalizedIdentity?>();
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {},
-    );
-    final pending = gate.resolve();
-    await Future<void>.delayed(Duration.zero);
     current.value = CurrentUser(
-      account: account(otherAccountId),
+      account: account(accountId),
       binding: null,
-    );
-    resolver.pending!.complete(
-      FinalizedIdentity(
-        accountId: accountId,
-        accountAddress: account(accountId).cc58Address,
-        snapshot: null,
-      ),
-    );
-    expect((await pending).status, CidBusinessStatus.unavailable);
-  });
-
-  test('同账户注册完成并广播修订后，新门禁不复用旧的未注册链请求', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(null)..pending = Completer<FinalizedIdentity?>();
-    final revision = ValueNotifier<int>(0);
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: revision,
-      synchronizeIdentity: (_) async {},
-    );
-    final oldDecision = gate.resolve();
-    await Future<void>.delayed(Duration.zero);
-    current.value = CurrentUser(account: account(accountId), binding: binding);
-    revision.value++;
-    final newDecision = await gate.resolve();
-    expect(newDecision.status, CidBusinessStatus.ready);
-    resolver.pending!.complete(
-      FinalizedIdentity(
-        accountId: accountId,
-        accountAddress: account(accountId).cc58Address,
-        snapshot: null,
-      ),
-    );
-    expect((await oldDecision).status, CidBusinessStatus.unavailable);
-  });
-
-  test('链上确认无公民号同步空身份后输出注册态', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(
-      FinalizedIdentity(
-        accountId: accountId,
-        accountAddress: account(accountId).cc58Address,
-        snapshot: null,
-      ),
-    );
-    var restores = 0;
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {
-        restores++;
-      },
+      verifiedUnregistered: true,
     );
     expect((await gate.resolve()).status, CidBusinessStatus.unregistered);
-    expect(restores, 1);
-  });
 
-  test('本机缓存缺失但链上已有公民号时恢复同一绑定', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(
-      FinalizedIdentity(
-        accountId: accountId,
-        accountAddress: account(accountId).cc58Address,
-        snapshot: snapshot(),
-      ),
-    );
-    var restores = 0;
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {
-        restores++;
-        current.value = CurrentUser(
-          account: account(accountId),
-          binding: binding,
-        );
-      },
-    );
-    final decision = await gate.resolve();
-    expect(decision.status, CidBusinessStatus.ready);
-    expect(decision.cidNumber, cidNumber);
-    expect(restores, 1);
-    expect(current.invalidations, 1);
-  });
-
-  test('链故障及恢复时账户切换只报告操作失败，不写入没有CID', () async {
-    final current = _Current(
-      CurrentUser(account: account(accountId), binding: null),
-    );
-    final resolver = _Resolver(
-      FinalizedIdentity(
-        accountId: accountId,
-        accountAddress: account(accountId).cc58Address,
-        snapshot: snapshot(),
-      ),
-    )..fails = true;
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {},
-    );
-    expect((await gate.resolve()).status, CidBusinessStatus.unavailable);
-    expect(current.value!.verifiedUnregistered, false);
+    current.value = CurrentUser(account: account(accountId), binding: binding);
+    final ready = await gate.resolve();
+    expect(ready.status, CidBusinessStatus.ready);
+    expect(ready.cidNumber, cidNumber);
     expect(current.invalidations, 0);
-    expect((await gate.resolve()).status, CidBusinessStatus.unavailable);
-    expect(resolver.reads, 2, reason: '失败不缓存为没有CID，下一次仍核对真实链');
-    resolver.fails = false;
-    final changed = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: resolver,
-      revision: ValueNotifier<int>(0),
-      synchronizeIdentity: (_) async {
-        current.value = CurrentUser(
-          account: account(otherAccountId),
-          binding: null,
-        );
-      },
-    );
-    expect((await changed.resolve()).status, CidBusinessStatus.unavailable);
   });
 }
 
@@ -4665,7 +4466,6 @@ void suite79() {
     final subject = FinalizedIdentityResolver(
       getWalletState: reads.getWalletState,
       chainReader: reader,
-      chainData: _PendingChainData(),
     );
     final result = await subject.resolve();
     expect(result!.snapshot!.cidNumber, 'CID-TEST-0001');
@@ -5083,17 +4883,6 @@ class _DelayedReader extends CitizenIdentityChainReader {
   }
 }
 
-class _PendingChainData implements ChainDataService {
-  @override
-  ChainDataSnapshot? get snapshot => null;
-  @override
-  bool get isStale => true;
-  @override
-  Future<ChainDataSnapshot?> refresh() => throw StateError('身份不得等待整批会员刷新');
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 // 验证身份快照持久化、CID和账户隔离及损坏或过期拒绝。 / Verify identity snapshot persistence, CID and account isolation and damage or expiration rejection.
 
 void suite80() {
@@ -5487,7 +5276,7 @@ void suite85() {
         sessionProvider: sessions,
       );
       if (result == 'registered') {
-        final state = await service.refreshState();
+        final state = await service.refreshFinalizedState();
         expect(state.status, isNot(MyIdStatus.queryFailed));
         final synced = service.sync.value;
         expect(synced, isNotNull);
@@ -5502,7 +5291,7 @@ void suite85() {
           identity.snapshot!.cidNumber,
         );
       } else {
-        final state = await service.refreshState();
+        final state = await service.refreshFinalizedState();
         expect(
           state.status,
           result == 'network' || result == 'changed'
@@ -5528,11 +5317,14 @@ void suite85() {
       failure: true,
     );
     final service = testService(wallet: wallet, identityResolver: resolver);
-    expect((await service.refreshState()).status, MyIdStatus.queryFailed);
+    expect(
+      (await service.refreshFinalizedState()).status,
+      MyIdStatus.queryFailed,
+    );
     expect(wallet.bindings, isEmpty);
     resolver.failure = false;
     expect(
-      (await service.refreshState()).cidNumber,
+      (await service.refreshFinalizedState()).cidNumber,
       resolver.identity.snapshot!.cidNumber,
     );
     expect(resolver.reads, 2);
@@ -5556,7 +5348,7 @@ void suite85() {
         ),
       );
       expect(
-        (await service.refreshState()).status,
+        (await service.refreshFinalizedState()).status,
         code == CitizenSdkErrorCode.notReady
             ? MyIdStatus.unknown
             : MyIdStatus.queryFailed,
@@ -5572,7 +5364,7 @@ void suite85() {
       badgeSnapshotStore: store,
       identityResolver: _SyncResolver(_registeredIdentity(_validAccountId)),
     );
-    await service.refreshState();
+    await service.refreshFinalizedState();
     expect(store.publishedAfterBinding, isTrue);
   });
 
@@ -5581,7 +5373,10 @@ void suite85() {
     final resolver = _SyncResolver(_registeredIdentity(_validAccountId))
       ..pending = Completer<FinalizedIdentity?>();
     final service = testService(wallet: wallet, identityResolver: resolver);
-    final requests = [service.refreshState(), service.refreshState()];
+    final requests = [
+      service.refreshFinalizedState(),
+      service.refreshFinalizedState(),
+    ];
     await Future<void>.delayed(Duration.zero);
     expect(resolver.reads, 1);
     final gateSynchronization = service.synchronizeIdentity(resolver.identity);
@@ -5606,10 +5401,10 @@ void suite85() {
       sessionProvider: sessions,
       currentUserContext: current,
     );
-    await service.refreshState();
+    await service.refreshFinalizedState();
     final revision = wallet.revision.value;
     final invalidations = current.invalidateCalls;
-    await service.refreshState();
+    await service.refreshFinalizedState();
     await service.synchronizeIdentity(identity);
     expect(wallet.revision.value, revision);
     expect(wallet.identityNotifications, 1);
@@ -5634,11 +5429,11 @@ void suite85() {
       badgeSnapshotStore: store,
       identityResolver: _SyncResolver(identity),
     );
-    await service.refreshState();
+    await service.refreshFinalizedState();
     final revision = wallet.revision.value;
     final invalidations = current.invalidateCalls;
     expect(wallet.identityNotifications, 1);
-    await service.refreshState();
+    await service.refreshFinalizedState();
     await service.synchronizeIdentity(identity);
     expect(wallet.identityNotifications, 1);
     expect(wallet.revision.value, revision);
@@ -5675,10 +5470,10 @@ void suite85() {
       sessionProvider: sessions,
       badgeSnapshotStore: store,
     );
-    expect((await service.refreshState()).tier, MyIdTier.visitor);
+    expect((await service.refreshFinalizedState()).tier, MyIdTier.visitor);
     final revision = wallet.revision.value;
     resolver.identity = updated;
-    expect((await service.refreshState()).tier, MyIdTier.voting);
+    expect((await service.refreshFinalizedState()).tier, MyIdTier.voting);
     expect(
       (await store.readForAccountId(identity.accountId))?.cidLevel,
       'voting',
@@ -5698,13 +5493,13 @@ void suite85() {
       identityResolver: resolver,
       sessionProvider: sessions,
     );
-    await service.refreshState();
+    await service.refreshFinalizedState();
     resolver.identity = updated;
-    await service.refreshState();
+    await service.refreshFinalizedState();
     final revision = wallet.revision.value;
     expect(wallet.identityNotifications, 2);
     expect(sessions.invalidatedAccounts, [identity.accountId]);
-    await service.refreshState();
+    await service.refreshFinalizedState();
     expect(wallet.revision.value, revision);
     expect(wallet.bindings, hasLength(2));
     expect(sessions.invalidatedAccounts, [identity.accountId]);
@@ -5716,10 +5511,10 @@ void suite85() {
       wallet: wallet,
       identityResolver: _SyncResolver(_registeredIdentity(_validAccountId)),
     );
-    await service.refreshState();
+    await service.refreshFinalizedState();
     expect(wallet.revision.value, 1);
     expect(wallet.identityNotifications, 1);
-    await service.refreshState();
+    await service.refreshFinalizedState();
     expect(wallet.revision.value, 1);
     expect(wallet.identityNotifications, 1);
   });
@@ -5735,10 +5530,13 @@ void suite85() {
       sessionProvider: sessions,
       badgeSnapshotStore: store,
     );
-    await service.refreshState();
+    await service.refreshFinalizedState();
     final revision = wallet.revision.value;
     store.fail = true;
-    expect((await service.refreshState()).status, MyIdStatus.queryFailed);
+    expect(
+      (await service.refreshFinalizedState()).status,
+      MyIdStatus.queryFailed,
+    );
     expect(wallet.revision.value, revision);
     expect(sessions.invalidatedAccounts, isEmpty);
   });
@@ -5748,7 +5546,7 @@ void suite85() {
     final resolver = _SyncResolver(_registeredIdentity(_validAccountId))
       ..pending = Completer<FinalizedIdentity?>();
     final service = testService(wallet: wallet, identityResolver: resolver);
-    final pending = service.refreshState();
+    final pending = service.refreshFinalizedState();
     await Future<void>.delayed(Duration.zero);
     final nextId = '0x${'22' * 32}';
     wallet._wallet = _testAccount(
@@ -5760,7 +5558,7 @@ void suite85() {
     resolver.pending!.complete(_registeredIdentity(nextId));
     expect((await pending).status, MyIdStatus.queryFailed);
     expect(wallet.bindings, isEmpty);
-    final current = await service.refreshState();
+    final current = await service.refreshFinalizedState();
     expect(current.status, isNot(MyIdStatus.queryFailed));
     expect(wallet.activeBinding!.accountId, nextId);
     expect(
@@ -5802,7 +5600,7 @@ void suite85() {
       identityResolver: _SyncResolver(identity),
       badgeSnapshotStore: store,
     );
-    expect((await service.refreshState()).tier, MyIdTier.candidate);
+    expect((await service.refreshFinalizedState()).tier, MyIdTier.candidate);
     final saved = await service.getState();
     expect(saved.tier, MyIdTier.candidate);
     expect(saved.familyName, '张');
@@ -5932,7 +5730,7 @@ void suite85() {
   });
 
   test('无默认账户时为访客并提示创建钱包', () async {
-    final state = await buildService(noWallet: true).refreshState();
+    final state = await buildService(noWallet: true).refreshFinalizedState();
     expect(state.tier, MyIdTier.visitor);
     expect(state.votingAccountId, isNull);
     expect(state.errorMessage, '请先创建钱包');
@@ -5941,7 +5739,7 @@ void suite85() {
   test('MyId 身份只读不构造 ChatRuntime', () async {
     final liveChatRuntimeCount = ChatRuntime.debugLiveInstanceCount;
     final service = buildService(noWallet: true);
-    await service.refreshState();
+    await service.refreshFinalizedState();
     expect(
       ChatRuntime.debugLiveInstanceCount,
       lessThanOrEqualTo(liveChatRuntimeCount),
@@ -5950,7 +5748,7 @@ void suite85() {
   });
 
   test('默认账户链上无投票身份时为访客轻节点', () async {
-    final state = await buildService(voting: null).refreshState();
+    final state = await buildService(voting: null).refreshFinalizedState();
     expect(state.tier, MyIdTier.visitor);
     expect(state.votingAccountId, isNull);
     expect(state.status, isNull);
@@ -5959,7 +5757,10 @@ void suite85() {
   });
 
   test('有 CID、绑定闭环但无投票身份时为匿名已注册(访客卡显 CID)', () async {
-    final state = await buildService(voting: null, hasCid: true).refreshState();
+    final state = await buildService(
+      voting: null,
+      hasCid: true,
+    ).refreshFinalizedState();
     // 仍是访客档(不新增卡/色),但已占匿名 CID → isAnonymousRegistered。 / It is still a visitor file (no new card/color), but it has occupied anonymous CID → isAnonymousRegistered.
     expect(state.tier, MyIdTier.visitor);
     expect(state.isAnonymousRegistered, isTrue);
@@ -5978,7 +5779,7 @@ void suite85() {
         city: '0755',
         town: '001',
       ),
-    ).refreshState();
+    ).refreshFinalizedState();
 
     expect(state.tier, MyIdTier.voting);
     expect(state.status, MyIdStatus.normal);
@@ -6013,7 +5814,7 @@ void suite85() {
         givenName: '明',
         sex: 0,
       ),
-    ).refreshState();
+    ).refreshFinalizedState();
 
     expect(state.tier, MyIdTier.candidate);
     expect(state.familyName, '陈');
@@ -6036,23 +5837,23 @@ void suite85() {
     final notYet = await buildService(
       voting: voting(status: 0),
       now: DateTime.utc(2025),
-    ).refreshState();
+    ).refreshFinalizedState();
     expect(notYet.status, MyIdStatus.notYetValid);
 
     final expired = await buildService(
       voting: voting(status: 0),
       now: DateTime.utc(2032),
-    ).refreshState();
+    ).refreshFinalizedState();
     expect(expired.status, MyIdStatus.expired);
 
     final revoked = await buildService(
       voting: voting(status: 1),
-    ).refreshState();
+    ).refreshFinalizedState();
     expect(revoked.status, MyIdStatus.revoked);
   });
 
   test('链上读取失败时不静默降级访客,而是标记读取失败', () async {
-    final state = await buildService(chainThrows: true).refreshState();
+    final state = await buildService(chainThrows: true).refreshFinalizedState();
     expect(state.status, MyIdStatus.queryFailed);
     expect(state.errorMessage, '身份同步失败，请重试');
   });
@@ -6070,11 +5871,11 @@ void suite85() {
     final mismatch = await buildService(
       voting: voting,
       mismatchWallet: true,
-    ).refreshState();
+    ).refreshFinalizedState();
     final revoked = await buildService(
       voting: voting,
       cidStatus: 1,
-    ).refreshState();
+    ).refreshFinalizedState();
 
     expect(mismatch.tier, MyIdTier.visitor);
     expect(revoked.tier, MyIdTier.visitor);
@@ -6090,7 +5891,7 @@ void suite85() {
         city: '0755',
         town: '', // 空镇码 / Empty town code
       ),
-    ).refreshState();
+    ).refreshFinalizedState();
     expect(state.tier, MyIdTier.voting);
     expect(state.cidNumber, 'GD-CTZN1-8F3A2B');
   });
@@ -6374,7 +6175,7 @@ void suite85() {
       newAccount.accountId,
     );
     fakeWallet.bindingSyncSucceeds = true;
-    await service.refreshState();
+    await service.refreshFinalizedState();
     expect(fakeWallet.bindingReports, hasLength(2));
     expect(fakeWallet.bindingReports.last, fakeWallet.bindingReports.first);
     expect(fakeWallet.signCalls, 1, reason: '同步重试不得重新提交链上换绑');

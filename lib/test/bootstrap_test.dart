@@ -290,9 +290,7 @@ void main() {
           finalizedIdentityResolver: _Resolver(),
           cidBusinessGate: CidBusinessGate(
             currentUserContext: current,
-            identityResolver: _Resolver(),
             revision: ValueNotifier<int>(0),
-            synchronizeIdentity: (_) async {},
           ),
           squareSessionProvider: _Sessions(),
           squareApiClient: SquareContentClient(),
@@ -307,8 +305,8 @@ void main() {
           },
         ),
       );
-      await pumpUntil(tester, () => publicSync.calls > 0);
-      expect(publicSync.calls, 1);
+      await tester.pump();
+      expect(publicSync.calls, 0);
       // 用操作回执推进目录修订，避免夹具与 Widget 在两个时钟中等待同一次目录读。 / Use the operation receipt to promote the catalog revision to avoid fixtures and Widget waiting for the same directory reading in two clocks.
       for (final name in ['first', 'second']) {
         wallet = (await tester.runAsync(
@@ -325,7 +323,7 @@ void main() {
       }
       await tester.pump();
       await tester.pump();
-      expect(publicSync.calls, 1, reason: '同一默认账户事件不得重复查询身份');
+      expect(publicSync.calls, 0, reason: '启动和钱包事件不得主动查询链上身份');
       expect(runtimeCreations, 0);
       await tester.pumpWidget(const SizedBox.shrink());
       // 新身份监听与交易监听均真实撤销后才停SDK，虚拟帧不能代替原生I/O。 / The SDK will be stopped after the new identity monitoring and transaction monitoring are truly canceled, and the virtual frame cannot replace the native I/O.

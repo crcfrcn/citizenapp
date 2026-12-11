@@ -22,7 +22,8 @@ import 'package:citizen_multisig/fund.dart' show SafetyFundTransferPage;
 import 'package:citizen_citizen/page.dart'
     show GovernanceNavigation, InstitutionPayment;
 import 'package:citizen_citizen/proposal.dart' show MultisigProposalDetailPage;
-import 'package:citizen_user/user.dart' show CurrentUserContext, MyIdPage;
+import 'package:citizen_user/user.dart'
+    show CurrentUserContext, MyIdPage, MyIdService, RegistrationCoordinator;
 import 'package:citizen_user/user.dart' show ContactBookPage;
 import 'package:citizen_system/security.dart';
 
@@ -55,8 +56,30 @@ final walletNavigation = WalletNavigation(
       showTopup(context, accountId: accountId, token: token),
   pettyWallet: ({required accountId}) => PettyWalletPage(accountId: accountId),
   identity: () => const MyIdPage(),
+  onWalletReady: completeWalletIdentity,
   recordDetail: ({required record}) => LocalTxRecordDetailPage(record: record),
 );
+
+Future<void> completeWalletIdentity(
+  BuildContext context,
+  CitizenWalletState wallet,
+) async {
+  final identity = context.read<MyIdService?>();
+  if (identity == null) return;
+  try {
+    await identity.completeExistingUser(
+      wallet,
+      context.read<RegistrationCoordinator>().store,
+      context.read<CitizenSdk>(),
+    );
+  } on Object {
+    if (!context.mounted) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(const SnackBar(content: Text('公民 App 用户登记尚未完成')));
+  }
+}
+
 final governanceNavigation = GovernanceNavigation(
   subscriberCidNumber: (context) async =>
       (await context.read<CurrentUserContext>().resolve())?.cidNumber,
@@ -66,7 +89,8 @@ final governanceNavigation = GovernanceNavigation(
       transactions: sdk,
       skipBusinessData: skipPersonal
           ? (id, raw) =>
-              PersonalManageService().decodePersonalProposalData(id, raw) != null
+                PersonalManageService().decodePersonalProposalData(id, raw) !=
+                null
           : null,
     ),
   ),

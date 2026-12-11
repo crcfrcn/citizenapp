@@ -203,21 +203,6 @@ class _SessionIdentityCache implements CurrentUserContext {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FactGate implements CidBusinessGate {
-  _FactGate(this.decision, {this.prepare});
-  final CidBusinessDecision decision;
-  final void Function()? prepare;
-  @override
-  Future<CidBusinessDecision> resolve() async {
-    prepare?.call();
-    return decision;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw StateError('unexpected gate operation');
-}
-
 class _ProofStore implements PublicIdentityRecordStore {
   final entries = <String, String>{};
   bool rejectWrite = false;
@@ -419,51 +404,33 @@ void suite83() {
     expect(result.message, isNot(contains('synthetic private')));
   });
 
-  test('已有CID先恢复公开绑定，再共享自动准备；并发只登记一次', () async {
+  test('等待显式授权后才从服务端恢复已有用户，合并并发请求', () async {
     final current = _SessionIdentityCache(localBinding: null);
     final security = _SessionWalletManager(), source = FakeMlsAuthentication();
+    var lookups = 0;
     final provider = SquareSessionProvider(
       accountSecurity: security,
       currentUserContext: current,
       authentication: source,
       client: _SessionApi(deviceMissing: true),
-      cidBusinessGate: _FactGate(
-        const CidBusinessDecision(CidBusinessStatus.ready),
-        prepare: () => current.localBinding = _binding,
-      ),
+      lookupExistingUser: (_) async {
+        lookups++;
+        current.localBinding = _binding;
+        return _binding;
+      },
     );
-    final result = await Future.wait([
-      provider.ensureSession(),
-      provider.ensureSession(),
+    final unresolved = await provider.resolveSession();
+    expect(unresolved.errorCode, 'identity_local_missing');
+    expect(lookups, 0);
+    final sessions = await Future.wait([
+      provider.registerCurrentDevice(),
+      provider.registerCurrentDevice(),
     ]);
-    expect(result.every((s) => s?.cidNumber == testMlsCidNumber), true);
+    expect(sessions.every((s) => s?.cidNumber == testMlsCidNumber), true);
+    expect(lookups, 1);
     expect(security.registrationCalls, 1);
   });
-  for (final fact in [
-    CidBusinessStatus.unregistered,
-    CidBusinessStatus.unavailable,
-  ]) {
-    test('CID事实$fact在MLS前结束；读取失败不当作没有CID', () async {
-      final security = _SessionWalletManager(),
-          source = FakeMlsAuthentication();
-      final provider = SquareSessionProvider(
-        accountSecurity: security,
-        currentUserContext: _SessionIdentityCache(localBinding: null),
-        authentication: source,
-        cidBusinessGate: _FactGate(CidBusinessDecision(fact)),
-        client: _SessionApi(deviceMissing: true),
-      );
-      final resolution = await provider.resolveSession();
-      expect(
-        resolution.errorCode,
-        fact == CidBusinessStatus.unregistered
-            ? 'identity_unregistered'
-            : 'identity_projection_unavailable',
-      );
-      expect(source.identityCalls, 0);
-      expect(security.registrationCalls, 0);
-    });
-  }
+
   test('自动准备取消后渲染和前台重试不重复授权，主动重试沿原入口恢复', () async {
     final security = _SessionWalletManager()
       ..registrationFailure = const AccountSecurityException(
@@ -1047,22 +1014,11 @@ void suite93() {
   });
   _preparationDiagnosticsTests();
   _chatAccessSessionTests();
-  test('本机绑定缺失时聊天不触发身份恢复，普通会话仍由原门禁恢复', () async {
+  test('普通会话和聊天都不会隐式恢复本机身份', () async {
     final current = _DiagnosticCurrent()..hasBinding = false;
     final security = _DiagnosticSecurity();
     addTearDown(security.revision.dispose);
     var recoveryReads = 0;
-    final gate = CidBusinessGate(
-      currentUserContext: current,
-      identityResolver: FinalizedIdentityResolver(
-        getWalletState: () {
-          recoveryReads++;
-          throw StateError('合成身份恢复失败');
-        },
-      ),
-      synchronizeIdentity: (_) async => fail('身份恢复无可提交的绑定'),
-      revision: security.revision,
-    );
     final client = SquareApiClient(
       baseUrl: 'https://worker.test/api',
       httpClient: MockClient((_) async => fail('本机无绑定时不请求服务')),
@@ -1070,7 +1026,10 @@ void suite93() {
     final provider = SquareSessionProvider(
       accountSecurity: security,
       currentUserContext: current,
-      cidBusinessGate: gate,
+      lookupExistingUser: (_) async {
+        recoveryReads++;
+        return null;
+      },
       client: client,
     );
     final missing = isA<SquareApiException>().having(
@@ -1093,6 +1052,8 @@ void suite93() {
       provider.ensureSession(),
       throwsA(isA<SquareApiException>()),
     );
+    expect(recoveryReads, 0);
+    await expectLater(provider.registerCurrentDevice(), throwsA(missing));
     expect(recoveryReads, 1);
     expect(security.deviceRegistrations, 0);
   });

@@ -1116,6 +1116,14 @@ class _WalletTabState extends State<WalletTab> {
       }
       _accountSecurity.notifyDefaultAccountChanged();
       await _reload();
+      if (!mounted) return;
+      final state = _state;
+      if (state != null) {
+        await context.read<WalletNavigation?>()?.onWalletReady?.call(
+          context,
+          state,
+        );
+      }
     } on CitizenSdkException catch (error) {
       if (!mounted || error.code == CitizenSdkErrorCode.cancelled) {
         return;
