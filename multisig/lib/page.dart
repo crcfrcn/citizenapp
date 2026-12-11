@@ -240,8 +240,8 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               actionLabel: '发起个人多签转账提案',
               chain: sdk,
             )
-          : await MultisigTransferBalanceGuard.checkInstitutionFeeAccountBalance(
-              feeAccountId: accounts.feeAccountId,
+          : await MultisigTransferBalanceGuard.checkInstitutionPayAccountBalance(
+              payAccountId: accounts.payAccountId,
               actionLabel: '发起机构多签转账提案',
               additionalDebitFen: feeFen,
               fees: fees,
@@ -270,7 +270,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
         orgCode: widget.orgCode,
         proposerRoleCode: isAccountOnly ? null : proposerRoleCode,
         beneficiaryAddress: beneficiary,
-        expectedFeeAccountId: widget.institution?.accounts.feeAccountId,
+        expectedPayAccountId: widget.institution?.accounts.payAccountId,
         isDraftCurrent: () =>
             mounted &&
             identical(context.read<CitizenSdk>(), sdk) &&

@@ -129,11 +129,12 @@ Future<Object> submit(MultisigTransferService service, {String remark = ''}) =>
       externalSigning: (_) async => 'synthetic-response',
     );
 void main() {
-  _registerInstitutionFees();
+  _registerInstitutionPays();
   test('机构预检拒绝时不准备交易', () async {
     var checked = false;
     final tx = flow();
     final service = MultisigTransferService(
+      network: testCitizenNetwork,
       verifyInstitutionPayment: (check) async {
         checked = true;
         expect(check.role, 'DIRECTOR');
@@ -207,7 +208,7 @@ void main() {
       adminCode: 'NRC',
       accounts: InstitutionAccounts(
         mainAccountId: '0x${'09' * 32}',
-        feeAccountId: '0x${'03' * 32}',
+        payAccountId: '0x${'03' * 32}',
       ),
     );
     final bytes = eventBytes();
@@ -262,7 +263,7 @@ void main() {
     expect((result as dynamic).proposalId, BigInt.from(7));
   });
 
-  test('安全基金及费用归集按所属事件、账户和金额确认', () async {
+  test('安全基金按所属事件、账户和金额确认', () async {
     final institution = InstitutionInfo(
       fullName: '合成机构',
       shortName: '合成',
@@ -275,12 +276,11 @@ void main() {
       adminCode: 'NRC',
       accounts: InstitutionAccounts(
         mainAccountId: '0x${'09' * 32}',
-        feeAccountId: '0x${'03' * 32}',
+        payAccountId: '0x${'03' * 32}',
         safetyFundAccountId: '0x${'04' * 32}',
       ),
     );
-    for (final kind in [3, 6]) {
-      for (final note in kind == 3 ? ['', ' ', ' 原文 '] : ['']) {
+    for (final note in ['', ' ', ' 原文 ']) {
         for (final cold in [true, false]) {
           final chain = Chain()
             ..events = Uint8List.fromList([
@@ -291,17 +291,17 @@ void main() {
               0,
               0,
               17,
-              kind,
+              3,
               7,
               ...List.filled(15, 0),
               20,
               ...'CID-A'.codeUnits,
               ...signer,
-              ...List.filled(32, kind == 3 ? 4 : 3),
-              ...List.filled(32, kind == 3 ? 2 : 9),
+              ...List.filled(32, 4),
+              ...List.filled(32, 2),
               100,
               ...List.filled(15, 0),
-              if (kind == 3) ...[
+              ...[
                 utf8.encode(note).length << 2,
                 ...utf8.encode(note),
               ],
@@ -335,8 +335,7 @@ void main() {
                 consumePreparedTransactionQrResponse:
                     tx.consumePreparedTransactionQrResponse,
               );
-          final result = kind == 3
-              ? await service.submitProposeSafetyFund(
+          final result = await service.submitProposeSafetyFund(
                   institution: institution,
                   proposerRoleCode: 'DIRECTOR',
                   beneficiaryAddress: citizenCc58FromAccountId(
@@ -347,20 +346,12 @@ void main() {
                   remark: note,
                   signerPublicKey: signer,
                   externalSigning: (_) async => 'synthetic-response',
-                )
-              : await service.submitProposeSweep(
-                  institution: institution,
-                  proposerRoleCode: 'DIRECTOR',
-                  amountFen: BigInt.from(100),
-                  signerPublicKey: signer,
-                  externalSigning: (_) async => 'synthetic-response',
                 );
           expect(result.proposalId, BigInt.from(7));
           expect(result.blockHash, block.hash);
           expect(tx.consumeCount, cold ? 1 : 0);
           expect(verificationCount, cold ? 3 : 2);
         }
-      }
     }
   });
   test('多签外签回调异常取消pending，未知消费不重播', () async {
@@ -555,8 +546,8 @@ Future<Uint8List> _buildCall(
   return runtime.encodeCall(pallet, method, fields);
 }
 
-void _registerInstitutionFees() {
-  test('机构费用账户承担操作费和执行支出，不承担主账户本金', () {
+void _registerInstitutionPays() {
+  test('机构公民付账户承担操作费和执行支出，不承担主账户本金', () {
     final fees = CitizenFeeSnapshot(
       bestBlock: CitizenBlockRef(
         hash: '0x${'11' * 32}',
@@ -571,21 +562,21 @@ void _registerInstitutionFees() {
       minimumSelfPayFen: BigInt.from(162),
     );
     expect(
-      MultisigTransferBalanceGuard.institutionFeeAccountRequiredFen(
+      MultisigTransferBalanceGuard.institutionPayAccountRequiredFen(
         fees,
         fees.feeFen,
       ),
       BigInt.from(213),
     );
     expect(
-      MultisigTransferBalanceGuard.institutionFeeAccountRequiredFen(
+      MultisigTransferBalanceGuard.institutionPayAccountRequiredFen(
         fees,
         BigInt.from(50000) + fees.feeFen,
       ),
       BigInt.from(50213),
     );
     expect(
-      MultisigTransferBalanceGuard.institutionFeeAccountRequiredFen(
+      MultisigTransferBalanceGuard.institutionPayAccountRequiredFen(
         fees,
         fees.feeFen + fees.FLAT_FEE,
       ),

@@ -1864,7 +1864,6 @@ abstract final class CitizenQrActions {
   static const int grandpaKeyChange = 0x0f00;
   static const int multisigTransfer = 0x1100;
   static const int safetyFundTransfer = 0x1101;
-  static const int sweepToMain = 0x1102;
   static const int bindClearingBank = 0x131e;
   static const int depositClearingBank = 0x131f;
   static const int withdrawClearingBank = 0x1320;

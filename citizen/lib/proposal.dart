@@ -48,7 +48,7 @@ import 'package:isar_community/isar.dart';
 import 'package:language/language.dart';
 import 'package:provider/provider.dart';
 
-// 定义多签转账、安全基金和费用归集提案的业务详情。 / Define the business details of multi-sign transfer, safety fund and expense collection proposal.
+// 定义多签转账和安全基金提案的业务详情。 / Define the business details of multi-sign transfer and safety fund proposals.
 
 /// 多签转账模块写入 ProposalWithDetail.businessDetails 的键名。 / The multi-sign transfer module writes the key name of ProposalWithDetail.businessDetails.
 class MultisigTransferProposalDetailKeys {
@@ -56,7 +56,6 @@ class MultisigTransferProposalDetailKeys {
 
   static const transfer = 'multisig-transfer.transfer';
   static const safetyFund = 'multisig-transfer.safety-fund';
-  static const sweep = 'multisig-transfer.sweep';
 }
 
 /// 多签转账提案链上数据。 / Multi-sign the data on the transfer proposal chain.
@@ -116,25 +115,6 @@ class SafetyFundProposalInfo {
   final String beneficiary; // CC58
   final BigInt amountFen;
   final String remark;
-  final String proposer; // CC58
-  final int? status;
-}
-
-/// 手续费划转提案详情（从 SweepProposalActions 存储解码）。 / Transfer the details of the proposal to the handling fee (store and decode from SweepProposalActions).
-class SweepProposalInfo {
-  const SweepProposalInfo({
-    required this.proposalId,
-    required this.actorCidNumber,
-    required this.institutionAccountId,
-    required this.amountFen,
-    required this.proposer,
-    this.status,
-  });
-
-  final BigInt proposalId;
-  final String actorCidNumber;
-  final Uint8List institutionAccountId;
-  final BigInt amountFen;
   final String proposer; // CC58
   final int? status;
 }
@@ -503,7 +483,6 @@ class VoteCheckTarget {
 /// 一种可发起的提案。 / A proposal that can be launched.
 enum ProposalKind {
   transfer, // 转账(资金,proposal/transaction → MultisigTransferPage) / Transfer (funds, proposal/transaction → MultisigTransferPage)
-  feeTransfer, // 手续费划转/归集到主账户(资金,proposal/transaction → SweepToMainPage) / Handling fee transfer/collection to main account (funds, proposal/transaction → SweepToMainPage)
   safetyFundTransfer, // 安全基金转账(资金,仅国家储委会) / Safety fund transfer (funds, only the National Reserve Committee)
   adminsChange, // 跨业务动作标识，实际实现由所属业务包提供。 / Cross-business action identification, the actual implementation is provided by the affiliated business package.
   resolutionIssuance, // 决议发行(占位) / Release of resolutions (occupy)
@@ -615,7 +594,6 @@ class ProposalCapabilityRegistry {
 
   static const Set<String> _jointGovernanceCodes = {'NRC', 'PRC'};
   static const Set<String> _destroyGovernanceCodes = {'NRC', 'PRC', 'PRB'};
-  static const Set<String> _sweepCodes = {'NRC', 'PRB'};
   static const Set<String> _legislationProposerCodes = {
     'NRP',
     'NED',
@@ -634,15 +612,6 @@ class ProposalCapabilityRegistry {
       voteEngine: 'InternalVote',
       allows: (subject) => true,
     ),
-    ProposalCapability(
-      kind: ProposalKind.feeTransfer,
-      enabled: true,
-      pallet: 'Multisig',
-      call: 'propose_sweep_to_main',
-      voteEngine: 'InternalVote',
-      allows: (subject) => _sweepCodes.contains(subject.orgCode),
-    ),
-
     ProposalCapability(
       kind: ProposalKind.safetyFundTransfer,
       enabled: true,
@@ -1940,24 +1909,6 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
             context,
             () => context.read<GovernanceNavigation>().payment(
               InstitutionPayment.transfer,
-              institution: widget.institution,
-              icon: widget.icon,
-              badgeColor: widget.badgeColor,
-              adminWallets: widget.adminWallets,
-            ),
-          ),
-        );
-      case ProposalKind.feeTransfer:
-        return _typeCard(
-          Icons.account_balance_wallet_outlined,
-          '手续费划转',
-          '从机构费用账户向本机构主账户划转手续费',
-          AppTheme.info,
-          enabled,
-          () => _checkAndOpenProposal(
-            context,
-            () => context.read<GovernanceNavigation>().payment(
-              InstitutionPayment.sweep,
               institution: widget.institution,
               icon: widget.icon,
               badgeColor: widget.badgeColor,
@@ -3265,7 +3216,7 @@ class _ProposalViewState extends State<ProposalTab> {
     if (govInfo != null) return govInfo;
     final rows = institutionAccountIdRows(inst);
     if (rows.length < 2) {
-      throw StateError('机构账户集合缺少主账户或费用账户: ${inst.cidNumber}');
+      throw StateError('机构账户集合缺少主账户或公民付账户: ${inst.cidNumber}');
     }
     final main = rows.first.accountId;
     final fee = rows[1].accountId;
@@ -3278,7 +3229,7 @@ class _ProposalViewState extends State<ProposalTab> {
       shortNameEn: inst.shortNameEn,
       cidNumber: inst.cidNumber,
       orgType: inst.orgType,
-      accounts: InstitutionAccounts(mainAccountId: main, feeAccountId: fee),
+      accounts: InstitutionAccounts(mainAccountId: main, payAccountId: fee),
       adminCode: inst.orgCode,
     );
   }
@@ -3701,7 +3652,6 @@ class _ProposalViewState extends State<ProposalTab> {
     return switch (item.summary.iconKind) {
       'transfer' => Icons.send_outlined,
       'safety_fund' => Icons.health_and_safety_outlined,
-      'sweep' => Icons.account_balance_wallet_outlined,
       'create_multisig' => Icons.group_add,
       'close_multisig' => Icons.group_remove,
       'runtime_upgrade' => Icons.arrow_upward,
@@ -5151,8 +5101,6 @@ class LocalProposalSummary {
         proposal.businessDetails[MultisigTransferProposalDetailKeys.transfer];
     final safetyFund =
         proposal.businessDetails[MultisigTransferProposalDetailKeys.safetyFund];
-    final sweep =
-        proposal.businessDetails[MultisigTransferProposalDetailKeys.sweep];
 
     String title;
     String subtitle;
@@ -5169,11 +5117,6 @@ class LocalProposalSummary {
       listSubtitle = '安全基金转账 ${formatFen(safetyFund.amountFen)} 元';
       subtitle = '$listSubtitle · $status';
       iconKind = 'safety_fund';
-    } else if (sweep is SweepProposalInfo) {
-      title = '手续费划转 $displayId';
-      listSubtitle = '手续费划转 ${formatFen(sweep.amountFen)} 元';
-      subtitle = '$listSubtitle · $status';
-      iconKind = 'sweep';
     } else if (proposal.runtimeUpgradeDetail != null) {
       title = '协议升级 $displayId';
       listSubtitle = '协议升级';
@@ -5564,7 +5507,6 @@ class ProposalDetailSnapshot {
     final business = proposal.businessDetails;
     final transfer = business[MultisigTransferProposalDetailKeys.transfer];
     final fund = business[MultisigTransferProposalDetailKeys.safetyFund];
-    final sweep = business[MultisigTransferProposalDetailKeys.sweep];
     final String kind;
     final Map<String, Object?> detail;
     if (upgrade != null) {
@@ -5609,18 +5551,6 @@ class ProposalDetailSnapshot {
         'remark': fund.remark,
         'proposer': fund.proposer,
         'status': fund.status,
-      };
-    } else if (sweep is SweepProposalInfo) {
-      kind = 'sweep';
-      detail = {
-        'kind': kind,
-        'actor_cid_number': sweep.actorCidNumber,
-        'institution_account_id': citizenAccountIdFromBytes(
-          sweep.institutionAccountId,
-        ),
-        'amount_fen': sweep.amountFen.toString(),
-        'proposer': sweep.proposer,
-        'status': sweep.status,
       };
     } else {
       return null;

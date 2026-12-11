@@ -10,7 +10,6 @@ import 'package:citizen_citizen/proposal.dart'
         ProposalContext,
         ProposalWithDetail,
         SafetyFundProposalInfo,
-        SweepProposalInfo,
         TransferProposalInfo;
 import 'package:citizen_multisig/detail.dart'
     show MultisigTransferDetailPage, MultisigTransferKind;
@@ -39,16 +38,9 @@ class MultisigTransferProposalAdapter {
     return detail is SafetyFundProposalInfo ? detail : null;
   }
 
-  static SweepProposalInfo? _sweep(ProposalWithDetail proposal) {
-    final detail =
-        proposal.businessDetails[MultisigTransferProposalDetailKeys.sweep];
-    return detail is SweepProposalInfo ? detail : null;
-  }
-
   static bool matches(ProposalWithDetail proposal) {
     return _transfer(proposal) != null ||
-        _safetyFund(proposal) != null ||
-        _sweep(proposal) != null;
+        _safetyFund(proposal) != null;
   }
 
   static String? title(ProposalWithDetail proposal, String proposalId) {
@@ -57,9 +49,6 @@ class MultisigTransferProposalAdapter {
     }
     if (_safetyFund(proposal) != null) {
       return '安全基金转账 $proposalId';
-    }
-    if (_sweep(proposal) != null) {
-      return '手续费划转 $proposalId';
     }
     return null;
   }
@@ -73,10 +62,6 @@ class MultisigTransferProposalAdapter {
     if (safetyFund != null) {
       return '安全基金转账 ${formatFen(safetyFund.amountFen)} 元 · $status';
     }
-    final sweep = _sweep(proposal);
-    if (sweep != null) {
-      return '手续费划转 ${formatFen(sweep.amountFen)} 元 · $status';
-    }
     return null;
   }
 
@@ -89,10 +74,6 @@ class MultisigTransferProposalAdapter {
     if (safetyFund != null) {
       return '安全基金转账 ${formatFen(safetyFund.amountFen)} 元';
     }
-    final sweep = _sweep(proposal);
-    if (sweep != null) {
-      return '手续费划转 ${formatFen(sweep.amountFen)} 元';
-    }
     return null;
   }
 
@@ -102,9 +83,6 @@ class MultisigTransferProposalAdapter {
     }
     if (_safetyFund(proposal) != null) {
       return Icons.health_and_safety_outlined;
-    }
-    if (_sweep(proposal) != null) {
-      return Icons.account_balance_wallet_outlined;
     }
     return null;
   }
@@ -149,7 +127,6 @@ class MultisigTransferProposalAdapter {
     final transferKind = switch (kind) {
       'transfer' => MultisigTransferKind.transfer,
       'safety_fund' => MultisigTransferKind.safetyFund,
-      'sweep' => MultisigTransferKind.sweep,
       _ => null,
     };
     if (transferKind == null) return;
@@ -177,9 +154,6 @@ class MultisigTransferProposalAdapter {
     }
     if (_safetyFund(proposal) != null) {
       return MultisigTransferKind.safetyFund;
-    }
-    if (_sweep(proposal) != null) {
-      return MultisigTransferKind.sweep;
     }
     return null;
   }

@@ -22,7 +22,6 @@ import 'package:citizen_citizen/proposal.dart'
         ProposalVoteActions,
         ProposalVoteProgress,
         SafetyFundProposalInfo,
-        SweepProposalInfo,
         TransferProposalInfo,
         proposalReadStage,
         readProposalBlock;
@@ -33,7 +32,7 @@ import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_system/sign.dart';
 import 'package:language/language.dart';
 
-// 展示转账、安全基金或归集提案详情，协调就绪、刷新和投票。 / Display the details of the transfer, safety fund or collection proposal, and coordinate readiness, refresh and voting.
+// 展示转账和安全基金提案详情，协调就绪、刷新和投票。 / Display the details of the transfer and safety fund proposals, and coordinate readiness, refresh and voting.
 
 /// 详情页展示/投票的三种提案类型。 / Three types of proposals displayed/voted on the details page.
 ///
@@ -47,8 +46,6 @@ enum MultisigTransferKind {
   /// 安全基金转账提案（propose_safety_fund_transfer, pallet=17 call=1）。 / Safety fund transfer proposal (propose_safety_fund_transfer, pallet=17 call=1).
   safetyFund,
 
-  /// 手续费划转提案（propose_sweep_to_main, pallet=17 call=2）。 / Transfer of handling fee proposal (propose_sweep_to_main, pallet=17 call=2).
-  sweep,
 }
 
 /// 转账提案详情页：展示提案信息、投票进度、合格选民投票明细及投票操作。 / Transfer proposal details page: shows proposal information, voting progress, voting details of qualified voters and voting operations.
@@ -129,7 +126,6 @@ class _MultisigTransferDetailPageState
   // 提案详情（从链上读取）— 按 kind 使用对应字段，其余字段为 null。 / Proposal details (read from the chain) - use the corresponding field by kind, and the rest of the fields are null.
   TransferProposalInfo? _transferInfo;
   SafetyFundProposalInfo? _safetyFundInfo;
-  SweepProposalInfo? _sweepInfo;
   bool _remarkExpanded = false;
 
   // ──── kind 相关常量 ──── / ──── kind related constant ────
@@ -141,8 +137,7 @@ class _MultisigTransferDetailPageState
         return 'transfer';
       case MultisigTransferKind.safetyFund:
         return 'safety_fund';
-      case MultisigTransferKind.sweep:
-        return 'sweep';
+
     }
   }
 
@@ -153,8 +148,7 @@ class _MultisigTransferDetailPageState
         return '转账提案';
       case MultisigTransferKind.safetyFund:
         return '安全基金转账提案';
-      case MultisigTransferKind.sweep:
-        return '手续费划转提案';
+
     }
   }
 
@@ -261,7 +255,6 @@ class _MultisigTransferDetailPageState
       // 不同 kind 写在不同的 storage map： / Different kinds are written in different storage maps:
       //   transfer   → VotingEngine.ProposalData（带 multisig tag） / Transfer → VotingEngine.ProposalData (with multisig tag)
       //   safetyFund → Multisig.SafetyFundProposalActions
-      //   sweep      → Multisig.SweepProposalActions
       final detailFuture = widget.resolveVoteContext == null
           ? switch (widget.kind) {
               MultisigTransferKind.transfer => reads.fetchProposalAction(
@@ -270,14 +263,11 @@ class _MultisigTransferDetailPageState
               MultisigTransferKind.safetyFund => reads.fetchSafetyFundAction(
                 widget.proposalId,
               ),
-              MultisigTransferKind.sweep => reads.fetchSweepAction(
-                widget.proposalId,
-              ),
+
             }
           : Future.value(switch (widget.kind) {
               MultisigTransferKind.transfer => _transferInfo,
               MultisigTransferKind.safetyFund => _safetyFundInfo,
-              MultisigTransferKind.sweep => _sweepInfo,
             });
 
       // 并行加载提案快照、提案状态、投票计数、提案详情。 / Load the proposal snapshot, proposal status, vote count and proposal details in parallel.
@@ -367,7 +357,6 @@ class _MultisigTransferDetailPageState
         _selectedVoteWallet = votable.isNotEmpty ? votable.first : null;
         _transferInfo = null;
         _safetyFundInfo = null;
-        _sweepInfo = null;
         switch (widget.kind) {
           case MultisigTransferKind.transfer:
             _transferInfo = detail as TransferProposalInfo?;
@@ -375,9 +364,7 @@ class _MultisigTransferDetailPageState
           case MultisigTransferKind.safetyFund:
             _safetyFundInfo = detail as SafetyFundProposalInfo?;
             break;
-          case MultisigTransferKind.sweep:
-            _sweepInfo = detail as SweepProposalInfo?;
-            break;
+
         }
         _loading = false;
         _error = null;
@@ -428,7 +415,6 @@ class _MultisigTransferDetailPageState
         _selectedVoteWallet = votable.isNotEmpty ? votable.first : null;
         _transferInfo = null;
         _safetyFundInfo = null;
-        _sweepInfo = null;
         switch (widget.kind) {
           case MultisigTransferKind.transfer:
             _transferInfo = detail as TransferProposalInfo?;
@@ -436,9 +422,7 @@ class _MultisigTransferDetailPageState
           case MultisigTransferKind.safetyFund:
             _safetyFundInfo = detail as SafetyFundProposalInfo?;
             break;
-          case MultisigTransferKind.sweep:
-            _sweepInfo = detail as SweepProposalInfo?;
-            break;
+
         }
         _loading = false;
         _error = null;
@@ -503,18 +487,6 @@ class _MultisigTransferDetailPageState
         'status': detail.status,
       };
     }
-    if (detail is SweepProposalInfo) {
-      return {
-        'kind': 'sweep',
-        'actor_cid_number': detail.actorCidNumber,
-        'institution_account_id': citizenAccountIdFromBytes(
-          detail.institutionAccountId,
-        ),
-        'amount_fen': detail.amountFen.toString(),
-        'proposer': detail.proposer,
-        'status': detail.status,
-      };
-    }
     return const {};
   }
 
@@ -554,27 +526,6 @@ class _MultisigTransferDetailPageState
         amountFen: amountFen,
         remark: detail['remark']?.toString() ?? '',
         proposer: detail['proposer']?.toString() ?? '',
-        status: snapshot.status,
-      );
-    }
-    if (kind == 'sweep') {
-      final amountFen = BigInt.tryParse(detail['amount_fen']?.toString() ?? '');
-      final actorCidNumber = detail['actor_cid_number']?.toString();
-      final institutionAccountId = detail['institution_account_id']?.toString();
-      final proposer = detail['proposer']?.toString();
-      if (amountFen == null ||
-          actorCidNumber == null ||
-          institutionAccountId == null ||
-          proposer == null ||
-          proposer.isEmpty) {
-        return null;
-      }
-      return SweepProposalInfo(
-        proposalId: snapshot.proposalId,
-        actorCidNumber: actorCidNumber,
-        institutionAccountId: citizenAccountIdBytes(institutionAccountId),
-        amountFen: amountFen,
-        proposer: proposer,
         status: snapshot.status,
       );
     }
@@ -1041,8 +992,7 @@ class _MultisigTransferDetailPageState
         return _transferInfo?.proposer;
       case MultisigTransferKind.safetyFund:
         return _safetyFundInfo?.proposer;
-      case MultisigTransferKind.sweep:
-        return _sweepInfo?.proposer;
+
     }
   }
 
@@ -1082,8 +1032,7 @@ class _MultisigTransferDetailPageState
         return _buildTransferRows();
       case MultisigTransferKind.safetyFund:
         return _buildSafetyFundRows();
-      case MultisigTransferKind.sweep:
-        return _buildSweepRows();
+
     }
   }
 
@@ -1130,20 +1079,6 @@ class _MultisigTransferDetailPageState
     rows
       ..add(Divider(height: AppLayout.scaledValue(20)))
       ..add(_buildRemarkRow(info?.remark ?? ''));
-    return rows;
-  }
-
-  /// 手续费划转：机构简称 + 划转金额 + 目标（机构主账户），无备注、无收款地址。 / Transfer of handling fee: abbreviation of the institution + transfer amount + target (main account of the institution), no note, no collection address.
-  List<Widget> _buildSweepRows() {
-    final info = _sweepInfo;
-    final rows = <Widget>[_buildInfoRow('机构简称', widget.institution.shortName)];
-    if (info != null) {
-      rows
-        ..add(Divider(height: AppLayout.scaledValue(20)))
-        ..add(_buildInfoRow('划转金额', '${formatFen(info.amountFen)} 元'))
-        ..add(Divider(height: AppLayout.scaledValue(20)))
-        ..add(_buildInfoRow('划转路径', '手续费账户 → 机构主账户'));
-    }
     return rows;
   }
 

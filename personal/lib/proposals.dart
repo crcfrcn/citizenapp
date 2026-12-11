@@ -730,7 +730,6 @@ class PersonalProposalHistoryService {
   /// - per-mgmt + 0 → create (Personal::propose_create)
   /// - per-mgmt + 1 → close  (Personal::propose_close)
   /// - multisig → transfer (Multisig::propose_transfer)
-  /// 个人多签不会触发 safety_fund/sweep,无需识别。 / Multiple personal signatures will not trigger safety_fund/sweep, no need to identify.
   String? _decodeActionFromProposalData(Uint8List raw) {
     try {
       final (length, lenSize) = _decodeCompact(raw, 0);

@@ -271,7 +271,7 @@ void _registerDuress() {
       fullName: '测试清算行',
       shortName: '',
       mainAccountId: '0x${'aa' * 32}',
-      feeAccountId: '0x${'bb' * 32}',
+      payAccountId: '0x${'bb' * 32}',
       peerId: 'synthetic-clearing-peer',
       rpcDomain: 'clearing.example',
       rpcPort: 443,

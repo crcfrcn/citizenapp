@@ -37,13 +37,13 @@ const _accountB =
     '0x2222222222222222222222222222222222222222222222222222222222222222';
 const _mainAccountId =
     '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const _feeAccountId =
+const _payAccountId =
     '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 ClearingBankBindingSnapshot _snapshot({
   required String cidNumber,
   String mainAccountId = _mainAccountId,
-  String feeAccountId = _feeAccountId,
+  String payAccountId = _payAccountId,
   String rpcDomain = '127.0.0.1',
 }) {
   return ClearingBankBindingSnapshot(
@@ -51,7 +51,7 @@ ClearingBankBindingSnapshot _snapshot({
     fullName: '测试清算行',
     shortName: '测试清算行',
     mainAccountId: mainAccountId,
-    feeAccountId: feeAccountId,
+    payAccountId: payAccountId,
     peerId: '12D3KooWTest',
     rpcDomain: rpcDomain,
     rpcPort: 9944,
@@ -185,7 +185,7 @@ void _registerPrefs() {
       expect(snapshot!.cidNumber, 'GD001-SCB05-000000001-2026');
       expect(snapshot.wssUrl, 'wss://127.0.0.1:9944');
       expect(snapshot.mainAccountId, _mainAccountId);
-      expect(snapshot.feeAccountId, _feeAccountId);
+      expect(snapshot.payAccountId, _payAccountId);
     });
 
     // 端点经过持久化再读取仍须保持WSS，本机和局域网不提供明文例外。 / WSS must still be maintained after persistent re-reading of endpoints, and no light text exceptions are provided on the local machine and the local area network.
@@ -215,7 +215,7 @@ void _registerPrefs() {
       });
     }
 
-    test('缺少费用账户的旧快照必须拒绝', () async {
+    test('缺少公民付账户的旧快照必须拒绝', () async {
       SharedPreferences.setMockInitialValues({
         'clearing_bank_binding_$_accountA':
             '{"cid_number":"GD001-SCB05-000000001-2026",'
@@ -479,7 +479,7 @@ void _registerSettings() {
         fullName: bank.fullName,
         shortName: '',
         mainAccountId: accountId.substring(2),
-        feeAccountId: accountId.substring(2),
+        payAccountId: accountId.substring(2),
         peerId: bank.endpoint.peerId,
         rpcDomain: bank.endpoint.rpcDomain,
         rpcPort: bank.endpoint.rpcPort,

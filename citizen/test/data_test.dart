@@ -14,7 +14,7 @@ import 'package:citizen_citizen/data.dart'
         deriveInstitutionAccountIdByName,
         deriveInstitutionClearingAccountId,
         deriveInstitutionCustomAccountId,
-        deriveInstitutionFeeAccountId,
+        deriveInstitutionPayAccountId,
         deriveInstitutionMainAccountId,
         kOpHe,
         kOpSafetyFund,
@@ -22,7 +22,7 @@ import 'package:citizen_citizen/data.dart'
         isForbiddenAccountName,
         kReservedAccountNames,
         kReservedNameFcsf,
-        kReservedNameFee,
+        kReservedNamePay,
         kReservedNameHe,
         kReservedNameMain,
         kReservedNameSafetyFund;
@@ -85,8 +85,8 @@ Uint8List _deriveForVector(Map<String, dynamic> v) {
         testCitizenNetwork,
         v['cid_number'] as String,
       );
-    case 'InstitutionFee':
-      return deriveInstitutionFeeAccountId(
+    case 'InstitutionPay':
+      return deriveInstitutionPayAccountId(
         testCitizenNetwork,
         v['cid_number'] as String,
       );
@@ -158,16 +158,16 @@ void _registerAccounts() {
       );
     });
 
-    test('国家储委会费用账户 OP_FEE', () {
+    test('国家储委会公民付账户 OP_PAY', () {
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionFeeAccountId(testCitizenNetwork, nrcCid),
+          deriveInstitutionPayAccountId(testCitizenNetwork, nrcCid),
         ),
         nrcFee,
       );
     });
 
-    test('中枢省主账户 / 费用账户', () {
+    test('中枢省主账户 / 公民付账户', () {
       expect(
         citizenAccountIdFromBytes(
           deriveInstitutionMainAccountId(testCitizenNetwork, prcCid),
@@ -176,13 +176,13 @@ void _registerAccounts() {
       );
       expect(
         citizenAccountIdFromBytes(
-          deriveInstitutionFeeAccountId(testCitizenNetwork, prcCid),
+          deriveInstitutionPayAccountId(testCitizenNetwork, prcCid),
         ),
         prcFee,
       );
     });
 
-    test('名字路由:主账户/费用账户与显式派生一致', () {
+    test('名字路由:主账户/公民付账户与显式派生一致', () {
       expect(
         citizenAccountIdFromBytes(
           deriveInstitutionAccountIdByName(
@@ -198,7 +198,7 @@ void _registerAccounts() {
           deriveInstitutionAccountIdByName(
             testCitizenNetwork,
             nrcCid,
-            kReservedNameFee,
+            kReservedNamePay,
           ),
         ),
         nrcFee,

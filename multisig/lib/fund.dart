@@ -213,8 +213,8 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
         return;
       }
       final balanceBlockedReason =
-          await MultisigTransferBalanceGuard.checkInstitutionFeeAccountBalance(
-            feeAccountId: widget.institution.accounts.feeAccountId,
+          await MultisigTransferBalanceGuard.checkInstitutionPayAccountBalance(
+            payAccountId: widget.institution.accounts.payAccountId,
             actionLabel: '发起安全基金转账提案',
             additionalDebitFen: feeFen,
             fees: fees,

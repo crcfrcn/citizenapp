@@ -18,8 +18,8 @@ const int kOpName = 0x00;
 /// 所有机构主账户 · payload = cid_number。 / All institutions main account · payload = cid_number.
 const int kOpMain = 0x01;
 
-/// 所有机构费用账户 · payload = cid_number。 / All institutions fee account · payload = cid_number.
-const int kOpFee = 0x02;
+/// 所有机构公民付账户 · payload = cid_number。 / All institutions Citizen Pay account · payload = cid_number.
+const int kOpPay = 0x02;
 
 /// 永久质押(制度专属)· payload = cid_number。 / Permanent staking (system exclusive) · payload = cid_number.
 const int kOpStake = 0x03;
@@ -65,13 +65,13 @@ Uint8List deriveInstitutionMainAccountId(
   payload: utf8.encode(cidNumber),
 );
 
-/// 机构费用账户 id(OP_FEE,payload = cid_number,不含名字)。 / Institution fee account id (OP_FEE, payload = cid_number, without name).
-Uint8List deriveInstitutionFeeAccountId(
+/// 机构公民付账户 id(OP_PAY,payload = cid_number,不含名字)。 / Institution Citizen Pay account id (OP_PAY, payload = cid_number, without name).
+Uint8List deriveInstitutionPayAccountId(
   CitizenNetwork network,
   String cidNumber,
 ) => deriveAccountId(
   network: network,
-  opTag: kOpFee,
+  opTag: kOpPay,
   payload: utf8.encode(cidNumber),
 );
 
@@ -120,7 +120,7 @@ Uint8List deriveInstitutionAccountIdByName(
   }
   final (int opTag, bool appendName) = switch (accountName) {
     kReservedNameMain => (kOpMain, false),
-    kReservedNameFee => (kOpFee, false),
+    kReservedNamePay => (kOpPay, false),
     kReservedNameStake => (kOpStake, false),
     kReservedNameSafetyFund => (kOpSafetyFund, false),
     kReservedNameHe => (kOpHe, false),
@@ -144,8 +144,8 @@ Uint8List deriveInstitutionAccountIdByName(
 /// 主账户（强制默认账户）。 / Main account (forced default account).
 const String kReservedNameMain = '主账户';
 
-/// 费用账户（强制默认账户）。 / Fee account (forced default account).
-const String kReservedNameFee = '费用账户';
+/// 公民付账户（强制默认账户）。 / Citizen Pay account (forced default account).
+const String kReservedNamePay = '公民付账户';
 
 /// 永久质押（制度专属，禁止自定义）。 / Permanent staking (exclusive to the system, no customization).
 const String kReservedNameStake = '永久质押';
@@ -165,7 +165,7 @@ const String kReservedNameFcsf = '联邦公民安全基金';
 /// 全部 7 个受限保留名。 / All 7 restricted reserved names.
 const List<String> kReservedAccountNames = <String>[
   kReservedNameMain,
-  kReservedNameFee,
+  kReservedNamePay,
   kReservedNameStake,
   kReservedNameSafetyFund,
   kReservedNameHe,
@@ -191,7 +191,7 @@ bool isForbiddenAccountName(String name) {
 bool isRegistrableCustomName(String name) {
   return name.isNotEmpty &&
       name != kReservedNameMain &&
-      name != kReservedNameFee &&
+      name != kReservedNamePay &&
       !isForbiddenAccountName(name);
 }
 

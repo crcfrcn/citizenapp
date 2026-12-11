@@ -93,7 +93,7 @@ void _registerInfo() {
       adminCode: 'CGOV',
       accounts: InstitutionAccounts(
         mainAccountId: address,
-        feeAccountId: '0x${'12' * 32}',
+        payAccountId: '0x${'12' * 32}',
       ),
     );
     expect(institution.cidNumber, cidNumber);
@@ -114,7 +114,7 @@ void _registerInfo() {
       adminCode: code,
       accounts: InstitutionAccounts(
         mainAccountId: '0x${'31' * 32}',
-        feeAccountId: '0x${'32' * 32}',
+        payAccountId: '0x${'32' * 32}',
       ),
     );
 
@@ -145,7 +145,7 @@ void _registerInfo() {
         adminCode: code,
         accounts: InstitutionAccounts(
           mainAccountId: accountId,
-          feeAccountId: '0x${'fe' * 32}',
+          payAccountId: '0x${'fe' * 32}',
         ),
       );
     }
@@ -169,7 +169,6 @@ void _registerInfo() {
       final result = kinds(subject);
       expect(subject.cidNumber, 'LN001-NRC0G-944805165-2026');
       expect(result, contains(ProposalKind.transfer));
-      expect(result, contains(ProposalKind.feeTransfer));
       expect(result, contains(ProposalKind.safetyFundTransfer));
       expect(result, contains(ProposalKind.resolutionIssuance));
       expect(result, contains(ProposalKind.runtimeUpgrade));
@@ -185,7 +184,6 @@ void _registerInfo() {
       expect(subject.cidNumber, 'GD001-CREG0-123456789-2026');
       expect(result, contains(ProposalKind.transfer));
       expect(result, isNot(contains(ProposalKind.adminsChange)));
-      expect(result, isNot(contains(ProposalKind.feeTransfer)));
       expect(result, isNot(contains(ProposalKind.runtimeUpgrade)));
     });
 
@@ -1053,7 +1051,7 @@ void _registerPageTests() {
       adminCode: 'CREG',
       accounts: const InstitutionAccounts(
         mainAccountId: _adminAccountId,
-        feeAccountId: _fcsfAccountId,
+        payAccountId: _fcsfAccountId,
       ),
       internalThresholdOverride: 2,
     );
@@ -1770,7 +1768,7 @@ void _registerServiceTests() {
       adminCode: 'NRC',
       accounts: InstitutionAccounts(
         mainAccountId: testCitizenAccountId,
-        feeAccountId: testCitizenAccountId,
+        payAccountId: testCitizenAccountId,
       ),
     );
     expect(

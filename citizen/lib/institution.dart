@@ -9,9 +9,9 @@ import 'package:citizen_chain/balance.dart';
 import 'package:citizen_citizen/data.dart'
     show
         deriveInstitutionAccountIdByName,
-        deriveInstitutionFeeAccountId,
+        deriveInstitutionPayAccountId,
         deriveInstitutionMainAccountId,
-        kReservedNameFee,
+        kReservedNamePay,
         kReservedNameHe,
         kReservedNameMain,
         kReservedNameSafetyFund,
@@ -953,13 +953,13 @@ class OrgType {
 
 /// 治理机构及多签账户的制度账户集合。 / A collection of institutional accounts of governance institutions and multi-signed accounts.
 ///
-/// 内置治理机构没有笼统的 `account`；链端按主账户、费用账户、 / There is no general `account` in the built-in governance institution; the chain end is based on the main account, fee account,
+/// 内置治理机构没有笼统的 `account`；链端按主账户、公民付账户、 / There is no general `account` in the built-in governance institution; the chain end is based on the main account, Citizen Pay account,
 /// 国家储委会安全基金/两和基金账户、省储行永久质押账户分别建模。 / Model the National Reserve Committee safety fund and Reconciliation Fund accounts and the Provincial Reserve Bank permanent-staking accounts separately.
-/// 所有机构强制具有主账户与费用账户；个人多签不使用本类型。 / All institutions are required to have a main account and a fee account; individuals do not use this type for multiple signatures.
+/// 所有机构强制具有主账户与公民付账户；个人多签不使用本类型。 / All institutions are required to have a main account and a Citizen Pay account; individuals do not use this type for multiple signatures.
 class InstitutionAccounts {
   const InstitutionAccounts({
     required this.mainAccountId,
-    required this.feeAccountId,
+    required this.payAccountId,
     this.safetyFundAccountId,
     this.heAccountId,
     this.stakeAccountId,
@@ -968,8 +968,8 @@ class InstitutionAccounts {
   /// 主账户 AccountId（规范形式：小写 `0x` + 64 位十六进制）。 / Main account AccountId (standard form: lowercase `0x` + 64-bit hexadecimal).
   final String mainAccountId;
 
-  /// 费用账户 AccountId hex；所有机构强制存在。 / Fee account AccountId hex; all institutions are required to exist.
-  final String feeAccountId;
+  /// 公民付账户 AccountId hex；所有机构强制存在。 / Citizen Pay account AccountId hex; all institutions are required to exist.
+  final String payAccountId;
 
   /// 安全基金账户 AccountId hex；仅国家储委会存在。 / Safety fund account AccountId hex; only the National Reserve Committee exists.
   final String? safetyFundAccountId;
@@ -1811,7 +1811,7 @@ List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
   if (baked != null) {
     final rows = <InstitutionAccountRow>[
       _rowFromAccountId(network, kReservedNameMain, baked.mainAccountId),
-      _rowFromAccountId(network, kReservedNameFee, baked.feeAccountId),
+      _rowFromAccountId(network, kReservedNamePay, baked.payAccountId),
     ];
     final safety = baked.safetyFundAccountId;
     if (safety != null) {
@@ -1838,16 +1838,16 @@ List<InstitutionAccountRow> institutionAccountIdRows(Institution inst) {
       accountAddress: citizenCc58FromAccountIdBytes(network, main),
     ),
   );
-  final feeId = deriveInstitutionFeeAccountId(network, inst.cidNumber);
+  final payId = deriveInstitutionPayAccountId(network, inst.cidNumber);
   rows.add(
     InstitutionAccountRow(
-      label: kReservedNameFee,
-      accountId: citizenAccountIdFromBytes(feeId),
-      accountAddress: citizenCc58FromAccountIdBytes(network, feeId),
+      label: kReservedNamePay,
+      accountId: citizenAccountIdFromBytes(payId),
+      accountAddress: citizenCc58FromAccountIdBytes(network, payId),
     ),
   );
   for (final name in inst.accountNames) {
-    if (name.isEmpty || name == kReservedNameMain || name == kReservedNameFee) {
+    if (name.isEmpty || name == kReservedNameMain || name == kReservedNamePay) {
       continue;
     }
     final id = deriveInstitutionAccountIdByName(network, inst.cidNumber, name);
@@ -2250,7 +2250,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
   InstitutionInfo _infoFromInstitution(Institution inst) {
     final rows = institutionAccountIdRows(inst);
     if (rows.length < 2) {
-      throw StateError('机构账户集合缺少主账户或费用账户: ${inst.cidNumber}');
+      throw StateError('机构账户集合缺少主账户或公民付账户: ${inst.cidNumber}');
     }
     final main = rows.first.accountId;
     final fee = rows[1].accountId;
@@ -2263,7 +2263,7 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
       shortNameEn: inst.shortNameEn,
       cidNumber: inst.cidNumber,
       orgType: inst.orgType,
-      accounts: InstitutionAccounts(mainAccountId: main, feeAccountId: fee),
+      accounts: InstitutionAccounts(mainAccountId: main, payAccountId: fee),
       adminCode: inst.orgCode,
     );
   }

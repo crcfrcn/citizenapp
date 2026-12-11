@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:citizen_citizen/data.dart'
-    show deriveInstitutionFeeAccountId, deriveInstitutionMainAccountId;
+    show deriveInstitutionPayAccountId, deriveInstitutionMainAccountId;
 import 'package:citizen_citizen/institution.dart'
     show Institution, InstitutionRepository;
 import 'package:citizen_system/format.dart';
@@ -87,8 +87,8 @@ class ClearingBankCandidate {
     deriveInstitutionMainAccountId(network, cidNumber),
   );
 
-  String get feeAccountId => citizenAccountIdFromBytes(
-    deriveInstitutionFeeAccountId(network, cidNumber),
+  String get payAccountId => citizenAccountIdFromBytes(
+    deriveInstitutionPayAccountId(network, cidNumber),
   );
 }
 
@@ -392,7 +392,7 @@ class ClearingBankBindingSnapshot {
     required this.fullName,
     required this.shortName,
     required this.mainAccountId,
-    required this.feeAccountId,
+    required this.payAccountId,
     required this.peerId,
     required this.rpcDomain,
     required this.rpcPort,
@@ -404,7 +404,7 @@ class ClearingBankBindingSnapshot {
   final String fullName;
   final String shortName;
   final String mainAccountId;
-  final String feeAccountId;
+  final String payAccountId;
   final String peerId;
   final String rpcDomain;
   final int rpcPort;
@@ -426,7 +426,7 @@ class ClearingBankBindingSnapshot {
     'full_name': fullName,
     'short_name': shortName,
     'main_account_id': mainAccountId,
-    'fee_account_id': feeAccountId,
+    'pay_account_id': payAccountId,
     'peer_id': peerId,
     'rpc_domain': rpcDomain,
     'rpc_port': rpcPort,
@@ -440,7 +440,7 @@ class ClearingBankBindingSnapshot {
       fullName: (json['full_name'] as String?) ?? '',
       shortName: (json['short_name'] as String?) ?? '',
       mainAccountId: (json['main_account_id'] as String?) ?? '',
-      feeAccountId: (json['fee_account_id'] as String?) ?? '',
+      payAccountId: (json['pay_account_id'] as String?) ?? '',
       peerId: (json['peer_id'] as String?) ?? '',
       rpcDomain: (json['rpc_domain'] as String?) ?? '',
       rpcPort: (json['rpc_port'] as num?)?.toInt() ?? 0,
@@ -499,7 +499,7 @@ class ClearingBankPrefs {
       final snapshot = ClearingBankBindingSnapshot.fromJson(json);
       if (snapshot.cidNumber.isEmpty ||
           snapshot.mainAccountId.isEmpty ||
-          snapshot.feeAccountId.isEmpty ||
+          snapshot.payAccountId.isEmpty ||
           snapshot.rpcDomain.isEmpty ||
           snapshot.rpcPort <= 0) {
         return null;
@@ -878,7 +878,7 @@ class _BindClearingBankPageState extends State<BindClearingBankPage> {
             fullName: bank.fullName,
             shortName: bank.shortName ?? '',
             mainAccountId: bank.mainAccountId.substring(2),
-            feeAccountId: bank.feeAccountId.substring(2),
+            payAccountId: bank.payAccountId.substring(2),
             peerId: endpoint.peerId,
             rpcDomain: endpoint.rpcDomain,
             rpcPort: endpoint.rpcPort,

@@ -37,28 +37,28 @@ class MultisigTransferCache {
 class MultisigTransferBalanceGuard {
   const MultisigTransferBalanceGuard._();
 
-  static BigInt institutionFeeAccountRequiredFen(
+  static BigInt institutionPayAccountRequiredFen(
     CitizenFeeSnapshot fees,
     BigInt additionalDebitFen,
   ) => fees.minimumSelfPayFen + additionalDebitFen;
 
-  static Future<String?> checkInstitutionFeeAccountBalance({
-    required String feeAccountId,
+  static Future<String?> checkInstitutionPayAccountBalance({
+    required String payAccountId,
     required String actionLabel,
     required BigInt additionalDebitFen,
     required CitizenFeeSnapshot fees,
     required CitizenSdk chain,
   }) async {
     final balance = await chain.getAccountBalance(
-      feeAccountId,
+      payAccountId,
       forceRefresh: true,
     );
-    final requiredFen = institutionFeeAccountRequiredFen(
+    final requiredFen = institutionPayAccountRequiredFen(
       fees,
       additionalDebitFen,
     );
     if (balance.freeFen >= requiredFen) return null;
-    return '机构费用账户余额不足，不能$actionLabel。当前余额 '
+    return '机构公民付账户余额不足，不能$actionLabel。当前余额 '
         '${formatFen(balance.freeFen)} 元，至少需要 ${formatFen(requiredFen)} 元'
         '（含操作费 ${formatFen(fees.minimumFeeFen)} 元、'
         '后续支出 ${formatFen(additionalDebitFen)} 元，支付后须保留 ED）。';

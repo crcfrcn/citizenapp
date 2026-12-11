@@ -3935,7 +3935,7 @@ void suite27() {
       fullName: '测试清算行',
       shortName: '',
       mainAccountId: accountId,
-      feeAccountId: accountId,
+      payAccountId: accountId,
       peerId: 'test-peer',
       rpcDomain: 'clearing.example',
       rpcPort: 443,

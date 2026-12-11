@@ -17,7 +17,6 @@ import 'package:citizen_multisig/page.dart' show MultisigTransferPage;
 import 'package:citizen_multisig/proposal.dart'
     show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_multisig/sweep.dart' show SweepToMainPage;
 import 'package:citizen_multisig/fund.dart' show SafetyFundTransferPage;
 import 'package:citizen_citizen/page.dart'
     show GovernanceNavigation, InstitutionPayment;
@@ -106,12 +105,6 @@ final governanceNavigation = GovernanceNavigation(
         required adminWallets,
       }) => switch (kind) {
         InstitutionPayment.transfer => MultisigTransferPage(
-          institution: institution,
-          icon: icon,
-          badgeColor: badgeColor,
-          adminWallets: adminWallets,
-        ),
-        InstitutionPayment.sweep => SweepToMainPage(
           institution: institution,
           icon: icon,
           badgeColor: badgeColor,

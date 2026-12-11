@@ -3,7 +3,7 @@
 import 'dart:convert';
 
 import 'package:citizen_citizen/data.dart'
-    show kReservedNameFee, kReservedNameMain;
+    show deriveInstitutionPayAccountId;
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:citizen_system/log.dart';
@@ -32,13 +32,12 @@ import 'package:citizen_citizen/proposal.dart'
         ProposalWithDetail,
         RuntimeUpgradeProposalInfo,
         SafetyFundProposalInfo,
-        SweepProposalInfo,
         TransferProposalInfo;
 import 'package:citizen_citizen/runtime.dart' show RuntimeUpgradeService;
 
 import 'package:citizen_multisig/data.dart' show MultisigTransferCache;
 
-enum InstitutionPaymentKind { transfer, safetyFund, sweep }
+enum InstitutionPaymentKind { transfer, safetyFund }
 
 typedef InstitutionPaymentCheck = ({
   InstitutionIdentity identity,
@@ -46,7 +45,7 @@ typedef InstitutionPaymentCheck = ({
   String role,
   String signer,
   String fundingAccount,
-  String? expectedFeeAccount,
+  String? expectedPayAccount,
   BigInt amount,
   String remark,
 });
@@ -282,7 +281,7 @@ class MultisigTransferService {
     remark: remark,
     signerPublicKey: signerPublicKey,
     externalSigning: externalSigning,
-    expectedFeeAccountId: institution.accounts.feeAccountId,
+    expectedPayAccountId: institution.accounts.payAccountId,
   );
 
   Future<({String txHash, int usedNonce, BigInt proposalId, String blockHash})>
@@ -294,7 +293,7 @@ class MultisigTransferService {
     required String beneficiaryAddress,
     required BigInt amountFen,
     required String remark,
-    String? expectedFeeAccountId,
+    String? expectedPayAccountId,
     bool Function()? isDraftCurrent,
     required Uint8List signerPublicKey,
     required Future<String?> Function(
@@ -326,7 +325,7 @@ class MultisigTransferService {
             role: normalizedRoleCode!,
             signer: citizenAccountIdFromBytes(signerPublicKey),
             fundingAccount: fundingAccountId,
-            expectedFeeAccount: expectedFeeAccountId,
+            expectedPayAccount: expectedPayAccountId,
             amount: amountFen,
             remark: remark,
           ));
@@ -402,7 +401,7 @@ class MultisigTransferService {
       role: role,
       signer: citizenAccountIdFromBytes(signerPublicKey),
       fundingAccount: safetyFundAccountId,
-      expectedFeeAccount: institution.accounts.feeAccountId,
+      expectedPayAccount: institution.accounts.payAccountId,
       amount: amountFen,
       remark: remark,
     ));
@@ -441,76 +440,6 @@ class MultisigTransferService {
           ) &&
           event.fieldUnsigned('amount') == amountFen &&
           utf8.decode(event.fieldBytes('remark')) == remark,
-    );
-    return (
-      txHash: submitResult.txHash,
-      usedNonce: submitResult.usedNonce,
-      proposalId: proposalId,
-      blockHash: submitResult.execution.block.hash,
-    );
-  }
-
-  /// 提交 propose_sweep_to_main extrinsic（手续费划转提案）。 / Submit proposal_sweep_to_main extrinsic (handling fee transfer proposal).
-  ///
-  /// 同 submitProposeSafetyFund，提案类必须入块+核对事件。 / With submitProposeSafetyFund, the proposal class must be blocked + check events.
-  Future<({String txHash, int usedNonce, BigInt proposalId, String blockHash})>
-  submitProposeSweep({
-    required InstitutionInfo institution,
-    required String proposerRoleCode,
-    required BigInt amountFen,
-    required Uint8List signerPublicKey,
-    bool Function()? isDraftCurrent,
-    required Future<String?> Function(
-      CitizenTransactionExternalSigningPending pending,
-    )
-    externalSigning,
-  }) async {
-    final feeAccountId = institution.accounts.feeAccountId;
-    final institutionAccountId = Uint8List.fromList(
-      citizenAccountIdBytes(feeAccountId),
-    );
-    final toPublicKey = _parseAccountId(institution.mainAccountId, '机构主账户');
-    final role = _requireProposerRoleCode(proposerRoleCode);
-    final recheck = _institutionPaymentRecheck((
-      identity: InstitutionIdentity.fromInstitution(institution),
-      kind: InstitutionPaymentKind.sweep,
-      role: role,
-      signer: citizenAccountIdFromBytes(signerPublicKey),
-      fundingAccount: feeAccountId,
-      expectedFeeAccount: feeAccountId,
-      amount: amountFen,
-      remark: '',
-    ), sweepDestination: institution.mainAccountId);
-    await recheck();
-    final callData = await _buildProposeSweepCall(
-      actorCidNumber: institution.cidNumber,
-      proposerRoleCode: role,
-      institutionAccountId: feeAccountId,
-      amountFen: amountFen,
-    );
-    final submitResult = await _executeFinalized(
-      callData: callData,
-      signerPublicKey: signerPublicKey,
-      externalSigning: externalSigning,
-      recheck: recheck,
-      isDraftCurrent: isDraftCurrent,
-    );
-    final proposalId = await _confirmProposalEvent(
-      execution: submitResult.execution,
-      eventLabel: 'SweepToMainProposed',
-      matches: (event) =>
-          utf8.decode(event.fieldBytes('actor_cid_number')) ==
-              institution.cidNumber &&
-          listEquals(
-            event.fieldBytes('institution_account_id'),
-            institutionAccountId,
-          ) &&
-          listEquals(
-            event.fieldBytes('proposer_account_id'),
-            signerPublicKey,
-          ) &&
-          listEquals(event.fieldBytes('main_account'), toPublicKey) &&
-          event.fieldUnsigned('amount') == amountFen,
     );
     return (
       txHash: submitResult.txHash,
@@ -882,9 +811,8 @@ class MultisigTransferService {
       }
       final transferDetail = cachedTransferDetails[id];
       final runtimeUpgradeDetail = cachedRuntimeUpgradeDetails[id];
-      // 如果都没匹配到，尝试安全基金 / 手续费划转提案。 / If it doesn't match, try the safety fund / handling fee transfer proposal.
+      // 普通转账和升级之外，查询安全基金动作。
       SafetyFundProposalInfo? safetyFundDetail;
-      SweepProposalInfo? sweepDetail;
       if (transferDetail == null &&
           runtimeUpgradeDetail == null &&
           meta.kind == 0) {
@@ -897,14 +825,6 @@ class MultisigTransferService {
           // 查询失败必须留痕，否则与"确实不是安全基金提案"无法区分。 / If the query fails, you must leave a trace, otherwise it cannot be distinguished from "it is indeed not a safety fund proposal".
           onDetailFailure?.call(id);
           AppLog.d('[Multisig] fetchSafetyFundAction($id) 失败: $e');
-        }
-        if (safetyFundDetail == null) {
-          try {
-            sweepDetail = await fetchSweepAction(id, atRuntime: runtime);
-          } catch (e) {
-            onDetailFailure?.call(id);
-            AppLog.d('[Multisig] fetchSweepAction($id) 失败: $e');
-          }
         }
       }
       // 联合提案且不是 runtime 升级，尝试检测决议发行/销毁 / The joint proposal is not a runtime upgrade. Try to detect the issuance/destruction of the resolution.
@@ -940,7 +860,6 @@ class MultisigTransferService {
               MultisigTransferProposalDetailKeys.transfer: transferDetail
                   .copyWithStatus(meta.status),
             MultisigTransferProposalDetailKeys.safetyFund: ?safetyFundDetail,
-            MultisigTransferProposalDetailKeys.sweep: ?sweepDetail,
           },
           resolutionIssuanceSummary: resIssuanceSummary,
           resolutionDestroySummary: resDestroySummary,
@@ -1335,18 +1254,6 @@ class MultisigTransferService {
     ]);
   }
 
-  Future<Uint8List> _buildProposeSweepCall({
-    required String actorCidNumber,
-    required String proposerRoleCode,
-    required String institutionAccountId,
-    required BigInt amountFen,
-  }) => _buildCall('Multisig', 'propose_sweep_to_main', [
-    _cidBytes(actorCidNumber),
-    _roleBytes(proposerRoleCode),
-    citizenAccountIdBytes(institutionAccountId),
-    _amount(amountFen),
-  ]);
-
   Future<Uint8List> _buildProposeSafetyFundCall({
     required String actorCidNumber,
     required String proposerRoleCode,
@@ -1417,47 +1324,6 @@ class MultisigTransferService {
     }
   }
 
-  /// 从链上 SweepProposalActions 存储查询手续费划转提案详情。 / Transfer the details of the proposal from the SweepProposalActions storage query fee on the chain.
-  Future<SweepProposalInfo?> fetchSweepAction(
-    BigInt proposalId, {
-    CitizenRuntimeContext? atRuntime,
-  }) async {
-    final raw = await _fetchStorage('Multisig', 'SweepProposalActions', [
-      proposalId,
-    ], atRuntime: atRuntime);
-    // SweepAction: actor CID + institution_account_id + amount + proposer。
-    if (raw == null || raw.length < 1 + 32 + 16 + 32) return null;
-    try {
-      final actorCid = _readCidNumber(raw, 0);
-      if (actorCid == null) return null;
-      final institutionOffset = actorCid.$2;
-      if (institutionOffset + 32 + 16 + 32 != raw.length) return null;
-      final institutionAccountId = Uint8List.fromList(
-        raw.sublist(institutionOffset, institutionOffset + 32),
-      );
-      final amountBig = CitizenScale.readUnsigned(
-        raw,
-        institutionOffset + 32,
-        16,
-      );
-      final proposerOffset = institutionOffset + 32 + 16;
-      final proposerBytes = Uint8List.fromList(
-        raw.sublist(proposerOffset, proposerOffset + 32),
-      );
-      return SweepProposalInfo(
-        proposalId: proposalId,
-        actorCidNumber: actorCid.$1,
-        institutionAccountId: institutionAccountId,
-        amountFen: amountBig,
-        proposer: citizenCc58FromAccountIdBytes(network, proposerBytes),
-      );
-    } catch (e) {
-      // SCALE 解码失败必须留痕，与"确实不是手续费划转提案"区分开。 / SCALE decoding failure must leave a trace to distinguish it from "it is indeed not a handling fee transfer proposal".
-      AppLog.d('[Multisig] 提案 $proposalId SweepAction 解码失败: $e');
-      return null;
-    }
-  }
-
   Future<CitizenRuntimeContext> _finalizedRuntime() async =>
       _getStorageRuntimeContext(await _getFinalizedHead());
 
@@ -1490,9 +1356,8 @@ class MultisigTransferService {
   }
 
   Future<void> Function() _institutionPaymentRecheck(
-    InstitutionPaymentCheck check, {
-    String? sweepDestination,
-  }) {
+    InstitutionPaymentCheck check,
+  ) {
     final injected = _verifyInstitutionPayment;
     if (injected != null) return () => injected(check);
     final sdk = _chain;
@@ -1522,11 +1387,10 @@ class MultisigTransferService {
                 actionCode: check.kind.index,
               ),
             );
-        final feeAccount = await _verifyFundingAccounts(
+        final payAccount = await _verifyFundingAccounts(
           runtime,
           identity,
           check,
-          sweepDestination,
         );
         final fee = await sdk.getFeeSnapshot(amountFen: check.amount);
         final transferFee =
@@ -1540,7 +1404,7 @@ class MultisigTransferService {
           throw StateError('提案费用已变化，请重新确认');
         }
 
-        final ids = {check.fundingAccount, feeAccount}.toList();
+        final ids = {check.fundingAccount, payAccount}.toList();
         final subject = ProposalQueryService.institutionCidSubjectKey(
           identity.cidNumber,
         );
@@ -1571,11 +1435,11 @@ class MultisigTransferService {
         final requiredFee =
             fee.minimumSelfPayFen +
             transferFee +
-            (check.fundingAccount == feeAccount ? check.amount : BigInt.zero);
-        if (balances[feeAccount]! < requiredFee) {
-          throw StateError('机构费用账户余额不足');
+            (check.fundingAccount == payAccount ? check.amount : BigInt.zero);
+        if (balances[payAccount]! < requiredFee) {
+          throw StateError('机构公民付账户余额不足');
         }
-        if (check.fundingAccount != feeAccount &&
+        if (check.fundingAccount != payAccount &&
             balances[check.fundingAccount]! <
                 check.amount + fee.existentialDepositFen) {
           throw StateError('机构资金账户余额不足');
@@ -1595,7 +1459,6 @@ class MultisigTransferService {
     CitizenRuntimeContext runtime,
     InstitutionIdentity identity,
     InstitutionPaymentCheck check,
-    String? sweepDestination,
   ) async {
     final cid = Uint8List.fromList(utf8.encode(identity.cidNumber));
     Future<String> lookup(String name) async {
@@ -1639,11 +1502,13 @@ class MultisigTransferService {
       return utf8.decode(raw.sublist(nameOffset));
     }
 
-    final feeAccount = await lookup(kReservedNameFee);
-    if ((check.expectedFeeAccount != null &&
-            check.expectedFeeAccount != feeAccount) ||
-        await registeredName(feeAccount) != kReservedNameFee) {
-      throw StateError('机构费用账户已变化，请重新确认');
+    final payAccount = citizenAccountIdFromBytes(
+      deriveInstitutionPayAccountId(network, identity.cidNumber),
+    );
+    if ((check.expectedPayAccount != null &&
+            check.expectedPayAccount != payAccount) ||
+        await lookup(await registeredName(payAccount)) != payAccount) {
+      throw StateError('机构公民付账户已变化，请重新确认');
     }
     switch (check.kind) {
       case InstitutionPaymentKind.transfer:
@@ -1657,16 +1522,8 @@ class MultisigTransferService {
             fixed?.accounts.safetyFundAccountId != check.fundingAccount) {
           throw StateError('安全基金账户与机构不一致');
         }
-      case InstitutionPaymentKind.sweep:
-        if (sweepDestination == null ||
-            check.fundingAccount != feeAccount ||
-            sweepDestination == feeAccount ||
-            await lookup(kReservedNameMain) != sweepDestination ||
-            await registeredName(sweepDestination) != kReservedNameMain) {
-          throw StateError('划转账户已变化，请重新确认');
-        }
     }
-    return feeAccount;
+    return payAccount;
   }
 
   static BigInt _provedFreeBalance(

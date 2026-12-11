@@ -1820,76 +1820,6 @@ void main() {
     );
   });
 
-  test('SweepAction 完整消费 proposer，尾随字节必须拒绝', () async {
-    const actorCidNumber = 'ZS001-PRB08-233384677-2026';
-    final institutionAccountId = List<int>.filled(32, 0x51);
-    final proposer = List<int>.filled(32, 0x52);
-    final raw = Uint8List.fromList([
-      ...cid(actorCidNumber),
-      ...institutionAccountId,
-      ...u128Le(BigInt.from(800)),
-      ...proposer,
-    ]);
-    final decoded = await (() {
-      final reads0 = _RawStorageChain(raw);
-      final reads1 = TestTransactionCalls();
-      return MultisigTransferService(
-        network: testCitizenNetwork,
-        buildCall: _buildCall,
-        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-        getFinalizedHead: reads0.getFinalizedHead,
-        getStorageKeysPaged: reads0.getStorageKeysPaged,
-        getStorage: reads0.getStorage,
-        getStorageBatch: reads0.getStorageBatch,
-
-        getSystemEvents: reads0.getSystemEvents,
-        getRuntimeContext: reads0.getRuntimeContext,
-        prepareTransaction: reads1.prepareTransaction,
-        executePreparedTransaction: reads1.executePreparedTransaction,
-        cancelPreparedTransactionExecution:
-            reads1.cancelPreparedTransactionExecution,
-        consumePreparedTransactionQrResponse:
-            reads1.consumePreparedTransactionQrResponse,
-      );
-    })().fetchSweepAction(BigInt.from(5));
-
-    expect(decoded, isNotNull);
-    expect(decoded!.actorCidNumber, actorCidNumber);
-    expect(decoded.institutionAccountId, institutionAccountId);
-    expect(decoded.amountFen, BigInt.from(800));
-    expect(
-      decoded.proposer,
-      citizenCc58FromAccountIdBytes(testCitizenNetwork, proposer),
-    );
-
-    final trailing = Uint8List.fromList([...raw, 0]);
-    expect(
-      await (() {
-        final reads0 = _RawStorageChain(trailing);
-        final reads1 = TestTransactionCalls();
-        return MultisigTransferService(
-          network: testCitizenNetwork,
-          buildCall: _buildCall,
-          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-          getFinalizedHead: reads0.getFinalizedHead,
-          getStorageKeysPaged: reads0.getStorageKeysPaged,
-          getStorage: reads0.getStorage,
-          getStorageBatch: reads0.getStorageBatch,
-
-          getSystemEvents: reads0.getSystemEvents,
-          getRuntimeContext: reads0.getRuntimeContext,
-          prepareTransaction: reads1.prepareTransaction,
-          executePreparedTransaction: reads1.executePreparedTransaction,
-          cancelPreparedTransactionExecution:
-              reads1.cancelPreparedTransactionExecution,
-          consumePreparedTransactionQrResponse:
-              reads1.consumePreparedTransactionQrResponse,
-        );
-      })().fetchSweepAction(BigInt.from(5)),
-      isNull,
-    );
-  });
-
   test('VotingEngine Proposal 元数据严格按 CID 主体完整解码', () {
     const actorCidNumber = 'LN001-CGOVC-000000001-2026';
     const subjectCidNumber = 'LN001-CGOVC-000000002-2026';
@@ -1936,7 +1866,7 @@ void main() {
       orgType: OrgType.institution,
       accounts: InstitutionAccounts(
         mainAccountId: '0x${'11' * 32}',
-        feeAccountId: '0x${'22' * 32}',
+        payAccountId: '0x${'22' * 32}',
       ),
     );
     final institutionKey = ProposalQueryService.proposalSubjectKey(institution);
@@ -2007,7 +1937,7 @@ void main() {
       orgType: OrgType.institution,
       accounts: InstitutionAccounts(
         mainAccountId: '0x${'11' * 32}',
-        feeAccountId: '0x${'22' * 32}',
+        payAccountId: '0x${'22' * 32}',
       ),
     );
 

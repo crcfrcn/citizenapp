@@ -218,7 +218,7 @@ class _StyledTabs extends StatelessWidget {
 
 // 定义治理提案进入交易页面所需的已校验导航参数。 / Define the verified navigation parameters required for the governance proposal to enter the transaction page.
 
-enum InstitutionPayment { transfer, sweep, safety }
+enum InstitutionPayment { transfer, safety }
 
 // 治理提案只提供经原门禁核对的参数，根App负责接入对应交易页面。 / The governance proposal only provides the parameters checked by the original access control, and the root App is responsible for accessing the corresponding transaction page.
 final class GovernanceNavigation {
