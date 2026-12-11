@@ -35,6 +35,7 @@ void main() {
             },
             'amount_fen': 4321,
             'renewal_fen': 4321,
+            'quoted_at': 1000,
             'expires_at': 9999999999999,
             'quoted_paid_until': 9999999999998,
           };

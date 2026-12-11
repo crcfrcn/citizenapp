@@ -1187,7 +1187,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case "cancelOnchainTransfer": try await sdk.cancelOnchainTransfer(data(a, "request")); return nil
     case "getOnchainTransferRecord": return try wire(await sdk.getOnchainTransferRecord(data(a, "request")))
     case "prepareTransaction": return try wire(await sdk.prepareTransaction(sourceAccountID: data(a, "sourceAccountId"), callData: data(a, "callData")))
-    case "prepareCitizenAppMembership": return try wire(await sdk.prepareCitizenPay(data(a, "request")))
+    case "prepareCitizenAppSubscription": return try wire(await sdk.prepareCitizenPay(data(a, "request")))
     case "cancelPreparedTransaction": try sdk.cancelPreparedTransaction(preparationID: text(a, "preparationId")); return nil
     case "executePreparedTransaction": return try wire(await sdk.executePreparedTransaction(preparationID: text(a, "preparationId")))
     case "consumePreparedTransactionQrResponse": return try wire(await sdk.consumePreparedTransactionQrResponse(executionID: text(a, "executionId"), response: text(a, "response")))

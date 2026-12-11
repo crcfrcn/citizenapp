@@ -2095,6 +2095,7 @@ final class MemberPaymentQuote {
       'amount_fen',
       'renewal_fen',
       'price_version',
+      'quoted_at',
       'expires_at',
       'quoted_paid_until',
     ]) {
@@ -2104,12 +2105,35 @@ final class MemberPaymentQuote {
       }
     }
     final quote = MemberPaymentQuote._(raw, session.userIdentity);
-    if ((quote.action == 'cancel' && quote.amount != 0) ||
-        (quote.action != 'cancel' && quote.renewal == 0)) {
-      throw const SubscriptionException('平台付款金额无效');
+    final quotedAt = raw['quoted_at'] as int;
+    final expiresAt = raw['expires_at'] as int;
+    final previous = raw['previous_terms'];
+    if (quote.renewal == 0 || quotedAt >= expiresAt ||
+        (quote.action == 'start' && (quote.amount == 0 || previous != null)) ||
+        (quote.action == 'change' && quote.nextDue <= quotedAt) ||
+        (quote.action == 'cancel' && quote.amount != 0)) {
+      throw const SubscriptionException('平台付款金额或期限无效');
     }
-    return quote;
+    if (quote.action != 'start' &&
+        (previous is! Map<String, dynamic> ||
+            previous['agreement_id'] is! String ||
+            !hex.hasMatch(previous['agreement_id'] as String) ||
+            !_positivePaymentInteger(previous['terms_revision']) ||
+            !_positivePaymentInteger(previous['next_period']) ||
+            !_positivePaymentInteger(previous['next_due']))) {
+      throw const SubscriptionException('平台订阅合约状态无效');
+    }
+    return MemberPaymentQuote._({
+      ...raw,
+      if (previous is Map<String, dynamic>)
+        'previous_terms': Map<String, dynamic>.unmodifiable(previous),
+      'user': Map<String, dynamic>.unmodifiable(quote.user.toJson()),
+      'merchant': Map<String, dynamic>.unmodifiable(rawMerchant),
+    }, quote.user);
   }
+
+  static bool _positivePaymentInteger(Object? value) =>
+      value is int && value > 0 && value <= 9007199254740991;
 }
 
 class MemberPrice {
@@ -2360,12 +2384,13 @@ class _MembershipPageState extends State<MembershipPage>
             title: Text(quote.action == 'cancel' ? '确认取消续费' : '确认平台订阅'),
             content: Text(
               quote.action == 'cancel'
-                  ? '终止后续自动扣款，已付权益持续到期。'
+                  ? '终止后续自动扣款，已付权益持续到期。取消交易费由所选签名钱包承担。'
                   : '收款机构 ${quote.recipient}\n'
                         '本次支付 ${amount(quote.amount)}\n'
                         '以后每期 ${amount(quote.renewal)}\n'
                         '${quote.action == 'start' ? '预计续费日' : '下一扣款日'} ${date.toString().substring(0, 16)}\n'
-                        '由该 CID 当前主钱包付款。',
+                        '由该 CID 当前主钱包支付订阅费。所选签名钱包需有链上余额。'
+                        '${quote.amount == 0 ? '\n本次变更的交易费由签名钱包承担。' : ''}',
             ),
             actions: [
               TextButton(
@@ -2406,9 +2431,10 @@ class _MembershipPageState extends State<MembershipPage>
     );
     await session.validateCurrent();
     if (!_current(generation)) throw const SubscriptionException('当前身份已变化');
-    final prepared = await sdk.prepareCitizenAppMembership(
-      quote.payload,
-      signer.accountId,
+    final prepared = await sdk.prepareCitizenAppSubscription(
+      genesisHash: quote.user.genesisHash,
+      signer: signer.accountId,
+      quote: quote.payload,
     );
     try {
       if (citizenAccountIdFromBytes(prepared.sourceAccountId) !=
@@ -2441,7 +2467,11 @@ class _MembershipPageState extends State<MembershipPage>
           },
           cancelExecution: sdk.cancelPreparedTransactionExecution,
         );
-        return completed != null;
+        if (completed == null) return false;
+        if (completed.resolution != CitizenTransactionResolution.finalizedSuccess) {
+          throw const SubscriptionException('链上未确认本次交易成功，可核对原订单结果');
+        }
+        return true;
       });
     } finally {
       try {

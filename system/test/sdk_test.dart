@@ -11,8 +11,107 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('transport', _registerTransport);
+  _registerCitizenAppSubscription();
   _registerWalletInspectionDiagnostics();
   group('chain status backoff', _registerChainStatusBackoff);
+}
+
+void _registerCitizenAppSubscription() {
+  test('平台公民付将正式报价和备用签名钱包交给 SDK', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const methods = MethodChannel('citizenapp/sdk');
+    const events = MethodChannel('citizenapp/sdk/events');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final genesis = '0x${'1' * 64}';
+    final signer = '0x${'2' * 64}';
+    final requests = <Map<String, dynamic>>[];
+    messenger.setMockMethodCallHandler(events, (_) async => null);
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      switch (call.method) {
+        case 'catalog':
+          return {
+            'countries': <Object>[],
+            'defaultAccountDerivation':
+                CitizenAccountDerivation.values.first.value,
+          };
+        case 'open':
+          return {
+            'storageScope': 'test-${genesis.substring(2)}/legacy',
+            'lifecycle': 'running',
+          };
+        case 'close':
+          return null;
+        case 'prepareCitizenAppSubscription':
+          final bytes = (call.arguments as Map)['request'] as Uint8List;
+          requests.add(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
+          return {
+            'preparationId': 'opaque-prepared',
+            'sourceAccountId': Uint8List.fromList(List.filled(32, 0x22)),
+            'callDataHash': Uint8List(32),
+            'bestBlock': {'number': '10', 'hash': genesis, 'finality': 'best'},
+            'runtimeSpecNumber': 1,
+            'transactionFormatNumber': 1,
+            'nonce': '0',
+          };
+        default:
+          throw UnsupportedError(call.method);
+      }
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methods, null);
+      messenger.setMockMethodCallHandler(events, null);
+    });
+    final sdk = await CitizenSdk.open(
+      modules: CitizenSdkModules.chain,
+      network: CitizenNetwork.fromConfiguration(
+        'CN',
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'id': 'test',
+              'properties': {'genesisHash': genesis},
+            }),
+          ),
+        ),
+      ),
+    );
+    addTearDown(sdk.close);
+
+    for (final (action, amount) in [
+      ('start', 1100),
+      ('change', 300),
+      ('cancel', 0),
+    ]) {
+      final quote = <String, Object?>{
+        'action': action,
+        'amount_fen': amount,
+        'renewal_fen': 1100,
+        'user': {
+          'cid_number': 'CN220-CTZN2-198805200-2026',
+          'chain_id': 'test',
+          'genesis_hash': genesis,
+        },
+        'authorization_id': '0x${'3' * 64}',
+        'quote_digest': '0x${'4' * 64}',
+      };
+      final prepared = await sdk.prepareCitizenAppSubscription(
+        genesisHash: genesis,
+        signer: signer,
+        quote: quote,
+      );
+      expect(prepared.sourceAccountId, List.filled(32, 0x22));
+      expect(requests.last, {
+        'genesisHash': genesis,
+        'action': {
+          'op': 'prepareCitizenAppSubscription',
+          'signer': signer,
+          'quote': quote,
+        },
+      });
+    }
+    expect(requests, hasLength(3));
+  });
 }
 
 void _registerWalletInspectionDiagnostics() {
