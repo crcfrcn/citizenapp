@@ -2108,6 +2108,7 @@ class _ContactCard extends StatelessWidget {
                 ],
                 ProfileAvatar(
                   seed: contact.cidNumber,
+                  memberUser: contact.userIdentity,
                   size: AppLayout.scaled(context, 52),
                   imagePath: avatarPath,
                   imageUrl: avatarUrl,

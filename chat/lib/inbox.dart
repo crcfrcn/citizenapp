@@ -1040,6 +1040,8 @@ class _ChatTabState extends State<ChatTab> {
         : ProfileAvatar(
             size: AppLayout.scaled(context, 44),
             seed: preview.peerUserId,
+            memberUser: profile?.userIdentity,
+            resolveMemberUser: true,
             imagePath: media?.avatarPath,
             userImageSet: resolved
                 ? profile?.avatarKey?.trim().isNotEmpty == true

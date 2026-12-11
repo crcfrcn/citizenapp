@@ -119,6 +119,8 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
             padding: const EdgeInsets.only(right: overflow, bottom: overflow),
             child: ProfileAvatar(
               seed: sender,
+              memberUser: profile?.userIdentity,
+              resolveMemberUser: true,
               size: AppLayout.scaled(context, ChatMessageListView.avatarSize),
               imagePath: snapshot.data?.media.avatarPath,
               userImageSet: profile == null
@@ -1045,6 +1047,8 @@ class _CitizenChatHeaderState extends State<_CitizenChatHeader> {
         children: [
           ProfileAvatar(
             seed: widget.peerUserId,
+            memberUser: _profile?.userIdentity,
+            resolveMemberUser: true,
             size: AppLayout.scaled(context, 36),
             imagePath: _media.avatarPath,
             userImageSet: _resolved

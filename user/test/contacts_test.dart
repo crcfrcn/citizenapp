@@ -1332,6 +1332,8 @@ void contactsPageTests() {
     );
     await tester.pumpAndSettle();
 
+    expect(tester.widgetList<ProfileAvatar>(find.byType(ProfileAvatar))
+        .any((avatar) => avatar.memberUser == _contact.userIdentity), isTrue);
     await tester.tap(find.text('Rhett'));
     await tester.pumpAndSettle();
 

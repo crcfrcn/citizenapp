@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:citizen_system/http.dart';
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_square/article.dart';
 import 'package:citizen_square/media.dart';
 import 'package:citizen_square/models.dart';
@@ -12,7 +13,7 @@ import '../../storage/test/database.dart';
 import '../../system/test/fixture.dart';
 import '../../system/test/language.dart';
 import '../../user/test/profile.dart' as profile_fixtures;
-import 'package:citizen_user/user.dart' show CitizenProfileCache;
+import 'package:citizen_user/user.dart' show CitizenProfileCache, ProfileAvatar;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -48,6 +49,7 @@ SquarePost _post({
   String? campaignPosition,
   String? cidLevel = 'voting',
   bool isLocal = false,
+  ServiceUserIdentity? authorIdentity,
 }) {
   return SquarePost(
     postId: 'p1',
@@ -56,7 +58,8 @@ SquarePost _post({
       accountId:
           '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
       displayName: '林正华',
-      cidNumber: isLocal ? profile_fixtures.sampleProfile().cidNumber : null,
+      userIdentity: authorIdentity,
+      cidNumber: authorIdentity?.cidNumber ?? (isLocal ? profile_fixtures.sampleProfile().cidNumber : null),
       cidLevel: cidLevel,
     ),
     postCategory: category,
@@ -413,6 +416,16 @@ void _registerSquareFeedCards() {
         isNot(contains('cleartextTrafficPermitted="true"')),
       );
     }
+  });
+
+  testWidgets('广场作者头像传递完整登记身份', (tester) async {
+    final target = ServiceUserIdentity(
+      cidNumber: 'CN220-CTZN2-100000002-2026', chainId: 'registry',
+      genesisHash: '0x${'aa' * 32}',
+    );
+    await _pump(tester, SquarePostCard(post: _post(authorIdentity: target)));
+    expect(tester.widget<ProfileAvatar>(find.byType(ProfileAvatar)).memberUser, target);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('本人帖子头部从UserIsar读取公开昵称，不使用远端头像', (tester) async {

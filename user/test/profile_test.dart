@@ -6405,6 +6405,59 @@ void suite102() {
     expect(badges[0].style.color, const Color(0xFF06B6D4));
     expect(badges[0].style.memberLevel, isNull);
   });
+  testWidgets('他人头像分别显示有效档位、无会员青色及未知中性色', (tester) async {
+    final viewer = SquareSession(
+      sessionToken: 'viewer-avatar-fixture',
+      userIdentity: ServiceUserIdentity(cidNumber: f.cidA, chainId: 'registry', genesisHash: f.hash(0)),
+      accountId: f.account(1), deviceId: testMlsDeviceId,
+      expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+      authenticateRequest: fakeMlsRequestHeaders,
+    );
+    final first = ServiceUserIdentity(cidNumber: f.cidB, chainId: 'registry', genesisHash: f.hash(0));
+    final second = ServiceUserIdentity(cidNumber: f.cidB, chainId: 'different', genesisHash: f.hash(1));
+    final unknown = ServiceUserIdentity(cidNumber: f.cidB, chainId: 'unknown', genesisHash: f.hash(2));
+    final levels = AvatarMemberLevels(client: () => SquareApiClient(
+      baseUrl: 'https://fixture.test/api',
+      httpClient: MockClient((r) async {
+        expect(r.url.path, '/api/member/avatar-levels');
+        final body = jsonDecode(r.body) as Map;
+        return http.Response(jsonEncode({'is_ok':true, 'levels':[
+          for (final target in body['targets'] as List)
+            {
+              'target': target,
+              'status': switch ((target as Map)['chain_id']) {
+                'registry' => 'active', 'different' => 'inactive', _ => 'unknown',
+              },
+              'level': target['chain_id'] == 'registry' ? 'spark' : null,
+              'valid_for_ms': target['chain_id'] == 'unknown' ? 0 : 10000,
+            },
+        ]}), 200);
+      }),
+    ));
+    MembershipAccess.rememberCitizenSession(viewer);
+    try {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(ChangeNotifierProvider<AvatarMemberLevels>.value(
+          value: levels,
+          child: TestLanguageApp(home: Scaffold(body: Row(children: [
+            for (final target in [first, second, unknown])
+              ProfileAvatar(seed: target.cidNumber, memberUser: target, watchChain: false, size: 40),
+          ]))),
+        ));
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      });
+      await tester.pump();
+      final badges = tester.widgetList<IdentityBadge>(find.byType(IdentityBadge)).toList();
+      expect(badges.map((badge) => badge.style.color), [
+        membershipTierColor('spark'), const Color(0xFF06B6D4), AppTheme.textTertiary,
+      ]);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      levels.dispose();
+      MembershipAccess.invalidateCitizenAccount(viewer.accountId);
+    }
+  });
+
   for (final year in [
     '0000',
     '2026',

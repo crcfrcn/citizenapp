@@ -89,6 +89,7 @@ class SubscriptionException implements Exception {
 abstract final class MembershipAccess {
   /// 唯一预检实例：规则/用量来自服务端，未决预留只在本进程存活。 / The only pre-inspection instance: the rule/dosage comes from the server, and the outstanding reservation only survives in this process.
   static final MembershipResourceGate resourceGate = MembershipResourceGate();
+  static final AvatarMemberLevels avatarLevels = AvatarMemberLevels();
 
   /// 唯一请求/权限缓存；离线展示快照不参与授权。所有消费者共用同一个进行中Future。 / Unique request/permission cache; offline display snapshots do not participate in authorization. All consumers share the same in progress Future.
   static final Map<String, _ResourceAuthorization> _authorizations = {};
@@ -158,6 +159,8 @@ abstract final class MembershipAccess {
     if ((_currentAuthorizedCidNumber != null &&
             _currentAuthorizedCidNumber != cid) ||
         (old != null && !_sameSession(old, session))) {
+      final previous = _citizenSessions[_currentAuthorizedCidNumber];
+      if (previous != null) avatarLevels.invalidate(previous.accountId);
       _cacheGeneration++;
       _authorizations.clear();
       _plans.clear();
@@ -1275,6 +1278,7 @@ final class MembershipResourceGate implements SquareResourceGate {
 
   @override
   void invalidate(String accountId) {
+    MembershipAccess.avatarLevels.invalidate(accountId);
     _scopes.removeWhere((_, scope) => scope.session.accountId == accountId);
     MembershipAccess._citizenSessions.removeWhere(
       (_, session) => session.accountId == accountId,
@@ -3665,3 +3669,215 @@ Color? membershipTierColor(String? level) => switch (level) {
   'spark' => AppTheme.identityCandidate,
   _ => null,
 };
+
+enum AvatarMemberStatus { active, inactive, unknown }
+
+final class AvatarMemberLevel {
+  const AvatarMemberLevel(this.status, this.level, this.validForMs);
+
+  final AvatarMemberStatus status;
+  final String? level;
+  final int validForMs;
+
+  factory AvatarMemberLevel._decode(Map<String, dynamic> row) {
+    final level = row['level'];
+    final ttl = row['valid_for_ms'];
+    final raw = row['status'];
+    final status = AvatarMemberStatus.values.asNameMap()[raw];
+    if (status == null ||
+        ttl is! int ||
+        ttl < 0 ||
+        ttl > 15000 ||
+        status == AvatarMemberStatus.unknown && ttl != 0 ||
+        status != AvatarMemberStatus.unknown && ttl == 0 ||
+        status == AvatarMemberStatus.active && !_tierOrder.contains(level) ||
+        status != AvatarMemberStatus.active && level != null) {
+      throw const FormatException('头像档位或有效期无效');
+    }
+    return AvatarMemberLevel(status, level as String?, ttl);
+  }
+}
+
+typedef _AvatarSample = ({AvatarMemberLevel fact, int expires});
+typedef _AvatarTarget = ({ServiceUserIdentity? key, int expires});
+
+/// 短期展示缓存；旧会话和过期颜色都不能参与后续展示。
+final class AvatarMemberLevels extends ChangeNotifier {
+  AvatarMemberLevels({SquareApiClient Function()? client})
+    : _client = client ?? SquareApiClient.new;
+
+  final SquareApiClient Function() _client;
+  final _clock = Stopwatch()..start();
+  final _facts = <ServiceUserIdentity, _AvatarSample>{};
+  final _cardKeys = <String, _AvatarTarget>{};
+  final _pending = <ServiceUserIdentity>{};
+  final _unresolved = <String>{};
+  SquareSession? _viewer;
+  Timer? _expiry;
+  bool _working = false;
+  int _generation = 0;
+
+  void invalidate(String accountId) {
+    if (_viewer?.accountId != accountId) return;
+    _reset(null);
+    scheduleMicrotask(notifyListeners);
+  }
+
+  void _reset(SquareSession? viewer) {
+    _generation++;
+    _viewer = viewer;
+    _facts.clear();
+    _cardKeys.clear();
+    _pending.clear();
+    _unresolved.clear();
+    _expiry?.cancel();
+    _working = false;
+  }
+
+  AvatarMemberLevel? view(
+    SquareSession viewer, {
+    ServiceUserIdentity? target,
+    String? scopedCid,
+  }) {
+    if (!viewer.isUsable) return null;
+    final current = _viewer;
+    if (current == null || !MembershipAccess._sameSession(current, viewer)) {
+      _reset(viewer);
+    }
+    final now = _clock.elapsedMilliseconds;
+    if (target == null && scopedCid != null) {
+      final candidate = ServiceUserIdentity(
+        cidNumber: scopedCid,
+        chainId: viewer.userIdentity.chainId,
+        genesisHash: viewer.userIdentity.genesisHash,
+      );
+      if (!candidate.isValid) return null;
+      final row = _cardKeys[scopedCid];
+      if (row == null || row.expires <= now) {
+        if (_unresolved.length < 128) _unresolved.add(scopedCid);
+        _kick();
+        return null;
+      }
+      target = row.key;
+    }
+    if (target == null || !target.isValid) return null;
+    final fact = _facts[target];
+    if (fact != null && fact.expires > now) return fact.fact;
+    if (_pending.length < 128) _pending.add(target);
+    _kick();
+    return null;
+  }
+
+  void _kick() {
+    final viewer = _viewer;
+    if (_working || viewer == null || (_pending.isEmpty && _unresolved.isEmpty))
+      return;
+    _working = true;
+    final generation = _generation;
+    scheduleMicrotask(() => unawaited(_load(viewer, generation)));
+  }
+
+  Future<void> _load(SquareSession viewer, int generation) async {
+    if (generation != _generation) return;
+    final keys = _pending.take(32).toSet();
+    final unresolved = _unresolved.take(8).toSet();
+    final client = _client();
+    try {
+      // 仅持有裸 CID 的调用必须先取得当前服务确认过的目标身份。
+      await Future.wait(
+        unresolved.map((cid) async {
+          ServiceUserIdentity? target;
+          try {
+            final card = await client.fetchUserCard(
+              cidNumber: cid,
+              session: viewer,
+            );
+            target = card.userIdentity;
+          } on Object {
+            // 查不到目标时维持未知。
+          }
+          if (generation == _generation) {
+            _cardKeys[cid] = (
+              key: target,
+              expires:
+                  _clock.elapsedMilliseconds + (target == null ? 15000 : 60000),
+            );
+            if (target != null) _pending.add(target);
+          }
+        }),
+      );
+      if (generation != _generation) return;
+      final began = _clock.elapsedMilliseconds;
+      if (keys.isNotEmpty) {
+        final levels = await client.fetchAvatarMemberLevels(viewer, keys);
+        if (generation != _generation) return;
+        final now = _clock.elapsedMilliseconds;
+        for (final entry in levels.entries) {
+          final fact = entry.value;
+          final expiry = began + fact.validForMs;
+          _facts[entry.key] =
+              fact.status == AvatarMemberStatus.unknown || expiry <= now
+              ? (
+                  fact: const AvatarMemberLevel(
+                    AvatarMemberStatus.unknown,
+                    null,
+                    0,
+                  ),
+                  expires: now + 15000,
+                )
+              : (fact: fact, expires: expiry);
+        }
+      }
+    } on Object {
+      if (generation == _generation) {
+        final retryAt = _clock.elapsedMilliseconds + 15000;
+        for (final target in keys) {
+          _facts[target] = (
+            fact: const AvatarMemberLevel(AvatarMemberStatus.unknown, null, 0),
+            expires: retryAt,
+          );
+        }
+      }
+    } finally {
+      client.close();
+      if (generation == _generation) {
+        _pending.removeAll(keys);
+        _unresolved.removeAll(unresolved);
+        while (_facts.length > 512) {
+          _facts.remove(_facts.keys.first);
+        }
+        while (_cardKeys.length > 512) {
+          _cardKeys.remove(_cardKeys.keys.first);
+        }
+        _working = false;
+        _scheduleExpiry();
+        notifyListeners();
+        _kick();
+      }
+    }
+  }
+
+  void _scheduleExpiry() {
+    _expiry?.cancel();
+    final now = _clock.elapsedMilliseconds;
+    final upcoming = [
+      for (final value in _facts.values) value.expires,
+      for (final value in _cardKeys.values) value.expires,
+    ].where((deadline) => deadline > now);
+    if (upcoming.isEmpty) return;
+    final next = upcoming.reduce(min);
+    _expiry = Timer(Duration(milliseconds: next - now), () {
+      final now = _clock.elapsedMilliseconds;
+      _facts.removeWhere((_, value) => value.expires <= now);
+      _cardKeys.removeWhere((_, value) => value.expires <= now);
+      _scheduleExpiry();
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _reset(null);
+    super.dispose();
+  }
+}

@@ -344,6 +344,7 @@ class _SquarePostHeaderState extends State<SquarePostHeader> {
                   // 头像稳定种子按身份主键 cid_number（与资料页一致，换绑不变）； / The stable seed for the avatar is based on the identity key cid_number (consistent with the data page, unchanged after binding);
                   // cid 缺失（本地草稿等）回落当前账户。 / cid missing (local drafts, etc.) returned to the current account.
                   seed: author.cidNumber ?? author.accountId,
+                  memberUser: author.userIdentity,
                   size: AppLayout.scaled(context, 40),
                   imagePath: _media.avatarPath,
                   imageUrl: post.isLocal ? null : widget.avatarUrl,

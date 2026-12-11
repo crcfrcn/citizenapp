@@ -408,6 +408,40 @@ class SquareApiClient extends _UserTransport
     _SessionApi._trackClient(this);
   }
 
+  Future<Map<ServiceUserIdentity, AvatarMemberLevel>> fetchAvatarMemberLevels(
+    SquareSession session,
+    Set<ServiceUserIdentity> targets,
+  ) async {
+    if (targets.isEmpty ||
+        targets.length > 32 ||
+        targets.any((key) => !key.isValid)) {
+      throw ArgumentError('头像会员身份必须完整，每批最多 32 个');
+    }
+    final response = await postProtectedJson('/member/avatar-levels', {
+      'targets': [for (final target in targets) target.toJson()],
+    }, session: session);
+    final rows = response['levels'];
+    if (response['is_ok'] != true ||
+        rows is! List ||
+        rows.length != targets.length) {
+      throw const FormatException('头像会员响应不完整');
+    }
+    final results = <ServiceUserIdentity, AvatarMemberLevel>{};
+    for (final row in rows) {
+      if (row is! Map<String, dynamic>) {
+        throw const FormatException('头像会员结果无效');
+      }
+      final target = ServiceUserIdentity.fromJson(row['target']);
+      if (target == null ||
+          !targets.contains(target) ||
+          results.containsKey(target)) {
+        throw const FormatException('头像会员响应归属不一致');
+      }
+      results[target] = AvatarMemberLevel._decode(row);
+    }
+    return Map.unmodifiable(results);
+  }
+
   static SquareResourceGate? resourceGate;
 
   /// finalized 绑定切换后立即清除所有现存 API 客户端中的非当前 Session。 / Clear the non-current Session in all existing API clients immediately after the finalized binding switch.

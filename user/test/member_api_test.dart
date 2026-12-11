@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:citizen_user/user.dart';
 import 'member_fixtures.dart';
-import 'package:citizen_system/session.dart' show SquareApiException;
+import 'package:citizen_system/session.dart'
+    show SquareApiException, SquareSession, ServiceUserIdentity;
 import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -73,5 +75,126 @@ void main() {
     expect(requests.single.url.path, '/api/membergate');
     expect(requests.single.headers['authorization'], 'Bearer resource-token');
     expect(requests.single.headers['x-mls-proof'], isNotEmpty);
+  });
+
+  test('头像只接收原批次的完整登记键和有限状态', () async {
+    final session = ResourceSessions().session;
+    final one = session.userIdentity;
+    final other = ServiceUserIdentity(
+      cidNumber: one.cidNumber,
+      chainId: 'another-chain',
+      genesisHash: '0x${'aa' * 32}',
+    );
+    var mismatched = false;
+    final client = SquareApiClient(
+      baseUrl: 'https://scope.test/api',
+      httpClient: MockClient((r) async {
+        expect(r.method, 'POST');
+        expect(r.url.path, '/api/member/avatar-levels');
+        expect(r.headers['x-mls-proof'], isNotEmpty);
+        expect((jsonDecode(r.body) as Map)['targets'], [
+          one.toJson(),
+          other.toJson(),
+        ]);
+        return http.Response(
+          jsonEncode({
+            'is_ok': true,
+            'levels': [
+              {
+                'target': one.toJson(),
+                'status': 'active',
+                'level': 'spark',
+                'valid_for_ms': 1000,
+              },
+              {
+                'target': (mismatched ? one : other).toJson(),
+                'status': 'inactive',
+                'level': null,
+                'valid_for_ms': 1000,
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    addTearDown(client.close);
+    final roles = await client.fetchAvatarMemberLevels(session, {one, other});
+    expect(roles[one]?.level, 'spark');
+    expect(roles[other]?.status, AvatarMemberStatus.inactive);
+    mismatched = true;
+    await expectLater(
+      client.fetchAvatarMemberLevels(session, {one, other}),
+      throwsFormatException,
+    );
+  });
+
+  test('头像查档合并重复目标且账号切换后拒收旧响应', () async {
+    final first = ResourceSessions().session;
+    final next = SquareSession(
+      sessionToken: 'other-token',
+      userIdentity: first.userIdentity,
+      accountId: first.accountId,
+      deviceId: first.deviceId,
+      expiresAt: first.expiresAt,
+      authenticateRequest: first.authenticateRequest,
+    );
+    final key = ServiceUserIdentity(
+      cidNumber: 'CN321',
+      chainId: 'registry',
+      genesisHash: '0x${'88' * 32}',
+    );
+    final pending = Completer<http.Response>();
+    final calls = <String>[];
+    final levels = AvatarMemberLevels(
+      client: () => SquareApiClient(
+        baseUrl: 'https://scope.test/api',
+        httpClient: MockClient((r) async {
+          final bearer = r.headers['authorization']!;
+          calls.add(bearer);
+          if (bearer.endsWith(first.sessionToken)) return pending.future;
+          return http.Response(
+            jsonEncode({
+              'is_ok': true,
+              'levels': [
+                {
+                  'target': key.toJson(),
+                  'status': 'unknown',
+                  'level': null,
+                  'valid_for_ms': 0,
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      ),
+    );
+    addTearDown(levels.dispose);
+    expect(levels.view(first, target: key), isNull);
+    expect(levels.view(first, target: key), isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.length, 1);
+    expect(levels.view(next, target: key), isNull);
+    await Future<void>.delayed(Duration.zero);
+    pending.complete(
+      http.Response(
+        jsonEncode({
+          'is_ok': true,
+          'levels': [
+            {
+              'target': key.toJson(),
+              'status': 'active',
+              'level': 'spark',
+              'valid_for_ms': 10000,
+            },
+          ],
+        }),
+        200,
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(levels.view(next, target: key)?.status, AvatarMemberStatus.unknown);
+    expect(calls.length, 2);
   });
 }

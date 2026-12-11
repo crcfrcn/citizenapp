@@ -26,6 +26,7 @@ class CitizenProfile {
     required this.avatarKey,
     required this.bannerKey,
     required this.cidNumber,
+    this.userIdentity,
     required this.isCertified,
     required this.cidLevel,
     required this.memberLevel,
@@ -49,6 +50,7 @@ class CitizenProfile {
   final String? avatarKey;
   final String? bannerKey;
   final String? cidNumber;
+  final ServiceUserIdentity? userIdentity;
   final bool isCertified;
 
   /// 链上身份档位：visitor 未认证 / voting 认证投票公民 / candidate 认证竞选公民。 / On-chain identity file: visitor uncertified / voting certified voting citizen / candidate certified campaign citizen.
@@ -108,6 +110,7 @@ class CitizenProfile {
       avatarKey: _asNullableString(json['avatar_key']),
       bannerKey: _asNullableString(json['banner_key']),
       cidNumber: _asNullableString(json['cid_number']),
+      userIdentity: _verifiedProfileOwner(json['user'], json['cid_number']),
       isCertified: false,
       cidLevel: 'visitor',
       memberLevel: null,
@@ -132,6 +135,7 @@ class CitizenProfile {
     'avatar_key': avatarKey,
     'banner_key': bannerKey,
     'cid_number': cidNumber,
+    if (userIdentity case final user?) 'user': user.toJson(),
     'counts': <String, dynamic>{
       'following': following,
       'followers': followers,
@@ -177,6 +181,7 @@ class CitizenProfile {
           ? this.bannerKey
           : bannerKey as String?,
       cidNumber: cidNumber,
+      userIdentity: userIdentity,
       isCertified: isCertified,
       cidLevel: cidLevel,
       memberLevel: identical(memberLevel, _sentinel)
@@ -228,12 +233,18 @@ String? _asNullableString(Object? value) {
   return normalized.isEmpty ? null : normalized;
 }
 
-/// 聊天显示模型，不代表完整主页，也不能写入完整主页缓存。 / The chat display model does not represent the complete homepage and cannot be written to the complete homepage cache.
+ServiceUserIdentity? _verifiedProfileOwner(Object? input, Object? cid) {
+  final user = ServiceUserIdentity.fromJson(input);
+  return user != null && user.cidNumber == cid ? user : null;
+}
+
+/// 聊天显示模型只用于最小名片及聊天缓存。
 final class CitizenProfileCard extends CitizenProfile {
-  CitizenProfileCard(Map<String, dynamic> card)
+  CitizenProfileCard(Map<String, dynamic> card, {ServiceUserIdentity? user})
     : super(
         accountId: '',
         cidNumber: card['cid_number'] as String,
+        userIdentity: user,
         displayName: card['display_name'] as String,
         avatarKey: card['avatar_key'] as String?,
         profileAt: card['profile_at'] as int,
@@ -2685,6 +2696,8 @@ class _FollowsListPageState extends State<FollowsListPage> {
               imageUrl: avatarKey == null ? null : _api.cardMediaUrl(avatarKey),
 
               cidLevel: profile?.cidLevel,
+              memberUser: profile?.userIdentity,
+              resolveMemberUser: true,
               memberLevel: profile?.memberLevel,
               membergateActive: profile?.membergateActive ?? false,
             ),
@@ -4052,7 +4065,9 @@ class _UserProfilePageState extends State<UserProfilePage>
                           avatarImage: null,
                           confirmedMembershipLevel:
                               _membershipState?.memberLevel,
-                          memberUser: _verifiedSelf ? _session?.userIdentity : null,
+                          memberUser: _verifiedSelf
+                              ? _session?.userIdentity
+                              : widget.contactIdentity ?? _profile?.userIdentity,
                           confirmedMembershipActive: _confirmedMembershipActive,
                           onFollowing: () =>
                               _openFollows(FollowsType.following),
@@ -5018,6 +5033,7 @@ class ProfileAvatar extends StatefulWidget {
     this.memberLevel,
     this.membergateActive = false,
     this.memberUser,
+    this.resolveMemberUser = false,
     this.membershipKnown = false,
     this.borderColor,
     this.borderWidth = 0,
@@ -5042,6 +5058,7 @@ class ProfileAvatar extends StatefulWidget {
   final String? memberLevel;
   final bool membergateActive;
   final ServiceUserIdentity? memberUser;
+  final bool resolveMemberUser;
   final bool membershipKnown;
   final Color? borderColor;
   final double borderWidth;
@@ -5059,6 +5076,7 @@ class ProfileAvatar extends StatefulWidget {
 
 class _ProfileAvatarState extends State<ProfileAvatar> {
   ChainDataService? _source;
+  AvatarMemberLevels? _avatarLevels;
   VoidCallback? _release;
   @override
   void initState() {
@@ -5069,6 +5087,13 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final levels =
+        context.read<AvatarMemberLevels?>() ?? MembershipAccess.avatarLevels;
+    if (!identical(_avatarLevels, levels)) {
+      _avatarLevels?.removeListener(_changed);
+      _avatarLevels = levels;
+      levels.addListener(_changed);
+    }
     _updateChainSource();
   }
 
@@ -5119,6 +5144,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     _release?.call();
     _source?.removeListener(_changed);
     MembershipRevision.instance.listenable.removeListener(_changed);
+    _avatarLevels?.removeListener(_changed);
     super.dispose();
   }
 
@@ -5129,15 +5155,47 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     final cidLevel = _source == null
         ? widget.cidLevel
         : snapshot?.identityBadgeLevel(widget.seed);
-    final membership = MembershipAccess.confirmedAvatarMembership(widget.memberUser);
-    final memberLevel = membership?.plan?.memberLevel ?? widget.memberLevel;
-    final membergateActive = membership?.allowed ?? widget.membergateActive;
+    final session = MembershipAccess.currentSession;
+    final membership = MembershipAccess.confirmedAvatarMembership(
+      widget.memberUser,
+    );
+    final supplied = widget.memberUser;
+    final target =
+        widget.resolveMemberUser &&
+            supplied != null &&
+            session != null &&
+            !_profileMatchesRegistry(supplied, session)
+        ? null
+        : supplied;
+    final isOther = target != null && target != session?.userIdentity;
+    final useTargetLookup = isOther || widget.resolveMemberUser;
+    final other = widget.showBadge && session != null && useTargetLookup
+        ? _avatarLevels?.view(
+            session,
+            target: isOther ? target : null,
+            scopedCid: target == null && widget.resolveMemberUser
+                ? widget.seed
+                : null,
+          )
+        : null;
+    final status = other?.status;
     final badge = identityBadgeStyle(
       cidNumber: widget.seed,
       cidLevel: cidLevel ?? widget.cidLevel,
-      memberLevel: memberLevel,
-      membergateActive: membergateActive,
-      membershipKnown: membership != null || widget.membershipKnown || widget.membergateActive,
+      memberLevel:
+          membership?.plan?.memberLevel ??
+          (useTargetLookup ? other?.level : widget.memberLevel),
+      membergateActive:
+          membership?.allowed ??
+          (useTargetLookup
+              ? status == AvatarMemberStatus.active
+              : widget.membergateActive),
+      membershipKnown:
+          membership != null ||
+          (useTargetLookup
+              ? status == AvatarMemberStatus.active ||
+                    status == AvatarMemberStatus.inactive
+              : widget.membershipKnown || widget.membergateActive),
     );
     final path = widget.imagePath?.trim();
     final file = path == null || path.isEmpty ? null : File(path);
@@ -5284,8 +5342,7 @@ mixin _ProfileApi on _UserTransport {
     );
   }
 
-  /// 拉取某身份（cid_number）的用户主页资料；钱包 Session 决定双向关注状态。 / Pull the user's homepage data of a certain identity (cid_number); the wallet Session determines the two-way attention status.
-  /// 资料响应只包含永久公民号及业务资料，链上绑定由本机已验证状态提供。 / The data response only includes the permanent citizen number and business information, and the on-chain binding is provided by the verified status of the machine.
+  /// 获取当前服务登记域的最小名片及目标的完整用户键。
   Future<CitizenProfileCard> fetchUserCard({
     required String cidNumber,
     SquareSession? session,
@@ -5303,7 +5360,13 @@ mixin _ProfileApi on _UserTransport {
         card['profile_at'] is! int) {
       throw const SquareApiException('聊天资料卡响应无效');
     }
-    return CitizenProfileCard(card);
+    final user = _verifiedProfileOwner(data['user'], cidNumber);
+    if (user != null &&
+        (contactUser != null && user != contactUser ||
+            session != null && !_profileMatchesRegistry(user, session))) {
+      throw const SquareApiException('名片身份归属不一致');
+    }
+    return CitizenProfileCard(card, user: user);
   }
 
   String _cardScope(ServiceUserIdentity? user) {
@@ -5327,7 +5390,16 @@ mixin _ProfileApi on _UserTransport {
     if (profile is! Map<String, dynamic>) {
       throw const SquareApiException('用户主页响应缺少资料数据');
     }
-    return CitizenProfile.fromJson(profile);
+    final user = _verifiedProfileOwner(data['user'], cidNumber);
+    if (user != null &&
+        session != null &&
+        !_profileMatchesRegistry(user, session)) {
+      throw const SquareApiException('主页身份归属不一致');
+    }
+    return CitizenProfile.fromJson({
+      ...profile,
+      if (user != null) 'user': user.toJson(),
+    });
   }
 
   /// 申请头像/背景上传授权：返回object_key与短期上传URL；请求摘要只有原成品一份。 / Apply for avatar/background upload authorization: return object_key and short-term upload URL; request only one original finished product.
