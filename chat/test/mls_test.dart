@@ -266,7 +266,9 @@ void _registerNativeSession() {
     final beforeAuthentication = await snapshot.readAsBytes();
     final authentication = await aStore.signAuthentication(
       accountId: '0x${List.filled(32, '11').join()}',
-      bindingRevision: 1,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
       request: MlsAuthenticationRequest(
         tokenPurpose: 'device',
         serviceOrigin: 'https://api.example.test',
@@ -440,14 +442,18 @@ void _registerNative() {
     final before = await snapshot.readAsBytes();
     final proof = await store.signAuthentication(
       accountId: account,
-      bindingRevision: 1,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
       request: request,
     );
     store.dispose();
     final restarted = MlsStateStore(directory, ownerUserId: 'user-a');
     final again = await restarted.signAuthentication(
       accountId: account,
-      bindingRevision: 1,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
       request: request,
     );
     expect(again.toJson(), proof.toJson());
@@ -461,7 +467,8 @@ void _registerNative() {
         'device_id',
         'public_key',
         'account_id',
-        'bind_rev',
+        'chain_id',
+        'genesis_hash',
         'token_purpose',
         'service_origin',
         'nonce_id',
@@ -478,7 +485,8 @@ void _registerNative() {
     await expectLater(
       wrongOwner.signAuthentication(
         accountId: account,
-        bindingRevision: 1,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
         request: request,
       ),
       throwsA(isA<MlsException>()),
@@ -495,7 +503,9 @@ void _registerNative() {
     final request = _authenticationRequest();
     Future<MlsAuthenticationProof> sign() => store.signAuthentication(
       accountId: '0x${List.filled(32, '11').join()}',
-      bindingRevision: 1,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
       request: request,
     );
     await snapshot.writeAsString('synthetic corrupt state');
@@ -520,7 +530,9 @@ void _registerNative() {
     expect((await store.readIdentity()).deviceId, identity.deviceId);
     final proof = await store.signAuthentication(
       accountId: '0x${List.filled(32, '11').join()}',
-      bindingRevision: 1,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
       request: _authenticationRequest(),
     );
     expect(proof.toJson()['device_id'], identity.deviceId);
@@ -859,6 +871,7 @@ void _runMlsContact() {
 class _ContactHost implements ChatRuntimeFixture {
   ChatRuntimeAccount account = const ChatRuntimeAccount(
     hostIndex: 1,
+    chainId: 'fixture-chain',
     bindingScope:
         '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     userId: 'user-a',
@@ -912,9 +925,8 @@ void _runRuntimeContact() {
             if (change != 'none') {
               host.account = ChatRuntimeAccount(
                 hostIndex: change == 'host' ? 2 : 1,
-                bindingScope: change == 'domain'
-                    ? 'other'
-                    : '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                chainId: 'fixture-chain',
+                bindingScope: change == 'domain' ? 'other' : '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
                 userId: change == 'user' ? 'other-user' : 'user-a',
                 bindingRevision: change == 'binding' ? 2 : 1,
                 accountId: change == 'account'

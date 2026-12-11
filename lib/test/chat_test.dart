@@ -1,3 +1,4 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession, SquareSessionStatus;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
@@ -97,8 +98,12 @@ void main() {
       SquareSession(
         deviceId: testMlsDeviceId,
         sessionToken: 'synthetic-chat-session',
-        cidNumber: _ownerUserId,
-        bindRev: 1,
+        userIdentity: ServiceUserIdentity(
+          cidNumber: _ownerUserId,
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        ),
+
         accountId: '0x${List.filled(32, '11').join()}',
         expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       ),
@@ -307,7 +312,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  test('真实聊天适配器后台不建会话不刷新，核对账户/revision/设备；基础聊天独立', () async {
+  test('真实聊天适配器后台不建会话不刷新，核对登记链、账户与设备', () async {
     final provider = _FakeProfileSessionProvider();
     final host = ChatRuntime(
       accountSecurity: _UnusedSecurity(),
@@ -318,7 +323,8 @@ void main() {
     final capability = host;
     final account = ChatRuntimeAccount(
       hostIndex: 0,
-      bindingScope: 'genesis',
+      bindingScope: testMlsGenesisHash,
+      chainId: 'fixture-chain',
       userId: _ownerUserId,
       bindingRevision: 1,
       accountId: provider.value.accountId,
@@ -371,7 +377,8 @@ void main() {
     );
     final changed = ChatRuntimeAccount(
       hostIndex: 0,
-      bindingScope: 'genesis',
+      bindingScope: testMlsGenesisHash,
+      chainId: 'different-chain',
       userId: _ownerUserId,
       bindingRevision: 2,
       accountId: account.accountId,
@@ -1642,9 +1649,13 @@ void main() {
     final session = SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'synthetic',
-      cidNumber: _ownerUserId,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: _ownerUserId,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: testMlsAccountId,
-      bindRev: 1,
+
       expiresAt: 9999999999999,
       authenticateRequest: fakeMlsRequestHeaders,
     );
@@ -2361,8 +2372,13 @@ class _FakeProfileSessionProvider implements SquareSessionProvider {
   late final value = SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: 'profile-token',
-    cidNumber: _ownerUserId,
-    bindRev: 1,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: _ownerUserId,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
+
     accountId:
         '0x1111111111111111111111111111111111111111111111111111111111111111',
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
@@ -2404,7 +2420,8 @@ class _FakeRuntime extends ChatRuntime {
     String? expectedAccountId,
   }) async => ChatRuntimeAccount(
     hostIndex: 0,
-    bindingScope: 'genesis',
+    bindingScope: testMlsGenesisHash,
+    chainId: 'fixture-chain',
     userId: _ownerUserId,
     bindingRevision: 1,
     accountId: address,
@@ -2554,7 +2571,8 @@ class _LocalChatIdentity implements CurrentUserContext {
     verifiedUnregistered: verifiedVisitor,
     binding: registered
         ? IdentityBinding(
-            genesisHash: '0x${'ab' * 32}',
+            genesisHash: testMlsGenesisHash,
+            chainId: 'fixture-chain',
             cidNumber: _ownerUserId,
             bindRev: 1,
             accountId: testMlsAccountId,

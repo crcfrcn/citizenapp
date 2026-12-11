@@ -1298,7 +1298,8 @@ class SquarePostSyncService {
     bool Function()? isCurrent,
   }) {
     if (!userInitiated) throw StateError('普通加载不得启动本人内容同步');
-    final binding = '${session.accountId}:${session.bindRev}';
+    final binding =
+        '${session.accountId}:${session.userIdentity.chainId}:${session.userIdentity.genesisHash}:${session.sessionToken}';
     void check() {
       if (!session.isUsable || !(isCurrent?.call() ?? true)) {
         throw StateError('同步身份已变化');

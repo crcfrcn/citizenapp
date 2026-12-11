@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -81,8 +82,12 @@ void main() {
     final sent = <http.Request>[];
     final session = SquareSession(
       sessionToken: 'ordinary',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: testMlsAccountId,
       deviceId: testMlsDeviceId,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
@@ -414,9 +419,9 @@ class _FakeSessionProvider implements SquareSessionProvider {
   Future<SquareSession?> ensureContactSession() async => SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: 'token',
-    cidNumber: _ownerBinding().cidNumber,
-    userIdentity: _ownerBinding().userIdentity,
-    bindRev: 1,
+
+    userIdentity: _ownerBinding().userIdentity!,
+
     accountId: _accountId,
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
   );
@@ -1852,9 +1857,8 @@ class Sessions implements SquareSessionProvider {
     return SquareSession(
       deviceId: 'ab' * 32,
       sessionToken: sessionToken,
-      userIdentity: binding().userIdentity,
-      cidNumber: owner,
-      bindRev: 1,
+      userIdentity: binding().userIdentity!,
+
       accountId: ownerAccount,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
     );

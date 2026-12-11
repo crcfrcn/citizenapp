@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:citizen_system/session.dart' show SquareSession;
+
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
 import 'package:citizen_square/feed.dart';
 import 'package:citizen_square/interaction.dart';
 import 'package:citizen_square/models.dart';
@@ -71,9 +73,13 @@ class Sessions implements SquareSessionProvider {
     return SquareSession(
       deviceId: '33' * 32,
       sessionToken: 'test',
-      cidNumber: user.currentCid,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: user.currentCid,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: user.fixtureAccountId,
-      bindRev: user.bindRev,
+
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
     );
   }
@@ -1516,9 +1522,13 @@ class _SessionsFeedNotifications implements SquareSessionProvider {
     return SquareSession(
       deviceId: '33' * 32,
       sessionToken: 'synthetic',
-      cidNumber: user.cid,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: user.cid,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: '0x${'11' * 32}',
-      bindRev: user.bindRev,
+
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
     );
   }
@@ -2212,9 +2222,14 @@ class _SessionsInteractionComments implements SquareSessionProvider {
   Future<SquareSession?> ensureSession() async => SquareSession(
     deviceId: '33' * 32,
     sessionToken: 'synthetic',
-    cidNumber: _cidInteractionComments,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: _cidInteractionComments,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
     accountId: '0x${'11' * 32}',
-    bindRev: 1,
+
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
   );
   @override

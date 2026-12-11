@@ -1,4 +1,7 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+
 import '../../membership/test/fixtures.dart' show resourceAuthorizationFixture;
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:citizen_membership/membership.dart';
@@ -557,10 +560,13 @@ void _registerArticleCompose() {
         const SquareSession(
           deviceId: testMlsDeviceId,
           sessionToken: 'token',
-          cidNumber: 'CN220-CTZN2-198805200-2026',
-          bindRev: 1,
-          accountId:
-              '0x1111111111111111111111111111111111111111111111111111111111111111',
+          userIdentity: ServiceUserIdentity(
+            cidNumber: 'CN220-CTZN2-198805200-2026',
+            chainId: 'fixture-chain',
+            genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+          ),
+
+          accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
           expiresAt: 9999999999999,
           // MockClient 只验证响应解析，不校验设备请求签名头。 / MockClient only verifies response parsing and does not check the device request signature header.
           authenticateRequest: fakeMlsRequestHeaders,

@@ -139,7 +139,7 @@ final class IdentityBinding implements MembershipBinding {
   const IdentityBinding({
     required this.genesisHash,
     required this.cidNumber,
-    required this.bindRev,
+    this.bindRev = 0,
     required this.accountId,
     this.chainId,
   });
@@ -168,7 +168,8 @@ final class IdentityBinding implements MembershipBinding {
         userIdentity?.isValid == false ||
         !isCitizenAccountId(accountId) ||
         !RegExp(r'^[\x21-\x39\x3b-\x7e]{1,32}$').hasMatch(cidNumber) ||
-        bindRev <= 0 ||
+        (userIdentity == null && bindRev <= 0) ||
+        bindRev < 0 ||
         bindRev > 9007199254740991) {
       throw const FormatException('公开身份绑定格式无效');
     }
@@ -272,28 +273,25 @@ typedef UserRegistrationChain = ({
   AppBindingReceipt? bindingTransaction,
 });
 
-typedef AccountMlsDeviceRegistrar =
-    Future<void> Function({
-      required String cidNumber,
-      required int bindRev,
-      required String accountId,
-      UserRegistrationChain? createUser,
-      required Future<String> Function({
-        required Uint8List payload,
-        required Uint8List signingMessage,
-        required String publicKey,
-        required int issuedAtMillis,
-      })
-      signBinding,
-    });
-typedef ColdMlsDeviceBindingSigner =
-    Future<String> Function({
-      required IdentityBinding binding,
-      required Uint8List payload,
-      required Uint8List signingMessage,
-      required String publicKey,
-      required int issuedAtMillis,
-    });
+typedef AccountMlsDeviceRegistrar = Future<void> Function({
+  required ServiceUserIdentity user,
+  required String accountId,
+  UserRegistrationChain? createUser,
+  required Future<String> Function({
+    required Uint8List payload,
+    required Uint8List signingMessage,
+    required String publicKey,
+    required int issuedAtMillis,
+  })
+  signBinding,
+});
+typedef ColdMlsDeviceBindingSigner = Future<String> Function({
+  required IdentityBinding binding,
+  required Uint8List payload,
+  required Uint8List signingMessage,
+  required String publicKey,
+  required int issuedAtMillis,
+});
 
 /// 协调公开身份、MLS设备绑定同步与所属记录清理；钱包能力仍归CitizenSDK。 / Coordinate public identity, MLS device binding synchronization and belonging record cleaning; wallet capability still belongs to CitizenSDK.
 interface class AccountSecurityService {
@@ -346,7 +344,8 @@ interface class AccountSecurityService {
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    required int bindRev,
+    int bindRev = 0,
+    String? chainId,
     required String accountId,
     bool notify = true,
     List<String> finalizedAccounts = const [],
@@ -354,7 +353,9 @@ interface class AccountSecurityService {
     final network = _signing?.network;
     final next = IdentityBinding(
       genesisHash: genesisHash,
-      chainId: network?.genesisHash == genesisHash ? network?.chainId : null,
+      chainId:
+          chainId ??
+          (network?.genesisHash == genesisHash ? network?.chainId : null),
       cidNumber: cidNumber,
       bindRev: bindRev,
       accountId: accountId,
@@ -363,7 +364,11 @@ interface class AccountSecurityService {
     if (await _account(accountId) == null) {
       throw const AccountSecurityException('当前绑定账户不在本机钱包中');
     }
-    final old = await _bindings.readForCid(cidNumber);
+    final old = await _bindings.readForCid(
+      cidNumber,
+      chainId: next.chainId,
+      genesisHash: next.genesisHash,
+    );
     if (old != null && jsonEncode(old.toJson()) == jsonEncode(next.toJson())) {
       return;
     }
@@ -371,12 +376,29 @@ interface class AccountSecurityService {
     if (notify) notifyIdentityBindingChanged();
   }
 
-  Future<IdentityBinding?> readIdentityBindingForCid(String cid) async =>
-      _withRegistrationChain(await _bindings.readForCid(cid));
+  Future<IdentityBinding?> readIdentityBindingForCid(String cid) async {
+    final network = _signing?.network;
+    return _withRegistrationChain(
+      await _bindings.readForCid(
+        cid,
+        chainId: network?.chainId,
+        genesisHash: network?.genesisHash,
+      ),
+    );
+  }
+
   Future<IdentityBinding?> readIdentityBindingForAccountId(
     String accountId,
-  ) async =>
-      _withRegistrationChain(await _bindings.readForAccountId(accountId));
+  ) async {
+    final network = _signing?.network;
+    return _withRegistrationChain(
+      await _bindings.readForAccountId(
+        accountId,
+        chainId: network?.chainId,
+        genesisHash: network?.genesisHash,
+      ),
+    );
+  }
 
   IdentityBinding? _withRegistrationChain(IdentityBinding? binding) {
     final network = _signing?.network;
@@ -402,7 +424,13 @@ interface class AccountSecurityService {
 
   String _owner(IdentityBinding b) => jsonEncode(b.toJson());
   Future<void> _requireCurrent(IdentityBinding binding, int generation) async {
-    final current = await readIdentityBindingForCid(binding.cidNumber);
+    final current = _withRegistrationChain(
+      await _bindings.readForCid(
+        binding.cidNumber,
+        chainId: binding.chainId,
+        genesisHash: binding.genesisHash,
+      ),
+    );
     if (revision.value != generation ||
         current == null ||
         _owner(current) != _owner(binding) ||
@@ -431,7 +459,7 @@ interface class AccountSecurityService {
       }
       return await _records.read(key) == owner;
     } on Object {
-      // 未确认不标记成功；后续完整身份同步复用已保存证明，不增加提示。 / If it is not confirmed, it will not be marked as successful; the subsequent complete identity will be synchronously reused with the saved certificate without adding prompts.
+      // 未确认不标记成功。下次会话先查服务端设备状态，重新登记才需要新授权。
       return false;
     }
   }
@@ -440,39 +468,52 @@ interface class AccountSecurityService {
   Future<void> registerMlsDeviceForBinding(
     IdentityBinding binding, {
     UserRegistrationChain? createUser,
+    bool userInitiated = false,
   }) {
     binding.validate();
     if (createUser != null && createUser.genesisHash != binding.genesisHash) {
       throw const AccountSecurityException('服务端用户登记链与绑定不一致');
     }
-    final key = deviceRegistrationProofKey(
-      binding.cidNumber,
-      binding.bindRev,
+    final user = binding.userIdentity;
+    if (user == null ||
+        !user.isValid ||
+        (createUser != null && user.chainId != createUser.chainId)) {
+      throw const AccountSecurityException('设备登记缺少完整登记链');
+    }
+    final key = jsonEncode([
+      user.toJson(),
       binding.accountId,
-      createUser: createUser,
-    );
+      createUser?.bindingTransaction?.txHash,
+    ]);
     final existing = _registrationFlights[key];
     if (existing != null) return existing;
     late final Future<void> created;
-    created = _register(binding, createUser: createUser).whenComplete(() {
-      if (identical(_registrationFlights[key], created)) {
-        _registrationFlights.remove(key);
-      }
-    });
+    created =
+        _register(
+          binding,
+          user,
+          createUser: createUser,
+          userInitiated: userInitiated,
+        ).whenComplete(() {
+          if (identical(_registrationFlights[key], created)) {
+            _registrationFlights.remove(key);
+          }
+        });
     _registrationFlights[key] = created;
     return created;
   }
 
   Future<void> _register(
-    IdentityBinding binding, {
+    IdentityBinding binding,
+    ServiceUserIdentity user, {
     UserRegistrationChain? createUser,
+    required bool userInitiated,
   }) async {
     final generation = revision.value;
     await _requireCurrent(binding, generation);
     final account = (await _account(binding.accountId))!;
     await _mlsDeviceRegistrar(
-      cidNumber: binding.cidNumber,
-      bindRev: binding.bindRev,
+      user: user,
       accountId: binding.accountId,
       createUser: createUser,
       signBinding:
@@ -488,32 +529,10 @@ interface class AccountSecurityService {
             final previousAttempt = createUser == null
                 ? await _records.read(attempt)
                 : null;
-            var previousKey = previousAttempt;
-            if (previousAttempt == 'attempted') {
-              final raw = await _records.read(
-                deviceRegistrationProofKey(
-                  binding.cidNumber,
-                  binding.bindRev,
-                  binding.accountId,
-                ),
-              );
-              // 只有完整旧回执才能证明旧尝试属于另一公钥；无回执的未知终态仍禁止重签。 / Only a complete old receipt can prove that the old attempt belongs to another public key; the unknown final state without a receipt is still prohibited from re-signing.
-              if (raw != null) {
-                previousKey =
-                    decodeDeviceRegistrationProof(
-                          raw,
-                          cidNumber: binding.cidNumber,
-                          bindRev: binding.bindRev,
-                          accountId: binding.accountId,
-                        )['public_key']
-                        as String;
-              }
-            }
             if (createUser == null &&
-                (previousKey == 'attempted' ||
-                    previousKey == publicKey ||
-                    (previousKey != null &&
-                        !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(previousKey)) ||
+                ((!userInitiated &&
+                        (previousAttempt == 'attempted' ||
+                            previousAttempt == publicKey)) ||
                     !await _records.compareAndSet(
                       attempt,
                       expected: previousAttempt,
@@ -692,7 +711,7 @@ interface class AccountSecurityService {
     await _records.delete(
       'mls.binding.sync:${Uri.encodeComponent(binding.cidNumber)}',
     );
-    await _bindings.clearForCid(binding.cidNumber);
+    await _bindings.clear(binding);
   }
 
   /// 既有全量擦除仅清App所属公开记录；真正MLS状态由SDK已有擦除入口承担。 / There is a full amount of erasure and only the public records belonging to the App; the real MLS status is borne by the SDK that has already been erased.
@@ -761,41 +780,6 @@ String deviceRegistrationProofKey(
       : '$key:${Uri.encodeComponent(createUser.chainId)}:${createUser.genesisHash}:${createUser.bindingTransaction?.txHash ?? ''}';
 }
 
-/// 同一严格六字段解码供登记及尝试归属核对复用，损坏记录不授予重新签署。 / The same strict six-field decoding is used for registration and attempted attribution verification and reuse, and the damaged record is not granted for re-signing.
-Map<String, dynamic> decodeDeviceRegistrationProof(
-  String raw, {
-  required String cidNumber,
-  required int bindRev,
-  required String accountId,
-}) {
-  final proof = jsonDecode(raw);
-  const fields = {
-    'cid_number',
-    'bind_rev',
-    'account_id',
-    'public_key',
-    'issued_at',
-    'signature',
-  };
-  if (proof is! Map<String, dynamic> ||
-      proof.length != fields.length ||
-      !proof.keys.every(fields.contains) ||
-      proof['cid_number'] != cidNumber ||
-      proof['bind_rev'] != bindRev ||
-      proof['account_id'] != accountId ||
-      proof['public_key'] is! String ||
-      !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(proof['public_key']) ||
-      proof['issued_at'] is! int ||
-      proof['issued_at'] <= 0 ||
-      proof['issued_at'] > 9007199254740991 ||
-      proof['signature'] is! String ||
-      !RegExp(r'^0x[0-9a-f]{128}$').hasMatch(proof['signature'])) {
-    throw const FormatException();
-  }
-  return proof;
-}
-
-/// 所有CID公开绑定在同一个原子数组中提交；CID不再同时出现在对象键和正文。 / Commit all CID public bindings in one atomic array; no longer duplicate the CID in both the object key and the body.
 final class PublicIdentityStore {
   PublicIdentityStore(this._publicRecords);
   final PublicIdentityRecordStore _publicRecords;
@@ -807,10 +791,10 @@ final class PublicIdentityStore {
     final result = <String, IdentityBinding>{};
     for (final item in value) {
       final binding = IdentityBinding.fromJson(jsonEncode(item));
-      if (binding == null || result.containsKey(binding.cidNumber)) {
+      if (binding == null || result.containsKey(_key(binding))) {
         throw const FormatException('公开绑定属主不一致');
       }
-      result[binding.cidNumber] = binding;
+      result[_key(binding)] = binding;
     }
     return result;
   }
@@ -818,14 +802,42 @@ final class PublicIdentityStore {
   Future<Map<String, IdentityBinding>> _read() async =>
       _decode(await _publicRecords.read(_publicBindings));
 
-  Future<IdentityBinding?> readForCid(String cid) async => (await _read())[cid];
-  Future<IdentityBinding?> readForAccountId(String accountId) async {
-    final values = (await _read()).values
-        .where((b) => b.accountId == accountId)
-        .toList();
-    if (values.length > 1) throw StateError('账户绑定多个CID');
+  static String _key(IdentityBinding binding) =>
+      jsonEncode([binding.cidNumber, binding.chainId, binding.genesisHash]);
+
+  bool _scope(IdentityBinding binding, String? chainId, String? genesisHash) =>
+      (genesisHash == null || binding.genesisHash == genesisHash) &&
+      (chainId == null ||
+          binding.chainId == null ||
+          binding.chainId == chainId);
+
+  IdentityBinding? _unique(Iterable<IdentityBinding> values) {
+    if (values.length > 1) throw StateError('公开绑定缺少唯一登记链');
     return values.isEmpty ? null : values.single;
   }
+
+  Future<IdentityBinding?> readForCid(
+    String cid, {
+    String? chainId,
+    String? genesisHash,
+  }) async => _unique(
+    (await _read()).values.where(
+      (binding) =>
+          binding.cidNumber == cid && _scope(binding, chainId, genesisHash),
+    ),
+  );
+
+  Future<IdentityBinding?> readForAccountId(
+    String accountId, {
+    String? chainId,
+    String? genesisHash,
+  }) async => _unique(
+    (await _read()).values.where(
+      (binding) =>
+          binding.accountId == accountId &&
+          _scope(binding, chainId, genesisHash),
+    ),
+  );
 
   Future<List<IdentityBinding>> readAll() async =>
       (await _read()).values.toList(growable: false);
@@ -853,27 +865,39 @@ final class PublicIdentityStore {
   }) async {
     next.validate();
     await _update((values) {
-      final current = values[next.cidNumber];
+      final key = _key(next);
+      final legacy = next.chainId == null
+          ? null
+          : values.values
+                .where(
+                  (row) =>
+                      row.cidNumber == next.cidNumber &&
+                      row.chainId == null &&
+                      row.genesisHash == next.genesisHash,
+                )
+                .firstOrNull;
+      final current = values[key] ?? legacy;
       if (current != null) {
         final bothStillBound =
             finalizedAccounts.length == 3 &&
             finalizedAccounts.toSet().length == 3 &&
             finalizedAccounts.contains(current.accountId) &&
             finalizedAccounts.contains(next.accountId);
-        if (current.genesisHash != next.genesisHash ||
-            current.bindRev > next.bindRev ||
-            (current.bindRev == next.bindRev &&
-                current.accountId != next.accountId &&
-                !bothStillBound)) {
-          throw StateError('公开绑定版本或链不一致');
+        if (next.bindRev > 0 &&
+            (current.bindRev > next.bindRev ||
+                (current.bindRev == next.bindRev &&
+                    current.accountId != next.accountId &&
+                    !bothStillBound))) {
+          throw StateError('链上绑定回执已过时');
         }
       }
-      values[next.cidNumber] = next;
+      if (legacy != null) values.remove(_key(legacy));
+      values[key] = next;
     });
   }
 
-  Future<void> clearForCid(String cid) => _update((values) {
-    values.remove(cid);
+  Future<void> clear(IdentityBinding binding) => _update((values) {
+    values.remove(_key(binding));
   });
 }
 

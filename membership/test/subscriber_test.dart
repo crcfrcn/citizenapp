@@ -1,4 +1,5 @@
-import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
 import 'package:citizen_membership/membership.dart';
 // 验证创作者通知刷新及订阅按钮交互。 / Verify the interaction between the creator's notification refresh and the subscription button.
@@ -219,8 +220,12 @@ void _registrations() {
   test('已上链登记失败保留最高最终高度，后续会话成功后清除待办', () async {
     final session = SquareSession(
       sessionToken: 'subscriber-test',
-      cidNumber: f.cidA,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: f.cidA,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: f.account(1),
       deviceId: 'subscriber-device',
       expiresAt: 9999999999999,

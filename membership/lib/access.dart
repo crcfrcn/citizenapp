@@ -34,7 +34,7 @@ abstract final class MembershipAccess {
   static bool _sameSession(SquareSession left, SquareSession right) =>
       left.cidNumber.trim() == right.cidNumber.trim() &&
       left.accountId == right.accountId &&
-      left.bindRev == right.bindRev &&
+      left.userIdentity == right.userIdentity &&
       left.deviceId == right.deviceId &&
       left.expiresAt == right.expiresAt &&
       left.sessionToken == right.sessionToken;
@@ -112,7 +112,7 @@ abstract final class MembershipAccess {
         !session.isUsable ||
         data.accountId != session.accountId ||
         data.ownCid != session.cidNumber ||
-        data.own?.identity?.bindRev != session.bindRev) {
+        data.genesisHash != session.userIdentity.genesisHash) {
       return null;
     }
     if (data.own?.platform?.isEffectiveAt(_now()) != true) {
@@ -129,9 +129,8 @@ abstract final class MembershipAccess {
 
   static SquareMembershipPlan? _authorizedPlan(SquareSession session) {
     final authorization = cachedResourcesFor(
-      cidNumber: session.cidNumber,
+      user: session.userIdentity,
       accountId: session.accountId,
-      bindRev: session.bindRev,
     );
     return authorization?.allowed == true ? authorization?.plan : null;
   }
@@ -173,15 +172,16 @@ abstract final class MembershipAccess {
 
   /// 自动补发只派生唯一缓存；不建立会话、不查询会员、不把展示快照当授权。 / Automatic reissue only derives a unique cache; does not establish a session, does not query members, and does not authorize the display of snapshots.
   static Future<bool> cachedAttachmentAuthorized({
-    required String cidNumber,
+    required ServiceUserIdentity? user,
     required String accountId,
-    required int bindRev,
     String? expectedDeviceId,
   }) async {
+    final cidNumber = user?.cidNumber;
+    if (cidNumber == null) return false;
     final s = _citizenSessions[cidNumber];
     if (s == null ||
         s.accountId != accountId ||
-        s.bindRev != bindRev ||
+        s.userIdentity != user ||
         expectedDeviceId != null && s.deviceId != expectedDeviceId ||
         chatFileMaxBytesFor(cidNumber) <= 0) {
       return false;
@@ -195,17 +195,16 @@ abstract final class MembershipAccess {
 
   /// 会员页的只读展示入口：不建立会话、不联网，也不代替链上订阅事实。 / The read-only display entrance of the membership page: does not establish a conversation, does not connect to the Internet, and does not replace the fact of subscription on the chain.
   static SquareResourceAuthorization? cachedResourcesFor({
-    required String cidNumber,
+    required ServiceUserIdentity? user,
     required String accountId,
-    required int bindRev,
   }) {
-    final entry = _authorizations[cidNumber.trim()];
+    final entry = _authorizations[user?.cidNumber];
     final now = _now();
     if (entry == null ||
         entry.pending ||
         entry.failed ||
         entry.session.accountId != accountId ||
-        entry.session.bindRev != bindRev ||
+        entry.session.userIdentity != user ||
         !_currentEntry(entry) ||
         now < entry.checkedAt ||
         now >= entry.deadline) {

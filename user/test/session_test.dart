@@ -33,8 +33,6 @@ import 'package:citizen_user/user.dart'
         SquareSessionProvider,
         SquareSessionResolution,
         UserRegistrationChain,
-        buildMlsDeviceBindingSigningMessage,
-        deviceRegistrationProofKey,
         encodeMlsDeviceBindingPayload;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -92,8 +90,8 @@ void sessionSessionTests() {
 
 const _accountId = testMlsAccountId;
 const _binding = IdentityBinding(
-  genesisHash:
-      "0xabababababababababababababababababababababababababababababababab",
+  genesisHash: testMlsGenesisHash,
+  chainId: 'fixture-chain',
   cidNumber: testMlsCidNumber,
   bindRev: 1,
   accountId: _accountId,
@@ -155,7 +153,8 @@ class _SessionWalletManager implements AccountSecurityService {
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    required int bindRev,
+    int bindRev = 0,
+    String? chainId,
     required String accountId,
     bool notify = true,
     List<String> finalizedAccounts = const [],
@@ -165,6 +164,7 @@ class _SessionWalletManager implements AccountSecurityService {
   Future<void> registerMlsDeviceForBinding(
     IdentityBinding binding, {
     UserRegistrationChain? createUser,
+    bool userInitiated = false,
   }) async {
     registrationCalls++;
     if (registrationFailure != null) throw registrationFailure!;
@@ -233,7 +233,7 @@ class _ProofStore implements PublicIdentityRecordStore {
 Map<String, Object> _receipt() => {
   'is_ok': true,
   'cid_number': testMlsCidNumber,
-  'bind_rev': 1,
+  'user': testMlsUser.toJson(),
   'device_id': testMlsDeviceId,
 };
 
@@ -241,10 +241,8 @@ Future<void> _register(
   MlsDeviceRegistrar registrar, {
   DeviceBindingSigner? signer,
 }) => registrar.register(
-  cidNumber: testMlsCidNumber,
-  bindRev: 1,
+  user: testMlsUser,
   accountId: testMlsAccountId,
-  issuedAtMillis: 1700000000000,
   signBinding:
       signer ??
       ({
@@ -308,84 +306,6 @@ class _AttemptWallet extends TestWalletReads {
 }
 
 void suite83() {
-  test('换绑同步失败后跨实例复用证明，确认后不重复请求', () async {
-    final binding = IdentityBinding(
-      genesisHash: _binding.genesisHash,
-      cidNumber: testMlsCidNumber,
-      bindRev: 2,
-      accountId: _accountId,
-    );
-    final records = _ProofStore(), wallet = _AttemptWallet();
-    final source = FakeMlsAuthentication(bindRev: 2);
-    records.entries[deviceRegistrationProofKey(
-      testMlsCidNumber,
-      2,
-      _accountId,
-    )] = jsonEncode({
-      'cid_number': testMlsCidNumber,
-      'bind_rev': 2,
-      'account_id': _accountId,
-      'public_key': source.identity.publicKey,
-      'issued_at': 1700000000000,
-      'signature': '0x${'bb' * 64}',
-    });
-    var fail = true;
-    final bodies = <Map<String, dynamic>>[];
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        expect(request.url.path, '/api/user/devices');
-        bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
-        if (fail) return http.Response('{"error_code":"temporary"}', 503);
-        return http.Response(jsonEncode({..._receipt(), 'bind_rev': 2}), 200);
-      }),
-    );
-    addTearDown(api.close);
-    Future<AccountSecurityService> factory() async {
-      final registrar = MlsDeviceRegistrar(
-        authentication: source,
-        apiClient: api,
-        proofStore: records,
-      );
-      final security = AccountSecurityService(
-        removeClearingBalances: (_) async => throw StateError('本测试不清理清算余额'),
-        clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
-        getWalletState: wallet.getWalletState,
-        payloadSigner: wallet.sign,
-        blobStore: records,
-        mlsDeviceRegistrar: registrar.register,
-        coldMlsDeviceBindingSigner:
-            ({
-              required binding,
-              required payload,
-              required signingMessage,
-              required publicKey,
-              required issuedAtMillis,
-            }) async => throw StateError('不应要求冷签'),
-      );
-      addTearDown(security.dispose);
-      await security.activateIdentityBinding(
-        genesisHash: binding.genesisHash,
-        cidNumber: binding.cidNumber,
-        bindRev: binding.bindRev,
-        accountId: binding.accountId,
-      );
-      return security;
-    }
-
-    expect(await (await factory()).synchronizeMlsBinding(binding), false);
-    fail = false;
-    final recovered = await factory();
-    expect(await recovered.synchronizeMlsBinding(binding), true);
-    expect(await (await factory()).synchronizeMlsBinding(binding), true);
-    expect(bodies, hasLength(2));
-    expect(bodies.first, bodies.last);
-    expect(wallet.signs, 0);
-    expect(source.identity.deviceId, testMlsDeviceId);
-    expect(await recovered.synchronizeMlsBinding(_binding), false);
-    expect(bodies, hasLength(2), reason: '旧代次不得同步或请求签署');
-  });
-
   test('已提交MLS身份缺失拒绝换钥，不登记或请求钱包授权', () async {
     final security = _SessionWalletManager();
     final provider = SquareSessionProvider(
@@ -470,8 +390,7 @@ void suite83() {
       blobStore: records,
       mlsDeviceRegistrar:
           ({
-            required cidNumber,
-            required bindRev,
+            required user,
             required accountId,
             createUser,
             required signBinding,
@@ -501,6 +420,7 @@ void suite83() {
     addTearDown(service.dispose);
     await service.activateIdentityBinding(
       genesisHash: _binding.genesisHash,
+      chainId: _binding.chainId,
       cidNumber: _binding.cidNumber,
       bindRev: 1,
       accountId: _accountId,
@@ -508,47 +428,29 @@ void suite83() {
     return service;
   }
 
-  for (final receiptKey in <String?>[null, 'ab', 'bc']) {
-    test('既有尝试标记仅凭真实另一设备回执解除：$receiptKey', () async {
-      final records = _ProofStore(),
-          wallet = _AttemptWallet(failure: CitizenSdkErrorCode.network);
-      final service = await attemptSecurity(wallet, records);
-      final attempt =
-          'mls.registration.attempt:${jsonEncode(_binding.toJson())}';
-      records.entries[attempt] = 'attempted';
-      if (receiptKey != null) {
-        records.entries[deviceRegistrationProofKey(
-          testMlsCidNumber,
-          1,
-          testMlsAccountId,
-        )] = jsonEncode({
-          'cid_number': testMlsCidNumber,
-          'bind_rev': 1,
-          'account_id': testMlsAccountId,
-          'public_key': '0x${receiptKey * 32}',
-          'issued_at': 1,
-          'signature': '0x${'bb' * 64}',
-        });
-      }
-      await expectLater(
-        service.registerMlsDeviceForBinding(_binding),
-        receiptKey == 'bc'
-            ? throwsA(isA<CitizenSdkException>())
-            : throwsA(
-                isA<AccountSecurityException>().having(
-                  (e) => e.code,
-                  'code',
-                  'authenticationRequired',
-                ),
-              ),
-      );
-      expect(wallet.signs, receiptKey == 'bc' ? 1 : 0);
-      expect(
-        records.entries[attempt],
-        receiptKey == 'bc' ? '0x${'ab' * 32}' : 'attempted',
-      );
-    });
-  }
+  test('旧设备尝试不自动重复，用户主动授权可重新申请短期挑战', () async {
+    final records = _ProofStore();
+    final wallet = _AttemptWallet(failure: CitizenSdkErrorCode.network);
+    final service = await attemptSecurity(wallet, records);
+    final attempt = 'mls.registration.attempt:${jsonEncode(_binding.toJson())}';
+    records.entries[attempt] = 'attempted';
+    await expectLater(
+      service.registerMlsDeviceForBinding(_binding),
+      throwsA(
+        isA<AccountSecurityException>().having(
+          (e) => e.code,
+          'code',
+          'authenticationRequired',
+        ),
+      ),
+    );
+    expect(wallet.signs, 0);
+    await expectLater(
+      service.registerMlsDeviceForBinding(_binding, userInitiated: true),
+      throwsA(isA<CitizenSdkException>()),
+    );
+    expect(wallet.signs, 1);
+  });
 
   for (final failure in [
     CitizenSdkErrorCode.authenticationCancelled,
@@ -730,23 +632,31 @@ void suite83() {
     expect(wallet.registrationCalls, 0);
   });
 
-  test('钱包授权先落盘；登记只提交MLS公开身份与新鲜MLS证明', () async {
-    final store = _ProofStore(), source = FakeMlsAuthentication();
-    final requests = <Map<String, dynamic>>[];
-    var wallets = 0;
+  test('并发登记共用一次挑战和钱包授权，挑战与实际请求各自签名', () async {
+    final source = FakeMlsAuthentication();
+    final bodies = <Map<String, dynamic>>[];
+    final nonce = '0x${'77' * 32}';
+    final expiresAt = DateTime.now().millisecondsSinceEpoch + 45000;
+    var prompts = 0;
     final api = SquareApiClient(
       baseUrl: 'https://square.test/api',
       httpClient: MockClient((request) async {
-        expect(store.entries, hasLength(1));
-        requests.add(jsonDecode(request.body) as Map<String, dynamic>);
         expect(request.headers['x-mls-proof'], isNotEmpty);
-        return http.Response(jsonEncode(_receipt()), 200);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        bodies.add(body);
+        return http.Response(
+          jsonEncode(
+            body['purpose'] == 'device_challenge'
+                ? {'nonce_id': nonce, 'expires_at': expiresAt}
+                : _receipt(),
+          ),
+          200,
+        );
       }),
     );
     addTearDown(api.close);
     final registrar = MlsDeviceRegistrar(
       authentication: source,
-      proofStore: store,
       apiClient: api,
     );
     Future<String> signer({
@@ -755,7 +665,7 @@ void suite83() {
       required publicKey,
       required issuedAtMillis,
     }) async {
-      wallets++;
+      prompts++;
       expect(publicKey, source.identity.publicKey);
       expect(signingMessage, hasLength(32));
       return '0x${'bb' * 64}';
@@ -765,192 +675,41 @@ void suite83() {
       _register(registrar, signer: signer),
       _register(registrar, signer: signer),
     ]);
-    expect(wallets, 1);
-    expect(requests, hasLength(1));
-    expect(requests.single.keys.toSet(), {
-      'account_id',
-      'public_key',
-      'issued_at',
-      'binding_signature',
+    expect(prompts, 1);
+    expect(bodies, hasLength(2));
+    expect(bodies.last, {
+      'account_id': source.identity.accountId,
+      'public_key': source.identity.publicKey,
+      'nonce_id': nonce,
+      'expires_at': expiresAt,
+      'binding_signature': '0x${'bb' * 64}',
     });
-    expect(requests.single['public_key'], source.identity.publicKey);
-    expect(requests.single['binding_signature'], '0x${'bb' * 64}');
-  });
-
-  test('回执丢失后只复用已有钱包授权', () async {
-    final store = _ProofStore(), source = FakeMlsAuthentication();
-    var failNetwork = true, wallets = 0;
-    final bodies = <Map<String, dynamic>>[];
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        bodies.add(body);
-        if (failNetwork) throw StateError('合成回执丢失');
-        return http.Response(jsonEncode(_receipt()), 200);
-      }),
-    );
-    addTearDown(api.close);
-    MlsDeviceRegistrar factory() => MlsDeviceRegistrar(
-      authentication: source,
-      proofStore: store,
-      apiClient: api,
-    );
-    Future<String> signer({
-      required payload,
-      required signingMessage,
-      required publicKey,
-      required issuedAtMillis,
-    }) async {
-      wallets++;
-      return '0x${'bb' * 64}';
-    }
-
-    await expectLater(_register(factory(), signer: signer), throwsStateError);
-    failNetwork = false;
-    await _register(factory(), signer: signer);
-    expect(wallets, 1);
-    expect(bodies[1].keys.toSet(), {
-      'account_id',
-      'public_key',
-      'issued_at',
-      'binding_signature',
-    });
-    expect(bodies[1].containsKey('turnstile_token'), false);
-    expect(bodies.last['binding_signature'], bodies.first['binding_signature']);
-    expect(bodies.last['issued_at'], bodies.first['issued_at']);
     expect(source.proofCalls, 2);
   });
 
-  test('授权保存失败，不发网络请求', () async {
-    final store = _ProofStore()..rejectWrite = true;
-    var requests = 0;
+  test('过期挑战不可授权设备', () async {
     final api = SquareApiClient(
       baseUrl: 'https://square.test/api',
-      httpClient: MockClient((_) async {
-        requests++;
-        return http.Response('{}', 200);
-      }),
-    );
-    addTearDown(api.close);
-    final registrar = MlsDeviceRegistrar(
-      authentication: FakeMlsAuthentication(),
-      proofStore: store,
-      apiClient: api,
-    );
-    await expectLater(
-      _register(registrar),
-      throwsA(
-        isA<SquareApiException>().having(
-          (e) => e.errorCode,
-          '错误码',
-          'device_proof_storage',
+      httpClient: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'nonce_id': '0x${'77' * 32}',
+            'expires_at': DateTime.now().millisecondsSinceEpoch - 1,
+          }),
+          200,
         ),
       ),
     );
-    expect(requests, 0);
-  });
-
-  test('新公钥不能借旧设备签名，原子保存自身回执且随后重试复用', () async {
-    final store = _ProofStore(), source = FakeMlsAuthentication();
-    final key = deviceRegistrationProofKey(
-      testMlsCidNumber,
-      1,
-      testMlsAccountId,
-    );
-    store.entries[key] = jsonEncode({
-      'cid_number': testMlsCidNumber,
-      'bind_rev': 1,
-      'account_id': testMlsAccountId,
-      'public_key': '0x${'bc' * 32}',
-      'issued_at': 1700000000000,
-      'signature': '0x${'cc' * 64}',
-    });
-    var wallets = 0;
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        final body = jsonDecode(request.body);
-        expect(body['public_key'], source.identity.publicKey);
-        expect(body['binding_signature'], '0x${'bb' * 64}');
-        expect(
-          jsonDecode(store.entries[key]!)['public_key'],
-          source.identity.publicKey,
-        );
-        return http.Response(jsonEncode(_receipt()), 200);
-      }),
-    );
     addTearDown(api.close);
-    final registrar = MlsDeviceRegistrar(
-      authentication: source,
-      proofStore: store,
-      apiClient: api,
-    );
-    Future<String> signer({
-      required payload,
-      required signingMessage,
-      required publicKey,
-      required issuedAtMillis,
-    }) async {
-      wallets++;
-      return '0x${'bb' * 64}';
-    }
-
-    await _register(registrar, signer: signer);
-    await _register(registrar, signer: signer);
-    expect(wallets, 1);
-  });
-
-  test('钱包授权期间账户变化，禁止保存或提交', () async {
-    final store = _ProofStore(), source = FakeMlsAuthentication();
-    final registrar = MlsDeviceRegistrar(
-      authentication: source,
-      proofStore: store,
-    );
     await expectLater(
       _register(
-        registrar,
-        signer:
-            ({
-              required payload,
-              required signingMessage,
-              required publicKey,
-              required issuedAtMillis,
-            }) async {
-              source.closed = true;
-              return '0x${'bb' * 64}';
-            },
+        MlsDeviceRegistrar(
+          authentication: FakeMlsAuthentication(),
+          apiClient: api,
+        ),
       ),
-      throwsA(isA<MlsAuthenticationException>()),
+      throwsArgumentError,
     );
-    expect(store.entries, isEmpty);
-  });
-
-  test('已准入设备明确提交两个null，不产生验证页面', () async {
-    final source = FakeMlsAuthentication(), store = _ProofStore();
-    Map<String, dynamic>? body;
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((request) async {
-        body = jsonDecode(request.body) as Map<String, dynamic>;
-        return http.Response(jsonEncode(_receipt()), 200);
-      }),
-    );
-    addTearDown(api.close);
-    await _register(
-      MlsDeviceRegistrar(
-        authentication: source,
-        proofStore: store,
-        apiClient: api,
-      ),
-    );
-    expect(body!.keys.toSet(), {
-      'account_id',
-      'public_key',
-      'issued_at',
-      'binding_signature',
-    });
-    expect(body!.containsKey('turnstile_token'), false);
   });
 }
 
@@ -1036,8 +795,7 @@ void suite93() {
     await expectLater(
       provider.requestChatAccess(
         deviceId: testMlsDeviceId,
-        expectedCidNumber: testMlsCidNumber,
-        expectedBindingRevision: 1,
+        expectedUser: testMlsUser,
         expectedAccountId: testMlsAccountId,
       ),
       throwsA(missing),
@@ -1361,8 +1119,12 @@ void _chatAccessSessionTests() {
       var revoked = false;
       final session = SquareSession(
         sessionToken: 'ordinary',
-        cidNumber: testMlsCidNumber,
-        bindRev: 1,
+        userIdentity: ServiceUserIdentity(
+          cidNumber: testMlsCidNumber,
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        ),
+
         accountId: testMlsAccountId,
         deviceId: testMlsDeviceId,
         expiresAt: 4102444800000,
@@ -1381,9 +1143,12 @@ void _chatAccessSessionTests() {
         httpClient: MockClient((_) async {
           if (change == 'binding') {
             source.identity = const MlsAuthenticationIdentity(
-              cidNumber: testMlsCidNumber,
+              user: ServiceUserIdentity(
+                cidNumber: testMlsCidNumber,
+                chainId: 'other-chain',
+                genesisHash: testMlsGenesisHash,
+              ),
               accountId: testMlsAccountId,
-              bindRev: 2,
               deviceId: testMlsDeviceId,
               publicKey: '0x$testMlsDeviceId',
             );
@@ -1408,8 +1173,7 @@ void _chatAccessSessionTests() {
       await expectLater(
         provider.requestChatAccess(
           deviceId: testMlsDeviceId,
-          expectedCidNumber: testMlsCidNumber,
-          expectedBindingRevision: 1,
+          expectedUser: testMlsUser,
           expectedAccountId: testMlsAccountId,
         ),
         throwsA(
@@ -1429,8 +1193,8 @@ class _DiagnosticCurrent implements CurrentUserContext {
   Object? failure;
   bool hasBinding = true;
   final _sessionBinding = const IdentityBinding(
-    genesisHash:
-        '0xabababababababababababababababababababababababababababababababab',
+    chainId: 'fixture-chain',
+    genesisHash: testMlsGenesisHash,
     cidNumber: testMlsCidNumber,
     bindRev: 1,
     accountId: testMlsAccountId,
@@ -1467,6 +1231,7 @@ class _DiagnosticSecurity implements AccountSecurityService {
   Future<void> registerMlsDeviceForBinding(
     IdentityBinding binding, {
     UserRegistrationChain? createUser,
+    bool userInitiated = false,
   }) async {
     deviceRegistrations++;
   }
@@ -1623,28 +1388,25 @@ void _preparationDiagnosticsTests() {
 const _bindingAccountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 const _cidNumber = 'CN220-CTZN2-198805200-2026';
-const _bindingRevision = 1;
 final String _publicKey = '0x${'ab' * 32}';
-const int _issuedAt = 1700000000000;
-const _goldenHex =
-    'ddf7ca6d82b5f2e364a710a72eb54159d401901cbea52b8cff3e1d8754ce605b';
 
 void suite114() {
   TestWidgetsFlutterBinding.ensureInitialized();
   TestCitizenSdkHarness();
-  test('服务端用户证明覆盖登记链与换绑回执且无需绑定版本', () async {
+  test('0x1C 登记金标覆盖登记链、一次性挑战及换绑回执', () async {
     Future<String> digest(AppBindingReceipt? receipt) async {
       final payload = await encodeMlsDeviceBindingPayload(
-        cidNumber: _cidNumber,
-        bindRev: 0,
-        accountId: _bindingAccountId,
-        publicKey: _publicKey,
-        issuedAtMillis: _issuedAt,
-        createUser: (
+        user: ServiceUserIdentity(
+          cidNumber: _cidNumber,
           chainId: 'fixture-one',
           genesisHash: '0x${'22' * 32}',
-          bindingTransaction: receipt,
         ),
+        accountId: _bindingAccountId,
+        publicKey: _publicKey,
+        serviceOrigin: 'https://registration.example.test',
+        nonceId: '0x${'77' * 32}',
+        expiresAt: 1700000000000,
+        bindingTransaction: receipt,
       );
       return bytesToHex(
         await CitizenSdk.encodePayload(
@@ -1658,7 +1420,7 @@ void suite114() {
 
     expect(
       await digest(null),
-      'dd99fa78793cf7326cf672645b95f62b10c0302b443058596a2ddc8f068285c2',
+      'd1ee9567c83a176aacc5fbb905697e5fd4b4ee32eb127257769bcda09120851c',
     );
     expect(
       await digest((
@@ -1666,47 +1428,21 @@ void suite114() {
         blockHash: '0x${'32' * 32}',
         signer: '0x${'33' * 32}',
       )),
-      '26be6121ad759e956bcf916a327c8725ebaf33a7d7a01605c9fd71907fcb8330',
+      'dc6e46059ff9edf851b024155432da0f857c69a0186c750d672570be97e6cccc',
     );
-  });
-  test(
-    'buildMlsDeviceBindingSigningMessage matches Worker golden (0x1C)',
-    () async {
-      final message = await buildMlsDeviceBindingSigningMessage(
-        _cidNumber,
-        _bindingRevision,
-        _bindingAccountId,
-        _publicKey,
-        _issuedAt,
-      );
-      expect(message.length, 32);
-      expect(bytesToHex(message), _goldenHex);
-    },
-  );
-
-  test('CitizenSDK Blake2Domain 输入与设备绑定逐字节共用 0x1C', () async {
-    final payload = await encodeMlsDeviceBindingPayload(
-      cidNumber: _cidNumber,
-      bindRev: _bindingRevision,
-      accountId: _bindingAccountId,
-      publicKey: _publicKey,
-      issuedAtMillis: _issuedAt,
-    );
-    final coldSigningMessage = (await CitizenSdk.encodePayload(
-      CitizenSigningPayload.message(
-        opTag: kOpSignMlsDeviceBind,
-        scalePayload: payload,
-      ),
-    ));
-    expect(bytesToHex(coldSigningMessage), _goldenHex);
   });
 }
 
 void _chatAccessTests() {
   const session = SquareSession(
     sessionToken: 'ordinary',
-    cidNumber: testMlsCidNumber,
-    bindRev: 1,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: testMlsCidNumber,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
+
     accountId: testMlsAccountId,
     deviceId: testMlsDeviceId,
     expiresAt: 4102444800000,
@@ -1968,7 +1704,7 @@ void coldIdentityAuthenticationTests() {
                     'is_ok': true,
                     'cid_number': testMlsCidNumber,
                     'device_id': testMlsDeviceId,
-                    'bind_rev': 1,
+                    'user': testMlsUser.toJson(),
                   }
                 : fakeMlsSession(),
           ),
@@ -1981,7 +1717,10 @@ void coldIdentityAuthenticationTests() {
       identity: source.identity,
       authentication: source,
       bindingSignatureHex: '0x${'11' * 64}',
-      issuedAt: DateTime.now().millisecondsSinceEpoch,
+      challenge: (
+        nonceId: '0x${'88' * 32}',
+        expiresAt: DateTime.now().millisecondsSinceEpoch + 50000,
+      ),
     );
     await api.ensureSession(
       accountId: testMlsAccountId,

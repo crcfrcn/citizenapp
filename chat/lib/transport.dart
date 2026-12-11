@@ -12,7 +12,8 @@ import 'package:citizen_membership/membership.dart';
 import 'package:citizen_chat/frame.dart' show ChatFrame;
 import 'package:citizen_membership/receipt.dart' show ResourceUsage;
 import 'package:citizen_chat/frame.dart' as frame_protocol;
-import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/push.dart';
 import 'package:citizen_user/user.dart' show SquareSessionProvider;
@@ -39,13 +40,7 @@ class ChatAccess {
   final String accessToken;
   final int expiresAtMillis;
   final SquareSessionProvider? sessions;
-  final ({
-    String userId,
-    String accountId,
-    int bindingRevision,
-    String deviceId,
-  })?
-  owner;
+  final ({ServiceUserIdentity user, String accountId, String deviceId})? owner;
   final _knownAttachments = <String, bool>{};
   final _operations = Expando<({ChatFrame? frame, SquareSession session})>();
   Future<SquareResourceLease?> reserveResources(
@@ -66,8 +61,7 @@ class ChatAccess {
     final session = await provider.ensureChatSession();
     if (session == null ||
         session.accountId != account.accountId ||
-        session.cidNumber != account.userId ||
-        session.bindRev != account.bindingRevision ||
+        session.userIdentity != account.user ||
         session.deviceId != device) {
       throw const SquarePreflightException('聊天用户已变化', 'identity_changed');
     }

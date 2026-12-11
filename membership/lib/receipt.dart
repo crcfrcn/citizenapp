@@ -18,7 +18,6 @@ class ResourceUsage extends $pb.GeneratedMessage {
     $core.String? userId,
     $core.String? deviceId,
     $core.String? accountId,
-    $fixnum.Int64? bindingRevision,
     $fixnum.Int64? serverTimeMillis,
     $core.Iterable<ResourceCounter>? counters,
   }) {
@@ -26,7 +25,6 @@ class ResourceUsage extends $pb.GeneratedMessage {
     if (userId != null) result.userId = userId;
     if (deviceId != null) result.deviceId = deviceId;
     if (accountId != null) result.accountId = accountId;
-    if (bindingRevision != null) result.bindingRevision = bindingRevision;
     if (serverTimeMillis != null) result.serverTimeMillis = serverTimeMillis;
     if (counters != null) result.counters.addAll(counters);
     return result;
@@ -48,9 +46,6 @@ class ResourceUsage extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'userId')
     ..aOS(2, _omitFieldNames ? '' : 'deviceId')
     ..aOS(3, _omitFieldNames ? '' : 'accountId')
-    ..a<$fixnum.Int64>(
-        4, _omitFieldNames ? '' : 'bindingRevision', $pb.PbFieldType.OU6,
-        defaultOrMaker: $fixnum.Int64.ZERO)
     ..a<$fixnum.Int64>(
         5, _omitFieldNames ? '' : 'serverTimeMillis', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -104,26 +99,17 @@ class ResourceUsage extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearAccountId() => $_clearField(3);
 
-  @$pb.TagNumber(4)
-  $fixnum.Int64 get bindingRevision => $_getI64(3);
-  @$pb.TagNumber(4)
-  set bindingRevision($fixnum.Int64 value) => $_setInt64(3, value);
-  @$pb.TagNumber(4)
-  $core.bool hasBindingRevision() => $_has(3);
-  @$pb.TagNumber(4)
-  void clearBindingRevision() => $_clearField(4);
-
   @$pb.TagNumber(5)
-  $fixnum.Int64 get serverTimeMillis => $_getI64(4);
+  $fixnum.Int64 get serverTimeMillis => $_getI64(3);
   @$pb.TagNumber(5)
-  set serverTimeMillis($fixnum.Int64 value) => $_setInt64(4, value);
+  set serverTimeMillis($fixnum.Int64 value) => $_setInt64(3, value);
   @$pb.TagNumber(5)
-  $core.bool hasServerTimeMillis() => $_has(4);
+  $core.bool hasServerTimeMillis() => $_has(3);
   @$pb.TagNumber(5)
   void clearServerTimeMillis() => $_clearField(5);
 
   @$pb.TagNumber(6)
-  $pb.PbList<ResourceCounter> get counters => $_getList(5);
+  $pb.PbList<ResourceCounter> get counters => $_getList(4);
 }
 
 class ResourceCounter extends $pb.GeneratedMessage {

@@ -1,3 +1,4 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 // 验证当前用户、公开绑定及按CID持久归属。 / Verify the current user, public binding and persistent attribution according to CID.
 
 import 'package:citizen_system/security.dart';
@@ -256,8 +257,7 @@ final class _FakeWallet extends TestWalletReads {
 
 Future<void> _registerNothing({
   UserRegistrationChain? createUser,
-  required String cidNumber,
-  required int bindRev,
+  required ServiceUserIdentity user,
   required String accountId,
   required Future<String> Function({
     required Uint8List payload,
@@ -393,10 +393,39 @@ void suite82() {
       b.activate(binding('CID-A', 2, '0x${'55' * 32}')),
       throwsStateError,
     );
-    await a.clearForCid('CID-A');
+    await a.clear((await a.readForCid('CID-A'))!);
     expect(await b.readForCid('CID-A'), isNull);
     expect((await b.readForCid('CID-B'))!.accountId, '0x${'33' * 32}');
   });
+  test('同号按登记链查找，删除一份记录不影响另一登记链', () async {
+    final store = PublicIdentityStore(_Records());
+    final account = '0x${'22' * 32}';
+    final first = IdentityBinding(
+      cidNumber: 'CID-A',
+      accountId: account,
+      chainId: 'first',
+      genesisHash: '0x${'11' * 32}',
+    );
+    final second = IdentityBinding(
+      cidNumber: 'CID-A',
+      accountId: account,
+      chainId: 'second',
+      genesisHash: '0x${'11' * 32}',
+    );
+    await store.activate(first);
+    await store.activate(second);
+    await expectLater(store.readForAccountId(account), throwsStateError);
+    expect(
+      (await store.readForAccountId(account, chainId: 'second'))?.userIdentity,
+      second.userIdentity,
+    );
+    await store.clear(first);
+    expect(
+      (await store.readForCid('CID-A'))?.userIdentity,
+      second.userIdentity,
+    );
+  });
+
   test('重复CID和旧对象索引拒绝且原值保持', () async {
     final records = _Records();
     final value = binding('CID-A', 1, '0x${'22' * 32}').toJson();

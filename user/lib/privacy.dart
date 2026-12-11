@@ -33,14 +33,14 @@ class PrivacySettings {
 
 mixin _PrivacyApi on _UserTransport {
   final blockRevision = ValueNotifier<int>(0);
-  final _blocks = <(String, String, int), Set<String>>{};
-  final _completeBlocks = <(String, String, int)>{};
-  final _blockReads = <(String, String, int), Future<Set<String>>>{};
+  final _blocks = <(ServiceUserIdentity, String), Set<String>>{};
+  final _completeBlocks = <(ServiceUserIdentity, String)>{};
+  final _blockReads = <(ServiceUserIdentity, String), Future<Set<String>>>{};
   int _blockChanges = 0;
 
   void _retainBlocksForBinding(_FinalizedSessionBinding binding) {
     _blockChanges++;
-    final owner = (binding.cidNumber, binding.accountId, binding.bindRev);
+    final owner = (binding.user, binding.accountId);
     _blocks.removeWhere((key, _) => key != owner);
     _completeBlocks.retainWhere(_blocks.containsKey);
     _blockReads.clear();
@@ -96,7 +96,7 @@ mixin _PrivacyApi on _UserTransport {
   }
 
   bool isBlocked(String owner, String peer) => _blocks.entries.any(
-    (entry) => entry.key.$1 == owner && entry.value.contains(peer),
+    (entry) => entry.key.$1.cidNumber == owner && entry.value.contains(peer),
   );
 
   Future<Set<String>> blockedUsers(
@@ -104,7 +104,7 @@ mixin _PrivacyApi on _UserTransport {
     bool refresh = false,
   }) async {
     await session.validateCurrent();
-    final owner = (session.cidNumber, session.accountId, session.bindRev);
+    final owner = (session.userIdentity, session.accountId);
     final cached = _blocks[owner];
     if (!refresh && cached != null && _completeBlocks.contains(owner)) {
       return cached;
@@ -165,7 +165,7 @@ mixin _PrivacyApi on _UserTransport {
     if (peer.isEmpty || peer == session.cidNumber) {
       throw ArgumentError('黑名单目标无效');
     }
-    final owner = (session.cidNumber, session.accountId, session.bindRev);
+    final owner = (session.userIdentity, session.accountId);
     final request = http.Request(
       blocked ? 'PUT' : 'DELETE',
       serviceUri('/8964/blocks/${Uri.encodeComponent(peer)}'),

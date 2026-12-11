@@ -71,7 +71,7 @@ class SquareInteractionService extends ChangeNotifier {
       final owner = Notifications.instance.scope;
       if (owner == null ||
           owner.cidNumber != session.cidNumber ||
-          owner.bindRev != session.bindRev) {
+          owner.userIdentity != session.userIdentity) {
         return;
       }
       final ids = work.keys.toList();
@@ -110,7 +110,7 @@ class SquareInteractionService extends ChangeNotifier {
     final owner = Notifications.instance.scope;
     if (owner == null ||
         owner.cidNumber != session.cidNumber ||
-        owner.bindRev != session.bindRev) {
+        owner.userIdentity != session.userIdentity) {
       return;
     }
     final post = row['post_id'];
@@ -137,7 +137,7 @@ class SquareInteractionService extends ChangeNotifier {
       final session = await sessions.ensureSession();
       if (session == null ||
           session.cidNumber != owner.cidNumber ||
-          session.bindRev != owner.bindRev) {
+          session.userIdentity != owner.userIdentity) {
         throw StateError('身份已变化');
       }
       final result = await api.setLike(
@@ -1371,7 +1371,7 @@ class _SquareLikesStripState extends State<SquareLikesStrip> {
       final owner = Notifications.instance.scope;
       if (owner != null &&
           (owner.cidNumber != session.cidNumber ||
-              owner.bindRev != session.bindRev)) {
+              owner.userIdentity != session.userIdentity)) {
         return;
       }
       if (!identical(previous, service.state(widget.postId)) ||
@@ -1767,7 +1767,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
       if (session == null ||
           session.cidNumber != owner.cidNumber ||
           session.accountId != owner.accountId ||
-          session.bindRev != owner.bindRev) {
+          session.userIdentity != owner.userIdentity) {
         throw StateError('互动身份已变化');
       }
       final page = await widget.api.fetchNotifications(

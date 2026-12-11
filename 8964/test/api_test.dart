@@ -1,4 +1,6 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_system/http.dart' show SquareApiConfig;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -39,10 +41,13 @@ void _registerSquareCircleApi() {
       session: const SquareSession(
         deviceId: testMlsDeviceId,
         sessionToken: 'circle-session',
-        cidNumber: testMlsCidNumber,
-        bindRev: 1,
-        accountId:
-            '0x8888888888888888888888888888888888888888888888888888888888888888',
+        userIdentity: ServiceUserIdentity(
+          cidNumber: testMlsCidNumber,
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        ),
+
+        accountId: '0x8888888888888888888888888888888888888888888888888888888888888888',
         expiresAt: 1800000000000,
         authenticateRequest: fakeMlsRequestHeaders,
       ),
@@ -68,8 +73,12 @@ void _registerSquareCircleApi() {
     const session = SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'interaction-session',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId:
           '0x8888888888888888888888888888888888888888888888888888888888888888',
       expiresAt: 1800000000000,
@@ -128,8 +137,13 @@ void _registerSquareCircleApi() {
 SquareSession _session() => const SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'sqs_test',
-  cidNumber: "CN220-CTZN2-198805200-2026",
-  bindRev: 1,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: "CN220-CTZN2-198805200-2026",
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
+
   accountId:
       '0x8888888888888888888888888888888888888888888888888888888888888888',
   expiresAt: 1800000000000,
@@ -572,9 +586,13 @@ void _registerSquarePublishingApi() {
     final session = SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'synthetic',
-      cidNumber: testMlsCidNumber,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: testMlsAccountId,
-      bindRev: 1,
+
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       authenticateRequest: fakeMlsRequestHeaders,
     );
@@ -694,8 +712,12 @@ void _registerSquarePublishingApi() {
     final requests = <http.Request>[];
     final session = SquareSession(
       sessionToken: 'ordinary',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: testMlsAccountId,
       deviceId: testMlsDeviceId,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,

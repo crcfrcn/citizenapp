@@ -270,7 +270,6 @@ bool _profileMatchesRegistry(
 ) {
   final viewer = session.userIdentity;
   return target.isValid &&
-      viewer != null &&
       target.chainId == viewer.chainId &&
       target.genesisHash == viewer.genesisHash;
 }
@@ -361,7 +360,7 @@ class CitizenProfileApi {
                 ? session.userIdentity != binding.userIdentity ||
                       contactUser.cidNumber != targetCid ||
                       !_profileMatchesRegistry(contactUser, session)
-                : session.bindRev != binding.bindRev)) {
+                : session.userIdentity != binding.userIdentity)) {
           throw StateError('主页刷新身份尚未就绪');
         }
         if (contactCard) {
@@ -2787,7 +2786,8 @@ class UserProfilePage extends StatefulWidget {
               current.cidNumber == session.cidNumber &&
               current.accountId == session.accountId &&
               (peer == null
-                  ? current.bindRev == session.bindRev
+                  ? current.userIdentity == session.userIdentity &&
+                        current.sessionToken == session.sessionToken
                   : current.userIdentity == session.userIdentity &&
                         current.sessionToken == session.sessionToken);
         };
@@ -3102,7 +3102,7 @@ class _UserProfilePageState extends State<UserProfilePage>
                 local.binding != null &&
                 (session.accountId != local.accountId ||
                     (peer == null
-                        ? session.bindRev != local.bindRev
+                        ? session.userIdentity != local.binding?.userIdentity
                         : session.userIdentity !=
                               local.binding?.userIdentity))) {
           throw StateError('当前公民会话不可用');
@@ -3139,10 +3139,10 @@ class _UserProfilePageState extends State<UserProfilePage>
             throw StateError('当前公民会话不可用');
           }
           binding = IdentityBinding(
-            genesisHash: '',
+            genesisHash: session.userIdentity.genesisHash,
+            chainId: session.userIdentity.chainId,
             cidNumber: session.cidNumber,
             accountId: session.accountId,
-            bindRev: session.bindRev,
           );
         }
         final owner = binding;
@@ -5412,11 +5412,10 @@ mixin _ProfileApi on _UserTransport {
     required SquareSession session,
   }) async {
     final uri = Uri.parse(url);
-    final target = RegExp(
-      r'^/api/user/cards/([A-Za-z0-9-]+)/avatar$',
-    ).firstMatch(uri.path);
+    final target = RegExp(r'^/api/user/cards/([A-Za-z0-9-]+)/avatar$')
+        .firstMatch(uri.path);
     final signedIn = session.userIdentity;
-    final scoped = target != null && signedIn != null
+    final scoped = target != null
         ? ServiceUserIdentity(
             cidNumber: target.group(1)!,
             chainId: signedIn.chainId,

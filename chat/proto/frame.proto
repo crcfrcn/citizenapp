@@ -44,7 +44,8 @@ message ResourceUsage {
   string user_id = 1;
   string device_id = 2;
   string account_id = 3;
-  uint64 binding_revision = 4;
+  reserved 4;
+  reserved "binding_revision";
   uint64 server_time_millis = 5;
   repeated ResourceCounter counters = 6;
 }

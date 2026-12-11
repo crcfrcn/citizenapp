@@ -1,5 +1,6 @@
 // 装配「我的」与设置页面，处理资料、账户和隐私入口。
 
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_membership/membership.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
@@ -1149,7 +1150,8 @@ class _SettingsPageState extends State<SettingsPage> {
   DmPolicy _dmPolicy = DmPolicy.all;
   ProfileVisibility _profileVisibility = ProfileVisibility.public;
   int _privacyGeneration = 0;
-  ({String cid, String account, int revision})? _privacyOwner;
+  ({ServiceUserIdentity identity, String account, String session})?
+  _privacyOwner;
 
   @override
   void didChangeDependencies() {
@@ -1175,7 +1177,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (session == null ||
         session.cidNumber != user!.cidNumber ||
         session.accountId != user.accountId ||
-        session.bindRev != user.bindRev) {
+        session.userIdentity != user.binding?.userIdentity) {
       throw StateError('隐私会话与当前身份不一致');
     }
     return session;
@@ -1200,7 +1202,8 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!mounted || generation != _privacyGeneration) return;
       if (current.cidNumber != session.cidNumber ||
           current.accountId != session.accountId ||
-          current.bindRev != session.bindRev) {
+          current.userIdentity != session.userIdentity ||
+          current.sessionToken != session.sessionToken) {
         throw StateError('隐私身份已变化');
       }
       setState(() {
@@ -1209,9 +1212,9 @@ class _SettingsPageState extends State<SettingsPage> {
           _profileVisibility = privacy.profileVisibility;
         }
         _privacyOwner = (
-          cid: session.cidNumber,
+          identity: session.userIdentity,
           account: session.accountId,
-          revision: session.bindRev,
+          session: session.sessionToken,
         );
       });
     } on Object {
@@ -1317,7 +1320,7 @@ class _SettingsPageState extends State<SettingsPage> {
   // 选择立即反映在本页；后台依次保存，失败不提示或回滚后续选择。 / The selection will be reflected on this page immediately; the background will be saved in order, and the failure will not prompt or roll back the subsequent selection.
   Future<void> _savePrivacy(
     int generation,
-    ({String cid, String account, int revision})? owner, {
+    ({ServiceUserIdentity identity, String account, String session})? owner, {
     DmPolicy? dmPolicy,
     ProfileVisibility? profileVisibility,
   }) {
@@ -1327,9 +1330,9 @@ class _SettingsPageState extends State<SettingsPage> {
           final session = await _privacySession();
           if (!mounted || generation != _privacyGeneration) return;
           final currentOwner = (
-            cid: session.cidNumber,
+            identity: session.userIdentity,
             account: session.accountId,
-            revision: session.bindRev,
+            session: session.sessionToken,
           );
           if (owner != null && owner != currentOwner) return;
           await _privacyApi.savePrivacy(

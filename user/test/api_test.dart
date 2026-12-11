@@ -1,3 +1,4 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_square/api.dart' show SquareContentClient;
 // 验证共用服务路由、响应解析及失败边界。 / Verify shared service routing, response parsing and failure boundaries.
 
@@ -104,8 +105,12 @@ void main() {
         sent = <http.Request>[];
     final session = SquareSession(
       sessionToken: 'ordinary',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: testMlsAccountId,
       deviceId: testMlsDeviceId,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
@@ -353,9 +358,14 @@ void _readCoalescingTests() {
     Future<Map<String, String>> Function()? sign,
   }) => SquareSession(
     sessionToken: token,
-    cidNumber: testMlsCidNumber,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: testMlsCidNumber,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
     accountId: testMlsAccountId,
-    bindRev: 1,
+
     deviceId: testMlsDeviceId,
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
     requireCurrent: current,

@@ -1,5 +1,7 @@
 // 提供用户资料、会话、作者帖子和资料缓存测试夹具。
 
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+
 import 'dart:async';
 
 import 'package:citizen_system/session.dart'
@@ -28,8 +30,13 @@ const String kOwner =
 SquareSession fakeSession({String? cidNumber}) => SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'tok',
-  cidNumber: cidNumber ?? "CN220-CTZN2-198805200-2026",
-  bindRev: 1,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: cidNumber ?? "CN220-CTZN2-198805200-2026",
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
+
   accountId: kOwner,
   expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
   authenticateRequest: fakeMlsRequestHeaders,

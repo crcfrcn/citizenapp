@@ -40,6 +40,12 @@ final class ServiceUserIdentity {
       RegExp(r'^[A-Za-z0-9_.-]{1,128}$').hasMatch(chainId) &&
       RegExp(r'^0x[0-9a-f]{64}$').hasMatch(genesisHash);
 
+  Map<String, String> toJson() => {
+    'cid_number': cidNumber,
+    'chain_id': chainId,
+    'genesis_hash': genesisHash,
+  };
+
   static ServiceUserIdentity? fromJson(Object? value) {
     if (value case {
       'cid_number': final String cid,
@@ -71,26 +77,17 @@ final class ServiceUserIdentity {
 class SquareSession {
   const SquareSession({
     required this.sessionToken,
-    required this.cidNumber,
-    required this.bindRev,
+    required this.userIdentity,
     required this.accountId,
     required this.deviceId,
     required this.expiresAt,
-    this.userIdentity,
     this.authenticateRequest,
     this.requireCurrent,
   });
 
   final String sessionToken;
-
-  /// 服务端登录回执核验的完整用户键。
-  final ServiceUserIdentity? userIdentity;
-
-  /// 过渡消费者使用的 CID 字段。服务端身份归属使用 [userIdentity]。
-  final String cidNumber;
-
-  /// 本会话签发时的 finalized 绑定版本；与 CID、账户共同锁定当前授权。 / The finalized binding version at the time of issuance of this session; pinned with CID and account for current authorization.
-  final int bindRev;
+  final ServiceUserIdentity userIdentity;
+  String get cidNumber => userIdentity.cidNumber;
 
   /// 本会话当前绑定的钱包账户 account_id（签名/链上交易用；换绑后由新账户重新登录）。 / The wallet account currently bound in this session is account_id (for signature/on-chain transactions; after changing the binding, log in again with the new account).
   final String accountId;

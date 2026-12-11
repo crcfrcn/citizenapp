@@ -38,7 +38,7 @@ const ERROR_SIGNER_MISSING: &str = "CHAT_MLS_SIGNER_MISSING";
 const MAX_PENDING_RESULTS: usize = 256;
 const RECEIPT_LIFETIME_MILLIS: u64 = 7 * 24 * 60 * 60 * 1000;
 // RFC9420应用认证扩展域；调用方不能自选标签，也不能签任意原始字节。 / RFC9420 application authentication extension domain; the caller cannot select the label or sign any original byte.
-const AUTHENTICATION_LABEL: &str = "CitizenRequestV2";
+const AUTHENTICATION_LABEL: &str = "CitizenServiceRequest";
 const MAX_AUTHENTICATION_BODY_BYTES: usize = 1024 * 1024;
 const MAX_JSON_INTEGER: u64 = (1 << 53) - 1;
 const AUTHENTICATION_LIFETIME_MILLIS: u64 = 5 * 60 * 1000;
@@ -74,7 +74,8 @@ enum IdentityRequest {
         state_store_dir: String,
         user_id: String,
         account_id: String,
-        bind_rev: u64,
+        chain_id: String,
+        genesis_hash: String,
         request: AuthenticationRequest,
     },
 }
@@ -102,7 +103,8 @@ struct AuthenticationProof {
     device_id: String,
     public_key: String,
     account_id: String,
-    bind_rev: u64,
+    chain_id: String,
+    genesis_hash: String,
     service_origin: String,
     nonce_id: String,
     expires_at: u64,
@@ -273,13 +275,14 @@ fn identity_json(input: *const c_char) -> Result<String, String> {
     }
     if let IdentityRequest::SignAuthentication {
         account_id,
-        bind_rev,
+        chain_id,
+        genesis_hash,
         request,
         ..
     } = &request
     {
         // 同一锁下只读已有身份，不写快照、不建立群、不推进epoch或ratchet。 / Read the existing identity under the same lock without writing snapshots, creating groups, or advancing an epoch or ratchet.
-        let proof = authentication_proof(&provider, &signer, account_id, *bind_rev, request)?;
+        let proof = authentication_proof(&provider, &signer, account_id, chain_id, genesis_hash, request)?;
         return serde_json::to_string(&proof).map_err(|_| authentication_error());
     }
     serde_json::to_string(&provider.device)
@@ -453,7 +456,8 @@ fn authentication_proof(
     provider: &MlsProvider,
     signer: &SignatureKeyPair,
     account_id: &str,
-    bind_rev: u64,
+    chain_id: &str,
+    genesis_hash: &str,
     request: &AuthenticationRequest,
 ) -> Result<AuthenticationProof, String> {
     let public = authentication_hex(&provider.device.public_key)?;
@@ -475,7 +479,10 @@ fn authentication_proof(
     if let Some(h) = &request.session_hash {
         authentication_hex(&format!("0x{h}"))?;
     }
-    if bind_rev > MAX_JSON_INTEGER
+    if chain_id.is_empty()
+        || chain_id.len() > 128
+        || !chain_id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        || authentication_hex(genesis_hash)?.len() != 32
         || request.expires_at > MAX_JSON_INTEGER
         || request.expires_at <= now
         || request.expires_at - now > AUTHENTICATION_LIFETIME_MILLIS
@@ -504,7 +511,8 @@ fn authentication_proof(
         device_id: provider.device.device_id.clone(),
         public_key: provider.device.public_key.clone(),
         account_id: account_id.into(),
-        bind_rev,
+        chain_id: chain_id.to_owned(),
+        genesis_hash: genesis_hash.to_owned(),
         service_origin: request.service_origin.clone(),
         nonce_id: request.nonce_id.clone(),
         expires_at: request.expires_at,
@@ -554,9 +562,10 @@ fn authentication_content(proof: &AuthenticationProof) -> Result<Vec<u8>, String
             .map_err(|_| authentication_error())
     }
     text(&mut content, &proof.user_id)?;
+    text(&mut content, &proof.chain_id)?;
+    content.extend(authentication_hex(&proof.genesis_hash)?);
     content.extend(authentication_hex(&format!("0x{}", proof.device_id))?);
     content.extend(authentication_hex(&proof.account_id)?);
-    content.extend(proof.bind_rev.to_be_bytes());
     text(&mut content, &proof.service_origin)?;
     content.extend(authentication_hex(&proof.nonce_id)?);
     content.extend(proof.expires_at.to_be_bytes());

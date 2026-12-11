@@ -63,6 +63,7 @@ Future<Uint8List> signCitizenPayload({
   required Uint8List payload,
   required int action,
   CitizenSigningTransform? transform,
+  int ttlSeconds = 300,
 }) async {
   final signingTransform =
       transform ??
@@ -77,7 +78,7 @@ Future<Uint8List> signCitizenPayload({
           transform: signingTransform,
           externalSignerTransport: CitizenExternalSignerTransport.qrV1,
           opaqueAction: action,
-          ttlSeconds: 300,
+          ttlSeconds: ttlSeconds,
         ),
       )
       .result;

@@ -1091,7 +1091,10 @@ class MlsStateStore {
   static const _security = MethodChannel('citizenapp/chat/storage');
 
   /// 平台插件在任何MLS秘密生成前创建并验证存储保护。 / The platform plug-in creates and verifies the storage protection before any MLS secret is generated.
-  static Future<MlsStateStore> prepare(String userId) async {
+  static Future<MlsStateStore> prepare(
+    String userId, {
+    String? directoryOwner,
+  }) async {
     if (userId.trim().isEmpty || userId.contains(':')) {
       throw ArgumentError('用户身份无效');
     }
@@ -1104,7 +1107,7 @@ class MlsStateStore {
     }
     final result = await _security.invokeMapMethod<String, dynamic>(
       'prepareMlsStorage',
-      {'user_id': userId},
+      {'user_id': directoryOwner ?? userId},
     );
     if (result == null || result.length != 1 || result['path'] is! String) {
       throw StateError('MLS保护存储不可用');
@@ -1136,7 +1139,7 @@ class MlsStateStore {
   }
 
   /// 聊天隐私擦除入口使用；不读取或删除App钱包存储。 / Chat privacy erase entrance use; do not read or delete App wallet storage.
-  static Future<void> erase({String? userId}) async {
+  static Future<void> erase({String? userId, String? directoryOwner}) async {
     final fixture = debugErase;
     if (fixture != null) {
       if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -1150,7 +1153,9 @@ class MlsStateStore {
         debugPrepare == null) {
       return;
     }
-    await _security.invokeMethod<void>('eraseMlsStorage', {'user_id': ?userId});
+    await _security.invokeMethod<void>('eraseMlsStorage', {
+      if (directoryOwner ?? userId case final String owner) 'user_id': owner,
+    });
   }
 
   Future<void> ensureReady() async {
@@ -1206,13 +1211,14 @@ class MlsStateStore {
   /// 复用已有MLS身份签固定认证证明；缺状态永不初始化，不写聊天快照。 / Reuse the fixed authentication certificate of the existing MLS identity sign; the missing state will never be initialized, and the chat snapshot will not be written.
   Future<MlsAuthenticationProof> signAuthentication({
     required String accountId,
-    required int bindingRevision,
+    required String chainId,
+    required String genesisHash,
     required MlsAuthenticationRequest request,
   }) async {
     request.validate();
     if (!isCitizenAccountId(accountId) ||
-        bindingRevision < 0 ||
-        bindingRevision > MlsAuthenticationRequest.maxJsonInteger) {
+        !RegExp(r'^[A-Za-z0-9_.-]{1,128}$').hasMatch(chainId) ||
+        !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(genesisHash)) {
       throw ArgumentError('MLS认证账户事实无效');
     }
     final identity = await readIdentity();
@@ -1225,7 +1231,8 @@ class MlsStateStore {
       'user_id': ownerUserId,
       'action': 'sign_authentication',
       'account_id': accountId,
-      'bind_rev': bindingRevision,
+      'chain_id': chainId,
+      'genesis_hash': genesisHash,
       'request': request.toJson(),
     });
     final bodyHash = '0x${crypto_hash.sha256.convert(request.bodyBytes)}';
@@ -1234,7 +1241,8 @@ class MlsStateStore {
       'device_id': identity.deviceId,
       'public_key': identity.publicKey!,
       'account_id': accountId,
-      'bind_rev': bindingRevision,
+      'chain_id': chainId,
+      'genesis_hash': genesisHash,
       'service_origin': request.serviceOrigin,
       'token_purpose': request.tokenPurpose,
       if (request.sessionHash != null) 'session_hash': request.sessionHash!,

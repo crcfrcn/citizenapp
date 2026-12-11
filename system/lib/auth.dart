@@ -139,7 +139,8 @@ class MlsAuthenticationProof {
       'device_id',
       'public_key',
       'account_id',
-      'bind_rev',
+      'chain_id',
+      'genesis_hash',
       'service_origin',
       'nonce_id',
       'expires_at',
@@ -158,12 +159,11 @@ class MlsAuthenticationProof {
         _fields.length != names.length ||
         !_fields.keys.every(names.contains) ||
         _fields.entries.any(
-          (entry) =>
-              entry.key != 'bind_rev' &&
-              entry.key != 'expires_at' &&
-              entry.value is! String,
+          (entry) => entry.key != 'expires_at' && entry.value is! String,
         ) ||
-        _fields['bind_rev'] is! int ||
+        !RegExp(r'^[A-Za-z0-9_.-]{1,128}$')
+            .hasMatch('${_fields['chain_id']}') ||
+        !RegExp(r'^0x[0-9a-f]{64}$').hasMatch('${_fields['genesis_hash']}') ||
         _fields['expires_at'] is! int) {
       throw const FormatException('MLS认证证明字段无效');
     }

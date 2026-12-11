@@ -1,5 +1,8 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+
 import '../../membership/test/fixtures.dart'
     show CreatorTestSecurity, CreatorTestUser, preflightGateFixture;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -218,8 +221,13 @@ http.Response _ok(Map<String, dynamic> body) => http.Response(
 SquareSession _session() => SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'tok',
-  cidNumber: "CN220-CTZN2-198805200-2026",
-  bindRev: 1,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: "CN220-CTZN2-198805200-2026",
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
+
   accountId: _owner,
   expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
   authenticateRequest: fakeMlsRequestHeaders,
@@ -391,8 +399,12 @@ void suite97() {
     }) => SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'tok',
-      cidNumber: _profileCid,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: _profileCid,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: _owner,
       expiresAt: expiry ?? DateTime.now().millisecondsSinceEpoch + 60000,
       authenticateRequest: sign,
@@ -609,8 +621,12 @@ void suite97() {
       final missing = SquareSession(
         deviceId: testMlsDeviceId,
         sessionToken: 'tok',
-        cidNumber: _profileCid,
-        bindRev: 1,
+        userIdentity: ServiceUserIdentity(
+          cidNumber: _profileCid,
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        ),
+
         accountId: _owner,
         expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       );
@@ -674,17 +690,20 @@ void suite97() {
     final session = SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'synthetic-shared-image',
-      cidNumber: _profileCid,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: _profileCid,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: _owner,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest:
-          ({
-            required method,
-            required uri,
-            required body,
-            required sessionToken,
-          }) async => {'x-mls-proof': 'shared-image-${++signed}'},
+      authenticateRequest: ({
+        required method,
+        required uri,
+        required body,
+        required sessionToken,
+      }) async => {'x-mls-proof': 'shared-image-${++signed}'},
     );
     final a = CitizenProfileApi(client: firstClient),
         b = CitizenProfileApi(client: secondClient);
@@ -779,17 +798,20 @@ void suite97() {
     final session = SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'synthetic-image-token',
-      cidNumber: _profileCid,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: _profileCid,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: _owner,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-      authenticateRequest:
-          ({
-            required method,
-            required uri,
-            required body,
-            required sessionToken,
-          }) async => {'x-mls-proof': 'image-${++signed}'},
+      authenticateRequest: ({
+        required method,
+        required uri,
+        required body,
+        required sessionToken,
+      }) async => {'x-mls-proof': 'image-${++signed}'},
     );
     final api = CitizenProfileApi(client: client);
     final image = api.mediaImage(
@@ -886,8 +908,12 @@ void suite97() {
     final session = SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'tok',
-      cidNumber: _profileCid,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: _profileCid,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: _owner,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       authenticateRequest:
@@ -2233,8 +2259,13 @@ final class _ProfileStreamClient extends http.BaseClient {
 SquareSession _assetSession() => SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'tok',
-  cidNumber: "CN220-CTZN2-198805200-2026",
-  bindRev: 1,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: "CN220-CTZN2-198805200-2026",
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
+
   accountId:
       '0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
   expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
@@ -2454,8 +2485,12 @@ Widget _wrap(
             SquareSession(
               deviceId: testMlsDeviceId,
               sessionToken: 'test',
-              cidNumber: sampleProfile().cidNumber!,
-              bindRev: 1,
+              userIdentity: ServiceUserIdentity(
+                cidNumber: sampleProfile().cidNumber!,
+                chainId: 'fixture-chain',
+                genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+              ),
+
               accountId: kOwner,
               expiresAt: 4102444800000,
             ),
@@ -2908,8 +2943,13 @@ class _RefreshingSessionProvider implements SquareSessionProvider {
   SquareSession _session(String token) => SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: token,
-    cidNumber: fakeSession().cidNumber,
-    bindRev: 1,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: fakeSession().cidNumber,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
+
     accountId: kOwner,
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
   );
@@ -3397,8 +3437,13 @@ void suite99() {
   const session = SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: 'test-session',
-    cidNumber: "CN220-CTZN2-198805200-2026",
-    bindRev: 1,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: "CN220-CTZN2-198805200-2026",
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
+
     accountId:
         '0x6666666666666666666666666666666666666666666666666666666666666666',
     expiresAt: 9999999999999,
@@ -5884,9 +5929,13 @@ class _Sessions extends Fake implements SquareSessionProvider {
           : SquareSession(
               deviceId: testMlsDeviceId,
               sessionToken: 'profile-entry',
-              cidNumber: binding.cidNumber,
+              userIdentity: ServiceUserIdentity(
+                cidNumber: binding.cidNumber,
+                chainId: 'fixture-chain',
+                genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+              ),
               accountId: binding.accountId,
-              bindRev: binding.bindRev,
+
               expiresAt: 9999999999999,
               authenticateRequest: fakeMlsRequestHeaders,
             ),

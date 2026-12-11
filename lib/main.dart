@@ -299,11 +299,14 @@ Future<Widget> _initializeApplication() async {
             code: 'identityUnavailable',
           );
         }
-        return (
-          cidNumber: binding.cidNumber,
-          accountId: binding.accountId,
-          bindRev: binding.bindRev,
-        );
+        final user = binding.userIdentity;
+        if (user == null || !user.isValid) {
+          throw const MlsAuthenticationException(
+            '当前身份缺少登记链',
+            code: 'identityUnavailable',
+          );
+        }
+        return (user: user, accountId: binding.accountId);
       },
     );
     final registrar = MlsDeviceRegistrar(authentication: authentication);
@@ -681,7 +684,7 @@ class _DataWipeRecoveryPageState extends State<_DataWipeRecoveryPage> {
   }
 }
 
-/// 当前默认账户是冷账户时，用 CitizenWallet 扫码签署同一MLS公钥的0x1C登记摘要。 / When the current default account is a cold account, use CitizenWallet to scan the code to sign the 0x1C registration summary of the same MLS public key.
+/// 当前默认账户是冷账户时，用 CitizenWallet 扫码签署同一MLS公钥的短期0x1C登记摘要。 / When the current default account is a cold account, use CitizenWallet to scan the code to sign the 0x1C registration summary of the same MLS public key.
 Future<String> _signColdMlsDeviceBinding({
   required CitizenSdk wallet,
   required CitizenSdk signing,
@@ -705,12 +708,21 @@ Future<String> _signColdMlsDeviceBinding({
   if (!context.mounted) {
     throw const AccountSecurityException('当前页面已经关闭');
   }
+  final expiresAt = (issuedAtMillis + 60000) ~/ 1000;
+  final ttl = expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000 - 1;
+  if (ttl <= 0) {
+    throw const AccountSecurityException(
+      'MLS登记授权已过期',
+      code: 'stale_device_binding',
+    );
+  }
   final signature = await signCitizenPayload(
     signing: signing,
     context: context,
     accountId: binding.accountId,
     payload: payload,
     action: CitizenQrActions.mlsDeviceBind,
+    ttlSeconds: ttl,
     transform: CitizenSigningTransform.blake2Domain(
       Uint8List.fromList(<int>[...kGmbSignDomain, kOpSignMlsDeviceBind]),
     ),

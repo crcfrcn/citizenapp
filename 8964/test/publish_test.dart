@@ -1,3 +1,5 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -1658,8 +1660,12 @@ class _FakeUploader implements SquareContentUploader {
     return SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'sqs_test',
-      cidNumber: 'CN001-CTZN-000000001-2026',
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: 'CN001-CTZN-000000001-2026',
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: accountId,
       expiresAt: 1800000000000,
     );
@@ -1688,10 +1694,13 @@ class _FakeUploader implements SquareContentUploader {
       session: const SquareSession(
         deviceId: testMlsDeviceId,
         sessionToken: 'sqs_test',
-        cidNumber: "CN001-CTZN-000000001-2026",
-        bindRev: 1,
-        accountId:
-            '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        userIdentity: ServiceUserIdentity(
+          cidNumber: "CN001-CTZN-000000001-2026",
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        ),
+
+        accountId: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         expiresAt: 1800000000000,
       ),
       postId: 'sqp_test',

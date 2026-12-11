@@ -444,7 +444,7 @@ fn requests_require_persistent_state_and_reject_unknown_fields() {
 fn authentication_request(a: &Fixture) -> serde_json::Value {
     json!({
         "state_store_dir":a.dir, "user_id":a.user, "action":"sign_authentication",
-        "account_id":format!("0x{}", "11".repeat(32)), "bind_rev":1,
+        "account_id":format!("0x{}", "11".repeat(32)), "chain_id":"fixture-chain", "genesis_hash":format!("0x{}", "33".repeat(32)),
         "request":{
             "token_purpose":"request","session_hash":"44".repeat(32),
             "service_origin":"https://api.example.test",
@@ -476,9 +476,10 @@ fn verify_authentication(proof: &serde_json::Value, label: &str) -> bool {
     VLBytes::from(text("user_id").as_bytes().to_vec())
         .tls_serialize(&mut content)
         .unwrap();
+    VLBytes::from(text("chain_id").as_bytes().to_vec()).tls_serialize(&mut content).unwrap();
+    content.extend(bytes("genesis_hash"));
     content.extend(bytes("device_id"));
     content.extend(bytes("account_id"));
-    content.extend(proof["bind_rev"].as_u64().unwrap().to_be_bytes());
     VLBytes::from(text("service_origin").as_bytes().to_vec())
         .tls_serialize(&mut content)
         .unwrap();
@@ -512,7 +513,7 @@ fn authentication_reuses_persistent_identity_without_mutating_chat_state() {
     let proof = invoke(identity_json, request.clone()).unwrap();
     assert_eq!(proof["user_id"], a.user);
     assert_eq!(proof["device_id"], a.device);
-    assert_eq!(proof.as_object().unwrap().len(), 14);
+    assert_eq!(proof.as_object().unwrap().len(), 15);
     assert!(verify_authentication(&proof, AUTHENTICATION_LABEL));
     // 每次FFI重新load已提交状态，重建后仍由同一身份签相同结构。 / Each time FFI reload has been submitted, the same structure is still signed by the same identity after reconstruction.
     assert_eq!(proof, invoke(identity_json, request).unwrap());
@@ -537,7 +538,8 @@ fn authentication_binds_every_field_and_is_separate_from_mls_protocol_labels() {
         ("device_id", json!("33".repeat(32))),
         ("public_key", json!(format!("0x{}", "33".repeat(32)))),
         ("account_id", json!(format!("0x{}", "33".repeat(32)))),
-        ("bind_rev", json!(2)),
+        ("chain_id", json!("wrong-chain")),
+        ("genesis_hash", json!(format!("0x{}", "ee".repeat(32)))),
         ("service_origin", json!("https://other.example.test")),
         ("nonce_id", json!(format!("0x{}", "33".repeat(32)))),
         (
@@ -611,8 +613,9 @@ fn authentication_rejects_unsafe_inputs_and_raw_signing_fields() {
     }
     for (field, value) in [
         ("account_id", json!("11".repeat(32))),
-        ("bind_rev", json!(MAX_JSON_INTEGER + 1)),
-        ("bind_rev", json!(-1)),
+        ("bind_rev", json!(1)),
+        ("chain_id", json!("invalid/chain")),
+        ("genesis_hash", json!("0xdead")),
         ("public_key", json!(format!("0x{}", "33".repeat(32)))),
         ("action", json!("sign")),
     ] {

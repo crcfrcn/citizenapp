@@ -1,7 +1,11 @@
 import 'dart:convert';
-import 'package:citizen_system/session.dart' show SquareSession;
+
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
 import 'package:citizen_square/api.dart' show SquareContentClient;
+
 import '../../chat/test/authentication.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -12,8 +16,12 @@ void main() {
     final sent = <http.Request>[];
     final session = SquareSession(
       sessionToken: 'ordinary',
-      cidNumber: testMlsCidNumber,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: testMlsAccountId,
       deviceId: testMlsDeviceId,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,

@@ -1244,11 +1244,15 @@ class MyIdService {
       if (previous != null) {
         _sessionProvider.invalidateAccount(previous.accountId);
       }
-      SquareApiClient.activateFinalizedBinding(
-        cidNumber: current.cidNumber,
-        bindRev: current.bindRev,
-        accountId: current.accountId,
-      );
+      final serviceUser = (await _accountSecurity.readIdentityBindingForCid(
+        current.cidNumber,
+      ))?.userIdentity;
+      if (serviceUser != null) {
+        SquareApiClient.activateFinalizedBinding(
+          user: serviceUser,
+          accountId: current.accountId,
+        );
+      }
       // 公开同步只通知已经存在的聊天实例，不能为刷新身份创建MLS运行态。 / Public synchronization only notifies the existing chat instance, and cannot create an MLS running state for refreshing the identity.
       await _onChatBindingChanged(current, existingOnly: existingRuntimeOnly);
       await requireCurrent?.call();

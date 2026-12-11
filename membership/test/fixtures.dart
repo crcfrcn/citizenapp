@@ -1,4 +1,7 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+
 import 'dart:typed_data';
+
 import 'package:citizen_chain/subscription.dart';
 import 'package:citizen_system/session.dart'
     show SquareSession, SquareSessionStatus;
@@ -110,9 +113,14 @@ class ResourceSessions extends Fake implements SquareSessionProvider {
   final session = SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: 'resource-token',
-    cidNumber: testMlsCidNumber,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: testMlsCidNumber,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
     accountId: testMlsAccountId,
-    bindRev: 1,
+
     expiresAt: 9999999999999,
     authenticateRequest: fakeMlsRequestHeaders,
   );
@@ -268,7 +276,6 @@ Map<String, dynamic> preflightGateFixture(
     'version': 2,
     'cid_number': s.cidNumber,
     'account_id': s.accountId,
-    'bind_rev': s.bindRev,
     'device_id': s.deviceId,
     'server_time': time,
     'valid_until': time + 60000,
@@ -382,7 +389,7 @@ class _LightMembership implements ChainDataService {
             identity: CitizenIdentityChainSnapshot(
               cidNumber: s.cidNumber,
               accountId: Uint8List(32),
-              bindRev: s.bindRev,
+              bindRev: 1,
               votingIdentity: null,
             ),
             platform: active

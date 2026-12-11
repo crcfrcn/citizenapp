@@ -118,9 +118,8 @@ mixin _DeletionApi on _SessionApi {
       final current = _SessionApi._finalizedSessionBinding;
       if ((_sessionGenerations[binding.accountId] ?? 0) != generation ||
           (current != null &&
-              (current.cidNumber != binding.cidNumber ||
-                  current.accountId != binding.accountId ||
-                  current.bindRev != binding.bindRev))) {
+              (current.user != binding.userIdentity ||
+                  current.accountId != binding.accountId))) {
         throw const SquareApiException('当前身份已变化，请重新打开本人主页');
       }
     }
@@ -172,7 +171,7 @@ mixin _DeletionApi on _SessionApi {
     }
     if (session != null &&
         (session.cidNumber != binding.cidNumber ||
-            session.bindRev != binding.bindRev)) {
+            session.userIdentity != binding.userIdentity)) {
       throw const SquareApiException('注销会话与当前绑定不一致');
     }
     var purpose = session == null ? 'status' : 'delete';

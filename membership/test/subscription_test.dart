@@ -1,3 +1,4 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_system/session.dart'
     show SquareSession, SquareSessionStatus;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
@@ -31,9 +32,14 @@ import '../../system/test/language.dart';
 SquareSession sessionFor(CreatorTestUser user) => SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'membership-${user.cidNumber}',
-  cidNumber: user.cidNumber,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: user.cidNumber,
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
   accountId: user.ownerAccountId,
-  bindRev: user.bindRev,
+
   expiresAt: 9999999999999,
   authenticateRequest: fakeMlsRequestHeaders,
 );

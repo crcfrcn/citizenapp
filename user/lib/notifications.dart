@@ -9,15 +9,15 @@ typedef NotificationScope = ({
   String cidNumber,
   String accountId,
   int bindRev,
+  ServiceUserIdentity userIdentity,
   int generation,
 });
-typedef NotificationCacheWriter =
-    Future<void> Function(
-      NotificationScope owner,
-      String state,
-      String pending, {
-      required bool Function() isCurrent,
-    });
+typedef NotificationCacheWriter = Future<void> Function(
+  NotificationScope owner,
+  String state,
+  String pending, {
+  required bool Function() isCurrent,
+});
 
 /// 当前已加载通知列表的本机快照；分页上界不因后续已读回执改变。 / The local snapshot of the notification list has been loaded at present; the paging upper boundary will not change due to the subsequent read receipt.
 class NotificationListSnapshot {
@@ -151,18 +151,20 @@ class Notifications extends ChangeNotifier {
 
   Map<String, dynamic> _state = {};
   String _cidNumber = '', _accountId = '';
+  ServiceUserIdentity? _serviceUser;
   int _bindRev = 0,
       _generation = 0,
       _identityEpoch = 0,
       _resolving = 0,
       _resolved = 0;
   int get interactionSequence => (_state['interaction_sequence'] as int?) ?? 0;
-  NotificationScope? get scope => _cidNumber.isEmpty
+  NotificationScope? get scope => _serviceUser == null
       ? null
       : (
           cidNumber: _cidNumber,
           accountId: _accountId,
           bindRev: _bindRev,
+          userIdentity: _serviceUser!,
           generation: _generation,
         );
   bool isCurrent(NotificationScope? owner) => owner != null && owner == scope;
@@ -224,6 +226,7 @@ class Notifications extends ChangeNotifier {
     _cidNumber = '';
     _accountId = '';
     _bindRev = 0;
+    _serviceUser = null;
     notifyListeners();
   }
 
@@ -234,7 +237,9 @@ class Notifications extends ChangeNotifier {
     final cidNumber = user?.cidNumber ?? '',
         accountId = user?.accountId ?? '',
         bindRev = user?.bindRev ?? 0;
+    final serviceUser = user?.binding?.userIdentity;
     final changed =
+        serviceUser != _serviceUser ||
         cidNumber != _cidNumber ||
         accountId != _accountId ||
         bindRev != _bindRev;
@@ -245,9 +250,10 @@ class Notifications extends ChangeNotifier {
       _cidNumber = cidNumber;
       _accountId = accountId;
       _bindRev = bindRev;
+      _serviceUser = serviceUser;
       notifyListeners();
     }
-    if (cidNumber.isEmpty) return false;
+    if (serviceUser == null) return false;
     final owner = scope!;
     if (!_restored) {
       var pending = _restoring;
@@ -607,7 +613,7 @@ class Notifications extends ChangeNotifier {
               api == null ||
               session.cidNumber != owner.cidNumber ||
               session.accountId != owner.accountId ||
-              session.bindRev != owner.bindRev) {
+              session.userIdentity != owner.userIdentity) {
             return;
           }
           if (_pending.isNotEmpty) {
@@ -727,7 +733,7 @@ class Notifications extends ChangeNotifier {
               api == null ||
               session.cidNumber != owner.cidNumber ||
               session.accountId != owner.accountId ||
-              session.bindRev != owner.bindRev) {
+              session.userIdentity != owner.userIdentity) {
             return;
           }
           final value = await api.markNotifyRead(
@@ -792,6 +798,7 @@ class Notifications extends ChangeNotifier {
     _cidNumber = '';
     _accountId = '';
     _bindRev = 0;
+    _serviceUser = null;
     unawaited(_messages?.cancel());
     unawaited(_network?.cancel());
     _messages = null;

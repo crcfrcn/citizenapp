@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -2118,12 +2119,17 @@ class _ReadySession implements SquareSessionProvider {
           SquareSessionStatus.ready,
           session: SquareSession(
             sessionToken: 'ordinary',
-            cidNumber: cid,
-            bindRev: 1,
+
             accountId: _accountId,
             deviceId: '33' * 32,
             expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-            userIdentity: userIdentity,
+            userIdentity:
+                userIdentity ??
+                const ServiceUserIdentity(
+                  cidNumber: "unscoped",
+                  chainId: "",
+                  genesisHash: "",
+                ),
           ),
         );
 
@@ -3290,9 +3296,9 @@ void suite92() {
     SquareSession session(String cid, {String? chainId, String? genesisHash}) =>
         SquareSession(
           sessionToken: 'public-registration-fixture',
-          cidNumber: cid,
+
           accountId: binding.accountId,
-          bindRev: 1,
+
           userIdentity: ServiceUserIdentity(
             cidNumber: cid,
             chainId: chainId ?? finalized.chainId!,
@@ -6469,7 +6475,8 @@ class _FakeWalletManager extends TestWalletReads
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    required int bindRev,
+    int bindRev = 0,
+    String? chainId,
     required String accountId,
     bool notify = true,
     List<String> finalizedAccounts = const [],
@@ -6510,6 +6517,7 @@ class _FakeWalletManager extends TestWalletReads
   Future<void> registerMlsDeviceForBinding(
     IdentityBinding binding, {
     UserRegistrationChain? createUser,
+    bool userInitiated = false,
   }) async {
     mlsDeviceRegistrationCalls++;
     bindingReports.add(createUser);
@@ -6532,7 +6540,8 @@ class _NotifyingWalletManager extends _FakeWalletManager {
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    required int bindRev,
+    int bindRev = 0,
+    String? chainId,
     required String accountId,
     bool notify = true,
     List<String> finalizedAccounts = const [],
@@ -6993,9 +7002,13 @@ class _SyncSessions implements SquareSessionProvider {
     registrations++;
     return SquareSession(
       sessionToken: 'ordinary',
-      cidNumber: identity.snapshot!.cidNumber,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: identity.snapshot!.cidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: identity.accountId,
-      bindRev: identity.snapshot!.bindRev,
+
       deviceId: 'ab' * 32,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
     );

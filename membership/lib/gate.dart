@@ -160,8 +160,13 @@ class _MembershipBusinessGateState extends State<MembershipBusinessGate> {
 final class MembershipResourceGate implements SquareResourceGate {
   static const _stockMetrics = {'storage_bytes', 'attachment_bytes'};
   final Map<String, _ResourceScope> _scopes = {};
-  String _key(String origin, SquareSession s) =>
-      jsonEncode([origin, s.cidNumber, s.accountId, s.bindRev, s.deviceId]);
+  String _key(String origin, SquareSession s) => jsonEncode([
+    origin,
+    s.userIdentity.toJson(),
+    s.accountId,
+    s.deviceId,
+    s.sessionToken,
+  ]);
 
   @override
   void invalidate(String accountId) {
@@ -206,7 +211,6 @@ final class MembershipResourceGate implements SquareResourceGate {
         raw['version'] != 2 ||
         raw['cid_number'] != session.cidNumber ||
         raw['account_id'] != session.accountId ||
-        raw['bind_rev'] != session.bindRev ||
         raw['device_id'] != session.deviceId) {
       return;
     }
@@ -307,9 +311,11 @@ final class MembershipResourceGate implements SquareResourceGate {
       return _LocalResourceLease(null, const {}, null);
     }
     final current = scope;
-    final plan = operation == 'chat'
-        ? MembershipAccess._authorizedPlan(session)
-        : MembershipAccess._lightPlan(session);
+    final plan = switch (operation) {
+      'chat' => MembershipAccess._authorizedPlan(session),
+      'contacts' || 'card' || 'card_avatar' => null,
+      _ => MembershipAccess._lightPlan(session),
+    };
     final limits = <String, int>{};
     _copyNumbers(current.gate['daily_limits'], limits);
     if (plan != null) {
@@ -565,7 +571,6 @@ final class _LocalResourceLease implements SquareResourceLease {
       if (receipt.userId != s.session.cidNumber ||
           receipt.deviceId != s.session.deviceId ||
           receipt.accountId != s.session.accountId ||
-          receipt.bindingRevision.toInt() != s.session.bindRev ||
           !MembershipResourceGate._number(receipt.serverTimeMillis.toInt())) {
         return;
       }
@@ -659,10 +664,11 @@ membershipRequestPolicy(
   if (path == '/chat/access') {
     operation = 'chat';
     actions['chat_connect'] = const {};
-    connectionPreview =
-        true; // 仅预留后续连接，实际扣量由WS握手回执确认。 / Only the follow-up connection is reserved, and the actual amount of deduction is confirmed by the WS handshake receipt.
+    connectionPreview = true; // 仅预留后续连接，实际扣量由WS握手回执确认。 / Only the follow-up connection is reserved, and the actual amount of deduction is confirmed by the WS handshake receipt.
   } else if (path.startsWith('/membergate')) {
     operation = 'membergate';
+  } else if (path == '/user/contacts' || path.startsWith('/user/contacts/')) {
+    operation = 'contacts';
   } else if (path.startsWith('/user/cards/')) {
     target = path.split('/')[3];
     operation = path.endsWith('/avatar') ? 'card_avatar' : 'card';

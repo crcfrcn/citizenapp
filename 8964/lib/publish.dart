@@ -762,7 +762,7 @@ class SquarePublishService {
     try {
       if (prepared.session.accountId != verified.accountId ||
           prepared.session.cidNumber != snapshot.cidNumber ||
-          prepared.session.bindRev != snapshot.bindRev ||
+          prepared.session.cidNumber != snapshot.cidNumber ||
           prepared.postVisibility != postVisibility) {
         throw const SquarePublishException('发布准备与当前身份或范围不一致，请重新操作');
       }

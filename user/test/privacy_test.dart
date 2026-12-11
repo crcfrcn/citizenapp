@@ -1,5 +1,8 @@
-import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
+
 import '../../chat/test/authentication.dart';
+
 import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -26,9 +29,13 @@ void main() {
     addTearDown(api.close);
     final session = SquareSession(
       sessionToken: 'fixture',
-      cidNumber: testMlsCidNumber,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: testMlsAccountId,
-      bindRev: 1,
+
       deviceId: testMlsDeviceId,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       authenticateRequest: fakeMlsRequestHeaders,

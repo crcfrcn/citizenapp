@@ -1,5 +1,7 @@
 // 文章模型、编辑器、文章撰写和阅读详情。
 
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1926,7 +1928,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
   int _loadGeneration = 0;
   String? _viewerCid;
   String? _viewerAccount;
-  int? _viewerBindRev;
+  ServiceUserIdentity? _viewerIdentity;
   bool _verifiedLocal = false;
   bool _hasContent = false;
   bool _wasCurrent = false;
@@ -2024,7 +2026,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
           localUser != null &&
               _viewerAccount != null &&
               (_viewerAccount != localUser.accountId ||
-                  _viewerBindRev != localUser.bindRev)) {
+                  _viewerIdentity != localUser.binding?.userIdentity)) {
         _hasContent = false;
         _verifiedLocal = false;
         throw StateError('当前身份已变化，请重新打开内容');
@@ -2032,7 +2034,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       _viewerCid = cidNumber;
       if (localUser != null) {
         _viewerAccount = localUser.accountId;
-        _viewerBindRev = localUser.bindRev;
+        _viewerIdentity = localUser.binding?.userIdentity;
       }
       if (_post.isLocal) {
         final cid = _post.author.cidNumber!;
@@ -2048,7 +2050,7 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
           if (session.cidNumber != cid ||
               _viewerAccount != null &&
                   (session.accountId != _viewerAccount ||
-                      session.bindRev != _viewerBindRev)) {
+                      session.userIdentity != _viewerIdentity)) {
             _hasContent = false;
             _verifiedLocal = false;
             throw StateError('当前用户已变化');
@@ -2081,20 +2083,20 @@ class _SquareArticleDetailPageState extends State<SquareArticleDetailPage>
       if (session.cidNumber != cidNumber ||
           _viewerAccount != null &&
               (session.accountId != _viewerAccount ||
-                  session.bindRev != _viewerBindRev)) {
+                  session.userIdentity != _viewerIdentity)) {
         _hasContent = false;
         _verifiedLocal = false;
         throw StateError('当前身份已变化，请重新打开内容');
       }
       _viewerAccount = session.accountId;
-      _viewerBindRev = session.bindRev;
+      _viewerIdentity = session.userIdentity;
       await MembershipAccess.requireSquareSession(session);
       await Notifications.instance.restore();
       final notificationOwner = Notifications.instance.scope;
       await session.validateCurrent();
       if (notificationOwner != null &&
           (notificationOwner.cidNumber != session.cidNumber ||
-              notificationOwner.bindRev != session.bindRev ||
+              notificationOwner.userIdentity != session.userIdentity ||
               notificationOwner.accountId != session.accountId)) {
         _hasContent = false;
         _verifiedLocal = false;

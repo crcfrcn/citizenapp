@@ -1,13 +1,12 @@
 // 提供合成 MLS 认证头和会话替身。
 
 import 'package:citizen_system/auth.dart'
-    show
-        MlsAuthenticationProof,
-        MlsAuthenticationRequest,
-        mlsProofHeaders;
+    show MlsAuthenticationProof, MlsAuthenticationRequest, mlsProofHeaders;
+
 import 'dart:convert';
 
-import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
 import 'package:citizen_user/user.dart'
     show
         MlsAuthenticationException,
@@ -22,18 +21,29 @@ const testMlsDeviceId =
 const testMlsAccountId =
     '0x1111111111111111111111111111111111111111111111111111111111111111';
 const testMlsCidNumber = 'CN220-CTZN2-100000001-2026';
+const testMlsGenesisHash =
+    '0x0000000000000000000000000000000000000000000000000000000000000000';
+const testMlsUser = ServiceUserIdentity(
+  cidNumber: testMlsCidNumber,
+  chainId: 'fixture-chain',
+  genesisHash: testMlsGenesisHash,
+);
 
 /// 合成边界只供业务夹具；实际MLS密码学验签由聊天模块与服务测试拥有。 / Synthetic boundaries are only for business fixtures; the actual MLS cryptography signature verification is owned by the chat module and service test.
 class FakeMlsAuthentication implements MlsAuthenticationSource {
   FakeMlsAuthentication({
     String cidNumber = testMlsCidNumber,
     String accountId = testMlsAccountId,
-    int bindRev = 1,
+    String chainId = 'fixture-chain',
+    String genesisHash = testMlsGenesisHash,
     String deviceId = testMlsDeviceId,
   }) : identity = MlsAuthenticationIdentity(
-         cidNumber: cidNumber,
+         user: ServiceUserIdentity(
+           cidNumber: cidNumber,
+           chainId: chainId,
+           genesisHash: genesisHash,
+         ),
          accountId: accountId,
-         bindRev: bindRev,
          deviceId: deviceId,
          publicKey: '0x$deviceId',
        );
@@ -85,7 +95,8 @@ MlsAuthenticationProof _fakeProof(
   'device_id': identity.deviceId,
   'public_key': identity.publicKey,
   'account_id': identity.accountId,
-  'bind_rev': identity.bindRev,
+  'chain_id': identity.user.chainId,
+  'genesis_hash': identity.user.genesisHash,
   'service_origin': request.serviceOrigin,
   'nonce_id': request.nonceId,
   'expires_at': request.expiresAt,
@@ -101,7 +112,8 @@ Map<String, Object> fakeMlsSession({
   String cidNumber = testMlsCidNumber,
   String accountId = testMlsAccountId,
   String deviceId = testMlsDeviceId,
-  int bindRev = 1,
+  String chainId = 'fixture-chain',
+  String genesisHash = testMlsGenesisHash,
   String token = 'tok',
 }) => {
   'is_ok': true,
@@ -109,7 +121,11 @@ Map<String, Object> fakeMlsSession({
   'cid_number': cidNumber,
   'device_id': deviceId,
   'account_id': accountId,
-  'bind_rev': bindRev,
+  'user': ServiceUserIdentity(
+    cidNumber: cidNumber,
+    chainId: chainId,
+    genesisHash: genesisHash,
+  ).toJson(),
   'expires_at': 4102444800000,
 };
 
@@ -142,9 +158,14 @@ SquareSession fakeSquareSession(
   String cidNumber = testMlsCidNumber,
 }) => SquareSession(
   sessionToken: "tok",
-  cidNumber: cidNumber,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: cidNumber,
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
   accountId: accountId,
-  bindRev: 1,
+
   deviceId: testMlsDeviceId,
   expiresAt: 4102444800000,
   authenticateRequest: fakeMlsRequestHeaders,

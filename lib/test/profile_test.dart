@@ -1,4 +1,5 @@
-import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
 import 'package:citizen_membership/membership.dart';
 // 验证资料惰性读取和CID关注归属。 / Verify data inertial reading and CID attention attribution.
@@ -634,9 +635,13 @@ void _registerProfile() {
     final session = SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'my-membership',
-      cidNumber: _cidNumber,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: _cidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: _testWallet.accountId,
-      bindRev: 1,
+
       expiresAt: 9999999999999,
       authenticateRequest: fakeMlsRequestHeaders,
     );

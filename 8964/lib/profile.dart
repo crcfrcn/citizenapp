@@ -499,7 +499,7 @@ class _ProfilePostsTabState extends State<ProfilePostsTab> {
 
   String? _sessionKey(SquareSession? session) => session == null
       ? null
-      : '${session.accountId}:${session.cidNumber}:${session.bindRev}:${session.sessionToken}';
+      : '${session.accountId}:${session.userIdentity.chainId}:${session.userIdentity.genesisHash}:${session.cidNumber}:${session.sessionToken}';
 
   bool _matchesLocalFilters(SquareLocalPostPresentation presentation) {
     final post = presentation.post;

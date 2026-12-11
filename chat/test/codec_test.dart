@@ -36,7 +36,6 @@ void _registerFrames() {
         userId: 'user',
         deviceId: 'phone',
         accountId: 'fixture-account',
-        bindingRevision: Int64.ONE,
         serverTimeMillis: Int64(1000),
         counters: [
           ResourceCounter(

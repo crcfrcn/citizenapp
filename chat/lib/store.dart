@@ -144,7 +144,7 @@ class ChatBinding {
   void validate() {
     if (bindingScope.trim().isEmpty ||
         userId.trim().isEmpty ||
-        bindingRevision <= 0 ||
+        bindingRevision < 0 ||
         accountId.trim().isEmpty) {
       throw StateError('聊天公开绑定不完整');
     }
@@ -334,9 +334,15 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         if (_isActiveCurrentFence(row, current)) {
           return _tokenFromFence(row, current);
         }
+        if (row.bindingScope != null && row.bindingScope != current.bindingScope) {
+          throw StateError('聊天存储属于其他登记链');
+        }
+        // 零值仅是现有存储对服务端恢复身份的兼容表示。代次在这次收口时推进，
+        // 旧 token 和旧队列不可复用，历史会话仍归原登记链。
         if (row.fenceState == _fenceActive &&
+            current.bindingRevision > 0 &&
             row.bindingRevision! >= current.bindingRevision) {
-          throw StateError('finalized Chat binding 版本不得回退或同版本换账户');
+          throw StateError('链上绑定回执已过时');
         }
         await _clearTransientChatStateInTxn(
           isar,
@@ -447,7 +453,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         (row.fenceState != _fenceActive && row.fenceState != _fenceCleared) ||
         (row.fenceState == _fenceActive && present != 3) ||
         (present == 3 &&
-            (row.bindingRevision! <= 0 ||
+            (row.bindingRevision! < 0 ||
                 row.accountId!.isEmpty ||
                 !_bindingScopePattern.hasMatch(row.bindingScope!)))) {
       throw const FormatException('Chat 持久绑定门闩结构损坏');

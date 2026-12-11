@@ -1,5 +1,6 @@
-import 'package:citizen_system/auth.dart'
-    show MlsErrorCode, MlsException;
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+import 'package:citizen_system/auth.dart' show MlsErrorCode, MlsException;
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -24,7 +25,7 @@ import '../../system/test/sdk.dart';
 import 'package:citizen_square/api.dart' show SquareContentClient, SquareFeedSource;
 import 'package:citizen_user/user.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
-import 'package:citizen_user/user.dart' show CitizenServiceGate, IdentityBadge;
+import 'package:citizen_user/user.dart' show UserRegistrationChain, CitizenServiceGate, IdentityBadge;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
 import 'package:citizen_user/user.dart'
     show SquareSessionProvider, SquareSessionResolution;
@@ -504,8 +505,12 @@ class _DeviceMissingSessionProvider implements SquareSessionProvider {
     return SquareSession(
       deviceId: testMlsDeviceId,
       sessionToken: 'registered',
-      cidNumber: 'CN220-CTZN2-100000001-2026',
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: 'CN220-CTZN2-100000001-2026',
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId:
           '0x1111111111111111111111111111111111111111111111111111111111111111',
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
@@ -513,7 +518,10 @@ class _DeviceMissingSessionProvider implements SquareSessionProvider {
   }
 
   @override
-  Future<SquareSession?> registerCurrentDevice() async {
+  Future<SquareSession?> registerCurrentDevice({
+    String? expectedAccountId,
+    UserRegistrationChain? createUser,
+  }) async {
     registrationCalls++;
     return ensureSession();
   }
@@ -873,8 +881,12 @@ void registerFeedPageTests() {
       final session = SquareSession(
         deviceId: testMlsDeviceId,
         sessionToken: 'synthetic-feed-token',
-        cidNumber: testMlsCidNumber,
-        bindRev: 1,
+        userIdentity: ServiceUserIdentity(
+          cidNumber: testMlsCidNumber,
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        ),
+
         accountId: testMlsAccountId,
         expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
         authenticateRequest:
@@ -1036,21 +1048,19 @@ void registerFeedPageTests() {
         clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
         getWalletState: readWallet,
         signing: sdk,
-        mlsDeviceRegistrar:
-            ({
-              required cidNumber,
-              required bindRev,
-              required accountId,
-              required signBinding,
-            }) async => throw StateError('主页回归禁止登记MLS设备'),
-        coldMlsDeviceBindingSigner:
-            ({
-              required binding,
-              required payload,
-              required signingMessage,
-              required publicKey,
-              required issuedAtMillis,
-            }) async => throw StateError('主页回归禁止钱包签名'),
+        mlsDeviceRegistrar: ({
+          required user,
+          required accountId,
+          createUser,
+          required signBinding,
+        }) async => throw StateError('主页回归禁止登记MLS设备'),
+        coldMlsDeviceBindingSigner: ({
+          required binding,
+          required payload,
+          required signingMessage,
+          required publicKey,
+          required issuedAtMillis,
+        }) async => throw StateError('主页回归禁止钱包签名'),
       );
       registered = CurrentUser(
         account: account,
@@ -2260,7 +2270,10 @@ class _UnavailableTabSessions implements SquareSessionProvider {
   }
 
   @override
-  Future<SquareSession?> registerCurrentDevice() async {
+  Future<SquareSession?> registerCurrentDevice({
+    String? expectedAccountId,
+    UserRegistrationChain? createUser,
+  }) async {
     registrationCalls++;
     throw StateError('CID入口不得触发设备登记');
   }
@@ -2291,21 +2304,19 @@ void _squareTabGateTests() {
         clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
         getWalletState: sdk.getWalletState,
         signing: sdk,
-        mlsDeviceRegistrar:
-            ({
-              required cidNumber,
-              required bindRev,
-              required accountId,
-              required signBinding,
-            }) async => throw StateError('测试禁止登记设备'),
-        coldMlsDeviceBindingSigner:
-            ({
-              required binding,
-              required payload,
-              required signingMessage,
-              required publicKey,
-              required issuedAtMillis,
-            }) async => throw StateError('测试禁止钱包签名'),
+        mlsDeviceRegistrar: ({
+          required user,
+          required accountId,
+          createUser,
+          required signBinding,
+        }) async => throw StateError('测试禁止登记设备'),
+        coldMlsDeviceBindingSigner: ({
+          required binding,
+          required payload,
+          required signingMessage,
+          required publicKey,
+          required issuedAtMillis,
+        }) async => throw StateError('测试禁止钱包签名'),
       );
       gate = _TabGate(CidBusinessStatus.ready);
       sessions = _UnavailableTabSessions();

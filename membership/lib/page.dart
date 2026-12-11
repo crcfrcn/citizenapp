@@ -142,9 +142,8 @@ class _MembershipPageState extends State<MembershipPage>
     final resources = binding == null
         ? null
         : MembershipAccess.cachedResourcesFor(
-                cidNumber: binding.cidNumber,
+                user: binding.userIdentity,
                 accountId: binding.accountId,
-                bindRev: binding.bindRev,
               ) ??
               _resources;
     final state = SquareMembershipState(
@@ -174,7 +173,7 @@ class _MembershipPageState extends State<MembershipPage>
       if (session == null ||
           session.accountId != binding.accountId ||
           session.cidNumber != binding.cidNumber ||
-          session.bindRev != binding.bindRev) {
+          session.userIdentity != binding.userIdentity) {
         return;
       }
       final resources = await _subscriptionService.authorizeResources(

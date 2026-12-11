@@ -12,7 +12,8 @@ import 'package:citizen_chat/store.dart';
 import 'package:citizen_chat/transport.dart';
 import 'package:citizen_membership/membership.dart';
 import 'package:citizen_chat/frame.dart';
-import 'package:citizen_system/session.dart' show SquareApiException;
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareApiException;
 import 'package:citizen_system/push.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security.dart';
@@ -43,6 +44,7 @@ class ChatRuntimeAccount {
   const ChatRuntimeAccount({
     required this.hostIndex,
     required this.bindingScope,
+    required this.chainId,
     required this.userId,
     required this.bindingRevision,
     required this.accountId,
@@ -51,10 +53,16 @@ class ChatRuntimeAccount {
 
   final int hostIndex;
   final String bindingScope;
+  final String chainId;
   final String userId;
   final int bindingRevision;
   final String accountId;
   final String displayName;
+  ServiceUserIdentity get userIdentity => ServiceUserIdentity(
+    cidNumber: userId,
+    chainId: chainId,
+    genesisHash: bindingScope,
+  );
 }
 
 class _RetryableAsyncDisposer {
@@ -1604,9 +1612,8 @@ class ChatRuntime {
   }) async {
     if (!allowRefresh) {
       return MembershipAccess.cachedAttachmentAuthorized(
-        cidNumber: account.userId,
+        user: account.userIdentity,
         accountId: account.accountId,
-        bindRev: account.bindingRevision,
         expectedDeviceId: expectedDeviceId,
       );
     }
@@ -1614,7 +1621,7 @@ class ChatRuntime {
     if (session == null ||
         session.cidNumber != account.userId ||
         session.accountId != account.accountId ||
-        session.bindRev != account.bindingRevision ||
+        session.userIdentity != account.userIdentity ||
         (expectedDeviceId != null && session.deviceId != expectedDeviceId)) {
       throw const SquareApiException(
         '附件会话与当前账户或设备不一致',
@@ -1651,13 +1658,17 @@ class ChatRuntime {
     if (binding == null) {
       return null;
     }
-    if (binding.accountId != defaultAccount.accountId) {
+    final user = binding.userIdentity;
+    if (user == null ||
+        !user.isValid ||
+        binding.accountId != defaultAccount.accountId) {
       throw StateError('当前用户绑定与默认账户不一致');
     }
     return ChatRuntimeAccount(
       hostIndex: defaultAccount.walletIndex,
-      bindingScope: binding.genesisHash,
-      userId: binding.cidNumber,
+      bindingScope: user.genesisHash,
+      chainId: user.chainId,
+      userId: user.cidNumber,
       bindingRevision: binding.bindRev,
       accountId: binding.accountId,
       displayName: defaultAccount.name,
@@ -1674,8 +1685,7 @@ class ChatRuntime {
     }
     final response = await squareSessionProvider!.requestChatAccess(
       deviceId: identity.deviceId,
-      expectedCidNumber: account.userId,
-      expectedBindingRevision: account.bindingRevision,
+      expectedUser: account.userIdentity,
       expectedAccountId: account.accountId,
     );
     if (generation != accountSecurity!.revision.value) {
@@ -1687,9 +1697,8 @@ class ChatRuntime {
       expiresAtMillis: response.expiresAt,
       sessions: squareSessionProvider!,
       owner: (
-        userId: account.userId,
+        user: account.userIdentity,
         accountId: account.accountId,
-        bindingRevision: account.bindingRevision,
         deviceId: identity.deviceId,
       ),
     );
@@ -3801,6 +3810,14 @@ class ChatRuntime {
     required String userId,
     required String accountId,
   }) async {
+    final binding = await accountSecurity?.readIdentityBindingForAccountId(
+      accountId,
+    );
+    final user = binding?.userIdentity;
+    final directory =
+        user == null || user.cidNumber != userId || _stateStoreFactory != null
+        ? userId
+        : await _mlsDirectoryOwner(user);
     final accountIds = <String>{accountId};
     for (final context in <ChatRuntimeAccountContext>{
       ..._readyContexts.values,
@@ -3823,7 +3840,7 @@ class ChatRuntime {
       operation: () async {
         _ensureActive();
         await _store.clearAllForUserId(userId);
-        await MlsStateStore.erase(userId: userId);
+        await MlsStateStore.erase(userId: userId, directoryOwner: directory);
 
         final documentsRoot = (await _documentsDirectoryProvider()).absolute;
         final userDirectory = Directory(
@@ -5848,7 +5865,7 @@ class ChatRuntime {
       // 读取身份和签名；网络等待必须退出此锁，避免嵌套的空令牌与当前绑定冲突。 / Read the identity and signature; the network wait must exit this lock to avoid the nested empty token conflicting with the current binding.
       final local = await _runBindingFileMutation(bindingToken, () async {
         await _requireCurrentAccount(account, generation);
-        final store = await _stateStore(account.userId);
+        final store = await _stateStore(account);
         stateStore = store;
         final identity = await store.prepareIdentity();
         final crypto =
@@ -6434,7 +6451,23 @@ class ChatRuntime {
     _keyPackagePublications.add(publicationKey);
   }
 
-  Future<MlsStateStore> _stateStore(String userId) async {
+  Future<CitizenNetwork>? _legacyMlsNetwork;
+
+  Future<String> _mlsDirectoryOwner(ServiceUserIdentity user) async {
+    // 旧目录仅属于原有单链。其他链使用完整用户键的摘要，跨平台长度一致。
+    final legacy = await (_legacyMlsNetwork ??= CitizenSdk.prepareNetwork(
+      'CN',
+      modules: CitizenSdkModules.wallet,
+    ));
+    if (legacy.chainId == user.chainId &&
+        legacy.genesisHash == user.genesisHash) {
+      return user.cidNumber;
+    }
+    return 'scoped-${crypto_hash.sha256.convert(utf8.encode(jsonEncode(user.toJson())))}';
+  }
+
+  Future<MlsStateStore> _stateStore(ChatRuntimeAccount account) async {
+    final userId = account.userId;
     final factory = _stateStoreFactory;
     if (factory != null) {
       if (!Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -6442,7 +6475,10 @@ class ChatRuntime {
       }
       return factory(userId);
     }
-    return MlsStateStore.prepare(userId);
+    return MlsStateStore.prepare(
+      userId,
+      directoryOwner: await _mlsDirectoryOwner(account.userIdentity),
+    );
   }
 
   /// 离线自动准备同一MLS身份；不请求聊天网络、权益、钱包授权或设备登记。 / Automatically prepare the same MLS identity offline; do not request chat network, rights and interests, wallet authorization or device registration.
@@ -6466,7 +6502,7 @@ class ChatRuntime {
     final identity = await _runUserFileMutation(
       userId: account.userId,
       operation: () async {
-        final store = await _stateStore(account.userId);
+        final store = await _stateStore(account);
         await requireCurrent();
         final identity = await store.prepareIdentity();
         await requireCurrent();
@@ -6499,7 +6535,7 @@ class ChatRuntime {
     }
 
     await requireCurrent();
-    final store = await _stateStore(account.userId);
+    final store = await _stateStore(account);
     _ChatBindingFencedMlsCrypto? fenced;
     try {
       if (store.ownerUserId != account.userId) {
@@ -6566,14 +6602,15 @@ class ChatRuntime {
     final proof = await _runUserFileMutation(
       userId: account.userId,
       operation: () async {
-        final store = await _stateStore(account.userId);
+        final store = await _stateStore(account);
         if (store.ownerUserId != account.userId) {
           throw StateError('MLS认证存储所有者不一致');
         }
         await requireCurrentAccount();
         final proof = await store.signAuthentication(
           accountId: account.accountId,
-          bindingRevision: account.bindingRevision,
+          chainId: account.chainId,
+          genesisHash: account.bindingScope,
           request: request,
         );
         await requireCurrentAccount();

@@ -8,7 +8,9 @@ import 'dart:io';
 
 import 'package:citizen_chat/chat.dart';
 import 'package:citizen_membership/membership.dart';
-import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_system/session.dart'
+    show ServiceUserIdentity, SquareSession;
+
 import './native.dart';
 import './runtime.dart';
 import '../../storage/test/database.dart';
@@ -1859,8 +1861,12 @@ void _runModels() {
     session = SquareSession(
       deviceId: 'synthetic-device',
       sessionToken: 'synthetic-session',
-      cidNumber: _cidNumber,
-      bindRev: 1,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: _cidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+
       accountId: 'synthetic-account',
       expiresAt: now + 360000,
     );

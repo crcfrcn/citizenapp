@@ -1,3 +1,5 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -630,8 +632,13 @@ const _accountId =
 SquareSession _session() => const SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'session',
-  cidNumber: _cidNumber,
-  bindRev: 1,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: _cidNumber,
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
+
   accountId: _accountId,
   expiresAt: 4102444800000,
 );
@@ -813,8 +820,13 @@ const _account =
 const _syncSession = SquareSession(
   deviceId: testMlsDeviceId,
   sessionToken: 'sqs_sync',
-  cidNumber: _cid,
-  bindRev: 1,
+  userIdentity: ServiceUserIdentity(
+    cidNumber: _cid,
+    chainId: 'fixture-chain',
+    genesisHash:
+        '0x0000000000000000000000000000000000000000000000000000000000000000',
+  ),
+
   accountId: _account,
   expiresAt: 1900000000000,
 );

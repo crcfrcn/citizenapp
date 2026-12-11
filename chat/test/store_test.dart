@@ -54,6 +54,26 @@ void _registerChatStoreIdentityIsolation() {
     );
     await expectLater(a.convergeFinalizedBinding(first), throwsStateError);
   });
+
+  test('服务端恢复身份可继续使用登记链历史，旧写入门闩失效', () async {
+    const scope = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const prior = ChatBinding(bindingScope: scope, userId: 'CID-A',
+        bindingRevision: 4, accountId: 'account-a');
+    const recovered = ChatBinding(bindingScope: scope, userId: 'CID-A',
+        bindingRevision: 0, accountId: 'account-a');
+    final store = ChatStore();
+    final old = await store.activateBindingFence(prior);
+    final current = await store.convergeFinalizedBinding(recovered);
+    expect(current.generation, greaterThan(old.generation));
+    await expectLater(store.validateBindingFenceToken(old), throwsStateError);
+    await store.validateBindingFenceToken(current);
+    expect((await store.convergeFinalizedBinding(recovered)).generation, current.generation);
+    await expectLater(store.convergeFinalizedBinding(const ChatBinding(
+      bindingScope: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      userId: 'CID-A', bindingRevision: 0, accountId: 'account-a',
+    )), throwsStateError);
+  });
+
 }
 
 // 验证聊天正文与搜索索引只保存在独立本机数据库。 / Verify that the chat body and search index are only saved in an independent native database.

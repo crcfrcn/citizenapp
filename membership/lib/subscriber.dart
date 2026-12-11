@@ -94,7 +94,7 @@ class CreatorSubscribeService {
     await session.validateCurrent();
     if (data.accountId != session.accountId ||
         data.ownCid != session.cidNumber ||
-        data.own?.identity?.bindRev != session.bindRev) {
+        data.genesisHash != session.userIdentity.genesisHash) {
       throw const CreatorApiException('当前账户已变化');
     }
     final target = data.citizens[creatorCid]!,

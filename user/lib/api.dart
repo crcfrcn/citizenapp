@@ -410,14 +410,9 @@ class SquareApiClient extends _UserTransport
   /// WeakReference 不延长页面级客户端生命周期；仍在进行的此前账户握手即使稍后返回， / WeakReference does not extend the page-level client lifecycle; even if the previous account handshake is still in progress, even if it is returned later,
   /// 也会在落入缓存前再次核对本绑定并失败关闭。 / It will also check this binding again before falling into the cache and fail to close it.
   static void activateFinalizedBinding({
-    required String cidNumber,
-    required int bindRev,
+    required ServiceUserIdentity user,
     required String accountId,
-  }) => _SessionApi._activateFinalizedBinding(
-    cidNumber: cidNumber,
-    bindRev: bindRev,
-    accountId: accountId,
-  );
+  }) => _SessionApi._activateFinalizedBinding(user: user, accountId: accountId);
 
   static String get defaultBaseUrl => SquareApiConfig.defaultBaseUrl;
 

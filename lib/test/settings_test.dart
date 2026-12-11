@@ -1,3 +1,4 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession, SquareSessionStatus;
 import 'package:citizenapp/main.dart' show AppLanguage;
@@ -99,9 +100,13 @@ class _Sessions extends Fake implements SquareSessionProvider {
       session: SquareSession(
         deviceId: testMlsDeviceId,
         sessionToken: 'synthetic-$refreshes',
-        cidNumber: identity.cid,
+        userIdentity: ServiceUserIdentity(
+          cidNumber: identity.cid,
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        ),
         accountId: testMlsAccountId,
-        bindRev: 1,
+
         expiresAt: 9999999999999,
         authenticateRequest: fakeMlsRequestHeaders,
       ),

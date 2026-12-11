@@ -359,17 +359,22 @@ class CreatorService {
       throw const CreatorException('轻节点统计尚未就绪');
     }
     final cached = source.snapshot;
-    if (cached == null) {
+    if (cached == null ||
+        cached.genesisHash != session.userIdentity.genesisHash ||
+        cached.accountId != session.accountId ||
+        cached.ownCid != session.cidNumber ||
+        cached.own?.identity?.bindRev == null) {
       throw const CreatorException('轻节点身份尚未就绪');
     }
     final data = await source.ensureOwnCreator(
       genesisHash: cached.genesisHash,
       accountId: session.accountId,
       cidNumber: session.cidNumber,
-      bindRev: session.bindRev,
+      bindRev: cached.own!.identity!.bindRev,
     );
     if (data.accountId != session.accountId ||
-        data.own?.identity?.bindRev != session.bindRev) {
+        data.ownCid != session.cidNumber ||
+        data.genesisHash != session.userIdentity.genesisHash) {
       throw const CreatorException('统计身份已变化');
     }
     if (!data.memberActive(session.cidNumber)) {

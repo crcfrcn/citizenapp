@@ -51,6 +51,7 @@ abstract interface class MembershipResolver {
 
 abstract interface class MembershipBinding {
   String get genesisHash;
+  ServiceUserIdentity? get userIdentity;
   String get cidNumber;
   String get accountId;
   int get bindRev;

@@ -1,3 +1,4 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_membership/membership.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
@@ -53,9 +54,13 @@ void main() {
     addTearDown(api.close);
     final session = SquareSession(
       sessionToken: 'fixture',
-      cidNumber: testMlsCidNumber,
+      userIdentity: ServiceUserIdentity(
+        cidNumber: testMlsCidNumber,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+      ),
       accountId: testMlsAccountId,
-      bindRev: 1,
+
       deviceId: testMlsDeviceId,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       authenticateRequest: fakeMlsRequestHeaders,

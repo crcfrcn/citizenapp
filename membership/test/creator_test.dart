@@ -1,3 +1,4 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_chain/subscription.dart';
 import 'package:citizen_system/session.dart'
     show SquareSession, SquareSessionStatus;
@@ -154,8 +155,13 @@ class _FakeSessionProvider implements SquareSessionProvider {
   Future<SquareSession?> ensureSession() async => SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: 'creator-session',
-    cidNumber: _creatorCid,
-    bindRev: 1,
+    userIdentity: ServiceUserIdentity(
+      cidNumber: _creatorCid,
+      chainId: 'fixture-chain',
+      genesisHash:
+          '0x0000000000000000000000000000000000000000000000000000000000000000',
+    ),
+
     accountId: accountId,
     expiresAt: 9999999999999,
   );

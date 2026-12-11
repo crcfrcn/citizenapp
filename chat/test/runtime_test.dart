@@ -1,5 +1,12 @@
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
-import 'package:citizen_system/auth.dart' show ChatDevice, MlsAuthenticationProof, MlsErrorCode, MlsException, MlsOperation;
+import 'package:citizen_system/auth.dart'
+    show
+        ChatDevice,
+        MlsAuthenticationProof,
+        MlsErrorCode,
+        MlsException,
+        MlsOperation;
 import 'package:citizen_chat/frame.dart'
     show ChatFrame, ChatFrame_Body, EncryptedDelivery, EncryptedMessage, EncryptedMessageDeliveryView, GroupBinding, Recipient, RecoverCommit, SubmitCommit;
 import 'dart:async';
@@ -61,14 +68,12 @@ class _ChatAccessProvider extends SquareSessionProvider {
   @override
   Future<CitizenServeChatAccess> requestChatAccess({
     required String deviceId,
-    required String expectedCidNumber,
-    required int expectedBindingRevision,
+    required ServiceUserIdentity expectedUser,
     required String expectedAccountId,
   }) async {
     requests++;
     expect(deviceId, 'device-a');
-    expect(expectedCidNumber, 'user-a');
-    expect(expectedBindingRevision, 1);
+    expect(expectedUser.cidNumber, 'user-a');
     expect(expectedAccountId, 'account-a');
     if (held != null) return await held!.future;
     return CitizenServeChatAccess(
@@ -92,6 +97,7 @@ void _registerMlsBoundary() {
     const account = ChatRuntimeAccount(
       hostIndex: 0,
       bindingScope: 'synthetic',
+      chainId: 'fixture-chain',
       userId: 'user-a',
       bindingRevision: 1,
       accountId: 'account-a',
@@ -145,6 +151,7 @@ void _registerMlsBoundary() {
     const account = ChatRuntimeAccount(
       hostIndex: 0,
       bindingScope: 'synthetic',
+      chainId: 'fixture-chain',
       userId: 'user-a',
       bindingRevision: 1,
       accountId: 'account-a',
@@ -284,10 +291,13 @@ void _registerMlsBoundary() {
         session: const SquareSession(
           deviceId: testMlsDeviceId,
           sessionToken: 'session-a',
-          cidNumber: 'CN220-CTZN2-100000001-2026',
-          bindRev: 1,
-          accountId:
-              '0x1111111111111111111111111111111111111111111111111111111111111111',
+          userIdentity: ServiceUserIdentity(
+            cidNumber: 'CN220-CTZN2-100000001-2026',
+            chainId: 'fixture-chain',
+            genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+          ),
+
+          accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
           expiresAt: 4102444800000,
           authenticateRequest: fakeMlsRequestHeaders,
         ),
@@ -354,8 +364,8 @@ class _Current implements CurrentUserContext {
       isDefault: true,
     ),
     binding: const IdentityBinding(
-      genesisHash:
-          '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      genesisHash: testMlsGenesisHash,
+      chainId: 'fixture-chain',
       cidNumber: testMlsCidNumber,
       bindRev: 1,
       accountId: testMlsAccountId,
@@ -528,7 +538,8 @@ void _runRuntimeIdentity() {
       'device_id',
       'public_key',
       'account_id',
-      'bind_rev',
+      'chain_id',
+      'genesis_hash',
       'service_origin',
       'nonce_id',
       'expires_at',
@@ -545,7 +556,7 @@ void _runRuntimeIdentity() {
         debugCallJson: (input) {
           final result = _nativeResponse(input);
           if (input['action'] == 'sign_authentication') {
-            result[field] = field == 'bind_rev' || field == 'expires_at'
+            result[field] = field == 'expires_at'
                 ? 2
                 : 'synthetic invalid value';
           }
@@ -555,7 +566,8 @@ void _runRuntimeIdentity() {
       await expectLater(
         store.signAuthentication(
           accountId: _hex(0x11),
-          bindingRevision: 1,
+          chainId: 'fixture-chain',
+          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
           request: request,
         ),
         throwsStateError,
@@ -575,7 +587,8 @@ void _runRuntimeIdentity() {
     await expectLater(
       missing.signAuthentication(
         accountId: _hex(0x11),
-        bindingRevision: 1,
+        chainId: 'fixture-chain',
+        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
         request: request,
       ),
       throwsStateError,
@@ -699,7 +712,8 @@ void _runRuntimeIdentity() {
     );
     expect(proof.toJson()['user_id'], host.account.userId);
     expect(proof.toJson()['account_id'], host.account.accountId);
-    expect(proof.toJson()['bind_rev'], host.account.bindingRevision);
+    expect(proof.toJson()['chain_id'], host.account.chainId);
+    expect(proof.toJson()['genesis_hash'], host.account.bindingScope);
     expect(actions, ['read', 'sign_authentication']);
     expect(host.forbiddenCalls, 0);
   });
@@ -820,7 +834,8 @@ Map<String, dynamic> _nativeResponse(Map<String, Object?> input) {
   return {
     ...identity,
     'account_id': input['account_id'],
-    'bind_rev': input['bind_rev'],
+    'chain_id': input['chain_id'],
+    'genesis_hash': input['genesis_hash'],
     'token_purpose': request['token_purpose'],
     if (request['session_hash'] != null)
       'session_hash': request['session_hash'],
@@ -838,11 +853,13 @@ ChatRuntimeAccount _accountRuntimeIdentity({
   String user = 'user-a',
   String? account,
   int revision = 1,
-  String domain = 'synthetic',
+  String domain =
+      '0x1111111111111111111111111111111111111111111111111111111111111111',
   int hostIndex = 1,
 }) => ChatRuntimeAccount(
   hostIndex: hostIndex,
   bindingScope: domain,
+  chainId: 'fixture-chain',
   userId: user,
   bindingRevision: revision,
   accountId: account ?? _hex(0x11),
@@ -934,6 +951,7 @@ void _runRuntimeLifecycle() {
       const ChatRuntimeAccount(
         hostIndex: 0,
         bindingScope: 'example',
+        chainId: 'fixture-chain',
         userId: 'user',
         bindingRevision: 1,
         accountId: 'account',
@@ -1029,6 +1047,7 @@ const _device =
 const _directGroup = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 const _accountRuntimeSync = ChatRuntimeAccount(
   hostIndex: 0,
+  chainId: 'fixture-chain',
   bindingScope:
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   userId: 'user-a',
@@ -1628,6 +1647,7 @@ void _runRuntimeSync() {
       ..account = ChatRuntimeAccount(
         hostIndex: 0,
         bindingScope: _accountRuntimeSync.bindingScope,
+        chainId: 'fixture-chain',
         userId: _accountRuntimeSync.userId,
         bindingRevision: 1,
         accountId: '0x${'b' * 64}',
@@ -1825,6 +1845,7 @@ void _runRuntimeSync() {
         } else {
           fixture.host.account = ChatRuntimeAccount(
             hostIndex: changed == 'host' ? 1 : _accountRuntimeSync.hostIndex,
+            chainId: 'fixture-chain',
             bindingScope: changed == 'domain'
                 ? 'other'
                 : _accountRuntimeSync.bindingScope,
@@ -1863,6 +1884,7 @@ void _runRuntimeSync() {
     f.host.account = ChatRuntimeAccount(
       hostIndex: _accountRuntimeSync.hostIndex,
       bindingScope: _accountRuntimeSync.bindingScope,
+      chainId: 'fixture-chain',
       userId: _accountRuntimeSync.userId,
       bindingRevision: _accountRuntimeSync.bindingRevision,
       accountId: payer,
@@ -1993,6 +2015,7 @@ void _runRuntimeSync() {
     f.host.account = const ChatRuntimeAccount(
       hostIndex: 0,
       bindingScope: 'changed',
+      chainId: 'fixture-chain',
       userId: 'user-a',
       bindingRevision: 2,
       accountId: 'account-a',
@@ -2809,8 +2832,8 @@ void _runRuntimeSync() {
       if (terminal == 'binding') {
         fixture.host.account = const ChatRuntimeAccount(
           hostIndex: 0,
-          bindingScope:
-              '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          chainId: 'fixture-chain',
+          bindingScope: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           userId: 'user-a',
           bindingRevision: 2,
           accountId: 'account-a',
@@ -2844,6 +2867,7 @@ void _runRuntimeSync() {
     await fixture.host.enteredAccess.future;
     fixture.host.account = const ChatRuntimeAccount(
       hostIndex: 0,
+      chainId: 'fixture-chain',
       bindingScope:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       userId: 'user-a',
