@@ -115,7 +115,7 @@ Tam projeler ayrıca orijinal montaj zinciri spesifikasyonları, beyaz kağıt �
 | [`membership/`](../../../membership/) | Üyelik, içerik üreticisi abonelikleri ve kullanım makbuzları |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Kurumsal fonlarla kişisel çoklu imza etkileşimi |
 | [`system/`](../../../system/) | CitizenSDK entegrasyonu, ortak HTTPS, istek kimlik doğrulaması ve oturum türleri |
-| [`chat/`](../../../chat/) | Sohbet, mesaj ve medya aktarımı · [sohbet protokolü](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | Sohbet, mesaj ve medya aktarımı · [sohbet protokolü](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | Yerel depolama |
 | [`8964/`](../../../8964/) | Meydan ve yaratılış |
 | [`topup/`](../../../topup/) | Stablecoin ile bakiye yükleme |

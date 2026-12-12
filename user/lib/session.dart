@@ -541,7 +541,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
   _createMlsProof;
   final Future<IdentityBinding?> Function(String accountId)?
   _lookupExistingUser;
-  final _userLookupFlights = <String, Future<void>>{};
+  final _userLookupFlights = <(String, BigInt, int), Future<IdentityBinding?>>{};
   final Future<void> Function(IdentityBinding, SquareSession)?
   _onRegistrationSession;
   SquareSession? _registrationSessionSeen;
@@ -598,11 +598,24 @@ class SquareSessionProvider implements MembershipSessionProvider {
   }
 
   /// 身份页只读取服务端用户。仅在主动刷新时使用钱包持有证明恢复本机记录。
-  Future<IdentityBinding?> readServiceUser({bool recover = false}) async {
+  Future<IdentityBinding?> readServiceUser({bool recover = false}) =>
+      _readServiceUser(recover: recover, loadWalletAccounts: recover);
+
+  Future<IdentityBinding?> _readServiceUser({
+    required bool recover,
+    bool loadWalletAccounts = false,
+    String? expectedAccountId,
+  }) async {
     final wallet = await _accountSecurity._getWalletState().result;
     final account = wallet.defaultAccount;
     if (account == null) return null;
     final accountId = account.accountId;
+    if (expectedAccountId != null && accountId != expectedAccountId) {
+      throw const AccountSecurityException(
+        '当前用户已变化，请重试',
+        code: 'identityChanged',
+      );
+    }
     final revision = _accountSecurity.revision.value;
     Future<void> requireCurrent() async {
       final latest = await _accountSecurity._getWalletState().result;
@@ -625,7 +638,14 @@ class SquareSessionProvider implements MembershipSessionProvider {
     }
     await requireCurrent();
     final user = binding?.userIdentity;
-    if (user != null) {
+    final lookup = _lookupExistingUser;
+    final walletAccounts = binding?.walletAccounts;
+    // 下拉时直接找回缺失或只有主账户的名单，避免会话故障阻止补齐副账户。
+    final needsWalletAccounts =
+        loadWalletAccounts &&
+        (walletAccounts == null || walletAccounts.length == 1) &&
+        lookup != null;
+    if (user != null && !needsWalletAccounts) {
       try {
         final session = await _client.ensureSession(
           accountId: accountId,
@@ -649,17 +669,44 @@ class SquareSessionProvider implements MembershipSessionProvider {
         }
       }
     }
-    final lookup = _lookupExistingUser;
     if (!recover || lookup == null) return null;
+    final key = (accountId, wallet.revision, revision);
+    final pending = _userLookupFlights[key];
+    if (pending != null) return pending;
+    final task = _restoreServiceIdentity(
+      accountId,
+      binding,
+      lookup,
+      requireCurrent,
+    );
+    _userLookupFlights[key] = task;
+    try {
+      return await task;
+    } finally {
+      _userLookupFlights.remove(key);
+    }
+  }
+
+  /// 身份下拉和主动准备设备共用一次服务端找回，只写回服务端确认的完整身份。
+  Future<IdentityBinding?> _restoreServiceIdentity(
+    String accountId,
+    IdentityBinding? binding,
+    Future<IdentityBinding?> Function(String) lookup,
+    Future<void> Function() requireCurrent,
+  ) async {
     await requireCurrent();
     final confirmed = await lookup(accountId);
     await requireCurrent();
-    if (confirmed == null) return null;
+    if (confirmed == null) {
+      AppLog.d('service_identity_lookup_empty');
+      return null;
+    }
     if (confirmed.accountId != accountId || confirmed.userIdentity == null) {
       throw const SquareApiException('服务端用户与当前账户不一致');
     }
     if (binding?.userIdentity != confirmed.userIdentity ||
-        binding?.accountId != accountId) {
+        binding?.accountId != accountId ||
+        !listEquals(binding?.walletAccounts, confirmed.walletAccounts)) {
       await _accountSecurity._bindings._restore(confirmed, requireCurrent);
       await requireCurrent();
       _currentUser.invalidate();
@@ -695,7 +742,11 @@ class SquareSessionProvider implements MembershipSessionProvider {
     UserRegistrationChain? createUser,
   }) async {
     try {
-      var current = await _currentUser.resolve();
+      final current = await _resolveSessionUser(
+        recover:
+            userInitiated && createUser == null && _lookupExistingUser != null,
+        expectedAccountId: expectedAccountId,
+      );
       if (current == null) return null;
       if (current.accountId.isEmpty ||
           (expectedAccountId != null &&
@@ -704,31 +755,6 @@ class SquareSessionProvider implements MembershipSessionProvider {
           '当前用户已变化',
           code: 'identityChanged',
         );
-      }
-      if (current.binding == null &&
-          userInitiated &&
-          createUser == null &&
-          _lookupExistingUser != null) {
-        final account = current.accountId;
-        final cached = _userLookupFlights[account];
-        if (cached != null) {
-          await cached;
-        } else {
-          final task = _restoreServiceIdentity(account);
-          _userLookupFlights[account] = task;
-          try {
-            await task;
-          } finally {
-            _userLookupFlights.remove(account);
-          }
-        }
-        current = await _currentUser.resolve();
-        if (current == null || current.accountId != account) {
-          throw const AccountSecurityException(
-            '当前用户已变化，请重试',
-            code: 'identityChanged',
-          );
-        }
       }
       final binding = current.binding;
       if (binding == null || binding.accountId != current.accountId) {
@@ -788,23 +814,40 @@ class SquareSessionProvider implements MembershipSessionProvider {
     }
   }
 
-  Future<void> _restoreServiceIdentity(String accountId) async {
-    final saved = await _lookupExistingUser!(accountId);
-    if (saved == null) return;
-    final current = await _currentUser.resolve();
-    if (current?.accountId != accountId || saved.accountId != accountId) {
+  Future<CurrentUser?> _resolveSessionUser({
+    required bool recover,
+    String? expectedAccountId,
+  }) async {
+    CurrentUser? current;
+    FormatException? bindingError;
+    try {
+      current = await _currentUser.resolve();
+    } on FormatException catch (error) {
+      if (!recover) rethrow;
+      bindingError = error;
+    }
+    if (!recover ||
+        current?.binding?.userIdentity != null ||
+        (current == null && bindingError == null)) {
+      return current;
+    }
+    final confirmed = await _readServiceUser(
+      recover: true,
+      expectedAccountId: expectedAccountId ?? current?.accountId,
+    );
+    if (confirmed == null) {
+      if (bindingError != null) throw bindingError;
+      return current;
+    }
+    final restored = await _currentUser.resolve();
+    if (restored?.accountId != confirmed.accountId ||
+        restored?.binding?.userIdentity != confirmed.userIdentity) {
       throw const AccountSecurityException(
         '当前用户已变化，请重试',
         code: 'identityChanged',
       );
     }
-    await _accountSecurity.activateIdentityBinding(
-      genesisHash: saved.genesisHash,
-      cidNumber: saved.cidNumber,
-      chainId: saved.chainId,
-      accountId: accountId,
-    );
-    _currentUser.invalidate();
+    return restored;
   }
 
   Future<SquareSession> _prepareSession({
@@ -987,8 +1030,13 @@ class SquareSessionProvider implements MembershipSessionProvider {
   void invalidateAccount(String accountId) => _client.clearSession(accountId);
 
   /// 目标账户仍须是当前默认账户；与普通入口共用同一自动准备和缓存。 / The target account must still be the current default account; share the same automatic preparation and cache as the ordinary entrance.
-  Future<SquareSession?> ensureSessionForAccountId(String accountId) =>
-      _ensureSession(expectedAccountId: accountId);
+  Future<SquareSession?> ensureSessionForAccountId(
+    String accountId, {
+    bool allowWalletAuthorization = true,
+  }) => _ensureSession(
+    expectedAccountId: accountId,
+    allowWalletAuthorization: allowWalletAuthorization,
+  );
 }
 
 /// CitizenServe 签发的短期聊天服务访问结果；登录态和 HTTP 合同只属于服务客户端。 / Short-term chat service access results issued by CitizenServe; the login state and HTTP contract only belong to the service client.
@@ -1503,7 +1551,7 @@ mixin _SessionApi on _UserTransport {
     }
   }
 
-  /// 无本机身份记录时，只向服务端查询已有账号。钱包签名覆盖服务、登记链和一次性 nonce。
+  /// 使用钱包证明向服务端恢复已登记的身份和账户名单。
   Future<IdentityBinding?> lookupRegisteredWallet({
     required CitizenNetwork network,
     required String accountId,
@@ -1554,25 +1602,36 @@ mixin _SessionApi on _UserTransport {
         proofHeaders: {'x-mls-proof': proof},
       );
     } on SquareApiException catch (error) {
-      if (error.statusCode == 404 && error.errorCode == 'user_not_found')
+      if (error.statusCode == 404 && error.errorCode == 'user_not_found') {
         return null;
+      }
       rethrow;
     }
     final user = ServiceUserIdentity.fromJson(response['user']);
-    if (response.length != 3 ||
+    final accounts = response['wallet_accounts'];
+    if (response.length != 4 ||
         response['is_ok'] != true ||
         response['account_id'] != accountId ||
         user == null ||
         user.chainId != network.chainId ||
-        user.genesisHash != hash) {
+        user.genesisHash != hash ||
+        accounts is! List ||
+        accounts.any((item) => item is! String)) {
       throw const MlsAuthenticationException('服务端用户查找回执无效');
     }
-    return IdentityBinding(
+    final confirmed = IdentityBinding(
       genesisHash: hash,
       chainId: user.chainId,
       cidNumber: user.cidNumber,
       accountId: accountId,
-    )..validate();
+      walletAccounts: List<String>.unmodifiable(accounts),
+    );
+    try {
+      confirmed.validate();
+    } on FormatException {
+      throw const MlsAuthenticationException('服务端用户查找回执无效');
+    }
+    return confirmed;
   }
 
   /// 许可由宿主当前会话签发；传输可用性仍由聊天适配交付验收。 / The license is issued by the host's current session; the transmission availability is still delivered by chat adaptation for acceptance.

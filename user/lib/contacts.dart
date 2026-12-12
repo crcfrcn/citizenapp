@@ -179,6 +179,8 @@ class UserContactService {
   _Owner? _backupOwner;
   Future<List<UserContact>>? _syncFlight;
   _Owner? _syncOwner;
+  final _syncClock = Stopwatch()..start();
+  ({_Owner owner, Duration at})? _lastSync;
 
   Future<T> _serial<T>(_Owner owner, Future<T> Function() work) async {
     final key = (_security, owner.key);
@@ -981,8 +983,26 @@ class UserContactService {
     return incoming;
   }
 
-  Future<List<UserContact>> sync() async {
+  Future<void> syncIfStale({
+    Duration maxAge = const Duration(seconds: 60),
+  }) async {
     final owner = await _owner();
+    if (!_canSend(owner)) return;
+    final last = _lastSync;
+    if (last != null &&
+        last.owner == owner &&
+        _syncClock.elapsed - last.at < maxAge) {
+      if (syncState.value.phase != ContactSyncPhase.synced) {
+        await flushPending();
+      }
+      return;
+    }
+    await _sync(owner);
+  }
+
+  Future<List<UserContact>> sync() async => _sync(await _owner());
+
+  Future<List<UserContact>> _sync(_Owner owner) async {
     if (!_canSend(owner)) return _contacts(owner);
     if (_syncFlight != null && _syncOwner == owner) return _syncFlight!;
     late final Future<List<UserContact>> task;
@@ -996,6 +1016,9 @@ class UserContactService {
             final merged = await _replace(owner, await _download(owner));
             failure ??= merged;
             await _finish(owner, failure, restored: true);
+            if (failure == null) {
+              _lastSync = (owner: owner, at: _syncClock.elapsed);
+            }
           } on Object catch (error) {
             await _failed(owner, error, retryByPull: readingCloud);
           }
@@ -1523,6 +1546,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
       });
       _reconcileSelection();
       _restoreProfiles(contacts, identity.binding!, generation);
+      unawaited(_service.syncIfStale().catchError((Object _) {}));
     } on Object catch (error) {
       if (!mounted || generation != _loadGeneration) return;
       final failure = SquareSessionResolution.fromError(error);

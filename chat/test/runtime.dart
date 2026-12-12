@@ -97,6 +97,7 @@ class TestChatRuntime extends ChatRuntime {
     super.documentsDirectoryProvider,
     super.transportFactory,
     super.receiveOnly,
+    super.appPushService,
     super.debugUseIndependentUserMutationGate,
   }) : fixture = host;
 

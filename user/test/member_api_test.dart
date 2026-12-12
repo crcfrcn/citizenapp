@@ -5,7 +5,6 @@ import 'package:citizen_user/user.dart';
 import 'member_fixtures.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession, ServiceUserIdentity;
-import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

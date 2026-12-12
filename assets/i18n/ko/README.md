@@ -115,7 +115,7 @@ node scripts/build.mjs compile ios
 | [`membership/`](../../../membership/) | 멤버십, 크리에이터 구독 및 사용량 영수증 |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | 기관 자금과의 개인 다중 서명 상호 작용 |
 | [`system/`](../../../system/) | CitizenSDK 연동, 공통 HTTPS, 요청 인증 및 세션 유형 |
-| [`chat/`](../../../chat/) | 채팅, 메시지 및 미디어 전송 · [채팅 프로토콜](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | 채팅, 메시지 및 미디어 전송 · [채팅 프로토콜](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | 로컬 저장소 |
 | [`8964/`](../../../8964/) | 광장과 창조 |
 | [`topup/`](../../../topup/) | 스테이블코인 충전 |

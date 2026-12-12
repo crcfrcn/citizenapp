@@ -115,7 +115,7 @@ node scripts/build.mjs compile ios
 | [`membership/`](../../../membership/) | 会員資格、クリエイター購読、利用明細 |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | 機関投資家との個人的なマルチシグネチャのやり取り |
 | [`system/`](../../../system/) | CitizenSDK 連携、共通 HTTPS 通信、リクエスト認証、セッション型 |
-| [`chat/`](../../../chat/) | チャット、メッセージ、メディア転送 · [チャットプロトコル](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | チャット、メッセージ、メディア転送 · [チャットプロトコル](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | ローカルストレージ |
 | [`8964/`](../../../8964/) | スクエアと創造 |
 | [`topup/`](../../../topup/) | ステーブルコインによるチャージ |

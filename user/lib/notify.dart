@@ -129,10 +129,9 @@ class Notify extends ChangeNotifier {
   int _cacheVersion = 0;
   StreamSubscription<Map<String, dynamic>>? _messages;
   StreamSubscription<bool>? _network;
-  bool _foreground = true,
-      _calibrated = false,
-      _restored = false,
-      _known = false;
+  bool _foreground = true, _restored = false, _known = false;
+  final _calibrationClock = Stopwatch()..start();
+  Duration? _calibratedAt;
   Future<void>? _restoring, _calibration, _readFlight;
   final List<Map<String, dynamic>> _pending = [];
   final _confirmedReads = <String>{};
@@ -189,7 +188,7 @@ class Notify extends ChangeNotifier {
       _network = push.networkAvailability.listen((available) {
         final recovered = previous == false && available;
         previous = available;
-        if (recovered && _foreground) unawaited(calibrate(force: true));
+        if (recovered && _foreground) unawaited(calibrateIfStale());
       });
     }
   }
@@ -199,7 +198,7 @@ class Notify extends ChangeNotifier {
     _restoring = null;
     _calibration = null;
     _readFlight = null;
-    _calibrated = false;
+    _calibratedAt = null;
     _restored = false;
     _known = false;
     _state = {};
@@ -579,7 +578,10 @@ class Notify extends ChangeNotifier {
     _foreground = value;
   }
 
-  Future<void> calibrate({bool force = false}) async {
+  Future<void> calibrateIfStale() =>
+      calibrate(maxAge: const Duration(seconds: 30));
+
+  Future<void> calibrate({bool force = false, Duration? maxAge}) async {
     try {
       if (!await restore() || !_foreground) return;
       final owner = scope!, pending = _calibration;
@@ -587,7 +589,15 @@ class Notify extends ChangeNotifier {
         await pending;
         return;
       }
-      if (_calibrated && !force) return;
+      final calibratedAt = _calibratedAt;
+      if (!force &&
+          _pending.isEmpty &&
+          !_cacheDirty &&
+          calibratedAt != null &&
+          (maxAge == null ||
+              _calibrationClock.elapsed - calibratedAt < maxAge)) {
+        return;
+      }
       late final Future<void> task;
       task = () async {
         try {
@@ -612,7 +622,9 @@ class Notify extends ChangeNotifier {
             return;
           }
           await accept(value);
-          if (isCurrent(owner)) _calibrated = true;
+          if (isCurrent(owner) && !_cacheDirty) {
+            _calibratedAt = _calibrationClock.elapsed;
+          }
         } on Object {
           /* 保留当前身份的数据；旧任务不能标记新身份校准成功。 / Keep the data of the current identity; the old task cannot mark the new identity calibration successfully. */
         } finally {
@@ -757,7 +769,7 @@ class Notify extends ChangeNotifier {
             await _persist(owner);
           }
           if (!isCurrent(owner)) return;
-          _calibrated = true;
+          _calibratedAt = _calibrationClock.elapsed;
         }
         successful = true;
       } on Object {

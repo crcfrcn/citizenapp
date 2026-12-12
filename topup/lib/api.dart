@@ -346,7 +346,16 @@ class TopupApi {
         data['payment_txid'] != record.txid) {
       throw const TopupApiException('发币请求未确认，原单保留');
     }
-    final receipt = TopupReceipt.fromJson(data);
+    final retryAfter = response.headers.entries
+        .where((header) => header.key.toLowerCase() == 'retry-after')
+        .firstOrNull;
+    final seconds = int.tryParse(retryAfter?.value ?? '');
+    final receipt = TopupReceipt.fromJson(
+      data,
+      retryAfter: seconds != null && seconds > 0 && seconds <= 300
+          ? Duration(seconds: seconds)
+          : null,
+    );
     receipt.matches(record.payment, record.txid!);
     // 只确认请求受理；不得由普通HTTP回执宣称公民币到账。 / Only confirm the acceptance of the request; ordinary HTTP receipts cannot declare the arrival of citizen coins.
     return receipt;
@@ -388,7 +397,66 @@ class TopupUpdates {
   Future<void> _tail = Future<void>.value();
   Future<void>? _loading, _restoring;
   bool _loaded = false, _active = true;
+  bool _foreground = true, _online = true;
+  BigInt? _finalizedHeight;
   Map<String, Object?>? notify;
+
+  bool get _canSchedule => _active && _foreground && _online;
+
+  void setForeground(bool foreground) {
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    _availabilityChanged();
+  }
+
+  void setOnline(bool online) {
+    if (_online == online) return;
+    _online = online;
+    _availabilityChanged();
+  }
+
+  void _availabilityChanged() {
+    if (!_canSchedule) {
+      _cancelTimers();
+    } else if (_loaded) {
+      _restoreSchedule();
+    } else {
+      unawaited(resume());
+    }
+  }
+
+  void _cancelTimers() {
+    for (final timer in _timers.values) {
+      timer.cancel();
+    }
+    _timers.clear();
+  }
+
+  void onFinalized(BigInt height) {
+    final previous = _finalizedHeight;
+    if (previous != null && height <= previous) return;
+    _finalizedHeight = height;
+    if (!_canSchedule || _readArrival == null) return;
+    for (final record in _records.values) {
+      final block = record.receipt?.gmbBlockNumber;
+      if (record.nextCheck != TopupCheck.arrival || block == null) continue;
+      final arrivalHeight = BigInt.from(block);
+      if (arrivalHeight <= height &&
+          (previous == null || arrivalHeight > previous)) {
+        _startCheck(record.key);
+      }
+    }
+  }
+
+  bool _waitingForFinality(TopupRecord record) {
+    final height = _finalizedHeight;
+    final block = record.receipt?.gmbBlockNumber;
+    return record.nextCheck == TopupCheck.arrival &&
+        _readArrival != null &&
+        height != null &&
+        block != null &&
+        BigInt.from(block) > height;
+  }
 
   void start() {
     _changes ??= TopupStore.changes.listen((change) {
@@ -516,11 +584,12 @@ class TopupUpdates {
     final key = record.key;
     _timers.remove(key)?.cancel();
     final phase = record.nextCheck;
-    if (!_active ||
+    if (!_canSchedule ||
         _deleted.contains(key) ||
         _checks.containsKey(key) ||
         phase == null ||
-        record.failureCode == 'arrival_unresolved') {
+        record.failureCode == 'arrival_unresolved' ||
+        _waitingForFinality(record)) {
       return;
     }
     if (record.checkCount >= limit) {
@@ -539,24 +608,33 @@ class TopupUpdates {
   }
 
   void _startCheck(String key) {
-    if (!_active || _checks.containsKey(key)) return;
-    _checks[key] = _runCheck(key).then<void>((progressed) {
+    final record = _records[key];
+    if (!_canSchedule ||
+        record == null ||
+        _checks.containsKey(key) ||
+        _waitingForFinality(record)) {
+      return;
+    }
+    _timers.remove(key)?.cancel();
+    _checks[key] = _runCheck(key).then<void>((_) {
       _checks.remove(key);
       final current = _records[key];
-      if (progressed && current != null) _schedule(current);
+      if (current != null) _schedule(current);
     });
   }
 
-  Future<bool> _runCheck(String key) async {
+  Future<void> _runCheck(String key) async {
     TopupRecord? started;
     TopupCheck? phase;
     await _queue(() async {
       final current = _records[key];
       phase = current?.nextCheck;
-      if (current == null ||
+      if (!_canSchedule ||
+          current == null ||
           phase == null ||
           current.checkCount >= limit ||
-          current.failureCode == 'arrival_unresolved') {
+          current.failureCode == 'arrival_unresolved' ||
+          _waitingForFinality(current)) {
         return;
       }
       final count = current.checkCount + 1;
@@ -573,8 +651,9 @@ class TopupUpdates {
     });
     final record = started;
     final stage = phase;
-    if (record == null || stage == null) return false;
+    if (record == null || stage == null) return;
     var stop = false;
+    Duration? retryAfter;
     try {
       switch (stage) {
         case TopupCheck.acceptance:
@@ -589,7 +668,7 @@ class TopupUpdates {
               _records[key] = submitted = next;
             });
           }
-          if (!_active || _deleted.contains(key)) return false;
+          if (!_active || _deleted.contains(key)) return;
           await _accept(
             key,
             await api.requestIssuance(submitted, notify: notify),
@@ -605,19 +684,23 @@ class TopupUpdates {
             _records[key] = await store.markPaid(current, proof);
           });
         case TopupCheck.arrival:
-          await _checkArrival(key, record);
+          retryAfter = await _checkArrival(key, record);
       }
     } on TopupApiException catch (error) {
       stop = stage == TopupCheck.acceptance && error.rejected;
     } on Object {
       AppLog.d('topup_check_unavailable');
     }
-    await _endRound(key, stage, stop: stop);
+    await _endRound(key, stage, stop: stop, retryAfter: retryAfter);
     _ack(key);
-    return true;
   }
 
-  Future<void> _endRound(String key, TopupCheck phase, {required bool stop}) =>
+  Future<void> _endRound(
+    String key,
+    TopupCheck phase, {
+    required bool stop,
+    Duration? retryAfter,
+  }) =>
       _queue(() async {
         final current = _records[key];
         if (current == null ||
@@ -625,6 +708,8 @@ class TopupUpdates {
             current.failureCode == 'arrival_unresolved') {
           return;
         }
+        final localDelay = delay(current.checkCount);
+        final serverDelay = retryAfter?.inMilliseconds ?? 0;
         final next = stop || current.checkCount >= limit
             ? current.update(
                 failureCode: switch (phase) {
@@ -633,14 +718,20 @@ class TopupUpdates {
                   TopupCheck.arrival => 'arrival_unresolved',
                 },
               )
-            : current.update(checkAt: _now() + delay(current.checkCount));
+            : current.update(
+                checkAt:
+                    _now() + (serverDelay > localDelay ? serverDelay : localDelay),
+              );
         await store.save(next, before: current);
         _records[key] = next;
       });
 
-  Future<void> _checkArrival(String key, TopupRecord record) async {
+  Future<Duration?> _checkArrival(String key, TopupRecord record) async {
+    Duration? retryAfter;
     if (record.receipt?.gmbBlockNumber == null) {
-      await _accept(key, await api.recover(record, notify: notify));
+      final receipt = await api.recover(record, notify: notify);
+      retryAfter = receipt.retryAfter;
+      await _accept(key, receipt);
     }
     final current = _records[key];
     final read = _readArrival;
@@ -648,8 +739,9 @@ class TopupUpdates {
         current == null ||
         !current.isPaid ||
         read == null ||
-        current.progress == TopupProgress.completed) {
-      return;
+        current.progress == TopupProgress.completed ||
+        _waitingForFinality(current)) {
+      return retryAfter;
     }
     final receipt = current.receipt;
     final block = receipt?.gmbBlockNumber;
@@ -658,15 +750,16 @@ class TopupUpdates {
         receipt?.state != 'paid' ||
         block == null ||
         hash == null) {
-      return;
+      return retryAfter;
     }
     final event = await read(current.payment.accountId, hash, block);
-    if (event == null) return;
+    if (event == null) return retryAfter;
     await _queue(() async {
       final latest = _records[key];
       if (latest == null || latest.progress == TopupProgress.completed) return;
       _records[key] = await store.confirmArrival(latest, event);
     });
+    return null;
   }
 
   Future<void> _accept(String key, TopupReceipt receipt) =>
@@ -704,6 +797,10 @@ class TopupUpdates {
         if (current.failureCode == 'arrival_unresolved' &&
             current.receipt?.isIssueSuccess(prior) == true) {
           unawaited(refreshIssue(current));
+        } else if (current.nextCheck == TopupCheck.arrival &&
+            current.receipt?.sealed == true &&
+            !current.receipt!.sameResult(prior)) {
+          _startCheck(key);
         } else {
           _schedule(current);
         }
@@ -715,7 +812,7 @@ class TopupUpdates {
 
   void _ack(String key) {
     final record = _records[key];
-    if (!_active ||
+    if (!_canSchedule ||
         record == null ||
         !record.isPaid ||
         record.receipt?.sealed != true ||
@@ -756,14 +853,18 @@ class TopupUpdates {
     }
   }
 
+  void _restoreSchedule() {
+    if (!_canSchedule) return;
+    for (final record in _records.values.toList()) {
+      _schedule(record);
+      _ack(record.key);
+    }
+  }
+
   Future<void> resume() => _restoring ??=
       () async {
             await _load();
-            if (!_active) return;
-            for (final record in _records.values.toList()) {
-              _schedule(record);
-              _ack(record.key);
-            }
+            _restoreSchedule();
             await Future.wait([..._checks.values, ..._acks.values]);
             await _tail;
           }()
@@ -781,10 +882,7 @@ class TopupUpdates {
 
   Future<void> close() async {
     _active = false;
-    for (final timer in _timers.values) {
-      timer.cancel();
-    }
-    _timers.clear();
+    _cancelTimers();
     api.close();
     await _changes?.cancel();
     await Future.wait([..._checks.values, ..._acks.values]);

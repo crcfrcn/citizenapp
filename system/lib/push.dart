@@ -69,6 +69,9 @@ final class AppPushService {
   Future<Map<String, dynamic>?>? _initialMessage;
   bool _initialConsumed = false;
 
+  bool? _lastNetworkAvailability;
+  bool? get lastNetworkAvailability => _lastNetworkAvailability;
+
   /// 唯一原生网络事件通道；只报告可用性变化，业务决定是否在前台校准。 / The only native network event channel; only reports availability changes, and the business decides whether to calibrate in the foreground.
   late final Stream<bool> networkAvailability =
       (_networkChannel ?? const EventChannel('citizenapp/network'))
@@ -76,6 +79,7 @@ final class AppPushService {
           .where((event) => event is bool)
           .cast<bool>()
           .distinct()
+          .map((available) => _lastNetworkAvailability = available)
           .handleError((Object _) {});
 
   Stream<Map<String, dynamic>> get foregroundMessages =>

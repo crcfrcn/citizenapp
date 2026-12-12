@@ -15,7 +15,7 @@ import 'dart:io';
 
 import 'package:citizen_chat/chat.dart';
 import 'package:citizen_chat/chat.dart' as chat;
-import 'package:citizen_system/push.dart' show AppPushToken;
+import 'package:citizen_system/push.dart' show AppPushService, AppPushToken;
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizen_system/sdk.dart';
@@ -35,6 +35,7 @@ import 'package:crypto/crypto.dart';
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1445,16 +1446,18 @@ final class _TransportRuntimeSync
 }
 
 final class _Fixture {
-  _Fixture(this.root, this.host, this.crypto, this.store);
+  _Fixture(this.root, this.host, this.crypto, this.store, this.appPush);
   final Directory root;
   final _HostRuntimeSync host;
   final _Crypto crypto;
   final ChatStore store;
+  final AppPushService? appPush;
   late _TransportRuntimeSync transport;
   int transportCreates = 0;
   late final ChatRuntime runtime = TestChatRuntime(
     host: host,
     store: store,
+    appPushService: appPush,
     documentsDirectoryProvider: () async => root,
     stateStoreFactory: (user) async => MlsStateStore(
       root,
@@ -1475,7 +1478,7 @@ final class _Fixture {
       );
     },
   );
-  static Future<_Fixture> create() async {
+  static Future<_Fixture> create({AppPushService? appPush}) async {
     final temporary = await Directory.systemTemp.createTemp(
       'chat-runtime-sync-',
     );
@@ -1484,6 +1487,7 @@ final class _Fixture {
       _HostRuntimeSync(),
       _Crypto(),
       ChatStore(),
+      appPush,
     );
     addTearDown(() async {
       await fixture.runtime.close();
@@ -2621,6 +2625,53 @@ void _runRuntimeSync() {
     }
     await expectLater(f.runtime.retryOutgoing(), throwsA(isA<Exception>()));
     expect(f.transport.resolutions, 2);
+  });
+
+  test('明确离线时暂停实时建连，恢复后共享一个连接', () async {
+    const channel = EventChannel('test/chat-reconnect-network');
+    const codec = StandardMethodCodec();
+    final binding = TestWidgetsFlutterBinding.instance;
+    final messenger = binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('test/chat-reconnect-network'),
+      (_) async => null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(
+      const MethodChannel('test/chat-reconnect-network'),
+      null,
+    ));
+    final appPush = AppPushService(networkChannel: channel);
+    final monitor = appPush.networkAvailability.listen((_) {});
+    addTearDown(monitor.cancel);
+    void emit(bool available) {
+      binding.channelBuffers.push(
+        'test/chat-reconnect-network',
+        codec.encodeSuccessEnvelope(available),
+        (_) {},
+      );
+    }
+
+    emit(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(appPush.lastNetworkAvailability, false);
+    final f = await _Fixture.create(appPush: appPush);
+    final ready = Completer<void>();
+    final first = await f.runtime.startRealtimeSync(
+      onNotice: () async {},
+      onConnectionChanged: (connected) async {
+        if (connected && !ready.isCompleted) ready.complete();
+      },
+    );
+    final second = await f.runtime.startRealtimeSync(onNotice: () async {});
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(f.transportCreates, 0);
+
+    emit(true);
+    emit(true);
+    await ready.future.timeout(const Duration(seconds: 3));
+    expect(f.transport.realtimeConnects, 1);
+    await first!();
+    await second!();
   });
 
   test('换页和新增待发共同遵守账户连接退避', () async {

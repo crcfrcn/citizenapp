@@ -809,6 +809,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
   );
   final _topupWallet = TopupWalletSession();
   final _topupPushSubs = <StreamSubscription<Map<String, dynamic>>>[];
+  StreamSubscription<bool>? _topupNetworkSub;
   Future<void> _receiveTopupPush(Map<String, dynamic> data) async {
     try {
       final raw = data['citizen'] ?? data;
@@ -842,6 +843,9 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
 
   void _startTopupUpdates() {
     _topupUpdates.start();
+    _topupNetworkSub = widget.appPushService.networkAvailability.listen(
+      _topupUpdates.setOnline,
+    );
     unawaited(_refreshTopupNotify());
     try {
       for (final stream in [
@@ -897,6 +901,11 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         }),
       );
     }
+    unawaited(
+      _topupNetworkSub?.cancel().catchError((Object _) {
+        AppLog.d('topup_network_close_unavailable');
+      }),
+    );
     try {
       await _identityEvents?.cancel();
     } on Object {
@@ -962,6 +971,8 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     _identityEvents = widget.sdk.events.listen((event) {
       if (event is CitizenSdkWalletChanged) {
         widget.currentUserContext.invalidate();
+      } else if (event is CitizenSdkFinalizedBlockChanged) {
+        _topupUpdates.onFinalized(event.finalized.number);
       }
     });
     _chainStartup = _startChain();
@@ -973,11 +984,12 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _chainData.setForeground(true);
       unawaited(_refreshTopupNotify());
-      unawaited(_topupUpdates.resume());
+      _topupUpdates.setForeground(true);
       widget.transactionHistory.setForeground(true);
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _chainData.setForeground(false);
+      _topupUpdates.setForeground(false);
       widget.transactionHistory.setForeground(false);
     }
   }
@@ -1610,9 +1622,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
     final contacts = context.read<UserContactService?>();
     if (contacts == null) return;
-    unawaited(
-      contacts.sync().then<void>((_) {}, onError: (Object _, StackTrace _) {}),
-    );
+    unawaited(contacts.syncIfStale().catchError((Object _) {}));
   }
 
   void _onPreparationIdentityChanged() {
@@ -1626,7 +1636,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(context.read<SquareSessionProvider?>()?.resolveSession());
-        unawaited(Notify.instance.calibrate());
+        unawaited(Notify.instance.calibrateIfStale());
         _syncContacts();
       }
     });
@@ -1640,7 +1650,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
     if (state == AppLifecycleState.resumed) {
       _schedulePreparation();
-      unawaited(Notify.instance.calibrate(force: true));
     }
   }
 
@@ -1821,8 +1830,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
       case 3:
         return const TransactionTabPage();
-      case 4:
-        return MyTab(showSettingsUpdateDot: _updateController.state.hasUpdate);
+      case MyTab.tabIndex:
+        return MyTab(
+          showSettingsUpdateDot: _updateController.state.hasUpdate,
+          selectedTab: _selectedTab,
+        );
       default:
         return const SizedBox.shrink();
     }

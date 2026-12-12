@@ -116,7 +116,7 @@ node scripts/build.mjs compile ios
 | [`creator/`](creator/) | 创作者订阅 |
 | [`personal/`](personal/)、[`multisig/`](multisig/) | 个人多签与机构资金交互 |
 | [`system/`](system/) | CitizenSDK 接入、共享 HTTPS、请求认证与会话类型 |
-| [`chat/`](chat/) | 聊天、消息与媒体传输，[聊天协议源码](chat/proto/)供 App 与 CitizenServe 共用 |
+| [`chat/`](chat/) | 聊天、消息与媒体传输，[服务端聊天协议源码](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](storage/) | 本机数据库与持久化 |
 | [`8964/`](8964/) | 广场与创作 |
 | [`topup/`](topup/) | 稳定币充值 |

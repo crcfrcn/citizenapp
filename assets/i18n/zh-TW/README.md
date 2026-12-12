@@ -115,7 +115,7 @@ node scripts/build.mjs compile ios
 | [`membership/`](../../../membership/) | 平台會員、創作者訂閱與用量回執 |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | 個人多簽與機構資金交互 |
 | [`system/`](../../../system/) | CitizenSDK 整合、共用 HTTPS、請求驗證與工作階段類型 |
-| [`chat/`](../../../chat/) | 聊天、訊息與媒體傳輸 · [聊天協定](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | 聊天、訊息與媒體傳輸 · [聊天協定](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | 本機儲存 |
 | [`8964/`](../../../8964/) | 廣場與創作 |
 | [`topup/`](../../../topup/) | 穩定幣儲值 |

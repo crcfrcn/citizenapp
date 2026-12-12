@@ -3,7 +3,6 @@ import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import '../../chat/test/authentication.dart';
-import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 

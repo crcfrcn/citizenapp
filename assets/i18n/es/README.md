@@ -115,7 +115,7 @@ La entrada de prueba del producto es [`lib/test/run.mjs`](../../../lib/test/run.
 | [`membership/`](../../../membership/) | Membresía, suscripciones a creadores y recibos de uso |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Interacción personal multifirma con fondos institucionales. |
 | [`system/`](../../../system/) | Integración de CitizenSDK, HTTPS compartido, autenticación de solicitudes y tipos de sesión |
-| [`chat/`](../../../chat/) | Chats, mensajes y transferencia de archivos multimedia · [protocolo de chat](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | Chats, mensajes y transferencia de archivos multimedia · [protocolo de chat](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | Almacenamiento local |
 | [`8964/`](../../../8964/) | Plaza y Creación |
 | [`topup/`](../../../topup/) | Recargas con monedas estables |

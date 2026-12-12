@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_chat/chat.dart';
 import 'package:citizen_citizen/directory.dart' show AdminDivisionStore;
@@ -208,8 +209,8 @@ void suite84() {
         tester.getTopLeft(address).dx - tester.getTopRight(label).dx;
     final rightGap =
         tester.getTopLeft(arrow).dx - tester.getTopRight(address).dx;
-    expect(leftGap, greaterThanOrEqualTo(AppLayout.scaledValue(8) - 0.5));
-    expect(rightGap, closeTo(leftGap * 2, 0.5));
+    expect(leftGap, closeTo(AppLayout.spaceSm, 0.5));
+    expect(rightGap, closeTo(AppLayout.spaceMd, 0.5));
     expect(
       tester.getCenter(address).dy,
       closeTo(tester.getCenter(arrow).dy, 0.5),
@@ -506,7 +507,7 @@ void suite84() {
     expect(find.text('选择更换方式'), findsOneWidget);
   });
 
-  testWidgets('箭头固定在右侧，主副账户地址中间截断且右侧间距翻倍', (tester) async {
+  testWidgets('主副账户地址固定两侧间距，窄屏用六个点中间截断', (tester) async {
     const accounts = [
       'w5C95Qnc8wGT4gHpWvi1Dk2DKLiZj7qTw8d4GiJFjmfpqpC65',
       'w5BekTimvtfYZvFpkDzy7ypqUntPgTbjRFCt9weR8vMgf7o8E',
@@ -522,32 +523,43 @@ void suite84() {
       expectBindingActionAtRight(tester, index);
       expectBoundAddressSpacing(tester, index, boundAddress(accounts[index]));
     }
-    final wide = [
-      for (final account in accounts)
-        tester.widget<Text>(boundAddress(account)).data!.length,
-    ];
+    final widerTails = <String>[];
+    for (final account in accounts) {
+      final visible = tester.widget<Text>(boundAddress(account)).data!;
+      final parts = visible.split('......');
+      if (parts.length == 2) expect(parts.first.length, 8);
+      widerTails.add(parts.last);
+    }
 
-    for (final scale in [1.0, 1.5]) {
+    for (final (width, scale) in [(430.0, 1.0), (375.0, 1.0), (320.0, 1.5)]) {
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpPage(
         tester,
         state,
-        surfaceSize: const Size(320, 640),
+        surfaceSize: Size(width, 640),
         textScale: scale,
       );
+      final subtitleStyle = tester
+          .widget<Text>(visibleCid(state.cidNumber!))
+          .style!;
       for (var index = 0; index < accounts.length; index++) {
         expectBindingActionAtRight(tester, index);
         final account = accounts[index];
         final address = boundAddress(account);
         final text = tester.widget<Text>(address);
         final visible = text.data!;
-        final parts = visible.split('…');
-        expect(text.style?.fontSize, AppLayout.scaledValue(15));
+        final parts = visible.split('......');
+        expect(text.style?.fontSize, subtitleStyle.fontSize);
+        expect(text.style?.color, subtitleStyle.color);
         expect(parts, hasLength(2));
         expect(parts.every((part) => part.isNotEmpty), isTrue);
         expect(account.startsWith(parts.first), isTrue);
         expect(account.endsWith(parts.last), isTrue);
-        expect(visible.length, lessThan(wide[index]));
+        expect(
+          parts.first.length,
+          min(8, (parts.first.length + parts.last.length) ~/ 2),
+        );
+        expect(parts.last.length, lessThan(widerTails[index].length));
 
         final paragraph = tester.renderObject<RenderParagraph>(
           find.descendant(of: address, matching: find.byType(RichText)),
@@ -566,10 +578,7 @@ void suite84() {
         final paintedTailEnd = paragraph.localToGlobal(
           Offset(tail.last.right, tail.last.top),
         );
-        expect(
-          paintedTailEnd.dx,
-          lessThanOrEqualTo(tester.getTopRight(address).dx + 0.5),
-        );
+        expect(paintedTailEnd.dx, closeTo(tester.getTopRight(address).dx, 0.5));
       }
     }
   });
@@ -671,7 +680,7 @@ void suite84() {
       (_candidateState, IdentityBadgeKind.candidateCitizen),
     ];
     for (final (state, kind) in samples) {
-      const color = AppTheme.identityBadgeWithoutMembership;
+      const color = AppTheme.textTertiary;
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpPage(tester, state, surfaceSize: const Size(375, 812));
       final badge = inOverview(find.byType(IdentityBadge));
@@ -1359,11 +1368,21 @@ void suite84() {
     final refresh = tester.widget<RefreshIndicator>(
       find.byType(RefreshIndicator),
     );
+    expect(boundAddress(_validAccountId), findsNothing);
+    await refresh.onRefresh();
+    await tester.pumpAndSettle();
+    for (final (index, account) in _IdentityPageSession.walletAccounts.indexed) {
+      expect(
+        find.descendant(of: slot(index), matching: boundAddress(account)),
+        findsOneWidget,
+      );
+    }
     sessions.offline = true;
     await refresh.onRefresh();
     await tester.pumpAndSettle();
     expect(cid, findsOneWidget);
-    expect(sessions.reads, [false, true]);
+    expect(boundAddress(_validAccountId), findsOneWidget);
+    expect(sessions.reads, [false, true, true]);
     expect(resolver.reads, 0);
   });
 
@@ -2104,13 +2123,14 @@ class _FlowRegistrationStore extends RegistrationStore {
   Future<void> finishPendingEnrollment(FinalizedRegistration result) async {}
 
   @override
-  Future<void> issueUserCode(
-    FinalizedRegistration registration,
+  Future<String> issueUserCode(
+    IdentityBinding binding,
     SquareSession session,
     CitizenSdk sdk,
   ) async {
-    expect(registration.binding.cidNumber, session.cidNumber);
-    expect(registration.chainId, 'fixture-chain');
+    expect(binding.userIdentity, session.userIdentity);
+    expect(binding.chainId, 'fixture-chain');
+    return 'fixture-user-code';
   }
 }
 
@@ -3325,48 +3345,56 @@ void suite92() {
     );
     expect(await File('${root.path}/registration.json.part').exists(), false);
   });
-  test('公民 App 注册会话确认后保存原登记链用户码，重开读取相同字节', () async {
+  test('无本机登记回执时使用已确认会话补码，重开读取相同字节', () async {
     final codeStore = store();
     final sdk = await openTestSdk(modules: CitizenSdkModules.qr);
     addTearDown(sdk.sdk.close);
-    final evidence = chainResult();
-    final binding = evidence.binding;
-    final finalized = FinalizedRegistration(
-      binding: binding,
-      blockHash: evidence.blockHash,
-      txHash: evidence.txHash,
+    final savedBinding = chainResult().binding;
+    final binding = IdentityBinding(
+      genesisHash: savedBinding.genesisHash,
+      cidNumber: savedBinding.cidNumber,
+      accountId: savedBinding.accountId,
       chainId: 'registration-chain',
     );
-    SquareSession session(String cid, {String? chainId, String? genesisHash}) =>
-        SquareSession(
+    SquareSession session(
+      String cid, {
+      String? chainId,
+      String? genesisHash,
+      String? accountId,
+      int? expiresAt,
+    }) => SquareSession(
           sessionToken: 'public-registration-fixture',
-
-          accountId: binding.accountId,
-
+          accountId: accountId ?? binding.accountId,
           userIdentity: ServiceUserIdentity(
             cidNumber: cid,
-            chainId: chainId ?? finalized.chainId!,
+            chainId: chainId ?? binding.chainId!,
             genesisHash: genesisHash ?? binding.genesisHash,
           ),
           deviceId: 'ab' * 32,
-          expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
+          expiresAt: expiresAt ?? DateTime.now().millisecondsSinceEpoch + 60000,
         );
     for (final invalid in [
       session('wrong-cid'),
       session(binding.cidNumber, chainId: 'other-chain'),
       session(binding.cidNumber, genesisHash: '0x${'bc' * 32}'),
+      session(binding.cidNumber, accountId: '0x${'ad' * 32}'),
+      session(binding.cidNumber, expiresAt: 1),
     ]) {
       await expectLater(
-        codeStore.issueUserCode(finalized, invalid, sdk.sdk),
+        codeStore.issueUserCode(binding, invalid, sdk.sdk),
         throwsA(isA<RegistrationException>()),
       );
     }
     expect(await codeStore.readUserCode(binding), isNull);
-    await codeStore.issueUserCode(
-      finalized,
-      session(binding.cidNumber),
-      sdk.sdk,
+    expect(
+      await codeStore.pendingEnrollment(binding.genesisHash, binding.accountId),
+      isNull,
     );
+    final valid = session(binding.cidNumber);
+    await Future.wait([
+      codeStore.resumeUserCode(binding, valid, sdk.sdk),
+      store().resumeUserCode(binding, valid, sdk.sdk),
+    ]);
     final saved = await store().readUserCode(binding);
     expect(jsonDecode(saved!), {
       'p': 'QR_V1',
@@ -3377,11 +3405,7 @@ void suite92() {
         'genesis_hash': binding.genesisHash,
       },
     });
-    await codeStore.issueUserCode(
-      finalized,
-      session(binding.cidNumber),
-      sdk.sdk,
-    );
+    expect(await codeStore.issueUserCode(binding, valid, sdk.sdk), saved);
     expect(await store().readUserCode(binding), saved);
   });
   test('链账户自然键不因切机构绕过交易；跨链隔离，损坏和链接拒绝', () async {
@@ -3731,22 +3755,30 @@ String _hexByte(int value) => value.toRadixString(16).padLeft(2, '0');
 List<int> _occupyU64Le(int value) =>
     List<int>.generate(8, (index) => (value >> (index * 8)) & 0xff);
 
-List<int> _occupyTemplate({int revision = 0, int expiresAt = _expiresAt}) => [
+List<int> _occupyTemplate({int backupFlag = 0, int expiresAt = _expiresAt}) => [
   ...List<int>.filled(32, 0x44),
   _cid.length << 2,
   ..._cid.codeUnits,
-  ...List<int>.filled(32, 0),
-  ..._occupyU64Le(revision),
+  ...List<int>.filled(32, 0xab),
+  ...List<int>.filled(32, 0x66),
+  ...List<int>.filled(32, 0x77),
+  backupFlag,
   ..._occupyU64Le(expiresAt),
 ];
 
-List<int> _rebindTemplate({int revision = 7, int expiresAt = _expiresAt}) => [
+List<int> _rebindTemplate({
+  int slot = 0,
+  int targetByte = 0xab,
+  int expiresAt = _expiresAt,
+}) => [
   ...List<int>.filled(32, 0x44),
   _cid.length << 2,
   ..._cid.codeUnits,
+  slot,
   ...List<int>.filled(32, 0x55),
-  ...List<int>.filled(32, 0),
-  ..._occupyU64Le(revision),
+  ...List<int>.filled(32, targetByte),
+  1, ...List<int>.filled(32, 0x55),
+  0, 0,
   ..._occupyU64Le(expiresAt),
 ];
 
@@ -3804,7 +3836,7 @@ void suite113() {
     expect(prep.account.accountId, '0x${'ab' * 32}');
   });
 
-  test('prepare 严格解出换绑当前账户、非零 revision 与 expires', () async {
+  test('prepare 严格解出换绑当前账户和有效期', () async {
     final prep = await service.prepare(
       await _occupyRequest(
         encoding.sdk,
@@ -3868,14 +3900,14 @@ void suite113() {
     );
   });
 
-  test('零槽污染、尾字节与错误 revision 全部 fail-closed', () async {
-    final nonZeroSlot = _occupyTemplate();
-    nonZeroSlot[32 + 1 + _cid.length] = 1;
+  test('零账户、尾字节、非法副账户标记和非法换绑槽位均拒绝', () async {
+    final zeroAccount = _occupyTemplate()
+      ..fillRange(32 + 1 + _cid.length, 32 + 1 + _cid.length + 32, 0);
     final malformed = <List<int>>[
-      nonZeroSlot,
+      zeroAccount,
       [..._occupyTemplate(), 0xff],
-      _occupyTemplate(revision: 1),
-      _rebindTemplate(revision: 0),
+      _occupyTemplate(backupFlag: 1),
+      _rebindTemplate(slot: 3),
     ];
     for (var index = 0; index < malformed.length; index++) {
       await expectLater(
@@ -3901,6 +3933,7 @@ void suite113() {
         await _occupyRequest(
           encoding.sdk,
           action: CitizenQrActions.citizenRebind,
+          payload: _rebindTemplate(targetByte: 0x55),
         ),
         _accountSigning(accountByte: 0x55),
       ),
@@ -3914,7 +3947,7 @@ void suite113() {
     );
   });
 
-  test('账户卡锁定的子账户原位填入占号零槽后签名', () async {
+  test('账户卡锁定的子账户按原始完整占号授权签名', () async {
     final account = _accountSigning(index: 5);
     final signing = _OccupyFakeSigning();
     final prep = await service.prepare(
@@ -3924,12 +3957,7 @@ void suite113() {
     await service.sign(prep, null, null, payloadSigner: (signing).sign);
     expect(prep.account.accountIndex, 5);
     expect(signing.signedAccountId, account.accountId);
-    final exactAuthorization = _occupyTemplate()
-      ..setRange(
-        32 + 1 + _cid.length,
-        32 + 1 + _cid.length + 32,
-        List<int>.filled(32, 0xab),
-      );
+    final exactAuthorization = _occupyTemplate();
     expect(
       signing.signedPayload,
       (await CitizenSdk.encodePayload(
@@ -3968,12 +3996,7 @@ void suite113() {
       currentAccount.accountId,
     ]);
 
-    final exactAuthorization = _rebindTemplate()
-      ..setRange(
-        32 + 1 + _cid.length + 32,
-        32 + 1 + _cid.length + 64,
-        List<int>.filled(32, 0xab),
-      );
+    final exactAuthorization = _rebindTemplate();
     expect(
       signing.signedPayloads[0],
       (await CitizenSdk.encodePayload(
@@ -5205,8 +5228,9 @@ void suite85() {
     final receiptDirectory = reportBinding
         ? Directory.systemTemp.createTempSync('binding-report-')
         : null;
-    if (receiptDirectory != null)
+    if (receiptDirectory != null) {
       addTearDown(() => receiptDirectory.deleteSync(recursive: true));
+    }
     addTearDown(actualRuntime.close);
     return (() {
       final reads0 = TestTransactionCalls();
@@ -5500,9 +5524,10 @@ void suite85() {
     expect(sessions.invalidatedAccounts, isEmpty);
   });
 
-  test('绑定代次实际变化只失效一次，再次刷新同代次保持会话', () async {
+  test('实际换绑只失效一次，再次读取同一绑定保持会话', () async {
     final identity = _registeredIdentity(_validAccountId);
-    final updated = _registeredIdentity(_validAccountId);
+    final nextAccount = '0x${'22' * 32}';
+    final updated = _registeredIdentity(nextAccount);
     final wallet = _FakeWalletManager(_aliceWallet);
     final sessions = _SyncSessions(identity);
     final resolver = _SyncResolver(identity);
@@ -5512,6 +5537,16 @@ void suite85() {
       sessionProvider: sessions,
     );
     await service.refreshFinalizedState();
+    await service.refreshFinalizedState();
+    expect(wallet.identityNotifications, 1);
+    expect(sessions.invalidatedAccounts, isEmpty);
+    wallet._wallet = _testAccount(
+      accountId: nextAccount,
+      accountAddress: updated.accountAddress,
+      accountIndex: 1,
+      name: '新账户',
+    );
+    wallet.catalogRevision += BigInt.one;
     resolver.identity = updated;
     await service.refreshFinalizedState();
     final revision = wallet.revision.value;
@@ -6010,7 +6045,7 @@ void suite85() {
       currentAccountId: old,
       newAccountId: target,
       accounts: [old],
-      expiresAt: BigInt.from(1800000000),
+      expiresAt: _FakeIdentityTransaction.expiry,
 
     );
     final verifier = await openTestSdk(
@@ -6587,6 +6622,7 @@ class _UnusedSessionProvider implements SquareSessionProvider {
 
 class _IdentityPageSession extends _UnusedSessionProvider {
   static const cid = 'CID-FROM-SERVER';
+  static final walletAccounts = ['0x${'44' * 32}', _validAccountId, '0x${'55' * 32}'];
   final reads = <bool>[];
   bool offline = false;
 
@@ -6599,6 +6635,7 @@ class _IdentityPageSession extends _UnusedSessionProvider {
       chainId: 'fixture-chain',
       cidNumber: cid,
       accountId: _validAccountId,
+      walletAccounts: recover ? walletAccounts : null,
     );
   }
 }
@@ -6626,6 +6663,9 @@ class _FakeIdentityResolver implements FinalizedIdentityResolver {
 
 class _InvalidationCountingIdentityCache implements CurrentUserContext {
   int invalidateCalls = 0;
+
+  @override
+  Future<CurrentUser?> resolve() async => null;
 
   @override
   void invalidate() {
@@ -6723,6 +6763,7 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
     this.currentAccountId = _validAccountId,
   }) : super();
 
+  static final expiry = BigInt.from(1800000000);
   final String currentAccountId;
   Uint8List? reboundSignature;
 
@@ -6800,7 +6841,7 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
     return SelfRebindAuthorizationContext(
       genesisHash: Uint8List.fromList(List<int>.filled(32, 0x42)),
       currentAccountId: currentAccountId,
-
+      expiresAt: expiry,
     );
   }
 }
@@ -6830,7 +6871,6 @@ class _FakeChain extends TestChainReads {
   final String? registeredCid;
   final String? boundAccountId;
   final List<String> backups;
-  int _readIndex = 0;
 
   /// 链上下发的自付门槛(分)与账户余额(分),供注册前余额闸用例驱动三分支。 / The self-payment threshold (points) and account balance (points) issued on and off the chain are provided for the pre-registration balance gate use case to drive the three branches.
   BigInt minSelfPayFen = BigInt.from(121);
@@ -6872,23 +6912,16 @@ class _FakeChain extends TestChainReads {
   @override
   Future<Uint8List?> getStorage(CitizenBlockRef block, Uint8List key) async {
     if (throws) throw StateError('CitizenSDK 链状态未就绪');
-    final current = _readIndex++;
-    if (current == 0) {
-      // 有投票身份必有 CID;匿名态(hasCid=true)也有 CID 但后续 voting 读为 null。 / There must be CID for voting identity; anonymous state (hasCid=true) also has CID, but subsequent voting is read as null.
-      final present = voting != null || hasCid;
-      return present
-          ? Uint8List.fromList(_vec(registeredCid ?? cidNumber))
-          : null;
-    }
-    if (current == 1) {
-      final accountId = citizenAccountIdBytes(
-        boundAccountId ?? _validAccountId,
-      );
-      if (mismatchWallet) accountId[0] ^= 0xff;
-      return accountId;
-    }
-    if (current == 2) {
-      return Uint8List.fromList([
+    final cid = Uint8List.fromList(_vec(registeredCid ?? cidNumber));
+    final primary = citizenAccountIdBytes(boundAccountId ?? _validAccountId);
+    final main = Uint8List.fromList(primary);
+    if (mismatchWallet) main[0] ^= 0xff;
+    final reverse = [primary, ...backups.map(citizenAccountIdBytes)];
+    final storage = <String, Uint8List?>{
+      for (final account in reverse)
+        _identityKey('CidByAccountId', account): voting != null || hasCid ? cid : null,
+      _identityKey('AccountIdByCid', cid): main,
+      _identityKey('CidRegistry', cid): Uint8List.fromList([
         ..._vec('FEDERAL_REGISTRY-CID'),
         ...List<int>.filled(32, 7),
         ..._vec('GD'),
@@ -6896,20 +6929,16 @@ class _FakeChain extends TestChainReads {
         cidStatus,
         ..._u32(1),
         0,
-      ]);
-    }
-    if (current == 3) return voting;
-    if (current == 4) return candidate;
-    if (current == 5) return Uint8List.fromList(<int>[1, 0, 0, 0, 0, 0, 0, 0]);
-    if (current == 6) {
-      return backups.isEmpty
+      ]),
+      _identityKey('VotingIdentityByCid', cid): voting,
+      _identityKey('CandidateIdentityByCid', cid): candidate,
+      _identityKey('BackupAccountsByCid', cid): backups.isEmpty
           ? null
-          : Uint8List.fromList(backups.expand(citizenAccountIdBytes).toList());
-    }
-    if (current >= 7 && current < 7 + backups.length) {
-      return Uint8List.fromList(_vec(registeredCid ?? cidNumber));
-    }
-    throw StateError('读取次数超出身份闭环');
+          : Uint8List.fromList(backups.expand(citizenAccountIdBytes).toList()),
+    };
+    final keyText = '0x${bytesToHex(key)}';
+    if (!storage.containsKey(keyText)) throw StateError('未知身份存储键');
+    return storage[keyText];
   }
 
   @override
@@ -7346,8 +7375,9 @@ void identityTransactionTests() {
 
     expect(context.genesisHash, Uint8List.fromList(List<int>.filled(32, 0x22)));
     expect(context.currentAccountId, '0x${'33' * 32}');
-    expect(rpc.readBlockHashes, List<String>.filled(5, '0x${'55' * 32}'));
-    expect(rpc.storageKeys.toSet().length, 5);
+    expect(context.accounts, ['0x${'33' * 32}', '0x${'44' * 32}', '0x${'55' * 32}']);
+    expect(rpc.readBlockHashes, List<String>.filled(6, '0x${'55' * 32}'));
+    expect(rpc.storageKeys.toSet(), rpc.storage.keys.toSet());
     expect(rpc.batchCalls, 2);
   });
 
@@ -7437,11 +7467,34 @@ Uint8List _activeCidRecordTransaction() => Uint8List.fromList([
 Uint8List _reverseCid() =>
     Uint8List.fromList([_fixtureCid.length << 2, ..._fixtureCid.codeUnits]);
 
+Map<String, Uint8List?> _finalizedBindingStorage(
+  int main,
+  List<int> backups, {
+  bool missingReverse = false,
+}) {
+  final cid = _reverseCid();
+  Uint8List account(int value) => Uint8List.fromList(List<int>.filled(32, value));
+  return {
+    _identityKey('AccountIdByCid', cid): account(main),
+    _identityKey('CidRegistry', cid): _activeCidRecordTransaction(),
+    _identityKey('BackupAccountsByCid', cid): backups.isEmpty
+        ? null
+        : Uint8List.fromList(backups.expand(account).toList()),
+    for (final value in [main, ...backups])
+      _identityKey('CidByAccountId', account(value)):
+          missingReverse && value == main ? null : cid,
+  };
+}
+
 class _RebindContextChain extends TestChainReads {
   _RebindContextChain({this.missingReverse = false});
 
   final bool missingReverse;
-  int _readIndex = 0;
+  late final storage = _finalizedBindingStorage(
+    0x33,
+    [0x44, 0x55],
+    missingReverse: missingReverse,
+  );
   final List<String> readBlockHashes = <String>[];
   final List<String> storageKeys = <String>[];
   int batchCalls = 0;
@@ -7467,19 +7520,12 @@ class _RebindContextChain extends TestChainReads {
     CitizenBlockRef block,
     Uint8List storageKey,
   ) async {
-    storageKeys.add(_hex(storageKey));
+    final key = '0x${bytesToHex(storageKey)}';
+    storageKeys.add(key);
     readBlockHashes.add(block.hash);
-    return switch (_readIndex++) {
-      0 => Uint8List.fromList(List<int>.filled(32, 0x33)),
-      1 => _activeCidRecordTransaction(),
-      2 => null,
-      3 => missingReverse ? null : _reverseCid(),
-      _ => throw StateError('unexpected storage read'),
-    };
+    if (!storage.containsKey(key)) throw StateError('未知换绑存储键');
+    return storage[key];
   }
-
-  static String _hex(List<int> bytes) =>
-      '0x${bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
 }
 
 class _FinalizedBindingChain extends TestChainReads {
@@ -7490,7 +7536,7 @@ class _FinalizedBindingChain extends TestChainReads {
 
   final int accountByte;
   final List<int> backupBytes;
-  int _readIndex = 0;
+  late final storage = _finalizedBindingStorage(accountByte, backupBytes);
   final List<String> readBlockHashes = <String>[];
   int batchCalls = 0;
 
@@ -7509,18 +7555,9 @@ class _FinalizedBindingChain extends TestChainReads {
     Uint8List storageKey,
   ) async {
     readBlockHashes.add(block.hash);
-    return switch (_readIndex++) {
-      0 => Uint8List.fromList(List<int>.filled(32, accountByte)),
-      1 => _activeCidRecordTransaction(),
-      2 =>
-        backupBytes.isEmpty
-            ? null
-            : Uint8List.fromList([
-                for (final byte in backupBytes) ...List<int>.filled(32, byte),
-              ]),
-      final index when index < 4 + backupBytes.length => _reverseCid(),
-      _ => throw StateError('unexpected storage read: $storageKey'),
-    };
+    final key = '0x${bytesToHex(storageKey)}';
+    if (!storage.containsKey(key)) throw StateError('未知换绑存储键');
+    return storage[key];
   }
 }
 

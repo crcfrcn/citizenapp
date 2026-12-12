@@ -2894,8 +2894,7 @@ class UserProfilePage extends StatefulWidget {
     this.mediaCache,
     this.sessionProvider,
     this.subscriptionService,
-    this.initialMembershipDecision =
-        MembershipDisplayDecision.inactiveConfirmed,
+    this.initialMembershipDecision,
     this.initialMembershipState,
     this.onOpenDirectChat,
     this.currentUserContext,
@@ -2924,8 +2923,8 @@ class UserProfilePage extends StatefulWidget {
   final SquareSessionProvider? sessionProvider;
   final SubscriptionService? subscriptionService;
 
-  /// “我的”页已经持有的会员二元首帧；他人主页不使用该覆盖值。 / The "My" page already holds the binary first frame of the member; other people's homepages do not use the overlay value.
-  final MembershipDisplayDecision initialMembershipDecision;
+  /// 可选的已确认会员展示，空值表示尚未核验。
+  final MembershipDisplayDecision? initialMembershipDecision;
   final SquareMembershipState? initialMembershipState;
 
   /// 私聊入口，测试可注入 spy；默认交给本地 chat。 / Private chat entrance, the test can be injected spy; by default, it is given to the local chat.
@@ -2979,8 +2978,7 @@ class _UserProfilePageState extends State<UserProfilePage>
   bool _contentRefreshFailed = false;
   int _profileLoadGeneration = 0;
   int _mediaLoadGeneration = 0;
-  late MembershipDisplayDecision _membershipDecision;
-  SquareMembershipState? _membershipState;
+  IdentityBinding? _selfBinding;
 
   /// 本人缓存展示与已验证绑定分开，展示快照不能授予操作资格。 / My cache display is separated from the verified binding, and the display snapshot cannot be granted operation qualification.
   bool _relationsReady = false;
@@ -3003,8 +3001,6 @@ class _UserProfilePageState extends State<UserProfilePage>
     _api = widget.api ?? CitizenProfileApi();
     _cache = widget.cache ?? const CitizenProfileCache();
     _mediaCache = widget.mediaCache ?? CitizenProfileMediaCache();
-    _membershipDecision = widget.initialMembershipDecision;
-    _membershipState = widget.initialMembershipState;
     _directChat =
         widget.onOpenDirectChat ??
         (context, {required peerUserId, required title}) => context
@@ -3055,6 +3051,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       _accessAllowed = false;
       if (refreshOnEntry) _relationsReady = false;
       _selfStatus = _SelfStatus.other;
+      _selfBinding = null;
       _session = null;
       _sessionFuture = null;
       _sessionResolved = false;
@@ -3128,6 +3125,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         _selfStatus = isSelf
             ? (cachedSelf ? _SelfStatus.cached : _SelfStatus.verified)
             : _SelfStatus.other;
+        _selfBinding = isSelf && !cachedSelf ? local?.binding : null;
         final cachedOwner = _profile?.userIdentity;
         final session = _session;
         if (!isSelf &&
@@ -3210,6 +3208,11 @@ class _UserProfilePageState extends State<UserProfilePage>
           _accessError = UserProfilePage._accessMessage(error);
         }
       });
+    } finally {
+      final binding = _selfBinding;
+      if (refreshOnEntry && current() && _accessAllowed && binding != null) {
+        unawaited(_refreshAvatarMembership(binding, session: _session));
+      }
     }
   }
 
@@ -3253,6 +3256,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       _accessAllowed = false;
       _accessError = message;
       _selfStatus = _SelfStatus.other;
+      _selfBinding = null;
       _relationsReady = false;
       _profile = null;
       _profileMedia = const CitizenProfileMediaSnapshot();
@@ -3274,6 +3278,10 @@ class _UserProfilePageState extends State<UserProfilePage>
   void _onMembershipChanged() {
     if (!mounted) return;
     if (MembershipRevision.instance.listenable.value?.cidNumber == _viewerCid) {
+      if (_isSelf) {
+        setState(() => _postsRevision += 1);
+        return;
+      }
       setState(() => _relationsReady = false);
       unawaited(_load());
       return;
@@ -3292,13 +3300,17 @@ class _UserProfilePageState extends State<UserProfilePage>
     if (!_isSelf) {
       return null;
     }
-    return switch (_membershipDecision) {
+    return switch (widget.initialMembershipDecision) {
       MembershipDisplayDecision.activeConfirmed => true,
       MembershipDisplayDecision.inactiveConfirmed => false,
+      null => null,
     };
   }
 
   ServiceUserIdentity? get _avatarMemberUser {
+    if (_verifiedSelf && _selfBinding != null) {
+      return _selfBinding?.userIdentity;
+    }
     final session = _session;
     if (session == null || !session.isUsable) return null;
     if (_verifiedSelf) return session.userIdentity;
@@ -3308,6 +3320,33 @@ class _UserProfilePageState extends State<UserProfilePage>
             _profileMatchesRegistry(owner, session)
         ? owner
         : null;
+  }
+
+  Future<void> _refreshAvatarMembership(
+    IdentityBinding binding, {
+    SquareSession? session,
+    bool forceRefresh = false,
+  }) async {
+    final user = binding.userIdentity;
+    if (user == null) return;
+    final generation = _accessGeneration;
+    try {
+      final current =
+          session ??
+          await _sessionProvider.ensureSessionForAccountId(
+            binding.accountId,
+            allowWalletAuthorization: false,
+          );
+      if (!mounted || generation != _accessGeneration) return;
+      await _subscriptionService?.refreshAvatarMembership(
+        current,
+        user: user,
+        accountId: binding.accountId,
+        forceRefresh: forceRefresh,
+      );
+    } on Object {
+      // 会话准备失败只影响徽章，资料和内容照常展示。
+    }
   }
 
   void _onProfileChanged() {
@@ -3444,6 +3483,12 @@ class _UserProfilePageState extends State<UserProfilePage>
             }),
         if (_isSelf && _subscriptionService != null)
           _syncMemberCloudPosts(session, current),
+        if (_selfBinding case final binding?)
+          _refreshAvatarMembership(
+            binding,
+            session: session,
+            forceRefresh: true,
+          ),
       ]);
       if (!current()) {
         return;
@@ -3870,9 +3915,14 @@ class _UserProfilePageState extends State<UserProfilePage>
       return;
     }
     final store = context.read<RegistrationStore?>() ?? RegistrationStore();
-    final qrData = await store.readUserCode(binding);
+    final qrData = await store.resolveUserCode(
+      binding,
+      _sessionProvider,
+      context.read<CitizenSdk?>(),
+    );
     final current = await _currentUser?.resolve();
     if (!mounted ||
+        ModalRoute.of(context)?.isCurrent == false ||
         current?.binding?.userIdentity != binding.userIdentity ||
         current?.accountId != binding.accountId) {
       return;
@@ -4101,8 +4151,11 @@ class _UserProfilePageState extends State<UserProfilePage>
                           avatarPath: _profileMedia.avatarPath,
                           avatarImage: null,
                           confirmedMembershipLevel:
-                              _membershipState?.memberLevel,
+                              widget.initialMembershipState?.memberLevel,
                           memberUser: _avatarMemberUser,
+                          memberAccountId: _verifiedSelf
+                              ? _selfBinding?.accountId ?? _session?.accountId
+                              : null,
                           confirmedMembershipActive: _confirmedMembershipActive,
                           onFollowing: () =>
                               _openFollows(FollowsType.following),
@@ -4187,6 +4240,7 @@ class ProfileHeaderCard extends StatelessWidget {
     this.confirmedMembershipLevel,
     this.confirmedMembershipActive,
     this.memberUser,
+    this.memberAccountId,
     this.onFollowing,
     this.onFollowers,
     this.onMutualFollowing,
@@ -4212,6 +4266,7 @@ class ProfileHeaderCard extends StatelessWidget {
   final String? confirmedMembershipLevel;
   final bool? confirmedMembershipActive;
   final ServiceUserIdentity? memberUser;
+  final String? memberAccountId;
 
   /// 右上三图标（[ProfileActionIcons]）。 / Three icons in the upper right ([ProfileActionIcons]).
   final Widget actions;
@@ -4404,6 +4459,7 @@ class ProfileHeaderCard extends StatelessWidget {
               cidLevel: _identityLevel,
               memberLevel: _membershipLevel,
               memberUser: memberUser,
+              memberAccountId: memberAccountId,
               membershipKnown: confirmedMembershipActive != null,
               membergateActive: _membershipActive,
               imagePath: avatarPath,
@@ -5068,6 +5124,7 @@ class ProfileAvatar extends StatefulWidget {
     this.memberLevel,
     this.membergateActive = false,
     this.memberUser,
+    this.memberAccountId,
     this.resolveMemberUser = false,
     this.membershipKnown = false,
     this.borderColor,
@@ -5093,6 +5150,9 @@ class ProfileAvatar extends StatefulWidget {
   final String? memberLevel;
   final bool membergateActive;
   final ServiceUserIdentity? memberUser;
+
+  /// 本人头像同时匹配当前账户与完整用户身份。
+  final String? memberAccountId;
   final bool resolveMemberUser;
   final bool membershipKnown;
   final Color? borderColor;
@@ -5193,6 +5253,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     final session = MembershipAccess.currentSession;
     final membership = MembershipAccess.confirmedAvatarMembership(
       widget.memberUser,
+      accountId: widget.memberAccountId,
     );
     final supplied = widget.memberUser;
     final target =
@@ -5203,7 +5264,8 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         ? null
         : supplied;
     final isOther = target != null && target != session?.userIdentity;
-    final useTargetLookup = isOther || widget.resolveMemberUser;
+    final useTargetLookup =
+        widget.memberAccountId == null && (isOther || widget.resolveMemberUser);
     final other = widget.showBadge && session != null && useTargetLookup
         ? _avatarLevels?.view(
             session,

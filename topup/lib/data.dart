@@ -608,8 +608,9 @@ String topupOrigin(String origin) =>
 
 /// 付款后的HTTPS受理快照；保存服务身份，不把未经签名验真的结果当到账。 / HTTPS acceptance snapshot after payment; save the service identity, and do not treat the unsigned verification results as credited.
 class TopupReceipt {
-  TopupReceipt._(this._data);
+  TopupReceipt._(this._data, this.retryAfter);
   final Map<String, dynamic> _data;
+  final Duration? retryAfter;
   String get orderId => _data['order_id'] as String;
   String get paymentTxid => _data['payment_txid'] as String;
   String get coinFen => _data['coin_fen'] as String;
@@ -619,7 +620,10 @@ class TopupReceipt {
   String? get reason => _data['exception_reason'] as String?;
   Map<String, dynamic> toJson() =>
       jsonDecode(jsonEncode(_data)) as Map<String, dynamic>;
-  factory TopupReceipt.fromJson(Map<String, dynamic> value) {
+  factory TopupReceipt.fromJson(
+    Map<String, dynamic> value, {
+    Duration? retryAfter,
+  }) {
     exactTopupFields(value, {
       'is_ok',
       'order_id',
@@ -725,6 +729,7 @@ class TopupReceipt {
     }
     return TopupReceipt._(
       jsonDecode(jsonEncode(value)) as Map<String, dynamic>,
+      retryAfter,
     );
   }
   void matches(TopupPayment payment, String txid) {

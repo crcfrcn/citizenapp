@@ -115,7 +115,7 @@ Pintu masuk pengujian produk adalah [`lib/test/run.mjs`](../../../lib/test/run.m
 | [`membership/`](../../../membership/) | Keanggotaan, langganan kreator, dan bukti penggunaan |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Interaksi multi-tanda tangan pribadi dengan dana institusi |
 | [`system/`](../../../system/) | Integrasi CitizenSDK, HTTPS bersama, autentikasi permintaan, dan jenis sesi |
-| [`chat/`](../../../chat/) | Obrolan, pesan, dan transfer media · [protokol obrolan](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | Obrolan, pesan, dan transfer media · [protokol obrolan](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | Penyimpanan lokal |
 | [`8964/`](../../../8964/) | Persegi dan Penciptaan |
 | [`topup/`](../../../topup/) | Isi ulang dengan stablecoin |

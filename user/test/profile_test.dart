@@ -34,42 +34,6 @@ import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
 import './profile.dart';
 import '../../system/test/sdk.dart';
-import 'package:citizen_user/user.dart'
-    show
-        AccountSecurityService,
-        CitizenProfile,
-        CitizenProfileApi,
-        CitizenProfileCache,
-        CitizenProfileCard,
-        CitizenProfileEditPage,
-        CitizenProfileLoadResult,
-        CitizenProfileLoadStatus,
-        CitizenProfileMediaCache,
-        CitizenProfileMediaSnapshot,
-        CollapsibleHeader,
-        CurrentUserContext,
-        FollowsListPage,
-        FollowsType,
-        IdentityBadge,
-        IdentityBadgeKind,
-        IdentityBinding,
-        ProfileActionIcons,
-        ProfileAssetResult,
-        ProfileAssetService,
-        ProfileAvatar,
-        ProfileCategoryTabs,
-        ProfileEntryRefreshResult,
-        ProfileHeaderCard,
-        ProfileKebabMenu,
-        ProfilePresentation,
-        ProfileTab,
-        SquareApiClient,
-        SquareFollowEntry,
-        SquareSessionProvider,
-        SquareSessionResolution,
-        UserMembershipHost,
-        UserProfilePage,
-        UserQrPage;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -4788,8 +4752,7 @@ Widget _headerWrap({
   TargetPlatform platform = TargetPlatform.android,
   TextScaler textScaler = TextScaler.noScaling,
   EdgeInsets padding = EdgeInsets.zero,
-  MembershipDisplayDecision initialMembershipDecision =
-      MembershipDisplayDecision.inactiveConfirmed,
+  MembershipDisplayDecision? initialMembershipDecision,
   SquareMembershipState? initialMembershipState,
   SubscriptionService? subscriptionService,
 }) {
@@ -5842,7 +5805,7 @@ void suite105() {
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
   });
 
-  testWidgets('尚未保存用户码时不在展示入口生成', (tester) async {
+  testWidgets('本人主页未知会员为灰色，未核实绑定时不补用户码', (tester) async {
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -5850,6 +5813,8 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
+    expect(badge.style.color, AppTheme.textTertiary);
 
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();

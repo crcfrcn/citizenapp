@@ -115,7 +115,7 @@ Der Produkttesteingang lautet [`lib/test/run.mjs`](../../../lib/test/run.mjs). D
 | [`membership/`](../../../membership/) | Mitgliedschaft, Creator-Abonnements und Nutzungsbelege |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Persönliche Multi-Signatur-Interaktion mit institutionellen Fonds |
 | [`system/`](../../../system/) | CitizenSDK-Anbindung, gemeinsames HTTPS, Anfrageauthentifizierung und Sitzungstypen |
-| [`chat/`](../../../chat/) | Chats, Nachrichten und Medienübertragung · [Chatprotokoll](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | Chats, Nachrichten und Medienübertragung · [Chatprotokoll](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | Lokale Speicherung |
 | [`8964/`](../../../8964/) | Quadrat und Schöpfung |
 | [`topup/`](../../../topup/) | Aufladen mit Stablecoins |

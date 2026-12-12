@@ -1279,7 +1279,23 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
                 "beginDefaultAccountChange"->s.beginDefaultAccountChange(text(a,"revision"),(a["accountIds"] as List<*>).map {hex(it as String)},number(a,"ttlSeconds"))
                 "consumeDefaultAccountChange"->s.consumeDefaultAccountChange(text(a,"signingSession"),text(a,"response"))
                 "sign"->s.sign(hex(text(a,"accountId")),data(a,"message"))
-                "beginSigning"->s.beginSigning(CitizenSigningIntent(hex(text(a,"accountId")),data(a,"payload"),CitizenSigningTransform.valueOf(text(a,"transform").replace(Regex("([a-z])([A-Z])"),"$1_$2").uppercase()),data(a,"domain"),if(a["transport"]==null)null else CitizenExternalSignerTransport.QR_V1,(a["opaqueAction"] as Number).toInt(),number(a,"ttlSeconds")))
+                "beginSigning" -> {
+                    val transform = when (text(a, "transform")) {
+                        "raw" -> CitizenSigningTransform.RAW
+                        "substrateSigningPayload" -> CitizenSigningTransform.SUBSTRATE_SIGNING_PAYLOAD
+                        "blake2Domain" -> CitizenSigningTransform.BLAKE2_DOMAIN
+                        else -> throw IllegalArgumentException("Invalid signing transform")
+                    }
+                    s.beginSigning(CitizenSigningIntent(
+                        hex(text(a, "accountId")),
+                        data(a, "payload"),
+                        transform,
+                        data(a, "domain"),
+                        if (a["transport"] == null) null else CitizenExternalSignerTransport.QR_V1,
+                        (a["opaqueAction"] as Number).toInt(),
+                        number(a, "ttlSeconds"),
+                    ))
+                }
                 "consumeExternalSignature"->s.consumeExternalSignature(text(a,"signingSession"),text(a,"response"))
                 "commitWallet"->(owned(owner,text(a,"resource")) as CitizenSdkPreparedWallet).commit()
                 "repairHot"->(owned(owner,text(a,"resource")) as CitizenWalletInspection).repairHot(number(a,"walletIndex"))

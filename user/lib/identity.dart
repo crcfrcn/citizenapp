@@ -287,32 +287,40 @@ class MyIdService {
       return const MyIdState(tier: MyIdTier.visitor, errorMessage: '请先创建钱包');
     }
     final saved = await _badgeSnapshotStore.readForAccountId(account.accountId);
-    if (saved?.verified == true) {
-      return _stateForSnapshot(account.cc58Address, saved!.identity);
+    IdentityBinding? binding;
+    try {
+      final current = await _currentUserContext.resolve();
+      if (current?.accountId == account.accountId) binding = current?.binding;
+    } on FormatException {
+      if (saved?.verified != true) rethrow;
     }
-    // 既有本地绑定本身已持久保存CID；缺少完整卡片时仍能显示公民号，绝不自动联网。 / The existing local binding itself has permanently saved CID; the citizen number can still be displayed when the complete card is missing, and it will never be automatically connected to the network.
-    final current = await _currentUserContext.resolve();
-    final cid = current?.accountId == account.accountId
-        ? current?.cidNumber
-        : null;
-    if (cid == null || cid.isEmpty) {
+    final snapshot = saved?.identity;
+    if (saved?.verified == true &&
+        (binding == null || snapshot?.cidNumber == binding.cidNumber)) {
+      return _stateForSnapshot(
+        account.cc58Address,
+        snapshot,
+        walletAccounts: binding?.walletAccounts,
+      );
+    }
+    if (binding == null) {
       return const MyIdState(
         tier: MyIdTier.visitor,
         status: MyIdStatus.unknown,
         errorMessage: '身份尚未获取，请下拉刷新',
       );
     }
-    return _stateForUser(account, cid);
+    return _stateForUser(account, binding);
   }
 
   Future<MyIdState> _stateForUser(
     CitizenWalletStateAccount account,
-    String cid,
+    IdentityBinding binding,
   ) async {
-    final badge = await _badgeSnapshotStore.read(cid);
-    final binding = badge?.identity?.binding;
+    final badge = await _badgeSnapshotStore.read(binding.cidNumber);
     final accounts =
-        binding?.accounts
+        binding.walletAccounts ??
+        badge?.identity?.binding?.accounts
             .map(citizenAccountIdFromBytes)
             .toList(growable: false) ??
         const <String>[];
@@ -323,11 +331,8 @@ class MyIdService {
         _ => MyIdTier.visitor,
       },
       votingAccountId: account.cc58Address,
-      cidNumber: cid,
-      accounts:
-              accounts.contains(account.accountId)
-          ? accounts
-          : const [],
+      cidNumber: binding.cidNumber,
+      accounts: accounts.contains(account.accountId) ? accounts : const [],
     );
   }
 
@@ -365,8 +370,12 @@ class MyIdService {
     final saved = await _badgeSnapshotStore.readForAccountId(account.accountId);
     final snapshot = saved?.identity;
     final state = snapshot?.cidNumber == binding.cidNumber && saved!.verified
-        ? await _stateForSnapshot(account.cc58Address, snapshot)
-        : await _stateForUser(account, binding.cidNumber);
+        ? await _stateForSnapshot(
+            account.cc58Address,
+            snapshot,
+            walletAccounts: binding.walletAccounts,
+          )
+        : await _stateForUser(account, binding);
     final latest = await _getWalletState().result;
     if (binding.accountId != account.accountId ||
         latest.defaultAccount?.accountId != account.accountId ||
@@ -504,12 +513,14 @@ class MyIdService {
 
   Future<MyIdState> _stateForSnapshot(
     String identityAccountAddress,
-    CitizenIdentityChainSnapshot? chainIdentity,
-  ) async {
+    CitizenIdentityChainSnapshot? chainIdentity, {
+    List<String>? walletAccounts,
+  }) async {
     if (chainIdentity == null) {
       return const MyIdState(tier: MyIdTier.visitor);
     }
     final accounts =
+        walletAccounts ??
         chainIdentity.binding?.accounts
             .map(citizenAccountIdFromBytes)
             .toList(growable: false) ??
@@ -2540,8 +2551,9 @@ Future<bool> _startCidRegistration(
       );
       if (pending != null) {
         final wallet = await sdk.getWalletState().result;
-        if (await service.resumeServiceEnrollment(wallet, store, sdk))
+        if (await service.resumeServiceEnrollment(wallet, store, sdk)) {
           return true;
+        }
       }
     }
     if (!context.mounted) return false;
@@ -2782,7 +2794,16 @@ Future<void> _completeServiceEnrollment(
   }
   await session.validateCurrent();
   await store.finishPendingEnrollment(result);
-  await store.issueUserCode(result, session, sdk);
+  await store.issueUserCode(
+    IdentityBinding(
+      genesisHash: registration.genesisHash,
+      chainId: registration.chainId,
+      cidNumber: result.binding.cidNumber,
+      accountId: result.binding.accountId,
+    ),
+    session,
+    sdk,
+  );
 }
 
 /// 为日常服务操作准备现有用户会话。
@@ -2794,8 +2815,9 @@ Future<bool> ensureCidRegisteredOrPrompt(BuildContext context) async {
   );
   if (!context.mounted) return false;
   if (resolution.status == SquareSessionStatus.ready &&
-      resolution.session != null)
+      resolution.session != null) {
     return true;
+  }
   if (resolution.status != SquareSessionStatus.identityUnbound &&
       resolution.status != SquareSessionStatus.noWallet) {
     _showSnack(context, resolution.message, isError: true);
@@ -3543,7 +3565,9 @@ class _RegisterAccountLine extends StatelessWidget {
               address: account.cc58Address.isEmpty
                   ? account.accountId
                   : account.cc58Address,
-              fontSize: 14,
+              style: _identityRowValueStyle.copyWith(
+                fontSize: AppLayout.scaledValue(14),
+              ),
             ),
           ),
         ),
@@ -3875,7 +3899,7 @@ class FinalizedRegistration {
 
   Map<String, Object?> toJson() => {
     'binding': binding.toJson(),
-    if (chainId case final id?) 'chain_id': id,
+    'chain_id': ?chainId,
     'block_hash': blockHash,
     'tx_hash': txHash,
   };
@@ -3966,8 +3990,9 @@ class RegistrationRecord {
         : FinalizedRegistration.fromJson(
             raw['finalized'] as Map<String, dynamic>,
           );
-    if (pending && finalized == null)
+    if (pending && finalized == null) {
       throw const FormatException('建档检查点缺少最终链结果');
+    }
     if (finalized != null &&
         (finalized.binding.accountId != context.accountId ||
             finalized.binding.genesisHash != context.chainScope)) {
@@ -4214,7 +4239,30 @@ class RegistrationStore {
   Future<String?> readUserCode(IdentityBinding binding) =>
       _records.read(_userCodeKey(binding));
 
-  /// 恢复链登记已落盘、服务端会话稍后才确认的用户码签发。
+  /// 两个展示入口共用已验证会话补码，保留现有设备授权边界。
+  Future<String?> resolveUserCode(
+    IdentityBinding binding,
+    SquareSessionProvider sessions,
+    CitizenSdk? sdk,
+  ) async {
+    try {
+      final saved = await readUserCode(binding);
+      if (saved != null || sdk == null) return saved;
+      final user = binding.userIdentity;
+      if (user == null || !user.isValid) return null;
+      final session = await sessions.ensureSessionForAccountId(
+        binding.accountId,
+        allowWalletAuthorization: false,
+      );
+      if (session == null || session.userIdentity != user) return null;
+      return await issueUserCode(binding, session, sdk);
+    } on Object {
+      AppLog.d('user_code_unavailable');
+      return null;
+    }
+  }
+
+  /// 会话确认即可补码，待登记的交易检查点独立收尾。
   Future<void> resumeUserCode(
     IdentityBinding binding,
     SquareSession session,
@@ -4222,65 +4270,55 @@ class RegistrationStore {
   ) async {
     final user = binding.userIdentity;
     if (user == null ||
+        !user.isValid ||
+        !session.isUsable ||
         session.userIdentity != user ||
-        session.accountId != binding.accountId)
-      return;
-    final pending = await pendingEnrollment(
-      binding.genesisHash,
-      binding.accountId,
-    );
-    if (pending?.chainId == user.chainId &&
-        pending?.binding.cidNumber == user.cidNumber) {
-      await session.validateCurrent();
-      await finishPendingEnrollment(pending!);
-    }
-    if (await readUserCode(binding) != null) return;
-    final raw = await _records.read(
-      jsonEncode([binding.genesisHash, binding.accountId]),
-    );
-    if (raw == null) return;
-    final result = RegistrationRecord.decode(raw).finalized;
-    if (result == null ||
-        result.chainId != user.chainId ||
-        result.binding.cidNumber != user.cidNumber ||
-        result.binding.accountId != binding.accountId ||
-        result.binding.genesisHash != user.genesisHash) {
+        session.accountId != binding.accountId) {
       return;
     }
-    await issueUserCode(result, session, sdk);
+    try {
+      final pending = await pendingEnrollment(
+        binding.genesisHash,
+        binding.accountId,
+      );
+      if (pending?.chainId == user.chainId &&
+          pending?.binding.cidNumber == user.cidNumber) {
+        await session.validateCurrent();
+        await finishPendingEnrollment(pending!);
+      }
+    } finally {
+      await issueUserCode(binding, session, sdk);
+    }
   }
 
-  Future<void> issueUserCode(
-    FinalizedRegistration registration,
+  Future<String> issueUserCode(
+    IdentityBinding binding,
     SquareSession session,
     CitizenSdk sdk,
   ) async {
-    final binding = registration.binding;
-    final chainId = registration.chainId;
-    if (chainId == null) {
-      throw const RegistrationException('公民 App 登记回执缺少登记链 ID');
-    }
-    final user = ServiceUserIdentity(
-      cidNumber: binding.cidNumber,
-      chainId: chainId,
-      genesisHash: binding.genesisHash,
-    );
-    if (!user.isValid ||
+    final user = binding.userIdentity;
+    if (user == null ||
+        !user.isValid ||
+        !session.isUsable ||
         session.userIdentity != user ||
         session.accountId != binding.accountId) {
-      throw const RegistrationException('公民 App 登记回执与身份登记结果不一致');
+      throw const RegistrationException('当前用户与用户码身份不一致');
     }
     await session.validateCurrent();
     final key = _userCodeKey(binding);
-    if (await _records.read(key) != null) return;
+    final saved = await _records.read(key);
+    if (saved != null) return saved;
     final document = await sdk.encodeDocument(
       CitizenQrContent.userContact(
-        cidNumber: binding.cidNumber,
-        chainId: chainId,
-        genesisHash: binding.genesisHash,
+        cidNumber: user.cidNumber,
+        chainId: user.chainId,
+        genesisHash: user.genesisHash,
       ),
     );
     await session.validateCurrent();
+    if (!session.isUsable) {
+      throw const RegistrationException('当前公民会话不可用');
+    }
     if (!await _records.compareAndSet(
           key,
           expected: null,
@@ -4289,6 +4327,7 @@ class RegistrationStore {
         await _records.read(key) != document.canonicalText) {
       throw StateError('用户码保存失败');
     }
+    return document.canonicalText;
   }
 
   Future<RegistrationRecord?> read(RegistrationContext context) async {
@@ -4500,8 +4539,21 @@ class _MyIdPageState extends State<MyIdPage> {
           _state = result;
         }
       });
-    } catch (_) {
-      // 核实失败保留当前身份展示，不新增提示。 / If the verification fails, the current identity will be displayed and no new prompts will be added.
+    } catch (error) {
+      // 只记录固定错误码，保留当前展示。
+      AppLog.failure(
+        stage: recover ? 'registration' : 'identity',
+        statusCode: error is SquareApiException ? error.statusCode : null,
+        code: switch (error) {
+          SquareApiException() => error.errorCode ?? 'service_response',
+          CitizenSdkException() => 'sdk_${error.code.name}',
+          AccountSecurityException() => error.code,
+          MlsAuthenticationException() => error.code,
+          FormatException() => 'format',
+          StateError() => 'state',
+          _ => 'unavailable',
+        },
+      );
     } finally {
       _refreshing = false;
       if (mounted && generation == _loadGeneration) {
@@ -4814,6 +4866,10 @@ class _MyIdPageState extends State<MyIdPage> {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
+          // 名称和箭头的间距固定，地址优先利用可用宽度显示更多尾部字符。
+          mainAxisAlignment: address == null
+              ? MainAxisAlignment.start
+              : MainAxisAlignment.end,
           children: [
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -4822,31 +4878,16 @@ class _MyIdPageState extends State<MyIdPage> {
               child: Text(label, style: _identityRowTitleStyle),
             ),
             if (address != null) ...[
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, space) {
-                    final gap = min(
-                      AppLayout.scaled(context, AppLayout.spaceSm),
-                      space.maxWidth / 4,
-                    );
-                    // 预留间距和截断后的剩余空间都按 1:2 分配。
-                    return Row(
-                      children: [
-                        SizedBox(width: gap),
-                        const Spacer(),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: space.maxWidth - gap * 3,
-                          ),
-                          child: _IdentityBindingAddress(address: address),
-                        ),
-                        const Spacer(flex: 2),
-                        SizedBox(width: gap * 2),
-                      ],
-                    );
-                  },
+              const SizedBox(width: AppLayout.spaceSm),
+              Flexible(
+                child: _IdentityBindingAddress(
+                  address: address,
+                  style: _identityRowSubtitleStyle,
+                  separator: '......',
+                  maxPrefixLength: 8,
                 ),
               ),
+              const SizedBox(width: AppLayout.spaceMd),
               _identityRowChevron(startInset: 0),
             ] else if (canBind) ...[
               const Spacer(),
@@ -5005,10 +5046,7 @@ class _MyIdPageState extends State<MyIdPage> {
                         textAlign: TextAlign.start,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppLayout.scaledValue(12),
-                          color: AppTheme.textTertiary,
-                        ),
+                        style: _identityRowSubtitleStyle,
                       ),
                     ),
                   ],
@@ -5245,6 +5283,11 @@ TextStyle get _identityRowValueStyle => TextStyle(
   color: AppTheme.textSecondary,
 );
 
+TextStyle get _identityRowSubtitleStyle => TextStyle(
+  fontSize: AppLayout.scaledValue(12),
+  color: AppTheme.textTertiary,
+);
+
 Widget _identityRowChevron({Color? color, double startInset = 4}) => Padding(
   padding: EdgeInsetsDirectional.only(start: AppLayout.scaledValue(startInset)),
   child: Icon(
@@ -5255,30 +5298,33 @@ Widget _identityRowChevron({Color? color, double startInset = 4}) => Padding(
 );
 
 class _IdentityBindingAddress extends StatelessWidget {
-  const _IdentityBindingAddress({required this.address, this.fontSize = 15});
+  const _IdentityBindingAddress({
+    required this.address,
+    required this.style,
+    this.separator = '…',
+    this.maxPrefixLength,
+  });
 
   final String address;
-  final double fontSize;
+  final TextStyle style;
+  final String separator;
+  final int? maxPrefixLength;
 
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style.merge(
-      _identityRowValueStyle.copyWith(
-        fontSize: AppLayout.scaledValue(fontSize),
-      ),
-    );
+    final textStyle = DefaultTextStyle.of(context).style.merge(style);
     return LayoutBuilder(
       builder: (context, constraints) => FittedBox(
         fit: BoxFit.scaleDown,
         alignment: AlignmentDirectional.centerStart,
         child: Text(
-          _fitAddress(context, style, constraints.maxWidth),
+          _fitAddress(context, textStyle, constraints.maxWidth),
           semanticsLabel: address,
           textDirection: TextDirection.ltr,
           softWrap: false,
           maxLines: 1,
           overflow: TextOverflow.visible,
-          style: style,
+          style: textStyle,
         ),
       ),
     );
@@ -5304,13 +5350,13 @@ class _IdentityBindingAddress extends StatelessWidget {
       var end = address.length - 1;
       // Even the narrowest row keeps both ends; the fitted box protects the
       // final glyph if the platform lays out text wider than measured.
-      var result = '${address[0]}…${address[address.length - 1]}';
+      var result = '${address[0]}$separator${address[address.length - 1]}';
       while (start <= end) {
         final count = (start + end) ~/ 2;
-        final trailing = (count + 1) ~/ 2;
-        final leading = count - trailing;
+        final leading = min(count ~/ 2, maxPrefixLength ?? count);
+        final trailing = count - leading;
         final shortened =
-            '${address.substring(0, leading)}…'
+            '${address.substring(0, leading)}$separator'
             '${address.substring(address.length - trailing)}';
         if (fits(shortened)) {
           result = shortened;

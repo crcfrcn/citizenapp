@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:citizen_system/auth.dart' show bytesToHex, hexToBytes;
 import 'package:citizen_system/session.dart' show SquareApiException;
 import 'package:citizen_system/sdk.dart';
+import 'package:citizen_system/security.dart' show SystemProtectedStorage;
 import '../../chat/test/authentication.dart';
 import '../../chat/test/runtime.dart';
 import '../../system/test/sdk.dart';
@@ -28,8 +30,8 @@ const _accountId =
     '0x625e25364c7b68e0a83065ccb40afed43f8fe933e669b24f3d69a57eddb3b715';
 const _cidNumber = 'CN220-CTZN2-198805200-2026';
 const _binding = IdentityBinding(
-  genesisHash:
-      '0x3333333333333333333333333333333333333333333333333333333333333333',
+  genesisHash: testMlsGenesisHash,
+  chainId: 'fixture-chain',
   cidNumber: _cidNumber,
 
   accountId: _accountId,
@@ -57,7 +59,6 @@ Map<String, dynamic> challenge(String purpose) {
   out.add(hexToBytes(_binding.genesisHash));
   string(_cidNumber);
   out.add(hexToBytes(_accountId));
-  u64(1);
   out.addByte(purpose == 'delete' ? 0 : 1);
   out.add(hexToBytes(_nonce));
   u64(expiry);
@@ -117,16 +118,34 @@ Future<void> login(SquareApiClient api) => api
 void _registerSquareAccountAction() {
   TestWidgetsFlutterBinding.ensureInitialized();
   TestCitizenSdkHarness();
+  late Directory records;
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   setUp(() async {
+    records = await Directory.systemTemp.createTemp('deletion_records_');
+    messenger.setMockMethodCallHandler(SystemProtectedStorage.channel, (call) async {
+      if (call.method == 'prepareRecords') return records.resolveSymbolicLinks();
+      if (call.method != 'compareRecords') fail('意外的保护记录操作');
+      final args = (call.arguments as Map).cast<String, dynamic>();
+      expect(args['name'], 'registration.json');
+      final file = File('${records.path}/registration.json');
+      final old = await file.exists() ? await file.readAsString() : null;
+      if (old != args['expected']) return false;
+      await file.writeAsString(args['next'] as String, flush: true);
+      return true;
+    });
     SquareApiClient.activateFinalizedBinding(
-      cidNumber: _cidNumber,
+      user: _binding.userIdentity!,
 
       accountId: _accountId,
     );
   });
+  tearDown(() async {
+    messenger.setMockMethodCallHandler(SystemProtectedStorage.channel, null);
+    await records.delete(recursive: true);
+  });
 
   test(
-    'submit requires MLS, returns pending, then wallet-only status recovers completion',
+    'MLS 提交返回 pending，凭持久回执只读恢复完成',
     () async {
       final submitted = <String>[];
       final signed = <Uint8List>[];
@@ -149,20 +168,14 @@ void _registerSquareAccountAction() {
           });
           return json(receipt('pending'), 202);
         }
-        if (request.url.path == '/api/user/deletion/status/challenges') {
+        if (request.url.path == '/api/user/deletion/status') {
           expect(request.headers['authorization'], isNull);
           expect(request.headers['x-mls-proof'], isNull);
           expect(jsonDecode(request.body), {
-            'cid_number': _cidNumber,
-            'account_id': _accountId,
+            'user': _binding.userIdentity!.toJson(),
+            'deletion_id': _nonce,
           });
-          final c = challenge('status');
-          payloads.add(c['sign_hex'] as String);
-          return json(c);
-        }
-        if (request.url.path == '/api/user/deletion/status') {
-          expect(request.headers['authorization'], isNull);
-          return json(receipt('complete'));
+          return json({...receipt('complete'), 'user': _binding.userIdentity!.toJson()});
         }
         return http.Response('not found', 404);
       });
@@ -180,19 +193,15 @@ void _registerSquareAccountAction() {
       expect(submitted, [
         '/api/user/deletion/challenges',
         '/api/user/deletion',
-        '/api/user/deletion/status/challenges',
         '/api/user/deletion/status',
       ]);
-      for (var i = 0; i < signed.length; i++) {
-        final expected = await CitizenSdk.encodePayload(
-          CitizenSigningPayload.message(
-            opTag: kOpSignSquareAction,
-            scalePayload: hexToBytes(payloads[i]),
-          ),
-        );
-        expect(bytesToHex(signed[i]), bytesToHex(expected));
-      }
-      expect(bytesToHex(signed[0]), isNot(bytesToHex(signed[1])));
+      final expected = await CitizenSdk.encodePayload(
+        CitizenSigningPayload.message(
+          opTag: kOpSignSquareAction,
+          scalePayload: hexToBytes(payloads.single),
+        ),
+      );
+      expect(bytesToHex(signed.single), bytesToHex(expected));
     },
   );
 
@@ -296,9 +305,8 @@ void _registerSquareAccountAction() {
           binding: _binding,
           signAction: (_) async {
             SquareApiClient.activateFinalizedBinding(
-              cidNumber: _cidNumber,
-
-              accountId: _accountId,
+              user: _binding.userIdentity!,
+              accountId: '0x${'22' * 32}',
             );
             return '0xSIG';
           },
@@ -338,7 +346,7 @@ void _registerSquareAccountAction() {
     const newAccountId =
         '0x2222222222222222222222222222222222222222222222222222222222222222';
     SquareApiClient.activateFinalizedBinding(
-      cidNumber: _cidNumber,
+      user: _binding.userIdentity!,
 
       accountId: _accountId,
     );
@@ -388,7 +396,7 @@ void _registerSquareAccountAction() {
     await sessionRequested.future;
 
     SquareApiClient.activateFinalizedBinding(
-      cidNumber: _cidNumber,
+      user: _binding.userIdentity!,
 
       accountId: newAccountId,
     );

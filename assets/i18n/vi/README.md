@@ -115,7 +115,7 @@ Lối vào kiểm tra sản phẩm là [`lib/test/run.mjs`](../../../lib/test/ru
 | [`membership/`](../../../membership/) | Tư cách thành viên, đăng ký theo dõi nhà sáng tạo và biên nhận sử dụng |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Tương tác đa chữ ký cá nhân với các quỹ tổ chức |
 | [`system/`](../../../system/) | Tích hợp CitizenSDK, HTTPS dùng chung, xác thực yêu cầu và các loại phiên |
-| [`chat/`](../../../chat/) | Trò chuyện, tin nhắn và truyền nội dung đa phương tiện · [giao thức trò chuyện](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | Trò chuyện, tin nhắn và truyền nội dung đa phương tiện · [giao thức trò chuyện](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | Lưu trữ cục bộ |
 | [`8964/`](../../../8964/) | Quảng trường và Sáng tạo |
 | [`topup/`](../../../topup/) | Nạp tiền bằng stablecoin |

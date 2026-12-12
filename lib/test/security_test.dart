@@ -37,9 +37,10 @@ class _BackupContacts implements UserContactService {
   }
 
   @override
-  Future<List<UserContact>> sync() async {
+  Future<void> syncIfStale({
+    Duration maxAge = const Duration(seconds: 60),
+  }) async {
     flushes++;
-    return [];
   }
 
   @override
@@ -159,7 +160,7 @@ void _registerDuress() {
         getWalletState: reads0.getWalletState,
         mlsDeviceRegistrar:
             ({
-              required cidNumber,
+              required user,
               required accountId,
               createUser,
               required signBinding,
@@ -193,7 +194,7 @@ void _registerDuress() {
       getWalletState: wallet.getWalletState,
       mlsDeviceRegistrar:
           ({
-            required cidNumber,
+            required user,
             required accountId,
             createUser,
             required signBinding,
@@ -317,7 +318,7 @@ void _registerDuress() {
       },
       mlsDeviceRegistrar:
           ({
-            required cidNumber,
+            required user,
             required accountId,
             createUser,
             required signBinding,

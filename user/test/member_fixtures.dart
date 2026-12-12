@@ -6,20 +6,11 @@ import 'package:crypto/crypto.dart';
 import 'package:citizen_system/session.dart'
     show SquareSession, SquareSessionStatus;
 import '../../chat/test/authentication.dart';
-import 'package:citizen_user/user.dart'
-    show SquareSessionProvider, SquareSessionResolution;
-import 'package:citizen_user/user.dart' show FinalizedIdentityResolver;
 import 'package:citizen_user/user.dart';
 // 提供创作者、会员和主页测试共用的夹具。 / Provide fixtures shared by creators, members and homepage tests.
 
-import 'package:citizen_chain/service.dart';
 import 'package:citizen_system/sdk.dart';
 import '../../chain/test/fixtures.dart' as f;
-import 'package:citizen_user/user.dart' show AccountSecurityService;
-import 'package:citizen_user/user.dart'
-    show CidBusinessDecision, CidBusinessGate, CidBusinessStatus;
-import 'package:citizen_user/user.dart'
-    show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

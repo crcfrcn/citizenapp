@@ -338,42 +338,61 @@ class _Records implements PublicIdentityRecordStore {
   }
 }
 
-IdentityBinding binding(String cid, int revision, String account) =>
-    IdentityBinding(
-      genesisHash: '0x${'11' * 32}',
-      cidNumber: cid,
-
-      accountId: account,
-    );
+IdentityBinding binding(String cid, String account) => IdentityBinding(
+  genesisHash: '0x${'11' * 32}',
+  chainId: 'fixture-chain',
+  cidNumber: cid,
+  accountId: account,
+);
 
 void suite82() {
   test('公开绑定严格拒绝多余字段、无效CID和非规范账户', () {
-    final current = binding('CID-A', 1, '0x${'22' * 32}');
+    final current = binding('CID-A', '0x${'22' * 32}');
     expect(
       IdentityBinding.fromJson(jsonEncode(current.toJson()))!.cidNumber,
       'CID-A',
     );
     expect(
       IdentityBinding.fromJson(
-        jsonEncode({...current.toJson(), 'extra': true}),
+        jsonEncode({...current.toJson(), 'bind_rev': 1}),
       ),
       isNull,
     );
     expect(
-      () => binding('CID:A', 1, current.accountId).validate(),
+      () => binding('CID:A', current.accountId).validate(),
       throwsFormatException,
     );
     expect(
-      () => binding('CID-A', 0, current.accountId).validate(),
+      () => binding('CID-A', 'not-an-account').validate(),
       throwsFormatException,
     );
   });
-  test('多实例CAS保留两个CID，版本不得回退或同版换账户', () async {
+  test('账户名单随完整用户键读取，不进入设备授权属主', () {
+    final current = IdentityBinding(
+      genesisHash: '0x${'11' * 32}',
+      chainId: 'fixture-chain',
+      cidNumber: 'CID-A',
+      accountId: '0x${'22' * 32}',
+    );
+    final accounts = ['0x${'33' * 32}', current.accountId, '0x${'44' * 32}'];
+    final binding = IdentityBinding.fromJson(jsonEncode({
+      ...current.toJson(),
+      'wallet_accounts': accounts,
+    }));
+    expect(binding?.walletAccounts, accounts);
+    expect(binding?.userIdentity, current.userIdentity);
+    expect(binding?.toJson(), current.toJson());
+    final unscoped = current.toJson()
+      ..remove('chain_id')
+      ..['wallet_accounts'] = accounts;
+    expect(IdentityBinding.fromJson(jsonEncode(unscoped)), isNull);
+  });
+  test('多实例CAS保留两个CID并拒绝不在最终绑定名单中的账户', () async {
     final records = _Records();
     final a = PublicIdentityStore(records), b = PublicIdentityStore(records);
     await Future.wait([
-      a.activate(binding('CID-A', 1, '0x${'22' * 32}')),
-      b.activate(binding('CID-B', 1, '0x${'33' * 32}')),
+      a.activate(binding('CID-A', '0x${'22' * 32}')),
+      b.activate(binding('CID-B', '0x${'33' * 32}')),
     ]);
     expect(
       (await a.readAll()).map((item) => item.cidNumber),
@@ -384,15 +403,16 @@ void suite82() {
       saved.map((item) => (item as Map)['cid_number']),
       unorderedEquals(['CID-A', 'CID-B']),
     );
-    await a.activate(binding('CID-A', 2, '0x${'44' * 32}'));
+    final replacement = binding('CID-A', '0x${'44' * 32}');
+    await a.activate(replacement, finalizedAccounts: [replacement.accountId]);
     await expectLater(
-      b.activate(binding('CID-A', 1, '0x${'22' * 32}')),
+      b.activate(
+        binding('CID-A', '0x${'22' * 32}'),
+        finalizedAccounts: [replacement.accountId],
+      ),
       throwsStateError,
     );
-    await expectLater(
-      b.activate(binding('CID-A', 2, '0x${'55' * 32}')),
-      throwsStateError,
-    );
+    expect((await b.readForCid('CID-A'))!.toJson(), replacement.toJson());
     await a.clear((await a.readForCid('CID-A'))!);
     expect(await b.readForCid('CID-A'), isNull);
     expect((await b.readForCid('CID-B'))!.accountId, '0x${'33' * 32}');
@@ -428,7 +448,7 @@ void suite82() {
 
   test('重复CID和旧对象索引拒绝且原值保持', () async {
     final records = _Records();
-    final value = binding('CID-A', 1, '0x${'22' * 32}').toJson();
+    final value = binding('CID-A', '0x${'22' * 32}').toJson();
     final store = PublicIdentityStore(records);
     for (final raw in [
       jsonEncode([value, value]),

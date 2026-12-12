@@ -261,6 +261,11 @@ class _FakeContacts implements UserContactService {
   }
 
   @override
+  Future<void> syncIfStale({
+    Duration maxAge = const Duration(seconds: 60),
+  }) async {}
+
+  @override
   Future<List<UserContact>> sync() async {
     syncCalls++;
     syncState.value = const ContactSyncState(phase: ContactSyncPhase.synced);
@@ -1776,6 +1781,35 @@ class _ChangedProfileCache extends CitizenProfileCache {
 void contactsServiceTests() {
   group('contact_sort_test', suite121);
   group('contact_sync_test', suite122);
+  group('自动通讯录同步', () {
+    useIsolatedIsar();
+    test('自动同步复用成功窗口，下拉可立即刷新，失败不占窗口', () async {
+      ownerAccount = _accountId;
+      sessionToken = 'sqs_fixture_original';
+      final security = Security(), api = Api();
+      final s = UserContactService(
+        accountSecurity: security,
+        currentUserContext: Current(address: _ownerAccount.cc58Address),
+        sessionProvider: Sessions(),
+        apiClient: api,
+      );
+      addTearDown(security.revision.dispose);
+      addTearDown(api.close);
+      addTearDown(s.dispose);
+      api.listFailure = const SquareApiException('offline', statusCode: 503);
+      await s.syncIfStale();
+      expect(api.reads, 1);
+      api.listFailure = null;
+      await Future.wait([s.syncIfStale(), s.syncIfStale()]);
+      expect(api.reads, 2);
+      await s.syncIfStale();
+      expect(api.reads, 2);
+      await s.sync();
+      expect(api.reads, 3);
+      await s.syncIfStale(maxAge: Duration.zero);
+      expect(api.reads, 4);
+    });
+  });
 }
 
 // 验证备注字符范围及数字、拼音和英文排序。 / Verify the character range of the notes and the sorting of numbers, pinyin and English.
@@ -1829,6 +1863,8 @@ class Security implements AccountSecurityService {
 }
 
 class Current implements CurrentUserContext {
+  Current({this.address});
+  final String? address;
   bool changed = false;
   bool probeDatabase = false;
   @override
@@ -1844,7 +1880,8 @@ class Current implements CurrentUserContext {
         walletIndex: 0,
         accountIndex: 0,
         accountId: ownerAccount,
-        cc58Address: citizenCc58FromAccountId(testCitizenNetwork, ownerAccount),
+        cc58Address:
+            address ?? citizenCc58FromAccountId(testCitizenNetwork, ownerAccount),
         name: '测试',
         createdAtMillis: BigInt.one,
         isDefault: true,

@@ -142,6 +142,7 @@ final class IdentityBinding implements MembershipBinding {
 
     required this.accountId,
     this.chainId,
+    this.walletAccounts,
   });
   @override
   final String genesisHash;
@@ -150,6 +151,11 @@ final class IdentityBinding implements MembershipBinding {
   final String cidNumber;
   @override
   final String accountId;
+
+  /// 只供展示的服务端账户名单，按主账户、两个副账户排序。
+  final List<String>? walletAccounts;
+
+  @override
   ServiceUserIdentity? get userIdentity {
     final chain = chainId;
     if (chain == null) return null;
@@ -162,31 +168,47 @@ final class IdentityBinding implements MembershipBinding {
 
   static final _hash = RegExp(r'^0x[0-9a-f]{64}$');
   void validate() {
+    final accounts = walletAccounts;
     if (!_hash.hasMatch(genesisHash) ||
         userIdentity?.isValid == false ||
         !isCitizenAccountId(accountId) ||
-        !RegExp(r'^[!-9;-~]{1,32}$').hasMatch(cidNumber)) {
+        !RegExp(r'^[!-9;-~]{1,32}$').hasMatch(cidNumber) ||
+        (accounts != null &&
+            (chainId == null ||
+                (accounts.length != 1 && accounts.length != 3) ||
+                !accounts.every(isCitizenAccountId) ||
+                accounts.toSet().length != accounts.length ||
+                !accounts.contains(accountId)))) {
       throw const FormatException('公开身份绑定格式无效');
     }
   }
 
   Map<String, Object> toJson() => {
     'genesis_hash': genesisHash,
-    if (chainId case final chain?) 'chain_id': chain,
+    'chain_id': ?chainId,
     'cid_number': cidNumber,
 
     'account_id': accountId,
   };
+
+  Map<String, Object> _storedJson() => {
+    ...toJson(),
+    'wallet_accounts': ?walletAccounts,
+  };
   static IdentityBinding? fromJson(String raw) {
     try {
       final value = jsonDecode(raw);
-      if (value is! Map<String, dynamic> ||
-          value.length != (value.containsKey('chain_id') ? 4 : 3) ||
+      if (value is! Map<String, dynamic>) return null;
+      final accounts = value['wallet_accounts'];
+      if (value.length !=
+              3 + (value.containsKey('chain_id') ? 1 : 0) +
+                  (value.containsKey('wallet_accounts') ? 1 : 0) ||
           (value.containsKey('chain_id') && value['chain_id'] is! String) ||
           value['genesis_hash'] is! String ||
           value['cid_number'] is! String ||
-
-          value['account_id'] is! String) {
+          value['account_id'] is! String ||
+          (value.containsKey('wallet_accounts') &&
+              (accounts is! List || accounts.any((item) => item is! String)))) {
         return null;
       }
       final binding = IdentityBinding(
@@ -195,6 +217,9 @@ final class IdentityBinding implements MembershipBinding {
         cidNumber: value['cid_number'] as String,
 
         accountId: value['account_id'] as String,
+        walletAccounts: accounts is List
+            ? List<String>.unmodifiable(accounts)
+            : null,
       );
       binding.validate();
       return binding;
@@ -364,7 +389,11 @@ interface class AccountSecurityService {
       chainId: next.chainId,
       genesisHash: next.genesisHash,
     );
-    if (old != null && jsonEncode(old.toJson()) == jsonEncode(next.toJson())) {
+    if (old != null &&
+        jsonEncode(old.toJson()) == jsonEncode(next.toJson()) &&
+        (old.walletAccounts == null ||
+            finalizedAccounts.isEmpty ||
+            listEquals(old.walletAccounts, finalizedAccounts))) {
       return;
     }
     await _bindings.activate(next, finalizedAccounts: finalizedAccounts);
@@ -400,8 +429,9 @@ interface class AccountSecurityService {
     if (binding == null ||
         binding.chainId != null ||
         network == null ||
-        network.genesisHash != binding.genesisHash)
+        network.genesisHash != binding.genesisHash) {
       return binding;
+    }
     return IdentityBinding(
       genesisHash: binding.genesisHash,
       chainId: network.chainId,
@@ -782,11 +812,21 @@ final class PublicIdentityStore {
     IdentityBinding? confirmed,
   }) {
     if (raw == null) return {};
-    final value = jsonDecode(raw);
-    if (value is! List) throw const FormatException('公开绑定记录损坏');
+    final List<dynamic> values;
+    try {
+      final value = jsonDecode(raw);
+      if (value is! List) throw const FormatException('公开绑定记录损坏');
+      values = value;
+    } on FormatException {
+      if (confirmed == null) rethrow;
+      AppLog.failure(stage: 'identity', code: 'shape', operation: 'identity');
+      return {};
+    }
     final result = <String, IdentityBinding>{};
-    for (final item in value) {
-      // 已由服务端确认的用户可以重建自己的记录，其他用户仍按现行格式验证。
+    final duplicates = <String>{};
+    var invalidEntry = false;
+    for (final item in values) {
+      // 已确认的用户以服务端回执重建。其他绑定仅保留有效且唯一的缓存项。
       if (confirmed != null &&
           item is Map<String, dynamic> &&
           item['cid_number'] == confirmed.cidNumber &&
@@ -796,10 +836,30 @@ final class PublicIdentityStore {
         continue;
       }
       final binding = IdentityBinding.fromJson(jsonEncode(item));
-      if (binding == null || result.containsKey(_key(binding))) {
-        throw const FormatException('公开绑定属主不一致');
+      if (binding == null) {
+        if (confirmed == null) throw const FormatException('公开绑定属主不一致');
+        invalidEntry = true;
+        continue;
       }
-      result[_key(binding)] = binding;
+      final key = _key(binding);
+      if (duplicates.contains(key)) continue;
+      if (result.containsKey(key)) {
+        if (confirmed == null) throw const FormatException('公开绑定属主不一致');
+        duplicates.add(key);
+        result.remove(key);
+        continue;
+      }
+      result[key] = binding;
+    }
+    if (invalidEntry) {
+      AppLog.failure(stage: 'identity', code: 'type', operation: 'identity');
+    }
+    if (duplicates.isNotEmpty) {
+      AppLog.failure(
+        stage: 'identity',
+        code: 'identity_binding_conflict',
+        operation: 'identity',
+      );
     }
     return result;
   }
@@ -859,7 +919,7 @@ final class PublicIdentityStore {
       if (await _publicRecords.compareAndSet(
         _publicBindings,
         expected: raw,
-        next: jsonEncode(decoded.values.map((b) => b.toJson()).toList()),
+        next: jsonEncode(decoded.values.map((b) => b._storedJson()).toList()),
       )) {
         return;
       }
@@ -870,13 +930,19 @@ final class PublicIdentityStore {
   Future<void> _restore(
     IdentityBinding confirmed,
     Future<void> Function() requireCurrent,
-  ) {
+  ) async {
     confirmed.validate();
-    return _update(
-      (values) => values[_key(confirmed)] = confirmed,
-      confirmed: confirmed,
-      requireCurrent: requireCurrent,
-    );
+    try {
+      await _update(
+        (values) => values[_key(confirmed)] = confirmed,
+        confirmed: confirmed,
+        requireCurrent: requireCurrent,
+      );
+    } on FormatException {
+      // 外层保护记录失败必须保留原文件，避免丢失同文件的设备授权回执。
+      AppLog.failure(stage: 'identity', code: 'format', operation: 'store');
+      rethrow;
+    }
   }
 
   Future<void> activate(

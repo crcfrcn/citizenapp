@@ -13,6 +13,7 @@ import 'package:citizen_system/sdk.dart';
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
@@ -68,8 +69,10 @@ class MyTab extends StatefulWidget {
     this.subscriptionService,
     this.creatorService,
     this.currentUserContext,
+    this.selectedTab,
   });
 
+  static const int tabIndex = 4;
   final bool showSettingsUpdateDot;
   final CitizenSdk? wallet;
   final CitizenSdkOperation<CitizenWalletState> Function()? walletStateReader;
@@ -82,6 +85,7 @@ class MyTab extends StatefulWidget {
   final SubscriptionService? subscriptionService;
   final CreatorService? creatorService;
   final CurrentUserContext? currentUserContext;
+  final ValueListenable<int>? selectedTab;
 
   @override
   State<MyTab> createState() => _ProfilePageState();
@@ -96,6 +100,7 @@ class _ProfilePageState extends State<MyTab> {
   late final SquareSessionProvider _sessionProvider;
 
   CitizenWalletStateAccount? _defaultWallet;
+  IdentityBinding? _memberBinding;
   String? _defaultWalletIdentityLevel;
   CitizenProfile? _publicProfile;
   CitizenProfileMediaSnapshot _publicProfileMedia =
@@ -110,7 +115,7 @@ class _ProfilePageState extends State<MyTab> {
   /// _loadState 世代号：本地钱包、资料和徽章快照并发重载时，旧结果 / The _loadState generation: when local wallet, profile, and badge snapshots reload concurrently, old results
   /// 不得覆盖新默认钱包。 / The new default wallet must not be overwritten.
   int _loadGeneration = 0;
-  bool _openingIdentityRegistration = false;
+  bool _resolvingOwnedIdentity = false;
 
   /// 身份账户 ID 来自当前默认账户的本机绑定；普通“我的”页面不读取链。 / The identity account ID comes from the local binding of the current default account; the ordinary "My" page does not read the chain.
   String _identityAccountId = '';
@@ -143,6 +148,7 @@ class _ProfilePageState extends State<MyTab> {
     _profileMediaCache = widget.profileMediaCache ?? CitizenProfileMediaCache();
     CitizenProfileCache.revision.addListener(_onPublicProfileChanged);
     IdentityBadgeSnapshotStore.revision.addListener(_onIdentitySnapshotChanged);
+    widget.selectedTab?.addListener(_onTabSelected);
   }
 
   @override
@@ -184,6 +190,7 @@ class _ProfilePageState extends State<MyTab> {
 
   @override
   void dispose() {
+    widget.selectedTab?.removeListener(_onTabSelected);
     _accountSecurity?.revision.removeListener(_onWalletsChanged);
     CitizenProfileCache.revision.removeListener(_onPublicProfileChanged);
     IdentityBadgeSnapshotStore.revision.removeListener(
@@ -222,10 +229,17 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   void _onIdentitySnapshotChanged() {
-    if (_dependenciesReady) _loadState(refreshRemote: false);
+    if (_dependenciesReady) _loadState(loadMember: false);
   }
 
-  Future<void> _loadState({bool refreshRemote = false}) async {
+  bool get _tabSelected =>
+      widget.selectedTab == null || widget.selectedTab!.value == MyTab.tabIndex;
+
+  void _onTabSelected() {
+    if (_dependenciesReady && _tabSelected) unawaited(_loadState());
+  }
+
+  Future<void> _loadState({bool refreshRemote = false, bool loadMember = true}) async {
     final generation = ++_loadGeneration;
     final defaultWallet =
         (await (widget.walletStateReader?.call() ?? _wallet.getWalletState())
@@ -259,8 +273,14 @@ class _ProfilePageState extends State<MyTab> {
     final identityChanged =
         identityAccountId != _identityAccountId ||
         identityCidNumber != _identityCidNumber;
+    final binding = identity?.binding;
     setState(() {
       _defaultWallet = defaultWallet;
+      _memberBinding = binding != null &&
+              binding.accountId == defaultWallet?.accountId &&
+              binding.cidNumber == identityCidNumber
+          ? binding
+          : null;
       _identityAccountId = identityAccountId;
       _identityCidNumber = identityCidNumber;
       _defaultWalletIdentityLevel = cidLevel;
@@ -272,8 +292,48 @@ class _ProfilePageState extends State<MyTab> {
     // 昵称、头像和背景继续从本机业务资料缓存读取。 / Nicknames, avatars and backgrounds continue to be read from the local business data cache.
     if (refreshRemote) {
       await _refreshRemoteState(generation);
-    } else if (identityCidNumber.isNotEmpty) {
-      unawaited(_reloadCachedPublicProfile(identityCidNumber, generation));
+    } else {
+      if (identityCidNumber.isNotEmpty) {
+        unawaited(_reloadCachedPublicProfile(identityCidNumber, generation));
+      }
+      if (loadMember &&
+          _tabSelected &&
+          ModalRoute.of(context)?.isCurrent != false) {
+        unawaited(_refreshAvatarMembership());
+      }
+    }
+  }
+
+  Future<void> _refreshAvatarMembership({
+    SquareSession? session,
+    bool forceRefresh = false,
+  }) async {
+    final binding = _memberBinding;
+    final user = binding?.userIdentity;
+    if (binding == null || user == null) return;
+    final revision = _accountSecurity?.revision.value;
+    try {
+      final current =
+          session ??
+          await _sessionProvider.ensureSessionForAccountId(
+            binding.accountId,
+            allowWalletAuthorization: false,
+          );
+      if (!mounted ||
+          !_tabSelected ||
+          revision != _accountSecurity?.revision.value ||
+          _memberBinding?.userIdentity != user ||
+          _memberBinding?.accountId != binding.accountId) {
+        return;
+      }
+      await _subscriptionService.refreshAvatarMembership(
+        current,
+        user: user,
+        accountId: binding.accountId,
+        forceRefresh: forceRefresh,
+      );
+    } on Object {
+      // 会话未就绪时仍然显示本机资料和身份徽章。
     }
   }
 
@@ -298,7 +358,10 @@ class _ProfilePageState extends State<MyTab> {
     }
 
     try {
-      await _loadPublicProfile(session, generation);
+      await Future.wait<void>([
+        _loadPublicProfile(session, generation),
+        _refreshAvatarMembership(session: session, forceRefresh: true),
+      ]);
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -385,51 +448,71 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   /// 展示入口只读取当前账户的本地身份；此结果不用于写操作授权。 / The display entrance only reads the local identity of the current account; this result is not used for writing operation authorization.
-  /// 与页头一致，优先采用该账户已验真的持久快照，再读取本地绑定。 / Consistent with the header of the page, give priority to the verified persistent snapshot of the account, and then read the local binding.
+  /// 优先使用当前钱包绑定的 CID，缺少绑定时仅使用该钱包已验真的展示快照。
   Future<({String accountId, String cidNumber})?>
   _resolveOwnedIdentity() async {
-    final address = _communicationAccountId;
-    if (address.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Language.of(context).uiPleaseAddAWallet)),
-      );
-      return null;
-    }
+    if (_resolvingOwnedIdentity) return null;
+    _resolvingOwnedIdentity = true;
+    final revision = _accountSecurity?.revision.value;
+    bool sameIdentityRevision() =>
+        _accountSecurity?.revision.value == revision;
     try {
+      final readWallet = widget.walletStateReader ?? _wallet.getWalletState;
+      final wallet = await readWallet().result;
+      if (!mounted || !sameIdentityRevision()) return null;
+      final account = wallet.defaultAccount;
+      if (account == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Language.of(context).uiPleaseAddAWallet)),
+        );
+        return null;
+      }
       final identity = await _currentUserContext.resolve();
-      if (identity == null) return null;
-      final saved = identity.isUnregistered
-          ? null
-          : await _badgeSnapshotStore.readForAccountId(identity.accountId);
-      if (!mounted || identity.accountId != _communicationAccountId) {
+      if (!mounted ||
+          !sameIdentityRevision() ||
+          identity == null ||
+          identity.accountId != account.accountId) {
         return null;
       }
-      final cidNumber =
-          (saved?.verified == true
-                  ? saved?.identity?.cidNumber ?? ''
-                  : identity.cidNumber)
-              .trim();
-      if (cidNumber.isEmpty) {
-        if (_openingIdentityRegistration) return null;
-        _openingIdentityRegistration = true;
-        try {
-          final registered = await startCidRegistrationFlow(
-            context,
-            myIdService: context.read<MyIdService?>(),
-          );
-          if (registered && mounted) await _loadState();
-        } finally {
-          _openingIdentityRegistration = false;
+      var cidNumber = identity.cidNumber.trim();
+      if (cidNumber.isEmpty && !identity.isUnregistered) {
+        final saved = await _badgeSnapshotStore.readForAccountId(
+          account.accountId,
+        );
+        if (saved?.verified == true) {
+          cidNumber = saved?.identity?.cidNumber.trim() ?? '';
         }
+      }
+      if (!mounted ||
+          !sameIdentityRevision() ||
+          (cidNumber.isEmpty && !identity.isUnregistered)) {
         return null;
       }
-      return (accountId: identity.accountId, cidNumber: cidNumber);
+      // 身份及快照读取期间可能切换钱包，打开主页或注册前复核 SDK 状态。
+      final latest = await readWallet().result;
+      if (!mounted ||
+          !sameIdentityRevision() ||
+          latest.revision != wallet.revision ||
+          latest.defaultAccount?.accountId != account.accountId) {
+        return null;
+      }
+      if (cidNumber.isNotEmpty) {
+        return (accountId: account.accountId, cidNumber: cidNumber);
+      }
+      final registered = await startCidRegistrationFlow(
+        context,
+        myIdService: context.read<MyIdService?>(),
+      );
+      if (registered && mounted) await _loadState();
+      return null;
     } catch (_) {
-      if (!mounted) return null;
+      if (!mounted || !sameIdentityRevision()) return null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(Language.of(context).uiFailedToReadLocal2266)),
       );
       return null;
+    } finally {
+      _resolvingOwnedIdentity = false;
     }
   }
 
@@ -472,9 +555,15 @@ class _ProfilePageState extends State<MyTab> {
       return;
     }
     final store = context.read<RegistrationStore?>() ?? RegistrationStore();
-    final qrData = await store.readUserCode(binding);
+    final qrData = await store.resolveUserCode(
+      binding,
+      _sessionProvider,
+      _wallet,
+    );
     final current = await _currentUserContext.resolve();
     if (!mounted ||
+        !_tabSelected ||
+        ModalRoute.of(context)?.isCurrent == false ||
         current?.binding?.userIdentity != binding.userIdentity ||
         current?.accountId != binding.accountId) {
       return;
@@ -548,9 +637,8 @@ class _ProfilePageState extends State<MyTab> {
                 ? _communicationAccountId
                 : _identityCidNumber,
             cidLevel: _defaultWalletIdentityLevel,
-            memberUser: MembershipAccess.currentSession?.userIdentity,
-            memberLevel: null,
-            membergateActive: false,
+            memberUser: _memberBinding?.userIdentity,
+            memberAccountId: _memberBinding?.accountId,
           ),
           SizedBox(width: AppLayout.scaledValue(12)),
           Expanded(

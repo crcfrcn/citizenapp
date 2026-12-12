@@ -87,10 +87,14 @@ abstract final class MembershipAccess {
 
   /// Badge facts are only available for the authenticated subject.
   static SquareResourceAuthorization? confirmedAvatarMembership(
-    ServiceUserIdentity? user,
-  ) {
+    ServiceUserIdentity? user, {
+    String? accountId,
+  }) {
     final current = currentSession;
-    if (user == null || current == null || current.userIdentity != user) {
+    if (user == null ||
+        current == null ||
+        current.userIdentity != user ||
+        (accountId != null && current.accountId != accountId)) {
       return null;
     }
     return cachedResourcesFor(user: user, accountId: current.accountId);
@@ -153,8 +157,9 @@ abstract final class MembershipAccess {
   }
 
   static void invalidateCitizenAccount(String accountId) {
-    if (_squarePublicationRules?.session.accountId == accountId)
+    if (_squarePublicationRules?.session.accountId == accountId) {
       _squarePublicationRules = null;
+    }
     resourceGate.invalidate(accountId);
     _cacheGeneration++;
     _authorizations.clear();
@@ -332,8 +337,9 @@ abstract final class MembershipAccess {
         throw const SubscriptionException('广场会员许可已变化');
       }
       if (rules.validUntil > _now()) return rules;
-      if (identical(_squarePublicationRules?.future, cached.future))
+      if (identical(_squarePublicationRules?.future, cached.future)) {
         _squarePublicationRules = null;
+      }
       return squarePublicationRules(session, load);
     }
     final request = Future<SquareResourceAuthorization>.sync(
@@ -348,8 +354,9 @@ abstract final class MembershipAccess {
       }
       return rules;
     } catch (_) {
-      if (identical(_squarePublicationRules?.future, request))
+      if (identical(_squarePublicationRules?.future, request)) {
         _squarePublicationRules = null;
+      }
       rethrow;
     }
   }
@@ -393,8 +400,8 @@ abstract final class MembershipAccess {
         if (!_currentEntry(entry)) {
           throw const SubscriptionException('会员会话已变化');
         }
-        _install(entry, state);
         entry.pending = false;
+        _install(entry, state);
         return state;
       } on Object catch (error) {
         if (_currentEntry(entry)) {
@@ -412,6 +419,9 @@ abstract final class MembershipAccess {
               error.statusCode != 429 &&
               (error.statusCode! < 500 || error.statusCode! > 599)) {
             _authorizations.remove(cid);
+          }
+          if (existing?.resolved != null) {
+            MembershipRevision.instance.notifyChanged(cid);
           }
         }
         rethrow;
@@ -1831,6 +1841,25 @@ class SubscriptionService {
     forceRefresh: forceRefresh,
   );
 
+  /// 头像复用同一份服务端授权，查询失败时页面继续显示已有资料。
+  Future<void> refreshAvatarMembership(
+    SquareSession? session, {
+    required ServiceUserIdentity user,
+    required String accountId,
+    bool forceRefresh = false,
+  }) async {
+    if (session == null ||
+        session.userIdentity != user ||
+        session.accountId != accountId) {
+      return;
+    }
+    try {
+      await authorizeResources(session, forceRefresh: forceRefresh);
+    } on Object {
+      // 未获得可用授权时，头像保留未知会员语义。
+    }
+  }
+
   Future<MemberSubscriptionView> load(SquareSession session) async {
     final results = await Future.wait([
       authorizeResources(session, forceRefresh: true),
@@ -2027,6 +2056,11 @@ Future<void> _writeMemberRequest(
 
 const _tierOrder = ['freedom', 'democracy', 'spark'];
 const _tierForeground = Colors.white;
+const _displayPricesFen = {
+  'freedom': 199900,
+  'democracy': 599900,
+  'spark': 5999900,
+};
 
 class MembershipPage extends StatefulWidget {
   const MembershipPage({
@@ -2205,13 +2239,13 @@ class _MembershipPageState extends State<MembershipPage>
     setState(() => _busy = true);
     try {
       await submit(session);
-      if (_current(generation)) {
+      if (mounted && _current(generation)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('已提交办理')),
         );
       }
     } on Object catch (error) {
-      if (_current(generation)) {
+      if (mounted && _current(generation)) {
         final message = error is SubscriptionException
             ? error.message
             : '会员操作失败，请重试';
@@ -2400,7 +2434,8 @@ class _MembershipPageState extends State<MembershipPage>
                         level: _tierOrder[index],
                         plan: state.planForLevel(_tierOrder[index]),
                         state: state,
-                        priceFen: _prices[_tierOrder[index]]?.fen,
+                        // 禁止修改这三张卡片右上角显示的固定价格
+                        priceFen: _displayPricesFen[_tierOrder[index]]!,
                         canSubscribe: _canSubscribe,
                         unavailableLabel: _unavailableLabel,
                         cardWidth: cardWidth,
@@ -2436,13 +2471,14 @@ class _MembershipPageState extends State<MembershipPage>
     required String level,
     required SquareMembershipPlan? plan,
     required SquareMembershipState state,
-    required int? priceFen,
+    required int priceFen,
     required bool canSubscribe,
     required String unavailableLabel,
     required double cardWidth,
     required double cardHeight,
     required double peek,
   }) {
+    final detailPriceFen = _prices[level]?.fen;
     final off = index - _page;
     final absOff = off.abs();
     final scale = (1.0 - 0.16 * absOff).clamp(0.68, 1.0);
@@ -2467,7 +2503,7 @@ class _MembershipPageState extends State<MembershipPage>
               unavailableLabel: unavailableLabel,
               busy: _busy,
               onTapAction: () => _handleAction(level, _actionFor(state, level)),
-              onViewDetail: () => _openDetail(level, plan, priceFen, state),
+              onViewDetail: () => _openDetail(level, plan, detailPriceFen, state),
               elevated: isFront,
             ),
           ),
@@ -2513,8 +2549,8 @@ class _MembershipTierCard extends StatelessWidget {
   final SquareMembershipPlan? plan;
   final SquareMembershipState state;
 
-  /// 服务端当前月价，单位为分。
-  final int? priceFen;
+  /// 卡片固定展示月价，单位为分。
+  final int priceFen;
 
   /// 是否已有可执行订阅动作的默认钱包账户会话。 / Whether there is already a default wallet account session that can perform subscription actions.
   final bool canSubscribe;
@@ -2685,7 +2721,7 @@ class _MembershipTierCard extends StatelessWidget {
     String level,
     Color tierColor,
     bool isCurrentTier,
-    int? priceFen,
+    int priceFen,
   ) {
     const onTier = _tierForeground;
     final titleColumn = Column(
@@ -2777,9 +2813,9 @@ class _MembershipTierCard extends StatelessWidget {
             ),
             SizedBox(width: AppLayout.scaledValue(6)),
             Text(
-              priceFen == null
-                  ? '价格待发布'
-                  : Language.of(context).yuan(formatFen(BigInt.from(priceFen))),
+              Language.of(
+                context,
+              ).yuan(formatFen(BigInt.from(priceFen), trimZeros: true)),
               style: TextStyle(
                 color: onTier,
                 fontSize: AppLayout.scaledValue(17),
@@ -3822,8 +3858,9 @@ final class AvatarMemberLevels extends ChangeNotifier {
 
   void _kick() {
     final viewer = _viewer;
-    if (_working || viewer == null || (_pending.isEmpty && _unresolved.isEmpty))
+    if (_working || viewer == null || (_pending.isEmpty && _unresolved.isEmpty)) {
       return;
+    }
     _working = true;
     final generation = _generation;
     scheduleMicrotask(() => unawaited(_load(viewer, generation)));

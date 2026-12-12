@@ -75,7 +75,7 @@ void main() {
     expect(calls, 1);
   });
 
-  test('身份页从服务端恢复坏记录，切换钱包后的响应不能写回', () async {
+  test('两种入口共用绑定找回，换钱包后拒绝写回', () async {
     final account = (await _SessionIdentityCache().resolve())!.account;
     final records = _ProofStore();
     CitizenSdkOperation<CitizenWalletState> getWalletState() =>
@@ -119,16 +119,29 @@ void main() {
       'account_id': '0x${'44' * 32}',
     };
     const key = 'identity.bindings';
+    final oldBinding = _binding.toJson()
+      ..remove('chain_id')
+      ..['bind_rev'] = 1;
     final broken = jsonEncode([
-      {..._binding.toJson(), 'unused_field': 1},
+      oldBinding,
       other,
+      {...other, 'cid_number': 'CID-OLD', 'bind_rev': 1},
+      {...other, 'cid_number': 'CID-DUPLICATE'},
+      {...other, 'cid_number': 'CID-DUPLICATE', 'account_id': '0x${'55' * 32}'},
     ]);
     records.entries[key] = broken;
     var pending = Completer<IdentityBinding?>();
     var lookedUp = Completer<void>();
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient((_) async => fail('坏记录恢复只走钱包查找')),
+    var sessionReads = 0;
+    final api = _SessionApi(
+      deviceMissing: false,
+      beforeReturn: () async {
+        sessionReads++;
+        expect(
+          jsonDecode(records.entries[key]!),
+          unorderedEquals([_binding.toJson(), other]),
+        );
+      },
     );
     addTearDown(api.close);
     final provider = SquareSessionProvider(
@@ -156,18 +169,197 @@ void main() {
     pending.complete(_binding);
     await rejected;
     expect(records.entries[key], broken);
+    expect(sessionReads, 0);
 
     pending = Completer<IdentityBinding?>();
     lookedUp = Completer<void>();
     final recovered = provider.readServiceUser(recover: true);
     await lookedUp.future;
+    final device = provider.registerCurrentDevice(expectedAccountId: _accountId);
+    await Future<void>.delayed(Duration.zero);
     pending.complete(_binding);
     expect((await recovered)?.userIdentity, _binding.userIdentity);
+    expect((await device)?.userIdentity, _binding.userIdentity);
+    expect(sessionReads, 1);
     expect((await current.resolve())?.cidNumber, _binding.cidNumber);
     expect(
       jsonDecode(records.entries[key]!),
       unorderedEquals([_binding.toJson(), other]),
     );
+  });
+
+  test('主动找回补齐已有CID名单，保留其他保护记录', () async {
+    final records = _ProofStore();
+    const key = 'identity.bindings';
+    const deviceProof = 'mls.registration:other-device';
+    records.entries[key] = jsonEncode([_binding.toJson()]);
+    records.entries[deviceProof] = 'unchanged';
+    final security = _recoverySecurity(() => fail('身份查看不能登记设备'), records: records);
+    addTearDown(security.dispose);
+    final api = _SessionApi(deviceMissing: false, beforeReturn: () async {
+      fail('补齐名单不应先建立普通会话');
+    });
+    addTearDown(api.close);
+    const confirmed = IdentityBinding(
+      genesisHash: testMlsGenesisHash,
+      chainId: 'fixture-chain',
+      cidNumber: testMlsCidNumber,
+      accountId: _accountId,
+      walletAccounts: [_accountId],
+    );
+    final provider = SquareSessionProvider(
+      accountSecurity: security,
+      currentUserContext: _SessionIdentityCache(),
+      client: api,
+      authentication: FakeMlsAuthentication(),
+      lookupExistingUser: (_) async => confirmed,
+    );
+    expect((await provider.readServiceUser(recover: true))?.walletAccounts,
+        confirmed.walletAccounts);
+    expect((await security.readIdentityBindingForCid(confirmed.cidNumber))?.walletAccounts,
+        confirmed.walletAccounts);
+    expect(records.entries[deviceProof], 'unchanged');
+    records.entries[key] = '{';
+    await provider.readServiceUser(recover: true);
+    expect((await security.readIdentityBindingForCid(confirmed.cidNumber))?.walletAccounts,
+        confirmed.walletAccounts);
+    expect(records.entries[deviceProof], 'unchanged');
+    final saved = Map<String, String>.of(records.entries);
+    records.failRead = true;
+    await expectLater(provider.readServiceUser(recover: true), throwsFormatException);
+    expect(records.entries, saved);
+  });
+
+  test('下拉刷新单账户名单时跳过返回503的会话入口', () async {
+    const cached = IdentityBinding(
+      genesisHash: testMlsGenesisHash,
+      chainId: 'fixture-chain',
+      cidNumber: testMlsCidNumber,
+      accountId: _accountId,
+      walletAccounts: [_accountId],
+    );
+    final complete = IdentityBinding(
+      genesisHash: cached.genesisHash,
+      chainId: cached.chainId,
+      cidNumber: cached.cidNumber,
+      accountId: cached.accountId,
+      walletAccounts: [_accountId, '0x${'44' * 32}', '0x${'55' * 32}'],
+    );
+    final records = _ProofStore();
+    records.entries['identity.bindings'] = jsonEncode([
+      {...cached.toJson(), 'wallet_accounts': cached.walletAccounts},
+    ]);
+    final current = _SessionIdentityCache(localBinding: cached);
+    final security = _recoverySecurity(
+      () => fail('身份查看不能登记设备'),
+      records: records,
+    );
+    addTearDown(security.dispose);
+    var sessionCalls = 0;
+    final api = _SessionApi(
+      deviceMissing: false,
+      beforeReturn: () async {
+        sessionCalls++;
+        throw const SquareApiException('会话不可用', statusCode: 503);
+      },
+    );
+    addTearDown(api.close);
+    var lookupCalls = 0;
+    var reply = cached;
+    final provider = SquareSessionProvider(
+      accountSecurity: security,
+      currentUserContext: current,
+      client: api,
+      authentication: FakeMlsAuthentication(),
+      lookupExistingUser: (accountId) async {
+        expect(accountId, _accountId);
+        lookupCalls++;
+        return reply;
+      },
+    );
+    final sessionUnavailable = throwsA(
+      isA<SquareApiException>().having((e) => e.statusCode, 'status', 503),
+    );
+
+    await expectLater(provider.readServiceUser(), sessionUnavailable);
+    expect(sessionCalls, 1);
+    expect(lookupCalls, 0);
+
+    expect(
+      (await provider.readServiceUser(recover: true))?.walletAccounts,
+      cached.walletAccounts,
+    );
+    expect(
+      (await security.readIdentityBindingForCid(
+        cached.cidNumber,
+      ))?.walletAccounts,
+      cached.walletAccounts,
+    );
+
+    reply = complete;
+    expect(
+      (await provider.readServiceUser(recover: true))?.walletAccounts,
+      complete.walletAccounts,
+    );
+    current.localBinding = await security.readIdentityBindingForCid(
+      cached.cidNumber,
+    );
+    expect(current.localBinding?.walletAccounts, complete.walletAccounts);
+    expect(sessionCalls, 1);
+    expect(lookupCalls, 2);
+
+    await expectLater(
+      provider.readServiceUser(recover: true),
+      sessionUnavailable,
+    );
+    expect(sessionCalls, 2);
+    expect(lookupCalls, 2);
+  });
+
+  test('找回回执严格验证名单并保留登记顺序', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final sdk = TestSdkBoundary()..install();
+    addTearDown(sdk.dispose);
+    final network = testCitizenNetwork;
+    final user = ServiceUserIdentity(
+      cidNumber: testMlsCidNumber,
+      chainId: network.chainId,
+      genesisHash: network.genesisHash,
+    );
+    final accounts = ['0x${'44' * 32}', _accountId, '0x${'55' * 32}'];
+    final reply = <String, Object>{
+      'is_ok': true,
+      'user': user.toJson(),
+      'account_id': _accountId,
+      'wallet_accounts': accounts,
+    };
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api',
+      httpClient: MockClient((request) async {
+        expect(request.body, '{"purpose":"lookup_user"}');
+        expect(request.url.path, '/api/user/devices');
+        return http.Response(jsonEncode(reply), 200);
+      }),
+    );
+    addTearDown(api.close);
+    Future<IdentityBinding?> lookup() => api.lookupRegisteredWallet(
+      network: network,
+      accountId: _accountId,
+      sign: (_) async => Uint8List(64),
+    );
+    expect((await lookup())?.walletAccounts, accounts);
+    reply['wallet_accounts'] = [_accountId];
+    expect((await lookup())?.walletAccounts, [_accountId]);
+    for (final invalid in [
+      [accounts.first],
+      [_accountId, _accountId, accounts.last],
+      [_accountId, accounts.first],
+    ]) {
+      reply['wallet_accounts'] = invalid;
+      await expectLater(lookup(), throwsA(isA<MlsAuthenticationException>()));
+    }
+    reply.remove('wallet_accounts');
+    await expectLater(lookup(), throwsA(isA<MlsAuthenticationException>()));
   });
 
   group('session', sessionSessionTests);
@@ -297,8 +489,12 @@ class _SessionIdentityCache implements CurrentUserContext {
 class _ProofStore implements PublicIdentityRecordStore {
   final entries = <String, String>{};
   bool rejectWrite = false;
+  bool failRead = false;
   @override
-  Future<String?> read(String key) async => entries[key];
+  Future<String?> read(String key) async {
+    if (failRead) throw const FormatException('保护记录格式损坏');
+    return entries[key];
+  }
   @override
   Future<void> write(String key, String value) async {
     entries[key] = value;
@@ -324,6 +520,38 @@ class _ProofStore implements PublicIdentityRecordStore {
     return true;
   }
 }
+
+AccountSecurityService _recoverySecurity(
+  VoidCallback onRegistration, {
+  _ProofStore? records,
+}) =>
+    AccountSecurityService(
+      getWalletState: () => testCitizenOperation(
+        () async => CitizenWalletState(
+          initializationState: CitizenWalletInitializationState.ready,
+          cleanupPending: false,
+          revision: BigInt.one,
+          hotProfile: null,
+          accounts: [(await _SessionIdentityCache().resolve())!.account],
+        ),
+      ),
+      blobStore: records ?? _ProofStore(),
+      mlsDeviceRegistrar: ({
+        required user,
+        required accountId,
+        createUser,
+        required signBinding,
+      }) async => onRegistration(),
+      coldMlsDeviceBindingSigner: ({
+        required binding,
+        required payload,
+        required signingMessage,
+        required publicKey,
+        required issuedAtMillis,
+      }) async => fail('测试不发起钱包签名'),
+      removeClearingBalances: (_) async => fail('测试不清理业务数据'),
+      clearClearingBankBinding: (_) async => fail('测试不清理钱包绑定'),
+    );
 
 Map<String, Object> _receipt() => {
   'is_ok': true,
@@ -417,7 +645,10 @@ void suite83() {
 
   test('等待显式授权后才从服务端恢复已有用户，合并并发请求', () async {
     final current = _SessionIdentityCache(localBinding: null);
-    final security = _SessionWalletManager(), source = FakeMlsAuthentication();
+    var registrations = 0;
+    final security = _recoverySecurity(() => registrations++);
+    addTearDown(security.dispose);
+    final source = FakeMlsAuthentication();
     var lookups = 0;
     final provider = SquareSessionProvider(
       accountSecurity: security,
@@ -439,7 +670,7 @@ void suite83() {
     ]);
     expect(sessions.every((s) => s?.cidNumber == testMlsCidNumber), true);
     expect(lookups, 1);
-    expect(security.registrationCalls, 1);
+    expect(registrations, 1);
   });
 
   test('自动准备取消后渲染和前台重试不重复授权，主动重试沿原入口恢复', () async {
@@ -865,8 +1096,9 @@ void suite93() {
   _chatAccessSessionTests();
   test('普通会话和聊天都不会隐式恢复本机身份', () async {
     final current = _DiagnosticCurrent()..hasBinding = false;
-    final security = _DiagnosticSecurity();
-    addTearDown(security.revision.dispose);
+    var registrations = 0;
+    final security = _recoverySecurity(() => registrations++);
+    addTearDown(security.dispose);
     var recoveryReads = 0;
     final client = SquareApiClient(
       baseUrl: 'https://worker.test/api',
@@ -903,7 +1135,7 @@ void suite93() {
     expect(recoveryReads, 0);
     await expectLater(provider.registerCurrentDevice(), throwsA(missing));
     expect(recoveryReads, 1);
-    expect(security.deviceRegistrations, 0);
+    expect(registrations, 0);
   });
   test('明确取消保留取消分类，不变成服务故障或再次注册', () {
     for (final error in <Object>[

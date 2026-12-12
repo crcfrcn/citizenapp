@@ -115,7 +115,7 @@ L’entrée de test du produit est [`lib/test/run.mjs`](../../../lib/test/run.mj
 | [`membership/`](../../../membership/) | Adhésion, abonnements aux créateurs et reçus d’utilisation |
 | [`personal/`](../../../personal/)、[`multisig/`](../../../multisig/) | Interaction personnelle multi-signature avec des fonds institutionnels |
 | [`system/`](../../../system/) | Intégration de CitizenSDK, HTTPS partagé, authentification des requêtes et types de session |
-| [`chat/`](../../../chat/) | Discussions, messages et transfert de médias · [protocole de discussion](../../../chat/proto/) |
+| [`chat/`](../../../chat/) | Discussions, messages et transfert de médias · [protocole de discussion](https://github.com/crcfrcn/citizenserve/tree/main/chat/proto) |
 | [`storage/`](../../../storage/) | Stockage local |
 | [`8964/`](../../../8964/) | Carré et Création |
 | [`topup/`](../../../topup/) | Recharges en stablecoins |

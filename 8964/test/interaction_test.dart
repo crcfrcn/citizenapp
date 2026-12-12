@@ -1482,10 +1482,12 @@ void _registerFeedInteractions() {
 // 验证通知缓存、分页、绑定切换及已读意图幂等持久化。 / Verify notification caching, pagination, binding changes, and idempotent persistence of mark-as-read intents.
 
 const _cidFeedNotifications = 'CN220-CTZN2-100000008-2026';
+const _accountFeedNotifications =
+    '0x1111111111111111111111111111111111111111111111111111111111111111';
 
 class _UserFeedNotifications implements CurrentUserContext {
   String cid = _cidFeedNotifications;
-  String account = '0x${'11' * 32}';
+  String account = _accountFeedNotifications;
   @override
   Future<CurrentUser?> resolve() async {
     return CurrentUser(
@@ -1529,8 +1531,7 @@ class _SessionsFeedNotifications implements SquareSessionProvider {
         chainId: _fixtureChainId,
         genesisHash: _fixtureGenesisHash,
       ),
-      accountId: '0x${'11' * 32}',
-
+      accountId: user.account,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
     );
   }
@@ -1544,11 +1545,11 @@ Map<String, dynamic> _state(
   int noticeRev,
   int unread, {
   String cid = _cidFeedNotifications,
-
+  String accountId = _accountFeedNotifications,
 }) => {
   'is_ok': true,
   'cid_number': cid,
-
+  'account_id': accountId,
   'notice_rev': noticeRev,
   'square_unread': unread,
   'notify_unread': 0,
@@ -1959,6 +1960,16 @@ void _registerFeedNotifications() {
     expect(api.reads, 1);
     expect(service.unread, 2);
   });
+  test('自动校准复用最近成功基线，到期或账户变化后重新获取', () async {
+    await Future.wait([service.calibrateIfStale(), service.calibrateIfStale()]);
+    await service.calibrateIfStale();
+    expect(api.reads, 1);
+    await service.calibrate(maxAge: Duration.zero);
+    expect(api.reads, 2);
+    service.invalidate();
+    await service.calibrateIfStale();
+    expect(api.reads, 3);
+  });
   test('坏校准响应不标成功基线，下次明确准备仍可请求', () async {
     api.value = {..._state(1, 2), 'square_unread': -1};
     await service.calibrate();
@@ -1979,7 +1990,7 @@ void _registerFeedNotifications() {
     expect(restored.unread, 0);
     await restored.accept(_state(4, 9));
     expect(restored.unread, 0);
-    await restored.accept(_state(5, 1));
+    await restored.accept(_state(5, 1, accountId: user.account));
     expect(restored.unread, 1);
   });
   test('离线已读持久保存，恢复重放原意图并使用POST回执校准', () async {
@@ -2048,17 +2059,19 @@ void _registerFeedNotifications() {
     final old = Completer<Map<String, dynamic>>();
     api.onRead = (session) async => session.cidNumber == _cidFeedNotifications
         ? await old.future
-        : _state(2, 4, cid: session.cidNumber);
+        : _state(2, 4, cid: session.cidNumber, accountId: session.accountId);
     final first = service.calibrate();
     for (var i = 0; i < 100 && api.reads == 0; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     final previous = service.scope!;
     user.cid = 'CN220-CTZN2-100000009-2026';
+    user.account = '0x${'22' * 32}';
     service.invalidate();
     await service.calibrate();
     expect(api.reads, 2);
     expect(service.cidNumber, user.cid);
+    expect(service.scope?.accountId, user.account);
     expect(service.unread, 4);
     expect(await service.read(owner: previous, ids: [1]), false);
     old.complete(_state(9, 9));
@@ -2203,6 +2216,17 @@ void _registerFeedNotifications() {
     sink.success(false);
     sink.success(true);
     await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(api.reads, 1);
+
+    service.invalidate();
+    final recovered = Completer<void>();
+    api.onRead = (_) async {
+      recovered.complete();
+      return api.value;
+    };
+    sink.success(false);
+    sink.success(true);
+    await recovered.future.timeout(const Duration(seconds: 2));
     expect(api.reads, 2);
   });
 }

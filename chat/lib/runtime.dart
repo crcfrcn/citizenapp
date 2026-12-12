@@ -1566,6 +1566,8 @@ class ChatRuntime {
   final Set<_ChatRealtimeSession> _realtimeSessions = <_ChatRealtimeSession>{};
   final Map<String, _ChatRealtimeHub> _realtimeHubs =
       <String, _ChatRealtimeHub>{};
+  StreamSubscription<bool>? _realtimeNetwork;
+  final _reconnectRandom = Random();
   _RetryableAsyncDisposer? _debugContextDisposerForTest;
 
   final AccountSecurityService? accountSecurity;
@@ -5046,6 +5048,7 @@ class ChatRuntime {
       onConnectionChanged: onConnectionChanged,
     );
     hub.listeners.add(listener);
+    _watchRealtimeNetwork();
     // 未开始握手不等于失败；已有连接可立即交付就绪，初次连接保持静默。 / Not starting a handshake does not mean failure; an existing connection can be delivered and ready immediately, and the initial connection remains silent.
     if (hub.stopPhysical != null) await onConnectionChanged?.call(true);
     try {
@@ -5085,6 +5088,9 @@ class ChatRuntime {
     }
     if (hub.stopPhysical != null) {
       return Future<bool>.value(true);
+    }
+    if (_appPushService?.lastNetworkAvailability == false) {
+      return Future<bool>.value(false);
     }
     // 页面进入与待发唤醒都在这里遵守账户退避，不能重开物理连接。 / Entering the page and waking up are here to comply with the account withdrawal, and the physical connection cannot be re-opened.
     if (hub.reconnectTimer != null) {
@@ -5211,12 +5217,38 @@ class ChatRuntime {
     _scheduleRealtimeHubReconnect(hub);
   }
 
+  void _watchRealtimeNetwork() {
+    final push = _appPushService;
+    if (push == null || _realtimeNetwork != null) return;
+    var previous = push.lastNetworkAvailability;
+    _realtimeNetwork = push.networkAvailability.listen((available) {
+      final recovered = previous == false && available;
+      previous = available;
+      for (final hub in _realtimeHubs.values) {
+        if (!available) {
+          hub.reconnectTimer?.cancel();
+          hub.reconnectTimer = null;
+        } else if (recovered) {
+          hub.reconnectAttempt = 0;
+          _scheduleRealtimeHubReconnect(hub);
+        }
+      }
+    });
+  }
+
   void _scheduleRealtimeHubReconnect(_ChatRealtimeHub hub) {
-    if (hub.closed || hub.listeners.isEmpty || hub.reconnectTimer != null) {
+    if (hub.closed ||
+        hub.listeners.isEmpty ||
+        hub.stopPhysical != null ||
+        hub.reconnectTimer != null ||
+        _appPushService?.lastNetworkAvailability == false) {
       return;
     }
     final exponent = hub.reconnectAttempt.clamp(0, 5);
-    final delay = Duration(seconds: 1 << exponent);
+    final base = (1 << exponent) * 1000;
+    final delay = Duration(
+      milliseconds: base + _reconnectRandom.nextInt(base ~/ 4 + 1),
+    );
     hub.reconnectAttempt += 1;
     hub.reconnectTimer = Timer(delay, () {
       hub.reconnectTimer = null;
@@ -5247,6 +5279,11 @@ class ChatRuntime {
     hub.listeners.clear();
     if (identical(_realtimeHubs[hub.account.accountId], hub)) {
       _realtimeHubs.remove(hub.account.accountId);
+    }
+    if (_realtimeHubs.isEmpty) {
+      final network = _realtimeNetwork;
+      _realtimeNetwork = null;
+      await network?.cancel().catchError((Object _) {});
     }
     try {
       await hub.connecting;

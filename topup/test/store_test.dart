@@ -354,6 +354,74 @@ void main() {
     expect(rows.single.confirmedAt, event.confirmedAt);
   });
 
+  test('充值查询遵守联网、前后台和服务端等待时间，最终块到达后核对', () async {
+    final sent = await submitted(), result = await sealed(sent);
+    final paid = await accepted(sent, result);
+    var now = 1000000, checks = 0, arrivals = 0;
+    final timers = <PaymentTimer>[];
+    final updates = TopupUpdates(
+      store: store,
+      now: () => now,
+      timer: (delay, callback) {
+        final timer = PaymentTimer(delay, callback);
+        timers.add(timer);
+        return timer;
+      },
+      readArrival: (_, _, _) async {
+        arrivals++;
+        return arrival(paid, result);
+      },
+      api: TopupApi(
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/topup/status');
+          final body = jsonDecode(request.body) as Map;
+          if (body['ack_rev'] != null) {
+            return http.Response(
+              jsonEncode({...result.toJson(), 'result_ack': result.revision}),
+              200,
+            );
+          }
+          checks++;
+          return http.Response(
+            jsonEncode(checks == 1
+                ? response(paid, publicKey: result.publicKey)
+                : result.toJson()),
+            200,
+            headers: checks == 1 ? {'Retry-After': '120'} : {},
+          );
+        }),
+      ),
+    );
+    addTearDown(updates.close);
+    updates.setForeground(false);
+    await updates.track(paid);
+    updates.setOnline(false);
+    updates.setForeground(true);
+    await updates.resume();
+    expect(checks, 0);
+    updates.setOnline(true);
+    await updates.settle();
+    expect(checks, 1);
+    expect(timers.last.delay, const Duration(seconds: 120));
+
+    updates.setForeground(false);
+    final paused = timers.last;
+    expect(paused.isActive, false);
+    now += 120000;
+    paused.fire();
+    expect(checks, 1);
+    updates.onFinalized(BigInt.from(9));
+    updates.setForeground(true);
+    await updates.settle();
+    expect(checks, 2);
+    expect(arrivals, 0);
+
+    updates.onFinalized(BigInt.from(10));
+    await updates.settle();
+    expect(checks, 2);
+    expect(arrivals, 1);
+    expect((await store.all()).single.progress, TopupProgress.completed);
+  });
   test('收到真实签名通知后回传ACK，重播通知不会重复计入到账', () async {
     final sent = await submitted(), result = await sealed(sent);
     final paid = await accepted(sent, result);
