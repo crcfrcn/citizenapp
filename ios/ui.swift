@@ -1718,7 +1718,7 @@ final class RunnerUITests: XCTestCase {
     try assertLiveScannerPreview(in: app, title: "扫描钱包二维码")
   }
 
-  /// 通讯录只验证扫码页摄像预览，不识别二维码或写联系人关系。 / The address book only verifies the camera preview of the scanning page, and does not recognize the QR code or write the contact relationship.
+  /// 验证从通讯录直接打开扫码页并出现实时相机画面。
   func testContactScannerFirstEntryKeepsLivePreview() throws {
     let app = XCUIApplication(bundleIdentifier: targetBundleIdentifier)
     app.launch()
@@ -1739,31 +1739,8 @@ final class RunnerUITests: XCTestCase {
     let scanButton = app.buttons["扫码添加联系人"]
     XCTAssertTrue(scanButton.waitForExistence(timeout: 10))
     scanButton.tap()
-    // 此入口先异步验真身份；分别观察打开、固定拒绝提示与超时，避免把等待误报为相机故障。 / This entrance first asynchronous authentication identity; observe the opening, fixed rejection prompt and timeout respectively to avoid waiting as a camera failure.
-    let scanPage = app.descendants(matching: .any).matching(
-      NSPredicate(format: "label == %@", "扫码添加好友")).firstMatch
-    let started = Date()
-    var gate = "pending"
-    let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-      if scanPage.exists { gate = "opened"; return true }
-      for (kind, phrase) in [
-        ("identity_failed", "暂时无法验证身份，请稍后重试"),
-        ("wallet_missing", "请先在「我的 → 我的钱包」创建热钱包"),
-        ("identity_unregistered", "注册身份"),
-      ] {
-        if app.descendants(matching: .any).matching(
-          NSPredicate(format: "label == %@", phrase)).firstMatch.exists {
-          gate = kind
-          return true
-        }
-      }
-      return false
-    }, object: nil)
-    if XCTWaiter.wait(for: [ready], timeout: 60) != .completed { gate = "timeout" }
-    NSLog("CONTACT_SCAN_GATE result=%@ elapsed_s=%.1f", gate, Date().timeIntervalSince(started))
-    XCTAssertFalse(app.alerts["初始化本机聊天设备"].exists, "内部准备不得弹出初始化确认")
-    XCTAssertEqual(gate, "opened", "通讯录扫码前置条件未通过，不能进行相机验收")
     try assertLiveScannerPreview(in: app, title: "扫码添加好友")
+    XCTAssertFalse(app.alerts["初始化本机聊天设备"].exists, "扫码不应弹出聊天设备初始化确认")
   }
 
   /// 三个入口共用同一真机像素门禁；临时提示可能早于 XCTest 的点击回执消失。 / The three entrances share the same real-machine pixel access control; the temporary prompt may disappear earlier than the click receipt of XCTest.

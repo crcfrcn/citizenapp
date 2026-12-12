@@ -24,9 +24,6 @@ import '../../system/test/sdk.dart';
 import 'package:citizen_user/user.dart'
     show
         AccountSecurityService,
-        CidBusinessDecision,
-        CidBusinessGate,
-        CidBusinessStatus,
         CitizenProfile,
         CitizenProfileApi,
         CitizenProfileCache,
@@ -517,16 +514,13 @@ Widget _page({
     currentUserContext: currentUserContext ?? _RegisteredIdentityCache(),
     identityRevision: identityRevision,
   );
-  final app = Provider<CidBusinessGate>.value(
-    value: _ReadyBusinessGate(),
-    child: TestLanguageApp(
-      theme: AppTheme.lightTheme.copyWith(platform: platform),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
-        child: child!,
-      ),
-      home: mode == ContactPickMode.pickForChat ? Scaffold(body: page) : page,
+  final app = TestLanguageApp(
+    theme: AppTheme.lightTheme.copyWith(platform: platform),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+      child: child!,
     ),
+    home: mode == ContactPickMode.pickForChat ? Scaffold(body: page) : page,
   );
   if (profileContent == null) return app;
   return Provider<UserNavigation>.value(
@@ -542,20 +536,7 @@ Widget _page({
   );
 }
 
-class _ReadyBusinessGate implements CidBusinessGate {
-  @override
-  final ValueNotifier<int> revision = ValueNotifier<int>(0);
-  @override
-  Future<CidBusinessDecision> resolve() async => const CidBusinessDecision(
-    CidBusinessStatus.ready,
-    cidNumber: _contactCidNumber,
-  );
-}
-
-/// 身份账户缓存 fake:**已注册**。通讯录属主 = CID,页面对未注册身份整页显示注册 / Identity account cache fake: **registered**. Address book belongs to the owner = CID, and the page shows registration for the whole page of unregistered identity.
-/// 引导,因此常规用例必须注入已注册身份,否则测的全是引导态。 / Guide, so the regular use case must inject the registered identity, otherwise the test will be in the boot state.
-/// `account_id` 仍返回 null,让点开他人主页时 `_resolveOwnAccount` 回退成「非本人」 / `account_id` still returns null. When you click on someone else's homepage, `_resolveOwnAccount` will be returned to "non-personal"
-///;避免 instance 触发真链读/真 Isar。 / ; Avoid instance triggering true chain reading/true Isar.
+/// 注入已登记的完整属主身份，供列表和他人主页测试共用。
 class _RegisteredIdentityCache implements CurrentUserContext {
   @override
   Future<CurrentUser?> resolve() async =>
@@ -952,9 +933,9 @@ void contactsPageTests() {
       testWidgets('$platform通讯录徽章不访问链，资料缓存故障=$brokenCache', (tester) async {
         final reader = chain_fixture.Reader();
         var head = chain_fixture.block(103);
-        final requestedCids = <String>{};
+        var finalizedHeadReads = 0;
+        var genesisReads = 0;
         reader.behavior = (account, block, citizens, creators) async {
-          requestedCids.addAll(citizens);
           return chain_fixture.snapshot(
             block,
             account,
@@ -964,12 +945,30 @@ void contactsPageTests() {
         };
         final source = ChainDataService(
           reader: reader,
-          getFinalizedHead: () async => head,
-          getGenesisHash: () async => chain_fixture.hash(0),
+          getFinalizedHead: () async {
+            finalizedHeadReads++;
+            return head;
+          },
+          getGenesisHash: () async {
+            genesisReads++;
+            return chain_fixture.hash(0);
+          },
           getAccount: () async => _accountId,
         );
         addTearDown(source.close);
         await source.start();
+        // 先启动探针，确保误订阅会真正触发读取；启动读计入基线。
+        final baseline = (
+          finalizedHeadReads,
+          genesisReads,
+          reader.calls.length,
+        );
+        expect(baseline, (1, 1, 1));
+        void expectChainReads((int, int, int) expected) => expect(
+          (finalizedHeadReads, genesisReads, reader.calls.length),
+          expected,
+          reason: '读取计数依次为最终区块、创世哈希、链数据',
+        );
         final contacts = _FakeContacts()
           ..contacts = [
             _contact,
@@ -999,7 +998,7 @@ void contactsPageTests() {
         await tester.pumpAndSettle();
         expect(find.text('备注：张三'), findsOneWidget);
         expect(find.text('备注：李四'), findsOneWidget);
-        expect(requestedCids, isEmpty);
+        expectChainReads(baseline);
         expect(find.byType(IdentityBadge), findsNWidgets(2));
         for (final badge in tester.widgetList<IdentityBadge>(
           find.byType(IdentityBadge),
@@ -1010,6 +1009,12 @@ void contactsPageTests() {
         head = chain_fixture.block(104);
         await source.refresh();
         await tester.pumpAndSettle();
+        final afterFixtureRefresh = (
+          baseline.$1 + 1,
+          baseline.$2 + 1,
+          baseline.$3 + 1,
+        );
+        expectChainReads(afterFixtureRefresh);
         for (final badge in tester.widgetList<IdentityBadge>(
           find.byType(IdentityBadge),
         )) {
@@ -1019,6 +1024,12 @@ void contactsPageTests() {
         expect(profiles.cardReads, 0);
         expect(contacts.syncCalls, 0);
         expect(contacts.flushCalls, 0);
+        await tester
+            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+            .onRefresh();
+        await tester.pumpAndSettle();
+        expect(contacts.syncCalls, 1);
+        expectChainReads(afterFixtureRefresh);
         await tester.pumpWidget(const SizedBox());
       });
     }
@@ -1571,7 +1582,7 @@ void contactsPageTests() {
     expect(service.getContactsCalls, greaterThan(0));
   });
 
-  testWidgets('同一账户 finalized 注册广播后原地退出尚未注册页', (tester) async {
+  testWidgets('本机已登记身份更新后原地退出尚未注册页', (tester) async {
     final identityCache = _MutableIdentityCache();
     final revision = ValueNotifier<int>(0);
     final service = _FakeContacts();
