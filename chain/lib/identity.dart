@@ -17,7 +17,7 @@ class CitizenIdentityChainSnapshot {
   const CitizenIdentityChainSnapshot({
     required this.cidNumber,
     required this.accountId,
-    required this.bindRev,
+
     required this.votingIdentity,
     this.candidateIdentity,
     this.binding,
@@ -29,8 +29,6 @@ class CitizenIdentityChainSnapshot {
   final String cidNumber;
   final Uint8List accountId;
 
-  /// CID 单调绑定版本；初绑为 1，每次换绑或撤销递增。 / CID monotonous binding version; the initial binding is 1, and each time you change or cancel the binding, it will increase.
-  final int bindRev;
   final Uint8List? votingIdentity;
   final Uint8List? candidateIdentity;
   final CitizenBindingChainSnapshot? binding;
@@ -44,13 +42,13 @@ class CitizenBindingChainSnapshot {
     this.block,
     required this.cidNumber,
     required this.accountId,
-    required this.bindRev,
+
     this.backups = const [],
   });
 
   final String cidNumber;
   final Uint8List accountId;
-  final int bindRev;
+
   final List<Uint8List> backups;
   List<Uint8List> get accounts => [accountId, ...backups];
 
@@ -130,7 +128,7 @@ class CitizenIdentityChainReader {
     return CitizenBindingChainSnapshot(
       cidNumber: cid,
       accountId: account,
-      bindRev: binding.revision,
+
       block: block,
       backups: backups,
     );
@@ -178,17 +176,11 @@ class CitizenIdentityChainReader {
       'CandidateIdentityByCid',
       [cidScale],
     );
-    final bindingRevisionKey = context.storageKey(
-      'Identity',
-      'BindingRevisionByCid',
-      [cidScale],
-    );
     final keys = <Uint8List>[
       accountIdByCidKey,
       cidRegistryKey,
       votingKey,
       candidateKey,
-      bindingRevisionKey,
       _backupAccountsKey(cidScale.scale),
     ];
     final rows = await _getStorageBatch(finalized, keys);
@@ -196,16 +188,14 @@ class CitizenIdentityChainReader {
     final cidRecord = rows[1];
     final votingIdentity = rows[2];
     final candidateIdentity = rows[3];
-    final bindRev = _decodeU64(rows[4]);
     // 绑定闭环:AccountIdByCid 反向一致 + CidRegistry Active。不闭环(反查为空/错配/ / Binding closed loop: AccountIdByCid reverse consistency + CidRegistry Active. No closed loop (reverse check is empty/mismatch/
     // 非 Active)= 该账户没有有效 CID → 纯访客兜底(可重新占号,链上残留绑定占号时再拒)。 / a non-Active status means this account has no valid CID, so use the guest fallback. It may claim a CID again; residual on-chain bindings are rejected during claiming.
     if (boundAccountId == null ||
         boundAccountId.length != accountId.length ||
-        !cidRecordIsActive(cidRecord) ||
-        bindRev <= 0) {
+        !cidRecordIsActive(cidRecord)) {
       return null;
     }
-    final backups = _decodeBackups(boundAccountId, rows[5]);
+    final backups = _decodeBackups(boundAccountId, rows[4]);
     final accounts = [boundAccountId, ...backups];
     if (!accounts.any((member) => _sameBytes(member, accountId))) return null;
     final others = accounts.where((member) => !_sameBytes(member, accountId));
@@ -222,7 +212,7 @@ class CitizenIdentityChainReader {
     final binding = CitizenBindingChainSnapshot(
       cidNumber: cidNumber,
       accountId: boundAccountId,
-      bindRev: bindRev,
+
       block: finalized,
       backups: backups,
     );
@@ -233,7 +223,7 @@ class CitizenIdentityChainReader {
       return CitizenIdentityChainSnapshot(
         cidNumber: cidNumber,
         accountId: accountId,
-        bindRev: bindRev,
+
         votingIdentity: null,
         candidateIdentity: null,
         binding: binding,
@@ -244,7 +234,7 @@ class CitizenIdentityChainReader {
     return CitizenIdentityChainSnapshot(
       cidNumber: cidNumber,
       accountId: accountId,
-      bindRev: bindRev,
+
       votingIdentity: votingIdentity,
       binding: binding,
       candidateIdentity:
@@ -319,10 +309,7 @@ class CitizenIdentityChainReader {
     }
   }
 
-  static int _decodeU64(Uint8List? data) {
-    if (data == null || data.length != 8) return 0;
-    return CitizenScale.readUnsigned(data, 0, 8).toSigned(64).toInt();
-  }
+
 
   /// 解码 `CidRecord` 到 status 字段；只接受 `Active = 0`。 / Decode `CidRecord` to the status field; only `Active = 0` is accepted.
   ///

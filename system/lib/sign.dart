@@ -8,6 +8,7 @@ import 'package:citizen_system/qr.dart'
 import 'package:citizen_system/scan.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security.dart';
+import 'package:citizen_system/session.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -113,6 +114,283 @@ Future<Uint8List> signCitizenPayload({
   } finally {
     // 页面取消、过期或消费失败均结束原外部会话；成功后取消是幂等空操作。 / Canceling the page, expiry, or failed consumption ends the original external session; cancellation after success is an idempotent no-op.
     await signing.cancelSigning(pending.sessionId);
+  }
+}
+
+typedef CitizenPaymentPost =
+    Future<Map<String, dynamic>> Function(
+      String action,
+      Map<String, Object?> body,
+    );
+
+/// 服务端拥有账单及终态。钱包只负责审阅和签名。
+final class CitizenPayment {
+  CitizenPayment._(this.data, this.quote);
+
+  static CitizenPayment? read(Object? value) {
+    if (value == null) return null;
+    if (value is! Map<String, dynamic> ||
+        value['request_id'] is! String ||
+        (value['request_id'] as String).isEmpty ||
+        !const {
+          'draft',
+          'preparing',
+          'signing',
+          'queued',
+          'sent',
+          'applied',
+          'cancelled',
+          'expired',
+          'failed',
+        }.contains(value['state']) ||
+        value['quote'] is! Map<String, dynamic>) {
+      throw const FormatException('付款账单无效');
+    }
+    final quote = value['quote'] as Map<String, dynamic>;
+    if (quote['amount_fen'] is! int ||
+        (quote['amount_fen'] as int) < 0 ||
+        quote['expires_at'] is! int) {
+      throw const FormatException('付款金额或期限无效');
+    }
+    final order = CitizenPayment._(value, quote);
+    if (order.state == 'applied' && order.amount > 0) order._verifyReceipt();
+    return order;
+  }
+
+  final Map<String, dynamic> data;
+  final Map<String, dynamic> quote;
+  String get id => data['request_id'] as String;
+  String get state => data['state'] as String;
+  int get amount => quote['amount_fen'] as int;
+  bool get canPay => const {'draft', 'preparing', 'signing'}.contains(state);
+  bool get terminal =>
+      const {'applied', 'cancelled', 'expired', 'failed'}.contains(state);
+
+  void _verifyReceipt() {
+    final receipt = data['receipt'];
+    if (receipt is! Map<String, dynamic> ||
+        receipt['account_id'] != data['account_id'] ||
+        receipt['recipient_account'] != quote['recipient_account'] ||
+        receipt['credited_account'] != quote['recipient_account'] ||
+        receipt['authorization_id'] != quote['authorization_id'] ||
+        receipt['amount_fen'] != amount ||
+        receipt['tx_hash'] != data['tx_hash'] ||
+        !const [
+          'account_id',
+          'payment_id',
+          'credited_account',
+          'tx_hash',
+          'authorization_id',
+          'block_hash',
+        ].every(
+          (key) =>
+              receipt[key] is String &&
+              isCitizenAccountId(receipt[key] as String),
+        ) ||
+        receipt['fee_fen'] is! int ||
+        (receipt['fee_fen'] as int) < 0 ||
+        receipt['block_number'] is! int ||
+        (receipt['block_number'] as int) <= 0 ||
+        receipt['paid_at'] is! int ||
+        (receipt['paid_at'] as int) <= 0) {
+      throw const FormatException('最终付款回执不完整');
+    }
+  }
+
+  String get statusLabel => switch (state) {
+    'applied' when amount > 0 => '已到账',
+    'applied' => '已办理',
+    'cancelled' => '已撤回',
+    'expired' => '已过期',
+    'failed' => '付款未完成',
+    'signing' || 'draft' => '待付款',
+    'preparing' => '正在准备付款',
+    _ => '付款确认中',
+  };
+}
+
+Future<CitizenPayment> readCitizenPayment(
+  CitizenPaymentPost post,
+  String id,
+) async {
+  final reply = await post('confirmations', {'request_id': id});
+  final order = CitizenPayment.read(reply['payment']);
+  if (order == null || order.id != id || reply['state'] != order.state) {
+    throw const FormatException('付款状态与原账单不一致');
+  }
+  return order;
+}
+
+List<String> citizenPaymentWallets(Object? value) {
+  if (value is! List) return const [];
+  return [
+    for (final item in value)
+      if (item is String && isCitizenAccountId(item)) item,
+  ];
+}
+
+Future<CitizenPayment> continueCitizenPayment({
+  required BuildContext context,
+  required SquareSession session,
+  required List<String> eligibleWallets,
+  required CitizenPayment order,
+  required CitizenPaymentPost post,
+}) async {
+  final sdk = context.read<CitizenSdk>();
+  final id = order.id;
+  if (order.amount <= 0 || !order.canPay) return order;
+  final payer = session.userIdentity;
+  final quote = order.quote;
+  if (quote['payer_cid'] != payer.cidNumber ||
+      quote['genesis_hash'] != payer.genesisHash ||
+      quote['chain_id'] != payer.chainId) {
+    throw const FormatException('付款账单与当前 CID 不一致');
+  }
+
+  await session.validateCurrent();
+  final wallet = await sdk.getWalletState().result;
+  if (!context.mounted) return order;
+  final candidates = wallet.accounts
+      .where((account) => eligibleWallets.contains(account.accountId))
+      .toList(growable: false);
+  if (order.state == 'draft') {
+    if (candidates.isEmpty) throw const FormatException('没有可用的 CID 绑定钱包');
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('选择付款钱包'),
+        children: [
+          for (final account in candidates)
+            ListTile(
+              title: Text(account.name),
+              subtitle: Text(account.cc58Address),
+              onTap: () => Navigator.pop(context, account.accountId),
+            ),
+        ],
+      ),
+    );
+    if (selected == null || !context.mounted) return order;
+    await session.validateCurrent();
+    final response = await post('payment-context', {
+      'request_id': id,
+      'account_id': selected,
+    });
+    order =
+        CitizenPayment.read(response['payment']) ??
+        (throw const FormatException('付款上下文缺失'));
+    if (order.data['account_id'] != selected) {
+      throw const FormatException('付款账户与所选钱包不一致');
+    }
+  }
+
+  for (var retry = 0; order.state == 'preparing' && retry < 12; retry++) {
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!context.mounted) return order;
+    await session.validateCurrent();
+    order = await readCitizenPayment(post, id);
+  }
+  if (!context.mounted || order.state != 'signing') return order;
+  final signing = order.data['signing'];
+  final account = order.data['account_id'];
+  if (order.id != id ||
+      order.quote.length != quote.length ||
+      !quote.entries.every((entry) => order.quote[entry.key] == entry.value) ||
+      signing is! Map<String, dynamic> ||
+      account is! String ||
+      !candidates.any((candidate) => candidate.accountId == account) ||
+      signing['account_id'] != account ||
+      signing['genesis_hash'] != payer.genesisHash) {
+    throw const FormatException('待签上下文与原账单或钱包不一致');
+  }
+  final response = await post('payment-metadata', {'request_id': id});
+  final metadata = response['metadata'];
+  if (metadata is! Map<String, dynamic> ||
+      metadata['genesis_hash'] != signing['genesis_hash'] ||
+      metadata['metadata_hash'] != signing['metadata_hash'] ||
+      metadata['block_hash'] != signing['block_hash'] ||
+      metadata['metadata_hex'] is! String) {
+    throw const FormatException('付款元数据与待签上下文不一致');
+  }
+  final metadataHex = metadata['metadata_hex'] as String;
+  final review = offlineCitizenPayV5(
+    metadataHex: metadataHex,
+    quote: quote,
+    signing: signing,
+  );
+  if (!context.mounted) return order;
+  final approved = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('确认公民付'),
+      content: SelectableText(
+        '付款账户 $account\n'
+        '收款 CID ${quote['recipient_cid']}\n'
+        '到账账户 ${quote['recipient_account']}\n'
+        '付款 ${formatFen(BigInt.from(order.amount))} 元',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('返回'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('确认签名'),
+        ),
+      ],
+    ),
+  );
+  if (approved != true || !context.mounted) return order;
+  await session.validateCurrent();
+  final seconds =
+      ((quote['expires_at'] as int) - DateTime.now().millisecondsSinceEpoch) ~/
+      1000;
+  if (seconds <= 0) throw const FormatException('付款授权已过期');
+  if (!context.mounted) return order;
+  final signature = await signCitizenPayload(
+    signing: sdk,
+    context: context,
+    accountId: account,
+    payload: review,
+    action: 0x1700,
+    ttlSeconds: seconds.clamp(1, 300).toInt(),
+  );
+  try {
+    await session.validateCurrent();
+    if (!context.mounted) return order;
+    final bytes = offlineCitizenPayV5(
+      metadataHex: metadataHex,
+      quote: quote,
+      signing: signing,
+      signature: signature,
+    );
+    final body = {
+      'request_id': id,
+      'signed_extrinsic':
+          '0x${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
+    };
+    Map<String, dynamic> confirmation;
+    try {
+      confirmation = await post('authorizations', body);
+    } on Exception {
+      await session.validateCurrent();
+      final saved = await readCitizenPayment(post, id);
+      if (saved.state != 'signing' || !context.mounted) return saved;
+      confirmation = await post('authorizations', body);
+    }
+    order =
+        CitizenPayment.read(confirmation['payment']) ??
+        (throw const FormatException('付款受理回执缺失'));
+    if (order.id != id) throw const FormatException('付款受理与原账单不一致');
+    for (var retry = 0; !order.terminal && retry < 6; retry++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!context.mounted) return order;
+      await session.validateCurrent();
+      order = await readCitizenPayment(post, id);
+    }
+    return order;
+  } finally {
+    signature.fillRange(0, signature.length, 0);
   }
 }
 

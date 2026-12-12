@@ -61,14 +61,16 @@ void main() {
     expect(identity, isNot(square));
   });
 
-  test('注册局占号账户零槽只由SDK原位填充，坏模板不产出载荷', () async {
+  test('注册局占号由明确名单中的账户签署原始载荷', () async {
     const cid = 'CN220-CTZN2-100000001-2026';
     final payload = Uint8List.fromList([
       ...List<int>.filled(32, 0x44),
       cid.length << 2,
       ...cid.codeUnits,
-      ...List<int>.filled(32, 0),
-      ...List<int>.filled(8, 0),
+      ...List<int>.filled(32, 0xaa),
+      ...List<int>.filled(32, 0x72),
+      ...List<int>.filled(32, 0x73),
+      0,
       1,
       ...List<int>.filled(7, 0),
     ]);
@@ -78,11 +80,8 @@ void main() {
       accountId: '0x${'aa' * 32}',
     );
     expect(result.reason, CitizenQrAuthorizationReason.valid);
-    const offset = 32 + 1 + cid.length;
-    expect(
-      result.materializedPayload!.sublist(offset, offset + 32),
-      List<int>.filled(32, 0xaa),
-    );
+    expect(result.materializedPayload, payload);
+    expect(result.walletAccounts, ['0x${'aa' * 32}', '0x${'72' * 32}', '0x${'73' * 32}']);
     final invalid = await encoding.sdk.prepareAccountAuthorization(
       action: CitizenQrActions.citizenOccupy,
       payload: payload.sublist(1),

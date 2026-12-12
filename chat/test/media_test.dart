@@ -1,5 +1,5 @@
 import 'package:citizen_system/auth.dart' show MlsException;
-import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
+import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'package:citizen_chat/frame.dart'
     show EncryptedMessage, EncryptedMessageDeliveryView;
 import 'dart:async';
@@ -722,7 +722,7 @@ void _runRuntimeAttachment() {
           ChatBinding(
             userId: user,
             accountId: account,
-            bindingRevision: 1,
+
             bindingScope: '0x${'44' * 32}',
           ),
         );
@@ -796,7 +796,7 @@ void _runRuntimeAttachment() {
         ChatBinding(
           userId: 'CID-A',
           accountId: account,
-          bindingRevision: 1,
+
           bindingScope: '0x${'44' * 32}',
         ),
       );
@@ -955,7 +955,7 @@ void _runRuntimeAttachment() {
       ChatBinding(
         userId: a.identity.userId,
         accountId: account,
-        bindingRevision: 1,
+
         bindingScope: '0x${'44' * 32}',
       ),
     );

@@ -203,7 +203,7 @@ IdentityBinding _ownerBinding() => IdentityBinding(
   chainId: _originChain,
   cidNumber: 'CN220-CTZN2-100000009-2026',
   accountId: _accountId,
-  bindRev: 1,
+
 );
 const _contact = UserContact(
   cidNumber: _contactCidNumber,
@@ -1804,7 +1804,7 @@ IdentityBinding binding() => IdentityBinding(
   genesisHash: _originHash,
   chainId: _originChain,
   cidNumber: owner,
-  bindRev: 1,
+
   accountId: ownerAccount,
 );
 

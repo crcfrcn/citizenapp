@@ -19,6 +19,7 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
   SquareSession? _session;
   ValueListenable<int>? _revision;
   int _generation = 0;
+  bool _busy = false;
 
   @override
   void didChangeDependencies() {
@@ -59,12 +60,13 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
 
   Future<void> _open(CreatorView view) async {
     final session = _session;
-    if (session == null) return;
+    if (session == null || _busy) return;
     final owner = widget.creator;
     final generation = _generation;
-    final period =
+    final payment = view.payment;
+    final action =
         await showModalBottomSheet<
-          ({CreatorTier? tier, BillingPeriod? period})
+          ({String operation, CreatorTier? tier, BillingPeriod? period})
         >(
           context: context,
           builder: (context) => SafeArea(
@@ -80,19 +82,36 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
                       '已付至 ${DateTime.fromMillisecondsSinceEpoch(view.subscription!['paid_until'] as int).toLocal()}',
                     ),
                   ),
-                if (view.pending != null)
+                if (payment != null)
                   ListTile(
-                    title: const Text('待办理 · 撤销申请'),
-                    onTap: () =>
-                        Navigator.pop(context, (tier: null, period: null)),
+                    title: Text(payment.canPay ? '继续付款' : payment.statusLabel),
+                    onTap: payment.terminal
+                        ? null
+                        : () => Navigator.pop(context, (
+                            operation: 'pay',
+                            tier: null,
+                            period: null,
+                          )),
                   ),
-                if (view.pending == null && view.subscription?['renew'] == true)
+                if (payment?.canPay == true)
+                  ListTile(
+                    title: const Text('撤回待办'),
+                    onTap: () => Navigator.pop(context, (
+                      operation: 'withdraw',
+                      tier: null,
+                      period: null,
+                    )),
+                  ),
+                if (view.subscription?['renew'] == true)
                   ListTile(
                     title: const Text('取消续订'),
-                    onTap: () =>
-                        Navigator.pop(context, (tier: null, period: null)),
+                    onTap: () => Navigator.pop(context, (
+                      operation: 'cancel',
+                      tier: null,
+                      period: null,
+                    )),
                   ),
-                if (view.pending == null)
+                if (!view.hasPending)
                   for (final tier in view.plan.tiers)
                     for (final entry in tier.prices.entries)
                       ListTile(
@@ -101,6 +120,7 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
                           '${formatFen(BigInt.from(entry.value))} 元',
                         ),
                         onTap: () => Navigator.pop(context, (
+                          operation: 'subscribe',
                           tier: tier,
                           period: entry.key,
                         )),
@@ -109,24 +129,52 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
             ),
           ),
         );
-    if (!mounted || generation != _generation || period == null) return;
+    if (!mounted || generation != _generation || action == null) return;
+    setState(() => _busy = true);
     try {
-      if (period.tier case final tier?) {
-        await _service.begin(session, owner, view.plan, tier, period.period!);
-      } else {
-        await _service.cancel(session, owner);
+      CitizenPayment? order;
+      switch (action.operation) {
+        case 'subscribe':
+          order = await _service.begin(
+            session,
+            owner,
+            view.plan,
+            action.tier!,
+            action.period!,
+          );
+        case 'pay':
+          order = payment;
+        case 'withdraw':
+          await _service.withdraw(session, owner, payment!.id);
+        case 'cancel':
+          await _service.cancel(session, owner);
       }
-      if (mounted && generation == _generation) _refresh();
-    } on Object catch (error) {
       if (!mounted || generation != _generation) return;
-      final message = switch (error) {
-        SquareApiException(errorCode: 'payment_revocation_required') =>
-          '后续扣款授权待撤销，原已付权益保留',
-        _ => '创作者订阅操作未完成，请重试',
-      };
+      if (order?.canPay == true) {
+        final paid = await continueCitizenPayment(
+          context: context,
+          session: session,
+          eligibleWallets: view.wallets,
+          order: order!,
+          post: (action, body) =>
+              _service.paymentRequest(session, owner, action, body),
+        );
+        if (mounted && generation == _generation) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(paid.statusLabel)));
+        }
+      }
+    } on Object {
+      if (!mounted || generation != _generation) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ).showSnackBar(const SnackBar(content: Text('创作者订阅操作未完成，请重试')));
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        if (generation == _generation) _refresh();
+      }
     }
   }
 
@@ -138,14 +186,14 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
       if (view == null ||
           view.plan.tiers.isEmpty &&
               view.subscription == null &&
-              view.pending == null) {
+              view.payment == null) {
         return const SizedBox.shrink();
       }
       return TextButton(
-        onPressed: () => _open(view),
+        onPressed: _busy ? null : () => _open(view),
         child: Text(
-          view.pending != null
-              ? '待办理'
+          view.hasPending
+              ? view.payment!.statusLabel
               : view.active
               ? '订阅管理'
               : '订阅',

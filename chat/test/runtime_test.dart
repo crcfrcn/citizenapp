@@ -99,7 +99,7 @@ void _registerMlsBoundary() {
       bindingScope: 'synthetic',
       chainId: 'fixture-chain',
       userId: 'user-a',
-      bindingRevision: 1,
+
       accountId: 'account-a',
       displayName: 'A',
     );
@@ -153,7 +153,7 @@ void _registerMlsBoundary() {
       bindingScope: 'synthetic',
       chainId: 'fixture-chain',
       userId: 'user-a',
-      bindingRevision: 1,
+
       accountId: 'account-a',
       displayName: 'A',
     );
@@ -200,7 +200,7 @@ void _registerMlsBoundary() {
           '0x'
           '1111111111111111111111111111111111111111111111111111111111111111',
       userId: 'CN220-CTZN2-100000001-2026',
-      bindingRevision: 1,
+
       accountId:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     );
@@ -367,7 +367,7 @@ class _Current implements CurrentUserContext {
       genesisHash: testMlsGenesisHash,
       chainId: 'fixture-chain',
       cidNumber: testMlsCidNumber,
-      bindRev: 1,
+
       accountId: testMlsAccountId,
     ),
   );
@@ -861,7 +861,7 @@ ChatRuntimeAccount _accountRuntimeIdentity({
   bindingScope: domain,
   chainId: 'fixture-chain',
   userId: user,
-  bindingRevision: revision,
+
   accountId: account ?? _hex(0x11),
   displayName: '合成测试账户',
 );
@@ -953,7 +953,7 @@ void _runRuntimeLifecycle() {
         bindingScope: 'example',
         chainId: 'fixture-chain',
         userId: 'user',
-        bindingRevision: 1,
+
         accountId: 'account',
         displayName: 'User',
       ),
@@ -1051,7 +1051,7 @@ const _accountRuntimeSync = ChatRuntimeAccount(
   bindingScope:
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   userId: 'user-a',
-  bindingRevision: 1,
+
   accountId: 'account-a',
   displayName: 'A',
 );
@@ -1540,7 +1540,7 @@ ChatContent _media({bool incoming = false}) {
 ChatBinding get _binding => ChatBinding(
   userId: _accountRuntimeSync.userId,
   accountId: _accountRuntimeSync.accountId,
-  bindingRevision: _accountRuntimeSync.bindingRevision,
+
   bindingScope: _accountRuntimeSync.bindingScope,
 );
 Future<ChatBindingFenceToken> _seedMedia(
@@ -1649,7 +1649,7 @@ void _runRuntimeSync() {
         bindingScope: _accountRuntimeSync.bindingScope,
         chainId: 'fixture-chain',
         userId: _accountRuntimeSync.userId,
-        bindingRevision: 1,
+
         accountId: '0x${'b' * 64}',
         displayName: 'A',
       );
@@ -1732,7 +1732,7 @@ void _runRuntimeSync() {
       ChatBinding(
         userId: host.account.userId,
         accountId: host.account.accountId,
-        bindingRevision: host.account.bindingRevision,
+
         bindingScope: host.account.bindingScope,
       ),
     );
@@ -1838,7 +1838,7 @@ void _runRuntimeSync() {
             ChatBinding(
               userId: _accountRuntimeSync.userId,
               accountId: _accountRuntimeSync.accountId,
-              bindingRevision: 2,
+
               bindingScope: _accountRuntimeSync.bindingScope,
             ),
           );
@@ -1850,7 +1850,7 @@ void _runRuntimeSync() {
                 ? 'other'
                 : _accountRuntimeSync.bindingScope,
             userId: changed == 'user' ? 'user-b' : _accountRuntimeSync.userId,
-            bindingRevision: _accountRuntimeSync.bindingRevision,
+
             accountId: changed == 'account'
                 ? 'account-b'
                 : _accountRuntimeSync.accountId,
@@ -1886,7 +1886,7 @@ void _runRuntimeSync() {
       bindingScope: _accountRuntimeSync.bindingScope,
       chainId: 'fixture-chain',
       userId: _accountRuntimeSync.userId,
-      bindingRevision: _accountRuntimeSync.bindingRevision,
+
       accountId: payer,
       displayName: _accountRuntimeSync.displayName,
     );
@@ -2017,7 +2017,7 @@ void _runRuntimeSync() {
       bindingScope: 'changed',
       chainId: 'fixture-chain',
       userId: 'user-a',
-      bindingRevision: 2,
+
       accountId: 'account-a',
       displayName: 'A',
     );
@@ -2835,7 +2835,7 @@ void _runRuntimeSync() {
           chainId: 'fixture-chain',
           bindingScope: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           userId: 'user-a',
-          bindingRevision: 2,
+
           accountId: 'account-a',
           displayName: 'A',
         );
@@ -2871,7 +2871,7 @@ void _runRuntimeSync() {
       bindingScope:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       userId: 'user-a',
-      bindingRevision: 2,
+
       accountId: 'account-a',
       displayName: 'A',
     );

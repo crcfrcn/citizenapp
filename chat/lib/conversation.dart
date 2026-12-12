@@ -1123,7 +1123,6 @@ typedef ChatOwner = ({
   String genesisHash,
   String cidNumber,
   String accountId,
-  int bindRev,
 });
 ChatOwner? _chatOwner(CurrentUser? user) {
   final binding = user?.binding;
@@ -1133,7 +1132,6 @@ ChatOwner? _chatOwner(CurrentUser? user) {
           genesisHash: binding.genesisHash,
           cidNumber: binding.cidNumber,
           accountId: binding.accountId,
-          bindRev: binding.bindRev,
         );
 }
 

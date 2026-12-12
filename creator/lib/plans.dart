@@ -1,7 +1,15 @@
 part of 'creator.dart';
 
 class CreatorPage extends StatefulWidget {
-  const CreatorPage({super.key, this.service});
+  const CreatorPage({
+    super.key,
+    this.service,
+    this.onSubscribe,
+    this.membershipBadge,
+  });
+  final Future<void> Function()? onSubscribe;
+  final Widget Function(BuildContext, String level, String cidNumber)?
+  membershipBadge;
   final CreatorService? service;
 
   @override
@@ -11,10 +19,13 @@ class CreatorPage extends StatefulWidget {
 class _CreatorPageState extends State<CreatorPage> {
   late final CreatorService _service = widget.service ?? CreatorService();
   ValueListenable<int>? _revision;
-  Future<CreatorPageData>? _result;
+  Future<CreatorPageData?>? _result;
   SquareSession? _session;
   int _generation = 0;
   bool _saving = false;
+  bool _membershipResolved = false;
+  String? _memberLevel;
+  String? _memberCid;
 
   @override
   void didChangeDependencies() {
@@ -34,24 +45,54 @@ class _CreatorPageState extends State<CreatorPage> {
     if (!mounted) return;
     setState(() {
       _session = null;
+      _membershipResolved = false;
+      _memberLevel = null;
+      _memberCid = null;
       _result = _load(++_generation);
     });
   }
 
-  Future<CreatorPageData> _load(int generation) async {
-    final session = await CreatorHost.current?.session(context);
-    if (session == null) throw const FormatException('请先登录公民服务');
-    final result = await _service.load(session);
-    if (mounted && generation == _generation) _session = session;
-    return result;
+  Future<CreatorPageData?> _load(int generation) async {
+    try {
+      final session = await CreatorHost.current?.session(context);
+      if (session == null || !mounted || generation != _generation) return null;
+      if (widget.onSubscribe != null || widget.membershipBadge != null) {
+        unawaited(_loadMembership(session, generation));
+      }
+      final result = await _service.load(session);
+      if (mounted && generation == _generation) _session = session;
+      return result;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _loadMembership(SquareSession session, int generation) async {
+    try {
+      final level = await _service.loadMemberLevel(session);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _membershipResolved = true;
+        _memberLevel = level;
+        _memberCid = session.cidNumber;
+      });
+    } on Object {
+      // 档位与人数独立加载。
+    }
+  }
+
+  Future<void> _openMembership() async {
+    await widget.onSubscribe?.call();
+    if (mounted) _refresh();
   }
 
   Future<void> _edit(CreatorPlan plan, CreatorTier? existing) async {
     final session = _session;
     if (session == null || _saving) return;
     final generation = _generation;
-    final edit = await showDialog<_TierEdit>(
+    final edit = await showModalBottomSheet<_TierEdit>(
       context: context,
+      isScrollControlled: true,
       builder: (_) => _TierEditor(tier: existing),
     );
     if (!mounted || generation != _generation || edit == null) return;
@@ -84,66 +125,548 @@ class _CreatorPageState extends State<CreatorPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('创作者')),
-    body: FutureBuilder<CreatorPageData>(
+    appBar: AppBar(
+      title: Text(Language.of(context).uiCreator930),
+      actions: [
+        if ((_memberLevel, _memberCid) case (
+          final level?,
+          final cid?,
+        ) when widget.membershipBadge != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Center(child: widget.membershipBadge!(context, level, cid)),
+          )
+        else
+          TextButton(
+            key: const ValueKey('creator-subscribe'),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.success),
+            onPressed: _membershipResolved && widget.onSubscribe != null
+                ? _openMembership
+                : null,
+            child: Text(Language.of(context).uiSubscribe),
+          ),
+      ],
+    ),
+    body: FutureBuilder<CreatorPageData?>(
       future: _result,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final data = snapshot.data;
-        if (data == null) {
-          return Center(
-            child: TextButton(
-              onPressed: _refresh,
-              child: const Text('创作者信息暂不可用，重试'),
-            ),
-          );
-        }
-        final plan = data.plan;
-        return RefreshIndicator(
-          onRefresh: () async {
-            _refresh();
-            try {
-              await _result;
-            } on Object {
-              /* 页面展示读取失败。 */
-            }
-          },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              ListTile(
-                title: const Text('有效订阅者'),
-                trailing: Text('${data.activeCount}'),
-              ),
-              for (final tier in plan.tiers)
-                ListTile(
-                  title: Text(tier.name),
-                  subtitle: Text(
-                    tier.prices.entries
-                        .map(
-                          (e) =>
-                              '${formatFen(BigInt.from(e.value))} 元／${e.key.label}',
-                        )
-                        .join(' · '),
-                  ),
-                  trailing: const Icon(Icons.edit_outlined),
-                  onTap: _saving ? null : () => _edit(plan, tier),
-                ),
-              ListTile(
-                leading: const Icon(Icons.add),
-                title: const Text('新增会员档位'),
-                onTap: _saving || plan.tiers.length >= 10
-                    ? null
-                    : () => _edit(plan, null),
-              ),
-            ],
-          ),
+        final finished = snapshot.connectionState == ConnectionState.done;
+        final data = finished ? snapshot.data : null;
+        final plan = data?.plan;
+        final canManage = _session != null && !_saving;
+        return _activeView(
+          plan,
+          data?.activeCount,
+          loadFailed: finished && data == null,
+          canManage: canManage,
         );
       },
     ),
   );
+
+  Widget _activeView(
+    CreatorPlan? plan,
+    int? subscriberCount, {
+    required bool loadFailed,
+    required bool canManage,
+  }) {
+    final tiers = plan?.tiers ?? const <CreatorTier>[];
+    final onCreate = canManage && plan != null ? () => _edit(plan, null) : null;
+    return RefreshIndicator(
+      onRefresh: () async {
+        _refresh();
+        await _result;
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          _CreatorOverviewCard(
+            subscriberCount: subscriberCount,
+            membershipActive: _memberLevel != null,
+          ),
+          if (loadFailed) ...[
+            SizedBox(height: AppLayout.scaledValue(12)),
+            _inlineError(),
+          ],
+          SizedBox(height: AppLayout.scaledValue(16)),
+          if (tiers.isEmpty)
+            _emptyTiers(resolved: plan != null, onCreate: onCreate)
+          else ...[
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppLayout.scaledValue(2),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    Language.of(context).uiMyMemberProfile,
+                    style: TextStyle(
+                      fontSize: AppLayout.scaledValue(14),
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${tiers.length} / 10',
+                    style: TextStyle(
+                      fontSize: AppLayout.scaledValue(12),
+                      color: AppTheme.textTertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: AppLayout.scaledValue(12)),
+            for (final tier in tiers) ...[
+              _CreatorTierCard(
+                tier: tier,
+                onEdit: canManage ? () => _edit(plan!, tier) : null,
+              ),
+              SizedBox(height: AppLayout.scaledValue(12)),
+            ],
+            _addTierButton(tiers.length >= 10, onCreate: onCreate),
+          ],
+          SizedBox(height: AppLayout.scaledValue(16)),
+          _subscribersEntry(
+            subscriberCount ?? 0,
+            resolved: subscriberCount != null,
+            enabled: canManage && subscriberCount != null,
+          ),
+          SizedBox(height: AppLayout.scaledValue(14)),
+          Center(
+            child: Text(
+              '价格以公民币结算 · 订阅款进入公民付收款账户',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppLayout.scaledValue(11),
+                color: AppTheme.textTertiary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyTiers({
+    required bool resolved,
+    required VoidCallback? onCreate,
+  }) {
+    return Container(
+      decoration: AppTheme.cardDecoration(),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppLayout.scaledValue(16),
+        vertical: AppLayout.scaledValue(24),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: AppLayout.scaledValue(52),
+            height: AppLayout.scaledValue(52),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppTheme.primary.withAlpha(24),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            ),
+            child: Icon(
+              Icons.storefront_outlined,
+              size: AppLayout.scaledValue(26),
+              color: AppTheme.primary,
+            ),
+          ),
+          SizedBox(height: AppLayout.scaledValue(12)),
+          Text(
+            resolved
+                ? Language.of(context).noMembershipTiersYet
+                : Language.of(context).membershipTiers,
+            style: TextStyle(
+              fontSize: AppLayout.scaledValue(15),
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          SizedBox(height: AppLayout.scaledValue(6)),
+          Text(
+            resolved
+                ? Language.of(context).createYourFirstMembership
+                : Language.of(context).createAndManageYour,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: AppLayout.scaledValue(13),
+              height: 1.5,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          SizedBox(height: AppLayout.scaledValue(16)),
+          FilledButton.icon(
+            onPressed: onCreate,
+            icon: Icon(Icons.add, size: AppLayout.scaledValue(19)),
+            label: Text(Language.of(context).uiCreateMembershipProfile),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _addTierButton(bool atMax, {required VoidCallback? onCreate}) {
+    final enabled = onCreate != null;
+    return InkWell(
+      onTap: atMax ? null : onCreate,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: AppLayout.scaledValue(12)),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(
+            color: !enabled || atMax ? AppTheme.border : AppTheme.primary,
+            width: 1.5,
+            style: BorderStyle.solid,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.add,
+              size: AppLayout.scaledValue(18),
+              color: !enabled || atMax
+                  ? AppTheme.textTertiary
+                  : AppTheme.primary,
+            ),
+            SizedBox(width: AppLayout.scaledValue(6)),
+            Text(
+              atMax
+                  ? Language.of(context).youHaveReachedThe('10')
+                  : Language.of(context).addAMembershipTier,
+              style: TextStyle(
+                fontSize: AppLayout.scaledValue(14),
+                fontWeight: FontWeight.w600,
+                color: !enabled || atMax
+                    ? AppTheme.textTertiary
+                    : AppTheme.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _subscribersEntry(
+    int count, {
+    required bool resolved,
+    required bool enabled,
+  }) {
+    return InkWell(
+      onTap: enabled
+          ? () => ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(Language.of(context).uiSubscriberDetailsWillBe),
+              ),
+            )
+          : null,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      child: Container(
+        decoration: AppTheme.cardDecoration(),
+        padding: EdgeInsets.symmetric(
+          horizontal: AppLayout.scaledValue(14),
+          vertical: AppLayout.scaledValue(13),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: AppLayout.scaledValue(30),
+              height: AppLayout.scaledValue(30),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppTheme.info.withAlpha(24),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: Icon(
+                Icons.group_outlined,
+                size: AppLayout.scaledValue(17),
+                color: AppTheme.info,
+              ),
+            ),
+            SizedBox(width: AppLayout.scaledValue(10)),
+            Expanded(
+              child: Text(
+                Language.of(context).uiWhoSubscribedToMe,
+                style: TextStyle(
+                  fontSize: AppLayout.scaledValue(14),
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ),
+            Text(
+              resolved ? Language.of(context).people((count).toString()) : '--',
+              style: TextStyle(
+                fontSize: AppLayout.scaledValue(13),
+                color: AppTheme.textSecondary,
+              ),
+            ),
+            SizedBox(width: AppLayout.scaledValue(4)),
+            Icon(
+              Icons.chevron_right,
+              size: AppLayout.scaledValue(20),
+              color: AppTheme.textTertiary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _inlineError() {
+    return Container(
+      decoration: AppTheme.cardDecoration(),
+      padding: EdgeInsets.all(AppLayout.scaledValue(14)),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: AppTheme.textTertiary),
+          SizedBox(width: AppLayout.scaledValue(10)),
+          Expanded(
+            child: Text(
+              '创作者信息暂不可用',
+              style: TextStyle(
+                fontSize: AppLayout.scaledValue(13),
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+          OutlinedButton(
+            onPressed: _refresh,
+            child: Text(Language.of(context).retry),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CreatorOverviewCard extends StatelessWidget {
+  const _CreatorOverviewCard({
+    required this.subscriberCount,
+    this.membershipActive = false,
+  });
+
+  final int? subscriberCount;
+  final bool membershipActive;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
+      padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: AppLayout.scaled(context, 26),
+                height: AppLayout.scaled(context, 26),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withAlpha(24),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                ),
+                child: Icon(
+                  Icons.storefront_outlined,
+                  size: AppLayout.scaled(context, 16),
+                  color: AppTheme.primary,
+                ),
+              ),
+              SizedBox(width: AppLayout.scaled(context, 8)),
+              Text(
+                Language.of(context).uiMyCreatorMembership,
+                style: TextStyle(
+                  fontSize: AppLayout.scaled(context, 14),
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: AppLayout.scaled(context, 8),
+                  vertical: AppLayout.scaled(context, 2),
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withAlpha(24),
+                  borderRadius: BorderRadius.circular(
+                    AppLayout.scaledValue(20),
+                  ),
+                ),
+                child: Text(
+                  membershipActive
+                      ? Language.of(context).active
+                      : Language.of(context).uiCreator930,
+                  style: TextStyle(
+                    fontSize: AppLayout.scaled(context, 11),
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: AppLayout.scaled(context, 12)),
+          Row(
+            children: [
+              Expanded(
+                child: _stat(
+                  '已登记订阅人数',
+                  subscriberCount?.toString() ?? '--',
+                  AppTheme.primary,
+                ),
+              ),
+              SizedBox(width: AppLayout.scaled(context, 12)),
+              Expanded(child: _stat('预计月收入', '--', AppTheme.gold)),
+            ],
+          ),
+          SizedBox(height: AppLayout.scaled(context, 10)),
+          Text(
+            '预计月收入暂未提供',
+            style: TextStyle(
+              fontSize: AppLayout.scaled(context, 11),
+              color: AppTheme.textTertiary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(String label, String value, Color valueColor) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppLayout.scaledValue(12),
+        vertical: AppLayout.scaledValue(10),
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: AppLayout.scaledValue(12),
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          SizedBox(height: AppLayout.scaledValue(2)),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: AppLayout.scaledValue(24),
+              fontWeight: FontWeight.w700,
+              color: valueColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// 展示创作者单个档位、各周期开关和价格及编辑入口。 / Display the creator's single gear, each cycle switch and price and editing entrance.
+
+/// 单个会员档卡：档名 + 月/季/年价格 pill（未开启周期灰显「未设」）+ 编辑入口。 / Single member file card: file name + monthly/quarterly/annual price pill (unopened cycle gray display "not set") + editing entrance.
+class _CreatorTierCard extends StatelessWidget {
+  const _CreatorTierCard({required this.tier, required this.onEdit});
+
+  final CreatorTier tier;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: AppTheme.cardDecoration(),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppLayout.scaled(context, 14),
+        vertical: AppLayout.scaled(context, 13),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tier.name.isEmpty
+                      ? Language.of(context).unnamedTier
+                      : tier.name,
+                  style: TextStyle(
+                    fontSize: AppLayout.scaled(context, 15),
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              InkWell(
+                onTap: onEdit,
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                child: Padding(
+                  padding: EdgeInsets.all(AppLayout.scaledValue(4)),
+                  child: Icon(
+                    Icons.edit_outlined,
+                    size: AppLayout.scaled(context, 18),
+                    color: onEdit == null
+                        ? AppTheme.textTertiary
+                        : AppTheme.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: AppLayout.scaled(context, 10)),
+          Wrap(
+            spacing: AppLayout.scaled(context, 8),
+            runSpacing: AppLayout.scaled(context, 8),
+            children: BillingPeriod.values.map(_pricePill).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pricePill(BillingPeriod period) {
+    final fen = tier.prices[period];
+    final has = fen != null;
+    final short = switch (period) {
+      BillingPeriod.monthly => '月',
+      BillingPeriod.quarterly => '季',
+      BillingPeriod.yearly => '年',
+    };
+    final label = has
+        ? '$short ${formatFen(BigInt.from(fen), group: false, trimZeros: true)} 元'
+        : '$short 未设';
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppLayout.scaledValue(10),
+        vertical: AppLayout.scaledValue(4),
+      ),
+      decoration: BoxDecoration(
+        color: has ? AppTheme.primary.withAlpha(20) : AppTheme.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: AppLayout.scaledValue(12),
+          color: has ? AppTheme.primary : AppTheme.textTertiary,
+        ),
+      ),
+    );
+  }
 }
 
 class _TierEdit {
@@ -165,10 +688,18 @@ class _TierEditorState extends State<_TierEditor> {
     for (final period in BillingPeriod.values)
       period: TextEditingController(
         text: switch (widget.tier?.prices[period]) {
-          final int price => formatFen(BigInt.from(price), group: false),
+          final int price => formatFen(
+            BigInt.from(price),
+            group: false,
+            trimZeros: true,
+          ),
           _ => '',
         },
       ),
+  };
+  late final _enabled = {
+    for (final period in BillingPeriod.values)
+      period: widget.tier?.prices.containsKey(period) == true,
   };
   String? _error;
 
@@ -185,13 +716,8 @@ class _TierEditorState extends State<_TierEditor> {
     final name = _name.text.trim();
     final prices = <BillingPeriod, int>{};
     for (final entry in _prices.entries) {
-      final input = entry.value.text.trim();
-      if (input.isEmpty) continue;
-      final match = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$').firstMatch(input);
-      final price = match == null
-          ? null
-          : BigInt.parse(match[1]!) * BigInt.from(100) +
-                BigInt.parse((match[2] ?? '').padRight(2, '0'));
+      if (_enabled[entry.key] != true) continue;
+      final price = parseFen(entry.value.text.trim());
       if (price == null ||
           price <= BigInt.zero ||
           price > BigInt.from(9007199254740991)) {
@@ -213,62 +739,176 @@ class _TierEditorState extends State<_TierEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.tier == null ? '新增会员档位' : '编辑会员档位'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _name,
-            maxLength: 20,
-            decoration: const InputDecoration(labelText: '档位名称'),
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: AppLayout.scaled(context, 38),
+                    height: AppLayout.scaled(context, 4),
+                    decoration: BoxDecoration(
+                      color: AppTheme.border,
+                      borderRadius: BorderRadius.circular(
+                        AppLayout.scaledValue(4),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: AppLayout.scaled(context, 14)),
+                Text(
+                  widget.tier == null
+                      ? Language.of(context).addAMembershipTier
+                      : Language.of(context).editMembershipTier,
+                  style: TextStyle(
+                    fontSize: AppLayout.scaled(context, 16),
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                SizedBox(height: AppLayout.scaled(context, 14)),
+                Text(
+                  Language.of(context).uiMemberFileName,
+                  style: TextStyle(
+                    fontSize: AppLayout.scaled(context, 12),
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                SizedBox(height: AppLayout.scaled(context, 6)),
+                TextField(
+                  controller: _name,
+                  maxLength: 20,
+                  decoration: InputDecoration(
+                    hintText: Language.of(context).uiLikeAHardcoreFan,
+                    counterText: '',
+                  ),
+                ),
+                SizedBox(height: AppLayout.scaled(context, 14)),
+                Row(
+                  children: [
+                    Text(
+                      Language.of(context).uiSubscriptionPeriodAndPrice,
+                      style: TextStyle(
+                        fontSize: AppLayout.scaled(context, 12),
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      Language.of(context).uiOnlyPartOfThe,
+                      style: TextStyle(
+                        fontSize: AppLayout.scaled(context, 12),
+                        color: AppTheme.textTertiary,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: AppLayout.scaled(context, 8)),
+                for (final period in BillingPeriod.values) _periodRow(period),
+                if (_error case final error?) Text(error),
+                SizedBox(height: AppLayout.scaled(context, 18)),
+                FilledButton(
+                  onPressed: _save,
+                  child: Text(
+                    MaterialLocalizations.of(context).saveButtonLabel,
+                  ),
+                ),
+                if (widget.tier != null) ...[
+                  SizedBox(height: AppLayout.scaled(context, 6)),
+                  Center(
+                    child: TextButton(
+                      onPressed: _confirmDelete,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.danger,
+                      ),
+                      child: Text(Language.of(context).uiDeleteThisFile),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-          for (final entry in _prices.entries)
-            TextField(
-              controller: entry.value,
+        ),
+      ),
+    );
+  }
+
+  Widget _periodRow(BillingPeriod period) {
+    final enabled = _enabled[period] ?? false;
+    return Padding(
+      padding: EdgeInsets.only(bottom: AppLayout.scaledValue(10)),
+      child: Row(
+        children: [
+          Switch(
+            value: enabled,
+            onChanged: (value) => setState(() => _enabled[period] = value),
+          ),
+          SizedBox(width: AppLayout.scaledValue(4)),
+          SizedBox(
+            width: AppLayout.scaledValue(34),
+            child: Text(
+              "每${period.label}",
+              style: TextStyle(
+                fontSize: AppLayout.scaledValue(14),
+                color: AppTheme.textPrimary,
+              ),
+            ),
+          ),
+          SizedBox(width: AppLayout.scaledValue(8)),
+          Expanded(
+            child: TextField(
+              controller: _prices[period],
+              enabled: enabled,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
               decoration: InputDecoration(
-                labelText: '${entry.key.label}价（元，留空表示关闭）',
+                suffixText: Language.of(context).uiYuan547,
+                hintText: '0.00',
+                isDense: true,
               ),
             ),
-          if (_error case final error?) Text(error),
+          ),
         ],
       ),
-    ),
-    actions: [
-      if (widget.tier != null)
-        TextButton(
-          onPressed: () async {
-            final confirmed = await showDialog<bool>(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                title: const Text('删除档位？'),
-                content: const Text('已有订阅者的权益持续到已付期限。'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: const Text('取消'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                    child: const Text('删除'),
-                  ),
-                ],
-              ),
-            );
-            if (confirmed == true && context.mounted)
-              Navigator.pop(context, const _TierEdit(null));
-          },
-          child: const Text('删除档位'),
-        ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+    );
+  }
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(Language.of(dialogContext).uiDeleteThisFile),
+        content: Text(Language.of(dialogContext).uiUsersWhoHaveSubscribed),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).cancelButtonLabel,
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
+            child: Text(
+              MaterialLocalizations.of(dialogContext).deleteButtonTooltip,
+            ),
+          ),
+        ],
       ),
-      FilledButton(onPressed: _save, child: const Text('保存')),
-    ],
-  );
+    );
+    if (confirmed == true && mounted)
+      Navigator.pop(context, const _TierEdit(null));
+  }
 }

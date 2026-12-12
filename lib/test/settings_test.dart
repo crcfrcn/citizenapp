@@ -72,7 +72,7 @@ class _Identity extends Fake implements CurrentUserContext {
             genesisHash: '0x${'ab' * 32}',
             cidNumber: cid,
             accountId: testMlsAccountId,
-            bindRev: 1,
+
           ),
   );
 }

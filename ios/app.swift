@@ -1187,7 +1187,6 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case "cancelOnchainTransfer": try await sdk.cancelOnchainTransfer(data(a, "request")); return nil
     case "getOnchainTransferRecord": return try wire(await sdk.getOnchainTransferRecord(data(a, "request")))
     case "prepareTransaction": return try wire(await sdk.prepareTransaction(sourceAccountID: data(a, "sourceAccountId"), callData: data(a, "callData")))
-    case "prepareCitizenAppSubscription": return try wire(await sdk.prepareCitizenPay(data(a, "request")))
     case "cancelPreparedTransaction": try sdk.cancelPreparedTransaction(preparationID: text(a, "preparationId")); return nil
     case "executePreparedTransaction": return try wire(await sdk.executePreparedTransaction(preparationID: text(a, "preparationId")))
     case "consumePreparedTransactionQrResponse": return try wire(await sdk.consumePreparedTransactionQrResponse(executionID: text(a, "executionId"), response: text(a, "response")))
@@ -1316,6 +1315,12 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       case .completed(let account, let hash, let revision): return try wire(["currentDefaultAccountId": account, "payloadHash": hash, "committedRevision": revision] as [String: Any])
       case .externalPending(let account, let hash, let transport, let expires, let session, let request): return try wire(["currentDefaultAccountId": account, "payloadHash": hash, "transport": transport, "expiresAt": expires, "sessionId": session, "transportRequest": request] as [String: Any])
       }
+    case let value as CitizenQRAuthorization:
+      return try wire(["reason": value.reason, "genesisHash": value.genesisHash as Any,
+        "cidNumber": value.cidNumber as Any, "currentAccountId": value.currentAccountID as Any,
+        "slot": value.slot.map(Int.init) as Any, "walletAccounts": value.walletAccounts as Any,
+        "newAccountId": value.newAccountID as Any, "expiresAt": value.expiresAt.map(String.init) as Any,
+        "materializedPayload": value.materializedPayload as Any] as [String: Any])
     case let value as CitizenQRDocument:
       var result: [String: Any] = ["kind": value.kind, "canonicalText": value.canonicalText, "algorithmHint": value.algorithmHint as Any, "currentAccountId": value.currentAccountID as Any, "currentAccountSignature": value.currentAccountSignature as Any, "signRequest": value.signRequest as Any]
       switch value.content {
@@ -1331,7 +1336,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     let name = String(describing: type(of: value))
     let enums: Set<String> = ["CitizenSDKLifecycle", "CitizenFinality", "CitizenCapabilityName", "CitizenCapabilityReason", "CitizenWalletOrigin", "CitizenWalletSignMode", "CitizenWalletInputReason", "CitizenQRScanPurpose", "CitizenQRAuthorizationReason", "CitizenTransactionResolution", "CitizenTransactionHistoryStatus", "CitizenExecutionStatus"]
     if enums.contains(name) { return String(describing: value).replacingOccurrences(of: "ID", with: "Id") }
-    let types: Set<String> = ["CitizenBlockRef", "CitizenChainSyncStatus", "CitizenBlockHeader", "CitizenBlockBody", "CitizenRuntimeContext", "CitizenChainState", "CitizenCapabilityStatus", "CitizenSDKCapabilities", "CitizenAccountBalance", "CitizenAccountNonce", "CitizenFeeSnapshot", "CitizenFeeEstimate", "CitizenWalletAccount", "CitizenWalletProfile", "CitizenWalletStateAccount", "CitizenWalletCleanupTargets", "CitizenWalletDiagnostic", "CitizenWalletState", "CitizenPreparedTransaction", "CitizenTransactionExternalSigningPending", "CitizenTransactionExecutionCompleted", "CitizenTransactionHistoryRecord", "CitizenTransactionHistoryPage", "CitizenWalletInputValidation", "CitizenQRScanResult", "CitizenQRPreview", "CitizenQRAuthorization", "Profile", "Frame", "CitizenQRImage", "CitizenExecution"]
+    let types: Set<String> = ["CitizenBlockRef", "CitizenChainSyncStatus", "CitizenBlockHeader", "CitizenBlockBody", "CitizenRuntimeContext", "CitizenChainState", "CitizenCapabilityStatus", "CitizenSDKCapabilities", "CitizenAccountBalance", "CitizenAccountNonce", "CitizenFeeSnapshot", "CitizenFeeEstimate", "CitizenWalletAccount", "CitizenWalletProfile", "CitizenWalletStateAccount", "CitizenWalletCleanupTargets", "CitizenWalletDiagnostic", "CitizenWalletState", "CitizenPreparedTransaction", "CitizenTransactionExternalSigningPending", "CitizenTransactionExecutionCompleted", "CitizenTransactionHistoryRecord", "CitizenTransactionHistoryPage", "CitizenWalletInputValidation", "CitizenQRScanResult", "CitizenQRPreview", "Profile", "Frame", "CitizenQRImage", "CitizenExecution"]
     guard types.contains(name) else { throw CitizenSDKError(.integrity, "Unknown SDK public value") }
     // 白名单只包含上述公开值类型；不反射受控资源或秘密对象。
     var result: [String: Any] = [:]

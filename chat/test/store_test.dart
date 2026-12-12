@@ -24,14 +24,14 @@ void _registerChatStoreIdentityIsolation() {
       bindingScope:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       userId: 'CID-A',
-      bindingRevision: 1,
+
       accountId: 'account-a',
     );
     const next = ChatBinding(
       bindingScope:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       userId: 'CID-A',
-      bindingRevision: 2,
+
       accountId: 'account-b',
     );
     final a = ChatStore(), b = ChatStore.withIndependentBindingGateForTest();
@@ -46,21 +46,21 @@ void _registerChatStoreIdentityIsolation() {
           bindingScope:
               '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           userId: 'CID-B',
-          bindingRevision: 2,
+
           accountId: 'account-b',
         ),
       ),
       throwsStateError,
     );
-    await expectLater(a.convergeFinalizedBinding(first), throwsStateError);
+
   });
 
   test('服务端恢复身份可继续使用登记链历史，旧写入门闩失效', () async {
     const scope = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     const prior = ChatBinding(bindingScope: scope, userId: 'CID-A',
-        bindingRevision: 4, accountId: 'account-a');
+        accountId: 'account-a');
     const recovered = ChatBinding(bindingScope: scope, userId: 'CID-A',
-        bindingRevision: 0, accountId: 'account-a');
+        accountId: 'account-b');
     final store = ChatStore();
     final old = await store.activateBindingFence(prior);
     final current = await store.convergeFinalizedBinding(recovered);
@@ -70,7 +70,7 @@ void _registerChatStoreIdentityIsolation() {
     expect((await store.convergeFinalizedBinding(recovered)).generation, current.generation);
     await expectLater(store.convergeFinalizedBinding(const ChatBinding(
       bindingScope: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-      userId: 'CID-A', bindingRevision: 0, accountId: 'account-a',
+      userId: 'CID-A', accountId: 'account-a',
     )), throwsStateError);
   });
 
@@ -90,7 +90,7 @@ void _registerChatStoreSystemProtection() {
         bindingScope:
             '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
         userId: cid,
-        bindingRevision: 1,
+
         accountId: account,
       ),
     );
@@ -203,7 +203,7 @@ const _binding = ChatBinding(
   bindingScope:
       '0x4242424242424242424242424242424242424242424242424242424242424242',
   userId: _ownerUserIdStorageRoute,
-  bindingRevision: 1,
+
   accountId: _accountId,
 );
 
@@ -339,14 +339,14 @@ const _testBinding = ChatBinding(
   bindingScope:
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   userId: _ownerUserIdStorageStore,
-  bindingRevision: 1,
+
   accountId: _aliceAccountId,
 );
 const _nextBinding = ChatBinding(
   bindingScope:
       '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   userId: _ownerUserIdStorageStore,
-  bindingRevision: 2,
+
   accountId: _nextAccountId,
 );
 
@@ -356,7 +356,6 @@ const _physicalColumns = <String, Set<String>>{
   'conversation': {
     'id',
     'owner_id',
-    'bind_rev',
     'account_id',
     'conversation_id',
     'peer_id',
@@ -370,7 +369,6 @@ const _physicalColumns = <String, Set<String>>{
   'message': {
     'id',
     'owner_id',
-    'bind_rev',
     'account_id',
     'message_id',
     'conversation_id',
@@ -446,7 +444,6 @@ const _physicalColumns = <String, Set<String>>{
   'fence': {
     'id',
     'owner_id',
-    'bind_rev',
     'account_id',
     'bind_scope',
     'fence_rev',
@@ -878,7 +875,6 @@ void _registerStore() {
         await isar.chatConversationEntitys.put(
           ChatConversationEntity()
             ..ownerUserId = _ownerUserIdStorageStore
-            ..bindingRevision = 1
             ..accountId = _aliceAccountId
             ..conversationId = 'pin-$i'
             ..peerUserId = _bobUserId
@@ -890,7 +886,6 @@ void _registerStore() {
       await isar.chatConversationEntitys.put(
         ChatConversationEntity()
           ..ownerUserId = _carolUserId
-          ..bindingRevision = 1
           ..accountId = _aliceAccountId
           ..conversationId = 'pin-1'
           ..peerUserId = _bobUserId

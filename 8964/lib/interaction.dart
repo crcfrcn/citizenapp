@@ -1779,7 +1779,7 @@ class SquareNotificationsPageState extends State<SquareNotificationsPage>
       if (!_isCurrent(request, owner)) return;
       final state = page;
       if (!Notify.valid(state, owner.cidNumber) ||
-          state['bind_rev'] != owner.bindRev) {
+          state['account_id'] != owner.accountId) {
         throw const FormatException('互动列表状态无效');
       }
       final merged = {

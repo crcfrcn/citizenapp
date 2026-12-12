@@ -219,7 +219,6 @@ mixin _DeletionApi on _SessionApi {
       'is_ok',
       'cid_number',
       'account_id',
-      'bind_rev',
       'deletion_id',
       'state',
     };
@@ -230,7 +229,6 @@ mixin _DeletionApi on _SessionApi {
         receipt['is_ok'] != true ||
         receipt['cid_number'] != binding.cidNumber ||
         receipt['account_id'] != binding.accountId ||
-        receipt['bind_rev'] != binding.bindRev ||
         !const {'absent', 'pending', 'complete'}.contains(state) ||
         (state == 'absent'
             ? id != null
@@ -267,7 +265,6 @@ mixin _DeletionApi on _SessionApi {
       'nonce_id',
       'cid_number',
       'account_id',
-      'bind_rev',
       'chain_scope',
       'service_origin',
       'expires_at',
@@ -282,7 +279,6 @@ mixin _DeletionApi on _SessionApi {
         challenge['token_purpose'] != purpose ||
         challenge['cid_number'] != binding.cidNumber ||
         challenge['account_id'] != binding.accountId ||
-        challenge['bind_rev'] != binding.bindRev ||
         challenge['chain_scope'] != binding.genesisHash ||
         challenge['service_origin'] != baseUri.origin ||
         id is! String ||
@@ -310,7 +306,6 @@ mixin _DeletionApi on _SessionApi {
     bytes.add(hexToBytes(binding.genesisHash));
     string(binding.cidNumber);
     bytes.add(citizenAccountIdBytes(binding.accountId));
-    u64(binding.bindRev);
     bytes.addByte(purpose == 'delete' ? 0 : 1);
     bytes.add(hexToBytes(id));
     u64(expiry);

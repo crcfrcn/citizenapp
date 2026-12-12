@@ -1340,7 +1340,6 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "confirmOnchainTransfer"->future(s.confirmOnchainTransfer(data(a,"request")))
             "cancelOnchainTransfer"->tracked(s.cancelOnchainTransfer(data(a,"request")).thenApply<Any?> { null })
             "getOnchainTransferRecord"->future(s.getOnchainTransferRecord(data(a,"request")))
-            "prepareCitizenAppSubscription"->future(s.prepareCitizenPay(data(a,"request")))
             "cancelPreparedTransaction"->{s.cancelPreparedTransaction(text(a,"preparationId"));ready(null)}
             "executePreparedTransaction"->future(s.executePreparedTransaction(text(a,"preparationId")))
             "consumePreparedTransactionQrResponse"->future(s.consumePreparedTransactionQrResponse(text(a,"executionId"),text(a,"response")))
@@ -1520,7 +1519,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         is String,is Boolean,is ByteArray,is Int,is Double->value
         is Long->value.toString()
         is CitizenU128->value.decimal
-        is CitizenQrAuthorization->mapOf("reason" to wire(value.reason),"genesisHash" to value.genesisHash,"cidNumber" to value.cidNumber,"currentAccountId" to value.currentAccountId,"expectedBindingRevision" to value.expectedBindingRevision?.toString(),"expiresAt" to value.expiresAt?.toString(),"materializedPayload" to value.materializedPayload)
+        is CitizenQrAuthorization->mapOf("reason" to wire(value.reason),"genesisHash" to value.genesisHash,"cidNumber" to value.cidNumber,"currentAccountId" to value.currentAccountId,"slot" to value.slot,"walletAccounts" to value.walletAccounts,"newAccountId" to value.newAccountId,"expiresAt" to value.expiresAt?.toString(),"materializedPayload" to value.materializedPayload)
         is Enum<*>->value.name.lowercase().split('_').mapIndexed {i,s->if(i==0)s else s.replaceFirstChar {it.uppercase()}}.joinToString("")
         is List<*>->value.map {wire(it)}
         is Map<*,*>->value.entries.associate {it.key.toString() to wire(it.value)}

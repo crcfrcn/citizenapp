@@ -160,7 +160,6 @@ void _registerDuress() {
         mlsDeviceRegistrar:
             ({
               required cidNumber,
-              required bindRev,
               required accountId,
               createUser,
               required signBinding,
@@ -195,7 +194,6 @@ void _registerDuress() {
       mlsDeviceRegistrar:
           ({
             required cidNumber,
-            required bindRev,
             required accountId,
             createUser,
             required signBinding,
@@ -320,7 +318,6 @@ void _registerDuress() {
       mlsDeviceRegistrar:
           ({
             required cidNumber,
-            required bindRev,
             required accountId,
             createUser,
             required signBinding,

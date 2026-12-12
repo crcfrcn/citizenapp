@@ -91,27 +91,23 @@ class ChatBinding {
   factory ChatBinding.fromIdentity(IdentityBinding binding) => ChatBinding(
     bindingScope: binding.genesisHash,
     userId: binding.cidNumber,
-    bindingRevision: binding.bindRev,
     accountId: binding.accountId,
   );
   const ChatBinding({
     required this.bindingScope,
     required this.userId,
-    required this.bindingRevision,
     required this.accountId,
   });
 
   final String bindingScope;
   final String userId;
-  final int bindingRevision;
   final String accountId;
 
-  String get id => '$bindingScope|$userId|$bindingRevision|$accountId';
+  String get id => '$bindingScope|$userId|$accountId';
 
   Map<String, Object> toJson() => <String, Object>{
     'binding_scope': bindingScope,
     'user_id': userId,
-    'binding_revision': bindingRevision,
     'account_id': accountId,
   };
 
@@ -121,20 +117,17 @@ class ChatBinding {
         value.keys.toSet().difference(const <String>{
           'binding_scope',
           'user_id',
-          'binding_revision',
           'account_id',
         }).isNotEmpty ||
-        value.length != 4 ||
+        value.length != 3 ||
         value['binding_scope'] is! String ||
         value['user_id'] is! String ||
-        value['binding_revision'] is! int ||
         value['account_id'] is! String) {
       throw const FormatException('聊天公开绑定格式无效');
     }
     final binding = ChatBinding(
       bindingScope: value['binding_scope'] as String,
       userId: value['user_id'] as String,
-      bindingRevision: value['binding_revision'] as int,
       accountId: value['account_id'] as String,
     );
     binding.validate();
@@ -144,7 +137,6 @@ class ChatBinding {
   void validate() {
     if (bindingScope.trim().isEmpty ||
         userId.trim().isEmpty ||
-        bindingRevision < 0 ||
         accountId.trim().isEmpty) {
       throw StateError('聊天公开绑定不完整');
     }
@@ -182,14 +174,12 @@ class ChatRouteRecord {
 class ChatBindingFenceToken {
   const ChatBindingFenceToken({
     required this.ownerUserId,
-    required this.bindingRevision,
     required this.accountId,
     required this.bindingScope,
     required this.generation,
   });
 
   final String ownerUserId;
-  final int bindingRevision;
   final String accountId;
   final String bindingScope;
   final int generation;
@@ -292,7 +282,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         if (existing == null) {
           final row = ChatBindingFenceEntity()
             ..ownerUserId = binding.userId
-            ..bindingRevision = binding.bindingRevision
             ..accountId = binding.accountId
             ..bindingScope = binding.bindingScope
             ..generation = 1
@@ -322,7 +311,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         if (row == null) {
           final created = ChatBindingFenceEntity()
             ..ownerUserId = current.userId
-            ..bindingRevision = current.bindingRevision
             ..accountId = current.accountId
             ..bindingScope = current.bindingScope
             ..generation = 1
@@ -337,13 +325,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         if (row.bindingScope != null && row.bindingScope != current.bindingScope) {
           throw StateError('聊天存储属于其他登记链');
         }
-        // 零值仅是现有存储对服务端恢复身份的兼容表示。代次在这次收口时推进，
-        // 旧 token 和旧队列不可复用，历史会话仍归原登记链。
-        if (row.fenceState == _fenceActive &&
-            current.bindingRevision > 0 &&
-            row.bindingRevision! >= current.bindingRevision) {
-          throw StateError('链上绑定回执已过时');
-        }
+        // 变更钱包时清除暂态队列并推进持久门闩；聊天历史仍归登记链上的原用户。
         await _clearTransientChatStateInTxn(
           isar,
           current.userId,
@@ -355,7 +337,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             .findAll();
         for (final item in conversations) {
           item
-            ..bindingRevision = current.bindingRevision
             ..accountId = current.accountId;
           await isar.chatConversationEntitys.put(item);
         }
@@ -365,12 +346,10 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             .findAll();
         for (final item in messages) {
           item
-            ..bindingRevision = current.bindingRevision
             ..accountId = current.accountId;
           await isar.chatMessageEntitys.put(item);
         }
         row
-          ..bindingRevision = current.bindingRevision
           ..accountId = current.accountId
           ..bindingScope = current.bindingScope
           ..generation = _nextFenceGeneration(row.generation)
@@ -413,7 +392,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     ChatBinding binding,
   ) => ChatBindingFenceToken(
     ownerUserId: binding.userId,
-    bindingRevision: binding.bindingRevision,
     accountId: binding.accountId,
     bindingScope: binding.bindingScope,
     generation: row.generation,
@@ -431,7 +409,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     ChatBinding binding,
   ) =>
       row.ownerUserId == binding.userId &&
-      row.bindingRevision == binding.bindingRevision &&
       row.accountId == binding.accountId &&
       row.bindingScope == binding.bindingScope;
 
@@ -442,19 +419,17 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
 
   static void _validateFence(ChatBindingFenceEntity row) {
     final present = <Object?>[
-      row.bindingRevision,
       row.accountId,
       row.bindingScope,
     ].where((value) => value != null).length;
     if (row.ownerUserId.isEmpty ||
         row.generation <= 0 ||
         row.generation > _maxFenceGeneration ||
-        (present != 0 && present != 3) ||
+        (present != 0 && present != 2) ||
         (row.fenceState != _fenceActive && row.fenceState != _fenceCleared) ||
-        (row.fenceState == _fenceActive && present != 3) ||
-        (present == 3 &&
-            (row.bindingRevision! < 0 ||
-                row.accountId!.isEmpty ||
+        (row.fenceState == _fenceActive && present != 2) ||
+        (present == 2 &&
+            (row.accountId!.isEmpty ||
                 !_bindingScopePattern.hasMatch(row.bindingScope!)))) {
       throw const FormatException('Chat 持久绑定门闩结构损坏');
     }
@@ -473,7 +448,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     _validateFence(row);
     if (row.fenceState != _fenceActive ||
         row.generation != token.generation ||
-        row.bindingRevision != token.bindingRevision ||
         row.accountId != token.accountId ||
         row.bindingScope != token.bindingScope) {
       throw StateError('Chat 绑定 token 已过期');
@@ -502,7 +476,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     return ChatBinding(
       bindingScope: row.bindingScope!,
       userId: ownerUserId,
-      bindingRevision: row.bindingRevision!,
       accountId: row.accountId!,
     );
   });
@@ -523,8 +496,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     required ChatBindingFenceToken bindingToken,
     required ChatBinding binding,
   }) {
-    if (bindingToken.bindingRevision != binding.bindingRevision ||
-        bindingToken.accountId != binding.accountId ||
+    if (bindingToken.accountId != binding.accountId ||
         bindingToken.bindingScope != binding.bindingScope) {
       throw StateError('Chat 公开 binding 与持久 token 不一致');
     }
@@ -587,7 +559,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       final rows = candidates
           .where(
             (row) =>
-                row.bindingRevision == binding.bindingRevision &&
                 row.accountId == binding.accountId,
           )
           .toList(growable: false);
@@ -650,8 +621,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       final row = await isar.chatConversationEntitys
           .getByOwnerUserIdConversationId(ownerUserId, conversationId);
       if (row == null) return;
-      if (row.accountId != token.accountId ||
-          row.bindingRevision != token.bindingRevision) {
+      if (row.accountId != token.accountId) {
         throw StateError('Chat 会话绑定已变化');
       }
       row.isPinned = isPinned;
@@ -741,7 +711,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             ];
       for (final row in candidates) {
         if (row.conversationId != conversationId ||
-            row.bindingRevision != bindingToken.bindingRevision ||
             row.accountId != bindingToken.accountId ||
             row.direction != 'incoming' ||
             row.messageKind != messageKind.name) {
@@ -793,7 +762,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         conversationRows
             .where(
               (row) =>
-                  row.bindingRevision == binding.bindingRevision &&
                   row.accountId == binding.accountId,
             )
             .toList(growable: false)
@@ -843,7 +811,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         conversationRows
             .where(
               (row) =>
-                  row.bindingRevision == binding.bindingRevision &&
                   row.accountId == binding.accountId,
             )
             .toList(growable: false)
@@ -893,7 +860,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         messageId,
       );
       return row != null &&
-          row.bindingRevision == bindingToken.bindingRevision &&
           row.accountId == bindingToken.accountId &&
           row.direction == 'incoming' &&
           row.senderUserId == senderUserId;
@@ -940,7 +906,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       return candidates
           .where(
             (row) =>
-                row.bindingRevision == binding.bindingRevision &&
                 row.accountId == binding.accountId,
           )
           .toList(growable: false);
@@ -1052,7 +1017,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
           await isar.chatBindingFenceEntitys.putByOwnerUserId(
             ChatBindingFenceEntity()
               ..ownerUserId = userId
-              ..bindingRevision = null
               ..accountId = null
               ..bindingScope = null
               ..generation = 1
@@ -1204,7 +1168,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await _putConversationInTxn(
           isar: isar,
           ownerUserId: ownerUserId,
-          bindingRevision: binding.bindingRevision,
           accountId: binding.accountId,
           conversationId: conversationId,
           peerUserId: recipientUserId,
@@ -1216,7 +1179,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await isar.chatMessageEntitys.putByOwnerUserIdMessageId(
           ChatMessageEntity()
             ..ownerUserId = ownerUserId
-            ..bindingRevision = binding.bindingRevision
             ..accountId = binding.accountId
             ..messageId = localMessageId
             ..conversationId = conversationId
@@ -1257,7 +1219,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       return candidates
           .where(
             (row) =>
-                row.bindingRevision == bindingToken.bindingRevision &&
                 row.accountId == bindingToken.accountId &&
                 row.direction == 'outgoing' &&
                 row.messageId.startsWith('pending:') &&
@@ -1345,7 +1306,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
           final pending = await isar.chatMessageEntitys
               .getByOwnerUserIdMessageId(ownerUserId, pendingLocalMessageId);
           if (pending == null ||
-              pending.bindingRevision != binding.bindingRevision ||
               pending.accountId != binding.accountId ||
               pending.direction != 'outgoing' ||
               pending.conversationId != message.conversationId ||
@@ -1359,7 +1319,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await _putConversationInTxn(
           isar: isar,
           ownerUserId: ownerUserId,
-          bindingRevision: binding.bindingRevision,
           accountId: binding.accountId,
           conversationId: message.conversationId,
           peerUserId: message.recipientUserId,
@@ -1371,7 +1330,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await isar.chatMessageEntitys.putByOwnerUserIdMessageId(
           _messageEntity(
             ownerUserId: ownerUserId,
-            bindingRevision: binding.bindingRevision,
             accountId: binding.accountId,
             message: message,
             messageBytes: messageBytes,
@@ -1500,7 +1458,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await _putConversationInTxn(
           isar: isar,
           ownerUserId: ownerUserId,
-          bindingRevision: binding.bindingRevision,
           accountId: binding.accountId,
           conversationId: message.conversationId,
           peerUserId: message.senderUserId,
@@ -1512,7 +1469,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await isar.chatMessageEntitys.putByOwnerUserIdMessageId(
           _messageEntity(
             ownerUserId: ownerUserId,
-            bindingRevision: binding.bindingRevision,
             accountId: binding.accountId,
             message: message,
             messageBytes: messageBytes,
@@ -1616,7 +1572,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             logical == null ||
             logical.payloadJson == null ||
             logical.direction != 'outgoing' ||
-            logical.bindingRevision != bindingToken.bindingRevision ||
             logical.accountId != bindingToken.accountId ||
             logical.messageKind != ChatMessageKind.text.name &&
                 logical.messageKind != ChatMessageKind.sticker.name) {
@@ -1914,7 +1869,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         final shell = conversation ?? ChatConversationEntity();
         shell
           ..ownerUserId = ownerUserId
-          ..bindingRevision = binding.bindingRevision
           ..accountId = binding.accountId
           ..conversationId = groupId
           ..peerUserId = creatorUserId
@@ -2156,7 +2110,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
           final pending = await isar.chatMessageEntitys
               .getByOwnerUserIdMessageId(ownerUserId, pendingLocalMessageId);
           if (pending == null ||
-              pending.bindingRevision != binding.bindingRevision ||
               pending.accountId != binding.accountId ||
               pending.direction != 'outgoing' ||
               pending.conversationId != groupId ||
@@ -2170,7 +2123,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await _touchGroupConversationInTxn(
           isar: isar,
           ownerUserId: ownerUserId,
-          bindingRevision: binding.bindingRevision,
           accountId: binding.accountId,
           groupId: groupId,
           lastMessageSummary: summary,
@@ -2180,7 +2132,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await isar.chatMessageEntitys.putByOwnerUserIdMessageId(
           ChatMessageEntity()
             ..ownerUserId = ownerUserId
-            ..bindingRevision = binding.bindingRevision
             ..accountId = binding.accountId
             ..messageId = logicalMessageId
             ..conversationId = groupId
@@ -2251,7 +2202,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await _touchGroupConversationInTxn(
           isar: isar,
           ownerUserId: ownerUserId,
-          bindingRevision: binding.bindingRevision,
           accountId: binding.accountId,
           groupId: message.conversationId,
           lastMessageSummary: summary,
@@ -2261,7 +2211,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         await isar.chatMessageEntitys.putByOwnerUserIdMessageId(
           _messageEntity(
             ownerUserId: ownerUserId,
-            bindingRevision: binding.bindingRevision,
             accountId: binding.accountId,
             message: message,
             messageBytes: messageBytes,
@@ -2280,7 +2229,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
   Future<void> _touchGroupConversationInTxn({
     required Isar isar,
     required String ownerUserId,
-    required int bindingRevision,
     required String accountId,
     required String groupId,
     required String lastMessageSummary,
@@ -2301,7 +2249,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         existing == null || updatedAtMillis >= existing.updatedAtMillis;
     entity
       ..ownerUserId = ownerUserId
-      ..bindingRevision = bindingRevision
       ..accountId = accountId
       ..conversationId = groupId
       ..peerUserId = existing?.peerUserId ?? group.creatorUserId
@@ -2341,7 +2288,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
   Future<void> _putConversationInTxn({
     required Isar isar,
     required String ownerUserId,
-    required int bindingRevision,
     required String accountId,
     required String conversationId,
     required String peerUserId,
@@ -2360,7 +2306,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         existing == null || updatedAtMillis >= existing.updatedAtMillis;
     entity
       ..ownerUserId = ownerUserId
-      ..bindingRevision = bindingRevision
       ..accountId = accountId
       ..conversationId = conversationId
       ..peerUserId = peerUserId
@@ -2469,7 +2414,6 @@ ChatRouteRecord _routeFromEntity(ChatRouteCacheEntity row) {
 
 ChatMessageEntity _messageEntity({
   required String ownerUserId,
-  required int bindingRevision,
   required String accountId,
   required EncryptedMessage message,
   required List<int> messageBytes,
@@ -2481,7 +2425,6 @@ ChatMessageEntity _messageEntity({
 }) {
   return ChatMessageEntity()
     ..ownerUserId = ownerUserId
-    ..bindingRevision = bindingRevision
     ..accountId = accountId
     ..messageId = message.messageId
     ..conversationId = message.conversationId

@@ -511,10 +511,19 @@ class _ProfilePageState extends State<MyTab> {
   }
 
   void _openCreator() {
-    // 创作者页通过当前用户单源核对账户绑定，再复用共享链缓存。 / The creator page checks the account binding through the current user's single source, and then reuses the shared chain cache.
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => CreatorPage(service: widget.creatorService),
+        builder: (_) => CreatorPage(
+          service: widget.creatorService,
+          onSubscribe: _openMembership,
+          membershipBadge: (context, level, cidNumber) =>
+              MembershipHost.current.badge(
+                key: const ValueKey('creator-membership-badge'),
+                level: level,
+                tooltip: membershipTierName(level) ?? '会员',
+                cidNumber: cidNumber,
+              ),
+        ),
       ),
     );
   }

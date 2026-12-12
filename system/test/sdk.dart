@@ -1527,7 +1527,10 @@ class TestSdkBoundary {
                     ),
                   )
                   as Map;
+          final slot = data['slot'] as int?;
+          final wallets = data['wallet_accounts'] as List<dynamic>?;
           return {
+            'currentAccountId': slot == null ? null : wallets![slot],
             for (final e in data.entries)
               _camel(e.key as String): e.key == 'reason'
                   ? CitizenQrAuthorizationReason.values[e.value as int].name

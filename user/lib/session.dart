@@ -597,6 +597,77 @@ class SquareSessionProvider implements MembershipSessionProvider {
     return current?.binding?.cidNumber;
   }
 
+  /// 身份页只读取服务端用户。仅在主动刷新时使用钱包持有证明恢复本机记录。
+  Future<IdentityBinding?> readServiceUser({bool recover = false}) async {
+    final wallet = await _accountSecurity._getWalletState().result;
+    final account = wallet.defaultAccount;
+    if (account == null) return null;
+    final accountId = account.accountId;
+    final revision = _accountSecurity.revision.value;
+    Future<void> requireCurrent() async {
+      final latest = await _accountSecurity._getWalletState().result;
+      if (latest.defaultAccount?.accountId != accountId ||
+          latest.revision != wallet.revision ||
+          _accountSecurity.revision.value != revision) {
+        throw const AccountSecurityException(
+          '当前用户已变化',
+          code: 'identityChanged',
+        );
+      }
+    }
+
+    IdentityBinding? binding;
+    try {
+      final current = await _currentUser.resolve();
+      if (current?.accountId == accountId) binding = current?.binding;
+    } on FormatException {
+      if (!recover) rethrow;
+    }
+    await requireCurrent();
+    final user = binding?.userIdentity;
+    if (user != null) {
+      try {
+        final session = await _client.ensureSession(
+          accountId: accountId,
+          authentication: _sessionAuthentication,
+          expectedUser: user,
+        );
+        final profile = await _client.fetchUserProfile(
+          cidNumber: user.cidNumber,
+          session: session,
+        );
+        await requireCurrent();
+        if (profile.userIdentity != user) {
+          throw const SquareApiException('服务端用户与当前账户不一致');
+        }
+        return binding;
+      } on MlsAuthenticationException {
+        if (!recover) rethrow;
+      } on SquareApiException catch (error) {
+        if (!recover || (error.statusCode != 401 && error.statusCode != 404)) {
+          rethrow;
+        }
+      }
+    }
+    final lookup = _lookupExistingUser;
+    if (!recover || lookup == null) return null;
+    await requireCurrent();
+    final confirmed = await lookup(accountId);
+    await requireCurrent();
+    if (confirmed == null) return null;
+    if (confirmed.accountId != accountId || confirmed.userIdentity == null) {
+      throw const SquareApiException('服务端用户与当前账户不一致');
+    }
+    if (binding?.userIdentity != confirmed.userIdentity ||
+        binding?.accountId != accountId) {
+      await _accountSecurity._bindings._restore(confirmed, requireCurrent);
+      await requireCurrent();
+      _currentUser.invalidate();
+      _accountSecurity.notifyIdentityBindingChanged();
+    }
+    return confirmed;
+  }
+
   @override
   Future<SquareSession?> ensureSession() => _ensureSession();
 

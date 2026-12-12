@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 // 构造跨业务页面，分派扫码结果和对应跳转。
 
 import 'package:citizen_personal/chain.dart';
@@ -287,9 +288,12 @@ Future<void> _dispatchSignRequest(
             target: IdentityBinding(
               genesisHash: fields['genesis_hash']!,
               cidNumber: fields['cid_number']!,
-              bindRev: int.parse(fields['expected_binding_revision']!) + 1,
               accountId: result.accountId,
             ),
+            expectedAccounts: [
+              fields['account_id']!,
+              ...?fields['backup_accounts']?.split(' / '),
+            ]..[int.parse(fields['slot']!) - 1] = result.accountId,
             expiresAt: request.expiresAt!,
           ),
         );
@@ -327,32 +331,29 @@ Future<void> _completeRegistryBinding({
   required AccountSecurityService accountSecurity,
   required ChatRuntime chatRuntime,
   required IdentityBinding target,
+  required List<String> expectedAccounts,
   required int expiresAt,
 }) async {
   final reader = CitizenIdentityChainReader(chain: chain);
   while (DateTime.now().millisecondsSinceEpoch ~/ 1000 <= expiresAt + 600) {
     try {
       final current = await reader.readBindingByCidNumber(target.cidNumber);
-      if (current?.accountIdText == target.accountId &&
-          current?.bindRev == target.bindRev) {
+      if (current != null && expectedAccounts.contains(target.accountId) &&
+          listEquals(current.accounts.map(citizenAccountIdFromBytes).toList(), expectedAccounts)) {
         await accountSecurity.activateIdentityBinding(
           genesisHash: target.genesisHash,
           cidNumber: target.cidNumber,
-          bindRev: target.bindRev,
+          finalizedAccounts: expectedAccounts,
           accountId: target.accountId,
         );
         await chatRuntime.convergeFinalizedBinding(
           ChatBinding(
             bindingScope: target.genesisHash,
             userId: target.cidNumber,
-            bindingRevision: target.bindRev,
             accountId: target.accountId,
           ),
         );
         accountSecurity.notifyIdentityBindingChanged();
-        return;
-      }
-      if (current != null && current.bindRev > target.bindRev) {
         return;
       }
     } catch (_) {

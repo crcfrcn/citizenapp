@@ -412,7 +412,6 @@ enum CitizenAccountDerivation {
 /// 公民身份上链确认(对齐 OP_SIGN_CITIZEN_IDENTITY)。 / CITIZENSHIP ON-CHAIN CONFIRMATION (ALIGN OP_SIGN_CITIZEN_IDENTITY).
 const int kOpSignCitizenIdentity = 0x10;
 
-/// 匿名 CID 自助换绑：当前绑定账户对含创世、当前绑定、目标账户、绑定 revision 与 / Anonymous CID self-service binding: the current binding account includes Genesis, current binding, target account, binding revision and
 /// expires_at 的 `CidRebindAuthorization` 授权签名。 / The `CidRebindAuthorization` authorization signature of expires_at.
 const int kOpSignCidRebind = 0x11;
 
@@ -449,7 +448,6 @@ const int kOpSignMlsDeviceBind = 0x1C;
 const int kOpSignSquareAction = 0x1D;
 
 /// 本机默认账户切换：由变化前的原默认账户签署完整目标账户顺序。 / Local default account switching: sign the complete target account order from the original default account before the change.
-/// 只作本机动权校验，不包含 CID/绑定版本，也不提交链。 / It is only for this mobile right verification, does not include CID/binding version, and does not submit the chain.
 const int kOpSignSwitchDefaultAccount = 0x21;
 
 /// 钱包账户签名模式确认：本机私钥签署目标账户、`hot` 模式与一次性挑战。 / Wallet account signature mode confirmation: local private key to sign the target account, `hot` mode and one-time challenge.
@@ -1436,7 +1434,7 @@ final class CitizenRuntimeContext {
           .map(_bytes)
           .toList(growable: false);
 
-  ({Uint8List account, int revision, List<Uint8List> backups})?
+  ({Uint8List account, List<Uint8List> backups})?
   decodeCidBinding(List<Uint8List?> rows) {
     final decoded = jsonDecode(
       utf8.decode(
@@ -1447,7 +1445,6 @@ final class CitizenRuntimeContext {
     final binding = _map(decoded);
     return (
       account: _bytes(binding['account']),
-      revision: int.parse(binding['revision'] as String),
       backups: (binding['backups'] as List).map(_bytes).toList(growable: false),
     );
   }
@@ -2140,7 +2137,9 @@ final class CitizenQrAuthorization {
     this.genesisHash,
     this.cidNumber,
     this.currentAccountId,
-    this.expectedBindingRevision,
+    this.slot,
+    this.walletAccounts,
+    this.newAccountId,
     this.expiresAt,
     Uint8List? materializedPayload,
   }) : materializedPayload = materializedPayload == null
@@ -2150,7 +2149,9 @@ final class CitizenQrAuthorization {
   final String? genesisHash;
   final String? cidNumber;
   final String? currentAccountId;
-  final BigInt? expectedBindingRevision;
+  final int? slot;
+  final List<String?>? walletAccounts;
+  final String? newAccountId;
   final BigInt? expiresAt;
   final Uint8List? materializedPayload;
   bool get isValid => reason == CitizenQrAuthorizationReason.valid;
@@ -2417,6 +2418,31 @@ Uint8List _chainCodec(Map<String, Object> request, [Uint8List? metadata]) =>
       metadata ?? Uint8List(0),
       Uint8List.fromList(utf8.encode(jsonEncode(request))),
     );
+
+/// 校验同一收单订单的公开数据，输出完整审阅载荷或已签 V5。
+Uint8List offlineCitizenPayV5({
+  required String metadataHex,
+  required Map<String, dynamic> quote,
+  required Map<String, dynamic> signing,
+  Uint8List? signature,
+}) => _chainCodec({
+  'op': 'citizen_pay_v5',
+  'quote': {
+    for (final key in const [
+      'payer_cid',
+      'genesis_hash',
+      'recipient_cid',
+      'recipient_account',
+      'institution',
+      'authorization_id',
+      'amount_fen',
+      'expires_at',
+    ])
+      key: quote[key],
+  },
+  'signing': signing,
+  if (signature != null) 'signature': _payloadHex(signature),
+}, _hexBytes(metadataHex));
 
 // App通道的会话引用与公开结果投影。原生SDK仍拥有请求、认证和结果资源。
 class CitizenSdk implements CitizenOnchainTransfers {
@@ -3480,27 +3506,6 @@ class CitizenSdk implements CitizenOnchainTransfers {
     events: events,
     readRecord: () => getOnchainTransferRecord(transfer),
   );
-
-  /// 使用公民付正式请求准备 23:3–5 普通交易。SDK 校验付款链、收款方和签名钱包资格。
-  Future<CitizenPreparedTransaction> prepareCitizenAppSubscription({
-    required String genesisHash,
-    required String signer,
-    required Map<String, Object?> quote,
-  }) async {
-    final request = jsonEncode({
-      'genesisHash': genesisHash,
-      'action': {
-        'op': 'prepareCitizenAppSubscription',
-        'signer': signer,
-        'quote': quote,
-      },
-    });
-    return _readPrepared(
-      await _call('prepareCitizenAppSubscription', {
-        'request': Uint8List.fromList(utf8.encode(request)),
-      }),
-    );
-  }
 
   Future<CitizenPreparedTransaction> prepareTransaction(
     Uint8List sourceAccountId,
@@ -5293,9 +5298,9 @@ extension CitizenQr on CitizenSdk {
       genesisHash: v['genesisHash'] as String?,
       cidNumber: v['cidNumber'] as String?,
       currentAccountId: v['currentAccountId'] as String?,
-      expectedBindingRevision: v['expectedBindingRevision'] == null
-          ? null
-          : _big(v['expectedBindingRevision']),
+      slot: v['slot'] as int?,
+      walletAccounts: (v['walletAccounts'] as List<dynamic>?)?.cast<String?>().toList(growable: false),
+      newAccountId: v['newAccountId'] as String?,
       expiresAt: v['expiresAt'] == null ? null : _big(v['expiresAt']),
       materializedPayload: v['materializedPayload'] == null
           ? null

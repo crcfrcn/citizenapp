@@ -6087,7 +6087,7 @@ void suite104() {
       genesisHash: f.hash(0),
       cidNumber: f.cidA,
       accountId: f.account(1),
-      bindRev: 1,
+
     );
     sessions = _Sessions(binding);
     cache = FakeProfileCache(
@@ -6225,7 +6225,7 @@ void suite104() {
       genesisHash: f.hash(0),
       cidNumber: f.cidB,
       accountId: f.account(2),
-      bindRev: 2,
+
     );
     final fresh = _Api(
       api.result.copyWith(displayName: '新身份结果', profileAt: 12),
@@ -6270,7 +6270,7 @@ void suite104() {
         genesisHash: f.hash(0),
         cidNumber: f.cidB,
         accountId: f.account(2),
-        bindRev: 1,
+
       ),
     );
     api.fail = true;

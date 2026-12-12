@@ -28,7 +28,6 @@ import 'package:flutter_test/flutter_test.dart';
 class CreatorTestUser extends Fake implements CurrentUserContext {
   String ownerAccountId = f.account(1);
   String cidNumber = f.cidA;
-  int bindRev = 1;
   String genesisHash = f.hash(0);
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
@@ -46,7 +45,7 @@ class CreatorTestUser extends Fake implements CurrentUserContext {
       genesisHash: genesisHash,
       accountId: ownerAccountId,
       cidNumber: cidNumber,
-      bindRev: bindRev,
+
     ),
   );
 }

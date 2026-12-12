@@ -8,7 +8,7 @@ import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 import 'dart:ui' as ui;
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
+import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'package:citizen_citizen/directory.dart'
     show
         AdminDivisionStore,

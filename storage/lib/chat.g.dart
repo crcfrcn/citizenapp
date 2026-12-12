@@ -1,7 +1,5 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-// ignore_for_file: experimental_member_use
-
 part of 'chat.dart';
 
 // **************************************************************************
@@ -25,45 +23,44 @@ const ChatConversationEntitySchema = CollectionSchema(
       name: r'account_id',
       type: IsarType.string,
     ),
-    r'bind_rev': PropertySchema(id: 1, name: r'bind_rev', type: IsarType.long),
     r'conversation_id': PropertySchema(
-      id: 2,
+      id: 1,
       name: r'conversation_id',
       type: IsarType.string,
     ),
     r'conversation_kind': PropertySchema(
-      id: 3,
+      id: 2,
       name: r'conversation_kind',
       type: IsarType.string,
     ),
     r'conversation_title': PropertySchema(
-      id: 4,
+      id: 3,
       name: r'conversation_title',
       type: IsarType.string,
     ),
     r'is_pinned': PropertySchema(
-      id: 5,
+      id: 4,
       name: r'is_pinned',
       type: IsarType.bool,
     ),
     r'message_summary': PropertySchema(
-      id: 6,
+      id: 5,
       name: r'message_summary',
       type: IsarType.string,
     ),
     r'owner_id': PropertySchema(
-      id: 7,
+      id: 6,
       name: r'owner_id',
       type: IsarType.string,
     ),
-    r'peer_id': PropertySchema(id: 8, name: r'peer_id', type: IsarType.string),
+    r'peer_id': PropertySchema(id: 7, name: r'peer_id', type: IsarType.string),
     r'unread_count': PropertySchema(
-      id: 9,
+      id: 8,
       name: r'unread_count',
       type: IsarType.long,
     ),
     r'updated_at': PropertySchema(
-      id: 10,
+      id: 9,
       name: r'updated_at',
       type: IsarType.long,
     ),
@@ -162,16 +159,15 @@ void _chatConversationEntitySerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.accountId);
-  writer.writeLong(offsets[1], object.bindingRevision);
-  writer.writeString(offsets[2], object.conversationId);
-  writer.writeString(offsets[3], object.conversationKind);
-  writer.writeString(offsets[4], object.title);
-  writer.writeBool(offsets[5], object.isPinned);
-  writer.writeString(offsets[6], object.lastMessageSummary);
-  writer.writeString(offsets[7], object.ownerUserId);
-  writer.writeString(offsets[8], object.peerUserId);
-  writer.writeLong(offsets[9], object.unreadCount);
-  writer.writeLong(offsets[10], object.updatedAtMillis);
+  writer.writeString(offsets[1], object.conversationId);
+  writer.writeString(offsets[2], object.conversationKind);
+  writer.writeString(offsets[3], object.title);
+  writer.writeBool(offsets[4], object.isPinned);
+  writer.writeString(offsets[5], object.lastMessageSummary);
+  writer.writeString(offsets[6], object.ownerUserId);
+  writer.writeString(offsets[7], object.peerUserId);
+  writer.writeLong(offsets[8], object.unreadCount);
+  writer.writeLong(offsets[9], object.updatedAtMillis);
 }
 
 ChatConversationEntity _chatConversationEntityDeserialize(
@@ -182,17 +178,16 @@ ChatConversationEntity _chatConversationEntityDeserialize(
 ) {
   final object = ChatConversationEntity();
   object.accountId = reader.readString(offsets[0]);
-  object.bindingRevision = reader.readLong(offsets[1]);
-  object.conversationId = reader.readString(offsets[2]);
-  object.conversationKind = reader.readStringOrNull(offsets[3]);
-  object.title = reader.readStringOrNull(offsets[4]);
+  object.conversationId = reader.readString(offsets[1]);
+  object.conversationKind = reader.readStringOrNull(offsets[2]);
+  object.title = reader.readStringOrNull(offsets[3]);
   object.id = id;
-  object.isPinned = reader.readBool(offsets[5]);
-  object.lastMessageSummary = reader.readString(offsets[6]);
-  object.ownerUserId = reader.readString(offsets[7]);
-  object.peerUserId = reader.readString(offsets[8]);
-  object.unreadCount = reader.readLong(offsets[9]);
-  object.updatedAtMillis = reader.readLong(offsets[10]);
+  object.isPinned = reader.readBool(offsets[4]);
+  object.lastMessageSummary = reader.readString(offsets[5]);
+  object.ownerUserId = reader.readString(offsets[6]);
+  object.peerUserId = reader.readString(offsets[7]);
+  object.unreadCount = reader.readLong(offsets[8]);
+  object.updatedAtMillis = reader.readLong(offsets[9]);
   return object;
 }
 
@@ -206,24 +201,22 @@ P _chatConversationEntityDeserializeProp<P>(
     case 0:
       return (reader.readString(offset)) as P;
     case 1:
-      return (reader.readLong(offset)) as P;
-    case 2:
       return (reader.readString(offset)) as P;
+    case 2:
+      return (reader.readStringOrNull(offset)) as P;
     case 3:
       return (reader.readStringOrNull(offset)) as P;
     case 4:
-      return (reader.readStringOrNull(offset)) as P;
-    case 5:
       return (reader.readBool(offset)) as P;
+    case 5:
+      return (reader.readString(offset)) as P;
     case 6:
       return (reader.readString(offset)) as P;
     case 7:
       return (reader.readString(offset)) as P;
     case 8:
-      return (reader.readString(offset)) as P;
-    case 9:
       return (reader.readLong(offset)) as P;
-    case 10:
+    case 9:
       return (reader.readLong(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1001,77 +994,6 @@ extension ChatConversationEntityQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'account_id', value: ''),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatConversationEntity,
-    ChatConversationEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionEqualTo(int value) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'bind_rev', value: value),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatConversationEntity,
-    ChatConversationEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionGreaterThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'bind_rev',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatConversationEntity,
-    ChatConversationEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionLessThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'bind_rev',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatConversationEntity,
-    ChatConversationEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionBetween(
-    int lower,
-    int upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'bind_rev',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-        ),
       );
     });
   }
@@ -2474,20 +2396,6 @@ extension ChatConversationEntityQuerySortBy
   }
 
   QueryBuilder<ChatConversationEntity, ChatConversationEntity, QAfterSortBy>
-  sortByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.asc);
-    });
-  }
-
-  QueryBuilder<ChatConversationEntity, ChatConversationEntity, QAfterSortBy>
-  sortByBindingRevisionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.desc);
-    });
-  }
-
-  QueryBuilder<ChatConversationEntity, ChatConversationEntity, QAfterSortBy>
   sortByConversationId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'conversation_id', Sort.asc);
@@ -2632,20 +2540,6 @@ extension ChatConversationEntityQuerySortThenBy
   thenByAccountIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'account_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<ChatConversationEntity, ChatConversationEntity, QAfterSortBy>
-  thenByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.asc);
-    });
-  }
-
-  QueryBuilder<ChatConversationEntity, ChatConversationEntity, QAfterSortBy>
-  thenByBindingRevisionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.desc);
     });
   }
 
@@ -2800,13 +2694,6 @@ extension ChatConversationEntityQueryWhereDistinct
   }
 
   QueryBuilder<ChatConversationEntity, ChatConversationEntity, QDistinct>
-  distinctByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'bind_rev');
-    });
-  }
-
-  QueryBuilder<ChatConversationEntity, ChatConversationEntity, QDistinct>
   distinctByConversationId({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(
@@ -2902,13 +2789,6 @@ extension ChatConversationEntityQueryProperty
     });
   }
 
-  QueryBuilder<ChatConversationEntity, int, QQueryOperations>
-  bindingRevisionProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'bind_rev');
-    });
-  }
-
   QueryBuilder<ChatConversationEntity, String, QQueryOperations>
   conversationIdProperty() {
     return QueryBuilder.apply(this, (query) {
@@ -2989,64 +2869,63 @@ const ChatMessageEntitySchema = CollectionSchema(
       name: r'account_id',
       type: IsarType.string,
     ),
-    r'bind_rev': PropertySchema(id: 1, name: r'bind_rev', type: IsarType.long),
     r'conversation_id': PropertySchema(
-      id: 2,
+      id: 1,
       name: r'conversation_id',
       type: IsarType.string,
     ),
     r'created_at': PropertySchema(
-      id: 3,
+      id: 2,
       name: r'created_at',
       type: IsarType.long,
     ),
     r'delivery_state': PropertySchema(
-      id: 4,
+      id: 3,
       name: r'delivery_state',
       type: IsarType.string,
     ),
     r'message_bytes': PropertySchema(
-      id: 5,
+      id: 4,
       name: r'message_bytes',
       type: IsarType.string,
     ),
     r'message_direction': PropertySchema(
-      id: 6,
+      id: 5,
       name: r'message_direction',
       type: IsarType.string,
     ),
     r'message_id': PropertySchema(
-      id: 7,
+      id: 6,
       name: r'message_id',
       type: IsarType.string,
     ),
     r'message_kind': PropertySchema(
-      id: 8,
+      id: 7,
       name: r'message_kind',
       type: IsarType.string,
     ),
     r'owner_id': PropertySchema(
-      id: 9,
+      id: 8,
       name: r'owner_id',
       type: IsarType.string,
     ),
     r'payload_json': PropertySchema(
-      id: 10,
+      id: 9,
       name: r'payload_json',
       type: IsarType.string,
     ),
     r'recipient_id': PropertySchema(
-      id: 11,
+      id: 10,
       name: r'recipient_id',
       type: IsarType.string,
     ),
     r'search_tokens': PropertySchema(
-      id: 12,
+      id: 11,
       name: r'search_tokens',
       type: IsarType.stringList,
     ),
     r'sender_id': PropertySchema(
-      id: 13,
+      id: 12,
       name: r'sender_id',
       type: IsarType.string,
     ),
@@ -3164,19 +3043,18 @@ void _chatMessageEntitySerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.accountId);
-  writer.writeLong(offsets[1], object.bindingRevision);
-  writer.writeString(offsets[2], object.conversationId);
-  writer.writeLong(offsets[3], object.createdAtMillis);
-  writer.writeString(offsets[4], object.deliveryState);
-  writer.writeString(offsets[5], object.messageBytesHex);
-  writer.writeString(offsets[6], object.direction);
-  writer.writeString(offsets[7], object.messageId);
-  writer.writeString(offsets[8], object.messageKind);
-  writer.writeString(offsets[9], object.ownerUserId);
-  writer.writeString(offsets[10], object.payloadJson);
-  writer.writeString(offsets[11], object.recipientUserId);
-  writer.writeStringList(offsets[12], object.searchTokens);
-  writer.writeString(offsets[13], object.senderUserId);
+  writer.writeString(offsets[1], object.conversationId);
+  writer.writeLong(offsets[2], object.createdAtMillis);
+  writer.writeString(offsets[3], object.deliveryState);
+  writer.writeString(offsets[4], object.messageBytesHex);
+  writer.writeString(offsets[5], object.direction);
+  writer.writeString(offsets[6], object.messageId);
+  writer.writeString(offsets[7], object.messageKind);
+  writer.writeString(offsets[8], object.ownerUserId);
+  writer.writeString(offsets[9], object.payloadJson);
+  writer.writeString(offsets[10], object.recipientUserId);
+  writer.writeStringList(offsets[11], object.searchTokens);
+  writer.writeString(offsets[12], object.senderUserId);
 }
 
 ChatMessageEntity _chatMessageEntityDeserialize(
@@ -3187,20 +3065,19 @@ ChatMessageEntity _chatMessageEntityDeserialize(
 ) {
   final object = ChatMessageEntity();
   object.accountId = reader.readString(offsets[0]);
-  object.bindingRevision = reader.readLong(offsets[1]);
-  object.conversationId = reader.readString(offsets[2]);
-  object.createdAtMillis = reader.readLong(offsets[3]);
-  object.deliveryState = reader.readString(offsets[4]);
+  object.conversationId = reader.readString(offsets[1]);
+  object.createdAtMillis = reader.readLong(offsets[2]);
+  object.deliveryState = reader.readString(offsets[3]);
   object.id = id;
-  object.messageBytesHex = reader.readString(offsets[5]);
-  object.direction = reader.readString(offsets[6]);
-  object.messageId = reader.readString(offsets[7]);
-  object.messageKind = reader.readString(offsets[8]);
-  object.ownerUserId = reader.readString(offsets[9]);
-  object.payloadJson = reader.readStringOrNull(offsets[10]);
-  object.recipientUserId = reader.readString(offsets[11]);
-  object.searchTokens = reader.readStringList(offsets[12]) ?? [];
-  object.senderUserId = reader.readString(offsets[13]);
+  object.messageBytesHex = reader.readString(offsets[4]);
+  object.direction = reader.readString(offsets[5]);
+  object.messageId = reader.readString(offsets[6]);
+  object.messageKind = reader.readString(offsets[7]);
+  object.ownerUserId = reader.readString(offsets[8]);
+  object.payloadJson = reader.readStringOrNull(offsets[9]);
+  object.recipientUserId = reader.readString(offsets[10]);
+  object.searchTokens = reader.readStringList(offsets[11]) ?? [];
+  object.senderUserId = reader.readString(offsets[12]);
   return object;
 }
 
@@ -3214,11 +3091,11 @@ P _chatMessageEntityDeserializeProp<P>(
     case 0:
       return (reader.readString(offset)) as P;
     case 1:
-      return (reader.readLong(offset)) as P;
-    case 2:
       return (reader.readString(offset)) as P;
-    case 3:
+    case 2:
       return (reader.readLong(offset)) as P;
+    case 3:
+      return (reader.readString(offset)) as P;
     case 4:
       return (reader.readString(offset)) as P;
     case 5:
@@ -3230,14 +3107,12 @@ P _chatMessageEntityDeserializeProp<P>(
     case 8:
       return (reader.readString(offset)) as P;
     case 9:
-      return (reader.readString(offset)) as P;
-    case 10:
       return (reader.readStringOrNull(offset)) as P;
-    case 11:
+    case 10:
       return (reader.readString(offset)) as P;
-    case 12:
+    case 11:
       return (reader.readStringList(offset) ?? []) as P;
-    case 13:
+    case 12:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -4055,61 +3930,6 @@ extension ChatMessageEntityQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'account_id', value: ''),
-      );
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterFilterCondition>
-  bindingRevisionEqualTo(int value) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'bind_rev', value: value),
-      );
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterFilterCondition>
-  bindingRevisionGreaterThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'bind_rev',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterFilterCondition>
-  bindingRevisionLessThan(int value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'bind_rev',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterFilterCondition>
-  bindingRevisionBetween(
-    int lower,
-    int upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'bind_rev',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-        ),
       );
     });
   }
@@ -5870,20 +5690,6 @@ extension ChatMessageEntityQuerySortBy
   }
 
   QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterSortBy>
-  sortByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.asc);
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterSortBy>
-  sortByBindingRevisionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.desc);
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterSortBy>
   sortByConversationId() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'conversation_id', Sort.asc);
@@ -6051,20 +5857,6 @@ extension ChatMessageEntityQuerySortThenBy
   thenByAccountIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'account_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterSortBy>
-  thenByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.asc);
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QAfterSortBy>
-  thenByBindingRevisionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.desc);
     });
   }
 
@@ -6246,13 +6038,6 @@ extension ChatMessageEntityQueryWhereDistinct
   }
 
   QueryBuilder<ChatMessageEntity, ChatMessageEntity, QDistinct>
-  distinctByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'bind_rev');
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, ChatMessageEntity, QDistinct>
   distinctByConversationId({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(
@@ -6361,13 +6146,6 @@ extension ChatMessageEntityQueryProperty
   accountIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'account_id');
-    });
-  }
-
-  QueryBuilder<ChatMessageEntity, int, QQueryOperations>
-  bindingRevisionProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'bind_rev');
     });
   }
 
@@ -20762,24 +20540,23 @@ const ChatBindingFenceEntitySchema = CollectionSchema(
       name: r'account_id',
       type: IsarType.string,
     ),
-    r'bind_rev': PropertySchema(id: 1, name: r'bind_rev', type: IsarType.long),
     r'bind_scope': PropertySchema(
-      id: 2,
+      id: 1,
       name: r'bind_scope',
       type: IsarType.string,
     ),
     r'fence_rev': PropertySchema(
-      id: 3,
+      id: 2,
       name: r'fence_rev',
       type: IsarType.long,
     ),
     r'fence_state': PropertySchema(
-      id: 4,
+      id: 3,
       name: r'fence_state',
       type: IsarType.string,
     ),
     r'owner_id': PropertySchema(
-      id: 5,
+      id: 4,
       name: r'owner_id',
       type: IsarType.string,
     ),
@@ -20844,11 +20621,10 @@ void _chatBindingFenceEntitySerialize(
   Map<Type, List<int>> allOffsets,
 ) {
   writer.writeString(offsets[0], object.accountId);
-  writer.writeLong(offsets[1], object.bindingRevision);
-  writer.writeString(offsets[2], object.bindingScope);
-  writer.writeLong(offsets[3], object.generation);
-  writer.writeString(offsets[4], object.fenceState);
-  writer.writeString(offsets[5], object.ownerUserId);
+  writer.writeString(offsets[1], object.bindingScope);
+  writer.writeLong(offsets[2], object.generation);
+  writer.writeString(offsets[3], object.fenceState);
+  writer.writeString(offsets[4], object.ownerUserId);
 }
 
 ChatBindingFenceEntity _chatBindingFenceEntityDeserialize(
@@ -20859,12 +20635,11 @@ ChatBindingFenceEntity _chatBindingFenceEntityDeserialize(
 ) {
   final object = ChatBindingFenceEntity();
   object.accountId = reader.readStringOrNull(offsets[0]);
-  object.bindingRevision = reader.readLongOrNull(offsets[1]);
-  object.bindingScope = reader.readStringOrNull(offsets[2]);
-  object.generation = reader.readLong(offsets[3]);
-  object.fenceState = reader.readString(offsets[4]);
+  object.bindingScope = reader.readStringOrNull(offsets[1]);
+  object.generation = reader.readLong(offsets[2]);
+  object.fenceState = reader.readString(offsets[3]);
   object.id = id;
-  object.ownerUserId = reader.readString(offsets[5]);
+  object.ownerUserId = reader.readString(offsets[4]);
   return object;
 }
 
@@ -20878,14 +20653,12 @@ P _chatBindingFenceEntityDeserializeProp<P>(
     case 0:
       return (reader.readStringOrNull(offset)) as P;
     case 1:
-      return (reader.readLongOrNull(offset)) as P;
-    case 2:
       return (reader.readStringOrNull(offset)) as P;
-    case 3:
+    case 2:
       return (reader.readLong(offset)) as P;
-    case 4:
+    case 3:
       return (reader.readString(offset)) as P;
-    case 5:
+    case 4:
       return (reader.readString(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -21350,103 +21123,6 @@ extension ChatBindingFenceEntityQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(
         FilterCondition.greaterThan(property: r'account_id', value: ''),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatBindingFenceEntity,
-    ChatBindingFenceEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionIsNull() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        const FilterCondition.isNull(property: r'bind_rev'),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatBindingFenceEntity,
-    ChatBindingFenceEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionIsNotNull() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        const FilterCondition.isNotNull(property: r'bind_rev'),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatBindingFenceEntity,
-    ChatBindingFenceEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionEqualTo(int? value) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.equalTo(property: r'bind_rev', value: value),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatBindingFenceEntity,
-    ChatBindingFenceEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionGreaterThan(int? value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.greaterThan(
-          include: include,
-          property: r'bind_rev',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatBindingFenceEntity,
-    ChatBindingFenceEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionLessThan(int? value, {bool include = false}) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.lessThan(
-          include: include,
-          property: r'bind_rev',
-          value: value,
-        ),
-      );
-    });
-  }
-
-  QueryBuilder<
-    ChatBindingFenceEntity,
-    ChatBindingFenceEntity,
-    QAfterFilterCondition
-  >
-  bindingRevisionBetween(
-    int? lower,
-    int? upper, {
-    bool includeLower = true,
-    bool includeUpper = true,
-  }) {
-    return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(
-        FilterCondition.between(
-          property: r'bind_rev',
-          lower: lower,
-          includeLower: includeLower,
-          upper: upper,
-          includeUpper: includeUpper,
-        ),
       );
     });
   }
@@ -22196,20 +21872,6 @@ extension ChatBindingFenceEntityQuerySortBy
   }
 
   QueryBuilder<ChatBindingFenceEntity, ChatBindingFenceEntity, QAfterSortBy>
-  sortByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.asc);
-    });
-  }
-
-  QueryBuilder<ChatBindingFenceEntity, ChatBindingFenceEntity, QAfterSortBy>
-  sortByBindingRevisionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.desc);
-    });
-  }
-
-  QueryBuilder<ChatBindingFenceEntity, ChatBindingFenceEntity, QAfterSortBy>
   sortByBindingScope() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'bind_scope', Sort.asc);
@@ -22284,20 +21946,6 @@ extension ChatBindingFenceEntityQuerySortThenBy
   thenByAccountIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'account_id', Sort.desc);
-    });
-  }
-
-  QueryBuilder<ChatBindingFenceEntity, ChatBindingFenceEntity, QAfterSortBy>
-  thenByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.asc);
-    });
-  }
-
-  QueryBuilder<ChatBindingFenceEntity, ChatBindingFenceEntity, QAfterSortBy>
-  thenByBindingRevisionDesc() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addSortBy(r'bind_rev', Sort.desc);
     });
   }
 
@@ -22382,13 +22030,6 @@ extension ChatBindingFenceEntityQueryWhereDistinct
   }
 
   QueryBuilder<ChatBindingFenceEntity, ChatBindingFenceEntity, QDistinct>
-  distinctByBindingRevision() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addDistinctBy(r'bind_rev');
-    });
-  }
-
-  QueryBuilder<ChatBindingFenceEntity, ChatBindingFenceEntity, QDistinct>
   distinctByBindingScope({bool caseSensitive = true}) {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'bind_scope', caseSensitive: caseSensitive);
@@ -22434,13 +22075,6 @@ extension ChatBindingFenceEntityQueryProperty
   accountIdProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'account_id');
-    });
-  }
-
-  QueryBuilder<ChatBindingFenceEntity, int?, QQueryOperations>
-  bindingRevisionProperty() {
-    return QueryBuilder.apply(this, (query) {
-      return query.addPropertyName(r'bind_rev');
     });
   }
 

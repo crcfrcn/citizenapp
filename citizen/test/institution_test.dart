@@ -1674,7 +1674,6 @@ class Chain extends TestChainReads {
   }) {
     final account = Uint8List.fromList(List.filled(32, owner));
     put('Identity', 'AccountIdByCid', [text(who)], account);
-    put('Identity', 'BindingRevisionByCid', [text(who)], uint(owner, 8));
     put(
       'Identity',
       'CidRegistry',
@@ -1973,7 +1972,6 @@ void _registerServiceTests() {
   }
   for (final missing in [
     'AccountIdByCid',
-    'BindingRevisionByCid',
     'CidRegistry',
   ]) {
     test('缺少$missing不授予钱包资格', () async {

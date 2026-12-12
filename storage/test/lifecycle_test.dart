@@ -242,7 +242,6 @@ const _chatColumns = <String, Set<String>>{
   'conversation': {
     'id',
     'owner_id',
-    'bind_rev',
     'account_id',
     'conversation_id',
     'peer_id',
@@ -256,7 +255,6 @@ const _chatColumns = <String, Set<String>>{
   'message': {
     'id',
     'owner_id',
-    'bind_rev',
     'account_id',
     'message_id',
     'conversation_id',
@@ -332,7 +330,6 @@ const _chatColumns = <String, Set<String>>{
   'fence': {
     'id',
     'owner_id',
-    'bind_rev',
     'account_id',
     'bind_scope',
     'fence_rev',

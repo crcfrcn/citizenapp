@@ -46,7 +46,6 @@ class ChatRuntimeAccount {
     required this.bindingScope,
     required this.chainId,
     required this.userId,
-    required this.bindingRevision,
     required this.accountId,
     required this.displayName,
   });
@@ -55,7 +54,6 @@ class ChatRuntimeAccount {
   final String bindingScope;
   final String chainId;
   final String userId;
-  final int bindingRevision;
   final String accountId;
   final String displayName;
   ServiceUserIdentity get userIdentity => ServiceUserIdentity(
@@ -1669,7 +1667,6 @@ class ChatRuntime {
       bindingScope: user.genesisHash,
       chainId: user.chainId,
       userId: user.cidNumber,
-      bindingRevision: binding.bindRev,
       accountId: binding.accountId,
       displayName: defaultAccount.name,
     );
@@ -2472,7 +2469,6 @@ class ChatRuntime {
     ChatBindingFenceToken right,
   ) =>
       left.ownerUserId == right.ownerUserId &&
-      left.bindingRevision == right.bindingRevision &&
       left.accountId == right.accountId &&
       left.bindingScope == right.bindingScope &&
       left.generation == right.generation;
@@ -2480,9 +2476,11 @@ class ChatRuntime {
   Future<ChatBindingFenceToken> _convergeBindingFence(
     ChatRuntimeAccount account,
   ) {
+    final generation = _accountGenerations[account.accountId] ?? 0;
     return _runUserFileMutation(
       userId: account.userId,
       operation: () async {
+        await _requireCurrentAccount(account, generation);
         final token = await _store.convergeFinalizedBinding(
           _bindingForAccount(account),
         );
@@ -2694,19 +2692,16 @@ class ChatRuntime {
   ) {
     return _attachmentDirectoryForBinding(
       userId: bindingToken.ownerUserId,
-      bindingRevision: bindingToken.bindingRevision,
       accountId: bindingToken.accountId,
     );
   }
 
   Future<Directory> _attachmentDirectoryForBinding({
     required String userId,
-    required int bindingRevision,
     required String accountId,
   }) async {
     final bindingDirectory = await _bindingDirectory(
       userId: userId,
-      bindingRevision: bindingRevision,
       accountId: accountId,
     );
     return Directory('${bindingDirectory.path}/attachments');
@@ -2743,6 +2738,10 @@ class ChatRuntime {
       userId: current.userId,
       operation: () async {
         _ensureActive();
+        final observed = await _readAccount(expectedAccountId: current.accountId);
+        if (observed.userId != current.userId || observed.bindingScope != current.bindingScope) {
+          throw StateError('聊天账户已变化，不能采用迟到的绑定结果');
+        }
         final token = await _store.convergeFinalizedBinding(current);
         await _store.validateBindingFenceToken(token);
         _blockedAccountIds.remove(current.accountId);
@@ -2752,7 +2751,6 @@ class ChatRuntime {
 
   Future<Directory> _bindingDirectory({
     required String userId,
-    required int bindingRevision,
     required String accountId,
   }) async {
     _ensureActive();
@@ -3095,7 +3093,6 @@ class ChatRuntime {
     _ensureActive();
     final current = await _readAccount(expectedAccountId: account.accountId);
     if (current.userId != account.userId ||
-        current.bindingRevision != account.bindingRevision ||
         current.bindingScope != account.bindingScope ||
         current.hostIndex != account.hostIndex) {
       throw StateError('附件授权期间账户绑定已变化');
@@ -5018,7 +5015,6 @@ class ChatRuntime {
     final previous = _realtimeHubs[account.accountId];
     if (previous != null &&
         (previous.account.userId != account.userId ||
-            previous.account.bindingRevision != account.bindingRevision ||
             previous.account.bindingScope != account.bindingScope ||
             previous.account.hostIndex != account.hostIndex)) {
       await _closeRealtimeHub(previous);
@@ -5801,7 +5797,7 @@ class ChatRuntime {
       return cached;
     }
     final flightKey =
-        '${account.userId}|${account.bindingRevision}|${account.accountId}';
+        '${account.userId}|${account.accountId}';
     final existing = _readyFlights[flightKey];
     if (existing != null) {
       return existing;
@@ -6128,7 +6124,6 @@ class ChatRuntime {
         current.accountId != frozen.accountId ||
         current.userId != frozen.userId ||
         current.bindingScope != frozen.bindingScope ||
-        current.bindingRevision != frozen.bindingRevision ||
         current.hostIndex != frozen.hostIndex) {
       throw StateError(changedMessage);
     }
@@ -6138,7 +6133,6 @@ class ChatRuntime {
       ChatBinding(
         bindingScope: account.bindingScope,
         userId: account.userId,
-        bindingRevision: account.bindingRevision,
         accountId: account.accountId,
       );
 
@@ -6741,7 +6735,7 @@ String _contextKey(
   ChatDevice identity,
   ChatBindingFenceToken bindingToken,
 ) {
-  return '${account.userId}|${account.bindingRevision}|${account.accountId}|'
+  return '${account.userId}|${account.accountId}|'
       '${bindingToken.bindingScope}|${bindingToken.generation}|'
       '${identity.deviceId}';
 }
@@ -6751,7 +6745,7 @@ String _pushRegistrationCacheKey(
   ChatDevice identity,
 ) {
   return '${ChatRuntime._kPushRegistrationPrefix}.'
-      '${_safePath(account.userId)}.${account.bindingRevision}.'
+      '${_safePath(account.userId)}.'
       '${_safePath(account.accountId)}.${_safePath(identity.deviceId)}';
 }
 

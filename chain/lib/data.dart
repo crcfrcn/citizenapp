@@ -149,7 +149,6 @@ Map<String, Object?>? _identityJson(CitizenIdentityChainSnapshot? v) =>
     : {
         'cid': v.cidNumber,
         'account': base64Encode(v.accountId),
-        'rev': v.bindRev,
         'voting': v.votingIdentity == null
             ? null
             : base64Encode(v.votingIdentity!),
@@ -161,14 +160,13 @@ CitizenIdentityChainSnapshot? _identityFrom(dynamic v) {
   if (v == null) {
     return null;
   }
-  final a = base64Decode(v['account'] as String), rev = v['rev'] as int;
-  if (a.length != 32 || rev <= 0) {
+  final a = base64Decode(v['account'] as String);
+  if (a.length != 32) {
     throw const FormatException('绑定无效');
   }
   return CitizenIdentityChainSnapshot(
     cidNumber: v['cid'] as String,
     accountId: a,
-    bindRev: rev,
     votingIdentity: v['voting'] == null
         ? null
         : base64Decode(v['voting'] as String),

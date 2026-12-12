@@ -686,7 +686,7 @@ void suite23() {
     _security.binding = IdentityBinding(
       genesisHash: '0x${'11' * 32}',
       cidNumber: 'GD-CTZN1-8F3A2B',
-      bindRev: 1,
+
       accountId: account.accountId,
     );
     Uint8List voting() {
@@ -722,7 +722,7 @@ void suite23() {
       snapshot: CitizenIdentityChainSnapshot(
         cidNumber: 'GD-CTZN1-8F3A2B',
         accountId: Uint8List.fromList(List.filled(32, 1)),
-        bindRev: 1,
+
         votingIdentity: bytes,
       ),
     );

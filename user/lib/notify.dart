@@ -8,7 +8,6 @@ part of 'user.dart';
 typedef NotificationScope = ({
   String cidNumber,
   String accountId,
-  int bindRev,
   ServiceUserIdentity userIdentity,
   int generation,
 });
@@ -80,7 +79,6 @@ class NotificationListSnapshot {
   final List<Map<String, dynamic>> items;
   String encode(NotificationScope owner) => jsonEncode({
     'account_id': owner.accountId,
-    'bind_rev': owner.bindRev,
     'notice_rev': revision,
     'interaction_sequence': sequence,
     'through': through,
@@ -90,9 +88,8 @@ class NotificationListSnapshot {
   static NotificationListSnapshot decode(String data, NotificationScope owner) {
     final value = jsonDecode(data);
     if (value is! Map<String, dynamic> ||
-        value.length != 7 ||
+        value.length != 6 ||
         value['account_id'] != owner.accountId ||
-        value['bind_rev'] != owner.bindRev ||
         value['notice_rev'] is! int ||
         value['interaction_sequence'] is! int ||
         value['through'] is! int ||
@@ -152,8 +149,7 @@ class Notify extends ChangeNotifier {
   Map<String, dynamic> _state = {};
   String _cidNumber = '', _accountId = '';
   ServiceUserIdentity? _serviceUser;
-  int _bindRev = 0,
-      _generation = 0,
+  int _generation = 0,
       _identityEpoch = 0,
       _resolving = 0,
       _resolved = 0;
@@ -163,7 +159,6 @@ class Notify extends ChangeNotifier {
       : (
           cidNumber: _cidNumber,
           accountId: _accountId,
-          bindRev: _bindRev,
           userIdentity: _serviceUser!,
           generation: _generation,
         );
@@ -222,7 +217,6 @@ class Notify extends ChangeNotifier {
     _clear();
     _cidNumber = '';
     _accountId = '';
-    _bindRev = 0;
     _serviceUser = null;
     notifyListeners();
   }
@@ -232,21 +226,18 @@ class Notify extends ChangeNotifier {
     final user = await _user?.resolve();
     if (epoch != _identityEpoch) return false;
     final cidNumber = user?.cidNumber ?? '',
-        accountId = user?.accountId ?? '',
-        bindRev = user?.bindRev ?? 0;
+        accountId = user?.accountId ?? '';
     final serviceUser = user?.binding?.userIdentity;
     final changed =
         serviceUser != _serviceUser ||
         cidNumber != _cidNumber ||
-        accountId != _accountId ||
-        bindRev != _bindRev;
+        accountId != _accountId;
     if (sequence < _resolved && changed) return false;
     if (sequence > _resolved) _resolved = sequence;
     if (changed) {
       _clear();
       _cidNumber = cidNumber;
       _accountId = accountId;
-      _bindRev = bindRev;
       _serviceUser = serviceUser;
       notifyListeners();
     }
@@ -286,13 +277,13 @@ class Notify extends ChangeNotifier {
         if (value is Map<String, dynamic>) value['cid_number'] = row.cidNumber;
         if (value is Map<String, dynamic> &&
             value['cid_number'] == owner.cidNumber &&
-            value['bind_rev'] == owner.bindRev) {
+            value['account_id'] == owner.accountId) {
           bindingMatches = true;
           final baseline = valid(value, owner.cidNumber);
           if (baseline) {
             const fields = {
               'cid_number',
-              'bind_rev',
+              'account_id',
               'notice_rev',
               'through',
               'floor',
@@ -367,7 +358,7 @@ class Notify extends ChangeNotifier {
           (user_store.Notice()
             ..cidNumber = owner.cidNumber
             ..stateData = jsonEncode(
-              {..._state, 'bind_rev': owner.bindRev}..remove('cid_number'),
+              {..._state, 'account_id': owner.accountId}..remove('cid_number'),
             ));
       if (!current()) return;
       row.listData = data;
@@ -408,7 +399,7 @@ class Notify extends ChangeNotifier {
           owner = scope!;
       if (value is! Map<String, dynamic> ||
           !valid(value, owner.cidNumber) ||
-          value['bind_rev'] != owner.bindRev) {
+          value['account_id'] != owner.accountId) {
         return;
       }
       await accept(value);
@@ -423,7 +414,7 @@ class Notify extends ChangeNotifier {
   }) async {
     if (!await restore() ||
         !valid(value, _cidNumber) ||
-        value['bind_rev'] != _bindRev) {
+        value['account_id'] != _accountId) {
       return false;
     }
     final owner = scope!;
@@ -448,7 +439,7 @@ class Notify extends ChangeNotifier {
       for (final key in [
         'is_ok',
         'cid_number',
-        'bind_rev',
+        'account_id',
         'notice_rev',
         'square_unread',
         'following_unread',
@@ -488,7 +479,7 @@ class Notify extends ChangeNotifier {
     bool current() => isCurrent(owner);
     await _cacheWriter(
       owner,
-      jsonEncode({..._state, 'bind_rev': owner.bindRev}..remove('cid_number')),
+      jsonEncode({..._state, 'account_id': owner.accountId}..remove('cid_number')),
       jsonEncode(_pending),
       isCurrent: current,
     );
@@ -617,7 +608,7 @@ class Notify extends ChangeNotifier {
           await session.validateCurrent();
           if (!isCurrent(owner) ||
               !valid(value, owner.cidNumber) ||
-              value['bind_rev'] != owner.bindRev) {
+              value['account_id'] != owner.accountId) {
             return;
           }
           await accept(value);
@@ -741,7 +732,7 @@ class Notify extends ChangeNotifier {
           await session.validateCurrent();
           if (!isCurrent(owner)) return;
           if (!valid(value, owner.cidNumber) ||
-              value['bind_rev'] != owner.bindRev) {
+              value['account_id'] != owner.accountId) {
             throw const FormatException('已读回执状态无效');
           }
           // 分批处理中的回执不能消费本机的原始已读意图。 / The receipt in batch processing cannot consume the original read intention of the machine.
@@ -790,7 +781,6 @@ class Notify extends ChangeNotifier {
     _clear();
     _cidNumber = '';
     _accountId = '';
-    _bindRev = 0;
     _serviceUser = null;
     unawaited(_messages?.cancel());
     unawaited(_network?.cancel());

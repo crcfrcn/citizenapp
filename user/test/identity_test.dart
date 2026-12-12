@@ -1247,12 +1247,14 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(service.localReads, 1);
     expect(service.refreshes, 1);
+    expect(service.recoveryRefreshes, 0);
     final refresh = tester.widget<RefreshIndicator>(
       find.byType(RefreshIndicator),
     );
     await refresh.onRefresh();
     await tester.pumpAndSettle();
     expect(service.refreshes, 2);
+    expect(service.recoveryRefreshes, 1);
     expect(visibleCid('CID-2026-0715'), findsOneWidget);
     service.refreshFails = true;
     await refresh.onRefresh();
@@ -1328,6 +1330,41 @@ void suite84() {
     expect(visibleCid('CID-NEW'), findsOneWidget);
     expect(visibleCid(_votingState.cidNumber!), findsNothing);
     expect(service.refreshes, 1);
+  });
+
+  testWidgets('打开和下拉只读取服务端用户，断网保留CID，零链解析', (tester) async {
+    final resolver = _FakeIdentityResolver(null);
+    final sessions = _IdentityPageSession();
+    final current = _PageCurrentUser()..selectedAccountId = _validAccountId;
+    final wallet = _FakeWalletManager((await current.resolve())!.account);
+    final service = MyIdService(
+      getWalletState: wallet.getWalletState,
+      accountSecurity: wallet,
+      currentUserContext: current,
+      identityResolver: resolver,
+      sessionProvider: sessions,
+      badgeSnapshotStore: _EmptyIdentityPageCache(),
+      onChatBindingChanged: (_, {required existingOnly}) async {
+        fail('身份查看不能更新聊天绑定');
+      },
+    );
+    await tester.pumpWidget(
+      TestLanguageApp(home: MyIdPage(myIdService: service)),
+    );
+    await tester.pumpAndSettle();
+    final cid = find.text(formatIdentityCidText(_IdentityPageSession.cid));
+    expect(cid, findsOneWidget);
+    expect(sessions.reads, [false]);
+
+    final refresh = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator),
+    );
+    sessions.offline = true;
+    await refresh.onRefresh();
+    await tester.pumpAndSettle();
+    expect(cid, findsOneWidget);
+    expect(sessions.reads, [false, true]);
+    expect(resolver.reads, 0);
   });
 
   testWidgets('身份页支持下拉刷新', (tester) async {
@@ -1430,7 +1467,7 @@ class _RegisterFlowService extends _FakeMyIdService {
       binding: IdentityBinding(
         genesisHash: registrationContext().chainScope,
         cidNumber: cid,
-        bindRev: 1,
+
         accountId: accountId,
       ),
       blockHash: '0x${'aa' * 32}',
@@ -1473,6 +1510,7 @@ class _FakeMyIdService implements MyIdService {
 
   int localReads = 0;
   int refreshes = 0;
+  int recoveryRefreshes = 0;
   bool refreshFails = false;
   Future<MyIdState>? pending;
 
@@ -1482,6 +1520,12 @@ class _FakeMyIdService implements MyIdService {
     if (refreshFails) throw StateError('测试断网');
     if (pending != null) return pending!;
     return state;
+  }
+
+  @override
+  Future<MyIdState> recoverState() {
+    recoveryRefreshes++;
+    return refreshState();
   }
 
   @override
@@ -1627,7 +1671,7 @@ class _DualRebindPageService extends _FakeMyIdService {
       binding: SelfRebindAuthorizationContext(
         genesisHash: Uint8List(32),
         currentAccountId: state.accounts.first,
-        expectedBindingRevision: BigInt.one,
+
         backups: state.accounts.skip(1).toList(),
       ),
       submitter: state.accounts.last,
@@ -1915,7 +1959,7 @@ class _RegisteredCache implements FinalizedIdentityResolver {
     snapshot: CitizenIdentityChainSnapshot(
       cidNumber: 'CN220-CTZN2-100000001-2026',
       accountId: Uint8List.fromList(List.filled(32, 0x11)),
-      bindRev: 1,
+
       votingIdentity: null,
     ),
   );
@@ -2009,7 +2053,7 @@ class _FlowService implements MyIdService {
       binding: IdentityBinding(
         genesisHash: '0x${'22' * 32}',
         cidNumber: cid,
-        bindRev: 1,
+
         accountId: accountId,
       ),
       chainId: 'fixture-chain',
@@ -2996,7 +3040,7 @@ FinalizedRegistration chainResult() => FinalizedRegistration(
   binding: IdentityBinding(
     genesisHash: registrationContext().chainScope,
     cidNumber: 'CN220-CTZN2-100000001-2026',
-    bindRev: 1,
+
     accountId: registrationContext().accountId,
   ),
   blockHash: '0x${'aa' * 32}',
@@ -3756,7 +3800,6 @@ void suite113() {
     expect(prep.isOccupy, isTrue);
     expect(prep.genesisHash, '0x${'44' * 32}');
     expect(prep.currentAccountId, isNull);
-    expect(prep.expectedBindingRevision, BigInt.zero);
     expect(prep.expiresAt, BigInt.from(_expiresAt));
     expect(prep.account.accountId, '0x${'ab' * 32}');
   });
@@ -3773,7 +3816,6 @@ void suite113() {
     expect(prep.cidNumber, _cid);
     expect(prep.genesisHash, '0x${'44' * 32}');
     expect(prep.currentAccountId, '0x${'55' * 32}');
-    expect(prep.expectedBindingRevision, BigInt.from(7));
     expect(prep.expiresAt, BigInt.from(_expiresAt));
   });
 
@@ -4254,14 +4296,14 @@ CitizenWalletStateAccount account(String id) => CitizenWalletStateAccount(
 const binding = IdentityBinding(
   genesisHash: genesisHash,
   cidNumber: cidNumber,
-  bindRev: 1,
+
   accountId: accountId,
 );
 
 CitizenIdentityChainSnapshot snapshot() => CitizenIdentityChainSnapshot(
   cidNumber: cidNumber,
   accountId: Uint8List.fromList(List<int>.filled(32, 0xaa)),
-  bindRev: 1,
+
   votingIdentity: null,
   candidateIdentity: null,
 );
@@ -4439,7 +4481,7 @@ final _default5 = CitizenWalletStateAccount(
 CitizenIdentityChainSnapshot _anonSnapshot() => CitizenIdentityChainSnapshot(
   cidNumber: 'CID-TEST-0001',
   accountId: Uint8List(32),
-  bindRev: 1,
+
   votingIdentity: null,
   candidateIdentity: null,
 );
@@ -4585,16 +4627,7 @@ void suite79() {
     final chainRpc = _BindingChain(<String, Uint8List>{
       _identityKey('AccountIdByCid', cidScale): accountId,
       _identityKey('CidRegistry', cidScale): _activeCidRecord(),
-      _identityKey('BindingRevisionByCid', cidScale): Uint8List.fromList([
-        2,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-      ]),
+
       _identityKey('CidByAccountId', accountId):
           CitizenIdentityChainReader.encodeBoundedBytes(cidNumber.codeUnits),
     });
@@ -4608,7 +4641,6 @@ void suite79() {
 
     expect(result, isNotNull);
     expect(result!.accountIdText, citizenAccountIdFromBytes(accountId));
-    expect(result.bindRev, 2);
     expect(chainRpc.blockHashes.toSet(), {
       '0x${List<String>.filled(32, '00').join()}',
     });
@@ -4623,16 +4655,7 @@ void suite79() {
     final chainRpc = _BindingChain(<String, Uint8List>{
       _identityKey('AccountIdByCid', cidScale): accountId,
       _identityKey('CidRegistry', cidScale): _activeCidRecord(),
-      _identityKey('BindingRevisionByCid', cidScale): Uint8List.fromList([
-        1,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-      ]),
+
       _identityKey('CidByAccountId', accountId):
           CitizenIdentityChainReader.encodeBoundedBytes('OTHER-CID'.codeUnits),
     });
@@ -4723,16 +4746,7 @@ void suite79() {
         ),
         _identityKey('AccountIdByCid', cidScale): accountId,
         _identityKey('CidRegistry', cidScale): hexToBytes(_genesisCidRecordHex),
-        _identityKey('BindingRevisionByCid', cidScale): Uint8List.fromList([
-          1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-        ]),
+
       };
     }
 
@@ -4749,7 +4763,6 @@ void suite79() {
 
       expect(snapshot, isNotNull);
       expect(snapshot!.cidNumber, _genesisCid);
-      expect(snapshot.bindRev, 1);
       expect(snapshot.isAnonymous, isTrue);
     });
 
@@ -4905,7 +4918,7 @@ void suite80() {
     final binding = CitizenBindingChainSnapshot(
       cidNumber: cidA,
       accountId: members.first,
-      bindRev: 7,
+
       backups: members.skip(1).toList(),
     );
     final store = IdentityBadgeSnapshotStore();
@@ -4915,7 +4928,7 @@ void suite80() {
         identity: CitizenIdentityChainSnapshot(
           cidNumber: cidA,
           accountId: account,
-          bindRev: 7,
+
           votingIdentity: null,
           binding: binding,
         ),
@@ -4939,7 +4952,7 @@ void suite80() {
         CitizenIdentityChainSnapshot(
           cidNumber: cidA,
           accountId: Uint8List.fromList(List.filled(32, byte)),
-          bindRev: version,
+
           votingIdentity: null,
         );
     final store = IdentityBadgeSnapshotStore();
@@ -4965,7 +4978,6 @@ void suite80() {
       isCurrent: () => true,
     );
     expect((await reopened.readForAccountId(a))?.identity, isNull);
-    expect((await reopened.readForAccountId(b))?.identity?.bindRev, 2);
     expect((await reopened.read(cidA))?.accountId, b);
     await store.writeVerified(
       accountId: b,
@@ -4985,7 +4997,7 @@ void suite80() {
       identity: CitizenIdentityChainSnapshot(
         cidNumber: cidA,
         accountId: Uint8List.fromList(List.filled(32, 0xaa)),
-        bindRev: 1,
+
         votingIdentity: null,
       ),
       isCurrent: () => true,
@@ -5455,7 +5467,7 @@ void suite85() {
       snapshot: CitizenIdentityChainSnapshot(
         cidNumber: identity.snapshot!.cidNumber,
         accountId: identity.snapshot!.accountId,
-        bindRev: identity.snapshot!.bindRev,
+
         votingIdentity: _encodeVoting(
           from: 20260101,
           until: 20310101,
@@ -5490,7 +5502,7 @@ void suite85() {
 
   test('绑定代次实际变化只失效一次，再次刷新同代次保持会话', () async {
     final identity = _registeredIdentity(_validAccountId);
-    final updated = _registeredIdentity(_validAccountId, bindRev: 2);
+    final updated = _registeredIdentity(_validAccountId);
     final wallet = _FakeWalletManager(_aliceWallet);
     final sessions = _SyncSessions(identity);
     final resolver = _SyncResolver(identity);
@@ -5582,7 +5594,7 @@ void suite85() {
       snapshot: CitizenIdentityChainSnapshot(
         cidNumber: base.snapshot!.cidNumber,
         accountId: base.snapshot!.accountId,
-        bindRev: 1,
+
         votingIdentity: _encodeVoting(
           from: 20260101,
           until: 20310101,
@@ -5623,7 +5635,7 @@ void suite85() {
         for (var i = 2; i < _validAccountId.length; i += 2)
           int.parse(_validAccountId.substring(i, i + 2), radix: 16),
       ]),
-      bindRev: 1,
+
       votingIdentity: null,
     );
     await store.writeVerified(
@@ -5654,7 +5666,7 @@ void suite85() {
           for (var i = 2; i < _validAccountId.length; i += 2)
             int.parse(_validAccountId.substring(i, i + 2), radix: 16),
         ]),
-        bindRev: 1,
+
         votingIdentity: _encodeVoting(
           from: 20260101,
           until: 20310101,
@@ -5697,7 +5709,7 @@ void suite85() {
         genesisHash:
             '0x0000000000000000000000000000000000000000000000000000000000000000',
         cidNumber: 'CID-LOCAL-TEST',
-        bindRev: 1,
+
         accountId: _validAccountId,
       ),
     );
@@ -5983,7 +5995,7 @@ void suite85() {
       wallet: wallet,
       identityTransaction: transaction,
       identityResolver: _SequenceResolver([
-        _registeredIdentity(target, bindRev: 2),
+        _registeredIdentity(target),
       ]),
     );
     await service.rebindCidTo(
@@ -5997,7 +6009,9 @@ void suite85() {
       cidNumber: 'GD-CTZN1-8F3A2B',
       currentAccountId: old,
       newAccountId: target,
-      expectedBindingRevision: BigInt.one,
+      accounts: [old],
+      expiresAt: BigInt.from(1800000000),
+
     );
     final verifier = await openTestSdk(
       modules:
@@ -6053,7 +6067,7 @@ void suite85() {
     final fakeRpc = _FakeIdentityTransaction();
     final fakeWallet = _FakeWalletManager(_aliceWallet, accounts: [newAccount]);
     final resolver = _SequenceResolver(<FinalizedIdentity>[
-      _registeredIdentity(newAccount.accountId, bindRev: 2),
+      _registeredIdentity(newAccount.accountId),
     ]);
     final metadataRuntime = _BindingRuntime();
     final service = testService(
@@ -6083,7 +6097,9 @@ void suite85() {
         cidNumber: 'GD-CTZN1-8F3A2B',
         currentAccountId: _validAccountId,
         newAccountId: newAccount.accountId,
-        expectedBindingRevision: BigInt.one,
+        accounts: [_validAccountId],
+        expiresAt: BigInt.from(1800000000),
+
       ),
     );
     expect(fakeWallet.signedPayload!.length, greaterThan(32));
@@ -6096,11 +6112,9 @@ void suite85() {
     expect(fakeRpc.reboundOld, _validAccountId);
     // finalized 激活新绑定后同步原设备，不重新占号或创建设备。 / Finalized synchronizes the original device after activating the new binding, without reoccupying the number or creating the device.
     expect(fakeWallet.bindings.single.accountId, newAccount.accountId);
-    expect(fakeWallet.bindings.single.bindingRevision, 2);
     expect(fakeWallet.mlsDeviceRegistrationCalls, 1);
     expect(metadataRuntime.observed!.userId, 'GD-CTZN1-8F3A2B');
     expect(metadataRuntime.observed!.accountId, newAccount.accountId);
-    expect(metadataRuntime.observed!.bindingRevision, 2);
     expect(fakeRpc.occupiedCid, isNull, reason: '已有公民号换绑收敛不得再次占号');
     expect(
       (await fakeWallet.getWalletState().result).defaultAccount?.accountId,
@@ -6160,7 +6174,7 @@ void suite85() {
       reportBinding: true,
       identityTransaction: _FakeIdentityTransaction(
         onRebound: () =>
-            resolver.setAccountId(newAccount.accountId, bindRev: 2),
+            resolver.setAccountId(newAccount.accountId),
       ),
       identityResolver: resolver,
     );
@@ -6429,7 +6443,7 @@ class _FakeWalletManager extends TestWalletReads
   bool bindingSyncSucceeds = true;
 
   /// finalized公开绑定激活记录。 / Finalized public binding activation record.
-  final List<({String cidNumber, int bindingRevision, String accountId})>
+  final List<({String cidNumber, String accountId})>
   bindings = [];
   final List<String> events = <String>[];
   int signCalls = 0;
@@ -6475,7 +6489,7 @@ class _FakeWalletManager extends TestWalletReads
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    int bindRev = 0,
+
     String? chainId,
     required String accountId,
     bool notify = true,
@@ -6485,13 +6499,13 @@ class _FakeWalletManager extends TestWalletReads
     events.add('activate');
     bindings.add((
       cidNumber: cidNumber,
-      bindingRevision: bindRev,
+
       accountId: accountId,
     ));
     activeBinding = IdentityBinding(
       genesisHash: genesisHash,
       cidNumber: cidNumber,
-      bindRev: bindRev,
+
       accountId: accountId,
     );
   }
@@ -6540,7 +6554,7 @@ class _NotifyingWalletManager extends _FakeWalletManager {
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    int bindRev = 0,
+
     String? chainId,
     required String accountId,
     bool notify = true,
@@ -6549,7 +6563,7 @@ class _NotifyingWalletManager extends _FakeWalletManager {
     await super.activateIdentityBinding(
       genesisHash: genesisHash,
       cidNumber: cidNumber,
-      bindRev: bindRev,
+
       accountId: accountId,
       notify: notify,
       finalizedAccounts: finalizedAccounts,
@@ -6569,6 +6583,30 @@ class _UnusedSessionProvider implements SquareSessionProvider {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _IdentityPageSession extends _UnusedSessionProvider {
+  static const cid = 'CID-FROM-SERVER';
+  final reads = <bool>[];
+  bool offline = false;
+
+  @override
+  Future<IdentityBinding?> readServiceUser({bool recover = false}) async {
+    reads.add(recover);
+    if (offline) throw StateError('测试断网');
+    return IdentityBinding(
+      genesisHash: '0x${'42' * 32}',
+      chainId: 'fixture-chain',
+      cidNumber: cid,
+      accountId: _validAccountId,
+    );
+  }
+}
+
+class _EmptyIdentityPageCache extends _FakeBadgeStore {
+  @override
+  Future<IdentityBadgeSnapshot?> readForAccountId(String accountId) async =>
+      null;
 }
 
 /// 预设身份账户解析结果的假 resolver(换绑/列举目标测试用,绕开真链读序列)。 / Preset the fake resolver of the analysis result of the identity account (for changing the binding/enumeration target test, bypassing the real chain to read the sequence).
@@ -6615,23 +6653,18 @@ class _SequenceResolver implements FinalizedIdentityResolver {
 
 /// 可变身份账户的假 resolver(对账测试:换绑前后链上身份账户切换)。 / Fake resolver of variable identity account (reconciliation test: switching of identity accounts on the chain before and after binding).
 class _MutableResolver implements FinalizedIdentityResolver {
-  _MutableResolver(this._accountId, {int bindRev = 1})
-    : _bindingRevision = bindRev;
+  _MutableResolver(this._accountId);
   String _accountId;
-  int _bindingRevision;
-  void setAccountId(String accountId, {required int bindRev}) {
+  void setAccountId(String accountId) {
     _accountId = accountId;
-    _bindingRevision = bindRev;
   }
 
   @override
-  Future<FinalizedIdentity?> resolve() async =>
-      _registeredIdentity(_accountId, bindRev: _bindingRevision);
+  Future<FinalizedIdentity?> resolve() async => _registeredIdentity(_accountId);
 
   @override
   Future<void> assertCurrent(FinalizedIdentity identity) async {
-    if (identity.accountId != _accountId ||
-        identity.snapshot?.bindRev != _bindingRevision) {
+    if (identity.accountId != _accountId) {
       throw const AccountSecurityException('合成账户已变化', code: 'identityChanged');
     }
   }
@@ -6657,7 +6690,7 @@ List<CitizenWalletStateAccount> _coldRegistrationAccounts() => [
 FinalizedIdentity _registeredIdentity(
   String accountId, {
   String cidNumber = 'GD-CTZN1-8F3A2B',
-  int bindRev = 1,
+
   List<String> backups = const [],
 }) => FinalizedIdentity(
   accountId: accountId,
@@ -6670,13 +6703,13 @@ FinalizedIdentity _registeredIdentity(
         (i) => int.parse(accountId.substring(2 + i * 2, 4 + i * 2), radix: 16),
       ),
     ),
-    bindRev: bindRev,
+
     votingIdentity: null,
     candidateIdentity: null,
     binding: CitizenBindingChainSnapshot(
       cidNumber: cidNumber,
       accountId: citizenAccountIdBytes(accountId),
-      bindRev: bindRev,
+
       backups: backups.map(citizenAccountIdBytes).toList(),
     ),
   ),
@@ -6711,7 +6744,7 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
   ) async => SelfRebindAuthorizationContext(
     genesisHash: Uint8List.fromList(List<int>.filled(32, 0x42)),
     currentAccountId: main,
-    expectedBindingRevision: BigInt.zero,
+
     expiresAt: BigInt.from(1800000000),
   );
 
@@ -6767,7 +6800,7 @@ class _FakeIdentityTransaction extends CitizenIdentityTransaction {
     return SelfRebindAuthorizationContext(
       genesisHash: Uint8List.fromList(List<int>.filled(32, 0x42)),
       currentAccountId: currentAccountId,
-      expectedBindingRevision: BigInt.one,
+
     );
   }
 }
@@ -7153,11 +7186,11 @@ void identityTransactionTests() {
     final sig = Uint8List(64)..fillRange(0, 64, 0xAB);
     final revision = BigInt.from(0x01020304);
 
-    test('布局 [10,9,cid,slot,revision:u64LE,sig]', () async {
+    test('布局 [10,9,cid,slot,expires_at:u64LE,sig]', () async {
       final call = CitizenIdentityTransaction.buildSelfRebindCidAccountCall(
         runtime: runtime,
         cidNumber: cid,
-        expectedBindingRevision: revision,
+        expiresAt: revision,
         slot: 2,
         currentAccountSignature: sig,
       );
@@ -7187,7 +7220,7 @@ void identityTransactionTests() {
         () => CitizenIdentityTransaction.buildSelfRebindCidAccountCall(
           runtime: runtime,
           cidNumber: cid,
-          expectedBindingRevision: revision,
+          expiresAt: revision,
 
           currentAccountSignature: Uint8List(63),
         ),
@@ -7197,7 +7230,7 @@ void identityTransactionTests() {
         () => CitizenIdentityTransaction.buildSelfRebindCidAccountCall(
           runtime: runtime,
           cidNumber: cid,
-          expectedBindingRevision: BigInt.one << 64,
+          expiresAt: BigInt.one << 64,
 
           currentAccountSignature: sig,
         ),
@@ -7222,10 +7255,11 @@ void identityTransactionTests() {
         cidNumber: cid,
         currentAccountId: currentAccount,
         newAccountId: newAccount,
-        expectedBindingRevision: revision,
+        accounts: [currentAccount],
+        expiresAt: revision,
       );
       expect(kOpSignCidRebind, 0x11);
-      expect(authorization.length, 133);
+      expect(authorization.length, 168);
 
       final payload = <int>[
         1,
@@ -7235,6 +7269,7 @@ void identityTransactionTests() {
         0,
         ...currentAccountBytes,
         ...newAccountBytes,
+        1, ...currentAccountBytes, 0, 0,
         0x04,
         0x03,
         0x02,
@@ -7260,11 +7295,11 @@ void identityTransactionTests() {
       expect(digest, expected);
       expect(
         digest.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join(),
-        '4b6fc09ba6ff144008ed1e729f9488cbc8f1c33791f53a8bdbd8645bcf13d77d',
+        'fc0046b5cd513fd657734fd85c3fc8eb5eec43ee9f96d2a089767f729c16fc4a',
       );
     });
 
-    test('创世/当前账户/revision 任一变化均改变完整授权', () async {
+    test('创世/当前账户/截止时间 任一变化均改变完整授权', () async {
       Uint8List authorization({
         Uint8List? genesis,
         String? old,
@@ -7274,7 +7309,8 @@ void identityTransactionTests() {
         cidNumber: cid,
         currentAccountId: old ?? currentAccount,
         newAccountId: newAccount,
-        expectedBindingRevision: revisionValue ?? revision,
+        accounts: [old ?? currentAccount],
+        expiresAt: revisionValue ?? revision,
       );
 
       final baseline = authorization();
@@ -7294,14 +7330,15 @@ void identityTransactionTests() {
           cidNumber: cid,
           currentAccountId: currentAccount,
           newAccountId: 'not-hex',
-          expectedBindingRevision: revision,
+          accounts: [currentAccount],
+          expiresAt: revision,
         ),
         throwsArgumentError,
       );
     });
   });
 
-  test('换绑上下文同块读取当前账户与revision，不读取区块时间', () async {
+  test('换绑上下文同块读取当前账户名单，不读取区块时间', () async {
     final rpc = _RebindContextChain();
     final context = await _transaction(
       rpc,
@@ -7309,14 +7346,13 @@ void identityTransactionTests() {
 
     expect(context.genesisHash, Uint8List.fromList(List<int>.filled(32, 0x22)));
     expect(context.currentAccountId, '0x${'33' * 32}');
-    expect(context.expectedBindingRevision, BigInt.from(7));
     expect(rpc.readBlockHashes, List<String>.filled(5, '0x${'55' * 32}'));
     expect(rpc.storageKeys.toSet().length, 5);
     expect(rpc.batchCalls, 2);
   });
 
-  test('revision=u64::MAX 在生成签名前 fail-closed', () async {
-    final rpc = _RebindContextChain(revision: (BigInt.one << 64) - BigInt.one);
+  test('最终块反向索引缺失时拒绝签名', () async {
+    final rpc = _RebindContextChain(missingReverse: true);
     await expectLater(
       _transaction(rpc).fetchSelfRebindAuthorizationContext(cid),
       throwsA(isA<StateError>()),
@@ -7329,51 +7365,50 @@ void identityTransactionTests() {
     const blockHash =
         '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
-    test('账户与 revision 精确命中才通过', () async {
-      final rpc = _FinalizedBindingChain(accountByte: 0x11, revision: 8);
+    test('当前主钱包精确命中才通过', () async {
+      final rpc = _FinalizedBindingChain(accountByte: 0x11);
       await expectLater(
         _transaction(rpc).verifyFinalizedBindingState(
           cidNumber: cid,
           expectedAccountId: newAccount,
-          expectedBindingRevision: BigInt.from(8),
+
           finalizedBlock: _finalized(blockHash),
         ),
         completes,
       );
-      expect(rpc.readBlockHashes, List<String>.filled(5, blockHash));
+      expect(rpc.readBlockHashes, List<String>.filled(4, blockHash));
       expect(rpc.batchCalls, 2);
     });
 
-    test('extrinsic 已 finalized 但绑定仍是此前账户/此前 revision 时拒绝', () async {
-      final rpc = _FinalizedBindingChain(accountByte: 0x33, revision: 7);
+    test('extrinsic 已 finalized 但绑定仍是此前账户 时拒绝', () async {
+      final rpc = _FinalizedBindingChain(accountByte: 0x33);
       await expectLater(
         _transaction(rpc).verifyFinalizedBindingState(
           cidNumber: cid,
           expectedAccountId: newAccount,
-          expectedBindingRevision: BigInt.from(8),
+
           finalizedBlock: _finalized(blockHash),
         ),
         throwsA(isA<StateError>()),
       );
     });
 
-    test('目标账户已变但 revision 没有精确推进时拒绝', () async {
-      final rpc = _FinalizedBindingChain(accountByte: 0x11, revision: 7);
+    test('目标主钱包已生效但副钱包名单不同仍拒绝', () async {
+      final rpc = _FinalizedBindingChain(accountByte: 0x11, backupBytes: [0x33,0x44]);
       await expectLater(
         _transaction(rpc).verifyFinalizedBindingState(
           cidNumber: cid,
           expectedAccountId: newAccount,
-          expectedBindingRevision: BigInt.from(8),
+
           finalizedBlock: _finalized(blockHash),
         ),
         throwsA(isA<StateError>()),
       );
     });
 
-    test('首次占号核对主账户、两个副账户和 revision=1', () async {
+    test('首次占号核对主账户和两个副账户', () async {
       final rpc = _FinalizedBindingChain(
         accountByte: 0x11,
-        revision: 1,
         backupBytes: [0x33, 0x44],
       );
       await expectLater(
@@ -7381,7 +7416,7 @@ void identityTransactionTests() {
           cidNumber: cid,
           expectedAccountId: newAccount,
           expectedBackups: ['0x${'33' * 32}', '0x${'44' * 32}'],
-          expectedBindingRevision: BigInt.one,
+
           finalizedBlock: _finalized(blockHash),
         ),
         completes,
@@ -7403,10 +7438,9 @@ Uint8List _reverseCid() =>
     Uint8List.fromList([_fixtureCid.length << 2, ..._fixtureCid.codeUnits]);
 
 class _RebindContextChain extends TestChainReads {
-  _RebindContextChain({BigInt? revision})
-    : revision = revision ?? BigInt.from(7);
+  _RebindContextChain({this.missingReverse = false});
 
-  final BigInt revision;
+  final bool missingReverse;
   int _readIndex = 0;
   final List<String> readBlockHashes = <String>[];
   final List<String> storageKeys = <String>[];
@@ -7438,21 +7472,10 @@ class _RebindContextChain extends TestChainReads {
     return switch (_readIndex++) {
       0 => Uint8List.fromList(List<int>.filled(32, 0x33)),
       1 => _activeCidRecordTransaction(),
-      2 => _u64(revision),
-      3 => null,
-      4 => _reverseCid(),
+      2 => null,
+      3 => missingReverse ? null : _reverseCid(),
       _ => throw StateError('unexpected storage read'),
     };
-  }
-
-  static Uint8List _u64(BigInt value) {
-    final result = Uint8List(8);
-    var remaining = value;
-    for (var index = 0; index < result.length; index++) {
-      result[index] = (remaining & BigInt.from(0xff)).toInt();
-      remaining >>= 8;
-    }
-    return result;
   }
 
   static String _hex(List<int> bytes) =>
@@ -7462,12 +7485,10 @@ class _RebindContextChain extends TestChainReads {
 class _FinalizedBindingChain extends TestChainReads {
   _FinalizedBindingChain({
     required this.accountByte,
-    required this.revision,
     this.backupBytes = const [],
   });
 
   final int accountByte;
-  final int revision;
   final List<int> backupBytes;
   int _readIndex = 0;
   final List<String> readBlockHashes = <String>[];
@@ -7491,14 +7512,13 @@ class _FinalizedBindingChain extends TestChainReads {
     return switch (_readIndex++) {
       0 => Uint8List.fromList(List<int>.filled(32, accountByte)),
       1 => _activeCidRecordTransaction(),
-      2 => _RebindContextChain._u64(BigInt.from(revision)),
-      3 =>
+      2 =>
         backupBytes.isEmpty
             ? null
             : Uint8List.fromList([
                 for (final byte in backupBytes) ...List<int>.filled(32, byte),
               ]),
-      final index when index < 5 + backupBytes.length => _reverseCid(),
+      final index when index < 4 + backupBytes.length => _reverseCid(),
       _ => throw StateError('unexpected storage read: $storageKey'),
     };
   }

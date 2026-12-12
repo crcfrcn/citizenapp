@@ -31,7 +31,7 @@ const _binding = IdentityBinding(
   genesisHash:
       '0x3333333333333333333333333333333333333333333333333333333333333333',
   cidNumber: _cidNumber,
-  bindRev: 1,
+
   accountId: _accountId,
 );
 const _nonce =
@@ -67,7 +67,7 @@ Map<String, dynamic> challenge(String purpose) {
     'nonce_id': _nonce,
     'cid_number': _cidNumber,
     'account_id': _accountId,
-    'bind_rev': 1,
+
     'chain_scope': _binding.genesisHash,
     'service_origin': 'https://square.test',
     'expires_at': expiry,
@@ -79,7 +79,7 @@ Map<String, Object?> receipt(String state) => {
   'is_ok': true,
   'cid_number': _cidNumber,
   'account_id': _accountId,
-  'bind_rev': 1,
+
   'deletion_id': state == 'absent' ? null : _nonce,
   'state': state,
 };
@@ -120,7 +120,7 @@ void _registerSquareAccountAction() {
   setUp(() async {
     SquareApiClient.activateFinalizedBinding(
       cidNumber: _cidNumber,
-      bindRev: 1,
+
       accountId: _accountId,
     );
   });
@@ -251,7 +251,7 @@ void _registerSquareAccountAction() {
       final changes = <Map<String, Object?>>[
         {'cid_number': 'OTHER-CID'},
         {'account_id': '0x${List.filled(32, '22').join()}'},
-        {'bind_rev': 2},
+        {'account_id': '0x${'0f' * 32}'},
         {'chain_scope': '0x${List.filled(32, '44').join()}'},
         {'service_origin': 'https://other.test'},
         {'token_purpose': 'delete'},
@@ -297,7 +297,7 @@ void _registerSquareAccountAction() {
           signAction: (_) async {
             SquareApiClient.activateFinalizedBinding(
               cidNumber: _cidNumber,
-              bindRev: 2,
+
               accountId: _accountId,
             );
             return '0xSIG';
@@ -339,7 +339,7 @@ void _registerSquareAccountAction() {
         '0x2222222222222222222222222222222222222222222222222222222222222222';
     SquareApiClient.activateFinalizedBinding(
       cidNumber: _cidNumber,
-      bindRev: 1,
+
       accountId: _accountId,
     );
     final cachedClient = SquareApiClient(
@@ -389,7 +389,7 @@ void _registerSquareAccountAction() {
 
     SquareApiClient.activateFinalizedBinding(
       cidNumber: _cidNumber,
-      bindRev: 2,
+
       accountId: newAccountId,
     );
     sessionResponse.complete(
@@ -425,7 +425,7 @@ const _deletionBinding = IdentityBinding(
   genesisHash:
       '0x3333333333333333333333333333333333333333333333333333333333333333',
   cidNumber: _deletionCidNumber,
-  bindRev: 1,
+
   accountId: _owner,
 );
 

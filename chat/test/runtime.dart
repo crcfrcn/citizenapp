@@ -1,7 +1,7 @@
 // 装配聊天运行时、访问许可和附件测试替身。
 
 import 'package:citizen_system/auth.dart' show ChatDevice;
-import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
+import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'package:citizen_user/user.dart';
 
 import 'package:citizen_chat/chat.dart';

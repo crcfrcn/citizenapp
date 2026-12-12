@@ -12,7 +12,7 @@ import 'dart:core';
 import 'dart:core' as $core;
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
-import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
+import 'package:citizen_system/resource.dart' show ResourceUsage;
 
 
 enum ChatFrame_Body {

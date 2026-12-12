@@ -875,7 +875,7 @@ class _ContactHost implements ChatRuntimeFixture {
     bindingScope:
         '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     userId: 'user-a',
-    bindingRevision: 1,
+
     accountId:
         '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     displayName: 'owner',
@@ -928,7 +928,7 @@ void _runRuntimeContact() {
                 chainId: 'fixture-chain',
                 bindingScope: change == 'domain' ? 'other' : '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
                 userId: change == 'user' ? 'other-user' : 'user-a',
-                bindingRevision: change == 'binding' ? 2 : 1,
+
                 accountId: change == 'account'
                     ? '0x${'cc' * 32}'
                     : '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',

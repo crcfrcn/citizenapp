@@ -3846,7 +3846,7 @@ class InstitutionChainService {
   ) async {
     if (!InstitutionRoleStorageCodec.isPersonCid(personCid)) return null;
     final cid = Uint8List.fromList(utf8.encode(personCid));
-    final entries = ['AccountIdByCid', 'BindingRevisionByCid', 'CidRegistry'];
+    final entries = ['AccountIdByCid', 'CidRegistry'];
     final rows = await _batch(runtime.block, [
       for (final entry in entries) runtime.storageKey('Identity', entry, [cid]),
     ]);
@@ -3865,14 +3865,10 @@ class InstitutionChainService {
     CitizenRuntimeContext runtime,
     List<Uint8List?> rows,
   ) {
-    if (rows.length != 3) throw const FormatException('人员绑定批读不完整');
-    final account = rows[0], revision = rows[1], record = rows[2];
-    if (account == null || revision == null || record == null) return null;
-    if (account.length != 32 ||
-        revision.length != 8 ||
-        CitizenScale.readUnsigned(revision, 0, 8) == BigInt.zero) {
-      throw const FormatException('人员绑定记录无效');
-    }
+    if (rows.length != 2) throw const FormatException('人员绑定批读不完整');
+    final account = rows[0], record = rows[1];
+    if (account == null || record == null) return null;
+    if (account.length != 32) throw const FormatException('人员绑定记录无效');
     final decoded = runtime.decodeStorage('Identity', 'CidRegistry', record);
     if (decoded is! Map<String, dynamic> ||
         decoded['status'] is! Map ||
@@ -4026,7 +4022,6 @@ class InstitutionChainService {
     const fields = [
       'CandidateIdentityByCid',
       'AccountIdByCid',
-      'BindingRevisionByCid',
       'CidRegistry',
     ];
     final personRows = await _readBatches(runtime, [
@@ -4041,7 +4036,7 @@ class InstitutionChainService {
       final offset = i * fields.length;
       final account = _personBinding(
         runtime,
-        personRows.sublist(offset + 1, offset + 4),
+        personRows.sublist(offset + 1, offset + fields.length),
       );
       if (account != null) bindings[i] = account;
     }

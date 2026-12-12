@@ -75,6 +75,101 @@ void main() {
     expect(calls, 1);
   });
 
+  test('身份页从服务端恢复坏记录，切换钱包后的响应不能写回', () async {
+    final account = (await _SessionIdentityCache().resolve())!.account;
+    final records = _ProofStore();
+    CitizenSdkOperation<CitizenWalletState> getWalletState() =>
+        testCitizenOperation(
+          () => CitizenWalletState(
+          initializationState: CitizenWalletInitializationState.ready,
+          cleanupPending: false,
+          revision: BigInt.one,
+          hotProfile: null,
+          accounts: [account],
+          ),
+        );
+    final security = AccountSecurityService(
+      getWalletState: getWalletState,
+      blobStore: records,
+      removeClearingBalances: (_) async => fail('身份查看不能清理业务数据'),
+      clearClearingBankBinding: (_) async => fail('身份查看不能清理钱包绑定'),
+      mlsDeviceRegistrar: ({
+        required user,
+        required accountId,
+        createUser,
+        required signBinding,
+      }) async => fail('身份查看不能登记设备'),
+      coldMlsDeviceBindingSigner: ({
+        required binding,
+        required payload,
+        required signingMessage,
+        required publicKey,
+        required issuedAtMillis,
+      }) async => fail('身份查看不能登记设备'),
+    );
+    addTearDown(security.dispose);
+    final current = CurrentUserContext(
+      accountSecurity: security,
+      getWalletState: getWalletState,
+      identityReader: (_) async => null,
+    );
+    final other = {
+      ..._binding.toJson(),
+      'cid_number': 'CID-OTHER',
+      'account_id': '0x${'44' * 32}',
+    };
+    const key = 'identity.bindings';
+    final broken = jsonEncode([
+      {..._binding.toJson(), 'unused_field': 1},
+      other,
+    ]);
+    records.entries[key] = broken;
+    var pending = Completer<IdentityBinding?>();
+    var lookedUp = Completer<void>();
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api',
+      httpClient: MockClient((_) async => fail('坏记录恢复只走钱包查找')),
+    );
+    addTearDown(api.close);
+    final provider = SquareSessionProvider(
+      accountSecurity: security,
+      currentUserContext: current,
+      authentication: FakeMlsAuthentication(),
+      client: api,
+      lookupExistingUser: (accountId) {
+        expect(accountId, _accountId);
+        lookedUp.complete();
+        return pending.future;
+      },
+    );
+    await expectLater(provider.readServiceUser(), throwsFormatException);
+    expect(lookedUp.isCompleted, isFalse);
+    expect(records.entries[key], broken);
+
+    final stale = provider.readServiceUser(recover: true);
+    final rejected = expectLater(
+      stale,
+      throwsA(isA<AccountSecurityException>()),
+    );
+    await lookedUp.future;
+    security.notifyDefaultAccountChanged();
+    pending.complete(_binding);
+    await rejected;
+    expect(records.entries[key], broken);
+
+    pending = Completer<IdentityBinding?>();
+    lookedUp = Completer<void>();
+    final recovered = provider.readServiceUser(recover: true);
+    await lookedUp.future;
+    pending.complete(_binding);
+    expect((await recovered)?.userIdentity, _binding.userIdentity);
+    expect((await current.resolve())?.cidNumber, _binding.cidNumber);
+    expect(
+      jsonDecode(records.entries[key]!),
+      unorderedEquals([_binding.toJson(), other]),
+    );
+  });
+
   group('session', sessionSessionTests);
 }
 
@@ -93,7 +188,7 @@ const _binding = IdentityBinding(
   genesisHash: testMlsGenesisHash,
   chainId: 'fixture-chain',
   cidNumber: testMlsCidNumber,
-  bindRev: 1,
+
   accountId: _accountId,
 );
 
@@ -153,7 +248,7 @@ class _SessionWalletManager implements AccountSecurityService {
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    int bindRev = 0,
+
     String? chainId,
     required String accountId,
     bool notify = true,
@@ -422,7 +517,7 @@ void suite83() {
       genesisHash: _binding.genesisHash,
       chainId: _binding.chainId,
       cidNumber: _binding.cidNumber,
-      bindRev: 1,
+
       accountId: _accountId,
     );
     return service;
@@ -1196,7 +1291,7 @@ class _DiagnosticCurrent implements CurrentUserContext {
     chainId: 'fixture-chain',
     genesisHash: testMlsGenesisHash,
     cidNumber: testMlsCidNumber,
-    bindRev: 1,
+
     accountId: testMlsAccountId,
   );
   @override
@@ -1981,7 +2076,7 @@ void _requestProofTests() {
     }
   });
 
-  for (final field in ['device_id', 'extra', 'account_id', 'bind_rev']) {
+  for (final field in ['device_id', 'extra', 'account_id']) {
     test('会话响应$field与当前公开身份不符或多字段时拒绝缓存', () async {
       final source = FakeMlsAuthentication();
       var calls = 0;
@@ -1990,7 +2085,7 @@ void _requestProofTests() {
         httpClient: MockClient((request) async {
           calls++;
           final response = fakeMlsSession()
-            ..[field] = field == 'bind_rev' ? 2 : 'tampered';
+            ..[field] = 'tampered';
           return http.Response(jsonEncode(response), 200);
         }),
       );

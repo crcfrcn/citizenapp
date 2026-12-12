@@ -181,7 +181,7 @@ class _CachedIdentityCache implements CurrentUserContext {
       cidNumber: _cidNumber,
       accountId:
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      bindRev: 1,
+
     ),
   );
   @override
@@ -292,7 +292,7 @@ class _VerifiedLocalBadgeStore extends _FakeIdentityBadgeSnapshotStore {
         identity: CitizenIdentityChainSnapshot(
           cidNumber: _cidNumber,
           accountId: Uint8List.fromList(List.filled(32, 0xaa)),
-          bindRev: 1,
+
           votingIdentity: null,
         ),
       );

@@ -613,7 +613,6 @@ fn authentication_rejects_unsafe_inputs_and_raw_signing_fields() {
     }
     for (field, value) in [
         ("account_id", json!("11".repeat(32))),
-        ("bind_rev", json!(1)),
         ("chain_id", json!("invalid/chain")),
         ("genesis_hash", json!("0xdead")),
         ("public_key", json!(format!("0x{}", "33".repeat(32)))),

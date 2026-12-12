@@ -178,7 +178,7 @@ void suite78() {
     Future<void> activate() => security.activateIdentityBinding(
       genesisHash: binding.genesisHash,
       cidNumber: binding.cidNumber,
-      bindRev: binding.bindRev,
+
       accountId: binding.accountId,
     );
     await activate();
@@ -232,7 +232,7 @@ CitizenWalletStateAccount _account(
 IdentityBinding _binding(String accountId, String cid) => IdentityBinding(
   genesisHash: '0x${'11' * 32}',
   cidNumber: cid,
-  bindRev: 1,
+
   accountId: accountId,
 );
 
@@ -342,7 +342,7 @@ IdentityBinding binding(String cid, int revision, String account) =>
     IdentityBinding(
       genesisHash: '0x${'11' * 32}',
       cidNumber: cid,
-      bindRev: revision,
+
       accountId: account,
     );
 

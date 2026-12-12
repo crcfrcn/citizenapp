@@ -10,7 +10,7 @@ import 'package:citizen_chat/runtime.dart';
 import 'package:citizen_chat/store.dart';
 import 'package:citizen_user/user.dart';
 import 'package:citizen_chat/frame.dart' show ChatFrame;
-import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
+import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'package:citizen_chat/frame.dart' as frame_protocol;
 import 'package:citizen_system/session.dart'
     show ServiceUserIdentity, SquareSession;

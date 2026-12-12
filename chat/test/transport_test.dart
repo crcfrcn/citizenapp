@@ -1,5 +1,5 @@
 import 'package:citizen_system/auth.dart' show ChatDevice;
-import 'package:citizen_system/resource_usage.dart' show ResourceUsage;
+import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';

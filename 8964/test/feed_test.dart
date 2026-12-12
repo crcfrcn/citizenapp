@@ -356,7 +356,7 @@ class _LocalSnapshots extends IdentityBadgeSnapshotStore {
           ? CitizenIdentityChainSnapshot(
               cidNumber: testMlsCidNumber,
               accountId: Uint8List.fromList(List<int>.filled(32, 0xaa)),
-              bindRev: 1,
+
               votingIdentity: null,
             )
           : null,
@@ -1068,7 +1068,7 @@ void registerFeedPageTests() {
           genesisHash: '0x${'11' * 32}',
           cidNumber: testMlsCidNumber,
           accountId: account.accountId,
-          bindRev: 1,
+
         ),
       );
       // 页面挂载前写合成完整快照；只使用本组独占Isar，不读取设备钱包或金库。 / Write a complete snapshot before the page is mounted; only use this group to monopolize Isar, and do not read the device wallet or vault.
@@ -1077,7 +1077,7 @@ void registerFeedPageTests() {
         identity: CitizenIdentityChainSnapshot(
           cidNumber: testMlsCidNumber,
           accountId: Uint8List.fromList(List<int>.filled(32, 1)),
-          bindRev: 1,
+
           votingIdentity: null,
         ),
         isCurrent: () => true,
@@ -2330,7 +2330,7 @@ void _squareTabGateTests() {
                 genesisHash: '0x${'11' * 32}',
                 cidNumber: testMlsCidNumber,
                 accountId: accountId,
-                bindRev: 1,
+
               ),
         identityReader: (_) async => null,
       );

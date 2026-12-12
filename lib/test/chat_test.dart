@@ -326,7 +326,7 @@ void main() {
       bindingScope: testMlsGenesisHash,
       chainId: 'fixture-chain',
       userId: _ownerUserId,
-      bindingRevision: 1,
+
       accountId: provider.value.accountId,
       displayName: 'A',
     );
@@ -380,7 +380,7 @@ void main() {
       bindingScope: testMlsGenesisHash,
       chainId: 'different-chain',
       userId: _ownerUserId,
-      bindingRevision: 2,
+
       accountId: account.accountId,
       displayName: 'A',
     );
@@ -637,7 +637,7 @@ void main() {
       genesisHash: binding.genesisHash,
       cidNumber: binding.cidNumber,
       accountId: binding.accountId,
-      bindRev: binding.bindRev,
+
     );
     await tester.pumpWidget(
       MultiProvider(
@@ -1445,7 +1445,7 @@ void main() {
           conversationId,
           bindingToken: const ChatBindingFenceToken(
             ownerUserId: _ownerUserId,
-            bindingRevision: 1,
+
             accountId:
                 '0x1111111111111111111111111111111111111111111111111111111111111111',
             bindingScope:
@@ -1530,7 +1530,7 @@ void main() {
           conversationId,
           bindingToken: const ChatBindingFenceToken(
             ownerUserId: _ownerUserId,
-            bindingRevision: 1,
+
             accountId:
                 '0x1111111111111111111111111111111111111111111111111111111111111111',
             bindingScope:
@@ -2423,7 +2423,7 @@ class _FakeRuntime extends ChatRuntime {
     bindingScope: testMlsGenesisHash,
     chainId: 'fixture-chain',
     userId: _ownerUserId,
-    bindingRevision: 1,
+
     accountId: address,
     displayName: 'A',
   );
@@ -2574,7 +2574,7 @@ class _LocalChatIdentity implements CurrentUserContext {
             genesisHash: testMlsGenesisHash,
             chainId: 'fixture-chain',
             cidNumber: _ownerUserId,
-            bindRev: 1,
+
             accountId: testMlsAccountId,
           )
         : null,

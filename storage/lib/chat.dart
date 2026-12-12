@@ -30,10 +30,6 @@ class ChatConversationEntity {
   @Name('owner_id')
   late String ownerUserId;
 
-  /// 标识当前 finalized 授权绑定版本，不参与会话归属或唯一键。 / Identify the current finalized authorization binding version, and do not participate in the session attribution or unique key.
-  @Name('bind_rev')
-  late int bindingRevision;
-
   /// 当前 user ID 链上绑定的账户；不是聊天身份主键。 / The account bound on the current user ID chain; not the primary key of chat identity.
   @Name('account_id')
   late String accountId;
@@ -83,10 +79,6 @@ class ChatMessageEntity {
   @Index(composite: [CompositeIndex('messageId')], unique: true, replace: true)
   @Name('owner_id')
   late String ownerUserId;
-
-  /// 标识当前 finalized 授权绑定版本，不参与消息归属或唯一键。 / Identify the current finalized authorized binding version, and do not participate in message attribution or unique key.
-  @Name('bind_rev')
-  late int bindingRevision;
 
   /// 当前 user ID 链上绑定的账户；不是聊天身份主键。 / The account bound on the current user ID chain; not the primary key of chat identity.
   @Name('account_id')
@@ -373,8 +365,6 @@ class ChatBindingFenceEntity {
   late String ownerUserId;
 
   /// 当前 active binding；cleared 且从未激活时允许为空。 / Current active binding; cleared and allowed to be empty when never activated.
-  @Name('bind_rev')
-  int? bindingRevision;
   @Name('account_id')
   String? accountId;
   @Name('bind_scope')

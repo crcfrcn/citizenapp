@@ -40,7 +40,6 @@ const _fixtureGenesisHash =
 
 class User implements CurrentUserContext {
   String currentCid = cid;
-  int bindRev = 1;
   String get fixtureAccountId => '0x${(currentCid == cid ? '11' : '44') * 32}';
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
@@ -59,7 +58,7 @@ class User implements CurrentUserContext {
       genesisHash: _fixtureGenesisHash,
       cidNumber: currentCid,
       accountId: fixtureAccountId,
-      bindRev: bindRev,
+
     ),
   );
   @override
@@ -142,7 +141,7 @@ class Api extends SquareContentClient {
   Map<String, dynamic> get state => {
     'is_ok': true,
     'cid_number': user.currentCid,
-    'bind_rev': user.bindRev,
+
     'notice_rev': revision,
     'square_unread': square,
     'notify_unread': tab,
@@ -1486,10 +1485,9 @@ const _cidFeedNotifications = 'CN220-CTZN2-100000008-2026';
 
 class _UserFeedNotifications implements CurrentUserContext {
   String cid = _cidFeedNotifications;
-  int bindRev = 1;
+  String account = '0x${'11' * 32}';
   @override
   Future<CurrentUser?> resolve() async {
-    final account = '0x${'11' * 32}';
     return CurrentUser(
       account: CitizenWalletStateAccount(
         accountId: account,
@@ -1506,7 +1504,7 @@ class _UserFeedNotifications implements CurrentUserContext {
         genesisHash: _fixtureGenesisHash,
         cidNumber: cid,
         accountId: account,
-        bindRev: bindRev,
+
       ),
     );
   }
@@ -1546,11 +1544,11 @@ Map<String, dynamic> _state(
   int noticeRev,
   int unread, {
   String cid = _cidFeedNotifications,
-  int bindRev = 1,
+
 }) => {
   'is_ok': true,
   'cid_number': cid,
-  'bind_rev': bindRev,
+
   'notice_rev': noticeRev,
   'square_unread': unread,
   'notify_unread': 0,
@@ -1687,13 +1685,13 @@ void _registerFeedNotifications() {
     await service.cacheList(old, list(7));
     api.offline = true;
     await service.read(owner: old, scope: 'square', through: 10);
-    user.bindRev = 2;
+    user.account = '0x${'22' * 32}';
     service.invalidate();
     await service.restore();
     expect(service.cachedList, isNull);
     expect(await service.cacheList(old, list(7)), isFalse);
     api.offline = false;
-    api.value = _state(8, 0, bindRev: 2);
+    api.value = _state(8, 0);
     await service.calibrate();
     expect(api.writes, 1);
     expect(api.reads, 1);
@@ -1976,12 +1974,12 @@ void _registerFeedNotifications() {
     await restored.restore();
     expect(restored.unread, 5);
     expect(api.reads, 0);
-    user.bindRev = 2;
+    user.account = '0x${'22' * 32}';
     await restored.restore();
     expect(restored.unread, 0);
     await restored.accept(_state(4, 9));
     expect(restored.unread, 0);
-    await restored.accept(_state(5, 1, bindRev: 2));
+    await restored.accept(_state(5, 1));
     expect(restored.unread, 1);
   });
   test('离线已读持久保存，恢复重放原意图并使用POST回执校准', () async {
@@ -2273,7 +2271,7 @@ class _UserInteractionComments implements CurrentUserContext {
         genesisHash: _fixtureGenesisHash,
         cidNumber: cid,
         accountId: '0x${'11' * 32}',
-        bindRev: 1,
+
       ),
     );
   }
@@ -2285,7 +2283,7 @@ class _UserInteractionComments implements CurrentUserContext {
 Map<String, dynamic> _notice(int revision) => {
   'is_ok': true,
   'cid_number': _cidInteractionComments,
-  'bind_rev': 1,
+
   'notice_rev': revision,
   'square_unread': 0,
   'notify_unread': 0,

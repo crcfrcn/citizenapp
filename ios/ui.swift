@@ -822,7 +822,7 @@ final class RunnerUITests: XCTestCase {
   }
 
   /// 会员必须完成当轮刷新并出现已就绪业务动作；静态卡片不能代替动态数据成功。 / Members must complete the current round of refresh and have ready business actions; static cards cannot replace dynamic data successfully.
-  /// 只观察按钮状态，禁止点击订阅、更换或取消等交易动作，不附加账户截图。 / Only observe the status of the button. It is forbidden to click on transaction actions such as subscription, replacement or cancellation, and do not attach account screenshots.
+  /// 仅检查按钮状态，不提交会员申请、不附加账户截图。
   func testRegisteredMembershipRefreshSucceeds() throws {
     let app = try openExistingAccountServices()
     let membership = app.descendants(matching: .any).matching(
@@ -837,7 +837,7 @@ final class RunnerUITests: XCTestCase {
     refresh.tap()
     let action = app.descendants(matching: .any).matching(NSPredicate(format:
       "label IN %@ AND enabled == true", ["订阅", "更换为此档", "取消订阅"])).firstMatch
-    XCTAssertTrue(action.waitForExistence(timeout: 60), "会员动态数据或链上价格尚未就绪")
+    XCTAssertTrue(action.waitForExistence(timeout: 60), "会员状态或服务端价格尚未就绪")
     XCTAssertTrue(action.isHittable, "会员业务动作尚不可用")
     let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: refresh)
     XCTAssertEqual(XCTWaiter.wait(for: [refreshed], timeout: 60), .completed)

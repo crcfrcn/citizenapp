@@ -341,7 +341,6 @@ class CitizenProfileApi {
             binding.genesisHash,
             binding.cidNumber,
             binding.accountId,
-            binding.bindRev,
             targetCid,
           ];
     final key =
@@ -3807,7 +3806,6 @@ class _UserProfilePageState extends State<UserProfilePage>
         if (current == null ||
             current.cidNumber != binding.cidNumber ||
             current.accountId != binding.accountId ||
-            current.bindRev != binding.bindRev ||
             current.genesisHash != binding.genesisHash) {
           throw const SquareApiException('当前身份已变化，请重新打开本人主页');
         }

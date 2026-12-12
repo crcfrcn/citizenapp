@@ -437,7 +437,7 @@ class _Identity extends Fake implements CurrentUserContext {
         chainId: _contactChain,
         cidNumber: cid,
         accountId: accountValue,
-        bindRev: revision,
+
       ),
     );
   }
@@ -634,7 +634,7 @@ void _registerGroupCreatePage() {
         genesisHash: '0x${'cd' * 32}',
         cidNumber: _self,
         accountId: _account,
-        bindRev: 1,
+
       ),
     ));
     expect(runtime.calls, isEmpty);
@@ -665,7 +665,7 @@ void _registerGroupCreatePage() {
           genesisHash: '0x${'cd' * 32}',
           cidNumber: _self,
           accountId: _account,
-          bindRev: 1,
+
         ),
       ));
       expect(contacts.reads, 1);
@@ -954,7 +954,7 @@ const _binding = ChatBinding(
   bindingScope:
       '0x4242424242424242424242424242424242424242424242424242424242424242',
   userId: _ownerUserId,
-  bindingRevision: 1,
+
   accountId: _accountA,
 );
 

@@ -25,7 +25,7 @@ final class CurrentUser implements MembershipUser {
   String get accountId => account.accountId;
   String get accountAddress => account.cc58Address;
   String get cidNumber => binding?.cidNumber ?? '';
-  int get bindRev => binding?.bindRev ?? 0;
+
   bool get isRegistered => binding != null;
   @override
   bool get isUnregistered => binding == null && verifiedUnregistered;
@@ -139,7 +139,7 @@ final class IdentityBinding implements MembershipBinding {
   const IdentityBinding({
     required this.genesisHash,
     required this.cidNumber,
-    this.bindRev = 0,
+
     required this.accountId,
     this.chainId,
   });
@@ -148,8 +148,6 @@ final class IdentityBinding implements MembershipBinding {
   final String? chainId;
   @override
   final String cidNumber;
-  @override
-  final int bindRev;
   @override
   final String accountId;
   ServiceUserIdentity? get userIdentity {
@@ -167,10 +165,7 @@ final class IdentityBinding implements MembershipBinding {
     if (!_hash.hasMatch(genesisHash) ||
         userIdentity?.isValid == false ||
         !isCitizenAccountId(accountId) ||
-        !RegExp(r'^[\x21-\x39\x3b-\x7e]{1,32}$').hasMatch(cidNumber) ||
-        (userIdentity == null && bindRev <= 0) ||
-        bindRev < 0 ||
-        bindRev > 9007199254740991) {
+        !RegExp(r'^[!-9;-~]{1,32}$').hasMatch(cidNumber)) {
       throw const FormatException('公开身份绑定格式无效');
     }
   }
@@ -179,18 +174,18 @@ final class IdentityBinding implements MembershipBinding {
     'genesis_hash': genesisHash,
     if (chainId case final chain?) 'chain_id': chain,
     'cid_number': cidNumber,
-    'bind_rev': bindRev,
+
     'account_id': accountId,
   };
   static IdentityBinding? fromJson(String raw) {
     try {
       final value = jsonDecode(raw);
       if (value is! Map<String, dynamic> ||
-          value.length != (value.containsKey('chain_id') ? 5 : 4) ||
+          value.length != (value.containsKey('chain_id') ? 4 : 3) ||
           (value.containsKey('chain_id') && value['chain_id'] is! String) ||
           value['genesis_hash'] is! String ||
           value['cid_number'] is! String ||
-          value['bind_rev'] is! int ||
+
           value['account_id'] is! String) {
         return null;
       }
@@ -198,7 +193,7 @@ final class IdentityBinding implements MembershipBinding {
         genesisHash: value['genesis_hash'] as String,
         chainId: value['chain_id'] as String?,
         cidNumber: value['cid_number'] as String,
-        bindRev: value['bind_rev'] as int,
+
         accountId: value['account_id'] as String,
       );
       binding.validate();
@@ -344,7 +339,7 @@ interface class AccountSecurityService {
   Future<void> activateIdentityBinding({
     required String genesisHash,
     required String cidNumber,
-    int bindRev = 0,
+
     String? chainId,
     required String accountId,
     bool notify = true,
@@ -357,7 +352,7 @@ interface class AccountSecurityService {
           chainId ??
           (network?.genesisHash == genesisHash ? network?.chainId : null),
       cidNumber: cidNumber,
-      bindRev: bindRev,
+
       accountId: accountId,
     );
     next.validate();
@@ -411,7 +406,7 @@ interface class AccountSecurityService {
       genesisHash: binding.genesisHash,
       chainId: network.chainId,
       cidNumber: binding.cidNumber,
-      bindRev: binding.bindRev,
+
       accountId: binding.accountId,
     );
   }
@@ -703,7 +698,6 @@ interface class AccountSecurityService {
     await _records.delete(
       deviceRegistrationProofKey(
         binding.cidNumber,
-        binding.bindRev,
         binding.accountId,
       ),
     );
@@ -769,12 +763,11 @@ final class SystemPublicIdentityRecordStore
 /// 同绑定只保存当前实际设备回执；替换必须CAS，旧设备签名不能用于新公钥。 / The same binding only saves the current actual device receipt; the replacement must be CAS, and the old device signature cannot be used for the new public key.
 String deviceRegistrationProofKey(
   String cidNumber,
-  int revision,
   String accountId, {
   UserRegistrationChain? createUser,
 }) {
   final key =
-      'mls.registration:${Uri.encodeComponent(cidNumber)}:$revision:$accountId';
+      'mls.registration:${Uri.encodeComponent(cidNumber)}:$accountId';
   return createUser == null
       ? key
       : '$key:${Uri.encodeComponent(createUser.chainId)}:${createUser.genesisHash}:${createUser.bindingTransaction?.txHash ?? ''}';
@@ -784,12 +777,24 @@ final class PublicIdentityStore {
   PublicIdentityStore(this._publicRecords);
   final PublicIdentityRecordStore _publicRecords;
   static const _publicBindings = 'identity.bindings';
-  static Map<String, IdentityBinding> _decode(String? raw) {
+  static Map<String, IdentityBinding> _decode(
+    String? raw, {
+    IdentityBinding? confirmed,
+  }) {
     if (raw == null) return {};
     final value = jsonDecode(raw);
     if (value is! List) throw const FormatException('公开绑定记录损坏');
     final result = <String, IdentityBinding>{};
     for (final item in value) {
+      // 已由服务端确认的用户可以重建自己的记录，其他用户仍按现行格式验证。
+      if (confirmed != null &&
+          item is Map<String, dynamic> &&
+          item['cid_number'] == confirmed.cidNumber &&
+          item['genesis_hash'] == confirmed.genesisHash &&
+          (item['chain_id'] == null ||
+              item['chain_id'] == confirmed.chainId)) {
+        continue;
+      }
       final binding = IdentityBinding.fromJson(jsonEncode(item));
       if (binding == null || result.containsKey(_key(binding))) {
         throw const FormatException('公开绑定属主不一致');
@@ -842,12 +847,15 @@ final class PublicIdentityStore {
   Future<List<IdentityBinding>> readAll() async =>
       (await _read()).values.toList(growable: false);
   Future<void> _update(
-    void Function(Map<String, IdentityBinding>) mutate,
-  ) async {
+    void Function(Map<String, IdentityBinding>) mutate, {
+    IdentityBinding? confirmed,
+    Future<void> Function()? requireCurrent,
+  }) async {
     for (var attempt = 0; attempt < 16; attempt++) {
       final raw = await _publicRecords.read(_publicBindings);
-      final decoded = _decode(raw);
+      final decoded = _decode(raw, confirmed: confirmed);
       mutate(decoded);
+      await requireCurrent?.call();
       if (await _publicRecords.compareAndSet(
         _publicBindings,
         expected: raw,
@@ -857,6 +865,18 @@ final class PublicIdentityStore {
       }
     }
     throw StateError('公开绑定并发提交失败');
+  }
+
+  Future<void> _restore(
+    IdentityBinding confirmed,
+    Future<void> Function() requireCurrent,
+  ) {
+    confirmed.validate();
+    return _update(
+      (values) => values[_key(confirmed)] = confirmed,
+      confirmed: confirmed,
+      requireCurrent: requireCurrent,
+    );
   }
 
   Future<void> activate(
@@ -876,20 +896,9 @@ final class PublicIdentityStore {
                       row.genesisHash == next.genesisHash,
                 )
                 .firstOrNull;
-      final current = values[key] ?? legacy;
-      if (current != null) {
-        final bothStillBound =
-            finalizedAccounts.length == 3 &&
-            finalizedAccounts.toSet().length == 3 &&
-            finalizedAccounts.contains(current.accountId) &&
-            finalizedAccounts.contains(next.accountId);
-        if (next.bindRev > 0 &&
-            (current.bindRev > next.bindRev ||
-                (current.bindRev == next.bindRev &&
-                    current.accountId != next.accountId &&
-                    !bothStillBound))) {
-          throw StateError('链上绑定回执已过时');
-        }
+      if (finalizedAccounts.isNotEmpty &&
+          !finalizedAccounts.contains(next.accountId)) {
+        throw StateError('当前钱包不在最终区块的绑定名单中');
       }
       if (legacy != null) values.remove(_key(legacy));
       values[key] = next;
@@ -912,10 +921,6 @@ final class UserMembershipHost implements MembershipHost {
   @override
   MembershipSessionProvider? session(BuildContext context) =>
       context.read<SquareSessionProvider?>();
-
-  @override
-  MembershipResolver? identity(BuildContext context) =>
-      context.read<FinalizedIdentityResolver?>();
 
   @override
   MembershipUserContext? user(BuildContext context) =>
@@ -996,13 +1001,6 @@ final class UserMembershipHost implements MembershipHost {
       size: size ?? 24,
     );
   }
-
-  @override
-  Future<CitizenWalletStateAccount> signer(
-    MembershipIdentity identity,
-    CitizenWalletState wallet,
-    BuildContext? context,
-  ) => selectCidSigner(identity, wallet, context);
 }
 
 /// 创作者操作使用用户包既有的会话及 MLS 请求传输。

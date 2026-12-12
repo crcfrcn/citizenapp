@@ -20,7 +20,7 @@ ChainDataSnapshot snapshot(
   Set<String> citizens = const {},
   int? now,
   String? cidNumber,
-  int bindRev = 1,
+
   String? genesisHash,
   int runtimeSpecVersion = 1,
   int runtimeTransactionVersion = 4,
@@ -31,7 +31,7 @@ ChainDataSnapshot snapshot(
     identity: CitizenIdentityChainSnapshot(
       cidNumber: key,
       accountId: citizenAccountIdBytes(owner),
-      bindRev: bindRev,
+
       votingIdentity: null,
     ),
   );

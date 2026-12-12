@@ -59,19 +59,34 @@ class CreatorPageData {
   final int activeCount;
 }
 
+final class CreatorRevenue {
+  const CreatorRevenue({
+    required this.accountId,
+    required this.genesisHash,
+    required this.incomeFen,
+  });
+
+  final String accountId;
+  final String genesisHash;
+  final BigInt incomeFen;
+}
+
 class CreatorView {
   const CreatorView({
     required this.plan,
     required this.active,
     required this.needsConsent,
     this.subscription,
-    this.pending,
+    this.payment,
+    this.wallets = const [],
   });
   final CreatorPlan plan;
   final bool active;
   final bool needsConsent;
   final Map<String, dynamic>? subscription;
-  final Map<String, Object?>? pending;
+  final CitizenPayment? payment;
+  final List<String> wallets;
+  bool get hasPending => payment?.terminal == false;
 }
 
 String _creatorPath(String suffix, ServiceUserIdentity creator) =>
@@ -109,6 +124,42 @@ class CreatorService {
     );
   }
 
+  Future<String?> loadMemberLevel(SquareSession session) async {
+    final response = await _request(session, 'GET', '/member/subscription');
+    final subscription = response['subscription'];
+    if (subscription == null) return null;
+    if (subscription is! Map<String, dynamic> ||
+        subscription['paid_until'] is! int ||
+        subscription['level'] is! String) {
+      throw const FormatException('平台会员状态无效');
+    }
+    return (subscription['paid_until'] as int) >
+            DateTime.now().millisecondsSinceEpoch
+        ? subscription['level'] as String
+        : null;
+  }
+
+  Future<CreatorRevenue> loadRevenue(SquareSession session) async {
+    final response = await _request(session, 'GET', '/creator/revenue');
+    final account = response['account_id'];
+    final genesis = response['genesis_hash'];
+    final income = response['income_fen'];
+    if (account is! String ||
+        !isCitizenAccountId(account) ||
+        genesis is! String ||
+        !isCitizenAccountId(genesis) ||
+        genesis != session.userIdentity.genesisHash ||
+        income is! String ||
+        !RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(income)) {
+      throw const FormatException('创作者收款概览无效');
+    }
+    return CreatorRevenue(
+      accountId: account,
+      genesisHash: genesis,
+      incomeFen: BigInt.parse(income),
+    );
+  }
+
   Future<CreatorPlan> save(SquareSession session, CreatorPlan plan) async =>
       CreatorPlan.fromJson(
         (await _request(session, 'PUT', '/creator/plans', {
@@ -126,23 +177,40 @@ class CreatorService {
       _request(session, 'GET', _creatorPath('subscription', creator)),
     ]);
     final state = response[1];
+    var payment = CitizenPayment.read(state['pending']);
+    if (payment == null) {
+      final last = await _creatorIntent(session, creator);
+      if (last?['accepted'] == true && last?['request_id'] is String) {
+        payment = await readCitizenPayment(
+          (action, body) => paymentRequest(session, creator, action, body),
+          last!['request_id'] as String,
+        );
+      }
+    } else {
+      await _saveCreatorIntent(session, creator, {
+        'request_id': payment.id,
+        'accepted': true,
+      });
+    }
     return CreatorView(
       plan: CreatorPlan.fromJson(response.first['plan']),
       active: state['active'] == true,
       needsConsent: state['needs_consent'] == true,
       subscription: state['subscription'] as Map<String, dynamic>?,
-      pending: await _creatorIntent(session, creator),
+      payment: payment,
+      wallets: citizenPaymentWallets(state['eligible_wallet_accounts']),
     );
   }
 
-  Future<void> begin(
+  Future<CitizenPayment?> begin(
     SquareSession session,
     ServiceUserIdentity creator,
     CreatorPlan plan,
     CreatorTier tier,
     BillingPeriod period,
   ) async {
-    final pending = await _creatorIntent(session, creator);
+    final previous = await _creatorIntent(session, creator);
+    final pending = previous?['accepted'] == true ? null : previous;
     if (pending != null &&
         (pending['tier_id'] != tier.id ||
             pending['period'] != period.name ||
@@ -159,12 +227,28 @@ class CreatorService {
         };
     await _saveCreatorIntent(session, creator, body);
     try {
-      await _request(
+      final response = await _request(
         session,
         'POST',
         _creatorPath('subscription/intents', creator),
         body,
       );
+      final payment = CitizenPayment.read(response['payment']);
+      if (payment?.id == body['request_id']) {
+        await _saveCreatorIntent(session, creator, {
+          'request_id': payment!.id,
+          'accepted': true,
+        });
+        return payment;
+      }
+      final intent = response['intent'];
+      if (payment == null &&
+          intent is Map<String, dynamic> &&
+          intent['state'] == 'applied') {
+        await _saveCreatorIntent(session, creator, null);
+        return null;
+      }
+      throw const FormatException('创作者办理状态无效');
     } on SquareApiException catch (error) {
       if ([
         'creator_plan_changed',
@@ -176,30 +260,36 @@ class CreatorService {
     }
   }
 
+  Future<Map<String, dynamic>> paymentRequest(
+    SquareSession session,
+    ServiceUserIdentity creator,
+    String action,
+    Map<String, Object?> body,
+  ) => _request(
+    session,
+    'POST',
+    _creatorPath('subscription/$action', creator),
+    body,
+  );
+
+  Future<void> withdraw(
+    SquareSession session,
+    ServiceUserIdentity creator,
+    String requestId,
+  ) async {
+    await paymentRequest(session, creator, 'intents/cancel', {
+      'request_id': requestId,
+    });
+    await _saveCreatorIntent(session, creator, {
+      'request_id': requestId,
+      'accepted': true,
+    });
+  }
+
   Future<void> cancel(
     SquareSession session,
     ServiceUserIdentity creator,
   ) async {
-    final pending = await _creatorIntent(session, creator);
-    if (pending == null) {
-      await _request(
-        session,
-        'POST',
-        _creatorPath('subscription/cancel', creator),
-        {},
-      );
-      return;
-    }
-    try {
-      await _request(
-        session,
-        'POST',
-        _creatorPath('subscription/intents/cancel', creator),
-        {'request_id': pending['request_id']},
-      );
-    } on SquareApiException catch (error) {
-      if (error.errorCode != 'creator_intent_not_found') rethrow;
-    }
-    await _saveCreatorIntent(session, creator, null);
+    await paymentRequest(session, creator, 'cancel', {});
   }
 }
