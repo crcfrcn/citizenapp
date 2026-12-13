@@ -1275,9 +1275,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
                 "deleteWallet"->s.deleteWallet()
                 "signAndDeleteWallet"->s.signAndDeleteWallet()
                 "reconcileCleanup"->s.reconcileWalletCleanup()
-                "reorderAccountsWithoutDefaultChange"->s.reorderWalletAccountsWithoutDefaultChange(text(a,"revision"),(a["accountIds"] as List<*>).map {hex(it as String)})
-                "beginDefaultAccountChange"->s.beginDefaultAccountChange(text(a,"revision"),(a["accountIds"] as List<*>).map {hex(it as String)},number(a,"ttlSeconds"))
-                "consumeDefaultAccountChange"->s.consumeDefaultAccountChange(text(a,"signingSession"),text(a,"response"))
+                "reorderAccounts"->s.reorderWalletAccounts(text(a,"revision"),(a["accountIds"] as List<*>).map {hex(it as String)})
                 "sign"->s.sign(hex(text(a,"accountId")),data(a,"message"))
                 "beginSigning" -> {
                     val transform = when (text(a, "transform")) {
@@ -1585,7 +1583,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         else->{
             val name=value.javaClass.simpleName
             require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","ExternalPending","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
-            val getters=value.javaClass.methods.filter {Modifier.isPublic(it.modifiers)&&!it.isSynthetic&&it.parameterCount==0&&it.name!="getClass"&&it.returnType!=Void.TYPE&&(it.name.startsWith("get")||it.name.startsWith("is")||it.name in setOf("hash","accountId","parentHash","stateRoot","extrinsicsRoot","digest","extrinsics","metadata","database","masterAccountId","activeAccountId","accountIds","removedAccountIds","payloadHash","signature","signerAccountId","currentAccountId","currentAccountSignature","currentDefaultAccountId","callDataHash","sourceAccountId","transactionHash","replacementHash","luminance","reviewPayload","currentAccountSignature"))}
+            val getters=value.javaClass.methods.filter {Modifier.isPublic(it.modifiers)&&!it.isSynthetic&&it.parameterCount==0&&it.name!="getClass"&&it.returnType!=Void.TYPE&&(it.name.startsWith("get")||it.name.startsWith("is")||it.name in setOf("hash","accountId","parentHash","stateRoot","extrinsicsRoot","digest","extrinsics","metadata","database","masterAccountId","activeAccountId","accountIds","removedAccountIds","payloadHash","signature","signerAccountId","currentAccountId","currentAccountSignature","callDataHash","sourceAccountId","transactionHash","replacementHash","luminance","reviewPayload","currentAccountSignature"))}
             val map=getters.associate {m->val raw=if(m.name.startsWith("get"))m.name.substring(3) else m.name;val key=if(raw.take(2).all {it.isUpperCase()})raw else raw.replaceFirstChar {it.lowercase()};key to wire(m.invoke(value))}.toMutableMap();map["_type"]=name.replaceFirstChar {it.lowercase()};map
         }
     }

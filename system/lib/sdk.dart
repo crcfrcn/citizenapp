@@ -448,7 +448,6 @@ const int kOpSignMlsDeviceBind = 0x1C;
 const int kOpSignSquareAction = 0x1D;
 
 /// 本机默认账户切换：由变化前的原默认账户签署完整目标账户顺序。 / Local default account switching: sign the complete target account order from the original default account before the change.
-const int kOpSignSwitchDefaultAccount = 0x21;
 
 /// 钱包账户签名模式确认：本机私钥签署目标账户、`hot` 模式与一次性挑战。 / Wallet account signature mode confirmation: local private key to sign the target account, `hot` mode and one-time challenge.
 /// 只用于钱包本机重标验证，不提交链。 / It is only used for wallet local re-standard verification, not for submission chain.
@@ -622,44 +621,6 @@ final class CitizenSigningCompleted extends CitizenSigningOutcome {
 final class CitizenExternalSigningPending extends CitizenSigningOutcome {
   const CitizenExternalSigningPending({
     required super.accountId,
-    required super.payloadHash,
-    required this.transport,
-    required this.expiresAt,
-    required this.sessionId,
-    required this.transportRequest,
-  });
-
-  final CitizenExternalSignerTransport transport;
-  final BigInt expiresAt;
-  final String sessionId;
-  final String transportRequest;
-}
-
-sealed class CitizenDefaultAccountChangeOutcome {
-  const CitizenDefaultAccountChangeOutcome({
-    required this.currentDefaultAccountId,
-    required this.payloadHash,
-  });
-
-  final String currentDefaultAccountId;
-  final String payloadHash;
-}
-
-final class CitizenDefaultAccountChangeCompleted
-    extends CitizenDefaultAccountChangeOutcome {
-  const CitizenDefaultAccountChangeCompleted({
-    required super.currentDefaultAccountId,
-    required super.payloadHash,
-    required this.committedRevision,
-  });
-
-  final BigInt committedRevision;
-}
-
-final class CitizenDefaultAccountChangePending
-    extends CitizenDefaultAccountChangeOutcome {
-  const CitizenDefaultAccountChangePending({
-    required super.currentDefaultAccountId,
     required super.payloadHash,
     required this.transport,
     required this.expiresAt,
@@ -1839,7 +1800,6 @@ abstract final class CitizenQrActions {
 
   /// 原绑定账户的自助换绑授权；区别于注册局动作11及签名域0x11。 / The self-service binding authorization of the original binding account; it is different from the registry action 11 and the signature domain 0x11.
   static const int cidRebind = 19;
-  static const int switchDefaultAccount = 12;
   static const int mlsDeviceBind = 13;
   static const int publish = 15;
   static const int onchinaConfirm = 3;
@@ -2820,6 +2780,24 @@ class CitizenSdk implements CitizenOnchainTransfers {
   }) {
     final request = 'r${++_nextRequest}', completed = Completer<T>();
     final diagnose = name == 'inspectWallets' || name == 'getWalletState';
+    final reportMethod = diagnose ||
+        name == 'beginSigning' || name == 'consumeExternalSignature';
+
+    // 保留公开方法名，供身份找回区分钱包读取与冷签失败。
+    Object withMethod(Object error) {
+      if (!reportMethod || error is! CitizenSdkException || error.method == name) {
+        return error;
+      }
+      return CitizenSdkException(
+        code: error.code,
+        stage: error.stage,
+        message: error.message,
+        method: name,
+        sessionId: error.sessionId,
+        requestSequence: error.requestSequence,
+      );
+    }
+
     final timer = Stopwatch()..start();
 
     void record(String phase, String point, [Object? error]) {
@@ -2853,7 +2831,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
               message: error['message'] as String?,
               details: error,
             ),
-            diagnose ? name : 'operation',
+            reportMethod ? name : 'operation',
           );
         }
         record('COMPLETE', point);
@@ -2870,9 +2848,11 @@ class CitizenSdk implements CitizenOnchainTransfers {
         }
         completed.complete(decoded);
       } catch (error, trace) {
-        final failure = error is TypeError || error is FormatException
-            ? _failure(9, 'SDK结果结构无效')
-            : error;
+        final failure = withMethod(
+          error is TypeError || error is FormatException
+              ? _failure(9, 'SDK结果结构无效')
+              : error,
+        );
         record(point == 'DART_DECODE' ? 'DECODE' : 'COMPLETE', point, failure);
         if (point == 'DART_DECODE' && onDecodeError != null) {
           try {
@@ -2893,14 +2873,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
       admission.then<void>(
         (_) => record('ADMISSION', 'ADMISSION'),
         onError: (Object error, StackTrace trace) {
-          final failure = diagnose && error is CitizenSdkException
-              ? CitizenSdkException(
-                  code: error.code,
-                  stage: error.stage,
-                  message: error.message,
-                  method: name,
-                )
-              : error;
+          final failure = withMethod(error);
           record('ADMISSION', 'ADMISSION', failure);
           onAdmissionError?.call();
           _pending.remove(request);
@@ -3318,31 +3291,13 @@ class CitizenSdk implements CitizenOnchainTransfers {
       _operation('signAndDeleteWallet', {}, _readWallet);
   CitizenSdkOperation<void> reconcileCleanup() =>
       _operation<void>('reconcileCleanup', {}, (_) {});
-  CitizenSdkOperation<CitizenWalletState> reorderAccountsWithoutDefaultChange({
+  CitizenSdkOperation<CitizenWalletState> reorderAccounts({
     required BigInt expectedRevision,
     required List<String> accountIds,
-  }) => _operation('reorderAccountsWithoutDefaultChange', {
+  }) => _operation('reorderAccounts', {
     'revision': expectedRevision.toString(),
     'accountIds': accountIds,
   }, _readWallet);
-  CitizenSdkOperation<CitizenDefaultAccountChangeOutcome>
-  beginDefaultAccountChange({
-    required BigInt expectedRevision,
-    required List<String> accountIds,
-    int ttlSeconds = protocol.maxQrRequestLifetimeSeconds,
-  }) => _operation('beginDefaultAccountChange', {
-    'revision': expectedRevision.toString(),
-    'accountIds': accountIds,
-    'ttlSeconds': ttlSeconds,
-  }, _readDefaultChange);
-  CitizenSdkOperation<CitizenDefaultAccountChangeCompleted>
-  consumeDefaultAccountChange({
-    required String sessionId,
-    required String response,
-  }) => _operation('consumeDefaultAccountChange', {
-    'signingSession': sessionId,
-    'response': response,
-  }, (v) => _readDefaultChange(v) as CitizenDefaultAccountChangeCompleted);
   CitizenSdkOperation<CitizenWalletSignature> sign({
     required String accountId,
     required Uint8List message,
@@ -5080,27 +5035,6 @@ CitizenSigningOutcome _readSigning(Object? raw) {
   }
   return CitizenExternalSigningPending(
     accountId: account,
-    payloadHash: hash,
-    transport: CitizenExternalSignerTransport.qrV1,
-    expiresAt: _big(v['expiresAt']),
-    sessionId: v['sessionId'] as String,
-    transportRequest: v['transportRequest'] as String,
-  );
-}
-
-CitizenDefaultAccountChangeOutcome _readDefaultChange(Object? raw) {
-  final v = _map(raw);
-  final account = _hexText(v['currentDefaultAccountId']),
-      hash = _hexText(v['payloadHash']);
-  if (v['committedRevision'] != null) {
-    return CitizenDefaultAccountChangeCompleted(
-      currentDefaultAccountId: account,
-      payloadHash: hash,
-      committedRevision: _big(v['committedRevision']),
-    );
-  }
-  return CitizenDefaultAccountChangePending(
-    currentDefaultAccountId: account,
     payloadHash: hash,
     transport: CitizenExternalSignerTransport.qrV1,
     expiresAt: _big(v['expiresAt']),

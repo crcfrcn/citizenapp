@@ -979,31 +979,13 @@ class TestSdkBoundary {
               code = api.citizensdk_sign_and_delete_wallet(handle, out);
             case 'reconcileCleanup':
               code = api.citizensdk_reconcile_wallet_cleanup(handle, out);
-            case 'reorderAccountsWithoutDefaultChange':
-            case 'beginDefaultAccountChange':
+            case 'reorderAccounts':
               final ids = (a['accountIds'] as List).cast<String>();
-              final p = m.accounts(ids);
-              code = name == 'beginDefaultAccountChange'
-                  ? api.citizensdk_begin_default_account_change(
-                      handle,
-                      int.parse(a['revision'] as String),
-                      p,
-                      ids.length,
-                      a['ttlSeconds'] as int,
-                      out,
-                    )
-                  : api.citizensdk_reorder_wallet_accounts_without_default_change(
-                      handle,
-                      int.parse(a['revision'] as String),
-                      p,
-                      ids.length,
-                      out,
-                    );
-            case 'consumeDefaultAccountChange':
-              code = api.citizensdk_consume_default_account_change(
+              code = api.citizensdk_reorder_wallet_accounts(
                 handle,
-                m.view(a['signingSession'] as String),
-                m.view(a['response'] as String),
+                int.parse(a['revision'] as String),
+                m.accounts(ids),
+                ids.length,
                 out,
               );
             case 'sign':
@@ -1760,7 +1742,7 @@ class TestSdkBoundary {
       case 'deleteWallet':
       case 'signAndDeleteWallet':
       case 'setActiveWallet':
-      case 'reorderAccountsWithoutDefaultChange':
+      case 'reorderAccounts':
       case 'repairHot':
       case 'diagnosticRename':
       case 'diagnosticDelete':
@@ -1794,9 +1776,6 @@ class TestSdkBoundary {
       case 'beginSigning':
       case 'consumeExternalSignature':
         return _wire(_readSigning(m, result));
-      case 'beginDefaultAccountChange':
-      case 'consumeDefaultAccountChange':
-        return _wire(_readDefaultChange(m, result));
       case 'signQrRequest':
         return _qr(
           m.copy((p, n, r) => api.citizensdk_result_copy_qr(result, p, n, r)),
@@ -1982,21 +1961,6 @@ class TestSdkBoundary {
       case CitizenExternalSigningPending():
         return map({
           'accountId': id(value.accountId),
-          'payloadHash': id(value.payloadHash),
-          'transport': value.transport,
-          'expiresAt': value.expiresAt,
-          'sessionId': value.sessionId,
-          'transportRequest': value.transportRequest,
-        });
-      case CitizenDefaultAccountChangeCompleted():
-        return map({
-          'currentDefaultAccountId': id(value.currentDefaultAccountId),
-          'payloadHash': id(value.payloadHash),
-          'committedRevision': value.committedRevision,
-        });
-      case CitizenDefaultAccountChangePending():
-        return map({
-          'currentDefaultAccountId': id(value.currentDefaultAccountId),
           'payloadHash': id(value.payloadHash),
           'transport': value.transport,
           'expiresAt': value.expiresAt,
@@ -2357,55 +2321,6 @@ class TestSdkBoundary {
     if (v.status != 2 || v.transport != 1) throw _failure(9);
     return CitizenExternalSigningPending(
       accountId: _accountIdText(v.account_id.bytes),
-      payloadHash: _arrayHex(v.payload_hash, 32),
-      transport: CitizenExternalSignerTransport.qrV1,
-      expiresAt: _unsigned(v.expires_at),
-      sessionId: utf8.decode(session.asTypedList(sn.value)),
-      transportRequest: utf8.decode(request.asTypedList(rn.value)),
-    );
-  }
-
-  CitizenDefaultAccountChangeOutcome _readDefaultChange(
-    _SdkMemory m,
-    int result,
-  ) {
-    final p = m.struct<c.citizensdk_default_account_change_info>(
-          sizeOf<c.citizensdk_default_account_change_info>(),
-        ),
-        session = m.alloc<Uint8>(128),
-        request = m.alloc<Uint8>(65536),
-        sn = m.alloc<Uint64>(8),
-        rn = m.alloc<Uint64>(8);
-    _status(
-      _api.citizensdk_result_get_default_account_change(
-        result,
-        p,
-        session,
-        128,
-        sn,
-        request,
-        65536,
-        rn,
-      ),
-    );
-    final v = p.ref;
-    if (sn.value < 0 || sn.value > 128 || rn.value < 0 || rn.value > 65536) {
-      throw _failure(9);
-    }
-    if (v.status == 1) {
-      return CitizenDefaultAccountChangeCompleted(
-        currentDefaultAccountId: _accountIdText(
-          v.current_default_account_id.bytes,
-        ),
-        payloadHash: _arrayHex(v.payload_hash, 32),
-        committedRevision: _unsigned(v.committed_revision),
-      );
-    }
-    if (v.status != 2 || v.transport != 1) throw _failure(9);
-    return CitizenDefaultAccountChangePending(
-      currentDefaultAccountId: _accountIdText(
-        v.current_default_account_id.bytes,
-      ),
       payloadHash: _arrayHex(v.payload_hash, 32),
       transport: CitizenExternalSignerTransport.qrV1,
       expiresAt: _unsigned(v.expires_at),

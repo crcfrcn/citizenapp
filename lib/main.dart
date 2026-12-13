@@ -397,6 +397,7 @@ Future<Widget> _initializeApplication() async {
               payload: payload,
               action: CitizenQrActions.mlsDeviceBind,
               expiresAtSeconds: expiresAtMillis ~/ 1000,
+              logIdentityRecovery: true,
               transform: CitizenSigningTransform.blake2Domain(
                 Uint8List.fromList([...kGmbSignDomain, kOpSignMlsDeviceBind]),
               ),

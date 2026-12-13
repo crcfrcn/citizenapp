@@ -4551,6 +4551,7 @@ class _MyIdPageState extends State<MyIdPage> {
       // 只记录固定错误码，保留当前展示。
       AppLog.failure(
         stage: recover ? 'registration' : 'identity',
+        operation: recover && error is CitizenSdkException ? error.method : null,
         statusCode: error is SquareApiException ? error.statusCode : null,
         code: switch (error) {
           SquareApiException() => error.errorCode ?? 'service_response',

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:citizen_protocol/review.dart' show maxQrRequestLifetimeSeconds;
+import 'package:citizen_system/log.dart';
 import 'package:citizen_system/qr.dart'
     show AppQrImage, QrReviewFields, signingQrSize;
 import 'package:citizen_system/scan.dart';
@@ -69,6 +70,7 @@ Future<Uint8List> signCitizenPayload({
   CitizenSigningTransform? transform,
   int ttlSeconds = maxQrRequestLifetimeSeconds,
   int? expiresAtSeconds,
+  bool logIdentityRecovery = false,
 }) async {
   final signingTransform =
       transform ??
@@ -113,6 +115,7 @@ Future<Uint8List> signCitizenPayload({
     await signing.cancelSigning(pending.sessionId);
     throw const AccountSecurityException('冷签缺少扫码页面上下文，已拒绝签名');
   }
+  var signingFailed = false;
   try {
     final response = await showCitizenSdkQrResponse(
       context,
@@ -133,9 +136,23 @@ Future<Uint8List> signCitizenPayload({
         )
         .result;
     return Uint8List.fromList(completed.signature);
+  } catch (_) {
+    signingFailed = true;
+    rethrow;
   } finally {
-    // 页面取消、过期或消费失败均结束原外部会话；成功后取消是幂等空操作。 / Canceling the page, expiry, or failed consumption ends the original external session; cancellation after success is an idempotent no-op.
-    await signing.cancelSigning(pending.sessionId);
+    // 始终结束外部会话；清理失败不能覆盖先前的签名异常。
+    try {
+      await signing.cancelSigning(pending.sessionId);
+    } catch (error) {
+      if (!signingFailed) rethrow;
+      if (logIdentityRecovery) {
+        AppLog.failure(
+          stage: 'registration',
+          operation: 'cancelSigning',
+          code: error is CitizenSdkException ? 'sdk_${error.code.name}' : null,
+        );
+      }
+    }
   }
 }
 

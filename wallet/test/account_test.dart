@@ -50,7 +50,8 @@ import 'package:citizen_wallet/account.dart'
         WalletTab,
         buildWalletAccountQrData,
         showAddAccountSheet;
-import 'package:citizen_wallet/onboarding.dart' show ImportColdWalletPage;
+import 'package:citizen_wallet/onboarding.dart'
+    show CreateWalletOnboardingPage, ImportColdWalletPage, ImportWalletPage;
 import 'package:citizen_wallet/view.dart'
     show PaymentAccountSelection, WalletNavigation;
 import 'package:citizen_system/shimmer.dart';
@@ -429,7 +430,7 @@ void suite23() {
     );
   }
 
-  testWidgets('默认账户热签完成后读取SDK新顺序，不改付款钱包', (tester) async {
+  testWidgets('冷热账户直接重排后读取SDK新顺序，不改付款钱包', (tester) async {
     _disposeWidgetBeforeStores(tester);
     final hot = _hotWalletSnapshot();
     final cold = _makeColdWallet(name: '新默认冷钱包', isDefault: false);
@@ -441,7 +442,7 @@ void suite23() {
       initializationState: CitizenWalletInitializationState.ready,
       cleanupPending: false,
     );
-    _scenario.orderAction = (ids, revision, same, prompt) async {
+    _scenario.orderAction = (ids, revision) async {
       expect(revision, BigInt.one);
       expect(ids, [cold.accountId, hot.accounts.single.accountId]);
       state = orderedState(revision: 2, name: '新默认冷钱包');
@@ -512,51 +513,57 @@ void suite23() {
     });
   });
 
-  testWidgets('默认账户冷签取消归还会话，恢复原排序和原取消提示', (tester) async {
+  testWidgets('只有冷钱包也可直接换首位，重开保留新默认且不扫码', (tester) async {
     _disposeWidgetBeforeStores(tester);
-    final state = orderedState();
-    final expiry = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
-    final request = (await _sdk.encodeDocument(
-      CitizenQrContent.signRequest(
-        requestId: 'synthetic-request-id-1',
-        expiresAt: BigInt.from(expiry),
-        action: CitizenQrActions.switchDefaultAccount,
-        signerAccountId: state.accounts.first.accountId,
-        reviewPayload: Uint8List.fromList([12, 0, 1]),
-      ),
-    )).canonicalText;
-    _scenario.orderAction = (ids, revision, same, prompt) async {
-      try {
-        final response = await prompt(request, BigInt.from(expiry));
-        if (response == null) throw const AccountSecurityException('已取消默认账户切换');
-        _scenario.calls.add('consumeDefaultAccountChange');
-      } finally {
-        _scenario.calls.add('cancelSigning');
-      }
+    final first = _makeColdWallet(walletIndex: 2, name: '冷钱包1号');
+    final second = _makeColdWallet(
+      walletIndex: 3, name: '冷钱包2号', isDefault: false,
+    );
+    var state = CitizenWalletState(
+      revision: BigInt.one,
+      hotProfile: null,
+      accounts: [first, second],
+      activeWalletIndex: first.walletIndex,
+      initializationState: CitizenWalletInitializationState.ready,
+      cleanupPending: false,
+    );
+    _scenario.orderAction = (ids, revision) async {
+      expect(ids, [second.accountId, first.accountId]);
+      expect(revision, BigInt.one);
+      state = CitizenWalletState(
+        revision: BigInt.two,
+        hotProfile: null,
+        accounts: [
+          _makeColdWallet(walletIndex: 3, name: '冷钱包2号'),
+          _makeColdWallet(walletIndex: 2, name: '冷钱包1号', isDefault: false),
+        ],
+        activeWalletIndex: first.walletIndex,
+        initializationState: CitizenWalletInitializationState.ready,
+        cleanupPending: false,
+      );
     };
-    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
-    /* 此用例使用真实SDK协议或物理资源，取消与归还通过明确动作/SDK夹具验证。 / This use case uses real SDK protocols or physical resources, and cancels and returns through clear actions/SDK fixtures verification. */
-    await tester.pumpWidget(
+    Future<void> openWallet() => tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
         child: _walletTabHost(() async => state),
       ),
     );
+    await openWallet();
     await _settleWallet(tester);
-    final reorder = tester
+    tester
         .widget<SliverReorderableList>(find.byType(SliverReorderableList))
-        .onReorderItem;
-    reorder!(0, 1);
+        .onReorderItem!(1, 0);
     await _settleWallet(tester);
-    expect(find.byType(QrSignSessionPage), findsOneWidget);
-    await tester.tap(find.text('取消'));
+    expect(find.byType(QrSignSessionPage), findsNothing);
+    expect(state.activeWalletIndex, first.walletIndex);
+    expect(_scenario.calls.where((call) => call == 'reorderAccounts'), hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await openWallet();
     await _settleWallet(tester);
-    expect(find.text('已取消默认账户切换'), findsOneWidget);
-    expect(_scenario.calls.where((m) => m == 'cancelSigning'), hasLength(1));
-    expect(_scenario.calls, isNot(contains('consumeDefaultAccountChange')));
+    final rows = tester.widgetList<WalletListTile>(find.byType(WalletListTile));
     expect(
-      tester.widget<WalletListTile>(find.byType(WalletListTile)).isDefault,
-      isTrue,
+      rows.where((row) => row.isDefault).single.wallet?.accountId,
+      second.accountId,
     );
   });
 
@@ -564,7 +571,7 @@ void suite23() {
     _disposeWidgetBeforeStores(tester);
     var state = orderedState();
     final pending = Completer<List<Object?>>();
-    _scenario.orderAction = (ids, revision, same, prompt) async {
+    _scenario.orderAction = (ids, revision) async {
       await pending.future;
     };
     await tester.pumpWidget(
@@ -1814,7 +1821,7 @@ void suite23() {
       );
       expect(_scenario.calls, isNot(contains('setActiveWallet')));
       expect(_scenario.calls, isNot(contains('setActiveWalletAccount')));
-      expect(_scenario.calls, isNot(contains('beginDefaultAccountChange')));
+      expect(_scenario.calls, isNot(contains('reorderAccounts')));
     });
   }
 
@@ -1842,7 +1849,7 @@ void suite23() {
     expect(find.byType(WalletTab), findsOneWidget);
     expect(find.textContaining('账户目录已变化'), findsOneWidget);
     expect(_scenario.calls, isNot(contains('setActiveWallet')));
-    expect(_scenario.calls, isNot(contains('beginDefaultAccountChange')));
+    expect(_scenario.calls, isNot(contains('reorderAccounts')));
   });
 
   testWidgets('原钱包改名弹窗只调用SDK钱包改名并携带显示修订', (tester) async {
@@ -1901,6 +1908,8 @@ void suite23() {
                 onAddNextQuantumAccount: () => nextQuantum = true,
                 onAddSpecifyQuantumAccount: () => specifyQuantum = true,
                 onImportCold: () => cold = true,
+                onCreateHot: () {},
+                onImportHot: () {},
               ),
             ),
           ),
@@ -1936,7 +1945,7 @@ void suite23() {
       expect(next && specify && nextQuantum && specifyQuantum && cold, isTrue);
     });
 
-    testWidgets('无热钱包时只有「导入冷钱包」', (tester) async {
+    testWidgets('无热钱包时同一弹窗显示创建、助记词导入和冷钱包导入', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
@@ -1951,12 +1960,16 @@ void suite23() {
                 onAddNextQuantumAccount: () {},
                 onAddSpecifyQuantumAccount: () {},
                 onImportCold: () {},
+                onCreateHot: () {},
+                onImportHot: () {},
               ),
             ),
           ),
         ),
       );
       expect(find.text('导入冷钱包'), findsOneWidget);
+      expect(find.text('创建钱包'), findsOneWidget);
+      expect(find.text('导入助记词'), findsOneWidget);
       expect(find.text('添加经典账户'), findsNothing);
       expect(find.text('指定经典账户'), findsNothing);
       expect(find.text('添加量子账户'), findsNothing);
@@ -1980,6 +1993,8 @@ void suite23() {
                 onAddNextQuantumAccount: () => next = true,
                 onAddSpecifyQuantumAccount: () => specify = true,
                 onImportCold: () {},
+                onCreateHot: () {},
+                onImportHot: () {},
               ),
             ),
           ),
@@ -2113,7 +2128,7 @@ void suite23() {
       expect(find.text('导入冷钱包'), findsOneWidget);
     });
 
-    testWidgets('首次成功且明确无热钱包时右上角＋只显示导入冷钱包', (tester) async {
+    testWidgets('只有冷钱包时右上角＋接入现有热钱包表单', (tester) async {
       _disposeWidgetBeforeStores(tester);
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
@@ -2126,8 +2141,20 @@ void suite23() {
       await tester.tap(find.byKey(const ValueKey('wallet-add-entry')));
       await _settleWallet(tester);
       expect(find.text('导入冷钱包'), findsOneWidget);
+      expect(find.text('创建钱包'), findsOneWidget);
+      expect(find.text('导入助记词'), findsOneWidget);
       expect(find.text('添加经典账户'), findsNothing);
       expect(find.text('指定经典账户'), findsNothing);
+      await tester.tap(find.text('导入助记词'));
+      await _settleWallet(tester);
+      expect(find.byType(ImportWalletPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(ImportWalletPage))).pop();
+      await _settleWallet(tester);
+      await tester.tap(find.byKey(const ValueKey('wallet-add-entry')));
+      await _settleWallet(tester);
+      await tester.tap(find.text('创建钱包'));
+      await _settleWallet(tester);
+      expect(find.byType(CreateWalletOnboardingPage), findsOneWidget);
     });
 
     testWidgets('已有成功数据刷新失败时保留列表和＋能力并显示重试提示', (tester) async {
@@ -2648,13 +2675,7 @@ class _WalletScenario {
     getAccountBalances: balanceMany,
   );
   FutureOr<CitizenWalletState> Function()? stateAction;
-  FutureOr<void> Function(
-    List<String> ids,
-    BigInt revision,
-    bool sameDefault,
-    Future<String?> Function(String, BigInt) prompt,
-  )?
-  orderAction;
+  FutureOr<void> Function(List<String> ids, BigInt revision)? orderAction;
   FutureOr<CitizenWalletState> Function(String accountId)? deleteAction;
   FutureOr<CitizenWalletState> Function()? deleteWalletAction;
   FutureOr<CitizenWalletState> Function(int walletIndex)?
@@ -2704,14 +2725,10 @@ class _WalletScenario {
     snapshot: snapshot,
     state: state,
     balances: balances,
-    order: (ids, revision, same, prompt) async {
-      calls.add(
-        same
-            ? 'reorderAccountsWithoutDefaultChange'
-            : 'beginDefaultAccountChange',
-      );
+    order: (ids, revision) async {
+      calls.add('reorderAccounts');
       if (orderAction == null) throw UnimplementedError('未配置账户排序');
-      await orderAction!(ids, revision, same, prompt);
+      await orderAction!(ids, revision);
     },
     renameAccount: (id, name) async {
       calls.add('renameAccount');
@@ -2942,6 +2959,8 @@ void suite24() {
                           onAddSpecifyQuantumAccount: () =>
                               calls.add(labels[3]),
                           onImportCold: () => calls.add(labels[4]),
+                          onCreateHot: () {},
+                          onImportHot: () {},
                         ),
                       ),
                     ),
@@ -3183,6 +3202,25 @@ void suite25() {
 // 验证账户序号输入、批量追加、SDK错误映射及退出时序。 / Verify account serial number input, batch addition, SDK error mapping and exit timing.
 
 void _testAccountManagement() {
+  test('只启用钱包模块也能持久化纯冷钱包的默认顺序', () async {
+    final core = await openTestSdk(modules: CitizenSdkModules.wallet);
+    final first = '0x${'31' * 32}';
+    final second = '0x${'32' * 32}';
+    await core.sdk.importColdAccount(first, name: '冷钱包1号').result;
+    final before = await core.sdk.importColdAccount(second, name: '冷钱包2号').result;
+    final committed = await core.sdk
+        .reorderAccounts(
+          expectedRevision: before.revision,
+          accountIds: [second, first],
+        )
+        .result;
+    final saved = await core.sdk.getWalletState().result;
+    expect(saved.revision, committed.revision);
+    expect(saved.accounts.map((account) => account.accountId), [second, first]);
+    expect(saved.defaultAccount?.accountId, second);
+    expect(saved.activeWalletIndex, before.activeWalletIndex);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(
     () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

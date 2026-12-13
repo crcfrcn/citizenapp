@@ -30,7 +30,9 @@ import 'package:citizen_wallet/history.dart'
 import 'package:citizen_wallet/onboarding.dart'
     show
         Bip39InputField,
+        CreateWalletOnboardingPage,
         ImportColdWalletPage,
+        ImportWalletPage,
         WalletPasswordField,
         validateWalletPasswordInput,
         walletLocalStoreErrorMessage;
@@ -72,13 +74,7 @@ final class WalletActions {
   });
   final CitizenSdkOperation<WalletSnapshot> Function()? snapshot;
   final CitizenSdkOperation<CitizenWalletState> Function()? state;
-  final Future<void> Function(
-    List<String> ids,
-    BigInt revision,
-    bool sameDefault,
-    Future<String?> Function(String request, BigInt expiresAt) prompt,
-  )?
-  order;
+  final Future<void> Function(List<String> ids, BigInt revision)? order;
   final Future<void> Function(String accountId, String name)? renameAccount;
   final Future<void> Function(
     int walletIndex,
@@ -161,16 +157,6 @@ class _WalletTabState extends State<WalletTab> {
       context.read<AccountSecurityService>();
   List<CitizenWalletStateAccount> get _accounts =>
       _orderPreview ?? _state?.accounts ?? const <CitizenWalletStateAccount>[];
-  CitizenWalletStateAccount? get _hotWallet {
-    for (final account in _accounts) {
-      if (account.signMode == CitizenWalletSignMode.hot &&
-          account.accountIndex == 0) {
-        return account;
-      }
-    }
-    return null;
-  }
-
   // 两类名称只作展示接线：热钱包读独立profile标签，冷钱包读单账户记录标签。 / The two types of names are only for display wiring: hot wallet reads the independent profile label, and cold wallet reads the single account record label.
   String _walletName(CitizenWalletStateAccount wallet) =>
       wallet.signMode == CitizenWalletSignMode.hot
@@ -515,15 +501,23 @@ class _WalletTabState extends State<WalletTab> {
     final moved = target.removeAt(oldIndex);
     target.insert(newIndex, moved);
     final revision = _state!.revision;
+    final accountSecurity = _accountSecurity;
     setState(() {
       _mutationInProgress = true;
       _orderPreview = target;
     });
     try {
-      await _commitAccountOrder(before, target, revision);
-      _accountSecurity.notifyDefaultAccountChanged();
-      await _reload();
+      await _commitAccountOrder(target, revision);
+      if (before.first.accountId != target.first.accountId) {
+        accountSecurity.notifyDefaultAccountChanged();
+      }
+      if (mounted) await _reload();
     } catch (error) {
+      if (mounted &&
+          error is CitizenSdkException &&
+          error.code == CitizenSdkErrorCode.conflict) {
+        await _reload();
+      }
       if (!mounted) {
         return;
       }
@@ -541,68 +535,18 @@ class _WalletTabState extends State<WalletTab> {
   }
 
   Future<void> _commitAccountOrder(
-    List<CitizenWalletStateAccount> before,
     List<CitizenWalletStateAccount> target,
     BigInt revision,
   ) async {
     final ids = target.map((account) => account.accountId).toList();
     final action = widget.actions?.order;
     if (action != null) {
-      await action(
-        ids,
-        revision,
-        before.first.accountId == target.first.accountId,
-        (request, expiresAt) => showCitizenSdkQrResponse(
-          context,
-          request: request,
-          expiresAt: expiresAt,
-        ),
-      );
+      await action(ids, revision);
       return;
     }
-    final signing = context.read<CitizenSdk>();
-    if (before.first.accountId == target.first.accountId) {
-      await _wallet
-          .reorderAccountsWithoutDefaultChange(
-            expectedRevision: revision,
-            accountIds: ids,
-          )
-          .result;
-      return;
-    }
-    final outcome = await _wallet
-        .beginDefaultAccountChange(
-          expectedRevision: revision,
-          accountIds: ids,
-          ttlSeconds: maxQrRequestLifetimeSeconds,
-        )
+    await _wallet
+        .reorderAccounts(expectedRevision: revision, accountIds: ids)
         .result;
-    if (outcome is CitizenDefaultAccountChangeCompleted) {
-      return;
-    }
-    final pending = outcome as CitizenDefaultAccountChangePending;
-    try {
-      if (!mounted) {
-        throw const AccountSecurityException('页面已关闭');
-      }
-      final response = await showCitizenSdkQrResponse(
-        context,
-        request: pending.transportRequest,
-        expiresAt: pending.expiresAt,
-      );
-      if (response == null) {
-        throw const AccountSecurityException('已取消默认账户切换');
-      }
-      await _wallet
-          .consumeDefaultAccountChange(
-            sessionId: pending.sessionId,
-            response: response,
-          )
-          .result;
-    } finally {
-      // 原UI退出后不遗留默认账户授权会话，成功消费后的取消为幂等空操作。 / Do not leave a default-account authorization session behind after the original UI exits; cancellation after successful consumption is an idempotent no-op.
-      await signing.cancelSigning(pending.sessionId);
-    }
   }
 
   /// 沿用原钱包重命名弹窗；独立钱包标签和修订由SDK原子写入。 / Reuse the existing wallet-renaming dialog; the SDK atomically writes the separate wallet label and revision.
@@ -1211,16 +1155,16 @@ class _WalletTabState extends State<WalletTab> {
     if (!_canOpenWalletEntryChooser) {
       return;
     }
-    final hot = _hotWallet;
+    final canAddAccount = _state?.hotProfile != null;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => WalletEntryChooserSheet(
-        canAddAccount: hot != null,
+        canAddAccount: canAddAccount,
         derivations: CitizenSdk.accountDerivations,
         onAddNextAccount: () {
           Navigator.of(sheetContext).pop();
-          if (hot != null) {
+          if (canAddAccount) {
             unawaited(
               _openAddAccount(
                 next: true,
@@ -1231,7 +1175,7 @@ class _WalletTabState extends State<WalletTab> {
         },
         onAddSpecifyAccount: () {
           Navigator.of(sheetContext).pop();
-          if (hot != null) {
+          if (canAddAccount) {
             unawaited(
               _openAddAccount(
                 next: false,
@@ -1242,7 +1186,7 @@ class _WalletTabState extends State<WalletTab> {
         },
         onAddNextQuantumAccount: () {
           Navigator.of(sheetContext).pop();
-          if (hot != null) {
+          if (canAddAccount) {
             unawaited(
               _openAddAccount(
                 next: true,
@@ -1253,7 +1197,7 @@ class _WalletTabState extends State<WalletTab> {
         },
         onAddSpecifyQuantumAccount: () {
           Navigator.of(sheetContext).pop();
-          if (hot != null) {
+          if (canAddAccount) {
             unawaited(
               _openAddAccount(
                 next: false,
@@ -1266,8 +1210,31 @@ class _WalletTabState extends State<WalletTab> {
           Navigator.of(sheetContext).pop();
           unawaited(_openImportColdWalletPage());
         },
+        onCreateHot: () {
+          Navigator.of(sheetContext).pop();
+          unawaited(_openHotWalletSetup(create: true));
+        },
+        onImportHot: () {
+          Navigator.of(sheetContext).pop();
+          unawaited(_openHotWalletSetup(create: false));
+        },
       ),
     );
+  }
+
+  /// 无热钱包时复用原表单、确认及备份弹窗；成功后只重读钱包目录。
+  Future<void> _openHotWalletSetup({required bool create}) async {
+    if (_mutationInProgress || _state?.hotProfile != null) return;
+    final completed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (pageContext) => create
+            ? CreateWalletOnboardingPage(
+                onCreated: () => Navigator.of(pageContext).pop(true),
+              )
+            : const ImportWalletPage(),
+      ),
+    );
+    if (completed == true && mounted) await _reload();
   }
 
   Future<void> _openAddAccount({
@@ -1543,9 +1510,7 @@ class _WalletTabState extends State<WalletTab> {
                   enabled: !_mutationInProgress,
                   child: _buildAccountRow(
                     account,
-                    isDefault: _identityMainAccountId == null
-                        ? index == 0
-                        : account.accountId == _identityMainAccountId,
+                    isDefault: index == 0,
                   ),
                 );
               },
@@ -1639,6 +1604,8 @@ class WalletEntryChooserSheet extends StatelessWidget {
     required this.onAddNextQuantumAccount,
     required this.onAddSpecifyQuantumAccount,
     required this.onImportCold,
+    required this.onCreateHot,
+    required this.onImportHot,
   });
 
   /// 存在热钱包时，按SDK可用算法展示下一个、指定序号两个入口。 / When there is a hot wallet, the next one and the specified serial number are displayed according to the SDK available algorithm.
@@ -1649,6 +1616,8 @@ class WalletEntryChooserSheet extends StatelessWidget {
   final VoidCallback onAddNextQuantumAccount;
   final VoidCallback onAddSpecifyQuantumAccount;
   final VoidCallback onImportCold;
+  final VoidCallback onCreateHot;
+  final VoidCallback onImportHot;
 
   Widget _accountCard({
     required IconData icon,
@@ -1737,6 +1706,19 @@ class WalletEntryChooserSheet extends StatelessWidget {
                     onTap: onAddSpecifyQuantumAccount,
                   ),
                 ],
+              ] else ...[
+                _accountCard(
+                  icon: Icons.person_add_alt_1_outlined,
+                  title: Language.of(context).uiCreateWallet,
+                  subtitle: Language.of(context).walletCreateDescription,
+                  onTap: onCreateHot,
+                ),
+                _accountCard(
+                  icon: Icons.file_download_outlined,
+                  title: Language.of(context).walletImportRecoveryPhrase,
+                  subtitle: Language.of(context).walletImportDescription,
+                  onTap: onImportHot,
+                ),
               ],
               _accountCard(
                 icon: Icons.shield_outlined,
@@ -1752,7 +1734,7 @@ class WalletEntryChooserSheet extends StatelessWidget {
   }
 }
 
-/// 空态选项：只提供「导入冷钱包」入口，同样不含热钱包创建 / 导入。 / Empty state option: Only the "import cold wallet" entrance is provided, and the hot wallet creation / import is also not included.
+/// 空目录正文保留导入冷钱包的快捷入口；冷热钱包的完整操作集中在右上角菜单。
 ///
 /// 仅供 wallet_page 自己使用,通过 `@visibleForTesting` 暴露给 widget 测试。 / Only for wallet_page's own use, exposed to widget testing through `@visibleForTesting`.
 @visibleForTesting

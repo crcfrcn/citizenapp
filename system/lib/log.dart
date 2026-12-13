@@ -283,6 +283,11 @@ class AppLog {
       'group_message',
       'group_process',
       'group_state',
+      'encodeSigningPayload',
+      'getWalletState',
+      'beginSigning',
+      'consumeExternalSignature',
+      'cancelSigning',
     };
     final safeOperation = operations.contains(operation) ? operation : 'other';
     final status = statusCode != null && statusCode >= 100 && statusCode <= 599

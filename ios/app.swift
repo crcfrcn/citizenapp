@@ -1128,9 +1128,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       case "deleteWallet": return try accept(owner, a, sdk.deleteWallet())
       case "signAndDeleteWallet": return try accept(owner, a, sdk.signAndDeleteWallet())
       case "reconcileCleanup": return try accept(owner, a, sdk.reconcileWalletCleanup())
-      case "reorderAccountsWithoutDefaultChange": return try accept(owner, a, sdk.reorderWalletAccountsWithoutDefaultChange(expectedRevision: number(a, "revision"), accountIDs: (a["accountIds"] as! [String]).map(hex)))
-      case "beginDefaultAccountChange": return try accept(owner, a, sdk.beginDefaultAccountChange(expectedRevision: number(a, "revision"), accountIDs: (a["accountIds"] as! [String]).map(hex), ttlSeconds: number(a, "ttlSeconds")))
-      case "consumeDefaultAccountChange": return try accept(owner, a, sdk.consumeDefaultAccountChange(sessionID: text(a, "signingSession"), response: text(a, "response")))
+      case "reorderAccounts": return try accept(owner, a, sdk.reorderWalletAccounts(expectedRevision: number(a, "revision"), accountIDs: (a["accountIds"] as! [String]).map(hex)))
       case "sign": return try accept(owner, a, sdk.sign(accountID: hex(text(a, "accountId")), message: data(a, "message")))
       case "beginSigning":
         let transform: CitizenSigningTransform
@@ -1321,11 +1319,6 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       switch value {
       case .completed(let account, let hash, let signature): return try wire(["accountId": account, "payloadHash": hash, "signature": signature] as [String: Any])
       case .externalPending(let account, let hash, let transport, let expires, let session, let request): return try wire(["accountId": account, "payloadHash": hash, "transport": transport, "expiresAt": expires, "sessionId": session, "transportRequest": request] as [String: Any])
-      }
-    case let value as CitizenDefaultAccountChangeOutcome:
-      switch value {
-      case .completed(let account, let hash, let revision): return try wire(["currentDefaultAccountId": account, "payloadHash": hash, "committedRevision": revision] as [String: Any])
-      case .externalPending(let account, let hash, let transport, let expires, let session, let request): return try wire(["currentDefaultAccountId": account, "payloadHash": hash, "transport": transport, "expiresAt": expires, "sessionId": session, "transportRequest": request] as [String: Any])
       }
     case let value as CitizenQRAuthorization:
       return try wire(["reason": value.reason, "genesisHash": value.genesisHash as Any,

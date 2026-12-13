@@ -7,6 +7,35 @@ import 'package:flutter_test/flutter_test.dart';
 // 验证资料和提案日志只包含闭集结果、版本及固定失败阶段。 / Verification materials and proposal logs only contain closed set results, versions and fixed failure stages.
 
 void main() {
+  test('身份找回只记录允许的 SDK 方法名', () {
+    const methods = [
+      'encodeSigningPayload',
+      'getWalletState',
+      'beginSigning',
+      'consumeExternalSignature',
+      'cancelSigning',
+    ];
+    final lines = <String>[];
+    runZoned(
+      () {
+        for (final method in [...methods, 'SYNTHETIC_PRIVATE_METHOD']) {
+          AppLog.failure(
+            stage: 'registration',
+            code: 'sdk_integrity',
+            operation: method,
+          );
+        }
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => lines.add(line),
+      ),
+    );
+    expect(lines, [
+      for (final method in [...methods, 'other'])
+        '[CitizenFailure] stage=registration http=none code=sdk_integrity op=$method',
+    ]);
+  });
+
   test('启动阶段诊断只输出闭集类别，方法名和异常正文不能泄露', () {
     final lines = <String>[];
     runZoned(

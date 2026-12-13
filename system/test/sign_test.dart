@@ -354,7 +354,12 @@ void main() {
   testWidgets('扫码页面沿用 SDK 签发的 600 秒期限', (tester) async {
     final validator = _Validation();
     final before = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    await open(tester, validator, completed: (_) {});
+    await open(
+      tester,
+      validator,
+      expiresAt: before + maxQrRequestLifetimeSeconds,
+      completed: (_) {},
+    );
     final after = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final request = tester
         .widget<QrSignSessionPage>(find.byType(QrSignSessionPage))
@@ -397,6 +402,8 @@ void main() {
     expect(qr.responses, [response.canonicalText, response.canonicalText]);
     expect(completed, isTrue);
     expect(find.byType(QrSignSessionPage), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('预检成功后按原流程返回原文，不在页面提前消费或提交交易', (tester) async {
