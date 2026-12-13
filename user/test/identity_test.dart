@@ -332,13 +332,18 @@ void suite84() {
   }
 
   testWidgets('身份页没有独立恢复入口，打开不联网，下拉才查询', (tester) async {
-    final service = _FakeMyIdService(_votingState);
+    final service = _FakeMyIdService(
+      const MyIdState(tier: MyIdTier.visitor, status: MyIdStatus.unknown),
+    );
     await tester.pumpWidget(
       TestLanguageApp(home: MyIdPage(myIdService: service)),
     );
     await tester.pumpAndSettle();
     expect(find.text('恢复服务'), findsNothing);
+    expect(find.text('核对身份'), findsNothing);
+    expect(find.widgetWithText(TextButton, '注册'), findsNothing);
     expect(service.refreshes, 0);
+    service.state = _votingState;
     await tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
@@ -857,8 +862,8 @@ void suite84() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('身份介绍六张卡片只用居民和公民作名称，返回保留身份及绑定', (tester) async {
-    await pumpPage(tester, _votingState);
+  testWidgets('身份介绍四张卡片，居民和公民同排展示匿名与实名', (tester) async {
+    await pumpPage(tester, _votingState, surfaceSize: const Size(375, 812));
     await tester.tap(overview);
     await tester.pumpAndSettle();
 
@@ -866,8 +871,6 @@ void suite84() {
     final badges = tester.widgetList<IdentityBadge>(find.byType(IdentityBadge));
     const kinds = [
       IdentityBadgeKind.anonymousResident,
-      IdentityBadgeKind.anonymousResident,
-      IdentityBadgeKind.anonymousCitizen,
       IdentityBadgeKind.anonymousCitizen,
       IdentityBadgeKind.votingCitizen,
       IdentityBadgeKind.candidateCitizen,
@@ -877,41 +880,54 @@ void suite84() {
       badges.map((badge) => badge.style.color),
       everyElement(AppTheme.identityBadgeWithoutMembership),
     );
-    expect(find.text('居民'), findsNWidgets(2));
-    expect(find.text('公民'), findsNWidgets(4));
+    expect(find.text('居民'), findsOneWidget);
+    expect(find.text('公民'), findsNWidgets(3));
     expect(find.text('匿名'), findsNWidgets(2));
     expect(find.text('实名'), findsNWidgets(2));
     expect(find.text('投票'), findsOneWidget);
     expect(find.text('竞选'), findsOneWidget);
     const descriptions = [
-      '注册身份CID号为居民类型的用户，通过绑定钱包账户管理身份，此身份可以永久保持匿名，也可以到身份注册局实名认证，但无法升级为投票或竞选公民身份。',
-      '居民可前往身份注册局线下办理实名认证，实名后仍无法升级为投票或竞选公民身份。',
-      '注册身份CID号为公民类型的用户，通过绑定钱包账户管理身份，可前往身份注册局线下办理实名认证或升级，取得投票或竞选公民身份。',
-      '公民可前往身份注册局线下办理实名认证。符合条件的实名公民可申请升级为投票或竞选公民身份。',
+      '注册身份CID号为居民类型的用户，通过绑定钱包账户管理身份，可以永久保持匿名，也可以前往身份注册局线下办理实名认证。无论是否实名，居民均无法升级为投票或竞选公民身份。',
+      '注册身份CID号为公民类型的用户，通过绑定钱包账户管理身份，可以保持匿名，也可以前往身份注册局线下办理实名认证。符合条件的实名公民可申请升级为投票或竞选公民身份。',
       '投票公民身份必须登记居住选区，必须上链居住选区、身份状态、身份有效期，符合身份、选区和提案投票资格条件的，可参与投票。',
       '竞选公民身份在投票公民身份的基础上增加登记并上链公民姓名、性别、出生日期和出生地，符合相应资格的，可参与投票或竞选公职人员。',
     ];
-    const capsuleLabels = ['匿名', '实名', '匿名', '实名', '投票', '竞选'];
+    const capsuleLabels = [
+      ['匿名', '实名'],
+      ['匿名', '实名'],
+      ['投票'],
+      ['竞选'],
+    ];
     final positions = [
       for (final value in descriptions) tester.getTopLeft(find.text(value)).dy,
     ];
     for (final (index, value) in descriptions.indexed) {
       final card = cardFor(find.text(value));
-      final label = capsuleLabels[index];
-      final realName = label == '实名';
-      final tag = identityTag(kinds[index], realName: realName);
+      final kind = kinds[index];
       expect(
-        find.descendant(of: card, matching: find.text(index < 2 ? '居民' : '公民')),
+        find.descendant(of: card, matching: find.text(index == 0 ? '居民' : '公民')),
         findsOneWidget,
       );
-      expect(find.descendant(of: card, matching: tag), findsOneWidget);
-      expect(find.descendant(of: tag, matching: find.text(label)), findsOneWidget);
-      expectIdentityCapsule(
-        tester,
-        kinds[index],
-        realName: realName,
-        color: label == '匿名' ? AppTheme.textSecondary : AppTheme.primary,
-      );
+      for (final label in capsuleLabels[index]) {
+        final realName = label == '实名';
+        final tag = find.descendant(
+          of: card,
+          matching: identityTag(kind, realName: realName),
+        );
+        expect(find.descendant(of: tag, matching: find.text(label)), findsOneWidget);
+        expectIdentityCapsule(
+          tester,
+          kind,
+          realName: realName,
+          color: label == '匿名' ? AppTheme.textSecondary : AppTheme.primary,
+        );
+      }
+      if (capsuleLabels[index].length == 2) {
+        final anonymous = tester.getRect(identityTag(kind));
+        final realName = tester.getRect(identityTag(kind, realName: true));
+        expect(realName.left, greaterThan(anonymous.right));
+        expect(realName.center.dy, closeTo(anonymous.center.dy, 0.1));
+      }
       expect(
         tester.getSize(card).height,
         greaterThan(AppLayout.scaledValue(80)),
@@ -927,6 +943,31 @@ void suite84() {
     expect(visibleCid(_votingState.cidNumber!), findsOneWidget);
     expect(find.text('更换'), findsNothing);
     expect(bindingArrow(0), findsOneWidget);
+  });
+
+  testWidgets('身份介绍在横屏放大字体时保留双胶囊与可滚动文案', (tester) async {
+    await pumpPage(
+      tester,
+      _votingState,
+      surfaceSize: const Size(667, 375),
+      textScale: 2,
+    );
+    await tester.tap(overview);
+    await tester.pumpAndSettle();
+    for (final kind in [
+      IdentityBadgeKind.anonymousResident,
+      IdentityBadgeKind.anonymousCitizen,
+    ]) {
+      final anonymous = tester.getRect(identityTag(kind));
+      final realName = tester.getRect(identityTag(kind, realName: true));
+      expect(realName.left, greaterThan(anonymous.right));
+      expect(realName.center.dy, closeTo(anonymous.center.dy, 0.1));
+    }
+    final candidate = identityTag(IdentityBadgeKind.candidateCitizen);
+    await tester.ensureVisible(candidate);
+    await tester.pumpAndSettle();
+    expect(candidate.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('七行按身份显示值，卡片加高收圆角，图标边框与图标同色', (tester) async {
@@ -1036,7 +1077,7 @@ void suite84() {
     }
   });
 
-  testWidgets('未知和链读失败不会展示身份徽章、CID或绑定操作', (tester) async {
+  testWidgets('身份未知或读取失败只显示灰色人像，不显示旧身份或操作按钮', (tester) async {
     for (final status in [MyIdStatus.unknown, MyIdStatus.queryFailed]) {
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpPage(
@@ -1053,16 +1094,16 @@ void suite84() {
       for (final kind in IdentityBadgeKind.values) {
         expect(inOverview(identityTag(kind)), findsNothing);
       }
-      expect(
-        inOverview(find.byIcon(Icons.person_outline_rounded)),
-        findsNothing,
-      );
+      final placeholder = inOverview(find.byIcon(Icons.person_outline_rounded));
+      expect(placeholder, findsOneWidget);
+      expect(tester.widget<Icon>(placeholder).color, AppTheme.textSecondary);
       expect(visibleCid('CID-STALE'), findsNothing);
       expect(find.text('不应显示'), findsNothing);
       expect(find.text('访客'), findsNothing);
       expect(find.widgetWithText(TextButton, '更换'), findsNothing);
       expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
       expect(find.widgetWithText(TextButton, '注册'), findsNothing);
+      expect(find.text('核对身份'), findsNothing);
     }
   });
 

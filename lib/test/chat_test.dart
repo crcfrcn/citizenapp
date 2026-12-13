@@ -1,4 +1,6 @@
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
+import 'package:citizen_chain/service.dart'
+    show ChainDataService, ChainDataSnapshot, CitizenIdentityChainSnapshot;
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession, SquareSessionStatus;
 import 'package:citizen_user/user.dart' show UserMembershipHost;
@@ -686,6 +688,46 @@ void main() {
         null,
       ),
     );
+    final currentUser = _LocalChatIdentity(registered: true);
+    final binding = (await currentUser.resolve())!.binding!;
+    final user = binding.userIdentity!;
+    String displayKey(ServiceUserIdentity identity, String account) =>
+        'member.display.${jsonEncode([identity.toJson(), account])}';
+    String memberDisplay(String level, {bool active = true}) => jsonEncode({
+      'active': active,
+      'paid_until': DateTime.now().millisecondsSinceEpoch + 60000,
+      'level': level,
+      'charge_at': 0,
+      'plans': resourceAuthorizationFixture()['plans'],
+    });
+    final localKey = displayKey(user, binding.accountId);
+    SharedPreferences.setMockInitialValues({
+      localKey: memberDisplay('freedom'),
+      displayKey(
+        ServiceUserIdentity(
+          cidNumber: user.cidNumber,
+          chainId: user.chainId,
+          genesisHash: '0x${'42' * 32}',
+        ),
+        binding.accountId,
+      ): memberDisplay('spark'),
+      displayKey(user, _peerAccountId): memberDisplay('democracy'),
+    });
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    final security = _UnusedSecurity();
+    addTearDown(security.revision.dispose);
+    final chain = _ChatAvatarChain();
+    final identityBadges = _ChatIdentityBadges();
+    final sessions = _FakeProfileSessionProvider();
+    var requests = 0;
+    final client = SquareApiClient(
+      baseUrl: 'https://fixture.test/api',
+      httpClient: MockClient((_) async {
+        requests++;
+        return http.Response('{}', 503);
+      }),
+    );
+    addTearDown(client.close);
     final own = await avatarMedia(tester),
         peer = await avatarMedia(tester),
         updated = await avatarMedia(tester);
@@ -721,16 +763,26 @@ void main() {
       ],
     );
     await tester.pumpWidget(
-      TestLanguageApp(
-        home: ChatConversationPage(
-          runtime: _AvatarRuntime(store),
-          conversationId: _directConversationId,
-          currentUserId: _ownerUserId,
-          accountId: testMlsAccountId,
-          peerUserId: _peerUserId,
-          title: '对方',
-          profileCache: profiles,
-          profileMediaCache: media,
+      MultiProvider(
+        providers: [
+          Provider<CurrentUserContext>.value(value: currentUser),
+          Provider<AccountSecurityService>.value(value: security),
+          ChangeNotifierProvider<ChainDataService>.value(value: chain),
+          Provider<IdentityBadgeSnapshotStore>.value(value: identityBadges),
+        ],
+        child: TestLanguageApp(
+          home: ChatConversationPage(
+            runtime: _AvatarRuntime(store),
+            conversationId: _directConversationId,
+            currentUserId: _ownerUserId,
+            accountId: testMlsAccountId,
+            peerUserId: _peerUserId,
+            title: '对方',
+            profileApi: CitizenProfileApi(client: client),
+            profileCache: profiles,
+            profileMediaCache: media,
+            sessionProvider: sessions,
+          ),
         ),
       ),
     );
@@ -742,8 +794,17 @@ void main() {
     );
     ProfileAvatar avatar(String message) =>
         tester.widget<ProfileAvatar>(messageAvatar(message));
+    Finder ownerBadgeFinder() => find.descendant(
+      of: messageAvatar('own-avatar'),
+      matching: find.byType(IdentityBadge),
+    );
+    IdentityBadge ownBadge() =>
+        tester.widget<IdentityBadge>(ownerBadgeFinder());
     expect(avatar('own-avatar').seed, _ownerUserId);
     expect(avatar('own-avatar').imagePath, own.path);
+    expect(ownBadge().style.kind, IdentityBadgeKind.votingCitizen);
+    expect(ownBadge().style.memberLevel, 'freedom');
+    expect(ownBadge().style.color, AppTheme.primary);
     expect(avatar('peer-avatar').seed, _peerUserId);
     expect(avatar('peer-avatar').imagePath, peer.path);
     for (final message in ['own-avatar', 'peer-avatar']) {
@@ -791,7 +852,31 @@ void main() {
     await settleLocal(tester);
     expect(avatar('own-avatar').imagePath, isNull);
     expect(avatar('own-avatar').userImageSet, isTrue);
+    expect(ownBadge().style.memberLevel, 'freedom');
     expect(avatar('peer-avatar').imagePath, peer.path);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      localKey,
+      memberDisplay('freedom', active: false),
+    );
+    security.revision.value++;
+    await settleLocal(tester);
+    expect(ownBadge().style.color, AppTheme.identityBadgeWithoutMembership);
+    await preferences.remove(localKey);
+    security.revision.value++;
+    await settleLocal(tester);
+    expect(ownBadge().style.color, AppTheme.textTertiary);
+    currentUser.selectedAccountId = _peerAccountId;
+    security.revision.value++;
+    await settleLocal(tester);
+    expect(ownerBadgeFinder(), findsNothing);
+    expect(avatar('peer-avatar').imagePath, peer.path);
+    expect(chain.watched, isNotEmpty);
+    expect(chain.watched, everyElement(_peerUserId));
+    expect(identityBadges.accounts, hasLength(3));
+    expect(identityBadges.accounts, everyElement(testMlsAccountId));
+    expect(sessions.calls, 0);
+    expect(requests, 0);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await settleLocal(tester);
@@ -2237,6 +2322,46 @@ class _AvatarRuntime extends _FakeRuntime {
   }) async {}
 }
 
+class _ChatIdentityBadges extends IdentityBadgeSnapshotStore {
+  final accounts = <String>[];
+
+  @override
+  Future<IdentityBadgeSnapshot?> readForAccountId(String accountId) async {
+    accounts.add(accountId);
+    return IdentityBadgeSnapshot(
+      cidNumber: _ownerUserId,
+      cidLevel: 'voting',
+      updatedAt: 1,
+      accountId: testMlsAccountId,
+      identity: CitizenIdentityChainSnapshot(
+        cidNumber: _ownerUserId,
+        accountId: Uint8List.fromList(List.filled(32, 0x11)),
+        votingIdentity: Uint8List.fromList([1]),
+      ),
+      verified: true,
+    );
+  }
+}
+
+class _ChatAvatarChain extends Fake implements ChainDataService {
+  final watched = <String>[];
+
+  @override
+  ChainDataSnapshot? get snapshot => null;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+
+  @override
+  VoidCallback watchCitizen(String cid) {
+    watched.add(cid);
+    return () {};
+  }
+}
+
 class _SenderProfiles extends CitizenProfileCache {
   _SenderProfiles(this.values);
   final Map<String, CitizenProfile> values;
@@ -2556,13 +2681,14 @@ class _LocalChatIdentity implements CurrentUserContext {
   _LocalChatIdentity({this.registered = false, this.verifiedVisitor = false});
   final bool registered;
   final bool verifiedVisitor;
+  String selectedAccountId = testMlsAccountId;
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
     account: CitizenWalletStateAccount(
       signMode: CitizenWalletSignMode.hot,
       walletIndex: 0,
       accountIndex: 0,
-      accountId: testMlsAccountId,
+      accountId: selectedAccountId,
       cc58Address: 'synthetic',
       name: '测试账户',
       createdAtMillis: BigInt.zero,
@@ -2575,7 +2701,7 @@ class _LocalChatIdentity implements CurrentUserContext {
             chainId: 'fixture-chain',
             cidNumber: _ownerUserId,
 
-            accountId: testMlsAccountId,
+            accountId: selectedAccountId,
           )
         : null,
   );

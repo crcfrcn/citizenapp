@@ -6,6 +6,10 @@ part of 'chat.dart';
 
 typedef ChatPickMediaCallback = Future<ChatMediaDraft?> Function();
 typedef ChatDeleteConversationCallback = Future<void> Function();
+typedef _OwnAvatarBadge = ({
+  String? cidLevel,
+  SquareMembershipState? membership,
+});
 
 /// 聊天包的完整会话页。 / The full conversation page of the chat package.
 ///
@@ -88,9 +92,12 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   bool _deleting = false;
   bool _blocking = false;
   late final bool Function() _attachmentContextCurrent;
+  (CurrentUserContext?, String, String, int?, int)? _ownBadgeKey;
+  Future<_OwnAvatarBadge?>? _ownBadgeRead;
 
-  /// 头像只消费现有资料入口；FutureBuilder隔离迟到结果，公开缓存事件负责刷新。 / The avatar only consumes the existing data entrance; FutureBuilder quarantines the late results, and the public cache event is responsible for refreshing.
+  /// 本人消息的徽章只读钱包和本机展示快照，头像文件缺失也能显示徽章。
   Widget _buildAvatar(BuildContext context, String sender) {
+    final isOwn = sender == widget.currentUserId;
     final initial =
         sender == widget.peerUserId &&
             widget.initialProfile?.cidNumber == sender
@@ -114,37 +121,118 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         builder: (context, snapshot) {
           final profile = snapshot.data?.profile;
           const overflow = ProfileAvatar.compactBadgeOverflow;
-          // 为右下角留出绘制空间，避免消息行的尺寸动画把外露的徽章裁掉。
-          return Padding(
-            padding: const EdgeInsets.only(right: overflow, bottom: overflow),
-            child: ProfileAvatar(
-              seed: sender,
-              memberUser: profile?.userIdentity,
-              resolveMemberUser: true,
-              size: AppLayout.scaled(context, ChatMessageListView.avatarSize),
-              imagePath: snapshot.data?.media.avatarPath,
-              userImageSet: profile == null
-                  ? true
-                  : profile.avatarKey?.trim().isNotEmpty == true,
-              cidLevel: profile?.cidLevel,
-              memberLevel: profile?.memberLevel,
-              membergateActive: profile?.membergateActive ?? false,
-              showBadge: profile != null,
-              badgeOverflow: overflow,
-            ),
+          Widget avatar(_OwnAvatarBadge? ownBadge) {
+            final membership = ownBadge?.membership;
+            final active = membership?.displayActive;
+            // 为右下角留出绘制空间，避免消息行的尺寸动画把徽章裁掉。
+            return Padding(
+              padding: const EdgeInsets.only(right: overflow, bottom: overflow),
+              child: ProfileAvatar(
+                seed: sender,
+                memberUser: isOwn ? null : profile?.userIdentity,
+                memberAccountId: isOwn ? widget.accountId : null,
+                resolveMemberUser: !isOwn,
+                size: AppLayout.scaled(context, ChatMessageListView.avatarSize),
+                imagePath: snapshot.data?.media.avatarPath,
+                userImageSet: profile == null
+                    ? true
+                    : profile.avatarKey?.trim().isNotEmpty == true,
+                cidLevel: isOwn ? ownBadge?.cidLevel : profile?.cidLevel,
+                memberLevel: isOwn
+                    ? membership?.memberLevel
+                    : profile?.memberLevel,
+                membergateActive: isOwn
+                    ? active == true
+                    : profile?.membergateActive ?? false,
+                membershipKnown: isOwn && active != null,
+                showBadge: isOwn ? ownBadge != null : profile != null,
+                watchChain: !isOwn,
+                badgeOverflow: overflow,
+              ),
+            );
+          }
+
+          if (!isOwn) return avatar(null);
+          final users = context.read<CurrentUserContext?>();
+          final accountRevision =
+              context.read<AccountSecurityService?>()?.revision;
+          return ListenableBuilder(
+            listenable: Listenable.merge([
+              accountRevision,
+              IdentityBadgeSnapshotStore.revision,
+            ]),
+            builder: (context, _) {
+              final accountId = widget.accountId;
+              final key = (
+                users,
+                sender,
+                accountId,
+                accountRevision?.value,
+                IdentityBadgeSnapshotStore.revision.value,
+              );
+              // 同一会话的本人消息共用一次读取，换钱包时丢弃旧结果。
+              if (key != _ownBadgeKey) {
+                _ownBadgeKey = key;
+                _ownBadgeRead = _readOwnBadge(users, sender, accountId);
+              }
+              return FutureBuilder(
+                key: ValueKey(key),
+                future: _ownBadgeRead,
+                builder: (context, saved) => avatar(saved.data),
+              );
+            },
           );
         },
       ),
     );
   }
 
+  Future<_OwnAvatarBadge?> _readOwnBadge(
+    CurrentUserContext? users,
+    String sender,
+    String accountId,
+  ) async {
+    try {
+      final badges =
+          context.read<IdentityBadgeSnapshotStore?>() ??
+          IdentityBadgeSnapshotStore();
+      final current = await users?.resolve();
+      final binding = current?.binding;
+      final user = binding?.userIdentity;
+      if (current?.accountId != accountId ||
+          binding?.accountId != accountId ||
+          user == null ||
+          !user.isValid ||
+          user.cidNumber != sender) {
+        return null;
+      }
+      final membership = await SubscriptionService().readDisplay(
+        user,
+        accountId,
+      );
+      IdentityBadgeSnapshot? identity;
+      try {
+        identity = await badges.readForAccountId(accountId);
+      } on Object {
+        // 身份快照不可读时，徽章仍可使用已确认的 CID 和会员快照。
+      }
+      return (
+        cidLevel: identity != null &&
+                identity.verified &&
+                identity.identity?.cidNumber == user.cidNumber
+            ? identity.cidLevel
+            : null,
+        membership: membership,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
   Future<({CitizenProfile? profile, CitizenProfileMediaSnapshot media})>
   _readAvatar(String sender) async {
     final profiles = widget.profileCache ?? const CitizenProfileCache();
     final mediaCache = widget.profileMediaCache ?? CitizenProfileMediaCache();
-    final userContext = context.read<CurrentUserContext?>();
-    final sessions =
-        widget.sessionProvider ?? context.read<SquareSessionProvider?>();
     final origin = (
       widget.currentUserId,
       widget.accountId,
@@ -160,6 +248,11 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
               widget.conversationId,
               widget.runtime,
             );
+    final isOwn = sender == widget.currentUserId;
+    final userContext = isOwn ? null : context.read<CurrentUserContext?>();
+    final sessions = isOwn
+        ? null
+        : widget.sessionProvider ?? context.read<SquareSessionProvider?>();
     CitizenProfile? profile =
         sender == widget.peerUserId &&
             widget.initialProfile?.cidNumber == sender
@@ -178,6 +271,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       if (!current()) {
         return (profile: null, media: const CitizenProfileMediaSnapshot());
       }
+      if (isOwn) return (profile: profile, media: media);
       if (profile == null ||
           profile.avatarKey?.trim().isNotEmpty == true &&
               (media.avatarPath == null ||

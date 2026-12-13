@@ -14,7 +14,13 @@ import 'package:citizen_chat/mls.dart';
 import 'package:citizen_chat/runtime.dart';
 import 'package:citizen_chat/store.dart';
 import 'package:citizen_chat/transport.dart';
-import 'package:citizen_user/user.dart' show MembershipRevision;
+import 'package:citizen_user/user.dart'
+    show
+        IdentityBadgeSnapshot,
+        IdentityBadgeSnapshotStore,
+        MembershipRevision,
+        SquareMembershipState,
+        SubscriptionService;
 import 'package:citizen_chat/frame.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareApiStage;

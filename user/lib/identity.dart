@@ -4408,14 +4408,10 @@ class _MyIdPageState extends State<MyIdPage> {
       !_isQueryFailed && _state.status != MyIdStatus.unknown;
 
   /// 纯访客从右上角注册，已注册账户在绑定行旁操作。 / Visitors register at the top right; registered wallets have actions beside their rows.
-  String? get _actionLabel {
-    if (_isQueryFailed) return null;
-    if (_state.status == MyIdStatus.unknown) return '核对身份';
-    if (_state.tier == MyIdTier.visitor && !_state.isAnonymousRegistered) {
-      return '注册';
-    }
-    return null;
-  }
+  bool get _canRegister =>
+      _showsIdentity &&
+      _state.tier == MyIdTier.visitor &&
+      !_state.isAnonymousRegistered;
 
   @override
   void initState() {
@@ -5063,11 +5059,10 @@ class _MyIdPageState extends State<MyIdPage> {
                 tooltip: identityBadgeLabel(style),
               ),
             ),
-            null when isVisitor => const _IdentityIconTile(
+            null => const _IdentityIconTile(
               color: AppTheme.textSecondary,
               icon: Icons.person_outline_rounded,
             ),
-            null => SizedBox.square(dimension: AppLayout.scaledValue(36)),
           },
           child: Row(
             children: [
@@ -5128,7 +5123,7 @@ class _MyIdPageState extends State<MyIdPage> {
         title: Text(Language.of(context).uiIdentity),
         centerTitle: true,
         actions: [
-          if (_actionLabel != null)
+          if (_canRegister)
             _submitting
                 ? Padding(
                     padding: EdgeInsets.symmetric(
@@ -5148,7 +5143,7 @@ class _MyIdPageState extends State<MyIdPage> {
                     ),
                     child: TextButton(
                       onPressed: _loading ? null : _onPrimaryAction,
-                      child: Text(_actionLabel!),
+                      child: const Text('注册'),
                     ),
                   ),
         ],
@@ -5513,37 +5508,25 @@ class _IdentityIntroductionPage extends StatelessWidget {
         language.identityResident,
         IdentityBadgeKind.anonymousResident,
         language.identityResidentDescription,
-        false,
-      ),
-      (
-        language.identityResident,
-        IdentityBadgeKind.anonymousResident,
-        language.identityRealNameResidentDescription,
         true,
       ),
       (
         language.citizenTab,
         IdentityBadgeKind.anonymousCitizen,
-        language.identityAnonymousCitizenDescription,
-        false,
-      ),
-      (
-        language.citizenTab,
-        IdentityBadgeKind.anonymousCitizen,
-        language.identityRealNameCitizenDescription,
+        language.identityCitizenDescription,
         true,
       ),
       (
         language.citizenTab,
         IdentityBadgeKind.votingCitizen,
         language.identityVotingCitizenDescription,
-        null,
+        false,
       ),
       (
         language.citizenTab,
         IdentityBadgeKind.candidateCitizen,
         language.identityCandidateCitizenDescription,
-        null,
+        false,
       ),
     ];
     return Scaffold(
@@ -5560,7 +5543,7 @@ class _IdentityIntroductionPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (role, kind, description, realName) in identities)
+                  for (final (role, kind, description, hasRealName) in identities)
                     Padding(
                       padding: EdgeInsets.only(
                         bottom: AppLayout.scaledValue(12),
@@ -5587,7 +5570,17 @@ class _IdentityIntroductionPage extends StatelessWidget {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(role, style: _identityRowTitleStyle),
-                                  _IdentityTag(kind: kind, realName: realName),
+                                  if (hasRealName)
+                                    Wrap(
+                                      spacing: AppLayout.scaledValue(8),
+                                      runSpacing: AppLayout.scaledValue(4),
+                                      children: [
+                                        _IdentityTag(kind: kind, realName: false),
+                                        _IdentityTag(kind: kind, realName: true),
+                                      ],
+                                    )
+                                  else
+                                    _IdentityTag(kind: kind),
                                 ],
                               ),
                               SizedBox(height: AppLayout.scaledValue(4)),
