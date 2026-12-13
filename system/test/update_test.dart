@@ -93,6 +93,20 @@ Future<Map<String, dynamic>> fixture() async =>
 
 void _registerService() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('普通进入只读已安装版本，主动检查才访问商店', () async {
+    final installer = Installer();
+    final controller = AppUpdateController.forTesting(
+      service: AppUpdateService(installer: installer, isAndroid: true),
+    );
+    addTearDown(controller.dispose);
+    await controller.readInstalledVersion();
+    await controller.readInstalledVersion();
+    expect(controller.state.versionLabel, android.label);
+    expect(installer.checks, 0);
+    await controller.check();
+    expect(installer.checks, 1);
+    expect(controller.state.hasUpdate, isTrue);
+  });
   test('Android只读取Google Play可用性，不请求GitHub或下载APK', () async {
     final native = Installer();
     final service = AppUpdateService(

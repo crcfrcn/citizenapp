@@ -24,6 +24,9 @@ import '../../system/test/sdk.dart';
 import 'package:citizen_user/user.dart'
     show
         AccountSecurityService,
+        AvatarMemberLevel,
+        AvatarMemberLevels,
+        AvatarMemberStatus,
         CitizenProfile,
         CitizenProfileApi,
         CitizenProfileCache,
@@ -66,6 +69,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:isar_community/isar.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _originChain = 'citizenchain-cn';
 String contactKey(String cid) => '$_originChain/$_originHash/$cid';
@@ -261,11 +265,6 @@ class _FakeContacts implements UserContactService {
   }
 
   @override
-  Future<void> syncIfStale({
-    Duration maxAge = const Duration(seconds: 60),
-  }) async {}
-
-  @override
   Future<List<UserContact>> sync() async {
     syncCalls++;
     syncState.value = const ContactSyncState(phase: ContactSyncPhase.synced);
@@ -314,6 +313,24 @@ class _FakeContacts implements UserContactService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ContactBadgeApi extends SquareApiClient {
+  int calls = 0;
+  bool fail = false;
+
+  @override
+  Future<Map<ServiceUserIdentity, AvatarMemberLevel>> fetchAvatarMemberLevels(
+    SquareSession session,
+    Set<ServiceUserIdentity> targets,
+  ) async {
+    calls++;
+    if (fail) throw const SquareApiException('fixture offline');
+    return {
+      for (final target in targets)
+        target: const AvatarMemberLevel(AvatarMemberStatus.active, 'spark', 1000),
+    };
+  }
 }
 
 class _FailedContacts extends _FakeContacts {
@@ -411,6 +428,7 @@ class _PendingProfileApi extends CitizenProfileApi {
 
 class _FakeSessionProvider implements SquareSessionProvider {
   int contactRefreshes = 0;
+  int contactSessions = 0;
 
   @override
   Future<String?> currentCitizenId() async => _ownerBinding().cidNumber;
@@ -418,7 +436,9 @@ class _FakeSessionProvider implements SquareSessionProvider {
   Future<SquareSession?> ensureSession() => ensureContactSession();
 
   @override
-  Future<SquareSession?> ensureContactSession() async => SquareSession(
+  Future<SquareSession?> ensureContactSession() async {
+    contactSessions++;
+    return SquareSession(
     deviceId: testMlsDeviceId,
     sessionToken: 'token',
 
@@ -426,7 +446,8 @@ class _FakeSessionProvider implements SquareSessionProvider {
 
     accountId: _accountId,
     expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
-  );
+    );
+  }
 
   @override
   Future<SquareSession?> refreshContactSession() {
@@ -842,6 +863,9 @@ void contactsPageTests() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(api.pending, isEmpty);
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
     expect(api.pending, hasLength(2));
     api.pending.first.completeError(StateError('单个请求失败'));
     await tester.pumpAndSettle();
@@ -868,6 +892,9 @@ void contactsPageTests() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(api.requests, 0);
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
     expect(api.requests, 1);
     current.registered = false;
     revision.value++;
@@ -890,7 +917,7 @@ void contactsPageTests() {
   });
 
   for (final mode in [ContactPickMode.browse, ContactPickMode.pickForChat]) {
-    testWidgets('恢复联系人后后台补齐昵称和头像，不阻塞本地列表：${mode.name}', (tester) async {
+    testWidgets('主动下拉才补齐昵称和头像，不阻塞本地列表：${mode.name}', (tester) async {
       final api = _RestoringProfileApi();
       await tester.pumpWidget(
         _page(
@@ -912,6 +939,9 @@ void contactsPageTests() {
         findsOneWidget,
       );
       expect(find.text('Rhett'), findsNothing);
+      expect(api.requests, 0);
+      await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      await tester.pump();
       expect(api.requests, 1);
       final session = (await _FakeSessionProvider().ensureSession())!;
       api.pending.complete(
@@ -1074,20 +1104,26 @@ void contactsPageTests() {
       );
     }
   });
-  testWidgets('首帧读本地，后台和下拉使用服务端名片入口', (tester) async {
+  testWidgets('首帧只读本机，下拉才使用服务端名片入口', (tester) async {
     final service = _FakeContacts();
     final profiles = _FakeProfileApi(_profile);
-    await tester.pumpWidget(_page(service: service, profileApi: profiles));
+    final sessions = _FakeSessionProvider();
+    await tester.pumpWidget(_page(
+      service: service,
+      profileApi: profiles,
+      sessionProvider: sessions,
+    ));
     await tester.pumpAndSettle();
     expect(profiles.cardReads, 0);
-    expect(profiles.entryReads, 1);
+    expect(profiles.entryReads, 0);
     expect(service.syncCalls, 0);
+    expect(sessions.contactSessions, 0);
     await tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await tester.pumpAndSettle();
     expect(service.syncCalls, 1);
-    expect(profiles.entryReads, 2);
+    expect(profiles.entryReads, 1);
     expect(profiles.cardReads, 0);
   });
   testWidgets('备注对话框打开后身份变化，不能把旧编辑保存给当前身份', (tester) async {
@@ -1336,6 +1372,52 @@ void contactsPageTests() {
     expect(find.textContaining('CC58：'), findsNothing);
   });
 
+  testWidgets('通讯录下拉保存徽章，离线重开和刷新失败保留档位', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _ContactBadgeApi();
+    final service = _FakeContacts();
+    final sessions = _FakeSessionProvider();
+    final levels = AvatarMemberLevels(client: () => api);
+    final reopened = AvatarMemberLevels(client: () => api);
+    addTearDown(levels.dispose);
+    addTearDown(reopened.dispose);
+    Future<void> open(AvatarMemberLevels cache) async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AvatarMemberLevels>.value(
+          value: cache,
+          child: _page(service: service, sessionProvider: sessions),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> refresh() async {
+      await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      await tester.pumpAndSettle();
+    }
+
+    String? level() =>
+        tester.widget<IdentityBadge>(find.byType(IdentityBadge)).style.memberLevel;
+
+    await open(levels);
+    expect(level(), isNull);
+    expect(sessions.contactSessions, 0);
+    expect(api.calls, 0);
+    await refresh();
+    expect(level(), 'spark');
+    expect(api.calls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(reopened);
+    expect(level(), 'spark');
+    expect(sessions.contactSessions, 1);
+    expect(api.calls, 1);
+    api.fail = true;
+    await refresh();
+    expect(level(), 'spark');
+    expect(api.calls, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('点击联系人进入原完整主页，加载完整资料和原四个分类', (tester) async {
     final api = _FullContactProfileApi();
     final sessions = _FakeSessionProvider();
@@ -1354,7 +1436,9 @@ void contactsPageTests() {
     await tester.pumpAndSettle();
 
     expect(find.byType(UserProfilePage), findsOneWidget);
-    expect(api.opened, [_contact.userIdentity]);
+    expect(sessions.contactSessions, 1);
+    expect(find.byKey(const ValueKey('profile-query')), findsNothing);
+    expect(api.fullRefreshes, [_contactCidNumber]);
     expect(find.text(_profile.profileBio), findsOneWidget);
     for (final label in ['公文{3}', '竞选{0}', '视频{1}', '文章{1}']) {
       await tester.tap(find.text(label));
@@ -1370,8 +1454,8 @@ void contactsPageTests() {
     );
     unawaited(refresh.show());
     await tester.pumpAndSettle();
-    expect(sessions.contactRefreshes, 1);
-    expect(api.fullRefreshes, [_contactCidNumber]);
+    expect(sessions.contactRefreshes, 0);
+    expect(api.fullRefreshes, [_contactCidNumber, _contactCidNumber]);
     expect(api.cardReads, 0);
   });
 
@@ -1383,7 +1467,9 @@ void contactsPageTests() {
     await tester.pumpAndSettle();
 
     expect(api.accessChecks, 1);
-    expect(find.byType(UserProfilePage), findsNothing);
+    expect(find.byType(UserProfilePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-tab-posts')), findsOneWidget);
+    expect(find.text(_profile.profileBio), findsNothing);
   });
 
   testWidgets('联系人菜单顺序正确且删除联系人使用红色文字', (tester) async {
@@ -1716,10 +1802,14 @@ class _PrivateContactProfileApi extends _FakeProfileApi {
   );
 
   @override
-  Future<void> requireProfileAccess(
-    String targetCid,
-    SquareSession session,
-  ) async {
+  Future<CitizenProfileLoadResult> refreshProfile(
+    String targetCid, {
+    required SquareSession session,
+    required bool userInitiated,
+    bool Function()? isCurrent,
+    CitizenProfileCache? cache,
+    CitizenProfileMediaCache? mediaCache,
+  }) async {
     accessChecks++;
     throw const SquareApiException(
       'private profile',
@@ -1781,9 +1871,9 @@ class _ChangedProfileCache extends CitizenProfileCache {
 void contactsServiceTests() {
   group('contact_sort_test', suite121);
   group('contact_sync_test', suite122);
-  group('自动通讯录同步', () {
+  group('通讯录读取边界', () {
     useIsolatedIsar();
-    test('自动同步复用成功窗口，下拉可立即刷新，失败不占窗口', () async {
+    test('进页读取不拉清单，失败后只由显式同步重试', () async {
       ownerAccount = _accountId;
       sessionToken = 'sqs_fixture_original';
       final security = Security(), api = Api();
@@ -1797,16 +1887,19 @@ void contactsServiceTests() {
       addTearDown(api.close);
       addTearDown(s.dispose);
       api.listFailure = const SquareApiException('offline', statusCode: 503);
-      await s.syncIfStale();
+      await s.getContacts();
+      await s.readSyncState();
+      expect(api.reads, 0);
+      await s.sync();
       expect(api.reads, 1);
       api.listFailure = null;
-      await Future.wait([s.syncIfStale(), s.syncIfStale()]);
+      await Future.wait([s.sync(), s.sync()]);
       expect(api.reads, 2);
-      await s.syncIfStale();
+      await s.getContacts();
       expect(api.reads, 2);
       await s.sync();
       expect(api.reads, 3);
-      await s.syncIfStale(maxAge: Duration.zero);
+      await s.sync();
       expect(api.reads, 4);
     });
   });
@@ -2575,22 +2668,21 @@ void suite122() {
     await s.flushPending();
     expect((await row()).changeVersion, 2);
   });
-  test('前台自动退避三次后停止，原待发记录持续保留', () async {
+  test('写入失败不自动重试，前后台切换后仍保留待发记录', () async {
     final s = service();
     api.putFailure = const SocketException('synthetic');
     await add(s);
-    for (var n = 1; n <= 4; n++) {
-      await api.putStarts
-          .putIfAbsent(n, Completer<void>.new)
-          .future
-          .timeout(const Duration(seconds: 90));
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(api.puts, 4);
+    await api.waitForPut(1);
+    await s.flushPending();
+    final sent = api.puts;
+    s.setForeground(false);
+    s.setForeground(true);
+    await s.getContacts();
+    expect(api.puts, sent);
     expect((await row()).pendingAction, 'put');
     expect(s.syncState.value.phase, ContactSyncPhase.offline);
     s.dispose();
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  });
   test('删除后重新添加只继续原版本计数，仍只有一次删除签名', () async {
     final s = service(automatic: false);
     await add(s);

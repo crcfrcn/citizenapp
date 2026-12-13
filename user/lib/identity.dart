@@ -30,6 +30,7 @@ class MyIdState {
     this.status,
     this.votingAccountId,
     this.cidNumber,
+    this.realNameIdentity,
     this.residenceDistrict,
     this.passportValidFrom,
     this.passportValidUntil,
@@ -50,6 +51,7 @@ class MyIdState {
   /// CID 当前绑定账户的 CC58 展示地址；未注册时为 null。 / CID The CC58 display address of the current binding account; null when not registered.
   final String? votingAccountId;
   final String? cidNumber;
+  final bool? realNameIdentity;
   final List<String> accounts;
 
   /// 预 join 的居住选区「省·市·镇」(service 层查字典拼好,UI 直接展示)。 / Pre-join residential constituency "provinces, cities and towns" (service level check the dictionary and spells well, UI is displayed directly).
@@ -301,6 +303,7 @@ class MyIdService {
         account.cc58Address,
         snapshot,
         walletAccounts: binding?.walletAccounts,
+        realNameIdentity: binding?.realNameIdentity,
       );
     }
     if (binding == null) {
@@ -332,6 +335,7 @@ class MyIdService {
       },
       votingAccountId: account.cc58Address,
       cidNumber: binding.cidNumber,
+      realNameIdentity: binding.realNameIdentity,
       accounts: accounts.contains(account.accountId) ? accounts : const [],
     );
   }
@@ -351,7 +355,7 @@ class MyIdService {
 
   final _identityReads = <(String, BigInt, int), Future<MyIdState>>{};
 
-  /// 普通查看和下拉只读取公民服务端，已验证的链上详情只用于本机展示。
+  /// 主动查询走公民服务端，已验证的链上详情只用于本机展示。
   Future<MyIdState> refreshState() => _refreshServiceState(recover: false);
 
   Future<MyIdState> recoverState() => _refreshServiceState(recover: true);
@@ -374,6 +378,7 @@ class MyIdService {
             account.cc58Address,
             snapshot,
             walletAccounts: binding.walletAccounts,
+            realNameIdentity: binding.realNameIdentity,
           )
         : await _stateForUser(account, binding);
     final latest = await _getWalletState().result;
@@ -515,6 +520,7 @@ class MyIdService {
     String identityAccountAddress,
     CitizenIdentityChainSnapshot? chainIdentity, {
     List<String>? walletAccounts,
+    bool? realNameIdentity,
   }) async {
     if (chainIdentity == null) {
       return const MyIdState(tier: MyIdTier.visitor);
@@ -532,6 +538,7 @@ class MyIdService {
         tier: MyIdTier.visitor,
         votingAccountId: identityAccountAddress,
         cidNumber: chainIdentity.cidNumber,
+        realNameIdentity: realNameIdentity,
         accounts: accounts,
       );
     }
@@ -4239,23 +4246,27 @@ class RegistrationStore {
   Future<String?> readUserCode(IdentityBinding binding) =>
       _records.read(_userCodeKey(binding));
 
-  /// 两个展示入口共用已验证会话补码，保留现有设备授权边界。
-  Future<String?> resolveUserCode(
+  /// 展示入口只读本机用户码，核对完整身份后交付 SDK 文档。
+  Future<CitizenQrDocument?> resolveUserCode(
     IdentityBinding binding,
-    SquareSessionProvider sessions,
-    CitizenSdk? sdk,
+    CitizenSdk sdk,
   ) async {
+    final user = binding.userIdentity;
+    if (user == null || !user.isValid) return null;
     try {
       final saved = await readUserCode(binding);
-      if (saved != null || sdk == null) return saved;
-      final user = binding.userIdentity;
-      if (user == null || !user.isValid) return null;
-      final session = await sessions.ensureSessionForAccountId(
-        binding.accountId,
-        allowWalletAuthorization: false,
-      );
-      if (session == null || session.userIdentity != user) return null;
-      return await issueUserCode(binding, session, sdk);
+      if (saved == null) return null;
+      final document = (await sdk.parseForPurpose(
+        saved,
+        CitizenQrScanPurpose.contact,
+      )).document;
+      if (document.kind != CitizenQrKind.userContact ||
+          document.cidNumber != user.cidNumber ||
+          document.chainId != user.chainId ||
+          document.genesisHash != user.genesisHash) {
+        return null;
+      }
+      return document;
     } on Object {
       AppLog.d('user_code_unavailable');
       return null;
@@ -4382,6 +4393,10 @@ class _MyIdPageState extends State<MyIdPage> {
   MyIdService? _myIdService;
   AccountSecurityService? _accountSecurity;
   MyIdState _state = const MyIdState(tier: MyIdTier.visitor);
+  final _subscriptionService = SubscriptionService();
+  ({ServiceUserIdentity user, String accountId, SquareMembershipState state})?
+      _membership;
+  int _membershipGeneration = 0;
   bool _loading = true;
   bool _submitting = false;
   String? _bindingProgress;
@@ -4416,10 +4431,14 @@ class _MyIdPageState extends State<MyIdPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_accountSecurity == null) {
+      _accountSecurity = context.read<AccountSecurityService?>();
+      _accountSecurity?.revision.addListener(_onIdentityChanged);
+    }
     if (_myIdService != null) return;
     final sdk = context.read<CitizenSdk>();
-    final accountSecurity = context.read<AccountSecurityService>();
-    _accountSecurity = accountSecurity;
+    final accountSecurity =
+        _accountSecurity ?? context.read<AccountSecurityService>();
     _myIdService =
         context.read<MyIdService?>() ??
         MyIdService(
@@ -4438,8 +4457,6 @@ class _MyIdPageState extends State<MyIdPage> {
                 existingOnly: existingOnly,
               ),
         );
-    // 身份账户切换必须让身份页立即重排，和广场、聊天共用同一身份版本号。 / The identity account switch must be rearranted immediately on the identity page and share the same identity version number with the square and chat.
-    accountSecurity.revision.addListener(_onIdentityChanged);
     _myIdService!.sync.addListener(_onSyncChanged);
     _openIdentity();
   }
@@ -4479,11 +4496,8 @@ class _MyIdPageState extends State<MyIdPage> {
           generation != _loadGeneration) {
         return;
       }
-      setState(() {
-        ++_loadGeneration;
-        _state = result.state;
-        _loading = false;
-      });
+      ++_loadGeneration;
+      await _showState(result.state, loading: false);
     } on Object {
       // 本机上下文暂不可读不能把旧失败改为成功。 / The context of this machine is temporarily unreadable and cannot change the old failure to success.
     }
@@ -4492,12 +4506,11 @@ class _MyIdPageState extends State<MyIdPage> {
   bool _refreshing = false;
   bool _identityChanged = false;
 
-  Future<void> _openIdentity() async {
-    await _loadState();
-    if (mounted) await _refreshState();
-  }
+  Future<void> _openIdentity() => _loadState();
 
   void _onIdentityChanged() {
+    _membershipGeneration++;
+    if (_membership != null) setState(() => _membership = null);
     if (_submitting) return;
     if (_refreshing) {
       _identityChanged = true;
@@ -4533,12 +4546,11 @@ class _MyIdPageState extends State<MyIdPage> {
         await _loadState();
         return;
       }
-      setState(() {
-        if (result.status != MyIdStatus.queryFailed &&
-            result.status != MyIdStatus.unknown) {
-          _state = result;
-        }
-      });
+      if (!mounted || generation != _loadGeneration) return;
+      if (result.status != MyIdStatus.queryFailed &&
+          result.status != MyIdStatus.unknown) {
+        await _showState(result);
+      }
     } catch (error) {
       // 只记录固定错误码，保留当前展示。
       AppLog.failure(
@@ -4584,10 +4596,51 @@ class _MyIdPageState extends State<MyIdPage> {
       );
     }
     if (!mounted || generation != _loadGeneration) return;
+    await _showState(nextState, loading: false);
+  }
+
+  Future<void> _showState(MyIdState state, {bool? loading}) {
     setState(() {
-      _state = nextState;
-      _loading = false;
+      _state = state;
+      if (loading != null) _loading = loading;
+      if (!_showsIdentity || _membership?.user.cidNumber != _state.cidNumber) {
+        _membership = null;
+      }
     });
+    return _readMembership();
+  }
+
+  Future<void> _readMembership() async {
+    final generation = ++_membershipGeneration;
+    final cid = _showsIdentity ? _state.cidNumber?.trim() : null;
+    final users = context.read<CurrentUserContext?>();
+    if (cid == null || cid.isEmpty || users == null) return;
+    bool current() => mounted && generation == _membershipGeneration;
+    try {
+      final owner = await users.resolve();
+      if (!current()) return;
+      final user = owner?.binding?.userIdentity;
+      final accountId = owner?.accountId;
+      if (_membership case final previous?) {
+        if (previous.user != user || previous.accountId != accountId) {
+          setState(() => _membership = null);
+        }
+      }
+      if (user == null ||
+          !user.isValid ||
+          user.cidNumber != cid ||
+          accountId == null ||
+          owner?.binding?.accountId != accountId) {
+        return;
+      }
+      final display = await _subscriptionService.readDisplay(user, accountId);
+      if (!current() || display == null) return;
+      setState(() {
+        _membership = (user: user, accountId: accountId, state: display);
+      });
+    } on Object {
+      // 展示快照不可读时保留当前身份图案，不补发会员请求。
+    }
   }
 
   /// 右上角注册入口。 / Registration from the top right of the page.
@@ -4866,10 +4919,7 @@ class _MyIdPageState extends State<MyIdPage> {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
-          // 名称和箭头的间距固定，地址优先利用可用宽度显示更多尾部字符。
-          mainAxisAlignment: address == null
-              ? MainAxisAlignment.start
-              : MainAxisAlignment.end,
+          // 名称跟随左侧图标，地址区占满剩余宽度，箭头贴右。
           children: [
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -4879,7 +4929,7 @@ class _MyIdPageState extends State<MyIdPage> {
             ),
             if (address != null) ...[
               const SizedBox(width: AppLayout.spaceSm),
-              Flexible(
+              Expanded(
                 child: _IdentityBindingAddress(
                   address: address,
                   style: _identityRowSubtitleStyle,
@@ -4942,7 +4992,8 @@ class _MyIdPageState extends State<MyIdPage> {
       final cid = _state.cidNumber;
       final updated = await _myIdService!.refreshFinalizedState();
       if (!mounted) return;
-      setState(() => _state = updated);
+      await _showState(updated);
+      if (!mounted) return;
       if (_state.status == MyIdStatus.queryFailed || _state.cidNumber != cid) {
         throw const AccountSecurityException('链上已换绑，身份显示尚未同步，请勿重复换绑');
       }
@@ -4985,18 +5036,13 @@ class _MyIdPageState extends State<MyIdPage> {
     final subtitle = cid == null || cid.isEmpty
         ? (isVisitor ? language.identityVisitor : null)
         : formatIdentityCidText(cid);
-    final viewer = MembershipAccess.currentSession?.userIdentity;
-    final membership = viewer?.cidNumber == cid
-        ? MembershipAccess.confirmedAvatarMembership(viewer)
-        : null;
-    final memberLevel = membership?.plan?.memberLevel;
+    final membership = _membership?.state;
     final badge = cid != null && cid.isNotEmpty
         ? identityBadgeStyle(
             cidNumber: cid,
             cidLevel: _state.cidLevel,
-            memberLevel: memberLevel,
-            membergateActive: membership?.allowed == true,
-            membershipKnown: membership != null,
+            memberLevel: membership?.memberLevel,
+            membergateActive: membership?.displayActive == true,
           )
         : null;
     return _IdentityCard(
@@ -5013,7 +5059,7 @@ class _MyIdPageState extends State<MyIdPage> {
               color: style.color,
               badge: IdentityBadge(
                 style: style,
-                size: AppLayout.scaledValue(24),
+                size: AppLayout.scaledValue(_IdentityIconTile.glyphSize),
                 tooltip: identityBadgeLabel(style),
               ),
             ),
@@ -5052,7 +5098,10 @@ class _MyIdPageState extends State<MyIdPage> {
                   ],
                 ),
               ),
-              if (_showsIdentity) ...[
+              if (_showsIdentity &&
+                  (!_hasCid ||
+                      _state.isCitizen ||
+                      _state.realNameIdentity != null)) ...[
                 SizedBox(width: AppLayout.scaledValue(8)),
                 ConstrainedBox(
                   constraints: BoxConstraints(
@@ -5060,6 +5109,7 @@ class _MyIdPageState extends State<MyIdPage> {
                   ),
                   child: _IdentityTag(
                     kind: badge?.kind ?? IdentityBadgeKind.anonymousCitizen,
+                    realName: _state.isCitizen ? null : _state.realNameIdentity,
                   ),
                 ),
               ],
@@ -5391,6 +5441,8 @@ class _IdentityCard extends StatelessWidget {
 }
 
 class _IdentityIconTile extends StatelessWidget {
+  static const double glyphSize = 20;
+
   const _IdentityIconTile({
     required this.color,
     this.outline,
@@ -5417,7 +5469,8 @@ class _IdentityIconTile extends StatelessWidget {
       },
     ),
     alignment: Alignment.center,
-    child: badge ?? Icon(icon, size: AppLayout.scaledValue(20), color: color),
+    child:
+        badge ?? Icon(icon, size: AppLayout.scaledValue(glyphSize), color: color),
   );
 }
 
@@ -5460,21 +5513,37 @@ class _IdentityIntroductionPage extends StatelessWidget {
         language.identityResident,
         IdentityBadgeKind.anonymousResident,
         language.identityResidentDescription,
+        false,
+      ),
+      (
+        language.identityResident,
+        IdentityBadgeKind.anonymousResident,
+        language.identityRealNameResidentDescription,
+        true,
       ),
       (
         language.citizenTab,
         IdentityBadgeKind.anonymousCitizen,
         language.identityAnonymousCitizenDescription,
+        false,
+      ),
+      (
+        language.citizenTab,
+        IdentityBadgeKind.anonymousCitizen,
+        language.identityRealNameCitizenDescription,
+        true,
       ),
       (
         language.citizenTab,
         IdentityBadgeKind.votingCitizen,
         language.identityVotingCitizenDescription,
+        null,
       ),
       (
         language.citizenTab,
         IdentityBadgeKind.candidateCitizen,
         language.identityCandidateCitizenDescription,
+        null,
       ),
     ];
     return Scaffold(
@@ -5491,7 +5560,7 @@ class _IdentityIntroductionPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (role, kind, description) in identities)
+                  for (final (role, kind, description, realName) in identities)
                     Padding(
                       padding: EdgeInsets.only(
                         bottom: AppLayout.scaledValue(12),
@@ -5518,7 +5587,7 @@ class _IdentityIntroductionPage extends StatelessWidget {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(role, style: _identityRowTitleStyle),
-                                  _IdentityTag(kind: kind),
+                                  _IdentityTag(kind: kind, realName: realName),
                                 ],
                               ),
                               SizedBox(height: AppLayout.scaledValue(4)),
@@ -5543,25 +5612,28 @@ class _IdentityIntroductionPage extends StatelessWidget {
   }
 }
 
-/// 身份胶囊复用徽章内芯，统一使用主题绿。
+/// 身份胶囊复用徽章内芯。已确认的匿名状态使用灰色。
 class _IdentityTag extends StatelessWidget {
-  const _IdentityTag({required this.kind});
+  const _IdentityTag({required this.kind, this.realName});
 
   final IdentityBadgeKind kind;
+  final bool? realName;
 
   @override
   Widget build(BuildContext context) {
     final language = Language.of(context);
-    const color = AppTheme.primary;
+    final color = realName == false ? AppTheme.textSecondary : AppTheme.primary;
     final iconSlot = AppLayout.scaled(context, 12);
-    final label = switch (kind) {
-      IdentityBadgeKind.anonymousResident ||
-      IdentityBadgeKind.anonymousCitizen => language.identityAnonymous,
-      IdentityBadgeKind.votingCitizen => language.identityVoting,
-      IdentityBadgeKind.candidateCitizen => language.uiCampaign,
-    };
+    final label = realName == true
+        ? language.identityRealName
+        : switch (kind) {
+            IdentityBadgeKind.anonymousResident ||
+            IdentityBadgeKind.anonymousCitizen => language.identityAnonymous,
+            IdentityBadgeKind.votingCitizen => language.identityVoting,
+            IdentityBadgeKind.candidateCitizen => language.uiCampaign,
+          };
     return Container(
-      key: ValueKey('identity-tag-${kind.name}'),
+      key: ValueKey('identity-tag-${kind.name}${realName == true ? '-real-name' : ''}'),
       padding: EdgeInsets.symmetric(
         horizontal: AppLayout.scaled(context, AppLayout.spaceSm),
         vertical: AppLayout.scaled(context, 3),

@@ -194,7 +194,10 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
 
     setState(() => _submitting = true);
     try {
-      await context.read<CitizenSdk>().getAccountBalance(_safetyFundAccountId);
+      final balance = await sdk.getAccountBalance(
+        _safetyFundAccountId,
+        forceRefresh: true,
+      );
       if (!mounted) return;
       final fees = await sdk.getFeeSnapshot(amountFen: amountFen);
       if (!mounted ||
@@ -205,10 +208,15 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
       setState(() => _fees = fees);
       final feeFen =
           fees.feeFen + (remark.isNotEmpty ? fees.FLAT_FEE : BigInt.zero);
-      if (_availableBalance! < amountFen + fees.existentialDepositFen) {
+      final requiredFen = MultisigTransferBalanceGuard.fundingRequiredFen(
+        amountFen: amountFen,
+        feeFen: feeFen,
+        edFen: fees.existentialDepositFen,
+      );
+      if (balance.freeFen < requiredFen) {
         setState(
           () => _amountError =
-              '安全基金账户余额不足（转账后须保留 ${formatFen(fees.existentialDepositFen)} 元 ED）',
+              '安全基金账户余额不足（需支付 ${formatFen(feeFen)} 元执行手续费并保留 ${formatFen(fees.existentialDepositFen)} 元 ED）',
         );
         return;
       }
@@ -216,7 +224,6 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
           await MultisigTransferBalanceGuard.checkInstitutionPayAccountBalance(
             payAccountId: widget.institution.accounts.payAccountId,
             actionLabel: '发起安全基金转账提案',
-            additionalDebitFen: feeFen,
             fees: fees,
             chain: sdk,
           );
@@ -478,7 +485,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
               ),
               SizedBox(height: AppLayout.scaled(context, 12)),
               _buildInfoRow(
-                '预估手续费',
+                '预估执行手续费',
                 _fees != null
                     ? '${formatFen(_fees!.feeFen + (_remarkController.text.isNotEmpty ? _fees!.FLAT_FEE : BigInt.zero))} 元'
                     : '--',

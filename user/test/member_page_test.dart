@@ -1,12 +1,107 @@
+import 'dart:convert';
+
 import 'package:citizen_user/user.dart';
+import 'package:citizen_system/session.dart' show SquareSession;
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../system/test/language.dart';
 import 'member_fixtures.dart';
 
+class _MemberContext extends Fake
+    implements MembershipUserContext, MembershipUser {
+  _MemberContext(this.session);
+  final SquareSession session;
+
+  @override
+  String get accountId => session.accountId;
+
+  @override
+  bool get isUnregistered => false;
+
+  @override
+  IdentityBinding get binding => IdentityBinding(
+    accountId: accountId,
+    cidNumber: session.cidNumber,
+    chainId: session.userIdentity.chainId,
+    genesisHash: session.userIdentity.genesisHash,
+  );
+
+  @override
+  Future<MembershipUser?> resolve() async => this;
+}
+
+class _CountingSessions extends ResourceSessions {
+  int calls = 0;
+  @override
+  Future<SquareSessionResolution> resolveSession({bool refresh = false}) {
+    calls++;
+    return super.resolveSession(refresh: refresh);
+  }
+}
+
 void main() {
+  MembershipHost.current = const UserMembershipHost();
+
+  testWidgets('会员首次进入和无会话重开均离线，刷新只读状态不读报价', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sessions = _CountingSessions();
+    final calls = <String>[];
+    final client = SquareApiClient(
+      baseUrl: 'https://fixture.test/api',
+      httpClient: MockClient((request) async {
+        calls.add(request.url.path);
+        final body = switch (request.url.path) {
+          '/api/membergate' => resourceAuthorizationFixture(level: 'democracy'),
+          '/api/member/subscription' => {
+            'is_ok': true,
+            'subscription': {
+              'level': 'democracy',
+              'paid_from': 1700000000000,
+              'paid_until': 9999999999999,
+              'renew': true,
+            },
+          },
+          _ => throw StateError('非预期会员请求'),
+        };
+        return http.Response(jsonEncode(body), 200);
+      }),
+    );
+    addTearDown(client.close);
+    final service = SubscriptionService(api: client);
+    Widget page() => TestLanguageApp(
+      home: MembershipPage(
+        currentUserContext: _MemberContext(sessions.session),
+        sessionProvider: sessions,
+        subscriptionService: service,
+      ),
+    );
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    expect(sessions.calls, 0);
+    await tester.tap(find.byIcon(Icons.refresh));
+    await tester.pumpAndSettle();
+    expect(calls, unorderedEquals(['/api/membergate', '/api/member/subscription']));
+    expect(sessions.calls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    MembershipAccess.invalidateCitizenAccount(sessions.session.accountId);
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    final state = await service.readDisplay(
+      sessions.session.userIdentity,
+      sessions.session.accountId,
+    );
+    expect(state?.memberLevel, 'democracy');
+    expect(state?.active, isTrue);
+    expect(calls, hasLength(2));
+    expect(sessions.calls, 1);
+  });
+
   test('已知平台档位沿用档位色，确认无平台会员时显示青色', () {
     const cid = 'CN220-CTZN2-100000001-2026';
     final inactive = identityBadgeStyle(

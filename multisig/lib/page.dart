@@ -207,8 +207,9 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
 
     setState(() => _submitting = true);
     try {
-      await context.read<CitizenSdk>().getAccountBalance(
+      final balance = await sdk.getAccountBalance(
         widget.fundingAccountId,
+        forceRefresh: true,
       );
       if (!mounted) return;
       final fees = await sdk.getFeeSnapshot(amountFen: amountFen);
@@ -222,13 +223,16 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
           fees.feeFen + (remark.isNotEmpty ? fees.FLAT_FEE : BigInt.zero);
       final accounts = widget.institution?.accounts;
       final ed = fees.existentialDepositFen;
-      final requiredFen =
-          amountFen + ed + (accounts == null ? feeFen : BigInt.zero);
-      if (_availableBalance! < requiredFen) {
+      final requiredFen = MultisigTransferBalanceGuard.fundingRequiredFen(
+        amountFen: amountFen,
+        feeFen: feeFen,
+        edFen: ed,
+      );
+      if (balance.freeFen < requiredFen) {
         setState(
           () => _amountError = accounts == null
               ? '余额不足（需支付 ${formatFen(feeFen)} 元手续费并保留 ${formatFen(ed)} 元 ED）'
-              : '机构主账户余额不足（转账后须保留 ${formatFen(ed)} 元 ED）',
+              : '机构转出账户余额不足（需支付 ${formatFen(feeFen)} 元执行手续费并保留 ${formatFen(ed)} 元 ED）',
         );
         return;
       }
@@ -243,7 +247,6 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
           : await MultisigTransferBalanceGuard.checkInstitutionPayAccountBalance(
               payAccountId: accounts.payAccountId,
               actionLabel: '发起机构多签转账提案',
-              additionalDebitFen: feeFen,
               fees: fees,
               chain: sdk,
             );
@@ -536,7 +539,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
 
               // ──── 预估手续费 ──── / ──── Estimated handling fee ────
               _buildInfoRow(
-                '预估手续费',
+                '预估执行手续费',
                 _fees != null
                     ? '${formatFen(_fees!.feeFen + (_remarkController.text.isNotEmpty ? _fees!.FLAT_FEE : BigInt.zero))} 元'
                     : '--',

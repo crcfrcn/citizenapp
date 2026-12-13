@@ -97,7 +97,10 @@ class SquareAccountDeletionPendingException extends SquareApiException {
       );
 }
 
-typedef SquareActionSigner = Future<String> Function(Uint8List actionMessage);
+typedef SquareActionSigner = Future<String> Function(
+  Uint8List actionMessage,
+  int expiresAtMillis,
+);
 
 mixin _DeletionApi on _SessionApi {
   /// 钱包注销意图与只读恢复意图分域；只有真实complete回执才能清本地。 / The wallet cancellation intention is divided from the read-only recovery intention; only the real complete receipt can clear the local area.
@@ -206,7 +209,7 @@ mixin _DeletionApi on _SessionApi {
       ),
     );
     await check();
-    final signature = await signAction(message);
+    final signature = await signAction(message, challenge['expires_at'] as int);
     await check();
     _accountDeletionPayload(challenge, binding, purpose);
     final receipt = await postProtectedJson(
@@ -285,7 +288,7 @@ mixin _DeletionApi on _SessionApi {
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(id) ||
         expiry is! int ||
         expiry <= now ||
-        expiry > now + 300000 ||
+        expiry > now + maxQrRequestLifetimeSeconds * 1000 ||
         expiry > 9007199254740991) {
       throw const SquareApiException('注销挑战与当前身份不一致或已过期');
     }

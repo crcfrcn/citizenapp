@@ -143,6 +143,7 @@ final class IdentityBinding implements MembershipBinding {
     required this.accountId,
     this.chainId,
     this.walletAccounts,
+    this.realNameIdentity,
   });
   @override
   final String genesisHash;
@@ -154,6 +155,17 @@ final class IdentityBinding implements MembershipBinding {
 
   /// 只供展示的服务端账户名单，按主账户、两个副账户排序。
   final List<String>? walletAccounts;
+  /// 服务端确认的实名展示状态。空值表示没有核验结果。
+  final bool? realNameIdentity;
+
+  IdentityBinding _withRealNameIdentity(bool? value) => IdentityBinding(
+    genesisHash: genesisHash,
+    chainId: chainId,
+    cidNumber: cidNumber,
+    accountId: accountId,
+    walletAccounts: walletAccounts,
+    realNameIdentity: value,
+  );
 
   @override
   ServiceUserIdentity? get userIdentity {
@@ -171,6 +183,7 @@ final class IdentityBinding implements MembershipBinding {
     final accounts = walletAccounts;
     if (!_hash.hasMatch(genesisHash) ||
         userIdentity?.isValid == false ||
+        (realNameIdentity != null && chainId == null) ||
         !isCitizenAccountId(accountId) ||
         !RegExp(r'^[!-9;-~]{1,32}$').hasMatch(cidNumber) ||
         (accounts != null &&
@@ -194,16 +207,20 @@ final class IdentityBinding implements MembershipBinding {
   Map<String, Object> _storedJson() => {
     ...toJson(),
     'wallet_accounts': ?walletAccounts,
+    'real_name_identity': ?realNameIdentity,
   };
   static IdentityBinding? fromJson(String raw) {
     try {
       final value = jsonDecode(raw);
       if (value is! Map<String, dynamic>) return null;
       final accounts = value['wallet_accounts'];
+      final realName = value['real_name_identity'];
       if (value.length !=
               3 + (value.containsKey('chain_id') ? 1 : 0) +
-                  (value.containsKey('wallet_accounts') ? 1 : 0) ||
+                  (value.containsKey('wallet_accounts') ? 1 : 0) +
+                  (value.containsKey('real_name_identity') ? 1 : 0) ||
           (value.containsKey('chain_id') && value['chain_id'] is! String) ||
+          (value.containsKey('real_name_identity') && realName is! bool) ||
           value['genesis_hash'] is! String ||
           value['cid_number'] is! String ||
           value['account_id'] is! String ||
@@ -220,6 +237,7 @@ final class IdentityBinding implements MembershipBinding {
         walletAccounts: accounts is List
             ? List<String>.unmodifiable(accounts)
             : null,
+        realNameIdentity: realName as bool?,
       );
       binding.validate();
       return binding;
@@ -827,15 +845,17 @@ final class PublicIdentityStore {
     var invalidEntry = false;
     for (final item in values) {
       // 已确认的用户以服务端回执重建。其他绑定仅保留有效且唯一的缓存项。
-      if (confirmed != null &&
+      final matchesReceipt = confirmed != null &&
           item is Map<String, dynamic> &&
           item['cid_number'] == confirmed.cidNumber &&
           item['genesis_hash'] == confirmed.genesisHash &&
           (item['chain_id'] == null ||
-              item['chain_id'] == confirmed.chainId)) {
+              item['chain_id'] == confirmed.chainId);
+      final binding = IdentityBinding.fromJson(jsonEncode(item));
+      if (matchesReceipt &&
+          (binding == null || binding.chainId != confirmed.chainId)) {
         continue;
       }
-      final binding = IdentityBinding.fromJson(jsonEncode(item));
       if (binding == null) {
         if (confirmed == null) throw const FormatException('公开绑定属主不一致');
         invalidEntry = true;
@@ -927,17 +947,31 @@ final class PublicIdentityStore {
     throw StateError('公开绑定并发提交失败');
   }
 
-  Future<void> _restore(
+  Future<IdentityBinding> _restore(
     IdentityBinding confirmed,
     Future<void> Function() requireCurrent,
   ) async {
     confirmed.validate();
+    var saved = confirmed;
     try {
       await _update(
-        (values) => values[_key(confirmed)] = confirmed,
+        (values) {
+          final key = _key(confirmed);
+          final old = values[key];
+          final oldStatus = old?.accountId == confirmed.accountId
+              ? old?.realNameIdentity
+              : null;
+          // 同一有效 CID 的实名是终态，迟到的匿名或未知回执不能覆盖它。
+          final status = oldStatus == true
+              ? true
+              : confirmed.realNameIdentity ?? oldStatus;
+          saved = confirmed._withRealNameIdentity(status);
+          values[key] = saved;
+        },
         confirmed: confirmed,
         requireCurrent: requireCurrent,
       );
+      return saved;
     } on FormatException {
       // 外层保护记录失败必须保留原文件，避免丢失同文件的设备授权回执。
       AppLog.failure(stage: 'identity', code: 'format', operation: 'store');

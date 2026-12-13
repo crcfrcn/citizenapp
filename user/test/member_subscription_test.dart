@@ -147,7 +147,7 @@ void main() {
     );
     final service = SubscriptionService(api: client);
     final before = await service.load(session);
-    final price = before.prices['democracy']!;
+    final price = (await service.loadPrices(session))['democracy']!;
     expect((price.fen, price.version), (4321, 5));
     expect(before.hasPending, isFalse);
 

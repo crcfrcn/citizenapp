@@ -256,11 +256,12 @@ void main() {
     );
     addTearDown(security.dispose);
     var sessionCalls = 0;
+    SquareApiStage? sessionStage;
     final api = _SessionApi(
       deviceMissing: false,
       beforeReturn: () async {
         sessionCalls++;
-        throw const SquareApiException('会话不可用', statusCode: 503);
+        throw SquareApiException('会话不可用', statusCode: 503, stage: sessionStage);
       },
     );
     addTearDown(api.close);
@@ -314,6 +315,20 @@ void main() {
     );
     expect(sessionCalls, 2);
     expect(lookupCalls, 2);
+
+    sessionStage = SquareApiStage.session;
+    reply = IdentityBinding(
+      genesisHash: complete.genesisHash,
+      chainId: complete.chainId,
+      cidNumber: complete.cidNumber,
+      accountId: complete.accountId,
+      walletAccounts: complete.walletAccounts,
+      realNameIdentity: true,
+    );
+    expect((await provider.readServiceUser(recover: true))?.realNameIdentity, true);
+    expect((await security.readIdentityBindingForCid(complete.cidNumber))?.realNameIdentity, true);
+    expect(sessionCalls, 3);
+    expect(lookupCalls, 3);
   });
 
   test('找回回执严格验证名单并保留登记顺序', () async {
@@ -327,11 +342,12 @@ void main() {
       genesisHash: network.genesisHash,
     );
     final accounts = ['0x${'44' * 32}', _accountId, '0x${'55' * 32}'];
-    final reply = <String, Object>{
+    final reply = <String, Object?>{
       'is_ok': true,
       'user': user.toJson(),
       'account_id': _accountId,
       'wallet_accounts': accounts,
+      'real_name_identity': null,
     };
     final api = SquareApiClient(
       baseUrl: 'https://square.test/api',
@@ -345,11 +361,22 @@ void main() {
     Future<IdentityBinding?> lookup() => api.lookupRegisteredWallet(
       network: network,
       accountId: _accountId,
-      sign: (_) async => Uint8List(64),
+      sign: (_, expiresAtMillis) async {
+        expect(expiresAtMillis, greaterThan(DateTime.now().millisecondsSinceEpoch));
+        return Uint8List(64);
+      },
     );
     expect((await lookup())?.walletAccounts, accounts);
+    reply['real_name_identity'] = true;
+    final binding = await lookup();
+    expect(binding?.realNameIdentity, true);
+    expect(binding?.toJson().containsKey('real_name_identity'), false);
+    reply['real_name_identity'] = 'true';
+    await expectLater(lookup(), throwsA(isA<MlsAuthenticationException>()));
+    reply['real_name_identity'] = false;
     reply['wallet_accounts'] = [_accountId];
     expect((await lookup())?.walletAccounts, [_accountId]);
+    expect((await lookup())?.realNameIdentity, false);
     for (final invalid in [
       [accounts.first],
       [_accountId, _accountId, accounts.last],
@@ -360,6 +387,60 @@ void main() {
     }
     reply.remove('wallet_accounts');
     await expectLater(lookup(), throwsA(isA<MlsAuthenticationException>()));
+  });
+
+  test('已有会话的身份下拉把实名回执写回原本机绑定', () async {
+    const binding = IdentityBinding(
+      genesisHash: testMlsGenesisHash,
+      chainId: 'fixture-chain',
+      cidNumber: testMlsCidNumber,
+      accountId: _accountId,
+      walletAccounts: [_accountId],
+      realNameIdentity: false,
+    );
+    final records = _ProofStore();
+    records.entries['identity.bindings'] = jsonEncode([
+      {...binding.toJson(), 'wallet_accounts': binding.walletAccounts, 'real_name_identity': false},
+    ]);
+    final security = _recoverySecurity(
+      () => fail('身份下拉不登记设备'),
+      records: records,
+    );
+    addTearDown(security.dispose);
+    final current = _SessionIdentityCache(localBinding: binding);
+    final receipt = <String, dynamic>{
+      'user': binding.userIdentity!.toJson(),
+      'profile': {
+        'cid_number': binding.cidNumber,
+        'profile_bio': '',
+        'is_followed_by': false,
+        'counts': {
+          'following': 0,
+          'followers': 0,
+          'mutual_following': 0,
+          'posts': 0,
+          'campaigns': 0,
+          'videos': 0,
+          'articles': 0,
+        },
+      },
+      'real_name_identity': true,
+    };
+    final api = _SessionApi(deviceMissing: false, profileReceipt: receipt);
+    addTearDown(api.close);
+    final provider = SquareSessionProvider(
+      accountSecurity: security,
+      currentUserContext: current,
+      client: api,
+      authentication: FakeMlsAuthentication(),
+    );
+    expect((await provider.readServiceUser())?.realNameIdentity, true);
+    current.localBinding = await security.readIdentityBindingForCid(binding.cidNumber);
+    expect(current.localBinding?.realNameIdentity, true);
+    expect(current.localBinding?.walletAccounts, binding.walletAccounts);
+    receipt['real_name_identity'] = null;
+    expect((await provider.readServiceUser())?.realNameIdentity, true);
+    expect(security.revision.value, 0);
   });
 
   group('session', sessionSessionTests);
@@ -385,10 +466,25 @@ const _binding = IdentityBinding(
 );
 
 class _SessionApi extends SquareApiClient {
-  _SessionApi({required this.deviceMissing, this.beforeReturn});
+  _SessionApi({required this.deviceMissing, this.beforeReturn, this.profileReceipt});
   final Future<void> Function()? beforeReturn;
+  final Map<String, dynamic>? profileReceipt;
   final bool deviceMissing;
   bool registered = false;
+  @override
+  Future<Map<String, dynamic>> getProtectedJson(
+    String path, {
+    SquareSession? session,
+    int generation = 0,
+  }) async {
+    final receipt = profileReceipt;
+    if (receipt == null) {
+      return super.getProtectedJson(path, session: session, generation: generation);
+    }
+    expect(path, '/user/profiles/${session!.cidNumber}');
+    return receipt;
+  }
+
   @override
   Future<SquareSession> ensureSession({
     required String accountId,

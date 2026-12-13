@@ -13,34 +13,32 @@ import 'package:language/language.dart';
 import 'package:provider/provider.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 
-// 绘制SDK二维码图像及用户、账户和收款码共用展示外壳。 / Draw the SDK QR code image and the shared display shell of user, account and collection code.
-
-/// 展示型二维码的共用外壳：标题、顶部大字、完整二维码、CC58 地址和底部说明。 / The common shell of the display QR code: title, large characters at the top, complete QR code, CC58 address and bottom description.
-///
-/// 用户码展示注册时保存的载荷及公民号。
-/// 本组件不构造任何载荷,由调用方传入已序列化好的 [qrData],避免在展示层混入 / This component does not construct any load, and the serialized [qrData] is passed by the caller to avoid mixing in the display layer.
-/// 「该出哪种码」的运行时判断。 / Runtime judgment of "which code should be released".
+/// 展示已编码的二维码、可复制的公开字段和扫码说明。
 class QrDisplayScaffold extends StatefulWidget {
   const QrDisplayScaffold({
     super.key,
     required this.headline,
     required this.qrData,
-    required this.cidNumber,
+    required this.fields,
     required this.footerText,
+    this.lastRowVerticalPadding = 0,
     this.title = '二维码',
   });
 
   /// AppBar 标题。 / AppBar title.
   final String title;
 
-  /// 顶部大字。用户码为公开昵称,账户码为本机账户标签(只在本机显示,不进载荷)。 / The big character at the top. The user code is a public nickname, and the account code is the local account label (only displayed on the local machine, not loaded).
+  /// 二维码下方的名称，只用于展示。
   final String headline;
 
   /// 已序列化的 QR_V1 载荷。 / The serialized QR_V1 load.
   final String qrData;
 
-  /// 可复制的用户 CID。
-  final String cidNumber;
+  /// 按展示顺序排列的名称和可复制的完整值。
+  final List<({String label, String value})> fields;
+
+  /// 最后一行上下两侧各增加的设计间距。
+  final double lastRowVerticalPadding;
 
   /// 底部说明,必须如实覆盖该码的全部合法扫码场景。 / The bottom description must truthfully overwrite all the legal scanning scenarios of the code.
   final String footerText;
@@ -53,11 +51,78 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
   final GlobalKey _qrKey = GlobalKey();
   bool _saving = false;
 
-  void _copyCid() {
-    Clipboard.setData(ClipboardData(text: widget.cidNumber));
+  Future<void> _copyField(String label, String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('已复制公民号')));
+    ).showSnackBar(SnackBar(content: Text('已复制$label')));
+  }
+
+  Widget _buildFields(BuildContext context) {
+    final style = TextStyle(
+      fontSize: AppLayout.scaled(context, 13),
+      color: AppTheme.textTertiary,
+      height: 1.5,
+    );
+    final inset = AppLayout.scaled(context, 12);
+    final lastRowPadding = AppLayout.scaled(
+      context,
+      widget.lastRowVerticalPadding,
+    );
+    final rows = <TableRow>[];
+    for (final (index, field) in widget.fields.indexed) {
+      final extra = index == widget.fields.length - 1 ? lastRowPadding : 0.0;
+      rows.add(
+        TableRow(
+          children: [
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                inset,
+                8 + extra,
+                4,
+                8 + extra,
+              ),
+              child: Text(field.label, style: style),
+            ),
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: inset,
+                top: extra,
+                bottom: extra,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      field.value,
+                      textDirection: TextDirection.ltr,
+                      style: style,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '复制${field.label}',
+                    icon: const Icon(Icons.copy),
+                    iconSize: AppLayout.scaled(context, 16),
+                    color: AppTheme.textTertiary,
+                    onPressed: () => _copyField(field.label, field.value),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return ColoredBox(
+      color: AppTheme.surfaceCard,
+      child: Table(
+        columnWidths: const {0: FlexColumnWidth(1), 1: FlexColumnWidth(3)},
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        border: TableBorder.all(color: AppTheme.borderLight),
+        children: rows,
+      ),
+    );
   }
 
   Future<void> _saveQr() async {
@@ -118,78 +183,91 @@ class _QrDisplayScaffoldState extends State<QrDisplayScaffold> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          const Spacer(),
-          Text(
-            widget.headline,
-            style: TextStyle(
-              fontSize: AppLayout.scaled(context, 20),
-              fontWeight: FontWeight.w700,
-            ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: EdgeInsets.fromLTRB(
+          AppLayout.scaled(context, 16),
+          0,
+          AppLayout.scaled(context, 16),
+          AppLayout.scaled(context, 8),
+        ),
+        child: Text(
+          widget.footerText,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: AppTheme.textTertiary,
+            fontSize: AppLayout.scaled(context, 12),
           ),
-          SizedBox(height: AppLayout.scaled(context, 24)),
-          RepaintBoundary(
-            key: _qrKey,
-            child: Container(
-              color: Colors.white,
-              padding: EdgeInsets.all(AppLayout.scaled(context, 12)),
-              child: AppQrImage(
-                data: widget.qrData,
-                size: AppLayout.scaled(context, 240),
-              ),
-            ),
-          ),
-          SizedBox(height: AppLayout.scaled(context, 16)),
-          // CID 居中显示，复制图标位于右侧。
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppLayout.scaled(context, 48),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        minimum: EdgeInsets.symmetric(
+          horizontal: AppLayout.scaled(context, 16),
+        ),
+        child: LayoutBuilder(
+          builder: (context, viewport) {
+            final qrInset = AppLayout.scaled(context, 12);
+            final nameGap = AppLayout.scaled(context, 8);
+            final qrExtent = (viewport.maxHeight / 3)
+                .clamp(
+                  AppLayout.scaled(context, 168),
+                  AppLayout.scaled(context, 240) + 2 * qrInset,
+                )
+                .clamp(0.0, viewport.maxWidth)
+                .toDouble();
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: viewport.maxWidth,
+                  minHeight: viewport.maxHeight,
                 ),
-                child: GestureDetector(
-                  onTap: _copyCid,
-                  child: Text(
-                    widget.cidNumber,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppLayout.scaled(context, 13),
-                      color: AppTheme.textTertiary,
-                      height: 1.5,
-                    ),
+                // 同一区域内平分二维码上方与表格下方的剩余空间。
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: nameGap),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox.square(
+                        dimension: qrExtent,
+                        child: RepaintBoundary(
+                          key: _qrKey,
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Padding(
+                              padding: EdgeInsets.all(qrInset),
+                              child: AppQrImage(
+                                data: widget.qrData,
+                                size: qrExtent - 2 * qrInset,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: nameGap),
+                      Text(
+                        widget.headline,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: AppLayout.scaled(context, 20),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: 2 * nameGap),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: AppLayout.scaled(context, 440),
+                        ),
+                        child: _buildFields(context),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              Positioned(
-                right: AppLayout.scaled(context, 16),
-                child: IconButton(
-                  icon: Icon(Icons.copy, size: AppLayout.scaled(context, 16)),
-                  color: AppTheme.textTertiary,
-                  tooltip: '复制公民号',
-                  padding: EdgeInsets.zero,
-                  constraints: BoxConstraints(
-                    minWidth: AppLayout.scaled(context, 24),
-                    minHeight: AppLayout.scaled(context, 24),
-                  ),
-                  onPressed: _copyCid,
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Padding(
-            padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 32)),
-            child: Text(
-              widget.footerText,
-              style: TextStyle(
-                color: AppTheme.textTertiary,
-                fontSize: AppLayout.scaled(context, 12),
-              ),
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }

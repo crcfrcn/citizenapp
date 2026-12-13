@@ -578,7 +578,7 @@ final class CitizenSigningIntent {
     required this.transform,
     this.externalSignerTransport,
     this.opaqueAction = 0,
-    this.ttlSeconds = 300,
+    this.ttlSeconds = protocol.maxQrRequestLifetimeSeconds,
   }) : payload = Uint8List.fromList(payload).asUnmodifiableView();
 
   final String accountId;
@@ -3329,7 +3329,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
   beginDefaultAccountChange({
     required BigInt expectedRevision,
     required List<String> accountIds,
-    int ttlSeconds = 300,
+    int ttlSeconds = protocol.maxQrRequestLifetimeSeconds,
   }) => _operation('beginDefaultAccountChange', {
     'revision': expectedRevision.toString(),
     'accountIds': accountIds,
@@ -3506,6 +3506,22 @@ class CitizenSdk implements CitizenOnchainTransfers {
     events: events,
     readRecord: () => getOnchainTransferRecord(transfer),
   );
+
+  Future<Map<String, dynamic>> queryCitizenPay(Map<String, Object?> action) async {
+    final network = this.network ?? (throw StateError('钱包链未就绪'));
+    return _map(await _call('queryCitizenPay', {
+      'genesisHash': network.genesisHash,
+      'action': jsonEncode(action),
+    })).cast<String, dynamic>();
+  }
+
+  Future<CitizenPreparedTransaction> prepareCitizenPay(Map<String, Object?> action) async {
+    final network = this.network ?? (throw StateError('钱包链未就绪'));
+    return _readPrepared(await _call('prepareCitizenPay', {
+      'genesisHash': network.genesisHash,
+      'action': jsonEncode(action),
+    }));
+  }
 
   Future<CitizenPreparedTransaction> prepareTransaction(
     Uint8List sourceAccountId,
@@ -4526,18 +4542,18 @@ typedef CitizenHistoryReader =
       int limit,
     });
 
-Future<CitizenTransactionHistoryRecord?> _findPreparedTransactionRecord(
-  CitizenPreparedTransaction prepared,
-  CitizenHistoryReader read,
-) async {
-  final account = citizenAccountIdFromBytes(prepared.sourceAccountId);
-  final callHash = _payloadHex(prepared.callDataHash);
+Future<CitizenTransactionHistoryRecord?> findCitizenTransactionRecord({
+  required String executionId,
+  required String account,
+  required String callHash,
+  required CitizenHistoryReader read,
+}) async {
   final cursors = <String>{};
   String? cursor;
   do {
     final page = await read(beforeExecutionId: cursor, limit: 100);
     for (final record in page.records) {
-      if (record.executionId != prepared.preparationId) continue;
+      if (record.executionId != executionId) continue;
       if (record.sourceAccountId != account ||
           record.callDataHash != callHash) {
         throw _failure(9, '本次准备与历史记录的账户或调用摘要不一致');
@@ -4571,9 +4587,11 @@ Stream<CitizenTransactionHistoryRecord> watchCitizenPreparedTransaction({
     try {
       while (requested && !output.isClosed && output.hasListener) {
         requested = false;
-        final record = await _findPreparedTransactionRecord(
-          prepared,
-          getHistory,
+        final record = await findCitizenTransactionRecord(
+          executionId: prepared.preparationId,
+          account: citizenAccountIdFromBytes(prepared.sourceAccountId),
+          callHash: _payloadHex(prepared.callDataHash),
+          read: getHistory,
         );
         if (output.isClosed || !output.hasListener) return;
         if (record == null ||
@@ -5312,7 +5330,7 @@ extension CitizenQr on CitizenSdk {
     required int action,
     required Uint8List signerAccountId,
     required Uint8List reviewPayload,
-    int ttlSeconds = 300,
+    int ttlSeconds = protocol.maxQrRequestLifetimeSeconds,
   }) async => _readQr(
     await _call('createQrSignRequest', {
       'action': action,
@@ -5762,7 +5780,9 @@ final class CitizenQrSigningSession {
     }
     final expires = _canonical?.expiresAt ?? _request.expiresAt;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    if (expires == null || expires <= now || expires - now > 300) {
+    if (expires == null ||
+        expires <= now ||
+        expires - now > protocol.maxQrRequestLifetimeSeconds) {
       throw _failure(17, _text('签名请求已过期，请重新扫描'));
     }
   }

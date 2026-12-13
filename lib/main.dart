@@ -5,6 +5,7 @@ import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
 import 'package:citizen_creator/creator.dart' show CreatorHost;
 import 'package:citizen_user/user.dart' show UserMembershipHost, UserCreatorHost;
 import 'package:citizen_user/user.dart';
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_wallet/transfer.dart';
 import 'package:citizen_chain/balance.dart';
 import 'package:citizen_chain/service.dart';
@@ -361,6 +362,8 @@ Future<Widget> _initializeApplication() async {
     SquareApiClient.resourceGate = MembershipAccess.resourceGate;
     final squareApiClient = SquareContentClient();
     final appPushService = AppPushService();
+    AppPushToken? pushEndpoint;
+    (ServiceUserIdentity, String, String)? registeredPush;
     late final SquareSessionProvider squareSessionProvider;
     late final MyIdService identityService;
     chat.ChatRuntime? sharedChatRuntime;
@@ -379,7 +382,7 @@ Future<Widget> _initializeApplication() async {
         return squareApiClient.lookupRegisteredWallet(
           network: network,
           accountId: accountId,
-          sign: (payload) async {
+          sign: (payload, expiresAtMillis) async {
             final wallet = await citizenSdk.getWalletState().result;
             if (wallet.defaultAccount?.accountId != accountId) {
               throw const AccountSecurityException(
@@ -393,6 +396,7 @@ Future<Widget> _initializeApplication() async {
               accountId: accountId,
               payload: payload,
               action: CitizenQrActions.mlsDeviceBind,
+              expiresAtSeconds: expiresAtMillis ~/ 1000,
               transform: CitizenSigningTransform.blake2Domain(
                 Uint8List.fromList([...kGmbSignDomain, kOpSignMlsDeviceBind]),
               ),
@@ -409,6 +413,25 @@ Future<Widget> _initializeApplication() async {
           );
         } on Object {
           AppLog.d('user_code_registration_pending');
+        }
+        final endpoint = pushEndpoint;
+        if (endpoint != null) {
+          final key = (
+            session.userIdentity,
+            session.accountId,
+            endpoint.registrationCacheValue,
+          );
+          if (registeredPush != key) {
+            registeredPush = key;
+            unawaited(
+              squareApiClient.registerPushEndpoint(
+                session: session,
+                endpoint: endpoint,
+              ).catchError((Object _) {
+                if (registeredPush == key) registeredPush = null;
+              }),
+            );
+          }
         }
       },
     );
@@ -537,6 +560,7 @@ Future<Widget> _initializeApplication() async {
       squareSessionProvider: squareSessionProvider,
       squareApiClient: squareApiClient,
       appPushService: appPushService,
+      onPushEndpoint: (endpoint) => pushEndpoint = endpoint,
       transactionHistory: transactionHistory,
       chatRuntimeFactory: readChatRuntime,
       closeChatRuntime: () async {
@@ -710,8 +734,9 @@ Future<String> _signColdMlsDeviceBinding({
   if (!context.mounted) {
     throw const AccountSecurityException('当前页面已经关闭');
   }
-  final expiresAt = (issuedAtMillis + 60000) ~/ 1000;
-  final ttl = expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000 - 1;
+  final expiresAt =
+      (issuedAtMillis + maxQrRequestLifetimeSeconds * 1000) ~/ 1000;
+  final ttl = expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000;
   if (ttl <= 0) {
     throw const AccountSecurityException(
       'MLS登记授权已过期',
@@ -724,7 +749,7 @@ Future<String> _signColdMlsDeviceBinding({
     accountId: binding.accountId,
     payload: payload,
     action: CitizenQrActions.mlsDeviceBind,
-    ttlSeconds: ttl,
+    expiresAtSeconds: expiresAt,
     transform: CitizenSigningTransform.blake2Domain(
       Uint8List.fromList(<int>[...kGmbSignDomain, kOpSignMlsDeviceBind]),
     ),
@@ -766,6 +791,7 @@ class CitizenApp extends StatefulWidget {
     required this.squareSessionProvider,
     required this.squareApiClient,
     required this.appPushService,
+    this.onPushEndpoint,
     required this.transactionHistory,
     required this.chatRuntimeFactory,
     required this.closeChatRuntime,
@@ -787,6 +813,7 @@ class CitizenApp extends StatefulWidget {
   final SquareSessionProvider squareSessionProvider;
   final SquareContentClient squareApiClient;
   final AppPushService appPushService;
+  final ValueChanged<AppPushToken>? onPushEndpoint;
   final WalletTransactionHistoryService transactionHistory;
   final chat.ChatRuntime Function() chatRuntimeFactory;
   final Future<void> Function() closeChatRuntime;
@@ -828,6 +855,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
           .readToken(requestPermission: false)
           .timeout(const Duration(seconds: 2));
       if (_closing) return;
+      widget.onPushEndpoint?.call(endpoint);
       _topupUpdates.notify = {
         'push_provider': endpoint.provider,
         'push_token': endpoint.token,
@@ -1070,6 +1098,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
           dispose: (_, service) => service.dispose(),
         ),
         Provider<AppPushService>.value(value: widget.appPushService),
+        Provider<ValueChanged<AppPushToken>?>.value(value: widget.onPushEndpoint),
         Provider<TopupUpdates>.value(value: _topupUpdates),
         ChangeNotifierProvider<TopupWalletSession>.value(value: _topupWallet),
         Provider<WalletTransactionHistoryService>.value(
@@ -1559,7 +1588,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _isRooted = false;
   StreamSubscription<Map<String, dynamic>>? _pushOpenSub;
   StreamSubscription<AppPushToken>? _pushTokenSub;
-  StreamSubscription<bool>? _contactNetworkSub;
 
   /// 首次打开聊天Tab才接入聊天生命周期；普通认证可先离线使用同一MLS身份。 / Open the chat Tab for the first time to access the chat lifecycle; ordinary authentication can first use the same MLS identity offline.
   /// 读取实例不启动聊天权益请求、邮箱、WebSocket或附件生命周期。 / The reading instance does not start the chat request, mailbox, WebSocket or attachment lifecycle.
@@ -1575,8 +1603,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _squareNotifyCount = Notify.instance.unread;
     _updateController.addListener(_handleUpdateStateChanged);
     _checkRootStatus();
-    // 启动后异步检查 Release 更新，只更新设置页状态，不阻塞主界面进入。 / After startup, check the Release update asynchronously, only update the status of the setting page, and do not block the main interface to enter.
-    _updateController.check();
     // 点击推送属于 App 导航，不得为此提前构造 ChatRuntime。聊天推送只表示邮箱变化； / Click push belongs to App navigation, and ChatRuntime should not be constructed in advance for this purpose. Chat push only indicates the change of mailbox;
     // 广场推送仍直接切广场 Tab。 / The square push still directly cuts the square Tab.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1600,46 +1626,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         push: context.read<AppPushService?>(),
       );
     }
-    _contactNetworkSub = context
-        .read<AppPushService?>()
-        ?.networkAvailability
-        .listen((available) {
-          if (available && mounted) {
-            _syncContacts();
-          }
-        });
     _preparationSecurity = context.read<AccountSecurityService?>();
     _preparationSecurity?.revision.addListener(_onPreparationIdentityChanged);
     WidgetsBinding.instance.addObserver(this);
-    _schedulePreparation();
-  }
-
-  void _syncContacts() {
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (!mounted ||
-        lifecycle != null && lifecycle != AppLifecycleState.resumed) {
-      return;
-    }
-    final contacts = context.read<UserContactService?>();
-    if (contacts == null) return;
-    unawaited(contacts.syncIfStale().catchError((Object _) {}));
+    _restoreNotifications();
   }
 
   void _onPreparationIdentityChanged() {
     Notify.instance.invalidate();
     context.read<UserContactService?>()?.invalidate();
-    _schedulePreparation();
+    _restoreNotifications();
   }
 
-  void _schedulePreparation() {
-    // 首帧和账户变更后异步消费唯一准备任务，不阻塞钱包、交易及链页面。 / The first frame and the only preparation task for asynchronous consumption after account changes do not block wallets, transactions and chain pages.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(context.read<SquareSessionProvider?>()?.resolveSession());
-        unawaited(Notify.instance.calibrateIfStale());
-        _syncContacts();
-      }
-    });
+  void _restoreNotifications() {
+    // 启动和切换身份只恢复已保存的通知状态。
+    unawaited(Notify.instance.restore().catchError((Object _) => false));
   }
 
   @override
@@ -1648,9 +1649,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     context.read<UserContactService?>()?.setForeground(
       state == AppLifecycleState.resumed,
     );
-    if (state == AppLifecycleState.resumed) {
-      _schedulePreparation();
-    }
   }
 
   Future<void> _startPushOpenRouting() async {
@@ -1667,14 +1665,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
       final appPush = context.read<AppPushService>();
       final endpoint = await appPush.initialize();
-      await _registerCitizenServePush(endpoint);
       if (!mounted) return;
+      _rememberPushEndpoint(endpoint);
       _pushOpenSub = appPush.openedMessages.listen(
         (data) => unawaited(_handleOpenedPushData(data)),
       );
-      _pushTokenSub = appPush.tokenChanges.listen(
-        (token) => unawaited(_registerCitizenServePush(token)),
-      );
+      _pushTokenSub = appPush.tokenChanges.listen(_rememberPushEndpoint);
       final initial = await appPush.initialMessage();
       if (initial != null) await _handleOpenedPushData(initial);
     } catch (error, stackTrace) {
@@ -1724,7 +1720,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _registerCitizenServePush(AppPushToken endpoint) async {
+  void _rememberPushEndpoint(AppPushToken endpoint) {
+    context.read<ValueChanged<AppPushToken>?>()?.call(endpoint);
     context.read<TopupUpdates?>()?.notify = {
       'push_provider': endpoint.provider,
       'push_token': endpoint.token,
@@ -1733,16 +1730,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           .add(const Duration(days: 7))
           .millisecondsSinceEpoch,
     };
-    try {
-      final sessionProvider = context.read<SquareSessionProvider>();
-      final client = context.read<SquareApiClient>();
-      final session = await sessionProvider.ensureSession();
-      if (session == null) return;
-      await client.registerPushEndpoint(session: session, endpoint: endpoint);
-    } catch (error, stackTrace) {
-      // 普通通知是软功能；登记失败不得阻断主界面、聊天或广场读取，Token刷新会再次尝试。 / Ordinary notification is a soft function; registration failure must not block the main interface, chat or square reading, and Token refresh will try again.
-      AppLog.d('[AppPush] CitizenServe端点登记失败: $error\n$stackTrace');
-    }
   }
 
   void _openSquareTab() {
@@ -1758,7 +1745,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _onPreparationIdentityChanged,
     );
     Notify.instance.stop();
-    unawaited(_contactNetworkSub?.cancel());
     _updateController.removeListener(_handleUpdateStateChanged);
     unawaited(_pushOpenSub?.cancel());
     unawaited(_pushTokenSub?.cancel());

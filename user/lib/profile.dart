@@ -2743,102 +2743,17 @@ class _FollowsListPageState extends State<FollowsListPage> {
 /// 关注复用登录 session 静默签名；资料远端存储不上链。链上订阅/私信/ / Pay attention to the reuse of login session and silent signature; the data is not stored on the chain. On-chain subscription/private message/
 /// 用户码读取公民 App 注册时保存的码。注销使用当前服务端会话。
 class UserProfilePage extends StatefulWidget {
-  /// 全部头像/联系人入口共用；拒绝时留在原页，不打开目标主页。 / All avatars/contacts are shared; stay on the original page when rejected, and do not open the target homepage.
+  static const _openedFromAvatar = Object();
+
+  /// 点击即打开主页。首帧完成后，只有查询他人资料需要准备会话。
   static Future<void> open(BuildContext context, UserProfilePage page) async {
-    final security = context.read<AccountSecurityService?>();
-    final revision = security?.revision.value;
-    try {
-      bool Function(SquareSession, int?)? consumeEntry;
-      ProfileEntryRefreshResult? entryProfile;
-      final sessions =
-          page.sessionProvider ?? context.read<SquareSessionProvider>();
-      final identity =
-          await (page.currentUserContext ?? context.read<CurrentUserContext?>())
-              ?.resolve();
-      final viewer = identity?.cidNumber ?? await sessions.currentCitizenId();
-      final peer = page.contactIdentity;
-      final isSelf = peer == null
-          ? viewer == page.cidNumber
-          : identity?.binding?.userIdentity == peer;
-      if (!isSelf) {
-        final session = peer == null
-            ? await sessions.ensureSession()
-            : await sessions.ensureContactSession();
-        if (session == null) throw StateError('当前会话不可用');
-        if (viewer != null && session.cidNumber != viewer ||
-            peer != null &&
-                (peer.cidNumber != page.cidNumber ||
-                    !_profileMatchesRegistry(peer, session))) {
-          throw StateError('当前身份已变化');
-        }
-        final api = page.api ?? CitizenProfileApi();
-        final binding = identity?.binding;
-        if (binding != null) {
-          try {
-            entryProfile = await api.refreshOnEntry(
-              page.cidNumber,
-              binding: binding,
-              sessions: sessions,
-              cache: page.cache,
-              mediaCache: page.mediaCache,
-              contactUser: peer,
-              isCurrentIdentity: () => revision == security?.revision.value,
-            );
-          } on Object catch (error) {
-            // 会员资料读取失败时，主页是否允许进入仍由单独的隐私入口判断。 / When the member information fails to be read, whether the homepage is allowed to enter is still judged by a separate privacy entrance.
-            if (_privacyDenied(error)) rethrow;
-          }
-        }
-        if (entryProfile == null || peer != null) {
-          await api.requireProfileAccess(page.cidNumber, session);
-        }
-        await session.validateCurrent();
-        if (revision != security?.revision.value) throw StateError('当前身份已变化');
-        var consumed = false;
-        consumeEntry = (current, currentRevision) {
-          final available = !consumed;
-          consumed = true;
-          return available &&
-              session.isUsable &&
-              currentRevision == revision &&
-              revision == security?.revision.value &&
-              current.cidNumber == session.cidNumber &&
-              current.accountId == session.accountId &&
-              (peer == null
-                  ? current.userIdentity == session.userIdentity &&
-                        current.sessionToken == session.sessionToken
-                  : current.userIdentity == session.userIdentity &&
-                        current.sessionToken == session.sessionToken);
-        };
-      }
-      if (!context.mounted) return;
-      if (ModalRoute.of(context)?.isCurrent == false) return;
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => consumeEntry == null
-              ? page
-              : _ProfileEntry(
-                  consume: consumeEntry,
-                  profile: entryProfile,
-                  child: page,
-                ),
-        ),
-      );
-    } on Object catch (error, stackTrace) {
-      if (!context.mounted ||
-          revision != security?.revision.value ||
-          ModalRoute.of(context)?.isCurrent == false) {
-        return;
-      }
-      _showAccessNotice(context, error);
-      if (!_privacyDenied(error)) {
-        AppLog.profileLoadFailure(
-          stage: 'access',
-          error: error,
-          stackTrace: stackTrace,
-        );
-      }
-    }
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: const RouteSettings(arguments: _openedFromAvatar),
+        builder: (_) => page,
+      ),
+    );
   }
 
   static String _accessMessage(Object error) => switch (error) {
@@ -2864,28 +2779,12 @@ class UserProfilePage extends StatefulWidget {
               ].contains(error.errorCode) ||
           error.statusCode == 404 && error.errorCode == 'user_not_found');
 
-  /// 只有明确的主页隐私拒绝才短暂提示；404及服务故障不能冒充权限结论。 / Only a clear homepage privacy refusal will be prompted briefly; 404 and service failures cannot pretend to be the permission conclusion.
-  static void _showAccessNotice(BuildContext context, Object error) {
-    if (error is! SquareApiException ||
-        error.statusCode != 403 ||
-        !_privacyDenied(error)) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(_accessMessage(error)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-  }
-
   const UserProfilePage({
     super.key,
     required this.cidNumber,
     required this.isSelf,
     this.initialProfile,
+    this.initialCidLevel,
     this.contactIdentity,
     this.initialProfileMedia,
     this.api,
@@ -2898,6 +2797,7 @@ class UserProfilePage extends StatefulWidget {
     this.initialMembershipState,
     this.onOpenDirectChat,
     this.currentUserContext,
+    this.isCurrentAccount,
     this.badgeSnapshotStore,
   });
 
@@ -2913,6 +2813,7 @@ class UserProfilePage extends StatefulWidget {
 
   /// 首屏可选注入的资料（缓存或上层已拉到的）。 / The first screen can select the injected data (cached or the upper layer has been pulled).
   final CitizenProfile? initialProfile;
+  final String? initialCidLevel;
   final CitizenProfileMediaSnapshot? initialProfileMedia;
 
   /// 数据入口，测试可注入替身。 / Data entry, the test can be injected into the double.
@@ -2930,6 +2831,7 @@ class UserProfilePage extends StatefulWidget {
   /// 私聊入口，测试可注入 spy；默认交给本地 chat。 / Private chat entrance, the test can be injected spy; by default, it is given to the local chat.
   final DirectChatOpener? onOpenDirectChat;
   final CurrentUserContext? currentUserContext;
+  final Future<bool> Function(String accountId)? isCurrentAccount;
 
   /// 仅用于核对本人缓存展示，不能恢复绑定或授予业务操作资格。 / It is only used to check the cache display of the person, and cannot restore binding or grant business operation qualifications.
   final IdentityBadgeSnapshotStore? badgeSnapshotStore;
@@ -2938,23 +2840,9 @@ class UserProfilePage extends StatefulWidget {
   State<UserProfilePage> createState() => _UserProfilePageState();
 }
 
-/// 仅本次导航内部消费一次预检；不写入权限缓存，也不向页面公开放行参数。 / Only this navigation internal consumption is a pre-check; do not write to the permission cache, and do not publish the release parameters to the page.
-class _ProfileEntry extends InheritedWidget {
-  const _ProfileEntry({
-    required this.consume,
-    required this.profile,
-    required super.child,
-  });
-  final bool Function(SquareSession, int?) consume;
-  final ProfileEntryRefreshResult? profile;
-  @override
-  bool updateShouldNotify(_ProfileEntry oldWidget) => false;
-}
-
 enum _SelfStatus { other, cached, verified }
 
-class _UserProfilePageState extends State<UserProfilePage>
-    with WidgetsBindingObserver {
+class _UserProfilePageState extends State<UserProfilePage> {
   /// 顶部头图高度（不含状态栏）。 / The height of the top header (excluding the status bar).
   static const double _bannerHeight = 128;
 
@@ -2979,25 +2867,28 @@ class _UserProfilePageState extends State<UserProfilePage>
   int _profileLoadGeneration = 0;
   int _mediaLoadGeneration = 0;
   IdentityBinding? _selfBinding;
+  String? _selfCidLevel;
+  SquareMembershipState? _memberDisplay;
 
   /// 本人缓存展示与已验证绑定分开，展示快照不能授予操作资格。 / My cache display is separated from the verified binding, and the display snapshot cannot be granted operation qualification.
   bool _relationsReady = false;
   CurrentUserContext? _currentUser;
   bool _accessAllowed = false;
+  bool _queryingAccess = false;
   _SelfStatus _selfStatus = _SelfStatus.other;
   bool get _verifiedSelf => _selfStatus == _SelfStatus.verified;
   bool get _isSelf => _selfStatus != _SelfStatus.other;
   String? _accessError;
-  bool _denyingAccess = false;
   String? _viewerCid;
   int _accessGeneration = 0;
   AccountSecurityService? _profileSecurity;
   bool _dependenciesReady = false;
+  String? _resolvedSelfCid;
+  String get _cidNumber => _resolvedSelfCid ?? widget.cidNumber;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _api = widget.api ?? CitizenProfileApi();
     _cache = widget.cache ?? const CitizenProfileCache();
     _mediaCache = widget.mediaCache ?? CitizenProfileMediaCache();
@@ -3006,7 +2897,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         (context, {required peerUserId, required title}) => context
             .read<UserNavigation>()
             .openDirectChat(context, peerUserId: peerUserId, title: title);
-    _profile = widget.initialProfile?.cidNumber == widget.cidNumber
+    _profile = widget.initialProfile?.cidNumber == _cidNumber
         ? widget.initialProfile
         : null;
     _profileMedia = _profile == null
@@ -3040,48 +2931,62 @@ class _UserProfilePageState extends State<UserProfilePage>
     _profileSecurity = context.read<AccountSecurityService?>();
     _profileSecurity?.revision.addListener(_invalidatePageAccess);
     unawaited(_load());
-    unawaited(_resolvePageAccess());
+    final openedFromAvatar =
+        ModalRoute.of(context)?.settings.arguments == UserProfilePage._openedFromAvatar;
+    final generation = _accessGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && generation == _accessGeneration) {
+        unawaited(_resolvePageAccess(query: openedFromAvatar));
+      }
+    });
   }
 
-  void _invalidatePageAccess({bool refreshOnEntry = true}) {
+  void _invalidatePageAccess() {
     _accessGeneration++;
     _profileLoadGeneration++;
     if (!mounted) return;
     setState(() {
+      _resolvedSelfCid = null;
       _accessAllowed = false;
-      if (refreshOnEntry) _relationsReady = false;
+      _queryingAccess = false;
+      _relationsReady = false;
       _selfStatus = _SelfStatus.other;
       _selfBinding = null;
+      _selfCidLevel = null;
+      _memberDisplay = null;
+      _profile = null;
+      _profileMedia = const CitizenProfileMediaSnapshot();
       _session = null;
       _sessionFuture = null;
       _sessionResolved = false;
     });
-    unawaited(_resolvePageAccess(refreshOnEntry: refreshOnEntry));
+    unawaited(_load());
+    unawaited(_resolvePageAccess());
   }
 
-  Future<void> _resolvePageAccess({bool refreshOnEntry = true}) async {
+  Future<void> _resolvePageAccess({bool query = false}) async {
+    if (query && _queryingAccess) return;
     final generation = ++_accessGeneration;
     final revision = _profileSecurity?.revision.value;
-    final entry = context.getInheritedWidgetOfExactType<_ProfileEntry>();
-    bool current() =>
-        mounted &&
-        generation == _accessGeneration &&
+    bool current() => mounted && generation == _accessGeneration &&
         revision == _profileSecurity?.revision.value;
+    if (query) setState(() => _queryingAccess = true);
     try {
       final local = await _currentUser?.resolve();
+      final localBinding = local?.binding;
       final peer = widget.contactIdentity;
       var citizen = local?.cidNumber;
       var cachedSelf = false;
-      if (local != null && local.binding == null && !local.isUnregistered) {
-        // 展示快照只能开放该账户本人的本地资料，不能补造绑定、会话或操作资格。 / The display snapshot can only open the local information of the account, and cannot supplement the binding, session or operation qualification.
-        final saved =
-            await (widget.badgeSnapshotStore ?? IdentityBadgeSnapshotStore())
-                .readForAccountId(local.accountId);
+      final store = widget.badgeSnapshotStore ?? IdentityBadgeSnapshotStore();
+      if (local != null && localBinding == null && !local.isUnregistered) {
+        // 仅完整匹配的本人快照可用于离线展示。
+        final saved = await store.readForAccountId(local.accountId);
         final identity = saved?.identity;
         if (saved?.verified == true &&
             saved?.accountId == local.accountId &&
             identity != null &&
-            identity.cidNumber == widget.cidNumber &&
+            (identity.cidNumber == _cidNumber ||
+                widget.isSelf && widget.cidNumber.isEmpty) &&
             citizenAccountIdFromBytes(identity.accountId) == local.accountId) {
           citizen = identity.cidNumber;
           cachedSelf = true;
@@ -3092,127 +2997,117 @@ class _UserProfilePageState extends State<UserProfilePage>
       if (!current()) return;
       if (citizen == null || citizen.isEmpty) throw StateError('当前公民身份尚未就绪');
       _viewerCid = citizen;
+      final ownWithoutCid = widget.isSelf && widget.cidNumber.isEmpty;
       final isSelf = peer == null
-          ? citizen == widget.cidNumber
-          : local?.binding?.userIdentity == peer;
-      ProfileEntryRefreshResult? result;
-      if (!isSelf) {
-        final session = await _ensureSession();
-        if (!current() ||
-            session == null ||
-            session.cidNumber != citizen ||
-            peer != null &&
-                (peer.cidNumber != widget.cidNumber ||
-                    !_profileMatchesRegistry(peer, session)) ||
-            local != null &&
-                local.binding != null &&
-                (session.accountId != local.accountId ||
-                    (peer == null
-                        ? session.userIdentity != local.binding?.userIdentity
-                        : session.userIdentity !=
-                              local.binding?.userIdentity))) {
-          throw StateError('当前公民会话不可用');
+          ? citizen == _cidNumber || ownWithoutCid
+          : localBinding?.userIdentity == peer;
+      if (isSelf) {
+        final validateAccount = widget.isCurrentAccount;
+        if (validateAccount != null &&
+            (local == null || !await validateAccount(local.accountId))) {
+          throw StateError('当前公民账户已变化');
         }
-        if (entry?.consume(session, revision) == true) {
-          result = entry?.profile;
-        } else {
-          await _api.requireProfileAccess(widget.cidNumber, session);
-        }
-        await session.validateCurrent();
         if (!current()) return;
+        final user = localBinding?.userIdentity;
+        setState(() {
+          if (ownWithoutCid) _resolvedSelfCid = citizen;
+          _selfStatus = cachedSelf ? _SelfStatus.cached : _SelfStatus.verified;
+          _selfBinding = cachedSelf ? null : localBinding;
+          _selfCidLevel = widget.initialCidLevel;
+          final owner = _profile?.userIdentity;
+          if (_profile?.cidNumber != citizen ||
+              user != null && owner != null && owner != user) {
+            _profile = null;
+            _profileMedia = const CitizenProfileMediaSnapshot();
+          }
+          _accessAllowed = true;
+          _accessError = null;
+          _sessionResolved = true;
+        });
+        if (ownWithoutCid) unawaited(_load());
+        unawaited(_readMemberDisplay(_selfBinding, current));
+        return;
       }
+
+      if (widget.isSelf) throw StateError('当前公民身份已变化');
+      if (!query) {
+        setState(() {
+          _accessError = null;
+          _sessionResolved = true;
+        });
+        return;
+      }
+      final session = await _ensureSession();
+      if (!current()) return;
+      if (session == null || session.cidNumber != citizen ||
+          (peer != null && (peer.cidNumber != _cidNumber ||
+              !_profileMatchesRegistry(peer, session))) ||
+          (localBinding != null && (session.accountId != localBinding.accountId ||
+              session.userIdentity != localBinding.userIdentity))) {
+        throw StateError('当前公民会话不可用');
+      }
+      final result = await _api.refreshProfile(
+        _cidNumber,
+        session: session,
+        userInitiated: true,
+        cache: _cache,
+        mediaCache: _mediaCache,
+        isCurrent: current,
+      );
+      await session.validateCurrent();
+      if (!current()) return;
+      ++_profileLoadGeneration;
       setState(() {
-        _selfStatus = isSelf
-            ? (cachedSelf ? _SelfStatus.cached : _SelfStatus.verified)
-            : _SelfStatus.other;
-        _selfBinding = isSelf && !cachedSelf ? local?.binding : null;
-        final cachedOwner = _profile?.userIdentity;
-        final session = _session;
-        if (!isSelf &&
-            cachedOwner != null &&
-            session != null &&
-            (cachedOwner.cidNumber != widget.cidNumber ||
-                !_profileMatchesRegistry(cachedOwner, session))) {
+        _session = session;
+        _sessionStatus = SquareSessionStatus.ready;
+        _sessionResolved = true;
+        final owner = _profile?.userIdentity;
+        if (owner != null && !_profileMatchesRegistry(owner, session)) {
           _profile = null;
           _profileMedia = const CitizenProfileMediaSnapshot();
         }
+        _profile = result.profile;
+        _relationsReady = true;
         _accessAllowed = true;
         _accessError = null;
       });
-      if (cachedSelf) {
-        setState(() {
-          _sessionResolved = true;
-          _relationsReady = false;
-        });
-        return;
-      }
-      if (!refreshOnEntry) return;
-      if (result == null) {
-        var binding = local?.binding;
-        if (binding == null) {
-          // 独立页面/注入依赖仍可使用既有会话边界；正式App优先本地绑定并先检查限速。 / Independent page/injection dependency can still use the existing session boundary; the official App gives priority to local binding and checks the speed limit first.
-          final session = await _ensureSession();
-          if (!current() || session == null || session.cidNumber != citizen) {
-            throw StateError('当前公民会话不可用');
-          }
-          binding = IdentityBinding(
-            genesisHash: session.userIdentity.genesisHash,
-            chainId: session.userIdentity.chainId,
-            cidNumber: session.cidNumber,
-            accountId: session.accountId,
-          );
-        }
-        final owner = binding;
-        final security = _profileSecurity;
-        // 与页面mounted解耦，退出首个页面不取消其他同身份等待者的共享任务。 / Decoupling with the page mounted, exiting the first page does not cancel the shared tasks of other waiting people of the same identity.
-        result = await _api.refreshOnEntry(
-          widget.cidNumber,
-          binding: owner,
-          sessions: _sessionProvider,
-          cache: _cache,
-          mediaCache: _mediaCache,
-          contactUser: peer,
-          isCurrentIdentity: () => revision == security?.revision.value,
-        );
-      }
-      if (!current()) return;
-      final authorized = result;
-      if (authorized != null) {
-        ++_profileLoadGeneration;
-        setState(() {
-          _session = authorized.session;
-          _sessionStatus = SquareSessionStatus.ready;
-          _sessionResolved = true;
-          _profile = authorized.profile.profile;
-          _relationsReady = true;
-        });
-        await _loadProfileMedia(authorized.profile.profile);
-      } else {
-        setState(() => _sessionResolved = true);
-      }
+      await Future.wait<void>([
+        _loadProfileMedia(result.profile),
+        _refreshPeerBadge(session),
+      ]);
     } on Object catch (error, stackTrace) {
       if (!current()) return;
       if (UserProfilePage._privacyDenied(error)) {
-        await _denyAccess(error);
+        _denyAccess(error);
         return;
       }
-      AppLog.profileLoadFailure(
-        stage: 'background',
-        error: error,
-        stackTrace: stackTrace,
-      );
+      AppLog.profileLoadFailure(stage: 'access', error: error, stackTrace: stackTrace);
       setState(() {
         _sessionResolved = true;
         _relationsReady = false;
-        if (!_accessAllowed) {
-          _accessError = UserProfilePage._accessMessage(error);
-        }
+        if (!_accessAllowed) _accessError = UserProfilePage._accessMessage(error);
       });
     } finally {
-      final binding = _selfBinding;
-      if (refreshOnEntry && current() && _accessAllowed && binding != null) {
-        unawaited(_refreshAvatarMembership(binding, session: _session));
+      if (query && current()) setState(() => _queryingAccess = false);
+    }
+  }
+
+  Future<void> _readMemberDisplay(
+    IdentityBinding? binding,
+    bool Function() current,
+  ) async {
+    final user = binding?.userIdentity;
+    if (user == null) return;
+    try {
+      final membership = await _subscriptionService?.readDisplay(
+        user,
+        binding!.accountId,
+      );
+      if (current() && _memberDisplay == null && membership != null) {
+        setState(() => _memberDisplay = membership);
       }
+    } on Object {
+      // 无可用快照时仍保留已展示的本人资料。
     }
   }
 
@@ -3230,7 +3125,6 @@ class _UserProfilePageState extends State<UserProfilePage>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _accessGeneration++;
     _profileSecurity?.revision.removeListener(_invalidatePageAccess);
     _profileLoadGeneration++;
@@ -3239,22 +3133,13 @@ class _UserProfilePageState extends State<UserProfilePage>
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        !_verifiedSelf &&
-        !_denyingAccess) {
-      _invalidatePageAccess(refreshOnEntry: false);
-    }
-  }
-
-  Future<void> _denyAccess(Object error) async {
-    if (!mounted || _denyingAccess) return;
-    _denyingAccess = true;
-    final message = UserProfilePage._accessMessage(error);
+  void _denyAccess(Object error) {
+    if (!mounted) return;
     setState(() {
       _accessAllowed = false;
-      _accessError = message;
+      _accessError = UserProfilePage._accessMessage(error);
+      _queryingAccess = false;
+      _sessionResolved = true;
       _selfStatus = _SelfStatus.other;
       _selfBinding = null;
       _relationsReady = false;
@@ -3264,14 +3149,6 @@ class _UserProfilePageState extends State<UserProfilePage>
       _profileLoadGeneration++;
       _mediaLoadGeneration++;
     });
-    final navigator = Navigator.of(context);
-    if (ModalRoute.of(context)?.isCurrent == false) {
-      _denyingAccess = false;
-      return;
-    }
-    if (navigator.canPop()) navigator.pop();
-    UserProfilePage._showAccessNotice(navigator.context, error);
-    if (mounted) setState(() => _denyingAccess = false);
   }
 
   /// 当前主页 CID 的会员镜像变化时重读资料，并重建当前内容 Tab 的作者徽章。 / Reread the materials when the member mirror of the current homepage CID changes, and rebuild the author badge of the current content Tab.
@@ -3288,7 +3165,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     }
 
     final event = MembershipRevision.instance.listenable.value;
-    if (!mounted || event == null || event.cidNumber != widget.cidNumber) {
+    if (!mounted || event == null || event.cidNumber != _cidNumber) {
       return;
     }
     setState(() => _postsRevision += 1);
@@ -3300,6 +3177,8 @@ class _UserProfilePageState extends State<UserProfilePage>
     if (!_isSelf) {
       return null;
     }
+    final display = _memberDisplay;
+    if (display != null) return display.displayActive;
     return switch (widget.initialMembershipDecision) {
       MembershipDisplayDecision.activeConfirmed => true,
       MembershipDisplayDecision.inactiveConfirmed => false,
@@ -3308,71 +3187,71 @@ class _UserProfilePageState extends State<UserProfilePage>
   }
 
   ServiceUserIdentity? get _avatarMemberUser {
-    if (_verifiedSelf && _selfBinding != null) {
-      return _selfBinding?.userIdentity;
-    }
-    final session = _session;
-    if (session == null || !session.isUsable) return null;
-    if (_verifiedSelf) return session.userIdentity;
+    if (!_accessAllowed) return null;
+    if (_isSelf) return _selfBinding?.userIdentity;
     final owner = widget.contactIdentity ?? _profile?.userIdentity;
-    return owner != null &&
-            owner.cidNumber == widget.cidNumber &&
-            _profileMatchesRegistry(owner, session)
-        ? owner
-        : null;
+    return owner?.cidNumber == _cidNumber ? owner : null;
+  }
+
+  Future<void> _refreshPeerBadge(SquareSession session) async {
+    if (_isSelf) return;
+    final peer = _avatarMemberUser;
+    if (peer != null && _profileMatchesRegistry(peer, session)) {
+      final levels =
+          context.read<AvatarMemberLevels?>() ?? MembershipAccess.avatarLevels;
+      await levels.refresh(session, [peer]);
+    }
   }
 
   Future<void> _refreshAvatarMembership(
     IdentityBinding binding, {
-    SquareSession? session,
+    required SquareSession session,
     bool forceRefresh = false,
   }) async {
     final user = binding.userIdentity;
     if (user == null) return;
     final generation = _accessGeneration;
     try {
-      final current =
-          session ??
-          await _sessionProvider.ensureSessionForAccountId(
-            binding.accountId,
-            allowWalletAuthorization: false,
-          );
-      if (!mounted || generation != _accessGeneration) return;
-      await _subscriptionService?.refreshAvatarMembership(
-        current,
+      final state = await _subscriptionService?.refreshAvatarMembership(
+        session,
         user: user,
         accountId: binding.accountId,
         forceRefresh: forceRefresh,
       );
+      if (mounted && generation == _accessGeneration && state != null) {
+        setState(() => _memberDisplay = state);
+      }
     } on Object {
       // 会话准备失败只影响徽章，资料和内容照常展示。
     }
   }
 
   void _onProfileChanged() {
-    if (CitizenProfileCache.revision.value?.cidNumber == widget.cidNumber) {
+    if (CitizenProfileCache.revision.value?.cidNumber == _cidNumber) {
       unawaited(_load());
     }
   }
 
   /// 首屏与revision通知只读本地；不触发远端刷新或清除已有展示。 / The first screen and revision notification are read-only local; do not trigger remote refresh or clear the existing display.
   Future<void> _load() async {
+    if (_cidNumber.isEmpty) return;
     final generation = ++_profileLoadGeneration;
     try {
-      final local = await _cache.read(widget.cidNumber);
+      final local = await _cache.read(_cidNumber);
       if (!mounted || generation != _profileLoadGeneration) return;
       final session = _session;
       final target = widget.contactIdentity;
       final owner = local?.userIdentity;
+      final self = _selfBinding?.userIdentity;
       final sameScope = target != null
           ? owner == target
+          : self != null
+          ? owner == null || owner == self
           : session == null ||
-                (owner == null
-                    ? _isSelf
-                    : _profileMatchesRegistry(owner, session));
+              (owner == null ? _isSelf : _profileMatchesRegistry(owner, session));
       if (local != null &&
           sameScope &&
-          local.cidNumber == widget.cidNumber &&
+          local.cidNumber == _cidNumber &&
           (_profile == null ||
               _profile is CitizenProfileCard ||
               local.profileAt >= _profile!.profileAt)) {
@@ -3434,8 +3313,8 @@ class _UserProfilePageState extends State<UserProfilePage>
     }
     if (!_accessAllowed) {
       // 错误页也可重试；他人访问的原业务请求完成后无需再发第二遍资料GET。 / The error page can also be tried again; there is no need to send the data for the second time after the original business request accessed by others is completed.
-      await _resolvePageAccess(refreshOnEntry: false);
-      if (!_accessAllowed) return;
+      await _resolvePageAccess(query: true);
+      return;
     }
     setState(() {
       _refreshing = true;
@@ -3445,11 +3324,11 @@ class _UserProfilePageState extends State<UserProfilePage>
     try {
       // 手动刷新先恢复本地，再独立校准云端；失败不清空缓存UI。 / Manual refresh restores the local one first, and then calibrates the cloud independently; failure does not empty the cache UI.
       await _load();
-      final session = await _ensureSession(refresh: true);
+      final session = await _ensureSession();
       if (session == null) {
         throw StateError('当前无法建立服务会话');
       }
-      if (_isSelf && session.cidNumber != widget.cidNumber) {
+      if (_isSelf && session.cidNumber != _cidNumber) {
         throw StateError('当前用户已变化');
       }
       final accessGeneration = _accessGeneration;
@@ -3462,7 +3341,7 @@ class _UserProfilePageState extends State<UserProfilePage>
           _session?.accountId == session.accountId &&
           _session?.sessionToken == session.sessionToken;
       if (widget.contactIdentity case final peer?) {
-        if (peer.cidNumber != widget.cidNumber ||
+        if (peer.cidNumber != _cidNumber ||
             !_profileMatchesRegistry(peer, session)) {
           throw StateError('当前联系人服务端归属已变化');
         }
@@ -3471,7 +3350,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       await Future.wait<void>([
         _api
             .refreshProfile(
-              widget.cidNumber,
+              _cidNumber,
               session: session,
               userInitiated: true,
               isCurrent: _identityCurrentFor(session),
@@ -3500,9 +3379,12 @@ class _UserProfilePageState extends State<UserProfilePage>
 
         _relationsReady = true;
       });
-      await _loadProfileMedia(result.profile);
+      await Future.wait<void>([
+        _loadProfileMedia(result.profile),
+        _refreshPeerBadge(session),
+      ]);
       if (_isSelf) {
-        await _profileContent?.warmLocalPosts(widget.cidNumber);
+        await _profileContent?.warmLocalPosts(_cidNumber);
       }
       if (!current()) {
         return;
@@ -3515,7 +3397,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     } catch (error) {
       if (mounted) {
         if (UserProfilePage._privacyDenied(error)) {
-          await _denyAccess(error);
+          _denyAccess(error);
           return;
         }
         setState(() {
@@ -3533,6 +3415,12 @@ class _UserProfilePageState extends State<UserProfilePage>
 
   Future<void> _loadProfileMedia(CitizenProfile profile) async {
     final generation = ++_mediaLoadGeneration;
+    if (profile.avatarKey == null && profile.bannerKey == null) {
+      if (_profileMedia.avatarPath != null || _profileMedia.bannerPath != null) {
+        setState(() => _profileMedia = const CitizenProfileMediaSnapshot());
+      }
+      return;
+    }
     try {
       final local = await _mediaCache.read(profile);
       if (mounted &&
@@ -3613,7 +3501,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         return const SquareSessionResolution(SquareSessionStatus.noWallet);
       }
       final peer = widget.contactIdentity!;
-      if (peer.cidNumber != widget.cidNumber ||
+      if (peer.cidNumber != _cidNumber ||
           !_profileMatchesRegistry(peer, session)) {
         throw const AccountSecurityException(
           '当前联系人服务端归属已变化',
@@ -3634,15 +3522,16 @@ class _UserProfilePageState extends State<UserProfilePage>
       _ensureSession(refresh: true);
 
   Future<void> _toggleFollow() async {
-    final before = _profile;
+    var before = _profile;
     if (!_accessAllowed ||
-        !_relationsReady ||
+        (!_relationsReady && !_verifiedSelf) ||
         before == null ||
         _followBusy ||
         _refreshing) {
       return;
     }
-    final target = widget.cidNumber;
+    final target = _cidNumber;
+    final generation = _accessGeneration;
     setState(() => _followBusy = true);
     try {
       final session = _session ?? await _ensureSession();
@@ -3659,17 +3548,42 @@ class _UserProfilePageState extends State<UserProfilePage>
       }
       bool current() =>
           mounted &&
-          widget.cidNumber == target &&
+          generation == _accessGeneration &&
+          _cidNumber == target &&
           _session?.cidNumber == session.cidNumber &&
           _session?.accountId == session.accountId &&
           _session?.sessionToken == session.sessionToken;
       if (!current()) {
         return;
       }
-      final wasFollowing = before.isFollowing;
+      if (!_relationsReady) {
+        // 冷启动的关注按钮只表达关注意图，先在点击后确认关系，避免已关注时误取关。
+        try {
+          final fresh = await _api.refreshProfile(
+            target,
+            session: session,
+            userInitiated: true,
+            isCurrent: current,
+            cache: _cache,
+            mediaCache: _mediaCache,
+          );
+          if (!current()) return;
+          before = fresh.profile;
+          setState(() {
+            _profile = fresh.profile;
+            _relationsReady = true;
+          });
+          if (fresh.profile.isFollowing) return;
+        } on Exception {
+          if (current()) _snack('关注状态读取失败，请重试');
+          return;
+        }
+      }
+      final previous = before;
+      final wasFollowing = previous.isFollowing;
       // 只即时切换关系图标；三项计数不手算，等待同一次服务端资料确认。 / Only switch the relationship icon instantly; the three counts are not calculated by hand, waiting for the confirmation of the same server data.
       setState(
-        () => _profile = before.copyWith(
+        () => _profile = previous.copyWith(
           isFollowing: !wasFollowing,
           isNotifying: !wasFollowing,
         ),
@@ -3682,7 +3596,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         }
       } on Exception {
         if (current()) {
-          setState(() => _profile = before);
+          setState(() => _profile = previous);
           _snack('操作失败，请重试');
         }
         return;
@@ -3709,7 +3623,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       } on Exception catch (error) {
         // 写入已经成功，资料回读失败不能反向撤销用户的关注/取关。 / The writing has been successful, and the data return failure cannot reverse the user's attention/unfollowing.
         if (UserProfilePage._privacyDenied(error)) {
-          await _denyAccess(error);
+          _denyAccess(error);
           return;
         }
         if (current()) {
@@ -3751,7 +3665,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     try {
       await _api.setNotify(
         session: session,
-        peerCid: widget.cidNumber,
+        peerCid: _cidNumber,
         enabled: !wasNotifying,
       );
     } on Exception {
@@ -3768,7 +3682,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     final updated = await Navigator.of(context).push<CitizenProfile>(
       MaterialPageRoute<CitizenProfile>(
         builder: (_) => CitizenProfileEditPage(
-          cidNumber: widget.cidNumber,
+          cidNumber: _cidNumber,
           initialProfile: _profile,
           api: _api,
           cache: _cache,
@@ -3791,7 +3705,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     if (!mounted) {
       return;
     }
-    final selfAccountId = local?.cidNumber == widget.cidNumber
+    final selfAccountId = local?.cidNumber == _cidNumber
         ? local?.binding?.accountId ?? ''
         : '';
     if (selfAccountId.isEmpty) {
@@ -3841,7 +3755,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         return;
       }
       if (binding == null ||
-          binding.cidNumber != widget.cidNumber ||
+          binding.cidNumber != _cidNumber ||
           binding.accountId != selfAccountId) {
         _snack('当前身份与本人主页不一致，请刷新后重试');
         return;
@@ -3864,8 +3778,8 @@ class _UserProfilePageState extends State<UserProfilePage>
         binding: binding,
         requireCurrent: requireDeletionBinding,
         // 账户注销签名统一交给 CitizenSDK，冷热模式不在页面分支。 / The account cancellation signature is uniformly handed over to CitizenSDK, and the hot and cold mode is not in the page branch.
-        signAction: (message) async =>
-            '0x${bytesToHex(await signCitizenPayload(signing: sdk, context: context, accountId: selfAccountId, payload: message, action: CitizenQrActions.squareAccountAction))}',
+        signAction: (message, expiryMillis) async =>
+            '0x${bytesToHex(await signCitizenPayload(signing: sdk, context: context, accountId: selfAccountId, payload: message, action: CitizenQrActions.squareAccountAction, expiresAtSeconds: expiryMillis ~/ 1000))}',
       );
     } on SquareAccountDeletionPendingException catch (e) {
       if (mounted) {
@@ -3910,16 +3824,15 @@ class _UserProfilePageState extends State<UserProfilePage>
     final identity = await _currentUser?.resolve();
     final binding = identity?.binding;
     if (!mounted) return;
-    if (binding == null || binding.cidNumber != widget.cidNumber) {
+    final sdk = context.read<CitizenSdk?>();
+    if (binding == null ||
+        binding.cidNumber != _cidNumber ||
+        sdk == null) {
       _snack('用户码尚未生成');
       return;
     }
     final store = context.read<RegistrationStore?>() ?? RegistrationStore();
-    final qrData = await store.resolveUserCode(
-      binding,
-      _sessionProvider,
-      context.read<CitizenSdk?>(),
-    );
+    final document = await store.resolveUserCode(binding, sdk);
     final current = await _currentUser?.resolve();
     if (!mounted ||
         ModalRoute.of(context)?.isCurrent == false ||
@@ -3927,15 +3840,14 @@ class _UserProfilePageState extends State<UserProfilePage>
         current?.accountId != binding.accountId) {
       return;
     }
-    if (qrData == null) {
+    if (document == null) {
       _snack('用户码尚未生成');
       return;
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => UserQrPage(
-          qrData: qrData,
-          cidNumber: binding.cidNumber,
+          document: document,
           displayName: _displayName,
           isSelf: true,
         ),
@@ -3944,7 +3856,7 @@ class _UserProfilePageState extends State<UserProfilePage>
   }
 
   void _openChatWithUser() {
-    final peerCidNumber = widget.cidNumber.trim();
+    final peerCidNumber = _cidNumber.trim();
     if (peerCidNumber.isEmpty) {
       _snack('轻节点绑定尚未核验，请刷新重试');
       return;
@@ -3968,7 +3880,7 @@ class _UserProfilePageState extends State<UserProfilePage>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FollowsListPage(
-          cidNumber: widget.cidNumber,
+          cidNumber: _cidNumber,
           type: type,
           session: session,
           api: _api,
@@ -3986,18 +3898,19 @@ class _UserProfilePageState extends State<UserProfilePage>
   /// 公开昵称只取后端 `display_name`；缺失时按 CID 稳定生成本地占位昵称。 / The public nickname only takes the back-end `display_name`; when missing, the local placeholding nickname is generated stably according to CID.
   String get _displayName {
     return ProfilePresentation.forIdentityKey(
-      widget.cidNumber,
+      _cidNumber,
     ).resolveDisplayName(publicName: _profile?.displayName);
   }
 
-  String get _title => _displayName;
+  String get _title =>
+      _accessAllowed ? _displayName : Language.of(context).uiUserHomepage;
 
   Widget _bannerWidget() {
     final fallback = Image.asset(
-      ProfilePresentation.forIdentityKey(widget.cidNumber).bannerAsset,
+      ProfilePresentation.forIdentityKey(_cidNumber).bannerAsset,
       fit: BoxFit.cover,
     );
-    final objectKey = _profile?.bannerKey?.trim();
+    final objectKey = _accessAllowed ? _profile?.bannerKey?.trim() : null;
     if (objectKey == null || objectKey.isEmpty) {
       return fallback;
     }
@@ -4011,10 +3924,10 @@ class _UserProfilePageState extends State<UserProfilePage>
   /// 创作者计划通过独立的服务端入口查询。
   Widget? _creatorSubscribeButton() {
     final session = _session ?? MembershipAccess.currentSession;
-    if (_isSelf || _verifiedSelf || session == null) return null;
+    if (!_accessAllowed || _isSelf || session == null) return null;
     final viewer = session.userIdentity;
     final creator = widget.contactIdentity ?? ServiceUserIdentity(
-      cidNumber: widget.cidNumber.trim(),
+      cidNumber: _cidNumber.trim(),
       chainId: viewer.chainId,
       genesisHash: viewer.genesisHash,
     );
@@ -4026,6 +3939,34 @@ class _UserProfilePageState extends State<UserProfilePage>
   }
 
   Widget _tabBody(ProfileTab tab) {
+    if (!_accessAllowed) {
+      final error = _accessError;
+      return CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: _queryingAccess
+                  ? const SizedBox(width: 72, child: LinearProgressIndicator())
+                  : error == null
+                  ? const SizedBox.shrink()
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(error),
+                        TextButton(
+                          key: const ValueKey('profile-query'),
+                          onPressed: _refresh,
+                          child: Text(Language.of(context).retry),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      );
+    }
     if (_selfStatus == _SelfStatus.cached) {
       return Center(
         child: Text(Language.of(context).uiDisplayUpdatesAfterIdentity),
@@ -4038,7 +3979,7 @@ class _UserProfilePageState extends State<UserProfilePage>
       context,
       tab: tab,
       revision: revision,
-      cidNumber: widget.cidNumber,
+      cidNumber: _cidNumber,
       session: _session,
       sessionReady: _sessionResolved,
       onSessionExpired: _refreshSessionAfterUnauthorized,
@@ -4046,7 +3987,7 @@ class _UserProfilePageState extends State<UserProfilePage>
         // 旧请求的迟到拒绝不能关闭已刷新关系的主页。
         if (revision == _postsRevision &&
             UserProfilePage._privacyDenied(error)) {
-          unawaited(_denyAccess(error));
+          _denyAccess(error);
         }
       },
       isSelf: _verifiedSelf,
@@ -4059,32 +4000,14 @@ class _UserProfilePageState extends State<UserProfilePage>
 
   @override
   Widget build(BuildContext context) {
-    // 他人缓存不能作为访问许可；直接构造页面也必须经过同一服务端检查。 / Other people's caches cannot be used as access permission; direct construction pages must also be checked by the same server.
-    if (!_accessAllowed) {
-      return Scaffold(
-        appBar: AppBar(title: Text(Language.of(context).uiUserHomepage)),
-        body: Center(
-          child: _accessError == null
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_accessError!),
-                    TextButton(
-                      onPressed: () => _resolvePageAccess(),
-                      child: Text(Language.of(context).retry),
-                    ),
-                  ],
-                ),
-        ),
-      );
-    }
+    // 先绘制主页；通过身份和隐私检查后才读取可见的资料数据。
+    final profile = _accessAllowed ? _profile : null;
     final expandedHeight =
         _bannerHeight +
         ProfileCategoryTabs.height +
         ProfileHeaderCard.requiredHeight(
           context,
-          profileBio: _profile?.profileBio ?? '',
+          profileBio: profile?.profileBio ?? '',
         );
     return DefaultTabController(
       length: ProfileTab.values.length,
@@ -4145,29 +4068,35 @@ class _UserProfilePageState extends State<UserProfilePage>
                         banner: _bannerWidget(),
                         collapsedBanner: _bannerWidget(),
                         foreground: ProfileHeaderCard(
-                          cidNumber: widget.cidNumber,
-                          profile: _profile,
-                          watchChain: widget.contactIdentity == null,
-                          avatarPath: _profileMedia.avatarPath,
+                          cidNumber: _cidNumber,
+                          profile: profile,
+                          watchChain: false,
+                          cidLevel: _selfCidLevel,
+                          avatarPath: _accessAllowed ? _profileMedia.avatarPath : null,
                           avatarImage: null,
                           confirmedMembershipLevel:
-                              widget.initialMembershipState?.memberLevel,
-                          memberUser: _avatarMemberUser,
+                              _memberDisplay?.memberLevel ??
+                                  widget.initialMembershipState?.memberLevel,
+                          memberUser: _accessAllowed ? _avatarMemberUser : null,
+                          badgeUserContext: _currentUser,
                           memberAccountId: _verifiedSelf
                               ? _selfBinding?.accountId ?? _session?.accountId
                               : null,
                           confirmedMembershipActive: _confirmedMembershipActive,
-                          onFollowing: () =>
-                              _openFollows(FollowsType.following),
-                          onFollowers: () =>
-                              _openFollows(FollowsType.followers),
-                          onMutualFollowing: () =>
-                              _openFollows(FollowsType.mutualFollowing),
+                          onFollowing: _accessAllowed
+                              ? () => _openFollows(FollowsType.following)
+                              : null,
+                          onFollowers: _accessAllowed
+                              ? () => _openFollows(FollowsType.followers)
+                              : null,
+                          onMutualFollowing: _accessAllowed
+                              ? () => _openFollows(FollowsType.mutualFollowing)
+                              : null,
                           actions: ProfileActionIcons(
                             isSelf: _isSelf,
                             enabled:
                                 _accessAllowed &&
-                                _relationsReady &&
+                                (_relationsReady || _verifiedSelf) &&
                                 !_refreshing,
                             isFollowing:
                                 _relationsReady &&
@@ -4187,10 +4116,10 @@ class _UserProfilePageState extends State<UserProfilePage>
                         ),
                       ),
                       bottom: ProfileCategoryTabs(
-                        posts: _profile?.posts ?? 0,
-                        campaigns: _profile?.campaigns ?? 0,
-                        videos: _profile?.videos ?? 0,
-                        articles: _profile?.articles ?? 0,
+                        posts: profile?.posts ?? 0,
+                        campaigns: profile?.campaigns ?? 0,
+                        videos: profile?.videos ?? 0,
+                        articles: profile?.articles ?? 0,
                       ),
                     ),
                   ),
@@ -4231,6 +4160,7 @@ class ProfileHeaderCard extends StatelessWidget {
     super.key,
     required this.cidNumber,
     this.watchChain = true,
+    this.cidLevel,
     required this.profile,
     required this.actions,
     this.avatarPath,
@@ -4241,6 +4171,7 @@ class ProfileHeaderCard extends StatelessWidget {
     this.confirmedMembershipActive,
     this.memberUser,
     this.memberAccountId,
+    this.badgeUserContext,
     this.onFollowing,
     this.onFollowers,
     this.onMutualFollowing,
@@ -4250,6 +4181,7 @@ class ProfileHeaderCard extends StatelessWidget {
   /// 钱包账户从 [profile].account_id 取。 / The wallet account is taken from [profile].account_id.
   final String cidNumber;
   final bool watchChain;
+  final String? cidLevel;
   final CitizenProfile? profile;
 
   /// 已校验的本机用户头像缓存；存在时优先于网络 URL。 / The verified local user avatar cache; it takes precedence over the network URL when it exists.
@@ -4267,6 +4199,7 @@ class ProfileHeaderCard extends StatelessWidget {
   final bool? confirmedMembershipActive;
   final ServiceUserIdentity? memberUser;
   final String? memberAccountId;
+  final CurrentUserContext? badgeUserContext;
 
   /// 右上三图标（[ProfileActionIcons]）。 / Three icons in the upper right ([ProfileActionIcons]).
   final Widget actions;
@@ -4355,7 +4288,7 @@ class ProfileHeaderCard extends StatelessWidget {
   }
 
   /// 链上身份档位；无有效会员时徽章据此分色（访客金/投票蓝/竞选红）。 / On-chain identity file; when there is no valid member, the badge will be colored according to this (visitor gold/voting blue/election red).
-  String? get _identityLevel => profile?.cidLevel;
+  String? get _identityLevel => cidLevel ?? profile?.cidLevel;
 
   /// 会员信号；有效态与合法档位共同决定会员徽章的档位色和对勾。 / Member signal; the valid status and the legal gear jointly determine the gear color and check of the member badge.
   String? get _membershipLevel => confirmedMembershipActive == true
@@ -4460,6 +4393,7 @@ class ProfileHeaderCard extends StatelessWidget {
               memberLevel: _membershipLevel,
               memberUser: memberUser,
               memberAccountId: memberAccountId,
+              badgeUserContext: badgeUserContext,
               membershipKnown: confirmedMembershipActive != null,
               membergateActive: _membershipActive,
               imagePath: avatarPath,
@@ -5125,6 +5059,7 @@ class ProfileAvatar extends StatefulWidget {
     this.membergateActive = false,
     this.memberUser,
     this.memberAccountId,
+    this.badgeUserContext,
     this.resolveMemberUser = false,
     this.membershipKnown = false,
     this.borderColor,
@@ -5153,6 +5088,7 @@ class ProfileAvatar extends StatefulWidget {
 
   /// 本人头像同时匹配当前账户与完整用户身份。
   final String? memberAccountId;
+  final CurrentUserContext? badgeUserContext;
   final bool resolveMemberUser;
   final bool membershipKnown;
   final Color? borderColor;
@@ -5172,6 +5108,10 @@ class ProfileAvatar extends StatefulWidget {
 class _ProfileAvatarState extends State<ProfileAvatar> {
   ChainDataService? _source;
   AvatarMemberLevels? _avatarLevels;
+  CurrentUserContext? _badgeUsers;
+  Listenable? _badgeIdentityRevision;
+  IdentityBinding? _badgeViewer;
+  int _badgeGeneration = 0;
   VoidCallback? _release;
   @override
   void initState() {
@@ -5189,7 +5129,51 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
       _avatarLevels = levels;
       levels.addListener(_changed);
     }
+    _updateBadgeViewer();
     _updateChainSource();
+  }
+
+  void _updateBadgeViewer() {
+    final readsPeer = widget.showBadge &&
+        widget.memberAccountId == null &&
+        (widget.memberUser != null || widget.resolveMemberUser);
+    final users = readsPeer
+        ? widget.badgeUserContext ?? context.read<CurrentUserContext?>()
+        : null;
+    final revision = users == null
+        ? null
+        : context.read<AccountSecurityService?>()?.revision;
+    if (identical(_badgeUsers, users) &&
+        identical(_badgeIdentityRevision, revision)) {
+      return;
+    }
+    _badgeIdentityRevision?.removeListener(_badgeIdentityChanged);
+    _badgeIdentityRevision = revision;
+    revision?.addListener(_badgeIdentityChanged);
+    _badgeUsers = users;
+    _badgeViewer = null;
+    unawaited(_readBadgeViewer());
+  }
+
+  void _badgeIdentityChanged() {
+    if (!mounted) return;
+    setState(() => _badgeViewer = null);
+    unawaited(_readBadgeViewer());
+  }
+
+  Future<void> _readBadgeViewer() async {
+    final generation = ++_badgeGeneration;
+    try {
+      final binding = (await _badgeUsers?.resolve())?.binding;
+      final user = binding?.userIdentity;
+      if (!mounted || generation != _badgeGeneration || user == null) return;
+      await _avatarLevels?.restore(user, binding!.accountId);
+      if (mounted && generation == _badgeGeneration) {
+        setState(() => _badgeViewer = binding);
+      }
+    } on Object {
+      // 当前身份未核实则保持中性徽章，渲染过程不联网。
+    }
   }
 
   void _updateChainSource() {
@@ -5206,6 +5190,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
   @override
   void didUpdateWidget(ProfileAvatar old) {
     super.didUpdateWidget(old);
+    _updateBadgeViewer();
     if (old.watchChain != widget.watchChain) {
       _updateChainSource();
     } else if (old.seed != widget.seed || old.showBadge != widget.showBadge) {
@@ -5240,6 +5225,8 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     _source?.removeListener(_changed);
     MembershipRevision.instance.listenable.removeListener(_changed);
     _avatarLevels?.removeListener(_changed);
+    _badgeIdentityRevision?.removeListener(_badgeIdentityChanged);
+    _badgeGeneration++;
     super.dispose();
   }
 
@@ -5250,30 +5237,28 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
     final cidLevel = _source == null
         ? widget.cidLevel
         : snapshot?.identityBadgeLevel(widget.seed);
-    final session = MembershipAccess.currentSession;
-    final membership = MembershipAccess.confirmedAvatarMembership(
-      widget.memberUser,
-      accountId: widget.memberAccountId,
-    );
+    // 本人页使用明确传入的展示快照，短期授权变化不影响该颜色。
+    final membership = widget.memberAccountId == null
+        ? MembershipAccess.confirmedAvatarMembership(widget.memberUser)
+        : null;
+    final viewer = _badgeViewer;
+    final user = viewer?.userIdentity;
     final supplied = widget.memberUser;
-    final target =
-        widget.resolveMemberUser &&
-            supplied != null &&
-            session != null &&
-            !_profileMatchesRegistry(supplied, session)
-        ? null
-        : supplied;
-    final isOther = target != null && target != session?.userIdentity;
-    final useTargetLookup =
-        widget.memberAccountId == null && (isOther || widget.resolveMemberUser);
-    final other = widget.showBadge && session != null && useTargetLookup
-        ? _avatarLevels?.view(
-            session,
-            target: isOther ? target : null,
-            scopedCid: target == null && widget.resolveMemberUser
-                ? widget.seed
-                : null,
-          )
+    final useTargetLookup = widget.memberAccountId == null &&
+        (widget.resolveMemberUser || supplied != null && supplied != user);
+    final target = supplied ??
+        (widget.resolveMemberUser && user != null
+            ? ServiceUserIdentity(
+                cidNumber: widget.seed,
+                chainId: user.chainId,
+                genesisHash: user.genesisHash,
+              )
+            : null);
+    final other = widget.showBadge &&
+            useTargetLookup &&
+            user != null &&
+            target != null
+        ? _avatarLevels?.view(user, viewer!.accountId, target)
         : null;
     final status = other?.status;
     final badge = identityBadgeStyle(
@@ -5400,14 +5385,12 @@ class _StableDefaultAvatar extends StatelessWidget {
 class UserQrPage extends StatelessWidget {
   const UserQrPage({
     super.key,
-    required this.cidNumber,
     required this.displayName,
-    required this.qrData,
+    required this.document,
     this.isSelf = false,
   });
 
-  final String qrData;
-  final String cidNumber;
+  final CitizenQrDocument document;
   final String displayName;
   final bool isSelf;
 
@@ -5415,8 +5398,13 @@ class UserQrPage extends StatelessWidget {
   Widget build(BuildContext context) => QrDisplayScaffold(
     title: isSelf ? '我的用户码' : '用户码',
     headline: displayName,
-    qrData: qrData,
-    cidNumber: cidNumber,
+    qrData: document.canonicalText,
+    fields: [
+      (label: '身份CID号', value: document.cidNumber!),
+      (label: '链ID', value: document.chainId!),
+      (label: '创世哈希', value: document.genesisHash!),
+    ],
+    lastRowVerticalPadding: 4,
     footerText: '扫描此二维码可添加联系人',
   );
 }
@@ -5477,6 +5465,13 @@ mixin _ProfileApi on _UserTransport {
   Future<CitizenProfile> fetchUserProfile({
     required String cidNumber,
     SquareSession? session,
+  }) async =>
+      (await _fetchProfile(cidNumber: cidNumber, session: session)).profile;
+
+  Future<({CitizenProfile profile, bool? realNameIdentity})> _fetchProfile({
+    required String cidNumber,
+    SquareSession? session,
+    bool readRealName = false,
   }) async {
     final data = await getProtectedJson(
       '/user/profiles/${Uri.encodeComponent(cidNumber)}',
@@ -5493,7 +5488,16 @@ mixin _ProfileApi on _UserTransport {
         !_profileMatchesRegistry(user, session)) {
       throw const SquareApiException('主页身份归属不一致');
     }
-    return CitizenProfile.fromJson({...profile, 'user': user?.toJson()});
+    final status = readRealName ? data['real_name_identity'] : null;
+    if (readRealName &&
+        (!data.containsKey('real_name_identity') ||
+            (status != null && status is! bool))) {
+      throw const SquareApiException('服务端实名回执无效');
+    }
+    return (
+      profile: CitizenProfile.fromJson({...profile, 'user': user?.toJson()}),
+      realNameIdentity: status as bool?,
+    );
   }
 
   /// 申请头像/背景上传授权：返回object_key与短期上传URL；请求摘要只有原成品一份。 / Apply for avatar/background upload authorization: return object_key and short-term upload URL; request only one original finished product.

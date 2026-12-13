@@ -128,7 +128,6 @@ class Notify extends ChangeNotifier {
   bool _cacheDirty = false;
   int _cacheVersion = 0;
   StreamSubscription<Map<String, dynamic>>? _messages;
-  StreamSubscription<bool>? _network;
   bool _foreground = true, _restored = false, _known = false;
   final _calibrationClock = Stopwatch()..start();
   Duration? _calibratedAt;
@@ -180,16 +179,9 @@ class Notify extends ChangeNotifier {
     _user = user;
     if (push != null) {
       unawaited(_messages?.cancel());
-      unawaited(_network?.cancel());
       _messages = push.foregroundMessages.listen(
         (data) => unawaited(receive(data)),
       );
-      bool? previous;
-      _network = push.networkAvailability.listen((available) {
-        final recovered = previous == false && available;
-        previous = available;
-        if (recovered && _foreground) unawaited(calibrateIfStale());
-      });
     }
   }
 
@@ -795,9 +787,7 @@ class Notify extends ChangeNotifier {
     _accountId = '';
     _serviceUser = null;
     unawaited(_messages?.cancel());
-    unawaited(_network?.cancel());
     _messages = null;
-    _network = null;
     _api = null;
     _sessions = null;
     _user = null;
@@ -842,7 +832,7 @@ mixin _NotifyApi on _UserTransport {
     }
   }
 
-  /// 仅启动、重连、切身份或缺失基线时校准；没有周期轮询。 / Only calibrate when starting, reconnecting, cutting identity or missing baseline; no cycle polling.
+  /// 显式查询或完成通知操作时校准服务端未读状态。
   Future<Map<String, dynamic>> fetchNotificationState({
     required SquareSession session,
   }) => getProtectedJson('/notify/unread', session: session);

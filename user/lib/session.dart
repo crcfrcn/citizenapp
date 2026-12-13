@@ -300,7 +300,8 @@ class MlsDeviceRegistrar {
       payload: payload,
       signingMessage: message,
       publicKey: identity.publicKey,
-      issuedAtMillis: challenge.expiresAt - 60000,
+      issuedAtMillis:
+          challenge.expiresAt - maxQrRequestLifetimeSeconds * 1000,
     );
     await _authentication.requireCurrent(identity);
     if (!RegExp(r'^0x[0-9a-f]{128}$').hasMatch(signature)) {
@@ -652,19 +653,38 @@ class SquareSessionProvider implements MembershipSessionProvider {
           authentication: _sessionAuthentication,
           expectedUser: user,
         );
-        final profile = await _client.fetchUserProfile(
+        final receipt = await _client._fetchProfile(
           cidNumber: user.cidNumber,
           session: session,
+          readRealName: true,
         );
         await requireCurrent();
-        if (profile.userIdentity != user) {
+        if (receipt.profile.userIdentity != user) {
           throw const SquareApiException('服务端用户与当前账户不一致');
         }
-        return binding;
+        final local = binding!;
+        final realName = receipt.realNameIdentity;
+        if (realName == null ||
+            realName == local.realNameIdentity ||
+            local.realNameIdentity == true) {
+          return local;
+        }
+        final saved = await _accountSecurity._bindings._restore(
+          local._withRealNameIdentity(realName),
+          requireCurrent,
+        );
+        await requireCurrent();
+        _currentUser.invalidate();
+        return saved;
       } on MlsAuthenticationException {
         if (!recover) rethrow;
       } on SquareApiException catch (error) {
-        if (!recover || (error.statusCode != 401 && error.statusCode != 404)) {
+        if (!recover ||
+            (error.statusCode != 401 &&
+                error.statusCode != 404 &&
+                error.errorCode != 'device_not_registered' &&
+                !(error.stage == SquareApiStage.session &&
+                    error.statusCode == 503))) {
           rethrow;
         }
       }
@@ -704,15 +724,23 @@ class SquareSessionProvider implements MembershipSessionProvider {
     if (confirmed.accountId != accountId || confirmed.userIdentity == null) {
       throw const SquareApiException('服务端用户与当前账户不一致');
     }
-    if (binding?.userIdentity != confirmed.userIdentity ||
+    final bindingChanged = binding?.userIdentity != confirmed.userIdentity ||
         binding?.accountId != accountId ||
-        !listEquals(binding?.walletAccounts, confirmed.walletAccounts)) {
-      await _accountSecurity._bindings._restore(confirmed, requireCurrent);
+        !listEquals(binding?.walletAccounts, confirmed.walletAccounts);
+    if (bindingChanged ||
+        (confirmed.realNameIdentity != null &&
+            confirmed.realNameIdentity != binding?.realNameIdentity &&
+            binding?.realNameIdentity != true)) {
+      final saved = await _accountSecurity._bindings._restore(
+        confirmed,
+        requireCurrent,
+      );
       await requireCurrent();
       _currentUser.invalidate();
-      _accountSecurity.notifyIdentityBindingChanged();
+      if (bindingChanged) _accountSecurity.notifyIdentityBindingChanged();
+      return saved;
     }
-    return confirmed;
+    return binding ?? confirmed;
   }
 
   @override
@@ -1555,7 +1583,7 @@ mixin _SessionApi on _UserTransport {
   Future<IdentityBinding?> lookupRegisteredWallet({
     required CitizenNetwork network,
     required String accountId,
-    required Future<Uint8List> Function(Uint8List payload) sign,
+    required Future<Uint8List> Function(Uint8List payload, int expiresAtMillis) sign,
   }) async {
     final issuedAt = DateTime.now().millisecondsSinceEpoch;
     final random = Random.secure();
@@ -1581,7 +1609,10 @@ mixin _SessionApi on _UserTransport {
       ),
       ...nonce,
     ]);
-    final signature = await sign(payload);
+    final signature = await sign(
+      payload,
+      issuedAt + maxQrRequestLifetimeSeconds * 1000,
+    );
     final proof = base64UrlEncode(
       utf8.encode(
         jsonEncode({
@@ -1609,12 +1640,15 @@ mixin _SessionApi on _UserTransport {
     }
     final user = ServiceUserIdentity.fromJson(response['user']);
     final accounts = response['wallet_accounts'];
-    if (response.length != 4 ||
+    final realName = response['real_name_identity'];
+    if (response.length != 5 ||
+        !response.containsKey('real_name_identity') ||
         response['is_ok'] != true ||
         response['account_id'] != accountId ||
         user == null ||
         user.chainId != network.chainId ||
         user.genesisHash != hash ||
+        (realName != null && realName is! bool) ||
         accounts is! List ||
         accounts.any((item) => item is! String)) {
       throw const MlsAuthenticationException('服务端用户查找回执无效');
@@ -1625,6 +1659,7 @@ mixin _SessionApi on _UserTransport {
       cidNumber: user.cidNumber,
       accountId: accountId,
       walletAccounts: List<String>.unmodifiable(accounts),
+      realNameIdentity: realName as bool?,
     );
     try {
       confirmed.validate();

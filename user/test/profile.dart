@@ -201,6 +201,9 @@ class FakeProfileApi extends CitizenProfileApi
     String cidNumber, {
     SquareSession? session,
   }) async {
+    if (session != null && (accessError != null || accessPending != null)) {
+      await requireProfileAccess(cidNumber, session);
+    }
     calls++;
     if (throwOnProfile) {
       throw const SquareApiException('profile failed');

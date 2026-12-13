@@ -39,7 +39,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
-    show MethodChannel, MissingPluginException;
+    show MethodChannel, MissingPluginException, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/retry.dart';
@@ -2912,22 +2912,31 @@ Widget _page(
   bool withSession = true,
   bool isSelf = false,
   SquareSessionProvider? sessionProvider,
-}) => TestLanguageApp(
-  home: UserProfilePage(
-    profileContent: SquareProfileContent.new,
-    cidNumber: isSelf ? fakeSession().cidNumber : api.result.cidNumber!,
-    isSelf: isSelf,
-    api: api,
-    cache: FakeProfileCache(),
-    sessionProvider:
-        sessionProvider ??
-        FakeSessionProvider(
-          withSession ? fakeSession() : null,
-          citizenId: fakeSession().cidNumber,
-        ),
-    subscriptionService: _NullSubscriptionService(),
-  ),
-);
+}) {
+  final app = TestLanguageApp(
+    home: UserProfilePage(
+      profileContent: SquareProfileContent.new,
+      cidNumber: isSelf ? fakeSession().cidNumber : api.result.cidNumber!,
+      isSelf: isSelf,
+      api: api,
+      cache: FakeProfileCache(),
+      sessionProvider: sessionProvider ??
+          FakeSessionProvider(
+            withSession ? fakeSession() : null,
+            citizenId: fakeSession().cidNumber,
+          ),
+      subscriptionService: _NullSubscriptionService(),
+    ),
+  );
+  if (!isSelf) return app;
+  final viewer = fakeSession();
+  return Provider<CurrentUserContext>.value(
+    value: _ProfileTestUser()
+      ..cidNumber = viewer.cidNumber
+      ..ownerAccountId = viewer.accountId,
+    child: app,
+  );
+}
 
 class _NullSubscriptionService implements SubscriptionService {
   @override
@@ -3061,6 +3070,7 @@ SquareLocalPost _localPost({
     postType: 'document',
     manifestBytes: bytes,
     contentHash: sha256.convert(bytes).toString(),
+    owner: fakeSession().userIdentity,
     receiptId: 'receipt-1',
     chainBlock: 88,
     publishedAt: 1700000000000,
@@ -3130,11 +3140,13 @@ void suite107() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    await _queryProfile(tester);
     expect(requests.map((uri) => uri.origin).toSet(), {'https://profile.test'});
     expect(
       requests.map((uri) => uri.path),
       containsAllInOrder([
-        '/api/user/profiles/$_profileCid/access',
+        '/api/user/profiles/$_profileCid',
         '/api/8964/posts',
       ]),
     );
@@ -3144,6 +3156,9 @@ void suite107() {
   testWidgets('主页帖子未返回时直接显示内容区域且不使用整页转圈', (tester) async {
     final api = _PendingAuthorPostsApi();
     await tester.pumpWidget(_page(api, isSelf: false));
+    await tester.pumpAndSettle();
+    expect(api.calls, 0);
+    unawaited(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh());
     await tester.pump();
     await tester.pump();
 
@@ -3172,6 +3187,7 @@ void suite107() {
     );
     await tester.pumpWidget(_page(api));
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     expect(find.text('普通帖子内容'), findsOneWidget);
   });
@@ -3190,6 +3206,7 @@ void suite107() {
     );
     await tester.pumpWidget(_page(api));
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('profile-tab-campaign')),
@@ -3217,6 +3234,7 @@ void suite107() {
       );
       await tester.pumpWidget(_page(api));
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('profile-tab-videos')),
@@ -3242,6 +3260,7 @@ void suite107() {
     );
     await tester.pumpWidget(_page(api));
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('profile-tab-articles')),
@@ -3276,6 +3295,7 @@ void suite107() {
       );
       await tester.pumpWidget(_page(api));
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
 
       expect(find.text('普通帖子正文'), findsOneWidget);
       expect(find.text('视频配文'), findsNothing);
@@ -3288,6 +3308,7 @@ void suite107() {
     await tester.pumpWidget(_page(FakeProfileApi(sampleProfile())));
     await tester.pumpAndSettle();
 
+    await _queryProfile(tester);
     expect(find.text('暂无公文内容，请在广场发布'), findsOneWidget);
   });
 
@@ -3347,6 +3368,7 @@ void suite107() {
 
     expect(api.localPostCalls, 0);
     expect(api.authorPostCalls, 0);
+    await _queryProfile(tester);
     expect(find.text('本机保留的正文'), findsNothing);
     expect(find.text('内容加载失败，请下拉刷新'), findsOneWidget);
     expect(find.text('请先添加钱包账户'), findsNothing);
@@ -3366,12 +3388,13 @@ void suite107() {
     );
     await tester.pumpAndSettle();
 
+    await _queryProfile(tester);
     expect(find.text('内容加载失败，请下拉刷新'), findsOneWidget);
     expect(find.text('请先添加钱包账户'), findsNothing);
     expect(find.text('需要钱包账户才能浏览主页'), findsNothing);
   });
 
-  testWidgets('首次会话仍在建立时不抢跑，Session 到达后当前帖子 Tab 自动加载', (tester) async {
+  testWidgets('主动查询等待会话，Session 到达后才加载当前帖子 Tab', (tester) async {
     final provider = _DelayedSessionProvider();
     final api = FakeProfileApi(
       sampleProfile(),
@@ -3379,9 +3402,10 @@ void suite107() {
     );
 
     await tester.pumpWidget(_page(api, sessionProvider: provider));
+    await tester.pumpAndSettle();
+    expect(provider.calls, 0);
+    unawaited(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh());
     await tester.pump();
-    await tester.pump();
-
     expect(provider.calls, 1);
     expect(api.authorPostCalls, 0);
     expect(find.text('内容加载失败，请下拉刷新'), findsNothing);
@@ -3403,6 +3427,8 @@ void suite107() {
 
     await tester.pumpWidget(_page(api, sessionProvider: provider));
     await tester.pumpAndSettle();
+    expect(provider.refreshCalls, 0);
+    await _queryProfile(tester);
 
     expect(provider.refreshCalls, 1);
     expect(api.authorPostCalls, 2);
@@ -3431,6 +3457,7 @@ void suite107() {
       final api = FakeProfileApi(sampleProfile());
       await tester.pumpWidget(_page(api, isSelf: isSelf));
       await tester.pumpAndSettle();
+      if (!isSelf) await _queryProfile(tester);
       await tester.tap(
         find.byKey(const ValueKey<String>('profile-tab-videos')),
       );
@@ -3594,7 +3621,9 @@ void profilePageTests() {
 /// 「非本人」（行为与迁移前一致）；避免 instance 触发真链读/真 Isar。 / "Non-self" (behavior is consistent with before migration); avoid instance triggering real chain reading/true Isar.
 class _NullMembershipSnapshotService implements SubscriptionService {
   @override
-  Future<void> requireSquareAccess(SquareSession session) async {}
+  Future<void> requireSquareAccess(SquareSession session) async =>
+      throw const SquareApiException('fixture not a member',
+        statusCode: 403, errorCode: 'square_membergate_required');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -3628,7 +3657,6 @@ class _PendingRefreshSession extends FakeSessionProvider {
   int calls = 0;
   @override
   Future<SquareSessionResolution> resolveSession({bool refresh = false}) {
-    if (!refresh) return super.resolveSession();
     calls++;
     return completion.future;
   }
@@ -3855,6 +3883,7 @@ void suite109() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.text('取关前的圈内正文'), findsOneWidget);
       final before = api.authorPostCalls;
       final actions = tester.widget<ProfileActionIcons>(
@@ -3869,7 +3898,7 @@ void suite109() {
       expect(find.text('取关前的圈内正文'), findsNothing);
       if (denyHome) {
         expect(find.text('用户尚未开放主页访问，请稍后重试。'), findsWidgets);
-        expect(find.byType(ProfileHeaderCard), findsNothing);
+        expect(tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).profile, isNull);
       } else {
         expect(find.byType(ProfileHeaderCard), findsOneWidget);
       }
@@ -3912,41 +3941,61 @@ void suite109() {
     for (var count = 1; count <= 2; count++) {
       await tester.tap(find.text('打开主页'));
       await tester.pumpAndSettle();
-      expect(api.accessCalls, count);
+      expect(api.calls, count);
       expect(find.byType(ProfileHeaderCard), findsOneWidget);
       Navigator.of(tester.element(find.byType(UserProfilePage))).pop();
       await tester.pumpAndSettle();
     }
   });
 
-  testWidgets('他人主页权限未返回时不展示注入或磁盘缓存', (tester) async {
+  testWidgets('他人头像一次点击立即打开主页，挂起时隐藏缓存，回执只填充数据', (tester) async {
     final api = FakeProfileApi(sampleProfile())
       ..accessPending = Completer<void>();
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
         child: TestLanguageApp(
-          home: UserProfilePage(
-            profileContent: SquareProfileContent.new,
-            cidNumber: sampleProfile().cidNumber!,
-            isSelf: false,
-            initialProfile: sampleProfile(displayName: '受保护的缓存'),
-            api: api,
-            cache: FakeProfileCache(sampleProfile(displayName: '受保护的缓存')),
-            sessionProvider: FakeSessionProvider(fakeSession()),
-            subscriptionService: _NullMembershipSnapshotService(),
-          ),
+          home: Builder(builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => UserProfilePage.open(
+                context,
+                UserProfilePage(
+                  profileContent: SquareProfileContent.new,
+                  cidNumber: sampleProfile().cidNumber!,
+                  isSelf: false,
+                  initialProfile: sampleProfile(displayName: '受保护的缓存'),
+                  api: api,
+                  cache: FakeProfileCache(sampleProfile(displayName: '受保护的缓存')),
+                  sessionProvider: FakeSessionProvider(fakeSession()),
+                  subscriptionService: _NullMembershipSnapshotService(),
+                ),
+              ),
+              child: const Text('打开主页'),
+            ),
+          )),
         ),
       ),
     );
+    await tester.tap(find.text('打开主页'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(ProfileHeaderCard), findsOneWidget);
+    expect(find.byType(ProfileCategoryTabs), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-query')), findsNothing);
     expect(api.accessCalls, 1);
     expect(api.calls, 0);
     expect(find.text('受保护的缓存'), findsNothing);
     api.accessPending!.complete();
     await tester.pumpAndSettle();
     expect(find.byType(ProfileHeaderCard), findsOneWidget);
+    expect(api.calls, 1);
+    expect(api.accessCalls, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).profile, isNotNull);
+    expect(api.calls, 1);
   });
 
   testWidgets('主页仅自己可见时不展示缓存且显示准确拒绝文案', (tester) async {
@@ -3974,12 +4023,13 @@ void suite109() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
     expect(find.text('不能泄露的缓存'), findsNothing);
     expect(find.text('用户尚未开放主页访问，请稍后重试。'), findsWidgets);
     expect(api.calls, 0);
   });
 
-  testWidgets('统一主页入口明确拒绝时提示两秒自动消失且没有确认弹窗', (tester) async {
+  testWidgets('统一主页入口明确拒绝时保留布局并在数据区提示', (tester) async {
     final api = FakeProfileApi(sampleProfile())
       ..accessError = const SquareApiException(
         'private',
@@ -4012,7 +4062,8 @@ void suite109() {
     );
     await tester.tap(find.text('主页入口'));
     await tester.pumpAndSettle();
-    expect(find.byType(UserProfilePage), findsNothing);
+    await _queryProfile(tester);
+    expect(find.byType(UserProfilePage), findsOneWidget);
     expect(find.text('用户尚未开放主页访问，请稍后重试。'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('确定'), findsNothing);
@@ -4025,7 +4076,7 @@ void suite109() {
     'profile_followers_required',
     'profile_mutual_required',
   ]) {
-    testWidgets('$code使用同一自动消失提示', (tester) async {
+    testWidgets('$code使用同一数据区提示', (tester) async {
       final api = FakeProfileApi(sampleProfile())
         ..accessError = SquareApiException(
           'fixture',
@@ -4058,6 +4109,7 @@ void suite109() {
       );
       await tester.tap(find.text('主页入口'));
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.text('用户尚未开放主页访问，请稍后重试。'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       await tester.pump(const Duration(seconds: 2));
@@ -4100,10 +4152,15 @@ void suite109() {
       );
       await tester.tap(find.text('主页入口'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(api.accessCalls, 1);
       if (identityChanged) {
         security.revision.value++;
       } else {
-        Navigator.of(tester.element(find.text('主页入口'))).push<void>(
+        final navigator = Navigator.of(tester.element(find.byType(UserProfilePage)));
+        navigator.pop();
+        await tester.pumpAndSettle();
+        navigator.push<void>(
           MaterialPageRoute(builder: (_) => const Scaffold(body: Text('其他页面'))),
         );
         await tester.pumpAndSettle();
@@ -4118,7 +4175,12 @@ void suite109() {
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byType(UserProfilePage), findsNothing);
+      if (identityChanged) {
+        expect(tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).profile, isNull);
+      } else {
+        expect(find.text('其他页面'), findsOneWidget);
+      }
+      expect(find.text('用户尚未开放主页访问，请稍后重试。'), findsNothing);
     });
   }
   final entryFailures = <Object>[
@@ -4178,9 +4240,10 @@ void suite109() {
       );
       await tester.tap(find.text('主页入口'));
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
-      expect(find.byType(UserProfilePage), findsNothing);
+      expect(tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).profile, isNull);
       expect(find.text('未获准的缓存'), findsNothing);
       expect(api.accessCalls, 1);
     });
@@ -4213,7 +4276,7 @@ void suite109() {
     expect(find.byIcon(Icons.person_add_alt), findsOneWidget);
   });
 
-  testWidgets('他人主页先显示缓存，服务端拒绝后保留展示且不前置会员GET', (tester) async {
+  testWidgets('本人主页先显示缓存，主动读取失败仍保留资料', (tester) async {
     final api = _ServerDeniedProfile();
     final denied = _DeniedMembership();
     await tester.pumpWidget(
@@ -4227,7 +4290,7 @@ void suite109() {
             initialProfile: sampleProfile(displayName: '应保留的缓存'),
             api: api,
             cache: FakeProfileCache(sampleProfile(displayName: '应保留的缓存')),
-            sessionProvider: FakeSessionProvider(fakeSession()),
+            sessionProvider: FakeSessionProvider(fakeSession(cidNumber: sampleProfile().cidNumber)),
             subscriptionService: denied,
           ),
         ),
@@ -4236,10 +4299,14 @@ void suite109() {
     await tester.pumpAndSettle();
     expect(find.text('非会员禁止访问用户主页'), findsNothing);
     expect(find.text('应保留的缓存'), findsWidgets);
-    expect(api.calls, 1);
+    expect(api.calls, 0);
     expect(denied.checks, 0);
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(find.text('应保留的缓存'), findsWidgets);
+    expect(api.calls, 1);
   });
-  testWidgets('他人业务请求挂起仍显示旧缓存，失败也不补会员GET', (tester) async {
+  testWidgets('本人主动查询挂起仍显示旧缓存', (tester) async {
     final api = _PendingProfile(), service = _DeniedMembership();
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
@@ -4252,7 +4319,7 @@ void suite109() {
             initialProfile: sampleProfile(displayName: '旧缓存直接显示'),
             api: api,
             cache: FakeProfileCache(sampleProfile(displayName: '旧缓存直接显示')),
-            sessionProvider: FakeSessionProvider(fakeSession()),
+            sessionProvider: FakeSessionProvider(fakeSession(cidNumber: sampleProfile().cidNumber)),
             subscriptionService: service,
           ),
         ),
@@ -4260,8 +4327,10 @@ void suite109() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
+    expect(api.calls, 0);
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pump();
     expect(api.calls, 1);
-    expect(service.checks, 0);
     expect(find.text('旧缓存直接显示'), findsWidgets);
     api.resultFuture.completeError(
       const SquareApiException(
@@ -4270,9 +4339,10 @@ void suite109() {
         errorCode: 'profile_membergate_required',
       ),
     );
+    await refresh;
     await tester.pumpAndSettle();
-    expect(find.text('非会员禁止访问用户主页'), findsNothing);
-    expect(service.checks, 0);
+    expect(find.text('旧缓存直接显示'), findsWidgets);
+    expect(api.calls, 1);
   });
 
   testWidgets('非会员本人离线主页不调用会员门禁并保留本地资料', (tester) async {
@@ -4340,6 +4410,7 @@ void suite109() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.text('Rhett本机资料'), findsWidgets);
       expect(find.byType(ProfileCategoryTabs), findsOneWidget);
       expect(find.byKey(const ValueKey('profile-error-refresh')), findsNothing);
@@ -4383,10 +4454,10 @@ void suite109() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(api.calls, 1);
+      expect(api.calls, 0);
       await tester.drag(find.text('暂无公文内容，请在广场发布'), const Offset(0, 380));
       await tester.pumpAndSettle();
-      expect(api.calls, 2);
+      expect(api.calls, 1);
       expect(find.text('本人保存资料'), findsWidgets);
       expect(find.text('云端暂无资料，已保留本机资料'), findsNothing);
       expect(find.text('刷新完成'), findsNothing);
@@ -4415,10 +4486,10 @@ void suite109() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.byKey(const ValueKey('profile-error-refresh')), findsNothing);
       expect(api.calls, 1);
-      await tester.drag(find.byType(NestedScrollView), const Offset(0, 380));
-      await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(api.calls, 2);
       expect(find.byType(ProfileCategoryTabs), findsOneWidget);
       expect(find.byKey(const ValueKey('profile-error-refresh')), findsNothing);
@@ -4448,6 +4519,7 @@ void suite109() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.text('此前已展示资料'), findsWidgets);
       await tester.drag(find.text('暂无公文内容，请在广场发布'), const Offset(0, 380));
       await tester.pumpAndSettle();
@@ -4481,6 +4553,7 @@ void suite109() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.text('旧主页资料'), findsWidgets);
       await tester.drag(find.text('暂无公文内容，请在广场发布'), const Offset(0, 380));
       await tester.pumpAndSettle();
@@ -4511,6 +4584,7 @@ void suite109() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
       expect(find.text('已获准远端资料'), findsWidgets);
       expect(find.byType(SnackBar), findsNothing);
       expect(find.byKey(const ValueKey('profile-error-refresh')), findsNothing);
@@ -4689,6 +4763,7 @@ void suite109() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     expect(find.byType(UserProfilePage), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -4738,7 +4813,9 @@ const String _profileCidNumber = 'CN001-CTZN-000000001-2026';
 /// 「非本人」（行为与迁移前一致）；避免 instance 触发真链读/真 Isar。 / "Non-self" (behavior is consistent with before migration); avoid instance triggering real chain reading/true Isar.
 class _HeaderEmptyMembership implements SubscriptionService {
   @override
-  Future<void> requireSquareAccess(SquareSession session) async {}
+  Future<void> requireSquareAccess(SquareSession session) async =>
+      throw const SquareApiException('fixture not a member',
+        statusCode: 403, errorCode: 'square_membergate_required');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -4748,6 +4825,7 @@ Widget _headerWrap({
   required bool isSelf,
   required CitizenProfileApi api,
   CitizenProfileCache? cache,
+  CitizenProfileMediaCache? mediaCache,
   SquareSessionProvider? sessionProvider,
   TargetPlatform platform = TargetPlatform.android,
   TextScaler textScaler = TextScaler.noScaling,
@@ -4772,6 +4850,7 @@ Widget _headerWrap({
         isSelf: isSelf,
         initialProfile: cache is FakeProfileCache ? cache.seed : null,
         api: api,
+        mediaCache: mediaCache,
         cache:
             cache ??
             FakeProfileCache(
@@ -4789,6 +4868,27 @@ Widget _headerWrap({
       ),
     ),
   );
+}
+
+class _ProfileAvatarFixtureCache extends CitizenProfileMediaCache {
+  String? _path;
+
+  @override
+  Future<CitizenProfileMediaSnapshot> read(CitizenProfile profile) async =>
+      CitizenProfileMediaSnapshot(avatarPath: _path);
+
+  @override
+  Future<CitizenProfileMediaSnapshot> refresh({
+    required CitizenProfile profile,
+    required String? avatarUrl,
+    required String? bannerUrl,
+    required http.Client client,
+  }) async {
+    final response = await client.get(Uri.parse(avatarUrl!));
+    expect(response.statusCode, 200);
+    _path = File('assets/logo/mark256.png').absolute.path;
+    return read(profile);
+  }
 }
 
 class _DeferredProfileApi extends FakeProfileApi {
@@ -4827,11 +4927,11 @@ class _FollowApi extends FakeProfileApi {
     CitizenProfileCache? cache,
     CitizenProfileMediaCache? mediaCache,
   }) async {
-    if (!userInitiated) {
+    if (followCalls + unfollowCalls == 0) {
       return super.refreshProfile(
         cidNumber,
         session: session,
-        userInitiated: false,
+        userInitiated: userInitiated,
         isCurrent: isCurrent,
         cache: cache,
         mediaCache: mediaCache,
@@ -4860,6 +4960,18 @@ class _FollowApi extends FakeProfileApi {
   }
 }
 
+Future<void> _queryProfile(WidgetTester tester) async {
+  final page = find.byType(UserProfilePage);
+  final element = tester.element(page);
+  final profile = tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard));
+  if (ModalRoute.of(element)?.settings.arguments != null ||
+      profile.profile != null || tester.widget<UserProfilePage>(page).isSelf) {
+    return;
+  }
+  await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+  await tester.pumpAndSettle();
+}
+
 void suite105() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -4881,6 +4993,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     final fallback = ProfilePresentation.forIdentityKey(
       _profileCidNumber,
@@ -4965,6 +5078,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     expect(find.textContaining('CC58：'), findsNothing);
     expect(find.text('身份CID号：$_profileCidNumber'), findsOneWidget);
@@ -4989,6 +5103,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     final header = find.byType(ProfileHeaderCard);
     final statistics = find.descendant(
@@ -5344,6 +5459,7 @@ void suite105() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
 
       final stats = [
         find.textContaining('8 互关'),
@@ -5399,6 +5515,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     // 看别人主页：通知(订阅)/聊天/关注 三个图标都在。 / Look at other people's homepages: notification (subscription)/chat/follow. All three icons are there.
     expect(find.byIcon(Icons.notifications_outlined), findsOneWidget);
@@ -5434,6 +5551,7 @@ void suite105() {
         value: testCitizenNetwork,
         child: _headerWrap(
           isSelf: false,
+          mediaCache: _ProfileAvatarFixtureCache(),
           api: FakeProfileApi(
             sampleProfile(
               avatarKey:
@@ -5444,14 +5562,9 @@ void suite105() {
         ),
       ),
     );
-    // 先让真实缓存I/O完成并推进头像请求，再等待页面稳定；保留原30次有界等待。 / First, let the real cache I/O complete and promote the avatar request, and then wait for the page to stabilize; keep the original 30 bounded waits.
-    for (var n = 0; n < 30 && requests.isEmpty; n++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
     await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    await _queryProfile(tester);
     expect(find.byType(Image), findsWidgets);
     expect(
       requests.single.url.path,
@@ -5481,6 +5594,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.color, AppTheme.textTertiary);
@@ -5498,6 +5612,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.color, AppTheme.textTertiary);
     expect(badge.style.kind, IdentityBadgeKind.votingCitizen);
@@ -5516,6 +5631,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.color, AppTheme.identityVoting);
     expect(badge.style.kind, IdentityBadgeKind.votingCitizen);
@@ -5534,6 +5650,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.color, AppTheme.identityCandidate);
     expect(badge.style.kind, IdentityBadgeKind.candidateCitizen);
@@ -5553,12 +5670,13 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
     final badge = tester.widget<IdentityBadge>(find.byType(IdentityBadge));
     expect(badge.style.color, AppTheme.primary);
     expect(badge.style.kind, IdentityBadgeKind.candidateCitizen);
   });
 
-  testWidgets('本人身份核实后先展示持久资料，后台刷新更新并保存', (tester) async {
+  testWidgets('本人身份核实后只展示持久资料，主动刷新才更新并保存', (tester) async {
     final gate = Completer<void>();
     final api = _DeferredProfileApi(
       sampleProfile(displayName: '刷新名'),
@@ -5575,7 +5693,11 @@ void suite105() {
     await tester.pumpAndSettle();
     expect(find.text('本地名'), findsWidgets);
     expect(find.text('刷新名'), findsNothing);
+    expect(api.calls, 0);
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pump();
     gate.complete();
+    await refresh;
     await tester.pumpAndSettle();
     expect(api.calls, 1);
     expect(cache.wrote, isTrue);
@@ -5599,6 +5721,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     expect(find.byIcon(Icons.person_add_alt), findsOneWidget);
     await tester.tap(find.byIcon(Icons.person_add_alt));
@@ -5629,6 +5752,7 @@ void suite105() {
         ),
       );
       await tester.pumpAndSettle();
+      await _queryProfile(tester);
 
       await tester.tap(find.byIcon(Icons.how_to_reg));
       await tester.pumpAndSettle();
@@ -5655,6 +5779,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     await tester.tap(find.byIcon(Icons.person_add_alt));
     await tester.pumpAndSettle();
@@ -5678,6 +5803,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     await tester.tap(find.textContaining('8 互关'));
     await tester.pumpAndSettle();
@@ -5718,6 +5844,7 @@ void suite105() {
     );
     await tester.pumpAndSettle();
 
+    await _queryProfile(tester);
     await tester.tap(find.byIcon(Icons.chat_bubble_outline));
     await tester.pumpAndSettle();
 
@@ -5773,6 +5900,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     // 未关注时铃铛为空心；点它提示先关注（通知归属挂在关注关系上），不发通知请求。 / When you don't follow, the bell is hollow; click it to prompt you to follow first (the notification attribution hangs on the follow-up relationship), and do not send a notification request.
     await tester.tap(find.byIcon(Icons.notifications_outlined));
@@ -5793,6 +5921,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
 
     // 已关注且开通知：铃铛为实心 active；点它静音（enabled=false）。 / Followed and turned on the notification: the bell is solid active; click it to mute (enabled=false).
     expect(find.byIcon(Icons.notifications_active), findsOneWidget);
@@ -5883,13 +6012,9 @@ void suite105() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('13 关注'), findsOneWidget);
-      // 十分钟内不重读云端关系，未知操作保持禁用。 / Do not reread the cloud relationship within ten minutes, and the unknown operation remains disabled.
-      expect(
-        tester
-            .widget<ProfileActionIcons>(find.byType(ProfileActionIcons))
-            .enabled,
-        isFalse,
-      );
+      expect(api.refreshes, 1);
+      expect(api.followCalls, 1);
+      expect(find.byIcon(Icons.person_add_alt), findsOneWidget);
     });
   }
   testWidgets('关注成功后资料回读失败不撤销关系或编造计数', (tester) async {
@@ -5902,6 +6027,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
     await tester.tap(find.byIcon(Icons.person_add_alt));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.how_to_reg), findsOneWidget);
@@ -5924,6 +6050,7 @@ void suite105() {
       ),
     );
     await tester.pumpAndSettle();
+    await _queryProfile(tester);
     await tester.tap(find.byIcon(Icons.person_add_alt));
     await tester.pump();
     await tester.tap(find.byIcon(Icons.how_to_reg));
@@ -6033,6 +6160,22 @@ class _DelayedMedia extends CitizenProfileMediaCache {
   }) async => const CitizenProfileMediaSnapshot();
 }
 
+class _ProfileTestUser extends CreatorTestUser {
+  @override
+  Future<CurrentUser?> resolve() async {
+    final user = (await super.resolve())!;
+    return CurrentUser(
+      account: user.account,
+      binding: IdentityBinding(
+        genesisHash: genesisHash,
+        chainId: 'fixture-chain',
+        cidNumber: cidNumber,
+        accountId: ownerAccountId,
+      ),
+    );
+  }
+}
+
 void suite104() {
   late int now;
   late IdentityBinding binding;
@@ -6046,10 +6189,11 @@ void suite104() {
     SharedPreferences.setMockInitialValues({});
     CitizenProfileApi.resetEntryRefreshMemory();
     now = 1000000;
-    user = CreatorTestUser();
+    user = _ProfileTestUser();
     security = CreatorTestSecurity();
     binding = IdentityBinding(
       genesisHash: f.hash(0),
+      chainId: 'fixture-chain',
       cidNumber: f.cidA,
       accountId: f.account(1),
 
@@ -6094,7 +6238,6 @@ void suite104() {
     ],
     child: TestLanguageApp(
       home: UserProfilePage(
-        profileContent: SquareProfileContent.new,
         key: UniqueKey(),
         cidNumber: target ?? f.cidA,
         isSelf: self,
@@ -6103,6 +6246,7 @@ void suite104() {
         api: api,
         cache: cache,
         sessionProvider: sessions,
+        subscriptionService: _NullMembershipSnapshotService(),
       ),
     ),
   );
@@ -6188,6 +6332,7 @@ void suite104() {
     oldCurrent = false;
     final owner = IdentityBinding(
       genesisHash: f.hash(0),
+      chainId: 'fixture-chain',
       cidNumber: f.cidB,
       accountId: f.account(2),
 
@@ -6214,9 +6359,13 @@ void suite104() {
     expect(find.text('本地资料'), findsWidgets);
     expect(find.byType(ProfileHeaderCard), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    await tester.pumpAndSettle();
+    expect(sessions.calls, 0);
+    expect(api.gets, 0);
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pump();
     api.pending!.complete(api.result);
     await tester.pumpAndSettle();
+    await refresh;
     expect(find.text('云端资料'), findsWidgets);
     expect(cache.seed!.displayName, '云端资料');
     expect(api.gets, 1);
@@ -6227,132 +6376,45 @@ void suite104() {
       ),
     );
   });
-  testWidgets('他人每次进入独立校验权限，通过后资料刷新失败保留缓存', (tester) async {
+  testWidgets('他人每次进入都等待主动查询，查询失败不公开缓存', (tester) async {
     user.cidNumber = f.cidB;
     user.ownerAccountId = f.account(2);
-    sessions = _Sessions(
-      IdentityBinding(
-        genesisHash: f.hash(0),
-        cidNumber: f.cidB,
-        accountId: f.account(2),
-
-      ),
-    );
+    sessions = _Sessions(IdentityBinding(
+      genesisHash: f.hash(0), chainId: 'fixture-chain',
+      cidNumber: f.cidB, accountId: f.account(2),
+    ));
     api.fail = true;
-    api.accessPending = Completer<void>();
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(self: false, initial: cache.seed),
-      ),
-    );
-    expect(find.text('本地资料'), findsNothing);
-    await tester.pump();
-    expect(api.accessChecks, 1);
-    api.accessPending!.complete();
-    await tester.pumpAndSettle();
-    expect(find.text('本地资料'), findsWidgets);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(api.gets, 1);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
-    );
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(self: false, initial: cache.seed),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(api.gets, 1);
-    expect(sessions.calls, 3);
-    expect(api.accessChecks, 2);
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.byType(SnackBar), findsNothing);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
-    );
+    for (var expected = 0; expected < 2; expected++) {
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: page(self: false, initial: cache.seed),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(sessions.calls, expected);
+      expect(api.gets, expected);
+      expect(find.text('本地资料'), findsNothing);
+      await _queryProfile(tester);
+      expect(api.gets, expected + 1);
+      expect(find.text('本地资料'), findsNothing);
+    }
+    expect(api.accessChecks, 0, reason: '受保护资料请求已执行服务端校验');
   });
-  testWidgets('重新进入不足十分钟不准备会话，也不重复读取云端资料', (tester) async {
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(initial: cache.seed),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
-    );
-    now += 599999;
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(initial: cache.seed),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(api.gets, 1);
-    expect(sessions.calls, 1);
-    expect(find.text('云端资料'), findsWidgets);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
-    );
-    now++;
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(initial: cache.seed),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(api.gets, 2);
-    expect(sessions.calls, 2);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
-    );
-  });
-  testWidgets('首个页面退出不取消同身份另一个页面的共享刷新', (tester) async {
-    api.pending = Completer<CitizenProfile>();
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(initial: cache.seed),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(initial: cache.seed),
-      ),
-    );
-    await tester.pumpAndSettle();
-    api.pending!.complete(api.result);
-    await tester.pumpAndSettle();
-    expect(api.gets, 1);
-    expect(find.text('云端资料'), findsWidgets);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
-    );
+  testWidgets('普通重进和缓存到期均不准备会话或读取云端', (tester) async {
+    for (final advance in [0, 599999, 1]) {
+      now += advance;
+      await tester.pumpWidget(
+        Provider<CitizenNetwork>.value(
+          value: testCitizenNetwork,
+          child: page(initial: cache.seed),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(api.gets, 0);
+      expect(sessions.calls, 0);
+      expect(find.text('本地资料'), findsWidgets);
+    }
   });
   testWidgets('旧图片缓存读取迟到不能覆盖本次已更新图片', (tester) async {
     cache.seed = cache.seed!.copyWith(
@@ -6366,6 +6428,8 @@ void suite104() {
         child: page(initial: cache.seed, media: media),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
     await tester.pumpAndSettle();
     expect(
       tester
@@ -6433,9 +6497,10 @@ void suite102() {
     expect(badges[0].style.memberLevel, isNull);
   });
   testWidgets('他人头像分别显示有效档位、无会员青色及未知中性色', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     final viewer = SquareSession(
       sessionToken: 'viewer-avatar-fixture',
-      userIdentity: ServiceUserIdentity(cidNumber: f.cidA, chainId: 'registry', genesisHash: f.hash(0)),
+      userIdentity: ServiceUserIdentity(cidNumber: f.cidA, chainId: 'fixture-chain', genesisHash: f.hash(0)),
       accountId: f.account(1), deviceId: testMlsDeviceId,
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       authenticateRequest: fakeMlsRequestHeaders,
@@ -6463,16 +6528,17 @@ void suite102() {
     ));
     MembershipAccess.rememberCitizenSession(viewer);
     try {
-      await tester.runAsync(() async {
-        await tester.pumpWidget(ChangeNotifierProvider<AvatarMemberLevels>.value(
+      await tester.pumpWidget(ChangeNotifierProvider<AvatarMemberLevels>.value(
           value: levels,
           child: TestLanguageApp(home: Scaffold(body: Row(children: [
             for (final target in [first, second, unknown])
-              ProfileAvatar(seed: target.cidNumber, memberUser: target, watchChain: false, size: 40),
+              ProfileAvatar(
+                seed: target.cidNumber, memberUser: target, watchChain: false, size: 40,
+                badgeUserContext: _ProfileTestUser(),
+              ),
           ]))),
         ));
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      });
+      await levels.refresh(viewer, [first, second, unknown]);
       await tester.pump();
       final badges = tester.widgetList<IdentityBadge>(find.byType(IdentityBadge)).toList();
       expect(badges.map((badge) => badge.style.color), [
@@ -6513,11 +6579,12 @@ void suite102() {
     final pending = Completer<void>();
     final profileApi = _DeferredProfileApi(current, pending.future);
     final targets = <ServiceUserIdentity?>[];
+    final paths = <String>[];
     final levels = AvatarMemberLevels(
       client: () => SquareApiClient(
         baseUrl: 'https://fixture.test/api',
         httpClient: MockClient((request) async {
-          expect(request.url.path, '/api/member/avatar-levels');
+          paths.add(request.url.path);
           final rows = (jsonDecode(request.body) as Map)['targets'] as List;
           targets.addAll(rows.map(ServiceUserIdentity.fromJson));
           return http.Response(jsonEncode({
@@ -6550,6 +6617,9 @@ void suite102() {
               api: profileApi,
               cache: FakeProfileCache(stale),
               sessionProvider: FakeSessionProvider(viewer),
+              currentUserContext: _ProfileTestUser()
+                ..cidNumber = viewer.cidNumber
+                ..ownerAccountId = viewer.accountId,
             ),
           ),
         ),
@@ -6560,10 +6630,13 @@ void suite102() {
       expect(targets, isEmpty);
       expect(find.text('另一登记链缓存'), findsNothing);
 
+      unawaited(tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh());
+      await tester.pump();
       pending.complete();
       await tester.pumpAndSettle();
 
       expect(find.text('当前登记链资料'), findsWidgets);
+      expect(paths, ['/api/member/avatar-levels']);
       expect(targets, [target]);
       expect(tester.widget<IdentityBadge>(badge).style.memberLevel, 'spark');
       expect(tester.widget<IdentityBadge>(badge).style.color, membershipTierColor('spark'));
@@ -6681,9 +6754,24 @@ void suite110() {
   const qrData =
       '{"p":"QR_V1","k":3,"b":{"c":"$cidNumber","chain_id":"$chainId","genesis_hash":"$genesisHash"}}';
 
-  Future<void> openPage(WidgetTester tester, {bool isSelf = false}) async {
+  Future<void> openPage(
+    WidgetTester tester, {
+    bool isSelf = false,
+    TargetPlatform platform = TargetPlatform.android,
+    Size size = const Size(411, 914),
+    TextScaler textScaler = TextScaler.noScaling,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    tester.view.padding = platform == TargetPlatform.iOS
+        ? const FakeViewPadding(top: 47, bottom: 34)
+        : const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
     final core = await openTestSdk();
     final sdk = core.sdk;
+    final document = await sdk.parseQr(qrData);
     addTearDown(() async {
       await tester.pumpWidget(
         Provider<CitizenNetwork>.value(
@@ -6699,9 +6787,13 @@ void suite110() {
         child: Provider<CitizenSdk>.value(
           value: sdk,
           child: TestLanguageApp(
+            theme: AppTheme.lightTheme.copyWith(platform: platform),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+              child: child!,
+            ),
             home: UserQrPage(
-              qrData: qrData,
-              cidNumber: cidNumber,
+              document: document,
               displayName: displayName,
               isSelf: isSelf,
             ),
@@ -6713,14 +6805,28 @@ void suite110() {
     await tester.pump(const Duration(milliseconds: 100));
   }
 
-  testWidgets('用户码页面渲染完整二维码、昵称、CID、复制与顶部下载入口', (tester) async {
+  testWidgets('用户码显示二维码、三行身份字段、复制和顶部保存入口', (tester) async {
     await openPage(tester);
 
     expect(find.widgetWithText(AppBar, '用户码'), findsOneWidget);
     expect(find.text('二维码'), findsNothing);
     expect(find.text(displayName), findsWidgets);
-    expect(find.text(cidNumber), findsOneWidget);
-    expect(find.byIcon(Icons.copy), findsOneWidget);
+    final table = tester.widget<Table>(find.byType(Table));
+    expect(table.children, hasLength(3));
+    for (final row in table.children) {
+      expect(row.children, hasLength(2));
+    }
+    for (final value in [
+      '身份CID号',
+      '链ID',
+      '创世哈希',
+      cidNumber,
+      chainId,
+      genesisHash,
+    ]) {
+      expect(find.text(value), findsOneWidget);
+    }
+    expect(find.byIcon(Icons.copy), findsNWidgets(3));
     expect(find.byIcon(Icons.download_outlined), findsOneWidget);
     expect(find.byType(AppQrImage), findsOneWidget);
   });
@@ -6743,14 +6849,92 @@ void suite110() {
     expect(find.textContaining('分钟内有效'), findsNothing);
   });
 
-  testWidgets('复制 CID 不抛异常', (tester) async {
-    await openPage(tester);
-
-    await tester.tap(find.byIcon(Icons.copy));
-    await tester.pump();
-
+  testWidgets('在小屏和大字号下三个按钮分别复制完整值', (tester) async {
+    final copied = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await openPage(
+      tester,
+      size: const Size(320, 480),
+      textScaler: TextScaler.linear(1.5),
+    );
+    for (final label in ['身份CID号', '链ID', '创世哈希']) {
+      final button = find.byTooltip('复制$label');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+    }
+    expect(copied, [cidNumber, chainId, genesisHash]);
     expect(tester.takeException(), isNull);
-    expect(find.text(cidNumber), findsOneWidget);
+  });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('$platform 用户码上下留白相等，昵称位于二维码下方', (tester) async {
+      await openPage(
+        tester,
+        isSelf: true,
+        platform: platform,
+        size: platform == TargetPlatform.iOS
+            ? const Size(375, 812)
+            : const Size(411, 914),
+      );
+
+      final qr = tester.element(find.byType(AppQrImage));
+      final qrCard = tester.getRect(
+        find.byWidget(qr.findAncestorWidgetOfExactType<RepaintBoundary>()!),
+      );
+      final viewport = tester.getRect(find.byType(SingleChildScrollView));
+      final name = tester.getRect(find.text(displayName));
+      final tableFinder = find.byType(Table);
+      final table = tester.getRect(tableFinder);
+      final footer = tester.getRect(find.text('扫描此二维码可添加联系人'));
+      final qrToName = name.top - qrCard.bottom;
+      final nameToTable = table.top - name.bottom;
+
+      expect(qrCard.center.dx, closeTo(viewport.center.dx, 0.5));
+      expect(qrCard.center.dy, lessThan(viewport.center.dy));
+      expect(qrCard.top - viewport.top, closeTo(footer.top - table.bottom, 0.5));
+      expect(qrToName, greaterThan(0));
+      expect(nameToTable, closeTo(2 * qrToName, 0.5));
+
+      final rows = tester.renderObject<RenderTable>(tableFinder);
+      final value = tester.element(find.byTooltip('复制创世哈希'));
+      final valueRow = find.byWidget(value.findAncestorWidgetOfExactType<Row>()!);
+      final valueHeight = tester.getSize(valueRow).height;
+      final labelHeight = tester.getSize(find.text('创世哈希')).height + 16;
+      expect(
+        rows.getRowBox(2).height -
+            (labelHeight > valueHeight ? labelHeight : valueHeight),
+        closeTo(AppLayout.scaled(qr, 8), 0.5),
+      );
+    });
+  }
+
+  testWidgets('用户码横屏大字号时可滚动至创世哈希，扫码说明留在安全区', (tester) async {
+    await openPage(
+      tester,
+      isSelf: true,
+      platform: TargetPlatform.iOS,
+      size: const Size(812, 375),
+      textScaler: TextScaler.linear(1.5),
+    );
+
+    final copy = find.byTooltip('复制创世哈希');
+    await tester.ensureVisible(copy);
+    await tester.pumpAndSettle();
+    expect(copy.hitTestable(), findsOneWidget);
+    final footer = tester.getRect(find.text('扫描此二维码可添加联系人'));
+    expect(tester.getBottomLeft(copy).dy, lessThanOrEqualTo(footer.top));
+    expect(footer.bottom, lessThanOrEqualTo(375 - 34));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('点击下载进入保存流程不抛异常', (tester) async {

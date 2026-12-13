@@ -31,6 +31,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // 归并广场原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the merge square retains various source use cases, assertions and independent lifecycles.
 
@@ -351,7 +352,9 @@ void _registerComposePage() {
     LocalDrafts? store,
     String? initial,
     SquarePublishService? publisher,
+    TargetPlatform? platform,
   }) => TestLanguageApp(
+    theme: platform == null ? null : ThemeData(platform: platform),
     home: SquareComposePage(
       key: const ValueKey('compose'),
       postType: type,
@@ -362,6 +365,111 @@ void _registerComposePage() {
       initialText: initial,
     ),
   );
+
+  const badgeUser = ServiceUserIdentity(
+    cidNumber: cidA,
+    chainId: 'fixture-chain',
+    genesisHash: '0x1111111111111111111111111111111111111111111111111111111111111111',
+  );
+  String badgeKey(ServiceUserIdentity user, String account) =>
+      'member.display.${jsonEncode([user.toJson(), account])}';
+  String badgeSnapshot(String level, {bool expired = false}) => jsonEncode({
+    'active': true,
+    'paid_until':
+        DateTime.now().millisecondsSinceEpoch + (expired ? -10000 : 60000),
+    'level': level,
+    'charge_at': 0,
+    'plans': [for (final plan in membergatePlansFixture()) plan.toJson()],
+  });
+  SquareIdentityState badgeIdentity(
+    ServiceUserIdentity user,
+    String account, {
+    String cidLevel = 'visitor',
+  }) =>
+      SquareIdentityState(
+        accountId: account,
+        cidNumber: user.cidNumber,
+        userIdentity: user,
+        cidLevel: cidLevel,
+        signMode: CitizenWalletSignMode.hot,
+      );
+  final avatar = find.byKey(const ValueKey('compose-user-avatar'));
+  final badge = find.descendant(of: avatar, matching: find.byType(IdentityBadge));
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    for (final type in SquarePostType.values) {
+      testWidgets('$platform ${type.label}发布页只读本人自由会员徽章', (tester) async {
+        final account = identity(cidA).accountId;
+        local.current = badgeIdentity(badgeUser, account);
+        SharedPreferences.setMockInitialValues({
+          badgeKey(badgeUser, account): badgeSnapshot('freedom'),
+        });
+        addTearDown(() => SharedPreferences.setMockInitialValues({}));
+        final sessions = _RegisteredSessions();
+        final publisher = _HeldPublisher();
+        await tester.pumpWidget(
+          Provider<SquareSessionProvider>.value(
+            value: sessions,
+            child: page(type: type, publisher: publisher, platform: platform),
+          ),
+        );
+        await drain(tester);
+
+        final shown = tester.widget<IdentityBadge>(badge);
+        expect(shown.style.kind, IdentityBadgeKind.anonymousCitizen);
+        expect(shown.style.color, AppTheme.primary);
+        expect(shown.style.memberLevel, 'freedom');
+        expect(shown.tooltip, '匿名公民 · 自由会员');
+        expect(tester.widget<ProfileAvatar>(avatar).watchChain, isFalse);
+        expect(sessions.calls, 0);
+        expect(publisher.calls, 0);
+
+        await tester.pumpWidget(const SizedBox());
+        await drain(tester);
+      });
+    }
+  }
+
+  testWidgets('发布徽章在同号切换钱包或登记链时只使用对应快照', (tester) async {
+    final firstAccount = identity(cidA).accountId;
+    final secondAccount = identity(cidB).accountId;
+    const otherChain = ServiceUserIdentity(
+      cidNumber: cidA,
+      chainId: 'other-chain',
+      genesisHash: '0x2222222222222222222222222222222222222222222222222222222222222222',
+    );
+    local.current = badgeIdentity(badgeUser, firstAccount);
+    SharedPreferences.setMockInitialValues({
+      badgeKey(badgeUser, firstAccount): badgeSnapshot('freedom'),
+      badgeKey(badgeUser, secondAccount): badgeSnapshot('democracy'),
+      badgeKey(otherChain, secondAccount): badgeSnapshot('spark', expired: true),
+    });
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    await tester.pumpWidget(page());
+    await drain(tester);
+    expect(tester.widget<IdentityBadge>(badge).style.memberLevel, 'freedom');
+
+    local.current = badgeIdentity(badgeUser, secondAccount);
+    revision.value++;
+    await drain(tester);
+    expect(tester.widget<IdentityBadge>(badge).style.memberLevel, 'democracy');
+
+    local.current = badgeIdentity(
+      otherChain,
+      secondAccount,
+      cidLevel: 'candidate',
+    );
+    revision.value++;
+    await drain(tester);
+    final shown = tester.widget<IdentityBadge>(badge).style;
+    expect(shown.kind, IdentityBadgeKind.candidateCitizen);
+    expect(shown.color, AppTheme.identityBadgeWithoutMembership);
+    expect(shown.memberLevel, isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await drain(tester);
+  });
+
   for (final type in SquarePostType.values) {
     testWidgets('${type.label}头像右侧默认公开，选择只提供三档', (tester) async {
       await tester.pumpWidget(page(type: type));
@@ -679,11 +787,19 @@ class _HeldPublisher implements SquarePublishService {
 }
 
 class _RegisteredSessions implements SquareSessionProvider {
+  int calls = 0;
+
   @override
-  Future<SquareSession?> ensureContactSession() async => _registeredSession();
+  Future<SquareSession?> ensureContactSession() async {
+    calls++;
+    return _registeredSession();
+  }
+
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw StateError('unexpected session operation');
+  dynamic noSuchMethod(Invocation invocation) {
+    calls++;
+    throw StateError('unexpected session operation');
+  }
 }
 
 class _PublishedPost implements SquarePost {

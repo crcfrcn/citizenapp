@@ -35,7 +35,8 @@ import 'package:citizen_citizen/proposal.dart'
         TransferProposalInfo;
 import 'package:citizen_citizen/runtime.dart' show RuntimeUpgradeService;
 
-import 'package:citizen_multisig/data.dart' show MultisigTransferCache;
+import 'package:citizen_multisig/data.dart'
+    show MultisigTransferBalanceGuard, MultisigTransferCache;
 
 enum InstitutionPaymentKind { transfer, safetyFund }
 
@@ -1368,8 +1369,9 @@ class MultisigTransferService {
     return () async {
       for (var attempt = 0; attempt < 2; attempt++) {
         final block = await sdk.getFinalizedHead();
-        if (verified?.hash == block.hash && verified?.number == block.number)
+        if (verified?.hash == block.hash && verified?.number == block.number) {
           return;
+        }
         final runtime = await sdk.getRuntimeContext(block);
         if (runtime.block.hash != block.hash ||
             runtime.block.number != block.number ||
@@ -1432,21 +1434,21 @@ class MultisigTransferService {
             ids[index]: _provedFreeBalance(runtime, rows[index + 1]),
         };
         if (check.amount <= BigInt.zero) throw StateError('提案金额必须大于零');
-        final requiredFee =
-            fee.minimumSelfPayFen +
-            transferFee +
-            (check.fundingAccount == payAccount ? check.amount : BigInt.zero);
-        if (balances[payAccount]! < requiredFee) {
-          throw StateError('机构公民付账户余额不足');
+        if (balances[payAccount]! < fee.minimumSelfPayFen) {
+          throw StateError('机构公民付账户余额不足以支付提案操作费');
         }
-        if (check.fundingAccount != payAccount &&
-            balances[check.fundingAccount]! <
-                check.amount + fee.existentialDepositFen) {
-          throw StateError('机构资金账户余额不足');
+        final requiredFen = MultisigTransferBalanceGuard.fundingRequiredFen(
+          amountFen: check.amount,
+          feeFen: transferFee,
+          edFen: fee.existentialDepositFen,
+        );
+        if (balances[check.fundingAccount]! < requiredFen) {
+          throw StateError('机构资金账户余额不足以支付本金和执行手续费');
         }
         final latest = await sdk.getFinalizedHead();
-        if (latest.hash != block.hash || latest.number != block.number)
+        if (latest.hash != block.hash || latest.number != block.number) {
           continue;
+        }
         verified = block;
         reviewedFees ??= feePolicy;
         return;
@@ -1509,6 +1511,9 @@ class MultisigTransferService {
             check.expectedPayAccount != payAccount) ||
         await lookup(await registeredName(payAccount)) != payAccount) {
       throw StateError('机构公民付账户已变化，请重新确认');
+    }
+    if (check.fundingAccount == payAccount) {
+      throw StateError('公民付账户不能用于多签转账');
     }
     switch (check.kind) {
       case InstitutionPaymentKind.transfer:

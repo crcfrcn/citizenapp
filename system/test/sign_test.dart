@@ -351,7 +351,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('扫码页面显示SDK的300秒设备时间会话', (tester) async {
+  testWidgets('扫码页面沿用 SDK 签发的 600 秒期限', (tester) async {
     final validator = _Validation();
     final before = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     await open(tester, validator, completed: (_) {});
@@ -359,13 +359,13 @@ void main() {
     final request = tester
         .widget<QrSignSessionPage>(find.byType(QrSignSessionPage))
         .request;
-    // 真实设备时钟可能在路由动画期间跨秒；仍严格核对300秒期限及实际剩余时间。 / The real device clock may cross seconds during the routing animation; still strictly check the 300-second period and the actual remaining time.
-    expect(request.expiresAt, inInclusiveRange(before + 300, after + 300));
+    // 路由动画可能跨秒，截止时间仍由 SDK 签发。 / Routing may span seconds; the SDK still issues the deadline.
+    expect(request.expiresAt, inInclusiveRange(before + 600, after + 600));
     final label = tester.widget<Text>(find.textContaining('签名请求有效期剩余：')).data!;
     final remaining = int.parse(
       RegExp(r'：(\d+)s$').firstMatch(label)!.group(1)!,
     );
-    expect(remaining, lessThanOrEqualTo(300));
+    expect(remaining, lessThanOrEqualTo(600));
     expect(
       remaining,
       inInclusiveRange(request.expiresAt! - after, request.expiresAt! - before),

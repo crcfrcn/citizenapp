@@ -180,7 +180,8 @@ void _registerSquareAccountAction() {
         return http.Response('not found', 404);
       });
       await login(api);
-      Future<String> signer(Uint8List message) async {
+      Future<String> signer(Uint8List message, int expiryMillis) async {
+        expect(expiryMillis, greaterThan(DateTime.now().millisecondsSinceEpoch));
         signed.add(message);
         return '0xSIG';
       }
@@ -217,7 +218,7 @@ void _registerSquareAccountAction() {
         return json(receipt('pending'));
       });
       await expectLater(
-        api.deleteAccount(binding: _binding, signAction: (_) async => '0xSIG'),
+        api.deleteAccount(binding: _binding, signAction: (_, _) async => '0xSIG'),
         throwsA(isA<SquareAccountDeletionPendingException>()),
       );
       expect(paths, [
@@ -244,7 +245,7 @@ void _registerSquareAccountAction() {
       await login(api);
       await api.deleteAccount(
         binding: _binding,
-        signAction: (_) async => '0xSIG',
+        signAction: (_, _) async => '0xSIG',
       );
       expect(paths, [
         '/api/user/deletion/challenges',
@@ -277,7 +278,7 @@ void _registerSquareAccountAction() {
         await expectLater(
           api.deleteAccount(
             binding: _binding,
-            signAction: (_) async {
+            signAction: (_, _) async {
               signed = true;
               return '0xSIG';
             },
@@ -303,7 +304,7 @@ void _registerSquareAccountAction() {
       await expectLater(
         api.deleteAccount(
           binding: _binding,
-          signAction: (_) async {
+          signAction: (_, _) async {
             SquareApiClient.activateFinalizedBinding(
               user: _binding.userIdentity!,
               accountId: '0x${'22' * 32}',
@@ -335,7 +336,7 @@ void _registerSquareAccountAction() {
         await expectLater(
           api.deleteAccount(
             binding: _binding,
-            signAction: (_) async => '0xSIG',
+            signAction: (_, _) async => '0xSIG',
           ),
           throwsA(isA<SquareApiException>()),
         );
@@ -416,7 +417,7 @@ void _registerSquareAccountAction() {
     await expectLater(
       cachedClient.deleteAccount(
         binding: _binding,
-        signAction: (_) async => '0xSIG',
+        signAction: (_, _) async => '0xSIG',
       ),
       throwsA(isA<SquareApiException>()),
     );
@@ -454,6 +455,7 @@ class _FakeApi extends SquareApiClient {
     deleteCalled = true;
     await signAction(
       Uint8List(32),
+      DateTime.now().millisecondsSinceEpoch + 600000,
     ); // 触发一次签名器，模拟真实往返 / Trigger the signer once to simulate the real round trip
     signerInvoked = true;
     if (fail) throw const SquareApiException('服务端删除失败');
@@ -540,7 +542,7 @@ void _registerSquareAccountDeletionService() {
 
     await service.deleteAccount(
       binding: _deletionBinding,
-      signAction: (_) async => '0xSIG',
+      signAction: (_, _) async => '0xSIG',
     );
 
     expect(api.deleteCalled, isTrue);
@@ -574,7 +576,7 @@ void _registerSquareAccountDeletionService() {
     await expectLater(
       service.deleteAccount(
         binding: _deletionBinding,
-        signAction: (_) async => '0xSIG',
+        signAction: (_, _) async => '0xSIG',
       ),
       throwsA(isA<SquareApiException>()),
     );
@@ -603,7 +605,7 @@ void _registerSquareAccountDeletionService() {
     await expectLater(
       service.deleteAccount(
         binding: _deletionBinding,
-        signAction: (_) async => '0xSIG',
+        signAction: (_, _) async => '0xSIG',
       ),
       throwsA(isA<SquareAccountLocalCleanupException>()),
     );
@@ -636,7 +638,7 @@ void _registerSquareAccountDeletionService() {
       await expectLater(
         service.deleteAccount(
           binding: _deletionBinding,
-          signAction: (_) async => '0xSIG',
+          signAction: (_, _) async => '0xSIG',
         ),
         throwsA(isA<SquareAccountDeletionPendingException>()),
       );

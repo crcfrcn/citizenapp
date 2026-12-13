@@ -8,8 +8,11 @@ import 'package:citizen_system/session.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('资源授权只解析服务端规则和用量', () {
     final value = MembershipApi.decodeResourceAuthorization(
       resourceAuthorizationFixture(),
@@ -128,60 +131,67 @@ void main() {
     );
   });
 
-  test('裸 CID 仅在最小名片确认完整用户键后查询档位', () async {
-    final session = ResourceSessions().session;
-    final confirmed = ServiceUserIdentity(
+  test('确认档位覆盖本机快照，超时及未知保留上次结果', () async {
+    final viewer = ResourceSessions().session;
+    final user = viewer.userIdentity;
+    final account = viewer.accountId;
+    final target = ServiceUserIdentity(
       cidNumber: 'CN321',
-      chainId: session.userIdentity.chainId,
-      genesisHash: session.userIdentity.genesisHash,
+      chainId: user.chainId,
+      genesisHash: user.genesisHash,
     );
-    const unconfirmed = 'CN322';
-    final lookups = <Object?>[];
+    var status = 'active';
+    var fail = false;
+    final targets = <Object?>[];
     final levels = AvatarMemberLevels(
       client: () => SquareApiClient(
         baseUrl: 'https://scope.test/api',
         httpClient: MockClient((request) async {
-          if (request.method == 'GET') {
-            final cid = request.url.pathSegments.last;
-            return http.Response(
-              jsonEncode({
-                'is_ok': true,
-                'card': {'cid_number': cid, 'display_name': '', 'profile_at': 1},
-                if (cid == confirmed.cidNumber) 'user': confirmed.toJson(),
-              }),
-              200,
-            );
-          }
-          lookups.add((jsonDecode(request.body) as Map)['targets']);
-          return http.Response(
-            jsonEncode({
-              'is_ok': true,
-              'levels': [
-                {
-                  'target': confirmed.toJson(),
-                  'status': 'inactive',
-                  'level': null,
-                  'valid_for_ms': 15000,
-                },
-              ],
-            }),
-            200,
-          );
+          targets.add((jsonDecode(request.body) as Map)['targets']);
+          if (fail) throw http.ClientException('fixture offline');
+          return http.Response(jsonEncode({
+            'is_ok': true,
+            'levels': [
+              {
+                'target': target.toJson(),
+                'status': status,
+                'level': status == 'active' ? 'spark' : null,
+                'valid_for_ms': status == 'unknown' ? 0 : 1,
+              },
+            ],
+          }), 200);
         }),
       ),
     );
     addTearDown(levels.dispose);
-    expect(levels.view(session, scopedCid: confirmed.cidNumber), isNull);
-    expect(levels.view(session, scopedCid: unconfirmed), isNull);
-    await Future<void>.delayed(Duration.zero);
-    expect(lookups, [
-      [confirmed.toJson()],
-    ]);
-    expect(
-      levels.view(session, scopedCid: confirmed.cidNumber)?.status,
-      AvatarMemberStatus.inactive,
-    );
-    expect(levels.view(session, scopedCid: unconfirmed), isNull);
+    await levels.restore(user, account);
+    expect(levels.view(user, account, target), isNull);
+    expect(targets, isEmpty);
+    await levels.refresh(viewer, [target]);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(levels.view(user, account, target)?.level, 'spark');
+    expect(targets, [[target.toJson()]]);
+
+    fail = true;
+    await levels.refresh(viewer, [target]);
+    fail = false;
+    status = 'unknown';
+    await levels.refresh(viewer, [target]);
+    expect(levels.view(user, account, target)?.level, 'spark');
+    final reopened = AvatarMemberLevels();
+    addTearDown(reopened.dispose);
+    await reopened.restore(user, account);
+    expect(reopened.view(user, account, target)?.level, 'spark');
+    expect(reopened.view(user, 'other-wallet', target), isNull);
+
+    status = 'inactive';
+    await levels.refresh(viewer, [target]);
+    levels.invalidate(account);
+    final restarted = AvatarMemberLevels();
+    addTearDown(restarted.dispose);
+    await restarted.restore(user, account);
+    expect(restarted.view(user, account, target)?.status, AvatarMemberStatus.inactive);
+    expect(targets, hasLength(4));
   });
 
   test('头像查档合并重复目标且账号切换后拒收旧响应', () async {
@@ -226,12 +236,14 @@ void main() {
       ),
     );
     addTearDown(levels.dispose);
-    expect(levels.view(first, target: key), isNull);
-    expect(levels.view(first, target: key), isNull);
+    expect(levels.view(first.userIdentity, first.accountId, key), isNull);
+    expect(levels.view(first.userIdentity, first.accountId, key), isNull);
+    final query = levels.refresh(first, [key]);
+    final duplicate = levels.refresh(first, [key]);
     await Future<void>.delayed(Duration.zero);
     expect(calls.length, 1);
-    expect(levels.view(next, target: key), isNull);
-    await Future<void>.delayed(Duration.zero);
+    expect(levels.view(next.userIdentity, next.accountId, key), isNull);
+    await levels.refresh(next, [key]);
     pending.complete(
       http.Response(
         jsonEncode({
@@ -248,8 +260,8 @@ void main() {
         200,
       ),
     );
-    await Future<void>.delayed(Duration.zero);
-    expect(levels.view(next, target: key)?.status, AvatarMemberStatus.unknown);
+    await Future.wait([query, duplicate]);
+    expect(levels.view(next.userIdentity, next.accountId, key), isNull);
     expect(calls.length, 2);
   });
 }

@@ -128,11 +128,9 @@ class UserContactService {
   final bool _autoSync;
   bool _disposed = false;
   final _retryTimers = <String, Timer>{};
-  int _retryAttempt = 0;
   bool _deleting = false;
   static const deleteAction = CitizenQrActions.contactsDelete;
   static const deleteScope = 'citizenapp.contacts.delete.v2';
-  static const _retryDelays = [5, 15, 60];
   void setForeground(bool foreground) {
     _foreground = foreground;
   }
@@ -140,7 +138,6 @@ class UserContactService {
   bool _foreground = true;
   void invalidate() {
     // 保留完整属主身份的等待窗口，身份广播不能绕过限流。
-    _retryAttempt = 0;
     _state(ContactSyncPhase.idle, resetPull: true);
   }
 
@@ -179,8 +176,6 @@ class UserContactService {
   _Owner? _backupOwner;
   Future<List<UserContact>>? _syncFlight;
   _Owner? _syncOwner;
-  final _syncClock = Stopwatch()..start();
-  ({_Owner owner, Duration at})? _lastSync;
 
   Future<T> _serial<T>(_Owner owner, Future<T> Function() work) async {
     final key = (_security, owner.key);
@@ -402,30 +397,14 @@ class UserContactService {
     if (!transient || (_retryTimers[owner.key]?.isActive ?? false)) {
       return;
     }
-    final automatic =
-        !retryByPull && _autoSync && _retryAttempt < _retryDelays.length;
-    var wait = automatic
-        ? Duration(seconds: _retryDelays[_retryAttempt++])
+    final wait = error is SquareApiException
+        ? error.retryAfter ?? Duration.zero
         : Duration.zero;
-    if (error is SquareApiException &&
-        error.retryAfter != null &&
-        error.retryAfter! > wait) {
-      wait = error.retryAfter!;
-    }
     if (wait <= Duration.zero) return;
     late final Timer timer;
-    timer = Timer(wait, () async {
+    timer = Timer(wait, () {
       if (identical(_retryTimers[owner.key], timer)) {
         _retryTimers.remove(owner.key);
-      }
-      if (!automatic || _disposed || !_foreground) return;
-      try {
-        if ((await _current.resolve())?.binding?.userIdentity ==
-            owner.identity) {
-          await flushPending();
-        }
-      } on Object {
-        /* 旧身份等待结束不触发其它CID的补传。 / The old identity waits for the end without triggering the supplementary transmission of other CIDs. */
       }
     });
     _retryTimers[owner.key] = timer;
@@ -666,7 +645,6 @@ class UserContactService {
       failure ??= more;
     }
     _retryTimers.remove(owner.key)?.cancel();
-    _retryAttempt = 0;
     return failure;
   }
 
@@ -983,23 +961,6 @@ class UserContactService {
     return incoming;
   }
 
-  Future<void> syncIfStale({
-    Duration maxAge = const Duration(seconds: 60),
-  }) async {
-    final owner = await _owner();
-    if (!_canSend(owner)) return;
-    final last = _lastSync;
-    if (last != null &&
-        last.owner == owner &&
-        _syncClock.elapsed - last.at < maxAge) {
-      if (syncState.value.phase != ContactSyncPhase.synced) {
-        await flushPending();
-      }
-      return;
-    }
-    await _sync(owner);
-  }
-
   Future<List<UserContact>> sync() async => _sync(await _owner());
 
   Future<List<UserContact>> _sync(_Owner owner) async {
@@ -1016,9 +977,6 @@ class UserContactService {
             final merged = await _replace(owner, await _download(owner));
             failure ??= merged;
             await _finish(owner, failure, restored: true);
-            if (failure == null) {
-              _lastSync = (owner: owner, at: _syncClock.elapsed);
-            }
           } on Object catch (error) {
             await _failed(owner, error, retryByPull: readingCloud);
           }
@@ -1432,7 +1390,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
     if (matching.isNotEmpty) unawaited(_refreshMembershipProfiles(matching));
   }
 
-  // 恢复关系后后台补齐公开资料，跨页面复用十分钟限速；最多两个并发读取。 / After restoring relationships, fetch public profiles in the background. Share the ten-minute rate limit across pages, with at most two concurrent reads.
+  // 主动拉取后按需补齐名片，跨页复用限速，每批最多两个并发读取。
   // 批次顺序排队，旧身份任务退出后才启动新批次，不让切换账户扩大并发。 / Queue batches in order and start a new batch only after tasks for the old identity exit, so changing accounts cannot increase concurrency.
   void _restoreProfiles(
     List<UserContact> contacts,
@@ -1497,7 +1455,7 @@ class _ContactBookPageState extends State<ContactBookPage> {
   Future<void> _load() async {
     final generation = ++_loadGeneration;
     try {
-      // 首屏使用已保存的服务端用户身份，联系人资料独立通过服务端补齐。
+      // 首屏按本机已保存的完整身份读取联系人和展示资料。
       final identity = await _currentUserContext.resolve();
       if (!mounted || generation != _loadGeneration) return;
       if (identity == null) {
@@ -1545,8 +1503,6 @@ class _ContactBookPageState extends State<ContactBookPage> {
         _loading = false;
       });
       _reconcileSelection();
-      _restoreProfiles(contacts, identity.binding!, generation);
-      unawaited(_service.syncIfStale().catchError((Object _) {}));
     } on Object catch (error) {
       if (!mounted || generation != _loadGeneration) return;
       final failure = SquareSessionResolution.fromError(error);
@@ -1580,8 +1536,11 @@ class _ContactBookPageState extends State<ContactBookPage> {
       final identity = await _currentUserContext.resolve();
       if (mounted &&
           generation == _loadGeneration &&
+          syncState.phase == ContactSyncPhase.synced &&
           identity?.binding != null) {
-        _restoreProfiles(contacts, identity!.binding!, generation);
+        final binding = identity!.binding!;
+        _restoreProfiles(contacts, binding, generation);
+        await _refreshContactBadges(contacts, binding, generation);
       }
     } on Object catch (error) {
       if (!mounted || generation != _loadGeneration) return;
@@ -1598,6 +1557,29 @@ class _ContactBookPageState extends State<ContactBookPage> {
       });
     } finally {
       _retrying = false;
+    }
+  }
+
+  Future<void> _refreshContactBadges(
+    List<UserContact> contacts,
+    IdentityBinding binding,
+    int generation,
+  ) async {
+    if (contacts.isEmpty) return;
+    final levels = context.read<AvatarMemberLevels?>() ??
+        MembershipAccess.avatarLevels;
+    try {
+      final session = await _sessionProvider.ensureContactSession();
+      if (!mounted ||
+          generation != _loadGeneration ||
+          session == null ||
+          session.userIdentity != binding.userIdentity ||
+          session.accountId != binding.accountId) {
+        return;
+      }
+      await levels.refresh(session, contacts.map((contact) => contact.userIdentity));
+    } on Object {
+      // 名单已显示，档位保留本机已确认值。
     }
   }
 
@@ -1991,10 +1973,10 @@ class _ContactBookPageState extends State<ContactBookPage> {
             for (final contact in visible) ...[
               _ContactCard(
                 contact: contact,
+                badgeUserContext: _currentUserContext,
                 profile: _profileOf(contact),
                 profileResolved: _resolvedProfileKeys.contains(contact.key),
                 avatarPath: _profileMedia[contact.key]?.avatarPath,
-                avatarUrl: _avatarUrl(contact, _profileOf(contact)),
 
                 showActions: widget.mode != ContactPickMode.pickForChat,
                 selected: widget.mode == ContactPickMode.pickForChat
@@ -2017,13 +1999,6 @@ class _ContactBookPageState extends State<ContactBookPage> {
     );
   }
 
-  String? _avatarUrl(UserContact contact, CitizenProfile? profile) {
-    final key = profile?.avatarKey;
-    return key == null
-        ? null
-        : _profileApi.cardMediaUrl(key, contactUser: contact.userIdentity);
-  }
-
   String _contactDisplayName(UserContact contact) {
     final profile = _profileOf(contact);
     return ProfilePresentation.forIdentityKey(
@@ -2035,10 +2010,10 @@ class _ContactBookPageState extends State<ContactBookPage> {
 class _ContactCard extends StatelessWidget {
   const _ContactCard({
     required this.contact,
+    required this.badgeUserContext,
     required this.profile,
     required this.profileResolved,
     required this.avatarPath,
-    required this.avatarUrl,
 
     required this.showActions,
     required this.onTap,
@@ -2050,10 +2025,10 @@ class _ContactCard extends StatelessWidget {
   });
 
   final UserContact contact;
+  final CurrentUserContext badgeUserContext;
   final CitizenProfile? profile;
   final bool profileResolved;
   final String? avatarPath;
-  final String? avatarUrl;
 
   /// 是否显示逐项操作菜单(转账/私信/改名/删除);纯选人模式为 false。 / Whether to display the item-by-item operation menu (transfer/private message/name change/delete); the pure selection mode is false.
   final bool showActions;
@@ -2133,9 +2108,9 @@ class _ContactCard extends StatelessWidget {
                 ProfileAvatar(
                   seed: contact.cidNumber,
                   memberUser: contact.userIdentity,
+                  badgeUserContext: badgeUserContext,
                   size: AppLayout.scaled(context, 52),
                   imagePath: avatarPath,
-                  imageUrl: avatarUrl,
 
                   userImageSet: profileResolved
                       ? profile?.avatarKey?.trim().isNotEmpty == true

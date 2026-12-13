@@ -218,6 +218,22 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateState _state = const AppUpdateState.idle();
   AppUpdateState get state => _state;
 
+  Future<void> readInstalledVersion() async {
+    if (_state.currentVersion != null || _state.status != AppUpdateStatus.idle) {
+      return;
+    }
+    try {
+      final installed = await _service.readCurrentVersion();
+      if (_state.currentVersion == null && _state.status == AppUpdateStatus.idle) {
+        _setState(
+          AppUpdateState(status: AppUpdateStatus.idle, currentVersion: installed),
+        );
+      }
+    } on Object catch (error) {
+      AppLog.d('[AppUpdate] 读取本机版本失败: $error');
+    }
+  }
+
   Future<void> check({bool force = false}) async {
     if (_state.status == AppUpdateStatus.opening ||
         (!force && _state.status == AppUpdateStatus.checking)) {

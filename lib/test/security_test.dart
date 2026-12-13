@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:citizenapp/main.dart' show AppShell;
-import 'package:citizen_user/user.dart' show UserContact, UserContactService;
+import 'package:citizen_system/session.dart' show SquareSession;
+import 'package:citizen_user/user.dart'
+    show SquareSessionProvider, SquareSessionResolution, UserContact, UserContactService;
 import 'package:citizen_system/push.dart';
 import '../../system/test/sdk.dart';
 import 'package:citizen_system/sdk.dart';
@@ -27,7 +29,7 @@ void main() {
   group('duress_mode_test', _registerDuress);
 }
 
-// 验证网络恢复触发通讯录合并及应用销毁撤销监听。 / Verify that network recovery triggers address book merging and application destruction and undo monitoring.
+// 验证应用壳启动、重连和恢复前台均不拉取通讯录、不建立会话。
 
 class _BackupContacts implements UserContactService {
   int flushes = 0;
@@ -37,10 +39,9 @@ class _BackupContacts implements UserContactService {
   }
 
   @override
-  Future<void> syncIfStale({
-    Duration maxAge = const Duration(seconds: 60),
-  }) async {
+  Future<List<UserContact>> sync() async {
     flushes++;
+    return const [];
   }
 
   @override
@@ -50,16 +51,28 @@ class _BackupContacts implements UserContactService {
       throw StateError('unexpected contact operation');
 }
 
+class _NoStartupSession extends Fake implements SquareSessionProvider {
+  int calls = 0;
+
+  @override
+  Future<SquareSession?> ensureSession() async {
+    calls++;
+    return null;
+  }
+
+  @override
+  Future<SquareSessionResolution> resolveSession({bool refresh = false}) async {
+    calls++;
+    throw StateError('应用壳不应建立会话');
+  }
+}
+
 void _registerBackup() {
-  testWidgets('网络恢复触发合并同步，应用壳销毁后取消网络监听', (tester) async {
+  testWidgets('首次启动、切回前台、重连均不触发通讯录请求或 MLS 会话', (tester) async {
     const name = 'test/contact-backup-network';
-    var cancelled = false;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel(name),
-      (call) async {
-        if (call.method == 'cancel') cancelled = true;
-        return null;
-      },
+      (call) async => null,
     );
     addTearDown(
       () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -68,11 +81,13 @@ void _registerBackup() {
       ),
     );
     final contacts = _BackupContacts();
+    final sessions = _NoStartupSession();
     final push = AppPushService(networkChannel: const EventChannel(name));
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           Provider<UserContactService>.value(value: contacts),
+          Provider<SquareSessionProvider>.value(value: sessions),
           Provider<AppPushService>.value(value: push),
         ],
         child: TestLanguageApp(
@@ -84,8 +99,8 @@ void _registerBackup() {
       ),
     );
     await tester.pump();
-    final initial = contacts.flushes;
-    expect(initial, 1);
+    expect(contacts.flushes, 0);
+    expect(sessions.calls, 0);
     void emit(bool value) => tester.binding.channelBuffers.push(
       name,
       const StandardMethodCodec().encodeSuccessEnvelope(value),
@@ -93,16 +108,19 @@ void _registerBackup() {
     );
     emit(false);
     await tester.pump();
-    expect(contacts.flushes, initial);
+    expect(contacts.flushes, 0);
     emit(true);
     await tester.pump();
-    expect(contacts.flushes, initial + 1);
+    expect(contacts.flushes, 0);
     emit(true);
     await tester.pump();
-    expect(contacts.flushes, initial + 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(contacts.flushes, 0);
+    expect(sessions.calls, 0);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
-    expect(cancelled, isTrue);
   });
 }
 

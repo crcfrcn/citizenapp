@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:citizen_protocol/review.dart' show maxQrRequestLifetimeSeconds;
 import 'package:citizen_system/qr.dart'
     show AppQrImage, QrReviewFields, signingQrSize;
 import 'package:citizen_system/scan.dart';
@@ -14,6 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:language/language.dart';
 import 'package:provider/provider.dart';
+
+export 'package:citizen_protocol/review.dart' show maxQrRequestLifetimeSeconds;
 
 // 复用冷热签名流程，展示冷签请求并预检响应及设备期限。 / Reuse the hot and cold signature process to display the cold signature request and pre-check the response and equipment period.
 
@@ -64,29 +67,48 @@ Future<Uint8List> signCitizenPayload({
   required Uint8List payload,
   required int action,
   CitizenSigningTransform? transform,
-  int ttlSeconds = 300,
+  int ttlSeconds = maxQrRequestLifetimeSeconds,
+  int? expiresAtSeconds,
 }) async {
   final signingTransform =
       transform ??
       (CitizenQrActions.isChainAction(action)
           ? CitizenSigningTransform.substrateSigningPayload()
           : CitizenSigningTransform.raw());
-  final outcome = await signing
-      .beginSigning(
+  Future<CitizenSigningOutcome> begin() {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final remaining = expiresAtSeconds == null ? ttlSeconds : expiresAtSeconds - now;
+    if (remaining <= 0 || remaining > maxQrRequestLifetimeSeconds) {
+      throw const AccountSecurityException('签名期限无效或已过期');
+    }
+    return signing.beginSigning(
         CitizenSigningIntent(
           accountId: accountId,
           payload: payload,
           transform: signingTransform,
           externalSignerTransport: CitizenExternalSignerTransport.qrV1,
           opaqueAction: action,
-          ttlSeconds: ttlSeconds,
+          ttlSeconds: remaining,
         ),
-      )
-      .result;
+      ).result;
+  }
+  var outcome = await begin();
+  if (expiresAtSeconds != null &&
+      outcome is CitizenExternalSigningPending &&
+      outcome.expiresAt != BigInt.from(expiresAtSeconds)) {
+    // Dart 与原生层跨过秒边界时丢弃未显示的请求，按原期限重新准备。 / If Dart and native SDK cross a second boundary, discard the unseen request and prepare it against the original deadline.
+    await signing.cancelSigning(outcome.sessionId);
+    outcome = await begin();
+  }
   if (outcome is CitizenSigningCompleted) {
     return Uint8List.fromList(outcome.signature);
   }
   final pending = outcome as CitizenExternalSigningPending;
+  if (expiresAtSeconds != null &&
+      pending.expiresAt != BigInt.from(expiresAtSeconds)) {
+    await signing.cancelSigning(pending.sessionId);
+    throw const AccountSecurityException('签名请求与授权截止时间不一致');
+  }
   if (context == null || !context.mounted) {
     await signing.cancelSigning(pending.sessionId);
     throw const AccountSecurityException('冷签缺少扫码页面上下文，已拒绝签名');
@@ -353,7 +375,7 @@ Future<CitizenPayment> continueCitizenPayment({
     accountId: account,
     payload: review,
     action: 0x1700,
-    ttlSeconds: seconds.clamp(1, 300).toInt(),
+    expiresAtSeconds: (quote['expires_at'] as int) ~/ 1000,
   );
   try {
     await session.validateCurrent();

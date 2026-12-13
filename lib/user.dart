@@ -1,7 +1,6 @@
 // 装配「我的」与设置页面，处理资料、账户和隐私入口。
 
 import 'package:citizen_creator/creator.dart';
-import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
@@ -35,13 +34,12 @@ import 'package:citizen_user/user.dart'
 import 'package:citizen_user/user.dart'
     show DmPolicy, ProfileVisibility, SquareApiClient;
 import 'package:citizen_user/user.dart' show CurrentUserContext;
-import 'package:citizen_user/user.dart'
-    show IdentityBadgeSnapshotStore, MyIdService;
+import 'package:citizen_user/user.dart' show IdentityBadgeSnapshotStore;
 
 import 'package:citizen_user/user.dart' show MyIdPage;
 
 import 'package:citizen_user/user.dart'
-    show allowCidActionOrOpenRegistration, startCidRegistrationFlow;
+    show allowCidActionOrOpenRegistration;
 import 'package:citizen_storage/user.dart';
 import 'package:citizenapp/security.dart';
 import 'package:citizen_system/security.dart';
@@ -101,6 +99,7 @@ class _ProfilePageState extends State<MyTab> {
 
   CitizenWalletStateAccount? _defaultWallet;
   IdentityBinding? _memberBinding;
+  SquareMembershipState? _memberDisplay;
   String? _defaultWalletIdentityLevel;
   CitizenProfile? _publicProfile;
   CitizenProfileMediaSnapshot _publicProfileMedia =
@@ -115,7 +114,6 @@ class _ProfilePageState extends State<MyTab> {
   /// _loadState 世代号：本地钱包、资料和徽章快照并发重载时，旧结果 / The _loadState generation: when local wallet, profile, and badge snapshots reload concurrently, old results
   /// 不得覆盖新默认钱包。 / The new default wallet must not be overwritten.
   int _loadGeneration = 0;
-  bool _resolvingOwnedIdentity = false;
 
   /// 身份账户 ID 来自当前默认账户的本机绑定；普通“我的”页面不读取链。 / The identity account ID comes from the local binding of the current default account; the ordinary "My" page does not read the chain.
   String _identityAccountId = '';
@@ -222,14 +220,15 @@ class _ProfilePageState extends State<MyTab> {
     final identityCidNumber = identity?.cidNumber ?? '';
     if (wallet?.accountId == _defaultWallet?.accountId &&
         identityAccountId == _identityAccountId &&
-        identityCidNumber == _identityCidNumber) {
+        identityCidNumber == _identityCidNumber &&
+        identity?.binding?.userIdentity == _memberBinding?.userIdentity) {
       return;
     }
     await _loadState();
   }
 
   void _onIdentitySnapshotChanged() {
-    if (_dependenciesReady) _loadState(loadMember: false);
+    if (_dependenciesReady) _loadState();
   }
 
   bool get _tabSelected =>
@@ -239,7 +238,7 @@ class _ProfilePageState extends State<MyTab> {
     if (_dependenciesReady && _tabSelected) unawaited(_loadState());
   }
 
-  Future<void> _loadState({bool refreshRemote = false, bool loadMember = true}) async {
+  Future<void> _loadState({bool refreshRemote = false}) async {
     final generation = ++_loadGeneration;
     final defaultWallet =
         (await (widget.walletStateReader?.call() ?? _wallet.getWalletState())
@@ -272,8 +271,16 @@ class _ProfilePageState extends State<MyTab> {
     }
     final identityChanged =
         identityAccountId != _identityAccountId ||
-        identityCidNumber != _identityCidNumber;
+        identityCidNumber != _identityCidNumber ||
+        identity?.binding?.userIdentity != _memberBinding?.userIdentity;
     final binding = identity?.binding;
+    final memberUser = binding?.userIdentity;
+    final memberDisplay = memberUser == null ||
+            binding?.accountId != defaultWallet?.accountId ||
+            binding?.cidNumber != identityCidNumber
+        ? null
+        : await _subscriptionService.readDisplay(memberUser, binding!.accountId);
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _defaultWallet = defaultWallet;
       _memberBinding = binding != null &&
@@ -281,6 +288,7 @@ class _ProfilePageState extends State<MyTab> {
               binding.cidNumber == identityCidNumber
           ? binding
           : null;
+      _memberDisplay = memberDisplay ?? (identityChanged ? null : _memberDisplay);
       _identityAccountId = identityAccountId;
       _identityCidNumber = identityCidNumber;
       _defaultWalletIdentityLevel = cidLevel;
@@ -296,44 +304,21 @@ class _ProfilePageState extends State<MyTab> {
       if (identityCidNumber.isNotEmpty) {
         unawaited(_reloadCachedPublicProfile(identityCidNumber, generation));
       }
-      if (loadMember &&
-          _tabSelected &&
-          ModalRoute.of(context)?.isCurrent != false) {
-        unawaited(_refreshAvatarMembership());
-      }
     }
   }
 
-  Future<void> _refreshAvatarMembership({
-    SquareSession? session,
-    bool forceRefresh = false,
-  }) async {
+  Future<void> _refreshAvatarMembership(SquareSession session) async {
     final binding = _memberBinding;
     final user = binding?.userIdentity;
     if (binding == null || user == null) return;
-    final revision = _accountSecurity?.revision.value;
-    try {
-      final current =
-          session ??
-          await _sessionProvider.ensureSessionForAccountId(
-            binding.accountId,
-            allowWalletAuthorization: false,
-          );
-      if (!mounted ||
-          !_tabSelected ||
-          revision != _accountSecurity?.revision.value ||
-          _memberBinding?.userIdentity != user ||
-          _memberBinding?.accountId != binding.accountId) {
-        return;
-      }
-      await _subscriptionService.refreshAvatarMembership(
-        current,
-        user: user,
-        accountId: binding.accountId,
-        forceRefresh: forceRefresh,
-      );
-    } on Object {
-      // 会话未就绪时仍然显示本机资料和身份徽章。
+    final display = await _subscriptionService.refreshAvatarMembership(
+      session,
+      user: user,
+      accountId: binding.accountId,
+      forceRefresh: true,
+    );
+    if (mounted && identical(_memberBinding, binding) && display != null) {
+      setState(() => _memberDisplay = display);
     }
   }
 
@@ -360,7 +345,7 @@ class _ProfilePageState extends State<MyTab> {
     try {
       await Future.wait<void>([
         _loadPublicProfile(session, generation),
-        _refreshAvatarMembership(session: session, forceRefresh: true),
+        _refreshAvatarMembership(session),
       ]);
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
@@ -414,6 +399,9 @@ class _ProfilePageState extends State<MyTab> {
     }
     if (profile == null ||
         profile.cidNumber != cidNumber ||
+        (_memberBinding?.userIdentity != null &&
+            profile.userIdentity != null &&
+            profile.userIdentity != _memberBinding?.userIdentity) ||
         !mounted ||
         generation != _loadGeneration ||
         cidNumber != _identityCidNumber) {
@@ -447,86 +435,20 @@ class _ProfilePageState extends State<MyTab> {
     await _loadState();
   }
 
-  /// 展示入口只读取当前账户的本地身份；此结果不用于写操作授权。 / The display entrance only reads the local identity of the current account; this result is not used for writing operation authorization.
-  /// 优先使用当前钱包绑定的 CID，缺少绑定时仅使用该钱包已验真的展示快照。
-  Future<({String accountId, String cidNumber})?>
-  _resolveOwnedIdentity() async {
-    if (_resolvingOwnedIdentity) return null;
-    _resolvingOwnedIdentity = true;
-    final revision = _accountSecurity?.revision.value;
-    bool sameIdentityRevision() =>
-        _accountSecurity?.revision.value == revision;
-    try {
-      final readWallet = widget.walletStateReader ?? _wallet.getWalletState;
-      final wallet = await readWallet().result;
-      if (!mounted || !sameIdentityRevision()) return null;
-      final account = wallet.defaultAccount;
-      if (account == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(Language.of(context).uiPleaseAddAWallet)),
-        );
-        return null;
-      }
-      final identity = await _currentUserContext.resolve();
-      if (!mounted ||
-          !sameIdentityRevision() ||
-          identity == null ||
-          identity.accountId != account.accountId) {
-        return null;
-      }
-      var cidNumber = identity.cidNumber.trim();
-      if (cidNumber.isEmpty && !identity.isUnregistered) {
-        final saved = await _badgeSnapshotStore.readForAccountId(
-          account.accountId,
-        );
-        if (saved?.verified == true) {
-          cidNumber = saved?.identity?.cidNumber.trim() ?? '';
-        }
-      }
-      if (!mounted ||
-          !sameIdentityRevision() ||
-          (cidNumber.isEmpty && !identity.isUnregistered)) {
-        return null;
-      }
-      // 身份及快照读取期间可能切换钱包，打开主页或注册前复核 SDK 状态。
-      final latest = await readWallet().result;
-      if (!mounted ||
-          !sameIdentityRevision() ||
-          latest.revision != wallet.revision ||
-          latest.defaultAccount?.accountId != account.accountId) {
-        return null;
-      }
-      if (cidNumber.isNotEmpty) {
-        return (accountId: account.accountId, cidNumber: cidNumber);
-      }
-      final registered = await startCidRegistrationFlow(
-        context,
-        myIdService: context.read<MyIdService?>(),
-      );
-      if (registered && mounted) await _loadState();
-      return null;
-    } catch (_) {
-      if (!mounted || !sameIdentityRevision()) return null;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(Language.of(context).uiFailedToReadLocal2266)),
-      );
-      return null;
-    } finally {
-      _resolvingOwnedIdentity = false;
-    }
-  }
-
   Future<void> _openMyProfile() async {
-    final identity = await _resolveOwnedIdentity();
-    if (!mounted || identity == null) return;
-    final cid = identity.cidNumber;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final cid = _identityCidNumber;
+    final readWallet = widget.walletStateReader ?? _wallet.getWalletState;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => UserProfilePage(
           cidNumber: cid,
           isSelf: true,
           currentUserContext: _currentUserContext,
+          isCurrentAccount: (accountId) async =>
+              (await readWallet().result).defaultAccount?.accountId == accountId,
           badgeSnapshotStore: _badgeSnapshotStore,
+          initialCidLevel: _defaultWalletIdentityLevel,
           initialProfile: _publicProfile?.cidNumber == cid
               ? _publicProfile
               : null,
@@ -555,11 +477,7 @@ class _ProfilePageState extends State<MyTab> {
       return;
     }
     final store = context.read<RegistrationStore?>() ?? RegistrationStore();
-    final qrData = await store.resolveUserCode(
-      binding,
-      _sessionProvider,
-      _wallet,
-    );
+    final document = await store.resolveUserCode(binding, _wallet);
     final current = await _currentUserContext.resolve();
     if (!mounted ||
         !_tabSelected ||
@@ -568,7 +486,7 @@ class _ProfilePageState extends State<MyTab> {
         current?.accountId != binding.accountId) {
       return;
     }
-    if (qrData == null) {
+    if (document == null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('用户码尚未生成')));
@@ -577,8 +495,7 @@ class _ProfilePageState extends State<MyTab> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => UserQrPage(
-          qrData: qrData,
-          cidNumber: binding.cidNumber,
+          document: document,
           displayName: _nickname,
           isSelf: true,
         ),
@@ -619,26 +536,35 @@ class _ProfilePageState extends State<MyTab> {
 
   Widget _buildProfileCard() {
     final identityLabel = _identityLabel;
+    final membership = _memberDisplay?.displayActive;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ProfileAvatar(
-            imagePath: _publicProfileMedia.avatarPath,
-            imageUrl: null,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _openMyProfile,
+            child: ProfileAvatar(
+              imagePath: _publicProfileMedia.avatarPath,
+              imageUrl: null,
 
-            userImageSet: _publicProfile?.avatarKey?.trim().isNotEmpty == true,
-            // 与用户主页统一为 80 逻辑像素；主页的 4px 边框会让默认徽章视觉上多 / Unified with the user's homepage to 80 logical pixels; the 4px border of the homepage will make the default badge visually more
-            // 外露约 4px，“我的”无边框，因此在这里补偿同等右下外溢距离。 / The exposure is about 4px, "my" is borderless, so it compensates for the same lower-right overflow distance here.
-            size: 80,
-            badgeOverflow: 6,
-            seed: _identityCidNumber.isEmpty
-                ? _communicationAccountId
-                : _identityCidNumber,
-            cidLevel: _defaultWalletIdentityLevel,
-            memberUser: _memberBinding?.userIdentity,
-            memberAccountId: _memberBinding?.accountId,
+              userImageSet: _publicProfile?.avatarKey?.trim().isNotEmpty == true,
+              // 与用户主页统一为 80 逻辑像素；主页的 4px 边框会让默认徽章视觉上多 / Unified with the user's homepage to 80 logical pixels; the 4px border of the homepage will make the default badge visually more
+              // 外露约 4px，“我的”无边框，因此在这里补偿同等右下外溢距离。 / The exposure is about 4px, "my" is borderless, so it compensates for the same lower-right overflow distance here.
+              size: 80,
+              badgeOverflow: 6,
+              seed: _identityCidNumber.isEmpty
+                  ? _communicationAccountId
+                  : _identityCidNumber,
+              cidLevel: _defaultWalletIdentityLevel,
+              memberUser: _memberBinding?.userIdentity,
+              memberAccountId: _memberBinding?.accountId,
+              memberLevel: _memberDisplay?.memberLevel,
+              membergateActive: membership == true,
+              membershipKnown: membership != null,
+              watchChain: false,
+            ),
           ),
           SizedBox(width: AppLayout.scaledValue(12)),
           Expanded(
@@ -1235,11 +1161,9 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _privacyInitialized = false;
   int _privacyEdits = 0;
   Future<void> _privacyWrites = Future<void>.value();
-  DmPolicy _dmPolicy = DmPolicy.all;
-  ProfileVisibility _profileVisibility = ProfileVisibility.public;
+  DmPolicy? _dmPolicy;
+  ProfileVisibility? _profileVisibility;
   int _privacyGeneration = 0;
-  ({ServiceUserIdentity identity, String account, String session})?
-  _privacyOwner;
 
   @override
   void didChangeDependencies() {
@@ -1249,8 +1173,13 @@ class _SettingsPageState extends State<SettingsPage> {
     _privacyRevision =
         widget.privacyRevision ??
         context.read<AccountSecurityService?>()?.revision;
-    _privacyRevision?.addListener(_loadPrivacy);
-    unawaited(_loadPrivacy());
+    _privacyRevision?.addListener(_reloadLocalPrivacy);
+    unawaited(_reloadLocalPrivacy());
+  }
+
+  Future<IdentityBinding?> _privacyBinding() async {
+    final users = widget.privacyUserContext ?? context.read<CurrentUserContext?>();
+    return (await users?.resolve())?.binding;
   }
 
   Future<SquareSession> _privacySession({bool refresh = false}) async {
@@ -1271,43 +1200,37 @@ class _SettingsPageState extends State<SettingsPage> {
     return session;
   }
 
-  Future<void> _loadPrivacy() async {
+  Future<void> _reloadLocalPrivacy() async {
     final generation = ++_privacyGeneration;
-    if (mounted) {
-      setState(() {
-        _dmPolicy = DmPolicy.all;
-        _profileVisibility = ProfileVisibility.public;
-        _privacyOwner = null;
-        _privacyEdits = 0;
-      });
-    }
-    final edits = _privacyEdits;
+    setState(() {
+      _dmPolicy = null;
+      _profileVisibility = null;
+      _privacyEdits = 0;
+    });
     try {
-      final session = await _privacySession();
-      final privacy = await _privacyApi.fetchPrivacy(session);
-      if (!mounted || generation != _privacyGeneration) return;
-      final current = await _privacySession();
-      if (!mounted || generation != _privacyGeneration) return;
-      if (current.cidNumber != session.cidNumber ||
-          current.accountId != session.accountId ||
-          current.userIdentity != session.userIdentity ||
-          current.sessionToken != session.sessionToken) {
-        throw StateError('隐私身份已变化');
+      final binding = await _privacyBinding();
+      final owner = binding?.userIdentity;
+      if (!mounted || generation != _privacyGeneration || owner == null) return;
+      final privacy = await _privacyApi.readPrivacyDisplay(
+        owner,
+        binding!.accountId,
+      );
+      if (!mounted ||
+          generation != _privacyGeneration ||
+          _privacyEdits != 0 ||
+          _dmPolicy != null ||
+          privacy == null) {
+        return;
       }
-      setState(() {
-        if (edits == _privacyEdits) {
-          _dmPolicy = privacy.dmPolicy;
-          _profileVisibility = privacy.profileVisibility;
-        }
-        _privacyOwner = (
-          identity: session.userIdentity,
-          account: session.accountId,
-          session: session.sessionToken,
-        );
-      });
+      setState(() => _showPrivacy(privacy));
     } on Object {
-      // 读取失败不打断设置，也不覆盖用户已选的值。 / If the reading fails, it will not interrupt the setting or overwrite the value selected by the user.
+      // 缺少本机隐私快照时，等待修改后的服务端回执。
     }
+  }
+
+  void _showPrivacy(PrivacySettings privacy) {
+    _dmPolicy = privacy.dmPolicy;
+    _profileVisibility = privacy.profileVisibility;
   }
 
   TextStyle get _settingValueStyle => TextStyle(
@@ -1321,14 +1244,16 @@ class _SettingsPageState extends State<SettingsPage> {
       context,
       currentUserContext: widget.privacyUserContext,
       onRegistered: () {
-        if (generation == _privacyGeneration) unawaited(_loadPrivacy());
+        if (generation == _privacyGeneration) unawaited(_reloadLocalPrivacy());
       },
     );
     if (mounted && ready) await open();
   }
 
   Future<void> _chooseDmPolicy() async {
-    final generation = _privacyGeneration, owner = _privacyOwner;
+    final generation = _privacyGeneration;
+    final owner = await _privacyBinding();
+    if (!mounted || generation != _privacyGeneration) return;
     final policy = await showDialog<DmPolicy>(
       context: context,
       builder: (dialog) => SimpleDialog(
@@ -1367,7 +1292,9 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _chooseProfileVisibility() async {
-    final generation = _privacyGeneration, owner = _privacyOwner;
+    final generation = _privacyGeneration;
+    final owner = await _privacyBinding();
+    if (!mounted || generation != _privacyGeneration) return;
     final selected = await showDialog<ProfileVisibility>(
       context: context,
       builder: (dialog) => SimpleDialog(
@@ -1408,27 +1335,37 @@ class _SettingsPageState extends State<SettingsPage> {
   // 选择立即反映在本页；后台依次保存，失败不提示或回滚后续选择。 / The selection will be reflected on this page immediately; the background will be saved in order, and the failure will not prompt or roll back the subsequent selection.
   Future<void> _savePrivacy(
     int generation,
-    ({ServiceUserIdentity identity, String account, String session})? owner, {
+    IdentityBinding? owner, {
     DmPolicy? dmPolicy,
     ProfileVisibility? profileVisibility,
   }) {
+    final edits = _privacyEdits;
     final pending = _privacyWrites
         .then((_) async {
           if (!mounted || generation != _privacyGeneration) return;
           final session = await _privacySession();
           if (!mounted || generation != _privacyGeneration) return;
-          final currentOwner = (
-            identity: session.userIdentity,
-            account: session.accountId,
-            session: session.sessionToken,
-          );
-          if (owner != null && owner != currentOwner) return;
-          await _privacyApi.savePrivacy(
+          if (owner?.userIdentity != session.userIdentity ||
+              owner?.accountId != session.accountId) {
+            return;
+          }
+          final api = _privacyApi;
+          final saved = await api.savePrivacy(
             session,
             dmPolicy: dmPolicy,
             profileVisibility: profileVisibility,
           );
-          // 服务端回执不覆盖之后的选择；身份变更由代次隔离。 / The server receipt does not cover the subsequent selection; the identity change is isolated by the next generation.
+          await session.validateCurrent();
+          await api.writePrivacyDisplay(
+            session.userIdentity,
+            session.accountId,
+            saved,
+          );
+          if (mounted &&
+              generation == _privacyGeneration &&
+              edits == _privacyEdits) {
+            setState(() => _showPrivacy(saved));
+          }
         })
         .catchError((Object _) {
           // 保留当前选择，不增加失败提示。 / Keep the current selection and do not add failure prompts.
@@ -1439,13 +1376,19 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _openBlocks() async {
     try {
-      await _privacySession();
-      if (!mounted) return;
+      final generation = _privacyGeneration;
+      final binding = await _privacyBinding();
+      if (!mounted || generation != _privacyGeneration) return;
+      final user = binding?.userIdentity;
+      final cached = user == null
+          ? null
+          : _privacyApi.readBlockedUsers(user, binding!.accountId);
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => _BlockedUsersPage(
             api: _privacyApi,
             resolveSession: _privacySession,
+            cachedUsers: cached,
             revision: _privacyRevision,
           ),
         ),
@@ -1509,7 +1452,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 leading: _privacyIcon(Icons.block_outlined),
                 title: Text(Language.of(context).blockedUsers),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openPrivacyAction(_openBlocks),
+                onTap: _openBlocks,
               ),
               const Divider(height: 1, indent: 56, endIndent: 16),
               ListTile(
@@ -1519,7 +1462,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(_dmPolicy.label, style: _settingValueStyle),
+                    Text(_dmPolicy?.label ?? '—', style: _settingValueStyle),
                     const Icon(Icons.chevron_right),
                   ],
                 ),
@@ -1533,7 +1476,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(_profileVisibility.label, style: _settingValueStyle),
+                    Text(
+                      _profileVisibility?.label ?? '—',
+                      style: _settingValueStyle,
+                    ),
                     const Icon(Icons.chevron_right),
                   ],
                 ),
@@ -1552,14 +1498,14 @@ class _SettingsPageState extends State<SettingsPage> {
     AppLanguage.instance.addListener(_onLanguageChanged);
     _updateController.addListener(_handleUpdateStateChanged);
     _loadSettings();
-    _updateController.check();
+    unawaited(_updateController.readInstalledVersion());
   }
 
   @override
   void dispose() {
     AppLanguage.instance.removeListener(_onLanguageChanged);
     _privacyGeneration++;
-    _privacyRevision?.removeListener(_loadPrivacy);
+    _privacyRevision?.removeListener(_reloadLocalPrivacy);
     _ownedPrivacyApi?.close();
     _updateController.removeListener(_handleUpdateStateChanged);
     super.dispose();
@@ -2464,7 +2410,12 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _buildUpdateButton() {
     final state = _updateController.state;
     if (!state.hasUpdate) {
-      return const SizedBox.shrink();
+      return IconButton(
+        key: const ValueKey('update-query'),
+        tooltip: '${Language.of(context).update} · ${MaterialLocalizations.of(context).refreshIndicatorSemanticLabel}',
+        onPressed: state.status == AppUpdateStatus.checking ? null : _checkUpdates,
+        icon: const Icon(Icons.system_update_alt_rounded),
+      );
     }
 
     final opening = state.status == AppUpdateStatus.opening;
@@ -2488,16 +2439,27 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+
+  Future<void> _checkUpdates() async {
+    await _updateController.check(force: true);
+    if (!mounted) return;
+    final error = _updateController.state.errorMessage;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
 }
 
 class _BlockedUsersPage extends StatefulWidget {
   const _BlockedUsersPage({
     required this.api,
     required this.resolveSession,
+    this.cachedUsers,
     this.revision,
   });
   final SquareApiClient api;
   final Future<SquareSession> Function({bool refresh}) resolveSession;
+  final Set<String>? cachedUsers;
   final Listenable? revision;
 
   @override
@@ -2508,12 +2470,13 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
   List<String>? _users;
   bool _failed = false;
   bool _changed = false;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
     widget.revision?.addListener(_identityChanged);
-    unawaited(_load());
+    _users = widget.cachedUsers?.toList();
   }
 
   @override
@@ -2530,8 +2493,11 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
   }
 
   Future<void> _load() async {
-    if (_changed) return;
-    setState(() => _failed = false);
+    if (_changed || _loading) return;
+    setState(() {
+      _failed = false;
+      _loading = true;
+    });
     try {
       var session = await widget.resolveSession();
       if (!mounted || _changed) return;
@@ -2548,6 +2514,8 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
       if (mounted && !_changed) setState(() => _users = rows.toList());
     } on Object {
       if (mounted && !_changed) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -2589,43 +2557,53 @@ class _BlockedUsersPageState extends State<_BlockedUsersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final language = Language.of(context);
     final users = _users;
     return Scaffold(
-      appBar: AppBar(title: Text(Language.of(context).blockedUsers)),
+      appBar: AppBar(title: Text(language.blockedUsers)),
       body: _changed
-          ? Center(child: Text(Language.of(context).uiTheIdentityHasBeen))
-          : _failed
-          ? Center(
-              child: TextButton(
-                onPressed: _load,
-                child: Text(Language.of(context).uiFailedToReadTry),
-              ),
-            )
-          : users == null
-          ? const Center(child: CircularProgressIndicator())
-          : users.isEmpty
-          ? Center(child: Text(Language.of(context).uiBlacklistIsEmpty))
-          : ListView.builder(
-              itemCount: users.length,
-              itemBuilder: (_, index) {
-                final cid = users[index];
-                return Dismissible(
-                  key: ValueKey(cid),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    color: AppTheme.danger,
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      Language.of(context).uiUnblock,
-                      style: TextStyle(color: Colors.white),
+          ? Center(child: Text(language.uiTheIdentityHasBeen))
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  if (users == null || users.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: _failed
+                            ? Text(language.uiBlacklistReadingFailedPlease)
+                            : users == null
+                            ? const SizedBox.shrink()
+                            : Text(language.uiBlacklistIsEmpty),
+                      ),
+                    )
+                  else
+                    SliverList.builder(
+                      itemCount: users.length,
+                      itemBuilder: (_, index) {
+                        final cid = users[index];
+                        return Dismissible(
+                          key: ValueKey(cid),
+                          direction: DismissDirection.endToStart,
+                          background: Container(
+                            color: AppTheme.danger,
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              Language.of(context).uiUnblock,
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                          confirmDismiss: (_) => _unblock(cid),
+                          onDismissed: (_) => setState(() => _users?.remove(cid)),
+                          child: ListTile(title: Text(formatIdentityCidText(cid))),
+                        );
+                      },
                     ),
-                  ),
-                  confirmDismiss: (_) => _unblock(cid),
-                  onDismissed: (_) => setState(() => _users?.remove(cid)),
-                  child: ListTile(title: Text(formatIdentityCidText(cid))),
-                );
-              },
+                ],
+              ),
             ),
     );
   }

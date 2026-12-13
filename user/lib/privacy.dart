@@ -70,6 +70,36 @@ mixin _PrivacyApi on _UserTransport {
     );
   }
 
+  String _privacyKey(ServiceUserIdentity user, String account) =>
+      'privacy.${jsonEncode([user.cidNumber, user.chainId, user.genesisHash, account])}';
+
+  Future<PrivacySettings?> readPrivacyDisplay(
+    ServiceUserIdentity user,
+    String account,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_privacyKey(user, account));
+      if (raw == null) return null;
+      return _decodePrivacy((jsonDecode(raw) as Map).cast<String, dynamic>());
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> writePrivacyDisplay(
+    ServiceUserIdentity user,
+    String account,
+    PrivacySettings privacy,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_privacyKey(user, account), jsonEncode({
+      'is_ok': true,
+      'dm_policy': privacy.dmPolicy.name,
+      'profile_visibility': privacy.profileVisibility.name,
+    }));
+  }
+
   Future<PrivacySettings> fetchPrivacy(SquareSession session) async =>
       _decodePrivacy(await getProtectedJson('/user/privacy', session: session));
   Future<PrivacySettings> savePrivacy(
@@ -98,6 +128,9 @@ mixin _PrivacyApi on _UserTransport {
   bool isBlocked(String owner, String peer) => _blocks.entries.any(
     (entry) => entry.key.$1.cidNumber == owner && entry.value.contains(peer),
   );
+
+  Set<String>? readBlockedUsers(ServiceUserIdentity user, String account) =>
+      _completeBlocks.contains((user, account)) ? _blocks[(user, account)] : null;
 
   Future<Set<String>> blockedUsers(
     SquareSession session, {

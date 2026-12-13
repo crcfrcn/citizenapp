@@ -547,40 +547,25 @@ Future<Uint8List> _buildCall(
 }
 
 void _registerInstitutionPays() {
-  test('机构公民付账户承担操作费和执行支出，不承担主账户本金', () {
-    final fees = CitizenFeeSnapshot(
-      bestBlock: CitizenBlockRef(
-        hash: '0x${'11' * 32}',
-        number: BigInt.one,
-        finality: CitizenBlockFinality.best,
+  test('多签转出账户需足额本金、执行费及最低保留余额', () {
+    final amount = BigInt.from(50000);
+    final fee = BigInt.from(51);
+    final ed = BigInt.from(132);
+    expect(
+      MultisigTransferBalanceGuard.fundingRequiredFen(
+        amountFen: amount,
+        feeFen: fee,
+        edFen: ed,
       ),
-      feeRateParts: 1000000,
-      minimumFeeFen: BigInt.from(30),
-      existentialDepositFen: BigInt.from(132),
-      FLAT_FEE: BigInt.from(110),
-      feeFen: BigInt.from(51),
-      minimumSelfPayFen: BigInt.from(162),
+      BigInt.from(50183),
     );
     expect(
-      MultisigTransferBalanceGuard.institutionPayAccountRequiredFen(
-        fees,
-        fees.feeFen,
+      MultisigTransferBalanceGuard.fundingRequiredFen(
+        amountFen: amount,
+        feeFen: fee + BigInt.from(110),
+        edFen: ed,
       ),
-      BigInt.from(213),
-    );
-    expect(
-      MultisigTransferBalanceGuard.institutionPayAccountRequiredFen(
-        fees,
-        BigInt.from(50000) + fees.feeFen,
-      ),
-      BigInt.from(50213),
-    );
-    expect(
-      MultisigTransferBalanceGuard.institutionPayAccountRequiredFen(
-        fees,
-        fees.feeFen + fees.FLAT_FEE,
-      ),
-      BigInt.from(323),
+      BigInt.from(50293),
     );
   });
 }

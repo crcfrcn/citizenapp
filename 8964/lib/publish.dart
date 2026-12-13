@@ -25,6 +25,8 @@ import 'package:citizen_user/user.dart'
     show CitizenProfileCache, CitizenProfileMediaCache;
 import 'package:citizen_user/user.dart' show ProfileAvatar;
 import 'package:citizen_user/user.dart' show AccountSecurityService;
+import 'package:citizen_user/user.dart'
+    show SquareMembershipState, SubscriptionService;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:language/language.dart';
@@ -818,7 +820,9 @@ class _SquareComposePageState extends State<SquareComposePage>
   late SquareIdentityService _identityService;
   late CitizenProfileCache _profileCache;
   late CitizenProfileMediaCache _profileMediaCache;
+  final _subscriptions = SubscriptionService();
   late Future<SquareIdentityState> _identityFuture;
+  late Future<SquareMembershipState?> _membershipFuture;
   late _DraftEditor _draft;
   final _boxOwner = ValueNotifier<_DraftEditor?>(null);
   Listenable? _identityRevision;
@@ -972,6 +976,19 @@ class _SquareComposePageState extends State<SquareComposePage>
       // 系统返回后本地身份才到达时，仍为退出时的编辑保存，不读取已销毁子组件。 / When the local identity reaches the system after returning, it is still saved as an edit at the time of exit and does not read the destroyed subcomponents.
       if (draft.pendingIdentity) _saveInBackground(draft);
       return identity;
+    });
+    // 会员快照只更新头像徽章，不占用编辑或准备发布的流程。
+    _membershipFuture = _identityFuture.then((identity) {
+      final user = identity.userIdentity;
+      if (!mounted ||
+          generation != _identityGeneration ||
+          user == null ||
+          !user.isValid ||
+          user.cidNumber != identity.cidNumber ||
+          !identity.hasWallet) {
+        return null;
+      }
+      return _subscriptions.readDisplay(user, identity.accountId);
     });
   }
 
@@ -1215,6 +1232,7 @@ class _SquareComposePageState extends State<SquareComposePage>
                   ),
                   _IdentityBar(
                     identity: identity,
+                    membership: _membershipFuture,
                     avatarPath: _avatarPath,
                     avatarSet: _avatarSet,
                     visibility: _draft.visibility,
@@ -1699,6 +1717,7 @@ class _TopBar extends StatelessWidget {
 class _IdentityBar extends StatelessWidget {
   const _IdentityBar({
     required this.identity,
+    required this.membership,
     required this.avatarPath,
     required this.avatarSet,
     required this.mediaAction,
@@ -1707,6 +1726,7 @@ class _IdentityBar extends StatelessWidget {
   });
 
   final SquareIdentityState identity;
+  final Future<SquareMembershipState?> membership;
   final String? avatarPath;
   final bool avatarSet;
   final Widget? mediaAction;
@@ -1722,13 +1742,27 @@ class _IdentityBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            ProfileAvatar(
-              key: const ValueKey('compose-user-avatar'),
-              imagePath: avatarPath,
-              userImageSet: avatarSet,
-              size: 40,
-              seed: identity.cidNumber ?? identity.accountId,
-              borderRadius: 20,
+            FutureBuilder<SquareMembershipState?>(
+              future: membership,
+              builder: (context, snapshot) {
+                final display = snapshot.connectionState == ConnectionState.done
+                    ? snapshot.data
+                    : null;
+                return ProfileAvatar(
+                  key: const ValueKey('compose-user-avatar'),
+                  imagePath: avatarPath,
+                  userImageSet: avatarSet,
+                  size: 40,
+                  seed: identity.cidNumber ?? identity.accountId,
+                  borderRadius: 20,
+                  cidLevel: identity.cidLevel,
+                  memberAccountId: identity.accountId,
+                  memberLevel: display?.memberLevel,
+                  membergateActive: display?.displayActive == true,
+                  membershipKnown: identity.isCertified,
+                  watchChain: false,
+                );
+              },
             ),
             const SizedBox(width: 8),
             Expanded(

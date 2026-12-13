@@ -17,10 +17,12 @@ import 'package:citizen_user/user.dart'
     show
         CurrentUser,
         CurrentUserContext,
+        FinalizedIdentity,
         FinalizedIdentityResolver,
         IdentityBinding,
         MyIdService,
-        RegisterIdentitySheet;
+        RegisterIdentitySheet,
+        RegistrationCoordinator;
 
 import 'package:citizen_user/user.dart'
     show SquareSessionProvider, SquareSessionResolution;
@@ -37,6 +39,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/theme.dart';
 
@@ -69,7 +72,8 @@ class _Identity extends Fake implements CurrentUserContext {
     binding: visitor
         ? null
         : IdentityBinding(
-            genesisHash: '0x${'ab' * 32}',
+            genesisHash: '0x${'00' * 32}',
+            chainId: 'fixture-chain',
             cidNumber: cid,
             accountId: testMlsAccountId,
 
@@ -83,17 +87,29 @@ class _VisitorSettingsWallet extends Fake implements MyIdService {
   @override
   Future<List<CitizenWalletStateAccount>> listBindableAccounts() =>
       accounts.future;
+
+  @override
+  Future<void> synchronizeIdentity(FinalizedIdentity identity) async {}
 }
 
 class _VisitorSettingsResolver extends Fake
-    implements FinalizedIdentityResolver {}
+    implements FinalizedIdentityResolver {
+  @override
+  Future<FinalizedIdentity?> resolve() async => FinalizedIdentity(
+    accountId: testMlsAccountId,
+    accountAddress: 'synthetic',
+    snapshot: null,
+  );
+}
 
 class _Sessions extends Fake implements SquareSessionProvider {
   _Sessions(this.identity);
   final _Identity identity;
   int refreshes = 0;
+  int resolutions = 0;
   @override
   Future<SquareSessionResolution> resolveSession({bool refresh = false}) async {
+    resolutions++;
     if (refresh) refreshes++;
     return SquareSessionResolution(
       SquareSessionStatus.ready,
@@ -119,8 +135,9 @@ class _Api extends SquareApiClient {
   ProfileVisibility visibility = ProfileVisibility.public;
   final profileWrites = <ProfileVisibility>[];
   bool fail = false;
-  bool failRead = false;
-  Completer<PrivacySettings>? readPending;
+  bool failLocalRead = false;
+  int privacyReads = 0;
+  Completer<PrivacySettings?>? displayPending;
   final writes = <DmPolicy>[];
   final blocked = <String>{};
   final blockWrites = <(String, bool)>[];
@@ -156,9 +173,20 @@ class _Api extends SquareApiClient {
   Completer<DmPolicy>? pending;
   @override
   Future<PrivacySettings> fetchPrivacy(SquareSession session) async {
-    if (failRead) throw StateError('测试读取失败');
-    if (readPending != null) return readPending!.future;
+    privacyReads++;
     return PrivacySettings(dmPolicy: value, profileVisibility: visibility);
+  }
+
+  @override
+  Future<PrivacySettings?> readPrivacyDisplay(
+    ServiceUserIdentity user,
+    String account,
+  ) async {
+    if (failLocalRead) throw StateError('测试本机读取失败');
+    final pending = displayPending;
+    return pending == null
+        ? super.readPrivacyDisplay(user, account)
+        : pending.future;
   }
 
   @override
@@ -182,6 +210,7 @@ void _registerPrivacy() {
   useIsolatedIsar();
   late Directory records;
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     records = await Directory.systemTemp.createTemp('privacy_records_');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemProtectedStorage.channel, (call) async {
@@ -229,6 +258,9 @@ void _registerPrivacy() {
                 Provider<FinalizedIdentityResolver>.value(
                   value: _VisitorSettingsResolver(),
                 ),
+                Provider<RegistrationCoordinator>(
+                  create: (_) => RegistrationCoordinator(),
+                ),
               ],
               child: app,
             ),
@@ -257,13 +289,20 @@ void _registerPrivacy() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('访客点击三项隐私设置立即打开同一注册弹窗', (tester) async {
+  testWidgets('访客普通进入黑名单只读本机，修改两项权限才打开注册', (tester) async {
     final visitor = _Identity(visitor: true);
     final wallet = _VisitorSettingsWallet();
     final api = _Api();
     await open(tester, api, visitor, visitorWallet: wallet);
+    await Scrollable.ensureVisible(tester.element(tile('blocked-users-setting')));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('blocked-users-setting'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RegisterIdentitySheet), findsNothing);
+    expect(api.blockSessions, isEmpty);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
     for (final key in [
-      'blocked-users-setting',
       'dm-policy-setting',
       'profile-visibility-setting',
     ]) {
@@ -286,34 +325,45 @@ void _registerPrivacy() {
     await tester.pump();
   });
 
-  testWidgets('隐私位于安全下，主页四档保存并在重进后恢复', (tester) async {
+  testWidgets('隐私组没有刷新按钮，保存后重进只读本机', (tester) async {
     final api = _Api(), user = _Identity();
-    await open(tester, api, user);
+    final sessions = _Sessions(user);
+    await open(tester, api, user, sessions: sessions);
+    expect(sessions.resolutions, 0);
+    expect(api.privacyReads, 0);
     expect(
       tester.getTopLeft(find.text('隐私')).dy,
       greaterThan(tester.getTopLeft(find.text('安全')).dy),
     );
+    final heading = find.ancestor(
+      of: find.text('隐私'),
+      matching: find.byType(Row),
+    ).first;
+    expect(find.descendant(of: heading, matching: find.byType(IconButton)), findsNothing);
+    expect(find.text('—'), findsNWidgets(2));
+    await choose(tester, 'profile-visibility-setting', '仅自己可见');
     expect(find.text('允许私信'), findsOneWidget);
-    expect(find.text('公开可见'), findsOneWidget);
     final home = tester.widget<Text>(
       find.byKey(const ValueKey('home-tab-setting-value'), skipOffstage: false),
     );
-    for (final value in ['允许私信', '公开可见']) {
+    for (final value in ['允许私信', '仅自己可见']) {
       expect(tester.widget<Text>(find.text(value)).style, home.style);
     }
-    await choose(tester, 'profile-visibility-setting', '仅自己可见');
     expect(find.text('仅自己可见'), findsOneWidget);
     expect(api.profileWrites, [ProfileVisibility.private]);
     expect(api.writes, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
-    await open(tester, api, user);
+    final reopened = _Sessions(user);
+    await open(tester, api, user, sessions: reopened);
+    expect(reopened.resolutions, 0);
+    expect(api.privacyReads, 0);
     expect(find.text('仅自己可见'), findsOneWidget);
   });
-  testWidgets('读取失败无提示，两项权限仍可直接选择', (tester) async {
-    final api = _Api()..failRead = true;
+  testWidgets('本机读取失败无提示，两项权限仍可直接选择', (tester) async {
+    final api = _Api()..failLocalRead = true;
     await open(tester, api, _Identity());
     expect(find.text('暂不可用'), findsNothing);
-    expect(find.text('允许私信'), findsOneWidget);
+    expect(api.privacyReads, 0);
     expect(find.byType(SnackBar), findsNothing);
     await choose(tester, 'dm-policy-setting', '禁止私信');
     await choose(tester, 'profile-visibility-setting', '仅自己可见');
@@ -356,12 +406,13 @@ void _registerPrivacy() {
     expect(find.text('仅自己可见'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
-  testWidgets('读取未完成也能选择，迟到读取不覆盖选择', (tester) async {
-    final api = _Api()..readPending = Completer<PrivacySettings>();
+  testWidgets('本机快照迟到不覆盖已保存的选择', (tester) async {
+    final api = _Api()..displayPending = Completer<PrivacySettings?>();
     await open(tester, api, _Identity());
+    expect(api.privacyReads, 0);
     await choose(tester, 'dm-policy-setting', '禁止私信');
     await choose(tester, 'profile-visibility-setting', '仅自己可见');
-    api.readPending!.complete(
+    api.displayPending!.complete(
       const PrivacySettings(
         dmPolicy: DmPolicy.all,
         profileVisibility: ProfileVisibility.public,
@@ -402,9 +453,18 @@ void _registerPrivacy() {
     await tester.pumpAndSettle();
     api.pending!.complete(DmPolicy.following);
     await tester.pumpAndSettle();
-    expect(find.text('允许私信'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
     expect(find.text('我关注的'), findsNothing);
   });
+  Future<void> pullBlockedUsers(WidgetTester tester) async {
+    final refresh = find.byType(RefreshIndicator);
+    expect(find.byIcon(Icons.refresh), findsNothing);
+    expect(find.byType(TextButton), findsNothing);
+    await tester.drag(refresh, const Offset(0, 420));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  }
+
   testWidgets('黑名单左滑解除后只更新原名单', (tester) async {
     const peer = 'CN583-CTZN2-100000002-2026';
     final api = _Api()..blocked.add(peer);
@@ -417,6 +477,9 @@ void _registerPrivacy() {
       lessThan(tester.getTopLeft(tile('dm-policy-setting')).dy),
     );
     await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(api.blockSessions, isEmpty);
+    await pullBlockedUsers(tester);
     await tester.pumpAndSettle();
     await tester.drag(find.byKey(const ValueKey(peer)), const Offset(-600, 0));
     await tester.pumpAndSettle();
@@ -440,11 +503,15 @@ void _registerPrivacy() {
     );
     await tester.tap(tile('blocked-users-setting'));
     await tester.pumpAndSettle();
-    expect(find.text('读取失败，重试'), findsOneWidget);
+    expect(sessions.resolutions, 0);
+    expect(api.blockSessions, isEmpty);
+    await pullBlockedUsers(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('黑名单读取失败，请重试'), findsOneWidget);
     expect(find.text('黑名单为空'), findsNothing);
     expect(sessions.refreshes, 0);
     expect(api.blockSessions, ['synthetic-0']);
-    await tester.tap(find.text('读取失败，重试'));
+    await pullBlockedUsers(tester);
     await tester.pumpAndSettle();
     expect(find.text('黑名单为空'), findsOneWidget);
     expect(sessions.refreshes, 0);
@@ -466,9 +533,12 @@ void _registerPrivacy() {
       );
       await tester.tap(tile('blocked-users-setting'));
       await tester.pumpAndSettle();
+      expect(sessions.resolutions, 0);
+      await pullBlockedUsers(tester);
+      await tester.pumpAndSettle();
       expect(sessions.refreshes, 1);
       expect(api.blockSessions, ['synthetic-0', 'synthetic-1']);
-      expect(find.text(repeat ? '读取失败，重试' : '黑名单为空'), findsOneWidget);
+      expect(find.text(repeat ? '黑名单读取失败，请重试' : '黑名单为空'), findsOneWidget);
     });
   }
   testWidgets('黑名单身份切换后丢弃在途旧名单', (tester) async {
@@ -481,7 +551,10 @@ void _registerPrivacy() {
       tester.element(tile('blocked-users-setting')),
     );
     await tester.tap(tile('blocked-users-setting'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(api.blockSessions, isEmpty);
+    await pullBlockedUsers(tester);
+    expect(api.blockSessions, ['synthetic-0']);
     revision.value++;
     api.blockPending!.complete({'CN583-CTZN2-100000002-2026'});
     await tester.pumpAndSettle();

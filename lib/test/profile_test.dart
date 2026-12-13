@@ -24,14 +24,14 @@ import 'dart:async';
 import '../../chat/test/authentication.dart';
 import 'package:citizen_user/user.dart'
     show
-        FinalizedIdentity,
         FinalizedIdentityResolver,
         CidBusinessDecision,
         CidBusinessGate,
         CidBusinessStatus,
         IdentityBadgeSnapshot,
         IdentityBadgeSnapshotStore,
-        MyIdService;
+        CurrentUser,
+        ProfileHeaderCard;
 
 import 'dart:typed_data';
 
@@ -267,32 +267,6 @@ class _UnregisteredBadgeStore extends _FakeIdentityBadgeSnapshotStore {
       );
 }
 
-class _BackgroundRegistrationResolver extends Fake
-    implements FinalizedIdentityResolver {
-  final pending = Completer<FinalizedIdentity?>();
-  int calls = 0;
-  @override
-  Future<FinalizedIdentity?> resolve() {
-    calls++;
-    return pending.future;
-  }
-}
-
-class _BackgroundRegistrationService extends Fake implements MyIdService {
-  int synchronizations = 0;
-  int accountReads = 0;
-  @override
-  Future<void> synchronizeIdentity(FinalizedIdentity identity) async {
-    synchronizations++;
-  }
-
-  @override
-  Future<List<CitizenWalletStateAccount>> listBindableAccounts() async {
-    accountReads++;
-    return [_testWallet];
-  }
-}
-
 class _VerifiedLocalBadgeStore extends _FakeIdentityBadgeSnapshotStore {
   @override
   Future<IdentityBadgeSnapshot?> readForAccountId(String accountId) async =>
@@ -312,16 +286,22 @@ class _VerifiedLocalBadgeStore extends _FakeIdentityBadgeSnapshotStore {
 }
 
 class _SavedUserCode extends RegistrationStore {
+  String? chainId = 'citizenchain-cn';
+
   @override
-  Future<String?> readUserCode(IdentityBinding binding) async => jsonEncode({
-    'p': 'QR_V1',
-    'k': 3,
-    'b': {
-      'c': binding.cidNumber,
-      'chain_id': 'citizenchain-cn',
-      'genesis_hash': binding.genesisHash,
-    },
-  });
+  Future<String?> readUserCode(IdentityBinding binding) async {
+    final chain = chainId;
+    if (chain == null) return null;
+    return jsonEncode({
+      'p': 'QR_V1',
+      'k': 3,
+      'b': {
+        'c': binding.cidNumber,
+        'chain_id': chain,
+        'genesis_hash': binding.genesisHash,
+      },
+    });
+  }
 }
 
 class _ForbiddenSessionProvider extends FakeSessionProvider {
@@ -334,6 +314,15 @@ class _ForbiddenSessionProvider extends FakeSessionProvider {
   }
 
   @override
+  Future<SquareSession?> ensureSessionForAccountId(
+    String accountId, {
+    bool allowWalletAuthorization = true,
+  }) async {
+    calls++;
+    throw StateError('用户码入口不得建立远端会话');
+  }
+
+  @override
   Future<SquareSessionResolution> resolveSession({bool refresh = false}) async {
     calls++;
     throw StateError('普通进入不得验证远端身份');
@@ -343,11 +332,20 @@ class _ForbiddenSessionProvider extends FakeSessionProvider {
 class _BadgeSessionProvider extends FakeSessionProvider {
   _BadgeSessionProvider(super.session);
 
+  int calls = 0;
+
+  @override
+  Future<SquareSession?> ensureSession() async {
+    calls++;
+    return session;
+  }
+
   @override
   Future<SquareSession?> ensureSessionForAccountId(
     String accountId, {
     bool allowWalletAuthorization = true,
   }) async {
+    calls++;
     expectSync(allowWalletAuthorization, isFalse);
     return session?.accountId == accountId ? session : null;
   }
@@ -426,6 +424,12 @@ class _StaticProfileMediaCache extends CitizenProfileMediaCache {
 class _ConfirmedMembershipSnapshotService implements SubscriptionService {
   int authorizeCalls = 0;
   @override
+  Future<SquareMembershipState?> readDisplay(
+    ServiceUserIdentity user,
+    String accountId,
+  ) async => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -438,25 +442,29 @@ void _registerProfile() {
   });
   _sdkHarness = TestCitizenSdkHarness();
 
-  Future<void> showMyBackground(
+  Future<FakeProfileApi> showMyBackground(
     WidgetTester tester,
     _FakeWallet wallet,
     CurrentUserContext user,
-    _ForbiddenSessionProvider session,
-  ) async {
-    final profile = sampleProfile();
+    _ForbiddenSessionProvider session, {
+    CitizenProfile? cachedProfile,
+    TargetPlatform? platform,
+  }) async {
+    final profile = cachedProfile ?? sampleProfile();
+    final api = FakeProfileApi(profile, throwOnProfile: true);
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
           child: TestLanguageApp(
+            theme: platform == null ? null : ThemeData(platform: platform),
             home: MyTab(
               walletStateReader: wallet.getWalletState,
               currentUserContext: user,
               badgeSnapshotStore: _UnregisteredBadgeStore(),
               profileCache: FakeProfileCache(profile),
-              profileApi: FakeProfileApi(profile, throwOnProfile: true),
+              profileApi: api,
               sessionProvider: session,
               subscriptionService: _ConfirmedMembershipSnapshotService(),
             ),
@@ -465,6 +473,7 @@ void _registerProfile() {
       ),
     );
     await tester.pumpAndSettle();
+    return api;
   }
 
   Future<void> tapBackground(WidgetTester tester) => tester.tapAt(
@@ -472,61 +481,78 @@ void _registerProfile() {
         const Offset(20, 100),
   );
 
-  testWidgets('SDK 确认无默认钱包时，点击背景提示添加钱包', (tester) async {
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('$platform 单击本人头像立即打开完整主页，只读本机', (tester) async {
+      final user = _PendingLocalUser();
+      final sessions = _ForbiddenSessionProvider();
+      final api = await showMyBackground(
+        tester,
+        _FakeWallet(_testWallet),
+        user,
+        sessions,
+        platform: platform,
+        cachedProfile: fixtures.sampleProfile(
+          cidNumber: _cidNumber,
+          displayName: '本机主页资料',
+        ),
+      );
+
+      await tester.tap(find.byType(ProfileAvatar));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(UserProfilePage), findsOneWidget);
+      final header = find.byType(ProfileHeaderCard);
+      expect(header, findsOneWidget);
+      for (final tab in ['posts', 'campaign', 'videos', 'articles']) {
+        expect(find.byKey(ValueKey('profile-tab-$tab')), findsOneWidget);
+      }
+      expect(tester.widget<ProfileHeaderCard>(header).profile, isNull);
+
+      user.pending.complete(await _CachedIdentityCache().resolve());
+      await tester.pumpAndSettle();
+      expect(find.byType(UserProfilePage), findsOneWidget);
+      expect(
+        tester.widget<ProfileHeaderCard>(header).profile?.displayName,
+        '本机主页资料',
+      );
+      expect(sessions.calls, 0);
+      expect(api.calls, 0);
+    });
+  }
+
+  testWidgets('无默认钱包也立即打开本人主页结构', (tester) async {
     final session = _ForbiddenSessionProvider();
-    await showMyBackground(
-      tester,
-      _FakeWallet(null),
-      _UnboundLocalUser(),
-      session,
-    );
+    await showMyBackground(tester, _FakeWallet(null), _UnboundLocalUser(), session);
     await tapBackground(tester);
     await tester.pumpAndSettle();
-    expect(find.textContaining('添加钱包账户'), findsOneWidget);
-    expect(find.byType(UserProfilePage), findsNothing);
+    expect(find.byType(UserProfilePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-tab-posts')), findsOneWidget);
     expect(find.byType(RegisterIdentitySheet), findsNothing);
     expect(session.calls, 0);
   });
 
-  testWidgets('有钱包时背景等待身份，完成后以当前绑定打开本人主页', (tester) async {
+  testWidgets('本人主页先绘制结构，身份回读只更新数据', (tester) async {
     final user = _PendingLocalUser();
     final session = _ForbiddenSessionProvider();
     await showMyBackground(tester, _FakeWallet(_testWallet), user, session);
     await tapBackground(tester);
     await tester.pump();
-    await tapBackground(tester);
-    await tester.pump();
-    expect(find.textContaining('添加钱包账户'), findsNothing);
-    expect(find.byType(UserProfilePage), findsNothing);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(UserProfilePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-tab-posts')), findsOneWidget);
     expect(session.calls, 0);
 
     user.pending.complete(await _CachedIdentityCache().resolve());
     await tester.pumpAndSettle();
-    expect(find.byType(UserProfilePage, skipOffstage: false), findsOneWidget);
+    expect(find.byType(UserProfilePage), findsOneWidget);
     expect(
-      tester.widget<UserProfilePage>(find.byType(UserProfilePage)).cidNumber,
+      tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).cidNumber,
       _cidNumber,
     );
-    expect(session.calls, 1);
-  });
-
-  testWidgets('已有钱包且身份未知时，点击背景停留在当前页', (tester) async {
-    final session = _ForbiddenSessionProvider();
-    await showMyBackground(
-      tester,
-      _FakeWallet(_testWallet),
-      _UnboundLocalUser(),
-      session,
-    );
-    await tapBackground(tester);
-    await tester.pumpAndSettle();
-    expect(find.byType(UserProfilePage), findsNothing);
-    expect(find.byType(RegisterIdentitySheet), findsNothing);
-    expect(find.textContaining('添加钱包账户'), findsNothing);
     expect(session.calls, 0);
   });
 
-  testWidgets('背景读取期间切换默认钱包，迟到的身份不会打开主页', (tester) async {
+  testWidgets('回读身份期间切换默认钱包，旧身份不进入已打开的主页', (tester) async {
     final wallet = _FakeWallet(_testWallet);
     final user = _PendingLocalUser();
     final session = _ForbiddenSessionProvider();
@@ -545,75 +571,23 @@ void _registerProfile() {
     );
     user.pending.complete(await _CachedIdentityCache().resolve());
     await tester.pumpAndSettle();
-    expect(find.byType(UserProfilePage), findsNothing);
+    expect(find.byType(UserProfilePage), findsOneWidget);
+    expect(find.textContaining(_cidNumber), findsNothing);
     expect(find.byType(RegisterIdentitySheet), findsNothing);
-    expect(find.textContaining('添加钱包账户'), findsNothing);
     expect(session.calls, 0);
   });
 
-  testWidgets('未注册点击背景直接打开注册弹窗，连续点击不重复打开且取消不进资料页', (tester) async {
-    final resolver = _BackgroundRegistrationResolver();
-    final registration = _BackgroundRegistrationService();
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: MultiProvider(
-          providers: [
-            Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
-            Provider<MyIdService>.value(value: registration),
-            Provider<FinalizedIdentityResolver>.value(value: resolver),
-            Provider<RegistrationCoordinator>.value(
-              value: RegistrationCoordinator(),
-            ),
-          ],
-          child: TestLanguageApp(
-            home: MyTab(
-              walletStateReader: _FakeWallet(_testWallet).getWalletState,
-              currentUserContext: _UnregisteredLocalUser(),
-              badgeSnapshotStore: _UnregisteredBadgeStore(),
-              profileCache: FakeProfileCache(sampleProfile()),
-              profileApi: FakeProfileApi(sampleProfile()),
-              sessionProvider: _ForbiddenSessionProvider(),
-              subscriptionService: _ConfirmedMembershipSnapshotService(),
-            ),
-          ),
-        ),
-      ),
-    );
+  testWidgets('未注册时点击背景保留主页结构，等待本机身份', (tester) async {
+    final session = _ForbiddenSessionProvider();
+    await showMyBackground(tester, _FakeWallet(_testWallet), _UnregisteredLocalUser(), session);
+    await tapBackground(tester);
     await tester.pumpAndSettle();
-    final background = find.byKey(const ValueKey('my-profile-background'));
-    expect(find.text('匿名访客'), findsNothing);
-    final point = tester.getTopLeft(background) + const Offset(20, 100);
-    await tester.tapAt(point);
-    await tester.pump();
-    await tester.tapAt(point);
-    await tester.pump();
-    expect(resolver.calls, 1);
-    expect(find.text('本地尚未保存身份CID号，请主动刷新身份'), findsNothing);
-    resolver.pending.complete(
-      FinalizedIdentity(
-        accountId: _testWallet.accountId,
-        accountAddress: _testWallet.cc58Address,
-        snapshot: null,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(RegisterIdentitySheet), findsOneWidget);
-    expect(find.byType(UserProfilePage), findsNothing);
-    expect(registration.synchronizations, 1);
-    expect(registration.accountReads, 1);
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
+    expect(find.byType(UserProfilePage), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-tab-posts')), findsOneWidget);
     expect(find.byType(RegisterIdentitySheet), findsNothing);
-    expect(find.byType(UserProfilePage), findsNothing);
-    expect(find.text('本地尚未保存身份CID号，请主动刷新身份'), findsNothing);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox(),
-      ),
-    );
+    expect(session.calls, 0);
   });
+
   testWidgets('本地展示CID绑定尚未恢复仍显示本人资料，分类不抢跑会话', (tester) async {
     final session = _ForbiddenSessionProvider();
     final api = FakeProfileApi(
@@ -673,11 +647,13 @@ void _registerProfile() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final snapshotStore = _FakeIdentityBadgeSnapshotStore();
     final wallet = _testWallet;
+    final codeStore = _SavedUserCode();
+    final sessions = _ForbiddenSessionProvider();
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           Provider<CitizenNetwork>.value(value: testCitizenNetwork),
-          Provider<RegistrationStore>.value(value: _SavedUserCode()),
+          Provider<RegistrationStore>.value(value: codeStore),
         ],
         child: Provider<CitizenSdk>.value(
           value: _sdkHarness.sdk,
@@ -685,10 +661,12 @@ void _registerProfile() {
             theme: AppTheme.lightTheme,
             home: MyTab(
               walletStateReader: _FakeWallet(wallet).getWalletState,
-              currentUserContext: _CachedIdentityCache(),
+              currentUserContext: _CachedIdentityCache(
+                chainId: codeStore.chainId,
+              ),
               badgeSnapshotStore: snapshotStore,
               profileCache: FakeProfileCache(sampleProfile()),
-              sessionProvider: FakeSessionProvider(fakeSession()),
+              sessionProvider: sessions,
               subscriptionService: _ConfirmedMembershipSnapshotService(),
             ),
           ),
@@ -753,11 +731,33 @@ void _registerProfile() {
       closeTo(AppLayout.scaledValue(1), 0.5),
     );
 
+    final sessionCalls = sessions.calls;
     await tester.tap(userCodeButton);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
     expect(find.byType(UserQrPage), findsOneWidget);
     expect(find.widgetWithText(AppBar, '我的用户码'), findsOneWidget);
+    expect(sessions.calls, sessionCalls);
+
+    Navigator.of(tester.element(find.byType(UserQrPage))).pop();
+    await tester.pumpAndSettle();
+    for (final chain in [null, 'different-chain']) {
+      codeStore.chainId = chain;
+      await tester.tap(userCodeButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(UserQrPage), findsNothing);
+      expect(sessions.calls, sessionCalls);
+    }
+
+    codeStore.chainId = 'citizenchain-cn';
+    await tester.tap(profileChevron);
+    await tester.pumpAndSettle();
+    final profileCalls = sessions.calls;
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('用户码'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UserQrPage), findsOneWidget);
+    expect(sessions.calls, profileCalls);
 
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
@@ -767,7 +767,7 @@ void _registerProfile() {
     );
   });
 
-  testWidgets('我的与本人主页共用同一服务端会员结果', (tester) async {
+  testWidgets('我的首次进入与切回零 HTTP、零会话，主动刷新后本人主页复用本机会员数据', (tester) async {
     final user = _CachedIdentityCache(chainId: 'fixture-chain');
     final binding = (await user.resolve())!.binding!;
     final session = SquareSession(
@@ -778,14 +778,25 @@ void _registerProfile() {
       expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       authenticateRequest: fakeMlsRequestHeaders,
     );
-    final response = Completer<http.Response>();
-    var requests = 0;
+    final sessions = _BadgeSessionProvider(session);
+    final requests = <String>[];
     final api = SquareApiClient(
       baseUrl: 'https://fixture.test/api',
       httpClient: MockClient((request) async {
-        expectSync(request.url.path, '/api/membergate');
-        requests++;
-        return response.future;
+        requests.add(request.url.path);
+        final payload = switch (request.url.path) {
+          '/api/membergate' => resourceAuthorizationFixture(level: 'freedom'),
+          '/api/member/subscription' => {
+              'is_ok': true,
+              'subscription': {
+                'level': 'freedom',
+                'paid_until': DateTime.now().millisecondsSinceEpoch + 600000,
+                'renew': true,
+              },
+            },
+          _ => throw StateError('非预期会员请求'),
+        };
+        return http.Response(jsonEncode(payload), 200);
       }),
     );
     addTearDown(api.close);
@@ -806,7 +817,7 @@ void _registerProfile() {
             badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
             profileApi: FakeProfileApi(profile),
             profileCache: FakeProfileCache(profile),
-            sessionProvider: _BadgeSessionProvider(session),
+            sessionProvider: sessions,
             subscriptionService: SubscriptionService(api: api),
             selectedTab: selectedTab,
           ),
@@ -814,19 +825,24 @@ void _registerProfile() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(requests, 0);
+    expect(requests, isEmpty);
+    expect(sessions.calls, 0);
     selectedTab.value = MyTab.tabIndex;
     await tester.pumpAndSettle();
     IdentityBadgeStyle badge() =>
         tester.widget<IdentityBadge>(find.byType(IdentityBadge)).style;
-    expect(requests, 1);
+    expect(requests, isEmpty);
+    expect(sessions.calls, 0);
     expect(badge().color, AppTheme.textTertiary);
-    response.complete(
-      http.Response(
-        jsonEncode(resourceAuthorizationFixture(level: 'freedom')),
-        200,
-      ),
-    );
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(badge().memberLevel, 'freedom');
+    expect(requests, unorderedEquals(['/api/membergate', '/api/member/subscription']));
+    expect(sessions.calls, 1);
+    MembershipAccess.invalidateCitizenAccount(session.accountId);
+    selectedTab.value = 0;
+    await tester.pumpAndSettle();
+    selectedTab.value = MyTab.tabIndex;
     await tester.pumpAndSettle();
     expect(badge().memberLevel, 'freedom');
 
@@ -834,7 +850,8 @@ void _registerProfile() {
     await tester.pumpAndSettle();
     expect(find.byType(UserProfilePage), findsOneWidget);
     expect(badge().memberLevel, 'freedom');
-    expect(requests, 1);
+    expect(requests, hasLength(2));
+    expect(sessions.calls, 1);
   });
 
   testWidgets('我的页面展示公开昵称且钱包改名广播不重复刷新资料', (tester) async {

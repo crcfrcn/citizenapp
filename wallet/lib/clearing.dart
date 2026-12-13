@@ -802,12 +802,10 @@ class _DepositPageState extends State<DepositPage> {
 
 // 填写并执行当前清算行存款提现，按SDK链报价展示费用。 / Fill in and execute the current clearing bank deposit withdrawal, and display the fee according to the SDK chain quotation.
 
-/// 扫码支付清算体系 Step 1 新增:**提现** 清算行主账户 → L3 自持账户。 / Scan the code to pay the clearing system Step 1 New: ** Withdraw cash ** Clearing bank main account → L3 self-held account.
+/// 提现将完整本金转入自持钱包，清算存款承担本金及执行费。 / A withdrawal sends full principal to the wallet and debits principal and fee from the deposit.
 ///
-///
-/// - 调链上 `withdraw(amount)`(call_index 32)。 / - `withdraw(amount)`(call_index 32) on the tuning chain.
-/// - 链上费由 SDK 读取链上报价。 / - The on-chain fee is read by the SDK on-chain quotation.
-/// - 提现前重新核对当前绑定，并向该行节点刷新余额。 / - Recheck the current binding before withdrawing and refresh the balance to the line node.
+/// `withdraw(amount)` 只签到账本金，执行费按 SDK 读取的链上报价预检。 / Only the principal is signed, with the execution fee checked against the SDK quote.
+/// 签名前重新核对当前绑定，并向该行节点刷新存款余额。 / Recheck the bank binding and refresh the deposit balance before signing.
 class WithdrawPage extends StatefulWidget {
   const WithdrawPage({
     super.key,
@@ -982,7 +980,9 @@ class _WithdrawPageState extends State<WithdrawPage> {
       setState(() => _withdrawFeeFen = fees.feeFen);
       final balance = await _withdrawBalance!.refresh();
       if (!mounted) return;
-      if (amountFen > balance) throw StateError('零钱包余额不足');
+      if (amountFen + fees.feeFen > balance) {
+        throw StateError('零钱包余额不足以支付提现本金和手续费');
+      }
       final chain = OnchainClearingBankChain(transactions: sdk);
       final result = await chain.withdraw(
         signerPublicKey: publicKeyBytes,

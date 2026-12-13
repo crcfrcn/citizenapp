@@ -584,6 +584,24 @@ class SquareMembershipState {
 
   /// 有可展示的订阅起止窗口（已支付且起止时间齐备）。 / There is a subscription start and end window that can be displayed (paid and the start and end time is complete).
   bool get hasSubscriptionWindow => active && chargeAt > 0 && paidUntil > 0;
+
+  bool? get displayActive =>
+      active && paidUntil <= DateTime.now().millisecondsSinceEpoch ? null : active;
+
+  /// 展示已保存的会员事实，到期判断使用本机时间。
+  SquareMembershipState forDisplay() {
+    if (displayActive != null) return this;
+    return SquareMembershipState(
+      active: false,
+      paidUntil: paidUntil,
+      memberLevel: memberLevel,
+      subState: subState,
+      chargeAt: chargeAt,
+      plans: plans,
+      usageState: usageState,
+      cleanupAfter: cleanupAfter,
+    );
+  }
 }
 
 class SquareMembershipPlan {
@@ -1842,7 +1860,7 @@ class SubscriptionService {
   );
 
   /// 头像复用同一份服务端授权，查询失败时页面继续显示已有资料。
-  Future<void> refreshAvatarMembership(
+  Future<SquareMembershipState?> refreshAvatarMembership(
     SquareSession? session, {
     required ServiceUserIdentity user,
     required String accountId,
@@ -1851,31 +1869,81 @@ class SubscriptionService {
     if (session == null ||
         session.userIdentity != user ||
         session.accountId != accountId) {
-      return;
+      return null;
     }
     try {
-      await authorizeResources(session, forceRefresh: forceRefresh);
+      return (await load(
+        session,
+        forceRefresh: forceRefresh,
+        recoverPayment: false,
+      )).state;
     } on Object {
-      // 未获得可用授权时，头像保留未知会员语义。
+      return null;
     }
   }
 
-  Future<MemberSubscriptionView> load(SquareSession session) async {
-    final results = await Future.wait([
-      authorizeResources(session, forceRefresh: true),
-      _api.requestAuthenticatedJson('/member/subscription', session),
-      _api.requestAuthenticatedJson('/member/plans', session),
-    ]);
+  static String _displayKey(ServiceUserIdentity user, String accountId) =>
+      'member.display.${jsonEncode([user.toJson(), accountId])}';
+
+  /// 只读当前账户的展示快照。缓存不含会话、订单或支付授权。
+  Future<SquareMembershipState?> readDisplay(
+    ServiceUserIdentity user,
+    String accountId,
+  ) async {
+    try {
+      final store = await SharedPreferences.getInstance();
+      final raw = store.getString(_displayKey(user, accountId));
+      if (raw == null) return null;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final usage = data['usage'];
+      return SquareMembershipState(
+        active: data['active'] as bool,
+        paidUntil: data['paid_until'] as int,
+        memberLevel: data['level'] as String?,
+        subState: data['state'] as String?,
+        chargeAt: data['charge_at'] as int,
+        plans: MembershipApi.decodeMembershipPlans(data['plans']),
+        usageState: usage == null
+            ? null
+            : MembershipApi.decodeMembershipUsage(usage),
+        cleanupAfter: data['cleanup_after'] as int?,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _saveDisplay(
+    SquareSession session,
+    SquareMembershipState state,
+  ) async {
+    try {
+      final store = await SharedPreferences.getInstance();
+      await session.validateCurrent();
+      await store.setString(
+        _displayKey(session.userIdentity, session.accountId),
+        jsonEncode({
+          'active': state.active,
+          'paid_until': state.paidUntil,
+          'level': state.memberLevel,
+          'state': state.subState,
+          'charge_at': state.chargeAt,
+          'plans': [for (final plan in state.plans) plan.toJson()],
+          'usage': state.usageState?.toJson(),
+          'cleanup_after': state.cleanupAfter,
+        }),
+      );
+    } on Object {
+      // 本机写入失败不阻断已通过服务端校验的当前操作。
+    }
+  }
+
+  Future<Map<String, MemberPrice>> loadPrices(SquareSession session) async {
+    final response = await _api.requestAuthenticatedJson('/member/plans', session);
     await session.validateCurrent();
-    final resources = results[0] as SquareResourceAuthorization;
-    final member = results[1] as Map<String, dynamic>;
-    final record = member['subscription'];
-    final pending = member['pending'];
-    final prices = (results[2] as Map<String, dynamic>)['prices'];
-    if (prices is! List ||
-        (record != null && record is! Map<String, dynamic>) ||
-        (pending != null && pending is! Map<String, dynamic>)) {
-      throw const SubscriptionException('平台会员响应无效');
+    final prices = response['prices'];
+    if (prices is! List) {
+      throw const SubscriptionException('平台会员价格无效');
     }
     final byLevel = <String, MemberPrice>{};
     for (final raw in prices) {
@@ -1892,8 +1960,42 @@ class SubscriptionService {
         raw['version'] as int,
       );
     }
+    return byLevel;
+  }
+
+  Future<MemberSubscriptionView> load(
+    SquareSession session, {
+    bool forceRefresh = true,
+    bool recoverPayment = true,
+  }) async {
+    final results = await Future.wait([
+      authorizeResources(session, forceRefresh: forceRefresh),
+      _api.requestAuthenticatedJson('/member/subscription', session),
+    ]);
+    await session.validateCurrent();
+    final resources = results[0] as SquareResourceAuthorization;
+    final member = results[1] as Map<String, dynamic>;
+    final record = member['subscription'];
+    final pending = member['pending'];
+    if ((record != null && record is! Map<String, dynamic>) ||
+        (pending != null && pending is! Map<String, dynamic>)) {
+      throw const SubscriptionException('平台会员响应无效');
+    }
     final state = record as Map<String, dynamic>?;
     final renew = state?['renew'] == true;
+    final display = SquareMembershipState(
+      active: resources.allowed,
+      memberLevel: state?['level'] as String?,
+      subState: state == null ? null : (renew ? 'active' : 'cancelled'),
+      chargeAt: (state?['paid_from'] as int?) ?? 0,
+      paidUntil: (state?['paid_until'] as int?) ?? 0,
+      plans: resources.plans,
+      usageState: resources.usageState,
+      cleanupAfter: resources.cleanupAfter,
+    );
+    await _saveDisplay(session, display);
+    await session.validateCurrent();
+    if (!recoverPayment) return MemberSubscriptionView(display);
     final wallets = citizenPaymentWallets(member['eligible_wallet_accounts']);
     var order = CitizenPayment.read(pending);
     if (order == null) {
@@ -1910,25 +2012,7 @@ class SubscriptionService {
         'accepted': true,
       });
     }
-    return MemberSubscriptionView(
-      SquareMembershipState(
-        active: resources.allowed,
-        memberLevel: state?['level'] as String?,
-        subState: state == null
-            ? null
-            : renew
-            ? 'active'
-            : 'cancelled',
-        chargeAt: (state?['paid_from'] as int?) ?? 0,
-        paidUntil: (state?['paid_until'] as int?) ?? 0,
-        plans: resources.plans,
-        usageState: resources.usageState,
-        cleanupAfter: resources.cleanupAfter,
-      ),
-      byLevel,
-      payment: order,
-      wallets: wallets,
-    );
+    return MemberSubscriptionView(display, payment: order, wallets: wallets);
   }
 
   Future<CitizenPayment?> begin(
@@ -2006,14 +2090,12 @@ class MemberPrice {
 
 class MemberSubscriptionView {
   const MemberSubscriptionView(
-    this.state,
-    this.prices, {
+    this.state, {
     this.payment,
     this.wallets = const [],
   });
 
   final SquareMembershipState state;
-  final Map<String, MemberPrice> prices;
   final CitizenPayment? payment;
   final List<String> wallets;
   bool get hasPending => payment?.terminal == false;
@@ -2085,13 +2167,13 @@ class _MembershipPageState extends State<MembershipPage>
   bool _dependenciesReady = false;
   bool _loading = true, _unregistered = false, _busy = false;
   MembershipUserContext? _currentUser;
-  SquareSession? _memberSession;
-  Map<String, MemberPrice> _prices = {};
+  ServiceUserIdentity? _memberUser;
+  String? _memberAccount;
   CitizenPayment? _payment;
   List<String> _wallets = const [];
   int _generation = 0;
   String? _loadFailure;
-  bool get _canSubscribe => !_loading && _memberSession != null;
+  bool get _canSubscribe => !_loading && _memberUser != null;
   String get _unavailableLabel => _unregistered
       ? '注册后可订阅'
       : _loading
@@ -2130,7 +2212,7 @@ class _MembershipPageState extends State<MembershipPage>
     _accountSecurity = MembershipHost.current.revision(context);
     _accountSecurity?.addListener(_onIdentityChanged);
     _dependenciesReady = true;
-    unawaited(_load());
+    unawaited(_loadLocal());
   }
 
   @override
@@ -2143,8 +2225,8 @@ class _MembershipPageState extends State<MembershipPage>
   void _onIdentityChanged() {
     if (!mounted) return;
     setState(() {
-      _memberSession = null;
-      _prices = {};
+      _memberUser = null;
+      _memberAccount = null;
       _payment = null;
       _wallets = const [];
       _unregistered = false;
@@ -2152,40 +2234,85 @@ class _MembershipPageState extends State<MembershipPage>
       _state = _emptyMembershipState;
       _page = 0;
     });
-    unawaited(_load());
+    unawaited(_loadLocal());
   }
 
   bool _current(int generation) => mounted && generation == _generation;
 
-  Future<void> _load() async {
+  Future<void> _loadLocal() async {
     final generation = ++_generation;
     setState(() {
       _loading = true;
       _loadFailure = null;
     });
     try {
-      final user = await _currentUser?.resolve();
+      final current = await _currentUser?.resolve();
+      final binding = current?.binding;
+      final user = binding?.userIdentity;
+      final account = current?.accountId;
+      final registered =
+          user != null && user.isValid && account == binding?.accountId;
+      final snapshot = registered
+          ? await _subscriptionService.readDisplay(user, account!)
+          : null;
       if (!_current(generation)) return;
-      _unregistered = user?.isUnregistered == true;
-      if (_unregistered) return;
-      final resolution = await _sessionProvider.resolveSession();
-      if (!_current(generation)) return;
-      final session = resolution.session;
-      if (session == null) throw SubscriptionException(resolution.message);
-      final data = await _subscriptionService.load(session);
-      if (!_current(generation)) return;
-      _memberSession = session;
-      _prices = data.prices;
+      setState(() {
+        _unregistered = current?.isUnregistered == true;
+        _memberUser = registered ? user : null;
+        _memberAccount = registered ? account : null;
+        _state = snapshot ?? _emptyMembershipState;
+        _page = _tierIndexOfLevel(_state.memberLevel).toDouble();
+      });
+    } on Object {
+      // 缓存不可读时保留静态卡片，等待用户主动查询。
+    } finally {
+      if (_current(generation)) setState(() => _loading = false);
+    }
+  }
+
+  Future<SquareSession> _resolveMemberSession() async {
+    final resolution = await _sessionProvider.resolveSession();
+    final session = resolution.session;
+    if (session == null ||
+        session.userIdentity != _memberUser ||
+        session.accountId != _memberAccount) {
+      throw SubscriptionException(resolution.message.isEmpty
+          ? '当前公民账户已变化'
+          : resolution.message);
+    }
+    return session;
+  }
+
+  void _applyMemberView(MemberSubscriptionView data) {
+    setState(() {
       _payment = data.payment;
       _wallets = data.wallets;
       if (_state.memberLevel != data.state.memberLevel) {
         _page = _tierIndexOfLevel(data.state.memberLevel).toDouble();
       }
       _state = data.state;
+      _loadFailure = null;
+    });
+  }
+
+  Future<void> _load() async {
+    if (_memberUser == null) {
+      setState(() => _loadFailure = '本机身份暂不可用，请在身份页刷新后重试');
+      return;
+    }
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _loadFailure = null;
+    });
+    try {
+      final session = await _resolveMemberSession();
+      if (!_current(generation)) return;
+      final data = await _subscriptionService.load(session);
+      if (!_current(generation)) return;
+      _applyMemberView(data);
     } on Object {
       if (_current(generation)) {
-        _memberSession = null;
-        _prices = {};
         _loadFailure = '会员状态暂不可用，请重试';
       }
     } finally {
@@ -2195,22 +2322,29 @@ class _MembershipPageState extends State<MembershipPage>
 
   Future<void> _handleAction(String level, _SubscribeAction requested) async {
     await _runMemberRequest((session) async {
+      final generation = _generation;
+      final data = await _subscriptionService.load(session);
+      if (!_current(generation)) return false;
+      _applyMemberView(data);
+      if (_actionFor(data.state.forDisplay(), level) != requested) return false;
       if (requested == _SubscribeAction.cancel) {
         await _subscriptionService.cancel(session);
-        return;
+        return true;
       }
       if (_payment case final payment? when !payment.terminal) {
         if (payment.canPay) await _pay(session, payment);
-        return;
+        return payment.canPay;
       }
-      final price = _prices[level];
+      final price = (await _subscriptionService.loadPrices(session))[level];
+      if (!_current(generation)) return false;
       if (price == null) {
         throw const SubscriptionException('当前平台价格尚未发布');
       }
       final order = await _subscriptionService.begin(session, level, price);
-      if (mounted && order != null && order.canPay) {
+      if (_current(generation) && order != null && order.canPay) {
         await _pay(session, order);
       }
+      return true;
     });
   }
 
@@ -2231,18 +2365,26 @@ class _MembershipPageState extends State<MembershipPage>
   }
 
   Future<void> _runMemberRequest(
-    Future<void> Function(SquareSession) submit,
+    Future<bool> Function(SquareSession) submit,
   ) async {
-    final session = _memberSession;
-    if (_busy || session == null || !_canSubscribe) return;
+    if (_busy || !_canSubscribe) return;
     final generation = _generation;
     setState(() => _busy = true);
     try {
-      await submit(session);
-      if (mounted && _current(generation)) {
+      final session = await _resolveMemberSession();
+      if (!_current(generation)) return;
+      if (await submit(session) && mounted && _current(generation)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('已提交办理')),
         );
+        try {
+          final view = await _subscriptionService.load(session);
+          if (_current(generation)) _applyMemberView(view);
+        } on Object {
+          if (_current(generation)) {
+            setState(() => _loadFailure = '会员状态暂不可用，请重试');
+          }
+        }
       }
     } on Object catch (error) {
       if (mounted && _current(generation)) {
@@ -2255,7 +2397,6 @@ class _MembershipPageState extends State<MembershipPage>
     } finally {
       if (_current(generation)) {
         setState(() => _busy = false);
-        await _load();
       }
     }
   }
@@ -2318,7 +2459,7 @@ class _MembershipPageState extends State<MembershipPage>
   @override
   Widget build(BuildContext context) {
     // 三张套餐卡始终显示；未注册入口放在标题栏，加载状态不替换卡片。 / Three package cards are always displayed; the unregistered entrance is placed in the title bar, and the loading status does not replace the card.
-    // 展示只消费本机缓存，订阅按钮触发最新链上状态与价格校验。
+    // 展示只消费本机缓存，订阅按钮向服务端查询最新状态和报价。
     return Scaffold(
       appBar: AppBar(
         title: Text(Language.of(context).uiMemberSubscription),
@@ -2331,6 +2472,7 @@ class _MembershipPageState extends State<MembershipPage>
                 onPressed: () async {
                   if (await MembershipHost.current.register(context) &&
                       mounted) {
+                    await _loadLocal();
                     await _load();
                   }
                 },
@@ -2352,7 +2494,7 @@ class _MembershipPageState extends State<MembershipPage>
   }
 
   Widget _buildBody() {
-    final state = _state;
+    final state = _state.forDisplay();
     // 卡片身份来自固定三档；服务端缺档只让该档权益未知，不能删除卡片。 / The identity of the card comes from the fixed three files; the missing file on the server side only makes the rights and interests of the file unknown, and the card cannot be deleted.
     _cardCount = _tierOrder.length;
     final size = MediaQuery.of(context).size;
@@ -2399,7 +2541,10 @@ class _MembershipPageState extends State<MembershipPage>
                 onPressed: _busy || !_canSubscribe || order.terminal
                     ? null
                     : order.canPay
-                    ? () => _runMemberRequest((session) => _pay(session, order))
+                    ? () => _runMemberRequest((session) async {
+                        await _pay(session, order);
+                        return true;
+                      })
                     : _load,
                 child: Text(order.canPay ? '继续付款' : order.statusLabel),
               ),
@@ -2407,9 +2552,10 @@ class _MembershipPageState extends State<MembershipPage>
                 TextButton(
                   onPressed: _busy || !_canSubscribe
                       ? null
-                      : () => _runMemberRequest(
-                          (session) => _subscriptionService.withdraw(session, order.id),
-                        ),
+                      : () => _runMemberRequest((session) async {
+                          await _subscriptionService.withdraw(session, order.id);
+                          return true;
+                        }),
                   child: const Text('撤回待办'),
                 ),
             ],
@@ -2478,7 +2624,6 @@ class _MembershipPageState extends State<MembershipPage>
     required double cardHeight,
     required double peek,
   }) {
-    final detailPriceFen = _prices[level]?.fen;
     final off = index - _page;
     final absOff = off.abs();
     final scale = (1.0 - 0.16 * absOff).clamp(0.68, 1.0);
@@ -2503,7 +2648,7 @@ class _MembershipPageState extends State<MembershipPage>
               unavailableLabel: unavailableLabel,
               busy: _busy,
               onTapAction: () => _handleAction(level, _actionFor(state, level)),
-              onViewDetail: () => _openDetail(level, plan, detailPriceFen, state),
+              onViewDetail: () => _openDetail(level, plan, priceFen, state),
               elevated: isFront,
             ),
           ),
@@ -3786,187 +3931,156 @@ final class AvatarMemberLevel {
   }
 }
 
-typedef _AvatarSample = ({AvatarMemberLevel fact, int expires});
-typedef _AvatarTarget = ({ServiceUserIdentity? key, int expires});
-
-/// 短期展示缓存；旧会话和过期颜色都不能参与后续展示。
+/// 头像只显示最后一次已确认的本机档位，查询由用户操作发起。
 final class AvatarMemberLevels extends ChangeNotifier {
   AvatarMemberLevels({SquareApiClient Function()? client})
     : _client = client ?? SquareApiClient.new;
 
   final SquareApiClient Function() _client;
-  final _clock = Stopwatch()..start();
-  final _facts = <ServiceUserIdentity, _AvatarSample>{};
-  final _cardKeys = <String, _AvatarTarget>{};
+  final _snapshots =
+      <(ServiceUserIdentity, String), Map<ServiceUserIdentity, AvatarMemberLevel>>{};
   final _pending = <ServiceUserIdentity>{};
-  final _unresolved = <String>{};
   SquareSession? _viewer;
-  Timer? _expiry;
-  bool _working = false;
+  Future<void>? _flight;
+  Future<void> _writes = Future<void>.value();
   int _generation = 0;
+  bool _disposed = false;
+
+  String _key((ServiceUserIdentity, String) owner) =>
+      'member.avatar.${jsonEncode([owner.$1.toJson(), owner.$2])}';
+
+  Future<void> restore(ServiceUserIdentity viewer, String accountId) async {
+    final owner = (viewer, accountId);
+    if (_disposed || _snapshots.containsKey(owner)) return;
+    try {
+      final store = await SharedPreferences.getInstance();
+      final raw = store.getString(_key(owner));
+      final facts = <ServiceUserIdentity, AvatarMemberLevel>{};
+      if (raw != null) {
+        for (final value in jsonDecode(raw) as List) {
+          final row = value as Map<String, dynamic>;
+          final target = ServiceUserIdentity.fromJson(row['target']);
+          final fact = AvatarMemberLevel._decode(row);
+          if (target != null && fact.status != AvatarMemberStatus.unknown) {
+            facts[target] = fact;
+          }
+        }
+      }
+      if (!_disposed) _snapshots.putIfAbsent(owner, () => facts);
+    } on Object {
+      // 快照不可读时等待下一次本机读取或主动查询。
+    }
+  }
+
+  AvatarMemberLevel? view(
+    ServiceUserIdentity viewer,
+    String accountId,
+    ServiceUserIdentity target,
+  ) => _snapshots[(viewer, accountId)]?[target];
 
   void invalidate(String accountId) {
-    if (_viewer?.accountId != accountId) return;
-    _reset(null);
-    scheduleMicrotask(notifyListeners);
+    if (_viewer?.accountId == accountId) _reset(null);
   }
 
   void _reset(SquareSession? viewer) {
     _generation++;
     _viewer = viewer;
-    _facts.clear();
-    _cardKeys.clear();
     _pending.clear();
-    _unresolved.clear();
-    _expiry?.cancel();
-    _working = false;
+    _flight = null;
   }
 
-  AvatarMemberLevel? view(
-    SquareSession viewer, {
-    ServiceUserIdentity? target,
-    String? scopedCid,
-  }) {
-    if (!viewer.isUsable) return null;
+  Future<void> refresh(
+    SquareSession viewer,
+    Iterable<ServiceUserIdentity> targets,
+  ) async {
+    if (_disposed || !viewer.isUsable) return;
+    final keys = targets.where((target) => target.isValid).toSet();
+    if (keys.isEmpty) return;
     final current = _viewer;
     if (current == null || !MembershipAccess._sameSession(current, viewer)) {
       _reset(viewer);
     }
-    final now = _clock.elapsedMilliseconds;
-    if (target == null && scopedCid != null) {
-      final candidate = ServiceUserIdentity(
-        cidNumber: scopedCid,
-        chainId: viewer.userIdentity.chainId,
-        genesisHash: viewer.userIdentity.genesisHash,
-      );
-      if (!candidate.isValid) return null;
-      final row = _cardKeys[scopedCid];
-      if (row == null || row.expires <= now) {
-        if (_unresolved.length < 128) _unresolved.add(scopedCid);
-        _kick();
-        return null;
-      }
-      target = row.key;
-    }
-    if (target == null || !target.isValid) return null;
-    final fact = _facts[target];
-    if (fact != null && fact.expires > now) return fact.fact;
-    if (_pending.length < 128) _pending.add(target);
-    _kick();
-    return null;
-  }
-
-  void _kick() {
-    final viewer = _viewer;
-    if (_working || viewer == null || (_pending.isEmpty && _unresolved.isEmpty)) {
-      return;
-    }
-    _working = true;
+    _pending.addAll(keys);
+    final existing = _flight;
+    if (existing != null) return existing;
     final generation = _generation;
-    scheduleMicrotask(() => unawaited(_load(viewer, generation)));
+    late final Future<void> task;
+    task = _load(viewer, generation).whenComplete(() {
+      if (identical(_flight, task)) _flight = null;
+    });
+    _flight = task;
+    return task;
   }
 
   Future<void> _load(SquareSession viewer, int generation) async {
-    if (generation != _generation) return;
-    final keys = _pending.take(32).toSet();
-    final unresolved = _unresolved.take(8).toSet();
     final client = _client();
     try {
-      // 仅持有裸 CID 的调用必须先取得当前服务确认过的目标身份。
-      await Future.wait(
-        unresolved.map((cid) async {
-          ServiceUserIdentity? target;
-          try {
-            final card = await client.fetchUserCard(
-              cidNumber: cid,
-              session: viewer,
-            );
-            target = card.userIdentity;
-          } on Object {
-            // 查不到目标时维持未知。
-          }
-          if (generation == _generation) {
-            _cardKeys[cid] = (
-              key: target,
-              expires:
-                  _clock.elapsedMilliseconds + (target == null ? 15000 : 60000),
-            );
-            if (target != null) _pending.add(target);
-          }
-        }),
-      );
-      if (generation != _generation) return;
-      final began = _clock.elapsedMilliseconds;
-      if (keys.isNotEmpty) {
+      while (generation == _generation && _pending.isNotEmpty) {
+        final keys = _pending.take(32).toSet();
         final levels = await client.fetchAvatarMemberLevels(viewer, keys);
         if (generation != _generation) return;
-        final now = _clock.elapsedMilliseconds;
-        for (final entry in levels.entries) {
-          final fact = entry.value;
-          final expiry = began + fact.validForMs;
-          _facts[entry.key] =
-              fact.status == AvatarMemberStatus.unknown || expiry <= now
-              ? (
-                  fact: const AvatarMemberLevel(
-                    AvatarMemberStatus.unknown,
-                    null,
-                    0,
-                  ),
-                  expires: now + 15000,
-                )
-              : (fact: fact, expires: expiry);
-        }
+        final write = _writes.then((_) => _save(viewer, generation, levels));
+        _writes = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+        await write;
+        if (generation != _generation) return;
+        _pending.removeAll(keys);
       }
     } on Object {
-      if (generation == _generation) {
-        final retryAt = _clock.elapsedMilliseconds + 15000;
-        for (final target in keys) {
-          _facts[target] = (
-            fact: const AvatarMemberLevel(AvatarMemberStatus.unknown, null, 0),
-            expires: retryAt,
-          );
-        }
-      }
+      // 请求或落盘失败保留上一次确认的本机档位。
+      if (generation == _generation) _pending.clear();
     } finally {
       client.close();
-      if (generation == _generation) {
-        _pending.removeAll(keys);
-        _unresolved.removeAll(unresolved);
-        while (_facts.length > 512) {
-          _facts.remove(_facts.keys.first);
-        }
-        while (_cardKeys.length > 512) {
-          _cardKeys.remove(_cardKeys.keys.first);
-        }
-        _working = false;
-        _scheduleExpiry();
-        notifyListeners();
-        _kick();
-      }
     }
   }
 
-  void _scheduleExpiry() {
-    _expiry?.cancel();
-    final now = _clock.elapsedMilliseconds;
-    final upcoming = [
-      for (final value in _facts.values) value.expires,
-      for (final value in _cardKeys.values) value.expires,
-    ].where((deadline) => deadline > now);
-    if (upcoming.isEmpty) return;
-    final next = upcoming.reduce(min);
-    _expiry = Timer(Duration(milliseconds: next - now), () {
-      final now = _clock.elapsedMilliseconds;
-      _facts.removeWhere((_, value) => value.expires <= now);
-      _cardKeys.removeWhere((_, value) => value.expires <= now);
-      _scheduleExpiry();
-      notifyListeners();
-    });
+  Future<void> _save(
+    SquareSession viewer,
+    int generation,
+    Map<ServiceUserIdentity, AvatarMemberLevel> levels,
+  ) async {
+    final owner = (viewer.userIdentity, viewer.accountId);
+    final confirmed = Map.of(levels)
+      ..removeWhere((_, value) => value.status == AvatarMemberStatus.unknown);
+    if (confirmed.isEmpty) return;
+    await restore(owner.$1, owner.$2);
+    final store = await SharedPreferences.getInstance();
+    await viewer.validateCurrent();
+    if (generation != _generation) return;
+    final previous = store.getString(_key(owner));
+    final next = {...?_snapshots[owner], ...confirmed};
+    try {
+      final saved = await store.setString(
+        _key(owner),
+        jsonEncode([
+          for (final entry in next.entries)
+            {
+              'target': entry.key.toJson(),
+              'status': entry.value.status.name,
+              'level': entry.value.level,
+              'valid_for_ms': entry.value.validForMs,
+            },
+        ]),
+      );
+      if (!saved) throw StateError('头像档位快照保存失败');
+    } on Object {
+      // SharedPreferences 在平台回执前先更新内存，恢复上一份已确认记录。
+      if (previous == null) {
+        await store.remove(_key(owner));
+      } else {
+        await store.setString(_key(owner), previous);
+      }
+      rethrow;
+    }
+    if (_disposed) return;
+    _snapshots[owner] = next;
+    if (generation == _generation) notifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _reset(null);
+    _snapshots.clear();
     super.dispose();
   }
 }
