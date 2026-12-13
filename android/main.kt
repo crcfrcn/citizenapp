@@ -964,6 +964,24 @@ internal class SdkSessionHandoff private constructor(
 
 }
 
+// 签名结果仅交付两端约定的公开字段。
+object SigningOutcomeMessage {
+    fun encode(outcome: CitizenSigningOutcome): Map<String, Any> {
+        val account = mapOf("accountId" to outcome.accountId(), "payloadHash" to outcome.payloadHash())
+        return when (outcome) {
+            is CitizenSigningOutcome.Completed -> account + ("signature" to outcome.signature.bytes())
+            is CitizenSigningOutcome.ExternalPending -> account + mapOf(
+                "transport" to when (outcome.transport) {
+                    CitizenExternalSignerTransport.QR_V1 -> "qrV1"
+                },
+                "expiresAt" to outcome.expiresAt,
+                "sessionId" to outcome.sessionId,
+                "transportRequest" to outcome.transportRequest,
+            )
+        }
+    }
+}
+
 private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity, engine: FlutterEngine) : DefaultLifecycleObserver {
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newCachedThreadPool()
@@ -1544,6 +1562,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         is List<*>->value.map {wire(it)}
         is Map<*,*>->value.entries.associate {it.key.toString() to wire(it.value)}
         is CitizenSignature->value.bytes()
+        is CitizenSigningOutcome -> SigningOutcomeMessage.encode(value)
         is CitizenExecution -> mapOf(
             "status" to wire(value.status),
             "block" to wire(value.block),
@@ -1582,7 +1601,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         )
         else->{
             val name=value.javaClass.simpleName
-            require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","ExternalPending","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
+            require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
             val getters=value.javaClass.methods.filter {Modifier.isPublic(it.modifiers)&&!it.isSynthetic&&it.parameterCount==0&&it.name!="getClass"&&it.returnType!=Void.TYPE&&(it.name.startsWith("get")||it.name.startsWith("is")||it.name in setOf("hash","accountId","parentHash","stateRoot","extrinsicsRoot","digest","extrinsics","metadata","database","masterAccountId","activeAccountId","accountIds","removedAccountIds","payloadHash","signature","signerAccountId","currentAccountId","currentAccountSignature","callDataHash","sourceAccountId","transactionHash","replacementHash","luminance","reviewPayload","currentAccountSignature"))}
             val map=getters.associate {m->val raw=if(m.name.startsWith("get"))m.name.substring(3) else m.name;val key=if(raw.take(2).all {it.isUpperCase()})raw else raw.replaceFirstChar {it.lowercase()};key to wire(m.invoke(value))}.toMutableMap();map["_type"]=name.replaceFirstChar {it.lowercase()};map
         }

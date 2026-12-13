@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C6A70003000000000000000A /* signing_outcome.json in Resources */ = {isa = PBXBuildFile; fileRef = C6A70003000000000000000B /* signing_outcome.json */; };
 		6A1C27010000000000000094 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 6A1C27010000000000000093 /* InfoPlist.xcstrings */; };
 		0D4CF3ABD4CE98879E36D87F /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ECD81E79F57495B7E629D0D4 /* Pods_Runner.framework */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -62,6 +63,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		C6A70003000000000000000B /* signing_outcome.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ../system/test/signing_outcome.json; sourceTree = SOURCE_ROOT; };
 		0ACD2258271A798450AB896B /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		0FB2469DDD06B133A02A3CD1 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
@@ -374,6 +376,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C6A70003000000000000000A /* signing_outcome.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

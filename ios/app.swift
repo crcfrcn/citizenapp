@@ -1315,11 +1315,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case let value as CitizenQRSigned: return try wire(value.document)
     case let value as CitizenTransactionExecution:
       switch value { case .completed(let result): return try wire(result); case .externalSigningPending(let result): return try wire(result) }
-    case let value as CitizenSigningOutcome:
-      switch value {
-      case .completed(let account, let hash, let signature): return try wire(["accountId": account, "payloadHash": hash, "signature": signature] as [String: Any])
-      case .externalPending(let account, let hash, let transport, let expires, let session, let request): return try wire(["accountId": account, "payloadHash": hash, "transport": transport, "expiresAt": expires, "sessionId": session, "transportRequest": request] as [String: Any])
-      }
+    case let value as CitizenSigningOutcome: return try signingOutcomeMessage(value)
     case let value as CitizenQRAuthorization:
       return try wire(["reason": value.reason, "genesisHash": value.genesisHash as Any,
         "cidNumber": value.cidNumber as Any, "currentAccountId": value.currentAccountID as Any,
@@ -1364,6 +1360,36 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     }
     return result
   }
+}
+
+// 签名结果仅交付两端约定的公开字段。
+func signingOutcomeMessage(_ outcome: CitizenSigningOutcome) throws -> [String: Any] {
+  switch outcome {
+  case .completed(let account, let hash, let signature):
+    return completedSigningMessage(account: account, hash: hash, signature: signature.bytes)
+  case .externalPending(let account, let hash, let transport, let expires, let session, let request):
+    let transportName: String
+    switch transport {
+    case .qrV1: transportName = "qrV1"
+    @unknown default: throw CitizenSDKError(.integrity, "Unknown signing transport")
+    }
+    return [
+      "accountId": FlutterStandardTypedData(bytes: account),
+      "payloadHash": FlutterStandardTypedData(bytes: hash),
+      "transport": transportName,
+      "expiresAt": String(expires),
+      "sessionId": session,
+      "transportRequest": request,
+    ]
+  }
+}
+
+func completedSigningMessage(account: Data, hash: Data, signature: Data) -> [String: Any] {
+  [
+    "accountId": FlutterStandardTypedData(bytes: account),
+    "payloadHash": FlutterStandardTypedData(bytes: hash),
+    "signature": FlutterStandardTypedData(bytes: signature),
+  ]
 }
 
 private final class CitizenAppSdkTexture: NSObject, FlutterTexture {

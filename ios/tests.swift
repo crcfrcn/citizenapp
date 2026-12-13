@@ -10,6 +10,43 @@ import CitizenSDK
 @testable import Runner
 
 class RunnerTests: XCTestCase {
+  func testSigningOutcomeMatchesSharedContract() throws {
+    let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "signing_outcome", withExtension: "json"))
+    let cases = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+    XCTAssertEqual(cases.count, 3)
+
+    func bytes(_ value: Any?) throws -> Data {
+      let spec = try XCTUnwrap(value as? [String: Int])
+      let byte = try XCTUnwrap(spec["byte"].flatMap(UInt8.init(exactly:)))
+      return Data(repeating: byte, count: try XCTUnwrap(spec["length"]))
+    }
+
+    for vector in cases {
+      let fields = try XCTUnwrap(vector["fields"] as? [String: Any])
+      let account = try bytes(fields["accountId"])
+      let hash = try bytes(fields["payloadHash"])
+      let result: [String: Any]
+      if let signature = fields["signature"] {
+        result = completedSigningMessage(account: account, hash: hash, signature: try bytes(signature))
+      } else {
+        result = try signingOutcomeMessage(.externalPending(
+          accountID: account, payloadHash: hash, transport: .qrV1,
+          expiresAt: try XCTUnwrap((fields["expiresAt"] as? String).flatMap { UInt64($0) }),
+          sessionID: try XCTUnwrap(fields["sessionId"] as? String),
+          transportRequest: try XCTUnwrap(fields["transportRequest"] as? String)
+        ))
+      }
+      XCTAssertEqual(Set(result.keys), Set(fields.keys))
+      for (key, expected) in fields {
+        if let text = expected as? String {
+          XCTAssertEqual(result[key] as? String, text, key)
+        } else {
+          XCTAssertEqual((result[key] as? FlutterStandardTypedData)?.data, try bytes(expected), key)
+        }
+      }
+    }
+  }
+
   func testSdkPublicResourcesAndPurposeStayOwnedBySdk() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("sdk-contract-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

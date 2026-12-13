@@ -1,0 +1,50 @@
+[
+  {
+    "fields": {
+      "accountId": {
+        "byte": 17,
+        "length": 32
+      },
+      "payloadHash": {
+        "byte": 34,
+        "length": 32
+      },
+      "signature": {
+        "byte": 51,
+        "length": 64
+      }
+    }
+  },
+  {
+    "fields": {
+      "accountId": {
+        "byte": 17,
+        "length": 32
+      },
+      "payloadHash": {
+        "byte": 34,
+        "length": 32
+      },
+      "signature": {
+        "byte": 51,
+        "length": 5261
+      }
+    }
+  },
+  {
+    "fields": {
+      "accountId": {
+        "byte": 17,
+        "length": 32
+      },
+      "payloadHash": {
+        "byte": 34,
+        "length": 32
+      },
+      "transport": "qrV1",
+      "expiresAt": "2000000000",
+      "sessionId": "synthetic-sign-session",
+      "transportRequest": "synthetic-qr-request"
+    }
+  }
+]

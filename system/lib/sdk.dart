@@ -5025,21 +5025,46 @@ CitizenWalletInputValidation _readValidation(Object? raw) {
 
 CitizenSigningOutcome _readSigning(Object? raw) {
   final v = _map(raw);
-  final account = _hexText(v['accountId']), hash = _hexText(v['payloadHash']);
-  if (v['signature'] != null) {
+  final account = v['accountId'], hash = v['payloadHash'];
+  if (account is! Uint8List ||
+      account.length != 32 ||
+      hash is! Uint8List ||
+      hash.length != 32) {
+    throw const FormatException('签名结果账户或摘要无效');
+  }
+  final signature = v['signature'];
+  if (v.containsKey('signature')) {
+    if (v.length != 3 ||
+        signature is! Uint8List ||
+        (signature.length != 64 && signature.length != 5261)) {
+      throw const FormatException('已完成签名结果无效');
+    }
     return CitizenSigningCompleted(
-      accountId: account,
-      payloadHash: hash,
-      signature: _bytes(v['signature']),
+      accountId: _payloadHex(account),
+      payloadHash: _payloadHex(hash),
+      signature: signature,
     );
   }
+  final expiry = v['expiresAt'],
+      session = v['sessionId'],
+      request = v['transportRequest'];
+  if (v.length != 6 ||
+      v['transport'] != CitizenExternalSignerTransport.qrV1.name ||
+      expiry is! String ||
+      !RegExp(r'^[0-9]+$').hasMatch(expiry) ||
+      session is! String ||
+      session.isEmpty ||
+      request is! String ||
+      request.isEmpty) {
+    throw const FormatException('待处理冷签结果无效');
+  }
   return CitizenExternalSigningPending(
-    accountId: account,
-    payloadHash: hash,
+    accountId: _payloadHex(account),
+    payloadHash: _payloadHex(hash),
     transport: CitizenExternalSignerTransport.qrV1,
-    expiresAt: _big(v['expiresAt']),
-    sessionId: v['sessionId'] as String,
-    transportRequest: v['transportRequest'] as String,
+    expiresAt: BigInt.parse(expiry),
+    sessionId: session,
+    transportRequest: request,
   );
 }
 

@@ -1953,20 +1953,20 @@ class TestSdkBoundary {
           'deleteWalletWideKey': value.deleteWalletWideKey,
         });
       case CitizenSigningCompleted():
-        return map({
-          'accountId': id(value.accountId),
-          'payloadHash': id(value.payloadHash),
+        return {
+          'accountId': citizenAccountIdBytes(value.accountId),
+          'payloadHash': citizenAccountIdBytes(value.payloadHash),
           'signature': value.signature,
-        });
+        };
       case CitizenExternalSigningPending():
-        return map({
-          'accountId': id(value.accountId),
-          'payloadHash': id(value.payloadHash),
-          'transport': value.transport,
-          'expiresAt': value.expiresAt,
+        return {
+          'accountId': citizenAccountIdBytes(value.accountId),
+          'payloadHash': citizenAccountIdBytes(value.payloadHash),
+          'transport': value.transport.name,
+          'expiresAt': value.expiresAt.toString(),
           'sessionId': value.sessionId,
           'transportRequest': value.transportRequest,
-        });
+        };
       case CitizenBlockRef():
         return map({
           'hash': id(value.hash),

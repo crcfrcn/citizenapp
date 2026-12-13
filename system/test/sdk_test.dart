@@ -6,13 +6,163 @@ import 'dart:convert';
 import 'package:citizen_system/sdk.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
+import './fixture.dart';
 import './sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('transport', _registerTransport);
   _registerWalletInspectionDiagnostics();
+  _registerSigningOutcomeContract();
   group('chain status backoff', _registerChainStatusBackoff);
+}
+
+void _registerSigningOutcomeContract() {
+  test('同一签名契约解码两类结果，拒绝缺字段、混用字段及未知传输', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const methodChannel = MethodChannel('citizenapp/sdk');
+    const eventChannel = MethodChannel('citizenapp/sdk/events');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final cases = jsonDecode(
+      fixtureFile('citizen_system', 'signing_outcome.json').readAsStringSync(),
+    ) as List;
+    Object? decodeField(Object? value) {
+      if (value is! Map) return value;
+      final length = value['length'] as int;
+      return Uint8List(length)..fillRange(0, length, value['byte'] as int);
+    }
+
+    final samples = [
+      for (final sample in cases)
+        (sample['fields'] as Map<String, dynamic>).map(
+          (key, value) => MapEntry(key, decodeField(value)),
+        ),
+    ];
+    expect(samples, hasLength(3));
+
+    var response = samples.first;
+    messenger.setMockMethodCallHandler(eventChannel, (_) async => null);
+    messenger.setMockMethodCallHandler(methodChannel, (call) async {
+      switch (call.method) {
+        case 'catalog':
+          return {
+            'countries': <Object>[],
+            'defaultAccountDerivation':
+                CitizenAccountDerivation.values.first.value,
+          };
+        case 'open':
+          return {
+            'storageScope': 'test-${'1' * 64}/legacy',
+            'lifecycle': 'running',
+          };
+        case 'close':
+          return null;
+        case 'operation':
+          final args = call.arguments as Map;
+          scheduleMicrotask(() {
+            unawaited(
+              messenger.handlePlatformMessage(
+                eventChannel.name,
+                const StandardMethodCodec().encodeSuccessEnvelope({
+                  'session': args['session'],
+                  'request': args['request'],
+                  'type': 'operation',
+                  'value': response,
+                }),
+                null,
+              ),
+            );
+          });
+          return args['request'];
+      }
+      throw UnsupportedError(call.method);
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(methodChannel, null);
+      messenger.setMockMethodCallHandler(eventChannel, null);
+    });
+    final sdk = await CitizenSdk.open(
+      modules: CitizenSdkModules.wallet,
+      network: CitizenNetwork.fromConfiguration(
+        'CN',
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'id': 'test',
+              'properties': {'genesisHash': '0x${'1' * 64}'},
+            }),
+          ),
+        ),
+      ),
+    );
+    addTearDown(sdk.close);
+    final intent = CitizenSigningIntent(
+      accountId: '0x${'11' * 32}',
+      payload: Uint8List(1),
+      transform: CitizenSigningTransform.raw(),
+      externalSignerTransport: CitizenExternalSignerTransport.qrV1,
+      opaqueAction: 0x0400,
+      ttlSeconds: 60,
+    );
+
+    for (final sample in samples.take(2)) {
+      response = sample;
+      final completed =
+          await sdk.beginSigning(intent).result as CitizenSigningCompleted;
+      final consumed = await sdk
+          .consumeExternalSignature(
+            sessionId: 'synthetic-session',
+            response: 'synthetic-response',
+          )
+          .result;
+      expect(completed.accountId, intent.accountId);
+      expect(completed.payloadHash, '0x${'22' * 32}');
+      expect(completed.signature, sample['signature']);
+      expect(consumed.signature, completed.signature);
+    }
+
+    final pendingSample = samples.last;
+    response = pendingSample;
+    final pending =
+        await sdk.beginSigning(intent).result as CitizenExternalSigningPending;
+    expect(pending.accountId, intent.accountId);
+    expect(pending.payloadHash, '0x${'22' * 32}');
+    expect(pending.transport, CitizenExternalSignerTransport.qrV1);
+    expect(
+      pending.expiresAt,
+      BigInt.parse(pendingSample['expiresAt'] as String),
+    );
+    expect(pending.sessionId, pendingSample['sessionId']);
+    expect(pending.transportRequest, pendingSample['transportRequest']);
+    final integrity = throwsA(
+      isA<CitizenSdkException>().having(
+        (error) => error.code,
+        'code',
+        CitizenSdkErrorCode.integrity,
+      ),
+    );
+    await expectLater(
+      sdk
+          .consumeExternalSignature(
+            sessionId: pending.sessionId,
+            response: 'synthetic-response',
+          )
+          .result,
+      integrity,
+    );
+
+    for (final invalid in [
+      {...pendingSample, 'transport': 'unknown'},
+      {...pendingSample, 'expiresAt': 2000000000},
+      {...pendingSample, 'signature': samples.first['signature']},
+      {...pendingSample}..remove('sessionId'),
+      {...samples.first, 'accountId': intent.accountId},
+    ]) {
+      response = invalid;
+      await expectLater(sdk.beginSigning(intent).result, integrity);
+    }
+  });
 }
 
 void _registerWalletInspectionDiagnostics() {

@@ -35,6 +35,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
+import org.citizen.sdk.CitizenExternalSignerTransport
+import org.citizen.sdk.CitizenSignature
+import org.citizen.sdk.CitizenSigningOutcome
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -185,6 +188,39 @@ class SquareMediaChannelInstrumentedTest {
 /** 只操作已有隔离账户的页面；不输入账户、金额、身份凭据，不发送或提交。 / Only operate the page with the quarantined account; do not enter the account, amount, identity credentials, do not send or submit. */
 @RunWith(AndroidJUnit4::class)
 class AppFlowInstrumentedTest {
+    @Test fun signingOutcomeMatchesSharedContract() {
+        val vectors = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("signing_outcome.json").bufferedReader().use { JSONArray(it.readText()) }
+
+        fun bytes(spec: JSONObject): ByteArray =
+            ByteArray(spec.getInt("length")) { spec.getInt("byte").toByte() }
+
+        assertEquals(3, vectors.length())
+        for (index in 0 until vectors.length()) {
+            val fields = vectors.getJSONObject(index).getJSONObject("fields")
+            val account = bytes(fields.getJSONObject("accountId"))
+            val hash = bytes(fields.getJSONObject("payloadHash"))
+            val outcome = if (fields.has("signature")) {
+                CitizenSigningOutcome.Completed(account, hash, CitizenSignature(bytes(fields.getJSONObject("signature"))))
+            } else {
+                CitizenSigningOutcome.ExternalPending(
+                    account, hash, CitizenExternalSignerTransport.QR_V1,
+                    fields.getString("expiresAt"), fields.getString("sessionId"), fields.getString("transportRequest"),
+                )
+            }
+            val output = SigningOutcomeMessage.encode(outcome)
+            assertEquals(fields.keys().asSequence().toSet(), output.keys)
+            for (key in output.keys) {
+                val expected = fields.get(key)
+                if (expected is JSONObject) {
+                    assertArrayEquals(key, bytes(expected), output[key] as ByteArray)
+                } else {
+                    assertEquals(key, expected, output[key])
+                }
+            }
+        }
+    }
+
     @Test fun startupGateSurvivesRelaunch() {
         val activity = launch()
         val gate = ready()
