@@ -1351,8 +1351,7 @@ class PersonalMembersCallCodec {
         _nameBytes(admin.givenName, 'given_name'),
       ]);
     }
-    return buildCall('Personal', 'propose_admin_set_change', [
-      Uint8List.fromList(utf8.encode(orgCode)),
+    return buildCall('Personal', 'change_members', [
       accountId,
       encodedAdmins,
       newThreshold,

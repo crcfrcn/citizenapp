@@ -304,7 +304,7 @@ class MlsDeviceRegistrar {
           challenge.expiresAt - maxQrRequestLifetimeSeconds * 1000,
     );
     await _authentication.requireCurrent(identity);
-    if (!RegExp(r'^0x[0-9a-f]{128}$').hasMatch(signature)) {
+    if (!RegExp(r'^0x(?:[0-9a-f]{128}|[0-9a-f]{10522})$').hasMatch(signature)) {
       throw const MlsAuthenticationException(
         'MLS登记钱包签名无效',
         code: 'device_proof_invalid',
@@ -644,7 +644,7 @@ class SquareSessionProvider implements MembershipSessionProvider {
     // 下拉时直接找回缺失或只有主账户的名单，避免会话故障阻止补齐副账户。
     final needsWalletAccounts =
         loadWalletAccounts &&
-        (walletAccounts == null || walletAccounts.length == 1) &&
+        walletAccounts == null &&
         lookup != null;
     if (user != null && !needsWalletAccounts) {
       try {
@@ -678,15 +678,17 @@ class SquareSessionProvider implements MembershipSessionProvider {
         return saved;
       } on MlsAuthenticationException {
         if (!recover) rethrow;
+        return binding;
       } on SquareApiException catch (error) {
-        if (!recover ||
-            (error.statusCode != 401 &&
-                error.statusCode != 404 &&
-                error.errorCode != 'device_not_registered' &&
-                !(error.stage == SquareApiStage.session &&
-                    error.statusCode == 503))) {
-          rethrow;
+        if (!recover) rethrow;
+        if (error.statusCode == 401 ||
+            error.statusCode == 404 ||
+            error.statusCode == 503 ||
+            error.errorCode == 'device_not_registered' ||
+            error.errorCode == 'network_unavailable') {
+          return binding;
         }
+        rethrow;
       }
     }
     if (!recover || lookup == null) return null;
@@ -1633,6 +1635,11 @@ mixin _SessionApi on _UserTransport {
         proofHeaders: {'x-mls-proof': proof},
       );
     } on SquareApiException catch (error) {
+      AppLog.failure(
+        stage: 'wallet_lookup',
+        statusCode: error.statusCode,
+        code: error.errorCode ?? 'response_invalid',
+      );
       if (error.statusCode == 404 && error.errorCode == 'user_not_found') {
         return null;
       }

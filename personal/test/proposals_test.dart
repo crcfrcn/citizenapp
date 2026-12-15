@@ -3,8 +3,6 @@
 import 'package:flutter/material.dart';
 import '../../system/test/language.dart';
 
-import 'dart:convert';
-import 'dart:typed_data';
 import 'package:citizen_personal/accounts.dart';
 import 'package:citizen_personal/chain.dart';
 import 'package:citizen_personal/proposals.dart';
@@ -49,9 +47,7 @@ PersonalProposalHistoryService _personalproposalhistoryserviceservice() {
     proposalService: PersonalProposalQueryService(
       getFinalizedHead: chain.getFinalizedHead,
       getStorage: chain.getStorage,
-      getStorageBatch: chain.getStorageBatch,
       getRuntimeContext: chain.getRuntimeContext,
-      getSystemEvents: chain.getSystemEvents,
     ),
     getSystemEvents: chain.getSystemEvents,
     getRuntimeContext: chain.getRuntimeContext,
@@ -83,59 +79,6 @@ void _registerPersonalproposalhistoryservice() {
   const personalAccount =
       'aabbccddeeff00112233445566778899'
       '00112233445566778899aabbccddeeff';
-
-  List<int> compactU32(int value) {
-    if (value < 64) return [value << 2];
-    final encoded = (value << 2) | 1;
-    return [encoded & 0xff, encoded >> 8];
-  }
-
-  test('ProposalData 只识别当前 per-mgmt / multisig 标签并拒绝尾随字节', () {
-    final service = _personalproposalhistoryserviceservice();
-    Uint8List wrap(List<int> body) =>
-        Uint8List.fromList([...compactU32(body.length), ...body]);
-
-    expect(
-      service.debugDecodeActionFromProposalData(
-        wrap([...utf8.encode('per-mgmt'), 0, ...List.filled(32, 1)]),
-      ),
-      PersonalProposalAction.create,
-    );
-    expect(
-      service.debugDecodeActionFromProposalData(
-        wrap([...utf8.encode('per-mgmt'), 1, ...List.filled(32, 1)]),
-      ),
-      PersonalProposalAction.close,
-    );
-    expect(
-      service.debugDecodeActionFromProposalData(
-        wrap([
-          ...utf8.encode('multisig'),
-          0, // actor_cid_number: None（个人多签） / actor_cid_number: None (personal multiple signatures)
-          ...List.filled(32, 1), // funding_account_id
-          ...List.filled(32, 2), // 受益人 / beneficiary
-          ...List.filled(16, 0), // 金额。 / amount
-          0, // 空备注 / empty remark
-          ...List.filled(32, 3), // 提案人 / proposer
-        ]),
-      ),
-      PersonalProposalAction.transfer,
-    );
-    expect(
-      service.debugDecodeActionFromProposalData(
-        wrap([...utf8.encode('multisig-transfer'), 0]),
-      ),
-      isNull,
-    );
-
-    final current = wrap([...utf8.encode('multisig'), 0]);
-    expect(
-      service.debugDecodeActionFromProposalData(
-        Uint8List.fromList([...current, 0]),
-      ),
-      isNull,
-    );
-  });
 
   test('recordOrUpdate inserts new entity then readAllFromIsar 返回单条', () async {
     final service = _personalproposalhistoryserviceservice();

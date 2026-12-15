@@ -56,13 +56,14 @@ class _Identity extends Fake implements CurrentUserContext {
 
   final bool visitor;
   String cid = testMlsCidNumber;
+  String account = testMlsAccountId;
   @override
   Future<CurrentUser?> resolve() async => CurrentUser(
     account: CitizenWalletStateAccount(
       signMode: CitizenWalletSignMode.hot,
       walletIndex: 0,
       accountIndex: 0,
-      accountId: testMlsAccountId,
+      accountId: account,
       cc58Address: 'synthetic',
       name: '测试',
       createdAtMillis: BigInt.zero,
@@ -75,7 +76,7 @@ class _Identity extends Fake implements CurrentUserContext {
             genesisHash: '0x${'00' * 32}',
             chainId: 'fixture-chain',
             cidNumber: cid,
-            accountId: testMlsAccountId,
+            accountId: account,
 
           ),
   );
@@ -121,7 +122,7 @@ class _Sessions extends Fake implements SquareSessionProvider {
           chainId: 'fixture-chain',
           genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
         ),
-        accountId: testMlsAccountId,
+        accountId: identity.account,
 
         expiresAt: 9999999999999,
         authenticateRequest: fakeMlsRequestHeaders,
@@ -294,6 +295,8 @@ void _registerPrivacy() {
     final wallet = _VisitorSettingsWallet();
     final api = _Api();
     await open(tester, api, visitor, visitorWallet: wallet);
+    expect(find.text('允许私信'), findsOneWidget);
+    expect(find.text('公开可见'), findsOneWidget);
     await Scrollable.ensureVisible(tester.element(tile('blocked-users-setting')));
     await tester.pumpAndSettle();
     await tester.tap(tile('blocked-users-setting'));
@@ -340,7 +343,9 @@ void _registerPrivacy() {
       matching: find.byType(Row),
     ).first;
     expect(find.descendant(of: heading, matching: find.byType(IconButton)), findsNothing);
-    expect(find.text('—'), findsNWidgets(2));
+    expect(find.text('—'), findsNothing);
+    expect(find.text('允许私信'), findsOneWidget);
+    expect(find.text('公开可见'), findsOneWidget);
     await choose(tester, 'profile-visibility-setting', '仅自己可见');
     expect(find.text('允许私信'), findsOneWidget);
     final home = tester.widget<Text>(
@@ -352,16 +357,21 @@ void _registerPrivacy() {
     expect(find.text('仅自己可见'), findsOneWidget);
     expect(api.profileWrites, [ProfileVisibility.private]);
     expect(api.writes, isEmpty);
+    await choose(tester, 'dm-policy-setting', '禁止私信');
+    expect(api.writes, [DmPolicy.none]);
     await tester.pumpWidget(const SizedBox.shrink());
     final reopened = _Sessions(user);
     await open(tester, api, user, sessions: reopened);
     expect(reopened.resolutions, 0);
     expect(api.privacyReads, 0);
+    expect(find.text('禁止私信'), findsOneWidget);
     expect(find.text('仅自己可见'), findsOneWidget);
   });
   testWidgets('本机读取失败无提示，两项权限仍可直接选择', (tester) async {
     final api = _Api()..failLocalRead = true;
     await open(tester, api, _Identity());
+    expect(find.text('允许私信'), findsOneWidget);
+    expect(find.text('公开可见'), findsOneWidget);
     expect(find.text('暂不可用'), findsNothing);
     expect(api.privacyReads, 0);
     expect(find.byType(SnackBar), findsNothing);
@@ -372,6 +382,69 @@ void _registerPrivacy() {
     expect(api.writes, [DmPolicy.none]);
     expect(api.profileWrites, [ProfileVisibility.private]);
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('同一 CID 换钱包后沿用隐私回执，普通进页只读本机', (tester) async {
+    final api = _Api(), user = _Identity(), revision = ValueNotifier(0);
+    addTearDown(revision.dispose);
+    final sessions = _Sessions(user);
+    await open(tester, api, user, sessions: sessions, revision: revision);
+    await choose(tester, 'dm-policy-setting', '禁止私信');
+    await choose(tester, 'profile-visibility-setting', '仅自己可见');
+
+    final resolutions = sessions.resolutions;
+    user.account = '0x${'22' * 32}';
+    revision.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('禁止私信'), findsOneWidget);
+    expect(find.text('仅自己可见'), findsOneWidget);
+    expect(sessions.resolutions, resolutions);
+    expect(api.privacyReads, 0);
+
+    await choose(tester, 'dm-policy-setting', '我关注的');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys().where((key) => key.startsWith('privacy.')), hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    final reopened = _Sessions(user);
+    user.account = testMlsAccountId;
+    await open(tester, api, user, sessions: reopened);
+    expect(find.text('我关注的'), findsOneWidget);
+    expect(find.text('仅自己可见'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+    expect(reopened.resolutions, 0);
+    expect(api.privacyReads, 0);
+  });
+
+  testWidgets('同一身份的旧钱包回执冲突时，有效保存后收敛为一份', (tester) async {
+    final user = _Identity()..account = '0x${'22' * 32}';
+    final api = _Api()
+      ..value = DmPolicy.none
+      ..visibility = ProfileVisibility.private;
+    String key(String account) => 'privacy.${jsonEncode([
+      user.cid, 'fixture-chain', testMlsGenesisHash, account,
+    ])}';
+    SharedPreferences.setMockInitialValues({
+      key(testMlsAccountId):
+          '{"is_ok":true,"dm_policy":"following","profile_visibility":"followers"}',
+      key(user.account):
+          '{"is_ok":true,"dm_policy":"none","profile_visibility":"private"}',
+    });
+    await open(tester, api, user);
+    expect(find.text('禁止私信'), findsOneWidget);
+    expect(find.text('仅自己可见'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys(), containsAll([key(testMlsAccountId), key(user.account)]));
+
+    await choose(tester, 'dm-policy-setting', '相互关注的');
+    expect(prefs.getKeys().where((key) => key.startsWith('privacy.')), hasLength(1));
+    user.account = testMlsAccountId;
+    await tester.pumpWidget(const SizedBox.shrink());
+    final reopened = _Sessions(user);
+    await open(tester, api, user, sessions: reopened);
+    expect(find.text('相互关注的'), findsOneWidget);
+    expect(find.text('仅自己可见'), findsOneWidget);
+    expect(reopened.resolutions, 0);
+    expect(api.privacyReads, 0);
   });
 
   testWidgets('私信四档始终可选，保存失败无提示且保留选择', (tester) async {
@@ -407,11 +480,14 @@ void _registerPrivacy() {
     expect(find.byType(SnackBar), findsNothing);
   });
   testWidgets('本机快照迟到不覆盖已保存的选择', (tester) async {
-    final api = _Api()..displayPending = Completer<PrivacySettings?>();
+    final api = _Api()
+      ..visibility = ProfileVisibility.private
+      ..displayPending = Completer<PrivacySettings?>();
     await open(tester, api, _Identity());
     expect(api.privacyReads, 0);
+    expect(find.text('允许私信'), findsOneWidget);
+    expect(find.text('公开可见'), findsOneWidget);
     await choose(tester, 'dm-policy-setting', '禁止私信');
-    await choose(tester, 'profile-visibility-setting', '仅自己可见');
     api.displayPending!.complete(
       const PrivacySettings(
         dmPolicy: DmPolicy.all,
@@ -423,6 +499,31 @@ void _registerPrivacy() {
     expect(find.text('仅自己可见'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
+
+  for (final editDm in [true, false]) {
+    testWidgets('仅修改一项且保存失败时，迟到快照补齐另一项（私信=$editDm）', (tester) async {
+      final api = _Api()
+        ..fail = true
+        ..displayPending = Completer<PrivacySettings?>();
+      await open(tester, api, _Identity());
+      await choose(
+        tester,
+        editDm ? 'dm-policy-setting' : 'profile-visibility-setting',
+        editDm ? '禁止私信' : '仅自己可见',
+      );
+      api.displayPending!.complete(
+        const PrivacySettings(
+          dmPolicy: DmPolicy.following,
+          profileVisibility: ProfileVisibility.followers,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(editDm ? '禁止私信' : '我关注的'), findsOneWidget);
+      expect(find.text(editDm ? '关注我的可见' : '仅自己可见'), findsOneWidget);
+      expect(find.text('—'), findsNothing);
+      expect(api.privacyReads, 0);
+    });
+  }
 
   testWidgets('保存未完成仍可连续选择，两项写入依次完成', (tester) async {
     final api = _Api()..pending = Completer<DmPolicy>();
@@ -453,7 +554,8 @@ void _registerPrivacy() {
     await tester.pumpAndSettle();
     api.pending!.complete(DmPolicy.following);
     await tester.pumpAndSettle();
-    expect(find.text('—'), findsNWidgets(2));
+    expect(find.text('允许私信'), findsOneWidget);
+    expect(find.text('公开可见'), findsOneWidget);
     expect(find.text('我关注的'), findsNothing);
   });
   Future<void> pullBlockedUsers(WidgetTester tester) async {

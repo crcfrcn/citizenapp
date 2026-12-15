@@ -238,14 +238,23 @@ class _ProfilePageState extends State<MyTab> {
     if (_dependenciesReady && _tabSelected) unawaited(_loadState());
   }
 
-  Future<void> _loadState({bool refreshRemote = false}) async {
+  Future<void> _loadState({
+    bool refreshRemote = false,
+    bool recoverIdentity = true,
+  }) async {
     final generation = ++_loadGeneration;
     final defaultWallet =
         (await (widget.walletStateReader?.call() ?? _wallet.getWalletState())
                 .result)
             .defaultAccount;
     // CID 是快照归属主键；当前绑定账户只负责链读和签名。 / CID is the primary key of snapshot ownership; the current binding account is only responsible for chain reading and signing.
-    final identity = await _currentUserContext.resolve();
+    CurrentUser? identity;
+    try {
+      identity = await _currentUserContext.resolve();
+    } on FormatException {
+      if (!refreshRemote || !recoverIdentity) rethrow;
+      // 主动刷新可用当前钱包恢复格式无效的本机身份绑定。
+    }
     final identityAccountId =
         identity?.accountId ?? defaultWallet?.accountId ?? '';
     final saved = identityAccountId.isEmpty
@@ -299,7 +308,7 @@ class _ProfilePageState extends State<MyTab> {
     });
     // 昵称、头像和背景继续从本机业务资料缓存读取。 / Nicknames, avatars and backgrounds continue to be read from the local business data cache.
     if (refreshRemote) {
-      await _refreshRemoteState(generation);
+      await _refreshRemoteState(generation, recoverIdentity: recoverIdentity);
     } else {
       if (identityCidNumber.isNotEmpty) {
         unawaited(_reloadCachedPublicProfile(identityCidNumber, generation));
@@ -322,9 +331,23 @@ class _ProfilePageState extends State<MyTab> {
     }
   }
 
-  Future<void> _refreshRemoteState(int generation) async {
+  Future<void> _refreshRemoteState(
+    int generation, {
+    required bool recoverIdentity,
+  }) async {
     final SquareSession? session;
     try {
+      if (recoverIdentity &&
+          _memberBinding == null &&
+          _identityAccountId.isNotEmpty) {
+        final accountId = _identityAccountId;
+        final recovered = await _sessionProvider.readServiceUser(recover: true);
+        if (!mounted || _identityAccountId != accountId) return;
+        if (recovered?.accountId == accountId) {
+          await _loadState(refreshRemote: true, recoverIdentity: false);
+          return;
+        }
+      }
       session = await _sessionProvider.ensureSession();
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
@@ -1159,10 +1182,12 @@ class _SettingsPageState extends State<SettingsPage> {
       (_ownedPrivacyApi ??= SquareApiClient());
   Listenable? _privacyRevision;
   bool _privacyInitialized = false;
-  int _privacyEdits = 0;
+  int _dmPolicyEdits = 0;
+  int _profileVisibilityEdits = 0;
+  bool _privacyReceiptReceived = false;
   Future<void> _privacyWrites = Future<void>.value();
-  DmPolicy? _dmPolicy;
-  ProfileVisibility? _profileVisibility;
+  DmPolicy _dmPolicy = DmPolicy.all;
+  ProfileVisibility _profileVisibility = ProfileVisibility.public;
   int _privacyGeneration = 0;
 
   @override
@@ -1203,9 +1228,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _reloadLocalPrivacy() async {
     final generation = ++_privacyGeneration;
     setState(() {
-      _dmPolicy = null;
-      _profileVisibility = null;
-      _privacyEdits = 0;
+      _dmPolicy = DmPolicy.all;
+      _profileVisibility = ProfileVisibility.public;
+      _dmPolicyEdits = 0;
+      _profileVisibilityEdits = 0;
+      _privacyReceiptReceived = false;
     });
     try {
       final binding = await _privacyBinding();
@@ -1217,20 +1244,19 @@ class _SettingsPageState extends State<SettingsPage> {
       );
       if (!mounted ||
           generation != _privacyGeneration ||
-          _privacyEdits != 0 ||
-          _dmPolicy != null ||
+          _privacyReceiptReceived ||
           privacy == null) {
         return;
       }
-      setState(() => _showPrivacy(privacy));
+      setState(() {
+        if (_dmPolicyEdits == 0) _dmPolicy = privacy.dmPolicy;
+        if (_profileVisibilityEdits == 0) {
+          _profileVisibility = privacy.profileVisibility;
+        }
+      });
     } on Object {
-      // 缺少本机隐私快照时，等待修改后的服务端回执。
+      // 本机快照无法读取时保留本页当前显示。
     }
-  }
-
-  void _showPrivacy(PrivacySettings privacy) {
-    _dmPolicy = privacy.dmPolicy;
-    _profileVisibility = privacy.profileVisibility;
   }
 
   TextStyle get _settingValueStyle => TextStyle(
@@ -1286,7 +1312,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     setState(() {
       _dmPolicy = policy;
-      _privacyEdits++;
+      _dmPolicyEdits++;
     });
     await _savePrivacy(generation, owner, dmPolicy: policy);
   }
@@ -1327,7 +1353,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     setState(() {
       _profileVisibility = selected;
-      _privacyEdits++;
+      _profileVisibilityEdits++;
     });
     await _savePrivacy(generation, owner, profileVisibility: selected);
   }
@@ -1339,7 +1365,8 @@ class _SettingsPageState extends State<SettingsPage> {
     DmPolicy? dmPolicy,
     ProfileVisibility? profileVisibility,
   }) {
-    final edits = _privacyEdits;
+    final dmEdits = _dmPolicyEdits;
+    final visibilityEdits = _profileVisibilityEdits;
     final pending = _privacyWrites
         .then((_) async {
           if (!mounted || generation != _privacyGeneration) return;
@@ -1356,16 +1383,20 @@ class _SettingsPageState extends State<SettingsPage> {
             profileVisibility: profileVisibility,
           );
           await session.validateCurrent();
+          if (mounted && generation == _privacyGeneration) {
+            setState(() {
+              _privacyReceiptReceived = true;
+              if (dmEdits == _dmPolicyEdits) _dmPolicy = saved.dmPolicy;
+              if (visibilityEdits == _profileVisibilityEdits) {
+                _profileVisibility = saved.profileVisibility;
+              }
+            });
+          }
           await api.writePrivacyDisplay(
             session.userIdentity,
             session.accountId,
             saved,
           );
-          if (mounted &&
-              generation == _privacyGeneration &&
-              edits == _privacyEdits) {
-            setState(() => _showPrivacy(saved));
-          }
         })
         .catchError((Object _) {
           // 保留当前选择，不增加失败提示。 / Keep the current selection and do not add failure prompts.
@@ -1462,7 +1493,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(_dmPolicy?.label ?? '—', style: _settingValueStyle),
+                    Text(_dmPolicy.label, style: _settingValueStyle),
                     const Icon(Icons.chevron_right),
                   ],
                 ),
@@ -1477,7 +1508,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _profileVisibility?.label ?? '—',
+                      _profileVisibility.label,
                       style: _settingValueStyle,
                     ),
                     const Icon(Icons.chevron_right),

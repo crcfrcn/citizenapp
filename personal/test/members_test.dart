@@ -190,7 +190,7 @@ void _registerAdminsetchangeservice() {
             externalSigning: (_) async => 'synthetic-response',
           );
       expect(result.txHash, '0x${'00' * 32}');
-      expect(tx.callData!.take(2), [7, 3]);
+      expect(tx.callData!.take(2), [7, 1]);
       expect(tx.prepareCount, 1);
       expect(tx.consumeCount, cold ? 1 : 0);
     });
@@ -392,8 +392,7 @@ void _registerAdminschangecodec() {
       callData,
       Uint8List.fromList([
         7,
-        3,
-        ...code('PMUL'),
+        1,
         ...accountId,
         8,
         ...admin('张', '三', 1),
@@ -575,8 +574,8 @@ void _registerPersonalMemberReads() {
     final accountIdBytes = citizenAccountIdBytes(accountId);
     final accountKey = '0x${hexOf(_personalStorageKey(accountIdBytes))}';
     final thresholdStorageKey = thresholdKey(
-      palletName: 'InternalVote',
-      storageName: 'ActivePersonalThresholds',
+      palletName: 'Personal',
+      storageName: 'ActiveThresholds',
       keyData: accountIdBytes,
     );
     rpc.responses[accountKey] = personalAdminBytes(
@@ -611,8 +610,8 @@ void _registerPersonalMemberReads() {
     );
     final accountKey = '0x${hexOf(_personalStorageKey(accountIdBytes))}';
     final thresholdStorageKey = thresholdKey(
-      palletName: 'InternalVote',
-      storageName: 'ActivePersonalThresholds',
+      palletName: 'Personal',
+      storageName: 'ActiveThresholds',
       keyData: accountIdBytes,
     );
     rpc.responses[accountKey] = personalAdminBytes(

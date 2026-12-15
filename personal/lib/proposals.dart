@@ -3,7 +3,6 @@
 import 'package:citizen_citizen/proposal.dart'
     show
         EligibleVoterTicket,
-        InternalVoteService,
         ProposalAdminVoteList,
         ProposalCardHeader,
         ProposalDetailLocalStore,
@@ -19,7 +18,6 @@ import 'package:citizen_citizen/proposal.dart'
         readProposalBlock;
 import 'package:citizen_multisig/data.dart' show MultisigTransferBalanceGuard;
 
-import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 
 import 'package:citizen_system/sdk.dart';
 
@@ -342,6 +340,8 @@ class _PersonalProposalListSectionState
         return '转账提案';
       case PersonalProposalAction.close:
         return '关闭提案';
+      case PersonalProposalAction.changeMembers:
+        return '成员变更提案';
       default:
         return '提案';
     }
@@ -411,6 +411,7 @@ class PersonalProposalAction {
   static const String create = 'create';
   static const String transfer = 'transfer';
   static const String close = 'close';
+  static const String changeMembers = 'change_members';
 }
 
 /// 提案状态字符串(对齐 votingengine 链上枚举,但用人类可读字符串持久化)。 / Proposal status string (aligned with enumeration on the votingengine chain, but persisted with human-readable strings).
@@ -488,9 +489,7 @@ class PersonalProposalHistoryService {
              chain: chain,
              getFinalizedHead: getFinalizedHead,
              getStorage: getStorage,
-             getSystemEvents: getSystemEvents,
              getRuntimeContext: getRuntimeContext,
-             getStorageBatch: getStorageBatch,
            ),
        _getSyncStatus =
            getSyncStatus ??
@@ -585,6 +584,7 @@ class PersonalProposalHistoryService {
             // 仅当链确认可达却查不到该提案时,才判为「本机幽灵创建提案」并清理; / Only when the chain confirms that it can be reached but the proposal cannot be found, it will be judged as "the local ghost creation proposal" and cleaned up;
             // 离线/未同步则保留本机记录,避免误删待投票提案(数据丢失)。 / If it is offline/not synchronized, the local record will be kept to avoid accidental deletion of the proposal to be voted (data loss).
             if (chainReachable &&
+                e.proposalId >= (BigInt.one << 127) &&
                 e.actionKind == PersonalProposalAction.create) {
               await _deleteProposalEntity(
                 accountId: accountId,
@@ -703,9 +703,14 @@ class PersonalProposalHistoryService {
       // ProposalData 严格识别，禁止把缺失/未知载荷伪装成 create。 / ProposalData strictly identifies and prohibits the disguise of missing/unknown load as create.
       String? actionKind = existing?.actionKind;
       if (existing == null) {
-        final raw = await _fetchProposalDataRaw(proposalId);
-        if (raw == null) return;
-        actionKind = _decodeActionFromProposalData(raw);
+        final operation = await _proposalService.operation(proposalId);
+        actionKind = switch (operation?.kind) {
+          'Create' => PersonalProposalAction.create,
+          'Close' => PersonalProposalAction.close,
+          'Transfer' => PersonalProposalAction.transfer,
+          'Configure' => PersonalProposalAction.changeMembers,
+          _ => null,
+        };
         if (actionKind == null) return;
       }
 
@@ -722,65 +727,7 @@ class PersonalProposalHistoryService {
     }
   }
 
-  /// 从链上 `VotingEngine.ProposalData[id]` 原始字节解码 `PersonalProposalAction`。 / Decode `PersonalProposalAction` from the original byte of `VotingEngine.ProposalData[id]` on the chain.
-  ///
-  /// ProposalData 是 `BoundedVec<u8>:Compact<len> + bytes`。 / ProposalData is `BoundedVec<u8>:Compact<len> + bytes`.
-  ///
-  /// 个人多签提案能命中的映射: / The mapping that can hit the personal multi-sign proposal:
-  /// - per-mgmt + 0 → create (Personal::propose_create)
-  /// - per-mgmt + 1 → close  (Personal::propose_close)
-  /// - multisig → transfer (Multisig::propose_transfer)
-  String? _decodeActionFromProposalData(Uint8List raw) {
-    try {
-      final (length, lenSize) = _decodeCompact(raw, 0);
-      if (lenSize + length != raw.length) return null;
-      final data = Uint8List.sublistView(raw, lenSize);
 
-      // per-mgmt = b"per-mgmt" 8 字节，后接 action_kind byte。 / Per-mgmt = b"per-mgmt" 8 bytes, then action_kind byte.
-      const perMgmt = [0x70, 0x65, 0x72, 0x2d, 0x6d, 0x67, 0x6d, 0x74];
-      if (_startsWithAt(data, perMgmt, 0)) {
-        if (perMgmt.length >= data.length) return null;
-        final actionKind = data[perMgmt.length];
-        if (actionKind == 0) return PersonalProposalAction.create;
-        if (actionKind == 1) return PersonalProposalAction.close;
-        return null;
-      }
-
-      // 当前 multisig ProposalData 不含 action_kind byte；tag 本身唯一表示转账。 / At present, multisig ProposalData does not contain action_kind byte; tag itself only indicates transfer.
-      final multisig = 'multisig'.codeUnits;
-      if (_startsWithAt(data, multisig, 0) &&
-          data.length >= multisig.length + 1 + 32 + 32 + 16 + 1 + 32 &&
-          (data[multisig.length] == 0 || data[multisig.length] == 1)) {
-        return PersonalProposalAction.transfer;
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// 测试入口：锁定当前投票引擎 ProposalData 模块标签。 / Test entrance: pinned the current voting engine ProposalData module label.
-  @visibleForTesting
-  String? debugDecodeActionFromProposalData(Uint8List raw) {
-    return _decodeActionFromProposalData(raw);
-  }
-
-  bool _startsWithAt(Uint8List data, List<int> prefix, int offset) {
-    if (offset + prefix.length > data.length) return false;
-    for (var i = 0; i < prefix.length; i++) {
-      if (data[offset + i] != prefix[i]) return false;
-    }
-    return true;
-  }
-
-  /// 读取 `VotingEngine.ProposalData[id]` 原始字节(`BoundedVec<u8>` SCALE 编码)。 / Read the original byte of `VotingEngine.ProposalData[id]` (`BoundedVec<u8>` SCALE encoding).
-  Future<Uint8List?> _fetchProposalDataRaw(BigInt proposalId) async {
-    try {
-      return await _proposalService.fetchProposalData(proposalId);
-    } catch (_) {
-      return null;
-    }
-  }
 
   Future<List<PersonalAccountProposalView>> _readAllFromIsar(
     String accountId,
@@ -821,20 +768,12 @@ class PersonalProposalHistoryService {
     );
   }
 
-  (int, int) _decodeCompact(Uint8List data, int offset) {
-    final result = CitizenScale.readCompact(data, offset);
-    if (result.$2 > 4) throw const FormatException('Compact<u32>长度超出范围');
-    return result;
-  }
+
 }
 
 // 定义个人多签创建、关闭提案及账户生命周期模型。 / Define the personal multi-sign creation, closing proposal and account lifecycle model.
 
-/// Personal 创建个人多签提案详情（从链上 ProposalData 解码）。 / Personal Create personal multi-sign proposal details (decode from ProposalData on the chain).
-///
-/// 链上 SCALE 布局（`per-mgmt` + ACTION_CREATE=0 之后）： / On-chain SCALE layout (after `per-mgmt` + ACTION_CREATE=0):
-///   account_id: AccountId32(32) + proposer_account_id: AccountId32(32)
-///   + amount: u128(16) + fee: u128(16)。
+/// 个人多签开户详情，来自 Personal 模块的已存操作。 / Personal account opening details from Personal storage.
 class CreateProposalInfo {
   const CreateProposalInfo({
     required this.proposalId,
@@ -874,11 +813,14 @@ class CreateProposalInfo {
   }
 }
 
-/// Personal 关闭个人多签提案详情（从链上 ProposalData 解码）。 / Personal Close the details of the personal multi-sign proposal (decode from ProposalData on the chain).
-///
-/// 链上 SCALE 布局（`per-mgmt` + ACTION_CLOSE=1 之后）： / On-chain SCALE layout (after `per-mgmt` + ACTION_CLOSE=1):
-///   account_id: AccountId32(32) + beneficiary_account_id: AccountId32(32)
-///   + proposer_account_id: AccountId32(32)。
+class PersonalMemberChangeInfo {
+  const PersonalMemberChangeInfo({required this.threshold, required this.members});
+
+  final int threshold;
+  final List<PersonalMember> members;
+}
+
+/// 个人多签销户详情，来自 Personal 模块的已存操作。 / Personal account closing details from Personal storage.
 class CloseProposalInfo {
   const CloseProposalInfo({
     required this.proposalId,
@@ -962,7 +904,6 @@ class _PersonalProposalDetailPageState
 
   final ProposalDetailLocalStore _detailStore =
       ProposalDetailLocalStore.instance;
-  late final PersonalManageService _personalManageService;
   late final PersonalMemberService _adminService;
   bool _dependenciesReady = false;
   int _generation = 0;
@@ -983,6 +924,7 @@ class _PersonalProposalDetailPageState
   // 提案详情（二选一） / Details of the proposal (choose one from two)
   CreateProposalInfo? _createInfo;
   CloseProposalInfo? _closeInfo;
+  PersonalMemberChangeInfo? _memberChange;
 
   bool get _isCreateProposal => _createInfo != null;
 
@@ -1011,10 +953,7 @@ class _PersonalProposalDetailPageState
     super.didChangeDependencies();
     if (_dependenciesReady) return;
     final sdk = context.read<CitizenSdk>();
-    _personalManageService = PersonalManageService(
-      chain: sdk,
-      transactions: sdk,
-    );
+
     _adminService = PersonalMemberService(chain: sdk);
     _dependenciesReady = true;
     if (widget.resolveVoteContext == null) {
@@ -1128,21 +1067,17 @@ class _PersonalProposalDetailPageState
       );
 
       final browseLocal = widget.resolveVoteContext != null;
-      final raw = browseLocal
-          ? null
-          : await proposalReadStage(
-              'proposal_details',
-              () => reads.fetchProposalData(widget.proposalId),
-            );
       var createInfo = browseLocal ? _createInfo : null;
       var closeInfo = browseLocal ? _closeInfo : null;
-      if (raw != null && raw.isNotEmpty) {
-        final personalDetail = _personalManageService
-            .decodePersonalProposalData(widget.proposalId, raw);
+      var memberChange = browseLocal ? _memberChange : null;
+      if (!browseLocal) {
+        final personalDetail = await reads.fetchPersonalDetails(widget.proposalId, sdk.network ?? (throw StateError('缺少当前链网络')));
         if (personalDetail is CreateProposalInfo) {
           createInfo = personalDetail;
         } else if (personalDetail is CloseProposalInfo) {
           closeInfo = personalDetail;
+        } else if (personalDetail is PersonalMemberChangeInfo) {
+          memberChange = personalDetail;
         }
       }
 
@@ -1203,6 +1138,7 @@ class _PersonalProposalDetailPageState
         _selectedVoteWallet = votable.isNotEmpty ? votable.first : null;
         _createInfo = createInfo;
         _closeInfo = closeInfo;
+        _memberChange = memberChange;
         _loading = false;
         _error = null;
         _ticketsReady = true;
@@ -1447,23 +1383,21 @@ class _PersonalProposalDetailPageState
       if (ticket == null) throw StateError('已取消选择投票岗位');
       if (!mounted) return;
       final sdk = context.read<CitizenSdk>();
-      final balance = await sdk.getAccountBalance(
-        accountId,
-        forceRefresh: true,
+      final fees = await sdk.getFeeSnapshot();
+      final blocked = await MultisigTransferBalanceGuard.checkAdminWalletBalance(
+        wallet: wallet,
+        requiredFeeFen: fees.minimumFeeFen,
+        edFen: fees.existentialDepositFen,
+        actionLabel: '签署个人多签操作',
+        chain: sdk,
       );
-      if (balance.freeFen <= BigInt.zero) {
-        throw StateError('当前投票钱包余额不足，无法支付链上投票手续费');
-      }
+      if (blocked != null) throw StateError(blocked);
+      if (!mounted) return;
 
-      // 创建/关闭多签的投票都走 InternalVote::cast(20.0), / Create/close multi-signed votes to go to InternalVote::cast(20.0),
-      // 由 runtime 的 InternalVoteExecutor 按 MODULE_TAG+ACTION 分派。 / Dispatched by InternalVoteExecutor of runtime by MODULE_TAG+ACTION.
-      AppLog.d('[VoteDetail] 调 InternalVoteService.submit');
-      final result = await InternalVoteService(chain: sdk, transactions: sdk)
-          .submit(
+      final result = await PersonalManageService(chain: sdk, transactions: sdk)
+          .submitConfirmation(
             proposalId: widget.proposalId,
             approve: approve,
-            actorCidNumber: null,
-            voterRoleCode: null,
             signerPublicKey: Uint8List.fromList(signerPublicKeyBytes),
             externalSigning: (pending) => showCitizenSdkQrResponse(
               context,
@@ -1805,7 +1739,9 @@ class _PersonalProposalDetailPageState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _isCreateProposal
+              _memberChange != null
+                  ? '成员变更提案'
+                  : _isCreateProposal
                   ? Language.of(context).multisigCreationProposalDetails
                   : Language.of(context).multisigClosureProposalDetails,
               style: TextStyle(
@@ -1817,6 +1753,14 @@ class _PersonalProposalDetailPageState
             SizedBox(height: AppLayout.scaledValue(12)),
             if (_createInfo != null) ..._buildCreateInfoRows(),
             if (_closeInfo != null) ..._buildCloseInfoRows(),
+            if (_memberChange case final change?) ...[
+              _buildInfoRow('新阈值', '${change.threshold}/${change.members.length}'),
+              for (final member in change.members)
+                _buildInfoRow(
+                  '${member.familyName}${member.givenName}',
+                  citizenCc58FromAccountId(context.read<CitizenNetwork>(), member.accountId),
+                ),
+            ],
           ],
         ),
       ),
@@ -1950,7 +1894,7 @@ class PersonalTransferDetailPage extends StatefulWidget {
 
   /// 只读边界可注入测试；正式路径始终消费SDK与同块业务服务。 / Read-only boundaries can be injected for testing; the official path always consumes SDK and the same-block business services.
   final Future<CitizenBlockRef?> Function(Future<void> cancelled)? readBlock;
-  final MultisigTransferService Function(CitizenBlockRef block)? readService;
+  final PersonalProposalQueryService Function(CitizenBlockRef block)? readService;
 
   /// 统一的提案上下文。 / Unified proposal context.
   final PersonalProposalContext proposalContext;
@@ -2111,16 +2055,11 @@ class _PersonalTransferDetailPageState
           await (widget.readBlock?.call(_closed.future) ??
               readProposalBlock(sdk, _closed.future));
       if (block == null || !_isCurrent(generation)) return;
-      final reads =
-          widget.readService?.call(block) ??
-          MultisigTransferService(
-            chain: sdk,
-            getFinalizedHead: () async => block,
-          );
-      // 个人转账沿用VotingEngine.ProposalData中的multisig载荷。 / Personal transfer follows the multisig load in VotingEngine.ProposalData.
+      final reads = widget.readService?.call(block) ??
+          PersonalProposalQueryService(chain: sdk, block: block);
       final detailFuture = widget.resolveVoteContext == null
-          ? (reads.fetchProposalAction(widget.proposalId))
-          : Future.value((_transferInfo));
+          ? reads.fetchPersonalDetails(widget.proposalId, sdk.network ?? (throw StateError('缺少当前链网络')))
+          : Future.value(_transferInfo);
 
       // 并行加载提案快照、提案状态、投票计数、提案详情。 / Load the proposal snapshot, proposal status, vote count and proposal details in parallel.
       // 多签转账投票资格和进度必须以提案创建时的快照为准， / The qualification and progress of the multi-sign transfer voting must be subject to the snapshot at the time of proposal creation.
@@ -2431,9 +2370,9 @@ class _PersonalTransferDetailPageState
       final balanceBlockedReason =
           await MultisigTransferBalanceGuard.checkAdminWalletBalance(
             wallet: wallet,
-            requiredFeeFen: fees.FLAT_FEE,
+            requiredFeeFen: fees.minimumFeeFen,
             edFen: fees.existentialDepositFen,
-            actionLabel: '提交多签转账投票',
+            actionLabel: '签署个人多签转账',
             chain: sdk,
           );
       if (balanceBlockedReason != null) {
@@ -2463,13 +2402,10 @@ class _PersonalTransferDetailPageState
       if (ticket == null) throw StateError('已取消选择投票岗位');
       if (!mounted) return;
 
-      // 个人多签管理员通过共用 InternalVote::cast(20.0) 提交投票。 / Individual multi-sign administrators submit votes through shared InternalVote::cast(20.0).
-      final result = await InternalVoteService(chain: sdk, transactions: sdk)
-          .submit(
+      final result = await PersonalManageService(chain: sdk, transactions: sdk)
+          .submitConfirmation(
             proposalId: widget.proposalId,
             approve: approve,
-            actorCidNumber: null,
-            voterRoleCode: null,
             signerPublicKey: Uint8List.fromList(signerPublicKeyBytes),
             externalSigning: (pending) => showCitizenSdkQrResponse(
               context,

@@ -230,20 +230,13 @@ void main() {
     expect(records.entries, saved);
   });
 
-  test('下拉刷新单账户名单时跳过返回503的会话入口', () async {
+  test('已确认的单账户名单在会话503时保留且不重新签名', () async {
     const cached = IdentityBinding(
       genesisHash: testMlsGenesisHash,
       chainId: 'fixture-chain',
       cidNumber: testMlsCidNumber,
       accountId: _accountId,
       walletAccounts: [_accountId],
-    );
-    final complete = IdentityBinding(
-      genesisHash: cached.genesisHash,
-      chainId: cached.chainId,
-      cidNumber: cached.cidNumber,
-      accountId: cached.accountId,
-      walletAccounts: [_accountId, '0x${'44' * 32}', '0x${'55' * 32}'],
     );
     final records = _ProofStore();
     records.entries['identity.bindings'] = jsonEncode([
@@ -256,17 +249,15 @@ void main() {
     );
     addTearDown(security.dispose);
     var sessionCalls = 0;
-    SquareApiStage? sessionStage;
     final api = _SessionApi(
       deviceMissing: false,
       beforeReturn: () async {
         sessionCalls++;
-        throw SquareApiException('会话不可用', statusCode: 503, stage: sessionStage);
+        throw SquareApiException('会话不可用', statusCode: 503, stage: SquareApiStage.session);
       },
     );
     addTearDown(api.close);
     var lookupCalls = 0;
-    var reply = cached;
     final provider = SquareSessionProvider(
       accountSecurity: security,
       currentUserContext: current,
@@ -275,7 +266,7 @@ void main() {
       lookupExistingUser: (accountId) async {
         expect(accountId, _accountId);
         lookupCalls++;
-        return reply;
+        return cached;
       },
     );
     final sessionUnavailable = throwsA(
@@ -297,38 +288,12 @@ void main() {
       cached.walletAccounts,
     );
 
-    reply = complete;
     expect(
       (await provider.readServiceUser(recover: true))?.walletAccounts,
-      complete.walletAccounts,
+      cached.walletAccounts,
     );
-    current.localBinding = await security.readIdentityBindingForCid(
-      cached.cidNumber,
-    );
-    expect(current.localBinding?.walletAccounts, complete.walletAccounts);
-    expect(sessionCalls, 1);
-    expect(lookupCalls, 2);
-
-    await expectLater(
-      provider.readServiceUser(recover: true),
-      sessionUnavailable,
-    );
-    expect(sessionCalls, 2);
-    expect(lookupCalls, 2);
-
-    sessionStage = SquareApiStage.session;
-    reply = IdentityBinding(
-      genesisHash: complete.genesisHash,
-      chainId: complete.chainId,
-      cidNumber: complete.cidNumber,
-      accountId: complete.accountId,
-      walletAccounts: complete.walletAccounts,
-      realNameIdentity: true,
-    );
-    expect((await provider.readServiceUser(recover: true))?.realNameIdentity, true);
-    expect((await security.readIdentityBindingForCid(complete.cidNumber))?.realNameIdentity, true);
     expect(sessionCalls, 3);
-    expect(lookupCalls, 3);
+    expect(lookupCalls, 0);
   });
 
   test('找回回执严格验证名单并保留登记顺序', () async {
@@ -388,6 +353,88 @@ void main() {
     reply.remove('wallet_accounts');
     await expectLater(lookup(), throwsA(isA<MlsAuthenticationException>()));
   });
+
+  for (final signatureLength in [64, 5261]) {
+    test('钱包找回后可以提交 $signatureLength 字节的钱包签名登记设备', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final sdk = TestSdkBoundary()..install();
+      addTearDown(sdk.dispose);
+      final network = testCitizenNetwork;
+      final authentication = FakeMlsAuthentication(
+        chainId: network.chainId,
+        genesisHash: network.genesisHash,
+      );
+      final identity = authentication.identity;
+      final purposes = <String>[];
+      final signature = '0x${'ab' * signatureLength}';
+      final api = SquareApiClient(
+        baseUrl: 'https://square.test/api',
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/user/devices');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final purpose = body['purpose'] as String? ?? 'register';
+          purposes.add(purpose);
+          switch (purpose) {
+            case 'lookup_user':
+              final proof = jsonDecode(utf8.decode(base64Url.decode(
+                base64Url.normalize(request.headers['x-mls-proof']!),
+              ))) as Map<String, dynamic>;
+              expect(proof['signature'], signature);
+              return http.Response(jsonEncode({
+                'is_ok': true,
+                'user': identity.user.toJson(),
+                'account_id': identity.accountId,
+                'wallet_accounts': [identity.accountId],
+                'real_name_identity': null,
+              }), 200);
+            case 'device_challenge':
+              return http.Response(jsonEncode({
+                'nonce_id': '0x${'77' * 32}',
+                'expires_at': DateTime.now().millisecondsSinceEpoch + 45000,
+              }), 200);
+            case 'register':
+              expect(body['binding_signature'], signature);
+              return http.Response(jsonEncode({
+                'is_ok': true,
+                'user': identity.user.toJson(),
+                'cid_number': identity.cidNumber,
+                'device_id': identity.deviceId,
+              }), 200);
+            default:
+              fail('未知设备请求');
+          }
+        }),
+      );
+      addTearDown(api.close);
+      final binding = (await api.lookupRegisteredWallet(
+        network: network,
+        accountId: identity.accountId,
+        sign: (_, _) async => Uint8List(signatureLength)
+          ..fillRange(0, signatureLength, 0xab),
+      ))!;
+      final registrar = MlsDeviceRegistrar(authentication: authentication, apiClient: api);
+      Future<void> register(String walletSignature) => registrar.register(
+        user: binding.userIdentity!,
+        accountId: binding.accountId,
+        signBinding: ({
+          required payload,
+          required signingMessage,
+          required publicKey,
+          required issuedAtMillis,
+        }) async => walletSignature,
+      );
+
+      await expectLater(register('${signature}00'), throwsA(
+        isA<MlsAuthenticationException>().having(
+          (error) => error.code, 'code', 'device_proof_invalid',
+        ),
+      ));
+      expect(purposes, ['lookup_user', 'device_challenge']);
+      purposes.clear();
+      await register(signature);
+      expect(purposes, ['device_challenge', 'register']);
+    });
+  }
 
   test('已有会话的身份下拉把实名回执写回原本机绑定', () async {
     const binding = IdentityBinding(

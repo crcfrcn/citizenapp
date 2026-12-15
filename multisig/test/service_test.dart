@@ -71,6 +71,8 @@ TestCitizenTransactionFlow flow({
 
 final fundingAccountId = '0x${'09' * 32}';
 
+const fixtureCid = 'LN001-NRC0G-944805165-2026';
+
 Uint8List eventBytes({
   int index = 2,
   int who = 1,
@@ -85,8 +87,8 @@ Uint8List eventBytes({
   0,
   7,
   ...List.filled(15, 0),
-  ...'PMUL'.codeUnits,
-  0,
+  ...'NRC'.codeUnits, 0,
+  1, fixtureCid.length << 2, ...fixtureCid.codeUnits,
   ...List.filled(32, who),
   ...List.filled(32, 9),
   ...List.filled(32, 2),
@@ -116,9 +118,9 @@ class Chain extends TestChainReads {
 Future<Object> submit(MultisigTransferService service, {String remark = ''}) =>
     service.submitAccountTransfer(
       fundingAccountId: fundingAccountId,
-      actorCidNumber: null,
-      orgCode: 'PMUL',
-      proposerRoleCode: null,
+      actorCidNumber: fixtureCid,
+      orgCode: 'NRC',
+      proposerRoleCode: 'COMMITTEE_MEMBER',
       beneficiaryAddress: citizenCc58FromAccountId(
         testCitizenNetwork,
         '0x${'02' * 32}',
@@ -169,6 +171,7 @@ void main() {
         final tx = flow(cold: cold);
         final service = MultisigTransferService(
           network: testCitizenNetwork,
+          verifyInstitutionPayment: (_) async {},
           buildCall: _buildCall,
           getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
@@ -203,7 +206,7 @@ void main() {
       shortNameZh: '测试机构',
       fullNameEn: 'Synthetic',
       shortNameEn: 'SYN',
-      cidNumber: 'CID-A',
+      cidNumber: fixtureCid,
       orgType: OrgType.nrc,
       adminCode: 'NRC',
       accounts: InstitutionAccounts(
@@ -211,17 +214,7 @@ void main() {
         payAccountId: '0x${'03' * 32}',
       ),
     );
-    final bytes = eventBytes();
-    // 只将个人事件的PMUL/None替换成机构NRC/Some(CID)，其它独立编码字段不变。 / Only PMUL/None of personal events is replaced with institutional NRC/Some(CID), and other independent coding fields remain unchanged.
-    final payload = Uint8List.fromList([
-      ...bytes.take(24),
-      ...'NRC'.codeUnits,
-      0,
-      1,
-      20,
-      ...'CID-A'.codeUnits,
-      ...bytes.skip(29),
-    ]);
+    final payload = eventBytes();
     final tx = flow(),
         service = (() {
           final reads0 = Chain()..events = payload;
@@ -361,6 +354,7 @@ void main() {
             final reads0 = Chain();
             return MultisigTransferService(
               network: testCitizenNetwork,
+              verifyInstitutionPayment: (_) async {},
               buildCall: _buildCall,
               getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: reads0.getFinalizedHead,
@@ -384,9 +378,9 @@ void main() {
       await expectLater(
         service.submitAccountTransfer(
           fundingAccountId: fundingAccountId,
-          actorCidNumber: null,
-          orgCode: 'PMUL',
-          proposerRoleCode: null,
+          actorCidNumber: fixtureCid,
+          orgCode: 'NRC',
+          proposerRoleCode: 'COMMITTEE_MEMBER',
           beneficiaryAddress: citizenCc58FromAccountId(
             testCitizenNetwork,
             '0x${'02' * 32}',
@@ -414,6 +408,7 @@ void main() {
       final result = await submit(
         MultisigTransferService(
           network: testCitizenNetwork,
+          verifyInstitutionPayment: (_) async {},
           buildCall: _buildCall,
           getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
@@ -451,6 +446,7 @@ void main() {
             final reads0 = flow();
             return MultisigTransferService(
               network: testCitizenNetwork,
+              verifyInstitutionPayment: (_) async {},
               buildCall: _buildCall,
               getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
               getFinalizedHead: chain.getFinalizedHead,
@@ -487,6 +483,7 @@ void main() {
       }
       final service = MultisigTransferService(
         network: testCitizenNetwork,
+        verifyInstitutionPayment: (_) async {},
         buildCall: _buildCall,
         getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
         getFinalizedHead: chain.getFinalizedHead,
@@ -507,9 +504,9 @@ void main() {
         await expectLater(
           service.submitAccountTransfer(
             fundingAccountId: fundingAccountId,
-            actorCidNumber: null,
-            orgCode: 'PMUL',
-            proposerRoleCode: null,
+            actorCidNumber: fixtureCid,
+            orgCode: 'NRC',
+            proposerRoleCode: 'COMMITTEE_MEMBER',
             beneficiaryAddress: citizenCc58FromAccountId(
               testCitizenNetwork,
               '0x${'02' * 32}',

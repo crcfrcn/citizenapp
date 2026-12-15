@@ -88,9 +88,7 @@ final governanceNavigation = GovernanceNavigation(
       chain: sdk,
       transactions: sdk,
       skipBusinessData: skipPersonal
-          ? (id, raw) =>
-                PersonalManageService().decodePersonalProposalData(id, raw) !=
-                null
+          ? (_, raw) => PersonalManageService.isRetiredLifecycleRecord(raw)
           : null,
     ),
   ),
@@ -144,6 +142,9 @@ final personalNavigation = PersonalNavigation(
           accountId: account.accountId,
           accountName: account.shortName,
           accountCode: 'PMUL',
+          submitPersonal: PersonalManageService(
+            chain: context.read<CitizenSdk>(), transactions: context.read<CitizenSdk>(),
+          ).submitTransfer,
           icon: icon,
           badgeColor: badgeColor,
           adminWallets: adminWallets,

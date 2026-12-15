@@ -3,8 +3,7 @@
 import 'package:citizen_citizen/proposal.dart'
     show
         EligibleVoterTicket,
-        InternalVoteQueryService,
-        InternalVoteService,
+        TransferProposalInfo,
         ProposalMeta,
         ProposalQueryService;
 
@@ -29,7 +28,7 @@ import 'storage.dart';
 
 /// Personal 链上交互服务。 / Personal on-chain interactive service.
 ///
-/// 只负责个人多签的创建、关闭、查询和 Personal ProposalData 解码； / Only responsible for the creation, closure, query and decoding of Personal ProposalData;
+/// 负责个人多签操作和最终块状态读取。 / Submits personal operations and reads finalized state.
 /// 机构多签链访问由 `citizen/institution` 的 InstitutionChainService 处理。 / Institutional multi-signature chain access is handled by the InstitutionChainService of `citizen/institution`.
 class PersonalManageService {
   final CitizenNetwork? _network;
@@ -64,26 +63,6 @@ class PersonalManageService {
     )?
     consumePreparedTransactionQrResponse,
   }) : _network = network ?? chain?.network,
-       _votes = InternalVoteService(
-         chain: chain,
-         transactions: transactions,
-         buildCall: buildCall,
-         prepareTransaction: prepareTransaction,
-         executePreparedTransaction: executePreparedTransaction,
-         cancelPreparedTransactionExecution: cancelPreparedTransactionExecution,
-         consumePreparedTransactionQrResponse:
-             consumePreparedTransactionQrResponse,
-         queryFactory: (block) => PersonalProposalQueryService(
-           chain: chain,
-           block: block,
-           getRuntimeContext: getRuntimeContext,
-           getStorageRuntimeContext: getRuntimeContext,
-           getSystemEvents: getSystemEvents,
-           getFinalizedHead: getFinalizedHead,
-           getStorage: getStorage,
-           getStorageBatch: getStorageBatch,
-         ),
-       ),
        _buildCall =
            buildCall ??
            transactions?.buildCall ??
@@ -143,7 +122,6 @@ class PersonalManageService {
   final Future<CitizenBlockRef> Function() _getFinalizedHead;
   final Future<CitizenRuntimeContext> Function(CitizenBlockRef)
   _getRuntimeContext;
-  final InternalVoteService _votes;
   final CitizenCallBuilder _buildCall;
   final Future<Uint8List?> Function(CitizenBlockRef block, Uint8List key)
   _getStorage;
@@ -167,22 +145,24 @@ class PersonalManageService {
   )
   _consumePreparedTransactionQrResponse;
 
-  /// 个人账户提案数据中的动作。 / Personal ProposalData action。
-  static const actionCreate = 0;
-  static const actionClose = 1;
+  /// 旧治理历史只用于排除已退役的个人开户和销户记录。 / Exclude retired personal lifecycle records from historical governance feeds.
+  static bool isRetiredLifecycleRecord(Uint8List raw) {
+    if (raw.length < 2) return false;
+    try {
+      final (length, prefix) = CitizenScale.readCompact(raw, 0);
+      const headerLength = 9;
+      if (length != headerLength + 96 || length + prefix != raw.length ||
+          !listEquals(raw.sublist(prefix, prefix + 8), 'per-mgmt'.codeUnits)) return false;
+      final action = raw[prefix + 8];
+      return action == 0 || action == 1;
+    } on FormatException {
+      return false;
+    } on RangeError {
+      return false;
+    }
+  }
 
-  static const _moduleTag = [
-    0x70,
-    0x65,
-    0x72,
-    0x2d,
-    0x6d,
-    0x67,
-    0x6d,
-    0x74,
-  ]; // 签名域字面量为per-mgmt。 / "per-mgmt"
-
-  /// 提交 Personal::propose_create extrinsic（个人多签，无需 CID）。 / Submit Personal::propose_create extrinsic (personal multi-sign, no CID required).
+  /// 提交开户操作并核对最终块中的对应事件。 / Open a personal account and verify its finalized event.
   Future<
     ({
       String txHash,
@@ -268,7 +248,7 @@ class PersonalManageService {
       throw ArgumentError('amount 必须大于 0');
     }
 
-    return buildCall('Personal', 'propose_create', [
+    return buildCall('Personal', 'create', [
       accountName,
       [
         for (final admin in admins)
@@ -290,7 +270,7 @@ class PersonalManageService {
     }
   }
 
-  /// 提交 Personal::propose_close extrinsic。 / Submit Personal::propose_close extrinsic.
+  /// 提交销户操作并核对最终块中的对应事件。 / Close a personal account and verify its finalized event.
   Future<({String txHash, int usedNonce, BigInt proposalId})>
   submitProposeClosePersonal({
     required String accountId,
@@ -301,7 +281,7 @@ class PersonalManageService {
     )
     externalSigning,
   }) async {
-    final call = await _buildCall('Personal', 'propose_close', [
+    final call = await _buildCall('Personal', 'close', [
       citizenAccountIdBytes(accountId),
       citizenAccountIdBytesFromCc58(network, beneficiaryAddress),
     ]);
@@ -370,7 +350,7 @@ class PersonalManageService {
     if (!eligible.contains(citizenAccountIdFromBytes(signerPublicKey))) {
       throw StateError('该钱包不在未投票的冻结成员中，已投出的赞成票不能撤回');
     }
-    await _votes.submit(
+    await submitConfirmation(
       proposalId: proposalId,
       approve: false,
       signerPublicKey: signerPublicKey,
@@ -407,38 +387,15 @@ class PersonalManageService {
       block: block,
       getFinalizedHead: _getFinalizedHead,
       getRuntimeContext: _getRuntimeContext,
-      getStorageRuntimeContext: _getRuntimeContext,
       getStorage: _getStorage,
-      getStorageBatch: _getStorageBatch,
     );
     final meta = await query.fetchProposalMeta(proposalId);
-    final rawOwner = await query.readProposalStorage(
-      'VotingEngine',
-      'ProposalOwner',
-      [proposalId],
-    );
-    final owner = rawOwner == null
-        ? null
-        : PersonalManageStorageCodec.readBoundedBytes(rawOwner, 0);
-    final rawData = await query.fetchProposalData(proposalId);
-    final action = rawData == null
-        ? null
-        : decodePersonalProposalData(proposalId, rawData);
+    final action = await query.fetchPersonalDetails(proposalId, network);
     if (meta == null ||
-        meta.kind != 0 ||
-        meta.stage != 0 ||
-        meta.internalCode != 'PMUL' ||
-        meta.actorCidNumber != null ||
-        !listEquals(
-          meta.executionAccountId,
-          citizenAccountIdBytes(accountId),
-        ) ||
-        owner == null ||
-        owner.nextOffset != rawOwner!.length ||
-        !listEquals(owner.value, _moduleTag) ||
+        !listEquals(meta.executionAccountId, citizenAccountIdBytes(accountId)) ||
         action is! CreateProposalInfo ||
         action.accountId != accountId) {
-      throw StateError('创建提案的owner、动作或冻结主体与该个人账户不一致');
+      throw StateError('创建签署请求与该个人账户不一致');
     }
     return (query: query, meta: meta);
   }
@@ -631,84 +588,6 @@ class PersonalManageService {
     return PersonalManageStorageCodec.decodeDynamicThreshold(data);
   }
 
-  /// 从 ProposalData 解码 Personal 创建或关闭提案。 / Create or close proposals from ProposalData decoding Personal.
-  Object? decodePersonalProposalData(BigInt proposalId, Uint8List raw) {
-    try {
-      var offset = 0;
-      final (vecLen, lenBytes) = _decodeCompact(raw, offset);
-      offset += lenBytes;
-      if (offset + vecLen > raw.length) return null;
-      final data = raw.sublist(offset, offset + vecLen);
-
-      if (!_startsWith(data, _moduleTag)) return null;
-      final actionType = data[_moduleTag.length];
-      final payload = data.sublist(_moduleTag.length + 1);
-      if (actionType == actionCreate) {
-        return _decodeCreateAction(proposalId, payload);
-      }
-      if (actionType == actionClose) {
-        return _decodeCloseAction(proposalId, payload);
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  CreateProposalInfo? _decodeCreateAction(BigInt proposalId, Uint8List data) {
-    if (data.length != 32 + 32 + 16 + 16) return null;
-    var offset = 0;
-
-    final accountId = citizenAccountIdFromBytes(
-      data.sublist(offset, offset + 32),
-    );
-    offset += 32;
-
-    final proposerBytes = data.sublist(offset, offset + 32);
-    final proposerCc58 = citizenCc58FromAccountIdBytes(network, proposerBytes);
-    offset += 32;
-
-    final amountFen = _readU128Le(data.sublist(offset, offset + 16));
-    offset += 16;
-
-    final feeAmount = _readU128Le(data.sublist(offset, offset + 16));
-
-    return CreateProposalInfo(
-      proposalId: proposalId,
-      accountId: accountId,
-      proposerCc58Address: proposerCc58,
-      amountFen: amountFen,
-      feeAmount: feeAmount,
-    );
-  }
-
-  CloseProposalInfo? _decodeCloseAction(BigInt proposalId, Uint8List data) {
-    if (data.length != 32 + 32 + 32) return null;
-    var offset = 0;
-
-    final accountId = citizenAccountIdFromBytes(
-      data.sublist(offset, offset + 32),
-    );
-    offset += 32;
-
-    final beneficiaryBytes = data.sublist(offset, offset + 32);
-    final beneficiaryCc58 = citizenCc58FromAccountIdBytes(
-      network,
-      beneficiaryBytes,
-    );
-    offset += 32;
-
-    final proposerBytes = data.sublist(offset, offset + 32);
-    final proposerCc58 = citizenCc58FromAccountIdBytes(network, proposerBytes);
-
-    return CloseProposalInfo(
-      proposalId: proposalId,
-      accountId: accountId,
-      beneficiaryCc58Address: beneficiaryCc58,
-      proposerCc58Address: proposerCc58,
-    );
-  }
-
   Future<({BigInt proposalId, String accountId})>
   _confirmPersonalAccountProposedEvent({
     required CitizenExecution execution,
@@ -774,6 +653,75 @@ class PersonalManageService {
     );
   }
 
+  Future<({String txHash, int usedNonce, String blockHash})> submitConfirmation({
+    required BigInt proposalId,
+    required bool approve,
+    required Uint8List signerPublicKey,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending) externalSigning,
+  }) async {
+    final query = PersonalProposalQueryService(
+      getFinalizedHead: _getFinalizedHead,
+      getRuntimeContext: _getRuntimeContext,
+      getStorage: _getStorage,
+    );
+    final operation = await query.operation(proposalId);
+    if (operation == null || operation.status != 0) {
+      throw StateError('个人多签操作已结束或不存在');
+    }
+    final signer = citizenAccountIdFromBytes(signerPublicKey);
+    if (operation.members.indexOf(signer) < 0 || operation.vote(signer) != null) {
+      throw StateError('签名钱包不在待确认名单中');
+    }
+    final call = await _buildCall('Personal', 'confirm', [
+      proposalId, operation.review, approve,
+    ]);
+    final result = await _execute(
+      callData: call,
+      signerPublicKey: signerPublicKey,
+      externalSigning: externalSigning,
+    );
+    return (txHash: result.txHash, usedNonce: result.usedNonce, blockHash: result.execution.block.hash);
+  }
+
+  Future<({String txHash, int usedNonce, BigInt proposalId, String blockHash})> submitTransfer({
+    required String accountId,
+    required String beneficiaryAddress,
+    required BigInt amountFen,
+    required String remark,
+    required Uint8List signerPublicKey,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending) externalSigning,
+    bool Function()? isDraftCurrent,
+  }) async {
+    final funding = citizenAccountIdBytes(accountId);
+    final beneficiary = citizenAccountIdBytesFromCc58(network, beneficiaryAddress);
+    final memo = Uint8List.fromList(utf8.encode(remark));
+    final call = await _buildCall('Personal', 'transfer', [funding, beneficiary, amountFen, memo]);
+    if (isDraftCurrent?.call() == false) throw StateError('转账内容或钱包已变化，请重新确认');
+    final result = await _execute(
+      callData: call,
+      signerPublicKey: signerPublicKey,
+      externalSigning: (pending) async {
+        if (isDraftCurrent?.call() == false) return null;
+        final response = await externalSigning(pending);
+        return isDraftCurrent?.call() == false ? null : response;
+      },
+    );
+    final events = (await _getFinalizedEvents(result.execution.block)).where((event) =>
+        event.extrinsicIndex == result.execution.extrinsicIndex &&
+        event.pallet == 'Personal' && event.name == 'TransferProposed').toList();
+    if (events.length != 1 ||
+        !listEquals(events.single.fieldBytes('funding_account_id'), funding) ||
+        !listEquals(events.single.fieldBytes('beneficiary_account_id'), beneficiary) ||
+        !listEquals(events.single.fieldBytes('remark'), memo) ||
+        events.single.fieldUnsigned('amount') != amountFen) {
+      throw StateError('执行块缺少与本次载荷一致的个人多签转账发起事件');
+    }
+    return (
+      txHash: result.txHash, usedNonce: result.usedNonce,
+      proposalId: events.single.fieldUnsigned('proposal_id'), blockHash: result.execution.block.hash,
+    );
+  }
+
   Future<({String txHash, int usedNonce, CitizenExecution execution})>
   _execute({
     required Uint8List callData,
@@ -831,24 +779,11 @@ class PersonalManageService {
     return statusByte == 1 ? MultisigStatus.active : MultisigStatus.pending;
   }
 
-  /// 个人普通阈值允许1..=成员数，创建和注销仍由引擎要求全员。 / Personal ordinary threshold allows 1.. = Number of members, creation and cancellation are still required by the engine.
+  /// 个人普通阈值允许1..=成员数，创建和注销仍需全员签署。 / The ordinary threshold is 1 to the member count, and opening and closing require every member.
   static int minimumRegularThreshold(int adminsLen) {
     return 1;
   }
 
-  static BigInt _readU128Le(Uint8List bytes) =>
-      CitizenScale.readUnsigned(bytes, 0, 16);
-
-  static bool _startsWith(Uint8List data, List<int> prefix) {
-    if (data.length < prefix.length + 1) return false;
-    for (var i = 0; i < prefix.length; i++) {
-      if (data[i] != prefix[i]) return false;
-    }
-    return true;
-  }
-
-  static (int, int) _decodeCompact(Uint8List data, int offset) =>
-      CitizenScale.readCompact(data, offset);
 
   static String _hexEncode(List<int> bytes) {
     return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
@@ -876,7 +811,7 @@ class PersonalManageService {
 /// 个人多签账户生命周期快照。 / Personal multi-sign account lifecycle snapshot.
 ///
 /// `Personal::PersonalAccounts` 只保存个人账户生命周期元数据； / `Personal::PersonalAccounts` only saves personal account lifecycle metadata;
-/// 管理员真源在 `Personal::AdminAccounts`，动态阈值真源在 `InternalVote`。 / The administrator's true source is in `Personal::AdminAccounts`, and the dynamic threshold source is in `InternalVote`.
+/// 管理员真源在 `Personal::AdminAccounts`，动态阈值真源在 `Personal::ActiveThresholds`。 / Member records and the active threshold live in the Personal pallet.
 class PersonalManageAccountSnapshot {
   const PersonalManageAccountSnapshot({
     required this.creatorAccount,
@@ -923,7 +858,7 @@ class PersonalManageStorageCodec {
   static Uint8List activePersonalThresholdKey(
     CitizenRuntimeContext runtime,
     Uint8List personalAccount,
-  ) => runtime.storageKey('InternalVote', 'ActivePersonalThresholds', [
+  ) => runtime.storageKey('Personal', 'ActiveThresholds', [
     personalAccount,
   ]);
 
@@ -1190,7 +1125,7 @@ class PersonalManageDiscoveryService {
 
 // 按明确主体读取管理员名册及所属治理阈值并缓存结果。 / Read the administrator roster and the governance threshold according to the clear subject and cache the results.
 
-/// 个人成员链读门面，按AccountId读取Personal成员表及InternalVote动态阈值。 / Personal member chain reads the facade, and reads the Personal member table and InternalVote dynamic threshold according to AccountId.
+/// 个人成员链读门面，按AccountId读取Personal成员表及Personal动态阈值。 / Personal member chain reads the facade, and reads the Personal member table and Personal dynamic threshold according to AccountId.
 class PersonalMemberService {
   PersonalMemberService({
     CitizenSdk? chain,
@@ -1345,8 +1280,8 @@ class PersonalMemberService {
     PersonalMemberIdentity identity,
     CitizenRuntimeContext runtime,
   ) => _fetchThresholdStorage(
-    palletName: 'InternalVote',
-    storageName: 'ActivePersonalThresholds',
+    palletName: 'Personal',
+    storageName: 'ActiveThresholds',
     runtime: runtime,
     keyData: citizenAccountIdBytes(identity.accountId),
   );
@@ -1811,137 +1746,229 @@ class PersonalScanService {
   }
 }
 
-/// 个人主体、冻结成员及票据由本包组装；通用提案字段仍消费引擎公开查询。 / Individual subjects, frozen members and bills are assembled by this package; the general proposal field is still publicly queried by the consumption engine.
-class PersonalProposalQueryService extends ProposalQueryService {
-  PersonalProposalQueryService({
-    super.chain,
-    super.block,
-    super.getSystemEvents,
-    super.getRuntimeContext,
-    super.getStorageRuntimeContext,
-    super.getFinalizedHead,
-    super.getStorage,
-    super.getStorageBatch,
-  }) : _personalVotes = PersonalVoteQueryService(
-         chain: chain,
-         block: block,
-         getFinalizedHead: getFinalizedHead,
-         getRuntimeContext: getStorageRuntimeContext ?? getRuntimeContext,
-         getStorage: getStorage,
-         getStorageBatch: getStorageBatch,
-       );
-  final PersonalVoteQueryService _personalVotes;
-  Future<List<BigInt>> fetchActivePersonalProposalIds(String accountId) {
-    return fetchActiveProposalIdsBySubjectKey(
-      personalAccountSubjectKey(accountId),
-    );
-  }
+/// 个人操作的链上记录与冻结成员。 / On-chain personal operations and frozen members.
+class PersonalOperationView {
+  PersonalOperationView(this._fields);
 
-  static Uint8List personalAccountSubjectKey(String accountId) {
-    return Uint8List.fromList([1, ...citizenAccountIdBytes(accountId)]);
-  }
+  final Map<String, Object?> _fields;
 
-  Future<List<String>> fetchPersonalAdminSnapshot(
-    BigInt proposalId,
-    String accountId,
-  ) async {
-    final data = await readProposalStorage('VotingEngine', 'AdminSnapshot', [
-      proposalId,
-      (scale: personalAccountSubjectKey(accountId)),
-    ]);
-    if (data == null) {
-      throw StateError('提案 $proposalId 缺少 VotingEngine::AdminSnapshot');
+  static List<Object?> list(Object? value) {
+    while (value is List<Object?> && value.length == 1 && value.single is List<Object?>) {
+      value = value.single;
     }
-    final decoded = ProposalQueryService.decodeAdminSnapshot(data);
-    if (decoded == null || decoded.isEmpty) {
-      throw const FormatException('VotingEngine::AdminSnapshot SCALE 数据无效');
-    }
-    return decoded;
+    if (value is! List<Object?>) throw const FormatException('个人操作列表编码错误');
+    return value;
   }
 
-  Future<List<EligibleVoterTicket>> fetchPersonalVoterTickets(
-    BigInt id,
-    PersonalAccountInfo account, {
-    bool includeRoleNames = false,
-  }) async => [
-    for (final wallet in await fetchPersonalAdminSnapshot(
-      id,
-      account.accountId,
-    ))
-      EligibleVoterTicket(voterAccountId: wallet),
-  ];
-  @override
-  Future<bool?> fetchAdminVote(BigInt proposalId, String accountId) =>
-      _personalVotes.fetchVote(proposalId, accountId);
-  @override
-  Future<Map<String, bool?>> fetchAdminVotesBatch(
-    BigInt proposalId,
-    Iterable<String> accountIds,
-  ) => _personalVotes.fetchVotesBatch(proposalId, accountIds);
-  @override
-  Future<Map<String, bool?>> fetchTicketVotesBatch(
-    BigInt proposalId,
-    Iterable<EligibleVoterTicket> tickets,
-  ) async {
-    final personalTickets = tickets.toList(growable: false);
-    final accounts = personalTickets
-        .map((ticket) {
-          final account = ticket.voterAccountId;
-          if (ticket.isInstitution || account == null) {
-            throw StateError('个人票据必须包含冻结钱包且不能包含机构岗位');
-          }
-          return account;
-        })
-        .toList(growable: false);
-    final votes = await _personalVotes.fetchVotesBatch(proposalId, accounts);
-    return {
-      for (final ticket in personalTickets)
-        ticket.ticketKey: votes[ticket.voterAccountId],
-    };
+  static Uint8List bytes(Object? value) {
+    return Uint8List.fromList(list(value).map((byte) {
+      final n = int.parse(byte.toString());
+      if (n < 0 || n > 255) throw const FormatException('个人操作字节越界');
+      return n;
+    }).toList());
+  }
+
+  static BigInt unsigned(Object? value) => BigInt.parse(value.toString());
+  List<String> get members => list(_fields['members'])
+      .map((value) => citizenAccountIdFromBytes(bytes(value))).toList(growable: false);
+  Uint8List get review => bytes(_fields['review']);
+  Uint8List get account => bytes(_fields['account_id']);
+  int get threshold => unsigned(_fields['threshold']).toInt();
+  BigInt get approvals => unsigned(_fields['approvals']);
+  BigInt get rejections => unsigned(_fields['rejections']);
+  Map get action => _fields['action'] as Map;
+  String get kind => action['variant'] as String;
+  int get status => switch ((_fields['status'] as Map)['variant']) {
+    'Signing' => 0,
+    'Ready' || 'Retry' => 1,
+    'Rejected' => 2,
+    'Executed' => 3,
+    'Failed' => 4,
+    _ => throw const FormatException('个人操作状态无效'),
+  };
+
+  bool? vote(String wallet) {
+    final index = members.indexOf(wallet);
+    if (index < 0) return null;
+    final bit = BigInt.one << index;
+    if ((approvals & bit) != BigInt.zero) return true;
+    if ((rejections & bit) != BigInt.zero) return false;
+    return null;
+  }
+
+  int tally(BigInt mask) {
+    var count = 0;
+    while (mask != BigInt.zero) {
+      mask &= mask - BigInt.one;
+      count++;
+    }
+    return count;
   }
 }
 
-/// 个人票据只以冻结钱包标识；批读和metadata存储编码使用引擎通用接口。 / Personal bills are only identified by frozen wallets; batch reading and metadata storage coding use the engine general interface.
-class PersonalVoteQueryService {
-  PersonalVoteQueryService({
+class PersonalProposalQueryService {
+  PersonalProposalQueryService({
     CitizenSdk? chain,
     CitizenBlockRef? block,
-    Future<CitizenBlockRef> Function()? getFinalizedHead,
     Future<CitizenRuntimeContext> Function(CitizenBlockRef)? getRuntimeContext,
+    Future<CitizenBlockRef> Function()? getFinalizedHead,
     Future<Uint8List?> Function(CitizenBlockRef, Uint8List)? getStorage,
-    Future<List<Uint8List?>> Function(CitizenBlockRef, List<Uint8List>)?
-    getStorageBatch,
-  }) : _reader = InternalVoteQueryService(
-         chain: chain,
-         block: block,
-         getFinalizedHead: getFinalizedHead,
-         getRuntimeContext: getRuntimeContext,
-         getStorage: getStorage,
-         getStorageBatch: getStorageBatch,
-       );
-  final InternalVoteQueryService _reader;
-  List<Object> _key(BigInt id, String account) {
-    if (id.isNegative) throw ArgumentError('proposal_id不得为负');
-    return [
-      id,
-      (variant: 'Personal', fields: [citizenAccountIdBytes(account)]),
-    ];
+  }) : _block = block,
+       _readRuntime = getRuntimeContext ?? chain?.getRuntimeContext ??
+           ((_) => throw StateError('缺少链上元数据读取入口')),
+       _readHead = getFinalizedHead ?? chain?.getFinalizedHead ??
+           (() => throw StateError('缺少最终区块读取入口')),
+       _getStorage = getStorage ?? chain?.getStorage ??
+           ((_, _) => throw StateError('缺少链上状态读取入口'));
+
+  final CitizenBlockRef? _block;
+  final Future<CitizenRuntimeContext> Function(CitizenBlockRef) _readRuntime;
+  final Future<CitizenBlockRef> Function() _readHead;
+  final Future<Uint8List?> Function(CitizenBlockRef, Uint8List) _getStorage;
+  late final Future<CitizenRuntimeContext> _pinnedRuntime = _runtimeAt(_block!);
+  final _operations = <BigInt, Future<PersonalOperationView?>>{};
+
+  Future<CitizenRuntimeContext> _runtimeAt(CitizenBlockRef block) {
+    if (block.finality != CitizenBlockFinality.finalized) {
+      throw StateError('个人操作查询需要最终块');
+    }
+    return _readRuntime(block);
   }
 
-  Future<bool?> fetchVote(BigInt id, String account) async =>
-      _reader.decodeVote(await _reader.readVoteFields(_key(id, account)));
-  Future<Map<String, bool?>> fetchVotesBatch(
-    BigInt id,
-    Iterable<String> accounts,
-  ) async {
-    final ids = accounts.toSet().toList(growable: false);
-    if (ids.isEmpty) return const {};
-    final values = await _reader.readVoteFieldsBatch([
-      for (final account in ids) _key(id, account),
-    ]);
+  Future<CitizenRuntimeContext> _runtime() async =>
+      _block != null ? _pinnedRuntime : _runtimeAt(await _readHead());
+
+  Future<Uint8List?> readProposalStorage(String pallet, String entry, List<Object> keys) async {
+    final runtime = await _runtime();
+    return _getStorage(runtime.block, runtime.storageKey(pallet, entry, keys));
+  }
+
+  Future<Object?> _read(String entry, List<Object> keys) async {
+    final runtime = await _runtime();
+    final raw = await _getStorage(
+      runtime.block,
+      runtime.storageKey('Personal', entry, keys),
+    );
+    return raw == null ? null : runtime.decodeStorage('Personal', entry, raw);
+  }
+
+  Future<PersonalOperationView?> operation(BigInt id) => _block == null
+      ? _readOperation(id)
+      : _operations.putIfAbsent(id, () => _readOperation(id));
+
+  Future<PersonalOperationView?> _readOperation(BigInt id) async {
+    final decoded = await _read('Operations', [id]);
+    if (decoded == null) return null;
+    if (decoded is! Map<String, Object?>) {
+      throw const FormatException('个人操作记录无效');
+    }
+    return PersonalOperationView(decoded);
+  }
+
+  Future<List<BigInt>> fetchActivePersonalProposalIds(String accountId) async {
+    final rows = await _read('ActiveOperations', [citizenAccountIdBytes(accountId)]);
+    if (rows == null) return const [];
+    return PersonalOperationView.list(rows).map(PersonalOperationView.unsigned).toList(growable: false);
+  }
+
+  Future<int?> fetchProposalStatus(BigInt proposalId) async => (await operation(proposalId))?.status;
+
+  Future<int?> fetchInternalThresholdSnapshot(BigInt proposalId) async =>
+      (await operation(proposalId))?.threshold;
+
+  Future<({int yes, int no})> fetchVoteTally(BigInt proposalId) async {
+    final entry = await operation(proposalId);
+    return entry == null ? (yes: 0, no: 0) : (yes: entry.tally(entry.approvals), no: entry.tally(entry.rejections));
+  }
+
+  Future<ProposalMeta?> fetchProposalMeta(BigInt id) async {
+    final entry = await operation(id);
+    if (entry == null) return null;
+    return ProposalMeta(
+      proposalId: id, kind: 0, stage: 0, status: entry.status,
+      internalCode: 'PMUL', executionAccountId: entry.account,
+    );
+  }
+
+  Future<List<String>> fetchPersonalAdminSnapshot(BigInt id, String accountId) async {
+    final entry = await operation(id);
+    if (entry == null || citizenAccountIdFromBytes(entry.account) != accountId) {
+      throw StateError('个人操作的冻结成员与账户不一致');
+    }
+    return entry.members;
+  }
+
+  Future<Object?> fetchPersonalDetails(BigInt id, CitizenNetwork network) async {
+    final entry = await operation(id);
+    if (entry == null) return null;
+    final fields = entry.action['fields'];
+    final accountId = citizenAccountIdFromBytes(entry.account);
+    String address(Object? key) => citizenCc58FromAccountIdBytes(network, PersonalOperationView.bytes(key));
+    switch (entry.kind) {
+      case 'Create':
+        final detail = (fields as List).first as Map;
+        return CreateProposalInfo(
+          proposalId: id, accountId: accountId, proposerCc58Address: address(detail['proposer_account_id']),
+          amountFen: PersonalOperationView.unsigned(detail['amount']),
+          feeAmount: PersonalOperationView.unsigned(detail['fee']),
+        );
+      case 'Close':
+        final detail = (fields as List).single as Map;
+        return CloseProposalInfo(
+          proposalId: id, accountId: accountId,
+          beneficiaryCc58Address: address(detail['beneficiary_account_id']),
+          proposerCc58Address: address(detail['proposer_account_id']),
+        );
+      case 'Configure':
+        final detail = (fields as List).single as Map;
+        String name(Object? value) => utf8.decode(PersonalOperationView.bytes(value));
+        return PersonalMemberChangeInfo(
+          threshold: PersonalOperationView.unsigned(detail['new_threshold']).toInt(),
+          members: [
+            for (final member in PersonalOperationView.list(detail['admins']).cast<Map>())
+              PersonalMember(
+                accountId: citizenAccountIdFromBytes(PersonalOperationView.bytes(member['account_id'])),
+                familyName: name(member['family_name']),
+                givenName: name(member['given_name']),
+              ),
+          ],
+        );
+      case 'Transfer':
+        final detail = fields as Map;
+        return TransferProposalInfo(
+          proposalId: id, actorCidNumber: null, fundingAccountId: entry.account,
+          beneficiary: address(detail['beneficiary_account_id']),
+          proposer: address(detail['proposer_account_id']),
+          amountFen: PersonalOperationView.unsigned(detail['amount']),
+          remark: utf8.decode(PersonalOperationView.bytes(detail['remark']), allowMalformed: true),
+          status: entry.status,
+        );
+      default:
+        return null;
+    }
+  }
+
+  Future<List<EligibleVoterTicket>> fetchPersonalVoterTickets(
+    BigInt id, PersonalAccountInfo account, {bool includeRoleNames = false}
+  ) async => [
+    for (final wallet in await fetchPersonalAdminSnapshot(id, account.accountId))
+      EligibleVoterTicket(voterAccountId: wallet),
+  ];
+
+  Future<bool?> fetchAdminVote(BigInt id, String accountId) async =>
+      (await operation(id))?.vote(accountId);
+
+  Future<Map<String, bool?>> fetchAdminVotesBatch(BigInt id, Iterable<String> accountIds) async {
+    final entry = await operation(id);
+    return {for (final account in accountIds) account: entry?.vote(account)};
+  }
+
+  Future<Map<String, bool?>> fetchTicketVotesBatch(BigInt id, Iterable<EligibleVoterTicket> tickets) async {
+    final entry = await operation(id);
     return {
-      for (var i = 0; i < ids.length; i++)
-        ids[i]: _reader.decodeVote(values[i]),
+      for (final ticket in tickets)
+        ticket.ticketKey: entry?.vote(ticket.voterAccountId ??
+            (throw StateError('个人签署缺少账户'))),
     };
   }
 }

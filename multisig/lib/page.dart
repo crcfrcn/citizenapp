@@ -4,6 +4,7 @@ import 'package:citizen_chain/balance.dart';
 import 'package:citizen_system/security.dart';
 import 'package:citizen_system/sdk.dart';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/theme.dart';
@@ -20,6 +21,16 @@ import 'package:language/language.dart';
 
 // 采集机构转账目标、金额和备注，核价并发起提案。 / Collect the institution transfer's recipient, amount, and memo, verify the price, and initiate the proposal.
 
+typedef PersonalTransferSubmitter = Future<({String txHash, int usedNonce, BigInt proposalId, String blockHash})> Function({
+  required String accountId,
+  required String beneficiaryAddress,
+  required BigInt amountFen,
+  required String remark,
+  required Uint8List signerPublicKey,
+  required Future<String?> Function(CitizenTransactionExternalSigningPending) externalSigning,
+  bool Function()? isDraftCurrent,
+});
+
 /// 机构转账提案创建页面。 / Organizational transfer proposal creation page.
 class MultisigTransferPage extends StatefulWidget {
   const MultisigTransferPage({
@@ -31,7 +42,8 @@ class MultisigTransferPage extends StatefulWidget {
   }) : accountId = null,
        accountName = null,
        accountCode = null,
-       onProposed = null;
+       onProposed = null,
+       submitPersonal = null;
 
   const MultisigTransferPage.account({
     super.key,
@@ -42,8 +54,10 @@ class MultisigTransferPage extends StatefulWidget {
     required this.badgeColor,
     required this.adminWallets,
     this.onProposed,
+    required this.submitPersonal,
   }) : institution = null;
 
+  final PersonalTransferSubmitter? submitPersonal;
   final InstitutionInfo? institution;
   final String? accountId;
   final String? accountName;
@@ -266,33 +280,34 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       }
       final signerPublicKey = citizenAccountIdBytes(wallet.accountId);
 
-      final service = MultisigTransferService(chain: sdk, transactions: sdk);
-      final submitResult = await service.submitAccountTransfer(
-        fundingAccountId: widget.fundingAccountId,
-        actorCidNumber: widget.institution?.cidNumber,
-        orgCode: widget.orgCode,
-        proposerRoleCode: isAccountOnly ? null : proposerRoleCode,
-        beneficiaryAddress: beneficiary,
-        expectedPayAccountId: widget.institution?.accounts.payAccountId,
-        isDraftCurrent: () =>
-            mounted &&
-            identical(context.read<CitizenSdk>(), sdk) &&
-            _selectedWallet == wallet &&
-            _amountController.text == amountText &&
-            _beneficiaryController.text.trim() == beneficiary &&
-            _remarkController.text.trim() == remark &&
-            _proposerRoleCodeController.text.trim() == proposerRoleCode,
-        amountFen: amountFen,
-        remark: remark,
-        signerPublicKey: signerPublicKey,
-        externalSigning: (pending) => showCitizenSdkQrResponse(
-          context,
-          request: pending.qrRequest,
-          expiresAt: BigInt.from(
-            pending.expiresAt.millisecondsSinceEpoch ~/ 1000,
-          ),
-        ),
-      );
+      bool draftIsCurrent() =>
+          mounted &&
+          identical(context.read<CitizenSdk>(), sdk) &&
+          _selectedWallet == wallet &&
+          _amountController.text == amountText &&
+          _beneficiaryController.text.trim() == beneficiary &&
+          _remarkController.text.trim() == remark &&
+          _proposerRoleCodeController.text.trim() == proposerRoleCode;
+      Future<String?> externalSigning(CitizenTransactionExternalSigningPending pending) =>
+          showCitizenSdkQrResponse(context, request: pending.qrRequest,
+              expiresAt: BigInt.from(pending.expiresAt.millisecondsSinceEpoch ~/ 1000));
+
+      final personal = widget.submitPersonal;
+      final submitResult = personal != null
+          ? await personal(
+              accountId: widget.fundingAccountId, beneficiaryAddress: beneficiary,
+              amountFen: amountFen, remark: remark, signerPublicKey: signerPublicKey,
+              isDraftCurrent: draftIsCurrent, externalSigning: externalSigning,
+            )
+          : await MultisigTransferService(chain: sdk, transactions: sdk).submitAccountTransfer(
+              fundingAccountId: widget.fundingAccountId,
+              actorCidNumber: widget.institution!.cidNumber,
+              orgCode: widget.orgCode, proposerRoleCode: proposerRoleCode,
+              beneficiaryAddress: beneficiary,
+              expectedPayAccountId: widget.institution?.accounts.payAccountId,
+              isDraftCurrent: draftIsCurrent, amountFen: amountFen, remark: remark,
+              signerPublicKey: signerPublicKey, externalSigning: externalSigning,
+            );
 
       await widget.onProposed?.call(
         submitResult.proposalId,

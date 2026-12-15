@@ -80,11 +80,7 @@ void _registerPersonalmanageservice() {
     return [(bytes.length << 2) & 0xff, ...bytes];
   }
 
-  List<int> compactU32(int value) {
-    if (value < 64) return [(value << 2) & 0xff];
-    final encoded = (value << 2) | 0x01;
-    return [encoded & 0xff, (encoded >> 8) & 0xff];
-  }
+
 
   List<int> adminBytes(
     List<int> account, {
@@ -147,7 +143,7 @@ void _registerPersonalmanageservice() {
 
   group('PersonalManageService', () {
     test(
-      'builds propose_create_personal call_data with regular_threshold',
+      'builds Personal.create call data with regular_threshold',
       () async {
         final admin1 = Uint8List.fromList(List<int>.filled(32, 0x11));
         final admin2 = Uint8List.fromList(List<int>.filled(32, 0x22));
@@ -311,44 +307,36 @@ void _registerPersonalmanageservice() {
       await expectLater(submit([event(2, amount: 112)]), throwsStateError);
     });
 
-    test('decodes current Personal create ProposalData', () {
-      final service = (() {
-        final reads0 = TestChainReads();
-        final reads1 = TestTransactionCalls();
-        return PersonalManageService(
-          network: testCitizenNetwork,
-          buildCall: buildCall,
-          getRuntimeContext: TestSdkBoundary.runtimeContext,
-          getSystemEvents: reads0.getSystemEvents,
-          getFinalizedHead: reads0.getFinalizedHead,
-          getStorage: reads0.getStorage,
-          getStorageBatch: reads0.getStorageBatch,
-          prepareTransaction: reads1.prepareTransaction,
-          executePreparedTransaction: reads1.executePreparedTransaction,
-          cancelPreparedTransactionExecution:
-              reads1.cancelPreparedTransactionExecution,
-          consumePreparedTransactionQrResponse:
-              reads1.consumePreparedTransactionQrResponse,
-        );
-      })();
-      final inner = <int>[
-        ...utf8.encode('per-mgmt'),
-        0x00,
-        ...List<int>.filled(32, 0x33),
-        ...List<int>.filled(32, 0x44),
-        ...u128Le(BigInt.from(111)),
-        ...u128Le(BigInt.from(10)),
-      ];
-      final raw = Uint8List.fromList([...compactU32(inner.length), ...inner]);
+    test('读取独立个人多签开户的金额和费用', () async {
+      final fixture = PersonalLifecycleFixture();
+      await fixture.initialize();
+      final query = PersonalProposalQueryService(
+        getFinalizedHead: fixture.getFinalizedHead,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
+        getStorage: fixture.getStorage,
+      );
+      final details = await query.fetchPersonalDetails(fixture.pid, testCitizenNetwork) as CreateProposalInfo;
+      expect(details.proposalId, fixture.pid);
+      expect(details.accountId, fixture.account);
+      expect(details.amountFen, BigInt.from(111));
+      expect(details.feeAmount, BigInt.from(10));
+      expect(await query.fetchVoteTally(fixture.pid), (yes: 1, no: 0));
+    });
 
-      final decoded = service.decodePersonalProposalData(BigInt.from(7), raw);
-
-      expect(decoded, isA<CreateProposalInfo>());
-      final info = decoded as CreateProposalInfo;
-      expect(info.proposalId, BigInt.from(7));
-      expect(info.accountId, '0x${'33' * 32}');
-      expect(info.amountFen, BigInt.from(111));
-      expect(info.feeAmount, BigInt.from(10));
+    test('成员变更详情读取已审阅成员与新阈值', () async {
+      final fixture = PersonalLifecycleFixture()..changeMembers = true;
+      await fixture.initialize();
+      final query = PersonalProposalQueryService(
+        getFinalizedHead: fixture.getFinalizedHead,
+        getRuntimeContext: TestSdkBoundary.runtimeContext,
+        getStorage: fixture.getStorage,
+      );
+      final detail = await query.fetchPersonalDetails(fixture.pid, testCitizenNetwork) as PersonalMemberChangeInfo;
+      expect(detail.threshold, 1);
+      expect(detail.members.map((member) => member.accountId), [fixture.creator, fixture.peer]);
+      expect(detail.members.first.familyName, 'f');
+      expect(detail.members.first.givenName, 'g');
+      expect(await query.fetchInternalThresholdSnapshot(fixture.pid), 2);
     });
 
     test('fetchPersonalAccount reads Personal current storage', () async {
@@ -728,7 +716,6 @@ void main() {
   });
   group('个人生命周期确认', _registerLifecycleConfirmation);
   group('个人派生', _registerPersonalDerivation);
-  group('个人主体隔离原回归', _registerMovedSubjectBoundaries);
   group('个人冻结快照原隔离断言', _registerPersonalSnapshotBoundary);
 }
 
@@ -798,70 +785,30 @@ void _registerPersonalDerivation() {
   }
 }
 
-void _registerMovedSubjectBoundaries() {
-  test('个人主体键保持AccountId编码，不构造机构CID', () {
-    final personalAccount = '0x${'ab' * 32}';
-    final personalKey = PersonalProposalQueryService.personalAccountSubjectKey(
-      personalAccount,
-    );
-    expect(personalKey, Uint8List.fromList([1, ...List.filled(32, 0xab)]));
-  });
-}
-
-class PersonalBoundarySnapshotChain extends TestChainReads {
-  PersonalBoundarySnapshotChain(this.value);
-
-  final Uint8List value;
-  String expectedKey = '';
-  final List<String> storageKeys = [];
-
-  @override
-  Future<CitizenBlockRef> getFinalizedHead() async => CitizenBlockRef(
-    hash: '0x${'11' * 32}',
-    number: BigInt.one,
-    finality: CitizenBlockFinality.finalized,
-  );
-
-  @override
-  Future<Uint8List?> getStorage(CitizenBlockRef block, Uint8List key) async {
-    storageKeys.add(
-      '0x${key.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}',
-    );
-    return storageKeys.last == expectedKey ? value : null;
-  }
-}
-
 void _registerPersonalSnapshotBoundary() {
-  test('个人冻结快照只按真实AccountId读取，错误主体不能获得同一快照', () async {
-    final raw = Uint8List.fromList([4, ...List.filled(32, 0x33)]);
-    final rpc = PersonalBoundarySnapshotChain(raw);
-    final runtime = await TestSdkBoundary.runtimeContext(
-      await rpc.getFinalizedHead(),
-    );
-    final id = BigInt.from(7),
-        account = '0x${'ab' * 32}',
-        other = '0x${'cd' * 32}';
-    rpc.expectedKey =
-        '0x${runtime.storageKey('VotingEngine', 'AdminSnapshot', [
-          id,
-          (scale: Uint8List.fromList([1, ...List.filled(32, 0xab)])),
-        ]).map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+  test('个人冻结成员、签署状态和活动操作从同一最终块读取', () async {
+    final fixture = PersonalLifecycleFixture();
+    await fixture.initialize();
     final query = PersonalProposalQueryService(
-      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-      getFinalizedHead: rpc.getFinalizedHead,
-      getStorage: rpc.getStorage,
-      getStorageBatch: rpc.getStorageBatch,
+      getRuntimeContext: TestSdkBoundary.runtimeContext,
+      getFinalizedHead: fixture.getFinalizedHead,
+      getStorage: fixture.getStorage,
     );
-    expect(await query.fetchPersonalAdminSnapshot(id, account), [
-      '0x${'33' * 32}',
+    final id = fixture.pid;
+    expect(await query.fetchActivePersonalProposalIds(fixture.account), [id]);
+    expect(await query.fetchPersonalAdminSnapshot(id, fixture.account), [
+      fixture.creator, fixture.peer,
     ]);
     await expectLater(
-      query.fetchPersonalAdminSnapshot(id, other),
+      query.fetchPersonalAdminSnapshot(id, '0x${'55' * 32}'),
       throwsStateError,
     );
-    expect(rpc.storageKeys, hasLength(2));
-    expect(rpc.storageKeys.first, rpc.expectedKey);
-    expect(rpc.storageKeys[0], isNot(rpc.storageKeys[1]));
+    expect(await query.fetchAdminVotesBatch(id, [fixture.creator, fixture.peer]), {
+      fixture.creator: true, fixture.peer: null,
+    });
+    fixture.status = 2;
+    expect(await query.fetchAdminVotesBatch(id, [fixture.peer]), {fixture.peer: false});
+    expect(fixture.requestedKeys, contains(fixture.proposalKey));
   });
 }
 
@@ -878,7 +825,7 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
   final creator = '0x${'11' * 32}';
   final peer = '0x${'22' * 32}';
   final beneficiary = '0x${'44' * 32}';
-  final pid = BigInt.from(77);
+  final pid = (BigInt.one << 127) + BigInt.from(77);
   final baseBlock = CitizenBlockRef(
     hash: '0x${'ab' * 32}',
     number: BigInt.from(10),
@@ -895,27 +842,39 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
   bool clearRecords = true;
   bool failCleanupRead = false;
   final failedKeys = <String>{};
-  int ownerReads = 0;
+  int operationReads = 0;
   String? proposalKey;
-  String? ownerKey;
-  String? peerVoteKey;
+  bool validCreate = true;
+  bool changeMembers = false;
+  late final Uint8List review;
+  late final Uint8List action;
   final pendingKeys = <String>[];
   Uint8List? events;
   Uint8List? signer;
   String key(List<int> bytes) =>
       '0x${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
   Uint8List proposalBytes() => Uint8List.fromList([
-    0,
-    0,
-    status,
-    1,
-    ...'PMUL'.codeUnits,
-    0,
-    1,
     ...citizenAccountIdBytes(account),
-    0,
-    ..._lifecycleInt(BigInt.one, 4),
+    8,
+    ...citizenAccountIdBytes(creator),
+    ...citizenAccountIdBytes(peer),
+    ..._lifecycleInt(BigInt.from(2), 4),
+    if (changeMembers) ...[
+      1, ...citizenAccountIdBytes(account), 8,
+      for (final id in [creator, peer]) ...[
+        ...citizenAccountIdBytes(id), 4, 102, 4, 103,
+      ],
+      ..._lifecycleInt(BigInt.one, 4),
+    ] else if (validCreate) ...[0, ...action, ..._lifecycleInt(BigInt.from(2), 4)]
+    else ...[3, ...citizenAccountIdBytes(account), ...citizenAccountIdBytes(beneficiary), ...citizenAccountIdBytes(creator)],
+    ..._lifecycleVec(review),
+    ..._lifecycleInt(BigInt.one, 8),
+    ..._lifecycleInt(status == 2 ? BigInt.from(2) : BigInt.zero, 8),
+    status == 2 ? 4 : 0,
     ..._lifecycleInt(BigInt.from(99), 4),
+    ..._lifecycleInt(BigInt.from(100), 4),
+    0,
+    ..._lifecycleInt(BigInt.zero, 16),
   ]);
   @override
   Future<CitizenBlockRef> getFinalizedHead() async => block;
@@ -930,9 +889,9 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
     }
     if (key(storageKey) == proposalKey) {
       requestedKeys.add(key(storageKey));
+      operationReads++;
       return proposalBytes();
     }
-    if (key(storageKey) == ownerKey) ownerReads++;
     return super.getStorage(ref, storageKey);
   }
 
@@ -942,35 +901,21 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
     final runtime = await TestSdkBoundary.runtimeContext(block);
     String storage(String pallet, String entry, List<Object> fields) =>
         key(runtime.storageKey(pallet, entry, fields));
-    proposalKey = storage('VotingEngine', 'Proposals', [pid]);
-    ownerKey = storage('VotingEngine', 'ProposalOwner', [pid]);
-    responses[ownerKey!] = _lifecycleVec('per-mgmt'.codeUnits);
-    final action = [
+    proposalKey = storage('Personal', 'Operations', [pid]);
+    responses[storage('Personal', 'ActiveOperations', [citizenAccountIdBytes(account)])] =
+        Uint8List.fromList([4, ..._lifecycleInt(pid, 16)]);
+    action = Uint8List.fromList([
       ...citizenAccountIdBytes(account),
       ...citizenAccountIdBytes(creator),
       ..._lifecycleInt(BigInt.from(111), 16),
       ..._lifecycleInt(BigInt.from(10), 16),
-    ];
-    responses[storage('VotingEngine', 'ProposalData', [pid])] = _lifecycleVec([
-      ...'per-mgmt'.codeUnits,
-      0,
-      ...action,
     ]);
-    responses[storage('VotingEngine', 'AdminSnapshot', [
-      pid,
-      (scale: PersonalProposalQueryService.personalAccountSubjectKey(account)),
-    ])] = Uint8List.fromList([
-      8,
-      ...citizenAccountIdBytes(creator),
-      ...citizenAccountIdBytes(peer),
+    review = Uint8List.fromList([
+      0, 4, 120, 8,
+      for (final id in [creator, peer]) ...[...citizenAccountIdBytes(id), 4, 102, 4, 103],
+      ..._lifecycleInt(BigInt.from(2), 4),
+      ..._lifecycleInt(BigInt.from(111), 16),
     ]);
-    String voteKey(String account) =>
-        storage('InternalVote', 'InternalVotesByTicket', [
-          pid,
-          (variant: 'Personal', fields: [citizenAccountIdBytes(account)]),
-        ]);
-    responses[voteKey(creator)] = Uint8List.fromList([1]);
-    peerVoteKey = voteKey(peer);
     pendingKeys.addAll([
       storage('Personal', 'PendingPersonalCreate', [pid]),
       storage('Personal', 'PersonalAccounts', [citizenAccountIdBytes(account)]),
@@ -1005,7 +950,6 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
     ]);
     CitizenTransactionExecutionCompleted complete() {
       status = 2;
-      responses[peerVoteKey!] = Uint8List.fromList([0]);
       if (clearRecords) {
         for (final key in pendingKeys) {
           responses.remove(key);
@@ -1045,6 +989,11 @@ class PersonalLifecycleFixture extends PersonalmanageserviceFakeChain {
 
     tx.prepare = ((source, call) async {
       signer = source;
+      if (call[1] == 4) {
+        expect(call, Uint8List.fromList([
+          7, 4, ..._lifecycleInt(pid, 16), ..._lifecycleVec(review), 0,
+        ]));
+      }
       return CitizenPreparedTransaction(
         preparationId: 'prepared',
         sourceAccountId: source,
@@ -1121,7 +1070,7 @@ void _registerLifecycleConfirmation() {
       expect(fixture.tx.prepareCount, 1);
       expect(fixture.tx.executeCount, 1);
       expect(fixture.tx.consumeCount, cold ? 1 : 0);
-      expect(fixture.ownerReads, greaterThanOrEqualTo(2));
+      expect(fixture.operationReads, greaterThanOrEqualTo(2));
       await expectLater(
         service.revokeCreate(
           accountId: fixture.account,
@@ -1153,7 +1102,7 @@ void _registerLifecycleConfirmation() {
       throwsStateError,
     );
     fixture.failedKeys.clear();
-    fixture.responses[fixture.ownerKey!] = _lifecycleVec('multisig'.codeUnits);
+    fixture.validCreate = false;
     await expectLater(
       fixture.service().createRejectedAndCleared(fixture.account, fixture.pid),
       throwsStateError,
@@ -1260,7 +1209,7 @@ void _registerLifecycleConfirmation() {
         isNot(
           contains(
             fixture.key(
-              runtime.storageKey('VotingEngine', 'NextProposalId', []),
+              runtime.storageKey('Personal', 'NextOperation', []),
             ),
           ),
         ),

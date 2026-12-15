@@ -1274,7 +1274,7 @@ class _PersonalManageAccountInfoPageState
         elevation: 0,
         scrolledUnderElevation: 0.5,
         // 个人多签菜单: / Individual multi-sign menu:
-        // - Active  → 关闭个人多签，走 Personal::propose_close，不显示删除图标。 / - Active → Turn off the personal multi-sign, go to Personal::propose_close, and the delete icon will not be displayed.
+        // - Active  → 关闭个人多签，走 Personal::close，不显示删除图标。 / - Active → Turn off the personal multi-sign, go to Personal::close, and the delete icon will not be displayed.
         // - Pending → 撤销创建，走 InternalVote approve=false 早期否决。 / - Pending → Undo creation, go to InternalVote approve=false early veto.
         actions: [
           if (_shouldShowMenu())

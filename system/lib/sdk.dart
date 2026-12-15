@@ -386,12 +386,12 @@ final class CitizenWalletState {
       accounts.isEmpty ? null : accounts.first;
 }
 
-/// sr25519 的公开签名结果；消息及私钥生命周期不进入该模型。 / The public signature result of sr25519; the message and private key lifecycle do not enter the model.
+/// 账户的公开签名结果，支持 Sr25519 和 ML-DSA-65 签名信封。
 final class CitizenWalletSignature {
   CitizenWalletSignature({required this.accountId, required Uint8List bytes})
     : bytes = Uint8List.fromList(bytes) {
     if (this.bytes.length != 64 && this.bytes.length != 5261) {
-      throw ArgumentError.value(this.bytes.length, 'bytes', '必须是 64 字节');
+      throw ArgumentError.value(this.bytes.length, 'bytes', '必须是 64 或 5261 字节');
     }
   }
 
@@ -610,7 +610,7 @@ final class CitizenSigningCompleted extends CitizenSigningOutcome {
       throw ArgumentError.value(
         this.signature.length,
         'signature',
-        '必须是 64 字节',
+        '必须是 64 或 5261 字节',
       );
     }
   }
@@ -1809,8 +1809,13 @@ abstract final class CitizenQrActions {
   static const int squareAccountAction = 9;
   static const int transferWithRemark = 0x0400;
   static const int personalCreate = 0x0700;
-  static const int personalClose = 0x0701;
-  static const int personalAdminsChange = 0x0703;
+  static const int personalAdminsChange = 0x0701;
+  static const int personalTransfer = 0x0702;
+  static const int personalClose = 0x0703;
+  static const int personalConfirm = 0x0704;
+  static const int personalFinalizeExpired = 0x0705;
+  static const int personalRetry = 0x0706;
+  static const int personalCancel = 0x0707;
   static const int resolutionIssuance = 0x0800;
   static const int finalizeProposal = 0x0903;
   static const int retryPassedProposal = 0x0904;

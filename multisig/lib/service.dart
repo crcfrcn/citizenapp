@@ -288,7 +288,7 @@ class MultisigTransferService {
   Future<({String txHash, int usedNonce, BigInt proposalId, String blockHash})>
   submitAccountTransfer({
     required String fundingAccountId,
-    required String? actorCidNumber,
+    required String actorCidNumber,
     required String orgCode,
     required String? proposerRoleCode,
     required String beneficiaryAddress,
@@ -302,9 +302,7 @@ class MultisigTransferService {
     )
     externalSigning,
   }) async {
-    final normalizedRoleCode = actorCidNumber == null
-        ? null
-        : _requireProposerRoleCode(proposerRoleCode);
+    final normalizedRoleCode = _requireProposerRoleCode(proposerRoleCode);
     final beneficiaryPublicKey = _cc58AddressToAccountId(
       beneficiaryAddress,
       '收款地址',
@@ -312,9 +310,7 @@ class MultisigTransferService {
     // InstitutionInfo.mainAccountId 是 App 内部 AccountId hex， / InstitutionInfo.mainAccountId is the App's internal AccountId hex,
     // 不能按 CC58/Base58 解码，否则 hex 中的 0 会被当成非法 Base58 字符。 / It cannot be decoded according to CC58/Base58, otherwise the 0 in hex will be regarded as an illegal Base58 character.
     final fromPublicKey = _parseAccountId(fundingAccountId, '转出主账户');
-    final recheck = actorCidNumber == null
-        ? null
-        : _institutionPaymentRecheck((
+    final recheck = _institutionPaymentRecheck((
             identity: InstitutionIdentity(
               cidNumber: actorCidNumber,
               orgCode: orgCode,
@@ -323,14 +319,14 @@ class MultisigTransferService {
                   : InstitutionCodeLabel.entityKind(orgCode),
             ),
             kind: InstitutionPaymentKind.transfer,
-            role: normalizedRoleCode!,
+            role: normalizedRoleCode,
             signer: citizenAccountIdFromBytes(signerPublicKey),
             fundingAccount: fundingAccountId,
             expectedPayAccount: expectedPayAccountId,
             amount: amountFen,
             remark: remark,
           ));
-    if (recheck != null) await recheck();
+    await recheck();
     final callData = await _buildProposeTransferCall(
       actorCidNumber: actorCidNumber,
       proposerRoleCode: normalizedRoleCode,
@@ -594,7 +590,7 @@ class MultisigTransferService {
   /// 返回 `ProposalWithDetail` 列表(顺序按 ids 入参,不重排)。 / Return the `ProposalWithDetail` list (in order by ids, no reordering).
   ///
   /// 双层 ID 模式下,客户端先通过反向索引拿 ID 列表,再调本方法取详情。 / In the double-layer ID mode, the client first takes the ID list through the reverse index, and then adjusts the method to get the details.
-  /// 多签管理提案(ACTION_CREATE_PERSONAL / ACTION_CLOSE)按既有规则过滤掉。 / Multi-sign management proposal (ACTION_CREATE_PERSONAL / ACTION_CLOSE) is filtered according to the existing rules.
+  /// 本列表只装配机构业务。 / This feed assembles institutional business only.
   Future<List<ProposalWithDetail>> fetchProposalsByIds(List<BigInt> ids) async {
     if (ids.isEmpty) return const [];
     return _fetchProposalsForIds(ids);
@@ -636,7 +632,7 @@ class MultisigTransferService {
 
   /// 给定 [ids] 一组提案 ID,batch 拉 meta + 业务详情 + 展示号, / Given [ids] a set of proposal ID, batch pull meta + business details + display number,
   /// 返回 `ProposalWithDetail` 列表,**顺序与入参一致**。 / Return the `ProposalWithDetail` list, **the order is consistent with the input**.
-  /// 多签管理类提案(ACTION_CREATE_PERSONAL / ACTION_CLOSE)在装配阶段过滤掉。 / Multi-sign management proposal (ACTION_CREATE_PERSONAL / ACTION_CLOSE) is filtered out in the assembly stage.
+  /// 多签管理类提案在装配阶段过滤。 / Filter account-management proposals during assembly.
   Future<List<ProposalWithDetail>> _fetchProposalsForIds(
     List<BigInt> ids, {
     CitizenRuntimeContext? runtime,
@@ -1071,9 +1067,7 @@ class MultisigTransferService {
       final data = raw.sublist(offset, offset + vecLen);
       // 跳过 MODULE_TAG 前缀。 / Skip the MODULE_TAG prefix.
       final tag = _moduleTag.codeUnits;
-      // 个人多签最小长度 = tag + actor Option(1) + funding account(32) / The minimum length of personal multiple signatures = tag + actor Option(1) + funding account(32)
-      // + beneficiary(32) + amount(16) + empty remark Compact(1) + proposer(32)。
-      // 机构转账还必须在 actor Option 后携带 CID 的 Compact 长度和正文。 / Institutional transfer must also carry the Compact length and body of CID after actor Option.
+      // 机构 CID 在固定宽度字段之前按 SCALE 向量编码。 / The institution CID is a SCALE vector before the fixed-width fields.
       if (data.length < tag.length + 1 + 32 + 32 + 16 + 1 + 32) {
         return null;
       }
@@ -1142,16 +1136,11 @@ class MultisigTransferService {
       var offset = 0;
       if (data.isEmpty) return null;
 
-      String? actorCidNumber;
-      final actorOption = data[offset++];
-      if (actorOption == 1) {
-        final actorCid = _readCidNumber(data, offset);
-        if (actorCid == null) return null;
-        actorCidNumber = actorCid.$1;
-        offset = actorCid.$2;
-      } else if (actorOption != 0) {
-        return null;
-      }
+      if (data[offset++] != 1) return null;
+      final actorCid = _readCidNumber(data, offset);
+      if (actorCid == null) return null;
+      final actorCidNumber = actorCid.$1;
+      offset = actorCid.$2;
 
       // funding_account_id: AccountId32
       if (offset + 32 > data.length) return null;
@@ -1233,21 +1222,16 @@ class MultisigTransferService {
   /// `[proposer_role_code:Option<RoleCode>][funding_account_id:AccountId32]`
   /// `[beneficiary:AccountId32][amount:u128][remark:Vec<u8>]`。
   Future<Uint8List> _buildProposeTransferCall({
-    required String? actorCidNumber,
-    required String? proposerRoleCode,
+    required String actorCidNumber,
+    required String proposerRoleCode,
     required String fundingAccountId,
     required String beneficiaryAddress,
     required BigInt amountFen,
     required String remark,
   }) {
-    if (actorCidNumber == null && proposerRoleCode != null) {
-      throw StateError('个人多签不得携带机构岗位码');
-    }
     return _buildCall('Multisig', 'propose_transfer', [
-      _optionalBytes(actorCidNumber == null ? null : _cidBytes(actorCidNumber)),
-      _optionalBytes(
-        actorCidNumber == null ? null : _roleBytes(proposerRoleCode),
-      ),
+      _optionalBytes(_cidBytes(actorCidNumber)),
+      _optionalBytes(_roleBytes(proposerRoleCode)),
       citizenAccountIdBytes(fundingAccountId),
       _cc58AddressToAccountId(beneficiaryAddress, '收款地址'),
       _amount(amountFen),
@@ -1271,9 +1255,8 @@ class MultisigTransferService {
     Uint8List.fromList(utf8.encode(remark)),
   ]);
 
-  CitizenScaleVariant _optionalBytes(Uint8List? bytes) => bytes == null
-      ? (variant: 'None', fields: const [])
-      : (variant: 'Some', fields: [bytes]);
+  CitizenScaleVariant _optionalBytes(Uint8List bytes) =>
+      (variant: 'Some', fields: [bytes]);
 
   /// 从链上 SafetyFundProposalActions 存储查询安全基金转账提案详情。 / Query the details of the safety fund transfer proposal from the safetyFundProposalActions store on the chain.
   Future<SafetyFundProposalInfo?> fetchSafetyFundAction(
@@ -1602,7 +1585,7 @@ class MultisigTransferService {
   Future<BigInt> _confirmTransferProposedEvent({
     required CitizenExecution execution,
     required String orgCode,
-    required String? actorCidNumber,
+    required String actorCidNumber,
     required Uint8List proposerPublicKey,
     required Uint8List fromPublicKey,
     required Uint8List beneficiaryPublicKey,

@@ -171,6 +171,19 @@ void suite84() {
   });
 
   final overview = find.byKey(const ValueKey('identity-overview'));
+  Future<void> openBindings(WidgetTester tester) async {
+    final entry = find.byKey(const ValueKey('identity-account-bindings'));
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> closeBindings(WidgetTester tester) async {
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('identity-account-bindings')), findsOneWidget);
+  }
+
   Finder slot(int slot) => find.byKey(ValueKey('identity-account-slot-$slot'));
   Finder bindingArrow(int index) => find.descendant(
     of: slot(index),
@@ -396,6 +409,7 @@ void suite84() {
       TestLanguageApp(home: MyIdPage(myIdService: service)),
     );
     await tester.pumpAndSettle();
+    await openBindings(tester);
     await tester.tap(bindingArrow(0));
     await tester.pumpAndSettle();
     expect(find.text('选择更换方式'), findsOneWidget);
@@ -432,14 +446,14 @@ void suite84() {
     service.publish(const MyIdState(tier: MyIdTier.visitor));
     await tester.pump();
     expect(
-      visibleCid(initial.cidNumber!),
+      find.text(formatIdentityCidText(initial.cidNumber!), skipOffstage: false),
       findsOneWidget,
       reason: '提交期间迟到广播不能清空原CID',
     );
     service.state = initial;
     service.finished.complete();
     await tester.pumpAndSettle();
-    expect(visibleCid(initial.cidNumber!), findsOneWidget);
+    expect(find.text(formatIdentityCidText(initial.cidNumber!), skipOffstage: false), findsOneWidget);
     expect(find.text('更换'), findsNothing);
     expect(bindingArrow(0), findsOneWidget);
     expect(find.widgetWithText(TextButton, '注册'), findsNothing);
@@ -452,6 +466,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(visibleCid(initial.cidNumber!), findsOneWidget);
     expect(find.text('更换'), findsNothing);
+    await openBindings(tester);
     expect(bindingArrow(0), findsOneWidget);
     expect(service.calls, 1);
     expect(
@@ -475,6 +490,18 @@ void suite84() {
     );
     await tester.pumpAndSettle();
     expect(find.text('账户绑定'), findsOneWidget);
+    expect(find.text('主账户'), findsNothing);
+    final overviewArrowSize = tester.widget<Icon>(
+      inOverview(find.byIcon(Icons.chevron_right)),
+    ).size;
+    await openBindings(tester);
+    expect(find.text('主账户'), findsOneWidget);
+    expect(find.text('副账户'), findsNWidgets(2));
+    final slotCards = [
+      for (var index = 0; index < 3; index++)
+        tester.widget<Material>(cardFor(slot(index))),
+    ];
+    expect(slotCards.toSet(), hasLength(3));
     expect(find.widgetWithText(TextButton, '绑定'), findsNWidgets(2));
     expect(find.text('更换'), findsNothing);
     expect(bindingArrow(0), findsOneWidget);
@@ -493,13 +520,14 @@ void suite84() {
       expectBindingActionAtRight(tester, index);
       expect(
         tester.widget<Icon>(arrow).size,
-        tester.widget<Icon>(inOverview(find.byIcon(Icons.chevron_right))).size,
+        overviewArrowSize,
       );
     }
     final address = boundAddress(_mainAccount);
     expectBoundAddressSpacing(tester, 0, address);
     expect(tester.widget<Text>(address).semanticsLabel, _mainAccount);
 
+    await closeBindings(tester);
     service.state = MyIdState(
       tier: MyIdTier.visitor,
       cidNumber: cid,
@@ -509,6 +537,7 @@ void suite84() {
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await tester.pumpAndSettle();
+    await openBindings(tester);
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
     expect(find.text('更换'), findsNothing);
     final bound = [_mainAccount, _nextAccount, '0x${'33' * 32}'];
@@ -534,6 +563,7 @@ void suite84() {
       accounts: accounts,
     );
     await pumpPage(tester, state, surfaceSize: const Size(800, 600));
+    await openBindings(tester);
     for (var index = 0; index < accounts.length; index++) {
       expectBindingActionAtRight(tester, index);
       expectBoundAddressSpacing(tester, index, boundAddress(accounts[index]));
@@ -557,6 +587,7 @@ void suite84() {
       final subtitleStyle = tester
           .widget<Text>(visibleCid(state.cidNumber!))
           .style!;
+      await openBindings(tester);
       for (var index = 0; index < accounts.length; index++) {
         expectBindingActionAtRight(tester, index);
         final account = accounts[index];
@@ -605,6 +636,7 @@ void suite84() {
     );
     await tester.pumpAndSettle();
 
+    await openBindings(tester);
     await tester.tap(find.descendant(of: slot(2), matching: find.text('绑定')));
     await tester.pumpAndSettle();
     expect(find.text('选择副账户 2'), findsOneWidget);
@@ -642,6 +674,7 @@ void suite84() {
         ),
       );
       await tester.pumpAndSettle();
+      await openBindings(tester);
       await tester.tap(
         boundAddress(citizenCc58FromAccountId(network, _mainAccount)),
       );
@@ -942,6 +975,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(visibleCid(_votingState.cidNumber!), findsOneWidget);
     expect(find.text('更换'), findsNothing);
+    await openBindings(tester);
     expect(bindingArrow(0), findsOneWidget);
   });
 
@@ -1007,6 +1041,7 @@ void suite84() {
         ),
         closeTo(fieldGap, 0.01),
       );
+      await openBindings(tester);
       for (var index = 0; index < 3; index++) {
         final row = slot(index);
         expect(
@@ -1025,6 +1060,7 @@ void suite84() {
           closeTo(fieldGap, 0.01),
         );
       }
+      await closeBindings(tester);
       for (var index = 0; index < fields.length; index++) {
         final (key, title, value) = fields[index];
         final row = detail(key);
@@ -1288,6 +1324,7 @@ void suite84() {
     expect(inOverview(find.text('匿名')), findsOneWidget);
     expect(inOverview(find.textContaining('CID ')), findsNothing);
     expect(find.text('账户绑定'), findsOneWidget);
+    await openBindings(tester);
     expect(find.text('主账户'), findsOneWidget);
     expect(find.text('副账户'), findsNWidgets(2));
   });
@@ -1295,6 +1332,7 @@ void suite84() {
   testWidgets('投票身份的已绑定行显示地址和箭头', (tester) async {
     await pumpPage(tester, _votingState);
     expect(find.text('更换'), findsNothing);
+    await openBindings(tester);
     expect(bindingArrow(0), findsOneWidget);
     expect(find.widgetWithText(TextButton, '注册'), findsNothing);
   });
@@ -1312,6 +1350,7 @@ void suite84() {
       inOverview(find.byType(IdentityBadge)),
     );
     expect(badge.style.kind, IdentityBadgeKind.anonymousResident);
+    await openBindings(tester);
     expect(find.text('主账户'), findsOneWidget);
     expect(find.text('副账户'), findsNWidgets(2));
     expect(find.widgetWithText(TextButton, '绑定'), findsNothing);
@@ -1362,8 +1401,10 @@ void suite84() {
     );
     expect(citizen, findsNothing);
     expect(resident, findsOneWidget);
+    await openBindings(tester);
     expect(boundAddress(_nextAccount), findsOneWidget);
     expect(boundAddress(_mainAccount), findsNothing);
+    await closeBindings(tester);
     service.state = const MyIdState(
       tier: MyIdTier.visitor,
       status: MyIdStatus.unknown,
@@ -1378,6 +1419,7 @@ void suite84() {
       IdentityBadgeKind.anonymousResident,
     );
     expect(resident, findsOneWidget);
+    await openBindings(tester);
     expect(boundAddress(_nextAccount), findsOneWidget);
   });
 
@@ -1462,6 +1504,7 @@ void suite84() {
     await tester.pumpAndSettle();
     expect(service.refreshes, 2);
     expect(visibleCid('CID-2026-0715'), findsOneWidget);
+    await openBindings(tester);
     expect(boundAddress(_mainAccount), findsOneWidget);
     expect(find.widgetWithText(TextButton, '绑定'), findsNWidgets(2));
     expect(find.text('身份验证失败，请重试'), findsNothing);
@@ -1564,16 +1607,19 @@ void suite84() {
     await refresh.onRefresh();
     await tester.pumpAndSettle();
     expect(cid, findsOneWidget);
+    await openBindings(tester);
     for (final (index, account) in _IdentityPageSession.walletAccounts.indexed) {
       expect(
         find.descendant(of: slot(index), matching: boundAddress(account)),
         findsOneWidget,
       );
     }
+    await closeBindings(tester);
     sessions.offline = true;
     await refresh.onRefresh();
     await tester.pumpAndSettle();
     expect(cid, findsOneWidget);
+    await openBindings(tester);
     expect(boundAddress(_validAccountId), findsOneWidget);
     expect(sessions.reads, [true, true]);
     expect(resolver.reads, 0);

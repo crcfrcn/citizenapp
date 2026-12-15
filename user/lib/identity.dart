@@ -4400,6 +4400,7 @@ class _MyIdPageState extends State<MyIdPage> {
   bool _loading = true;
   bool _submitting = false;
   String? _bindingProgress;
+  VoidCallback? _updateBindingPage;
   int _loadGeneration = 0;
 
   bool get _isQueryFailed => _state.status == MyIdStatus.queryFailed;
@@ -4604,6 +4605,7 @@ class _MyIdPageState extends State<MyIdPage> {
         _membership = null;
       }
     });
+    _updateBindingPage?.call();
     return _readMembership();
   }
 
@@ -4825,77 +4827,103 @@ class _MyIdPageState extends State<MyIdPage> {
     });
   }
 
+  Future<void> _openAccountBindings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => StatefulBuilder(
+          builder: (context, update) {
+            _updateBindingPage = () => update(() {});
+            return Scaffold(
+              appBar: AppBar(
+                title: Text(Language.of(context).identityAccountBinding),
+                centerTitle: true,
+              ),
+              body: ListView(
+                padding: EdgeInsets.all(AppLayout.scaledValue(16)),
+                children: [
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: AppLayout.scaled(context, 560),
+                      ),
+                      child: _buildAccountBindings(context),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    _updateBindingPage = null;
+  }
+
+  Widget _buildBindingEntry(BuildContext context) {
+    return _IdentityCard(
+      radius: AppTheme.radiusMd,
+      child: InkWell(
+        key: const ValueKey('identity-account-bindings'),
+        onTap: _openAccountBindings,
+        child: _IdentitySettingsRow(
+          verticalPadding: 12,
+          leading: const _IdentityIconTile(
+            color: AppTheme.primary,
+            icon: Icons.link_rounded,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  Language.of(context).identityAccountBinding,
+                  style: _identityRowTitleStyle,
+                ),
+              ),
+              _identityRowChevron(color: AppTheme.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAccountBindings(BuildContext context) {
     final language = Language.of(context);
     final accounts = _showsIdentity && _hasCid
         ? _state.accounts
         : const <String>[];
-    final network = context.read<CitizenNetwork?>();
+    final network = this.context.read<CitizenNetwork?>();
     final canAct = !_loading && !_submitting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: AppLayout.scaledValue(4),
-            bottom: AppLayout.scaledValue(10),
+        for (var slot = 0; slot < 3; slot++) ...[
+          if (slot > 0) SizedBox(height: AppLayout.scaledValue(12)),
+          _IdentityCard(
+            radius: AppTheme.radiusMd,
+            child: _buildBindingRow(
+              slot: slot,
+              label: slot == 0
+                  ? language.uiMasterAccount
+                  : language.identityBackupAccount,
+              address: slot < accounts.length
+                  ? network == null
+                        ? accounts[slot]
+                        : citizenCc58FromAccountId(network, accounts[slot])
+                  : null,
+              canAct: canAct,
+              canBind: slot > 0 && accounts.length == 1,
+            ),
           ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.link_rounded,
-                size: AppLayout.scaledValue(16),
-                color: AppTheme.primary,
-              ),
-              SizedBox(width: AppLayout.scaledValue(8)),
-              Expanded(
-                child: Text(
-                  language.identityAccountBinding,
-                  style: TextStyle(
-                    fontSize: AppLayout.scaledValue(13),
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primary,
-                  ),
-                ),
-              ),
-            ],
+        ],
+        if (_showsIdentity && _bindingProgress != null)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: AppLayout.scaledValue(16),
+              vertical: AppLayout.scaledValue(8),
+            ),
+            child: _BindingProgress(_bindingProgress!),
           ),
-        ),
-        _IdentityCard(
-          child: Column(
-            children: [
-              for (var slot = 0; slot < 3; slot++) ...[
-                if (slot > 0)
-                  Divider(
-                    height: 1,
-                    indent: AppLayout.scaledValue(66),
-                    endIndent: AppLayout.scaledValue(16),
-                  ),
-                _buildBindingRow(
-                  slot: slot,
-                  label: slot == 0
-                      ? language.uiMasterAccount
-                      : language.identityBackupAccount,
-                  address: slot < accounts.length
-                      ? network == null
-                            ? accounts[slot]
-                            : citizenCc58FromAccountId(network, accounts[slot])
-                      : null,
-                  canAct: canAct,
-                  canBind: slot > 0 && accounts.length == 1,
-                ),
-              ],
-              if (_showsIdentity && _bindingProgress != null)
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppLayout.scaledValue(16),
-                    vertical: AppLayout.scaledValue(8),
-                  ),
-                  child: _BindingProgress(_bindingProgress!),
-                ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -4981,9 +5009,12 @@ class _MyIdPageState extends State<MyIdPage> {
       _submitting = true;
       _bindingProgress = '正在核对链上绑定';
     });
+    _updateBindingPage?.call();
     try {
       final message = await action((progress) {
-        if (mounted) setState(() => _bindingProgress = progress);
+        if (!mounted) return;
+        setState(() => _bindingProgress = progress);
+        _updateBindingPage?.call();
       });
       if (!mounted) return;
       final cid = _state.cidNumber;
@@ -5004,6 +5035,7 @@ class _MyIdPageState extends State<MyIdPage> {
           _submitting = false;
           _bindingProgress = null;
         });
+        _updateBindingPage?.call();
       }
     }
   }
@@ -5172,7 +5204,7 @@ class _MyIdPageState extends State<MyIdPage> {
                   children: [
                     _buildIdentitySummary(context),
                     SizedBox(height: AppLayout.scaledValue(20)),
-                    _buildAccountBindings(context),
+                    _buildBindingEntry(context),
                     SizedBox(height: AppLayout.scaledValue(16)),
                     for (final field in _identityDetails(context))
                       Padding(

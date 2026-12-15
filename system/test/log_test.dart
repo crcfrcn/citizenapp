@@ -7,6 +7,38 @@ import 'package:flutter_test/flutter_test.dart';
 // 验证资料和提案日志只包含闭集结果、版本及固定失败阶段。 / Verification materials and proposal logs only contain closed set results, versions and fixed failure stages.
 
 void main() {
+  test('钱包找回 401 保留服务端闭集错误码', () {
+    final lines = <String>[];
+    runZoned(
+      () => AppLog.failure(
+        stage: 'registration',
+        statusCode: 401,
+        code: 'invalid_wallet_lookup',
+      ),
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => lines.add(line),
+      ),
+    );
+    expect(lines, [
+      '[CitizenFailure] stage=registration http=401 code=invalid_wallet_lookup',
+    ]);
+  });
+
+  test('钱包找回 404 保留用户和路由错误码', () {
+    final lines = <String>[];
+    runZoned(() {
+      for (final code in ['user_not_found', 'route_not_found']) {
+        AppLog.failure(stage: 'wallet_lookup', statusCode: 404, code: code);
+      }
+    }, zoneSpecification: ZoneSpecification(
+      print: (_, _, _, line) => lines.add(line),
+    ));
+    expect(lines, [
+      '[CitizenFailure] stage=wallet_lookup http=404 code=user_not_found',
+      '[CitizenFailure] stage=wallet_lookup http=404 code=route_not_found',
+    ]);
+  });
+
   test('身份找回只记录允许的 SDK 方法名', () {
     const methods = [
       'encodeSigningPayload',

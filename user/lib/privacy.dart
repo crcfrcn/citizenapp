@@ -70,8 +70,10 @@ mixin _PrivacyApi on _UserTransport {
     );
   }
 
-  String _privacyKey(ServiceUserIdentity user, String account) =>
-      'privacy.${jsonEncode([user.cidNumber, user.chainId, user.genesisHash, account])}';
+  String _privacyPrefix(ServiceUserIdentity user) {
+    final identity = jsonEncode([user.cidNumber, user.chainId, user.genesisHash]);
+    return 'privacy.${identity.substring(0, identity.length - 1)},';
+  }
 
   Future<PrivacySettings?> readPrivacyDisplay(
     ServiceUserIdentity user,
@@ -79,9 +81,32 @@ mixin _PrivacyApi on _UserTransport {
   ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_privacyKey(user, account));
-      if (raw == null) return null;
-      return _decodePrivacy((jsonDecode(raw) as Map).cast<String, dynamic>());
+      final prefix = _privacyPrefix(user);
+      final currentKey = '$prefix${jsonEncode(account)}]';
+      PrivacySettings? saved;
+      PrivacySettings? current;
+      var conflicting = false;
+      for (final key in prefs.getKeys().where((key) => key.startsWith(prefix))) {
+        try {
+          final raw = prefs.getString(key);
+          if (raw == null) continue;
+          final privacy = _decodePrivacy(
+            (jsonDecode(raw) as Map).cast<String, dynamic>(),
+          );
+          if (key == currentKey) current = privacy;
+          final previous = saved;
+          if (previous != null &&
+              (previous.dmPolicy != privacy.dmPolicy ||
+                  previous.profileVisibility != privacy.profileVisibility)) {
+            conflicting = true;
+          }
+          saved = privacy;
+        } on Object {
+          // 损坏的快照不能覆盖同一身份的有效回执。
+        }
+      }
+      // 旧记录没有版本，冲突时只信任当前钱包的已确认回执。
+      return conflicting ? current : saved;
     } on Object {
       return null;
     }
@@ -93,11 +118,23 @@ mixin _PrivacyApi on _UserTransport {
     PrivacySettings privacy,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_privacyKey(user, account), jsonEncode({
+    final prefix = _privacyPrefix(user);
+    final previous = prefs.getKeys()
+        .where((key) => key.startsWith(prefix))
+        .toList()..sort();
+    final key = previous.isEmpty
+        ? '$prefix${jsonEncode(account)}]'
+        : previous.first;
+    final stored = await prefs.setString(key, jsonEncode({
       'is_ok': true,
       'dm_policy': privacy.dmPolicy.name,
       'profile_visibility': privacy.profileVisibility.name,
     }));
+    if (!stored) throw StateError('隐私回执保存失败');
+    // 仅在收到新的服务端回执并写入后，收敛同一身份的旧快照。
+    for (final oldKey in previous.skip(1)) {
+      if (!await prefs.remove(oldKey)) throw StateError('旧隐私回执清理失败');
+    }
   }
 
   Future<PrivacySettings> fetchPrivacy(SquareSession session) async =>
