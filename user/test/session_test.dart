@@ -175,11 +175,14 @@ void main() {
     lookedUp = Completer<void>();
     final recovered = provider.readServiceUser(recover: true);
     await lookedUp.future;
-    final device = provider.registerCurrentDevice(expectedAccountId: _accountId);
-    await Future<void>.delayed(Duration.zero);
+    await expectLater(
+      provider.registerCurrentDevice(expectedAccountId: _accountId),
+      throwsFormatException,
+    );
     pending.complete(_binding);
     expect((await recovered)?.userIdentity, _binding.userIdentity);
-    expect((await device)?.userIdentity, _binding.userIdentity);
+    final device = await provider.registerCurrentDevice(expectedAccountId: _accountId);
+    expect(device?.userIdentity, _binding.userIdentity);
     expect(sessionReads, 1);
     expect((await current.resolve())?.cidNumber, _binding.cidNumber);
     expect(
@@ -786,7 +789,7 @@ void suite83() {
     expect(result.message, isNot(contains('synthetic private')));
   });
 
-  test('等待显式授权后才从服务端恢复已有用户，合并并发请求', () async {
+  test('主动找回已有用户，设备重试不找回，并发请求合并', () async {
     final current = _SessionIdentityCache(localBinding: null);
     var registrations = 0;
     final security = _recoverySecurity(() => registrations++);
@@ -807,12 +810,18 @@ void suite83() {
     final unresolved = await provider.resolveSession();
     expect(unresolved.errorCode, 'identity_local_missing');
     expect(lookups, 0);
-    final sessions = await Future.wait([
-      provider.registerCurrentDevice(),
-      provider.registerCurrentDevice(),
+    await expectLater(provider.registerCurrentDevice(), throwsA(
+      isA<SquareApiException>().having((e) => e.errorCode, '错误码', 'identity_local_missing'),
+    ));
+    expect(lookups, 0);
+    expect(registrations, 0);
+    final recovered = await Future.wait([
+      provider.readServiceUser(recover: true),
+      provider.readServiceUser(recover: true),
     ]);
-    expect(sessions.every((s) => s?.cidNumber == testMlsCidNumber), true);
+    expect(recovered.every((binding) => binding?.cidNumber == testMlsCidNumber), true);
     expect(lookups, 1);
+    expect((await provider.registerCurrentDevice())?.cidNumber, testMlsCidNumber);
     expect(registrations, 1);
   });
 
@@ -1277,7 +1286,7 @@ void suite93() {
     );
     expect(recoveryReads, 0);
     await expectLater(provider.registerCurrentDevice(), throwsA(missing));
-    expect(recoveryReads, 1);
+    expect(recoveryReads, 0);
     expect(registrations, 0);
   });
   test('明确取消保留取消分类，不变成服务故障或再次注册', () {
