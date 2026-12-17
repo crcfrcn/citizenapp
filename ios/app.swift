@@ -905,13 +905,6 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
   }
   nonisolated func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? { MainActor.assumeIsolated { sink = events; return nil } }
   nonisolated func onCancel(withArguments arguments: Any?) -> FlutterError? { MainActor.assumeIsolated { sink = nil; return nil } }
-  private func citizenPayRequest(_ arguments: [String: Any]) throws -> Data {
-    let action = try JSONSerialization.jsonObject(with: Data(text(arguments, "action").utf8))
-    return try JSONSerialization.data(withJSONObject: [
-      "genesisHash": text(arguments, "genesisHash"), "action": action
-    ])
-  }
-
   private func text(_ a: [String: Any], _ key: String) throws -> String {
     guard let value = a[key] as? String else { throw CitizenSDKError(.invalidArgument, "Missing App SDK text") }; return value
   }
@@ -1191,11 +1184,6 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case "confirmOnchainTransfer": return try wire(await sdk.confirmOnchainTransfer(data(a, "request")))
     case "cancelOnchainTransfer": try await sdk.cancelOnchainTransfer(data(a, "request")); return nil
     case "getOnchainTransferRecord": return try wire(await sdk.getOnchainTransferRecord(data(a, "request")))
-    case "queryCitizenPay":
-      let result = try await sdk.queryCitizenPay(citizenPayRequest(a))
-      return try JSONSerialization.jsonObject(with: result)
-    case "prepareCitizenPay":
-      return try wire(await sdk.prepareCitizenPay(citizenPayRequest(a)))
     case "prepareTransaction": return try wire(await sdk.prepareTransaction(sourceAccountID: data(a, "sourceAccountId"), callData: data(a, "callData")))
     case "cancelPreparedTransaction": try sdk.cancelPreparedTransaction(preparationID: text(a, "preparationId")); return nil
     case "executePreparedTransaction": return try wire(await sdk.executePreparedTransaction(preparationID: text(a, "preparationId")))

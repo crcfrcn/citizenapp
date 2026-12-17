@@ -1365,12 +1365,6 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "getAccountBalance"->future(s.getAccountBalance(hex(text(a,"accountId"))))
             "getAccountBalances"->future(s.getAccountBalances((a["accountIds"] as List<*>).map {hex(it as String)}))
             "getAccountNonce"->future(s.getAccountNonce(hex(text(a,"accountId"))))
-            "queryCitizenPay" -> future(s.queryCitizenPay(
-                text(a,"genesisHash"), org.json.JSONObject(text(a,"action"))
-            ).thenApply(::json))
-            "prepareCitizenPay" -> future(s.prepareCitizenPay(
-                text(a,"genesisHash"), org.json.JSONObject(text(a,"action"))
-            ))
             "getFeeSnapshot"->future(s.estimateFee(CitizenU128(text(a,"amountFen"))))
             "exportState"->future(s.exportState())
             "importState"->{val value=a["state"] as Map<*,*>;val finalized=value["finalized"] as Map<*,*>;future(s.importState(CitizenChainState(number(value,"formatVersion"),CitizenBlockRef(data(finalized,"hash"),text(finalized,"number"),CitizenFinality.FINALIZED),data(value,"database"))))}

@@ -3923,8 +3923,10 @@ void suite27() {
     await tester.pumpAndSettle();
     expect(opened, ['$accountId:USDC', '$accountId:USDC']);
   });
-  testWidgets('充值区无重复链上金额，三图标与两条40短线居中', (tester) async {
+  testWidgets('充值区只有两种充值和零钱包，三图标与两条40短线居中', (tester) async {
     await pumpCard(tester);
+    expect(find.text('公民付出款'), findsNothing);
+    expect(find.byKey(const ValueKey('wallet-payout-divider')), findsNothing);
     final first = tester.getCenter(find.byType(SvgPicture).first);
     final second = tester.getCenter(find.byType(SvgPicture).last);
     final petty = tester.getCenter(

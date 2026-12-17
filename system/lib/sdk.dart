@@ -3466,22 +3466,6 @@ class CitizenSdk implements CitizenOnchainTransfers {
     readRecord: () => getOnchainTransferRecord(transfer),
   );
 
-  Future<Map<String, dynamic>> queryCitizenPay(Map<String, Object?> action) async {
-    final network = this.network ?? (throw StateError('钱包链未就绪'));
-    return _map(await _call('queryCitizenPay', {
-      'genesisHash': network.genesisHash,
-      'action': jsonEncode(action),
-    })).cast<String, dynamic>();
-  }
-
-  Future<CitizenPreparedTransaction> prepareCitizenPay(Map<String, Object?> action) async {
-    final network = this.network ?? (throw StateError('钱包链未就绪'));
-    return _readPrepared(await _call('prepareCitizenPay', {
-      'genesisHash': network.genesisHash,
-      'action': jsonEncode(action),
-    }));
-  }
-
   Future<CitizenPreparedTransaction> prepareTransaction(
     Uint8List sourceAccountId,
     Uint8List callData,

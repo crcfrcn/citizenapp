@@ -88,6 +88,7 @@ export function describeAction({flow,platform,inputs={}}){
 // 用例坐标只在此声明；设备入口永不执行整类中未列明的历史业务操作。 / The use case coordinates are only declared here; the device entrance will never perform historical business operations not listed in the whole class.
 const iosNative = [
  'SdkPublicResourcesAndPurposeStayOwnedBySdk',
+ 'SigningOutcomeMatchesSharedContract',
  'ChatStorageRequiresVerifiedFileProtection',
  'ChatProtectionToleratesOnlyDisappearedNonDatabaseChild',
  'StoreRegistrationAndCountryUseOfficialIdentifiers',
