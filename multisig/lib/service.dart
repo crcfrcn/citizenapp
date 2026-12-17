@@ -12,31 +12,26 @@ import 'package:citizen_citizen/institution.dart'
     show CloseProposalInfo;
 import 'package:citizen_citizen/institution.dart'
     show
-        BusinessActionId,
         InstitutionChainService,
         InstitutionCodeLabel,
         InstitutionIdentity,
         InstitutionInfo,
-        OrgType,
         findInstitutionByCidNumber;
 
 import 'package:citizen_citizen/proposal.dart'
     show
         EligibleVoterTicket,
         InternalVoteQueryService,
-        MultisigTransferProposalDetailKeys,
         ProposalCache,
         ProposalDisplayMeta,
         ProposalMeta,
         ProposalQueryService,
         ProposalWithDetail,
-        RuntimeUpgradeProposalInfo,
-        SafetyFundProposalInfo,
-        TransferProposalInfo;
+        RuntimeUpgradeProposalInfo;
 import 'package:citizen_citizen/runtime.dart' show RuntimeUpgradeService;
 
 import 'package:citizen_multisig/data.dart'
-    show MultisigTransferBalanceGuard, MultisigTransferCache;
+    show MultisigTransferBalanceGuard;
 
 enum InstitutionPaymentKind { transfer, safetyFund }
 
@@ -54,17 +49,12 @@ typedef InstitutionPaymentCheck = ({
 // 按实际岗位准备并执行多签转账，查询和核对链上业务事件。 / Prepare and execute multi-signature transfers according to the actual position, and query and check on-chain business events.
 
 /// 固定治理机构资金业务的默认岗位码；普通机构必须由任职人明确填写动态岗位码。 / The default job code of the capital business of fixed governance institutions; ordinary institutions must clearly fill in the dynamic job code by the incumbent.
-String defaultInstitutionProposerRoleCode(InstitutionInfo institution) {
-  switch (institution.orgType) {
-    case OrgType.nrc:
-    case OrgType.prc:
-      return 'COMMITTEE_MEMBER';
-    case OrgType.prb:
-      return 'DIRECTOR';
-    default:
-      return '';
-  }
-}
+String defaultInstitutionProposerRoleCode(InstitutionInfo institution) => 'ACCOUNT_ADMINISTRATOR';
+
+typedef InstitutionTransferRequest = ({
+  int kind, String source, String recipient, BigInt amount, BigInt? gross,
+  String remark, int required, int signed, bool executed, bool expired,
+});
 
 /// 机构转账提案链上交互服务。 / Interactive service on the institutional transfer proposal chain.
 ///
@@ -253,11 +243,10 @@ class MultisigTransferService {
   ///
   /// 本 pallet 只保留 propose_X(0/1/2)；机构岗位选民/个人多签管理员投票一律走 / This pallet only retains propose_X(0/1/2); voters/individuals who sign more than administrators to vote will all leave.
   /// 与 runtime `multisig::MODULE_TAG` 唯一对齐的提案数据标签。 / The proposal data tag uniquely aligned with runtime `multisig::MODULE_TAG`.
-  static const _moduleTag = 'multisig';
 
   // ──── Extrinsic 提交 ──── / ──── Extrinsic Submission ────
 
-  /// 提交 propose_transfer extrinsic。 / Submit propose_transfer extrinsic.
+  /// 发起机构逐笔转账。
   ///
   /// 返回真实创建出的 proposal_id、交易哈希、nonce 和入块哈希。 / Return the real created proposal_id, transaction hash, nonce and block hash.
   Future<({String txHash, int usedNonce, BigInt proposalId, String blockHash})>
@@ -303,13 +292,8 @@ class MultisigTransferService {
     externalSigning,
   }) async {
     final normalizedRoleCode = _requireProposerRoleCode(proposerRoleCode);
-    final beneficiaryPublicKey = _cc58AddressToAccountId(
-      beneficiaryAddress,
-      '收款地址',
-    );
     // InstitutionInfo.mainAccountId 是 App 内部 AccountId hex， / InstitutionInfo.mainAccountId is the App's internal AccountId hex,
     // 不能按 CC58/Base58 解码，否则 hex 中的 0 会被当成非法 Base58 字符。 / It cannot be decoded according to CC58/Base58, otherwise the 0 in hex will be regarded as an illegal Base58 character.
-    final fromPublicKey = _parseAccountId(fundingAccountId, '转出主账户');
     final recheck = _institutionPaymentRecheck((
             identity: InstitutionIdentity(
               cidNumber: actorCidNumber,
@@ -342,15 +326,12 @@ class MultisigTransferService {
       recheck: recheck,
       isDraftCurrent: isDraftCurrent,
     );
-    final proposalId = await _confirmTransferProposedEvent(
+    final proposalId = await _confirmProposalEvent(
       execution: submitResult.execution,
-      orgCode: orgCode,
-      actorCidNumber: actorCidNumber,
-      proposerPublicKey: signerPublicKey,
-      fromPublicKey: fromPublicKey,
-      beneficiaryPublicKey: beneficiaryPublicKey,
-      amountFen: amountFen,
-      remark: remark,
+      eventLabel: 'PaymentRequested',
+      matches: (event) =>
+          utf8.decode(event.fieldBytes('institution')) == actorCidNumber &&
+          event.fieldUnsigned('required') >= BigInt.two,
     );
     return (
       txHash: submitResult.txHash,
@@ -360,12 +341,7 @@ class MultisigTransferService {
     );
   }
 
-  /// 提交 propose_safety_fund_transfer extrinsic（安全基金转账提案）。 / Submit proposal_safety_fund_transfer extrinsic (safety fund transfer proposal).
-  ///
-  /// 提案创建类交易必须等真正入块并核对事件后才算业务成功 / Proposal creation transactions must wait for the real block and check the event before the business is successful.
-  /// （与 submitProposeTransfer 同标准），返回事件中的 proposal_id / (Same as submitProposeTransfer), return the proposal_id in the event
-  /// 供后续投票跟踪；submit-only 给不出 proposal_id，也无法区分 / For follow-up voting tracking; submit-only can't give proposal_id, and can't distinguish
-  /// "已接受"与"已上链"。 / "Accepted" and "on-chained".
+  /// 发起安全基金逐笔转账，最终执行后从事件读取付款请求编号。 / Start an individual safety-fund payment and read its request ID once the execution is finalized.
   Future<({String txHash, int usedNonce, BigInt proposalId, String blockHash})>
   submitProposeSafetyFund({
     required InstitutionInfo institution,
@@ -384,13 +360,6 @@ class MultisigTransferService {
     final safetyFundAccountId =
         institution.accounts.safetyFundAccountId ??
         (throw StateError('国家储委会缺少安全基金账户'));
-    final safetyFundAccountIdBytes = Uint8List.fromList(
-      citizenAccountIdBytes(safetyFundAccountId),
-    );
-    final beneficiaryPublicKey = _cc58AddressToAccountId(
-      beneficiaryAddress,
-      '收款地址',
-    );
     final role = _requireProposerRoleCode(proposerRoleCode);
     final recheck = _institutionPaymentRecheck((
       identity: InstitutionIdentity.fromInstitution(institution),
@@ -420,23 +389,10 @@ class MultisigTransferService {
     );
     final proposalId = await _confirmProposalEvent(
       execution: submitResult.execution,
-      eventLabel: 'SafetyFundTransferProposed',
+      eventLabel: 'PaymentRequested',
       matches: (event) =>
-          utf8.decode(event.fieldBytes('actor_cid_number')) == actorCidNumber &&
-          listEquals(
-            event.fieldBytes('institution_account_id'),
-            safetyFundAccountIdBytes,
-          ) &&
-          listEquals(
-            event.fieldBytes('proposer_account_id'),
-            signerPublicKey,
-          ) &&
-          listEquals(
-            event.fieldBytes('beneficiary_account_id'),
-            beneficiaryPublicKey,
-          ) &&
-          event.fieldUnsigned('amount') == amountFen &&
-          utf8.decode(event.fieldBytes('remark')) == remark,
+          utf8.decode(event.fieldBytes('institution')) == actorCidNumber &&
+          event.fieldUnsigned('required') >= BigInt.two,
     );
     return (
       txHash: submitResult.txHash,
@@ -705,7 +661,6 @@ class MultisigTransferService {
     // 否则 runtime 升级这类提案会被漏掉或误判类型。 / Otherwise, such proposals for runtime upgrade will be missed or misjudged.
     final uncachedDetailKeys = <String>[];
     final uncachedDetailIds = <BigInt>[];
-    final cachedTransferDetails = <BigInt, TransferProposalInfo>{};
     final cachedRuntimeUpgradeDetails = <BigInt, RuntimeUpgradeProposalInfo>{};
     final institutionCloseIds = <BigInt>{};
     final rawDetails = <BigInt, Uint8List>{};
@@ -717,15 +672,6 @@ class MultisigTransferService {
         final cachedDetail = ProposalCache.getRuntimeUpgradeDetail(entry.key);
         if (cachedDetail != null) {
           cachedRuntimeUpgradeDetails[entry.key] = cachedDetail;
-          continue;
-        }
-      } else if (useCache) {
-        // 内部投票提案：先查转账缓存，再查管理缓存 / Internal voting proposal: check the transfer cache first, and then check the management cache
-        final cachedTransfer = MultisigTransferCache.getTransferDetail(
-          entry.key,
-        );
-        if (cachedTransfer != null) {
-          cachedTransferDetails[entry.key] = cachedTransfer;
           continue;
         }
       }
@@ -776,7 +722,7 @@ class MultisigTransferService {
           continue;
         }
 
-        if (skipBusinessData?.call(id, raw) == true) {
+        if (_isInstitutionTransferVote(raw) || skipBusinessData?.call(id, raw) == true) {
           businessSkipIds.add(id);
           continue;
         }
@@ -788,13 +734,7 @@ class MultisigTransferService {
           continue;
         }
 
-        final transferDetail = _decodeProposalData(id, raw);
-        if (transferDetail != null) {
-          cachedTransferDetails[id] = transferDetail;
-          if (useCache) {
-            MultisigTransferCache.putTransferDetail(id, transferDetail);
-          }
-        }
+
       }
     }
 
@@ -806,24 +746,7 @@ class MultisigTransferService {
       if (businessSkipIds.contains(id) || institutionCloseIds.contains(id)) {
         continue;
       }
-      final transferDetail = cachedTransferDetails[id];
       final runtimeUpgradeDetail = cachedRuntimeUpgradeDetails[id];
-      // 普通转账和升级之外，查询安全基金动作。
-      SafetyFundProposalInfo? safetyFundDetail;
-      if (transferDetail == null &&
-          runtimeUpgradeDetail == null &&
-          meta.kind == 0) {
-        try {
-          safetyFundDetail = await fetchSafetyFundAction(
-            id,
-            atRuntime: runtime,
-          );
-        } catch (e) {
-          // 查询失败必须留痕，否则与"确实不是安全基金提案"无法区分。 / If the query fails, you must leave a trace, otherwise it cannot be distinguished from "it is indeed not a safety fund proposal".
-          onDetailFailure?.call(id);
-          AppLog.d('[Multisig] fetchSafetyFundAction($id) 失败: $e');
-        }
-      }
       // 联合提案且不是 runtime 升级，尝试检测决议发行/销毁 / The joint proposal is not a runtime upgrade. Try to detect the issuance/destruction of the resolution.
       String? resIssuanceSummary;
       String? resDestroySummary;
@@ -852,12 +775,6 @@ class MultisigTransferService {
         ProposalWithDetail(
           meta: meta,
           runtimeUpgradeDetail: runtimeUpgradeDetail,
-          businessDetails: {
-            if (transferDetail != null)
-              MultisigTransferProposalDetailKeys.transfer: transferDetail
-                  .copyWithStatus(meta.status),
-            MultisigTransferProposalDetailKeys.safetyFund: ?safetyFundDetail,
-          },
           resolutionIssuanceSummary: resIssuanceSummary,
           resolutionDestroySummary: resDestroySummary,
         ),
@@ -983,29 +900,6 @@ class MultisigTransferService {
   }
 
   /// 查询指定机构的所有转账提案（包括已完成的），按 ID 倒序。 / Query all transfer proposals (including completed ones) of the designated institution in reverse order by ID.
-  Future<List<TransferProposalInfo>> fetchAllInstitutionProposals(
-    InstitutionInfo institution,
-  ) async {
-    final visibleProposals = await fetchInstitutionVisibleProposals(
-      institution,
-    );
-    final proposals = <TransferProposalInfo>[];
-
-    for (final proposal in visibleProposals) {
-      final detailObject =
-          proposal.businessDetails[MultisigTransferProposalDetailKeys.transfer];
-      if (detailObject is! TransferProposalInfo) {
-        continue;
-      }
-      if (detailObject.actorCidNumber == institution.cidNumber) {
-        proposals.add(detailObject.copyWithStatus(proposal.meta.status));
-      }
-    }
-
-    proposals.sort((a, b) => b.proposalId.compareTo(a.proposalId));
-    return proposals;
-  }
-
   /// 从原始 SCALE 字节解码 ProposalMeta（与 fetchProposalMeta 相同逻辑）。 / Decode ProposalMeta from the original SCALE byte (the same logic as fetchProposalMeta).
   ProposalMeta? _decodeProposalMeta(BigInt proposalId, Uint8List data) {
     return ProposalQueryService.decodeProposalMeta(proposalId, data);
@@ -1018,6 +912,16 @@ class MultisigTransferService {
 
   /// 检测联合提案 ProposalData 的 MODULE_TAG 前缀。 / Detect the MODULE_TAG prefix of the joint proposal ProposalData.
   /// 返回 'rt-upg'、'res-iss'、'res-dst' 或 null。 / Return 'rt-upg', 'res-iss', 'res-dst' or null.
+  static bool _isInstitutionTransferVote(Uint8List raw) {
+    try {
+      final (length, offset) = CitizenScale.readCompact(raw, 0);
+      return length + offset == raw.length && length >= 8 &&
+          String.fromCharCodes(raw.sublist(offset, offset + 8)) == 'multisig';
+    } on FormatException {
+      return false;
+    }
+  }
+
   static String? _detectJointProposalTag(Uint8List raw) {
     if (raw.length < 2) return null;
     // 有界字节向量BoundedVec<u8>：Compact编码的长度后接字节。 / BoundedVec<u8>：Compact<len> + bytes
@@ -1040,50 +944,12 @@ class MultisigTransferService {
     return null;
   }
 
-  /// 测试入口：暴露批量解码路径（_decodeProposalData），用链上真实 / Test entrance: expose the batch decoding path (_decodeProposalData), use the real on the chain
-  /// payload 字节做布局回归，防止"守卫长度与链端布局漂移"导致提案静默消失。 / Payload byte does layout regression testing to prevent "guard length and chain-end layout drift" from causing the proposal to disappear silently.
-  @visibleForTesting
-  TransferProposalInfo? debugDecodeProposalData(
-    BigInt proposalId,
-    Uint8List raw,
-  ) {
-    return _decodeProposalData(proposalId, raw);
-  }
-
   /// 测试入口：锁定 VotingEngine::Proposal 当前完整 SCALE 布局。 / Test entrance: pinned VotingEngine::Proposal current complete SCALE layout.
   @visibleForTesting
   ProposalMeta? debugDecodeProposalMeta(BigInt proposalId, Uint8List raw) {
     return _decodeProposalMeta(proposalId, raw);
   }
 
-  /// 从原始 SCALE 字节解码 ProposalData（`BoundedVec<u8>` → TransferAction）。 / Decode ProposalData (`BoundedVec<u8>` → TransferAction) from the original SCALE byte.
-  TransferProposalInfo? _decodeProposalData(BigInt proposalId, Uint8List raw) {
-    try {
-      int offset = 0;
-      final (vecLen, lenBytes) = _decodeCompact(raw, offset);
-      offset += lenBytes;
-      // storage value 必须恰好是一段完整 BoundedVec，拒绝截断或尾随脏字节。 / The storage value must be a complete BoundedVec, refusing to truncate or tailing dirty bytes.
-      if (offset + vecLen != raw.length) return null;
-      final data = raw.sublist(offset, offset + vecLen);
-      // 跳过 MODULE_TAG 前缀。 / Skip the MODULE_TAG prefix.
-      final tag = _moduleTag.codeUnits;
-      // 机构 CID 在固定宽度字段之前按 SCALE 向量编码。 / The institution CID is a SCALE vector before the fixed-width fields.
-      if (data.length < tag.length + 1 + 32 + 32 + 16 + 1 + 32) {
-        return null;
-      }
-      for (var i = 0; i < tag.length; i++) {
-        if (data[i] != tag[i]) return null;
-      }
-      return _decodeTransferAction(proposalId, data.sublist(tag.length));
-    } catch (e) {
-      // SCALE 解码失败必须留痕：runtime 升级布局变更时提案会"凭空消失"， / SCALE decoding failure must leave a trace: when the runtime upgrade layout changes, the proposal will "disappear out of thin air",
-      // 没有日志就无从排查。 / There is no to troubleshoot without the log.
-      AppLog.d('[Multisig] 提案 $proposalId ProposalData 解码失败: $e');
-      return null;
-    }
-  }
-
-  /// 查询某快照选民对提案的投票记录。null=未投票，true=赞成，false=反对。 / Query the voting record of a snapshot voter on the proposal. Null = no vote, true = yes, false = no.
   Future<bool?> fetchAdminVote(BigInt proposalId, String publicKey) async {
     return _internalVoteQuery.fetchAdminVote(proposalId, publicKey);
   }
@@ -1111,116 +977,7 @@ class MultisigTransferService {
     return _proposalQuery.fetchNextProposalId();
   }
 
-  /// 查询单个转账提案详情。返回 null 表示不存在。 / Check the details of a single transfer proposal. Returning null means that it does not exist.
-  ///
-  /// ProposalData 是 `BoundedVec<u8>`，SCALE 编码为 Compact 长度前缀 + 原始字节。 / ProposalData is `BoundedVec<u8>`, and SCALE is encoded as Compact length prefix + original byte.
-  /// 原始字节为 TransferAction SCALE 布局： / The original byte is the Layout of TransferAction SCALE:
-  ///   `actor_cid_number:Option<CidNumber> + funding_account_id:AccountId32`
-  ///   + beneficiary: AccountId32(32) + amount: u128(16)
-  ///   + `remark: Vec<u8>`(Compact len + bytes) + proposer: AccountId32(32)
-  Future<TransferProposalInfo?> fetchProposalAction(BigInt proposalId) async {
-    final raw = await _fetchStorage('VotingEngine', 'ProposalData', [
-      proposalId,
-    ]);
-    if (raw == null || raw.isEmpty) return null;
-    // 单笔与批量读取统一消费同一严格解码入口，禁止标签或布局双轨漂移。 / Single stroke and batch reading unified consumption have the same strict decoding entrance, and label or layout double-track drift is prohibited.
-    return _decodeProposalData(proposalId, raw);
-  }
-
-  /// 解码 TransferAction SCALE 数据。 / Decode the TransferAction SCALE data.
-  TransferProposalInfo? _decodeTransferAction(
-    BigInt proposalId,
-    Uint8List data,
-  ) {
-    try {
-      var offset = 0;
-      if (data.isEmpty) return null;
-
-      if (data[offset++] != 1) return null;
-      final actorCid = _readCidNumber(data, offset);
-      if (actorCid == null) return null;
-      final actorCidNumber = actorCid.$1;
-      offset = actorCid.$2;
-
-      // funding_account_id: AccountId32
-      if (offset + 32 > data.length) return null;
-      final fundingAccountId = data.sublist(offset, offset + 32);
-      offset += 32;
-
-      // 受益人字段beneficiary：32字节AccountId32。 / beneficiary: AccountId32 (32 bytes)
-      if (offset + 32 > data.length) return null;
-      final beneficiaryBytes = data.sublist(offset, offset + 32);
-      offset += 32;
-
-      // 金额字段amount：小端u128，共16字节。 / amount: u128 little-endian (16 bytes)
-      if (offset + 16 > data.length) return null;
-      final amountBig = CitizenScale.readUnsigned(data, offset, 16);
-      offset += 16;
-
-      // 备注字段remark：Vec<u8>，编码为Compact长度前缀加字节。 / remark: Vec<u8> (Compact length + bytes)
-      final (remarkLen, remarkLenSize) = _decodeCompact(data, offset);
-      offset += remarkLenSize;
-      // remark 后必须只剩固定 32 字节 proposer，拒绝截断和尾随字段。 / After remark, there must be only a fixed 32-byte proposer left, rejecting truncation and tailing fields.
-      if (offset + remarkLen + 32 != data.length) return null;
-      final remarkBytes = data.sublist(offset, offset + remarkLen);
-      final remark = utf8.decode(remarkBytes, allowMalformed: true);
-      offset += remarkLen;
-
-      // 提案人字段proposer：32字节AccountId32。 / proposer: AccountId32 (32 bytes)
-      final proposerBytes = data.sublist(offset, offset + 32);
-
-      final beneficiaryCc58 = citizenCc58FromAccountIdBytes(
-        network,
-        beneficiaryBytes,
-      );
-      final proposerCc58 = citizenCc58FromAccountIdBytes(
-        network,
-        proposerBytes,
-      );
-
-      return TransferProposalInfo(
-        proposalId: proposalId,
-        actorCidNumber: actorCidNumber,
-        fundingAccountId: Uint8List.fromList(fundingAccountId),
-        beneficiary: beneficiaryCc58,
-        amountFen: amountBig,
-        remark: remark,
-        proposer: proposerCc58,
-      );
-    } catch (e) {
-      // 字段级解码失败同样要留痕，与上层"提案不存在"区分开。 / Field-level decoding failure should also leave a mark to distinguish it from the upper-level "proposal does not exist".
-      AppLog.d('[Multisig] 提案 $proposalId TransferAction 解码失败: $e');
-      return null;
-    }
-  }
-
-  /// 解码 SCALE `Compact<u32>`，返回 (value, bytesConsumed)。 / Decode SCALE `Compact<u32>` and return (value, bytesConsumed).
-  (int, int) _decodeCompact(Uint8List data, int offset) =>
-      CitizenScale.readCompact(data, offset);
-
-  (String, int)? _readCidNumber(Uint8List data, int offset) {
-    if (offset >= data.length) return null;
-    final (length, compactSize) = _decodeCompact(data, offset);
-    final start = offset + compactSize;
-    final end = start + length;
-    if (length <= 0 || length > 32 || end > data.length) return null;
-    try {
-      return (
-        utf8.decode(data.sublist(start, end), allowMalformed: false),
-        end,
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  // ──── 内部：extrinsic 编码 ──── / ──── Internal: extrinsic coding ────
-
-  /// 构造 propose_transfer call data。 / Construct propose_transfer call data.
-  ///
-  /// 格式：`[0x11][0x00][actor_cid_number:Option<CidNumber>]` / Format: `[0x11][0x00][actor_cid_number:Option<CidNumber>]`
-  /// `[proposer_role_code:Option<RoleCode>][funding_account_id:AccountId32]`
-  /// `[beneficiary:AccountId32][amount:u128][remark:Vec<u8>]`。
+  /// 编码完整付款请求，金额和备注随该笔交易签署。 / Encode the full payment request, including the signed amount and note.
   Future<Uint8List> _buildProposeTransferCall({
     required String actorCidNumber,
     required String proposerRoleCode,
@@ -1229,14 +986,15 @@ class MultisigTransferService {
     required BigInt amountFen,
     required String remark,
   }) {
-    return _buildCall('Multisig', 'propose_transfer', [
-      _optionalBytes(_cidBytes(actorCidNumber)),
-      _optionalBytes(_roleBytes(proposerRoleCode)),
+    if (proposerRoleCode != 'ACCOUNT_ADMINISTRATOR') throw StateError('须由账户管理员发起');
+    return _buildCall('Multisig', 'start_payment', [[
+      (variant: 'Native', fields: <Object>[]),
+      _cidBytes(actorCidNumber),
       citizenAccountIdBytes(fundingAccountId),
       _cc58AddressToAccountId(beneficiaryAddress, '收款地址'),
       _amount(amountFen),
       Uint8List.fromList(utf8.encode(remark)),
-    ]);
+    ]]);
   }
 
   Future<Uint8List> _buildProposeSafetyFundCall({
@@ -1246,66 +1004,83 @@ class MultisigTransferService {
     required String beneficiaryAddress,
     required BigInt amountFen,
     required String remark,
-  }) => _buildCall('Multisig', 'propose_safety_fund_transfer', [
-    _cidBytes(actorCidNumber),
-    _roleBytes(proposerRoleCode),
-    citizenAccountIdBytes(institutionAccountId),
-    _cc58AddressToAccountId(beneficiaryAddress, '收款地址'),
-    _amount(amountFen),
-    Uint8List.fromList(utf8.encode(remark)),
-  ]);
+  }) {
+    if (proposerRoleCode != 'ACCOUNT_ADMINISTRATOR') throw StateError('须由账户管理员发起');
+    return _buildCall('Multisig', 'start_payment', [[
+      (variant: 'SafetyFund', fields: <Object>[]),
+      _cidBytes(actorCidNumber),
+      citizenAccountIdBytes(institutionAccountId),
+      _cc58AddressToAccountId(beneficiaryAddress, '收款地址'),
+      _amount(amountFen),
+      Uint8List.fromList(utf8.encode(remark)),
+    ]]);
+  }
 
-  CitizenScaleVariant _optionalBytes(Uint8List bytes) =>
-      (variant: 'Some', fields: [bytes]);
+  Future<InstitutionTransferRequest?> fetchTransferRequest(String cid, BigInt id) async {
+    final runtime = await _finalizedRuntime();
+    final raw = await _fetchStorage('Multisig', 'TransferRequests', [_cidBytes(cid), id], atRuntime: runtime);
+    if (raw == null) return null;
+    final value = runtime.decodeStorage('Multisig', 'TransferRequests', raw);
+    if (value is! Map || value['payment'] is! Map) throw const FormatException('转账请求无效');
+    final payment = value['payment'] as Map;
+    Uint8List bytes(Object? encoded) {
+      while (encoded is List && encoded.length == 1 && encoded.first is List) {
+        encoded = encoded.first;
+      }
+      if (encoded is! List) throw const FormatException('转账请求字段无效');
+      return Uint8List.fromList(encoded.map((byte) => int.parse(byte.toString())).toList());
+    }
+    if (utf8.decode(bytes(payment['institution'])) != cid) throw const FormatException('转账请求归属不一致');
+    final kindValue = payment['kind'];
+    final variant = kindValue is Map ? kindValue['variant'] : kindValue;
+    final kind = switch (variant) { 'Native' => 0, 'SafetyFund' => 1, 'SweepNamedAccount' => 4, _ => throw const FormatException('未知转账类型') };
+    BigInt? gross;
+    if (kind == 4 && kindValue is Map) {
+      final fields = kindValue['fields'];
+      final field = fields is Map ? fields['gross'] : fields is List && fields.length == 1 ? fields.single : null;
+      gross = BigInt.tryParse(field.toString());
+      if (gross == null) throw const FormatException('转账余额无效');
+    }
+    Object? signers = value['signers'];
+    while (signers is List && signers.length == 1 && signers.first is List &&
+        (signers.first as List).isNotEmpty && (signers.first as List).first is List) {
+      signers = signers.first;
+    }
+    final status = value['executed_at'];
+    return (
+      kind: kind,
+      source: citizenAccountIdFromBytes(bytes(payment['source'])),
+      recipient: citizenAccountIdFromBytes(bytes(payment['recipient'])),
+      amount: BigInt.parse(payment['amount'].toString()), gross: gross,
+      remark: utf8.decode(bytes(payment['remark'])),
+      required: int.parse(value['required'].toString()),
+      signed: signers is List ? signers.length : 0,
+      executed: status is Map && status['variant'] == 'Some',
+      expired: runtime.block.number >= BigInt.parse(value['expires_at'].toString()),
+    );
+  }
 
-  /// 从链上 SafetyFundProposalActions 存储查询安全基金转账提案详情。 / Query the details of the safety fund transfer proposal from the safetyFundProposalActions store on the chain.
-  Future<SafetyFundProposalInfo?> fetchSafetyFundAction(
-    BigInt proposalId, {
-    CitizenRuntimeContext? atRuntime,
+  Future<void> signTransferRequest({
+    required String cid, required BigInt id, required InstitutionTransferRequest request,
+    required Uint8List signer,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending pending) externalSigning,
   }) async {
-    final raw = await _fetchStorage('Multisig', 'SafetyFundProposalActions', [
-      proposalId,
-    ], atRuntime: atRuntime);
-    // SafetyFundAction: actor CID + institution_account_id + beneficiary + amount + remark + proposer。
-    if (raw == null || raw.length < 1 + 32 + 32 + 16 + 1 + 32) {
-      return null;
-    }
-    try {
-      var offset = 0;
-      final actorCid = _readCidNumber(raw, offset);
-      if (actorCid == null) return null;
-      offset = actorCid.$2;
-      final institutionAccountId = Uint8List.fromList(
-        raw.sublist(offset, offset + 32),
-      );
-      offset += 32;
-      final beneficiaryBytes = raw.sublist(offset, offset + 32);
-      offset += 32;
-      final amountBig = CitizenScale.readUnsigned(raw, offset, 16);
-      offset += 16;
-      final (remarkLen, remarkLenSize) = _decodeCompact(raw, offset);
-      offset += remarkLenSize;
-      if (offset + remarkLen + 32 != raw.length) return null;
-      final remark = utf8.decode(
-        raw.sublist(offset, offset + remarkLen),
-        allowMalformed: true,
-      );
-      offset += remarkLen;
-      final proposerBytes = raw.sublist(offset, offset + 32);
-      return SafetyFundProposalInfo(
-        proposalId: proposalId,
-        actorCidNumber: actorCid.$1,
-        institutionAccountId: institutionAccountId,
-        beneficiary: citizenCc58FromAccountIdBytes(network, beneficiaryBytes),
-        amountFen: amountBig,
-        remark: remark,
-        proposer: citizenCc58FromAccountIdBytes(network, proposerBytes),
-      );
-    } catch (e) {
-      // SCALE 解码失败必须留痕，与"确实不是安全基金提案"区分开。 / SCALE decoding failure must be marked to distinguish it from "it is indeed not a safety fund proposal".
-      AppLog.d('[Multisig] 提案 $proposalId SafetyFundAction 解码失败: $e');
-      return null;
-    }
+    final fresh = await fetchTransferRequest(cid, id);
+    if (fresh != request || request.executed || request.expired) throw StateError('转账请求已变化');
+    final kind = switch (request.kind) {
+      0 => (variant: 'Native', fields: <Object>[]),
+      1 => (variant: 'SafetyFund', fields: <Object>[]),
+      4 => (variant: 'SweepNamedAccount', fields: <Object>[request.gross!]),
+      _ => throw const FormatException('未知转账类型'),
+    };
+    final call = await _buildCall('Multisig', 'sign_payment', [id, [
+      kind, _cidBytes(cid), citizenAccountIdBytes(request.source), citizenAccountIdBytes(request.recipient),
+      request.amount, Uint8List.fromList(utf8.encode(request.remark)),
+    ]]);
+    await _executeFinalized(callData: call, signerPublicKey: signer, externalSigning: externalSigning,
+      recheck: () async {
+        if (await fetchTransferRequest(cid, id) != request) throw StateError('转账请求已变化');
+      });
   }
 
   Future<CitizenRuntimeContext> _finalizedRuntime() async =>
@@ -1361,22 +1136,13 @@ class MultisigTransferService {
             runtime.block.finality != CitizenBlockFinality.finalized) {
           throw StateError('提案核验需要同一最终块');
         }
-        final identity = await InstitutionChainService(chain: sdk)
-            .requireProposalPermission(
-              identity: check.identity,
-              runtime: runtime,
-              accountId: check.signer,
-              roleCode: check.role,
-              action: BusinessActionId(
-                moduleTag: _moduleTag,
-                actionCode: check.kind.index,
-              ),
-            );
-        final payAccount = await _verifyFundingAccounts(
-          runtime,
-          identity,
-          check,
-        );
+        final directory = InstitutionChainService(chain: sdk);
+        final wallets = await directory.walletAssignments(check.identity, [check.signer], at: runtime);
+        if (check.role != 'ACCOUNT_ADMINISTRATOR' ||
+            !(wallets[check.signer]?.any((row) => row.roleCode == check.role) ?? false)) {
+          throw StateError('签署钱包没有本机构账户管理员任职');
+        }
+        await _verifyFundingAccounts(runtime, check.identity, check);
         final fee = await sdk.getFeeSnapshot(amountFen: check.amount);
         final transferFee =
             fee.feeFen + (check.remark.isEmpty ? BigInt.zero : fee.FLAT_FEE);
@@ -1389,36 +1155,16 @@ class MultisigTransferService {
           throw StateError('提案费用已变化，请重新确认');
         }
 
-        final ids = {check.fundingAccount, payAccount}.toList();
-        final subject = ProposalQueryService.institutionCidSubjectKey(
-          identity.cidNumber,
-        );
-        final keys = [
-          runtime.storageKey('VotingEngine', 'ActiveProposalsBySubject', [
-            (scale: subject),
-          ]),
-          for (final id in ids)
-            runtime.storageKey('System', 'Account', [
-              citizenAccountIdBytes(id),
-            ]),
-        ];
-        final rows = await sdk.getStorageBatch(block, keys);
-        if (rows.length != keys.length) throw StateError('提案预检数据不完整');
-        final active = rows.first == null
-            ? const <BigInt>[]
-            : ProposalQueryService.decodeActiveProposalIds(rows.first!);
-        if (active == null ||
-            active.length >=
-                ProposalQueryService.maxActiveProposalsPerSubject) {
-          throw StateError('该机构的活跃提案已达上限或无法核验');
-        }
+        final ids = {check.fundingAccount, check.signer}.toList();
+        final rows = await sdk.getStorageBatch(block, [
+          for (final id in ids) runtime.storageKey('System', 'Account', [citizenAccountIdBytes(id)]),
+        ]);
+        if (rows.length != ids.length) throw StateError('转账预检数据不完整');
         final balances = {
-          for (var index = 0; index < ids.length; index++)
-            ids[index]: _provedFreeBalance(runtime, rows[index + 1]),
+          for (var index = 0; index < ids.length; index++) ids[index]: _provedFreeBalance(runtime, rows[index]),
         };
-        if (check.amount <= BigInt.zero) throw StateError('提案金额必须大于零');
-        if (balances[payAccount]! < fee.minimumSelfPayFen) {
-          throw StateError('机构公民付账户余额不足以支付提案操作费');
+        if (balances[check.signer]! < fee.minimumSelfPayFen) {
+          throw StateError('签署钱包余额不足以支付操作费');
         }
         final requiredFen = MultisigTransferBalanceGuard.fundingRequiredFen(
           amountFen: check.amount,
@@ -1440,7 +1186,7 @@ class MultisigTransferService {
     };
   }
 
-  Future<String> _verifyFundingAccounts(
+  Future<void> _verifyFundingAccounts(
     CitizenRuntimeContext runtime,
     InstitutionIdentity identity,
     InstitutionPaymentCheck check,
@@ -1490,11 +1236,6 @@ class MultisigTransferService {
     final payAccount = citizenAccountIdFromBytes(
       deriveInstitutionPayAccountId(network, identity.cidNumber),
     );
-    if ((check.expectedPayAccount != null &&
-            check.expectedPayAccount != payAccount) ||
-        await lookup(await registeredName(payAccount)) != payAccount) {
-      throw StateError('机构公民付账户已变化，请重新确认');
-    }
     if (check.fundingAccount == payAccount) {
       throw StateError('公民付账户不能用于多签转账');
     }
@@ -1511,7 +1252,6 @@ class MultisigTransferService {
           throw StateError('安全基金账户与机构不一致');
         }
     }
-    return payAccount;
   }
 
   static BigInt _provedFreeBalance(
@@ -1582,44 +1322,6 @@ class MultisigTransferService {
     );
   }
 
-  Future<BigInt> _confirmTransferProposedEvent({
-    required CitizenExecution execution,
-    required String orgCode,
-    required String actorCidNumber,
-    required Uint8List proposerPublicKey,
-    required Uint8List fromPublicKey,
-    required Uint8List beneficiaryPublicKey,
-    required BigInt amountFen,
-    required String remark,
-  }) {
-    return _confirmProposalEvent(
-      execution: execution,
-      eventLabel: 'TransferProposed',
-      matches: (event) {
-        final fields = event.fields as Map<String, Object?>;
-        return InstitutionCodeLabel.codeToString(
-                  event.fieldBytes('institution_code'),
-                ) ==
-                orgCode &&
-            ProposalQueryService.eventOptionalText(
-              fields['actor_cid_number'],
-              actorCidNumber,
-            ) &&
-            listEquals(
-              event.fieldBytes('proposer_account_id'),
-              proposerPublicKey,
-            ) &&
-            listEquals(event.fieldBytes('funding_account_id'), fromPublicKey) &&
-            listEquals(
-              event.fieldBytes('beneficiary_account_id'),
-              beneficiaryPublicKey,
-            ) &&
-            event.fieldUnsigned('amount') == amountFen &&
-            utf8.decode(event.fieldBytes('remark')) == remark;
-      },
-    );
-  }
-
   /// 以真实metadata逐条解码完整事件，只承认当前SDK执行索引所属的唯一事件。 / Decode complete events one by one with real metadata, and only recognize the only event to which the current SDK execution index belongs.
   Future<BigInt> _confirmProposalEvent({
     required CitizenExecution execution,
@@ -1633,9 +1335,9 @@ class MultisigTransferService {
         )
         .toList();
     if (found.length != 1 || !matches(found.single)) {
-      throw StateError('执行块缺少唯一且业务字段匹配的MultisigTransfer.$eventLabel事件');
+      throw StateError('执行块缺少唯一且业务字段匹配的Multisig.$eventLabel事件');
     }
-    final id = found.single.fieldUnsigned('proposal_id');
+    final id = found.single.fieldUnsigned('payment_id');
     if (id.isNegative || id.bitLength > 128) {
       throw const FormatException('提案事件ID无效');
     }
@@ -1659,9 +1361,6 @@ class MultisigTransferService {
     return value;
   }
 
-  Uint8List _roleBytes(String? value) =>
-      Uint8List.fromList(utf8.encode(_requireProposerRoleCode(value)));
-
   BigInt _amount(BigInt value) {
     if (value.isNegative || value.bitLength > 128) {
       throw const FormatException('金额超出范围');
@@ -1682,13 +1381,7 @@ class MultisigTransferService {
     return result;
   }
 
-  Uint8List _parseAccountId(String accountId, String fieldName) {
-    try {
-      return citizenAccountIdBytes(accountId);
-    } on FormatException {
-      throw FormatException('$fieldName必须是规范 AccountId');
-    }
-  }
+
 
   Uint8List _cc58AddressToAccountId(String address, String fieldName) {
     try {

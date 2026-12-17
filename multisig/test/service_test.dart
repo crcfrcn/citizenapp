@@ -10,7 +10,7 @@ import 'package:citizen_multisig/service.dart' show MultisigTransferService;
 import 'package:citizen_citizen/institution.dart'
     show InstitutionAccounts, InstitutionInfo, OrgType;
 
-// 验证多签冷热执行的真实交易事件、岗位及资金和备注绑定。 / Verify the real transaction events, positions, funds and notes binding of multi-signing cold and hot execution.
+// 验证多签冷热执行事件、账户管理员权限及签署载荷。 / Verify hot and cold payment events, administrator authority, and the signed payment payload.
 
 final signer = Uint8List.fromList(List.filled(32, 1));
 final block = CitizenBlockRef(
@@ -75,28 +75,22 @@ const fixtureCid = 'LN001-NRC0G-944805165-2026';
 
 Uint8List eventBytes({
   int index = 2,
-  int who = 1,
-  int amount = 100,
   int phase = 0,
-  String remark = '',
+  String institution = fixtureCid,
+  int requiredSignatures = 2,
 }) => Uint8List.fromList([
   4,
   phase,
   if (phase == 0) ...[index, 0, 0, 0],
   17,
-  0,
+  1,
+  institution.length << 2,
+  ...institution.codeUnits,
   7,
   ...List.filled(15, 0),
-  ...'NRC'.codeUnits, 0,
-  1, fixtureCid.length << 2, ...fixtureCid.codeUnits,
-  ...List.filled(32, who),
-  ...List.filled(32, 9),
-  ...List.filled(32, 2),
-  amount,
-  ...List.filled(15, 0),
-  utf8.encode(remark).length << 2,
-  ...utf8.encode(remark),
-  9,
+  fixtureCid.length << 2,
+  ...fixtureCid.codeUnits,
+  requiredSignatures,
   0,
   0,
   0,
@@ -120,7 +114,7 @@ Future<Object> submit(MultisigTransferService service, {String remark = ''}) =>
       fundingAccountId: fundingAccountId,
       actorCidNumber: fixtureCid,
       orgCode: 'NRC',
-      proposerRoleCode: 'COMMITTEE_MEMBER',
+      proposerRoleCode: 'ACCOUNT_ADMINISTRATOR',
       beneficiaryAddress: citizenCc58FromAccountId(
         testCitizenNetwork,
         '0x${'02' * 32}',
@@ -139,7 +133,7 @@ void main() {
       network: testCitizenNetwork,
       verifyInstitutionPayment: (check) async {
         checked = true;
-        expect(check.role, 'DIRECTOR');
+        expect(check.role, 'ACCOUNT_ADMINISTRATOR');
         throw StateError('岗位权限已撤销');
       },
       prepareTransaction: tx.prepareTransaction,
@@ -149,7 +143,7 @@ void main() {
         fundingAccountId: fundingAccountId,
         actorCidNumber: 'LN001-PRB00-123456789-2026',
         orgCode: 'PRB',
-        proposerRoleCode: 'DIRECTOR',
+        proposerRoleCode: 'ACCOUNT_ADMINISTRATOR',
         beneficiaryAddress: citizenCc58FromAccountId(
           testCitizenNetwork,
           '0x${'02' * 32}',
@@ -166,13 +160,21 @@ void main() {
   });
   for (final remark in [' ', ' memo ', '\n', '中文 ']) {
     for (final cold in [false, true]) {
-      test('转账备注按上链原文验收：$remark，冷签$cold', () async {
-        final chain = Chain()..events = eventBytes(remark: remark);
+      test('转账签名载荷保留备注原文：$remark，冷签$cold', () async {
+        final chain = Chain();
         final tx = flow(cold: cold);
         final service = MultisigTransferService(
           network: testCitizenNetwork,
           verifyInstitutionPayment: (_) async {},
-          buildCall: _buildCall,
+          buildCall: (pallet, method, fields) {
+            final payment = (fields as List).single as List;
+            expect(
+              (payment[0] as ({String variant, List<Object> fields})).variant,
+              'Native',
+            );
+            expect(payment[5], utf8.encode(remark));
+            return _buildCall(pallet, method, fields);
+          },
           getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
           getFinalizedHead: chain.getFinalizedHead,
           getStorageKeysPaged: chain.getStorageKeysPaged,
@@ -191,14 +193,11 @@ void main() {
         expect((result as dynamic).proposalId, BigInt.from(7));
         expect(tx.prepareCount, 1);
         expect(tx.executeCount, 1);
-        // 事件即使只缺少首尾空白，也不是本次签名的备注原文。 / Even if the event only lacks the beginning and end blanks, it is not the original note of this signature.
-        chain.events = eventBytes(remark: remark.trim());
-        await expectLater(submit(service, remark: remark), throwsStateError);
       });
     }
   }
 
-  test('机构普通转账使用Some(CID)及实际岗位，缺岗位在准备前失败', () async {
+  test('机构转账要求账户管理员岗位', () async {
     final institution = InstitutionInfo(
       fullName: '合成机构',
       shortName: '合成',
@@ -251,8 +250,10 @@ void main() {
       externalSigning: (_) async => null,
     );
     await expectLater(run(null), throwsArgumentError);
+    await expectLater(run('DIRECTOR'), throwsStateError);
+    await expectLater(run('COMMITTEE_MEMBER'), throwsStateError);
     expect(tx.prepareCount, 0);
-    final result = await run('DIRECTOR');
+    final result = await run('ACCOUNT_ADMINISTRATOR');
     expect((result as dynamic).proposalId, BigInt.from(7));
   });
 
@@ -274,77 +275,61 @@ void main() {
       ),
     );
     for (final note in ['', ' ', ' 原文 ']) {
-        for (final cold in [true, false]) {
-          final chain = Chain()
-            ..events = Uint8List.fromList([
-              4,
-              0,
-              2,
-              0,
-              0,
-              0,
-              17,
-              3,
-              7,
-              ...List.filled(15, 0),
-              20,
-              ...'CID-A'.codeUnits,
-              ...signer,
-              ...List.filled(32, 4),
-              ...List.filled(32, 2),
-              100,
-              ...List.filled(15, 0),
-              ...[
-                utf8.encode(note).length << 2,
-                ...utf8.encode(note),
-              ],
-              9,
-              0,
-              0,
-              0,
-              0,
-            ]);
-          var verificationCount = 0;
-          final tx = flow(cold: cold),
-              service = MultisigTransferService(
-                network: testCitizenNetwork,
-                verifyInstitutionPayment: (check) async {
-                  expect(check.identity.cidNumber, institution.cidNumber);
-                  verificationCount++;
-                },
-                buildCall: _buildCall,
-                getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-                getFinalizedHead: chain.getFinalizedHead,
-                getStorageKeysPaged: chain.getStorageKeysPaged,
-                getStorage: chain.getStorage,
-                getStorageBatch: chain.getStorageBatch,
-
-                getSystemEvents: chain.getSystemEvents,
-                getRuntimeContext: chain.getRuntimeContext,
-                prepareTransaction: tx.prepareTransaction,
-                executePreparedTransaction: tx.executePreparedTransaction,
-                cancelPreparedTransactionExecution:
-                    tx.cancelPreparedTransactionExecution,
-                consumePreparedTransactionQrResponse:
-                    tx.consumePreparedTransactionQrResponse,
-              );
-          final result = await service.submitProposeSafetyFund(
-                  institution: institution,
-                  proposerRoleCode: 'DIRECTOR',
-                  beneficiaryAddress: citizenCc58FromAccountId(
-                    testCitizenNetwork,
-                    '0x${'02' * 32}',
-                  ),
-                  amountFen: BigInt.from(100),
-                  remark: note,
-                  signerPublicKey: signer,
-                  externalSigning: (_) async => 'synthetic-response',
+      for (final cold in [true, false]) {
+        final chain = Chain()
+          ..events = eventBytes(institution: institution.cidNumber);
+        var verificationCount = 0;
+        final tx = flow(cold: cold),
+            service = MultisigTransferService(
+              network: testCitizenNetwork,
+              verifyInstitutionPayment: (check) async {
+                expect(check.identity.cidNumber, institution.cidNumber);
+                verificationCount++;
+              },
+              buildCall: (pallet, method, fields) {
+                final payment = (fields as List).single as List;
+                expect(
+                  (payment[0] as ({String variant, List<Object> fields}))
+                      .variant,
+                  'SafetyFund',
                 );
-          expect(result.proposalId, BigInt.from(7));
-          expect(result.blockHash, block.hash);
-          expect(tx.consumeCount, cold ? 1 : 0);
-          expect(verificationCount, cold ? 3 : 2);
-        }
+                expect(payment[2], List.filled(32, 4));
+                expect(payment[4], BigInt.from(100));
+                expect(payment[5], utf8.encode(note));
+                return _buildCall(pallet, method, fields);
+              },
+              getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
+              getFinalizedHead: chain.getFinalizedHead,
+              getStorageKeysPaged: chain.getStorageKeysPaged,
+              getStorage: chain.getStorage,
+              getStorageBatch: chain.getStorageBatch,
+
+              getSystemEvents: chain.getSystemEvents,
+              getRuntimeContext: chain.getRuntimeContext,
+              prepareTransaction: tx.prepareTransaction,
+              executePreparedTransaction: tx.executePreparedTransaction,
+              cancelPreparedTransactionExecution:
+                  tx.cancelPreparedTransactionExecution,
+              consumePreparedTransactionQrResponse:
+                  tx.consumePreparedTransactionQrResponse,
+            );
+        final result = await service.submitProposeSafetyFund(
+          institution: institution,
+          proposerRoleCode: 'ACCOUNT_ADMINISTRATOR',
+          beneficiaryAddress: citizenCc58FromAccountId(
+            testCitizenNetwork,
+            '0x${'02' * 32}',
+          ),
+          amountFen: BigInt.from(100),
+          remark: note,
+          signerPublicKey: signer,
+          externalSigning: (_) async => 'synthetic-response',
+        );
+        expect(result.proposalId, BigInt.from(7));
+        expect(result.blockHash, block.hash);
+        expect(tx.consumeCount, cold ? 1 : 0);
+        expect(verificationCount, cold ? 3 : 2);
+      }
     }
   });
   test('多签外签回调异常取消pending，未知消费不重播', () async {
@@ -380,7 +365,7 @@ void main() {
           fundingAccountId: fundingAccountId,
           actorCidNumber: fixtureCid,
           orgCode: 'NRC',
-          proposerRoleCode: 'COMMITTEE_MEMBER',
+          proposerRoleCode: 'ACCOUNT_ADMINISTRATOR',
           beneficiaryAddress: citizenCc58FromAccountId(
             testCitizenNetwork,
             '0x${'02' * 32}',
@@ -470,12 +455,11 @@ void main() {
     });
   }
   test('错误业务字段、取消及未知广播结果不报创建成功', () async {
-    for (final bad in ['signer', 'amount', 'remark', 'cancel', 'execute']) {
+    for (final bad in ['institution', 'quorum', 'cancel', 'execute']) {
       final chain = Chain()
             ..events = eventBytes(
-              who: bad == 'signer' ? 2 : 1,
-              amount: bad == 'amount' ? 101 : 100,
-              remark: bad == 'remark' ? 'other' : '',
+              institution: bad == 'institution' ? 'CID-OTHER' : fixtureCid,
+              requiredSignatures: bad == 'quorum' ? 1 : 2,
             ),
           tx = flow(cold: bad == 'cancel');
       if (bad == 'execute') {
@@ -506,7 +490,7 @@ void main() {
             fundingAccountId: fundingAccountId,
             actorCidNumber: fixtureCid,
             orgCode: 'NRC',
-            proposerRoleCode: 'COMMITTEE_MEMBER',
+            proposerRoleCode: 'ACCOUNT_ADMINISTRATOR',
             beneficiaryAddress: citizenCc58FromAccountId(
               testCitizenNetwork,
               '0x${'02' * 32}',
@@ -533,6 +517,8 @@ Future<Uint8List> _buildCall(
   String method,
   Object fields,
 ) async {
+  expect(pallet, 'Multisig');
+  expect(method, 'start_payment');
   final runtime = await TestSdkBoundary.runtimeContext(
     CitizenBlockRef(
       hash: '0x${'11' * 32}',

@@ -23,7 +23,7 @@ import 'package:language/language.dart';
 ///
 /// source 锁定为 NRC 安全基金账户(`InstitutionAccounts.safetyFundAccountId`), / Source pinned for NRC safety fund account (`InstitutionAccounts.safetyFundAccountId`),
 /// 仅 NRC 中拥有该业务提案权限的岗位有效任职人可发起，链端调用 / Only the effective position with the authority of the business proposal in NRC can initiate, and the chain call
-/// `propose_safety_fund_transfer (call_index=1)` 并校验独立岗位码。 / `propose_safety_fund_transfer (call_index=1)` and check the independent post code.
+/// `start_payment (call_index=0)` 并校验独立岗位码。 / `start_payment (call_index=0)` and check the independent post code.
 class SafetyFundTransferPage extends StatefulWidget {
   SafetyFundTransferPage({
     super.key,
@@ -221,11 +221,9 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
         return;
       }
       final balanceBlockedReason =
-          await MultisigTransferBalanceGuard.checkInstitutionPayAccountBalance(
-            payAccountId: widget.institution.accounts.payAccountId,
-            actionLabel: '发起安全基金转账提案',
-            fees: fees,
-            chain: sdk,
+          await MultisigTransferBalanceGuard.checkAdminWalletBalance(
+            wallet: wallet, requiredFeeFen: fees.minimumFeeFen,
+            edFen: fees.existentialDepositFen, actionLabel: '发起安全基金转账', chain: sdk,
           );
       if (!mounted ||
           _amountController.text != amountText ||
@@ -245,7 +243,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
 
       final service = MultisigTransferService(chain: sdk, transactions: sdk);
       // 提案类交易等真正入块并核对事件后才返回，proposal_id 来自 / Proposal transactions and other real blocks and check the events before returning, proposal_id comes from
-      // 链上 SafetyFundTransferProposed 事件，是业务成功的唯一凭据。 / The on-chain SafetyFundTransferProposed event is the only credentials for business success.
+      // 链上 PaymentRequested 事件，是业务成功的唯一凭据。 / The on-chain PaymentRequested event is the only credentials for business success.
       final result = await service.submitProposeSafetyFund(
         institution: widget.institution,
         proposerRoleCode: proposerRoleCode,
@@ -377,6 +375,7 @@ class _SafetyFundTransferPageState extends State<SafetyFundTransferPage> {
               SizedBox(height: AppLayout.scaled(context, 6)),
               TextField(
                 controller: _proposerRoleCodeController,
+                readOnly: true,
                 maxLength: 64,
                 decoration: InputDecoration(
                   hintText: Language.of(context).uiStateReserveCommitteeMember,

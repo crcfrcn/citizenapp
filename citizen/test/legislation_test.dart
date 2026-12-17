@@ -25,8 +25,8 @@ import 'package:citizen_citizen/legislation.dart'
         LawVersionLabel,
         LegislationApi,
         LegislationTab,
-        LegislationVoteQueryService,
-        LegislationVoteService,
+        LegislateVoteQueryService,
+        LegislateVoteService,
         VoteType,
         decodeImmutableManifest,
         decodeLaw,
@@ -275,7 +275,7 @@ void _registerCodec() {
       0x02, // 特别规则 / Special rule
       0x01, // 立法程序 / Legislation procedure
     ]);
-    final meta = LegislationVoteQueryService.debugDecodeRepresentativeMeta(raw);
+    final meta = LegislateVoteQueryService.debugDecodeRepresentativeMeta(raw);
     expect(meta, isNotNull);
     expect(meta!.sequential, isTrue);
     expect(meta.bodies.map((body) => body.cidNumber), [firstCid, secondCid]);
@@ -303,7 +303,7 @@ void _registerCodec() {
       ..._s(legislatureCid),
       ..._s('GUARD'),
     ]);
-    final meta = LegislationVoteQueryService.debugDecodeLegislationMeta(raw)!;
+    final meta = LegislateVoteQueryService.debugDecodeLegislationMeta(raw)!;
     expect(meta.executive!.cidNumber, executiveCid);
     expect(meta.executive!.roleCode, 'LR');
     expect(meta.overrideSigners.single.cidNumber, legislatureCid);
@@ -324,7 +324,7 @@ void _registerCodec() {
       0x00,
     ]);
     expect(
-      LegislationVoteQueryService.debugDecodeRepresentativeMeta(oldRoute),
+      LegislateVoteQueryService.debugDecodeRepresentativeMeta(oldRoute),
       isNull,
     );
 
@@ -803,7 +803,7 @@ class QueryChain extends TestChainReads {
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) {
     expect(ref, same(queryBlock));
-    return TestSdkBoundary.runtimeContext(ref);
+    return TestSdkBoundary.legislateRuntimeContext(ref);
   }
 
   @override
@@ -816,7 +816,7 @@ class QueryChain extends TestChainReads {
 void _registerQuery() {
   test('真实缺失返回null、零计票或空签署，绑定块不选择链头', () async {
     final chain = QueryChain(),
-        query = LegislationVoteQueryService(
+        query = LegislateVoteQueryService(
           getFinalizedHead: chain.getFinalizedHead,
           getStorage: chain.getStorage,
           block: queryBlock,
@@ -842,7 +842,7 @@ void _registerQuery() {
     test('元数据损坏$bytes不得伪装不存在', () async {
       final query = (() {
         final reads0 = QueryChain()..value = Uint8List.fromList(bytes);
-        return LegislationVoteQueryService(
+        return LegislateVoteQueryService(
           getFinalizedHead: reads0.getFinalizedHead,
           getStorage: reads0.getStorage,
           block: queryBlock,
@@ -871,7 +871,7 @@ void _registerQuery() {
     ]) {
       final query = (() {
         final reads0 = QueryChain()..value = Uint8List.fromList(bytes);
-        return LegislationVoteQueryService(
+        return LegislateVoteQueryService(
           getFinalizedHead: reads0.getFinalizedHead,
           getStorage: reads0.getStorage,
           block: queryBlock,
@@ -893,7 +893,7 @@ void _registerQuery() {
   test('账本准确保留反对方向，损坏计票与票据失败关闭', () async {
     final chain = QueryChain()
       ..value = Uint8List.fromList([4, ...List.filled(32, 1), 0]);
-    final query = LegislationVoteQueryService(
+    final query = LegislateVoteQueryService(
       getFinalizedHead: chain.getFinalizedHead,
       getStorage: chain.getStorage,
       block: queryBlock,
@@ -927,7 +927,7 @@ void _registerQuery() {
   });
   test('合法法律岗位主体选项，非法Option和非最短Compact拒绝', () {
     expect(
-      LegislationVoteQueryService.debugDecodeLegislationMeta(
+      LegislateVoteQueryService.debugDecodeLegislationMeta(
         Uint8List.fromList([0, 0, 0, 0]),
       ),
       isNotNull,
@@ -939,7 +939,7 @@ void _registerQuery() {
       [0, 0, 0, 2],
     ]) {
       expect(
-        LegislationVoteQueryService.debugDecodeLegislationMeta(
+        LegislateVoteQueryService.debugDecodeLegislationMeta(
           Uint8List.fromList(bytes),
         ),
         null,
@@ -1038,14 +1038,14 @@ class Chain extends TestChainReads {
 
   @override
   Future<CitizenRuntimeContext> getRuntimeContext(CitizenBlockRef ref) =>
-      TestSdkBoundary.runtimeContext(ref);
+      TestSdkBoundary.legislateRuntimeContext(ref);
 }
 
 Future<Uint8List> _buildCall(
   String pallet,
   String method,
   Object fields,
-) async => (await TestSdkBoundary.runtimeContext(
+) async => (await TestSdkBoundary.legislateRuntimeContext(
   CitizenBlockRef(
     hash: '0x${'11' * 32}',
     number: BigInt.one,
@@ -1054,7 +1054,7 @@ Future<Uint8List> _buildCall(
 )).encodeCall(pallet, method, fields);
 
 Future<Object> submit(
-  LegislationVoteService service,
+  LegislateVoteService service,
   int event,
   bool approve,
 ) => event == 6
@@ -1096,7 +1096,7 @@ void _registerService() {
       ..storage = Uint8List.fromList([0])
       ..events = eventBytes(event: 1, approve: false);
     final tx = flow(cold: true),
-        service = LegislationVoteService(
+        service = LegislateVoteService(
           buildCall: _buildCall,
           eventQuery: (block) => ProposalQueryService(
             block: block,
@@ -1106,10 +1106,10 @@ void _registerService() {
             getStorage: chain.getStorage,
             getStorageBatch: chain.getStorageBatch,
           ),
-          voteQuery: (block) => LegislationVoteQueryService(
+          voteQuery: (block) => LegislateVoteQueryService(
             block: block,
             getSystemEvents: chain.getSystemEvents,
-            getRuntimeContext: TestSdkBoundary.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
             getFinalizedHead: chain.getFinalizedHead,
             getStorage: chain.getStorage,
             getStorageBatch: chain.getStorageBatch,
@@ -1172,7 +1172,7 @@ void _registerService() {
       await expectLater(
         (() {
           final reads0 = flow();
-          return LegislationVoteService(
+          return LegislateVoteService(
             buildCall: _buildCall,
             eventQuery: (block) => ProposalQueryService(
               block: block,
@@ -1182,10 +1182,10 @@ void _registerService() {
               getStorage: chain.getStorage,
               getStorageBatch: chain.getStorageBatch,
             ),
-            voteQuery: (block) => LegislationVoteQueryService(
+            voteQuery: (block) => LegislateVoteQueryService(
               block: block,
               getSystemEvents: chain.getSystemEvents,
-              getRuntimeContext: TestSdkBoundary.runtimeContext,
+              getRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
               getFinalizedHead: chain.getFinalizedHead,
               getStorage: chain.getStorage,
               getStorageBatch: chain.getStorageBatch,
@@ -1218,7 +1218,7 @@ void _registerService() {
                 ..events = eventBytes(event: event, approve: approve),
               tx = flow(cold: cold);
           await submit(
-            LegislationVoteService(
+            LegislateVoteService(
               buildCall: _buildCall,
               eventQuery: (block) => ProposalQueryService(
                 block: block,
@@ -1228,10 +1228,10 @@ void _registerService() {
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
               ),
-              voteQuery: (block) => LegislationVoteQueryService(
+              voteQuery: (block) => LegislateVoteQueryService(
                 block: block,
                 getSystemEvents: chain.getSystemEvents,
-                getRuntimeContext: TestSdkBoundary.runtimeContext,
+                getRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
@@ -1280,7 +1280,7 @@ void _registerService() {
         submit(
           (() {
             final reads0 = flow();
-            return LegislationVoteService(
+            return LegislateVoteService(
               buildCall: _buildCall,
               eventQuery: (block) => ProposalQueryService(
                 block: block,
@@ -1290,10 +1290,10 @@ void _registerService() {
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
               ),
-              voteQuery: (block) => LegislationVoteQueryService(
+              voteQuery: (block) => LegislateVoteQueryService(
                 block: block,
                 getSystemEvents: chain.getSystemEvents,
-                getRuntimeContext: TestSdkBoundary.runtimeContext,
+                getRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
                 getFinalizedHead: chain.getFinalizedHead,
                 getStorage: chain.getStorage,
                 getStorageBatch: chain.getStorageBatch,
@@ -1321,7 +1321,7 @@ void _registerService() {
       submit(
         (() {
           final reads0 = flow();
-          return LegislationVoteService(
+          return LegislateVoteService(
             buildCall: _buildCall,
             eventQuery: (block) => ProposalQueryService(
               block: block,
@@ -1331,10 +1331,10 @@ void _registerService() {
               getStorage: chain.getStorage,
               getStorageBatch: chain.getStorageBatch,
             ),
-            voteQuery: (block) => LegislationVoteQueryService(
+            voteQuery: (block) => LegislateVoteQueryService(
               block: block,
               getSystemEvents: chain.getSystemEvents,
-              getRuntimeContext: TestSdkBoundary.runtimeContext,
+              getRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
               getFinalizedHead: chain.getFinalizedHead,
               getStorage: chain.getStorage,
               getStorageBatch: chain.getStorageBatch,
@@ -1367,7 +1367,7 @@ void _registerService() {
         tx.consume = (_, _) async => throw StateError('合成未知消费');
       }
       await expectLater(
-        LegislationVoteService(
+        LegislateVoteService(
           buildCall: _buildCall,
           eventQuery: (block) => ProposalQueryService(
             block: block,
@@ -1377,10 +1377,10 @@ void _registerService() {
             getStorage: chain.getStorage,
             getStorageBatch: chain.getStorageBatch,
           ),
-          voteQuery: (block) => LegislationVoteQueryService(
+          voteQuery: (block) => LegislateVoteQueryService(
             block: block,
             getSystemEvents: chain.getSystemEvents,
-            getRuntimeContext: TestSdkBoundary.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
             getFinalizedHead: chain.getFinalizedHead,
             getStorage: chain.getStorage,
             getStorageBatch: chain.getStorageBatch,
@@ -1413,7 +1413,7 @@ void _registerService() {
       (4, 7, 'ROLE'),
     ]) {
       expect(
-        () => LegislationVoteService.buildCallData(
+        () => LegislateVoteService.buildCallData(
           buildCall: _buildCall,
           callIndex: args.$1,
           proposalId: BigInt.from(args.$2),
@@ -1427,7 +1427,7 @@ void _registerService() {
     await expectLater(
       (() {
         final reads0 = Chain();
-        return LegislationVoteService(
+        return LegislateVoteService(
           buildCall: _buildCall,
           eventQuery: (block) => ProposalQueryService(
             block: block,
@@ -1437,10 +1437,10 @@ void _registerService() {
             getStorage: reads0.getStorage,
             getStorageBatch: reads0.getStorageBatch,
           ),
-          voteQuery: (block) => LegislationVoteQueryService(
+          voteQuery: (block) => LegislateVoteQueryService(
             block: block,
             getSystemEvents: reads0.getSystemEvents,
-            getRuntimeContext: TestSdkBoundary.runtimeContext,
+            getRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
             getFinalizedHead: reads0.getFinalizedHead,
             getStorage: reads0.getStorage,
             getStorageBatch: reads0.getStorageBatch,

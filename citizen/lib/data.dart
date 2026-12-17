@@ -107,7 +107,7 @@ Uint8List deriveInstitutionCustomAccountId(
   );
 }
 
-/// 按 account_name 路由派生机构账户 id —— 镜像 链端 `runtime/primitives/src/account.rs` 单一源: / Derive an institution account ID by account_name, mirroring the single source in runtime/primitives/src/account.rs:
+/// 按 account_name 路由派生机构账户 id —— 镜像 链端 `runtime/genesis/src/accounts.rs` 单一源: / Derive an institution account ID by account_name, mirroring the single source in runtime/genesis/src/accounts.rs:
 /// 主/费/质押/安全基金/两和基金/清算账户/联邦公民安全基金 → 各自 op_tag / Main, fee, staking, safety fund, Reconciliation Fund, clearing, and Federal Citizen Safety Fund accounts each use their own op_tag.
 /// (payload 不含名字);其他非空名 → OP_NAME(payload 追加名字)。空名抛错。 / (Payload does not include name); other non-empty name → OP_NAME (payload additional name). Empty name is wrong.
 Uint8List deriveInstitutionAccountIdByName(
@@ -223,16 +223,16 @@ class PalletRegistry {
   static const int internalVotePallet = 20;
   static const int internalVoteCastCall = 0;
 
-  // ---- JointVote (21) · 联合投票(内部投票阶段 + 联合公投) ---- / ---- JointVote (21) · Joint Voting (Internal Voting Stage + Joint Referendum) ----
+  // ---- JointVote (21) · 治理机构间的联合表决 ---- / ---- JointVote (21) · Joint voting among governance institutions ----
   static const int jointVotePallet = 21;
   static const int jointVoteCastAdminCall = 0;
 
   // ---- Assets (24) · pallet_assets 内核(原生 extrinsic 全被 RuntimeCallFilter reject) ---- / ---- Assets (24) · pallet_assets kernel (native extrinsic is all rejected by RuntimeCallFilter) ----
   static const int assetsPallet = 24;
 
-  // ---- LegislationVote (26) · 立法专属投票引擎 ---- / ---- LegislationVote (26) · Legislative exclusive voting engine ----
+  // ---- LegislateVote (26) · 立法专属投票引擎 ---- / ---- LegislateVote (26) · Legislative exclusive voting engine ----
   // call_index 0 留洞(特别案快照内联生成)。 / call_index 0 leave a hole (special case snapshot inline generation).
-  static const int legislationVotePallet = 26;
+  static const int legislateVotePallet = 26;
   static const int castRepresentativeVoteCall = 1;
   static const int castLegislationReferendumCall = 2;
   static const int executiveSignCall = 3;

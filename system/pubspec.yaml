@@ -35,6 +35,7 @@ dependencies:
   path_provider: ^2.1.6
 
 dev_dependencies:
+  substrate_metadata: 1.6.0
   ffigen: 20.1.1
   flutter_test:
     sdk: flutter

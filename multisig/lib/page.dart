@@ -16,7 +16,8 @@ import 'package:citizen_multisig/service.dart'
     show MultisigTransferService, defaultInstitutionProposerRoleCode;
 import 'package:citizen_system/scan.dart';
 import 'package:citizen_system/sign.dart';
-import 'package:citizen_citizen/proposal.dart' show ProposalLimitService;
+import 'package:citizen_citizen/proposal.dart' show ProposalContext;
+import 'detail.dart';
 import 'package:language/language.dart';
 
 // 采集机构转账目标、金额和备注，核价并发起提案。 / Collect the institution transfer's recipient, amount, and memo, verify the price, and initiate the proposal.
@@ -250,20 +251,10 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
         );
         return;
       }
-      final balanceBlockedReason = accounts == null
-          ? await MultisigTransferBalanceGuard.checkAdminWalletBalance(
-              wallet: wallet,
-              requiredFeeFen: fees.minimumFeeFen,
-              edFen: ed,
-              actionLabel: '发起个人多签转账提案',
-              chain: sdk,
-            )
-          : await MultisigTransferBalanceGuard.checkInstitutionPayAccountBalance(
-              payAccountId: accounts.payAccountId,
-              actionLabel: '发起机构多签转账提案',
-              fees: fees,
-              chain: sdk,
-            );
+      final balanceBlockedReason = await MultisigTransferBalanceGuard.checkAdminWalletBalance(
+        wallet: wallet, requiredFeeFen: fees.minimumFeeFen, edFen: ed,
+        actionLabel: '发起转账', chain: sdk,
+      );
       if (!mounted ||
           _amountController.text != amountText ||
           _selectedWallet != wallet ||
@@ -304,7 +295,6 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
               actorCidNumber: widget.institution!.cidNumber,
               orgCode: widget.orgCode, proposerRoleCode: proposerRoleCode,
               beneficiaryAddress: beneficiary,
-              expectedPayAccountId: widget.institution?.accounts.payAccountId,
               isDraftCurrent: draftIsCurrent, amountFen: amountFen, remark: remark,
               signerPublicKey: signerPublicKey, externalSigning: externalSigning,
             );
@@ -318,7 +308,8 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(Language.of(context).uiProposalCreatedSuccessfully),
+          content: Text(isAccountOnly ? Language.of(context).uiProposalCreatedSuccessfully :
+            '转账请求 ${submitResult.proposalId} 已发起'),
         ),
       );
       Navigator.of(context).pop(true);
@@ -390,6 +381,30 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
     return null;
   }
 
+  Future<void> _openTransferRequest() async {
+    final institution = widget.institution;
+    if (institution == null) return;
+    String input = '';
+    final id = await showDialog<BigInt>(context: context, builder: (dialog) => AlertDialog(
+      title: const Text('待签机构转账'),
+      content: TextField(keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: '转账请求编号'),
+        onChanged: (value) => input = value.trim()),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+        TextButton(onPressed: () {
+          final id = BigInt.tryParse(input);
+          if (id != null && !id.isNegative && id.bitLength <= 128) Navigator.pop(dialog, id);
+        }, child: const Text('查看')),
+      ],
+    ));
+    if (!mounted || id == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MultisigTransferDetailPage(
+      institution: institution, proposalId: id,
+      proposalContext: ProposalContext(institution: institution, adminWallets: widget.adminWallets),
+    )));
+  }
+
   @override
   Widget build(BuildContext context) => ChainBalanceScope(
     accountIds: [widget.fundingAccountId],
@@ -407,6 +422,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
           ),
         ),
         centerTitle: true,
+        actions: [if (widget.institution != null) TextButton(onPressed: _openTransferRequest, child: const Text('签署转账'))],
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.primary,
         elevation: 0,
@@ -437,6 +453,7 @@ class _MultisigTransferPageState extends State<MultisigTransferPage> {
                 SizedBox(height: AppLayout.scaled(context, 6)),
                 TextField(
                   controller: _proposerRoleCodeController,
+                  readOnly: true,
                   maxLength: 64,
                   decoration: InputDecoration(
                     hintText: Language.of(context).uiFillInThePosition,
@@ -953,33 +970,6 @@ class MultisigTransferEntryCard extends StatelessWidget {
           ),
         );
       }
-      return;
-    }
-
-    final limitService = ProposalLimitService(
-      chain: context.read<CitizenSdk>(),
-    );
-    final activeIds = await limitService.fetchActiveProposalIds(institution);
-    if (!context.mounted) return;
-    if (activeIds.length >= ProposalLimitService.maxActiveProposalsPerSubject) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(Language.of(context).uiTheNumberOfProposals),
-          content: Text(
-            Language.of(context).uiThisAccountCurrentlyHas(
-              (activeIds.length).toString(),
-              (ProposalLimitService.maxActiveProposalsPerSubject).toString(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(Language.of(context).uiGotIt),
-            ),
-          ],
-        ),
-      );
       return;
     }
 

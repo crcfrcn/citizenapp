@@ -465,9 +465,9 @@ const int kOpSignCidAdminRebind = 0x1F;
 // ROLE_ACCESS / CLEARING_DECRYPT 不经 message 原语 做 blake2 hash:冷钱包对整段 / ROLE_ACCESS / CLEARING_DECRYPT without message original language do blake2 hash: cold wallet to the whole paragraph
 // 原始可解析 payload 直接 sr25519 签名,node 按字节偏移解析。其 op_tag / The original can be parsed payload directly sr25519 signature, and the node is parsed by byte offset. Its op_tag
 // (kOpSignRoleAccess/kOpSignClearingDecrypt)仅作 payload **前 4 字节** / (kOpSignRoleAccess/kOpSignClearingDecrypt) Only for payload **the first 4 bytes**
-// GMB(3B) || op_tag(1B) 二进制前缀。单源对齐 primitives::sign:: / GMB(3B) || op_tag(1B) binary prefix. Single source alignment primitives::sign::
+// GMB(3B) || op_tag(1B) 二进制前缀。单源对齐 genesis::sign:: / GMB(3B) || op_tag(1B) binary prefix. Single source alignment genesis::sign::
 // binary_domain_prefix / BINARY_PREFIX_LEN。金标布局见 / binary_domain_prefix / BINARY_PREFIX_LEN. Golden fixtures layout see
-// citizenchain/runtime/primitives/tests/fixtures/binary.json。
+// citizenchain/runtime/genesis/gold/binary.json。
 
 /// 二进制前缀域统一前缀长度 = GMB(3B) + op_tag(1B) = 4(对齐 BINARY_PREFIX_LEN)。 / Binary prefix domain unified prefix length = GMB(3B) + op_tag(1B) = 4 (align BINARY_PREFIX_LEN).
 const int kBinaryPrefixLen = 4;
@@ -1823,7 +1823,6 @@ abstract final class CitizenQrActions {
   static const int proposeRuntimeUpgrade = 0x0c00;
   static const int developerDirectUpgrade = 0x0c02;
   static const int resolutionDestroy = 0x0d00;
-  static const int grandpaKeyChange = 0x0f00;
   static const int multisigTransfer = 0x1100;
   static const int safetyFundTransfer = 0x1101;
   static const int bindClearingBank = 0x131e;
@@ -1835,7 +1834,7 @@ abstract final class CitizenQrActions {
   static const int unregisterClearingBank = 0x1334;
   static const int internalVote = 0x1400;
   static const int jointVote = 0x1500;
-  static const int castReferendum = 0x1501;
+  static const int castReferendum = 0x1604;
   static const int castPopularVote = 0x1602;
   static const int castMutualVote = 0x1603;
   static const int legislationEnact = 0x1900;

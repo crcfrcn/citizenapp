@@ -1526,7 +1526,7 @@ class _RuntimeUpgradeDetailPageState extends State<RuntimeUpgradeDetailPage> {
   }
 
   Future<void> _submitJointReferendumVote(bool approve) async {
-    // 联合公投提交依赖链上 cast_referendum extrinsic，入口未开放前只提示状态。 / The joint referendum submission depends on the chain cast_referendum extrinsic, and only prompts the status before the entrance is opened.
+    // 当前页面尚未接入 CitizenVote.cast_referendum 签名提交。 / This page does not yet submit signed CitizenVote.cast_referendum calls.
     if (!mounted) {
       return;
     }
@@ -2206,7 +2206,7 @@ class RuntimeUpgradeService {
   ///
   /// 存储值为VoteCountU64，包含yes和no两个u64字段，共16字节。 / Value: VoteCountU64 { yes: u64, no: u64 } = 16 bytes。
   Future<({int yes, int no})> fetchReferendumTally(BigInt proposalId) async {
-    final data = await _readStorage('JointVote', 'ReferendumTallies', [
+    final data = await _readStorage('CitizenVote', 'ReferendumTallies', [
       proposalId,
     ]);
     if (data == null || data.length != 16) return (yes: 0, no: 0);

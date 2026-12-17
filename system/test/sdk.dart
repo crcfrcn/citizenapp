@@ -10,6 +10,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart' hide Size;
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:substrate_metadata/substrate_metadata.dart';
 
 // 以真实Core会话提供测试装配，只替换明确的业务及系统资源边界。 / Test assembly is provided with real Core sessions, and only clear business and system resource boundaries are replaced.
 
@@ -488,6 +489,47 @@ class TestSdkBoundary {
     transactionVersion: transactionVersion,
     metadata: _hex(_sourceFile('personal.hex').readAsStringSync().trim()),
   );
+  static Future<CitizenRuntimeContext> legislateRuntimeContext(
+    CitizenBlockRef block,
+  ) async => CitizenRuntimeContext(
+    block: block,
+    specVersion: 1,
+    transactionVersion: 4,
+    metadata: _legislateMetadata,
+  );
+
+  // 仅更新宿主测试夹具的第 26 号描述符。 / Update only pallet 26 in the host-test fixture.
+  static final Uint8List _legislateMetadata = () {
+    final candidate = Platform.environment['CITIZENSDK_METADATA_OUTPUT'];
+    if (candidate != null) return _hex(File(candidate).readAsStringSync().trim());
+    final raw = _hex(_sourceFile('personal.hex').readAsStringSync().trim());
+    final runtime = RuntimeMetadataPrefixed.fromBytes(raw).metadata;
+    final pallet = runtime.pallets.singleWhere((entry) => entry.index == 26);
+    const name = 'LegislateVote';
+    if (pallet.name == name && pallet.storage?.prefix == name) return raw;
+    final old = PalletMetadata.codec.encode(pallet);
+    final source = latin1.decode(raw);
+    final encodedOld = latin1.decode(old);
+    final offset = source.indexOf(encodedOld);
+    if (offset < 0 || offset != source.lastIndexOf(encodedOld)) {
+      throw StateError('第 26 号元数据描述符不唯一');
+    }
+    final updated = PalletMetadata.codec.encode(PalletMetadata(
+      name: name,
+      storage: PalletStorageMetadata(prefix: name, entries: pallet.storage!.entries),
+      index: pallet.index,
+      calls: pallet.calls,
+      event: pallet.event,
+      error: pallet.error,
+      constants: pallet.constants,
+      docs: pallet.docs,
+    ));
+    return Uint8List.fromList([
+      ...raw.sublist(0, offset),
+      ...updated,
+      ...raw.sublist(offset + old.length),
+    ]);
+  }();
   late final library = DynamicLibrary.open(
     path ?? (throw StateError('缺少SDK测试库')),
   );

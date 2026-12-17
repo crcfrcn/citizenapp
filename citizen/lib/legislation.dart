@@ -2432,8 +2432,8 @@ class LegProposalState {
 /// 代表元数据、法律元数据、各 tally 与签署记录集中在本服务， / Representing metadata, legal metadata, each tally and signing records are concentrated in this service,
 /// 不借用 internal-vote 查询。核心 Proposal 阶段/状态读 / Don't borrow internal-vote query. Core Proposal Stage/Status Reading
 /// VotingEngine.Proposals。
-class LegislationVoteQueryService {
-  LegislationVoteQueryService({
+class LegislateVoteQueryService {
+  LegislateVoteQueryService({
     CitizenSdk? chain,
     CitizenBlockRef? block,
     Future<CitizenBlockRef> Function()? getFinalizedHead,
@@ -2487,7 +2487,7 @@ class LegislationVoteQueryService {
   final InstitutionChainService _people;
   final ProposalQueryService _proposalQuery;
 
-  static const String _votePallet = 'LegislationVote';
+  static const String _votePallet = 'LegislateVote';
 
   /// 钱包只通过同块有效双向绑定解析为人员CID，不从本地资格或历史账户反推。 / The wallet is only parsed into personnel CID through the valid two-way binding of the same block, and is not pushed back from the local qualification or historical account.
   Future<String?> fetchPersonCid(String accountId) async {
@@ -2766,7 +2766,7 @@ class _Cursor {
 
 // 编码立法表决和签署调用，经SDK执行并核对准确业务事件。 / Coding legislative voting and signing calls, executed by SDK and checking accurate business events.
 
-/// 立法投票/签署提交服务(LegislationVote sub-pallet,pallet_index=26)。 / Legislative Voting/Signing Submission Service (LegislationVote sub-pallet, pallet_index=26).
+/// 立法投票/签署提交服务(LegislateVote sub-pallet,pallet_index=26)。 / Legislative Voting/Signing Submission Service (LegislateVote sub-pallet, pallet_index=26).
 ///
 /// 代表机构表决/行政签署/三人会签/护宪终审四个动作都是**纯 extrinsic** / The four actions of representative body voting/administrative signature/three-person meeting signing/constitutional protection final judgment are all **pure extrinsic**
 /// (signer=origin=动作人本人,零 op_tag)，业务层只编码 RuntimeCall， / (Signer=origin=action person himself, zero op_tag), the business layer only codes RuntimeCall,
@@ -2774,10 +2774,10 @@ class _Cursor {
 /// runtime 已记账,tx_hash 不代表已执行。特别案公投属于链端独立的公投流程。 / Runtime has been accounted for, and tx_hash does not mean that it has been executed. The referendum on special cases belongs to the independent referendum process of the chain end.
 ///
 /// 代表机构表决额外携带 `voter_role_code`，调用参数由 SDK 按 Runtime metadata 编码。 / The representative body votes to carry an additional `voter_role_code`, and the call parameters are encoded by SDK according to Runtime metadata.
-class LegislationVoteService {
-  LegislationVoteService({
+class LegislateVoteService {
+  LegislateVoteService({
     CitizenSdk? chain,
-    LegislationVoteQueryService Function(CitizenBlockRef? block)? voteQuery,
+    LegislateVoteQueryService Function(CitizenBlockRef? block)? voteQuery,
     ProposalQueryService Function(CitizenBlockRef? block)? eventQuery,
     CitizenSdk? transactions,
     CitizenCallBuilder? buildCall,
@@ -2802,14 +2802,14 @@ class LegislationVoteService {
            ((pallet, method, fields) => throw StateError('未配置buildCall')),
        _voteQuery =
            voteQuery ??
-           ((block) => LegislationVoteQueryService(chain: chain, block: block)),
+           ((block) => LegislateVoteQueryService(chain: chain, block: block)),
        _eventQuery =
            eventQuery ??
            ((block) => ProposalQueryService(chain: chain, block: block)),
        _query =
            (voteQuery ??
            ((block) =>
-               LegislationVoteQueryService(chain: chain, block: block)))(null),
+               LegislateVoteQueryService(chain: chain, block: block)))(null),
        _prepareTransaction =
            prepareTransaction ??
            transactions?.prepareTransaction ??
@@ -2846,13 +2846,13 @@ class LegislationVoteService {
   )
   _consumePreparedTransactionQrResponse;
 
-  final LegislationVoteQueryService Function(CitizenBlockRef? block) _voteQuery;
+  final LegislateVoteQueryService Function(CitizenBlockRef? block) _voteQuery;
   final ProposalQueryService Function(CitizenBlockRef? block) _eventQuery;
 
-  final LegislationVoteQueryService _query;
+  final LegislateVoteQueryService _query;
 
-  /// LegislationVote在运行时中的模块索引。 / LegislationVote runtime pallet_index。
-  static const int legislationVotePallet = PalletRegistry.legislationVotePallet;
+  /// LegislateVote在运行时中的模块索引。 / LegislateVote runtime pallet_index。
+  static const int legislateVotePallet = PalletRegistry.legislateVotePallet;
 
   static const int callCastRepresentativeVote =
       PalletRegistry.castRepresentativeVoteCall;
@@ -3054,7 +3054,7 @@ class LegislationVoteService {
       throw ArgumentError('当前立法签署调用不得携带 voter_role_code');
     }
     fields.add(approve);
-    return buildCall('LegislationVote', method, fields);
+    return buildCall('LegislateVote', method, fields);
   }
 
   // ──── 内部:签名提交 ──── / ──── Internal: Signature Submission ────
@@ -3116,7 +3116,7 @@ class LegislationVoteService {
     ).fetchExecutionEvents(execution);
     final matches = events
         .where(
-          (event) => event.pallet == 'LegislationVote' && event.name == name,
+          (event) => event.pallet == 'LegislateVote' && event.name == name,
         )
         .toList();
     if (matches.length != 1) throw StateError('执行块缺少唯一的本次立法投票事件');
@@ -3143,14 +3143,14 @@ class LegislationVoteService {
 
 // 按当前立法阶段提供代表表决、签署、会签或护宪终审。 / Provide representative voting, signing, signing or constitutional protection final judgment according to the current legislative stage.
 
-/// 立法提案表决页(LegislationVote sub-pallet)。 / Legislative proposal voting page (LegislationVote sub-pallet).
+/// 立法提案表决页(LegislateVote sub-pallet)。 / Legislative proposal voting page (LegislateVote sub-pallet).
 ///
 /// 按提案当前阶段渲染对应动作——代表机构表决 / 行政签署 / 三人会签 / / According to the current stage of the proposal, the corresponding action is rendered - the representative body vote / administrative signature / three-person signature /
 /// 护宪终审,均为纯 extrinsic(signer=origin),走标准交易签名 + 冷钱包 QR。 / The final judgment of the constitutional protection is pure extrinsic (signer=origin), taking the standard transaction signature + cold wallet QR.
 /// 特别案公投(referendum 阶段)走公民 CID 凭证流程(citizen 投票入口),本页只提示。 / The special case referendum (referendum stage) goes through the citizen CID voucher process (citizen voting entrance), this page only prompts.
 /// 发起立法不在手机端(见 legislation_intro_page,类B)。 / Initiating legislation is not on the mobile terminal (see legislation_intro_page, Class B).
-class LegislationVotePage extends StatefulWidget {
-  const LegislationVotePage({
+class LegislateVotePage extends StatefulWidget {
+  const LegislateVotePage({
     super.key,
     required this.proposalId,
     required this.adminWallets,
@@ -3163,16 +3163,16 @@ class LegislationVotePage extends StatefulWidget {
   /// 当前公民登录态下可用于签名的管理员钱包(由上层注入)。 / The administrator wallet that can be used for signature under the current citizen login state (injected by the upper layer).
   final List<CitizenWalletStateAccount> adminWallets;
 
-  final LegislationVoteService? voteService;
-  final LegislationVoteQueryService? queryService;
+  final LegislateVoteService? voteService;
+  final LegislateVoteQueryService? queryService;
 
   @override
-  State<LegislationVotePage> createState() => _LegislationVotePageState();
+  State<LegislateVotePage> createState() => _LegislateVotePageState();
 }
 
-class _LegislationVotePageState extends State<LegislationVotePage> {
-  late final LegislationVoteService _vote;
-  late final LegislationVoteQueryService _query;
+class _LegislateVotePageState extends State<LegislateVotePage> {
+  late final LegislateVoteService _vote;
+  late final LegislateVoteQueryService _query;
   bool _dependenciesReady = false;
 
   LegProposalState? _state;
@@ -3206,8 +3206,8 @@ class _LegislationVotePageState extends State<LegislationVotePage> {
     final sdk = context.read<CitizenSdk>();
     _vote =
         widget.voteService ??
-        LegislationVoteService(chain: sdk, transactions: sdk);
-    _query = widget.queryService ?? LegislationVoteQueryService(chain: sdk);
+        LegislateVoteService(chain: sdk, transactions: sdk);
+    _query = widget.queryService ?? LegislateVoteQueryService(chain: sdk);
     _dependenciesReady = true;
     _load();
   }

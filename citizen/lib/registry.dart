@@ -5,7 +5,7 @@ part of 'institution.dart';
 // 保存已提交的创世治理机构名称、CID和制度账户静态数据。 / Save the static data of the submitted creation governance institution name, CID and system account.
 
 // 本文件为已提交的治理注册表数据；自动化编译不重新生成业务数据。 / This file is the submitted governance registry data; automatic compilation does not regenerate business data.
-// 中文注释：创世治理机构中英全称/简称、cid_number 和制度账户来自 runtime primitives；管理员必须动态读取链上 AdminAccounts。 / Chinese annotation: The full name/abbreviated Chinese and English of the creation governance agency, cid_number and the system account come from runtime primitives; the administrator must dynamically read the AdminAccounts on the chain.
+// 机构名称、CID 和制度账户取自创世目录，岗位权限按链上有效任职核验。 / Institution names, CIDs, and protocol accounts come from the genesis catalog. Role permissions require an active on-chain assignment.
 
 /// 国储会（1 个）。 / National Reserve Committee (1).
 const List<InstitutionInfo> kNrc = [

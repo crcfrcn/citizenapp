@@ -100,7 +100,7 @@ class NodePaymentIntent {
   /// 待签名哈希:`blake2_256(GMB || OP_SIGN_L3_PAY(0x15) || scaleEncode())`。 / Hash to be signed: `blake2_256(GMB || OP_SIGN_L3_PAY(0x15) || scaleEncode())`.
   ///
   /// 经全仓签名唯一原语 [CitizenSdk.encodePayload] 构造,逐字节对齐链端 / Constructed by the unique original language of the full warehouse signature [CitizenSdk.encodePayload], align the chain end by byte
-  /// `primitives::sign::signing_message(OP_SIGN_L3_PAY, SCALE(intent))`。
+  /// `genesis::sign::signing_message(OP_SIGN_L3_PAY, SCALE(intent))`。
   Future<Uint8List> signingHash() => CitizenSdk.encodePayload(
     CitizenSigningPayload.message(
       opTag: kOpSignL3Pay,

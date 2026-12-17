@@ -171,55 +171,77 @@ void _registerServiceTests() {
     expect(calls, 2);
   });
 
-  test('立法和选举计票只读事件涉及的键及同一最终块', () async {
-    final runtime = await TestSdkBoundary.runtimeContext(block);
+  test('立法计票只读事件涉及的键及同一最终块', () async {
+    final runtime = await TestSdkBoundary.legislateRuntimeContext(block);
     final id = BigInt.from(7);
-    final cid = utf8.encode('CN220');
-    final data = <String, Uint8List>{
-      runtime
-          .storageKey('LegislationVote', 'RepresentativeTallies', [id, 2])
-          .join(','): Uint8List.fromList([
-        3,
-        0,
-        0,
-        0,
-        2,
-        0,
-        0,
-        0,
-      ]),
-      runtime.storageKey('ElectionVote', 'ElectionTallyStore', [id]).join(','):
-          Uint8List.fromList([5, 0, 0, 0]),
-      runtime
-          .storageKey('ElectionVote', 'ElectionCandidateTallies', [id, cid])
-          .join(','): Uint8List.fromList([
-        4,
-        0,
-        0,
-        0,
-      ]),
-    };
+    final key = runtime
+        .storageKey('LegislateVote', 'RepresentativeTallies', [id, 2])
+        .join(',');
     final read = <String>[];
     final query = ProposalQueryService(
-      getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-      getStorage: (at, key) async {
+      getStorageRuntimeContext: TestSdkBoundary.legislateRuntimeContext,
+      getStorage: (at, storageKey) async {
         expect(at, same(block));
-        read.add(key.join(','));
-        return data[key.join(',')];
+        final requested = storageKey.join(',');
+        read.add(requested);
+        return requested == key
+            ? Uint8List.fromList([3, 0, 0, 0, 2, 0, 0, 0])
+            : null;
       },
     );
-    final events = [
-      const CitizenSystemEvent(
+    const event = CitizenSystemEvent(
+      eventIndex: 0,
+      extrinsicIndex: 0,
+      pallet: 'LegislateVote',
+      name: 'RepresentativeVoteCast',
+      fields: {'proposal_id': '7', 'body_index': '2'},
+    );
+    expect(await query.trackTalliesAt(block, id, [event]), {
+      'representative_2_yes': 3,
+      'representative_2_no': 2,
+    });
+    expect(read, [key]);
+  });
+
+  final candidateMetadata = Platform.environment['CITIZENSDK_METADATA_OUTPUT'];
+  test(
+    '公民投票的选举计票只读涉及的候选人和同一最终块',
+    () async {
+      final hex = File(candidateMetadata!).readAsStringSync().trim();
+      final runtime = CitizenRuntimeContext(
+        block: block,
+        specVersion: 1,
+        transactionVersion: 1,
+        metadata: Uint8List.fromList([
+          for (var i = 2; i < hex.length; i += 2)
+            int.parse(hex.substring(i, i + 2), radix: 16),
+        ]),
+      );
+      final id = BigInt.from(7);
+      final cid = utf8.encode('CN220');
+      final data = <String, Uint8List>{
+        runtime.storageKey('CitizenVote', 'ElectionTallyStore', [id]).join(','):
+            Uint8List.fromList([5, 0, 0, 0]),
+        runtime
+            .storageKey('CitizenVote', 'ElectionCandidateTallies', [id, cid])
+            .join(','): Uint8List.fromList([4, 0, 0, 0]),
+      };
+      final read = <String>[];
+      final query = ProposalQueryService(
+        getStorageRuntimeContext: (at) async {
+          expect(at, same(block));
+          return runtime;
+        },
+        getStorage: (at, key) async {
+          expect(at, same(block));
+          read.add(key.join(','));
+          return data[key.join(',')];
+        },
+      );
+      final event = CitizenSystemEvent(
         eventIndex: 0,
         extrinsicIndex: 0,
-        pallet: 'LegislationVote',
-        name: 'RepresentativeVoteCast',
-        fields: {'proposal_id': '7', 'body_index': '2'},
-      ),
-      CitizenSystemEvent(
-        eventIndex: 1,
-        extrinsicIndex: 0,
-        pallet: 'ElectionVote',
+        pallet: 'CitizenVote',
         name: 'ElectionVoteCast',
         fields: {
           'proposal_id': '7',
@@ -227,22 +249,21 @@ void _registerServiceTests() {
             'cid_number': cid.map((byte) => '$byte').toList(),
           },
         },
-      ),
-    ];
-    expect(await query.trackTalliesAt(block, id, events), {
-      'representative_2_yes': 3,
-      'representative_2_no': 2,
-      'election_casted': 5,
-      'candidate_CN220': 4,
-    });
-    expect(read, unorderedEquals(data.keys));
-  });
+      );
+      expect(await query.trackTalliesAt(block, id, [event]), {
+        'election_casted': 5,
+        'candidate_CN220': 4,
+      });
+      expect(read, unorderedEquals(data.keys));
+    },
+    skip: candidateMetadata == null ? '需要本地 Runtime 导出的候选 metadata' : false,
+  );
 
   test('详情按冻结岗位去重批量取名，缺失、失败和错CID不增删票据；列表不取名', () async {
     final fixture =
         jsonDecode(
               File(
-                '${Platform.environment['CITIZENCHAIN_ROOT']}/runtime/primitives/tests/fixtures/permission.json',
+                '${Platform.environment['CITIZENCHAIN_ROOT']}/runtime/genesis/gold/permission.json',
               ).readAsStringSync(),
             )
             as Map<String, dynamic>;
@@ -281,11 +302,16 @@ void _registerServiceTests() {
       ...text('CN220-CTZN2-198805200-2026'),
       ...text('CN951-CTZN1-539598435-2026'),
     ]);
+    const voters = ['CN220-CTZN2-198805200-2026', 'CN951-CTZN1-539598435-2026'];
+    final bindingKeys = [
+      for (final person in voters)
+        [
+          for (final entry in ['AccountIdByCid', 'CidRegistry'])
+            runtime.storageKey('Identity', entry, [Uint8List.fromList(utf8.encode(person))]),
+        ],
+    ];
     final jointKeys = [
-      for (final person in [
-        'CN220-CTZN2-198805200-2026',
-        'CN951-CTZN1-539598435-2026',
-      ])
+      for (final person in voters)
         runtime.storageKey('JointVote', 'JointVotesByTicket', [
           BigInt.one,
           [
@@ -328,10 +354,12 @@ void _registerServiceTests() {
           throw StateError('不应读取当前管理员姓名或额外storage');
         },
         getStorageBatch: (at, keys) async {
-          // 冻结人员未恢复当前钱包时仍保留票据；绑定查询不是岗位名称读取。 / The frozen personnel still keep the bill when the current wallet is not restored; the binding query is not the job name reading.
-          if (keys.length == 3) return [null, null, null];
+          // 身份绑定与联合投票各读两个键，按实际键区分。 / Identify two-key batches by storage keys.
+          expect(at.hash, block.hash);
+          if (bindingKeys.any((pair) => equals(pair).matches(keys, {}))) {
+            return [null, null];
+          }
           if (keys.length == 2) {
-            expect(at.hash, block.hash);
             expect(keys, jointKeys, reason: '联合投票主键必须为冻结人员CID，不能传当前钱包');
             return [
               Uint8List.fromList([1]),

@@ -156,7 +156,7 @@ void _registerInfo() {
       ).map((capability) => capability.kind).toSet();
     }
 
-    test('NRC exposes governance-only proposal capabilities', () {
+    test('reserve committees expose only their current proposal capabilities', () {
       final subject = ProposalSubject.fromInstitution(
         institution: info(
           code: 'NRC',
@@ -168,11 +168,28 @@ void _registerInfo() {
       );
       final result = kinds(subject);
       expect(subject.cidNumber, 'LN001-NRC0G-944805165-2026');
-      expect(result, contains(ProposalKind.transfer));
-      expect(result, contains(ProposalKind.safetyFundTransfer));
-      expect(result, contains(ProposalKind.resolutionIssuance));
-      expect(result, contains(ProposalKind.runtimeUpgrade));
-      expect(result, isNot(contains(ProposalKind.adminsChange)));
+      expect(result, {
+        ProposalKind.transfer,
+        ProposalKind.safetyFundTransfer,
+        ProposalKind.resolutionIssuance,
+        ProposalKind.resolutionDestroy,
+        ProposalKind.runtimeUpgrade,
+      });
+
+      final provincial = ProposalSubject.fromInstitution(
+        institution: info(
+          code: 'PRC',
+          accountId: '0x${'34' * 32}',
+          orgType: OrgType.prc,
+        ),
+        orgCode: 'PRC',
+      );
+      expect(kinds(provincial), {
+        ProposalKind.transfer,
+        ProposalKind.resolutionIssuance,
+        ProposalKind.resolutionDestroy,
+        ProposalKind.runtimeUpgrade,
+      });
     });
 
     test('city registry is public institution, not governance', () {
@@ -235,7 +252,7 @@ void _registerRoles() {
       throw StateError('岗位金标检查缺少准确 CITIZENCHAIN_ROOT');
     }
     final file = File(
-      '$root/runtime/primitives/tests/fixtures/permission.json',
+      '$root/runtime/genesis/gold/permission.json',
     );
     return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   }

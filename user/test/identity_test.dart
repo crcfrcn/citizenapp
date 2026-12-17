@@ -7933,7 +7933,7 @@ void suite115() {
   if (root == null || !root.startsWith('/')) {
     throw StateError('SCALE 金标检查缺少准确 CITIZENCHAIN_ROOT');
   }
-  final file = File('$root/runtime/primitives/tests/fixtures/scale.json');
+  final file = File('$root/runtime/genesis/gold/scale.json');
   final canonical = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   final compactVectors = (canonical['compact_u32'] as List)
       .cast<Map<String, dynamic>>();
@@ -8049,7 +8049,7 @@ void suite116() {
       .cast<Map<String, dynamic>>();
   final vectors = [...registered, ...rejected];
 
-  group('签名消息金标向量(链端 primitives::sign ↔ Dart 逐字节对齐)', () {
+  group('签名消息金标向量(链端 genesis::sign ↔ Dart 逐字节对齐)', () {
     test('fixture 域常量为 GMB,与 Dart kGmbSignDomain 一致', () async {
       expect(root['domain'], 'GMB');
       expect(kGmbSignDomain, equals(const [0x47, 0x4D, 0x42]));

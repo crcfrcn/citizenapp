@@ -26,7 +26,7 @@ import 'package:citizen_citizen/institution.dart'
     as institution_models
     show InstitutionChangeInfo, InstitutionProposalInfo;
 import 'package:citizen_citizen/legislation.dart'
-    show LegislationVoteQueryService;
+    show LegislateVoteQueryService;
 import 'package:citizen_citizen/page.dart'
     show GovernanceNavigation, InstitutionPayment;
 import 'package:citizen_citizen/runtime.dart'
@@ -96,7 +96,7 @@ class TransferProposalInfo {
   }
 }
 
-/// 安全基金转账提案详情（从 SafetyFundProposalActions 存储解码）。 / Safety fund transfer proposal details (decoded from SafetyFundProposalActions storage).
+/// 安全基金转账展示字段。
 class SafetyFundProposalInfo {
   const SafetyFundProposalInfo({
     required this.proposalId,
@@ -488,7 +488,6 @@ enum ProposalKind {
   resolutionIssuance, // 决议发行(占位) / Release of resolutions (occupy)
   resolutionDestroy, // 决议销毁(占位) / Resolution destruction (occupation)
   runtimeUpgrade, // 协议升级(类B,proposal/runtime-upgrade) / Protocol upgrade (Class B, proposal/runtime-upgrade)
-  grandpaKey, // 验证密钥(占位) / Verify the key (placed one)
   legislation, // 发起立法/修法/废法(类B,proposal/legislation-yuan) / Initiate legislation/amprove the law/repeal the law (Class B, proposal/legislation-yuan)
   election, // 发起选举(占位) / Initiate the election (occupy)
 }
@@ -608,16 +607,16 @@ class ProposalCapabilityRegistry {
       kind: ProposalKind.transfer,
       enabled: true,
       pallet: 'Multisig',
-      call: 'propose_transfer',
-      voteEngine: 'InternalVote',
+      call: 'start_payment',
+      voteEngine: 'AccountAdministratorSignatures',
       allows: (subject) => true,
     ),
     ProposalCapability(
       kind: ProposalKind.safetyFundTransfer,
       enabled: true,
       pallet: 'Multisig',
-      call: 'propose_safety_fund_transfer',
-      voteEngine: 'InternalVote',
+      call: 'start_payment',
+      voteEngine: 'AccountAdministratorSignatures',
       allows: (subject) => subject.orgCode == 'NRC',
     ),
     ProposalCapability(
@@ -645,20 +644,11 @@ class ProposalCapabilityRegistry {
       allows: (subject) => _jointGovernanceCodes.contains(subject.orgCode),
     ),
     ProposalCapability(
-      kind: ProposalKind.grandpaKey,
-      enabled: true,
-      pallet: 'GrandpaKey',
-      call:
-          'schedule_grandpa_key_rotation/propose_emergency_grandpa_key_recovery',
-      voteEngine: 'Normal=None;Emergency=InternalVote',
-      allows: (subject) => _jointGovernanceCodes.contains(subject.orgCode),
-    ),
-    ProposalCapability(
       kind: ProposalKind.legislation,
       enabled: true,
       pallet: 'Legislation',
       call: 'propose_enact_law/propose_amend_law/propose_repeal_law',
-      voteEngine: 'LegislationVote',
+      voteEngine: 'LegislateVote',
       allows: (subject) => _legislationProposerCodes.contains(subject.orgCode),
     ),
     ProposalCapability(
@@ -666,7 +656,7 @@ class ProposalCapabilityRegistry {
       enabled: false,
       pallet: '具体公权选举业务模块尚未接入',
       call: '未开放',
-      voteEngine: 'ElectionVote',
+      voteEngine: 'CitizenVote',
       allows: (_) => false,
     ),
   ];
@@ -1972,15 +1962,6 @@ class _ProposalEntryPageState extends State<ProposalEntryPage> {
             ),
           ),
         );
-      case ProposalKind.grandpaKey:
-        return _typeCard(
-          Icons.vpn_key_outlined,
-          '验证密钥',
-          '更换 GRANDPA 共识验证密钥(本机构内部投票)',
-          const Color(0xFF4527A0),
-          enabled,
-          () => _checkAndOpenProposal(context, () => const GrandpaKeyPage()),
-        );
       case ProposalKind.legislation:
         return _typeCard(
           Icons.gavel_outlined,
@@ -2405,9 +2386,6 @@ class LegislationIntroPage extends StatelessWidget {
 // 统一展示尚未接入提案类型的开发中页面。 / Uniformly display the pages under development that have not been connected to the proposal type.
 
 /// 提案占位页——某提案种类链端/客户端尚未对接时统一展示「开发中」。 / Proposal position page - "In development" is uniformly displayed when the chain end/client of a proposal type has not been docked.
-///
-/// proposal/ 下每种提案一个文件夹;尚未实现的提案(决议发行/决议销毁/ / Proposal/ One folder for each proposal; proposals that have not been realized (resolution issuance/resolution destruction/
-/// 验证密钥/发起选举)用本占位页,避免空目录,接好后替换为真实发起页。 / Verify the key/initiate the election) Use this place-holding page to avoid empty directories, and replace it with the real initiation page after connecting.
 class ProposalPlaceholderPage extends StatelessWidget {
   const ProposalPlaceholderPage({
     super.key,
@@ -2463,17 +2441,6 @@ class ElectionProposalPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       const ProposalPlaceholderPage(title: '发起选举', kind: '发起选举');
-}
-
-// 提示GRANDPA密钥管理须在所属权威节点桌面端执行。 / Prompt GRANDPA key management must be performed on the desktop of the authoritative node to which it belongs.
-
-/// 验证密钥入口占位；真实密钥保管与换钥只在对应权威节点桌面端执行。 / Verify the placehold of the key entrance; the real key custody and key exchange are only executed on the desktop of the corresponding authoritative node.
-class GrandpaKeyPage extends StatelessWidget {
-  const GrandpaKeyPage({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const ProposalPlaceholderPage(title: '验证密钥', kind: '验证密钥');
 }
 
 // 展示尚未接入的决议销毁提案发起说明。 / Display the initiation notes of the resolution destruction proposal that has not been accessed.
@@ -2958,8 +2925,8 @@ class _ProposalViewState extends State<ProposalTab> {
       (changedEvents[id] ??= []).add(event);
       if (known.contains(id)) {
         if (event.pallet == 'VotingEngine' ||
-            ((event.pallet == 'LegislationVote' ||
-                    event.pallet == 'ElectionVote') &&
+            ((event.pallet == 'LegislateVote' ||
+                    event.pallet == 'CitizenVote') &&
                 !event.name.endsWith('VoteCast'))) {
           stateChanges.add(id);
         }
@@ -3947,8 +3914,8 @@ class ProposalQueryService {
       'VotingEngine',
       'InternalVote',
       'JointVote',
-      'LegislationVote',
-      'ElectionVote',
+      'LegislateVote',
+      'CitizenVote',
     };
     return [
       for (final event in events)
@@ -3994,7 +3961,7 @@ class ProposalQueryService {
     if (meta.kind == 1) {
       return (
         tally: await read('JointVote', 'JointTallies', 4),
-        referendum: await read('JointVote', 'ReferendumTallies', 8),
+        referendum: await read('CitizenVote', 'ReferendumTallies', 8),
       );
     }
     return (
@@ -4013,14 +3980,14 @@ class ProposalQueryService {
     final candidates = <String>{};
     var referendum = false;
     for (final event in events) {
-      if (event.pallet == 'LegislationVote') {
+      if (event.pallet == 'LegislateVote') {
         if (event.name == 'RepresentativeVoteCast') {
           representativeBodies.add(event.fieldUnsigned('body_index').toInt());
         } else if (event.name == 'LegislationReferendumVoteCast' ||
             event.name == 'ReferendumVoteCast') {
           referendum = true;
         }
-      } else if (event.pallet == 'ElectionVote' &&
+      } else if (event.pallet == 'CitizenVote' &&
           event.name == 'ElectionVoteCast') {
         final subject = (event.fields as Map)['candidate_subject'];
         final bytes = CitizenSystemEvent(
@@ -4034,7 +4001,7 @@ class ProposalQueryService {
       }
     }
     final counts = <String, int>{};
-    final legislation = LegislationVoteQueryService(
+    final legislation = LegislateVoteQueryService(
       block: block,
       getRuntimeContext: _getStorageRuntimeContext,
       getStorage: _getStorage,
@@ -4054,7 +4021,7 @@ class ProposalQueryService {
       Future<int> read(String entry, List<Object> args) async {
         final raw = await _getStorage(
           block,
-          runtime.storageKey('ElectionVote', entry, args),
+          runtime.storageKey('CitizenVote', entry, args),
         );
         if (raw == null) return 0;
         if (raw.length != 4) throw FormatException('$entry 长度无效');
@@ -6689,10 +6656,7 @@ class InternalVoteQueryService {
 
 /// 投票引擎统一投票入口服务。 / Voting engine unified voting entrance service.
 ///
-/// - 所有业务 pallet(admins_change / resolution_destroy / / - All business pallet(admins_change / resolution_destroy /
-///   grandpakey_change / institution_multisig / transaction 业务)的 / grandpakey_change / institution_multisig / transaction business)
-///   管理员一人一票一律走 / The administrator will leave with one vote.
-///   `InternalVote::cast(proposal_id, ticket_claim, approve)` 一条路径。 / `InternalVote::cast(proposal_id, ticket_claim, approve)` a path.
+/// - 采用内部投票的业务统一走 `InternalVote::cast(proposal_id, ticket_claim, approve)`。 / Business actions that use internal voting share this entry point.
 /// - 业务 service(InstitutionChainService 等) / - Business service (InstitutionChainService, etc.)
 ///   只负责发起提案(propose_X)；执行重试统一走 VotingEngine.retry_passed_proposal, / Only responsible for initiating the proposal (propose_X); execute the unified retry VotingEngine.retry_passed_proposal,
 ///   投票动作统一 / Unification of voting action

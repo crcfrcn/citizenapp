@@ -961,7 +961,7 @@ class _GovernanceIconBadge extends StatelessWidget {
 
 /// 公权选举 tab 未开放视图。 / The public power election tab is not open view.
 ///
-/// `election-vote` 已具备通用投票、快照、计票和结果能力，但具体候选条件、目标岗位、 / `election-vote` has the ability of general voting, snapshot, vote counting and results, but the specific candidate conditions, target positions,
+/// `citizenvote` 已具备通用投票、快照、计票和结果能力，但具体候选条件、目标岗位、 / `citizenvote` has the ability of general voting, snapshot, vote counting and results, but the specific candidate conditions, target positions,
 /// 席位、任期和结果写回必须由对应公权选举业务模块提供。具体模块落地前不开放假入口。 / Seats, terms and results must be provided by the corresponding public power election business module. The fake entrance will not be opened before the landing of the specific module.
 class ElectionTab extends StatelessWidget {
   const ElectionTab({super.key});

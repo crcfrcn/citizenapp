@@ -1668,7 +1668,7 @@ class MyIdService {
   }
 
   /// 解码链上 `VotingIdentity<BlockNumber>`,字段序与 / Decoding `VotingIdentity<BlockNumber>` on the decoding chain, field order and
-  /// `citizenchain/runtime/misc/identity/src/lib.rs` 逐字节一致: / Matches citizenchain/runtime/misc/identity/src/lib.rs byte for byte:
+  /// `citizenchain/runtime/other/identity/src/lib.rs` 逐字节一致: / Matches citizenchain/runtime/other/identity/src/lib.rs byte for byte:
   /// passport_valid_from(u32) + passport_valid_until(u32) + citizen_status(u8) + residence_省/市/镇码 / passport_valid_from (u32) + passport_valid_until (u32) + citizen_status (u8) + residence province/city/town codes
   /// + updated_at(u32)。永久 CID 只存在于 storage key，不在值中重复保存。 / + updated_at(u32). Permanent CID only exists in the storage key and is not saved repeatedly in the value.
   _VotingIdentity? _decodeVotingIdentity(Uint8List data) {
@@ -7238,7 +7238,7 @@ class SelfRebindAuthorizationContext {
 ///   account_id 由 origin 派生,commitment 链上算,client 只送 cid_number。 / account_id is derived from origin, commitment is calculated on the chain, and client only sends cid_number.
 /// - `self_rebind_cid_account_id`(call 9):把 CID 换绑到新账户。origin = 新账户 / - `self_rebind_cid_account_id`(call 9): Rebind CID to a new account. Origin = new account
 ///
-/// SCALE 布局逐字节镜像 citizenchain `runtime/misc/identity/src/lib.rs`; / The SCALE layout exactly mirrors citizenchain runtime/misc/identity/src/lib.rs;
+/// SCALE 布局逐字节镜像 citizenchain `runtime/other/identity/src/lib.rs`; / The SCALE layout exactly mirrors citizenchain runtime/other/identity/src/lib.rs;
 /// CID 编码为 `CidNumberBound = BoundedVec<u8, ConstU32<32>>`,签名编码为 / CID code is `CidNumberBound = BoundedVec<u8, ConstU32<32>>`, and the signature code is
 /// `SignatureOf = BoundedVec<u8>`(compact(len) ++ bytes)。
 class CitizenIdentityTransaction {

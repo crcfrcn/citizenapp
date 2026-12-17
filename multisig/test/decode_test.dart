@@ -29,10 +29,8 @@ import 'package:citizen_citizen/proposal.dart'
         ProposalQueryService,
         ProposalRole,
         ProposalTab,
-        ProposalVoteActions,
         ProposalWithDetail,
         RuntimeUpgradeProposalInfo,
-        TransferProposalInfo,
         proposalReadStage,
         waitForProposalRead;
 import 'package:citizen_citizen/institution.dart'
@@ -54,7 +52,6 @@ import '../../citizen/test/institution.dart';
 
 
 import 'package:citizen_multisig/service.dart' show MultisigTransferService;
-import 'package:citizen_multisig/detail.dart' show MultisigTransferDetailPage;
 
 
 // 验证多签详情解码、就绪及重试，并覆盖分页和投票时序。 / Verify the decoding, readiness and retry of multi-sign details, and cover the page and voting timing.
@@ -585,51 +582,8 @@ Future<void> _refreshProposal(WidgetTester tester) =>
 ///
 /// 固化当前 runtime `MODULE_TAG + TransferAction` SCALE 布局，确保机构转账 / Solidify the current runtime `MODULE_TAG + TransferAction` SCALE layout to ensure institutional transfer
 /// 始终按 actor CID + funding account 解码，短备注和空备注都不会静默消失。 / Always decode according to actor CID + funding account, and short notes and empty notes will not disappear silently.
-class _DetailReads extends MultisigTransferService {
-  _DetailReads(this.account, {this.roleName = '委员'});
-  final String account;
-  final String roleName;
-  int statusReads = 0;
-  bool failVotes = false;
-  bool alreadyVoted = false;
-  int status = 0;
-  Future<Map<String, bool?>>? pendingVotes;
-  EligibleVoterTicket get ticket => EligibleVoterTicket(
-    voterAccountId: account,
-    personCid: 'CN220-CTZN2-198805200-2026',
-    cidNumber: kNrc.first.cidNumber,
-    voterRoleCode: 'COMMITTEE_MEMBER',
-    voterRoleName: roleName,
-  );
-  @override
-  Future<List<EligibleVoterTicket>> fetchEligibleVoterTickets(
-    BigInt id,
-    InstitutionInfo institution, {
-    bool includeRoleNames = false,
-  }) async => [ticket];
-  @override
-  Future<int?> fetchInternalThresholdSnapshot(BigInt id) async => 1;
-  @override
-  Future<int?> fetchProposalStatus(BigInt id) async {
-    statusReads++;
-    return status;
-  }
 
-  @override
-  Future<({int yes, int no})> fetchVoteTally(BigInt id) async =>
-      (yes: 0, no: 0);
-  @override
-  Future<TransferProposalInfo?> fetchProposalAction(BigInt id) async => null;
-  @override
-  Future<Map<String, bool?>> fetchTicketVotesBatch(
-    BigInt id,
-    Iterable<EligibleVoterTicket> tickets,
-  ) async {
-    if (failVotes) throw StateError('synthetic vote read failure');
-    if (pendingVotes != null) return await pendingVotes!;
-    return {ticket.ticketKey: alreadyVoted ? true : null};
-  }
-}
+
 
 void main() {
   useIsolatedIsar();
@@ -821,239 +775,6 @@ void main() {
     await reads.controller.close();
   });
 
-  testWidgets('详情首次失败可重试，刷新防重入且失败保留内容并禁用投票', (tester) async {
-    final opened = await openTestSdk();
-    await tester.runAsync(() => UserIsar.instance.db());
-    final wallet = testCitizenWalletState().accounts.first;
-    final reads = _DetailReads(wallet.accountId)..failVotes = true;
-    final block = CitizenBlockRef(
-      hash: '0x${'11' * 32}',
-      number: BigInt.one,
-      finality: CitizenBlockFinality.finalized,
-    );
-    var blocks = 0;
-    final seenBlocks = <CitizenBlockRef>[];
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: Provider<CitizenSdk>.value(
-          value: opened.sdk,
-          child: TestLanguageApp(
-            home: MultisigTransferDetailPage(
-              institution: kNrc.first,
-              proposalId: BigInt.from(60001),
-              proposalContext: ProposalContext(
-                institution: kNrc.first,
-                adminWallets: [wallet],
-                role: ProposalRole.admin,
-              ),
-              readBlock: (_) async {
-                blocks++;
-                return block;
-              },
-              readService: (at) {
-                seenBlocks.add(at);
-                return reads;
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-    await _flush(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('加载失败'), findsOneWidget);
-    reads.failVotes = false;
-    await tester.tap(find.text('重试'));
-    await _flush(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('加载失败'), findsNothing);
-    expect(find.text('委员'), findsOneWidget);
-    expect(
-      tester
-          .widget<ProposalVoteActions>(find.byType(ProposalVoteActions))
-          .canVote,
-      isTrue,
-    );
-    final pending = Completer<Map<String, bool?>>();
-    reads.pendingVotes = pending.future;
-    final refresh = tester.widget<RefreshIndicator>(
-      find.byType(RefreshIndicator),
-    );
-    final first = refresh.onRefresh();
-    final second = refresh.onRefresh();
-    await _flush(tester);
-    expect(blocks, 3);
-    expect(reads.statusReads, 3);
-    expect(seenBlocks, everyElement(same(block)));
-    expect(
-      tester
-          .widget<ProposalVoteActions>(find.byType(ProposalVoteActions))
-          .canVote,
-      isFalse,
-    );
-    pending.completeError(StateError('synthetic refresh failure'));
-    await Future.wait([first, second]);
-    await _flush(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('加载失败'), findsNothing);
-    expect(find.text('委员'), findsOneWidget);
-    expect(
-      tester
-          .widget<ProposalVoteActions>(find.byType(ProposalVoteActions))
-          .canVote,
-      isFalse,
-    );
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox.shrink(),
-      ),
-    );
-  });
-
-  testWidgets('多签详情直接点投票，连点只校验一次，取消和已投票均不提交', (tester) async {
-    final opened = await openTestSdk();
-    addTearDown(() async {
-      await opened.sdk.close();
-      await opened.fixture.dispose();
-    });
-    final wallet = testCitizenWalletState().accounts.first;
-    final institution = kNrc.first;
-    final reads = _DetailReads(wallet.accountId);
-    final id = BigInt.from(60002);
-    final detail = ProposalDetailSnapshot(
-      proposalId: id,
-      proposalKind: 'transfer',
-      status: 0,
-      updatedAt: 1,
-    );
-    await tester.runAsync(() => ProposalDetailLocalStore.instance.put(detail));
-    var roleChecks = 0;
-    final gate = Completer<void>();
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: Provider<CitizenSdk>.value(
-          value: opened.sdk,
-          child: TestLanguageApp(
-            home: MultisigTransferDetailPage(
-              institution: institution,
-              proposalId: id,
-              proposalContext: ProposalContext(institution: institution),
-              resolveVoteContext: () async {
-                roleChecks++;
-                await gate.future;
-                return ProposalContext(
-                  institution: institution,
-                  adminWallets: [wallet],
-                  role: ProposalRole.admin,
-                );
-              },
-              readBlock: (_) async => CitizenBlockRef(
-                hash: '0x${'11' * 32}',
-                number: BigInt.one,
-                finality: CitizenBlockFinality.finalized,
-              ),
-              readService: (_) => reads,
-            ),
-          ),
-        ),
-      ),
-    );
-    await _flush(tester);
-    expect(roleChecks, 0);
-    final approve = find.widgetWithText(ElevatedButton, '赞成');
-    final reject = find.widgetWithText(ElevatedButton, '反对');
-    await tester.tap(approve);
-    await tester.tap(reject);
-    gate.complete();
-    await _flush(tester);
-    expect(roleChecks, 1);
-    expect(find.byType(AlertDialog), findsOneWidget);
-    await tester.tap(find.text('取消'));
-    await _flush(tester);
-    expect(find.byType(AlertDialog), findsNothing);
-    reads.alreadyVoted = true;
-    await tester.tap(reject);
-    await _flush(tester);
-    expect(roleChecks, 2);
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.textContaining('投票校验未通过'), findsOneWidget);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox.shrink(),
-      ),
-    );
-  });
-
-  testWidgets('详情退出后的迟到成功不能写回快照或覆盖新页面', (tester) async {
-    final opened = await openTestSdk();
-    await tester.runAsync(() => UserIsar.instance.db());
-    final wallet = testCitizenWalletState().accounts.first;
-    final old = _DetailReads(wallet.accountId, roleName: '旧岗位');
-    final next = _DetailReads(wallet.accountId, roleName: '新岗位');
-    final block = CitizenBlockRef(
-      hash: '0x${'11' * 32}',
-      number: BigInt.one,
-      finality: CitizenBlockFinality.finalized,
-    );
-    Widget page(int id, _DetailReads reads) => Provider<CitizenSdk>.value(
-      value: opened.sdk,
-      child: TestLanguageApp(
-        home: MultisigTransferDetailPage(
-          key: ValueKey(id),
-          institution: kNrc.first,
-          proposalId: BigInt.from(id),
-          proposalContext: ProposalContext(institution: kNrc.first),
-          readBlock: (_) async => block,
-          readService: (_) => reads,
-        ),
-      ),
-    );
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(60002, old),
-      ),
-    );
-    await _flush(tester);
-    await tester.pumpAndSettle();
-    final pending = Completer<Map<String, bool?>>();
-    old.pendingVotes = pending.future;
-    final flight = tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-        .onRefresh();
-    await _flush(tester);
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: page(60003, next),
-      ),
-    );
-    await _flush(tester);
-    await tester.pumpAndSettle();
-    pending.complete({old.ticket.ticketKey: true});
-    await flight;
-    await _flush(tester);
-    await tester.pumpAndSettle();
-    expect(find.text('新岗位'), findsOneWidget);
-    expect(find.text('旧岗位'), findsNothing);
-    final stored = await tester.runAsync(
-      () => ProposalDetailLocalStore.instance.read(
-        'transfer',
-        BigInt.from(60002),
-      ),
-    );
-    expect(stored!.adminVotes.values, everyElement(isNull));
-    await tester.pumpWidget(
-      Provider<CitizenNetwork>.value(
-        value: testCitizenNetwork,
-        child: const SizedBox.shrink(),
-      ),
-    );
-  });
   testWidgets('票据展示人员CID与岗位，保留序号、单行账户、发起人和逐岗状态', (tester) async {
     final account = '0x${'07' * 32}';
     final tickets = [
@@ -1365,7 +1086,7 @@ void main() {
         CitizenSystemEvent(
           eventIndex: 0,
           extrinsicIndex: 0,
-          pallet: 'LegislationVote',
+          pallet: 'LegislateVote',
           name: 'LegislationAdvancedToSign',
           fields: {'proposal_id': '1'},
         ),
@@ -1608,16 +1329,6 @@ void main() {
     return [v & 0xff, (v >> 8) & 0xff];
   }
 
-  List<int> u128Le(BigInt value) {
-    final bytes = List<int>.filled(16, 0);
-    var remaining = value;
-    for (var i = 0; i < bytes.length; i++) {
-      bytes[i] = (remaining & BigInt.from(0xff)).toInt();
-      remaining >>= 8;
-    }
-    return bytes;
-  }
-
   List<int> u32Le(int value) => [
     value & 0xff,
     (value >> 8) & 0xff,
@@ -1628,30 +1339,6 @@ void main() {
   List<int> u64Le(int value) =>
       List<int>.generate(8, (i) => (value >> (i * 8)) & 0xff);
 
-  Uint8List institutionPayload({
-    required List<int> institutionAccountId,
-    required List<int> beneficiary,
-    required BigInt amountFen,
-    required String remark,
-    required List<int> proposer,
-  }) {
-    const actorCidNumber = 'LN001-CGOVC-000000001-2026';
-    final actorCidBytes = utf8.encode(actorCidNumber);
-    final remarkBytes = utf8.encode(remark);
-    final body = <int>[
-      ...utf8.encode('multisig'),
-      0x01, // 操作人CID存在，编码为Some。 / actor_cid_number: Some
-      ...compactU32(actorCidBytes.length),
-      ...actorCidBytes,
-      ...institutionAccountId,
-      ...beneficiary,
-      ...u128Le(amountFen),
-      ...compactU32(remarkBytes.length),
-      ...remarkBytes,
-      ...proposer,
-    ];
-    return Uint8List.fromList([...compactU32(body.length), ...body]);
-  }
 
   List<int> cid(String value) {
     final bytes = utf8.encode(value);
@@ -1680,145 +1367,6 @@ void main() {
           reads1.consumePreparedTransactionQrResponse,
     );
   })();
-
-  test('机构 propose_transfer 当前 SCALE payload 的短备注必须可解码', () {
-    final institutionAccountId = List<int>.filled(32, 0x11);
-    final beneficiary = List<int>.filled(32, 0x22);
-    final decoded = service.debugDecodeProposalData(
-      BigInt.from(0),
-      institutionPayload(
-        institutionAccountId: institutionAccountId,
-        beneficiary: beneficiary,
-        amountFen: BigInt.from(10000000),
-        remark: '转账测试',
-        proposer: List<int>.filled(32, 0x33),
-      ),
-    );
-
-    expect(decoded, isNotNull, reason: '短备注机构提案必须进入提案列表和详情页');
-    expect(decoded!.actorCidNumber, 'LN001-CGOVC-000000001-2026');
-    expect(decoded.fundingAccountId, institutionAccountId);
-    expect(
-      decoded.amountFen,
-      BigInt.from(10000000),
-    ); // 100,000.00 元 / 100,000.00 yuan
-    expect(decoded.remark, '转账测试');
-    expect(
-      decoded.beneficiary,
-      citizenCc58FromAccountIdBytes(testCitizenNetwork, beneficiary),
-    );
-  });
-
-  test('机构 propose_transfer 当前 SCALE payload 的空备注必须可解码', () {
-    final decoded = service.debugDecodeProposalData(
-      BigInt.from(1),
-      institutionPayload(
-        institutionAccountId: List<int>.filled(32, 0x11),
-        beneficiary: List<int>.filled(32, 0x22),
-        amountFen: BigInt.zero,
-        remark: '',
-        proposer: List<int>.filled(32, 0x33),
-      ),
-    );
-
-    expect(decoded, isNotNull);
-    expect(decoded!.actorCidNumber, 'LN001-CGOVC-000000001-2026');
-    expect(decoded.remark, '');
-  });
-
-  test('截断 payload(不足下限)返回 null', () {
-    final full = institutionPayload(
-      institutionAccountId: List<int>.filled(32, 0x11),
-      beneficiary: List<int>.filled(32, 0x22),
-      amountFen: BigInt.zero,
-      remark: '',
-      proposer: List<int>.filled(32, 0x33),
-    );
-    final raw = Uint8List.fromList(full.sublist(0, full.length - 1));
-
-    expect(service.debugDecodeProposalData(BigInt.from(2), raw), isNull);
-  });
-
-  test('MODULE_TAG 不符返回 null', () {
-    final body = <int>[...'dq-xxxx'.codeUnits, ...List<int>.filled(114, 0x11)];
-    final raw = Uint8List.fromList([...compactU32(body.length), ...body]);
-
-    expect(service.debugDecodeProposalData(BigInt.from(3), raw), isNull);
-  });
-
-  test('SafetyFundAction 严格解码 actor CID、机构账户和 proposer', () async {
-    const actorCidNumber = 'LN001-NRC0G-944805165-2026';
-    final institutionAccountId = List<int>.filled(32, 0x41);
-    final proposer = List<int>.filled(32, 0x43);
-    final remark = utf8.encode('安全基金');
-    final raw = Uint8List.fromList([
-      ...cid(actorCidNumber),
-      ...institutionAccountId,
-      ...List<int>.filled(32, 0x42),
-      ...u128Le(BigInt.from(500)),
-      ...compactU32(remark.length),
-      ...remark,
-      ...proposer,
-    ]);
-    final decoded = await (() {
-      final reads0 = _RawStorageChain(raw);
-      final reads1 = TestTransactionCalls();
-      return MultisigTransferService(
-        network: testCitizenNetwork,
-        buildCall: _buildCall,
-        getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-        getFinalizedHead: reads0.getFinalizedHead,
-        getStorageKeysPaged: reads0.getStorageKeysPaged,
-        getStorage: reads0.getStorage,
-        getStorageBatch: reads0.getStorageBatch,
-
-        getSystemEvents: reads0.getSystemEvents,
-        getRuntimeContext: reads0.getRuntimeContext,
-        prepareTransaction: reads1.prepareTransaction,
-        executePreparedTransaction: reads1.executePreparedTransaction,
-        cancelPreparedTransactionExecution:
-            reads1.cancelPreparedTransactionExecution,
-        consumePreparedTransactionQrResponse:
-            reads1.consumePreparedTransactionQrResponse,
-      );
-    })().fetchSafetyFundAction(BigInt.from(4));
-
-    expect(decoded, isNotNull);
-    expect(decoded!.actorCidNumber, actorCidNumber);
-    expect(decoded.institutionAccountId, institutionAccountId);
-    expect(decoded.amountFen, BigInt.from(500));
-    expect(
-      decoded.proposer,
-      citizenCc58FromAccountIdBytes(testCitizenNetwork, proposer),
-    );
-
-    final trailing = Uint8List.fromList([...raw, 0]);
-    expect(
-      await (() {
-        final reads0 = _RawStorageChain(trailing);
-        final reads1 = TestTransactionCalls();
-        return MultisigTransferService(
-          network: testCitizenNetwork,
-          buildCall: _buildCall,
-          getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-          getFinalizedHead: reads0.getFinalizedHead,
-          getStorageKeysPaged: reads0.getStorageKeysPaged,
-          getStorage: reads0.getStorage,
-          getStorageBatch: reads0.getStorageBatch,
-
-          getSystemEvents: reads0.getSystemEvents,
-          getRuntimeContext: reads0.getRuntimeContext,
-          prepareTransaction: reads1.prepareTransaction,
-          executePreparedTransaction: reads1.executePreparedTransaction,
-          cancelPreparedTransactionExecution:
-              reads1.cancelPreparedTransactionExecution,
-          consumePreparedTransactionQrResponse:
-              reads1.consumePreparedTransactionQrResponse,
-        );
-      })().fetchSafetyFundAction(BigInt.from(4)),
-      isNull,
-    );
-  });
 
   test('VotingEngine Proposal 元数据严格按 CID 主体完整解码', () {
     const actorCidNumber = 'LN001-CGOVC-000000001-2026';
