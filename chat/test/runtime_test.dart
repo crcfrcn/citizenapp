@@ -1138,6 +1138,7 @@ final class _HostRuntimeSync
 final class _Crypto implements MlsGroupCrypto {
   int processed = 0;
   Object? processFailure;
+  String senderMemberIdentity = 'user-b:device-b';
   @override
   Future<GroupState> groupState(String groupId) async => GroupState(
     groupId: groupId,
@@ -1172,7 +1173,7 @@ final class _Crypto implements MlsGroupCrypto {
       groupEpoch: 0,
       selfRemoved: false,
       plaintext: wire.wireBytes,
-      senderMemberIdentity: 'user-b:device-b',
+      senderMemberIdentity: senderMemberIdentity,
     );
   }
 
@@ -1226,8 +1227,10 @@ final class _TransportRuntimeSync
     this.provider,
     this.store, {
     this.directGroup = const [],
+    this.ownerUserId = 'user-a',
   });
   List<int> directGroup;
+  final String ownerUserId;
   final ChatAccessProvider provider;
   final ChatStore store;
   final messages = <ChatMailboxMessage>[];
@@ -1390,7 +1393,14 @@ final class _TransportRuntimeSync
 
   int uploads = 0, downloads = 0, resolutions = 0;
   List<MlsKeyPackage> remotePackages = [];
+  final exactResolutions = <({String user, String device})>[];
+  Future<List<MlsKeyPackage>> Function(String user, String device)?
+  resolveDevice;
   Future<void> Function()? onUpload, onDownload;
+  Future<void> Function(File cipher)? acceptUpload;
+  Future<void> Function(File target, int bytes, String hash)? acceptDownload;
+  void Function(List<int> bytes)? acceptDelivery;
+  final attachmentAcks = <({String owner, String id})>[];
   @override
   Future<void> uploadEncryptedAttachment({
     required String attachmentId,
@@ -1402,6 +1412,10 @@ final class _TransportRuntimeSync
   }) async {
     uploads++;
     await onUpload?.call();
+    if (acceptUpload case final accept?) {
+      await accept(cipherFile);
+      return;
+    }
     throw StateError('synthetic paused upload');
   }
 
@@ -1415,14 +1429,35 @@ final class _TransportRuntimeSync
   }) async {
     downloads++;
     await onDownload?.call();
+    if (acceptDownload case final accept?) {
+      await accept(target, expectedByteSize, expectedSha256);
+      return;
+    }
     throw StateError('synthetic paused download');
   }
 
   @override
-  Future<List<MlsKeyPackage>> resolveKeyPackages(String userId) async {
+  Future<void> acknowledgeAttachment(
+    String ownerCid,
+    String attachmentId,
+  ) async {
+    attachmentAcks.add((owner: ownerCid, id: attachmentId));
+  }
+
+  @override
+  Future<List<MlsKeyPackage>> resolveKeyPackages(
+    String userId, {
+    String? deviceId,
+  }) async {
     await beforeResolve?.call();
     resolutions++;
-    return userId == 'user-a' ? published : remotePackages;
+    if (deviceId != null) {
+      exactResolutions.add((user: userId, device: deviceId));
+      if (resolveDevice case final resolve?) return resolve(userId, deviceId);
+    }
+    return (userId == ownerUserId ? published : remotePackages)
+        .where((package) => deviceId == null || package.deviceId == deviceId)
+        .toList();
   }
 
   @override
@@ -1433,6 +1468,7 @@ final class _TransportRuntimeSync
     required String recipientDeviceId,
   }) async {
     await beforeSend?.call();
+    acceptDelivery?.call(messageBytes);
     return deliveryResult?.call(messageId) ??
         ChatDeliveryResult(
           messageId: messageId,
@@ -1521,16 +1557,16 @@ class _SlowNative extends MlsCrypto {
 }
 
 const _conversation = 'dm:user-a:user-b';
-ChatContent _media({bool incoming = false}) {
+ChatContent _media({bool incoming = false, String id = 'attachment-a'}) {
   final sender = incoming ? 'user-b:${'b' * 64}' : 'user-a:$_device';
   return ChatContent.media(
     kind: ChatMessageKind.file,
-    attachmentId: 'attachment-a',
+    attachmentId: id,
     fileName: 'source.bin',
     mime: 'application/octet-stream',
     byteSize: 1,
     attachmentChatEpoch: 1,
-    attachmentGroupId: MlsAttachment.groupId(sender, 'attachment-a'),
+    attachmentGroupId: MlsAttachment.groupId(sender, id),
     attachmentWelcome: 'AQ',
     attachmentMemberIdentities: ['user-a:$_device', 'user-b:${'b' * 64}'],
     senderIdentity: sender,
@@ -1551,6 +1587,7 @@ Future<ChatBindingFenceToken> _seedMedia(
   _Fixture fixture, {
   bool group = false,
   bool text = false,
+  String attachmentId = 'attachment-a',
 }) async {
   await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
   final token = await fixture.store.captureBindingFenceToken(_binding),
@@ -1559,11 +1596,11 @@ Future<ChatBindingFenceToken> _seedMedia(
     bindingToken: token,
     ownerUserId: _accountRuntimeSync.userId,
     currentAccountId: _accountRuntimeSync.accountId,
-    localMessageId: 'pending:attachment-a',
+    localMessageId: 'pending:$attachmentId',
     conversationId: conversation,
     recipientUserId: group ? conversation : 'user-b',
     messageKind: ChatMessageKind.file,
-    payload: ChatPayloadCodec.encode(_media()),
+    payload: ChatPayloadCodec.encode(_media(id: attachmentId)),
     createdAtMillis: DateTime.now().millisecondsSinceEpoch,
   );
   if (text) {
@@ -1841,7 +1878,7 @@ void _runRuntimeSync() {
           await fixture.store.convergeFinalizedBinding(
             ChatBinding(
               userId: _accountRuntimeSync.userId,
-              accountId: _accountRuntimeSync.accountId,
+              accountId: 'account-b',
 
               bindingScope: _accountRuntimeSync.bindingScope,
             ),
@@ -1949,7 +1986,7 @@ void _runRuntimeSync() {
     test('运行时${group ? '群聊' : '单聊'}授权返回后仍执行原大小限制', () async {
       final f = await _Fixture.create();
       f.host.authorizeAttachment = () async {
-        f.host.limits = const _ZeroLimit();
+        f.host.limits = const TestChatMediaLimits(maximumBytes: 47);
         return true;
       };
       const draft = ChatMediaDraft(
@@ -1957,7 +1994,7 @@ void _runRuntimeSync() {
         fileName: 'source.bin',
         contentType: 'application/octet-stream',
         sourcePath: '/not-read',
-        byteSize: 1,
+        byteSize: 48,
       );
       await expectLater(
         group
@@ -1971,15 +2008,22 @@ void _runRuntimeSync() {
       );
       expect(f.transportCreates, 0);
     });
-    test('自动${group ? '群聊' : '单聊'}附件无有效缓存保持队列，禁止主动刷新及上传', () async {
+    test('已入队${group ? '群聊' : '单聊'}附件刷新被拒后保留原 ID 且不上传', () async {
       final f = await _Fixture.create(),
           token = await _seedMedia(f, group: group, text: !group);
-      f.host.authorizeAttachment = () async => false;
+      final refreshed = Completer<void>();
+      f.host.authorizeAttachment = () async {
+        if (f.host.checks.last.refresh && !refreshed.isCompleted) {
+          refreshed.complete();
+        }
+        return false;
+      };
       await expectLater(f.runtime.retryOutgoing(), throwsA(isA<Exception>()));
+      await refreshed.future.timeout(const Duration(seconds: 2));
       expect(f.transport.uploads, 0);
-      expect(f.host.checks, isNotEmpty);
+      expect(f.host.checks.where((c) => c.refresh), hasLength(1));
       expect(
-        f.host.checks.every((c) => !c.refresh && c.device == _device),
+        f.host.checks.every((c) => c.device == _device),
         isTrue,
       );
       final pending = await f.store.readPendingOutgoingMessages(
@@ -2000,6 +2044,40 @@ void _runRuntimeSync() {
       }
     });
   }
+  test('同账户两条待发附件共享刷新，失败均保留原 ID', () async {
+    final f = await _Fixture.create();
+    final token = await _seedMedia(f);
+    await _seedMedia(f, group: true, attachmentId: 'attachment-b');
+    final refresh = Completer<bool>();
+    final joined = Completer<void>(), entered = Completer<void>();
+    f.host.authorizeAttachment = () {
+      if (f.host.checks.last.refresh && !entered.isCompleted) {
+        entered.complete();
+      }
+      if (f.host.checks.where((c) => !c.refresh).length >= 2 &&
+          !joined.isCompleted) {
+        joined.complete();
+      }
+      return f.host.checks.last.refresh ? refresh.future : Future.value(false);
+    };
+    final rejected = expectLater(f.runtime.retryOutgoing(), throwsA(isA<Exception>()));
+    try {
+      await Future.wait([joined.future, entered.future])
+          .timeout(const Duration(seconds: 2));
+      expect(f.host.checks.where((c) => c.refresh), hasLength(1));
+    } finally {
+      refresh.complete(false);
+    }
+    await rejected;
+    final pending = await f.store.readPendingOutgoingMessages(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+    );
+    expect(pending.map((item) => ChatPayloadCodec.decode(item.payload).attachmentId),
+        unorderedEquals(['attachment-a', 'attachment-b']));
+    expect(f.transport.uploads, 0);
+  });
   test('授权等待期间账户revision变化，旧结果不继续加密', () async {
     final f = await _Fixture.create(), gate = Completer<bool>();
     f.host.authorizeAttachment = () => gate.future;
@@ -2043,54 +2121,38 @@ void _runRuntimeSync() {
     expect(f.host.checks.single.device, _device);
     expect(f.transport.downloads, 0);
   });
-  test('页面自动补取缺缓存不刷新不下载', () async {
+  test('页面解析附件未命中时不准备会话、不刷新、不下载', () async {
     final f = await _Fixture.create();
     await f.store.activateBindingFence(_binding);
-    final checked = Completer<void>();
-    f.host.authorizeAttachment = () async {
-      if (!checked.isCompleted) {
-        checked.complete();
-      }
-      return false;
-    };
-    await f.runtime.resolveCachedMediaPaths(
+    f.host.authorizeAttachment = () async => true;
+    final paths = await f.runtime.resolveCachedMediaPaths(
       conversationId: _conversation,
       contents: [_media()],
     );
-    await checked.future.timeout(const Duration(seconds: 5));
     await f.runtime.close();
-    expect(f.host.checks, isNotEmpty);
-    expect(f.host.checks.every((c) => !c.refresh), isTrue);
-    expect(f.transport.downloads, 0);
+    expect(paths, isEmpty);
+    expect(f.host.checks, isEmpty);
+    expect(f.transportCreates, 0);
   });
-  test('自动补取有缓存才下载，失效后停止原重试且不刷新', () async {
+  test('实时收件有本机授权才自动下载，失效后停止原重试且不刷新', () async {
     final f = await _Fixture.create();
     var allowed = true;
     f.host.authorizeAttachment = () async => allowed;
     await f.runtime.ensureReady(_accountRuntimeSync.accountId);
-    final token = await f.store.captureBindingFenceToken(_binding);
     final content = _media(incoming: true);
-    final incoming =
-        const MlsWireMessage(
-          wireBytes: [1, 2],
-          conversationId: _conversation,
-          messageKind: MlsMessageKind.application,
-        ).toEncryptedMessage(
-          messageId: 'incoming-attachment',
-          senderUserId: 'user-b',
-          senderDeviceId: 'b' * 64,
-          recipientUserId: _accountRuntimeSync.userId,
-          recipientDeviceId: _device,
-          createdAtMillis: DateTime.now().millisecondsSinceEpoch,
-        );
-    await f.store.saveIncomingMessage(
-      bindingToken: token,
-      ownerUserId: _accountRuntimeSync.userId,
-      currentAccountId: _accountRuntimeSync.accountId,
-      message: incoming,
-      messageBytes: incoming.writeToBuffer(),
-      messageKind: content.kind,
-      plaintext: ChatPayloadCodec.encode(content),
+    f.crypto.senderMemberIdentity = content.senderIdentity!;
+    final incoming = MlsWireMessage(
+      wireBytes: utf8.encode(ChatPayloadCodec.encode(content)),
+      conversationId: _conversation,
+      groupIdBytes: _directGroup,
+      messageKind: MlsMessageKind.application,
+    ).toEncryptedMessage(
+      messageId: 'incoming-attachment',
+      senderUserId: 'user-b',
+      senderDeviceId: 'b' * 64,
+      recipientUserId: _accountRuntimeSync.userId,
+      recipientDeviceId: _device,
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
     );
     final entered = Completer<void>();
     f.transport.onDownload = () async {
@@ -2099,11 +2161,13 @@ void _runRuntimeSync() {
         entered.complete();
       }
     };
-    await f.runtime.resolveCachedMediaPaths(
-      conversationId: _conversation,
-      contents: [content],
+    final stop = await f.runtime.startRealtimeSync(onNotice: () async {});
+    expect(stop, isNotNull);
+    await f.transport.onEvent!(
+      ChatMessageAvailableEvent(message: _Message.frame(incoming)),
     );
     await entered.future.timeout(const Duration(seconds: 5));
+    await stop!();
     await f.runtime.close();
     expect(f.transport.downloads, 1);
     expect(f.host.checks.every((c) => !c.refresh), isTrue);
@@ -2228,7 +2292,40 @@ void _runRuntimeSync() {
       ..beforeMailboxAck = () async {
         expect((await crypto.groupState(initial.id)).groupId, initial.id);
       };
-    expect(await runtime.retryOutgoing(), 1);
+    final messages = <String>[];
+    final previousPrint = debugPrint;
+    debugPrint = (line, {wrapWidth}) {
+      if (line != null && line.startsWith('[ChatMessage]')) messages.add(line);
+    };
+    try {
+      expect(await runtime.retryOutgoing(), 1);
+    } finally {
+      debugPrint = previousPrint;
+    }
+    String stage(String name) =>
+        messages.firstWhere((entry) => entry.contains('stage=$name '));
+    String reference(String entry, String key) =>
+        RegExp(' $key=([a-f0-9]{12})').firstMatch(entry)!.group(1)!;
+    final requested = stage('gate_requested');
+    final entered = stage('gate_entered');
+    final selected = stage('pending_selected');
+    final dispatch = reference(requested, 'ref');
+    expect(reference(entered, 'ref'), dispatch);
+    expect(reference(selected, 'dispatch_ref'), dispatch);
+    expect(reference(stage('session_prepare_start'), 'ref'), dispatch);
+    expect(reference(stage('session_prepare_end'), 'ref'), dispatch);
+    final pendingRef = reference(selected, 'ref');
+    for (final name in [
+      'group_prepare_start',
+      'group_prepare_end',
+      'mls_encrypt_start',
+      'mls_encrypt_end',
+    ]) {
+      expect(reference(stage(name), 'ref'), pendingRef);
+    }
+    expect(reference(stage('queued'), 'pending_ref'), pendingRef);
+    expect(messages.join('\n'), isNot(contains('keep pending')));
+    expect(messages.join('\n'), isNot(contains(pendingId)));
     expect(transport.acknowledged, [
       [welcome.messageId],
     ]);
@@ -2399,7 +2496,9 @@ void _runRuntimeSync() {
     });
     await runtime.ensureReady(_accountRuntimeSync.accountId);
     slow.release = Completer<void>();
-    final file = await File('${root.path}/source.bin').writeAsBytes([1, 2, 3]);
+    final bytes = utf8.encode('Citizen Chat acceptance Q74 / Android to iPhone\n');
+    expect(bytes, hasLength(48));
+    final file = await File('${root.path}/source.bin').writeAsBytes(bytes);
     host.authorizeAttachment = () async => host.checks.length == 1;
     final rejected = expectLater(
       runtime.sendMedia(
@@ -2410,7 +2509,7 @@ void _runRuntimeSync() {
           fileName: 'source.bin',
           contentType: 'application/octet-stream',
           sourcePath: file.path,
-          byteSize: 3,
+          byteSize: bytes.length,
         ),
       ),
       throwsA(isA<StateError>()),
@@ -2442,6 +2541,331 @@ void _runRuntimeSync() {
       isEmpty,
     );
   });
+
+  for (final (senderUser, receiverUser, direction) in [
+    ('user-a', 'user-b', 'Android 到 iOS'),
+    ('user-b', 'user-a', 'iOS 到 Android'),
+  ]) {
+    test('$direction 缺包仅复核该设备，移除确认后恢复同一份48字节附件', () async {
+      final root = await createMlsTestDirectory();
+      final sender = await createTestMlsDevice(root, 'sender', cid: senderUser);
+      final receiver = await createTestMlsDevice(
+        root,
+        'receiver',
+        cid: receiverUser,
+      );
+      final retired = await createTestMlsDevice(
+        root,
+        'retired',
+        cid: receiverUser,
+      );
+      final receiverPackage = await receiver.crypto.createKeyPackage(
+        receiver.identity,
+      );
+      final retiredPackage = await retired.crypto.createKeyPackage(
+        retired.identity,
+      );
+      final crypto = sender.crypto;
+      final group = await crypto.withMessage(
+        'roster-create',
+        () => crypto.createGroup(''),
+      );
+      final added = await crypto.withMessage(
+        'roster-add',
+        () =>
+            crypto.addMembers(group.groupId, [receiverPackage, retiredPackage]),
+      );
+      await crypto.finishCommit('roster-add', accepted: true);
+      await receiver.crypto.withMessage(
+        'roster-join',
+        () => receiver.crypto.groupProcess(added.welcome!),
+      );
+      final original = await crypto.groupState(group.groupId);
+      final host = _HostRuntimeSync()
+        ..account = ChatRuntimeAccount(
+          hostIndex: _accountRuntimeSync.hostIndex,
+          chainId: _accountRuntimeSync.chainId,
+          bindingScope: _accountRuntimeSync.bindingScope,
+          userId: senderUser,
+          accountId: 'account-$senderUser',
+          displayName: senderUser,
+        );
+      final store = ChatStore();
+      late _TransportRuntimeSync transport;
+      final runtime = TestChatRuntime(
+        host: host,
+        store: store,
+        documentsDirectoryProvider: () async => sender.root,
+        stateStoreFactory: (_) async => sender.store,
+        transportFactory: ({required identity, required accessProvider}) =>
+            transport = _TransportRuntimeSync(
+              accessProvider,
+              store,
+              directGroup: mlsGroupIdBytes(group.groupId),
+              ownerUserId: senderUser,
+            )..remotePackages = [receiverPackage],
+      );
+      addTearDown(runtime.close);
+      await runtime.ensureReady(host.account.accountId);
+      final bytes = utf8.encode(
+        'Citizen Chat acceptance Q74 / Android to iPhone\n',
+      );
+      expect(bytes, hasLength(48));
+      final file = await File('${sender.root.path}/CChat-Q74-file.txt')
+          .writeAsBytes(bytes);
+      final binding = await store.captureBindingFenceToken(
+        ChatBinding(
+          userId: senderUser,
+          accountId: host.account.accountId,
+          bindingScope: host.account.bindingScope,
+        ),
+      );
+      Future<List<ChatPendingOutgoingMessage>> pending() =>
+          store.readPendingOutgoingMessages(
+            bindingToken: binding,
+            ownerUserId: senderUser,
+            currentAccountId: host.account.accountId,
+          );
+      Future<List<ChatDeliveryResult>> send() => runtime.sendMedia(
+        peerUserId: receiverUser,
+        conversationId: _conversation,
+        media: ChatMediaDraft(
+          kind: ChatMessageKind.file,
+          fileName: 'CChat-Q74-file.txt',
+          contentType: 'text/plain',
+          sourcePath: file.path,
+          byteSize: bytes.length,
+        ),
+      );
+      final logs = <String>[];
+      final priorLog = debugPrint;
+      debugPrint = (line, {wrapWidth}) {
+        if (line != null) logs.add(line);
+      };
+      addTearDown(() => debugPrint = priorLog);
+
+      for (final code in ['key_package_unavailable', 'storage_unavailable']) {
+        transport.resolveDevice = (_, _) async {
+          if (code == 'storage_unavailable') {
+            throw ChatConnectionException(code);
+          }
+          return [];
+        };
+        await expectLater(
+          send(),
+          throwsA(
+            isA<ChatConnectionException>().having(
+              (error) => error.code,
+              'code',
+              code,
+            ),
+          ),
+        );
+        expect(transport.submittedCommits, isEmpty);
+        expect(await pending(), isEmpty);
+        expect(
+          (await crypto.groupState(group.groupId)).memberIdentities,
+          original.memberIdentities,
+        );
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('stage=media_key_packages') &&
+                line.endsWith('code=$code'),
+          ),
+          isTrue,
+        );
+      }
+
+      transport.resolveDevice = (_, _) async =>
+          throw const ChatConnectionException('not_found');
+      transport.loseCommitReply = true;
+      await expectLater(
+        send(),
+        throwsA(
+          isA<ChatConnectionException>().having(
+            (error) => error.code,
+            'code',
+            'realtime_command_timeout',
+          ),
+        ),
+      );
+      expect(await pending(), isEmpty);
+      expect((await crypto.groupState(group.groupId)).epoch, original.epoch);
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('stage=media_roster_commit') &&
+              line.endsWith('code=realtime_command_timeout'),
+        ),
+        isTrue,
+      );
+      final commit = transport.submittedCommits.single;
+
+      // 一边保留正常批量响应，另一边模拟批量预算省略仍有效的收件设备。
+      final partialBatch = senderUser == 'user-b';
+      if (partialBatch) {
+        transport.remotePackages = [];
+        transport.resolveDevice = (_, device) async {
+          if (device == receiver.identity.deviceId) return [receiverPackage];
+          throw const ChatConnectionException('not_found');
+        };
+      }
+
+      final cipher = File('${root.path}/relay.cipher');
+      final delivered = Completer<EncryptedMessage>();
+      host.authorizeAttachment = () async => host.checks.last.refresh;
+      var checksAtUpload = 0;
+      transport.acceptUpload = (file) async {
+        await file.copy(cipher.path);
+        checksAtUpload = host.checks.length;
+        host.authorizeAttachment = () async => false;
+        host.limits = const _ZeroLimit();
+      };
+      transport.acceptDelivery = (bytes) {
+        expect(delivered.isCompleted, isFalse);
+        delivered.complete(EncryptedMessage.fromBuffer(bytes));
+      };
+      await send();
+      final wire = await delivered.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => throw StateError(logs.join('\n')),
+      );
+      expect(transport.uploads, 1);
+      expect(checksAtUpload, greaterThan(0));
+      expect(
+        host.checks.take(checksAtUpload).any((check) => !check.refresh),
+        isTrue,
+      );
+      expect(
+        host.checks.skip(checksAtUpload).every((check) => !check.refresh),
+        isTrue,
+        reason: '成功上传后的控制消息不得主动刷新额度',
+      );
+      expect(await pending(), isEmpty);
+      expect(wire.deliveries.single.recipient.userId, receiverUser);
+      expect(wire.deliveries.single.recipient.deviceId, receiver.identity.deviceId);
+      expect(transport.submittedCommits, [commit, commit]);
+      expect(
+        transport.exactResolutions.where(
+          (row) => row.device == retired.identity.deviceId,
+        ),
+        List.filled(3, (user: receiverUser, device: retired.identity.deviceId)),
+      );
+      final activeLookups = transport.exactResolutions.where(
+        (row) => row.device == receiver.identity.deviceId,
+      );
+      expect(activeLookups, partialBatch ? isNotEmpty : isEmpty);
+      final updated = await crypto.groupState(group.groupId);
+      final roster = [
+        '$senderUser:${sender.identity.deviceId}',
+        '$receiverUser:${receiver.identity.deviceId}',
+      ]..sort();
+      expect(updated.epoch, original.epoch + 1);
+      expect(updated.memberIdentities, unorderedEquals(roster));
+      await receiver.crypto.withMessage(
+        'roster-remove',
+        () => receiver.crypto.groupProcess(
+          MlsWireMessage(
+            conversationId: group.groupId,
+            messageKind: MlsMessageKind.commit,
+            wireBytes: commit.commit,
+          ),
+        ),
+      );
+      expect(
+        (await receiver.crypto.groupState(group.groupId)).memberIdentities,
+        unorderedEquals(roster),
+      );
+      final inbound = await receiver.crypto.withMessage(
+        wire.messageId,
+        () => receiver.crypto.groupProcess(mlsWireMessageFromEncryptedMessage(wire)),
+      );
+      final control = ChatPayloadCodec.decode(utf8.decode(inbound.plaintext!));
+      expect(control.attachmentChatEpoch, updated.epoch);
+      expect(control.attachmentMemberIdentities, roster);
+      expect(control.plainSha256, sha256.convert(bytes).toString());
+
+      final receiverHost = _HostRuntimeSync()
+        ..account = ChatRuntimeAccount(
+          hostIndex: host.account.hostIndex,
+          chainId: host.account.chainId,
+          bindingScope: host.account.bindingScope,
+          userId: receiverUser,
+          accountId: 'account-$receiverUser',
+          displayName: receiverUser,
+        );
+      final receiverStore = ChatStore();
+      late _TransportRuntimeSync receiverTransport;
+      var transportCreates = 0;
+      final receiverRuntime = TestChatRuntime(
+        host: receiverHost,
+        store: receiverStore,
+        documentsDirectoryProvider: () async => receiver.root,
+        stateStoreFactory: (_) async => receiver.store,
+        transportFactory: ({required identity, required accessProvider}) {
+          transportCreates++;
+          return receiverTransport =
+              _TransportRuntimeSync(
+                  accessProvider,
+                  receiverStore,
+                  directGroup: mlsGroupIdBytes(group.groupId),
+                  ownerUserId: receiverUser,
+                )
+                ..acceptDownload = (target, expectedSize, expectedHash) async {
+                  final encrypted = await cipher.readAsBytes();
+                  expect(encrypted, hasLength(expectedSize));
+                  expect(sha256.convert(encrypted).toString(), expectedHash);
+                  await cipher.copy(target.path);
+                };
+        },
+      );
+      addTearDown(receiverRuntime.close);
+      final receiverBinding = await receiverStore.activateBindingFence(
+        ChatBinding(
+          userId: receiverUser,
+          accountId: receiverHost.account.accountId,
+          bindingScope: receiverHost.account.bindingScope,
+        ),
+      );
+      final controlPlaintext = utf8.decode(inbound.plaintext!);
+      await receiverStore.saveIncomingMessage(
+        bindingToken: receiverBinding,
+        ownerUserId: receiverUser,
+        currentAccountId: receiverHost.account.accountId,
+        message: wire,
+        messageBytes: wire.writeToBuffer(),
+        messageKind: ChatMessageKind.file,
+        plaintext: controlPlaintext,
+      );
+      Future<Map<String, String>> readPageCache() =>
+          receiverRuntime.resolveCachedMediaPaths(
+            conversationId: _conversation,
+            contents: [control],
+          );
+      expect(await readPageCache(), isEmpty);
+      await Future<void>.delayed(Duration.zero);
+      expect(transportCreates, 0);
+      expect(receiverHost.checks, isEmpty);
+
+      Future<ChatDownloadedAttachment> receive() =>
+          receiverRuntime.downloadAttachment(
+            conversationId: _conversation,
+            controlPlaintext: controlPlaintext,
+          );
+      final restored = await receive();
+      expect(await File(restored.filePath).readAsBytes(), bytes);
+      final ack = (owner: senderUser, id: control.attachmentId!);
+      expect(receiverTransport.attachmentAcks, [ack]);
+      expect(receiverTransport.downloads, 1);
+      final cached = await receive();
+      expect(await File(cached.filePath).readAsBytes(), bytes);
+      expect(receiverTransport.attachmentAcks, [ack, ack]);
+      expect(receiverTransport.downloads, 1);
+      expect((await readPageCache()).keys, [control.attachmentId]);
+      expect(transportCreates, 1);
+    });
+  }
   test('在线原密文直接验密落库，旧 ACK 等待不阻塞新消息', () async {
     final fixture = await _Fixture.create();
     await fixture.runtime.ensureReady(_accountRuntimeSync.accountId);
@@ -2887,7 +3311,7 @@ void _runRuntimeSync() {
           bindingScope: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           userId: 'user-a',
 
-          accountId: 'account-a',
+          accountId: 'account-b',
           displayName: 'A',
         );
       } else if (terminal == 'clear') {
@@ -2923,7 +3347,7 @@ void _runRuntimeSync() {
           '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       userId: 'user-a',
 
-      accountId: 'account-a',
+      accountId: 'account-b',
       displayName: 'A',
     );
     fixture.host.access!.complete(

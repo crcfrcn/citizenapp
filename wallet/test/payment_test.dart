@@ -163,7 +163,7 @@ void _registerPayment() {
 
 /// 扫码支付跨端 golden vectors。 / Scan the code to pay cross-end golden vectors.
 ///
-/// 与 `citizenchain/runtime/transaction/offchain/tests/cases.rs` / With `citizenchain/runtime/transaction/offchain/tests/cases.rs`
+/// 与 `citizenchain/runtime/trade/offchain/tests/cases.rs` / With `citizenchain/runtime/trade/offchain/tests/cases.rs`
 /// 的 `golden_fixture1/2/3` **逐字节同步**:相同输入(含清算行 **CID**)→ 相同 / `golden_fixture1/2/3` **byte-by-byte synchronization**: the same input (including the clearing line **CID**) → the same
 /// SCALE 编码 → 相同 `signing_hash`。任一端漂移(字段顺序 / 字节序 / 签名域 / SCALE coding → the same `signing_hash`. Drift at any end (field order / byte order / signature domain
 /// 前缀 / 哈希算法 / CID 布局)都会立即断言失败。 / Prefix / hash algorithm / CID layout) will immediately fail assertions.

@@ -610,7 +610,7 @@ class Account {
 
 /// 个人多签提案历史快照（本地持久化）。 / Personal multi-sign proposal history snapshot (local persistence).
 ///
-/// 链上 votingengine 90 天后清理终态提案 (REJECTED/EXECUTED/EXECUTION_FAILED)， / On-chain votingengine clean up the final proposal after 90 days (REJECTED/EXECUTED/EXECUTION_FAILED),
+/// 链上 VoteEngine 在 90 天后清理终态提案 (REJECTED/EXECUTED/EXECUTION_FAILED)， / VoteEngine removes terminal proposals after 90 days (REJECTED/EXECUTED/EXECUTION_FAILED),
 /// citizenapp 端必须在本地永久保留历史，详情页提案列表才能在历史段始终可见。 / The citizenapp terminal must keep the history permanently locally, so that the list of proposals on the details page can always be visible in the history section.
 ///
 /// 写入时机: / Timing of writing:

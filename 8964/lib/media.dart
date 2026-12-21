@@ -16,8 +16,6 @@ import 'package:citizen_storage/social.dart'
     show Chunk, Media, MediaLink;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_square/api.dart' show SquareContentClient;
-import 'package:citizen_user/user.dart' show SquareSessionProvider;
-import 'package:citizen_user/user.dart' show SignedCitizenMediaImage;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

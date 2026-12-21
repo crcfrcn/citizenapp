@@ -152,7 +152,9 @@ class PersonalManageService {
       final (length, prefix) = CitizenScale.readCompact(raw, 0);
       const headerLength = 9;
       if (length != headerLength + 96 || length + prefix != raw.length ||
-          !listEquals(raw.sublist(prefix, prefix + 8), 'per-mgmt'.codeUnits)) return false;
+          !listEquals(raw.sublist(prefix, prefix + 8), 'per-mgmt'.codeUnits)) {
+    return false;
+  }
       final action = raw[prefix + 8];
       return action == 0 || action == 1;
     } on FormatException {
@@ -669,7 +671,7 @@ class PersonalManageService {
       throw StateError('个人多签操作已结束或不存在');
     }
     final signer = citizenAccountIdFromBytes(signerPublicKey);
-    if (operation.members.indexOf(signer) < 0 || operation.vote(signer) != null) {
+    if (!operation.members.contains(signer) || operation.vote(signer) != null) {
       throw StateError('签名钱包不在待确认名单中');
     }
     final call = await _buildCall('Personal', 'confirm', [
@@ -1761,8 +1763,8 @@ class PersonalOperationView {
   }
 
   static Uint8List bytes(Object? value) {
-    return Uint8List.fromList(list(value).map((byte) {
-      final n = int.parse(byte.toString());
+    return Uint8List.fromList(list(value).map((rawByte) {
+      final n = int.parse(rawByte.toString());
       if (n < 0 || n > 255) throw const FormatException('个人操作字节越界');
       return n;
     }).toList());

@@ -393,7 +393,7 @@ void main() {
             case 'device_challenge':
               return http.Response(jsonEncode({
                 'nonce_id': '0x${'77' * 32}',
-                'expires_at': DateTime.now().millisecondsSinceEpoch + 45000,
+                'expires_at': DateTime.now().millisecondsSinceEpoch + 600000,
               }), 200);
             case 'register':
               expect(body['binding_signature'], signature);
@@ -1165,29 +1165,49 @@ void suite83() {
     expect(source.proofCalls, 2);
   });
 
-  test('过期挑战不可授权设备', () async {
-    final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
-      httpClient: MockClient(
-        (request) async => http.Response(
-          jsonEncode({
+  for (final (offset, code) in [
+    (-1000, 'stale_device_binding'),
+    (601000, 'invalid_device_challenge'),
+  ]) {
+    test('登记挑战非法时保留 $code 且不请求钱包签名', () async {
+      final api = SquareApiClient(
+        baseUrl: 'https://square.test/api',
+        httpClient: MockClient((request) async {
+          expect(request.body, '{"purpose":"device_challenge"}');
+          return http.Response(jsonEncode({
             'nonce_id': '0x${'77' * 32}',
-            'expires_at': DateTime.now().millisecondsSinceEpoch - 1,
-          }),
-          200,
-        ),
-      ),
-    );
-    addTearDown(api.close);
-    await expectLater(
-      _register(
-        MlsDeviceRegistrar(
-          authentication: FakeMlsAuthentication(),
-          apiClient: api,
-        ),
-      ),
-      throwsArgumentError,
-    );
+            'expires_at': DateTime.now().millisecondsSinceEpoch + offset,
+          }), 200);
+        }),
+      );
+      addTearDown(api.close);
+      try {
+        await _register(
+          MlsDeviceRegistrar(
+            authentication: FakeMlsAuthentication(),
+            apiClient: api,
+          ),
+          signer: ({
+            required payload,
+            required signingMessage,
+            required publicKey,
+            required issuedAtMillis,
+          }) async => fail('非法挑战不能请求钱包签名'),
+        );
+        fail('非法挑战必须失败');
+      } on MlsAuthenticationException catch (error) {
+        expect(error.code, code);
+        final resolution = SquareSessionResolution.fromError(error);
+        expect(resolution.errorCode, code);
+        expect(resolution.stage, SquareApiStage.registration);
+      }
+    });
+  }
+
+  test('普通 MLS 请求证明仍限制为 300 秒', () {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    expect(() => MlsAuthenticationRequest.validateExpiry(now + 300000), returnsNormally);
+    expect(() => MlsAuthenticationRequest.validateExpiry(now + 301000), throwsArgumentError);
   });
 }
 
@@ -2322,6 +2342,46 @@ void _requestProofTests() {
     );
     expect(requests, 2);
   });
+  test('推送端点登记保留存储503错误码，不记录令牌或响应消息', () async {
+    const canary = 'synthetic-private-push-token';
+    final client = SquareApiClient(
+      baseUrl: 'https://worker.test/api',
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('/sessions')) {
+          return http.Response(jsonEncode(fakeMlsSession()), 200);
+        }
+        expect(request.method, 'PUT');
+        expect(request.url.path, '/api/notify/endpoint');
+        return http.Response(jsonEncode({
+          'error_code': 'record_storage_unavailable',
+          'message': canary,
+        }), 503);
+      }),
+    );
+    addTearDown(client.close);
+    final session = await client.ensureSession(
+      accountId: testMlsAccountId,
+      authentication: FakeMlsAuthentication(),
+    );
+    final lines = <String>[];
+    await runZoned(
+      () => expectLater(
+        client.registerPushEndpoint(
+          session: session,
+          endpoint: const AppPushToken(provider: 'fcm', token: canary, apnsEnvironment: null),
+        ),
+        throwsA(isA<SquareApiException>()
+          .having((error) => error.statusCode, 'HTTP', 503)
+          .having((error) => error.errorCode, '错误码', 'record_storage_unavailable')),
+      ),
+      zoneSpecification: ZoneSpecification(print: (_, _, _, line) => lines.add(line)),
+    );
+    expect(lines, [
+      '[CitizenFailure] stage=notify_endpoint http=503 code=record_storage_unavailable',
+    ]);
+    expect(lines.join(), isNot(contains(canary)));
+  });
+
   test('签名期间关闭认证，拒绝提交会话', () async {
     final source = FakeMlsAuthentication();
     source.beforeProof = () async {

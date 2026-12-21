@@ -50,13 +50,16 @@ class CreatorPlan {
   }
 }
 
-class CreatorPageData {
-  const CreatorPageData({
-    this.plan = const CreatorPlan(),
-    this.activeCount = 0,
+final class _CreatorSubscribers {
+  const _CreatorSubscribers({
+    required this.subscribers,
+    required this.activeCount,
+    required this.nextCursor,
   });
-  final CreatorPlan plan;
+
+  final List<ServiceUserIdentity> subscribers;
   final int activeCount;
+  final String? nextCursor;
 }
 
 final class CreatorRevenue {
@@ -64,11 +67,13 @@ final class CreatorRevenue {
     required this.accountId,
     required this.genesisHash,
     required this.incomeFen,
+    required this.monthIncomeFen,
   });
 
   final String accountId;
   final String genesisHash;
   final BigInt incomeFen;
+  final BigInt monthIncomeFen;
 }
 
 class CreatorView {
@@ -113,14 +118,44 @@ class CreatorService {
     return response;
   }
 
-  Future<CreatorPageData> load(SquareSession session) async {
-    final response = await Future.wait([
-      _request(session, 'GET', _creatorPath('plans', session.userIdentity)),
-      _request(session, 'GET', '/creator/subscribers'),
-    ]);
-    return CreatorPageData(
-      plan: CreatorPlan.fromJson(response.first['plan']),
-      activeCount: response[1]['active_count'] as int,
+  Future<CreatorPlan> loadPlan(SquareSession session) async {
+    final response = await _request(
+      session,
+      'GET',
+      _creatorPath('plans', session.userIdentity),
+    );
+    if (!response.containsKey('plan')) {
+      throw const FormatException('创作者会员档响应无效');
+    }
+    return CreatorPlan.fromJson(response['plan']);
+  }
+
+  Future<_CreatorSubscribers> _loadSubscribers(
+    SquareSession session, {
+    String? cursor,
+  }) async {
+    final path = Uri(
+      path: '/creator/subscribers',
+      queryParameters: cursor == null ? null : {'cursor': cursor},
+    );
+    final response = await _request(session, 'GET', path.toString());
+    final rows = response['subscribers'];
+    final count = response['active_count'];
+    final next = response['next_cursor'];
+    if (rows is! List ||
+        count is! int ||
+        count < rows.length ||
+        (next != null && (next is! String || next.isEmpty || next == cursor))) {
+      throw const FormatException('创作者订阅名单响应无效');
+    }
+    return _CreatorSubscribers(
+      subscribers: [
+        for (final row in rows)
+          ServiceUserIdentity.fromJson(row) ??
+              (throw const FormatException('创作者订阅者身份无效')),
+      ],
+      activeCount: count,
+      nextCursor: next as String?,
     );
   }
 
@@ -144,19 +179,24 @@ class CreatorService {
     final account = response['account_id'];
     final genesis = response['genesis_hash'];
     final income = response['income_fen'];
+    final monthIncome = response['month_income_fen'];
+    final fen = RegExp(r'^(0|[1-9][0-9]*)$');
     if (account is! String ||
         !isCitizenAccountId(account) ||
         genesis is! String ||
         !isCitizenAccountId(genesis) ||
         genesis != session.userIdentity.genesisHash ||
         income is! String ||
-        !RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(income)) {
+        !fen.hasMatch(income) ||
+        monthIncome is! String ||
+        !fen.hasMatch(monthIncome)) {
       throw const FormatException('创作者收款概览无效');
     }
     return CreatorRevenue(
       accountId: account,
       genesisHash: genesis,
       incomeFen: BigInt.parse(income),
+      monthIncomeFen: BigInt.parse(monthIncome),
     );
   }
 
@@ -254,8 +294,9 @@ class CreatorService {
         'creator_plan_changed',
         'creator_quote_changed',
         'creator_intent_conflict',
-      ].contains(error.errorCode))
+      ].contains(error.errorCode)) {
         await _saveCreatorIntent(session, creator, null);
+      }
       rethrow;
     }
   }

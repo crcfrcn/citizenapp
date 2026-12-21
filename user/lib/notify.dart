@@ -128,6 +128,7 @@ class Notify extends ChangeNotifier {
   bool _cacheDirty = false;
   int _cacheVersion = 0;
   StreamSubscription<Map<String, dynamic>>? _messages;
+  StreamSubscription<bool>? _network;
   bool _foreground = true, _restored = false, _known = false;
   final _calibrationClock = Stopwatch()..start();
   Duration? _calibratedAt;
@@ -177,12 +178,17 @@ class Notify extends ChangeNotifier {
     _api = api;
     _sessions = sessions;
     _user = user;
-    if (push != null) {
-      unawaited(_messages?.cancel());
-      _messages = push.foregroundMessages.listen(
-        (data) => unawaited(receive(data)),
-      );
-    }
+    unawaited(_messages?.cancel());
+    unawaited(_network?.cancel());
+    _messages = push?.foregroundMessages.listen(
+      (data) => unawaited(receive(data)),
+    );
+    var wasOffline = false;
+    _network = push?.networkAvailability.listen((available) {
+      final recovered = available && wasOffline;
+      wasOffline = !available;
+      if (recovered && _foreground) unawaited(calibrateIfStale());
+    });
   }
 
   void _clear() {
@@ -788,6 +794,8 @@ class Notify extends ChangeNotifier {
     _serviceUser = null;
     unawaited(_messages?.cancel());
     _messages = null;
+    unawaited(_network?.cancel());
+    _network = null;
     _api = null;
     _sessions = null;
     _user = null;
@@ -821,12 +829,17 @@ mixin _NotifyApi on _UserTransport {
     final expiresAt = DateTime.now()
         .add(const Duration(days: 90))
         .millisecondsSinceEpoch;
-    final data = await putProtectedJson('/notify/endpoint', <String, Object?>{
-      'push_provider': provider,
-      'push_token': token,
-      'apns_env': environment,
-      'expires_at': expiresAt,
-    }, session: session);
+    final data = await putProtectedJson(
+      '/notify/endpoint',
+      <String, Object?>{
+        'push_provider': provider,
+        'push_token': token,
+        'apns_env': environment,
+        'expires_at': expiresAt,
+      },
+      session: session,
+      diagnosticStage: 'notify_endpoint',
+    );
     if (data['is_ok'] != true || data['expires_at'] is! num) {
       throw const SquareApiException('应用推送端点响应不合法');
     }

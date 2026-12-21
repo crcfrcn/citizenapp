@@ -100,6 +100,7 @@ abstract class _UserTransport with MembershipClient {
     String path,
     Map<String, Object?> body, {
     SquareSession? session,
+    String? diagnosticStage,
   }) async {
     final encoded = jsonEncode(body);
     final uri = serviceUri(path);
@@ -108,7 +109,7 @@ abstract class _UserTransport with MembershipClient {
       session,
     );
     await session?.validateCurrent();
-    return decodeServiceResponse(response);
+    return decodeServiceResponse(response, diagnosticStage: diagnosticStage);
   }
 
   @protected
@@ -320,13 +321,15 @@ abstract class _UserTransport with MembershipClient {
   Map<String, dynamic> decodeServiceResponse(
     http.Response response, {
     SquareApiStage stage = SquareApiStage.request,
+    String? diagnosticStage,
   }) {
+    final logStage = diagnosticStage ?? stage.name;
     final dynamic decoded;
     try {
       decoded = jsonDecode(response.body);
     } catch (_) {
       AppLog.failure(
-        stage: stage.name,
+        stage: logStage,
         statusCode: response.statusCode,
         code: 'json',
       );
@@ -338,7 +341,7 @@ abstract class _UserTransport with MembershipClient {
     }
     if (decoded is! Map<String, dynamic>) {
       AppLog.failure(
-        stage: stage.name,
+        stage: logStage,
         statusCode: response.statusCode,
         code: 'shape',
       );
@@ -350,7 +353,7 @@ abstract class _UserTransport with MembershipClient {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       AppLog.failure(
-        stage: stage.name,
+        stage: logStage,
         statusCode: response.statusCode,
         code: decoded['error_code'] is String
             ? decoded['error_code'] as String

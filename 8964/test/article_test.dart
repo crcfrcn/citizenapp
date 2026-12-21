@@ -20,8 +20,6 @@ import '../../system/test/language.dart';
 import '../../user/test/profile.dart';
 import '../../system/test/sdk.dart';
 import 'package:citizen_square/api.dart' show SquareContentClient;
-import 'package:citizen_user/user.dart' show UserMembershipHost;
-import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

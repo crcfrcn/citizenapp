@@ -2,7 +2,6 @@ import 'package:citizen_system/auth.dart' show ChatDevice;
 import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:citizen_chat/media.dart';
 import 'package:citizen_chat/transport.dart';
@@ -12,6 +11,7 @@ import './runtime.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:fake_async/fake_async.dart';
 import 'package:fixnum/fixnum.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 归并聊天原有回归，保留各来源用例、断言及独立生命周期。 / The original regression testing of the chat is retained, and each source use case, assertions and independent lifecycle are retained.
@@ -298,6 +298,35 @@ void _registerChatConnectionLifecycle() {
     await transport.dispose();
   });
 
+  test('精确 KeyPackage 请求保留设备字段并区分空批次与未登记', () async {
+    final socket = _Socket();
+    final transport = _connection(connector: (_, _) => _ready(socket));
+    addTearDown(transport.dispose);
+    await transport.connect();
+
+    final active = transport.resolveKeyPackages('user-b', deviceId: 'active');
+    await Future<void>.delayed(Duration.zero);
+    expect(socket.sent.single.resolveKeyPackages.deviceId, 'active');
+    expect(socket.sent.single.resolveKeyPackages.limit, 1);
+    socket.receive(ChatFrame()..keyPackageBatch = KeyPackageBatch());
+    expect(await active, isEmpty);
+
+    final inactive = expectLater(
+      transport.resolveKeyPackages('user-b', deviceId: 'inactive'),
+      throwsA(
+        isA<ChatConnectionException>().having(
+          (error) => error.code,
+          'code',
+          'not_found',
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(socket.sent.last.resolveKeyPackages.deviceId, 'inactive');
+    socket.receive(ChatFrame()..failure = Failure(code: 'not_found'));
+    await inactive;
+  });
+
   test('许可截止同时关闭 WSS 和在途 HTTPS，晚响应不能变成成功', () async {
     final socket = _Socket(), http = _Http();
     final transport = _connection(
@@ -361,9 +390,19 @@ void _registerChatConnectionLifecycle() {
     );
     addTearDown(() => directory.delete(recursive: true));
     final file = File('${directory.path}/cipher');
-    await file.writeAsBytes([1, 2, 3]);
-    final hash = crypto.sha256.convert([1, 2, 3]).toString();
+    final bytes = 'Citizen Chat acceptance Q74 / Android to iPhone\n'.codeUnits;
+    expect(bytes, hasLength(48));
+    await file.writeAsBytes(bytes);
+    final hash = crypto.sha256.convert(bytes).toString();
     final http = _Http(), socket = _Socket();
+    final trace = <String>[];
+    final originalPrint = debugPrint;
+    debugPrint = (message, {wrapWidth}) {
+      if (message != null && message.startsWith('[ChatAttachment]')) {
+        trace.add(message);
+      }
+    };
+    addTearDown(() => debugPrint = originalPrint);
     final metadata = <List<int>>[];
     var completed = false, loseReply = true;
     socket.respond = (frame) {
@@ -405,11 +444,19 @@ void _registerChatConnectionLifecycle() {
       attachmentId: 'attachment-a',
       recipientUserIds: ['user-b'],
       cipherFile: file,
-      cipherByteSize: 3,
+      cipherByteSize: bytes.length,
       cipherSha256: hash,
       createdAtMillis: 123,
     );
-    await expectLater(upload(), throwsA(isA<ChatConnectionException>()));
+    await expectLater(
+      upload(),
+      throwsA(isA<ChatConnectionException>().having(
+        (error) => error.code, 'code', 'storage_unavailable',
+      )),
+    );
+    expect(trace, contains(contains('stage=ready ref=')));
+    expect(trace.last, endsWith('code=storage_unavailable'));
+    expect(trace.every((line) => !line.contains('attachment-a') && !line.contains(directory.path)), isTrue);
     expect(
       socket.sent.where((f) => f.whichBody() == ChatFrame_Body.abortAttachment),
       isEmpty,

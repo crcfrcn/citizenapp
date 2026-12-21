@@ -1559,15 +1559,21 @@ class ChatConversationController extends ChangeNotifier
         return;
       }
       final messages = batch.messages;
-      final fingerprint = Object.hashAll(
-        messages.map(
-          (message) => Object.hash(
-            message.messageId,
-            message.direction,
-            message.messageKind,
-            message.deliveryState,
-            message.createdAtMillis,
-            message.plaintext,
+      final fingerprint = Object.hash(
+        mediaLimits.limitForKind(ChatMessageKind.file),
+        mediaLimits.limitForKind(ChatMessageKind.image),
+        mediaLimits.limitForKind(ChatMessageKind.video),
+        mediaLimits.limitForKind(ChatMessageKind.audio),
+        Object.hashAll(
+          messages.map(
+            (message) => Object.hash(
+              message.messageId,
+              message.direction,
+              message.messageKind,
+              message.deliveryState,
+              message.createdAtMillis,
+              message.plaintext,
+            ),
           ),
         ),
       );
@@ -1638,7 +1644,10 @@ class ChatConversationController extends ChangeNotifier
         if (!content.isMedia || attachmentId.isEmpty) {
           continue;
         }
-        if (mediaLimits.exceedsForKind(content.kind, content.byteSize ?? 0)) {
+        if (mediaLimits.exceedsKnownLimit(
+          content.kind,
+          content.byteSize ?? 0,
+        )) {
           continue;
         }
         if (!_resolvedMediaPaths.containsKey(attachmentId)) {

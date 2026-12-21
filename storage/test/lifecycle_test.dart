@@ -186,9 +186,11 @@ void _registerSocial() {
     await SocialIsar.instance.writeTxn<void>((isar) async {
       final checkpoint = social_store.PostCursor()
         ..cidNumber = 'R5-K3P1C1-N9-D4'
+        ..chainId = 'fixture-chain'
+        ..genesisHash = '0x${'11' * 32}'
         ..postId = 'sqp_a'
         ..publishedAt = 1;
-      await isar.collection<social_store.PostCursor>().putByCidNumber(
+      await isar.collection<social_store.PostCursor>().putByCidNumberChainIdGenesisHash(
         checkpoint,
       );
     });
@@ -487,8 +489,11 @@ const _userColumns = <String, Set<String>>{
 };
 const _socialColumns = <String, Set<String>>{
   'reply': {'id', 'cid_number', 'post_id', 'page_data', 'pending_data'},
-  'erase': {'id', 'cid_number', 'post_id', 'job_state'},
+  'erase': {'id', 'cid_number', 'chain_id', 'genesis_hash', 'post_id', 'job_state'},
   'post': {
+    'chain_id',
+    'genesis_hash',
+    'storage_until',
     'id',
     'post_id',
     'cid_number',
@@ -504,6 +509,8 @@ const _socialColumns = <String, Set<String>>{
     'post_state',
   },
   'draft': {
+    'chain_id',
+    'genesis_hash',
     'id',
     'cid_number',
     'draft_id',
@@ -515,7 +522,7 @@ const _socialColumns = <String, Set<String>>{
     'section_data',
     'updated_at',
   },
-  'cursor': {'id', 'cid_number', 'post_id', 'published_at'},
+  'cursor': {'id', 'cid_number', 'chain_id', 'genesis_hash', 'post_id', 'published_at'},
   'cleanup': {
     'id',
     'cid_number',
@@ -552,8 +559,11 @@ const _socialColumns = <String, Set<String>>{
     'media_role',
   },
   'publish': {
+    'storage_until',
     'id',
     'cid_number',
+    'chain_id',
+    'genesis_hash',
     'draft_id',
     'account_id',
     'post_id',
@@ -778,9 +788,11 @@ void _registerIsolation() {
     try {
       await social.SocialIsar.instance
           .writeTxn((db) async {
-            await db.postCursors.putByCidNumber(
+            await db.postCursors.putByCidNumberChainIdGenesisHash(
               social.PostCursor()
                 ..cidNumber = 'synthetic-owner'
+                ..chainId = 'fixture-chain'
+                ..genesisHash = '0x${'11' * 32}'
                 ..postId = 'synthetic-post'
                 ..publishedAt = 1,
             );

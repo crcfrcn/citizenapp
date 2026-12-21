@@ -87,6 +87,28 @@ void _httpTimingTests() {
       expect(lines.join(), isNot(contains(entry.key)));
     }
   });
+  test('只单列推送端点 PUT 的 HTTP 诊断', () async {
+    final lines = <String>[];
+    final client = HttpsOnlyClient(
+      MockClient((_) async => http.Response('{}', 503)),
+    );
+    addTearDown(client.close);
+    final endpoint = Uri.parse('https://www.crcfrcn.com/api/notify/endpoint');
+    await runZoned(
+      () async {
+        await client.put(endpoint, body: canary);
+        await client.delete(endpoint);
+      },
+      zoneSpecification: ZoneSpecification(print: (_, _, _, line) => lines.add(line)),
+    );
+    expect(lines.where((line) => line.endsWith('phase=complete')), [
+      contains('stage=notify_endpoint http=503'),
+      contains('stage=notify http=503'),
+    ]);
+    expect(lines.join(), isNot(contains(canary)));
+    expect(lines.join(), isNot(contains(endpoint.path)));
+  });
+
   final uri = Uri.parse('https://www.crcfrcn.com/api/user/sessions?q=$canary');
   Future<List<String>> capture(Future<void> Function() action) async {
     final lines = <String>[];

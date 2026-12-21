@@ -336,8 +336,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             .ownerUserIdEqualTo(current.userId)
             .findAll();
         for (final item in conversations) {
-          item
-            ..accountId = current.accountId;
+          item.accountId = current.accountId;
           await isar.chatConversationEntitys.put(item);
         }
         final messages = await isar.chatMessageEntitys
@@ -345,8 +344,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             .ownerUserIdEqualTo(current.userId)
             .findAll();
         for (final item in messages) {
-          item
-            ..accountId = current.accountId;
+          item.accountId = current.accountId;
           await isar.chatMessageEntitys.put(item);
         }
         row

@@ -17,12 +17,6 @@ import 'package:citizen_square/publish.dart';
 import 'package:citizen_square/store.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_square/api.dart' show SquareContentClient;
-import 'package:citizen_user/user.dart' show CurrentUserContext;
-import 'package:citizen_user/user.dart' show CitizenServiceGate;
-import 'package:citizen_user/user.dart'
-    show SquareSessionProvider, SquareSessionResolution;
-import 'package:citizen_user/user.dart' show Notify;
-import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';

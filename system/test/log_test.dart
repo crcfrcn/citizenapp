@@ -39,6 +39,22 @@ void main() {
     ]);
   });
 
+  test('设备登记挑战保留超限和过期错误码', () {
+    const codes = ['invalid_device_challenge', 'stale_device_binding'];
+    final lines = <String>[];
+    runZoned(
+      () {
+        for (final code in codes) {
+          AppLog.failure(stage: 'registration', code: code);
+        }
+      },
+      zoneSpecification: ZoneSpecification(print: (_, _, _, line) => lines.add(line)),
+    );
+    expect(lines, [
+      for (final code in codes) '[CitizenFailure] stage=registration http=none code=$code',
+    ]);
+  });
+
   test('身份找回只记录允许的 SDK 方法名', () {
     const methods = [
       'encodeSigningPayload',

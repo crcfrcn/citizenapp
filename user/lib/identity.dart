@@ -7544,7 +7544,10 @@ class CitizenIdentityTransaction {
   }
 
   static BigInt _authorizationExpiry() =>
-      BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000 + 300);
+      BigInt.from(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+            maxQrRequestLifetimeSeconds,
+      );
 
   Future<AppBindingReceipt> bindBackups({
     required String cidNumber,

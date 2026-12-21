@@ -187,7 +187,7 @@ class _FeedVoteQuery extends ProposalQueryService {
       CitizenSystemEvent(
         eventIndex: 0,
         extrinsicIndex: 0,
-        pallet: 'VotingEngine',
+        pallet: 'VoteEngine',
         name: 'ProposalFinalized',
         fields: {'proposal_id': '1', 'status': '3'},
       ),
@@ -1368,7 +1368,7 @@ void main() {
     );
   })();
 
-  test('VotingEngine Proposal 元数据严格按 CID 主体完整解码', () {
+  test('VoteEngine Proposal 元数据严格按 CID 主体完整解码', () {
     const actorCidNumber = 'LN001-CGOVC-000000001-2026';
     const subjectCidNumber = 'LN001-CGOVC-000000002-2026';
     final executionAccountId = List<int>.filled(32, 0x61);
@@ -1501,7 +1501,7 @@ void main() {
     final runtime = await TestSdkBoundary.runtimeContext(
       await rpc.getFinalizedHead(),
     );
-    final key = runtime.storageKey('VotingEngine', 'RoleVoters', [
+    final key = runtime.storageKey('VoteEngine', 'RoleVoters', [
       BigInt.from(7),
       (
         scale: Uint8List.fromList([

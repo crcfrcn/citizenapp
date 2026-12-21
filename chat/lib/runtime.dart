@@ -17,9 +17,6 @@ import 'package:citizen_system/session.dart'
 import 'package:citizen_system/push.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security.dart';
-import 'package:citizen_user/user.dart' show CurrentUserContext;
-import 'package:citizen_user/user.dart' show SquareSessionProvider;
-import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:citizen_wallet/history.dart' show WalletTransferReference;
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:fixnum/fixnum.dart' show Int64;
@@ -1587,13 +1584,21 @@ class ChatRuntime {
     required String userId,
     required String accountId,
   }) async {
-    final account = await _readAccount(expectedAccountId: accountId);
-    if (account.userId != userId) {
-      throw const SquareApiException('当前公民会话不可用');
-    }
-    if (!await _prepareAttachmentAuthorization(account, allowRefresh: true)) {
-      throw const SquareApiException('当前会员附件资格不可用');
-    }
+    await _attachmentStage(null, 'picker_authorization', () async {
+      final account = await _readAccount(expectedAccountId: accountId);
+      if (account.userId != userId) {
+        throw const SquareApiException(
+          '当前公民会话不可用',
+          errorCode: 'invalid_session',
+        );
+      }
+      if (!await _prepareAttachmentAuthorization(account, allowRefresh: true)) {
+        throw const SquareApiException(
+          '当前会员附件资格不可用',
+          errorCode: 'attachment_authorization_unavailable',
+        );
+      }
+    });
   }
 
   Future<bool> canSend(String userId) async {
@@ -1730,6 +1735,8 @@ class ChatRuntime {
   static bool _mediaUploadBusy = false;
   static final Map<String, int> _mediaUploadFailures = <String, int>{};
   static final Map<String, DateTime> _mediaUploadRetryAt = <String, DateTime>{};
+  final _uploadAuthorizations =
+      <(ServiceUserIdentity, String, String, int), Future<bool>>{};
 
   /// 正在下载的入站 encrypted object storage 密文附件。相同账户、会话和 attachmentId 共用一个 Future， / The inbound encrypted object storage password attachment is being downloaded. The same account, session and attachmentId share a Future,
   /// WSS、邮箱补拉、页面恢复和用户点击不得并发重复下载整块密文。 / WSS delivery, mailbox catch-up, page restoration, and user actions must not concurrently download the same complete ciphertext chunk.
@@ -2996,6 +3003,9 @@ class ChatRuntime {
       );
     });
     ChatUsbTiming.record(timingCode, 'queued');
+    if (messageKind == ChatMessageKind.text) {
+      chatMessageTrace(localMessageId, 'pending_ready', 'ok');
+    }
     await onLocalCommitted?.call();
     if (scheduleDelivery) {
       _schedulePendingOutgoing(
@@ -3118,38 +3128,107 @@ class ChatRuntime {
     }
   }
 
+  Future<void> _authorizePendingUpload(ChatRuntimeAccountContext context) async {
+    final account = context.account;
+    Future<bool> prepare(bool refresh) => _prepareAttachmentAuthorization(
+      account,
+      allowRefresh: refresh,
+      expectedDeviceId: context.deviceId,
+      bindingToken: context.bindingToken,
+    );
+    if (await prepare(false)) return;
+
+    // 仅为用户已入队、仍需上传的附件续期。同一账户绑定共用一次请求。
+    final key = (
+      account.userIdentity,
+      account.accountId,
+      context.deviceId,
+      account.hostIndex,
+    );
+    final flight = _uploadAuthorizations.putIfAbsent(key, () {
+      late final Future<bool> task;
+      void release() {
+        if (identical(_uploadAuthorizations[key], task)) {
+          _uploadAuthorizations.remove(key);
+        }
+      }
+      task = prepare(true).then(
+        (allowed) {
+          if (allowed) {
+            release();
+          } else {
+            Timer(const Duration(seconds: 5), release);
+          }
+          return allowed;
+        },
+        onError: (Object error, StackTrace stack) {
+          Timer(const Duration(seconds: 5), release);
+          Error.throwWithStackTrace(error, stack);
+        },
+      );
+      return task;
+    });
+    if (!await flight) {
+      throw StateError('宿主附件授权暂缓');
+    }
+    _ensureActive();
+    await _store.validateBindingFenceToken(context.bindingToken);
+  }
+
   Future<List<ChatDeliveryResult>> sendMedia({
     required String peerUserId,
     required String conversationId,
     required ChatMediaDraft media,
     ChatMediaLocalCommitNotifier? onLocalCommitted,
   }) async {
-    final account = await _readAccount();
-    if (!await _prepareAttachmentAuthorization(account, allowRefresh: true)) {
-      throw StateError('宿主附件授权不可用');
-    }
-    _requireAttachmentSize(media.kind, media.byteSize);
     final attachmentId = _newPendingAttachmentId(
       conversationId,
       DateTime.now().millisecondsSinceEpoch,
     );
-    final bindingToken = await _convergeBindingFence(account);
-    final content = await _prepareEncryptedMedia(
-      bindingToken: bindingToken,
-      conversationId: conversationId,
-      attachmentId: attachmentId,
-      media: media,
-      peerUserId: peerUserId,
+    final account = await _attachmentStage(
+      attachmentId,
+      'send_authorization',
+      () async {
+        final account = await _readAccount();
+        if (!await _prepareAttachmentAuthorization(
+          account,
+          allowRefresh: true,
+        )) {
+          throw StateError('宿主附件授权不可用');
+        }
+        _requireAttachmentSize(media.kind, media.byteSize);
+        return account;
+      },
+    );
+    final bindingToken = await _attachmentStage(
+      attachmentId,
+      'prepare_account',
+      () => _convergeBindingFence(account),
+    );
+    final content = await _attachmentStage(
+      attachmentId,
+      'prepare_media',
+      () => _prepareEncryptedMedia(
+        bindingToken: bindingToken,
+        conversationId: conversationId,
+        attachmentId: attachmentId,
+        media: media,
+        peerUserId: peerUserId,
+      ),
     );
     try {
-      await _savePendingDirectPayload(
-        peerUserId: peerUserId,
-        conversationId: conversationId,
-        messageKind: media.kind,
-        payload: ChatPayloadCodec.encode(content),
-        media: media,
-        onLocalCommitted: onLocalCommitted,
-        scheduleDelivery: false,
+      await _attachmentStage(
+        attachmentId,
+        'local_queue',
+        () => _savePendingDirectPayload(
+          peerUserId: peerUserId,
+          conversationId: conversationId,
+          messageKind: media.kind,
+          payload: ChatPayloadCodec.encode(content),
+          media: media,
+          onLocalCommitted: onLocalCommitted,
+          scheduleDelivery: false,
+        ),
       );
       // 本机消息和待上传密文均已持久成立；网络初始化、encrypted object storage multipart 与 MLS / Local messages and encrypted messages to be uploaded have been permanently established; network initialization, encrypted object storage multipart and MLS
       // 控制消息统一交给后台保序队列，上传失败只保留这一条待重试消息。 / The control message is uniformly handed over to the background sequence queue. If the upload fails, only this message is kept for retry.
@@ -3159,18 +3238,22 @@ class ChatRuntime {
         conversationId: conversationId,
       );
       return const <ChatDeliveryResult>[];
-    } catch (_) {
-      final staged = await _pendingAttachmentUploadFile(
-        bindingToken,
-        conversationId,
-        attachmentId,
-      );
-      await _runBindingFileMutation(bindingToken, () async {
-        if (await staged.exists()) {
-          await staged.delete();
-        }
-      });
-      rethrow;
+    } on Object catch (error, stack) {
+      try {
+        final staged = await _pendingAttachmentUploadFile(
+          bindingToken,
+          conversationId,
+          attachmentId,
+        );
+        await _runBindingFileMutation(bindingToken, () async {
+          if (await staged.exists()) {
+            await staged.delete();
+          }
+        });
+      } on Object catch (cleanupError) {
+        chatAttachmentTrace(attachmentId, 'local_queue_cleanup', error: cleanupError);
+      }
+      Error.throwWithStackTrace(error, stack);
     }
   }
 
@@ -3185,42 +3268,42 @@ class ChatRuntime {
     final account = await _readAccount(
       expectedAccountId: bindingToken.accountId,
     );
-    final context = await _readyContext(account);
+    final context = await _attachmentStage(
+      attachmentId,
+      'media_session',
+      () => _readyContext(account),
+    );
     if (context.bindingToken != bindingToken) {
       await _runBindingFileMutation(bindingToken, () async {});
     }
-    GroupState audience;
-    if (conversationId.startsWith('grp:')) {
-      audience = await context.crypto.groupState(conversationId);
-    } else {
-      final peer = peerUserId;
-      if (peer == null) {
-        throw StateError('附件私聊收件人缺失');
+    final state = await _attachmentStage(attachmentId, 'media_roster', () {
+      if (conversationId.startsWith('grp:')) {
+        return context.crypto.groupState(conversationId);
       }
-      audience = await _ensureDirectGroup(
+      if (peerUserId == null) {
+        throw const ChatConnectionException('recipient_invalid');
+      }
+      return _ensureDirectGroup(
         context,
         conversationId,
-        peer,
+        peerUserId,
         attachmentId,
+        refreshDevices: false,
       );
-    }
+    });
+    final (audience, packages) = await _attachmentStage(
+      attachmentId,
+      'media_key_packages',
+      () => _prepareAttachmentRoster(
+        context,
+        conversationId,
+        peerUserId,
+        attachmentId,
+        state,
+      ),
+    );
     final roster = [...audience.memberIdentities]..sort();
     final self = '${context.account.userId}:${context.deviceId}';
-    final packages = <MlsKeyPackage>[];
-    for (final user in userIdsFromMemberIdentities(roster)) {
-      final available = await _resolveKeyPackages(context, user);
-      for (final member in roster.where(
-        (m) => userIdFromMemberIdentity(m) == user && m != self,
-      )) {
-        final matching = available
-            .where((p) => '${p.userId}:${p.deviceId}' == member)
-            .toList();
-        if (matching.length != 1 || !matching.single.lastResort) {
-          throw StateError('附件当前设备资格已失效');
-        }
-        packages.add(matching.single);
-      }
-    }
     final engine = await _attachmentEngine(
       context,
       requireAudience: () async {
@@ -3233,7 +3316,7 @@ class ChatRuntime {
         if (state.epoch != audience.epoch ||
             jsonEncode([...state.memberIdentities]..sort()) !=
                 jsonEncode(roster)) {
-          throw StateError('附件创建期间聊天名册已变化');
+          throw const _AttachmentAudienceChanged();
         }
       },
     );
@@ -3248,32 +3331,36 @@ class ChatRuntime {
         final root = await _attachmentDirectoryForToken(bindingToken);
         await root.create(recursive: true);
       });
-      final content = await engine.seal(
-        attachmentId: attachmentId,
-        byteSize: media.byteSize,
-        source: File(media.sourcePath),
-        target: target,
-        members: roster,
-        keyPackages: packages,
-        contentBuilder: (d) => ChatContent.media(
-          kind: media.kind,
+      final content = await _attachmentStage(
+        attachmentId,
+        'media_seal',
+        () => engine.seal(
           attachmentId: attachmentId,
-          fileName: media.fileName,
-          mime: media.contentType,
           byteSize: media.byteSize,
-          width: media.width,
-          height: media.height,
-          durationMs: media.durationMs,
-          blurhash: media.blurhash,
-          attachmentChatEpoch: audience.epoch,
-          attachmentGroupId: d.groupId,
-          attachmentWelcome: base64UrlEncode(d.welcome).replaceAll('=', ''),
-          attachmentMemberIdentities: d.members,
-          senderIdentity: d.sender,
-          attachmentChunkCount: d.chunkCount,
-          plainSha256: d.plainSha256,
-          cipherByteSize: d.cipherByteSize,
-          cipherSha256: d.cipherSha256,
+          source: File(media.sourcePath),
+          target: target,
+          members: roster,
+          keyPackages: packages,
+          contentBuilder: (d) => ChatContent.media(
+            kind: media.kind,
+            attachmentId: attachmentId,
+            fileName: media.fileName,
+            mime: media.contentType,
+            byteSize: media.byteSize,
+            width: media.width,
+            height: media.height,
+            durationMs: media.durationMs,
+            blurhash: media.blurhash,
+            attachmentChatEpoch: audience.epoch,
+            attachmentGroupId: d.groupId,
+            attachmentWelcome: base64UrlEncode(d.welcome).replaceAll('=', ''),
+            attachmentMemberIdentities: d.members,
+            senderIdentity: d.sender,
+            attachmentChunkCount: d.chunkCount,
+            plainSha256: d.plainSha256,
+            cipherByteSize: d.cipherByteSize,
+            cipherSha256: d.cipherSha256,
+          ),
         ),
       );
       // 长处理结束后再核验；拒绝仍进入原MLS abort及临时文件清理分支。 / After the long processing, it will be verified; if you refuse, you will still enter the original MLS abort and temporary document cleaning branch.
@@ -3313,6 +3400,121 @@ class ChatRuntime {
     }
   });
 
+  Future<(GroupState, List<MlsKeyPackage>)> _prepareAttachmentRoster(
+    ChatRuntimeAccountContext context,
+    String conversationId,
+    String? peer,
+    String attachmentId,
+    GroupState state,
+  ) async {
+    final self = '${context.account.userId}:${context.deviceId}';
+    final recipients = membersFromMemberIdentities(
+      state.memberIdentities.where((member) => member != self),
+    );
+    final packages = <MlsKeyPackage>[];
+    final inactive = <String>[];
+    for (final user in recipients.map((member) => member.userId).toSet()) {
+      final available = {
+        for (final package in await _resolveKeyPackages(
+          context,
+          user,
+          allowEmpty: true,
+        ))
+          package.deviceId: package,
+      };
+      for (final member in recipients.where(
+        (member) => member.userId == user,
+      )) {
+        final package = available[member.deviceId];
+        if (package != null) {
+          packages.add(package);
+          continue;
+        }
+        if (peer == null) {
+          throw const ChatConnectionException('key_package_unavailable');
+        }
+        // 批量缺包可能是过期或字节预算，只有指定设备的明确回执才允许移除。
+        try {
+          packages.add(
+            (await _resolveKeyPackages(
+              context,
+              user,
+              deviceId: member.deviceId,
+            )).single,
+          );
+        } on ChatConnectionException catch (error) {
+          chatAttachmentTrace(attachmentId, 'media_device', error: error);
+          if (error.code != 'not_found') rethrow;
+          inactive.add(member.wireValue);
+        }
+      }
+    }
+    if (peer != null && !packages.any((package) => package.userId == peer)) {
+      throw const ChatConnectionException('key_package_unavailable');
+    }
+    if (inactive.isEmpty) return (state, packages);
+
+    final updated = await _attachmentStage(
+      attachmentId,
+      'media_roster_commit',
+      () async {
+        final current = await context.crypto.groupState(state.groupId);
+        if (current.epoch != state.epoch ||
+            !setEquals(
+              current.memberIdentities.toSet(),
+              state.memberIdentities.toSet(),
+            )) {
+          throw const _AttachmentAudienceChanged();
+        }
+        final operation = _attachmentRosterOperation(state);
+        var pending = await _pendingDirectCommit(context, operation);
+        final stagedHere = pending == null;
+        if (pending == null) {
+          await context.crypto.withMessage(
+            operation,
+            () => context.crypto.removeMembers(state.groupId, inactive..sort()),
+          );
+          pending = await _pendingDirectCommit(context, operation);
+        }
+        if (pending == null) {
+          throw const ChatConnectionException('commit_receipt_missing');
+        }
+        if (pending['epoch'] != state.epoch ||
+            !setEquals(
+              (pending['prior_member_identities'] as List)
+                  .cast<String>()
+                  .toSet(),
+              state.memberIdentities.toSet(),
+            )) {
+          if (stagedHere) {
+            await context.crypto.settlePendingCommit(
+              operation,
+              accepted: false,
+            );
+            await context.crypto.acknowledgeMessage(operation);
+          }
+          throw const _AttachmentAudienceChanged();
+        }
+        final result = await _submitDirectCommit(
+          context,
+          conversationId,
+          operation,
+          pending,
+        );
+        final expected = {
+          self,
+          for (final package in packages)
+            '${package.userId}:${package.deviceId}',
+        };
+        if (!setEquals(result.memberIdentities.toSet(), expected)) {
+          throw const _AttachmentAudienceChanged();
+        }
+        return result;
+      },
+    );
+    return (updated, packages);
+  }
+
   Future<MlsAttachment> _attachmentEngine(
     ChatRuntimeAccountContext context, {
     Future<void> Function()? requireAudience,
@@ -3351,8 +3553,13 @@ class ChatRuntime {
       throw const _AttachmentAudienceChanged();
     }
     final self = '${context.account.userId}:${context.deviceId}';
+    final direct = conversationId.startsWith('dm:');
     for (final user in userIdsFromMemberIdentities(members)) {
-      final packages = await _resolveKeyPackages(context, user);
+      final packages = await _resolveKeyPackages(
+        context,
+        user,
+        allowEmpty: direct,
+      );
       for (final member in members.where(
         (m) => m != self && userIdFromMemberIdentity(m) == user,
       )) {
@@ -3362,7 +3569,22 @@ class ChatRuntime {
                 )
                 .length !=
             1) {
-          throw const _AttachmentAudienceChanged();
+          if (!direct) {
+            throw const _AttachmentAudienceChanged();
+          }
+          try {
+            // 分块完成后仍复核固定收件范围；批量截断不代表设备已失效。
+            await _resolveKeyPackages(
+              context,
+              user,
+              deviceId: MlsMemberIdentity.parse(member).deviceId,
+            );
+          } on ChatConnectionException catch (error) {
+            if (error.code == 'not_found') {
+              throw const _AttachmentAudienceChanged();
+            }
+            rethrow;
+          }
         }
       }
     }
@@ -3630,19 +3852,26 @@ class ChatRuntime {
 
   Future<List<MlsKeyPackage>> _resolveKeyPackages(
     ChatRuntimeAccountContext context,
-    String targetUserId,
-  ) async {
-    final resolved = await context.transport.resolveKeyPackages(targetUserId);
+    String targetUserId, {
+    String? deviceId,
+    bool allowEmpty = false,
+  }) async {
+    final resolved = await context.transport.resolveKeyPackages(
+      targetUserId,
+      deviceId: deviceId,
+    );
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (resolved.isEmpty ||
+    if ((!allowEmpty && resolved.isEmpty) ||
+        (deviceId != null && resolved.length > 1) ||
         resolved.any(
           (keyPackage) =>
               keyPackage.userId != targetUserId ||
+              (deviceId != null && keyPackage.deviceId != deviceId) ||
               keyPackage.notBeforeMillis >= now ||
               keyPackage.notAfterMillis <= now ||
               !keyPackage.lastResort,
         )) {
-      throw StateError('聊天服务模块返回的 KeyPackage 当前不可用');
+      throw const ChatConnectionException('key_package_unavailable');
     }
     return resolved;
   }
@@ -3724,25 +3953,7 @@ class ChatRuntime {
         }
         return Map<String, String>.unmodifiable(paths);
       });
-      // 控制消息已经是本机真值；缓存缺失的附件在独立任务中补取，不能挡住本次文字首屏。 / The control message is already the real value of the machine; the missing cached attachments are made up in the independent task, which cannot block the first screen of this text.
-      for (final content in contents) {
-        final attachmentId = content.attachmentId ?? '';
-        if (content.isMedia &&
-            attachmentId.isNotEmpty &&
-            !paths.containsKey(attachmentId)) {
-          unawaited(
-            _readyContext(account)
-                .then<void>((context) {
-                  _scheduleIncomingCloudAttachment(
-                    context,
-                    conversationId,
-                    content,
-                  );
-                })
-                .catchError((Object _) {}),
-          );
-        }
-      }
+      // 进页只解析本机路径。入站事件负责自动补取，用户点原附件可主动重试。
       return paths;
     } catch (_) {
       return const <String, String>{};
@@ -3976,13 +4187,24 @@ class ChatRuntime {
     late final Future<int> flight;
     flight =
         (() async {
-          if (hub.stopPhysical == null) {
-            if (!await _ensureRealtimeHubConnected(hub)) {
-              throw const ChatConnectionException('realtime_reconnecting');
+          final dispatchId =
+              '${identityHashCode(hub)}:${DateTime.now().microsecondsSinceEpoch}';
+          chatMessageTrace(dispatchId, 'session_prepare_start', 'ok');
+          late final ChatRuntimeAccountContext context;
+          try {
+            if (hub.stopPhysical == null) {
+              if (!await _ensureRealtimeHubConnected(hub)) {
+                throw const ChatConnectionException('realtime_reconnecting');
+              }
             }
+            context = await _readyContext(account);
+          } catch (error) {
+            chatMessageTrace(dispatchId, 'session_prepare_end', chatDiagnosticCode(error));
+            rethrow;
           }
+          chatMessageTrace(dispatchId, 'session_prepare_end', 'ok');
           // 一个账户只有一个真实出站编排，各会话的失败在转换内部隔离。 / An account has only one real outbound arrangement, and the failure of each session is isolated in the conversion.
-          return _flushOutgoing(await _readyContext(account));
+          return _flushOutgoing(context, dispatchId);
         })().whenComplete(() async {
           if (identical(hub.outgoing, flight)) {
             hub.outgoing = null;
@@ -4034,13 +4256,17 @@ class ChatRuntime {
     }
   }
 
-  Future<int> _flushOutgoing(ChatRuntimeAccountContext context) =>
-      _outboundDeliveryGate.run(context.account.accountId, () async {
-        var failed = await _flushPendingOutgoing(context);
+  Future<int> _flushOutgoing(ChatRuntimeAccountContext context, String dispatchId) {
+    chatMessageTrace(dispatchId, 'gate_requested', 'ok');
+    return _outboundDeliveryGate.run(context.account.accountId, () async {
+        chatMessageTrace(dispatchId, 'gate_entered', 'ok');
+        var pendingError = await _flushPendingOutgoing(context, dispatchId);
         var delivery = await _retryQueuedMessages(context);
         if (delivery.requeued) {
-          final recovered = await _flushPendingOutgoing(context);
-          failed = failed || recovered;
+          final recovered = await _flushPendingOutgoing(context, dispatchId);
+          if (pendingError == null || pendingError == 'outbound_retry_required') {
+            pendingError = recovered ?? pendingError;
+          }
           final retry = await _retryQueuedMessages(context);
           delivery = (
             sent: delivery.sent + retry.sent,
@@ -4052,13 +4278,16 @@ class ChatRuntime {
         if (hub != null) {
           await _notifyRealtimeHub(hub);
         }
-        if (failed || delivery.errorCode != null) {
+        if (pendingError != null || delivery.errorCode != null) {
           throw ChatConnectionException(
-            delivery.errorCode ?? 'outbound_retry_required',
+            pendingError == 'outbound_retry_required'
+                ? delivery.errorCode ?? pendingError!
+                : pendingError ?? delivery.errorCode!,
           );
         }
         return delivery.sent;
       });
+  }
 
   /// 把本机系统保护存储中的待发送行按会话顺序转换为正式 MLS Message。 / Convert the pending lines in the native system protection storage to the official MLS Message in the order of the session.
   ///
@@ -4066,11 +4295,14 @@ class ChatRuntime {
   /// 上传缓慢的图片会把同会话后续文字、表情和贴纸全部堵在本机 pending。附件 / Uploading pictures slowly will block all the follow-up text, expressions and stickers of the same conversation in this machine pending. Attachment
   /// 上传完成后重新进入本方法生成控制 Message，所有 MLS 状态改写仍只发生在 / After the upload is completed, re-enter this method to generate control Message, and all MLS state rewriting still only occurs in
   /// 会话门闩内。群聊保持严格顺序，不越过尚未上传的媒体。 / Inside the conversation latch. Group chats maintain a strict order and do not cross the media that has not been uploaded.
-  Future<bool> _flushPendingOutgoing(ChatRuntimeAccountContext context) async {
+  Future<String?> _flushPendingOutgoing(
+    ChatRuntimeAccountContext context,
+    String dispatchId,
+  ) async {
     // FCM 后台 isolate 只补拉、验密、落库和通知；出站队列只属于前台主 / The FCM background isolate only catches up, verifies and decrypts, persists messages, and sends notifications; the outbound queue belongs exclusively to the foreground main
     // isolate。禁止推送唤醒后重复 prepare/abort 同一附件。 / Isolate. It is forbidden to repeat the same prepare/abort attachment after waking up.
     if (_receiveOnly) {
-      return false;
+      return null;
     }
     final pending = await _store.readPendingOutgoingMessages(
       bindingToken: context.bindingToken,
@@ -4081,6 +4313,7 @@ class ChatRuntime {
     final failedConversations = <String>{};
     Future<bool>? transferAuthorization;
     var retryNeeded = false;
+    String? firstError;
     for (final item in pending) {
       if (failedConversations.contains(item.conversationId)) {
         continue;
@@ -4103,23 +4336,6 @@ class ChatRuntime {
           continue;
         }
         if (content.isMedia) {
-          final allowed = await _prepareAttachmentAuthorization(
-            context.account,
-            allowRefresh: false,
-            expectedDeviceId: context.deviceId,
-            bindingToken: context.bindingToken,
-          );
-          if (!allowed) {
-            retryNeeded = true;
-            // 未知/到期只暂缓；不新增刷新、退避或丢弃待发密文。 / Unknown/expiration only suspended; no new refresh, retreat or discard pending cipertext.
-            if (item.conversationId.startsWith('grp:')) {
-              failedConversations.add(item.conversationId);
-            }
-            continue;
-          }
-          _requireAttachmentSize(content.kind, content.byteSize);
-        }
-        if (!item.conversationId.startsWith('grp:') && content.isMedia) {
           final attachmentId = content.attachmentId ?? '';
           if (attachmentId.isEmpty) {
             failedConversations.add(item.conversationId);
@@ -4130,13 +4346,16 @@ class ChatRuntime {
             item.conversationId,
             attachmentId,
           );
-          if (!await uploaded.exists()) {
+          if (!item.conversationId.startsWith('grp:') && !await uploaded.exists()) {
             retryNeeded = true;
             _schedulePendingMediaUpload(context, item, content);
-            // 直聊 Application 也是 OpenMLS 密文；附件上传不持有 MLS 门闩，后续 / Direct chat Application is also an OpenMLS cidtext; attachment upload does not hold MLS latch, follow-up
-            // 消息可立即生成 Message，展示顺序仍由原始 createdAtMillis 恢复。 / Messages can be generated immediately, and the display order is still restored by the original createdAtMillis.
+            // 直聊附件在后台续期和上传，后续消息仍可生成 MLS 密文。
             continue;
           }
+        }
+        if (item.messageKind == ChatMessageKind.text) {
+          chatMessageTrace(item.localMessageId, 'pending_selected', 'ok',
+              dispatchId: dispatchId);
         }
         await _sendPendingOutgoing(context, item);
       } on Object catch (error) {
@@ -4154,14 +4373,14 @@ class ChatRuntime {
           await _discardPendingAttachment(context, item);
           continue;
         }
-        debugPrint(
-          '[ChatTrace] direction=outbound stage=message '
-          'code=${chatDiagnosticCode(error)}',
-        );
+        final code = chatDiagnosticCode(error);
+        firstError ??= code;
+        chatMessageTrace(item.localMessageId, 'prepare_failed', code);
         failedConversations.add(item.conversationId);
       }
     }
-    return retryNeeded || failedConversations.isNotEmpty;
+    return firstError ??
+        (retryNeeded || failedConversations.isNotEmpty ? 'outbound_retry_required' : null);
   }
 
   Future<void> _expirePendingOutgoing(
@@ -4245,6 +4464,13 @@ class ChatRuntime {
       }).catchError((Object error) async {
         _mediaBytesInFlight.remove(attachmentId);
         _mediaUploadBusy = false;
+        if (!_mediaUploadFailures.containsKey(attachmentId)) {
+          chatAttachmentTrace(
+            attachmentId,
+            'first_upload_failure',
+            error: error,
+          );
+        }
         if (error is _AttachmentAudienceChanged) {
           await _discardPendingAttachment(context, pending);
           return;
@@ -4294,17 +4520,6 @@ class ChatRuntime {
     ChatPendingOutgoingMessage pending,
     ChatContent content,
   ) async {
-    if (!await _prepareAttachmentAuthorization(
-      context.account,
-      allowRefresh: false,
-      expectedDeviceId: context.deviceId,
-      bindingToken: context.bindingToken,
-    )) {
-      throw StateError('宿主附件授权暂缓');
-    }
-    if (true) {
-      _requireAttachmentSize(content.kind, content.byteSize);
-    }
     final attachmentId = content.attachmentId ?? '';
     final cipherByteSize = content.cipherByteSize ?? -1;
     final cipherSha256 = content.cipherSha256 ?? '';
@@ -4329,20 +4544,11 @@ class ChatRuntime {
       );
       return;
     }
-    if (!await staged.exists() || await staged.length() != cipherByteSize) {
-      throw StateError('Chat 本地待上传附件密文缺失');
-    }
     try {
-      if (!await _prepareAttachmentAuthorization(
-        context.account,
-        allowRefresh: false,
-        expectedDeviceId: context.deviceId,
-        bindingToken: context.bindingToken,
-      )) {
-        throw StateError('宿主附件授权暂缓');
-      }
-      if (true) {
-        _requireAttachmentSize(content.kind, content.byteSize);
+      await _authorizePendingUpload(context);
+      _requireAttachmentSize(content.kind, content.byteSize);
+      if (!await staged.exists() || await staged.length() != cipherByteSize) {
+        throw StateError('Chat 本地待上传附件密文缺失');
       }
       await context.transport.uploadEncryptedAttachment(
         attachmentId: attachmentId,
@@ -4412,14 +4618,9 @@ class ChatRuntime {
         .convert(utf8.encode('commit:$conversationId:$messageId'))
         .toString();
     final bound = await _readDirectGroup(context, conversationId);
-    final records = await crypto.pendingMessageResults(operation);
-    Map<String, dynamic>? staged;
-    for (final entry in records) {
-      final result = (entry['result'] as Map).cast<String, dynamic>();
-      if (result['commit_wire_hex'] is String &&
-          result['commit_accepted'] != false) {
-        staged = result;
-      }
+    var staged = await _pendingDirectCommit(context, operation);
+    if (staged?['commit_accepted'] == false) {
+      staged = null;
     }
     var local = bound.isEmpty ? null : mlsGroupId(bound);
     if (staged != null && local != null && staged['group_id'] != local) {
@@ -4445,6 +4646,22 @@ class ChatRuntime {
           );
         }
       }
+      if (state != null) {
+        // 只续投此前已核实设备资格的原移除 Commit。无待确认回执时不请求服务端。
+        final rosterOperation = _attachmentRosterOperation(state);
+        final rosterCommit = await _pendingDirectCommit(
+          context,
+          rosterOperation,
+        );
+        if (rosterCommit != null && rosterCommit['commit_accepted'] != false) {
+          state = await _submitDirectCommit(
+            context,
+            conversationId,
+            rosterOperation,
+            rosterCommit,
+          );
+        }
+      }
       local = state?.groupId;
       if (state != null && !refreshDevices) return state;
       final existing = state?.memberIdentities.toSet() ?? const <String>{};
@@ -4466,17 +4683,42 @@ class ChatRuntime {
         final group = local ?? (await crypto.createGroup('')).groupId;
         await crypto.addMembers(group, packages);
       });
-      final saved = await crypto.pendingMessageResults(operation);
-      staged = saved
-          .map((entry) => (entry['result'] as Map).cast<String, dynamic>())
-          .singleWhere((result) => result['commit_wire_hex'] is String);
+      staged = await _pendingDirectCommit(context, operation);
     }
-    final pending = staged;
+    if (staged == null) {
+      throw const ChatConnectionException('commit_receipt_missing');
+    }
+    return _submitDirectCommit(context, conversationId, operation, staged);
+  }
+
+  String _attachmentRosterOperation(GroupState state) => crypto_hash.sha256
+      .convert(utf8.encode('attachment-roster:${state.groupId}:${state.epoch}'))
+      .toString();
+
+  Future<Map<String, dynamic>?> _pendingDirectCommit(
+    ChatRuntimeAccountContext context,
+    String operation,
+  ) async =>
+      (await context.crypto.pendingMessageResults(operation))
+          .map((entry) => (entry['result'] as Map).cast<String, dynamic>())
+          .where((result) => result['commit_wire_hex'] is String)
+          .firstOrNull;
+
+  Future<GroupState> _submitDirectCommit(
+    ChatRuntimeAccountContext context,
+    String conversationId,
+    String operation,
+    Map<String, dynamic> pending,
+  ) async {
+    if (pending['commit_accepted'] == false) {
+      throw const ChatConnectionException('commit_conflict');
+    }
+    final crypto = context.crypto;
     final id = pending['group_id'] as String;
     final groupBytes = mlsGroupIdBytes(id);
     if (pending['commit_accepted'] != true) {
       try {
-        await transport.submitCommit(
+        await context.transport.submitCommit(
           _directCommit(context, conversationId, operation, pending),
         );
       } on ChatConnectionException catch (error) {
@@ -4503,6 +4745,7 @@ class ChatRuntime {
   ) {
     final group = mlsGroupIdBytes(pending['group_id'] as String);
     final commit = _wireFromHex(pending['commit_wire_hex'] as String);
+    final welcome = pending['welcome_wire_hex'] as String?;
     return SubmitCommit(
       conversationId: conversationId,
       groupId: group,
@@ -4519,8 +4762,10 @@ class ChatRuntime {
         commit: commit,
         priorMembers: (pending['prior_member_identities'] as List)
             .cast<String>(),
-        welcome: _wireFromHex(pending['welcome_wire_hex'] as String),
-        invitees: (pending['welcome_member_identities'] as List).cast<String>(),
+        welcome: welcome == null ? null : _wireFromHex(welcome),
+        invitees:
+            (pending['welcome_member_identities'] as List?)?.cast<String>() ??
+            const [],
       ),
     );
   }
@@ -4662,15 +4907,29 @@ class ChatRuntime {
       await _sendPendingGroupAttachment(context, pending, content);
       return;
     }
-    await _ensureDirectGroup(
-      context,
-      pending.conversationId,
-      pending.recipientUserId,
-      pending.localMessageId,
-      refreshDevices:
-          !content.isMedia &&
-          !context._checkedDirectDevices.contains(pending.conversationId),
-    );
+    final traceText = content.kind == ChatMessageKind.text;
+    if (traceText) {
+      chatMessageTrace(pending.localMessageId, 'group_prepare_start', 'ok');
+    }
+    try {
+      await _ensureDirectGroup(
+        context,
+        pending.conversationId,
+        pending.recipientUserId,
+        pending.localMessageId,
+        refreshDevices:
+            !content.isMedia &&
+            !context._checkedDirectDevices.contains(pending.conversationId),
+      );
+    } catch (error) {
+      if (traceText) {
+        chatMessageTrace(pending.localMessageId, 'group_prepare_end', chatDiagnosticCode(error));
+      }
+      rethrow;
+    }
+    if (traceText) {
+      chatMessageTrace(pending.localMessageId, 'group_prepare_end', 'ok');
+    }
     final flow = _messageFlow(
       context,
       scheduleDelivery: false,
@@ -4753,14 +5012,18 @@ class ChatRuntime {
         content,
       );
     }
-    await flow.sendMediaControl(
-      conversationId: pending.conversationId,
-      senderUserId: context.account.userId,
-      recipientUserId: pending.recipientUserId,
-      senderDeviceId: context.deviceId,
-      media: content,
-      pendingLocalMessageId: pending.localMessageId,
-      createdAtMillis: pending.createdAtMillis,
+    await _attachmentStage(
+      attachmentId,
+      'control_queue',
+      () => flow.sendMediaControl(
+        conversationId: pending.conversationId,
+        senderUserId: context.account.userId,
+        recipientUserId: pending.recipientUserId,
+        senderDeviceId: context.deviceId,
+        media: content,
+        pendingLocalMessageId: pending.localMessageId,
+        createdAtMillis: pending.createdAtMillis,
+      ),
     );
     await _runBindingFileMutation(context.bindingToken, () async {
       if (await uploaded.exists()) {
@@ -4774,24 +5037,12 @@ class ChatRuntime {
     ChatPendingOutgoingMessage pending,
     ChatContent content,
   ) async {
-    if (!await _prepareAttachmentAuthorization(
-      context.account,
-      allowRefresh: false,
-      expectedDeviceId: context.deviceId,
-      bindingToken: context.bindingToken,
-    )) {
-      throw StateError('宿主附件授权暂缓');
-    }
-    if (true) {
-      _requireAttachmentSize(content.kind, content.byteSize);
-    }
     final attachmentId = content.attachmentId ?? '';
     final cipherByteSize = content.cipherByteSize ?? -1;
     final cipherSha256 = content.cipherSha256 ?? '';
     if (attachmentId.isEmpty || cipherByteSize < 1 || cipherSha256.isEmpty) {
       throw StateError('Chat 群待发送附件密文元数据无效');
     }
-    final flow = _groupFlow(context);
     final recipients = _attachmentRecipientUserIds(content);
     final staged = await _pendingAttachmentUploadFile(
       context.bindingToken,
@@ -4804,21 +5055,12 @@ class ChatRuntime {
       attachmentId,
     );
     if (!await uploaded.exists()) {
+      await _authorizePendingUpload(context);
+      _requireAttachmentSize(content.kind, content.byteSize);
       if (!await staged.exists() || await staged.length() != cipherByteSize) {
         throw StateError('Chat 群待上传附件密文缺失');
       }
       try {
-        if (!await _prepareAttachmentAuthorization(
-          context.account,
-          allowRefresh: false,
-          expectedDeviceId: context.deviceId,
-          bindingToken: context.bindingToken,
-        )) {
-          throw StateError('宿主附件授权暂缓');
-        }
-        if (true) {
-          _requireAttachmentSize(content.kind, content.byteSize);
-        }
         await context.transport.uploadEncryptedAttachment(
           attachmentId: attachmentId,
           recipientUserIds: recipients,
@@ -4858,7 +5100,7 @@ class ChatRuntime {
         content,
       );
     }
-    await flow.sendGroupAttachmentControl(
+    await _groupFlow(context).sendGroupAttachmentControl(
       groupId: pending.conversationId,
       senderUserId: context.account.userId,
       senderDeviceId: context.deviceId,
@@ -4921,6 +5163,7 @@ class ChatRuntime {
       try {
         final timingCode = ChatUsbTiming.wireCode(item.messageId);
         ChatUsbTiming.record(timingCode, 'outbound');
+        chatMessageTrace(item.messageId, 'outbound', 'ok');
         final result = await context.transport.sendEncryptedMessage(
           messageId: item.messageId,
           messageBytes: item.messageBytes,
@@ -4928,6 +5171,12 @@ class ChatRuntime {
           recipientDeviceId: message.recipientDeviceId,
         );
         ChatUsbTiming.record(timingCode, 'reply', result: result.state.name);
+        chatMessageTrace(
+          item.messageId,
+          'reply',
+          result.errorMessage ?? (result.state == ChatMessageDeliveryState.sent
+              ? 'ok' : 'outbound_retry_required'),
+        );
         if (result.errorMessage == 'group_superseded') {
           superseded.add(message);
           continue;
@@ -4946,10 +5195,9 @@ class ChatRuntime {
           failedGroups.add(group);
         }
       } on Object catch (error) {
-        debugPrint(
-          '[ChatTrace] direction=outbound stage=delivery code=${chatDiagnosticCode(error)}',
-        );
-        errorCode ??= chatDiagnosticCode(error);
+        final code = chatDiagnosticCode(error);
+        chatMessageTrace(item.messageId, 'delivery_failed', code);
+        errorCode ??= code;
         failedGroups.add(group);
       }
     }
@@ -6225,7 +6473,7 @@ class ChatRuntime {
         content,
         messageId: messageId,
       ).catchError((Object _) {
-        // 四次有界重试仍失败后保留本地控制消息；页面恢复或用户点击会再次补取。 / Keep the local control message after four bounded retrys still fail; the page is restored or the user's click will be retrieved again.
+        // 有界重试耗尽后保留本地控制消息，等待用户点原附件重试。
       }),
     );
   }
@@ -6274,12 +6522,16 @@ class ChatRuntime {
                 content,
                 messageId: messageId,
               );
+              chatAttachmentTrace(attachmentId, 'received_attachment');
               final hub = _realtimeHubs[context.account.accountId];
               if (hub != null && !hub.closed) {
                 await _notifyRealtimeHub(hub);
               }
               return;
             } catch (error) {
+              if (lastError == null) {
+                chatAttachmentTrace(attachmentId, 'first_download_failure', error: error);
+              }
               lastError = error;
             }
           }
@@ -6752,6 +7004,62 @@ String _newPendingAttachmentId(String conversationId, int millis) =>
     // 附件ID遵守原MLS及HTTP字符合同；会话隔离仍由存储和授权上下文承担。 / The attachment ID complies with the original MLS and HTTP character contract; session isolation is still borne by the storage and authorization context.
     'attachment_${millis}_${_newNonce()}';
 
+Future<T> _attachmentStage<T>(
+  String? id,
+  String stage,
+  Future<T> Function() action,
+) async {
+  try {
+    final result = await action();
+    chatAttachmentTrace(id, stage);
+    return result;
+  } on Object catch (error) {
+    chatAttachmentTrace(id, stage, error: error);
+    rethrow;
+  }
+}
+
+/// 仅记录附件随机引用、固定阶段和协议错误码，不输出路径或异常正文。
+void chatAttachmentTrace(
+  String? id,
+  String stage, {
+  Object? error,
+  String? code,
+  int? status,
+}) {
+  final reference = id == null || id.isEmpty
+      ? '-'
+      : crypto_hash.sha256.convert(utf8.encode(id)).toString().substring(0, 12);
+  final raw =
+      code ??
+      switch (error) {
+        null => 'ok',
+        _AttachmentAudienceChanged() => 'attachment_audience_changed',
+        TimeoutException() => 'timeout',
+        FileSystemException() => 'filesystem_error',
+        ChatMediaTooLargeException() => 'attachment_size_limit',
+        StateError(message: '宿主附件授权不可用' || '宿主附件授权暂缓') =>
+          'attachment_authorization_unavailable',
+        StateError(message: 'Chat 本地待上传附件密文缺失') => 'attachment_cipher_missing',
+        SquareApiException(errorCode: final value?)
+            when const {
+              'resource_rules_unknown',
+              'attachment_authorization_unavailable',
+              'attachment_membergate_required',
+              'storage_unavailable',
+            }.contains(value) =>
+          value,
+        _ => chatDiagnosticCode(error),
+      };
+  final safe = RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(raw)
+      ? raw
+      : 'operation_failed';
+  debugPrint(
+    '[ChatAttachment] side=app stage=$stage ref=$reference code=$safe'
+    '${status == null ? '' : ' http=$status'}',
+  );
+}
+
 String _newNonce() {
   final random = Random.secure();
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -6823,6 +7131,9 @@ final class ChatException implements Exception {
 
 /// 聊天诊断只输出已知固定码；底层动态异常、正文和凭证不进入日志。 / Chat diagnosis only outputs known fixed codes; underlying dynamic anomalies, body and credentials do not enter the log.
 String chatDiagnosticCode(Object error) {
+  if (error is StateError && error.message == '宿主附件授权暂缓') {
+    return 'attachment_authorization_unavailable';
+  }
   if (error is MlsException) {
     return error.diagnosticCode;
   }

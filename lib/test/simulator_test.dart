@@ -1,5 +1,4 @@
 import 'package:citizen_user/user.dart';
-import 'package:citizen_user/user.dart' show UserMembershipHost;
 // 保留显式设备测试选组入口。 / Keep the explicit device test group selection entrance.
 
 import 'package:flutter_test/flutter_test.dart';

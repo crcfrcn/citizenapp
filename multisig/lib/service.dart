@@ -411,7 +411,7 @@ class MultisigTransferService {
   /// 返回 null 表示链上不存在该展示号(理论上不应该发生 — 创建提案时 / Returning null means that the display number does not exist on the chain (in theory, it should not happen - when creating a proposal
   /// 同事务一定写入)。 / must be written in the same transaction).
   Future<ProposalDisplayMeta?> fetchProposalDisplayId(BigInt proposalId) async {
-    final data = await _fetchStorage('VotingEngine', 'ProposalDisplayId', [
+    final data = await _fetchStorage('VoteEngine', 'ProposalDisplayId', [
       proposalId,
     ]);
     if (data == null || data.length != 12) return null;
@@ -432,7 +432,7 @@ class MultisigTransferService {
     final keyHexList = proposalIds
         .map(
           (id) =>
-              '0x${_hexEncode(runtime.storageKey('VotingEngine', 'ProposalDisplayId', [id]))}',
+              '0x${_hexEncode(runtime.storageKey('VoteEngine', 'ProposalDisplayId', [id]))}',
         )
         .toList();
     final batchResult = await _fetchStorageBatch(runtime.block, keyHexList);
@@ -457,7 +457,7 @@ class MultisigTransferService {
     CitizenRuntimeContext runtime,
     int year,
   ) async {
-    final prefix = runtime.storageKey('VotingEngine', 'ProposalsByYear', [
+    final prefix = runtime.storageKey('VoteEngine', 'ProposalsByYear', [
       year,
     ]);
     final keys = await _getStorageKeysPaged(runtime.block, prefix);
@@ -607,7 +607,7 @@ class MultisigTransferService {
         cachedMetas[id] = cached;
       } else {
         final context = runtime ??= await _finalizedRuntime();
-        final keyBytes = context.storageKey('VotingEngine', 'Proposals', [id]);
+        final keyBytes = context.storageKey('VoteEngine', 'Proposals', [id]);
         uncachedMetaKeys.add('0x${_hexEncode(keyBytes)}');
         uncachedMetaIds.add(id);
       }
@@ -676,7 +676,7 @@ class MultisigTransferService {
         }
       }
       final context = runtime ??= await _finalizedRuntime();
-      final keyBytes = context.storageKey('VotingEngine', 'ProposalData', [
+      final keyBytes = context.storageKey('VoteEngine', 'ProposalData', [
         entry.key,
       ]);
       uncachedDetailKeys.add('0x${_hexEncode(keyBytes)}');
@@ -755,7 +755,7 @@ class MultisigTransferService {
           final raw =
               rawDetails[id] ??
               (useCache
-                  ? await _fetchStorage('VotingEngine', 'ProposalData', [
+                  ? await _fetchStorage('VoteEngine', 'ProposalData', [
                       id,
                     ], atRuntime: runtime)
                   : null);
@@ -892,7 +892,7 @@ class MultisigTransferService {
 
   /// 从 `CurrentProposalYear` 拿当前提案分配年份(用于反向索引按年迭代)。 / Take the current proposal from `CurrentProposalYear` to allocate the year (for reverse indexing by year iteration).
   Future<int?> _resolveCurrentYear(CitizenRuntimeContext runtime) async {
-    final key = runtime.storageKey('VotingEngine', 'CurrentProposalYear');
+    final key = runtime.storageKey('VoteEngine', 'CurrentProposalYear');
     final data = await _getStorage(runtime.block, key);
     if (data == null) return null;
     if (data.length != 4) throw const FormatException('提案年份长度无效');
@@ -944,7 +944,7 @@ class MultisigTransferService {
     return null;
   }
 
-  /// 测试入口：锁定 VotingEngine::Proposal 当前完整 SCALE 布局。 / Test entrance: pinned VotingEngine::Proposal current complete SCALE layout.
+  /// 测试入口：锁定 VoteEngine::Proposal 当前完整 SCALE 布局。 / Test entrance: pinned VoteEngine::Proposal current complete SCALE layout.
   @visibleForTesting
   ProposalMeta? debugDecodeProposalMeta(BigInt proposalId, Uint8List raw) {
     return _decodeProposalMeta(proposalId, raw);

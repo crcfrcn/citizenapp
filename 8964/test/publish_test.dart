@@ -22,10 +22,6 @@ import 'package:citizen_square/api.dart' show SquareContentClient;
 import 'package:citizen_user/user.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:citizen_user/user.dart' show SquareSessionProvider;
-import 'package:citizen_user/user.dart'
-    show SquareIdentityService, SquareIdentityState;
-import 'package:citizen_user/user.dart' show ProfileAvatar;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

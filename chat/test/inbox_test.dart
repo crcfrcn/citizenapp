@@ -138,11 +138,12 @@ void _registerChatViews() {
               find.byKey(const ValueKey('chat-message-content-row')),
             );
             expect(avatar.top, closeTo(content.top, 0.1));
-            final gap = AppLayout.scaled(tester.element(row), 8);
-            expect(
-              mine ? avatar.left - content.right : content.left - avatar.right,
-              closeTo(gap, 0.1),
-            );
+            final measuredGap =
+                mine ? avatar.left - content.right : content.left - avatar.right;
+            final tail = AppLayout.scaled(tester.element(row), entry.key == '文字' ? 6 : 0);
+            final bodyGap = AppLayout.scaled(tester.element(row), 8);
+            expect(measuredGap, closeTo(bodyGap - tail, 0.1));
+            expect(measuredGap + tail, closeTo(bodyGap, 0.1));
             expect(avatar.left, greaterThanOrEqualTo(0));
             expect(content.left, greaterThanOrEqualTo(0));
             expect(avatar.right, lessThanOrEqualTo(320));

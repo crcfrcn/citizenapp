@@ -398,7 +398,7 @@ class _PersonalProposalListSectionState
 // 个人多签提案历史聚合服务(req 5)。 / Personal multi-sign proposal history aggregation service (req 5).
 //
 // 双轨制数据源: / Dual-track data source:
-// 1. 链上 `votingengine.ActiveProposalsBySubject[PersonalAccount(personal_account_id)]` / 1. On-chain `votingengine.ActiveProposalsBySubject[PersonalAccount(personal_account_id)]`
+// 1. 链上 `VoteEngine.ActiveProposalsBySubject[PersonalAccount(personal_account_id)]` / 1. On-chain `VoteEngine.ActiveProposalsBySubject[PersonalAccount(personal_account_id)]`
 //    返回当前活跃(STATUS_VOTING)的提案 ID 列表。 / RETURN THE LIST OF PROPOSAL IDS CURRENTLY ACTIVE (STATUS_VOTING).
 // 2. 本机 Isar `action_kind` 永久保留所有历史快照,覆盖 / 2. This machine Isar `action_kind` permanently retains all historical snapshots, covering
 //    链上 90 天后已清理的终态提案。 / The final proposal that has been cleaned up after 90 days on the chain.
@@ -414,7 +414,7 @@ class PersonalProposalAction {
   static const String changeMembers = 'change_members';
 }
 
-/// 提案状态字符串(对齐 votingengine 链上枚举,但用人类可读字符串持久化)。 / Proposal status string (aligned with enumeration on the votingengine chain, but persisted with human-readable strings).
+/// 提案状态与 voteengine 枚举对齐，在本地保存为字符串。 / Statuses match the voteengine enum and are stored locally as strings.
 class PersonalProposalStatus {
   static const String voting = 'voting';
   static const String passed = 'passed';
@@ -423,7 +423,7 @@ class PersonalProposalStatus {
   static const String executionFailed = 'execution_failed';
 }
 
-/// 链上 votingengine status u8 → Isar 字符串。 / On-chain votingengine status u8 → Isar string.
+/// 将链上 voteengine 状态字节转换为 Isar 字符串。 / Convert a voteengine status byte to an Isar string.
 String mapChainStatus(int? chainStatus) {
   switch (chainStatus) {
     case 0:
@@ -1003,7 +1003,7 @@ class _PersonalProposalDetailPageState
     }
     if (!_isCurrent(generation)) return;
     // 本地详情仅展示，投票资格必须重新核对链上冻结成员快照； / Local details are only displayed, and voting qualifications must be re-checked against frozen member snapshots on the chain;
-    // 即使缓存新鲜也继续读取链上 VotePlan/VoterSnapshot。 / Even if the cache is fresh, it continues to read the VotePlan/VoterSnapshot on the chain.
+    // 即使缓存新鲜也读取 Personal::Operations 的冻结成员。 / Even when the cache is fresh, read the frozen members from Personal::Operations.
 
     if (showSpinner && localSnapshot == null && !_hasDetails) {
       setState(() {

@@ -37,7 +37,7 @@ class ChainDataReader {
     final batch = _BlockStorage(block, getStorageBatch);
     final ownCid = localIdentity?.cidNumber;
     final data = {
-      for (final cid in {...citizens, if (ownCid != null) ownCid})
+      for (final cid in {...citizens, ?ownCid})
         cid: ChainCitizenData(
           cidNumber: cid,
           identity: cid == ownCid ? localIdentity?.snapshot : null,

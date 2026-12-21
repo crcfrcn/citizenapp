@@ -1638,8 +1638,9 @@ class InstitutionRoster {
       if (json['version'] != 1) return null;
       final roles = <String, InstitutionRole>{};
       for (final List<dynamic> row in json['roles'] as List) {
-        if (row[0] != cid || roles.containsKey(row[1]) || (row[5] as int) <= 0)
+        if (row[0] != cid || roles.containsKey(row[1]) || (row[5] as int) <= 0) {
           return null;
+        }
         roles[row[1] as String] = InstitutionRole(
           cidNumber: cid,
           roleCode: row[1] as String,
@@ -1685,8 +1686,9 @@ class InstitutionRoster {
       }
       final hash = json['hash'] as String;
       final number = BigInt.parse(json['number'] as String);
-      if (!RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(hash) || number.isNegative)
+      if (!RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(hash) || number.isNegative) {
         return null;
+      }
       return InstitutionRoster(
         roles: List.unmodifiable(roles.values),
         persons: List.unmodifiable(persons),
@@ -2320,10 +2322,11 @@ class _InstitutionDetailPageState extends State<InstitutionDetailPage> {
           _loadPublicProposals(inst),
       ]);
     } on Object {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('部分机构数据暂未更新')));
+      }
     } finally {
       if (mounted) setState(() => _refreshingInstitution = false);
     }
@@ -3230,10 +3233,11 @@ class _InstitutionAccountsPageState extends State<InstitutionAccountsPage> {
         forceRefresh: true,
       );
     } on Object {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('机构账户余额暂未更新')));
+      }
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -3364,16 +3368,18 @@ class _InstitutionAssignmentsPageState
       if (!mounted) return;
       if (roster == null) throw StateError('人员任职暂未更新');
       setState(() => _updatedRoster = roster);
-      if (sdk != null)
+      if (sdk != null) {
         await sdk.balances.getAccountBalances(
           _persons.map((p) => p.accountId).whereType<String>().toList(),
           forceRefresh: true,
         );
+      }
     } on Object {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('部分任职资料暂未更新')));
+      }
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }

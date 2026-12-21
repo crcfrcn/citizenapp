@@ -32,7 +32,8 @@ void _registerScan() {
       CitizenQrContent.signRequest(
         requestId: 'hint-request-00001',
         expiresAt: BigInt.from(
-          DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+              maxQrRequestLifetimeSeconds,
         ),
         signerAccountId: testCitizenAccountId,
         action: CitizenQrActions.squareAccountAction,
@@ -729,7 +730,8 @@ void _registerPreview() {
                       kind: CitizenQrKind.signRequest,
                       canonicalText: 'fixture-request',
                       expiresAt:
-                          DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+                          DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+                              maxQrRequestLifetimeSeconds,
                     ),
                     requestData: 'fixture-request',
                     qr: sdk,
@@ -1069,7 +1071,8 @@ void _captureTests() {
           request: CitizenQrDocument(
             kind: CitizenQrKind.signRequest,
             canonicalText: 'fixture-request',
-            expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 60,
+            expiresAt: DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+                maxQrRequestLifetimeSeconds,
           ),
           requestData: 'fixture-request',
           qr: sdk,

@@ -936,6 +936,28 @@ typedef ChatTraceSink = void Function(String message);
 
 void discardChatTrace(String message) {}
 
+/// 引用与服务端一致，仅记录阶段、固定错误码和时间。
+void chatMessageTrace(
+  String id,
+  String stage,
+  String code, {
+  String? dispatchId,
+  String? pendingId,
+}) {
+  String reference(String value) =>
+      crypto.sha256.convert(utf8.encode(value)).toString().substring(0, 12);
+  final ref = reference(id);
+  final safe = RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(code)
+      ? code
+      : 'operation_failed';
+  debugPrint(
+    '[ChatMessage] side=app stage=$stage ref=$ref code=$safe '
+    'ms=${DateTime.now().millisecondsSinceEpoch}'
+    '${dispatchId == null ? '' : ' dispatch_ref=${reference(dispatchId)}'}'
+    '${pendingId == null ? '' : ' pending_ref=${reference(pendingId)}'}',
+  );
+}
+
 /// 本轮 USB 验收只记录预定测试编号和阶段时间，不输出消息正文或身份。
 final class ChatUsbTiming {
   static final _probe = RegExp(r'^775925([12])(0[1-9]|[12][0-9]|30)$');
@@ -1107,6 +1129,7 @@ class ChatFlow<TBindingToken> {
         senderDeviceId: senderDeviceId,
         plaintext: utf8.encode(payload),
         messageId: pendingLocalMessageId ?? '$conversationId:$now',
+        traceEncryption: content.kind == ChatMessageKind.text,
       ),
     );
     return _deliverOutbound(
@@ -1132,14 +1155,10 @@ class ChatFlow<TBindingToken> {
     String? pendingLocalMessageId,
     int? createdAtMillis,
   }) async {
-    if (!media.isMedia ||
-        media.byteSize == null ||
-        mediaLimits.exceedsForKind(media.kind, media.byteSize!)) {
-      throw ChatMediaTooLargeException(
-        byteSize: media.byteSize ?? 0,
-        limitBytes: mediaLimits.limitForKind(media.kind),
-        kind: media.kind,
-      );
+    // 已上传附件只校验控制消息本身，上传前的额度由 Runtime 核验。
+    final byteSize = media.byteSize;
+    if (!media.isMedia || byteSize == null || byteSize <= 0) {
+      throw ArgumentError.value(media.kind, 'media', '附件控制消息无效');
     }
     final now = createdAtMillis ?? DateTime.now().millisecondsSinceEpoch;
     final payload = ChatPayloadCodec.encode(media);
@@ -1228,10 +1247,14 @@ class ChatFlow<TBindingToken> {
       }
       queued.add((message: message, messageBytes: messageBytes));
       ChatUsbTiming.queued(timingCode, message.messageId);
-      trace(
-        '[ChatTrace] message.queued id=${message.messageId} '
-        'wire=${wireMessage.messageKind.name} peer=$recipientUserId',
-      );
+      if (messageKind == ChatMessageKind.text) {
+        chatMessageTrace(
+          message.messageId,
+          'queued',
+          'ok',
+          pendingId: pendingLocalMessageId,
+        );
+      }
       index += 1;
     }
     if (applicationStored) {
@@ -1254,9 +1277,10 @@ class ChatFlow<TBindingToken> {
             item.message.recipientDeviceId,
           );
         } on Object catch (error) {
-          trace(
-            '[ChatTrace] message.delivery_failed '
-            'id=${item.message.messageId} code=${_safeTraceError(error)}',
+          chatMessageTrace(
+            item.message.messageId,
+            'delivery_failed',
+            error is ChatConnectionException ? error.code : _safeTraceError(error),
           );
           rethrow;
         }
@@ -1384,6 +1408,9 @@ class ChatFlow<TBindingToken> {
         plaintext: plaintext,
       );
       ChatUsbTiming.record(timingCode, 'received');
+      if (content.kind == ChatMessageKind.text) {
+        chatMessageTrace(message.messageId, 'stored', 'ok');
+      }
       await _crypto.acknowledgeMessage(message.messageId);
       await _ackPendingInbound(message.messageId);
       final postStore = afterIncomingStore?.call(message, content);
@@ -1398,10 +1425,6 @@ class ChatFlow<TBindingToken> {
           }),
         );
       }
-      trace(
-        '[ChatTrace] message.received id=${message.messageId} '
-        'kind=${content.kind.name}',
-      );
       return ChatIncomingProcessResult(
         messageId: message.messageId,
         accepted: true,
@@ -1425,9 +1448,10 @@ class ChatFlow<TBindingToken> {
           queuedPending: true,
         );
       }
-      trace(
-        '[ChatTrace] message.receive_failed '
-        'id=${message.messageId} code=${_safeTraceError(error)}',
+      chatMessageTrace(
+        message.messageId,
+        'receive_failed',
+        error is ChatConnectionException ? error.code : _safeTraceError(error),
       );
       rethrow;
     }
@@ -1462,6 +1486,7 @@ class ChatFlow<TBindingToken> {
     required List<int> plaintext,
     required String messageId,
     ChatContent? media,
+    bool traceEncryption = false,
   }) async {
     if (groupIdBytes.length != 16) {
       throw StateError('缺少已确认的私聊MLS组');
@@ -1480,7 +1505,21 @@ class ChatFlow<TBindingToken> {
         }
       }
     }
-    final wire = await _crypto.groupCreateMessage(group, plaintext);
+    if (traceEncryption) chatMessageTrace(messageId, 'mls_encrypt_start', 'ok');
+    late final MlsWireMessage wire;
+    try {
+      wire = await _crypto.groupCreateMessage(group, plaintext);
+    } catch (error) {
+      if (traceEncryption) {
+        chatMessageTrace(
+          messageId,
+          'mls_encrypt_end',
+          error is ChatConnectionException ? error.code : _safeTraceError(error),
+        );
+      }
+      rethrow;
+    }
+    if (traceEncryption) chatMessageTrace(messageId, 'mls_encrypt_end', 'ok');
     final envelope = MlsWireMessage(
       wireBytes: wire.wireBytes,
       conversationId: conversationId,
@@ -2479,10 +2518,9 @@ Message storedMessageToChatMessage(
           ChatMessageDeliveryState.failed => MessageStatus.error,
           ChatMessageDeliveryState.receivedByDevice => MessageStatus.delivered,
         };
-  // 门④:控制消息声明的大小超出该类型上限 → 渲染"已拒收"占位,永不解析/展示其 / Gate 4: Control the size of the message declaration to exceed the upper limit of this type → render "rejected" place, never parse/display it
-  // 字节(接收端本就在字节层拒收,此处保证 UI 一致,不诱导用户去拉取)。 / Bytes (the receiving end is originally rejected at the byte layer, which ensures that the UI is consistent and does not induce users to pull).
+  // 只有确认上限后才能显示超限；授权未知时仍保留控制消息对应的附件卡片。
   if (content.isMedia &&
-      mediaLimits.exceedsForKind(content.kind, content.byteSize ?? 0)) {
+      mediaLimits.exceedsKnownLimit(content.kind, content.byteSize ?? 0)) {
     return Message.text(
       status: status,
       id: message.messageId,

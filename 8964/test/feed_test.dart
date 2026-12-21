@@ -23,25 +23,6 @@ import '../../system/test/language.dart';
 import '../../user/test/profile.dart';
 import '../../system/test/sdk.dart';
 import 'package:citizen_square/api.dart' show SquareContentClient, SquareFeedSource;
-import 'package:citizen_user/user.dart'
-    show CurrentUser, CurrentUserContext, IdentityBinding;
-import 'package:citizen_user/user.dart' show UserRegistrationChain, CitizenServiceGate, IdentityBadge;
-import 'package:citizen_user/user.dart' show UserMembershipHost;
-import 'package:citizen_user/user.dart'
-    show SquareSessionProvider, SquareSessionResolution;
-import 'package:citizen_user/user.dart'
-    show
-        CidBusinessDecision,
-        CidBusinessGate,
-        CidBusinessStatus,
-        IdentityBadgeSnapshot,
-        IdentityBadgeSnapshotStore,
-        SquareIdentityService,
-        SquareIdentityState;
-import 'package:citizen_user/user.dart'
-    show CitizenProfile, CitizenProfileMediaCache, CitizenProfileMediaSnapshot;
-import 'package:citizen_user/user.dart' show ProfileAvatar;
-import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

@@ -418,6 +418,7 @@ class _Identity extends Fake implements CurrentUserContext {
   String genesis = _contactGenesis;
   int revision = 1;
   int failReads = 0;
+  bool bound = true;
   @override
   Future<CurrentUser?> resolve() async {
     if (failReads-- > 0) throw StateError('初次身份读取暂不可用');
@@ -432,13 +433,14 @@ class _Identity extends Fake implements CurrentUserContext {
         createdAtMillis: BigInt.zero,
         isDefault: true,
       ),
-      binding: IdentityBinding(
-        genesisHash: genesis,
-        chainId: _contactChain,
-        cidNumber: cid,
-        accountId: accountValue,
-
-      ),
+      binding: bound
+          ? IdentityBinding(
+              genesisHash: genesis,
+              chainId: _contactChain,
+              cidNumber: cid,
+              accountId: accountValue,
+            )
+          : null,
     );
   }
 }
@@ -755,7 +757,7 @@ void _registerGroupCreatePage() {
     expect(runtime.calls, isEmpty);
   });
 
-  for (final field in ['cid', 'account', 'genesis', 'revision']) {
+  for (final field in ['cid', 'account', 'genesis', 'removed']) {
     testWidgets('提交前绑定$field变化不使用旧联系人创建', (tester) async {
       final contacts = _Contacts()..completer.complete(_contacts);
       final runtime = _Runtime(), user = _Identity();
@@ -775,8 +777,8 @@ void _registerGroupCreatePage() {
           user.accountValue = '0x${'ef' * 32}';
         case 'genesis':
           user.genesis = '0x${'12' * 32}';
-        case 'revision':
-          user.revision++;
+        case 'removed':
+          user.bound = false;
       }
       await tester.tap(find.text('确定'));
       await tester.pumpAndSettle();

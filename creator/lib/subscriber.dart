@@ -1,5 +1,117 @@
 part of 'creator.dart';
 
+class _MyCreatorSubscribersPage extends StatefulWidget {
+  const _MyCreatorSubscribersPage({
+    required this.service,
+    required this.session,
+    required this.firstPage,
+  });
+
+  final CreatorService service;
+  final SquareSession? session;
+  final _CreatorSubscribers? firstPage;
+
+  @override
+  State<_MyCreatorSubscribersPage> createState() =>
+      _MyCreatorSubscribersState();
+}
+
+class _MyCreatorSubscribersState extends State<_MyCreatorSubscribersPage> {
+  final _subscribers = <ServiceUserIdentity>{};
+  ValueListenable<int>? _revision;
+  SquareSession? _session;
+  String? _cursor;
+  int _generation = 0;
+  bool _loading = false;
+  bool _resolved = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_generation != 0) return;
+    _revision = CreatorHost.current?.revision(context)?..addListener(_reset);
+    unawaited(_load(useFirstPage: true));
+  }
+
+  @override
+  void dispose() {
+    _revision?.removeListener(_reset);
+    super.dispose();
+  }
+
+  void _reset() {
+    setState(() {
+      _generation++;
+      _subscribers.clear();
+      _session = null;
+      _cursor = null;
+      _loading = false;
+      _resolved = false;
+    });
+  }
+
+  Future<void> _load({bool more = false, bool useFirstPage = false}) async {
+    if (_loading) return;
+    final generation = ++_generation;
+    setState(() => _loading = true);
+    try {
+      final firstPage = useFirstPage ? widget.firstPage : null;
+      final initialSession = useFirstPage ? widget.session : null;
+      final session = more
+          ? _session
+          : initialSession ?? await CreatorHost.current?.session(context);
+      if (session == null || !mounted || generation != _generation) return;
+      final page =
+          firstPage ??
+          await widget.service._loadSubscribers(
+            session,
+            cursor: more ? _cursor : null,
+          );
+      await session.validateCurrent();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _session = session;
+        if (!more) _subscribers.clear();
+        _subscribers.addAll(page.subscribers);
+        _cursor = page.nextCursor;
+        _resolved = true;
+      });
+    } on Object {
+      // 翻页失败时保留已显示的名单和待加载游标。
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final language = Language.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(language.uiWhoSubscribedToMe)),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            if (_loading) const LinearProgressIndicator(),
+            for (final subscriber in _subscribers)
+              ListTile(title: Text(subscriber.cidNumber)),
+            if (_cursor != null)
+              TextButton(
+                onPressed: _loading ? null : () => _load(more: true),
+                child: Text(language.loadMore),
+              ),
+            if (!_loading && _subscribers.isEmpty)
+              Center(child: Text(_resolved ? '暂无订阅者' : '--')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class CreatorSubscribeButton extends StatefulWidget {
   const CreatorSubscribeButton({
     super.key,

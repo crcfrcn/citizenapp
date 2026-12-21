@@ -14,6 +14,7 @@ import 'package:citizen_storage/user.dart' as user_store show Identity;
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security.dart';
+import 'package:citizen_system/sign.dart' show maxQrRequestLifetimeSeconds;
 import 'package:citizen_system/theme.dart';
 import '../../chat/test/runtime.dart';
 import '../../storage/test/database.dart';
@@ -3754,7 +3755,10 @@ Future<CitizenQrDocument> _request(
   final encoded = await qr.encodeDocument(
     CitizenQrContent.signRequest(
       requestId: 'citizen-request-000001',
-      expiresAt: BigInt.from(1900000000),
+      expiresAt: BigInt.from(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+            maxQrRequestLifetimeSeconds,
+      ),
       signerAccountId: '0x${'11' * 32}',
       action: action,
       reviewPayload: Uint8List.fromList(payload),
@@ -3941,7 +3945,6 @@ void suite112() {
 // 验证占号换绑模板、当前账户和防重放字段及过期范围。 / Verify the account replacement template, the current account and the anti-replay field and the expiration range.
 
 const _cid = 'CN220-CTZN2-198805200-2026';
-const _expiresAt = 1900000000;
 
 CitizenWalletStateAccount _accountSigning({
   int index = 0,
@@ -4003,7 +4006,7 @@ String _hexByte(int value) => value.toRadixString(16).padLeft(2, '0');
 List<int> _occupyU64Le(int value) =>
     List<int>.generate(8, (index) => (value >> (index * 8)) & 0xff);
 
-List<int> _occupyTemplate({int backupFlag = 0, int expiresAt = _expiresAt}) => [
+List<int> _occupyTemplate({int backupFlag = 0, required int expiresAt}) => [
   ...List<int>.filled(32, 0x44),
   _cid.length << 2,
   ..._cid.codeUnits,
@@ -4017,7 +4020,7 @@ List<int> _occupyTemplate({int backupFlag = 0, int expiresAt = _expiresAt}) => [
 List<int> _rebindTemplate({
   int slot = 0,
   int targetByte = 0xab,
-  int expiresAt = _expiresAt,
+  required int expiresAt,
 }) => [
   ...List<int>.filled(32, 0x44),
   _cid.length << 2,
@@ -4035,18 +4038,18 @@ Future<CitizenQrDocument> _occupyRequest(
   CitizenSdk qr, {
   int? action,
   List<int>? payload,
-  int outerExpiresAt = _expiresAt,
+  required int expiresAt,
 }) async {
   final actualAction = action ?? CitizenQrActions.citizenOccupy;
   final authorization =
       payload ??
       (actualAction == CitizenQrActions.citizenOccupy
-          ? _occupyTemplate()
-          : _rebindTemplate());
+          ? _occupyTemplate(expiresAt: expiresAt)
+          : _rebindTemplate(expiresAt: expiresAt));
   final encoded = await qr.encodeDocument(
     CitizenQrContent.signRequest(
       requestId: 'citizen-occupy-req-000001',
-      expiresAt: BigInt.from(outerExpiresAt),
+      expiresAt: BigInt.from(expiresAt),
       action: actualAction,
       reviewPayload: Uint8List.fromList(authorization),
     ),
@@ -4062,7 +4065,10 @@ void suite113() {
   final encoding = TestCitizenSdkHarness();
 
   late CitizenOccupySignService service;
+  late int expiresAt;
   setUp(() {
+    expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+        maxQrRequestLifetimeSeconds;
     service = CitizenOccupySignService(qr: encoding.sdk);
   });
 
@@ -4073,14 +4079,14 @@ void suite113() {
 
   test('prepare 严格解出占号完整授权模板并展示全部防重放字段', () async {
     final prep = await service.prepare(
-      await _occupyRequest(encoding.sdk),
+      await _occupyRequest(encoding.sdk, expiresAt: expiresAt),
       _accountSigning(),
     );
     expect(prep.cidNumber, _cid);
     expect(prep.isOccupy, isTrue);
     expect(prep.genesisHash, '0x${'44' * 32}');
     expect(prep.currentAccountId, isNull);
-    expect(prep.expiresAt, BigInt.from(_expiresAt));
+    expect(prep.expiresAt, BigInt.from(expiresAt));
     expect(prep.account.accountId, '0x${'ab' * 32}');
   });
 
@@ -4088,6 +4094,7 @@ void suite113() {
     final prep = await service.prepare(
       await _occupyRequest(
         encoding.sdk,
+        expiresAt: expiresAt,
         action: CitizenQrActions.citizenRebind,
       ),
       _accountSigning(),
@@ -4096,7 +4103,7 @@ void suite113() {
     expect(prep.cidNumber, _cid);
     expect(prep.genesisHash, '0x${'44' * 32}');
     expect(prep.currentAccountId, '0x${'55' * 32}');
-    expect(prep.expiresAt, BigInt.from(_expiresAt));
+    expect(prep.expiresAt, BigInt.from(expiresAt));
   });
 
   test('非占号/换绑动作即拒', () async {
@@ -4106,7 +4113,7 @@ void suite113() {
         signerAccountId: '0x${'11' * 32}',
         reviewPayload: Uint8List.fromList([1, 2, 3, 4]),
         action: CitizenQrActions.citizenIdentity,
-        expiresAt: BigInt.from(_expiresAt),
+        expiresAt: BigInt.from(expiresAt),
       ),
     );
     final request = (await encoding.sdk.parseForPurpose(
@@ -4124,6 +4131,7 @@ void suite113() {
       service.prepare(
         await _occupyRequest(
           encoding.sdk,
+          expiresAt: expiresAt,
           payload: [_cid.length << 2, ..._cid.codeUnits],
         ),
         _accountSigning(),
@@ -4135,7 +4143,11 @@ void suite113() {
   test('外层 e 与内层 expires_at 不一致即拒', () async {
     await expectLater(
       service.prepare(
-        await _occupyRequest(encoding.sdk, outerExpiresAt: _expiresAt + 1),
+        await _occupyRequest(
+          encoding.sdk,
+          expiresAt: expiresAt,
+          payload: _occupyTemplate(expiresAt: expiresAt - 1),
+        ),
         _accountSigning(),
       ),
       throwsA(
@@ -4149,19 +4161,20 @@ void suite113() {
   });
 
   test('零账户、尾字节、非法副账户标记和非法换绑槽位均拒绝', () async {
-    final zeroAccount = _occupyTemplate()
+    final zeroAccount = _occupyTemplate(expiresAt: expiresAt)
       ..fillRange(32 + 1 + _cid.length, 32 + 1 + _cid.length + 32, 0);
     final malformed = <List<int>>[
       zeroAccount,
-      [..._occupyTemplate(), 0xff],
-      _occupyTemplate(backupFlag: 1),
-      _rebindTemplate(slot: 3),
+      [..._occupyTemplate(expiresAt: expiresAt), 0xff],
+      _occupyTemplate(backupFlag: 1, expiresAt: expiresAt),
+      _rebindTemplate(slot: 3, expiresAt: expiresAt),
     ];
     for (var index = 0; index < malformed.length; index++) {
       await expectLater(
         service.prepare(
           await _occupyRequest(
             encoding.sdk,
+            expiresAt: expiresAt,
             action: index == malformed.length - 1
                 ? CitizenQrActions.citizenRebind
                 : CitizenQrActions.citizenOccupy,
@@ -4180,8 +4193,9 @@ void suite113() {
       service.prepare(
         await _occupyRequest(
           encoding.sdk,
+          expiresAt: expiresAt,
           action: CitizenQrActions.citizenRebind,
-          payload: _rebindTemplate(targetByte: 0x55),
+          payload: _rebindTemplate(targetByte: 0x55, expiresAt: expiresAt),
         ),
         _accountSigning(accountByte: 0x55),
       ),
@@ -4199,13 +4213,13 @@ void suite113() {
     final account = _accountSigning(index: 5);
     final signing = _OccupyFakeSigning();
     final prep = await service.prepare(
-      await _occupyRequest(encoding.sdk),
+      await _occupyRequest(encoding.sdk, expiresAt: expiresAt),
       account,
     );
     await service.sign(prep, null, null, payloadSigner: (signing).sign);
     expect(prep.account.accountIndex, 5);
     expect(signing.signedAccountId, account.accountId);
-    final exactAuthorization = _occupyTemplate();
+    final exactAuthorization = _occupyTemplate(expiresAt: expiresAt);
     expect(
       signing.signedPayload,
       (await CitizenSdk.encodePayload(
@@ -4225,6 +4239,7 @@ void suite113() {
     final prep = await service.prepare(
       await _occupyRequest(
         encoding.sdk,
+        expiresAt: expiresAt,
         action: CitizenQrActions.citizenRebind,
       ),
       newAccount,
@@ -4244,7 +4259,7 @@ void suite113() {
       currentAccount.accountId,
     ]);
 
-    final exactAuthorization = _rebindTemplate();
+    final exactAuthorization = _rebindTemplate(expiresAt: expiresAt);
     expect(
       signing.signedPayloads[0],
       (await CitizenSdk.encodePayload(
@@ -4276,6 +4291,7 @@ void suite113() {
     final prep = await service.prepare(
       await _occupyRequest(
         encoding.sdk,
+        expiresAt: expiresAt,
         action: CitizenQrActions.citizenRebind,
       ),
       _accountSigning(accountByte: 0xab),
@@ -7617,13 +7633,19 @@ void identityTransactionTests() {
 
   test('换绑上下文同块读取当前账户名单，不读取区块时间', () async {
     final rpc = _RebindContextChain();
+    final before = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final context = await _transaction(
       rpc,
     ).fetchSelfRebindAuthorizationContext(cid);
+    final after = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
     expect(context.genesisHash, Uint8List.fromList(List<int>.filled(32, 0x22)));
     expect(context.currentAccountId, '0x${'33' * 32}');
     expect(context.accounts, ['0x${'33' * 32}', '0x${'44' * 32}', '0x${'55' * 32}']);
+    expect(context.expiresAt?.toInt(), inInclusiveRange(
+      before + maxQrRequestLifetimeSeconds,
+      after + maxQrRequestLifetimeSeconds,
+    ));
     expect(rpc.readBlockHashes, List<String>.filled(6, '0x${'55' * 32}'));
     expect(rpc.storageKeys.toSet(), rpc.storage.keys.toSet());
     expect(rpc.batchCalls, 2);

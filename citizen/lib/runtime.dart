@@ -1939,7 +1939,7 @@ class RuntimeUpgradeService {
 
   // ──── 常量 ──── / ──── Constant ────
 
-  /// runtime-upgrade 写入 VotingEngine::ProposalData 的业务前缀。 / Runtime-upgrade writes the business prefix of VotingEngine::ProposalData.
+  /// runtime-upgrade 写入 VoteEngine::ProposalData 的业务前缀。 / Runtime-upgrade writes the business prefix of VoteEngine::ProposalData.
   static const _moduleTag = [0x72, 0x74, 0x2d, 0x75, 0x70, 0x67]; // rt-upg
 
   // ──── Extrinsic 提交 ──── / ──── Extrinsic Submission ────
@@ -1995,11 +1995,11 @@ class RuntimeUpgradeService {
   ///   actor_cid_number: CidNumber + proposer: AccountId32(32)
   ///   + reason: `Vec<u8>`(Compact len + bytes)
   ///   + code_hash: [u8;32] + expected_pow_params_hash: [u8;32]
-  ///   + PowDifficultyParams 固定字段。真实状态只读取 VotingEngine::Proposals.status。 / plus the fixed fields of PowDifficultyParams. Read the actual status only from VotingEngine::Proposals.status.
+  ///   + PowDifficultyParams 固定字段。真实状态只读取 VoteEngine::Proposals.status。 / plus the fixed fields of PowDifficultyParams. Read the actual status only from VoteEngine::Proposals.status.
   Future<RuntimeUpgradeProposalInfo?> fetchRuntimeUpgradeProposal(
     BigInt proposalId,
   ) async {
-    final raw = await _readStorage('VotingEngine', 'ProposalData', [
+    final raw = await _readStorage('VoteEngine', 'ProposalData', [
       proposalId,
     ]);
     if (raw == null || raw.isEmpty) return null;

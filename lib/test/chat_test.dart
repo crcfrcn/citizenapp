@@ -3,7 +3,6 @@ import 'package:citizen_chain/service.dart'
     show ChainDataService, ChainDataSnapshot, CitizenIdentityChainSnapshot;
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession, SquareSessionStatus;
-import 'package:citizen_user/user.dart' show UserMembershipHost;
 import 'package:citizen_user/user.dart';
 // 验证聊天Tab及既有交互。 / Verify the chat Tab and the existing interaction.
 
@@ -19,44 +18,18 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:citizen_user/user.dart'
-    show IdentityBinding, CurrentUser, CurrentUserContext;
 import '../../storage/test/database.dart';
 import 'package:flutter/material.dart';
 import '../../system/test/language.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:citizen_system/sdk.dart';
-import 'package:citizen_user/user.dart'
-    show
-        FinalizedIdentity,
-        FinalizedIdentityResolver,
-        CidBusinessGate,
-        MyIdService,
-        RegisterIdentitySheet;
 import '../../system/test/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:citizen_user/user.dart'
-    show
-        CitizenProfile,
-        CitizenProfileCard,
-        CitizenProfileApi,
-        CitizenProfileCache,
-        CitizenProfileLoadResult,
-        CitizenProfileLoadStatus,
-        CitizenProfileMediaCache,
-        CitizenProfileMediaSnapshot,
-        CitizenProfileRevisionEvent;
 
-import 'package:citizen_user/user.dart'
-    show SquareSessionProvider, SquareSessionResolution;
 import 'package:citizenapp/main.dart' show AppShell;
-import 'package:citizen_user/user.dart' show IdentityBadge, ProfileAvatar;
-import 'package:citizen_user/user.dart' show SquareApiClient;
 import 'package:citizen_chat/chat.dart';
 
-import 'package:citizen_user/user.dart' show UserContact, UserContactService;
-import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:citizen_system/theme.dart';
 
 // 验证聊天自动准备、会话与附件许可隔离及错误可重试界面。 / Verify the chat automatic preparation, session and attachment license isolation and error retry interface.
@@ -114,7 +87,7 @@ void main() {
   });
   tearDown(() => setChatLightData(_ownerUserId, null));
 
-  testWidgets('根首帧及账户/前台变化自动准备，挂起不阻止导航也不提前启动聊天', (tester) async {
+  testWidgets('根首帧、账户和前台变化不自动请求会话，也不阻止导航或提前启动聊天', (tester) async {
     final sessions = _PendingPreparationSessions(),
         security = _UnusedSecurity();
     var chatInstances = 0;
@@ -137,7 +110,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(sessions.calls, 1);
+    expect(sessions.calls, 0);
     expect(find.text('page:0'), findsOneWidget);
     expect(chatInstances, 0);
     expect(find.byType(AlertDialog), findsNothing);
@@ -147,12 +120,12 @@ void main() {
     security.revision.value++;
     await tester.pump();
     await tester.pump();
-    expect(sessions.calls, 2);
+    expect(sessions.calls, 0);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     await tester.pump();
-    expect(sessions.calls, 3);
+    expect(sessions.calls, 0);
     expect(chatInstances, 0);
     await tester.pumpWidget(const SizedBox());
     sessions.pending.complete(
@@ -2117,11 +2090,14 @@ void main() {
   testWidgets('访客的加好友和发起聊天直接打开注册，扫一扫和收付款照常', (tester) async {
     final fired = <String>[];
     final wallet = _PendingVisitorWallet();
-    final resolver = _NoChatChainRecovery();
+    final resolver = _VerifiedChatVisitor();
+    final registration = RegistrationCoordinator();
+    addTearDown(registration.api.close);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           Provider<MyIdService>.value(value: wallet),
+          Provider<RegistrationCoordinator>.value(value: registration),
           Provider<FinalizedIdentityResolver>.value(value: resolver),
           Provider<CurrentUserContext>.value(
             value: _LocalChatIdentity(verifiedVisitor: true),
@@ -2157,7 +2133,7 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
     }
-    expect(resolver.reads, 0);
+    expect(resolver.reads, 2);
     for (final label in ['扫一扫', '收付款']) {
       await openMenu(tester);
       await tester.tap(find.text(label));
@@ -2673,6 +2649,12 @@ class _PendingVisitorWallet extends Fake implements MyIdService {
   final accounts = Completer<List<CitizenWalletStateAccount>>();
 
   @override
+  Future<void> synchronizeIdentity(FinalizedIdentity identity) async {
+    expect(identity.accountId, testMlsAccountId);
+    expect(identity.isRegistered, isFalse);
+  }
+
+  @override
   Future<List<CitizenWalletStateAccount>> listBindableAccounts() =>
       accounts.future;
 }
@@ -2708,6 +2690,20 @@ class _LocalChatIdentity implements CurrentUserContext {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _VerifiedChatVisitor extends Fake implements FinalizedIdentityResolver {
+  int reads = 0;
+
+  @override
+  Future<FinalizedIdentity?> resolve() async {
+    reads++;
+    return FinalizedIdentity(
+      accountId: testMlsAccountId,
+      accountAddress: 'synthetic',
+      snapshot: null,
+    );
+  }
 }
 
 class _NoChatChainRecovery implements FinalizedIdentityResolver {

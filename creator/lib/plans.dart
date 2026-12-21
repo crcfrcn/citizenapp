@@ -19,8 +19,11 @@ class CreatorPage extends StatefulWidget {
 class _CreatorPageState extends State<CreatorPage> {
   late final CreatorService _service = widget.service ?? CreatorService();
   ValueListenable<int>? _revision;
-  Future<CreatorPageData?>? _result;
+  Future<void>? _result;
   SquareSession? _session;
+  CreatorPlan? _plan;
+  _CreatorSubscribers? _subscribers;
+  BigInt? _monthIncome;
   int _generation = 0;
   bool _saving = false;
   bool _membershipResolved = false;
@@ -45,6 +48,9 @@ class _CreatorPageState extends State<CreatorPage> {
     if (!mounted) return;
     setState(() {
       _session = null;
+      _plan = null;
+      _subscribers = null;
+      _monthIncome = null;
       _membershipResolved = false;
       _memberLevel = null;
       _memberCid = null;
@@ -52,18 +58,42 @@ class _CreatorPageState extends State<CreatorPage> {
     });
   }
 
-  Future<CreatorPageData?> _load(int generation) async {
+  Future<void> _load(int generation) async {
     try {
       final session = await CreatorHost.current?.session(context);
-      if (session == null || !mounted || generation != _generation) return null;
+      if (session == null || !mounted || generation != _generation) return;
+      _session = session;
       if (widget.onSubscribe != null || widget.membershipBadge != null) {
         unawaited(_loadMembership(session, generation));
       }
-      final result = await _service.load(session);
-      if (mounted && generation == _generation) _session = session;
-      return result;
+      await Future.wait([
+        _read(_service.loadPlan(session), generation, (plan) => _plan = plan),
+        _read(
+          _service._loadSubscribers(session),
+          generation,
+          (page) => _subscribers = page,
+        ),
+        _read(
+          _service.loadRevenue(session),
+          generation,
+          (revenue) => _monthIncome = revenue.monthIncomeFen,
+        ),
+      ]);
     } on Object {
-      return null;
+      // 会话不可用时仍保留页面。
+    }
+  }
+
+  Future<void> _read<T>(
+    Future<T> request,
+    int generation,
+    ValueChanged<T> apply,
+  ) async {
+    try {
+      final value = await request;
+      if (mounted && generation == _generation) setState(() => apply(value));
+    } on Object {
+      // 单个请求失败时，其他区域继续使用各自的结果。
     }
   }
 
@@ -86,6 +116,20 @@ class _CreatorPageState extends State<CreatorPage> {
     if (mounted) _refresh();
   }
 
+  void _openSubscribers() {
+    final session = _session;
+    final page = _subscribers;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _MyCreatorSubscribersPage(
+          service: _service,
+          session: session,
+          firstPage: page,
+        ),
+      ),
+    );
+  }
+
   Future<void> _edit(CreatorPlan plan, CreatorTier? existing) async {
     final session = _session;
     if (session == null || _saving) return;
@@ -99,10 +143,7 @@ class _CreatorPageState extends State<CreatorPage> {
     final replacement = edit.tier;
     final tiers = [
       for (final tier in plan.tiers)
-        if (tier.id != existing?.id)
-          tier
-        else if (replacement != null)
-          replacement,
+        if (tier.id != existing?.id) tier else ?replacement,
       if (existing == null && replacement != null) replacement,
     ];
     setState(() => _saving = true);
@@ -147,29 +188,12 @@ class _CreatorPageState extends State<CreatorPage> {
           ),
       ],
     ),
-    body: FutureBuilder<CreatorPageData?>(
-      future: _result,
-      builder: (context, snapshot) {
-        final finished = snapshot.connectionState == ConnectionState.done;
-        final data = finished ? snapshot.data : null;
-        final plan = data?.plan;
-        final canManage = _session != null && !_saving;
-        return _activeView(
-          plan,
-          data?.activeCount,
-          loadFailed: finished && data == null,
-          canManage: canManage,
-        );
-      },
-    ),
+    body: _activeView(),
   );
 
-  Widget _activeView(
-    CreatorPlan? plan,
-    int? subscriberCount, {
-    required bool loadFailed,
-    required bool canManage,
-  }) {
+  Widget _activeView() {
+    final plan = _plan;
+    final canManage = _session != null && !_saving;
     final tiers = plan?.tiers ?? const <CreatorTier>[];
     final onCreate = canManage && plan != null ? () => _edit(plan, null) : null;
     return RefreshIndicator(
@@ -182,13 +206,11 @@ class _CreatorPageState extends State<CreatorPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           _CreatorOverviewCard(
-            subscriberCount: subscriberCount,
+            subscriberCount: _subscribers?.activeCount,
+            monthIncome: _monthIncome,
             membershipActive: _memberLevel != null,
+            onSubscribers: _openSubscribers,
           ),
-          if (loadFailed) ...[
-            SizedBox(height: AppLayout.scaledValue(12)),
-            _inlineError(),
-          ],
           SizedBox(height: AppLayout.scaledValue(16)),
           if (tiers.isEmpty)
             _emptyTiers(resolved: plan != null, onCreate: onCreate)
@@ -228,12 +250,6 @@ class _CreatorPageState extends State<CreatorPage> {
             ],
             _addTierButton(tiers.length >= 10, onCreate: onCreate),
           ],
-          SizedBox(height: AppLayout.scaledValue(16)),
-          _subscribersEntry(
-            subscriberCount ?? 0,
-            resolved: subscriberCount != null,
-            enabled: canManage && subscriberCount != null,
-          ),
           SizedBox(height: AppLayout.scaledValue(14)),
           Center(
             child: Text(
@@ -353,111 +369,24 @@ class _CreatorPageState extends State<CreatorPage> {
       ),
     );
   }
-
-  Widget _subscribersEntry(
-    int count, {
-    required bool resolved,
-    required bool enabled,
-  }) {
-    return InkWell(
-      onTap: enabled
-          ? () => ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(Language.of(context).uiSubscriberDetailsWillBe),
-              ),
-            )
-          : null,
-      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-      child: Container(
-        decoration: AppTheme.cardDecoration(),
-        padding: EdgeInsets.symmetric(
-          horizontal: AppLayout.scaledValue(14),
-          vertical: AppLayout.scaledValue(13),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: AppLayout.scaledValue(30),
-              height: AppLayout.scaledValue(30),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppTheme.info.withAlpha(24),
-                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-              ),
-              child: Icon(
-                Icons.group_outlined,
-                size: AppLayout.scaledValue(17),
-                color: AppTheme.info,
-              ),
-            ),
-            SizedBox(width: AppLayout.scaledValue(10)),
-            Expanded(
-              child: Text(
-                Language.of(context).uiWhoSubscribedToMe,
-                style: TextStyle(
-                  fontSize: AppLayout.scaledValue(14),
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-            ),
-            Text(
-              resolved ? Language.of(context).people((count).toString()) : '--',
-              style: TextStyle(
-                fontSize: AppLayout.scaledValue(13),
-                color: AppTheme.textSecondary,
-              ),
-            ),
-            SizedBox(width: AppLayout.scaledValue(4)),
-            Icon(
-              Icons.chevron_right,
-              size: AppLayout.scaledValue(20),
-              color: AppTheme.textTertiary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _inlineError() {
-    return Container(
-      decoration: AppTheme.cardDecoration(),
-      padding: EdgeInsets.all(AppLayout.scaledValue(14)),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, color: AppTheme.textTertiary),
-          SizedBox(width: AppLayout.scaledValue(10)),
-          Expanded(
-            child: Text(
-              '创作者信息暂不可用',
-              style: TextStyle(
-                fontSize: AppLayout.scaledValue(13),
-                color: AppTheme.textSecondary,
-              ),
-            ),
-          ),
-          OutlinedButton(
-            onPressed: _refresh,
-            child: Text(Language.of(context).retry),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _CreatorOverviewCard extends StatelessWidget {
   const _CreatorOverviewCard({
     required this.subscriberCount,
+    required this.monthIncome,
+    required this.onSubscribers,
     this.membershipActive = false,
   });
 
   final int? subscriberCount;
+  final BigInt? monthIncome;
+  final VoidCallback onSubscribers;
   final bool membershipActive;
 
   @override
   Widget build(BuildContext context) {
+    final amount = monthIncome;
     return Container(
       decoration: AppTheme.cardDecoration(radius: AppTheme.radiusLg),
       padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
@@ -518,58 +447,85 @@ class _CreatorOverviewCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _stat(
-                  '已登记订阅人数',
+                  '订阅人数',
                   subscriberCount?.toString() ?? '--',
                   AppTheme.primary,
+                  onTap: onSubscribers,
                 ),
               ),
               SizedBox(width: AppLayout.scaled(context, 12)),
-              Expanded(child: _stat('预计月收入', '--', AppTheme.gold)),
+              Expanded(
+                child: _stat(
+                  '本月收益',
+                  amount == null ? '--' : formatFen(amount, trimZeros: true),
+                  AppTheme.gold,
+                ),
+              ),
             ],
-          ),
-          SizedBox(height: AppLayout.scaled(context, 10)),
-          Text(
-            '预计月收入暂未提供',
-            style: TextStyle(
-              fontSize: AppLayout.scaled(context, 11),
-              color: AppTheme.textTertiary,
-            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _stat(String label, String value, Color valueColor) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppLayout.scaledValue(12),
-        vertical: AppLayout.scaledValue(10),
-      ),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceMuted,
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: AppLayout.scaledValue(12),
-              color: AppTheme.textSecondary,
-            ),
+  Widget _stat(
+    String label,
+    String value,
+    Color valueColor, {
+    VoidCallback? onTap,
+  }) {
+    final radius = BorderRadius.circular(AppTheme.radiusMd);
+    return Material(
+      color: AppTheme.surfaceMuted,
+      borderRadius: radius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: AppLayout.scaledValue(12),
+            vertical: AppLayout.scaledValue(10),
           ),
-          SizedBox(height: AppLayout.scaledValue(2)),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: AppLayout.scaledValue(24),
-              fontWeight: FontWeight.w700,
-              color: valueColor,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: AppLayout.scaledValue(12),
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              SizedBox(height: AppLayout.scaledValue(2)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          value,
+                          style: TextStyle(
+                            fontSize: AppLayout.scaledValue(24),
+                            fontWeight: FontWeight.w700,
+                            color: valueColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: AppLayout.scaledValue(4)),
+                  Icon(
+                    Icons.chevron_right,
+                    size: AppLayout.scaledValue(20),
+                    color: AppTheme.textTertiary,
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -908,7 +864,8 @@ class _TierEditorState extends State<_TierEditor> {
         ],
       ),
     );
-    if (confirmed == true && mounted)
+    if (confirmed == true && mounted) {
       Navigator.pop(context, const _TierEdit(null));
+    }
   }
 }

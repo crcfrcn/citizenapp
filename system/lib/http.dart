@@ -89,7 +89,7 @@ class HttpsOnlyClient extends http.BaseClient {
       throw UnsupportedError('网络请求必须使用完整 HTTPS 地址');
     }
     request.followRedirects = false;
-    final stage = _httpStage(uri);
+    final stage = _httpStage(uri, request.method);
     if (stage == null) return _inner.send(request);
     final clock = Stopwatch()..start();
     int? status, headersMicros;
@@ -151,7 +151,7 @@ class HttpsOnlyClient extends http.BaseClient {
 }
 
 /// 仅在内存匹配正式服务；动态路径、查询、头和正文不交给日志接口。 / Only the memory matches the formal service; the dynamic path, query, header and body are not handed over to the log interface.
-String? _httpStage(Uri uri) {
+String? _httpStage(Uri uri, String method) {
   if (uri.origin == CitizenServeApiConfig.mediaOrigin &&
       uri.path.startsWith('/square/')) {
     return 'media';
@@ -173,6 +173,7 @@ String? _httpStage(Uri uri) {
     _ when path.startsWith('/membergate') => 'membergate',
     _ when path.startsWith('/user/cards/') => 'card',
     _ when path.startsWith('/user/profile') => 'profile',
+    '/notify/endpoint' when method == 'PUT' => 'notify_endpoint',
     _ when path == '/notify' || path.startsWith('/notify/') => 'notify',
     _ when path.startsWith('/8964/follows') => 'follows',
     _ when path.startsWith('/8964/') && path.endsWith('/comments') =>

@@ -157,7 +157,7 @@ class ProposalDisplayMeta {
   final BigInt seqInYear;
 }
 
-/// 提案链上元数据（从 VotingEngine::Proposals Storage 解码）。 / Proposal chain metadata (decoded from VotingEngine::Proposals Storage).
+/// 提案链上元数据（从 VoteEngine::Proposals Storage 解码）。 / Proposal chain metadata (decoded from VoteEngine::Proposals Storage).
 class ProposalMeta {
   const ProposalMeta({
     required this.proposalId,
@@ -827,7 +827,7 @@ class _MultisigProposalDetailPageState
     }
     if (!_isCurrent(generation)) return;
     // 岗位票据包含 CID + 岗位码，旧的账户级本地详情快照不能作为投票资格真源； / The post ticket contains CID + job code, and the old account-level local details snapshot cannot be used as the real source of voting qualification;
-    // 即使缓存新鲜也继续读取链上 VotePlan/VoterSnapshot。 / Even if the cache is fresh, it continues to read the VotePlan/VoterSnapshot on the chain.
+    // 即使缓存新鲜也继续读取链上 VotePlan/RoleVoters。 / Even if the cache is fresh, it continues to read the VotePlan/RoleVoters on the chain.
 
     if (showSpinner && localSnapshot == null && !_hasDetails) {
       setState(() {
@@ -2517,7 +2517,7 @@ class ProposalTab extends StatefulWidget {
 
 class _ProposalViewState extends State<ProposalTab> {
   static const int _pageSize = 10;
-  // 与 VotingEngine 清理排程的 90 天、每天 240 块一致。时间只安排核验。 / Consistent with VotingEngine's 90-day cleaning schedule, 240 pieces per day. The time is only arranged for verification.
+  // 与 VoteEngine 清理排程的 90 天、每天 240 块一致。时间只安排核验。 / Consistent with VoteEngine's 90-day cleaning schedule, 240 pieces per day. The time is only arranged for verification.
   static const int _blocksPerDay = 240;
   static const int _retentionBlocks = 90 * _blocksPerDay;
 
@@ -2924,13 +2924,13 @@ class _ProposalViewState extends State<ProposalTab> {
       final id = event.fieldUnsigned('proposal_id');
       (changedEvents[id] ??= []).add(event);
       if (known.contains(id)) {
-        if (event.pallet == 'VotingEngine' ||
+        if (event.pallet == 'VoteEngine' ||
             ((event.pallet == 'LegislateVote' ||
                     event.pallet == 'CitizenVote') &&
                 !event.name.endsWith('VoteCast'))) {
           stateChanges.add(id);
         }
-      } else if (event.pallet == 'VotingEngine' &&
+      } else if (event.pallet == 'VoteEngine' &&
           event.name == 'ProposalCreated') {
         newIds.add(id);
       }
@@ -3813,7 +3813,7 @@ Future<CitizenBlockRef?> readProposalBlock(
   return proposalReadStage('proposal_ready', sdk.getFinalizedHead);
 }
 
-/// VotingEngine / InternalVote 通用查询服务。 / VotingEngine / InternalVote general query service.
+/// VoteEngine / InternalVote 通用查询服务。 / VoteEngine / InternalVote general query service.
 ///
 /// 提案状态、投票计数、快照和 NextProposalId 都是投票引擎 / Proposal status, vote count, snapshot and NextProposalId are all voting engines.
 /// 通用状态，不能借用具体业务 service 暴露给其他模块。 / General status, cannot borrow specific business service to expose to other modules.
@@ -3911,7 +3911,7 @@ class ProposalQueryService {
   Future<List<CitizenSystemEvent>> proposalEvents(CitizenBlockRef block) async {
     final events = await _getFinalizedEvents(block);
     const pallets = {
-      'VotingEngine',
+      'VoteEngine',
       'InternalVote',
       'JointVote',
       'LegislateVote',
@@ -3928,7 +3928,7 @@ class ProposalQueryService {
 
   Future<ProposalMeta?> proposalMetaAt(CitizenBlockRef block, BigInt id) async {
     final runtime = await _getStorageRuntimeContext(block);
-    final key = runtime.storageKey('VotingEngine', 'Proposals', [id]);
+    final key = runtime.storageKey('VoteEngine', 'Proposals', [id]);
     final bytes = await _getStorage(block, key);
     if (bytes == null) return null;
     return decodeProposalMeta(id, bytes) ??
@@ -4055,7 +4055,7 @@ class ProposalQueryService {
       final batch = candidates.skip(offset).take(128).toList();
       final keys = [
         for (final id in batch)
-          runtime.storageKey('VotingEngine', 'Proposals', [id]),
+          runtime.storageKey('VoteEngine', 'Proposals', [id]),
       ];
       final read = _getStorageBatch;
       final values = read == null
@@ -4178,7 +4178,7 @@ class ProposalQueryService {
 
   /// 查询 NextProposalId（投票引擎全局递增 ID）。 / Query NextProposalId (voting engine global incremental ID).
   Future<BigInt> fetchNextProposalId() async {
-    final data = await readProposalStorage('VotingEngine', 'NextProposalId');
+    final data = await readProposalStorage('VoteEngine', 'NextProposalId');
     if (data == null) return BigInt.zero;
     if (data.length != 16) throw const FormatException('NextProposalId长度无效');
     return _decodeU128(data);
@@ -4186,7 +4186,7 @@ class ProposalQueryService {
 
   /// 查询提案状态。返回 status（0投票中、1通过、2否决、3已执行、4执行失败），null 表示不存在。 / Check the status of the proposal. Returns status (0 votes, 1 passed, 2 rejected, 3 executed, 4 failed execution), null means that it does not exist.
   Future<int?> fetchProposalStatus(BigInt proposalId) async {
-    final data = await readProposalStorage('VotingEngine', 'Proposals', [
+    final data = await readProposalStorage('VoteEngine', 'Proposals', [
       proposalId,
     ]);
     if (data == null) return null;
@@ -4197,7 +4197,7 @@ class ProposalQueryService {
 
   /// 查询并严格解码投票引擎提案元数据。 / Query and strictly decode the voting engine proposal metadata.
   Future<ProposalMeta?> fetchProposalMeta(BigInt proposalId) async {
-    final data = await readProposalStorage('VotingEngine', 'Proposals', [
+    final data = await readProposalStorage('VoteEngine', 'Proposals', [
       proposalId,
     ]);
     if (data == null) return null;
@@ -4206,18 +4206,18 @@ class ProposalQueryService {
     return meta;
   }
 
-  /// 读取 `VotingEngine::ProposalData` 的 opaque 业务字节。 / Read the opaque business byte of `VotingEngine::ProposalData`.
+  /// 读取 `VoteEngine::ProposalData` 的 opaque 业务字节。 / Read the opaque business byte of `VoteEngine::ProposalData`.
   ///
   /// 具体业务治理语义仍由各 App 业务解码器负责；本服务仅统一 / The specific business governance semantics are still the responsibility of each App business decoder; this service is only unified
   /// App 侧 storage key，底层 finalized 读取继续由 CitizenSDK 执行。 / App-side storage key, the bottom-level finalized reading continues to be executed by CitizenSDK.
   Future<Uint8List?> fetchProposalData(BigInt proposalId) {
-    return readProposalStorage('VotingEngine', 'ProposalData', [proposalId]);
+    return readProposalStorage('VoteEngine', 'ProposalData', [proposalId]);
   }
 
   /// 查询并严格解码提案绑定的 VotePlan。 / Query and strictly decode the VotePlan bound by the proposal.
   Future<VotePlan?> fetchVotePlan(BigInt proposalId) async {
     final data = await readProposalStorage(
-      'VotingEngine',
+      'VoteEngine',
       'ProposalVotePlans',
       [proposalId],
     );
@@ -4226,7 +4226,7 @@ class ProposalQueryService {
         : InstitutionRoleStorageCodec.decodeVotePlan(data);
   }
 
-  /// `VotingEngine::Proposal` SCALE 解码唯一真源。 / `VotingEngine::Proposal` SCALE decodes the only true source.
+  /// `VoteEngine::Proposal` SCALE 解码唯一真源。 / `VoteEngine::Proposal` SCALE decodes the only true source.
   ///
   /// 任何业务服务需要提案元数据时必须调用本方法，禁止复制字段布局。 / This method must be called when any business service needs to propose metadata, and copying field layouts is prohibited.
   static ProposalMeta? decodeProposalMeta(BigInt proposalId, Uint8List data) {
@@ -4338,7 +4338,7 @@ class ProposalQueryService {
     final subject = BytesBuilder(copy: false)
       ..add(_encodeBoundedText(cidNumber, 32, 'cid_number'))
       ..add(_encodeBoundedText(voterRoleCode, 64, 'voter_role_code'));
-    final data = await readProposalStorage('VotingEngine', 'RoleVoters', [
+    final data = await readProposalStorage('VoteEngine', 'RoleVoters', [
       proposalId,
       (scale: subject.toBytes()),
     ]);
@@ -4347,7 +4347,7 @@ class ProposalQueryService {
     }
     final decoded = InstitutionRoleStorageCodec.decodePersons(data);
     if (decoded == null || decoded.isEmpty) {
-      throw const FormatException('VotingEngine::RoleVoters SCALE 数据无效');
+      throw const FormatException('VoteEngine::RoleVoters SCALE 数据无效');
     }
     return decoded;
   }
@@ -4450,7 +4450,7 @@ class ProposalQueryService {
     Uint8List subjectKey,
   ) async {
     final data = await readProposalStorage(
-      'VotingEngine',
+      'VoteEngine',
       'ActiveProposalsBySubject',
       [(scale: subjectKey)],
     );
@@ -4458,7 +4458,7 @@ class ProposalQueryService {
     final decoded = decodeActiveProposalIds(data);
     if (decoded == null) {
       throw const FormatException(
-        'VotingEngine::ActiveProposalsBySubject SCALE 数据无效',
+        'VoteEngine::ActiveProposalsBySubject SCALE 数据无效',
       );
     }
     return decoded;
@@ -4500,7 +4500,7 @@ class ProposalQueryService {
     return _getStorage(finalized, runtime.storageKey(pallet, storage, keys));
   }
 
-  /// `VotingEngine::ProposalSubject` 的唯一 SCALE 编码真源。 / The only SCALE encoding source of `VotingEngine::ProposalSubject`.
+  /// `VoteEngine::ProposalSubject` 的唯一 SCALE 编码真源。 / The only SCALE encoding source of `VoteEngine::ProposalSubject`.
   ///
   /// 机构主体固定为 `InstitutionCid(cid_number)`；只有个人多签使用 / The main body of the institution is fixed as `InstitutionCid(cid_number)`; only individuals can use it with multiple signatures.
   /// `PersonalAccount(account_id)`，机构账户绝不能替代机构 CID。 / `PersonalAccount(account_id)`, the institutional account must not replace the institutional CID.
@@ -6658,7 +6658,7 @@ class InternalVoteQueryService {
 ///
 /// - 采用内部投票的业务统一走 `InternalVote::cast(proposal_id, ticket_claim, approve)`。 / Business actions that use internal voting share this entry point.
 /// - 业务 service(InstitutionChainService 等) / - Business service (InstitutionChainService, etc.)
-///   只负责发起提案(propose_X)；执行重试统一走 VotingEngine.retry_passed_proposal, / Only responsible for initiating the proposal (propose_X); execute the unified retry VotingEngine.retry_passed_proposal,
+///   只负责发起提案(propose_X)；执行重试统一走 VoteEngine.retry_passed_proposal, / Only responsible for initiating the proposal (propose_X); execute the unified retry VoteEngine.retry_passed_proposal,
 ///   投票动作统一 / Unification of voting action
 ///   委托本服务,避免多处构造相同的 call。 / Entrust this service to avoid constructing the same call in multiple places.
 ///

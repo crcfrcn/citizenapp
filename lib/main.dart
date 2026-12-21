@@ -3,13 +3,11 @@
 import 'package:citizen_wallet/bank.dart' show ClearingBankPrefs;
 import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
 import 'package:citizen_creator/creator.dart' show CreatorHost;
-import 'package:citizen_user/user.dart' show UserMembershipHost, UserCreatorHost;
 import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_wallet/transfer.dart';
 import 'package:citizen_chain/balance.dart';
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_user/user.dart' show UserContactService;
 import 'package:citizen_topup/api.dart';
 import 'package:citizen_topup/web.dart';
 
@@ -18,14 +16,11 @@ import 'navigation.dart';
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
 import 'package:citizen_citizen/page.dart'
     show GovernanceNavigation, CitizenTabPage;
-import 'package:citizen_user/user.dart'
-    show UserNavigation, CurrentUserContext, IdentityBinding;
 import 'package:citizen_system/scan.dart';
 import 'package:citizen_system/security.dart';
 
 import 'dart:convert';
 
-import 'package:citizen_user/user.dart' show Notify;
 
 import 'dart:async';
 
@@ -46,29 +41,14 @@ import 'package:citizen_wallet/history.dart'
     show WalletTransactionHistoryService;
 import 'package:citizenapp/user.dart';
 
-import 'package:citizen_user/user.dart'
-    show
-        FinalizedIdentityResolver,
-        CidBusinessGate,
-        MyIdService,
-        IdentityBadgeSnapshotStore;
 
 import 'package:citizen_storage/user.dart';
 import 'package:citizen_system/update.dart';
-import 'package:citizen_user/user.dart'
-    show
-        MlsDeviceRegistrar,
-        MlsAuthentication,
-        MlsAuthenticationException,
-        SquareSessionProvider;
 
-import 'package:citizen_user/user.dart' show SquareApiClient;
 
 import 'package:citizen_system/push.dart';
-import 'package:citizen_user/user.dart' show RegistrationCoordinator;
 import 'package:citizen_system/sign.dart';
 
-import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:citizen_wallet/gate.dart' show WalletGate;
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';

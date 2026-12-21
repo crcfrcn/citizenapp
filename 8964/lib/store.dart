@@ -677,8 +677,9 @@ class SquarePostStore
       final result = <social_store.Erase>[];
       for (final row in rows) {
         if (owner != null &&
-            _owner(row.cidNumber, row.chainId, row.genesisHash) != owner)
+            _owner(row.cidNumber, row.chainId, row.genesisHash) != owner) {
           continue;
+        }
         if (!{'pending', 'confirmed'}.contains(row.jobState)) {
           throw const SquarePostStoreException('删除恢复状态损坏');
         }

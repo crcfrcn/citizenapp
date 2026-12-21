@@ -16,7 +16,6 @@ import 'package:citizen_system/session.dart'
     show ServiceUserIdentity, SquareSession;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/push.dart';
-import 'package:citizen_user/user.dart' show SquareSessionProvider;
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:fixnum/fixnum.dart' as fixnum;
@@ -263,7 +262,10 @@ abstract interface class ChatServiceTransport
   });
 
   Future<void> publishKeyPackage(MlsKeyPackage keyPackage);
-  Future<List<MlsKeyPackage>> resolveKeyPackages(String recipientUserId);
+  Future<List<MlsKeyPackage>> resolveKeyPackages(
+    String recipientUserId, {
+    String? deviceId,
+  });
   Future<List<int>> resolveGroup(String conversationId);
   Future<void> submitCommit(frame_protocol.SubmitCommit commit);
   Future<({List<ChatMailboxMessage> messages, String? nextCursor})>
@@ -977,15 +979,19 @@ final class ChatConnection
   }
 
   @override
-  Future<List<MlsKeyPackage>> resolveKeyPackages(String recipientUserId) {
-    if (recipientUserId.isEmpty) {
+  Future<List<MlsKeyPackage>> resolveKeyPackages(
+    String recipientUserId, {
+    String? deviceId,
+  }) {
+    if (recipientUserId.isEmpty || deviceId?.isEmpty == true) {
       throw const ChatConnectionException('recipient_invalid');
     }
     return _command<List<MlsKeyPackage>>(
       frame: frame_protocol.ChatFrame()
         ..resolveKeyPackages = (frame_protocol.ResolveKeyPackages()
           ..userId = recipientUserId
-          ..limit = 100),
+          ..deviceId = deviceId ?? ''
+          ..limit = deviceId == null ? 100 : 1),
       accept: (frame) =>
           frame.whichBody() == frame_protocol.ChatFrame_Body.keyPackageBatch,
       decode: (frame) {
@@ -997,6 +1003,7 @@ final class ChatConnection
             .map((value) {
               if (value.userId != recipientUserId ||
                   value.deviceId.isEmpty ||
+                  (deviceId != null && value.deviceId != deviceId) ||
                   !devices.add(value.deviceId) ||
                   value.keyPackage.isEmpty) {
                 throw const ChatConnectionException(
@@ -1235,97 +1242,122 @@ final class ChatConnection
     required String cipherSha256,
     required int createdAtMillis,
   }) async {
-    if (cipherByteSize <= 0 ||
-        cipherByteSize > chatAttachmentChunkBytes * 10000 ||
-        createdAtMillis <= 0 ||
-        !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(attachmentId) ||
-        recipientUserIds.isEmpty ||
-        recipientUserIds.length > 256 ||
-        recipientUserIds.any((value) => value.isEmpty)) {
-      throw const ChatConnectionException('attachment_metadata_invalid');
-    }
-    final stat = await cipherFile.stat();
-    if (stat.type != FileSystemEntityType.file || stat.size != cipherByteSize) {
-      throw const ChatConnectionException('attachment_size_invalid');
-    }
-    final actualWholeHash =
-        (await crypto.sha256.bind(cipherFile.openRead()).first).toString();
-    if (actualWholeHash != cipherSha256.toLowerCase()) {
-      throw const ChatConnectionException('attachment_hash_mismatch');
-    }
-
-    final chunks = <frame_protocol.AttachmentChunk>[];
-    final file = await cipherFile.open();
+    var stage = 'upload_prepare';
     try {
-      var offset = 0;
-      var index = 0;
-      while (offset < cipherByteSize) {
-        final size = math.min(
-          chatAttachmentChunkBytes,
-          cipherByteSize - offset,
-        );
-        final bytes = await file.read(size);
-        if (bytes.length != size) {
-          throw const ChatConnectionException('attachment_size_invalid');
-        }
-        chunks.add(
-          frame_protocol.AttachmentChunk()
-            ..chunkIndex = index
-            ..cipherByteSize = fixnum.Int64(size)
-            ..cipherSha256 = crypto.sha256.convert(bytes).toString(),
-        );
-        offset += size;
-        index += 1;
+      if (cipherByteSize <= 0 ||
+          cipherByteSize > chatAttachmentChunkBytes * 10000 ||
+          createdAtMillis <= 0 ||
+          !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(attachmentId) ||
+          recipientUserIds.isEmpty ||
+          recipientUserIds.length > 256 ||
+          recipientUserIds.any((value) => value.isEmpty)) {
+        throw const ChatConnectionException('attachment_metadata_invalid');
       }
-    } finally {
-      await file.close();
-    }
-
-    final metadata = frame_protocol.AttachmentMetadata()
-      ..attachmentId = attachmentId
-      ..senderUserId = identity.userId
-      ..recipientUserIds.addAll(recipientUserIds.toSet())
-      ..chunks.addAll(chunks)
-      ..cipherByteSize = fixnum.Int64(cipherByteSize)
-      ..cipherSha256 = actualWholeHash
-      ..createdAtMillis = fixnum.Int64(createdAtMillis);
-    // 只有 Ready 是完成证明。未得到证明时以原元数据继续幂等 begin； / Only Ready proves completion. Until that proof is obtained, continue idempotent begin calls with the original metadata;
-    // storage_unavailable 也可能是缺块断言失败，不能据此 abort 或声称成功。 / storage_unavailable may also be the failure of missing block assertions, which cannot be aborted or claimed to be successful.
-    if (await _attachmentIsComplete(attachmentId)) {
-      return;
-    }
-    await _command<void>(
-      frame: frame_protocol.ChatFrame()
-        ..beginAttachment = (frame_protocol.BeginAttachment()
-          ..attachment = metadata),
-      accept: (frame) => _success(frame, 'attachment.begun', id: attachmentId),
-      decode: (_) {},
-    );
-    if (await _attachmentIsComplete(attachmentId)) {
-      return;
-    }
-
-    {
-      final attachments = _attachments;
-      if (attachments == null) {
-        throw const ChatConnectionException('attachment_not_connected');
+      final stat = await cipherFile.stat();
+      if (stat.type != FileSystemEntityType.file ||
+          stat.size != cipherByteSize) {
+        throw const ChatConnectionException('attachment_size_invalid');
       }
-      final input = await cipherFile.open();
+      final actualWholeHash =
+          (await crypto.sha256.bind(cipherFile.openRead()).first).toString();
+      if (actualWholeHash != cipherSha256.toLowerCase()) {
+        throw const ChatConnectionException('attachment_hash_mismatch');
+      }
+
+      final chunks = <frame_protocol.AttachmentChunk>[];
+      final file = await cipherFile.open();
       try {
-        for (final chunk in chunks) {
-          final bytes = await input.read(chunk.cipherByteSize.toInt());
-          await attachments.putChunk(
-            ownerCid: identity.userId,
-            attachmentId: attachmentId,
-            chunkIndex: chunk.chunkIndex,
-            bytes: Uint8List.fromList(bytes),
-            cipherSha256: chunk.cipherSha256,
+        var offset = 0;
+        var index = 0;
+        while (offset < cipherByteSize) {
+          final size = math.min(
+            chatAttachmentChunkBytes,
+            cipherByteSize - offset,
           );
+          final bytes = await file.read(size);
+          if (bytes.length != size) {
+            throw const ChatConnectionException('attachment_size_invalid');
+          }
+          chunks.add(
+            frame_protocol.AttachmentChunk()
+              ..chunkIndex = index
+              ..cipherByteSize = fixnum.Int64(size)
+              ..cipherSha256 = crypto.sha256.convert(bytes).toString(),
+          );
+          offset += size;
+          index += 1;
         }
       } finally {
-        await input.close();
+        await file.close();
       }
-      await _completeAttachment(attachmentId);
+
+      final metadata = frame_protocol.AttachmentMetadata()
+        ..attachmentId = attachmentId
+        ..senderUserId = identity.userId
+        ..recipientUserIds.addAll(recipientUserIds.toSet())
+        ..chunks.addAll(chunks)
+        ..cipherByteSize = fixnum.Int64(cipherByteSize)
+        ..cipherSha256 = actualWholeHash
+        ..createdAtMillis = fixnum.Int64(createdAtMillis);
+      // 只有 Ready 是完成证明。未得到证明时以原元数据继续幂等 begin； / Only Ready proves completion. Until that proof is obtained, continue idempotent begin calls with the original metadata;
+      // storage_unavailable 也可能是缺块断言失败，不能据此 abort 或声称成功。 / storage_unavailable may also be the failure of missing block assertions, which cannot be aborted or claimed to be successful.
+      stage = 'ready_probe';
+      if (await _attachmentIsComplete(attachmentId)) {
+        chatAttachmentTrace(attachmentId, 'ready');
+        return;
+      }
+      stage = 'begin';
+      chatAttachmentTrace(attachmentId, 'begin_request');
+      await _command<void>(
+        frame: frame_protocol.ChatFrame()
+          ..beginAttachment = (frame_protocol.BeginAttachment()
+            ..attachment = metadata),
+        accept: (frame) =>
+            _success(frame, 'attachment.begun', id: attachmentId),
+        decode: (_) {},
+      );
+      chatAttachmentTrace(attachmentId, 'begin');
+      stage = 'ready_probe';
+      if (await _attachmentIsComplete(attachmentId)) {
+        chatAttachmentTrace(attachmentId, 'ready');
+        return;
+      }
+
+      {
+        stage = 'chunk_upload';
+        final attachments = _attachments;
+        if (attachments == null) {
+          throw const ChatConnectionException('attachment_not_connected');
+        }
+        final input = await cipherFile.open();
+        try {
+          for (final chunk in chunks) {
+            final bytes = await input.read(chunk.cipherByteSize.toInt());
+            await attachments.putChunk(
+              ownerCid: identity.userId,
+              attachmentId: attachmentId,
+              chunkIndex: chunk.chunkIndex,
+              bytes: Uint8List.fromList(bytes),
+              cipherSha256: chunk.cipherSha256,
+            );
+            if (chunk.chunkIndex == 0) {
+              chatAttachmentTrace(
+                attachmentId,
+                'first_chunk',
+                status: HttpStatus.noContent,
+              );
+            }
+          }
+        } finally {
+          await input.close();
+        }
+        stage = 'ready';
+        await _completeAttachment(attachmentId);
+        chatAttachmentTrace(attachmentId, 'ready');
+      }
+    } on Object catch (error) {
+      chatAttachmentTrace(attachmentId, stage, error: error);
+      rethrow;
     }
   }
 

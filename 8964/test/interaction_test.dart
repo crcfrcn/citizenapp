@@ -141,7 +141,7 @@ class Api extends SquareContentClient {
   Map<String, dynamic> get state => {
     'is_ok': true,
     'cid_number': user.currentCid,
-
+    'account_id': user.fixtureAccountId,
     'notice_rev': revision,
     'square_unread': square,
     'notify_unread': tab,
@@ -2307,7 +2307,7 @@ class _UserInteractionComments implements CurrentUserContext {
 Map<String, dynamic> _notice(int revision) => {
   'is_ok': true,
   'cid_number': _cidInteractionComments,
-
+  'account_id': '0x${'11' * 32}',
   'notice_rev': revision,
   'square_unread': 0,
   'notify_unread': 0,

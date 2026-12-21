@@ -64,6 +64,9 @@ class _CameraCapturePageState extends State<CameraCapturePage>
   Timer? _recordingTimer;
   Stopwatch? _recordingStopwatch;
   Future<void>? _videoStartInFlight;
+  Future<void>? _videoStopInFlight;
+  Future<void>? _cameraPause;
+  int? _shutterPointer;
   int _cameraEpoch = 0;
   bool _disposed = false;
   String? _error;
@@ -88,10 +91,9 @@ class _CameraCapturePageState extends State<CameraCapturePage>
   @override
   void dispose() {
     _disposed = true;
-    _cameraEpoch++;
     WidgetsBinding.instance.removeObserver(this);
     _recordingTimer?.cancel();
-    unawaited(_stopAndDiscard().whenComplete(_disposeController));
+    unawaited(_pauseCamera());
     super.dispose();
   }
 
@@ -104,7 +106,10 @@ class _CameraCapturePageState extends State<CameraCapturePage>
       });
     }
     try {
+      await _cameraPause;
+      if (_disposed || epoch != _cameraEpoch) return;
       final cameras = _cameras.isEmpty ? await availableCameras() : _cameras;
+      if (_disposed || epoch != _cameraEpoch) return;
       if (cameras.isEmpty) throw StateError('设备没有可用摄像头');
       final index = cameraIndex.clamp(0, cameras.length - 1);
       final next = CameraController(
@@ -112,19 +117,29 @@ class _CameraCapturePageState extends State<CameraCapturePage>
         ResolutionPreset.high,
         enableAudio: true,
       );
-      await next.initialize();
+      try {
+        await next.initialize();
+      } catch (_) {
+        await next.dispose();
+        rethrow;
+      }
       if (_disposed || epoch != _cameraEpoch) {
         await next.dispose();
         return;
       }
       final previous = _controller;
-      _controller = next;
-      _cameras = cameras;
-      _cameraIndex = index;
-      await previous?.dispose();
-      if (mounted) setState(() => _initializing = false);
+      setState(() {
+        _controller = next;
+        _cameras = cameras;
+        _cameraIndex = index;
+        _initializing = false;
+      });
+      if (previous != null) {
+        await WidgetsBinding.instance.endOfFrame;
+        await previous.dispose();
+      }
     } catch (error) {
-      if (mounted) {
+      if (mounted && !_disposed && epoch == _cameraEpoch) {
         setState(() {
           _initializing = false;
           _error = _cameraError(error);
@@ -141,7 +156,7 @@ class _CameraCapturePageState extends State<CameraCapturePage>
     setState(() => _capturing = true);
     try {
       final file = await controller.takePicture();
-      if (!mounted) return;
+      if (!mounted || !identical(_controller, controller)) return;
       Navigator.of(context).pop(_picked(file, isVideo: false));
     } catch (error) {
       if (mounted) setState(() => _error = _cameraError(error));
@@ -160,10 +175,10 @@ class _CameraCapturePageState extends State<CameraCapturePage>
     }
     try {
       await controller.startVideoRecording();
+      if (_disposed || !identical(_controller, controller)) return;
       _recording = true;
       // 页面销毁流程会等待本启动操作完成后统一停止并删除录像； / The page destruction process will wait for the completion of this startup operation to stop and delete the video;
       // 这里不能反向等待 `_videoStartInFlight`，否则会形成自等待。 / You can't wait for `_videoStartInFlight` in reverse here, otherwise it will form a self-waiting.
-      if (_disposed) return;
       _recordingStopwatch = Stopwatch()..start();
       _recordingTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
         final duration = _recordingStopwatch?.elapsed ?? Duration.zero;
@@ -192,26 +207,46 @@ class _CameraCapturePageState extends State<CameraCapturePage>
     );
   }
 
-  Future<void> _finishVideoGesture() async {
+  Future<void> _finishVideoGesture({bool discard = false}) async {
     final starting = _videoStartInFlight;
     if (starting != null) await starting;
-    await _stopVideo();
+    await _stopVideo(discard: discard);
   }
 
-  Future<void> _stopVideo() async {
+  Future<void> _stopVideo({bool discard = false}) async {
+    if (_videoStopInFlight case final stopping?) return stopping;
     final controller = _controller;
     if (controller == null || !_recording || _capturing) return;
     setState(() => _capturing = true);
     _recordingTimer?.cancel();
     _recordingStopwatch?.stop();
+    final stopping = _finishVideo(controller, discard: discard);
+    _videoStopInFlight = stopping;
+    try {
+      await stopping;
+    } finally {
+      _videoStopInFlight = null;
+    }
+  }
+
+  Future<void> _finishVideo(
+    CameraController controller, {
+    required bool discard,
+  }) async {
     try {
       final file = await controller.stopVideoRecording();
-      if (!mounted) return;
-      Navigator.of(context).pop(_picked(file, isVideo: true));
+      if (discard || !mounted || !identical(_controller, controller)) {
+        final captured = File(file.path);
+        if (await captured.exists()) await captured.delete();
+      } else {
+        Navigator.of(context).pop(_picked(file, isVideo: true));
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = _cameraError(error));
+      if (mounted && identical(_controller, controller)) {
+        setState(() => _error = _cameraError(error));
+      }
     } finally {
-      if (mounted) {
+      if (mounted && identical(_controller, controller)) {
         setState(() {
           _capturing = false;
           _recording = false;
@@ -221,13 +256,13 @@ class _CameraCapturePageState extends State<CameraCapturePage>
     }
   }
 
-  Future<void> _stopAndDiscard() async {
+  Future<void> _stopAndDiscard(CameraController controller) async {
     final starting = _videoStartInFlight;
     if (starting != null) await starting;
     _recordingTimer?.cancel();
     _recordingStopwatch?.stop();
-    final controller = _controller;
-    if (controller != null && controller.value.isRecordingVideo) {
+    await _videoStopInFlight;
+    if (controller.value.isRecordingVideo) {
       try {
         final discarded = await controller.stopVideoRecording();
         final file = File(discarded.path);
@@ -236,24 +271,36 @@ class _CameraCapturePageState extends State<CameraCapturePage>
         // 生命周期中断时只保证结束原生录制，文件不进入消息管道。 / When lifecycle is interrupted, it is only guaranteed to end the native recording, and the file does not enter the message pipeline.
       }
     }
-    _recording = false;
-    _recordingDuration = Duration.zero;
   }
 
-  Future<void> _disposeController() async {
+  Future<void> _pauseCamera() {
     final controller = _controller;
     _controller = null;
-    await controller?.dispose();
-  }
-
-  Future<void> _pauseCamera() async {
     _cameraEpoch++;
-    await _stopAndDiscard();
-    await _disposeController();
+    _recordingTimer?.cancel();
+    _shutterPointer = null;
+    _recording = false;
+    _capturing = false;
+    _recordingDuration = Duration.zero;
+    _initializing = true;
+    if (mounted && !_disposed) setState(() {});
+    if (controller == null) return _cameraPause ?? Future<void>.value();
+    // 下一帧先移除旧预览，后台恢复初始化也等待旧控制器释放。
+    final detached = mounted && !_disposed
+        ? WidgetsBinding.instance.endOfFrame
+        : Future<void>.value();
+    late final Future<void> pause;
+    pause = _stopAndDiscard(controller).whenComplete(() async {
+      await detached;
+      await controller.dispose();
+    }).whenComplete(() {
+      if (identical(_cameraPause, pause)) _cameraPause = null;
+    });
+    return _cameraPause = pause;
   }
 
   Future<void> _close() async {
-    await _stopAndDiscard();
+    await _pauseCamera();
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -272,7 +319,7 @@ class _CameraCapturePageState extends State<CameraCapturePage>
           fit: StackFit.expand,
           children: [
             if (controller != null && controller.value.isInitialized)
-              Center(child: CameraPreview(controller))
+              Center(child: CameraPreview(controller, key: ObjectKey(controller)))
             else
               const Center(child: CircularProgressIndicator()),
             Positioned(
@@ -335,21 +382,33 @@ class _CameraCapturePageState extends State<CameraCapturePage>
                     style: const TextStyle(color: Colors.white70),
                   ),
                   SizedBox(height: AppLayout.scaled(context, 14)),
-                  GestureDetector(
-                    key: const ValueKey('chat-camera-shutter'),
-                    onTap: _initializing || _recording ? null : _takePhoto,
-                    onLongPressStart: _initializing || _capturing
-                        ? null
-                        : (_) => _beginVideoGesture(),
-                    onLongPressEnd: (_) => unawaited(_finishVideoGesture()),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 120),
-                      width: AppLayout.scaled(context, _recording ? 76 : 70),
-                      height: AppLayout.scaled(context, _recording ? 76 : 70),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _recording ? Colors.redAccent : Colors.white,
-                        border: Border.all(color: Colors.white70, width: 5),
+                  Listener(
+                    onPointerDown: (event) => _shutterPointer ??= event.pointer,
+                    onPointerUp: (event) {
+                      if (_shutterPointer != event.pointer) return;
+                      _shutterPointer = null;
+                      unawaited(_finishVideoGesture());
+                    },
+                    onPointerCancel: (event) {
+                      if (_shutterPointer != event.pointer) return;
+                      _shutterPointer = null;
+                      unawaited(_finishVideoGesture(discard: true));
+                    },
+                    child: GestureDetector(
+                      key: const ValueKey('chat-camera-shutter'),
+                      onTap: _initializing || _recording ? null : _takePhoto,
+                      onLongPressStart: _initializing || _capturing
+                          ? null
+                          : (_) => _beginVideoGesture(),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        width: AppLayout.scaled(context, _recording ? 76 : 70),
+                        height: AppLayout.scaled(context, _recording ? 76 : 70),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _recording ? Colors.redAccent : Colors.white,
+                          border: Border.all(color: Colors.white70, width: 5),
+                        ),
                       ),
                     ),
                   ),
@@ -2520,6 +2579,14 @@ class ChatMediaLimits {
       return false;
     }
     return byteSize > _limit;
+  }
+}
+
+extension ChatMediaDisplayLimit on ChatMediaLimits {
+  /// 额度不可用时保留附件卡片；实际传输仍在 Runtime 核验授权与字节数。
+  bool exceedsKnownLimit(ChatMessageKind kind, int byteSize) {
+    final limit = limitForKind(kind);
+    return limit > 0 && byteSize > limit;
   }
 }
 

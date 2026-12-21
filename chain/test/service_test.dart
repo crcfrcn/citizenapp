@@ -51,7 +51,9 @@ void _syncTests() {
     await service.start();
     final release = service.watchCitizen(f.cidA);
     addTearDown(release);
+    final headsBeforeRefresh = headReads;
     await Future.wait([service.refresh(), service.refresh()]);
+    expect(headReads - headsBeforeRefresh, 1);
     expect(reader.calls.length, 1);
     expect(store.writes.length, 1);
     final before = notifications;

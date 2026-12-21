@@ -18,17 +18,6 @@ import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_square/api.dart'
     show SquareContentClient, SquareFeedSource;
-import 'package:citizen_user/user.dart' show CurrentUserContext;
-import 'package:citizen_user/user.dart'
-    show CitizenServiceGate, IdentityRegisterGuide;
-import 'package:citizen_user/user.dart'
-    show SquareSessionProvider, SquareSessionResolution;
-import 'package:citizen_user/user.dart'
-    show IdentityBadgeSnapshotStore, SquareIdentityService, SquareIdentityState;
-import 'package:citizen_user/user.dart' show NotificationScope, Notify;
-import 'package:citizen_user/user.dart' show CitizenProfileApi;
-import 'package:citizen_user/user.dart' show UserProfilePage;
-import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:flutter/material.dart';
 import 'package:language/language.dart';
 import 'package:provider/provider.dart';

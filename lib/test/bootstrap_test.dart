@@ -208,6 +208,14 @@ void main() {
         );
         return Directory(await temporary.resolveSymbolicLinks());
       });
+      const network = EventChannel('citizenapp/network');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockStreamHandler(
+        network,
+        MockStreamHandler.inline(onListen: (_, _) {}),
+      );
+      addTearDown(() => messenger.setMockStreamHandler(network, null));
       final gate = Completer<Object?>();
       const storage = MethodChannel('citizenapp/system_protected_data');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

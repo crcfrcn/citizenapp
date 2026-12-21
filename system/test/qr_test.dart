@@ -3,6 +3,7 @@
 import 'dart:typed_data';
 
 import 'package:citizen_system/sdk.dart';
+import 'package:citizen_system/sign.dart' show maxQrRequestLifetimeSeconds;
 import './sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,7 +24,10 @@ void main() {
         signerAccountId: accountId,
         reviewPayload: Uint8List.fromList([1]),
         action: CitizenQrActions.squareAccountAction,
-        expiresAt: BigInt.from(1900000000),
+        expiresAt: BigInt.from(
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+              maxQrRequestLifetimeSeconds,
+        ),
       ),
     );
     expect(
@@ -98,7 +102,10 @@ void main() {
         signerAccountId: accountId,
         reviewPayload: Uint8List.fromList([1, 2]),
         action: CitizenQrActions.squareAccountAction,
-        expiresAt: BigInt.from(1900000000),
+        expiresAt: BigInt.from(
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+              maxQrRequestLifetimeSeconds,
+        ),
       ),
     );
     final response = await encoding.sdk.encodeDocument(

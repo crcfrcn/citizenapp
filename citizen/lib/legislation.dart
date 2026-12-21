@@ -2349,7 +2349,7 @@ class _LawReaderPageState extends State<LawReaderPage> {
 
 // 读取并严格解码立法提案、代表票据、公投和签署状态。 / Read and strictly decode legislative proposals, representative bills, referendums and signing status.
 
-/// 立法投票阶段(链端 votingengine STAGE_LEG_*,Proposal.stage 字节)。 / Legislative voting stage (chain votingengine STAGE_LEG_*,Proposal.stage byte).
+/// 立法投票阶段与链端 voteengine 的 STAGE_LEG_* 对齐。 / Legislative voting stages match the chain's voteengine STAGE_LEG_* constants.
 class LegStage {
   static const int representative =
       10; // 代表机构表决 / The representative body votes
@@ -2360,7 +2360,7 @@ class LegStage {
       14; // 护宪大法官终审 / The final trial of the constitutional justice
 }
 
-/// 提案状态(VotingEngine.Proposals 第 3 字节)。 / Proposal status (VotingEngine.Proposals 3rd byte).
+/// 提案状态(VoteEngine.Proposals 第 3 字节)。 / Proposal status (VoteEngine.Proposals 3rd byte).
 class LegProposalStatus {
   static const int voting = 0;
   static const int passed = 1;
@@ -2415,7 +2415,7 @@ class LegislationMeta {
   final LegRepresentativeBody? guard;
 }
 
-/// 提案核心阶段/状态(VotingEngine.Proposals 头三字节)。 / The core stage/state of the proposal (VotingEngine.Proposals first three bytes).
+/// 提案核心阶段/状态(VoteEngine.Proposals 头三字节)。 / The core stage/state of the proposal (VoteEngine.Proposals first three bytes).
 class LegProposalState {
   const LegProposalState({
     required this.kind,
@@ -2431,7 +2431,7 @@ class LegProposalState {
 ///
 /// 代表元数据、法律元数据、各 tally 与签署记录集中在本服务， / Representing metadata, legal metadata, each tally and signing records are concentrated in this service,
 /// 不借用 internal-vote 查询。核心 Proposal 阶段/状态读 / Don't borrow internal-vote query. Core Proposal Stage/Status Reading
-/// VotingEngine.Proposals。
+/// VoteEngine.Proposals。
 class LegislateVoteQueryService {
   LegislateVoteQueryService({
     CitizenSdk? chain,

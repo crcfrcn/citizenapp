@@ -406,6 +406,7 @@ class SquareSessionResolution implements MembershipSessionResolution {
         'invalid_mls_proof' ||
         'invalid_binding_signature' ||
         'invalid_device_binding' ||
+        'invalid_device_challenge' ||
         'stale_device_binding' ||
         'device_proof_invalid' ||
         'device_proof_storage' => SquareSessionStatus.deviceUnavailable,
@@ -423,6 +424,7 @@ class SquareSessionResolution implements MembershipSessionResolution {
         'invalid_mls_proof',
         'invalid_binding_signature',
         'invalid_device_binding',
+        'invalid_device_challenge',
         'stale_device_binding',
         'device_proof_invalid',
         'device_proof_storage',
@@ -455,6 +457,19 @@ class SquareSessionResolution implements MembershipSessionResolution {
       );
     }
     if (error is MlsAuthenticationException) {
+      if (const {
+        'invalid_device_challenge',
+        'stale_device_binding',
+        'device_proof_invalid',
+        'device_proof_storage',
+        'response_invalid',
+      }.contains(error.code)) {
+        return SquareSessionResolution(
+          SquareSessionStatus.deviceUnavailable,
+          errorCode: error.code,
+          stage: SquareApiStage.registration,
+        );
+      }
       final status = switch (error.code) {
         'identityChanged' => SquareSessionStatus.identityChanged,
         'identityUnavailable' => SquareSessionStatus.identityUnavailable,
@@ -1458,13 +1473,26 @@ mixin _SessionApi on _UserTransport {
     await _requireAuthenticationCurrent(identity, authentication, generation);
     final nonce = response['nonce_id'];
     final expiry = response['expires_at'];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    // 设备挑战沿用钱包二维码授权期限，MLS请求证明的期限单独校验。
     if (response.length != 2 ||
         nonce is! String ||
         !RegExp(r'^0x[0-9a-f]{64}$').hasMatch(nonce) ||
-        expiry is! int) {
-      throw const MlsAuthenticationException('MLS登记挑战无效');
+        expiry is! int ||
+        expiry <= 0 ||
+        expiry > mls.MlsAuthenticationRequest.maxJsonInteger ||
+        expiry - now > maxQrRequestLifetimeSeconds * 1000) {
+      throw const MlsAuthenticationException(
+        'MLS登记挑战无效',
+        code: 'invalid_device_challenge',
+      );
     }
-    mls.MlsAuthenticationRequest.validateExpiry(expiry);
+    if (expiry <= now) {
+      throw const MlsAuthenticationException(
+        'MLS登记授权已过期',
+        code: 'stale_device_binding',
+      );
+    }
     return (nonceId: nonce, expiresAt: expiry);
   }
 
@@ -1521,7 +1549,10 @@ mixin _SessionApi on _UserTransport {
         response['device_id'] != identity.deviceId ||
         ServiceUserIdentity.fromJson(response['user']) != identity.user) {
       AppLog.failure(stage: 'registration', code: 'response_invalid');
-      throw const MlsAuthenticationException('MLS登记回执与当前身份不一致');
+      throw const MlsAuthenticationException(
+        'MLS登记回执与当前身份不一致',
+        code: 'response_invalid',
+      );
     }
   }
 

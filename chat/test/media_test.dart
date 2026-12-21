@@ -6,6 +6,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+// 使用已锁定的相机插件平台接口模拟原生控制器生命周期。
+// ignore: depend_on_referenced_packages
+import 'package:camera_platform_interface/camera_platform_interface.dart'
+    show CameraDescription, CameraErrorEvent, CameraInitializedEvent,
+        CameraLensDirection, CameraPlatform, DeviceOrientationChangedEvent,
+        ExposureMode, FocusMode, ImageFormatGroup, MediaSettings,
+        VideoCaptureOptions;
 import 'package:citizen_chat/chat.dart';
 import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart'
@@ -16,9 +23,6 @@ import './runtime.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
 import '../../user/test/member_fixtures.dart';
-import 'package:citizen_user/user.dart' show SquareApiClient;
-import 'package:citizen_user/user.dart' show UserMembershipHost;
-import 'package:citizen_user/user.dart' show FinalizedIdentityResolver;
 import 'package:citizen_wallet/history.dart' show WalletTransferReference;
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
@@ -497,6 +501,55 @@ void _runMediaVault() {
 
 // 验证拍摄页手势提示及三分钟录像上限。 / Verify the gesture prompts on the shooting page and the upper limit of three-minute video recording.
 
+class _CaptureCamera extends CameraPlatform {
+  final start = Completer<void>();
+  final errors = StreamController<CameraErrorEvent>.broadcast();
+  final disposed = <int>[];
+  int opened = 0;
+  int stopped = 0;
+
+  @override
+  Future<List<CameraDescription>> availableCameras() async => const [
+    CameraDescription(name: 'fixture', lensDirection: CameraLensDirection.back, sensorOrientation: 0),
+  ];
+
+  @override
+  Future<int> createCameraWithSettings(CameraDescription camera, MediaSettings settings) async =>
+      ++opened;
+
+  @override
+  Stream<DeviceOrientationChangedEvent> onDeviceOrientationChanged() => const Stream.empty();
+
+  @override
+  Stream<CameraErrorEvent> onCameraError(int cameraId) => errors.stream;
+
+  @override
+  Stream<CameraInitializedEvent> onCameraInitialized(int cameraId) =>
+      Stream.value(CameraInitializedEvent(cameraId, 16, 9, ExposureMode.auto,
+          false, FocusMode.auto, false));
+
+  @override
+  Future<void> initializeCamera(int cameraId, {ImageFormatGroup imageFormatGroup = ImageFormatGroup.unknown}) async {}
+
+  @override
+  Widget buildPreview(int cameraId) {
+    expect(disposed, isNot(contains(cameraId)));
+    return SizedBox(key: ValueKey('camera-$cameraId'));
+  }
+
+  @override
+  Future<void> startVideoCapturing(VideoCaptureOptions options) => start.future;
+
+  @override
+  Future<XFile> stopVideoRecording(int cameraId) async {
+    stopped++;
+    return XFile('/fixture.mp4');
+  }
+
+  @override
+  Future<void> dispose(int cameraId) async => disposed.add(cameraId);
+}
+
 void _registerCameraCapture() {
   test('应用内录像唯一上限为三分钟', () {
     expect(CameraCapturePage.maximumVideoDuration, const Duration(minutes: 3));
@@ -507,6 +560,53 @@ void _registerCameraCapture() {
     await tester.pump();
     expect(find.text('点按拍照，长按录像'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-camera-shutter')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('录像启动未返回时松手仍只停止一次', (tester) async {
+    final previous = CameraPlatform.instance, camera = _CaptureCamera();
+    CameraPlatform.instance = camera;
+    addTearDown(() => CameraPlatform.instance = previous);
+    PickedMediaFile? captured;
+    await tester.pumpWidget(TestLanguageApp(
+      home: Builder(builder: (context) => TextButton(
+        onPressed: () async {
+          captured = await Navigator.of(context).push<PickedMediaFile>(
+            MaterialPageRoute(builder: (_) => const CameraCapturePage()),
+          );
+        },
+        child: const Text('fixture'),
+      )),
+    ));
+    await tester.tap(find.text('fixture'));
+    await tester.pumpAndSettle();
+    final shutter = find.byKey(const ValueKey('chat-camera-shutter'));
+    final gesture = await tester.startGesture(tester.getCenter(shutter));
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.up();
+    expect(camera.stopped, 0);
+    camera.start.complete();
+    await tester.pumpAndSettle();
+    expect(camera.stopped, 1);
+    expect(captured?.kind, ChatMessageKind.video);
+  });
+
+  testWidgets('切后台先撤下预览，回前台只挂载新控制器', (tester) async {
+    final previous = CameraPlatform.instance, camera = _CaptureCamera();
+    CameraPlatform.instance = camera;
+    addTearDown(() => CameraPlatform.instance = previous);
+    await tester.pumpWidget(const TestLanguageApp(home: CameraCapturePage()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('camera-1')), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('camera-1')), findsNothing);
+    expect(camera.disposed, [1]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('camera-2')), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
@@ -1048,6 +1148,53 @@ void _runRuntimeAttachment() {
 
 void _runMlsAttachment() {
   requireMlsTestLibrary();
+
+  test('原48字节验收文件在两台隔离MLS设备双向封装并逐字恢复', () async {
+    final dir = await createMlsTestDirectory();
+    final a = await createTestMlsDevice(dir, 'a');
+    final b = await createTestMlsDevice(dir, 'b', cid: 'CID-B');
+    final bytes = utf8.encode(
+      'Citizen Chat acceptance Q74 / Android to iPhone\n',
+    );
+    expect(bytes, hasLength(48));
+    final devices = [a, b];
+    final roster =
+        devices
+            .map(
+              (device) =>
+                  '${device.identity.userId}:${device.identity.deviceId}',
+            )
+            .toList()
+          ..sort();
+    for (final (sender, receiver, id) in [(a, b, 'file-a'), (b, a, 'file-b')]) {
+      final source = await File(
+        '${sender.root.path}/$id.txt',
+      ).writeAsBytes(bytes);
+      final cipher = File('${sender.root.path}/$id.cipher');
+      final package = await receiver.crypto.createKeyPackage(
+        receiver.identity,
+        lastResort: true,
+      );
+      final control = await sender.attachment().seal(
+        attachmentId: id,
+        byteSize: bytes.length,
+        source: source,
+        target: cipher,
+        members: roster,
+        keyPackages: [package],
+        contentBuilder: (value) =>
+            createTestMediaContent(value, bytes.length, id: id),
+      );
+      expect(control.attachmentChunkCount, 1);
+      final restored = await receiver.attachment().open(
+        content: control,
+        cipher: cipher,
+        target: File('${receiver.root.path}/$id.restored'),
+      );
+      expect(await restored.readAsBytes(), bytes);
+      await receiver.attachment().finish(control.attachmentGroupId!);
+    }
+  });
 
   test('真实MLS三设备附件组，分块精确复原且不推进普通聊天链', () async {
     final dir = await createMlsTestDirectory();
@@ -1837,12 +1984,6 @@ class _Membergate extends SquareApiClient {
       validUntil: until,
     ),
   );
-}
-
-class _NoChain implements FinalizedIdentityResolver {
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw StateError('聊天附件不得查询链身份');
 }
 
 void _runModels() {

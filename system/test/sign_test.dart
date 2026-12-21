@@ -44,7 +44,7 @@ CitizenQrDocument _request({int? expiresAt}) => CitizenQrDocument(
   kind: CitizenQrKind.signRequest,
   canonicalText: 'synthetic-request',
   requestId: _requestId,
-  expiresAt: expiresAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000 + 300,
+  expiresAt: expiresAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
   action: 0x0400,
   signerAccountId: _account,
   reviewPayload: Uint8List.fromList([4, 0, 1]),
@@ -93,7 +93,8 @@ void main() {
           CitizenQrContent.signRequest(
             requestId: 'app-preview-transfer',
             expiresAt: BigInt.from(
-              DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+              DateTime.now().millisecondsSinceEpoch ~/ 1000 +
+                  maxQrRequestLifetimeSeconds,
             ),
             action: batch ? 0x1b00 : 0x0400,
             signerAccountId: account,
@@ -301,7 +302,7 @@ void main() {
       CitizenQrContent.signResponse(
         requestId: _requestId,
         expiresAt: BigInt.from(
-          DateTime.now().millisecondsSinceEpoch ~/ 1000 + 300,
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 + maxQrRequestLifetimeSeconds,
         ),
         signerAccountId: _account,
         signature: Uint8List(64),

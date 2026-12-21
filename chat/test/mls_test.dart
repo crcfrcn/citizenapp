@@ -929,9 +929,11 @@ void _runRuntimeContact() {
                 bindingScope: change == 'domain' ? 'other' : '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
                 userId: change == 'user' ? 'other-user' : 'user-a',
 
-                accountId: change == 'account'
-                    ? '0x${'cc' * 32}'
-                    : '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                accountId: switch (change) {
+                  'account' => '0x${'cc' * 32}',
+                  'binding' => '0x${'dd' * 32}',
+                  _ => '0x${'bb' * 32}',
+                },
                 displayName: 'other',
               );
             }

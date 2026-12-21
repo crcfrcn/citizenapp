@@ -285,10 +285,10 @@ void _registerServiceTests() {
     final institution = kNrc.first;
     final runtime = await TestSdkBoundary.runtimeContext(block);
     final planKey = base64.encode(
-      runtime.storageKey('VotingEngine', 'ProposalVotePlans', [BigInt.one]),
+      runtime.storageKey('VoteEngine', 'ProposalVotePlans', [BigInt.one]),
     );
     final snapshotKey = base64.encode(
-      runtime.storageKey('VotingEngine', 'RoleVoters', [
+      runtime.storageKey('VoteEngine', 'RoleVoters', [
         BigInt.one,
         (scale: fixtureBytes('role_subject_nrc_committee')),
       ]),
@@ -1022,6 +1022,15 @@ class QueryChain extends TestChainReads {
 }
 
 void _registerQuery() {
+  const personCid = 'CN220-CTZN2-198805200-2026';
+  const cid = 'CID-A';
+  const role = 'DIRECTOR';
+  const ticket = EligibleVoterTicket(
+    voterAccountId: null,
+    cidNumber: cid,
+    voterRoleCode: role,
+    personCid: personCid,
+  );
   test('缺失、赞成与反对严格按SCALE bool读取，确认查询不换链头', () async {
     final chain = QueryChain(),
         query = (() {
@@ -1034,7 +1043,10 @@ void _registerQuery() {
             block: queryBlock,
           );
         })();
-    expect(await query.fetchAdminVote(BigInt.from(7), account), null);
+    expect(
+      await query.fetchInstitutionTicketVote(BigInt.from(7), cid, role, personCid),
+      null,
+    );
     for (final value in [0, 1]) {
       chain.value = Uint8List.fromList([value]);
       expect(
@@ -1044,7 +1056,12 @@ void _registerQuery() {
           getStorage: chain.getStorage,
           getStorageBatch: chain.getStorageBatch,
           block: queryBlock,
-        ).fetchAdminVote(BigInt.from(7), account),
+        ).fetchInstitutionTicketVote(
+          BigInt.from(7),
+          cid,
+          role,
+          personCid,
+        ),
         value == 1,
       );
     }
@@ -1064,7 +1081,12 @@ void _registerQuery() {
           getRuntimeContext: TestSdkBoundary.runtimeContext,
           getStorage: chain.getStorage,
           getStorageBatch: chain.getStorageBatch,
-        ).fetchAdminVote(BigInt.from(7), account),
+        ).fetchInstitutionTicketVote(
+          BigInt.from(7),
+          cid,
+          role,
+          personCid,
+        ),
         throwsFormatException,
       );
     });
@@ -1082,7 +1104,6 @@ void _registerQuery() {
       '岗位',
       'CN220-CTZN2-198805200-2026',
     );
-    const personCid = 'CN220-CTZN2-198805200-2026';
     final suffix = [
       2,
       utf8.encode('机构').length << 2,
@@ -1094,18 +1115,23 @@ void _registerQuery() {
     ];
     expect(chain.key!.sublist(chain.key!.length - suffix.length), suffix);
   });
-  test('批量按100分块，仅一次选链头且保持重复账户去重', () async {
+  test('批量按100分块，仅一次选链头且保持重复机构票据去重', () async {
     final chain = QueryChain()..value = Uint8List.fromList([0]);
-    final accounts = List.generate(
+    final tickets = List.generate(
       201,
-      (i) => '0x${i.toRadixString(16).padLeft(64, '0')}',
+      (i) => EligibleVoterTicket(
+        voterAccountId: null,
+        cidNumber: cid,
+        voterRoleCode: '$role-$i',
+        personCid: personCid,
+      ),
     );
     final result = await InternalVoteQueryService(
       getFinalizedHead: chain.getFinalizedHead,
       getRuntimeContext: TestSdkBoundary.runtimeContext,
       getStorage: chain.getStorage,
       getStorageBatch: chain.getStorageBatch,
-    ).fetchAdminVotesBatch(BigInt.from(7), [...accounts, accounts.first]);
+    ).fetchTicketVotesBatch(BigInt.from(7), [...tickets, tickets.first]);
     expect(result.length, 201);
     expect(chain.batches, 3);
     expect(chain.heads, 1);
@@ -1121,7 +1147,7 @@ void _registerQuery() {
           getStorage: reads0.getStorage,
           getStorageBatch: reads0.getStorageBatch,
         );
-      })().fetchAdminVotesBatch(BigInt.from(7), [account]),
+      })().fetchTicketVotesBatch(BigInt.from(7), [ticket]),
       throwsFormatException,
     );
   });
@@ -1276,7 +1302,7 @@ class _InternalVoteChain extends TestChainReads {
   Future<Uint8List?> getStorage(CitizenBlockRef ref, Uint8List key) async {
     reads.add(ref);
     // 只交付真实提案元数据；若实现再用签名公钥查历史票据，此夹具立即失败。 / Only deliver the real proposal metadata; if the signature public key is used to check the historical bills, this fixtures will fail immediately.
-    expect(key.sublist(0, 16), Hasher.twoxx128.hashString('VotingEngine'));
+    expect(key.sublist(0, 16), Hasher.twoxx128.hashString('VoteEngine'));
     expect(key.sublist(16, 32), Hasher.twoxx128.hashString('Proposals'));
     expect(key.sublist(key.length - 16), [7, ...List.filled(15, 0)]);
     return Uint8List.fromList([
@@ -1295,47 +1321,44 @@ class _InternalVoteChain extends TestChainReads {
 
 void _registerService() {
   for (final cold in [false, true]) {
-    for (final institutional in [false, true]) {
-      test('换绑后当前签名人投票冷热签，不猜历史票据主键：$cold/$institutional', () async {
-        final tx = _voteFlow(cold: cold),
-            chain = _InternalVoteChain()
-              ..events = voteEvents(role: institutional ? 'DIRECTOR' : null);
-        final result =
-            await InternalVoteService(
-              buildCall: _buildCall,
-              queryFactory: (block) => ProposalQueryService(
-                block: block,
-                getSystemEvents: chain.getSystemEvents,
-                getRuntimeContext: chain.getRuntimeContext,
-                getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
-                getFinalizedHead: chain.getFinalizedHead,
-                getStorage: chain.getStorage,
-                getStorageBatch: chain.getStorageBatch,
-              ),
-              prepareTransaction: tx.prepareTransaction,
-              executePreparedTransaction: tx.executePreparedTransaction,
-              cancelPreparedTransactionExecution:
-                  tx.cancelPreparedTransactionExecution,
-              consumePreparedTransactionQrResponse:
-                  tx.consumePreparedTransactionQrResponse,
-            ).submit(
-              proposalId: BigInt.from(7),
-              approve: true,
-              actorCidNumber: institutional ? 'CID-A' : null,
-              voterRoleCode: institutional ? 'DIRECTOR' : null,
-              signerPublicKey: _voteSigner,
-              externalSigning: (_) async => 'synthetic-response',
-            );
-        expect(result.blockHash, _voteBlock.hash);
-        expect(result.usedNonce, 3);
-        expect(chain.heads, 0);
-        expect(chain.reads.length, institutional ? 2 : 1);
-        expect(chain.reads.every((ref) => identical(ref, _voteBlock)), true);
-        expect(tx.consumeCount, cold ? 1 : 0);
-        expect(tx.callData!.last, 1);
-        expect(tx.callData![18], institutional ? 1 : 0);
-      });
-    }
+    test('换绑后当前签名人投票冷热签，不猜历史票据主键：$cold', () async {
+      final tx = _voteFlow(cold: cold);
+      final chain = _InternalVoteChain()..events = voteEvents();
+      final result =
+          await InternalVoteService(
+            buildCall: _buildCall,
+            queryFactory: (block) => ProposalQueryService(
+              block: block,
+              getSystemEvents: chain.getSystemEvents,
+              getRuntimeContext: chain.getRuntimeContext,
+              getStorageRuntimeContext: TestSdkBoundary.runtimeContext,
+              getFinalizedHead: chain.getFinalizedHead,
+              getStorage: chain.getStorage,
+              getStorageBatch: chain.getStorageBatch,
+            ),
+            prepareTransaction: tx.prepareTransaction,
+            executePreparedTransaction: tx.executePreparedTransaction,
+            cancelPreparedTransactionExecution:
+                tx.cancelPreparedTransactionExecution,
+            consumePreparedTransactionQrResponse:
+                tx.consumePreparedTransactionQrResponse,
+          ).submit(
+            proposalId: BigInt.from(7),
+            approve: true,
+            actorCidNumber: 'CID-A',
+            voterRoleCode: 'DIRECTOR',
+            signerPublicKey: _voteSigner,
+            externalSigning: (_) async => 'synthetic-response',
+          );
+      expect(result.blockHash, _voteBlock.hash);
+      expect(result.usedNonce, 3);
+      expect(chain.heads, 0);
+      expect(chain.reads.length, 2);
+      expect(chain.reads.every((ref) => identical(ref, _voteBlock)), true);
+      expect(tx.consumeCount, cold ? 1 : 0);
+      expect(tx.callData!.last, 1);
+      expect(tx.callData![18], 1);
+    });
     for (final fields in [
       (null, 'DIRECTOR'),
       ('CID-A', null),
@@ -1471,6 +1494,8 @@ void _registerService() {
             );
           })().submit(
             proposalId: BigInt.from(7),
+            actorCidNumber: 'CID-A',
+            voterRoleCode: 'DIRECTOR',
             approve: false,
             signerPublicKey: _voteSigner,
             externalSigning: (_) async {
@@ -1516,6 +1541,8 @@ void _registerService() {
           );
         })().submit(
           proposalId: BigInt.from(7),
+          actorCidNumber: 'CID-A',
+          voterRoleCode: 'DIRECTOR',
           approve: true,
           signerPublicKey: _voteSigner,
           externalSigning: (_) async => null,
@@ -1556,6 +1583,8 @@ void _registerService() {
           );
         })().submit(
           proposalId: BigInt.from(7),
+          actorCidNumber: 'CID-A',
+          voterRoleCode: 'DIRECTOR',
           approve: true,
           signerPublicKey: _voteSigner,
           externalSigning: (_) async => null,

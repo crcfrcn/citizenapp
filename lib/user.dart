@@ -18,33 +18,13 @@ import 'package:citizen_system/log.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:citizen_user/user.dart'
-    show
-        CitizenProfile,
-        ProfilePresentation,
-        CitizenProfileApi,
-        CitizenProfileCache,
-        CitizenProfileMediaCache,
-        CitizenProfileMediaSnapshot;
 
-import 'package:citizen_user/user.dart' show SquareSessionProvider;
-import 'package:citizen_user/user.dart'
-    show UserQrPage, UserProfilePage, ProfileAvatar, RegistrationStore;
 
-import 'package:citizen_user/user.dart'
-    show DmPolicy, ProfileVisibility, SquareApiClient;
-import 'package:citizen_user/user.dart' show CurrentUserContext;
-import 'package:citizen_user/user.dart' show IdentityBadgeSnapshotStore;
 
-import 'package:citizen_user/user.dart' show MyIdPage;
 
-import 'package:citizen_user/user.dart'
-    show allowCidActionOrOpenRegistration;
 import 'package:citizen_storage/user.dart';
 import 'package:citizenapp/security.dart';
 import 'package:citizen_system/security.dart';
-import 'package:citizen_user/user.dart' show AccountSecurityService;
-import 'package:citizen_user/user.dart' show ContactBookPage;
 import 'package:language/language.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_system/update.dart';

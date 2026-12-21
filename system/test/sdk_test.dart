@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:citizen_system/sdk.dart';
+import 'package:citizen_system/sign.dart' show maxQrRequestLifetimeSeconds;
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import './fixture.dart';
@@ -103,7 +104,7 @@ void _registerSigningOutcomeContract() {
       transform: CitizenSigningTransform.raw(),
       externalSignerTransport: CitizenExternalSignerTransport.qrV1,
       opaqueAction: 0x0400,
-      ttlSeconds: 60,
+      ttlSeconds: maxQrRequestLifetimeSeconds,
     );
 
     for (final sample in samples.take(2)) {
