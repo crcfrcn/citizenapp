@@ -4600,13 +4600,38 @@ class ChatRuntime {
     return id;
   }
 
-  /// 准备和确认不同阶段分别持久化。没有明确回执时复用原Commit和Welcome。 / Preparation and confirmation of different stages are persistent. Reuse the original Commit and Welcome when there is no clear receipt.
+  /// 阶段耗时使用单调时钟，异常继续交给原有恢复和投递路径。
+  Future<T> _directGroupPhase<T>(
+    String? reference,
+    String stage,
+    Future<T> Function() action,
+  ) async {
+    if (reference == null) return action();
+    final timer = Stopwatch()..start();
+    var code = 'ok';
+    try {
+      return await action();
+    } catch (error) {
+      code = chatDiagnosticCode(error);
+      rethrow;
+    } finally {
+      chatMessageTrace(
+        reference,
+        stage,
+        code,
+        elapsedMicros: timer.elapsedMicroseconds,
+      );
+    }
+  }
+
+  /// 准备和确认不同阶段分别持久化。没有明确回执时复用原 Commit 和 Welcome。
   Future<GroupState> _ensureDirectGroup(
     ChatRuntimeAccountContext context,
     String conversationId,
     String peer,
     String messageId, {
     bool refreshDevices = true,
+    String? timingReference,
   }) async {
     if (conversationId != directConversationId(context.account.userId, peer) ||
         peer == context.account.userId) {
@@ -4617,8 +4642,18 @@ class ChatRuntime {
     final operation = crypto_hash.sha256
         .convert(utf8.encode('commit:$conversationId:$messageId'))
         .toString();
-    final bound = await _readDirectGroup(context, conversationId);
-    var staged = await _pendingDirectCommit(context, operation);
+    final bound = await _directGroupPhase(
+      timingReference,
+      context._groupBindings.containsKey(conversationId)
+          ? 'direct_binding_cache'
+          : 'direct_binding_query',
+      () => _readDirectGroup(context, conversationId),
+    );
+    var staged = await _directGroupPhase(
+      timingReference,
+      'direct_pending_commit',
+      () => _pendingDirectCommit(context, operation),
+    );
     if (staged?['commit_accepted'] == false) {
       staged = null;
     }
@@ -4632,26 +4667,37 @@ class ChatRuntime {
       GroupState? state;
       if (local != null) {
         try {
-          state = await _readDirectGroupState(context, conversationId, local);
+          final localGroup = local;
+          state = await _readDirectGroupState(
+            context,
+            conversationId,
+            localGroup,
+            timingReference: timingReference,
+          );
         } on MlsException catch (error) {
           if (error.code != MlsErrorCode.groupMissing ||
               transport is! ChatGroupRecoveryTransport) {
             rethrow;
           }
-          return _recoverDirectGroup(
-            context,
-            conversationId,
-            peer,
-            transport as ChatGroupRecoveryTransport,
+          return _directGroupPhase(
+            timingReference,
+            'direct_group_recovery',
+            () => _recoverDirectGroup(
+              context,
+              conversationId,
+              peer,
+              transport as ChatGroupRecoveryTransport,
+            ),
           );
         }
       }
       if (state != null) {
         // 只续投此前已核实设备资格的原移除 Commit。无待确认回执时不请求服务端。
         final rosterOperation = _attachmentRosterOperation(state);
-        final rosterCommit = await _pendingDirectCommit(
-          context,
-          rosterOperation,
+        final rosterCommit = await _directGroupPhase(
+          timingReference,
+          'direct_pending_roster_commit',
+          () => _pendingDirectCommit(context, rosterOperation),
         );
         if (rosterCommit != null && rosterCommit['commit_accepted'] != false) {
           state = await _submitDirectCommit(
@@ -4659,18 +4705,24 @@ class ChatRuntime {
             conversationId,
             rosterOperation,
             rosterCommit,
+            timingReference: timingReference,
           );
         }
       }
       local = state?.groupId;
       if (state != null && !refreshDevices) return state;
       final existing = state?.memberIdentities.toSet() ?? const <String>{};
-      final packages = (await _resolveKeyPackages(context, peer))
-          .where(
-            (package) =>
-                !existing.contains('${package.userId}:${package.deviceId}'),
-          )
-          .toList(growable: false);
+      final packages =
+          (await _directGroupPhase(
+                timingReference,
+                'direct_key_package_roundtrip',
+                () => _resolveKeyPackages(context, peer),
+              ))
+              .where(
+                (package) =>
+                    !existing.contains('${package.userId}:${package.deviceId}'),
+              )
+              .toList(growable: false);
       if (packages.isEmpty && state != null) {
         context._checkedDirectDevices.add(conversationId);
         return state;
@@ -4679,16 +4731,26 @@ class ChatRuntime {
           packages.any((package) => package.userId != peer)) {
         throw const ChatConnectionException('key_package_identity_invalid');
       }
-      await crypto.withMessage(operation, () async {
-        final group = local ?? (await crypto.createGroup('')).groupId;
-        await crypto.addMembers(group, packages);
-      });
+      await _directGroupPhase(
+        timingReference,
+        'direct_commit_prepare',
+        () => crypto.withMessage(operation, () async {
+          final group = local ?? (await crypto.createGroup('')).groupId;
+          await crypto.addMembers(group, packages);
+        }),
+      );
       staged = await _pendingDirectCommit(context, operation);
     }
     if (staged == null) {
       throw const ChatConnectionException('commit_receipt_missing');
     }
-    return _submitDirectCommit(context, conversationId, operation, staged);
+    return _submitDirectCommit(
+      context,
+      conversationId,
+      operation,
+      staged,
+      timingReference: timingReference,
+    );
   }
 
   String _attachmentRosterOperation(GroupState state) => crypto_hash.sha256
@@ -4698,18 +4760,18 @@ class ChatRuntime {
   Future<Map<String, dynamic>?> _pendingDirectCommit(
     ChatRuntimeAccountContext context,
     String operation,
-  ) async =>
-      (await context.crypto.pendingMessageResults(operation))
-          .map((entry) => (entry['result'] as Map).cast<String, dynamic>())
-          .where((result) => result['commit_wire_hex'] is String)
-          .firstOrNull;
+  ) async => (await context.crypto.pendingMessageResults(operation))
+      .map((entry) => (entry['result'] as Map).cast<String, dynamic>())
+      .where((result) => result['commit_wire_hex'] is String)
+      .firstOrNull;
 
   Future<GroupState> _submitDirectCommit(
     ChatRuntimeAccountContext context,
     String conversationId,
     String operation,
-    Map<String, dynamic> pending,
-  ) async {
+    Map<String, dynamic> pending, {
+    String? timingReference,
+  }) async {
     if (pending['commit_accepted'] == false) {
       throw const ChatConnectionException('commit_conflict');
     }
@@ -4718,8 +4780,12 @@ class ChatRuntime {
     final groupBytes = mlsGroupIdBytes(id);
     if (pending['commit_accepted'] != true) {
       try {
-        await context.transport.submitCommit(
-          _directCommit(context, conversationId, operation, pending),
+        await _directGroupPhase(
+          timingReference,
+          'direct_commit_roundtrip',
+          () => context.transport.submitCommit(
+            _directCommit(context, conversationId, operation, pending),
+          ),
         );
       } on ChatConnectionException catch (error) {
         if (error.code == 'commit_conflict' || error.code == 'dm_forbidden') {
@@ -4729,12 +4795,21 @@ class ChatRuntime {
         }
         rethrow;
       }
-      await crypto.settlePendingCommit(operation, accepted: true);
+      await _directGroupPhase(
+        timingReference,
+        'direct_commit_settle',
+        () => crypto.settlePendingCommit(operation, accepted: true),
+      );
     }
     context._groupBindings[conversationId] = List<int>.unmodifiable(groupBytes);
     await crypto.acknowledgeMessage(operation);
     context._checkedDirectDevices.add(conversationId);
-    return _readDirectGroupState(context, conversationId, id);
+    return _readDirectGroupState(
+      context,
+      conversationId,
+      id,
+      timingReference: timingReference,
+    );
   }
 
   SubmitCommit _directCommit(
@@ -4852,17 +4927,22 @@ class ChatRuntime {
   Future<GroupState> _readDirectGroupState(
     ChatRuntimeAccountContext context,
     String conversationId,
-    String groupId,
-  ) async {
+    String groupId, {
+    String? timingReference,
+  }) async {
     try {
-      return await context.crypto.groupState(groupId);
+      return await _directGroupPhase(
+        timingReference,
+        'direct_local_group_state',
+        () => context.crypto.groupState(groupId),
+      );
     } on MlsException catch (error) {
       if (error.code != MlsErrorCode.groupMissing) rethrow;
       // 缺组时先更新服务端绑定，再补拉本设备的 Welcome。 / Refresh the server binding before draining this device's Welcome.
-      final current = await _readDirectGroup(
-        context,
-        conversationId,
-        refresh: true,
+      final current = await _directGroupPhase(
+        timingReference,
+        'direct_binding_recovery_query',
+        () => _readDirectGroup(context, conversationId, refresh: true),
       );
       if (current.isEmpty) rethrow;
       final id = mlsGroupId(current);
@@ -4917,13 +4997,18 @@ class ChatRuntime {
         pending.conversationId,
         pending.recipientUserId,
         pending.localMessageId,
+        timingReference: traceText ? pending.localMessageId : null,
         refreshDevices:
             !content.isMedia &&
             !context._checkedDirectDevices.contains(pending.conversationId),
       );
     } catch (error) {
       if (traceText) {
-        chatMessageTrace(pending.localMessageId, 'group_prepare_end', chatDiagnosticCode(error));
+        chatMessageTrace(
+          pending.localMessageId,
+          'group_prepare_end',
+          chatDiagnosticCode(error),
+        );
       }
       rethrow;
     }

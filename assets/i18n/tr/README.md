@@ -49,7 +49,7 @@ Cüzdan oluşturmak otomatik olarak vatandaşlık veya oy hakkı vermez; Gerçek
 | Benim → cüzdanım | Cüzdanlar ve türetilmiş hesaplar, varsayılan hesaplar, adres QR kodları, bakiyeler ve kayıtlar |
 | Varlıklar ve ticaret | Ödeme hesabını seçin, ödeme adresini doldurun veya tarayın ve sonuçlarını sorgulayın |
 | Bireyler için çoklu imza | Üyeleri ve eşikleri gözden geçirin, yetkili teklifleri ve ortak finansman konularını ele alın |
-| OnChina | Kurumları ve atamaları kontrol edin, teklifleri inceleyin, nitelikli yönetişim ve oy kullanmaya katılın |
+| OnState | Kurumları ve atamaları kontrol edin, teklifleri inceleyin, nitelikli yönetişim ve oy kullanmaya katılın |
 | Meydan | Önerileri, takipleri ve kampanya içeriklerini inceleyin, görseller, videolar ve makaleler yayınlayın, taslakları ve yayınlanan içerikleri yönetin |
 | Sohbet ve kişiler | Kişileri, mesajları, medyayı, aramaları ve oturumları yönetin |
 | Benim → Üyem | Abonelik | Üye, yaratıcı aboneliği ve ilgili hizmet durumu |

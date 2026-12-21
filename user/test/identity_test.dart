@@ -3803,7 +3803,7 @@ const _expectedIdentityVersion = 7;
 const _authorizationExpiresAt = 1893456000;
 
 /// 公民实际签名覆盖的**完整授权字节**，逐字节镜像唯一写入端 / The **complete authorization byte** covered by the citizen's actual signature, and the byte-by-byte mirroring unique write end
-/// `onchina/src/domains/citizens/chain_identity.rs`
+/// `onstate/src/domains/citizens/chain_identity.rs`
 /// 的 `build_citizen_identity_authorization_bytes`： / `build_citizen_identity_authorization_bytes`:
 /// `genesis_hash(32) ++ payload ++ expected_identity_version(8) ++ expires_at(8)`。
 ///
@@ -4334,7 +4334,7 @@ Uint8List wrapAuthorization(
   return Uint8List.fromList(out);
 }
 
-/// 按 onchina `build_voting_identity_payload` 的字节布局构造裸载荷: / Construct the bare load according to the byte layout of onchina `build_voting_identity_payload`:
+/// 按 onstate `build_voting_identity_payload` 的字节布局构造裸载荷: / Construct the bare load according to the byte layout of onstate `build_voting_identity_payload`:
 /// compact(len)+cid || publicKey(32) || valid_from(u32le) ||
 /// valid_until(u32le) || status(1) || compact+province || compact+city ||
 /// compact+town。长度均 < 64,compact 恒为单字节 len<<2。 / Compact+town. The length is < 64, and compact is always a single-byte len<<2.

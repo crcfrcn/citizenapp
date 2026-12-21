@@ -49,7 +49,7 @@ Crear una billetera no confiere automáticamente ciudadanía o elegibilidad para
 | Mi → Cartera | Cuenta billetera y derivada, cuenta predeterminada, dirección, código QR, saldo y registros |
 | Activos y transacciones | Seleccione la cuenta de pago, complete o escanee la dirección de pago, transfiera y verifique los resultados |
 | Múltiples firmas para individuos | Ver miembros y umbrales, manejar propuestas autorizadas y asuntos de cofinanciamiento |
-| OnChina | Verifique la organización y la tenencia, vea propuestas y participe en la gobernanza y la votación elegibles. |
+| OnState | Verifique la organización y la tenencia, vea propuestas y participe en la gobernanza y la votación elegibles. |
 | cuadrado | Explore contenido recomendado, seguido y de campaña, publique imágenes, videos y artículos, y administre borradores y contenido publicado. |
 | Chat y contactos | Administrar contactos, mensajes, medios, llamadas y conversaciones. |
 | Mi → Miembro｜Suscribirse | Miembro, suscripción de creador y estado de servicio correspondiente |

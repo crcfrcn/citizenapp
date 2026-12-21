@@ -49,7 +49,7 @@ Das Erstellen einer Wallet verleiht nicht automatisch die Staatsbürgerschaft od
 | Mein → Portemonnaie | Wallet und abgeleitetes Konto, Standardkonto, Adress-QR-Code, Kontostand und Aufzeichnungen |
 | Vermögenswerte und Transaktionen | Zahlungskonto auswählen, Zahlungsadresse eingeben oder scannen, übertragen und Ergebnisse prüfen |
 | Mehrfachsignaturen für Einzelpersonen | Sehen Sie sich Mitglieder und Schwellenwerte an, bearbeiten Sie genehmigte Vorschläge und Kofinanzierungsangelegenheiten |
-| OnChina | Überprüfen Sie die Organisation und Amtszeit, sehen Sie sich Vorschläge an und beteiligen Sie sich an der wahlberechtigten Verwaltung und Abstimmung |
+| OnState | Überprüfen Sie die Organisation und Amtszeit, sehen Sie sich Vorschläge an und beteiligen Sie sich an der wahlberechtigten Verwaltung und Abstimmung |
 | quadratisch | Durchsuchen Sie empfohlene, verfolgte und Kampagneninhalte, veröffentlichen Sie Bilder, Videos und Artikel und verwalten Sie Entwürfe und veröffentlichte Inhalte |
 | Chat und Kontakte | Verwalten Sie Kontakte, Nachrichten, Medien, Anrufe und Gespräche |
 | Mein → Mitglied｜Abonnieren | Mitglied, Ersteller-Abonnement und entsprechender Servicestatus |

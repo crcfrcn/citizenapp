@@ -1033,7 +1033,7 @@ class SquarePostStore
 
   static void _validateCidNumber(String cidNumber) {
     final bytes = utf8.encode(cidNumber);
-    // CID 号码格式真源在 OnChina/链上；App 这里只复用跨端载荷的 1..32 UTF-8 / The original source of the CID number format is on OnChina/chain; the App only reuses the cross-end load of 1..32 UTF-8
+    // CID 号码格式真源在 OnState/链上；App 这里只复用跨端载荷的 1..32 UTF-8 / The original source of the CID number format is on OnState/chain; the App only reuses the cross-end load of 1..32 UTF-8
     // 字节边界，不维护第二份号码正则。 / Byte boundary, do not maintain the second number regular rule.
     if (cidNumber.trim() != cidNumber || bytes.isEmpty || bytes.length > 32) {
       throw const SquarePostStoreException('cid_number 格式不合法');

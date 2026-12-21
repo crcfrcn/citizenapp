@@ -936,6 +936,16 @@ typedef ChatTraceSink = void Function(String message);
 
 void discardChatTrace(String message) {}
 
+final _chatTimingRows = <({int ms, String text})>[];
+const _chatTimingLifetime = Duration(minutes: 15);
+
+List<String> recentChatTiming() {
+  final cutoff =
+      DateTime.now().subtract(_chatTimingLifetime).millisecondsSinceEpoch;
+  _chatTimingRows.removeWhere((row) => row.ms < cutoff);
+  return _chatTimingRows.map((row) => row.text).toList(growable: false);
+}
+
 /// 引用与服务端一致，仅记录阶段、固定错误码和时间。
 void chatMessageTrace(
   String id,
@@ -943,18 +953,37 @@ void chatMessageTrace(
   String code, {
   String? dispatchId,
   String? pendingId,
+  int? elapsedMicros,
 }) {
   String reference(String value) =>
       crypto.sha256.convert(utf8.encode(value)).toString().substring(0, 12);
   final ref = reference(id);
+  final ms = DateTime.now().millisecondsSinceEpoch;
+  final links =
+      '${dispatchId == null ? '' : ' dispatch_ref=${reference(dispatchId)}'}'
+      '${pendingId == null ? '' : ' pending_ref=${reference(pendingId)}'}';
   final safe = RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(code)
       ? code
       : 'operation_failed';
+  final duration = elapsedMicros == null ? '' : ' elapsed_us=$elapsedMicros';
+  if (const {
+    'pending_ready', 'session_prepare_start', 'session_prepare_end',
+    'gate_requested', 'gate_entered', 'pending_selected',
+    'group_prepare_start', 'group_prepare_end', 'mls_encrypt_start',
+    'mls_encrypt_end', 'queued',
+  }.contains(stage) || elapsedMicros != null) {
+    _chatTimingRows.removeWhere(
+      (row) => row.ms < ms - _chatTimingLifetime.inMilliseconds,
+    );
+    if (_chatTimingRows.length >= 500) _chatTimingRows.removeAt(0);
+    _chatTimingRows.add((
+      ms: ms,
+      text: 'ms=$ms stage=$stage ref=$ref code=$safe$duration$links',
+    ));
+  }
   debugPrint(
     '[ChatMessage] side=app stage=$stage ref=$ref code=$safe '
-    'ms=${DateTime.now().millisecondsSinceEpoch}'
-    '${dispatchId == null ? '' : ' dispatch_ref=${reference(dispatchId)}'}'
-    '${pendingId == null ? '' : ' pending_ref=${reference(pendingId)}'}',
+    'ms=$ms$duration$links',
   );
 }
 

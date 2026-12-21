@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:citizen_chat/media.dart';
+import 'package:citizen_chat/message.dart' show chatMessageTrace, recentChatTiming;
 import 'package:citizen_chat/transport.dart';
 import 'package:citizen_user/user.dart';
 import 'package:citizen_chat/frame.dart';
@@ -1322,6 +1323,21 @@ void _runTransportSecurity() {
 }
 
 void main() {
+  test('私聊组阶段保留固定首错和单调耗时，不显示原始引用', () {
+    const id = 'synthetic-direct-group-reference';
+    chatMessageTrace(id, 'direct_key_package_roundtrip', 'key_package_unavailable',
+        elapsedMicros: 2700);
+    chatMessageTrace(id, 'direct_commit_roundtrip', 'sensitive fixture text',
+        elapsedMicros: 950);
+    final rows = recentChatTiming().skip(recentChatTiming().length - 2).toList();
+    expect(rows.first, contains('code=key_package_unavailable elapsed_us=2700'));
+    expect(rows.last, contains('code=operation_failed elapsed_us=950'));
+    final refOf = RegExp(r'\bref=([a-f0-9]{12})\b');
+    expect(refOf.firstMatch(rows.first)?.group(1), isNotNull);
+    expect(refOf.firstMatch(rows.first)?.group(1), refOf.firstMatch(rows.last)?.group(1));
+    expect(rows.join(), isNot(contains(id)));
+    expect(rows.join(), isNot(contains('sensitive fixture text')));
+  });
   group('transport connection', _runTransportConnection);
   group('transport security', _runTransportSecurity);
 }

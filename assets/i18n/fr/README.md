@@ -49,7 +49,7 @@ La création d'un portefeuille ne confère pas automatiquement la citoyenneté o
 | Mon → Portefeuille | Portefeuille et compte dérivé, compte par défaut, adresse QR code, solde et enregistrements |
 | Actifs et transactions | Sélectionnez le compte de paiement, remplissez ou scannez l'adresse de paiement, transférez et vérifiez les résultats |
 | Signatures multiples pour les particuliers | Afficher les membres et les seuils, gérer les propositions autorisées et les questions de cofinancement |
-| OnChina | Vérifiez l'organisation et le mandat, consultez les propositions et participez à la gouvernance et au vote éligibles. |
+| OnState | Vérifiez l'organisation et le mandat, consultez les propositions et participez à la gouvernance et au vote éligibles. |
 | carré | Parcourez le contenu recommandé, suivi et de campagne, publiez des images, des vidéos et des articles, et gérez le contenu brouillon et publié. |
 | Chat et contacts | Gérer les contacts, les messages, les médias, les appels et les conversations |
 | Mon → Membre｜S'abonner | Abonnement de membre, de créateur et statut de service correspondant |

@@ -49,7 +49,7 @@ Membuat dompet tidak secara otomatis memberikan kewarganegaraan atau kelayakan u
 | Saya → Dompet | Dompet dan akun turunan, akun default, alamat kode QR, saldo dan catatan |
 | Aset dan Transaksi | Pilih rekening pembayaran, isi atau pindai alamat pembayaran, transfer dan periksa hasilnya |
 | Banyak tanda tangan untuk individu | Lihat anggota dan ambang batas, tangani proposal resmi dan masalah pendanaan bersama |
-| OnChina | Periksa organisasi dan masa jabatan, lihat proposal, dan berpartisipasi dalam tata kelola dan pemungutan suara yang memenuhi syarat |
+| OnState | Periksa organisasi dan masa jabatan, lihat proposal, dan berpartisipasi dalam tata kelola dan pemungutan suara yang memenuhi syarat |
 | persegi | Jelajahi konten yang direkomendasikan, diikuti, dan kampanye, publikasikan gambar, video, dan artikel, serta kelola konten draf dan publikasi |
 | Obrolan dan Kontak | Kelola kontak, pesan, media, panggilan, dan percakapan |
 | Saya → Anggota｜Berlangganan | Anggota, langganan pembuat, dan status layanan terkait |

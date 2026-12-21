@@ -135,7 +135,7 @@ class PersonalAccountEntryCard extends StatelessWidget {
 //
 // 设计边界： / Design boundary:
 // - 本页只读取、发现、刷新和展示个人多签账户。 / This page only reads, discovers, refreshes, and displays personal multisig accounts.
-// - 机构账户由 OnChina 注册局登记，CitizenApp 这里不再发现或展示机构多签。 / - The institutional account is registered by the OnChina registry, and CitizenApp will no longer find or display more institutional signatures here.
+// - 机构账户由 OnState 注册局登记，CitizenApp 这里不再发现或展示机构多签。 / - The institutional account is registered by the OnState registry, and CitizenApp will no longer find or display more institutional signatures here.
 // - 入口放在交易 tab，避免把个人自助多签与机构登记流程混在一起。 / - The entrance is placed in the transaction tab to avoid mixing personal self-service multi-signing with the institutional registration process.
 
 class PersonalAccountListPage extends StatefulWidget {

@@ -49,7 +49,7 @@ Creating a wallet does not automatically confer citizenship or voting eligibilit
 | My → Wallet | Wallet and derived account, default account, address QR code, balance and records |
 | Assets and Transactions | Select payment account, fill in or scan payment address, transfer and check results |
 | Multiple signatures for individuals | View members and thresholds, handle authorized proposals and co-funding matters |
-| OnChina | Check the organization and tenure, view proposals, and participate in eligible governance and voting |
+| OnState | Check the organization and tenure, view proposals, and participate in eligible governance and voting |
 | square | Browse recommended, followed and campaign content, publish images, videos and articles, and manage draft and published content |
 | Chat and Contacts | Manage contacts, messages, media, calls and conversations |
 | My → Member｜Subscribe | Member, creator subscription and corresponding service status |

@@ -49,7 +49,7 @@ La creazione di un portafoglio non conferisce automaticamente la cittadinanza o 
 | Il mio → Portafoglio | Portafoglio e conto derivato, conto predefinito, codice QR indirizzo, saldo e registrazioni |
 | Beni e transazioni | Seleziona il conto di pagamento, compila o scansiona l'indirizzo di pagamento, trasferisci e controlla i risultati |
 | Firme multiple per privati | Visualizza membri e soglie, gestisci proposte autorizzate e questioni di cofinanziamento |
-| OnChina | Controlla l'organizzazione e il mandato, visualizza le proposte e partecipa alla governance e al voto idonei |
+| OnState | Controlla l'organizzazione e il mandato, visualizza le proposte e partecipa alla governance e al voto idonei |
 | quadrato | Sfoglia i contenuti consigliati, seguiti e della campagna, pubblica immagini, video e articoli e gestisci bozze e contenuti pubblicati |
 | Chat e contatti | Gestisci contatti, messaggi, contenuti multimediali, chiamate e conversazioni |
 | Il mio → Membro｜Iscriviti | Abbonamento membro, creatore e stato del servizio corrispondente |

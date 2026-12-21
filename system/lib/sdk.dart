@@ -1802,7 +1802,7 @@ abstract final class CitizenQrActions {
   static const int cidRebind = 19;
   static const int mlsDeviceBind = 13;
   static const int publish = 15;
-  static const int onchinaConfirm = 3;
+  static const int onstateConfirm = 3;
   static const int roleAccess = 5;
   static const int clearingDecrypt = 6;
   static const int runtimeUpgradeHash = 7;

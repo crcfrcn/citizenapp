@@ -49,7 +49,7 @@ Việc tạo ví không tự động trao quyền công dân hoặc đủ điề
 | Của tôi → Ví | Ví và tài khoản phái sinh, tài khoản mặc định, địa chỉ mã QR, số dư và hồ sơ |
 | Tài sản và giao dịch | Chọn tài khoản thanh toán, điền hoặc scan địa chỉ thanh toán, chuyển khoản và kiểm tra kết quả |
 | Nhiều chữ ký cho cá nhân | Xem thành viên và ngưỡng, xử lý các đề xuất được ủy quyền và các vấn đề đồng tài trợ |
-| OnChina | Kiểm tra tổ chức và nhiệm kỳ, xem các đề xuất và tham gia quản trị và bỏ phiếu đủ điều kiện |
+| OnState | Kiểm tra tổ chức và nhiệm kỳ, xem các đề xuất và tham gia quản trị và bỏ phiếu đủ điều kiện |
 | hình vuông | Duyệt qua nội dung chiến dịch được đề xuất, theo dõi và chiến dịch, xuất bản hình ảnh, video và bài viết, đồng thời quản lý nội dung nháp và đã xuất bản |
 | Trò chuyện và Danh bạ | Quản lý danh bạ, tin nhắn, phương tiện, cuộc gọi và cuộc trò chuyện |
 | Của tôi → Thành viên｜Đăng ký | Đăng ký thành viên, người sáng tạo và trạng thái dịch vụ tương ứng |

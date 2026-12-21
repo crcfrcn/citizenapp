@@ -49,7 +49,7 @@ A criação de uma carteira não confere automaticamente cidadania ou elegibilid
 | Minha → Carteira | Carteira e conta derivada, conta padrão, código QR de endereço, saldo e registros |
 | Ativos e Transações | Selecione a conta de pagamento, preencha ou digitalize o endereço de pagamento, transfira e verifique os resultados |
 | Múltiplas assinaturas para indivíduos | Visualize membros e limites, lide com propostas autorizadas e questões de cofinanciamento |
-| OnChina | Verifique a organização e o mandato, visualize propostas e participe da governança e votação elegíveis |
+| OnState | Verifique a organização e o mandato, visualize propostas e participe da governança e votação elegíveis |
 | quadrado | Procure conteúdo recomendado, seguido e de campanha, publique imagens, vídeos e artigos e gerencie conteúdo rascunho e publicado |
 | Bate-papo e contatos | Gerenciar contatos, mensagens, mídia, chamadas e conversas |
 | Meu → Membro｜Inscrever-se | Membro, assinatura de criador e status de serviço correspondente |
