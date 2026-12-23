@@ -9,6 +9,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:language/language.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+final source = (wallet: '0x${'1' * 64}', offbank: 'OFFBANK');
+Map<String, dynamic> draft(String project, int version, int amount) => {
+  'quote': {
+    'order_id': 'c' * 64,
+    'amount': amount.toString(),
+    'max_fee': '100',
+    'immediate': true,
+    'payer_account_id': source.wallet,
+    'offbank_cid': source.offbank,
+    'recipient_account_id': '0x${'3' * 64}',
+    'recipient_cid': 'merchant',
+    'payer_cid': 'viewer',
+    'recipient_kind': 'institution',
+    'revision': version.toString(),
+    'project_id': project,
+    'project_name': 'member',
+    'timezone': 480,
+    'period': 0,
+    'period_start': 1706659200000,
+    'period_end': 1709251200000,
+    'quote_expires_at_ms': 9999999999999,
+  },
+  'result': <String, dynamic>{
+    'order_id': 'c' * 64,
+    'state': 'pending',
+    'receipt': null,
+    'authorization_id': null,
+  },
+  'can_pay': true,
+};
 const viewer = ServiceUserIdentity(
   cidNumber: 'CN123',
   chainId: 'registry-a',
@@ -39,6 +69,11 @@ class Host implements CreatorHost {
   Future<void> Function()? beforeRevenue;
   bool hasPlan = true;
   bool hasSubscribers = true;
+  static final firstPaymentId = '0x${'11' * 32}';
+  static final secondPaymentId = '22' * 32;
+  static final firstTxHash = '0x${'aa' * 32}';
+  static final secondTxHash = '0x${'bb' * 32}';
+  static String get revenueCursor => '1700000000000/$firstPaymentId';
   static const cursor = 'next/+=';
   final value = SquareSession(
     sessionToken: 'fixture',
@@ -69,17 +104,19 @@ class Host implements CreatorHost {
     if (uri.path == '/creator/plans') await beforePlans?.call();
     if (uri.path == '/creator/subscribers') await beforeSubscribers?.call();
     if (uri.path == '/creator/revenue') await beforeRevenue?.call();
-    if (uri.path == '/creator/subscription/intents' &&
-        intentState == 'pending') {
-      payment = {
-        'request_id': body!['request_id'],
-        'state': 'draft',
-        'quote': {'amount_fen': 25, 'expires_at': 9999999999999},
-      };
+    if (uri.path == '/creator/subscription/intents') {
+      expect(body!['period'], 0);
+      expect(body['offbank_cid'], source.offbank);
+      payment = draft('creator:one', 7, 25);
+      if (intentState == 'applied') {
+        payment!['result']['state'] = 'authorized';
+        payment!['result']['authorization_id'] = 'a' * 64;
+        payment!['quote']['immediate'] = false;
+      }
     }
     if (uri.path == '/creator/subscription/intents/cancel') {
-      expect(body?['request_id'], payment?['request_id']);
-      payment!['state'] = 'cancelled';
+      expect(body?['order_id'], payment!['quote']['order_id']);
+      payment!['result']['state'] = 'cancelled';
     }
     return switch (uri.path) {
       '/creator/plans' => {
@@ -117,10 +154,6 @@ class Host implements CreatorHost {
             ? cursor
             : null,
       },
-      '/member/subscription' => {
-        'is_ok': true,
-        'subscription': {'level': 'freedom', 'paid_until': 9999999999999},
-      },
       '/creator/revenue' => {
         'is_ok': true,
         'account_id': '0x${'03' * 32}',
@@ -128,23 +161,40 @@ class Host implements CreatorHost {
         'income_fen': revenueIncome,
         'month_income_fen': monthIncome,
       },
+      '/creator/revenue/transactions' => {
+        'is_ok': true,
+        'account_id': '0x${'03' * 32}',
+        'genesis_hash': revenueGenesis,
+        'transactions': [
+          if (uri.queryParameters['cursor'] == null)
+            {
+              'payment_id': firstPaymentId,
+              'amount_fen': '1250',
+              'paid_at': 1700000000000,
+              'settlement': 'settled',
+              'tx_hash': firstTxHash,
+            }
+          else
+            {
+              'payment_id': secondPaymentId,
+              'amount_fen': '375',
+              'paid_at': 1699999999999,
+              'settlement': 'pending',
+            },
+        ],
+        'next_cursor': uri.queryParameters['cursor'] == null
+            ? revenueCursor
+            : null,
+      },
       '/creator/subscription' => {
         'is_ok': true,
         'active': false,
         'needs_consent': false,
         'subscription': null,
-        'pending': payment?['state'] == 'draft' ? payment : null,
+        'pending': payment?['result']['state'] == 'pending' ? payment : null,
       },
-      '/creator/subscription/intents' => {
-        'is_ok': true,
-        'intent': {'state': intentState},
-        if (payment != null) 'payment': payment,
-      },
-      '/creator/subscription/confirmations' => {
-        'is_ok': true,
-        'state': payment?['state'],
-        'payment': payment,
-      },
+      '/creator/subscription/intents' => {'is_ok': true, ...payment!},
+      '/creator/subscription/confirmations' => {'is_ok': true, ...payment!},
       '/creator/subscription/intents/cancel' => {
         'is_ok': true,
         'intent': {'state': 'cancelled'},
@@ -191,6 +241,7 @@ void main() {
       ready.plan,
       ready.plan.tiers.single,
       BillingPeriod.monthly,
+      source,
     );
     final view = await service.view(host.value, target);
     expect(view.active, isFalse);
@@ -216,6 +267,7 @@ void main() {
       ready.plan,
       ready.plan.tiers.single,
       BillingPeriod.monthly,
+      source,
     );
     final reopened = CreatorService(host: host);
     expect((await reopened.view(host.value, target)).payment, isNull);
@@ -232,6 +284,7 @@ void main() {
         supportedLocales: Language.supportedLocales,
         home: CreatorPage(
           service: CreatorService(host: host),
+          loadMemberLevel: (_) async => 'badge',
           membershipBadge: (context, level, cid) => Text('$level $cid'),
         ),
       ),
@@ -252,7 +305,7 @@ void main() {
       tester.getTopRight(find.text('1,234.56')).dx,
       lessThan(tester.getTopLeft(arrows.at(1)).dx),
     );
-    expect(find.text('freedom CN123'), findsOneWidget);
+    expect(find.text('badge CN123'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('档位'), findsOneWidget);
     expect(
@@ -261,7 +314,6 @@ void main() {
         '/creator/plans',
         '/creator/subscribers',
         '/creator/revenue',
-        '/member/subscription',
       ]),
     );
     await tester.tap(find.byIcon(Icons.edit_outlined));
@@ -271,13 +323,67 @@ void main() {
     expect(find.byType(Switch), findsNWidgets(3));
   }, variant: mobilePlatforms);
 
-  testWidgets('挂起、断网和 401 时保留页面，下拉恢复档位且无内联错误卡', (tester) async {
+  testWidgets('本月收益打开公民付固定账户并分页显示订阅款', (tester) async {
+    final host = Host();
+    final balance = Completer<BigInt>();
+    final loaded = <CreatorPayAccount>[];
+    CreatorHost.current = host;
+    addTearDown(() => CreatorHost.current = null);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: Language.delegates,
+        supportedLocales: Language.supportedLocales,
+        home: CreatorPage(
+          loadPayAccount: (account) {
+            loaded.add(account);
+            return (address: '固定公民付地址', balance: balance.future);
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('本月收益'));
+    await tester.pumpAndSettle();
+    expect(find.text('公民付'), findsOneWidget);
+    expect(find.text('固定公民付地址'), findsOneWidget);
+    expect(find.text('+12.5 公民币'), findsOneWidget);
+    expect(find.text(Host.firstTxHash), findsOneWidget);
+    expect(loaded.single, (
+      accountId: '0x${'03' * 32}',
+      chainId: viewer.chainId,
+      genesisHash: viewer.genesisHash,
+    ));
+
+    balance.complete(BigInt.from(987654));
+    await tester.pumpAndSettle();
+    expect(find.text('9,876.54 公民币'), findsOneWidget);
+    final next = find.text(Language.forLocale(const Locale('zh')).loadMore);
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text('+3.75 公民币'), findsOneWidget);
+    expect(find.text(Host.secondPaymentId), findsOneWidget);
+    expect(find.text('已记账 · 待结算'), findsOneWidget);
+    expect(find.text('已到账'), findsOneWidget);
+    expect(find.text('+12.5 公民币'), findsOneWidget);
+    expect(next, findsNothing);
+    expect(
+      host.requests
+          .where((r) => r.$2.path.endsWith('/revenue/transactions'))
+          .map((r) => r.$2.queryParameters['cursor']),
+      [null, Host.revenueCursor],
+    );
+    expect(loaded, hasLength(1));
+  }, variant: mobilePlatforms);
+
+  testWidgets('断网显示档位重试，401 保留页面，下拉恢复档位', (tester) async {
     final pending = Completer<void>();
     final host = Host()..beforePlans = () => pending.future;
     CreatorHost.current = host;
     addTearDown(() => CreatorHost.current = null);
     final create = find.widgetWithText(FilledButton, '创建会员档');
-    final retry = find.widgetWithText(OutlinedButton, '重试');
+    final retry = find.widgetWithText(TextButton, '重试');
 
     await tester.pumpWidget(
       MaterialApp(
@@ -300,7 +406,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('订阅与收益'), findsOneWidget);
     expect(tester.widget<FilledButton>(create).onPressed, isNull);
-    expect(retry, findsNothing);
+    expect(find.text('会员档加载失败'), findsOneWidget);
+    expect(retry, findsOneWidget);
 
     host.beforeSession = () async => throw const SquareApiException(
       '登录证明被拒绝',

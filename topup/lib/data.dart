@@ -194,7 +194,7 @@ class TopupConfig {
     final lines = [
       'CitizenServe Topup Config',
       'service_origin=$origin',
-      'chain_genesis_hash=$genesis',
+      'genesis_hash=$genesis',
       'min_coin_fen=100000',
       'step_coin_fen=100000',
       'coin_per_usd=1000',
@@ -211,7 +211,10 @@ class TopupConfig {
   String get hash => sha256.convert(utf8.encode(fingerprint)).toString();
 
   factory TopupConfig.fromJson(Map<String, dynamic> j) {
-    if (j['is_ok'] != true ||
+    if (j.length != 7 ||
+        j['service_origin'] != origin ||
+        j['genesis_hash'] != genesis ||
+        j['is_ok'] != true ||
         j['ready'] is! bool ||
         j['rails'] is! List ||
         j['pricing'] is! Map) {
@@ -231,10 +234,14 @@ class TopupConfig {
     }
     final evm = rails.map((r) => r.recvAddress).toSet();
     if (evm.length != 1) throw const FormatException('EVM收款账户不一致');
-    return TopupConfig(
+    final config = TopupConfig(
       ready: j['ready'] as bool,
       rails: List.unmodifiable(rails),
     );
+    if (j['config_hash'] != config.hash) {
+      throw const FormatException('充值配置指纹不符');
+    }
+    return config;
   }
 }
 
@@ -338,7 +345,7 @@ String topupSignText(Map<String, Object?> fields, String recoveryToken) {
   return [
     'CitizenServe Topup',
     'service_origin=${TopupConfig.origin}',
-    'chain_genesis_hash=${TopupConfig.genesis}',
+    'genesis_hash=${TopupConfig.genesis}',
     for (final key in const [
       'account_id',
       'package_id',

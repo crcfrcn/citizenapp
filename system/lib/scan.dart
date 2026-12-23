@@ -21,14 +21,14 @@ class QrScanTransferResult {
     this.amount,
     this.symbol,
     this.memo,
-    this.bank,
+    this.offbank,
   });
 
   final String toAddress;
   final String? amount;
   final String? symbol;
   final String? memo;
-  final String? bank;
+  final String? offbank;
 }
 
 /// 扫码模式。 / Scan the code mode.
@@ -253,6 +253,7 @@ class _QrScanPageState extends State<QrScanPage> {
           CitizenQrKind.accountId,
         ):
         case (QrScanMode.userContactValue, CitizenQrKind.userContact):
+        case (QrScanMode.dispatch, CitizenQrKind.payAccount):
         case (
           QrScanMode.signRequest || QrScanMode.dispatch,
           CitizenQrKind.signRequest,
@@ -377,7 +378,7 @@ class _QrScanPageState extends State<QrScanPage> {
         amount: body.amount!.isEmpty ? null : body.amount,
         symbol: body.symbol!.isEmpty ? null : body.symbol,
         memo: body.memo!.isEmpty ? null : body.memo,
-        bank: body.bankCidNumber!.isEmpty ? null : body.bankCidNumber,
+        offbank: body.offbankCidNumber!.isEmpty ? null : body.offbankCidNumber,
       ),
     );
   }

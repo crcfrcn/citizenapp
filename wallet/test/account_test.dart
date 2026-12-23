@@ -5,14 +5,14 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:citizen_chain/service.dart';
-import 'package:citizen_wallet/bank.dart'
+import 'package:citizen_wallet/offbank.dart'
     show
-        ClearingBankBinding,
-        ClearingBankBindingSnapshot,
-        ClearingBankDirectory,
-        ClearingBankNodeEndpoint,
-        ClearingBankPrefs;
-import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
+        OffbankBinding,
+        OffbankBindingSnapshot,
+        OffbankDirectory,
+        OffbankNodeEndpoint,
+        OffbankPrefs;
+import 'package:citizen_wallet/offbank_rpc.dart' show OffbankBalances, OffbankRpc;
 import 'package:citizen_system/qr.dart' show AppQrImage;
 import 'package:citizen_system/scan.dart';
 import 'package:citizen_system/sign.dart';
@@ -470,11 +470,11 @@ void suite23() {
   testWidgets('非0热账户沿原菜单直接删除，不增加确认或整钱包签名', (tester) async {
     _disposeWidgetBeforeStores(tester);
     final childId = '0x${'02' * 32}';
-    const wss = 'wss://clearing.example';
+    const origin = 'https://offbank.example';
     final store = UserIsar.instance;
     await tester.runAsync(() async {
-      await store.writeClearingBalance(childId, wss, BigInt.one);
-      await store.writeClearingBalance(testCitizenAccountId, wss, BigInt.two);
+      await store.writeOffbankBalance(childId, origin, BigInt.one);
+      await store.writeOffbankBalance(testCitizenAccountId, origin, BigInt.two);
     });
     var state = _withHotChild(childId, '账户1');
     _scenario.deleteAction = (id) async {
@@ -505,9 +505,9 @@ void suite23() {
     expect(_security.preparedWide, isFalse);
     expect(_scenario.calls, isNot(contains('signAndDeleteWallet')));
     await tester.runAsync(() async {
-      expect(await store.readClearingBalance(childId, wss), isNull);
+      expect(await store.readOffbankBalance(childId, origin), isNull);
       expect(
-        await store.readClearingBalance(testCitizenAccountId, wss),
+        await store.readOffbankBalance(testCitizenAccountId, origin),
         BigInt.two,
       );
     });
@@ -3613,7 +3613,7 @@ void suite26() {
           Provider<CitizenNetwork>.value(value: testCitizenNetwork),
           Provider<CitizenSdk>.value(value: sdk),
           Provider<WalletNavigation>.value(value: navigation),
-          Provider<ClearingBankDirectory>.value(value: _BankDirectory()),
+          Provider<OffbankDirectory>.value(value: _OffbankDirectory()),
         ],
         child: TestLanguageApp(
           theme: AppTheme.lightTheme,
@@ -3827,7 +3827,8 @@ void suite27() {
   Completer<bool?>? waiting;
   Future<void> pumpCard(
     WidgetTester tester, {
-    _BankDirectory? directory,
+    _OffbankDirectory? directory,
+    OffbankBalances? balances,
   }) async {
     opened.clear();
     openedPetty.clear();
@@ -3852,8 +3853,9 @@ void suite27() {
         child: MultiProvider(
           providers: [
             Provider.value(value: navigation),
-            Provider<ClearingBankDirectory>.value(
-              value: directory ?? _BankDirectory(),
+            if (balances != null) Provider<OffbankBalances>.value(value: balances),
+            Provider<OffbankDirectory>.value(
+              value: directory ?? _OffbankDirectory(),
             ),
           ],
           child: TestLanguageApp(
@@ -3950,42 +3952,41 @@ void suite27() {
     expect(tester.getCenter(long).dx, closeTo((second.dx + petty.dx) / 2, .1));
     expect(second.dx - first.dx, closeTo(petty.dx - second.dx, .1));
   });
-  testWidgets('零钱包未绑定仍显示原状态并提示绑定', (tester) async {
+  testWidgets('未开户显示零余额并能进入零钱包开户', (tester) async {
     await pumpCard(tester);
-    expect(find.text('未绑定'), findsOneWidget);
+    expect(find.text('0.00 元'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.account_balance_wallet_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('请先在“清算行”页面绑定清算行'), findsOneWidget);
+    expect(openedPetty, [accountId]);
     expect(opened, isEmpty);
   });
 
-  testWidgets('绑定读取失败保持待核对，不冒充未绑定或放行', (tester) async {
-    final directory = _BankDirectory()..fail = true;
+  testWidgets('查询失败不显示虚假零余额，仍可进入零钱包刷新', (tester) async {
+    final directory = _OffbankDirectory()..fail = true;
     await pumpCard(tester, directory: directory);
-    expect(find.text('绑定待核对'), findsOneWidget);
+    expect(find.text('查询失败'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.account_balance_wallet_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('无法核对当前清算行，请重试'), findsOneWidget);
-    expect(openedPetty, isEmpty);
+    expect(openedPetty, [accountId]);
   });
 
-  testWidgets('无快照或快照旧端点时仍只用当前链上 WSS 并打开同账户', (tester) async {
-    const binding = ClearingBankBindingSnapshot(
-      cidNumber: 'test-bank',
+  testWidgets('无快照或快照旧端点时仍只用链上登记的清算行 HTTPS 源站 并打开同账户', (tester) async {
+    const binding = OffbankBindingSnapshot(
+      cidNumber: 'test-offbank',
       fullName: '测试清算行',
       shortName: '',
       mainAccountId: accountId,
       payAccountId: accountId,
       peerId: 'test-peer',
-      rpcDomain: 'clearing.example',
+      rpcDomain: 'offbank.example',
       rpcPort: 443,
       boundAtMs: 1,
       lastVerifiedAtMs: 1,
     );
-    final directory = _BankDirectory()
+    final directory = _OffbankDirectory()
       ..binding = (
-        endpoint: const ClearingBankNodeEndpoint(
-          cidNumber: 'test-bank',
+        endpoint: const OffbankNodeEndpoint(
+          cidNumber: 'test-offbank',
           peerId: 'test-peer',
           rpcDomain: 'current.example',
           rpcPort: 443,
@@ -3994,38 +3995,30 @@ void suite27() {
         ),
         title: '测试清算行',
       );
-    final current = directory.binding!.endpoint.wssUrl;
-    await tester.runAsync(() async {
-      await UserIsar.instance.writeClearingBalance(
-        accountId,
-        current,
-        BigInt.from(425),
-      );
-      await UserIsar.instance.writeClearingBalance(
-        accountId,
-        binding.wssUrl,
-        BigInt.from(900),
-      );
-      await ClearingBalances.instance
-          .state(
-            network: testCitizenNetwork,
-            accountId: accountId,
-            wssUrl: current,
-          )
-          .load();
+    final urls = <String>[];
+    final balances = OffbankBalances(rpc: (url) {
+      urls.add(url);
+      return _CurrentOffbankRpc(url);
     });
-    addTearDown(ClearingBalances.instance.invalidateAll);
-    await pumpCard(tester, directory: directory);
+    addTearDown(balances.invalidateAll);
+    await tester.runAsync(() => UserIsar.instance.writeOffbankBalance(
+        accountId, '${testCitizenNetwork.genesisHash}/test-offbank/${binding.origin}', BigInt.from(900)));
+    await pumpCard(tester, directory: directory, balances: balances);
+    for (var i = 0; i < 40 && find.text('4.25 元').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(urls, [directory.binding!.endpoint.origin]);
     expect(find.text('4.25 元'), findsOneWidget);
     await tester.runAsync(
-      () => ClearingBankPrefs.saveSnapshot(accountId, binding),
+      () => OffbankPrefs.saveSnapshot(accountId, binding),
     );
     await tester.tap(find.byIcon(Icons.account_balance_wallet_outlined));
     await tester.pumpAndSettle();
     expect(openedPetty, [accountId]);
     expect(find.text('测试零钱包'), findsOneWidget);
     expect(directory.accounts, everyElement(accountId));
-    expect(directory.accounts.length, 2);
+    expect(directory.accounts.length, 1);
     await tester.pumpWidget(
       Provider<CitizenNetwork>.value(
         value: testCitizenNetwork,
@@ -4156,15 +4149,22 @@ void suite27() {
   });
 }
 
-class _BankDirectory extends ClearingBankDirectory {
+class _OffbankDirectory extends OffbankDirectory {
   final accounts = <String>[];
-  ClearingBankBinding? binding;
+  OffbankBinding? binding;
   bool fail = false;
 
   @override
-  Future<ClearingBankBinding?> fetchUserBank(String accountId) async {
+  Future<List<OffbankBinding>> opened(String accountId) async {
     accounts.add(accountId);
     if (fail) throw StateError('链读取失败');
-    return binding;
+    return [if (binding != null) binding!];
   }
+}
+
+class _CurrentOffbankRpc extends OffbankRpc {
+  _CurrentOffbankRpc(super.origin);
+
+  @override
+  Future<BigInt> queryBalance(String offbankCid, String accountId) async => BigInt.from(425);
 }

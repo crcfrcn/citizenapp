@@ -1009,7 +1009,7 @@ void suite84() {
     const fields = [
       ('residence', '居住选区', '中枢省 · 固市 · 和平镇'),
       ('status', '身份状态', '正常'),
-      ('validity', '身份有效期', '2026年07月15日 至 2036年07月14日'),
+      ('validity', '身份有效期', '2026年07月15日 至\n2036年07月14日 止'),
       ('name', '公民姓名', '张三'),
       ('sex', '性别', '男'),
       ('birth-date', '出生日期', '1992年05月18日'),
@@ -1062,6 +1062,12 @@ void suite84() {
         );
       }
       await closeBindings(tester);
+      final arrow = find.descendant(
+        of: find.byKey(const ValueKey('identity-account-bindings')),
+        matching: find.byIcon(Icons.chevron_right),
+      );
+      final arrowBox = tester.getRect(arrow);
+      final arrowRight = arrowBox.left + arrowBox.width * 15.984375 / 24;
       for (var index = 0; index < fields.length; index++) {
         final (key, title, value) = fields[index];
         final row = detail(key);
@@ -1069,11 +1075,29 @@ void suite84() {
           find.descendant(of: row, matching: find.text(title)),
           findsOneWidget,
         );
-        expect(
-          find.descendant(of: row, matching: find.text(value)),
-          index < visible ? findsOneWidget : findsNothing,
-        );
+        final valueText = find.descendant(of: row, matching: find.text(value));
+        expect(valueText, index < visible ? findsOneWidget : findsNothing);
+        if (index < visible) {
+          final paragraph = tester.renderObject<RenderParagraph>(valueText);
+          final textBoxes = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: value.length),
+          );
+          final right = textBoxes
+              .map((box) => box.right)
+              .reduce((a, b) => a > b ? a : b);
+          expect(
+            paragraph.localToGlobal(Offset(right, 0)).dx,
+            closeTo(arrowRight, 0.25),
+            reason: key,
+          );
+        }
         final card = cardFor(row);
+        if (key == 'validity') {
+          expect(
+            tester.getSize(card).height,
+            closeTo(AppLayout.scaledValue(60), 0.01),
+          );
+        }
         expect(
           tester.getSize(card).height,
           greaterThanOrEqualTo(AppLayout.scaledValue(60)),
@@ -2809,6 +2833,53 @@ void suite88() {
     }
   }
 
+  testWidgets('主账户可选冷钱包，副账户只选其他冷钱包', (tester) async {
+    final hot = _accountRegistration();
+    final cold = _accountRegistration(
+      index: 1,
+      mode: CitizenWalletSignMode.cold,
+    );
+    final third = _accountRegistration(
+      index: 3,
+      mode: CitizenWalletSignMode.cold,
+    );
+    RegisterChoice? choice;
+    await openSheet(
+      tester,
+      (value) => choice = value,
+      accounts: [...registrationTestAccounts(), third],
+    );
+    await chooseRegistrationAccount(
+      tester,
+      find.byKey(const ValueKey('register-main-account')),
+      cold.accountId,
+    );
+    final confirm = find.widgetWithText(FilledButton, '确认注册');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    final backup = find.byKey(ValueKey('register-backup-0-${cold.accountId}'));
+    await tester.ensureVisible(backup);
+    await tester.tap(backup);
+    await tester.pumpAndSettle();
+    for (final excluded in [hot.accountId, cold.accountId]) {
+      expect(
+        find.byKey(ValueKey('register-account-option-$excluded')),
+        findsNothing,
+      );
+    }
+    await tester.tap(
+      find.byKey(ValueKey('register-account-option-${third.accountId}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(choice?.bindAccountId, cold.accountId);
+    expect(choice?.backups, [
+      third.accountId,
+      _accountRegistration(index: 2).accountId,
+    ]);
+  });
+
   testWidgets('注册账户三组等距，窄屏名称和账号同排且保留账号首尾', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 920);
@@ -2835,7 +2906,7 @@ void suite88() {
         find.byKey(ValueKey('register-backup-$slot-${main.accountId}')),
     ];
     final residentCard = find.widgetWithText(InkWell, '居民');
-    final mainTitle = find.text('主账户（热钱包）');
+    final mainTitle = find.text('主账户（热钱包或冷钱包）');
     final backupTitles = find.text('副账户（冷钱包）');
     expect(backupTitles, findsNWidgets(2));
     expect(
@@ -2940,7 +3011,7 @@ void suite88() {
           'register-account-option-${_accountRegistration(index: 1).accountId}',
         ),
       ),
-      findsNothing,
+      findsOneWidget,
     );
 
     await tester.binding.handlePopRoute();
@@ -2986,7 +3057,7 @@ void suite88() {
 
     expect(find.text('公民'), findsOneWidget);
     expect(find.text('居民'), findsOneWidget);
-    expect(find.text('主账户（热钱包）'), findsOneWidget);
+    expect(find.text('主账户（热钱包或冷钱包）'), findsOneWidget);
     final confirm = find.widgetWithText(FilledButton, '确认注册');
     expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
     await chooseRegistrationBackups(
@@ -3110,7 +3181,7 @@ void suite88() {
       selectBackups: false,
     );
 
-    expect(find.text('主账户（热钱包）'), findsOneWidget);
+    expect(find.text('主账户（热钱包或冷钱包）'), findsOneWidget);
     await chooseRegistrationAccount(
       tester,
       find.byKey(const ValueKey('register-main-account')),
@@ -3828,7 +3899,7 @@ void suite112() {
     );
   });
 
-  test('公民身份确认文案由App保留，不由通用SDK提供', () async {
+  test('公民身份确认文案使用共享动作注册表', () async {
     final account = CitizenWalletStateAccount(
       signMode: CitizenWalletSignMode.hot,
       walletIndex: 0,
@@ -4424,6 +4495,19 @@ Uint8List buildCandidatePayload() {
 }
 
 void suite94() {
+  // 直接验证扫码审阅结果，不在身份对象里重新拼装中文字段。
+  Map<String, String> review(Uint8List payload) {
+    final result = QrReviewService(context: ReviewContext(
+      networkByGenesis: (_) => null,
+      encodeAddress: (_, _) => throw StateError('未知链无地址前缀'),
+    )).verifyPayload(SignReviewRequest(
+      action: CitizenQrActions.citizenIdentity, payloadBytes: payload,
+      signerAccountId: '0x${'aa' * 32}', expiresAt: 1800000000,
+    ));
+    expect(result.canSign, isTrue, reason: result.rejectReason);
+    return {for (final row in result.entries) row.label: row.value};
+  }
+
   group('VotingIdentityConsentPayload.decode', () {
     test('解码完整载荷并生成中文确认条目', () {
       final decoded = VotingIdentityConsentPayload.decode(
@@ -4447,14 +4531,14 @@ void suite94() {
       expect(decoded.cityCode, '01');
       expect(decoded.townCode, '001');
 
-      final entries = Map.fromEntries(
-        decoded.reviewEntries.map((e) => MapEntry(e.$1, e.$2)),
-      );
+      final entries = review(buildPayload());
       expect(entries['护照有效期'], '2026-01-01 至 2036-01-01');
       expect(entries['身份状态'], '正常');
       expect(entries['居住地'], '11 / 01 / 001');
       // 中文标签必须全量存在,禁止英文 key 直出。 / Chinese labels must exist in full quantity, and English keys are prohibited from coming out directly.
-      expect(entries.keys, containsAll(['CID编号', '公民钱包账户']));
+      expect(entries['身份CID号'], decoded.cidNumber);
+      expect(entries['账户'], decoded.accountId);
+      expect(entries['签名账户'], decoded.accountId);
     });
 
     test('解码参选身份载荷并展示额外公开档案字段', () {
@@ -4474,13 +4558,12 @@ void suite94() {
       expect(decoded.citizenSexLabel, '女');
       expect(decoded.birthDate, 20000131);
 
-      final entries = Map.fromEntries(
-        decoded.reviewEntries.map((e) => MapEntry(e.$1, e.$2)),
-      );
+      final entries = review(buildCandidatePayload());
       expect(entries['身份类型'], '参选身份');
       expect(entries['出生地'], '11 / 01 / 002');
       expect(entries['出生日期'], '2000-01-31');
-      expect(entries['公民姓名'], '测试公民');
+      expect(entries['姓'], '测');
+      expect(entries['名'], '试公民');
       expect(entries['公民性别'], '女');
     });
 
@@ -7875,22 +7958,6 @@ void suite111() {
       );
     });
 
-    test(
-      'binaryDomainPrefix(0x19) == CLEARING_DECRYPT fixture prefix',
-      () async {
-        final v = byName['CLEARING_DECRYPT']!;
-        expect(kOpSignClearingDecrypt, 0x19);
-        expect(
-          _hexLower(
-            (await CitizenSdk.encodePayload(
-              CitizenSigningPayload.binaryPrefix(kOpSignClearingDecrypt),
-            )),
-          ),
-          (v['prefix_hex'] as String).toLowerCase(),
-        );
-      },
-    );
-
     test('ROLE_ACCESS payload 逐字节 == fixture == Rust', () async {
       final v = byName['ROLE_ACCESS']!;
       final inputs = v['sample_inputs'] as Map<String, dynamic>;
@@ -7910,20 +7977,6 @@ void suite111() {
       expect(_hexLower(payload), (v['payload_hex'] as String).toLowerCase());
     });
 
-    test('CLEARING_DECRYPT challenge 逐字节 == fixture == Rust', () async {
-      final v = byName['CLEARING_DECRYPT']!;
-      final inputs = v['sample_inputs'] as Map<String, dynamic>;
-      final payload = (await CitizenSdk.encodePayload(
-        CitizenSigningPayload.clearingDecrypt(
-          cidNumber: inputs['cid_number'] as String,
-          signerPublicKey: _hexToBytes(inputs['pubkey_hex'] as String),
-          timestamp: BigInt.from(inputs['timestamp'] as int),
-          nonce: _hexToBytes(inputs['nonce_hex'] as String),
-        ),
-      ));
-      expect(payload.length, v['total_len'] as int);
-      expect(_hexLower(payload), (v['payload_hex'] as String).toLowerCase());
-    });
   });
 }
 

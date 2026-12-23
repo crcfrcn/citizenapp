@@ -152,17 +152,150 @@ void main() {
         find.textContaining(RegExp(r'^转账 .+ 给 |^\d+笔转账，本金')),
         findsNothing,
       );
+      final rows = tester.widget<QrReviewFields>(find.byType(QrReviewFields)).entries;
+      expect(rows.map((row) => row.key).take(3),
+          ['action_type', 'genesis_hash', 'signer_public_key']);
+      expect(rows.map((row) => row.key).toSet(), hasLength(rows.length));
+      expect(rows.singleWhere((row) => row.key == 'signer_public_key').value, setup.account);
       expect(find.text('操作类型'), findsOneWidget);
       expect(find.text(batch ? '遇错停止' : '转账'), findsOneWidget);
       expect(find.text('金额'), findsOneWidget);
       expect(find.textContaining('审阅测试备注'), findsOneWidget);
-      expect(find.text(batch ? '完整转账清单' : '收款方'), findsOneWidget);
+      expect(find.text(batch ? '完整转账清单' : '收款账户'), findsOneWidget);
       expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
       expect(confirm.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  test('实际 SDK 会话保留共享审阅顺序，未知目标链不借用转出链前缀', () async {
+    final opened = await openTestSdk(
+      modules: CitizenSdkModules.wallet | CitizenSdkModules.signing | CitizenSdkModules.qr,
+      vaultMode: 1,
+    );
+    final sdk = opened.sdk;
+    final prepared = await sdk.prepareWalletCreation(
+        wordCount: CitizenWalletWordCount.words12).result;
+    final profile = await prepared.commit().result;
+    await prepared.release();
+    final account = profile.accounts.first.accountId;
+    final network = testCitizenNetwork;
+    final genesis = citizenAccountIdBytes(network.genesisHash);
+    final payload = Uint8List.fromList([
+      28, 2, ...List.filled(32, 0xbb), ...genesis, ...List.filled(32, 2),
+      100, ...List.filled(15, 0), ...List.filled(8, 1),
+      0, 4, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, ...genesis, ...genesis, 0,
+    ]);
+    final request = await sdk.encodeDocument(CitizenQrContent.signRequest(
+      requestId: 'app-crosschain-review',
+      expiresAt: BigInt.from(DateTime.now().millisecondsSinceEpoch ~/ 1000 + 240),
+      action: GeneratedQrActionRegistry.actionCodeForKey('crosschain_send')!,
+      signerAccountId: account, reviewPayload: payload,
+    ));
+    final session = sdk.openQrSigning(request, accountId: account);
+    addTearDown(session.close);
+    final review = await session.ready;
+    expect(review.recipientNetwork, isNull);
+    final values = {for (final row in review.entries) row.key: row.value};
+    expect(values.keys.take(4), ['action_type', 'genesis_hash',
+        'destination_genesis_hash', 'signer_public_key']);
+    expect(values['recipient_account_id'], '0x${'02' * 32}');
+    expect(values['destination_genesis_hash'], '0x${'bb' * 32}');
+    expect(values['signer_public_key'], citizenCc58FromAccountId(network, account));
+    expect(values.containsKey('asset_origin'), isFalse);
+    expect(() => review.entries.clear(), throwsUnsupportedError);
+    expect(session.secondsLeft, inInclusiveRange(1, 240));
+  });
+
+  testWidgets('登录按原请求倒计时，恢复前台不延长签名期限', (tester) async {
+    final setup = (await tester.runAsync(() async {
+      final opened = await openTestSdk(
+        modules: CitizenSdkModules.wallet | CitizenSdkModules.signing | CitizenSdkModules.qr,
+        vaultMode: 1,
+      );
+      final sdk = opened.sdk;
+      final prepared = await sdk.prepareWalletCreation(
+          wordCount: CitizenWalletWordCount.words12).result;
+      final profile = await prepared.commit().result;
+      await prepared.release();
+      final account = profile.accounts.first.accountId;
+      final end = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3;
+      final request = await sdk.encodeDocument(CitizenQrContent.signRequest(
+        requestId: 'app-login-review-ttl',
+        expiresAt: BigInt.from(end), action: CitizenQrActions.login,
+        signerAccountId: account, reviewPayload: Uint8List.fromList(utf8.encode('onstate')),
+      ));
+      return (sdk: sdk, request: request, account: account, end: end);
+    }))!;
+    await tester.pumpWidget(Provider<CitizenSdk>.value(
+      value: setup.sdk,
+      child: TestLanguageApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => showQrSigningReview(context,
+            request: setup.request, accountId: setup.account), child: const Text('登录审阅')),
+      ))),
+    ));
+    await tester.tap(find.text('登录审阅'));
+    final confirm = find.byKey(const ValueKey('qr-confirm-signing'));
+    for (var i = 0; i < 60 && find.text('确认登录').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+    }
+    expect(find.text('确认登录'), findsOneWidget);
+    expect(find.text('链上中国平台'), findsOneWidget);
+    expect(find.text('所属链'), findsNothing);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.runAsync(() => Future<void>.delayed(
+        DateTime.fromMillisecondsSinceEpoch(setup.end * 1000 + 50).difference(DateTime.now())));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('qr-signing-error')), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('付款预览按需显示完整字段，窄屏弹窗不截断地址', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final address = '0x${'ff' * 32}';
+    await tester.pumpWidget(TestLanguageApp(home: Builder(builder: (context) =>
+      AlertDialog(scrollable: true, content: QrReviewFields.preview(context, {
+        'recipient_account_id': address,
+        'remark': '',
+        'amount_yuan': '1.00 元',
+      })),
+    )));
+    expect(find.text(address), findsOneWidget);
+    expect(find.text('备注'), findsNothing);
+    expect(find.text('签名账户'), findsNothing);
+    expect(tester.getTopLeft(find.text(address)).dy,
+        greaterThan(tester.getTopLeft(find.text('收款账户')).dy));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('审阅保留身份CID号的全部角色前缀', (tester) async {
+    final fields = GeneratedQrActionRegistry.fieldLabelZhByKey.entries
+        .where((entry) => entry.key.split('_').contains('cid'));
+    final labels = fields.map((entry) => entry.value);
+    const cid = 'CN220-CTZN2-100000001-2026';
+    expect(labels, containsAll(['身份CID号', '付款方身份CID号', '操作机构身份CID号']));
+    await tester.pumpWidget(TestLanguageApp(
+      home: Scaffold(body: SingleChildScrollView(child: QrReviewFields(
+        entries: [for (final field in fields) (key: field.key, label: field.value, value: cid)],
+      ))),
+    ));
+    expect(find.text(cid), findsNWidgets(fields.length));
+    for (final label in labels) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('审阅名称和值各自左对齐，长值完整换行', (tester) async {
     await tester.pumpWidget(
@@ -171,7 +304,10 @@ void main() {
           body: SizedBox(
             width: 360,
             child: QrReviewFields(
-              entries: [('签名账户', 'a' * 100), ('金额', '100.00 GMB')],
+              entries: [
+                (key: 'signer_public_key', label: '签名账户', value: 'a' * 100),
+                (key: 'amount_yuan', label: '金额', value: '100.00 GMB'),
+              ],
             ),
           ),
         ),

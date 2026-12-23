@@ -57,7 +57,7 @@ void _registerSquareTabOrderStore() {
         Setting()
           ..guideSeen = true
           ..councilOrder = ['council']
-          ..bankOrder = ['bank'],
+          ..offbankOrder = ['offbank'],
       );
     });
     final first = List<SquareFeedKind>.of(SquareFeedKind.values.reversed);
@@ -92,7 +92,7 @@ void _registerSquareTabOrderStore() {
       expect(resolveSquareTabOrder(settings.squareTabOrder), last);
       expect(settings.guideSeen, isTrue);
       expect(settings.councilOrder, ['council']);
-      expect(settings.bankOrder, ['bank']);
+      expect(settings.offbankOrder, ['offbank']);
     } finally {
       await reopened.close();
     }
@@ -1025,8 +1025,8 @@ void registerFeedPageTests() {
       current = _QueuedHomeCurrentUser();
       feed = _RecordingFeedSource();
       security = AccountSecurityService(
-        removeClearingBalances: (_) async => throw StateError('本测试不清理清算余额'),
-        clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
+        removeOffbankBalances: (_) async => throw StateError('本测试不清理清算余额'),
+        clearOffbankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
         getWalletState: readWallet,
         signing: sdk,
         mlsDeviceRegistrar: ({
@@ -2281,8 +2281,8 @@ void _squareTabGateTests() {
       sdk = core.sdk;
       await sdk.importColdAccount(testCitizenAccountId).result;
       security = AccountSecurityService(
-        removeClearingBalances: (_) async => throw StateError('本测试不清理清算余额'),
-        clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
+        removeOffbankBalances: (_) async => throw StateError('本测试不清理清算余额'),
+        clearOffbankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
         getWalletState: sdk.getWalletState,
         signing: sdk,
         mlsDeviceRegistrar: ({

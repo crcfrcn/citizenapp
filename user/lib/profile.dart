@@ -485,10 +485,10 @@ class CitizenProfileApi {
 
     check();
     final order = CitizenProfileCache.beginRead(cidNumber);
+    final target = cache ?? const CitizenProfileCache();
     final remote = await fetchProfile(cidNumber, session: session);
     await session.validateCurrent();
     check();
-    final target = cache ?? const CitizenProfileCache();
     void checkRead() {
       check();
       if (!CitizenProfileCache.acceptsRead(cidNumber, order)) {
@@ -503,6 +503,9 @@ class CitizenProfileApi {
         remote,
         expectedCid: cidNumber,
         assertCurrent: checkRead,
+        authorizedViewer: session.cidNumber == cidNumber
+            ? null
+            : (user: session.userIdentity, accountId: session.accountId),
       );
     } catch (_) {
       check();
@@ -631,8 +634,22 @@ class CitizenProfileApi {
   Future<CitizenProfile> fetchProfile(
     String cidNumber, {
     SquareSession? session,
-  }) {
-    return _client.fetchUserProfile(cidNumber: cidNumber, session: session);
+  }) async {
+    final known = session == null || session.cidNumber == cidNumber
+        ? null
+        : await const CitizenProfileCache()._readVisited(
+            session.userIdentity,
+            session.accountId,
+            cidNumber,
+          );
+    if (known == null) {
+      return _client.fetchUserProfile(cidNumber: cidNumber, session: session);
+    }
+    return (await _client._fetchProfile(
+      cidNumber: cidNumber,
+      session: session,
+      known: known,
+    )).profile;
   }
 
   /// 关注一个身份（目标身份主键 cid_number）。 / Follow an identity (target identity primary key cid_number).
@@ -902,6 +919,67 @@ class CitizenProfileRevisionEvent {
 /// 既有集合名保留以保存用户数据；记录没有TTL，也不作容量淘汰。 / The existing set name is reserved to save user data; there is no TTL in the record, and there is no capacity elimination.
 class CitizenProfileCache {
   const CitizenProfileCache();
+  static const _visitsField = 'authorized_homepage_views';
+
+  static String _viewerKey(ServiceUserIdentity viewer, String accountId) =>
+      jsonEncode([viewer.toJson(), accountId]);
+
+  Future<CitizenProfile?> _readVisited(
+    ServiceUserIdentity viewer,
+    String accountId,
+    String cidNumber,
+  ) async {
+    if (cidNumber.trim().isEmpty) return null;
+    try {
+      final cid = _cid(cidNumber);
+      final raw = await UserIsar.instance.read(
+        (db) async =>
+            (await db.collection<user_store.Profile>().getByCidNumber(cid))
+                ?.profileData,
+      );
+      if (raw == null) return null;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final visits = data[_visitsField] as Map<String, dynamic>?;
+      final saved = visits?[_viewerKey(viewer, accountId)];
+      if (saved is! Map<String, dynamic>) return null;
+      final profile = CitizenProfile.fromJson(saved);
+      final owner = profile.userIdentity;
+      return profile.profileAt >= 0 &&
+              owner?.cidNumber == cid &&
+              owner?.chainId == viewer.chainId &&
+              owner?.genesisHash == viewer.genesisHash
+          ? profile
+          : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _forgetVisited(
+    ServiceUserIdentity viewer,
+    String accountId,
+    String cid,
+  ) async {
+    await UserIsar.instance.writeTxn((db) async {
+      final profiles = db.collection<user_store.Profile>();
+      final row = await profiles.getByCidNumber(cid);
+      if (row == null) return;
+      final data = jsonDecode(row.profileData) as Map<String, dynamic>;
+      final visits = data[_visitsField] as Map<String, dynamic>?;
+      if (visits?.remove(_viewerKey(viewer, accountId)) == null) return;
+      row.profileData = jsonEncode(data);
+      await profiles.put(row);
+    });
+  }
+
+  static String _encodeProfile(
+    CitizenProfile profile,
+    Map<String, dynamic>? visits,
+  ) {
+    final data = profile.toJson()..remove('cid_number');
+    if (visits != null && visits.isNotEmpty) data[_visitsField] = visits;
+    return jsonEncode(data);
+  }
   static final ValueNotifier<CitizenProfileRevisionEvent?> revision =
       ValueNotifier<CitizenProfileRevisionEvent?>(null);
   static int _revision = 0;
@@ -1171,6 +1249,7 @@ class CitizenProfileCache {
     CitizenProfile remote, {
     required String expectedCid,
     void Function()? assertCurrent,
+    ({ServiceUserIdentity user, String accountId})? authorizedViewer,
   }) async {
     final cid = _cid(expectedCid);
     if (remote.cidNumber != cid) throw StateError('远端资料归属不一致');
@@ -1192,6 +1271,7 @@ class CitizenProfileCache {
           cid,
         );
         CitizenProfile? local;
+        Map<String, dynamic> visits = {};
         if (row != null) {
           final data = jsonDecode(row.profileData);
           if (data is! Map<String, dynamic> || data.containsKey('cid_number')) {
@@ -1199,21 +1279,41 @@ class CitizenProfileCache {
           }
           local = CitizenProfile.fromJson({'cid_number': cid, ...data});
           localVersion = local.profileAt;
+          visits = (data[_visitsField] as Map<String, dynamic>?) ?? {};
         }
         final decision = selectRemote(local, remote);
         selected = decision;
         // SQL社交事实独立于资料版本；保存已选择的完整结果，保留较新的正文及图片引用。 / SQL social facts are independent of the data version; save the selected complete results and keep the newer text and picture references.
-        if (decision.status == CitizenProfileLoadStatus.updated ||
+        saved =
+            decision.status == CitizenProfileLoadStatus.updated ||
             local != null &&
                 jsonEncode(local.toJson()) !=
-                    jsonEncode(decision.profile.toJson())) {
-          saved = true;
+                    jsonEncode(decision.profile.toJson());
+        var savedVisit = false;
+        final owner = decision.profile.userIdentity;
+        if (authorizedViewer != null &&
+            owner != null &&
+            owner.chainId == authorizedViewer.user.chainId &&
+            owner.genesisHash == authorizedViewer.user.genesisHash) {
+          final key = _viewerKey(
+            authorizedViewer.user,
+            authorizedViewer.accountId,
+          );
+          final previous = visits[key];
+          final next = decision.profile.toJson();
+          if (previous is! Map<String, dynamic> ||
+              responseInt(previous['profile_at']) <=
+                      decision.profile.profileAt &&
+                  jsonEncode(previous) != jsonEncode(next)) {
+            visits[key] = next;
+            savedVisit = true;
+          }
+        }
+        if (saved || savedVisit) {
           await db.collection<user_store.Profile>().putByCidNumber(
             user_store.Profile()
               ..cidNumber = cid
-              ..profileData = jsonEncode(
-                decision.profile.toJson()..remove('cid_number'),
-              ),
+              ..profileData = _encodeProfile(decision.profile, visits),
           );
         }
         check();
@@ -1274,8 +1374,6 @@ class CitizenProfileCache {
     final cid = _cid(profile.cidNumber ?? '');
     if (profile.profileAt < 0) throw ArgumentError('资料版本无效');
     final response = jsonEncode(profile.toJson());
-    final body = profile.toJson()..remove('cid_number');
-    final payload = jsonEncode(body);
     final changed = await UserIsar.instance.writeTxn((db) async {
       assertCurrent?.call();
       if (completeUpdate != null) {
@@ -1290,8 +1388,10 @@ class CitizenProfileCache {
       final current = await db.collection<user_store.Profile>().getByCidNumber(
         cid,
       );
+      Map<String, dynamic>? visits;
       if (current != null) {
         final data = jsonDecode(current.profileData) as Map<String, dynamic>;
+        visits = data[_visitsField] as Map<String, dynamic>?;
         if (data.containsKey('cid_number')) throw StateError('本地资料归属重复');
         final old = CitizenProfile.fromJson({'cid_number': cid, ...data});
         if (old.profileAt > profile.profileAt) {
@@ -1306,6 +1406,7 @@ class CitizenProfileCache {
           throw error;
         }
       }
+      final payload = _encodeProfile(profile, visits);
       var changed = current?.profileData != payload;
       for (final row in media) {
         if (row.cidNumber != cid ||
@@ -2738,22 +2839,87 @@ class _FollowsListPageState extends State<FollowsListPage> {
 /// 折叠虚化头部 + 圆角方形头像/背景 + 认证勾 + 展示名/地址/签名/计数 + / Folding boke head + rounded square avatar/background + authentication check + display name/address/signature/count +
 /// 三图标（本人 通知/聊天/关注 · 他人 关注/消息）+ ⋮（用户码/编辑资料）+ / Three icons (personal notification/chat/follow · others follow/message) + ⋮ (user code/edit data) +
 /// 公文/竞选/视频/文章四个互斥 Tab（“公文”底层仍为 posts）。身份主键 = CID 号 / Official document/election/video/article four mutually exclusive Tab (the bottom of "official document" is still posts). Identity primary key = CID number
-/// （cid_number）；本人可读本地，他人须先通过当前主页隐私检查。 / (cid_number); I can read locally, and others must pass the privacy check of the current homepage.
-/// 资料后台校准遵守十分钟限速，访问检查不使用该窗口。 / Data background calibration obeys the ten-minute speed limit, and access check does not use this window.
+/// （cid_number）。重访先展示同一浏览者上次获准读取的资料，后台重新检查访问权限和版本。
 /// 关注复用登录 session 静默签名；资料远端存储不上链。链上订阅/私信/ / Pay attention to the reuse of login session and silent signature; the data is not stored on the chain. On-chain subscription/private message/
 /// 用户码读取公民 App 注册时保存的码。注销使用当前服务端会话。
 class UserProfilePage extends StatefulWidget {
-  static const _openedFromAvatar = Object();
-
-  /// 点击即打开主页。首帧完成后，只有查询他人资料需要准备会话。
+  /// 导航前准备本地资料。服务端会话在首帧之后准备。
   static Future<void> open(BuildContext context, UserProfilePage page) async {
-    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent == false) return;
+    final security = context.read<AccountSecurityService?>();
+    final revision = security?.revision.value;
+    final snapshot = page.isSelf
+        ? null
+        : await _readOpeningSnapshot(context, page);
+    if (!context.mounted ||
+        route?.isCurrent == false ||
+        security?.revision.value != revision) {
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        settings: const RouteSettings(arguments: _openedFromAvatar),
+        settings: RouteSettings(arguments: _ProfileOpening(snapshot)),
         builder: (_) => page,
       ),
     );
+  }
+
+  static Future<_VisitedProfileSnapshot?> _readOpeningSnapshot(
+    BuildContext context,
+    UserProfilePage page,
+  ) async {
+    final currentUser =
+        page.currentUserContext ?? context.read<CurrentUserContext?>();
+    final levels =
+        context.read<AvatarMemberLevels?>() ?? MembershipAccess.avatarLevels;
+    final chain = context.read<ChainDataService?>();
+    try {
+      final binding = (await currentUser?.resolve())?.binding;
+      final viewer = binding?.userIdentity;
+      if (binding == null ||
+          viewer == null ||
+          viewer.cidNumber == page.cidNumber) {
+        return null;
+      }
+      final cache = page.cache ?? const CitizenProfileCache();
+      final profile = await cache._readVisited(
+        viewer,
+        binding.accountId,
+        page.cidNumber,
+      );
+      final owner = profile?.userIdentity;
+      if (profile == null ||
+          owner == null ||
+          page.contactIdentity != null && page.contactIdentity != owner) {
+        return null;
+      }
+      final live = chain?.snapshot;
+      final snapshot =
+          live != null &&
+              live.genesisHash == owner.genesisHash &&
+              live.accountId == binding.accountId &&
+              live.citizens.containsKey(owner.cidNumber)
+          ? Future.value(live)
+          : IsarChainDataStore()
+                .read(owner.genesisHash, binding.accountId)
+                .onError((_, _) => null);
+      final (media, chainSnapshot, _) = await (
+        (page.mediaCache ?? CitizenProfileMediaCache())
+            .read(profile)
+            .onError((_, _) => const CitizenProfileMediaSnapshot()),
+        snapshot,
+        levels.restore(viewer, binding.accountId),
+      ).wait;
+      return _VisitedProfileSnapshot(
+        profile,
+        media,
+        chainSnapshot?.identityBadgeLevel(owner.cidNumber),
+        levels.view(viewer, binding.accountId, owner),
+      );
+    } on Object {
+      return null;
+    }
   }
 
   static String _accessMessage(Object error) => switch (error) {
@@ -2842,6 +3008,24 @@ class UserProfilePage extends StatefulWidget {
 
 enum _SelfStatus { other, cached, verified }
 
+class _ProfileOpening {
+  const _ProfileOpening(this.snapshot);
+  final _VisitedProfileSnapshot? snapshot;
+}
+
+class _VisitedProfileSnapshot {
+  const _VisitedProfileSnapshot(
+    this.profile,
+    this.media,
+    this.cidLevel,
+    this.membership,
+  );
+  final CitizenProfile profile;
+  final CitizenProfileMediaSnapshot media;
+  final String? cidLevel;
+  final AvatarMemberLevel? membership;
+}
+
 class _UserProfilePageState extends State<UserProfilePage> {
   /// 顶部头图高度（不含状态栏）。 / The height of the top header (excluding the status bar).
   static const double _bannerHeight = 128;
@@ -2874,6 +3058,10 @@ class _UserProfilePageState extends State<UserProfilePage> {
   bool _relationsReady = false;
   CurrentUserContext? _currentUser;
   bool _accessAllowed = false;
+  bool _showVisitedProfile = false;
+  bool get _showProfile => _accessAllowed || _showVisitedProfile;
+  String? _peerCidLevel;
+  AvatarMemberLevel? _peerMembership;
   bool _queryingAccess = false;
   _SelfStatus _selfStatus = _SelfStatus.other;
   bool get _verifiedSelf => _selfStatus == _SelfStatus.verified;
@@ -2930,13 +3118,21 @@ class _UserProfilePageState extends State<UserProfilePage> {
     _dependenciesReady = true;
     _profileSecurity = context.read<AccountSecurityService?>();
     _profileSecurity?.revision.addListener(_invalidatePageAccess);
-    unawaited(_load());
-    final openedFromAvatar =
-        ModalRoute.of(context)?.settings.arguments == UserProfilePage._openedFromAvatar;
+    final opening = ModalRoute.of(context)?.settings.arguments;
+    final visited = opening is _ProfileOpening ? opening.snapshot : null;
+    if (visited != null) {
+      _profile = visited.profile;
+      _profileMedia = visited.media;
+      _peerCidLevel = visited.cidLevel;
+      _peerMembership = visited.membership;
+      _showVisitedProfile = true;
+    } else {
+      unawaited(_load());
+    }
     final generation = _accessGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && generation == _accessGeneration) {
-        unawaited(_resolvePageAccess(query: openedFromAvatar));
+        unawaited(_resolvePageAccess(query: opening is _ProfileOpening));
       }
     });
   }
@@ -2948,6 +3144,9 @@ class _UserProfilePageState extends State<UserProfilePage> {
     setState(() {
       _resolvedSelfCid = null;
       _accessAllowed = false;
+      _showVisitedProfile = false;
+      _peerCidLevel = null;
+      _peerMembership = null;
       _queryingAccess = false;
       _relationsReady = false;
       _selfStatus = _SelfStatus.other;
@@ -3067,6 +3266,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
           _profileMedia = const CitizenProfileMediaSnapshot();
         }
         _profile = result.profile;
+        _showVisitedProfile = false;
         _relationsReady = true;
         _accessAllowed = true;
         _accessError = null;
@@ -3135,8 +3335,25 @@ class _UserProfilePageState extends State<UserProfilePage> {
 
   void _denyAccess(Object error) {
     if (!mounted) return;
+    final session = _session;
+    if (!_isSelf && session != null) {
+      unawaited(
+        _cache
+            ._forgetVisited(session.userIdentity, session.accountId, _cidNumber)
+            .catchError((Object error, StackTrace stack) {
+              AppLog.profileLoadFailure(
+                stage: 'cache_write',
+                error: error,
+                stackTrace: stack,
+              );
+            }),
+      );
+    }
     setState(() {
       _accessAllowed = false;
+      _showVisitedProfile = false;
+      _peerCidLevel = null;
+      _peerMembership = null;
       _accessError = UserProfilePage._accessMessage(error);
       _queryingAccess = false;
       _sessionResolved = true;
@@ -3175,7 +3392,11 @@ class _UserProfilePageState extends State<UserProfilePage> {
 
   bool? get _confirmedMembershipActive {
     if (!_isSelf) {
-      return null;
+      return switch (_peerMembership?.status) {
+        AvatarMemberStatus.active => true,
+        AvatarMemberStatus.inactive => false,
+        _ => null,
+      };
     }
     final display = _memberDisplay;
     if (display != null) return display.displayActive;
@@ -3199,7 +3420,25 @@ class _UserProfilePageState extends State<UserProfilePage> {
     if (peer != null && _profileMatchesRegistry(peer, session)) {
       final levels =
           context.read<AvatarMemberLevels?>() ?? MembershipAccess.avatarLevels;
+      final chain = context.read<ChainDataService?>()?.snapshot;
+      final generation = _accessGeneration;
       await levels.refresh(session, [peer]);
+      if (!mounted ||
+          generation != _accessGeneration ||
+          _avatarMemberUser != peer) {
+        return;
+      }
+      setState(() {
+        if (chain != null &&
+            chain.genesisHash == peer.genesisHash &&
+            chain.accountId == session.accountId) {
+          _peerCidLevel =
+              chain.identityBadgeLevel(peer.cidNumber) ?? _peerCidLevel;
+        }
+        _peerMembership =
+            levels.view(session.userIdentity, session.accountId, peer) ??
+            _peerMembership;
+      });
     }
   }
 
@@ -3234,7 +3473,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
 
   /// 首屏与revision通知只读本地；不触发远端刷新或清除已有展示。 / The first screen and revision notification are read-only local; do not trigger remote refresh or clear the existing display.
   Future<void> _load() async {
-    if (_cidNumber.isEmpty) return;
+    if (_cidNumber.isEmpty || _showVisitedProfile && !_accessAllowed) return;
     final generation = ++_profileLoadGeneration;
     try {
       final local = await _cache.read(_cidNumber);
@@ -3903,14 +4142,14 @@ class _UserProfilePageState extends State<UserProfilePage> {
   }
 
   String get _title =>
-      _accessAllowed ? _displayName : Language.of(context).uiUserHomepage;
+      _showProfile ? _displayName : Language.of(context).uiUserHomepage;
 
   Widget _bannerWidget() {
     final fallback = Image.asset(
       ProfilePresentation.forIdentityKey(_cidNumber).bannerAsset,
       fit: BoxFit.cover,
     );
-    final objectKey = _accessAllowed ? _profile?.bannerKey?.trim() : null;
+    final objectKey = _showProfile ? _profile?.bannerKey?.trim() : null;
     if (objectKey == null || objectKey.isEmpty) {
       return fallback;
     }
@@ -4000,8 +4239,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    // 先绘制主页；通过身份和隐私检查后才读取可见的资料数据。
-    final profile = _accessAllowed ? _profile : null;
+    final profile = _showProfile ? _profile : null;
     final expandedHeight =
         _bannerHeight +
         ProfileCategoryTabs.height +
@@ -4070,13 +4308,16 @@ class _UserProfilePageState extends State<UserProfilePage> {
                         foreground: ProfileHeaderCard(
                           cidNumber: _cidNumber,
                           profile: profile,
-                          watchChain: false,
-                          cidLevel: _selfCidLevel,
-                          avatarPath: _accessAllowed ? _profileMedia.avatarPath : null,
+                          watchChain: _accessAllowed && !_isSelf,
+                          cidLevel: _selfCidLevel ?? _peerCidLevel,
+                          avatarPath: _showProfile
+                              ? _profileMedia.avatarPath
+                              : null,
                           avatarImage: null,
                           confirmedMembershipLevel:
                               _memberDisplay?.memberLevel ??
-                                  widget.initialMembershipState?.memberLevel,
+                              _peerMembership?.level ??
+                              widget.initialMembershipState?.memberLevel,
                           memberUser: _accessAllowed ? _avatarMemberUser : null,
                           badgeUserContext: _currentUser,
                           memberAccountId: _verifiedSelf
@@ -5261,23 +5502,25 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
         ? _avatarLevels?.view(user, viewer!.accountId, target)
         : null;
     final status = other?.status;
+    final peerMembershipKnown =
+        status == AvatarMemberStatus.active ||
+        status == AvatarMemberStatus.inactive;
     final badge = identityBadgeStyle(
       cidNumber: widget.seed,
       cidLevel: cidLevel ?? widget.cidLevel,
       memberLevel:
           membership?.plan?.memberLevel ??
-          (useTargetLookup ? other?.level : widget.memberLevel),
+          (peerMembershipKnown ? other?.level : widget.memberLevel),
       membergateActive:
           membership?.allowed ??
-          (useTargetLookup
+          (peerMembershipKnown
               ? status == AvatarMemberStatus.active
               : widget.membergateActive),
       membershipKnown:
           membership != null ||
-          (useTargetLookup
-              ? status == AvatarMemberStatus.active ||
-                    status == AvatarMemberStatus.inactive
-              : widget.membershipKnown || widget.membergateActive),
+          peerMembershipKnown ||
+          widget.membershipKnown ||
+          widget.membergateActive,
     );
     final path = widget.imagePath?.trim();
     final file = path == null || path.isEmpty ? null : File(path);
@@ -5472,21 +5715,55 @@ mixin _ProfileApi on _UserTransport {
     required String cidNumber,
     SquareSession? session,
     bool readRealName = false,
+    CitizenProfile? known,
   }) async {
-    final data = await getProtectedJson(
-      '/user/profiles/${Uri.encodeComponent(cidNumber)}',
-      session: session,
-      generation: CitizenProfileCache.readGeneration(cidNumber),
-    );
-    final profile = data['profile'];
-    if (profile is! Map<String, dynamic>) {
-      throw const SquareApiException('用户主页响应缺少资料数据');
+    final path = '/user/profiles/${Uri.encodeComponent(cidNumber)}';
+    final generation = CitizenProfileCache.readGeneration(cidNumber);
+    Map<String, dynamic> data;
+    try {
+      data = await getProtectedJson(
+        known == null ? path : '$path?known_profile_at=${known.profileAt}',
+        session: session,
+        generation: generation,
+      );
+    } on SquareApiException catch (error) {
+      if (known == null ||
+          error.statusCode != 400 ||
+          error.errorCode != 'invalid_api_target')
+        rethrow;
+      data = await getProtectedJson(
+        path,
+        session: session,
+        generation: generation,
+      );
     }
     final user = _verifiedProfileOwner(data['user'], cidNumber);
     if (user != null &&
         session != null &&
         !_profileMatchesRegistry(user, session)) {
       throw const SquareApiException('主页身份归属不一致');
+    }
+    final state = data['profile_state'];
+    final body = data['profile'];
+    final Map<String, dynamic> profile;
+    if (body is Map<String, dynamic>) {
+      profile = body;
+    } else if (known != null &&
+        user != null &&
+        user == known.userIdentity &&
+        state is Map<String, dynamic> &&
+        state['profile_at'] is int &&
+        (state['profile_at'] as int) >= 0 &&
+        (state['profile_at'] as int) <= known.profileAt) {
+      profile = {
+        ...known.toJson(),
+        'counts': state['counts'],
+        'is_following': state['is_following'],
+        'is_followed_by': state['is_followed_by'],
+        'is_notifying': state['is_notifying'],
+      };
+    } else {
+      throw const SquareApiException('用户主页响应缺少资料数据');
     }
     final status = readRealName ? data['real_name_identity'] : null;
     if (readRealName &&

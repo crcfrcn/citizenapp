@@ -1,7 +1,8 @@
 // 初始化 SDK 和本地数据，装配应用壳并协调语言、推送及前后台生命周期。
 
-import 'package:citizen_wallet/bank.dart' show ClearingBankPrefs;
-import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
+import 'package:citizen_wallet/offbank.dart' show OffbankPrefs;
+import 'package:citizen_wallet/offbank_rpc.dart' show OffbankBalances;
+import 'package:citizen_wallet/payment.dart' show checkoutMandate, cancelMandate, selectPaymentSource;
 import 'package:citizen_creator/creator.dart' show CreatorHost;
 import 'package:citizen_user/user.dart';
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
@@ -294,8 +295,8 @@ Future<Widget> _initializeApplication() async {
     );
     final registrar = MlsDeviceRegistrar(authentication: authentication);
     final accountSecurity = AccountSecurityService(
-      removeClearingBalances: ClearingBalances.instance.remove,
-      clearClearingBankBinding: ClearingBankPrefs.clear,
+      removeOffbankBalances: OffbankBalances.instance.remove,
+      clearOffbankBinding: OffbankPrefs.clear,
       wallet: citizenSdk,
       signing: citizenSdk,
       mlsDeviceRegistrar: registrar.register,
@@ -1024,6 +1025,9 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         if (scanOrientation != null)
           Provider<ScanOrientationObserver>.value(value: scanOrientation),
         Provider<WalletNavigation>.value(value: walletNavigation),
+        Provider<ChoosePayment>.value(value:selectPaymentSource),
+        Provider<MandateCheckout>.value(value: checkoutMandate),
+        Provider<CancelMandate>.value(value: cancelMandate),
         Provider<GovernanceNavigation>.value(value: governanceNavigation),
         Provider.value(value: personalNavigation),
         Provider<TransactionNavigation>.value(value: transactionNavigation),

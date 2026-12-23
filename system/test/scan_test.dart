@@ -138,7 +138,7 @@ void _registerScan() {
               accountId: testCitizenAccountId,
               amount: '1.00',
               symbol: 'GMB',
-              bankCidNumber: 'TEST-BANK',
+              offbankCidNumber: 'TEST-OFFBANK',
             );
       final code = (await _core.sdk.encodeDocument(content)).canonicalText;
       final nav = await pumpScannerHost(tester);
@@ -154,6 +154,40 @@ void _registerScan() {
       expect(find.text('请扫描钱包码'), findsWidgets);
       expect(find.byType(QrScanPage), findsOneWidget);
       expect(result, isNull);
+    });
+  }
+
+  // 创世哈希与地址刻意不同，避免字段互换时仍通过断言。
+  final genesis = '0x${'11' * 32}';
+  final recipient = '0x${'22' * 32}';
+  for (final (kind, cid, subject) in [
+    (1, 'CN220-CTZN2-198805200-2026', 'person'),
+    (0, 'GD018-SFGF0-201206100-2026', 'institution'),
+  ]) {
+    final fixed = '{"p":"QR_V1","k":8,"b":{"g":"$genesis","n":"$recipient","c":"$cid","s":$kind}}';
+    testWidgets('扫一扫回传长期公民付账户码 $subject', (tester) async {
+      final nav = await pumpScannerHost(tester);
+      final route = unawaitedPushMode(nav, fixed, QrScanMode.dispatch);
+      await tester.pumpAndSettle();
+      final result = await route as CitizenQrScanResult;
+      expect(result.document.kind, CitizenQrKind.payAccount);
+      expect(result.document.genesisHash, genesis);
+      expect(result.document.accountId, recipient);
+      expect(result.document.cidNumber, cid);
+      expect(result.document.recipientKind, subject);
+      expect(result.document.expiresAt, isNull);
+    });
+    testWidgets('签名入口拒绝固定公民付账户码 $subject', (tester) async {
+      final nav = await pumpScannerHost(tester);
+      unawaitedPushMode(nav, fixed, QrScanMode.signRequest);
+      await tester.pumpAndSettle();
+      expect(find.text('二维码类型不符'), findsOneWidget);
+    });
+    test('公民付账户码拒绝附加金额及非法主体 $subject', () async {
+      for (final field in ['"s":2', '"s":"$kind"', '"s":$kind,"amount":1']) {
+        await expectLater(_core.sdk.parseQr(fixed.replaceFirst('"s":$kind', field)),
+            throwsA(isA<CitizenSdkException>()));
+      }
     });
   }
 
@@ -427,12 +461,12 @@ void _registerAddress() {
         amount: '100.50',
         symbol: 'GMB',
         memo: '房租',
-        bank: 'CN001-SFGF-000000001-2026',
+        offbank: 'CN001-SFGF-000000001-2026',
       ),
     );
     await tester.pumpAndSettle();
 
-    // 金额、备注、清算行一律丢弃:本组件只负责填地址,不承接支付。 / The amount, remarks and clearing bank are all discarded: This component is only responsible for filling in the address and does not undertake payment.
+    // 金额、备注、清算行一律丢弃:本组件只负责填地址,不承接支付。 / The amount, remarks and offbank are all discarded: This component is only responsible for filling in the address and does not undertake payment.
     expect(scanned, ['5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY']);
   });
 
@@ -1087,8 +1121,11 @@ void _captureTests() {
       await pump(
         const QrSignResponsePage(
           responseData: 'fixture-response',
-          actionLabel: '签名动作',
-          reviewEntries: [('签名账户', '公开账户标识'), ('金额', '123.00 GMB')],
+          reviewEntries: [
+            (key: 'action_type', label: '操作类型', value: '签名动作'),
+            (key: 'signer_public_key', label: '签名账户', value: '公开账户标识'),
+            (key: 'amount_yuan', label: '金额', value: '123.00 GMB'),
+          ],
         ),
       );
       await tester.pumpAndSettle();

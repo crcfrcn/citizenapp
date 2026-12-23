@@ -90,7 +90,8 @@ void main() {
   test('原余额正文中的两类快照独立更新和删除', () async {
     final store = app_store.UserIsar.instance;
     final id = '0x${'11' * 32}';
-    const wss = 'wss://clearing.example';
+    final cacheKey =
+        '${testCitizenScope.network.genesisHash}/A/https://offbank.example';
     final chain = {
       'block_hash': '0x${'22' * 32}',
       'block_number': '10',
@@ -108,7 +109,7 @@ void main() {
                 'chain': chain,
               },
             },
-            'clearing_balances': {wss: '10'},
+            'offbank_balances': {cacheKey: '10'},
           }),
       );
     });
@@ -121,7 +122,7 @@ void main() {
         });
         return jsonEncode({'scope': testCitizenScope.value, 'chain': next});
       }),
-      store.writeClearingBalance(id, wss, BigInt.from(15)),
+      store.writeOffbankBalance(id, cacheKey, BigInt.from(15)),
     ]);
     final row = await store.read((isar) => isar.balances.getByAccountId(id));
     expect(jsonDecode(row!.bodyData), {
@@ -131,17 +132,44 @@ void main() {
           'chain': next,
         },
       },
-      'clearing_balances': {wss: '15'},
+      'offbank_balances': {cacheKey: '15'},
     });
 
     await store.writeBalance(testCitizenScope, id, (_) => null);
     expect(await store.readBalance(testCitizenScope, id), isNull);
-    expect(await store.readClearingBalance(id, wss), BigInt.from(15));
-    await store.removeClearingBalances(id);
+    expect(await store.readOffbankBalance(id, cacheKey), BigInt.from(15));
+    await store.removeOffbankBalances(id);
     expect(
       await store.read((isar) => isar.balances.getByAccountId(id)),
       isNull,
     );
+  });
+
+  test('清算余额按钱包、链、银行和 HTTPS 源站隔离，销户只清本行', () async {
+    final store = app_store.UserIsar.instance;
+    final wallet = '0x${'11' * 32}', other = '0x${'22' * 32}';
+    final genesis = testCitizenScope.network.genesisHash;
+    final prefix = '$genesis/A/';
+    final first = '${prefix}https://offbank.example';
+    final changed = '${prefix}https://offbank.example:9443';
+    final second = '$genesis/B/https://offbank.example';
+    final anotherChain = '0x${'33' * 32}/A/https://offbank.example';
+
+    await store.writeOffbankBalance(wallet, first, BigInt.one);
+    expect(await store.readOffbankBalance(wallet, changed), isNull);
+    await store.writeOffbankBalance(wallet, changed, BigInt.two);
+    await store.writeOffbankBalance(wallet, second, BigInt.from(3));
+    await store.writeOffbankBalance(other, first, BigInt.from(4));
+    await store.writeOffbankBalance(wallet, anotherChain, BigInt.from(5));
+    expect(await store.readOffbankBalance(wallet, first), BigInt.one);
+    expect(await store.readOffbankBalance(wallet, changed), BigInt.two);
+
+    await store.removeOffbankBalance(wallet, prefix);
+    expect(await store.readOffbankBalance(wallet, first), isNull);
+    expect(await store.readOffbankBalance(wallet, changed), isNull);
+    expect(await store.readOffbankBalance(wallet, second), BigInt.from(3));
+    expect(await store.readOffbankBalance(other, first), BigInt.from(4));
+    expect(await store.readOffbankBalance(wallet, anotherChain), BigInt.from(5));
   });
 
   test('同一账户的不同SDK空间余额互不覆盖，错误归属原子拒绝', () async {

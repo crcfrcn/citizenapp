@@ -1186,6 +1186,35 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case "getOnchainTransferRecord": return try wire(await sdk.getOnchainTransferRecord(data(a, "request")))
     case "prepareTransaction": return try wire(await sdk.prepareTransaction(sourceAccountID: data(a, "sourceAccountId"), callData: data(a, "callData")))
     case "cancelPreparedTransaction": try sdk.cancelPreparedTransaction(preparationID: text(a, "preparationId")); return nil
+    case "reviewOffbankPay":
+      return String(decoding: try await sdk.reviewOffbankPay(genesisHash: text(a, "genesisHash"),
+        wallet: text(a, "wallet"), offbankCid: text(a, "offbankCid"), recipientOffbankCid: text(a, "recipientOffbankCid"),
+        recipientAccountId: text(a, "recipientAccountId"), amount: text(a, "amount"), maxFee: text(a, "maxFee"),
+        requestId: text(a, "requestId"), validUntilMs: number(a, "validUntilMs")), as: UTF8.self)
+    case "reviewMandate":
+      guard let action = Int(exactly: try number(a, "action")) else {
+        throw CitizenSDKError(.invalidArgument, "资金动作编号越界")
+      }
+      let terms = a["terms"] == nil ? nil : Data(try text(a, "terms").utf8)
+      return String(decoding: try await sdk.reviewMandate(genesisHash: text(a, "genesisHash"),
+        action: action, wallet: text(a, "wallet"), offbankCid: text(a, "offbankCid"),
+        authorizationId: text(a, "authorizationId"), validUntilMs: number(a, "validUntilMs"), terms: terms), as: UTF8.self)
+    case "getOffbankAccount": return String(decoding: try await sdk.getOffbankAccount(genesisHash: text(a, "genesisHash"), offbankCid: text(a, "offbankCid"), wallet: text(a, "wallet")), as: UTF8.self)
+    case "prepareOffbankOpen": return try wire(await sdk.prepareOffbankOpen(genesisHash: text(a, "genesisHash"), offbankCid: text(a, "offbankCid"), wallet: text(a, "wallet"), amount: text(a, "amount")))
+    case "prepareOffbankDeposit": return try wire(await sdk.prepareOffbankDeposit(genesisHash: text(a, "genesisHash"), offbankCid: text(a, "offbankCid"), wallet: text(a, "wallet"), amount: text(a, "amount")))
+    case "prepareOffbankWithdraw": return try wire(await sdk.prepareOffbankWithdraw(genesisHash: text(a, "genesisHash"), offbankCid: text(a, "offbankCid"), wallet: text(a, "wallet"), amount: text(a, "amount"), approval: text(a, "approval")))
+    case "prepareOffbankClose": return try wire(await sdk.prepareOffbankClose(genesisHash: text(a, "genesisHash"), offbankCid: text(a, "offbankCid"), wallet: text(a, "wallet"), approval: text(a, "approval")))
+    case "prepareCitizenPayOnce":
+      let genesis = try text(a, "genesisHash")
+      let payer = try text(a, "payer")
+      guard let kind = try CitizenSdk.CitizenPayRecipientKind(rawValue: text(a, "recipientKind")) else {
+        throw CitizenSDKError(.invalidArgument, "Invalid payment recipient kind")
+      }
+      let subject = try CitizenSdk.CitizenPayRecipientSubject(kind: kind, cid: text(a, "recipientCid"))
+      let terms = try CitizenSdk.CitizenPayTerms(payer: payer, recipient: text(a, "recipient"),
+        recipientSubject: subject, amount: text(a, "amount"), authorizationId: text(a, "authorizationId"),
+        validUntilMs: number(a, "validUntilMs"))
+      return try wire(await sdk.prepareCitizenPayOnce(genesisHash: genesis, signer: payer, terms: terms))
     case "executePreparedTransaction": return try wire(await sdk.executePreparedTransaction(preparationID: text(a, "preparationId")))
     case "consumePreparedTransactionQrResponse": return try wire(await sdk.consumePreparedTransactionQrResponse(executionID: text(a, "executionId"), response: text(a, "response")))
     case "cancelPreparedTransactionExecution": try sdk.cancelPreparedTransactionExecution(executionID: text(a, "executionId")); return nil
@@ -1266,7 +1295,6 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case 1: return try .message(opTag: UInt8(number(fields, "op_tag")), scalePayload: data(a, "bytes"))
     case 2: return try .binaryPrefix(opTag: UInt8(number(fields, "op_tag")))
     case 3: return try .roleAccess(cidNumber: text(fields, "cid_number"), institutionCode: hex(text(fields, "institution_code")), kind: UInt8(number(fields, "kind")), signerPublicKey: hex(text(fields, "signer_public_key")), timestamp: number(fields, "timestamp"), nonce: hex(text(fields, "nonce")))
-    case 4: return try .clearingDecrypt(cidNumber: text(fields, "cid_number"), signerPublicKey: hex(text(fields, "signer_public_key")), timestamp: number(fields, "timestamp"), nonce: hex(text(fields, "nonce")))
     case 5: guard let value = String(data: try data(a, "bytes"), encoding: .utf8) else { throw CitizenSDKError(.invalidArgument, "Invalid UTF8") }; return try .scaleString(value)
     case 6: return try .u64Le(number(fields, "value"))
     default: throw CitizenSDKError(.invalidArgument, "Unknown payload")
@@ -1278,7 +1306,7 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
     case 1: return try .signRequest(action: UInt16(number(p, "action")), signerAccountID: p["signer_account_id"] as? String, reviewPayload: hex(text(p, "review_payload")), expiresAt: number(p, "expires_at"), requestID: p["request_id"] as? String, requestIDPrefix: p["request_id_prefix"] as? String ?? "")
     case 2: return try .signResponse(requestID: text(p, "request_id"), expiresAt: number(p, "expires_at"), signerAccountID: text(p, "signer_account_id"), signature: hex(text(p, "signature")), currentAccountID: p["current_account_id"] as? String, currentAccountSignature: (p["current_account_signature"] as? String).map(hex))
     case 3: return try .userContact(cidNumber: text(p, "cid_number"), chainID: text(p, "chain_id"), genesisHash: text(p, "genesis_hash"))
-    case 4: return try .userTransfer(requestID: text(p, "request_id"), expiresAt: number(p, "expires_at"), accountID: text(p, "account_id"), amount: text(p, "amount"), symbol: text(p, "symbol"), memo: text(p, "memo"), bankCIDNumber: text(p, "bank_cid_number"))
+    case 4: return try .userTransfer(requestID: text(p, "request_id"), expiresAt: number(p, "expires_at"), accountID: text(p, "account_id"), amount: text(p, "amount"), symbol: text(p, "symbol"), memo: text(p, "memo"), offbankCIDNumber: text(p, "offbank_cid_number"))
     default: throw CitizenSDKError(.invalidArgument, "Unknown QR content")
     }
   }
@@ -1316,8 +1344,9 @@ private final class CitizenAppSdkChannel: NSObject, FlutterStreamHandler {
       case .signRequest(let id, let expires, let action, let signer, let payload): result.merge(["requestId": id, "expiresAt": expires, "action": action, "signerAccountId": signer as Any, "reviewPayload": payload]) { _, new in new }
       case .signResponse(let id, let expires, let signer, let signature): result.merge(["requestId": id, "expiresAt": expires, "signerAccountId": signer, "signature": signature]) { _, new in new }
       case .accountID(let id): result["accountId"] = id
+      case .payAccount(let genesis, let cid, let account, let kind): result.merge(["genesisHash": genesis, "cidNumber": cid, "accountId": account, "recipientKind": kind]) { _, new in new }
       case .userContact(let cid, let chain, let genesis): result.merge(["cidNumber": cid, "chainId": chain, "genesisHash": genesis]) { _, new in new }
-      case .userTransfer(let id, let expires, let account, let amount, let symbol, let memo, let bank): result.merge(["requestId": id, "expiresAt": expires, "accountId": account, "amount": amount, "symbol": symbol, "memo": memo, "bankCidNumber": bank]) { _, new in new }
+      case .userTransfer(let id, let expires, let account, let amount, let symbol, let memo, let offbank): result.merge(["requestId": id, "expiresAt": expires, "accountId": account, "amount": amount, "symbol": symbol, "memo": memo, "offbankCidNumber": offbank]) { _, new in new }
       }
       return try result.mapValues(wire)
     default: break

@@ -1061,31 +1061,41 @@ class UserIsar {
     }
   });
 
-  Future<BigInt?> readClearingBalance(String accountId, String wssUrl) =>
+  Future<BigInt?> readOffbankBalance(String accountId, String cacheKey) =>
       read((isar) async {
         final row = await isar.collection<Balance>().getByAccountId(accountId);
-        final balances = _balanceRecord(row?.bodyData)['clearing_balances'];
-        final raw = balances is Map ? balances[wssUrl] : null;
+        final balances = _balanceRecord(row?.bodyData)['offbank_balances'];
+        final raw = balances is Map ? balances[cacheKey] : null;
         final value = raw is String ? BigInt.tryParse(raw) : null;
         return value != null && !value.isNegative ? value : null;
       });
 
-  Future<void> writeClearingBalance(
+  Future<void> writeOffbankBalance(
     String accountId,
-    String wssUrl,
+    String cacheKey,
     BigInt fen,
   ) => _writeBalanceRecord(accountId, (record) {
-    final current = record['clearing_balances'];
+    final current = record['offbank_balances'];
     final balances = current is Map<String, dynamic>
         ? current
         : <String, dynamic>{};
-    balances[wssUrl] = fen.toString();
-    record['clearing_balances'] = balances;
+    balances[cacheKey] = fen.toString();
+    record['offbank_balances'] = balances;
   });
 
-  Future<void> removeClearingBalances(String accountId) =>
+  /// 销户仅清除此链、此行在当前钱包下的所有端点余额。
+  Future<void> removeOffbankBalance(String accountId, String prefix) =>
       _writeBalanceRecord(accountId, (record) {
-        record.remove('clearing_balances');
+        final rows = record['offbank_balances'];
+        if (rows is Map<String, dynamic>) {
+          rows.removeWhere((key, _) => key.startsWith(prefix));
+          if (rows.isEmpty) record.remove('offbank_balances');
+        }
+      });
+
+  Future<void> removeOffbankBalances(String accountId) =>
+      _writeBalanceRecord(accountId, (record) {
+        record.remove('offbank_balances');
       });
 
   Future<void> _writeBalanceRecord(

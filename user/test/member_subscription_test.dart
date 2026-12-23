@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:citizen_system/sign.dart';
+import 'package:citizen_creator/creator.dart';
 import 'package:citizen_user/user.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -9,55 +9,78 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'member_fixtures.dart';
 
+final source = (wallet: '0x${'1' * 64}', offbank: 'OFFBANK');
+Map<String, dynamic> draft(String project, int version, int amount) => {
+  'quote': {
+    'order_id': 'c' * 64,
+    'amount': amount.toString(),
+    'max_fee': '100',
+    'immediate': true,
+    'payer_account_id': source.wallet,
+    'offbank_cid': source.offbank,
+    'recipient_account_id': '0x${'3' * 64}',
+    'recipient_cid': 'merchant',
+    'payer_cid': 'viewer',
+    'recipient_kind': 'institution',
+    'revision': version.toString(),
+    'project_id': project,
+    'project_name': 'member',
+    'timezone': 480,
+    'period': 0,
+    'period_start': 1706659200000,
+    'period_end': 1709251200000,
+    'quote_expires_at_ms': 9999999999999,
+  },
+  'result': <String, dynamic>{
+    'order_id': 'c' * 64,
+    'state': 'pending',
+    'receipt': null,
+    'authorization_id': null,
+  },
+  'can_pay': true,
+};
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('正价会员只在收到匹配的最终回执后显示到账', () {
-    String value(String byte) => '0x${byte * 32}';
-    final order = {
-      'request_id': 'member-request',
-      'state': 'applied',
-      'account_id': value('11'),
-      'tx_hash': value('22'),
-      'quote': {
-        'amount_fen': 100000,
-        'expires_at': 1706659260000,
-        'recipient_account': value('33'),
-        'authorization_id': value('44'),
-      },
-    };
-    expect(
-      () => CitizenPayment.read(order)!.statusLabel,
-      throwsFormatException,
-    );
+    final order = draft('member:democracy', 5, 100000);
+    final result = order['result'] as Map<String, dynamic>;
+    result['state'] = 'paid';
+    result['authorization_id'] = '4' * 64;
+    expect(() => CitizenPayment.read(order), throwsFormatException);
     final receipt = {
-      'account_id': value('11'),
-      'payment_id': value('55'),
-      'recipient_account': value('33'),
-      'credited_account': value('33'),
-      'amount_fen': 100000,
-      'fee_fen': 100,
-      'authorization_id': value('44'),
-      'tx_hash': value('22'),
-      'block_hash': value('66'),
-      'block_number': 2,
-      'paid_at': 1706659200000,
+      'order_id': 'c' * 64,
+      'request_id': '2' * 64,
+      'receipt_id': '5' * 64,
+      'period_start': 1706659200000,
+      'period_end': 1709251200000,
+      'settlement': 'settled',
+      'project_id': 'member:democracy',
+      'project_name': 'member',
+      'amount': '100000',
+      'fee': '100',
     };
-    expect(
-      CitizenPayment.read({...order, 'receipt': receipt})!.statusLabel,
-      '已到账',
-    );
-    expect(
-      () => CitizenPayment.read({
-        ...order,
-        'receipt': {...receipt, 'credited_account': value('77')},
-      })!.statusLabel,
-      throwsFormatException,
-    );
-    expect(
-      CitizenPayment.read({...order, 'state': 'queued'})!.statusLabel,
-      '付款确认中',
-    );
+    result['receipt'] = receipt;
+    expect(CitizenPayment.read(order)!.statusLabel, '已到账');
+    result['receipt'] = {...receipt, 'settlement': 'pending'};
+    expect(CitizenPayment.read(order)!.statusLabel, '已记账');
+    for (final bad in [
+      {'project_id': 'other'},
+      {'amount': '99999'},
+      {'fee': '101'},
+      {'order_id': '9' * 64},
+      {'request_id': 'bad'},
+      {'receipt_id': ''},
+      {'period_start': 99},
+      {'period_end': 100},
+      {'settlement': 'unknown'},
+    ]) {
+      result['receipt'] = {...receipt, ...bad};
+      expect(() => CitizenPayment.read(order), throwsFormatException);
+    }
+    result['state'] = 'pending';
+    result['receipt'] = null;
+    expect(CitizenPayment.read(order)!.statusLabel, '付款确认中');
   });
 
   test('平台办理恢复使用服务端状态，传输失败重试沿用请求号', () async {
@@ -75,47 +98,51 @@ void main() {
         if (request.method == 'POST') {
           final input = jsonDecode(request.body) as Map<String, dynamic>;
           posted.add((path, input));
-          expect(input['request_id'], isNotEmpty);
           switch (path) {
             case '/api/member/subscription/intents':
               expect(
                 input.keys,
-                unorderedEquals(['request_id', 'level', 'price_version']),
+                unorderedEquals([
+                  'intent_id',
+                  'tier_id',
+                  'period',
+                  'plan_version',
+                  'offbank_cid',
+                  'payer_account_id',
+                ]),
               );
-              expect(input['level'], 'democracy');
-              expect(input['price_version'], 5);
-              order = {
-                'request_id': input['request_id'],
-                'quote': {'amount_fen': 4321, 'expires_at': paidUntil},
-                'state': 'draft',
-              };
+              expect(input['tier_id'], 'democracy');
+              expect(input['plan_version'], 5);
+              expect(input['period'], 0);
+              expect(input['intent_id'], isNotEmpty);
+              order = draft('member:democracy', 5, 4321);
               if (loseResponse) {
                 loseResponse = false;
                 throw http.ClientException('连接中断');
               }
             case '/api/member/subscription/intents/cancel':
-              expect(input, {'request_id': posted.first.$2['request_id']});
-              order!['state'] = 'cancelled';
+              expect(input, {'order_id': 'c' * 64});
+              order!['result']['state'] = 'cancelled';
             case '/api/member/subscription/confirmations':
-              expect(input, {'request_id': posted.first.$2['request_id']});
+              expect(input, {'order_id': 'c' * 64});
+              return http.Response(jsonEncode({'is_ok': true, ...order!}), 200);
+            case '/api/member/subscription/cancel':
+              expect(input, {'authorization_id': 'a' * 64});
+              renew = false;
               return http.Response(
                 jsonEncode({
                   'is_ok': true,
-                  'state': order!['state'],
-                  'payment': order,
+                  'subscription': {
+                    'renew': false,
+                    'authorization_id': 'a' * 64,
+                  },
                 }),
                 200,
               );
-            case '/api/member/subscription/cancel':
-              expect(input.keys, ['request_id']);
-              renew = false;
             default:
               throw StateError(path);
           }
-          return http.Response(
-            jsonEncode({'is_ok': true, 'intent': order}),
-            200,
-          );
+          return http.Response(jsonEncode({'is_ok': true, ...order!}), 200);
         }
         expect(request.method, 'GET');
         final response = switch (path) {
@@ -128,7 +155,7 @@ void main() {
           },
           '/api/member/subscription' => {
             'is_ok': true,
-            'pending': order?['state'] == 'draft' ? order : null,
+            'pending': order?['result']['state'] == 'pending' ? order : null,
             'subscription': {
               'level': 'freedom',
               'paid_from': 1000,
@@ -146,26 +173,27 @@ void main() {
       () => MembershipAccess.invalidateCitizenAccount(session.accountId),
     );
     final service = SubscriptionService(api: client);
+    expect(await service.loadMemberLevel(session), 'freedom');
     final before = await service.load(session);
     final price = (await service.loadPrices(session))['democracy']!;
     expect((price.fen, price.version), (4321, 5));
     expect(before.hasPending, isFalse);
 
     await expectLater(
-      service.begin(session, 'democracy', price),
+      service.begin(session, 'democracy', price, source),
       throwsA(isA<Exception>()),
     );
     final reopened = SubscriptionService(api: client);
-    await reopened.begin(session, 'democracy', price);
+    await reopened.begin(session, 'democracy', price, source);
     expect(posted, hasLength(2));
     expect(posted[1].$2, posted.first.$2);
     final during = await reopened.load(session);
     expect(during.hasPending, isTrue);
-    expect(during.withdrawableRequestId, posted.first.$2['request_id']);
+    expect(during.withdrawableRequestId, 'c' * 64);
     expect(during.state.paidUntil, paidUntil);
     await reopened.withdraw(session, during.withdrawableRequestId!);
     expect((await reopened.load(session)).hasPending, isFalse);
-    await reopened.cancel(session);
+    await reopened.cancel(session, 'a' * 64);
     final after = await reopened.load(session);
     expect(after.state.subState, 'cancelled');
     expect(after.state.paidUntil, paidUntil);

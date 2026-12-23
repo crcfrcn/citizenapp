@@ -344,6 +344,7 @@ class FakeProfileCache extends CitizenProfileCache {
     CitizenProfile remote, {
     required String expectedCid,
     void Function()? assertCurrent,
+    ({ServiceUserIdentity user, String accountId})? authorizedViewer,
   }) async {
     assertCurrent?.call();
     if (remote.cidNumber != expectedCid) throw StateError('远端资料归属不一致');

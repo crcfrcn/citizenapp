@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
@@ -547,54 +546,75 @@ class _SdkQrPixels extends CustomPainter {
       oldDelegate.image != image;
 }
 
-// 展示账户动作的统一签名响应二维码供发起方扫回。 / Display the unified signature response QR code of the account action for the initiator to scan back.
-
-/// 广场账户动作签名响应页：展示 QR_V1 signResponse 二维码，供发起方（官网）扫回完成。 / Square account action signature response page: display QR_V1 signResponse QR code for the initiator (official website) to scan back to complete.
-/// 审阅与签名结果共用字段网格；名称和值各自左对齐，长值保留完整换行。
+/// 签名审阅按共享协议的顺序原样显示。完整地址和身份CID号可选择复制。
 class QrReviewFields extends StatelessWidget {
-  const QrReviewFields({super.key, required this.entries, this.actionLabel});
-  final List<(String, String)> entries;
-  final String? actionLabel;
+  const QrReviewFields({super.key, required this.entries});
+  final List<ReviewEntry> entries;
+
+  // 报价阶段只用业务已知数据和注册表标签，不提前构造签名或请求银行挑战。
+  static Widget preview(BuildContext context, Map<String, String> fields) {
+    final language = Language.of(context);
+    return SizedBox(width: double.maxFinite, child: QrReviewFields(entries: [
+      for (final field in fields.entries)
+        if (field.value.isNotEmpty)
+          (
+            key: field.key,
+            label: Language.reviewText(language,
+                GeneratedQrActionRegistry.fieldLabelForKey(field.key) ??
+                    (throw const FormatException('签名字段缺少中文名称')), const []),
+            value: field.key == 'recipient_kind' || field.key == 'immediate'
+                ? Language.reviewText(language, field.value, const [])
+                : field.value,
+          ),
+    ]));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final action = actionLabel;
-    final type = Language.of(context).reviewOperationType;
-    final fields = [
-      if (action != null && !entries.any((entry) => entry.$1 == type))
-        (type, action),
-      ...entries,
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: LayoutBuilder(builder: (context, bounds) {
+        final stacked = bounds.maxWidth < 280 ||
+            MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+        final width = (bounds.maxWidth * .36).clamp(96.0, 160.0);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final entry in entries)
+              Padding(
+                key: ValueKey(entry.key),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: _field(entry, colors, stacked, width),
+              ),
+          ],
+        );
+      }),
+    );
+  }
+
+  Widget _field(ReviewEntry entry, ColorScheme colors, bool stacked, double width) {
+    final label = Text(entry.label, style: TextStyle(
+        color: colors.onSurfaceVariant, fontWeight: FontWeight.w500, fontSize: 13));
+    final value = SelectableText(entry.value, style: TextStyle(
+        color: colors.onSurface, fontWeight: FontWeight.w600, fontSize: 14));
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [label, const SizedBox(height: 4), value],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final entry in fields)
-          Padding(
-            padding: EdgeInsets.only(bottom: AppLayout.scaled(context, 8)),
-            child: Row(
-              textDirection: TextDirection.ltr,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: AppLayout.scaled(context, 84),
-                  child: Text(
-                    identityCidUiText(entry.$1),
-                    textAlign: TextAlign.left,
-                    style: TextStyle(color: AppTheme.textSecondary),
-                  ),
-                ),
-                SizedBox(width: AppLayout.scaled(context, 16)),
-                Expanded(
-                  child: identityCidUiText(entry.$1).contains(identityCidLabel)
-                      ? IdentityCidSelectableText(
-                          entry.$2,
-                          textAlign: TextAlign.left,
-                        )
-                      : SelectableText(entry.$2, textAlign: TextAlign.left),
-                ),
-              ],
-            ),
-          ),
+        SizedBox(width: width, child: label),
+        const SizedBox(width: 12),
+        Expanded(child: value),
       ],
     );
   }
@@ -604,15 +624,13 @@ class QrSignResponsePage extends StatelessWidget {
   const QrSignResponsePage({
     super.key,
     required this.responseData,
-    required this.actionLabel,
     required this.reviewEntries,
   });
 
   /// signResponse envelope 的 JSON。 / JSON of signResponse envelope.
   final String responseData;
 
-  final String actionLabel;
-  final List<(String, String)> reviewEntries;
+  final List<ReviewEntry> reviewEntries;
 
   @override
   Widget build(BuildContext context) {
@@ -660,10 +678,7 @@ class QrSignResponsePage extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   children: [
-                    QrReviewFields(
-                      actionLabel: actionLabel,
-                      entries: reviewEntries,
-                    ),
+                    QrReviewFields(entries: reviewEntries),
                   ],
                 ),
               ],

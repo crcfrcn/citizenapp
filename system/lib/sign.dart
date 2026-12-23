@@ -10,7 +10,6 @@ import 'package:citizen_system/qr.dart'
 import 'package:citizen_system/scan.dart';
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security.dart';
-import 'package:citizen_system/session.dart';
 import 'package:citizen_system/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -79,21 +78,26 @@ Future<Uint8List> signCitizenPayload({
           : CitizenSigningTransform.raw());
   Future<CitizenSigningOutcome> begin() {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final remaining = expiresAtSeconds == null ? ttlSeconds : expiresAtSeconds - now;
+    final remaining = expiresAtSeconds == null
+        ? ttlSeconds
+        : expiresAtSeconds - now;
     if (remaining <= 0 || remaining > maxQrRequestLifetimeSeconds) {
       throw const AccountSecurityException('签名期限无效或已过期');
     }
-    return signing.beginSigning(
-        CitizenSigningIntent(
-          accountId: accountId,
-          payload: payload,
-          transform: signingTransform,
-          externalSignerTransport: CitizenExternalSignerTransport.qrV1,
-          opaqueAction: action,
-          ttlSeconds: remaining,
-        ),
-      ).result;
+    return signing
+        .beginSigning(
+          CitizenSigningIntent(
+            accountId: accountId,
+            payload: payload,
+            transform: signingTransform,
+            externalSignerTransport: CitizenExternalSignerTransport.qrV1,
+            opaqueAction: action,
+            ttlSeconds: remaining,
+          ),
+        )
+        .result;
   }
+
   var outcome = await begin();
   if (expiresAtSeconds != null &&
       outcome is CitizenExternalSigningPending &&
@@ -156,282 +160,104 @@ Future<Uint8List> signCitizenPayload({
   }
 }
 
-typedef CitizenPaymentPost =
-    Future<Map<String, dynamic>> Function(
-      String action,
-      Map<String, Object?> body,
+typedef MandateProof = ({
+  String wallet,
+  String offbank,
+  String authorizationId,
+  String signature,
+});
+
+typedef FundingCheck = Future<void> Function(
+  String authorizationId, String payload, String digest,
+);
+typedef MandateCheckout = Future<MandateProof?> Function(
+  BuildContext context, FundingTerms terms, FundingCheck beforeSign,
+);
+
+final class FundingTerms {
+  const FundingTerms({
+    required this.wallet,
+    required this.offbank,
+    required this.payerCid,
+    required this.recipientCid,
+    required this.recipientKind,
+    required this.recipient,
+    required this.amount,
+    required this.maxFee,
+    required this.immediate,
+  });
+  final CitizenWalletStateAccount wallet;
+  final String offbank, payerCid, recipientCid, recipientKind, recipient;
+  final BigInt amount, maxFee;
+  final bool immediate;
+
+  void validate() {
+    if (offbank.isEmpty || !isCitizenAccountId(recipient) ||
+        payerCid.isEmpty || recipientCid.isEmpty ||
+        !const {'person', 'institution'}.contains(recipientKind) ||
+        amount <= BigInt.zero || maxFee.isNegative ||
+        (amount + maxFee).bitLength > 128) {
+      throw const FormatException('资金授权参数无效');
+    }
+  }
+}
+
+typedef CancelMandate =
+    Future<Map<String, String>?> Function(
+      BuildContext context,
+      String offbank,
+      String wallet,
+      String authorization,
+      String description,
     );
 
-/// 服务端拥有账单及终态。钱包只负责审阅和签名。
-final class CitizenPayment {
-  CitizenPayment._(this.data, this.quote);
+bool fundingId(Object? value) =>
+    value is String &&
+    RegExp(r'^[0-9a-f]{64}$').hasMatch(value) &&
+    value != '0' * 64;
 
-  static CitizenPayment? read(Object? value) {
-    if (value == null) return null;
-    if (value is! Map<String, dynamic> ||
-        value['request_id'] is! String ||
-        (value['request_id'] as String).isEmpty ||
-        !const {
-          'draft',
-          'preparing',
-          'signing',
-          'queued',
-          'sent',
-          'applied',
-          'cancelled',
-          'expired',
-          'failed',
-        }.contains(value['state']) ||
-        value['quote'] is! Map<String, dynamic>) {
-      throw const FormatException('付款账单无效');
-    }
-    final quote = value['quote'] as Map<String, dynamic>;
-    if (quote['amount_fen'] is! int ||
-        (quote['amount_fen'] as int) < 0 ||
-        quote['expires_at'] is! int) {
-      throw const FormatException('付款金额或期限无效');
-    }
-    final order = CitizenPayment._(value, quote);
-    if (order.state == 'applied' && order.amount > 0) order._verifyReceipt();
-    return order;
+BigInt fundingFen(Object? value) {
+  if (value is! String || !RegExp(r'^(0|[1-9][0-9]{0,38})$').hasMatch(value)) {
+    throw const FormatException('资金金额格式无效');
   }
-
-  final Map<String, dynamic> data;
-  final Map<String, dynamic> quote;
-  String get id => data['request_id'] as String;
-  String get state => data['state'] as String;
-  int get amount => quote['amount_fen'] as int;
-  bool get canPay => const {'draft', 'preparing', 'signing'}.contains(state);
-  bool get terminal =>
-      const {'applied', 'cancelled', 'expired', 'failed'}.contains(state);
-
-  void _verifyReceipt() {
-    final receipt = data['receipt'];
-    if (receipt is! Map<String, dynamic> ||
-        receipt['account_id'] != data['account_id'] ||
-        receipt['recipient_account'] != quote['recipient_account'] ||
-        receipt['credited_account'] != quote['recipient_account'] ||
-        receipt['authorization_id'] != quote['authorization_id'] ||
-        receipt['amount_fen'] != amount ||
-        receipt['tx_hash'] != data['tx_hash'] ||
-        !const [
-          'account_id',
-          'payment_id',
-          'credited_account',
-          'tx_hash',
-          'authorization_id',
-          'block_hash',
-        ].every(
-          (key) =>
-              receipt[key] is String &&
-              isCitizenAccountId(receipt[key] as String),
-        ) ||
-        receipt['fee_fen'] is! int ||
-        (receipt['fee_fen'] as int) < 0 ||
-        receipt['block_number'] is! int ||
-        (receipt['block_number'] as int) <= 0 ||
-        receipt['paid_at'] is! int ||
-        (receipt['paid_at'] as int) <= 0) {
-      throw const FormatException('最终付款回执不完整');
-    }
-  }
-
-  String get statusLabel => switch (state) {
-    'applied' when amount > 0 => '已到账',
-    'applied' => '已办理',
-    'cancelled' => '已撤回',
-    'expired' => '已过期',
-    'failed' => '付款未完成',
-    'signing' || 'draft' => '待付款',
-    'preparing' => '正在准备付款',
-    _ => '付款确认中',
-  };
+  final fen = BigInt.parse(value);
+  if (fen.bitLength > 128) throw const FormatException('资金金额越界');
+  return fen;
 }
 
-Future<CitizenPayment> readCitizenPayment(
-  CitizenPaymentPost post,
-  String id,
-) async {
-  final reply = await post('confirmations', {'request_id': id});
-  final order = CitizenPayment.read(reply['payment']);
-  if (order == null || order.id != id || reply['state'] != order.state) {
-    throw const FormatException('付款状态与原账单不一致');
-  }
-  return order;
-}
-
-List<String> citizenPaymentWallets(Object? value) {
-  if (value is! List) return const [];
-  return [
-    for (final item in value)
-      if (item is String && isCitizenAccountId(item)) item,
-  ];
-}
-
-Future<CitizenPayment> continueCitizenPayment({
-  required BuildContext context,
-  required SquareSession session,
-  required List<String> eligibleWallets,
-  required CitizenPayment order,
-  required CitizenPaymentPost post,
-}) async {
-  final sdk = context.read<CitizenSdk>();
-  final id = order.id;
-  if (order.amount <= 0 || !order.canPay) return order;
-  final payer = session.userIdentity;
-  final quote = order.quote;
-  if (quote['payer_cid'] != payer.cidNumber ||
-      quote['genesis_hash'] != payer.genesisHash ||
-      quote['chain_id'] != payer.chainId) {
-    throw const FormatException('付款账单与当前 CID 不一致');
-  }
-
-  await session.validateCurrent();
-  final wallet = await sdk.getWalletState().result;
-  if (!context.mounted) return order;
-  final candidates = wallet.accounts
-      .where((account) => eligibleWallets.contains(account.accountId))
-      .toList(growable: false);
-  if (order.state == 'draft') {
-    if (candidates.isEmpty) throw const FormatException('没有可用的 CID 绑定钱包');
-    final selected = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('选择付款钱包'),
-        children: [
-          for (final account in candidates)
-            ListTile(
-              title: Text(account.name),
-              subtitle: Text(account.cc58Address),
-              onTap: () => Navigator.pop(context, account.accountId),
-            ),
-        ],
-      ),
-    );
-    if (selected == null || !context.mounted) return order;
-    await session.validateCurrent();
-    final response = await post('payment-context', {
-      'request_id': id,
-      'account_id': selected,
-    });
-    order =
-        CitizenPayment.read(response['payment']) ??
-        (throw const FormatException('付款上下文缺失'));
-    if (order.data['account_id'] != selected) {
-      throw const FormatException('付款账户与所选钱包不一致');
-    }
-  }
-
-  for (var retry = 0; order.state == 'preparing' && retry < 12; retry++) {
-    await Future<void>.delayed(const Duration(seconds: 2));
-    if (!context.mounted) return order;
-    await session.validateCurrent();
-    order = await readCitizenPayment(post, id);
-  }
-  if (!context.mounted || order.state != 'signing') return order;
-  final signing = order.data['signing'];
-  final account = order.data['account_id'];
-  if (order.id != id ||
-      order.quote.length != quote.length ||
-      !quote.entries.every((entry) => order.quote[entry.key] == entry.value) ||
-      signing is! Map<String, dynamic> ||
-      account is! String ||
-      !candidates.any((candidate) => candidate.accountId == account) ||
-      signing['account_id'] != account ||
-      signing['genesis_hash'] != payer.genesisHash) {
-    throw const FormatException('待签上下文与原账单或钱包不一致');
-  }
-  final response = await post('payment-metadata', {'request_id': id});
-  final metadata = response['metadata'];
-  if (metadata is! Map<String, dynamic> ||
-      metadata['genesis_hash'] != signing['genesis_hash'] ||
-      metadata['metadata_hash'] != signing['metadata_hash'] ||
-      metadata['block_hash'] != signing['block_hash'] ||
-      metadata['metadata_hex'] is! String) {
-    throw const FormatException('付款元数据与待签上下文不一致');
-  }
-  final metadataHex = metadata['metadata_hex'] as String;
-  final review = offlineCitizenPayV5(
-    metadataHex: metadataHex,
-    quote: quote,
-    signing: signing,
-  );
-  if (!context.mounted) return order;
-  final approved = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('确认公民付'),
-      content: SelectableText(
-        '付款账户 $account\n'
-        '收款 CID ${quote['recipient_cid']}\n'
-        '到账账户 ${quote['recipient_account']}\n'
-        '付款 ${formatFen(BigInt.from(order.amount))} 元',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('返回'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('确认签名'),
-        ),
-      ],
-    ),
-  );
-  if (approved != true || !context.mounted) return order;
-  await session.validateCurrent();
-  final seconds =
-      ((quote['expires_at'] as int) - DateTime.now().millisecondsSinceEpoch) ~/
-      1000;
-  if (seconds <= 0) throw const FormatException('付款授权已过期');
-  if (!context.mounted) return order;
-  final signature = await signCitizenPayload(
-    signing: sdk,
-    context: context,
-    accountId: account,
-    payload: review,
-    action: 0x1700,
-    expiresAtSeconds: (quote['expires_at'] as int) ~/ 1000,
-  );
-  try {
-    await session.validateCurrent();
-    if (!context.mounted) return order;
-    final bytes = offlineCitizenPayV5(
-      metadataHex: metadataHex,
-      quote: quote,
-      signing: signing,
-      signature: signature,
-    );
-    final body = {
-      'request_id': id,
-      'signed_extrinsic':
-          '0x${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}',
-    };
-    Map<String, dynamic> confirmation;
-    try {
-      confirmation = await post('authorizations', body);
-    } on Exception {
-      await session.validateCurrent();
-      final saved = await readCitizenPayment(post, id);
-      if (saved.state != 'signing' || !context.mounted) return saved;
-      confirmation = await post('authorizations', body);
-    }
-    order =
-        CitizenPayment.read(confirmation['payment']) ??
-        (throw const FormatException('付款受理回执缺失'));
-    if (order.id != id) throw const FormatException('付款受理与原账单不一致');
-    for (var retry = 0; !order.terminal && retry < 6; retry++) {
-      await Future<void>.delayed(const Duration(seconds: 2));
-      if (!context.mounted) return order;
-      await session.validateCurrent();
-      order = await readCitizenPayment(post, id);
-    }
-    return order;
-  } finally {
-    signature.fillRange(0, signature.length, 0);
+/// 查单与首次提交共用同一资金回执校验。
+void checkOffbankCharge(
+  Map<String, dynamic> row,
+  String requestId,
+  BigInt amount,
+  BigInt maxFee, {
+  required bool sameOffbank,
+}) {
+  final paid = row['paidAtMs'];
+  if (row.length != 6 ||
+      !fundingId(requestId) ||
+      row['requestId'] != requestId ||
+      !fundingId(row['receiptId']) ||
+      amount <= BigInt.zero ||
+      fundingFen(row['amount']) != amount ||
+      fundingFen(row['fee']) > maxFee ||
+      paid is! int ||
+      paid < 1 ||
+      paid > 253402300799999 ||
+      (sameOffbank
+          ? row['settlement'] != 'internal'
+          : !const {'pending', 'settled'}.contains(row['settlement']))) {
+    throw const FormatException('银行回执与付款请求不符');
   }
 }
+
+typedef PaymentSource = ({String wallet, String offbank});
+typedef ChoosePayment =
+    Future<PaymentSource?> Function(BuildContext, List<String>);
+Future<PaymentSource?> choosePayment(
+  BuildContext context,
+  List<String> wallets,
+) => context.read<ChoosePayment>()(context, wallets);
 
 /// 冷钱包扫码签名会话页面。 / Cold wallet scan code to sign the conversation page.
 ///
@@ -835,12 +661,10 @@ class QrSigningResult {
   const QrSigningResult({
     required this.signed,
     required this.review,
-    required this.entries,
     required this.accountId,
   });
   final CitizenQrSigned signed;
   final OfflineSignVerification review;
-  final List<(String, String)> entries;
   final String accountId;
 }
 
@@ -863,11 +687,32 @@ class _QrSigningReviewPage extends StatefulWidget {
   State<_QrSigningReviewPage> createState() => _QrSigningReviewPageState();
 }
 
-class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
+class _QrSigningReviewPageState extends State<_QrSigningReviewPage> with WidgetsBindingObserver {
   CitizenQrSigningSession? _session;
   OfflineSignVerification? _review;
   Object? _error;
   bool _signing = false;
+  Timer? _timer;
+  int _remaining = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshTime();
+  }
+
+  void _refreshTime() {
+    if (!mounted || _review == null) return;
+    final left = _session!.secondsLeft;
+    if (left == 0) _timer?.cancel();
+    if (left != _remaining) setState(() => _remaining = left);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -886,7 +731,13 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
       session.ready.then(
         (review) {
           if (mounted) {
-            setState(() => _review = review);
+            setState(() {
+              _review = review;
+              _remaining = session.secondsLeft;
+            });
+            if (_remaining > 0) {
+              _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refreshTime());
+            }
           }
         },
         onError: (Object error, StackTrace stack) {
@@ -900,6 +751,8 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
     final session = _session;
     if (session != null) {
       unawaited(
@@ -912,25 +765,26 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
   }
 
   Future<void> _sign() async {
-    if (_signing || _review == null || _error != null) {
+    _refreshTime();
+    if (_signing || _review?.canSign != true || _error != null || _remaining == 0) {
       return;
     }
     setState(() => _signing = true);
     try {
       final signed = await _session!.sign();
-      final entries = _session!.reviewEntries;
+      _timer?.cancel();
       await _session!.close();
       if (mounted) {
         Navigator.of(context).pop(
           QrSigningResult(
             signed: signed,
             review: _review!,
-            entries: entries,
             accountId: widget.accountId,
           ),
         );
       }
     } catch (error) {
+      _timer?.cancel();
       if (mounted) {
         setState(() => _error = error);
       }
@@ -943,72 +797,93 @@ class _QrSigningReviewPageState extends State<_QrSigningReviewPage> {
 
   @override
   Widget build(BuildContext context) {
+    final language = Language.of(context);
     final error = _error;
+    final review = _review;
+    final expired = review != null && _remaining == 0;
+    final allowed = review != null && review.canSign && error == null && !expired;
+    final login = _session?.action == CitizenQrActions.login;
+    final upgrade = review != null && review.decoded == null;
+    final color = allowed ? AppTheme.success : AppTheme.danger;
+    final status = error != null
+        ? (error is CitizenSdkException ? error.message : language.signingRequestFailed)
+        : expired
+            ? language.reviewThisSigningRequestHas407
+            : upgrade ? language.walletUpgradeReady : language.walletSigningReady;
     return PopScope(
       canPop: !_signing,
       child: Scaffold(
         appBar: AppBar(),
         body: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.all(AppLayout.scaled(context, 20)),
-            child: Column(
-              children: [
-                if (_review == null && error == null)
-                  const Expanded(
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                if (error != null)
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        error is CitizenSdkException
-                            ? error.message
-                            : Language.of(context).signingRequestFailed,
-                        key: const ValueKey('qr-signing-error'),
-                        style: const TextStyle(color: AppTheme.danger),
-                      ),
-                    ),
-                  ),
-                if (_review != null && error == null)
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: QrReviewFields(
-                        actionLabel: _review!.actionLabel,
-                        entries: _session!.reviewEntries,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _signing
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                        child: Text(
-                          MaterialLocalizations.of(context).cancelButtonLabel,
+          child: Column(
+            children: [
+              Expanded(
+                child: review == null && error == null
+                    ? const Center(child: CircularProgressIndicator())
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: .10),
+                                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                              ),
+                              child: Row(children: [
+                                Icon(allowed ? Icons.verified_rounded : Icons.error_outline,
+                                    size: 20, color: color),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text(status,
+                                  key: allowed ? null : const ValueKey('qr-signing-error'),
+                                  style: TextStyle(fontWeight: FontWeight.w600,
+                                      color: Theme.of(context).colorScheme.onSurface),
+                                )),
+                              ]),
+                            ),
+                            if (review != null && error == null) ...[
+                              const SizedBox(height: 12),
+                              QrReviewFields(entries: review.entries),
+                              if (upgrade) ...[
+                                const SizedBox(height: 12),
+                                Text(language.walletUpgradeDigest),
+                                Text(language.walletUpgradeWarning),
+                              ],
+                              if (_session?.action == CitizenQrActions.closeOffbank) ...[
+                                const SizedBox(height: 12),
+                                const Text('销户最终确认后清除本行该钱包的账户数据，不影响其他清算行。'),
+                              ],
+                            ],
+                          ],
                         ),
                       ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(children: [
+                  if (allowed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(language.signingSecondsLeft(_remaining), textAlign: TextAlign.center),
                     ),
+                  Row(children: [
+                    Expanded(child: OutlinedButton(
+                      onPressed: _signing ? null : () => Navigator.of(context).pop(),
+                      child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+                    )),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('qr-confirm-signing'),
-                        onPressed: _review != null && error == null && !_signing
-                            ? _sign
-                            : null,
-                        child: Text(
-                          _signing
-                              ? Language.of(context).signingInProgress
-                              : Language.of(context).confirmSignature,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                    Expanded(child: FilledButton(
+                      key: const ValueKey('qr-confirm-signing'),
+                      onPressed: allowed && !_signing ? _sign : null,
+                      child: Text(_signing ? language.signingInProgress :
+                          login ? language.walletLoginConfirm : language.confirmSignature,
+                          textAlign: TextAlign.center),
+                    )),
+                  ]),
+                ]),
+              ),
+            ],
           ),
         ),
       ),

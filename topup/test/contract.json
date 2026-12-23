@@ -1,6 +1,9 @@
 {
   "config": {
     "is_ok": true,
+    "service_origin": "https://www.crcfrcn.com",
+    "genesis_hash": "0x18847a5dfd263272f2e7727836fe6582f8c4463ff48609df7b96d5e4d9dd24dd",
+    "config_hash": "2f387eef8f78d27a41d13fa32e6162f0dfdf34cc282dabea26d0778d14eb2b09",
     "rails": [
       {
         "token": "USDC",
@@ -24,7 +27,6 @@
       "coin_per_usd": "1000"
     }
   },
-  "config_hash": "ef14a714a3ccfa49436ff7987b833e9763838d56d8c3ae5d2eda801fc6752a49",
   "payment_checks": {
     "max_rounds": 30,
     "intervals_seconds": [

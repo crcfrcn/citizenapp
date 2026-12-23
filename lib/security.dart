@@ -8,7 +8,7 @@ import 'dart:math';
 
 import 'package:citizen_chat/chat.dart';
 import 'package:citizen_storage/chat.dart' show ChatIsar;
-import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
+import 'package:citizen_wallet/offbank_rpc.dart' show OffbankBalances;
 import 'package:citizen_square/draft.dart';
 import 'package:citizen_storage/social.dart';
 import 'package:citizen_storage/user.dart' as user_store show Setting;
@@ -569,7 +569,7 @@ class AppLockService {
     }
     if (walletSecretsDeleted) {
       await _attemptWipe('UserIsar', () {
-        ClearingBalances.instance.invalidateAll();
+        OffbankBalances.instance.invalidateAll();
         return UserIsar.instance.closeAndDeleteFromDisk();
       }, failures);
     } else {

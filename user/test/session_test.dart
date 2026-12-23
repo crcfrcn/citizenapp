@@ -91,8 +91,8 @@ void main() {
     final security = AccountSecurityService(
       getWalletState: getWalletState,
       blobStore: records,
-      removeClearingBalances: (_) async => fail('身份查看不能清理业务数据'),
-      clearClearingBankBinding: (_) async => fail('身份查看不能清理钱包绑定'),
+      removeOffbankBalances: (_) async => fail('身份查看不能清理业务数据'),
+      clearOffbankBinding: (_) async => fail('身份查看不能清理钱包绑定'),
       mlsDeviceRegistrar: ({
         required user,
         required accountId,
@@ -695,8 +695,8 @@ AccountSecurityService _recoverySecurity(
         required publicKey,
         required issuedAtMillis,
       }) async => fail('测试不发起钱包签名'),
-      removeClearingBalances: (_) async => fail('测试不清理业务数据'),
-      clearClearingBankBinding: (_) async => fail('测试不清理钱包绑定'),
+      removeOffbankBalances: (_) async => fail('测试不清理业务数据'),
+      clearOffbankBinding: (_) async => fail('测试不清理钱包绑定'),
     );
 
 Map<String, Object> _receipt() => {
@@ -861,8 +861,8 @@ void suite83() {
     void Function()? onCold,
   }) async {
     final service = AccountSecurityService(
-      removeClearingBalances: (_) async => throw StateError('本测试不清理清算余额'),
-      clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
+      removeOffbankBalances: (_) async => throw StateError('本测试不清理清算余额'),
+      clearOffbankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
       getWalletState: wallet.getWalletState,
       payloadSigner: wallet.sign,
       blobStore: records,

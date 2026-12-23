@@ -1584,16 +1584,17 @@ class MyIdService {
     int slot,
   ) {
     final account = _findAccount(state, accountId);
-    final mode = slot == 0
-        ? CitizenWalletSignMode.hot
-        : CitizenWalletSignMode.cold;
-    if (account == null || account.signMode != mode) {
+    if (account == null || !_canBindWallet(account, slot)) {
       throw AccountSecurityException(
-        slot == 0 ? '主账户必须是本机热钱包' : '副账户必须是已导入的冷钱包',
+        slot == 0 ? '主账户必须是本机热钱包或已导入的冷钱包' : '副账户必须是已导入的冷钱包',
       );
     }
     return account;
   }
+
+  static bool _canBindWallet(CitizenWalletStateAccount account, int slot) =>
+      account.signMode == CitizenWalletSignMode.cold ||
+      slot == 0 && account.signMode == CitizenWalletSignMode.hot;
 
   static void _requireBindingWallets(
     CitizenWalletState state,
@@ -2997,12 +2998,16 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
   String? _error;
   bool _needsTopup = false;
   String _institution = kCidInstitutionCitizen;
-  List<CitizenWalletStateAccount> _hotAccounts = const [];
+  List<CitizenWalletStateAccount> _mainAccounts = const [];
   List<CitizenWalletStateAccount> _coldAccounts = const [];
   String _bindAccountId = '';
   bool _loadingAccounts = false;
   String? _accountsError;
   final List<String?> _backups = [null, null];
+
+  int get _availableColdAccounts => _coldAccounts
+      .where((account) => account.accountId != _bindAccountId)
+      .length;
 
   bool get _ready =>
       _bindAccountId.isNotEmpty &&
@@ -3047,15 +3052,15 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
           b.accountIndex ?? 0x7fffffff,
         ),
       );
-    _hotAccounts = sortedAccounts
-        .where((account) => account.signMode == CitizenWalletSignMode.hot)
+    _mainAccounts = sortedAccounts
+        .where((account) => MyIdService._canBindWallet(account, 0))
         .toList(growable: false);
     _coldAccounts = sortedAccounts
-        .where((account) => account.signMode == CitizenWalletSignMode.cold)
+        .where((account) => MyIdService._canBindWallet(account, 1))
         .toList(growable: false);
     final main =
-        _hotAccounts.where((account) => account.isDefault).firstOrNull ??
-        _hotAccounts.firstOrNull;
+        _mainAccounts.where((account) => account.isDefault).firstOrNull ??
+        _mainAccounts.firstOrNull;
     _bindAccountId = main?.accountId ?? '';
   }
 
@@ -3203,12 +3208,19 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                 else ...[
                   _RegisterAccountDropdown(
                     key: const ValueKey('register-main-account'),
-                    title: '主账户（热钱包）',
-                    accounts: _hotAccounts,
+                    title: '主账户（热钱包或冷钱包）',
+                    accounts: _mainAccounts,
                     selectedId: _bindAccountId,
                     onSelected: _submitted
                         ? null
-                        : (value) => setState(() => _bindAccountId = value),
+                        : (value) => setState(() {
+                            _bindAccountId = value;
+                            for (var slot = 0; slot < _backups.length; slot++) {
+                              if (_backups[slot] == value) {
+                                _backups[slot] = null;
+                              }
+                            }
+                          }),
                   ),
                   for (var slot = 0; slot < _backups.length; slot++) ...[
                     SizedBox(height: accountGroupGap),
@@ -3227,10 +3239,11 @@ class _RegisterIdentitySheetState extends State<RegisterIdentitySheet> {
                           : (value) => setState(() => _backups[slot] = value),
                     ),
                   ],
-                  if (_hotAccounts.isEmpty || _coldAccounts.length < 2) ...[
+                  if (_mainAccounts.isEmpty || _availableColdAccounts < 2) ...[
                     SizedBox(height: AppLayout.scaled(context, 8)),
-                    if (_hotAccounts.isEmpty) const Text('请先创建本机热钱包账户'),
-                    if (_coldAccounts.length < 2) const Text('请先导入两个不同的冷钱包账户'),
+                    if (_mainAccounts.isEmpty) const Text('请先创建热钱包或导入冷钱包账户'),
+                    if (_availableColdAccounts < 2)
+                      const Text('请为副账户准备两个不同于主账户的冷钱包'),
                   ],
                 ],
                 SizedBox(height: accountGroupGap * 2),
@@ -4762,15 +4775,12 @@ class _MyIdPageState extends State<MyIdPage> {
     }
     final targets = await _myIdService!.listRebindTargets();
     if (!mounted) return;
-    final mode = slot == 0
-        ? CitizenWalletSignMode.hot
-        : CitizenWalletSignMode.cold;
     final newAccountId = await showRebindAccountSheet(
       context,
       targets: targets
           .where(
             (account) =>
-                account.signMode == mode &&
+                MyIdService._canBindWallet(account, slot) &&
                 !_state.accounts.contains(account.accountId),
           )
           .toList(growable: false),
@@ -4797,7 +4807,7 @@ class _MyIdPageState extends State<MyIdPage> {
     final targets = (await _myIdService!.listBindableAccounts())
         .where(
           (account) =>
-              account.signMode == CitizenWalletSignMode.cold &&
+              MyIdService._canBindWallet(account, 1) &&
               account.accountId != main,
         )
         .toList(growable: false);
@@ -5295,16 +5305,41 @@ class _MyIdPageState extends State<MyIdPage> {
               icon: icon,
             ),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Flexible(child: Text(title, style: _identityRowTitleStyle)),
                 if (value != null) ...[
                   SizedBox(width: AppLayout.scaledValue(8)),
                   Expanded(
                     flex: 2,
-                    child: Text(
-                      value,
-                      textAlign: TextAlign.end,
-                      style: _identityRowValueStyle,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        end: AppLayout.scaledValue(
+                          _identityChevronGlyphEndInset,
+                        ),
+                      ),
+                      child: key == 'validity'
+                          ? SizedBox(
+                              height: AppLayout.scaledValue(
+                                _IdentityIconTile.size,
+                              ),
+                              child: FittedBox(
+                                alignment: AlignmentDirectional.centerEnd,
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  value,
+                                  textAlign: TextAlign.end,
+                                  style: _identityRowValueStyle.copyWith(
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : Text(
+                              value,
+                              textAlign: TextAlign.end,
+                              style: _identityRowValueStyle,
+                            ),
                     ),
                   ),
                 ],
@@ -5319,7 +5354,7 @@ class _MyIdPageState extends State<MyIdPage> {
     final from = _formatDate(_state.passportValidFrom);
     final until = _formatDate(_state.passportValidUntil);
     if (from == null || until == null) return '—';
-    return '$from 至 $until';
+    return '$from 至\n$until 止';
   }
 
   static String _displayValue(String? input) {
@@ -5365,6 +5400,9 @@ TextStyle get _identityRowSubtitleStyle => TextStyle(
   fontSize: AppLayout.scaledValue(12),
   color: AppTheme.textTertiary,
 );
+
+// The bundled MaterialIcons glyph ends at x=15.984375 in a 24px icon box.
+const double _identityChevronGlyphEndInset = 8.015625;
 
 Widget _identityRowChevron({Color? color, double startInset = 4}) => Padding(
   padding: EdgeInsetsDirectional.only(start: AppLayout.scaledValue(startInset)),
@@ -5469,6 +5507,7 @@ class _IdentityCard extends StatelessWidget {
 }
 
 class _IdentityIconTile extends StatelessWidget {
+  static const double size = 36;
   static const double glyphSize = 20;
 
   const _IdentityIconTile({
@@ -5485,8 +5524,8 @@ class _IdentityIconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: AppLayout.scaledValue(36),
-    height: AppLayout.scaledValue(36),
+    width: AppLayout.scaledValue(size),
+    height: AppLayout.scaledValue(size),
     decoration: BoxDecoration(
       color: outline == null ? color.withAlpha(20) : AppTheme.surfaceCard,
       borderRadius: BorderRadius.circular(AppLayout.scaledValue(8)),
@@ -6559,8 +6598,7 @@ class CitizenIdentitySignService {
         signer == null) {
       throw const CitizenIdentitySignException('该二维码不是公民签名确认请求');
     }
-    // 原确认页文案归App所有；协议与期限只由SDK验证。 / The copy on the original confirmation page belongs to the App; the agreement and term are only verified by SDK.
-    const actionLabel = '公民签名确认';
+    final actionLabel = GeneratedQrActionRegistry.actionLabelForCode(request.action!)!;
     final decoded = VotingIdentityConsentPayload.decode(
       _network ?? (throw StateError("未提供所属网络")),
       payload,
@@ -6697,9 +6735,7 @@ class CitizenOccupySignService {
         payload == null) {
       throw const CitizenOccupySignException('该二维码不是注册局占号/换绑请求');
     }
-    final actionLabel = action == CitizenQrActions.citizenOccupy
-        ? '注册局占号绑定确认'
-        : '注册局换绑账户确认';
+    final actionLabel = GeneratedQrActionRegistry.actionLabelForCode(action)!;
     final authorization = await _occupyQr.prepareAccountAuthorization(
       action: action,
       payload: payload,
@@ -6824,9 +6860,7 @@ class CitizenOccupySignService {
   }
 }
 
-// 完整解码身份确认授权字节及版本和期限，供签名前独立审阅。 / Complete decoding identity confirmation authorization byte, version and period for independent review before signing.
-
-/// CitizenSdk CC58 前缀。 / CitizenSdk CC58 prefix.
+// 身份业务读取授权和防重放参数，页面直接消费共享协议审阅清单。
 
 enum CitizenIdentityConsentLevel { voting, candidate }
 
@@ -6953,24 +6987,6 @@ class VotingIdentityConsentPayload {
       authorizationExpiresAt: _readU64Le(bytes, bytes.length - 8),
     );
   }
-
-  /// 确认页展示条目,字段中文名与 citizenwallet 确认页一致。 / The confirmation page displays the entry, and the Chinese name of the field is the same as the citizenwallet confirmation page.
-  List<(String, String)> get reviewEntries => [
-    ('身份类型', isCandidate ? '参选身份' : '投票身份'),
-    ('CID编号', cidNumber),
-    ('公民钱包账户', accountAddress),
-    ('护照有效期', '${_formatDateInt(validFrom)} 至 ${_formatDateInt(validUntil)}'),
-    ('身份状态', statusNormal ? '正常' : '注销'),
-    ('居住地', '$provinceCode / $cityCode / $townCode'),
-    if (isCandidate) ...[
-      ('出生地', '$birthProvinceCode / $birthCityCode / $birthTownCode'),
-      ('出生日期', birthDate == null ? '' : _formatDateInt(birthDate!)),
-      ('公民姓名', '${familyName ?? ''}${givenName ?? ''}'),
-      ('公民性别', citizenSexLabel ?? ''),
-    ],
-    if (authorizationExpiresAt != null)
-      ('授权有效期至', _formatUnixSeconds(authorizationExpiresAt!)),
-  ];
 
   static VotingIdentityConsentPayload? _decodeVotingRoot(
     CitizenNetwork network,
@@ -7155,19 +7171,6 @@ class VotingIdentityConsentPayload {
   static int _readU64Le(Uint8List bytes, int offset) =>
       CitizenScale.readUnsigned(bytes, offset, 8).toSigned(64).toInt();
 
-  /// Unix 秒 → 本地时区 `YYYY-MM-DD HH:mm`。 / Unix seconds → local time zone `YYYY-MM-DD HH:mm`.
-  static String _formatUnixSeconds(int seconds) {
-    final local = DateTime.fromMillisecondsSinceEpoch(
-      seconds * 1000,
-      isUtc: true,
-    ).toLocal();
-    return '${local.year.toString().padLeft(4, '0')}-'
-        '${local.month.toString().padLeft(2, '0')}-'
-        '${local.day.toString().padLeft(2, '0')} '
-        '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
-  }
-
   static int _readU32Le(Uint8List bytes, int offset) =>
       CitizenScale.readUnsigned(bytes, offset, 4).toInt();
 
@@ -7181,15 +7184,6 @@ class VotingIdentityConsentPayload {
         month <= 12 &&
         day >= 1 &&
         day <= 31;
-  }
-
-  static String _formatDateInt(int value) {
-    final year = value ~/ 10000;
-    final month = (value ~/ 100) % 100;
-    final day = value % 100;
-    return '${year.toString().padLeft(4, '0')}-'
-        '${month.toString().padLeft(2, '0')}-'
-        '${day.toString().padLeft(2, '0')}';
   }
 
   static String _bytesToLowerHex(Uint8List bytes) {

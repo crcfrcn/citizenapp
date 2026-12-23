@@ -9,11 +9,11 @@ import 'package:citizen_personal/proposals.dart';
 import 'package:citizen_wallet/view.dart' show WalletNavigation;
 import 'package:citizen_wallet/account.dart' show WalletTab;
 import 'package:citizen_wallet/transfer.dart'
-    show TransactionNavigation, showOnchainTransferDialog;
+    show TransactionNavigation, showOnchainTransferDialog, OnchainPaymentPanel;
 import 'package:citizen_wallet/history.dart'
     show LocalTxRecordDetailPage, TransactionHistoryPage;
 import 'package:citizen_topup/page.dart';
-import 'package:citizen_wallet/clearing.dart' show PettyWalletPage;
+import 'package:citizen_wallet/offbank_rpc.dart' show PettyWalletPage;
 import 'package:citizen_multisig/page.dart' show MultisigTransferPage;
 import 'package:citizen_multisig/proposal.dart'
     show MultisigTransferProposalAdapter, MultisigTransferProposalFeed;
@@ -28,16 +28,22 @@ import 'package:citizen_user/user.dart' show ContactBookPage;
 import 'package:citizen_system/security.dart';
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:citizen_chat/chat.dart';
 import 'package:citizen_system/scan.dart';
-import 'package:citizen_system/sign.dart' show showQrSigningReview;
+import 'package:citizen_system/sign.dart'
+    show
+        showCitizenSdkQrResponse,
+        showQrSigningReview;
+import 'dart:math' show Random;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizen_system/qr.dart';
 import 'package:citizen_chain/service.dart';
 import 'package:citizen_user/user.dart' show AccountSecurityService;
 import 'package:citizen_user/user.dart' show IdentityBinding;
-import 'package:citizen_wallet/payment.dart' show proceedOffchainPayment;
+import 'package:citizen_wallet/payment.dart' show proceedOffbankPayment;
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';
 
@@ -143,7 +149,8 @@ final personalNavigation = PersonalNavigation(
           accountName: account.shortName,
           accountCode: 'PMUL',
           submitPersonal: PersonalManageService(
-            chain: context.read<CitizenSdk>(), transactions: context.read<CitizenSdk>(),
+            chain: context.read<CitizenSdk>(),
+            transactions: context.read<CitizenSdk>(),
           ).submitTransfer,
           icon: icon,
           badgeColor: badgeColor,
@@ -198,7 +205,26 @@ class AppScanDispatch implements ScanDispatch {
         _snack(context, '请先选择付款钱包');
         return;
       }
-      await proceedOffchainPayment(
+      if (scanned.offbank == null) {
+        if (scanned.amount != null ||
+            scanned.symbol != null ||
+            scanned.memo != null) {
+          _snack(context, '收款码缺少清算行');
+          return;
+        }
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OnchainPaymentPanel(
+              title: '确认付款',
+              accountId: paymentWallet.accountId,
+              initialToAddress: scanned.toAddress,
+            ),
+          ),
+        );
+        return;
+      }
+      await proceedOffbankPayment(
         context: context,
         wallet: paymentWallet,
         result: scanned,
@@ -206,7 +232,11 @@ class AppScanDispatch implements ScanDispatch {
       return;
     }
     if (scanned is CitizenQrScanResult) {
-      await _dispatchSignRequest(context, scanned.document, signingAccount);
+      if (scanned.document.kind == CitizenQrKind.payAccount) {
+        await _payAccount(context, scanned.document, paymentWallet);
+      } else {
+        await _dispatchSignRequest(context, scanned.document, signingAccount);
+      }
     }
   }
 
@@ -228,6 +258,340 @@ class AppScanDispatch implements ScanDispatch {
       return;
     }
     await _dispatchSignRequest(context, scanned.document, account);
+  }
+}
+
+// 同一链上按实际付款钱包和固定收款账户隔离。锁只属于取得它的付款流程。
+final class AccountPayment {
+  AccountPayment(String genesis, this.payer, String recipient)
+    : key = 'citizenpay:$genesis:$payer:$recipient';
+
+  final String payer;
+  final String key;
+  static final _active = <String>{};
+  bool _held = false;
+
+  bool acquire() {
+    if (!_active.add(key)) return false;
+    _held = true;
+    return true;
+  }
+
+  void release() {
+    if (_held) _active.remove(key);
+    _held = false;
+  }
+
+  // 签名前保存原执行定位信息。调用摘要由 SDK 生成，恢复时与来源钱包一起核对。
+  String attempt(String executionId, String callHash) =>
+      jsonEncode({'executionId': executionId, 'callHash': callHash});
+
+  // 保存失败禁止签名。冷签回扫交给 SDK 前尚未广播，可安全取消。
+  // 发起执行或交付回扫后若失联，只允许查原交易。
+  Future<CitizenTransactionExecutionCompleted?> execute({
+    required CitizenPreparedTransaction prepared,
+    required Future<void> Function(String, String) save,
+    required Future<void> Function(String) remove,
+    required Future<CitizenTransactionExecution> Function() start,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending) scan,
+    required Future<CitizenTransactionExecutionCompleted> Function(String, String) consume,
+    required Future<void> Function(String) cancel,
+  }) async {
+    if (citizenAccountIdFromBytes(prepared.sourceAccountId) != payer) {
+      throw const FormatException('签名账户与付款钱包不一致');
+    }
+    final id = prepared.preparationId;
+    await save(key, attempt(id, citizenAccountIdFromBytes(prepared.callDataHash)));
+    var awaitingScan = false;
+    try {
+      final result = await completeCitizenTransaction(
+        await start(),
+        requestResponse: (pending) {
+          awaitingScan = true;
+          return scan(pending);
+        },
+        consumeResponse: (executionId, response) {
+          awaitingScan = false;
+          return consume(executionId, response);
+        },
+        cancelExecution: cancel,
+      );
+      await remove(key);
+      return result;
+    } on Object {
+      if (awaitingScan) await remove(key);
+      rethrow;
+    }
+  }
+
+  Future<String?> recover({
+    required Future<String?> Function(String) load,
+    required Future<void> Function(String) remove,
+    required Future<CitizenTransactionHistoryPage> Function() sync,
+    required CitizenHistoryReader read,
+  }) async {
+    final raw = await load(key);
+    if (raw == null) return null;
+    final Object? saved = jsonDecode(raw);
+    if (saved case {'executionId': String id, 'callHash': String hash}
+        when id.isNotEmpty && RegExp(r'^0x[0-9a-f]{64}$').hasMatch(hash)) {
+      final record = await findCitizenTransactionRecord(
+        executionId: id,
+        account: payer,
+        callHash: hash,
+        read: ({String? beforeExecutionId, int limit = 100}) =>
+            beforeExecutionId == null
+                ? sync()
+                : read(beforeExecutionId: beforeExecutionId, limit: limit),
+      );
+      // 截止时间只限制新签名。历史暂缺或仅入块都不能证明原交易失败。
+      if (record == null) return '正在核对原付款结果';
+      final message = switch (record.status) {
+        CitizenTransactionHistoryStatus.finalizedSuccess => '付款已完成',
+        CitizenTransactionHistoryStatus.finalizedFailed => '付款已最终失败',
+        CitizenTransactionHistoryStatus.poolRejected => '付款交易未被接收',
+        CitizenTransactionHistoryStatus.pending ||
+        CitizenTransactionHistoryStatus.inBlock => null,
+      };
+      if (message != null) await remove(key);
+      return "${message ?? '原付款交易待确认'}\n${record.transactionHash}";
+    }
+    throw const FormatException('原付款记录无法核对');
+  }
+}
+
+Future<void> _payAccount(
+  BuildContext context,
+  CitizenQrDocument code,
+  CitizenWalletStateAccount? initial,
+) async {
+  final sdk = context.read<CitizenSdk>();
+  final network = context.read<CitizenNetwork>();
+  final genesis = network.genesisHash;
+  if (code.genesisHash != genesis) {
+    _snack(context, '收款码与当前链不一致');
+    return;
+  }
+  final recipient = code.accountId!;
+  final cid = code.cidNumber!;
+  final kind = code.recipientKind!;
+  final payee = {
+    'recipient_kind': kind == 'person' ? '个人' : '机构',
+    'recipient_cid_number': cid,
+    'recipient_account_id': citizenCc58FromAccountId(network, recipient),
+  };
+  final state = await sdk.getWalletState().result;
+  if (!context.mounted) return;
+  final preferred = initial ?? state.defaultAccount;
+  if (preferred == null ||
+      !state.accounts.any((a) => a.accountId == preferred.accountId)) {
+    _snack(context, '没有可用付款钱包');
+    return;
+  }
+  final prefs = SharedPreferencesAsync();
+  var wallet = preferred;
+  BigInt? entered;
+  while (context.mounted) {
+    final payer = wallet.accountId;
+    final payment = AccountPayment(genesis, payer, recipient);
+    final key = payment.key;
+    String? preparationId;
+    var executing = false;
+    try {
+      if (!payment.acquire()) {
+        if (context.mounted) _snack(context, '该钱包正在付款');
+        return;
+      }
+      String? recovery;
+      try {
+        recovery = await payment.recover(
+          load: prefs.getString,
+          remove: prefs.remove,
+          sync: sdk.syncTransactionHistory,
+          read: sdk.getTransactionHistory,
+        );
+      } on Object {
+        recovery = '原付款记录无法核对';
+      }
+      if (!context.mounted) return;
+      if (recovery != null) {
+        _snack(context, recovery);
+        if (state.accounts.length == 1) return;
+        payment.release();
+        final next = await _pickBindingAccount(context, sdk, payment: true);
+        if (next == null || next.accountId == payer) return;
+        wallet = next;
+        continue;
+      }
+      var input = '';
+      final principal = entered ?? await showDialog<BigInt>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('公民付付款'),
+          scrollable: true,
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            QrReviewFields.preview(dialog, payee),
+            TextField(
+              autofocus: true,
+              decoration: const InputDecoration(labelText: '付款金额（元）'),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (text) => input = text,
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+            FilledButton(onPressed: () {
+              final value = parseFen(input);
+              if (value == null || value <= BigInt.zero) {
+                _snack(context, '请输入有效付款金额');
+                return;
+              }
+              Navigator.pop(dialog, value);
+            }, child: const Text('下一步')),
+          ],
+        ),
+      );
+      if (principal == null || !context.mounted) return;
+      entered = principal;
+      final amount = formatFen(principal);
+      final balanceFuture = sdk.getAccountBalance(payer);
+      final feeFuture = sdk.getFeeSnapshot(amountFen: principal);
+      final (balance, fees) = await (balanceFuture, feeFuture).wait;
+      final enough = balance.freeFen >= principal + fees.feeFen;
+      if (!context.mounted) return;
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('确认付款'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              QrReviewFields.preview(dialog, {
+                ...payee,
+                'payer_account_id': wallet.cc58Address,
+                'amount_yuan': '$amount 元',
+                'fee_yuan': '${formatFen(fees.feeFen)} 元',
+              }),
+              Text('可用余额 ${formatFen(balance.freeFen)} 元'),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(wallet.name),
+                trailing: state.accounts.length > 1
+                    ? const Icon(Icons.chevron_right)
+                    : null,
+                onTap: state.accounts.length > 1
+                    ? () => Navigator.pop(dialog, false)
+                    : null,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: enough ? () => Navigator.pop(dialog, true) : null,
+              child: Text(enough ? '确认付款' : '余额不足'),
+            ),
+          ],
+        ),
+      );
+      if (!context.mounted || approved == null) return;
+      if (!approved) {
+        payment.release();
+        final next = await _pickBindingAccount(context, sdk, payment: true);
+        if (next == null) return;
+        wallet = next;
+        continue;
+      }
+      // 切换钱包并核对未决记录后，才为新付款生成一次授权。
+      final random = Random.secure();
+      final authorization = citizenAccountIdFromBytes(
+        List.generate(32, (_) => random.nextInt(256)),
+      );
+      final sync = await sdk.getSyncStatus();
+      if (!sync.isUsable) throw const FormatException('请等待链同步');
+      final deadline = await sdk.getBlockTimestamp(sync.finalized) + 900000;
+      if (!context.mounted) return;
+      void ensureCurrent() {
+        if (DateTime.now().millisecondsSinceEpoch >= deadline) {
+          throw const FormatException('付款请求已过期，请重新扫码');
+        }
+      }
+
+      ensureCurrent();
+      final prepared = await sdk.prepareCitizenPayOnce(
+        genesisHash: genesis,
+        payer: payer,
+        recipient: recipient,
+        recipientKind: kind,
+        recipientCid: cid,
+        amount: principal.toString(),
+        authorizationId: authorization,
+        validUntilMs: deadline,
+      );
+      preparationId = prepared.preparationId;
+      if (!context.mounted) return;
+      ensureCurrent();
+      final result = await payment.execute(
+        prepared: prepared,
+        save: prefs.setString,
+        remove: prefs.remove,
+        start: () async {
+          if (!context.mounted) {
+            await prefs.remove(key);
+            throw const FormatException('付款已取消');
+          }
+          executing = true;
+          return sdk.executePreparedTransaction(prepared.preparationId);
+        },
+        scan: (pending) async {
+          if (!context.mounted) return null;
+          final response = await showCitizenSdkQrResponse(
+            context,
+            request: pending.qrRequest,
+            expiresAt: BigInt.from(pending.expiresAt.millisecondsSinceEpoch ~/ 1000),
+          );
+          if (response != null) ensureCurrent();
+          return response;
+        },
+        consume: sdk.consumePreparedTransactionQrResponse,
+        cancel: sdk.cancelPreparedTransactionExecution,
+      );
+      if (!context.mounted || result == null) return;
+      final message = switch (result.resolution) {
+        CitizenTransactionResolution.finalizedSuccess => '付款已完成',
+        CitizenTransactionResolution.finalizedFailed => '付款已最终失败',
+        CitizenTransactionResolution.poolRejected => '付款交易未被接收',
+      };
+      _snack(
+        context,
+        '$message\n${citizenAccountIdFromBytes(result.transactionHash)}',
+      );
+      return;
+    } on Object catch (error) {
+      if (context.mounted) {
+        _snack(
+          context,
+          error is FormatException
+              ? error.message
+              : executing
+              ? '原付款结果待核对，请重新扫描账户码查看'
+              : '暂时无法发起付款',
+        );
+      }
+    } finally {
+      try {
+        if (!executing && preparationId != null) {
+          await sdk.cancelPreparedTransaction(preparationId);
+        }
+      } finally {
+        payment.release();
+      }
+    }
   }
 }
 
@@ -307,8 +671,7 @@ Future<void> _dispatchSignRequest(
       MaterialPageRoute(
         builder: (_) => QrSignResponsePage(
           responseData: result.signed.canonicalText,
-          actionLabel: result.review.actionLabel!,
-          reviewEntries: result.entries,
+          reviewEntries: result.review.entries,
         ),
       ),
     );
@@ -339,8 +702,12 @@ Future<void> _completeRegistryBinding({
   while (DateTime.now().millisecondsSinceEpoch ~/ 1000 <= expiresAt + 600) {
     try {
       final current = await reader.readBindingByCidNumber(target.cidNumber);
-      if (current != null && expectedAccounts.contains(target.accountId) &&
-          listEquals(current.accounts.map(citizenAccountIdFromBytes).toList(), expectedAccounts)) {
+      if (current != null &&
+          expectedAccounts.contains(target.accountId) &&
+          listEquals(
+            current.accounts.map(citizenAccountIdFromBytes).toList(),
+            expectedAccounts,
+          )) {
         await accountSecurity.activateIdentityBinding(
           genesisHash: target.genesisHash,
           cidNumber: target.cidNumber,
@@ -368,14 +735,15 @@ Future<void> _completeRegistryBinding({
 /// 使用卡片账户，不进入本选择器。 / Use the card account and do not enter this selector.
 Future<CitizenWalletStateAccount?> _pickBindingAccount(
   BuildContext context,
-  CitizenSdk wallet,
-) async {
+  CitizenSdk wallet, {
+  bool payment = false,
+}) async {
   final accounts = (await wallet.getWalletState().result).accounts;
   if (!context.mounted) {
     return null;
   }
   if (accounts.isEmpty) {
-    _snack(context, '本机没有可绑定的钱包账户');
+    _snack(context, payment ? '本机没有可付款的钱包账户' : '本机没有可绑定的钱包账户');
     return null;
   }
   return showModalBottomSheet<CitizenWalletStateAccount>(
@@ -387,7 +755,9 @@ Future<CitizenWalletStateAccount?> _pickBindingAccount(
           Padding(
             padding: EdgeInsets.all(AppLayout.scaledValue(16)),
             child: Text(
-              Language.of(sheetContext).uiSelectTheAccountTo,
+              payment
+                  ? '选择付款钱包'
+                  : Language.of(sheetContext).uiSelectTheAccountTo,
               style: TextStyle(
                 fontSize: AppLayout.scaled(context, 16),
                 fontWeight: FontWeight.w600,

@@ -5,12 +5,16 @@ class CreatorPage extends StatefulWidget {
     super.key,
     this.service,
     this.onSubscribe,
+    this.loadMemberLevel,
     this.membershipBadge,
+    this.loadPayAccount,
   });
   final Future<void> Function()? onSubscribe;
+  final Future<String?> Function(SquareSession session)? loadMemberLevel;
   final Widget Function(BuildContext, String level, String cidNumber)?
   membershipBadge;
   final CreatorService? service;
+  final CreatorPayAccountLoader? loadPayAccount;
 
   @override
   State<CreatorPage> createState() => _CreatorPageState();
@@ -23,9 +27,10 @@ class _CreatorPageState extends State<CreatorPage> {
   SquareSession? _session;
   CreatorPlan? _plan;
   _CreatorSubscribers? _subscribers;
-  BigInt? _monthIncome;
+  CreatorRevenue? _revenue;
   int _generation = 0;
   bool _saving = false;
+  bool _planFailed = false;
   bool _membershipResolved = false;
   String? _memberLevel;
   String? _memberCid;
@@ -50,7 +55,8 @@ class _CreatorPageState extends State<CreatorPage> {
       _session = null;
       _plan = null;
       _subscribers = null;
-      _monthIncome = null;
+      _revenue = null;
+      _planFailed = false;
       _membershipResolved = false;
       _memberLevel = null;
       _memberCid = null;
@@ -63,11 +69,16 @@ class _CreatorPageState extends State<CreatorPage> {
       final session = await CreatorHost.current?.session(context);
       if (session == null || !mounted || generation != _generation) return;
       _session = session;
-      if (widget.onSubscribe != null || widget.membershipBadge != null) {
+      if (widget.loadMemberLevel != null) {
         unawaited(_loadMembership(session, generation));
       }
       await Future.wait([
-        _read(_service.loadPlan(session), generation, (plan) => _plan = plan),
+        _read(
+          _service.loadPlan(session),
+          generation,
+          (plan) => _plan = plan,
+          onError: () => _planFailed = true,
+        ),
         _read(
           _service._loadSubscribers(session),
           generation,
@@ -76,7 +87,7 @@ class _CreatorPageState extends State<CreatorPage> {
         _read(
           _service.loadRevenue(session),
           generation,
-          (revenue) => _monthIncome = revenue.monthIncomeFen,
+          (revenue) => _revenue = revenue,
         ),
       ]);
     } on Object {
@@ -87,19 +98,22 @@ class _CreatorPageState extends State<CreatorPage> {
   Future<void> _read<T>(
     Future<T> request,
     int generation,
-    ValueChanged<T> apply,
-  ) async {
+    ValueChanged<T> apply, {
+    VoidCallback? onError,
+  }) async {
     try {
       final value = await request;
       if (mounted && generation == _generation) setState(() => apply(value));
     } on Object {
-      // 单个请求失败时，其他区域继续使用各自的结果。
+      if (onError != null && mounted && generation == _generation) {
+        setState(onError);
+      }
     }
   }
 
   Future<void> _loadMembership(SquareSession session, int generation) async {
     try {
-      final level = await _service.loadMemberLevel(session);
+      final level = await widget.loadMemberLevel!(session);
       if (!mounted || generation != _generation) return;
       setState(() {
         _membershipResolved = true;
@@ -125,6 +139,27 @@ class _CreatorPageState extends State<CreatorPage> {
           service: _service,
           session: session,
           firstPage: page,
+        ),
+      ),
+    );
+  }
+
+  void _openPay() {
+    final session = _session;
+    final overview = _revenue;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _CreatorPayPage(
+          service: _service,
+          initialSession: session,
+          initialAccount: session == null || overview == null
+              ? null
+              : (
+                  accountId: overview.accountId,
+                  chainId: session.userIdentity.chainId,
+                  genesisHash: overview.genesisHash,
+                ),
+          loadAccount: widget.loadPayAccount,
         ),
       ),
     );
@@ -207,9 +242,10 @@ class _CreatorPageState extends State<CreatorPage> {
         children: [
           _CreatorOverviewCard(
             subscriberCount: _subscribers?.activeCount,
-            monthIncome: _monthIncome,
+            monthIncome: _revenue?.monthIncomeFen,
             membershipActive: _memberLevel != null,
             onSubscribers: _openSubscribers,
+            onRevenue: _openPay,
           ),
           SizedBox(height: AppLayout.scaledValue(16)),
           if (tiers.isEmpty)
@@ -321,6 +357,13 @@ class _CreatorPageState extends State<CreatorPage> {
             icon: Icon(Icons.add, size: AppLayout.scaledValue(19)),
             label: Text(Language.of(context).uiCreateMembershipProfile),
           ),
+          if (_planFailed) ...[
+            const Text('会员档加载失败'),
+            TextButton(
+              onPressed: _refresh,
+              child: Text(Language.of(context).retry),
+            ),
+          ],
         ],
       ),
     );
@@ -376,12 +419,14 @@ class _CreatorOverviewCard extends StatelessWidget {
     required this.subscriberCount,
     required this.monthIncome,
     required this.onSubscribers,
+    required this.onRevenue,
     this.membershipActive = false,
   });
 
   final int? subscriberCount;
   final BigInt? monthIncome;
   final VoidCallback onSubscribers;
+  final VoidCallback onRevenue;
   final bool membershipActive;
 
   @override
@@ -459,6 +504,7 @@ class _CreatorOverviewCard extends StatelessWidget {
                   '本月收益',
                   amount == null ? '--' : formatFen(amount, trimZeros: true),
                   AppTheme.gold,
+                  onTap: onRevenue,
                 ),
               ),
             ],
@@ -668,7 +714,7 @@ class _TierEditorState extends State<_TierEditor> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final name = _name.text.trim();
     final prices = <BillingPeriod, int>{};
     for (final entry in _prices.entries) {
@@ -685,6 +731,15 @@ class _TierEditorState extends State<_TierEditor> {
     if (name.isEmpty || name.runes.length > 20 || prices.isEmpty) {
       setState(() => _error = '请填写档位名称及至少一个周期的价格');
       return;
+    }
+    if (widget.tier != null && !mapEquals(widget.tier!.prices, prices)) {
+      final approved = await showDialog<bool>(context: context, builder: (dialog) =>
+        AlertDialog(title: const Text('确认修改收费'), content: const Text('受影响的订阅需重新授权，已付权益保留至到期。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确认修改')),
+          ]));
+      if (!mounted || approved != true) return;
     }
     Navigator.pop(
       context,

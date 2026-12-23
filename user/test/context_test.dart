@@ -42,8 +42,8 @@ void suite78() {
 
   setUp(() {
     security = AccountSecurityService(
-      removeClearingBalances: (_) async => throw StateError('本测试不清理清算余额'),
-      clearClearingBankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
+      removeOffbankBalances: (_) async => throw StateError('本测试不清理清算余额'),
+      clearOffbankBinding: (_) async => throw StateError('本测试不清理清算行绑定'),
       getWalletState: _FakeWallet(
         _account(_hotId, CitizenWalletSignMode.hot),
       ).getWalletState,

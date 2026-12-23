@@ -2,9 +2,9 @@
 
 import 'dart:async';
 
-import 'package:citizen_wallet/bank.dart' show ClearingBankDirectory;
-import 'package:citizen_wallet/clearing.dart'
-    show ClearingBalanceSubscription, ClearingBalances;
+import 'package:citizen_wallet/offbank.dart' show OffbankDirectory;
+import 'package:citizen_wallet/offbank_rpc.dart'
+    show OffbankBalanceSubscription, OffbankBalances;
 import 'package:citizen_system/qr.dart' show AppQrImage;
 import 'package:citizen_system/scan.dart';
 import 'package:citizen_storage/user.dart' as wallet_store show Entry;
@@ -934,7 +934,7 @@ class _WalletTabState extends State<WalletTab> {
       try {
         await Future.wait<void>([
           balanceStore.remove(receipt.removedAccountIds),
-          ClearingBalances.instance.remove(receipt.removedAccountIds),
+          OffbankBalances.instance.remove(receipt.removedAccountIds),
         ]);
         if (cleanupPending) {
           throw const AccountSecurityException('等待 SDK 完成安全清理');
@@ -2331,21 +2331,21 @@ class _WalletDetailPageState extends State<WalletDetailPage>
         WalletPrivateDisplay<WalletDetailPage> {
   List<wallet_store.Entry> _recentRecords = const [];
 
-  /// 此 key 仅用于链下清算行操作卡，链上余额由 SDK 管理。 / This key is only used for off-chain liquidation bank operation cards, and the on-chain balance is managed by SDK.
+  /// 此 key 仅用于链下清算行操作卡，链上余额由 SDK 管理。 / This key is only used for off-chain liquidation offbank operation cards, and the on-chain balance is managed by SDK.
   final GlobalKey<WalletActionCardState> _actionCardKey =
       GlobalKey<WalletActionCardState>();
 
   /// 整页下拉刷新: / Pull down to refresh the whole page:
   /// - 链上余额:调用 SDK 统一读取入口 / - On-chain balance: call SDK unified reading entrance
   /// - 交易记录：复用唯一历史同步及本地列表重载。 / - Transaction record: reuse unique historical synchronization and local list overload.
-  /// - 清算行余额:通过 WalletActionCard 读取当前绑定清算行节点余额。 / - Clearing line balance: Read the current bound clearing line node balance through WalletActionCard.
+  /// - WalletActionCard 汇总该钱包在所有已开户清算行的余额。
   Future<void> _onPullRefresh() async {
     await Future.wait<void>([
       Future(() async {
         try {
           await _actionCardKey.currentState?.refresh();
         } catch (_) {
-          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The clearing line node may be unreachable for the time being, and the action card will show that the node is unreachable.
+          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The offbank line node may be unreachable for the time being, and the action card will show that the node is unreachable.
         }
       }),
       refreshTxHistory(),
@@ -2402,8 +2402,8 @@ class _WalletDetailPageState extends State<WalletDetailPage>
           paymentWallet: widget.wallet,
           signingAccount: widget.wallet,
         );
-      case 'clearing_bank':
-        // 清算行设置尚未上线，冷热钱包统一只显示占位提示。 / The setting of the clearing bank has not been launched yet, and the hot and cold wallet only displays the place-occupying prompt.
+      case 'offbank':
+        // 清算行设置尚未上线，冷热钱包统一只显示占位提示。 / The setting of the offbank has not been launched yet, and the hot and cold wallet only displays the place-occupying prompt.
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(Language.of(context).uiComingSoon)),
         );
@@ -2431,8 +2431,8 @@ class _WalletDetailPageState extends State<WalletDetailPage>
                   child: Text(Language.of(context).uiScanAQrCode),
                 ),
               PopupMenuItem(
-                value: 'clearing_bank',
-                child: Text(Language.of(context).uiClearingBank),
+                value: 'offbank',
+                child: Text(Language.of(context).uiOffbank),
               ),
               if (widget.wallet.signMode == CitizenWalletSignMode.hot)
                 PopupMenuItem(
@@ -2804,8 +2804,8 @@ mixin WalletPrivateDisplay<T extends StatefulWidget>
 /// 账户详情（Lv3）：单个 `//index` 账户 = 单钱包多账户下「以前的钱包详情」。 / Account details (Lv3): Single `//index` account = "previous wallet details" under multiple accounts of a single wallet.
 ///
 /// 承载该账户的全部钱包功能，一律按 `account_id` 键控： / All the wallet functions that carry the account are controlled by pressing `account_id`:
-/// - USDT充值 / USDC充值 / 零钱包（[WalletActionCard]，链下清算行零钱包按账户独立绑定）； / - USDT recharge / USDC recharge / coin purse ([WalletActionCard], under-chain clearing bank coin purse is bound independently according to the account);
-/// - 清算行菜单当前只显示“暂未上线，敬请期待”，不进入尚未完成的设置页； / - The clearing line menu currently only shows "Not online for the time being, please look forward to it" and does not enter the unfinished setting page;
+/// - USDT充值 / USDC充值 / 零钱包（[WalletActionCard]，链下清算行零钱包按账户独立绑定）； / - USDT recharge / USDC recharge / coin purse ([WalletActionCard], under-chain offbank coin purse is bound independently according to the account);
+/// - 清算行菜单当前只显示“暂未上线，敬请期待”，不进入尚未完成的设置页； / - The offbank line menu currently only shows "Not online for the time being, please look forward to it" and does not enter the unfinished setting page;
 /// - 交易记录（[TransactionHistoryPage]，按账户 `account_id` 查询）； / - Transaction record ([TransactionHistoryPage], query by account `account_id`);
 /// - 顶部展示账户名称、链上余额与转账/收款；收款弹窗展示账户地址和固定k=5账户码。 / The header shows the account name, on-chain balance and transfer/receive actions; the receive dialog displays its address and fixed k=5 account code.
 /// - AppBar 菜单保留原私钥警告与显示框；SDK负责真实认证与短时资源，页面只呈现。 / - The AppBar menu retains the original private key warning and display box; SDK is responsible for real authentication and short-time resources, and the page is only displayed.
@@ -2825,7 +2825,7 @@ class _AccountDetailPageState extends State<AccountDetailPage>
         TxAutoRefreshMixin<AccountDetailPage>,
         WidgetsBindingObserver,
         WalletPrivateDisplay<AccountDetailPage> {
-  /// 双币充值/零钱包动作卡:下拉刷新时通过此 key 触发清算行余额重查。 / Dual-currency recharge/coin purse action card: when pulling down and refreshing, this key triggers the balance of the clearing line to recheck.
+  /// 双币充值/零钱包动作卡:下拉刷新时通过此 key 触发清算行余额重查。 / Dual-currency recharge/coin purse action card: when pulling down and refreshing, this key triggers the balance of the offbank line to recheck.
   final GlobalKey<WalletActionCardState> _actionCardKey =
       GlobalKey<WalletActionCardState>();
 
@@ -2872,22 +2872,22 @@ class _AccountDetailPageState extends State<AccountDetailPage>
     }
   }
 
-  /// 下拉刷新:清算行余额卡 + 最近交易记录。 / Pull down to refresh: clearing bank balance card + recent transaction record.
+  /// 下拉刷新:清算行余额卡 + 最近交易记录。 / Pull down to refresh: offbank balance card + recent transaction record.
   Future<void> _onPullRefresh() async {
     await Future.wait<void>([
       Future(() async {
         try {
           await _actionCardKey.currentState?.refresh();
         } catch (_) {
-          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The clearing line node may be unreachable for the time being, and the action card will show that the node is unreachable.
+          // 清算行节点可能暂不可达,动作卡内部会展示节点不可达。 / The offbank line node may be unreachable for the time being, and the action card will show that the node is unreachable.
         }
       }),
       refreshTxHistory(),
     ]);
   }
 
-  /// 清算行设置尚未上线；入口保留产品位置，但不得进入未完成页面。 / The clearing line setting has not been launched yet; the product location is retained at the entrance, but the incomplete page is not allowed.
-  void _showClearingBankUnavailable() {
+  /// 清算行设置尚未上线；入口保留产品位置，但不得进入未完成页面。 / The offbank line setting has not been launched yet; the product location is retained at the entrance, but the incomplete page is not allowed.
+  void _showOffbankUnavailable() {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(Language.of(context).uiComingSoon)));
@@ -2895,8 +2895,8 @@ class _AccountDetailPageState extends State<AccountDetailPage>
 
   Future<void> _onMenuAction(String action) async {
     switch (action) {
-      case 'clearing_bank':
-        _showClearingBankUnavailable();
+      case 'offbank':
+        _showOffbankUnavailable();
       case 'private_key':
         await revealPrivateKey(widget.account.accountId);
     }
@@ -2917,7 +2917,7 @@ class _AccountDetailPageState extends State<AccountDetailPage>
             onSelected: _onMenuAction,
             itemBuilder: (_) => [
               PopupMenuItem(
-                value: 'clearing_bank',
+                value: 'offbank',
                 child: Row(
                   children: [
                     Icon(
@@ -2926,7 +2926,7 @@ class _AccountDetailPageState extends State<AccountDetailPage>
                       color: AppTheme.textSecondary,
                     ),
                     SizedBox(width: AppLayout.scaled(context, 10)),
-                    Text(Language.of(context).uiClearingBank),
+                    Text(Language.of(context).uiOffbank),
                   ],
                 ),
               ),
@@ -3509,14 +3509,14 @@ class _WalletDetailBodyState extends State<WalletDetailBody> {
   }
 }
 
-// 为准确冷热账户提供双币充值和清算零钱包入口。 / Provide dual-currency recharge and clearing coin purse entrance for accurate hot and cold accounts.
+// 为准确冷热账户提供双币充值和清算零钱包入口。 / Provide dual-currency recharge and offbank coin purse entrance for accurate hot and cold accounts.
 
 /// 冷热账户共用双币充值与零钱包入口，余额和目标始终绑定精确account_id。 / Hot and cold accounts share dual-currency recharge and coin purse entrance, and the balance and target are always bound to the exact account_id.
-/// USDT/USDC都直接打开套餐弹窗；零钱包仍使用原清算行绑定与余额查询。 / USDT/USDC directly opens the package pop-up window; the coin purse still uses the original clearing bank to bind and query the balance.
+/// USDT/USDC都直接打开套餐弹窗；零钱包仍使用原清算行绑定与余额查询。 / USDT/USDC directly opens the package pop-up window; the coin purse still uses the original offbank to bind and query the balance.
 class WalletActionCard extends StatefulWidget {
   const WalletActionCard({super.key, required this.accountId});
 
-  /// 该账户链账户主键(0x+64hex):充值目标、清算行绑定查询、按账户签名均以它为准。 / The main key of the account chain account (0x+64hex): the recharge target, the clearing bank binding query, and the account signature are all subject to it.
+  /// 该账户链账户主键(0x+64hex):充值目标、清算行绑定查询、按账户签名均以它为准。 / The main key of the account chain account (0x+64hex): the recharge target, the offbank binding query, and the account signature are all subject to it.
   final String accountId;
 
   @override
@@ -3524,27 +3524,17 @@ class WalletActionCard extends StatefulWidget {
 }
 
 class WalletActionCardState extends State<WalletActionCard> {
-  final _clearing = ClearingBalanceSubscription();
+  late final _offbank = OffbankBalanceSubscription(balances: context.read<OffbankBalances?>());
   bool _pettyOpening = false;
   bool _topupOpening = false;
 
-  String get _balanceText {
-    if (!_clearing.loaded) return '读取中';
-    if (_clearing.failed) return '绑定待核对';
-    final balance = _clearing.balance;
-    if (balance == null) return '未绑定';
-    final value = balance.value;
-    if (value != null) {
-      return '${formatFen(value)} 元';
-    }
-    return balance.hasError ? '节点不可达' : '读取中';
-  }
+  String get _balanceText => _offbank.totalText;
 
   @override
   void initState() {
     super.initState();
-    _clearing.addListener(_changed);
-    unawaited(refresh(forceRefresh: false));
+    _offbank.addListener(_changed);
+    unawaited(refresh());
   }
 
   void _changed() {
@@ -3555,25 +3545,25 @@ class WalletActionCardState extends State<WalletActionCard> {
   void didUpdateWidget(covariant WalletActionCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accountId != widget.accountId) {
-      _clearing.reset();
-      unawaited(refresh(forceRefresh: false));
+      _offbank.reset();
+      unawaited(refresh());
     }
   }
 
   @override
   void dispose() {
-    _clearing.dispose();
+    _offbank.dispose();
     super.dispose();
   }
 
-  ClearingBankDirectory _directory() =>
-      context.read<ClearingBankDirectory?>() ??
-      ClearingBankDirectory(chain: context.read<CitizenSdk>());
+  OffbankDirectory _directory() =>
+      context.read<OffbankDirectory?>() ??
+      OffbankDirectory(chain: context.read<CitizenSdk>());
 
   Future<void> refresh({bool forceRefresh = true}) async {
-    await _clearing.refresh(
+    await _offbank.refresh(
       accountId: widget.accountId,
-      readBinding: (id) => _directory().fetchUserBank(id),
+      readOffbanks: (id) => _directory().opened(id),
       readNetwork: () => context.read<CitizenNetwork>(),
       forceRefresh: forceRefresh,
     );
@@ -3638,12 +3628,6 @@ class WalletActionCardState extends State<WalletActionCard> {
     _pettyOpening = true;
     final accountId = widget.accountId;
     try {
-      final bank = await _directory().fetchUserBank(accountId);
-      if (!context.mounted || widget.accountId != accountId) return;
-      if (bank == null) {
-        _showBindingMessage(context, '请先在“清算行”页面绑定清算行');
-        return;
-      }
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -3653,11 +3637,11 @@ class WalletActionCardState extends State<WalletActionCard> {
         ),
       );
       if (mounted && widget.accountId == accountId) {
-        await refresh(forceRefresh: false);
+        await refresh();
       }
     } catch (_) {
       if (context.mounted && widget.accountId == accountId) {
-        _showBindingMessage(context, '无法核对当前清算行，请重试');
+        _showBindingMessage(context, '零钱包打开失败，请重试');
       }
     } finally {
       _pettyOpening = false;

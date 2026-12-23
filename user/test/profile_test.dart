@@ -105,6 +105,183 @@ void main() {
   group('data', profileDataTests);
   group('edit', profileEditTests);
   group('list', profileListTests);
+  group('visited profile', visitedProfileTests);
+}
+
+void visitedProfileTests() {
+  useIsolatedIsar();
+
+  testWidgets('重开数据库后首帧显示月亮、签名和已保存徽章，再按版本更新', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final viewer = fakeSession(cidNumber: f.cidB);
+    final target = ServiceUserIdentity(
+      cidNumber: f.cidA,
+      chainId: viewer.userIdentity.chainId,
+      genesisHash: viewer.userIdentity.genesisHash,
+    );
+    final requests = <Uri>[];
+    Completer<http.Response>? pending;
+    http.Response profile(String name, int version) => _ok({
+      'user': target.toJson(),
+      'profile': {
+        ..._profileJson(displayName: name, cidNumber: target.cidNumber),
+        'profile_bio': '月亮的签名',
+        'avatar_key': null,
+        'profile_at': version,
+      },
+    });
+    SquareApiClient client() => SquareApiClient(
+      baseUrl: 'https://fixture.test/api',
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('/${target.cidNumber}')) {
+          requests.add(request.url);
+          return pending?.future ?? profile('月亮', 123);
+        }
+        final keys = (jsonDecode(request.body) as Map)['targets'] as List;
+        return _ok({
+          'is_ok': true,
+          'levels': [
+            for (final key in keys)
+              {
+                'target': key,
+                'status': 'active',
+                'level': 'spark',
+                'valid_for_ms': 10000,
+              },
+          ],
+        });
+      }),
+    );
+
+    late BuildContext entry;
+    late UserProfilePage page;
+    Future<void> mount() async {
+      final levels = AvatarMemberLevels(client: client);
+      addTearDown(levels.dispose);
+      final transport = client();
+      addTearDown(transport.close);
+      page = UserProfilePage(
+        cidNumber: target.cidNumber,
+        isSelf: false,
+        api: CitizenProfileApi(client: transport),
+        sessionProvider: FakeSessionProvider(viewer),
+        currentUserContext: _ProfileTestUser()
+          ..cidNumber = viewer.cidNumber
+          ..ownerAccountId = viewer.accountId,
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AvatarMemberLevels>.value(
+          value: levels,
+          child: Provider<CitizenNetwork>.value(
+            value: testCitizenNetwork,
+            child: TestLanguageApp(
+              home: Builder(
+                builder: (context) {
+                  entry = context;
+                  return const Scaffold();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> until(bool Function() completed) async {
+      for (var attempt = 0; attempt < 200 && !completed(); attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(completed(), isTrue);
+    }
+
+    Future<void> open() async {
+      await tester.runAsync(() async {
+        unawaited(UserProfilePage.open(entry, page));
+      });
+      await tester.pump();
+      await until(() => find.byType(ProfileHeaderCard).evaluate().isNotEmpty);
+    }
+
+    void expectCachedHeader() {
+      final header = tester.widget<ProfileHeaderCard>(
+        find.byType(ProfileHeaderCard),
+      );
+      expect(header.profile?.displayName, '月亮');
+      expect(header.profile?.profileBio, '月亮的签名');
+      expect(header.confirmedMembershipLevel, 'spark');
+      expect(header.confirmedMembershipActive, isTrue);
+      final badge = tester.widget<IdentityBadge>(
+        find.descendant(
+          of: find.byType(ProfileHeaderCard),
+          matching: find.byType(IdentityBadge),
+        ),
+      );
+      expect(badge.style.memberLevel, 'spark');
+    }
+
+    await mount();
+    await open();
+    await until(
+      () =>
+          find.byType(ProfileHeaderCard).evaluate().isNotEmpty &&
+          tester
+                  .widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard))
+                  .confirmedMembershipActive ==
+              true,
+    );
+    expect(requests.single.query, isEmpty);
+    expectCachedHeader();
+    await tester.pumpWidget(const SizedBox.shrink());
+    Isar? database;
+    unawaited(UserIsar.instance.read((db) async => db).then((db) => database = db));
+    await until(() => database != null);
+    await tester.runAsync(() async {
+      expect(await database!.close(), isTrue);
+      CitizenProfileApi.resetEntryRefreshMemory();
+    });
+
+    pending = Completer<http.Response>();
+    await mount();
+    await open();
+    expectCachedHeader();
+    expect(find.text('月亮'), findsWidgets);
+    await until(() => requests.length == 2);
+    expect(requests.last.queryParameters['known_profile_at'], '123');
+    expectCachedHeader();
+    pending!.complete(profile('满月', 124));
+    await until(() => find.text('满月').evaluate().isNotEmpty);
+    expect(find.text('月亮'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    pending = Completer<http.Response>()
+      ..complete(
+        _ok({
+          'user': target.toJson(),
+          'profile_state': {
+            'profile_at': 124,
+            'counts': _profileJson()['counts'],
+            'is_following': false,
+            'is_followed_by': false,
+            'is_notifying': false,
+          },
+        }),
+      );
+    final transport = client();
+    addTearDown(transport.close);
+    CitizenProfileLoadResult? unchanged;
+    unawaited(
+      CitizenProfileApi(client: transport)
+          .loadProfile(target.cidNumber, session: viewer)
+          .then((result) => unchanged = result),
+    );
+    await until(() => unchanged != null);
+    expect(requests.last.queryParameters['known_profile_at'], '124');
+    expect(unchanged?.profile.displayName, '满月');
+    expect(unchanged?.status, CitizenProfileLoadStatus.unchanged);
+  });
 }
 
 // 验证公开资料、缓存及媒体资产服务。 / Verify public information, cache and media asset services.

@@ -489,6 +489,17 @@ class TestSdkBoundary {
     transactionVersion: transactionVersion,
     metadata: _hex(_sourceFile('personal.hex').readAsStringSync().trim()),
   );
+  // 清算行测试直接消费本轮 Runtime 元数据，避免用历史身份夹具推导模块 19 的键。
+  static Future<CitizenRuntimeContext> offbankRuntimeContext(CitizenBlockRef block) async {
+    final path = Platform.environment['CITIZENSDK_OFFBANK_METADATA'] ??
+        Platform.environment['CITIZENSDK_METADATA_OUTPUT'];
+    if (path == null) throw StateError('清算行测试需要本轮 Runtime 元数据');
+    return CitizenRuntimeContext(
+      block: block, specVersion: 1, transactionVersion: 4,
+      metadata: _hex(File(path).readAsStringSync().trim()),
+    );
+  }
+
   static Future<CitizenRuntimeContext> legislateRuntimeContext(
     CitizenBlockRef block,
   ) async => CitizenRuntimeContext(

@@ -76,6 +76,69 @@ final class CreatorRevenue {
   final BigInt monthIncomeFen;
 }
 
+typedef CreatorPayAccount = ({
+  String accountId,
+  String chainId,
+  String genesisHash,
+});
+
+typedef CreatorPayAccountLoader =
+    ({String address, Future<BigInt> balance}) Function(
+      CreatorPayAccount account,
+    );
+
+final class _CreatorRevenueTransaction {
+  const _CreatorRevenueTransaction(
+    this.id,
+    this.amount,
+    this.paidAt,
+    this.hash,
+    this.settlement,
+  );
+
+  final String id;
+  final BigInt amount;
+  final DateTime paidAt;
+  final String? hash;
+  final String settlement;
+
+  factory _CreatorRevenueTransaction.fromJson(Object? value) {
+    if (value
+        case {
+          'payment_id': final String id,
+          'amount_fen': final String amount,
+          'paid_at': final int paidAt,
+          'settlement': final String settlement,
+        }
+        when ((fundingId(id) &&
+                    const {'pending', 'settled'}.contains(settlement) &&
+                    value['tx_hash'] == null) ||
+                (isCitizenAccountId(id) &&
+                    settlement == 'settled' &&
+                    value['tx_hash'] is String &&
+                    isCitizenAccountId(value['tx_hash'] as String))) &&
+            RegExp(r'^[1-9][0-9]{0,38}$').hasMatch(amount) &&
+            BigInt.parse(amount).bitLength <= 128 &&
+            paidAt > 0 &&
+            paidAt <= 8640000000000000) {
+      return _CreatorRevenueTransaction(
+        id,
+        BigInt.parse(amount),
+        DateTime.fromMillisecondsSinceEpoch(paidAt),
+        value['tx_hash'] as String?,
+        settlement,
+      );
+    }
+    throw const FormatException('订阅收款记录无效');
+  }
+}
+
+typedef _CreatorRevenuePage = ({
+  CreatorPayAccount account,
+  List<_CreatorRevenueTransaction> transactions,
+  String? nextCursor,
+});
+
 class CreatorView {
   const CreatorView({
     required this.plan,
@@ -159,21 +222,6 @@ class CreatorService {
     );
   }
 
-  Future<String?> loadMemberLevel(SquareSession session) async {
-    final response = await _request(session, 'GET', '/member/subscription');
-    final subscription = response['subscription'];
-    if (subscription == null) return null;
-    if (subscription is! Map<String, dynamic> ||
-        subscription['paid_until'] is! int ||
-        subscription['level'] is! String) {
-      throw const FormatException('平台会员状态无效');
-    }
-    return (subscription['paid_until'] as int) >
-            DateTime.now().millisecondsSinceEpoch
-        ? subscription['level'] as String
-        : null;
-  }
-
   Future<CreatorRevenue> loadRevenue(SquareSession session) async {
     final response = await _request(session, 'GET', '/creator/revenue');
     final account = response['account_id'];
@@ -200,6 +248,50 @@ class CreatorService {
     );
   }
 
+  Future<_CreatorRevenuePage> _loadRevenueTransactions(
+    SquareSession session, {
+    String? cursor,
+  }) async {
+    final path = Uri(
+      path: '/creator/revenue/transactions',
+      queryParameters: cursor == null ? null : {'cursor': cursor},
+    );
+    final response = await _request(session, 'GET', path.toString());
+    final accountId = response['account_id'];
+    final genesisHash = response['genesis_hash'];
+    final transactions = response['transactions'];
+    final next = response['next_cursor'];
+    if (accountId is! String ||
+        !isCitizenAccountId(accountId) ||
+        genesisHash is! String ||
+        genesisHash != session.userIdentity.genesisHash ||
+        transactions is! List ||
+        transactions.length > 20 ||
+        (next != null &&
+            (next is! String ||
+                next.isEmpty ||
+                next.length > 96 ||
+                next == cursor ||
+                transactions.isEmpty))) {
+      throw const FormatException('订阅收款列表无效');
+    }
+    final rows = transactions
+        .map(_CreatorRevenueTransaction.fromJson)
+        .toList(growable: false);
+    if (rows.map((row) => row.id).toSet().length != rows.length) {
+      throw const FormatException('订阅收款列表存在重复记录');
+    }
+    return (
+      account: (
+        accountId: accountId,
+        chainId: session.userIdentity.chainId,
+        genesisHash: genesisHash,
+      ),
+      transactions: rows,
+      nextCursor: next as String?,
+    );
+  }
+
   Future<CreatorPlan> save(SquareSession session, CreatorPlan plan) async =>
       CreatorPlan.fromJson(
         (await _request(session, 'PUT', '/creator/plans', {
@@ -220,15 +312,15 @@ class CreatorService {
     var payment = CitizenPayment.read(state['pending']);
     if (payment == null) {
       final last = await _creatorIntent(session, creator);
-      if (last?['accepted'] == true && last?['request_id'] is String) {
+      if (last?['accepted'] == true && last?['order_id'] is String) {
         payment = await readCitizenPayment(
           (action, body) => paymentRequest(session, creator, action, body),
-          last!['request_id'] as String,
+          last!['order_id'] as String,
         );
       }
     } else {
       await _saveCreatorIntent(session, creator, {
-        'request_id': payment.id,
+        'order_id': payment.id,
         'accepted': true,
       });
     }
@@ -248,47 +340,39 @@ class CreatorService {
     CreatorPlan plan,
     CreatorTier tier,
     BillingPeriod period,
+    PaymentSource source,
   ) async {
     final previous = await _creatorIntent(session, creator);
     final pending = previous?['accepted'] == true ? null : previous;
-    if (pending != null &&
-        (pending['tier_id'] != tier.id ||
-            pending['period'] != period.name ||
-            pending['plan_version'] != plan.version)) {
-      throw const FormatException('请先撤销上一次待办理申请');
-    }
-    final body =
-        pending ??
-        <String, Object?>{
-          'request_id': _creatorRequestId(),
-          'tier_id': tier.id,
-          'period': period.name,
-          'plan_version': plan.version,
-        };
+    final body = {
+      'intent_id': pending?['intent_id'] ?? _creatorRequestId(),
+      'tier_id': tier.id,
+      'period': period.index,
+      'plan_version': plan.version,
+      'offbank_cid': source.offbank,
+      'payer_account_id': source.wallet,
+    };
+    if (pending != null && body.keys.any((k) => pending[k] != body[k]))
+      throw const FormatException('请重试上一次办理');
     await _saveCreatorIntent(session, creator, body);
     try {
-      final response = await _request(
-        session,
-        'POST',
-        _creatorPath('subscription/intents', creator),
-        body,
+      final payment = CitizenPayment.read(
+        await paymentRequest(session, creator, 'intents', body),
       );
-      final payment = CitizenPayment.read(response['payment']);
-      if (payment?.id == body['request_id']) {
-        await _saveCreatorIntent(session, creator, {
-          'request_id': payment!.id,
-          'accepted': true,
-        });
-        return payment;
-      }
-      final intent = response['intent'];
-      if (payment == null &&
-          intent is Map<String, dynamic> &&
-          intent['state'] == 'applied') {
-        await _saveCreatorIntent(session, creator, null);
-        return null;
-      }
-      throw const FormatException('创作者办理状态无效');
+      if (payment == null) throw const FormatException('创作者报价无效');
+      payment.match(
+        source,
+        'creator:${tier.id}',
+        plan.version,
+        period.index,
+        tier.prices[period]!,
+      );
+      await _saveCreatorIntent(
+        session,
+        creator,
+        payment.terminal ? null : {'order_id': payment.id, 'accepted': true},
+      );
+      return payment;
     } on SquareApiException catch (error) {
       if ([
         'creator_plan_changed',
@@ -319,10 +403,10 @@ class CreatorService {
     String requestId,
   ) async {
     await paymentRequest(session, creator, 'intents/cancel', {
-      'request_id': requestId,
+      'order_id': requestId,
     });
     await _saveCreatorIntent(session, creator, {
-      'request_id': requestId,
+      'order_id': requestId,
       'accepted': true,
     });
   }
@@ -330,7 +414,13 @@ class CreatorService {
   Future<void> cancel(
     SquareSession session,
     ServiceUserIdentity creator,
+    String id,
   ) async {
-    await paymentRequest(session, creator, 'cancel', {});
+    checkStopped(
+      await paymentRequest(session, creator, 'cancel', {
+        'authorization_id': id,
+      }),
+      id,
+    );
   }
 }

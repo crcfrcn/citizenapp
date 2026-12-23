@@ -524,7 +524,21 @@ class _ProfilePageState extends State<MyTab> {
       MaterialPageRoute(
         builder: (_) => CreatorPage(
           service: widget.creatorService,
+          loadMemberLevel: _subscriptionService.loadMemberLevel,
           onSubscribe: _openMembership,
+          loadPayAccount: (account) {
+            final network = context.read<CitizenNetwork>();
+            if (network.chainId != account.chainId ||
+                network.genesisHash != account.genesisHash) {
+              throw StateError('当前链与公民付账户登记链不一致');
+            }
+            return (
+              address: citizenCc58FromAccountId(network, account.accountId),
+              balance: _wallet
+                  .getAccountBalance(account.accountId)
+                  .then((balance) => balance.freeFen),
+            );
+          },
           membershipBadge: (context, level, cidNumber) =>
               MembershipHost.current.badge(
                 key: const ValueKey('creator-membership-badge'),

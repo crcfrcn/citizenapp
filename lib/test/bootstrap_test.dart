@@ -3,7 +3,7 @@ import 'package:citizen_system/auth.dart'
 import 'package:citizen_square/api.dart' show SquareContentClient;
 // 验证启动及SDK生命周期。 / Verify the startup and SDK lifecycle.
 
-import 'package:citizenapp/navigation.dart' show transactionNavigation;
+import 'package:citizenapp/navigation.dart' show AccountPayment, transactionNavigation;
 import 'package:citizen_chain/progress.dart' show ChainProgressBanner;
 import 'package:citizen_personal/accounts.dart' show PersonalAccountEntryCard;
 import 'package:citizen_system/theme.dart';
@@ -84,8 +84,166 @@ class _History extends TestHistoryReads {
       );
 }
 
+// 固定码付款的内存锁、持久记录和 SDK 分页查询使用同一付款钱包。
+void _paymentTests() {
+  final chain = '0x${'11' * 32}';
+  final payer = '0x${'22' * 32}';
+  final other = '0x${'33' * 32}';
+  final recipient = '0x${'44' * 32}';
+  final hash = '0x${'55' * 32}';
+  AccountPayment payment() => AccountPayment(chain, payer, recipient);
+
+  test('公民付按链、付款钱包和收款账户隔离，旧流程不能释放新锁', () {
+    final first = payment();
+    final second = payment();
+    expect(first.key, 'citizenpay:$chain:$payer:$recipient');
+    final independent = [
+      AccountPayment(chain, other, recipient),
+      AccountPayment(chain, payer, other),
+      AccountPayment(other, payer, recipient),
+    ];
+    addTearDown(() {
+      first.release();
+      second.release();
+      for (final item in independent) { item.release(); }
+    });
+    expect(first.acquire(), isTrue);
+    expect(second.acquire(), isFalse);
+    second.release();
+    expect(payment().acquire(), isFalse);
+    for (final item in independent) { expect(item.acquire(), isTrue); }
+    first.release();
+    expect(second.acquire(), isTrue);
+    first.release();
+    expect(payment().acquire(), isFalse);
+  });
+
+  test('公民付签名前持久化，冷签取消清理，广播失联保留原编号', () async {
+    final a = payment();
+    String? stored;
+    var starts = 0;
+    var cancellations = 0;
+    final source = citizenAccountIdBytes(payer);
+    final digest = citizenAccountIdBytes(hash);
+    Future<CitizenTransactionExecutionCompleted?> run({
+      bool failSave = false, bool wrongWallet = false, bool timeout = false,
+      bool submit = false,
+    }) => a.execute(
+      prepared: CitizenPreparedTransaction(
+        preparationId: 'original',
+        sourceAccountId: wrongWallet ? citizenAccountIdBytes(other) : source,
+        callDataHash: digest,
+        bestBlock: CitizenBlockRef(hash: chain, number: BigInt.one,
+            finality: CitizenBlockFinality.best),
+        runtimeSpecNumber: 1, transactionFormatNumber: 1, nonce: BigInt.zero,
+      ),
+      save: (key, value) async {
+        expect(key, a.key);
+        if (failSave) throw StateError('存储失败');
+        stored = value;
+      },
+      remove: (key) async { expect(key, a.key); stored = null; },
+      start: () async {
+        starts++;
+        expect(stored, a.attempt('original', hash));
+        return CitizenTransactionExternalSigningPending(
+          executionId: 'original', sourceAccountId: source, callDataHash: digest,
+          qrRequest: 'fixture', expiresAt: DateTime.utc(2030),
+        );
+      },
+      scan: (_) async {
+        if (timeout) throw TimeoutException('回扫超时');
+        return submit ? 'fixture' : null;
+      },
+      consume: (_, _) async => throw StateError('广播失联'),
+      cancel: (id) async { expect(id, 'original'); cancellations++; },
+    );
+    await expectLater(run(wrongWallet: true), throwsFormatException);
+    await expectLater(run(failSave: true), throwsStateError);
+    expect(starts, 0);
+    expect(await run(), isNull);
+    expect(stored, isNull);
+    await expectLater(run(timeout: true), throwsA(isA<TimeoutException>()));
+    expect(stored, isNull);
+    expect(cancellations, 2);
+    await expectLater(run(submit: true), throwsStateError);
+    expect(stored, a.attempt('original', hash));
+    expect(starts, 3);
+  });
+
+  CitizenTransactionHistoryPage page({
+    CitizenTransactionHistoryStatus? status,
+    String? cursor,
+    String? source,
+    String? digest,
+  }) => CitizenTransactionHistoryPage(
+    revision: BigInt.one,
+    nextBeforeExecutionId: cursor,
+    records: [
+      if (status != null)
+        CitizenTransactionHistoryRecord(
+          executionId: 'original',
+          sourceAccountId: source ?? payer,
+          callDataHash: digest ?? hash,
+          transactionHash: '0x${'66' * 32}',
+          status: status, block: null, execution: null, replacementHash: null,
+          createdAtMillis: BigInt.zero, updatedAtMillis: BigInt.one,
+          poolRejectionReason: null,
+        ),
+    ],
+  );
+
+  for (final status in CitizenTransactionHistoryStatus.values) {
+    test('公民付重启分页恢复 $status，只清除本钱包的明确终态', () async {
+      final a = payment();
+      final b = AccountPayment(chain, other, recipient);
+      final saved = {a.key: a.attempt('original', hash), b.key: b.attempt('other', hash)};
+      var reads = 0;
+      final result = await payment().recover(
+        load: (key) async => saved[key],
+        remove: (key) async { saved.remove(key); },
+        sync: () async => page(cursor: 'next'),
+        read: ({String? beforeExecutionId, int limit = 100}) async {
+          expect(beforeExecutionId, 'next');
+          reads++;
+          return page(status: status);
+        },
+      );
+      expect(reads, 1);
+      expect(result, contains('0x${'66' * 32}'));
+      expect(saved.containsKey(a.key), status == CitizenTransactionHistoryStatus.pending ||
+          status == CitizenTransactionHistoryStatus.inBlock);
+      expect(saved[b.key], b.attempt('other', hash));
+    });
+  }
+
+  test('公民付历史暂缺、记录损坏、错钱包、错摘要及重复游标均不清除', () async {
+    final a = payment();
+    final raw = a.attempt('original', hash);
+    expect(raw, '{"executionId":"original","callHash":"$hash"}');
+    Future<String?> check(String? value, CitizenTransactionHistoryPage history) =>
+        a.recover(
+          load: (_) async => value,
+          remove: (_) async => fail('不得清除未决付款'),
+          sync: () async => history,
+          read: ({String? beforeExecutionId, int limit = 100}) async => history,
+        );
+    expect(await check(null, page()), isNull);
+    expect(await check(raw, page()), '正在核对原付款结果');
+    await expectLater(check('{}', page()), throwsFormatException);
+    const done = CitizenTransactionHistoryStatus.finalizedSuccess;
+    for (final history in [
+      page(status: done, source: other), page(status: done, digest: other),
+      page(cursor: 'cycle'),
+    ]) {
+      await expectLater(check(raw, history), throwsA(isA<CitizenSdkException>()));
+    }
+  });
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  _paymentTests();
   useIsolatedIsar();
   testWidgets('交易页顶栏显示链状态，入口只剩多签账户卡片，扫码收进收款地址框', (tester) async {
     ContactPickMode? openedContactMode;

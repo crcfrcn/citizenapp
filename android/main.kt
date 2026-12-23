@@ -1104,6 +1104,12 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
     private fun text(a:Map<*,*>,key:String)=a[key] as String
     private fun data(a:Map<*,*>,key:String)=a[key] as ByteArray
     private fun number(a:Map<*,*>,key:String)=(a[key] as Number).toLong()
+    // Flutter 整数仅接受 Int 或 Long，禁止小数截断为有效资金参数。
+    private fun fundingNumber(a: Map<*, *>, key: String): Long = when (val value = a[key]) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> throw IllegalArgumentException("资金参数必须是整数")
+    }
     private fun sdk(a:Map<*,*>)=sessions[text(a,"session")] ?: throw CitizenSdkException(CitizenSdkErrorCode.INVALID_HANDLE,"App SDK session is closed")
     private fun block(a:Map<*,*>):CitizenBlockRef { val b=a["block"] as Map<*,*>;return CitizenBlockRef(data(b,"hash"),text(b,"number"),CitizenFinality.valueOf(text(b,"finality").uppercase())) }
     private fun id(owner:String,value:Any):String=java.util.UUID.randomUUID().toString().also { resources[it]=value;resourceOwners[it]=owner }
@@ -1373,6 +1379,28 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             "cancelOnchainTransfer"->tracked(s.cancelOnchainTransfer(data(a,"request")).thenApply<Any?> { null })
             "getOnchainTransferRecord"->future(s.getOnchainTransferRecord(data(a,"request")))
             "cancelPreparedTransaction"->{s.cancelPreparedTransaction(text(a,"preparationId"));ready(null)}
+            "reviewOffbankPay" -> future(s.reviewOffbankPay(text(a, "genesisHash"), text(a, "wallet"),
+                text(a, "offbankCid"), text(a, "recipientOffbankCid"), text(a, "recipientAccountId"),
+                text(a, "amount"), text(a, "maxFee"), text(a, "requestId"),
+                fundingNumber(a, "validUntilMs")).thenApply { it.toString() })
+            "reviewMandate" -> future(s.reviewMandate(text(a, "genesisHash"),
+                Math.toIntExact(fundingNumber(a, "action")), text(a, "wallet"), text(a, "offbankCid"),
+                text(a, "authorizationId"), fundingNumber(a, "validUntilMs"),
+                a["terms"]?.let { org.json.JSONObject(it as String) }).thenApply { it.toString() })
+            "getOffbankAccount" -> future(s.getOffbankAccount(text(a, "genesisHash"), text(a, "offbankCid"), text(a, "wallet")).thenApply { it.toString() })
+            "prepareOffbankOpen" -> future(s.prepareOffbankOpen(text(a, "genesisHash"), text(a, "offbankCid"), text(a, "wallet"), text(a, "amount").toBigInteger()))
+            "prepareOffbankDeposit" -> future(s.prepareOffbankDeposit(text(a, "genesisHash"), text(a, "offbankCid"), text(a, "wallet"), text(a, "amount").toBigInteger()))
+            "prepareOffbankWithdraw" -> future(s.prepareOffbankWithdraw(text(a, "genesisHash"), text(a, "offbankCid"), text(a, "wallet"), text(a, "amount").toBigInteger(), text(a, "approval")))
+            "prepareOffbankClose" -> future(s.prepareOffbankClose(text(a, "genesisHash"), text(a, "offbankCid"), text(a, "wallet"), text(a, "approval")))
+            "prepareCitizenPayOnce" -> {
+                val genesis = text(a, "genesisHash")
+                val payer = text(a, "payer")
+                val kind = CitizenSdk.CitizenPayRecipientKind.entries.single { it.wire == text(a, "recipientKind") }
+                val subject = CitizenSdk.CitizenPayRecipientSubject(kind, text(a, "recipientCid"))
+                val terms = CitizenSdk.CitizenPayTerms(payer, text(a, "recipient"), subject,
+                    text(a, "amount").toBigInteger(), text(a, "authorizationId"), fundingNumber(a, "validUntilMs"))
+                future(s.prepareCitizenPayOnce(genesis, payer, terms))
+            }
             "executePreparedTransaction"->future(s.executePreparedTransaction(text(a,"preparationId")))
             "consumePreparedTransactionQrResponse"->future(s.consumePreparedTransactionQrResponse(text(a,"executionId"),text(a,"response")))
             "cancelPreparedTransactionExecution"->{s.cancelPreparedTransactionExecution(text(a,"executionId"));ready(null)}
@@ -1526,7 +1554,6 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             1->CitizenSigningPayload.message(fields.getInt("op_tag"),data(a,"bytes"))
             2->CitizenSigningPayload.binaryPrefix(fields.getInt("op_tag"))
             3->CitizenSigningPayload.roleAccess(fields.getString("cid_number"),hex(fields.getString("institution_code")),fields.getInt("kind"),hex(fields.getString("signer_public_key")),fields.getString("timestamp").toULong(),hex(fields.getString("nonce")))
-            4->CitizenSigningPayload.clearingDecrypt(fields.getString("cid_number"),hex(fields.getString("signer_public_key")),fields.getString("timestamp").toULong(),hex(fields.getString("nonce")))
             5->CitizenSigningPayload.scaleString(String(data(a,"bytes"),Charsets.UTF_8))
             6->CitizenSigningPayload.u64Le(fields.getString("value").toULong())
             else->throw IllegalArgumentException("Unknown signing payload")
@@ -1537,7 +1564,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
             1->CitizenQrContent.signRequest(p.getInt("action"),p.optString("signer_account_id").takeIf {it.isNotEmpty()&&it!="null"},hex(p.getString("review_payload")),p.getString("expires_at").toULong(),p.optString("request_id").takeIf {it.isNotEmpty()&&it!="null"},p.optString("request_id_prefix"))
             2->CitizenQrContent.signResponse(p.getString("request_id"),p.getString("expires_at").toULong(),p.getString("signer_account_id"),hex(p.getString("signature")),p.optString("current_account_id").takeIf {it.isNotEmpty()&&it!="null"},p.optString("current_account_signature").takeIf {it.isNotEmpty()&&it!="null"}?.let {hex(it)})
             3->CitizenQrContent.userContact(p.getString("cid_number"),p.getString("chain_id"),p.getString("genesis_hash"))
-            4->CitizenQrContent.userTransfer(p.getString("request_id"),p.getString("expires_at").toULong(),p.getString("account_id"),p.getString("amount"),p.getString("symbol"),p.optString("memo"),p.getString("bank_cid_number"))
+            4->CitizenQrContent.userTransfer(p.getString("request_id"),p.getString("expires_at").toULong(),p.getString("account_id"),p.getString("amount"),p.getString("symbol"),p.optString("memo"),p.getString("offbank_cid_number"))
             else->throw IllegalArgumentException("Unknown QR content")
         }
     }
@@ -1595,7 +1622,7 @@ private class CitizenAppSdkChannel(private val activity: FlutterFragmentActivity
         )
         else->{
             val name=value.javaClass.simpleName
-            require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
+            require(name in setOf("CitizenBlockRef","CitizenChainSyncStatus","CitizenBlockHeader","CitizenBlockBody","CitizenRuntimeContext","CitizenChainState","CitizenCapabilityStatus","CitizenSdkCapabilities","CitizenAccountBalance","CitizenAccountNonce","CitizenFeeSnapshot","CitizenFeeEstimate","CitizenWalletAccount","CitizenWalletProfile","CitizenWalletStateAccount","CitizenWalletCleanupTargets","CitizenWalletDiagnostic","CitizenWalletState","ExternalSigningPending","CitizenTransactionExecutionCompleted","CitizenWalletInputValidation","CitizenQrDocument","SignRequest","SignResponse","AccountId","UserContact","UserTransfer","PayAccount","CitizenQrScanResult","CitizenQrPreview","CitizenQrSigned","CitizenQrAuthorization","Profile","Frame","CitizenQrImage","Completed","FinalizedSuccess","FinalizedFailed","PoolRejected")) {"Unknown SDK public value $name"}
             val getters=value.javaClass.methods.filter {Modifier.isPublic(it.modifiers)&&!it.isSynthetic&&it.parameterCount==0&&it.name!="getClass"&&it.returnType!=Void.TYPE&&(it.name.startsWith("get")||it.name.startsWith("is")||it.name in setOf("hash","accountId","parentHash","stateRoot","extrinsicsRoot","digest","extrinsics","metadata","database","masterAccountId","activeAccountId","accountIds","removedAccountIds","payloadHash","signature","signerAccountId","currentAccountId","currentAccountSignature","callDataHash","sourceAccountId","transactionHash","replacementHash","luminance","reviewPayload","currentAccountSignature"))}
             val map=getters.associate {m->val raw=if(m.name.startsWith("get"))m.name.substring(3) else m.name;val key=if(raw.take(2).all {it.isUpperCase()})raw else raw.replaceFirstChar {it.lowercase()};key to wire(m.invoke(value))}.toMutableMap();map["_type"]=name.replaceFirstChar {it.lowercase()};map
         }

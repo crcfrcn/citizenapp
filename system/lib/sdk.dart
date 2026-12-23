@@ -12,6 +12,11 @@ import 'package:citizen_protocol/review.dart' as protocol;
 export 'package:citizen_protocol/review.dart'
     show
         OfflineSignVerification,
+        ReviewEntry,
+        QrReviewService,
+        ReviewContext,
+        SignReviewRequest,
+        GeneratedQrActionRegistry,
         SignDecisionStatus,
         DecodedPayload,
         ReviewNetwork,
@@ -428,8 +433,8 @@ const int kOpSignDeregister = 0x14;
 /// L3 支付(对齐 OP_SIGN_L3_PAY)。 / L3 payment (align OP_SIGN_L3_PAY).
 const int kOpSignL3Pay = 0x15;
 
-/// 链下批次结算(对齐 OP_SIGN_OFFCHAIN_BATCH)。 / Off-chain batch settlement (align OP_SIGN_OFFCHAIN_BATCH).
-const int kOpSignOffchainBatch = 0x16;
+/// 链下批次结算(对齐 OP_SIGN_OFFBANK_BATCH)。 / Off-chain batch settlement (align OP_SIGN_OFFBANK_BATCH).
+const int kOpSignOffbankBatch = 0x16;
 
 /// L2 确认(对齐 OP_SIGN_L2_ACK)。 / L2 Confirm (align OP_SIGN_L2_ACK).
 const int kOpSignL2Ack = 0x17;
@@ -437,8 +442,6 @@ const int kOpSignL2Ack = 0x17;
 /// 岗位访问授权（对齐 OP_SIGN_ROLE_ACCESS）。 / Post access authorization (align OP_SIGN_ROLE_ACCESS).
 const int kOpSignRoleAccess = 0x18;
 
-/// 清算解密授权（对齐 OP_SIGN_CLEARING_DECRYPT）。 / Liquidation decryption authorization (align OP_SIGN_CLEARING_DECRYPT).
-const int kOpSignClearingDecrypt = 0x19;
 
 /// 同一MLS公钥登记；当前CID绑定账户授权，签名域与OP_SIGN_MLS_DEVICE_BIND一致。 / The same MLS public key registration; the current CID binding account is authorized, and the signature domain is consistent with OP_SIGN_MLS_DEVICE_BIND.
 const int kOpSignMlsDeviceBind = 0x1C;
@@ -460,19 +463,11 @@ const int kOpSignPublish = 0x24;
 /// 换绑相同，签名域与自助换绑 0x11、首次占号 0x12 分离。 / The binding is the same, and the signature domain is separated from the self-service binding 0x11 and the first account 0x12.
 const int kOpSignCidAdminRebind = 0x1F;
 
-// ── 二进制前缀域(0x18/0x19)── / ── Binary prefix domain (0x18/0x19)──
-//
-// ROLE_ACCESS / CLEARING_DECRYPT 不经 message 原语 做 blake2 hash:冷钱包对整段 / ROLE_ACCESS / CLEARING_DECRYPT without message original language do blake2 hash: cold wallet to the whole paragraph
-// 原始可解析 payload 直接 sr25519 签名,node 按字节偏移解析。其 op_tag / The original can be parsed payload directly sr25519 signature, and the node is parsed by byte offset. Its op_tag
-// (kOpSignRoleAccess/kOpSignClearingDecrypt)仅作 payload **前 4 字节** / (kOpSignRoleAccess/kOpSignClearingDecrypt) Only for payload **the first 4 bytes**
-// GMB(3B) || op_tag(1B) 二进制前缀。单源对齐 genesis::sign:: / GMB(3B) || op_tag(1B) binary prefix. Single source alignment genesis::sign::
-// binary_domain_prefix / BINARY_PREFIX_LEN。金标布局见 / binary_domain_prefix / BINARY_PREFIX_LEN. Golden fixtures layout see
-// citizenchain/runtime/genesis/gold/binary.json。
 
 /// 二进制前缀域统一前缀长度 = GMB(3B) + op_tag(1B) = 4(对齐 BINARY_PREFIX_LEN)。 / Binary prefix domain unified prefix length = GMB(3B) + op_tag(1B) = 4 (align BINARY_PREFIX_LEN).
 const int kBinaryPrefixLen = 4;
 
-/// 岗位访问和清算解密载荷中的机构 CID 固定槽长度。 / The length of the institutional CID fixed slot in the post access and liquidation decryption payload.
+/// 岗位访问原文中的机构 CID 固定槽长度。
 /// 与 runtime `CID_NUMBER_MAX_BYTES`/`ROLE_ACCESS_CID_LEN` 唯一对齐。 / Unique alignment with runtime `CID_NUMBER_MAX_BYTES`/`ROLE_ACCESS_CID_LEN`.
 const int kBinaryCidSlotLength = 32;
 
@@ -512,17 +507,6 @@ final class CitizenSigningPayload {
     'cid_number': cidNumber,
     'institution_code': _payloadHex(institutionCode),
     'kind': kind,
-    'signer_public_key': _payloadHex(signerPublicKey),
-    'timestamp': timestamp.toString(),
-    'nonce': _payloadHex(nonce),
-  }, Uint8List(0));
-  factory CitizenSigningPayload.clearingDecrypt({
-    required String cidNumber,
-    required Uint8List signerPublicKey,
-    required BigInt timestamp,
-    required Uint8List nonce,
-  }) => CitizenSigningPayload._(4, {
-    'cid_number': cidNumber,
     'signer_public_key': _payloadHex(signerPublicKey),
     'timestamp': timestamp.toString(),
     'nonce': _payloadHex(nonce),
@@ -1556,7 +1540,7 @@ String _groupAmount(String digits) =>
     digits.replaceAllMapped(_thousands, (_) => ',');
 
 /// 按清算协议使用收款方基点费率计算费用，乘积遵循 u128 检查。 / The fee is calculated according to the liquidation agreement using the base point rate of the payee, and the product follows the u128 check.
-BigInt clearingFeeFen(BigInt amountFen, int rateBp, int minFeeFen) {
+BigInt offbankFeeFen(BigInt amountFen, int rateBp, int minFeeFen) {
   if (amountFen <= BigInt.zero ||
       rateBp <= 0 ||
       rateBp > 0xffffffff ||
@@ -1791,8 +1775,49 @@ final class CitizenAccount {
   String get derivationPath => '//$index';
 }
 
+/// 已签授权的提交期限不代表持续权限失效，历史展示仅解码，不生成待签消息。
+String reviewStoredAuthorization(String payload,String genesis,String wallet,String offbank,String id) {
+  if (!RegExp(r'^0x(?:[a-f0-9]{2}){1,512}$').hasMatch(payload)) throw const FormatException('授权原文格式错误');
+  final fields=protocol.PayloadDecoder.decode(payload,expectedAction:protocol.QrActions.actionKeyForCode(
+    protocol.QrActions.citizenPayAuthorize),context:protocol.ReviewContext(
+        networkByGenesis:(_)=>null,encodeAddress:(_,_)=>throw const FormatException()))?.fields;
+  if(fields==null || fields['genesis_hash']!=genesis || fields['payer_account_id']!=wallet ||
+      fields['offbank_cid_number']!=offbank || fields['authorization_id']!='0x$id') {
+    throw const FormatException('授权记录与银行或账户不符');
+  }
+  return '${fields['recipient_kind']} ${fields['recipient_cid_number']}\n${fields['recipient_account_id']}\n每次 ${fields['amount_yuan']} · 手续费上限 ${fields['max_fee_yuan']}\n银行不限制扣款次数、周期和累计金额';
+}
+
+/// 动作 1 只签银行原会话，业务 App 的登录不授权银行访问。
+Uint8List offbankLoginMessage(CitizenQrDocument doc,String genesis,String offbank,
+    String wallet,String id,int expiresAtMs) {
+  final payload=doc.reviewPayload;
+  if (doc.kind!=CitizenQrKind.signRequest || doc.action!=protocol.QrActions.login ||
+      doc.requestId!=id || doc.signerAccountId!=wallet || doc.expiresAt!=expiresAtMs~/1000 ||
+      expiresAtMs%1000!=0 || payload==null || ascii.decode(payload)!='offbank/$genesis/$offbank') {
+    throw const FormatException('银行登录对象与原请求不符');
+  }
+  return protocol.qrSigningBytes(protocol.SignReviewRequest(action:doc.action!,
+    requestId:id,signerAccountId:wallet,expiresAt:doc.expiresAt,payloadBytes:payload,
+    algorithmHint:doc.algorithmHint??0),accountId:wallet);
+}
+
+typedef FundingReview = ({int action, Uint8List payload, Uint8List domain, int deadline, String digest});
+
+enum OffbankOperation {
+  open('prepareOffbankOpen'),
+  deposit('prepareOffbankDeposit'),
+  withdraw('prepareOffbankWithdraw'),
+  close('prepareOffbankClose');
+
+  const OffbankOperation(this.method);
+  final String method;
+}
+
 abstract final class CitizenQrActions {
   static const int login = 1;
+  static int get offbankPay => protocol.QrActions.offbankPay;
+  static int get authorize => protocol.QrActions.citizenPayAuthorize;
   static const int contactsDelete = 20;
   static const int citizenIdentity = 2;
   static const int citizenOccupy = 10;
@@ -1804,7 +1829,6 @@ abstract final class CitizenQrActions {
   static const int publish = 15;
   static const int onstateConfirm = 3;
   static const int roleAccess = 5;
-  static const int clearingDecrypt = 6;
   static const int runtimeUpgradeHash = 7;
   static const int squareAccountAction = 9;
   static const int transferWithRemark = 0x0400;
@@ -1825,13 +1849,13 @@ abstract final class CitizenQrActions {
   static const int resolutionDestroy = 0x0d00;
   static const int multisigTransfer = 0x1100;
   static const int safetyFundTransfer = 0x1101;
-  static const int bindClearingBank = 0x131e;
-  static const int depositClearingBank = 0x131f;
-  static const int withdrawClearingBank = 0x1320;
-  static const int switchClearingBank = 0x1321;
-  static const int registerClearingBank = 0x1332;
-  static const int updateClearingBankEndpoint = 0x1333;
-  static const int unregisterClearingBank = 0x1334;
+  static int get openOffbank => protocol.QrActions.openOffbank;
+  static int get depositOffbank => protocol.QrActions.depositOffbank;
+  static int get withdrawOffbank => protocol.QrActions.withdrawOffbank;
+  static int get closeOffbank => protocol.QrActions.closeOffbank;
+  static int get registerOffbank => protocol.QrActions.registerOffbank;
+  static int get updateOffbankEndpoint => protocol.QrActions.updateOffbankEndpoint;
+  static int get unregisterOffbank => protocol.QrActions.unregisterOffbank;
   static const int internalVote = 0x1400;
   static const int jointVote = 0x1500;
   static const int castReferendum = 0x1604;
@@ -1889,13 +1913,14 @@ final class CitizenQrPreview {
 
 /// SDK创建的不可变审阅事实。只有SDK实现能把对应同实例资源提交给签名入口。 / The unchangeable review facts created by SDK. Only the SDK implementation can submit the corresponding instance resources to the signature entrance.
 
-/// QR_V1码型仅1..5；宿主扫码用途与wire码型是两个独立闭集。 / QR_V1 code kinds range only from 1 through 5; host scanning purposes and wire code kinds are two independent closed sets.
+/// 宿主扫码用途由 SDK 判定，应用读取已解析的 QR_V1 码型。
 enum CitizenQrKind {
   signRequest(1),
   signResponse(2),
   userContact(3),
   userTransfer(4),
-  accountId(5);
+  accountId(5),
+  payAccount(8);
 
   const CitizenQrKind(this.value);
   final int value;
@@ -1925,7 +1950,8 @@ final class CitizenQrDocument {
     this.amount,
     this.symbol,
     this.memo,
-    this.bankCidNumber,
+    this.offbankCidNumber,
+    this.recipientKind,
     this.currentAccountId,
     Uint8List? currentAccountSignature,
   }) : reviewPayload = reviewPayload == null
@@ -1956,7 +1982,8 @@ final class CitizenQrDocument {
   final String? amount;
   final String? symbol;
   final String? memo;
-  final String? bankCidNumber;
+  final String? offbankCidNumber;
+  final String? recipientKind;
   final int? algorithmHint;
 
   final String? currentAccountId;
@@ -2071,7 +2098,7 @@ final class CitizenQrContent {
     required String amount,
     required String symbol,
     String memo = '',
-    required String bankCidNumber,
+    required String offbankCidNumber,
   }) => CitizenQrContent._({
     'kind': 4,
     'request_id': requestId,
@@ -2080,7 +2107,7 @@ final class CitizenQrContent {
     'amount': amount,
     'symbol': symbol,
     'memo': memo,
-    'bank_cid_number': bankCidNumber,
+    'offbank_cid_number': offbankCidNumber,
   });
 }
 
@@ -3475,6 +3502,149 @@ class CitizenSdk implements CitizenOnchainTransfers {
       'callData': callData,
     }),
   );
+  // 清算账户按创世哈希、银行和钱包定位。金额只传整数分。
+  Future<Map<String, dynamic>?> getOffbankAccount(String wallet, String offbankCid) async {
+    final genesis = network!.genesisHash;
+    final raw = await _call('getOffbankAccount', {
+      'genesisHash': genesis, 'offbankCid': offbankCid, 'wallet': wallet,
+    });
+    final result = jsonDecode(raw as String) as Map<String, dynamic>;
+    final value = result['value'] as Map<String, dynamic>?;
+    if (result['genesisHash'] != genesis || !result.containsKey('value') ||
+        (value != null && (value['wallet'] != wallet || value['offbankCid'] != offbankCid))) {
+      throw const FormatException('清算账户不匹配');
+    }
+    return value;
+  }
+
+  Future<CitizenPreparedTransaction> prepareOffbank({
+    required OffbankOperation operation,
+    required String wallet,
+    required String offbankCid,
+    BigInt? amount,
+    String? approval,
+  }) async {
+    if (!isCitizenAccountId(wallet) || offbankCid.isEmpty ||
+        (operation == OffbankOperation.close) != (amount == null) ||
+        (amount != null && (amount.isNegative || amount.bitLength > 128 ||
+            (amount == BigInt.zero && operation != OffbankOperation.open))) ||
+        (operation == OffbankOperation.withdraw || operation == OffbankOperation.close)
+            != (approval != null) || approval == '') {
+      throw ArgumentError('清算交易参数无效');
+    }
+    return _readPrepared(await _call(operation.method, {
+      'genesisHash': network!.genesisHash, 'offbankCid': offbankCid, 'wallet': wallet,
+      if (amount != null) 'amount': amount.toString(),
+      if (approval != null) 'approval': approval,
+    }));
+  }
+
+  /// 由正式 SDK 校验最终块并构造原文；共享 Dart 审阅包独立复核签名字节。
+  Future<FundingReview> reviewMandate({
+    required String wallet, required String offbankCid, required String authorizationId,
+    required int validUntilMs, required Map<String, Object>? terms,
+  }) async {
+    final action = terms == null ? protocol.QrActions.citizenPayCancel : protocol.QrActions.citizenPayAuthorize;
+    final subject = terms?['recipientSubject'] as Map?;
+    final expected = <String, Object?>{
+      'genesis_hash': network!.genesisHash, 'offbank_cid_number': offbankCid,
+      'payer_account_id': wallet, 'authorization_id': '0x$authorizationId',
+      if (terms != null) ...{
+        'payer_cid': terms['payerCid'], 'recipient_account_id': terms['recipient'],
+        'recipient_cid_number': subject?['cid'],
+        'recipient_kind': const {'person': '个人', 'institution': '机构'}[subject?['kind']],
+        'immediate': const {true: '是', false: '否'}[terms['immediate']],
+      },
+    };
+    final amount = terms?['amount'] as String?;
+    final fee = terms?['maxFee'] as String?;
+    final response = jsonDecode(await _call('reviewMandate', {
+      'genesisHash': network!.genesisHash, 'action': action, 'wallet': wallet,
+      'offbankCid': offbankCid, 'authorizationId': authorizationId, 'validUntilMs': validUntilMs,
+      if (terms != null) 'terms': jsonEncode(terms),
+    }) as String) as Map;
+    return _fundingReview(response, action, wallet, validUntilMs, expected, amount, fee);
+  }
+
+  Future<FundingReview> reviewOffbankPay({
+    required String wallet, required String offbankCid, required String recipientOffbankCid,
+    required String recipientAccountId, required BigInt amount, required BigInt maxFee,
+    required String requestId, required int validUntilMs,
+  }) async {
+    final expected = <String, Object?>{
+      'genesis_hash': network!.genesisHash, 'offbank_cid_number': offbankCid,
+      'payer_account_id': wallet, 'request_id': '0x$requestId',
+      'recipient_offbank_cid': recipientOffbankCid, 'recipient_account_id': recipientAccountId,
+    };
+    final response = jsonDecode(await _call('reviewOffbankPay', {
+      'genesisHash': network!.genesisHash,'wallet': wallet, 'offbankCid': offbankCid,
+      'recipientOffbankCid':recipientOffbankCid,'recipientAccountId':recipientAccountId,
+      'amount':amount.toString(),'maxFee':maxFee.toString(),
+      'requestId':requestId,'validUntilMs':validUntilMs,
+    }) as String) as Map;
+    return _fundingReview(response, protocol.QrActions.offbankPay, wallet, validUntilMs,
+        expected, amount.toString(), maxFee.toString());
+  }
+
+  FundingReview _fundingReview(Map response, int action, String wallet, int validUntilMs,
+      Map<String, Object?> expected, String? amount, String? fee) {
+    if (response['payload'] is! String || !RegExp(r'^0x(?:[0-9a-f]{2}){1,512}$').hasMatch(response['payload'])) {
+      throw const FormatException('资金原文无效');
+    }
+    final payload = _bytes(response['payload']);
+    final fields = protocol.PayloadDecoder.decode(response['payload'] as String,
+        expectedAction: protocol.QrActions.actionKeyForCode(action),
+        context: protocol.ReviewContext(networkByGenesis: (_) => null,
+            encodeAddress: (_, _) => throw const FormatException()))?.fields;
+    if (fields == null || network?.genesisHash != expected['genesis_hash'] ||
+        fields['valid_until_ms'] != validUntilMs.toString() ||
+        expected.entries.any((e) => e.value == null || fields[e.key] != e.value)) {
+      throw const FormatException('资金原文与请求不符');
+    }
+    // 共享审阅输出金额为展示文本，按原文固定尾段核对整数分，避免舍入。
+    if (action != protocol.QrActions.citizenPayCancel) {
+      final offset = payload.length - 8 - 32 - 32 -
+          (action == protocol.QrActions.citizenPayAuthorize ? 1 : 0);
+      if (CitizenScale.readUnsigned(payload, offset, 16).toString() != amount ||
+          CitizenScale.readUnsigned(payload, offset + 16, 16).toString() != fee) {
+        throw const FormatException('资金原文与本金或费用上限不符');
+      }
+    }
+    final domain = _bytes(response['domain']);
+    final deadline = validUntilMs ~/ 1000;
+    final digest = protocol.qrSigningBytes(protocol.SignReviewRequest(
+      action: action, payloadBytes: payload, signerAccountId: wallet, expiresAt: deadline,
+    ), accountId: wallet);
+    if (response['validUntilMs'] != validUntilMs || domain.length != 4 ||
+        _payloadHex(digest) != '0x${response['digest']}' ||
+        _payloadHex(CitizenScale.blake2b256([...domain,...payload])) != _payloadHex(digest)) {
+      throw const FormatException('签名材料校验失败');
+    }
+    return (action: action, payload: payload, domain: domain, deadline: deadline, digest: response['digest'] as String);
+  }
+
+  Future<CitizenPreparedTransaction> prepareCitizenPayOnce({
+    required String genesisHash,
+    required String payer,
+    required String recipient,
+    required String recipientKind,
+    required String recipientCid,
+    required String amount,
+    required String authorizationId,
+    required int validUntilMs,
+  }) async => _readPrepared(
+    await _call('prepareCitizenPayOnce', {
+      'genesisHash': genesisHash,
+      'payer': payer,
+      'recipient': recipient,
+      'recipientKind': recipientKind,
+      'recipientCid': recipientCid,
+      'amount': amount,
+      'authorizationId': authorizationId,
+      'validUntilMs': validUntilMs,
+    }),
+  );
+
   Future<void> cancelPreparedTransaction(String id) async {
     await _call('cancelPreparedTransaction', {'preparationId': id});
   }
@@ -5171,7 +5341,8 @@ CitizenQrDocument _readQr(Object? raw) {
     amount: v['amount'] as String?,
     symbol: v['symbol'] as String?,
     memo: v['memo'] as String?,
-    bankCidNumber: v['bankCidNumber'] as String?,
+    offbankCidNumber: v['offbankCidNumber'] as String?,
+    recipientKind: v['recipientKind'] as String?,
     currentAccountId: v['currentAccountId'] as String?,
     currentAccountSignature: v['currentAccountSignature'] == null
         ? null
@@ -5708,7 +5879,6 @@ final class CitizenQrSigningSession {
   final protocol.ReviewTranslation? _translate;
   String _text(String copy) => _translate?.call(copy, const []) ?? copy;
   late final Future<protocol.OfflineSignVerification> ready;
-  protocol.OfflineSignVerification? _review;
   final _networks = <int, CitizenNetwork>{};
   String _address(List<int> bytes, int prefix) => citizenCc58FromAccountIdBytes(
     _networks[prefix] ?? (throw _failure(4, 'SDK网络不可用')),
@@ -5720,15 +5890,20 @@ final class CitizenQrSigningSession {
   Future<void>? _closeFuture;
   static final _claims = Expando<Map<String, int>>();
 
+  // 页面倒计时与签名前检查读取同一份经 SDK 解析的请求。
+  int get expiresAt => (_canonical ?? _request).expiresAt ?? 0;
+  int get secondsLeft => (expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000)
+      .clamp(0, protocol.maxQrRequestLifetimeSeconds);
+  int? get action => _canonical?.action;
+
   void _ensureCurrent() {
     _sdk._requireOpen();
     if (_closed) {
       throw _failure(22, _text('扫码签名已取消'));
     }
-    final expires = _canonical?.expiresAt ?? _request.expiresAt;
+    final expires = expiresAt;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    if (expires == null ||
-        expires <= now ||
+    if (expires <= now ||
         expires - now > protocol.maxQrRequestLifetimeSeconds) {
       throw _failure(17, _text('签名请求已过期，请重新扫描'));
     }
@@ -5765,7 +5940,7 @@ final class CitizenQrSigningSession {
           return null;
         }
         for (final country in countries) {
-          if (country.genesisHash == hash) {
+          if (country.enabled && country.genesisHash == hash) {
             return country;
           }
         }
@@ -5789,12 +5964,14 @@ final class CitizenQrSigningSession {
       final review = protocol.QrReviewService(
         context: context,
       ).verifyPayload(_input(document), accountId: accountId);
-      if (!review.canSign) {
+      if (!review.canSign || review.entries.isEmpty) {
         throw _failure(16, review.rejectReason ?? _text('签名请求已拒绝'));
       }
       _ensureCurrent();
       final decoded = review.decoded;
-      _review = protocol.OfflineSignVerification(
+      // 保留共享审阅清单本身，换绑等后续业务读取的原始字段仍冻结。
+      return protocol.OfflineSignVerification(
+        entries: review.entries,
         status: review.status,
         actionLabel: review.actionLabel,
         rejectReason: review.rejectReason,
@@ -5809,7 +5986,6 @@ final class CitizenQrSigningSession {
                 reviewFields: Map.unmodifiable(decoded.reviewFields),
               ),
       );
-      return _review!;
     } catch (_) {
       await close();
       rethrow;
@@ -5829,45 +6005,6 @@ final class CitizenQrSigningSession {
       }
     }
     throw _failure(7, _text('此签名请求的账户不在本机'));
-  }
-
-  List<(String, String)> get reviewEntries {
-    final review = _review ?? (throw _failure(3, _text('签名审阅尚未完成')));
-    final prefix = review.network?.cc58Format;
-    final signer = prefix == null
-        ? accountId
-        : _address([
-            for (var i = 2; i < 66; i += 2)
-              int.parse(accountId.substring(i, i + 2), radix: 16),
-          ], prefix);
-    final result = <(String, String)>[(_text('签名账户'), signer)];
-    for (final field
-        in review.decoded?.reviewFields.entries ??
-            const <MapEntry<String, String>>[]) {
-      final label = protocol.GeneratedQrActionRegistry.fieldLabelForKey(
-        field.key,
-      );
-      if (label == null) {
-        throw _failure(9, _text('签名字段缺少中文名称'));
-      }
-      var value = field.value;
-      final network = field.key == 'recipient_account_id'
-          ? review.recipientNetwork ?? review.network
-          : review.network;
-      if (field.key == 'approve') {
-        value = _text(value == 'true' ? '赞成' : '反对');
-      }
-      if ((field.key == 'account_id' || field.key.endsWith('_account_id')) &&
-          RegExp(r'^0x[0-9a-f]{64}$').hasMatch(value) &&
-          network?.cc58Format != null) {
-        value = _address([
-          for (var i = 2; i < 66; i += 2)
-            int.parse(value.substring(i, i + 2), radix: 16),
-        ], network!.cc58Format!);
-      }
-      result.add((_text(label), value));
-    }
-    return List.unmodifiable(result);
   }
 
   Future<CitizenQrSigned> sign() async {
@@ -5897,7 +6034,12 @@ final class CitizenQrSigningSession {
         _input(document),
         accountId: accountId,
       );
-      final signature = await _signBytes(accountId, bytes, document.action!);
+      // 33/34/35 由 SDK 复核完整 SCALE 与当前链，再在原生侧加域一次。
+      final mandate = document.action == protocol.QrActions.citizenPayAuthorize ||
+          document.action == protocol.QrActions.citizenPayCancel ||
+          document.action == protocol.QrActions.offbankPay;
+      final signature = await _signBytes(accountId,
+          mandate ? document.reviewPayload! : bytes, document.action!);
       if (!_input(document).acceptsAlgorithm(signature.length == 64 ? 1 : 2)) {
         throw _failure(8, _text('签名算法与二维码要求不一致'));
       }

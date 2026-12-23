@@ -1,7 +1,7 @@
 // 验证备份生命周期、应用锁、PIN 和设备数据擦除。
 
-import 'package:citizen_wallet/bank.dart'
-    show ClearingBankBindingSnapshot, ClearingBankPrefs;
+import 'package:citizen_wallet/offbank.dart'
+    show OffbankBindingSnapshot, OffbankPrefs;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,7 +15,7 @@ import 'package:citizen_system/push.dart';
 import '../../system/test/sdk.dart';
 import 'package:citizen_system/sdk.dart';
 import '../../storage/test/database.dart';
-import 'package:citizen_wallet/clearing.dart' show ClearingBalances;
+import 'package:citizen_wallet/offbank_rpc.dart' show OffbankBalances;
 import 'package:citizen_storage/user.dart';
 import 'package:citizenapp/security.dart';
 import 'package:citizen_user/user.dart' show AccountSecurityService;
@@ -173,8 +173,8 @@ void _registerDuress() {
     final service = (() {
       final reads0 = _StorageOnlyWallet();
       return AccountSecurityService(
-        removeClearingBalances: ClearingBalances.instance.remove,
-        clearClearingBankBinding: ClearingBankPrefs.clear,
+        removeOffbankBalances: OffbankBalances.instance.remove,
+        clearOffbankBinding: OffbankPrefs.clear,
         getWalletState: reads0.getWalletState,
         mlsDeviceRegistrar:
             ({
@@ -207,8 +207,8 @@ void _registerDuress() {
     await Admin.activate(otherKey);
     final wallet = _StorageOnlyWallet();
     final service = AccountSecurityService(
-      removeClearingBalances: ClearingBalances.instance.remove,
-      clearClearingBankBinding: ClearingBankPrefs.clear,
+      removeOffbankBalances: OffbankBalances.instance.remove,
+      clearOffbankBinding: OffbankPrefs.clear,
       getWalletState: wallet.getWalletState,
       mlsDeviceRegistrar:
           ({
@@ -282,29 +282,31 @@ void _registerDuress() {
   test('重启后无删除回执，按登记账户恢复清算余额和绑定清理', () async {
     SharedPreferences.setMockInitialValues({});
     final removed = '0x${'11' * 32}', retained = '0x${'22' * 32}';
-    const endpoint = 'wss://clearing.example:443';
-    final binding = ClearingBankBindingSnapshot(
+    final binding = OffbankBindingSnapshot(
       cidNumber: 'GD001-SCB01-000000001-2026',
       fullName: '测试清算行',
       shortName: '',
       mainAccountId: '0x${'aa' * 32}',
       payAccountId: '0x${'bb' * 32}',
-      peerId: 'synthetic-clearing-peer',
-      rpcDomain: 'clearing.example',
+      peerId: 'synthetic-offbank-peer',
+      rpcDomain: 'offbank.example',
       rpcPort: 443,
       boundAtMs: 1,
       lastVerifiedAtMs: 1,
     );
+    final cacheKey =
+        '${testCitizenNetwork.genesisHash}/${binding.cidNumber}/${binding.origin}';
     for (final id in [removed, retained]) {
-      await UserIsar.instance.writeClearingBalance(id, endpoint, BigInt.one);
-      await ClearingBankPrefs.saveSnapshot(id, binding);
+      await UserIsar.instance.writeOffbankBalance(id, cacheKey, BigInt.one);
+      await OffbankPrefs.saveSnapshot(id, binding);
     }
-    final live = ClearingBalances.instance.state(
+    final live = OffbankBalances.instance.state(
       network: testCitizenNetwork,
       accountId: removed,
-      wssUrl: endpoint,
+      offbankCid: binding.cidNumber,
+      origin: binding.origin,
     );
-    addTearDown(ClearingBalances.instance.invalidateAll);
+    addTearDown(OffbankBalances.instance.invalidateAll);
     await live.load();
     expect(live.value, BigInt.one);
     final steps = <String>[];
@@ -320,19 +322,19 @@ void _registerDuress() {
           cleanupPending: false,
         );
       }),
-      removeClearingBalances: (ids) async {
+      removeOffbankBalances: (ids) async {
         expect(ids.toSet(), {removed});
         steps.add('清理清算余额');
-        await ClearingBalances.instance.remove(ids);
+        await OffbankBalances.instance.remove(ids);
       },
-      clearClearingBankBinding: (id) async {
+      clearOffbankBinding: (id) async {
         expect(id, removed);
         expect(
-          await UserIsar.instance.readClearingBalance(id, endpoint),
+          await UserIsar.instance.readOffbankBalance(id, cacheKey),
           isNull,
         );
         steps.add('清理清算行绑定');
-        await ClearingBankPrefs.clear(id);
+        await OffbankPrefs.clear(id);
       },
       mlsDeviceRegistrar:
           ({
@@ -369,10 +371,10 @@ void _registerDuress() {
     expect(steps, ['读取已确认的 SDK 钱包状态', '清理清算余额', '清理清算行绑定']);
     expect(live.value, isNull);
     await expectLater(live.refresh(), throwsStateError);
-    expect(await ClearingBankPrefs.loadSnapshot(removed), isNull);
-    expect(await ClearingBankPrefs.loadSnapshot(retained), isNotNull);
+    expect(await OffbankPrefs.loadSnapshot(removed), isNull);
+    expect(await OffbankPrefs.loadSnapshot(retained), isNotNull);
     expect(
-      await UserIsar.instance.readClearingBalance(retained, endpoint),
+      await UserIsar.instance.readOffbankBalance(retained, cacheKey),
       BigInt.one,
     );
     expect(await restored.hasPendingAccountCleanup, isFalse);
@@ -380,14 +382,17 @@ void _registerDuress() {
 
   test('全量擦除令已打开的清算余额失效', () async {
     final id = testCitizenAccountId;
-    const wss = 'wss://clearing.example';
-    await UserIsar.instance.writeClearingBalance(id, wss, BigInt.one);
-    final balance = ClearingBalances.instance.state(
+    const offbankCid = 'GD001-SCB01-000000001-2026';
+    const origin = 'https://offbank.example';
+    final cacheKey = '${testCitizenNetwork.genesisHash}/$offbankCid/$origin';
+    await UserIsar.instance.writeOffbankBalance(id, cacheKey, BigInt.one);
+    final balance = OffbankBalances.instance.state(
       network: testCitizenNetwork,
       accountId: id,
-      wssUrl: wss,
+      offbankCid: offbankCid,
+      origin: origin,
     );
-    addTearDown(ClearingBalances.instance.invalidateAll);
+    addTearDown(OffbankBalances.instance.invalidateAll);
     await balance.load();
     expect(balance.value, BigInt.one);
 

@@ -191,10 +191,27 @@ void main() {
               fixtureFile('citizen_topup', 'contract.json').readAsStringSync(),
             )
             as Map<String, dynamic>;
-    final value = TopupConfig.fromJson(
-      fixture['config'] as Map<String, dynamic>,
+    final config = fixture['config'] as Map<String, dynamic>;
+    final value = TopupConfig.fromJson(config);
+    expect(value.hash, config['config_hash']);
+    expect(value.fingerprint.split('\n')[2], 'genesis_hash=${TopupConfig.genesis}');
+    final old = {...config, 'chain_genesis_hash': TopupConfig.genesis};
+    for (final invalid in [
+      old,
+      {...old}..remove('genesis_hash'),
+      {...config, 'genesis_hash': '0x${'01' * 32}'},
+      {...config, 'config_hash': '00' * 32},
+      {...config, 'service_origin': 'https://example.org'},
+    ]) {
+      expect(() => TopupConfig.fromJson(invalid), throwsFormatException);
+    }
+    final draft = TopupDraft.create(
+      TopupSelection(token: 'USDC', package: value.packageById('pkg_10'),
+          network: TopupNetwork.ethereum),
+      '0x${'04' * 32}',
     );
-    expect(value.hash, fixture['config_hash']);
+    expect(draft.signText.split('\n'), hasLength(14));
+    expect(draft.signText.split('\n')[2], 'genesis_hash=${TopupConfig.genesis}');
     final local = TopupConfig.local();
     for (final pack in [
       value.packageById('pkg_1'),

@@ -340,8 +340,8 @@ interface class AccountSecurityService {
     PayloadSigner? payloadSigner,
     required AccountMlsDeviceRegistrar mlsDeviceRegistrar,
     required ColdMlsDeviceBindingSigner coldMlsDeviceBindingSigner,
-    required Future<void> Function(Iterable<String>) removeClearingBalances,
-    required Future<void> Function(String) clearClearingBankBinding,
+    required Future<void> Function(Iterable<String>) removeOffbankBalances,
+    required Future<void> Function(String) clearOffbankBinding,
     PublicIdentityRecordStore? blobStore,
   }) : _getWalletState =
            getWalletState ??
@@ -351,8 +351,8 @@ interface class AccountSecurityService {
        _payloadSigner = payloadSigner,
        _mlsDeviceRegistrar = mlsDeviceRegistrar,
        _coldMlsDeviceBindingSigner = coldMlsDeviceBindingSigner,
-       _removeClearingBalances = removeClearingBalances,
-       _clearClearingBankBinding = clearClearingBankBinding,
+       _removeOffbankBalances = removeOffbankBalances,
+       _clearOffbankBinding = clearOffbankBinding,
        _records = blobStore ?? SystemPublicIdentityRecordStore() {
     _bindings = PublicIdentityStore(_records);
   }
@@ -361,8 +361,8 @@ interface class AccountSecurityService {
   final PayloadSigner? _payloadSigner;
   final AccountMlsDeviceRegistrar _mlsDeviceRegistrar;
   final ColdMlsDeviceBindingSigner _coldMlsDeviceBindingSigner;
-  final Future<void> Function(Iterable<String>) _removeClearingBalances;
-  final Future<void> Function(String) _clearClearingBankBinding;
+  final Future<void> Function(Iterable<String>) _removeOffbankBalances;
+  final Future<void> Function(String) _clearOffbankBinding;
   final PublicIdentityRecordStore _records;
   late final PublicIdentityStore _bindings;
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
@@ -722,7 +722,7 @@ interface class AccountSecurityService {
       final signing = _signing;
       await Future.wait<void>([
         if (signing != null) signing.balances.remove(ids),
-        _removeClearingBalances(ids),
+        _removeOffbankBalances(ids),
       ]);
     }
     for (final binding in await _bindings.readAll()) {
@@ -732,7 +732,7 @@ interface class AccountSecurityService {
     }
     for (final id in ids) {
       await UserIsar.instance.deleteWalletLocalHistory(id);
-      await _clearClearingBankBinding(id);
+      await _clearOffbankBinding(id);
     }
     await Admin.removeAccounts(ids);
     if (!await _records.compareAndSet(_pendingCleanup, expected: raw)) {
