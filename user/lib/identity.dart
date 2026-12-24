@@ -661,6 +661,7 @@ class MyIdService {
           : showCitizenSdkQrResponse(
               context,
               request: pending.qrRequest,
+              executionId: pending.executionId,
               expiresAt: BigInt.from(
                 pending.expiresAt.millisecondsSinceEpoch ~/ 1000,
               ),
@@ -1025,9 +1026,10 @@ class MyIdService {
     final response = await showCitizenSdkQrResponse(
       context,
       request: pending.qrRequest,
+              executionId: pending.executionId,
       expiresAt: BigInt.from(pending.expiresAt.millisecondsSinceEpoch ~/ 1000),
     );
-    if (response != null) onProgress?.call('正在提交交易，等待链上确认');
+    if (response != null) onProgress?.call('交易已签名，正在提交并核验最终结果');
     return response;
   }
 
@@ -7659,6 +7661,7 @@ class CitizenIdentityTransaction {
     )
     externalSigning,
   }) async {
+    final transactionTimer = Stopwatch()..start();
     final prepared = await _prepareTransaction(
       _accountArgument(accountId),
       callData,
@@ -7702,9 +7705,36 @@ class CitizenIdentityTransaction {
       started,
       requestResponse: (pending) async {
         await _checkpoint?.call(progress);
-        return externalSigning(pending);
+        try {
+          return await externalSigning(pending);
+        } catch (error) {
+          await AppLog.transactionFailure(executionId: pending.executionId,
+            stage: 'response_preflight', code: 'signature_response_failed', elapsedMs: transactionTimer.elapsedMilliseconds,
+            sdkCode: error is CitizenSdkException ? error.code.name : null,
+            sdkStage: error is CitizenSdkException ? error.stage.name : null);
+          rethrow;
+        }
       },
-      consumeResponse: _consumePreparedTransactionQrResponse,
+      consumeResponse: (executionId, response) async {
+        try {
+          return await _consumePreparedTransactionQrResponse(executionId, response);
+        } catch (error) {
+          if (error is CitizenSdkException &&
+              error.code == CitizenSdkErrorCode.network &&
+              error.message.endsWith('transaction_receipt_pending:finalized_ancestry')) {
+            await _checkpoint?.call({...progress, 'state': 'executing'});
+            await AppLog.transactionFailure(executionId: executionId,
+              stage: 'receipt_verification', code: 'finalized_ancestry_pending',
+              elapsedMs: transactionTimer.elapsedMilliseconds);
+            throw CitizenTransactionReceiptPending(executionId);
+          }
+          await AppLog.transactionFailure(executionId: executionId,
+            stage: 'session_consume', code: 'signature_consume_failed', elapsedMs: transactionTimer.elapsedMilliseconds,
+            sdkCode: error is CitizenSdkException ? error.code.name : null,
+            sdkStage: error is CitizenSdkException ? error.stage.name : null);
+          rethrow;
+        }
+      },
       cancelExecution: _cancelPreparedTransactionExecution,
     );
     if (completed == null) {
@@ -7719,7 +7749,18 @@ class CitizenIdentityTransaction {
     }
     if (completed.resolution != CitizenTransactionResolution.finalizedSuccess ||
         completed.execution == null) {
-      throw StateError('交易失败：${completed.poolRejectionReason ?? '身份交易未成功执行'}');
+      final code = completed.poolRejectionReason ?? 'execution_failed';
+      await AppLog.transactionFailure(
+        executionId: completed.executionId,
+        stage: completed.poolRejectionReason == null ? 'execution' : 'validation',
+        code: code,
+        elapsedMs: transactionTimer.elapsedMilliseconds,
+        preparedBlock: prepared.bestBlock.number.toInt(),
+        specVersion: prepared.runtimeSpecNumber,
+        transactionVersion: prepared.transactionFormatNumber,
+        nonce: prepared.nonce.toString(),
+      );
+      throw CitizenTransactionRejected(code);
     }
     return (nonce: prepared.nonce, completed: completed);
   }

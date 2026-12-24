@@ -1,3 +1,4 @@
+import 'package:citizen_system/format.dart';
 // 管理零钱包、充值和提现，以及清算余额和银行 HTTPS 调用。
 
 import 'dart:async';
@@ -1048,6 +1049,7 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
                 TextField(
                   autofocus: true,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [const ThousandSeparatorFormatter()],
                   decoration: const InputDecoration(labelText: '收款金额（元）'),
                   onChanged: (text) => update(() => amount = parseFen(text)),
                 ),
@@ -1747,6 +1749,7 @@ class _DepositPageState extends State<DepositPage> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: [const ThousandSeparatorFormatter()],
               decoration: InputDecoration(
                 labelText: widget.opening
                     ? "首次充值金额（元，可选）"
@@ -1955,6 +1958,7 @@ class _WithdrawPageState extends State<WithdrawPage> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: [const ThousandSeparatorFormatter()],
               decoration: InputDecoration(
                 labelText: Language.of(context).walletWithdrawalAmountYuan,
                 hintText: Language.of(context).uiForExample2158,

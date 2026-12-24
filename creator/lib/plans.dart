@@ -649,7 +649,7 @@ class _CreatorTierCard extends StatelessWidget {
       BillingPeriod.yearly => '年',
     };
     final label = has
-        ? '$short ${formatFen(BigInt.from(fen), group: false, trimZeros: true)} 元'
+        ? '$short ${formatFen(BigInt.from(fen), group: true, trimZeros: true)} 元'
         : '$short 未设';
     return Container(
       padding: EdgeInsets.symmetric(
@@ -692,7 +692,7 @@ class _TierEditorState extends State<_TierEditor> {
         text: switch (widget.tier?.prices[period]) {
           final int price => formatFen(
             BigInt.from(price),
-            group: false,
+            group: true,
             trimZeros: true,
           ),
           _ => '',
@@ -882,7 +882,7 @@ class _TierEditorState extends State<_TierEditor> {
                 decimal: true,
               ),
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                const ThousandSeparatorFormatter(),
               ],
               decoration: InputDecoration(
                 suffixText: Language.of(context).uiYuan547,

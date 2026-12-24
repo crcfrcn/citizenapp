@@ -1,3 +1,4 @@
+import 'package:citizen_system/format.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 // 构造跨业务页面，分派扫码结果和对应跳转。
 
@@ -435,6 +436,7 @@ Future<void> _payAccount(
               autofocus: true,
               decoration: const InputDecoration(labelText: '付款金额（元）'),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [const ThousandSeparatorFormatter()],
               onChanged: (text) => input = text,
             ),
           ]),

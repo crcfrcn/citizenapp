@@ -2,6 +2,8 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:citizen_system/sdk.dart';
@@ -25,6 +27,57 @@ class AppLog {
     'CITIZENAPP_DIAGNOSTICS',
     defaultValue: false,
   );
+
+  /// 正式包持久保存最近失败，日志异常单独报告，不覆盖业务首错。
+  static Future<void> transactionFailure({
+    required String executionId,
+    required String stage,
+    required String code,
+    int? elapsedMs,
+    String? sdkCode,
+    String? sdkStage,
+    int? preparedBlock,
+    int? specVersion,
+    int? transactionVersion,
+    String? nonce,
+  }) async {
+    const codes = {'sender_balance_zero', 'invalid_payment', 'invalid_stale',
+      'invalid_future', 'invalid_bad_proof', 'invalid_call',
+      'invalid_ancient_birth_block', 'invalid_exhausts_resources',
+      'invalid_bad_mandatory', 'invalid_mandatory_dispatch', 'invalid_other',
+      'execution_failed', 'finalized_ancestry_pending', 'usurped', 'signature_response_failed', 'signature_consume_failed'};
+    final custom = RegExp(r'^invalid_custom_(0|[1-9][0-9]{0,2})$').firstMatch(code);
+    final safe = codes.contains(code) || (custom != null && int.parse(custom.group(1)!) <= 255)
+        ? code : 'invalid_other';
+    final reference = crypto.sha256.convert(utf8.encode(executionId)).toString().substring(0, 12);
+    final event = jsonEncode({'at_ms': DateTime.now().millisecondsSinceEpoch,
+      'execution_ref': reference, 'stage': {'validation', 'execution', 'response_preflight', 'session_consume', 'receipt_verification'}.contains(stage) ? stage : 'unknown',
+      'code': safe, if (elapsedMs != null && elapsedMs >= 0) 'elapsed_ms': elapsedMs,
+      if (sdkCode != null && CitizenSdkErrorCode.values.any((value) => value.name == sdkCode)) 'sdk_code': sdkCode,
+      if (sdkStage != null && CitizenSdkFailureStage.values.any((value) => value.name == sdkStage)) 'sdk_stage': sdkStage,
+      if (preparedBlock != null) 'prepared_block': preparedBlock,
+      if (specVersion != null) 'spec_version': specVersion,
+      if (transactionVersion != null) 'transaction_version': transactionVersion,
+      if (nonce != null && RegExp(r'^\d{1,20}$').hasMatch(nonce)) 'nonce': nonce});
+    debugPrintSynchronously('[CitizenTransaction] $event');
+    _transactionTail = _transactionTail.then((_) async {
+      try {
+        final dir = await getApplicationSupportDirectory();
+        final file = File('${dir.path}/citizen_transaction_failures.jsonl');
+        final lines = await file.exists() ? await file.readAsLines() : <String>[];
+        final cutoff = DateTime.now().subtract(const Duration(days: 7)).millisecondsSinceEpoch;
+        final kept = lines.where((line) {
+          try { return (jsonDecode(line)['at_ms'] as int) >= cutoff; } catch (_) { return false; }
+        }).toList();
+        kept.add(event);
+        await file.writeAsString('${kept.skip(kept.length > 100 ? kept.length - 100 : 0).join('\n')}\n', flush: true);
+      } catch (_) {
+        debugPrintSynchronously('[CitizenTransaction] stage=log_write code=log_write_failed execution_ref=$reference');
+      }
+    });
+    await _transactionTail;
+  }
+  static Future<void> _transactionTail = Future<void>.value();
 
   static File? _diagFile;
   static bool _diagResolved = false;

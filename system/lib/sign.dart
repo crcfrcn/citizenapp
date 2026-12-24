@@ -25,6 +25,7 @@ Future<String?> showCitizenSdkQrResponse(
   BuildContext context, {
   required String request,
   required BigInt expiresAt,
+  String? executionId,
 }) async {
   final qr = context.read<CitizenSdk>();
   final document = await qr.parseQr(request);
@@ -42,6 +43,7 @@ Future<String?> showCitizenSdkQrResponse(
         request: document,
         requestData: document.canonicalText,
         qr: qr,
+        executionId: executionId,
       ),
     ),
   );
@@ -274,9 +276,11 @@ class QrSignSessionPage extends StatefulWidget {
     this.qr,
     this.scanResponse,
     this.responseValidator,
+    this.executionId,
   });
 
   /// 仅用于测试注入同一SDK端口和原扫码路由；生产仍使用根实例与原扫码页面。 / It is only used to test the injection of the same SDK port and the original scanning route; the production still uses the root instance and the original scanning page.
+  final String? executionId;
   final CitizenSdk? qr;
   final Future<CitizenQrScanResult?> Function(BuildContext)? scanResponse;
 
@@ -354,6 +358,11 @@ class _QrSignSessionPageState extends State<QrSignSessionPage> {
       }
       Navigator.of(context).pop(response);
     } on CitizenSdkException catch (e) {
+      if (widget.executionId case final executionId?) {
+        await AppLog.transactionFailure(executionId: executionId,
+          stage: 'response_preflight', code: 'signature_response_failed',
+          sdkCode: e.code.name, sdkStage: e.stage.name);
+      }
       if (!mounted) {
         return;
       }

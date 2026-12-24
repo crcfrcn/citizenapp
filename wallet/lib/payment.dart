@@ -1,3 +1,4 @@
+import 'package:citizen_system/format.dart';
 // 处理扫码链下付款、付款意图编码和提交结果。
 
 import 'dart:convert';
@@ -111,7 +112,7 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
   @override
   void initState() {
     super.initState();
-    _amountCtrl.text = widget.initialAmountYuan ?? '';
+    _amountCtrl.text = groupAmountInput(widget.initialAmountYuan ?? '') ?? '';
     _loadPrerequisites();
   }
 
@@ -494,6 +495,7 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
                 widget.initialAmountYuan == null ||
                 widget.initialAmountYuan!.isEmpty,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [const ThousandSeparatorFormatter()],
             decoration: InputDecoration(
               labelText: Language.of(context).walletAmountYuan,
               border: OutlineInputBorder(),

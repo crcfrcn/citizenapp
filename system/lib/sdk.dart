@@ -4610,6 +4610,28 @@ final class _ChainSync {
   }
 }
 
+/// 交易池拒绝保留固定类型，页面可按原因显示，不能伪装成扫码失败。
+final class CitizenTransactionReceiptPending implements Exception {
+  const CitizenTransactionReceiptPending(this.executionId);
+  final String executionId;
+  @override
+  String toString() => '交易已提交，最终回执待核验；请勿重复提交';
+}
+
+final class CitizenTransactionRejected implements Exception {
+  CitizenTransactionRejected(this.code);
+  final String code;
+  @override
+  String toString() => switch (code) {
+    'sender_balance_zero' => '新钱包链上自由余额为零，不满足发送账户准入条件（sender_balance_zero）',
+    'invalid_payment' => '交易付款校验失败（invalid_payment）',
+    'invalid_stale' => '交易 nonce 已失效（invalid_stale）',
+    'invalid_future' => '交易 nonce 超前（invalid_future）',
+    'invalid_bad_proof' => '交易证明校验失败（invalid_bad_proof）',
+    _ => '交易被拒绝（$code）',
+  };
+}
+
 Future<CitizenTransactionExecutionCompleted?> completeCitizenTransaction(
   CitizenTransactionExecution started, {
   required Future<String?> Function(CitizenTransactionExternalSigningPending)

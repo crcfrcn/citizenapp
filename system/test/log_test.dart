@@ -1,12 +1,52 @@
 // 验证日志输出、过滤和保留规则。
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:citizen_system/log.dart';
+import 'package:citizen_system/sdk.dart' show CitizenTransactionReceiptPending;
 import 'package:flutter_test/flutter_test.dart';
 
 // 验证资料和提案日志只包含闭集结果、版本及固定失败阶段。 / Verification materials and proposal logs only contain closed set results, versions and fixed failure stages.
 
 void main() {
+  test('回执网络中断显示已提交待核验并保留原执行 ID', () {
+    const pending = CitizenTransactionReceiptPending('original-execution');
+    expect(pending.executionId, 'original-execution');
+    expect(pending.toString(), contains('交易已提交'));
+    expect(pending.toString(), contains('待核验'));
+    expect(pending.toString(), isNot(contains('交易失败')));
+  });
+
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('交易首错持久化并保留脱敏引用，日志失败不替换业务错误', () async {
+    final directory = await Directory.systemTemp.createTemp('transaction-log-test-');
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel, (_) async => directory.path);
+    try {
+      await AppLog.transactionFailure(executionId: 'synthetic-execution-id',
+        stage: 'validation', code: 'sender_balance_zero', preparedBlock: 1684,
+        specVersion: 15, transactionVersion: 14, nonce: '0', elapsedMs: 10);
+      final file = File('${directory.path}/citizen_transaction_failures.jsonl');
+      final rows = await file.readAsLines();
+      final entry = jsonDecode(rows.single) as Map;
+      expect(entry['code'], 'sender_balance_zero');
+      expect(entry['prepared_block'], 1684);
+      expect(entry['execution_ref'], matches(RegExp(r'^[a-f0-9]{12}$')));
+      expect(rows.single, isNot(contains('synthetic-execution-id')));
+      await AppLog.transactionFailure(executionId: 'synthetic-execution-id',
+        stage: 'session_consume', code: 'private arbitrary text');
+      final updated = (await file.readAsLines()).map((line) => jsonDecode(line) as Map).toList();
+      expect(updated.first['code'], 'sender_balance_zero');
+      expect(updated.last['code'], 'invalid_other');
+    } finally {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('钱包找回 401 保留服务端闭集错误码', () {
     final lines = <String>[];
     runZoned(
