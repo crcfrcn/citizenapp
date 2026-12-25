@@ -1,6 +1,12 @@
 import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 // 验证当前用户、公开绑定及按CID持久归属。 / Verify the current user, public binding and persistent attribution according to CID.
 
+import 'dart:io';
+import 'package:flutter/widgets.dart';
+import 'package:citizen_chain/service.dart';
+import 'package:citizen_user/user.dart' show MyIdService, BindingRecovery,
+    IdentityBadgeSnapshotStore, FinalizedIdentityResolver, SquareSessionProvider,
+    CitizenIdentityTransaction, SelfRebindAuthorizationContext, AppBindingReceipt;
 import 'package:citizen_system/security.dart';
 import 'package:citizen_user/user.dart'
     show
@@ -14,7 +20,7 @@ import 'dart:typed_data';
 import 'package:citizen_system/sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:citizen_user/user.dart'
-    show CurrentUserContext, IdentityBinding;
+    show CurrentUserContext, IdentityBinding, reboundWalletOrder;
 import 'package:citizen_user/user.dart' show IdentityBadgeSnapshot;
 import 'dart:convert';
 import 'package:citizen_storage/user.dart';
@@ -345,7 +351,369 @@ IdentityBinding binding(String cid, String account) => IdentityBinding(
   accountId: account,
 );
 
+class _Catalog extends Fake implements CitizenSdk {
+  final ids = [_hotId, _coldId, '0x${'cc' * 32}'];
+  BigInt revision = BigInt.one;
+  int writes = 0;
+  CitizenWalletState get state => CitizenWalletState(
+    initializationState: CitizenWalletInitializationState.ready,
+    cleanupPending: false,
+    revision: revision,
+    hotProfile: null,
+    accounts: ids
+        .map((id) => _account(id, CitizenWalletSignMode.cold))
+        .toList(),
+  );
+  @override
+  CitizenSdkOperation<CitizenWalletState> getWalletState() =>
+      testCitizenOperation(() => state);
+  @override
+  CitizenSdkOperation<CitizenWalletState> reorderAccounts({
+    required BigInt expectedRevision,
+    required List<String> accountIds,
+  }) => testCitizenOperation(() {
+    if (revision != expectedRevision) throw StateError('版本冲突');
+    ids
+      ..clear()
+      ..addAll(accountIds);
+    revision += BigInt.one;
+    writes++;
+    return state;
+  });
+}
+
+class _FinalChain extends Fake implements CitizenIdentityChainReader {
+  @override
+  Future<CitizenBindingChainSnapshot?> readBindingByCidNumber(
+    String cid, {
+    CitizenBlockRef? at,
+    CitizenRuntimeContext? runtime,
+  }) async => (await readByCidNumber(cid, at: at))?.binding;
+  bool online = false;
+  List<String> backups = [];
+  @override
+  Future<CitizenIdentityChainSnapshot?> readByCidNumber(
+    String cid, {
+    CitizenBlockRef? at,
+  }) async {
+    if (!online) throw StateError('断网');
+    final bytes = citizenAccountIdBytes(_coldId);
+    return CitizenIdentityChainSnapshot(
+      cidNumber: cid,
+      accountId: bytes,
+      votingIdentity: null,
+      binding: CitizenBindingChainSnapshot(
+        cidNumber: cid,
+        accountId: bytes,
+        backups: backups.map(citizenAccountIdBytes).toList(),
+        block: at,
+      ),
+    );
+  }
+
+  @override
+  Future<CitizenIdentityChainSnapshot?> readByAccountId(
+    String id, {
+    CitizenBlockRef? at,
+  }) async => null;
+}
+
+class _Session extends Fake implements SquareSessionProvider {
+  @override
+  void invalidateAccount(String id) {}
+}
+
+class _Resolver extends Fake implements FinalizedIdentityResolver {}
+
+class _Tx extends CitizenIdentityTransaction {
+  _Tx(this.backups);
+  final List<String> backups;
+  int calls = 0;
+
+  @override
+  Future<SelfRebindAuthorizationContext> fetchSelfRebindAuthorizationContext(
+    String cidNumber,
+  ) async => SelfRebindAuthorizationContext(
+    genesisHash: Uint8List.fromList(List.filled(32, 17)),
+    currentAccountId: _hotId,
+    backups: backups,
+    expiresAt: BigInt.from(1800000000),
+  );
+
+  @override
+  Future<({String txHash, int usedNonce, String blockHash})>
+  selfRebindCidAccount({
+    required String cidNumber,
+    required String newAccountId,
+    required String currentAccountId,
+    required SelfRebindAuthorizationContext context,
+    required Uint8List currentAccountSignature,
+    int slot = 0,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending)
+    externalSigning,
+  }) async {
+    calls++;
+    return (txHash: 'tx', blockHash: 'block', usedNonce: 0);
+  }
+
+  @override
+  Future<AppBindingReceipt> dualRebind({
+    required String cidNumber,
+    required SelfRebindAuthorizationContext binding,
+    required int slot,
+    required String submitter,
+    required String newAccountId,
+    required Uint8List otherSignature,
+    required Future<String?> Function(CitizenTransactionExternalSigningPending)
+    externalSigning,
+  }) async {
+    calls++;
+    return (txHash: 'tx', blockHash: 'block', signer: submitter);
+  }
+}
+
+class _Badges extends IdentityBadgeSnapshotStore {
+  final facts = <String, String?>{};
+  @override
+  Future<IdentityBadgeSnapshot?> readForAccountId(String id) async => null;
+  @override
+  Future<void> writeVerified({
+    required String accountId,
+    required CitizenIdentityChainSnapshot? identity,
+    required bool Function() isCurrent,
+  }) async {
+    if (!isCurrent()) throw StateError('旧快照');
+    facts[accountId] = identity?.cidNumber;
+  }
+}
+
 void suite82() {
+  for (final mode in ['注册局', '新旧账户', '双签', '旧单']) {
+    for (final scenario in [
+      '正常',
+      '手动调序',
+      if (mode != '旧单') '已切换',
+      if (mode != '旧单') '直接确认',
+    ]) {
+      final manual = scenario == '手动调序';
+      testWidgets('$mode 换绑恢复，$scenario，重复通知不重排', (tester) async {
+        await tester.pumpWidget(const SizedBox());
+        final context = tester.element(find.byType(SizedBox));
+        await tester.runAsync(() async {
+          final dir = Directory.systemTemp.createTempSync('rebind-test-');
+          addTearDown(() => dir.deleteSync(recursive: true));
+          final records = SystemProtectedRecordStore(
+            'registration.json',
+            directory: () async => dir.resolveSymbolicLinks(),
+          );
+          final catalog = _Catalog(), chain = _FinalChain(), badges = _Badges();
+          final genesis = '0x${'11' * 32}';
+          final network = CitizenNetwork.fromConfiguration(
+            'CN',
+            Uint8List.fromList(
+              utf8.encode(
+                jsonEncode({
+                  'id': 'fixture-chain',
+                  'properties': {'genesisHash': genesis},
+                }),
+              ),
+            ),
+          );
+          final security = AccountSecurityService(
+            getWalletState: catalog.getWalletState,
+            removeOffbankBalances: (_) async {},
+            clearOffbankBinding: (_) async {},
+            blobStore: _Records(),
+            mlsDeviceRegistrar: _registerNothing,
+            coldMlsDeviceBindingSigner: _rejectColdBinding,
+          );
+          addTearDown(security.dispose);
+          await security.activateIdentityBinding(
+            genesisHash: genesis,
+            chainId: network.chainId,
+            cidNumber: 'CID-A',
+            accountId: _hotId,
+            finalizedAccounts: [_hotId],
+          );
+          if (mode == '双签') {
+            catalog.ids.add('0x${'dd' * 32}');
+            chain.backups = catalog.ids.skip(2).toList();
+          }
+          final tx = _Tx(chain.backups);
+          var chats = 0;
+          MyIdService open() => MyIdService(
+            wallet: catalog,
+            registrationNetwork: network,
+            bindingReader: chain,
+            bindingReportStore: records,
+            badgeSnapshotStore: badges,
+            accountSecurity: security,
+            identityTransaction: tx,
+            identityResolver: _Resolver(),
+            payloadSigner: (id, bytes, action, ctx) async => Uint8List(64),
+            sessionProvider: _Session(),
+            currentUserContext: CurrentUserContext(
+              wallet: catalog,
+              accountSecurity: security,
+            ),
+            getFinalizedHead: () async => CitizenBlockRef(
+              hash: genesis,
+              number: BigInt.one,
+              finality: CitizenBlockFinality.finalized,
+            ),
+            onChatBindingChanged: (binding, {required existingOnly}) async {
+              chats++;
+            },
+          );
+          final app = open();
+          final immediate = scenario == '直接确认';
+          chain.online = immediate;
+          if (mode == '旧单') {
+            chain.online = true;
+            await app.repairPreviousBinding((cid, address) async {
+              expect(cid, 'CID-A');
+              expect(address, 'cold-cc58');
+              return !manual;
+            });
+            expect(tx.calls, 0);
+            expect(catalog.ids.first, manual ? _hotId : _coldId);
+            expect(catalog.writes, manual ? 0 : 1);
+            expect(badges.facts, {_hotId: null, _coldId: 'CID-A'});
+            expect(
+              await security.readIdentityBindingForAccountId(_hotId),
+              isNull,
+            );
+            expect(
+              (await security.readIdentityBindingForAccountId(
+                _coldId,
+              ))?.cidNumber,
+              'CID-A',
+            );
+            return;
+          }
+          if (mode == '注册局') {
+            await app.observeRegistryChange(
+              genesis,
+              'CID-A',
+              [_hotId],
+              0,
+              _coldId,
+              catalog.state,
+            );
+            await app.resumeBindingChanges();
+          } else {
+            final proof = await tx.fetchSelfRebindAuthorizationContext('CID-A');
+            final action = mode == '双签'
+                ? app.submitDualRebind(context, 'CID-A', 0, _coldId, (
+                    binding: proof,
+                    submitter: proof.backups.first,
+                    signature: Uint8List(64),
+                  ))
+                : app.rebindCidTo(
+                    buildContext: null,
+                    cidNumber: 'CID-A',
+                    newAccountId: _coldId,
+                  );
+            if (immediate) {
+              await action;
+            } else {
+              await expectLater(
+                action,
+                throwsA(isA<StateError>().having((e) => e.message, '断网', '断网')),
+              );
+            }
+          }
+          expect(catalog.writes, immediate ? 1 : 0);
+          expect(
+            (await records.readAll()).length,
+            immediate
+                ? 0
+                : mode == '注册局'
+                ? 1
+                : 2,
+          );
+          if (scenario == '已切换') {
+            catalog.ids
+              ..remove(_coldId)
+              ..insert(0, _coldId);
+            catalog.revision += BigInt.one;
+          }
+          final other = catalog.ids.last;
+          if (manual) {
+            catalog.ids
+              ..removeLast()
+              ..insert(0, other);
+            catalog.revision += BigInt.one;
+          }
+          chain.online = true;
+          final restarted = open();
+          await restarted.resumeBindingChanges();
+          await restarted.resumeBindingChanges(force: true);
+          expect(tx.calls, mode == '注册局' ? 0 : 1);
+          expect(
+            (await records.readAll()).keys.where(
+              (k) => k.startsWith('identity-change:'),
+            ),
+            isEmpty,
+          );
+          expect(catalog.ids.first, manual ? other : _coldId);
+          expect(catalog.writes, manual || scenario == '已切换' ? 0 : 1);
+          expect(chats, manual ? 0 : 1);
+          expect(badges.facts, {_hotId: null, _coldId: 'CID-A'});
+          expect(
+            (await security.readIdentityBindingForCid('CID-A'))?.walletAccounts,
+            [_coldId, ...chain.backups],
+          );
+          expect(
+            await security.readIdentityBindingForAccountId(_hotId),
+            isNull,
+          );
+        });
+      });
+    }
+  }
+  test('换绑只在首位及目录版本均未变时移动新主账户，其他钱包相对顺序不变', () {
+    final original = BigInt.from(4);
+    final changed = BigInt.from(5);
+    const order = ['A', 'B', 'C', 'D'];
+    expect(reboundWalletOrder(order, 'A', 'C', original, original), [
+      'C',
+      'A',
+      'B',
+      'D',
+    ]);
+    expect(reboundWalletOrder(order, 'A', 'C', original, changed), isNull);
+    expect(
+      reboundWalletOrder(['B', 'A', 'C'], 'A', 'C', original, original),
+      isNull,
+    );
+    expect(
+      reboundWalletOrder(['C', 'A', 'B'], 'A', 'C', original, changed),
+      isNull,
+    );
+    expect(reboundWalletOrder(order, 'A', 'C', null, original), isNull);
+    expect(reboundWalletOrder(order, 'B', 'C', original, original), isNull);
+    expect(reboundWalletOrder(order, 'A', 'X', original, original), isNull);
+    expect(order, ['A', 'B', 'C', 'D']);
+  });
+
+  test('换绑后重开只认新账户，副账户变更持久化且不影响其他用户', () async {
+    final storage = _Records();
+    final store = PublicIdentityStore(storage);
+    final a = '0x${'11' * 32}', b = '0x${'22' * 32}', c = '0x${'33' * 32}';
+    final d = '0x${'44' * 32}', e = '0x${'55' * 32}';
+    await store.activate(binding('CID-A', a), finalizedAccounts: [a, d, e]);
+    await store.activate(binding('CID-B', b), finalizedAccounts: [b]);
+    await store.activate(binding('CID-A', c), finalizedAccounts: [c, d, e]);
+    final reopened = PublicIdentityStore(storage);
+    expect(await reopened.readForAccountId(a), isNull);
+    expect((await reopened.readForAccountId(c))?.walletAccounts, [c, d, e]);
+    await reopened.activate(binding('CID-A', c), finalizedAccounts: [c, a, e]);
+    expect((await store.readForCid('CID-A'))?.walletAccounts, [c, a, e]);
+    expect((await store.readForAccountId(b))?.walletAccounts, [b]);
+    expect(await store.readForAccountId(a), isNull);
+  });
+
   test('公开绑定严格拒绝多余字段、无效CID和非规范账户', () {
     final current = binding('CID-A', '0x${'22' * 32}');
     expect(

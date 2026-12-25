@@ -635,7 +635,11 @@ class SquareSessionProvider implements MembershipSessionProvider {
     IdentityBinding? binding;
     try {
       final current = await _currentUser.resolve();
-      if (current?.accountId == accountId) binding = current?.binding;
+      if (current?.accountId == accountId) {
+        // 已核实解绑的旧钱包不能从延迟的服务端名单重新激活原 CID。
+        if (current!.isUnregistered) return null;
+        binding = current.binding;
+      }
     } on FormatException {
       if (!recover) rethrow;
     }

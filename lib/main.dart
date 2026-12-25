@@ -890,6 +890,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
       if (!_closing) {
         await widget.transactionHistory.start();
         await _chainData.start();
+        unawaited(widget.identityService?.resumeBindingChanges(force: true));
       }
     } on Object {
       // 原生安全诊断归SDK；App不记录可能含业务数据的异常原文。 / Native security diagnosis belongs to SDK; the App does not record the abnormal original text that may contain business data.
@@ -983,6 +984,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
         widget.currentUserContext.invalidate();
       } else if (event is CitizenSdkFinalizedBlockChanged) {
         _topupUpdates.onFinalized(event.finalized.number);
+        unawaited(widget.identityService?.resumeBindingChanges());
       }
     });
     _chainStartup = _startChain();
@@ -993,6 +995,7 @@ class _CitizenAppState extends State<CitizenApp> with WidgetsBindingObserver {
     // 系统授权造成的短暂 inactive 不终止同步；真正退后台才使迟到读取失效。 / The short-term inactive caused by system authorization does not terminate the synchronization; the real exit to the background will invalidate the late reading.
     if (state == AppLifecycleState.resumed) {
       _chainData.setForeground(true);
+      unawaited(widget.identityService?.resumeBindingChanges(force: true));
       unawaited(_refreshTopupNotify());
       _topupUpdates.setForeground(true);
       widget.transactionHistory.setForeground(true);

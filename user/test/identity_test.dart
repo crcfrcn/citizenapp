@@ -5898,6 +5898,7 @@ void suite85() {
     await service.refreshFinalizedState();
     final revision = wallet.revision.value;
     expect(wallet.identityNotifications, 2);
+    expect(wallet.activeBinding?.walletAccounts, [nextAccount]);
     expect(sessions.invalidatedAccounts, [identity.accountId]);
     await service.refreshFinalizedState();
     expect(wallet.revision.value, revision);
@@ -6886,8 +6887,9 @@ class _FakeWalletManager extends TestWalletReads
     ));
     activeBinding = IdentityBinding(
       genesisHash: genesisHash,
+      chainId: chainId,
       cidNumber: cidNumber,
-
+      walletAccounts: finalizedAccounts.isEmpty ? null : List.unmodifiable(finalizedAccounts),
       accountId: accountId,
     );
   }
@@ -6944,6 +6946,7 @@ class _NotifyingWalletManager extends _FakeWalletManager {
   }) async {
     await super.activateIdentityBinding(
       genesisHash: genesisHash,
+      chainId: chainId,
       cidNumber: cidNumber,
 
       accountId: accountId,

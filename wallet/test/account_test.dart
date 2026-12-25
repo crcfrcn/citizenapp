@@ -463,6 +463,8 @@ void suite23() {
       isTrue,
     );
     expect(state.activeWalletIndex, 0);
+    expect(find.text('默认主账户 · 钱包不在本机'), findsNothing);
+    expect(state.defaultAccount?.accountId, state.accounts.first.accountId);
     expect(_scenario.calls, isNot(contains('setActiveWallet')));
     expect(find.byType(QrSignSessionPage), findsNothing);
   });

@@ -1,5 +1,4 @@
 import 'package:citizen_system/format.dart';
-import 'package:flutter/foundation.dart' show listEquals;
 // 构造跨业务页面，分派扫码结果和对应跳转。
 
 import 'package:citizen_personal/chain.dart';
@@ -24,7 +23,7 @@ import 'package:citizen_citizen/page.dart'
     show GovernanceNavigation, InstitutionPayment;
 import 'package:citizen_citizen/proposal.dart' show MultisigProposalDetailPage;
 import 'package:citizen_user/user.dart'
-    show CurrentUserContext, MyIdPage, MyIdService, RegistrationCoordinator;
+    show BindingRecovery, CurrentUserContext, MyIdPage, MyIdService, RegistrationCoordinator;
 import 'package:citizen_user/user.dart' show ContactBookPage;
 import 'package:citizen_system/security.dart';
 
@@ -32,7 +31,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:citizen_chat/chat.dart';
 import 'package:citizen_system/scan.dart';
 import 'package:citizen_system/sign.dart'
     show
@@ -41,9 +39,6 @@ import 'package:citizen_system/sign.dart'
 import 'dart:math' show Random;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:citizen_system/qr.dart';
-import 'package:citizen_chain/service.dart';
-import 'package:citizen_user/user.dart' show AccountSecurityService;
-import 'package:citizen_user/user.dart' show IdentityBinding;
 import 'package:citizen_wallet/payment.dart' show proceedOffbankPayment;
 import 'package:citizen_system/theme.dart';
 import 'package:language/language.dart';
@@ -630,6 +625,9 @@ Future<void> _dispatchSignRequest(
       _snack(context, '此签名请求的账户不在本机');
       return;
     }
+    final before = request.action == CitizenQrActions.citizenRebind &&
+        request.signerAccountId == null ? await sdk.getWalletState().result : null;
+    if (!context.mounted) return;
     final result = await showQrSigningReview(
       context,
       request: request,
@@ -638,33 +636,18 @@ Future<void> _dispatchSignRequest(
     if (result == null || !context.mounted) {
       return;
     }
-    // 换绑仍按原流程等待finalized绑定；扫码审阅和签名已统一，不建立另一套签名实现。
-    // Preserve finalized binding observation after the common signing flow.
-    if (request.action == CitizenQrActions.citizenRebind &&
-        request.signerAccountId == null) {
-      final response = await sdk.parseQr(result.signed.canonicalText);
+    // 注册局可以代办。是否切换只取决于最终块中的完整名单和本机钱包版本。
+    if (before != null) {
       final fields = result.review.decoded?.fields;
-      if (context.mounted &&
-          response.currentAccountSignature != null &&
-          fields != null) {
-        unawaited(
-          _completeRegistryBinding(
-            chain: sdk,
-            accountSecurity: context.read<AccountSecurityService>(),
-            chatRuntime: context.read<ChatRuntime>(),
-            target: IdentityBinding(
-              genesisHash: fields['genesis_hash']!,
-              cidNumber: fields['cid_number']!,
-              accountId: result.accountId,
-            ),
-            expectedAccounts: [
-              fields['account_id']!,
-              ...?fields['backup_accounts']?.split(' / '),
-            ]..[int.parse(fields['slot']!) - 1] = result.accountId,
-            expiresAt: request.expiresAt!,
-          ),
-        );
-      }
+      if (fields == null) throw const AccountSecurityException('缺少换绑审阅信息');
+      await context.read<MyIdService>().observeRegistryChange(
+        fields['genesis_hash']!,
+        fields['cid_number']!,
+        [fields['account_id']!, ...?fields['backup_accounts']?.split(' / ')],
+        int.parse(fields['slot']!) - 1,
+        result.accountId,
+        before,
+      );
     }
     if (!context.mounted) {
       return;
@@ -689,47 +672,6 @@ Future<void> _dispatchSignRequest(
     if (context.mounted) {
       _snack(context, '扫码签名失败，请重新扫描');
     }
-  }
-}
-
-Future<void> _completeRegistryBinding({
-  required CitizenSdk chain,
-  required AccountSecurityService accountSecurity,
-  required ChatRuntime chatRuntime,
-  required IdentityBinding target,
-  required List<String> expectedAccounts,
-  required int expiresAt,
-}) async {
-  final reader = CitizenIdentityChainReader(chain: chain);
-  while (DateTime.now().millisecondsSinceEpoch ~/ 1000 <= expiresAt + 600) {
-    try {
-      final current = await reader.readBindingByCidNumber(target.cidNumber);
-      if (current != null &&
-          expectedAccounts.contains(target.accountId) &&
-          listEquals(
-            current.accounts.map(citizenAccountIdFromBytes).toList(),
-            expectedAccounts,
-          )) {
-        await accountSecurity.activateIdentityBinding(
-          genesisHash: target.genesisHash,
-          cidNumber: target.cidNumber,
-          finalizedAccounts: expectedAccounts,
-          accountId: target.accountId,
-        );
-        await chatRuntime.convergeFinalizedBinding(
-          ChatBinding(
-            bindingScope: target.genesisHash,
-            userId: target.cidNumber,
-            accountId: target.accountId,
-          ),
-        );
-        accountSecurity.notifyIdentityBindingChanged();
-        return;
-      }
-    } catch (_) {
-      // 链暂不可用时继续等待；不猜测生效、不回退绑定或清除所属私有数据。 / Continue to wait when the chain is temporarily unavailable; do not guess to take effect, do not return the binding or clear the private data to which it belongs.
-    }
-    await Future<void>.delayed(const Duration(seconds: 5));
   }
 }
 

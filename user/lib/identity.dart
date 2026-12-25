@@ -103,6 +103,80 @@ class MyIdSync {
   final MyIdState state;
 }
 
+/// 自动换绑仅能修改发起时未被重新排序的目录。
+List<String>? reboundWalletOrder(
+  List<String> ids,
+  String old,
+  String target,
+  BigInt? original,
+  BigInt current,
+) {
+  if (original != current ||
+      ids.isEmpty ||
+      ids.first != old ||
+      old == target ||
+      !ids.contains(target)) {
+    return null;
+  }
+  return [target, ...ids.where((id) => id != target)];
+}
+
+extension BindingRecovery on MyIdService {
+  Future<void> repairPreviousBinding(
+    Future<bool?> Function(String, String) select,
+  ) => _repairPreviousChange(select);
+
+  Future<void> observeRegistryChange(
+    String genesis,
+    String cid,
+    List<String> old,
+    int slot,
+    String target,
+    CitizenWalletState before,
+  ) async {
+    if ((old.length != 1 && old.length != 3) ||
+        old.toSet().length != old.length ||
+        !old.every(isCitizenAccountId) ||
+        slot < 0 ||
+        slot >= old.length ||
+        old.contains(target)) {
+      throw const AccountSecurityException('换绑账户或位置不正确');
+    }
+    MyIdService._requireBindingWallet(before, target, slot);
+    // 注册局仍需收到签名后才能提交，下一最终块开始回查。
+    await _stage(genesis, cid, old, slot, target, before);
+  }
+
+  Future<void> resumeBindingChanges({bool force = false}) async {
+    final network = _registrationNetwork;
+    if (network == null || _checkingChanges || (!force && !_pendingChanges)) {
+      return;
+    }
+    _checkingChanges = true;
+    try {
+      _pendingChanges = false;
+      final records = await _bindingReportStore.readAll();
+      final prefix = _changeKey(network.genesisHash, '');
+      for (final entry in records.entries) {
+        if (!entry.key.startsWith(prefix)) continue;
+        if (_submittingChanges.contains(entry.value)) {
+          _pendingChanges = true;
+          continue;
+        }
+        try {
+          await _applyChange(entry.value);
+        } on Object {
+          _pendingChanges = true;
+        }
+      }
+    } on Object {
+      _pendingChanges = true;
+    } finally {
+      _checkingChanges = false;
+    }
+  }
+}
+
 class MyIdService {
   MyIdService({
     CitizenSdk? wallet,
@@ -124,6 +198,7 @@ class MyIdService {
     AdminDivisionStore? divisionStore,
     IdentityBadgeSnapshotStore? badgeSnapshotStore,
     CitizenIdentityTransaction? identityTransaction,
+    CitizenIdentityChainReader? bindingReader,
     DateTime Function()? nowProvider,
     int Function()? cidYearProvider,
     CitizenSdk? history,
@@ -154,7 +229,8 @@ class MyIdService {
       String response,
     )?
     consumePreparedTransactionQrResponse,
-  }) : _getWalletState =
+  }) : _walletSdk = wallet,
+       _getWalletState =
            getWalletState ??
            wallet?.getWalletState ??
            (() => throw StateError('未配置getWalletState')),
@@ -187,7 +263,7 @@ class MyIdService {
        _divisionStore = divisionStore ?? IsarAdminDivisionStore(),
        _badgeSnapshotStore = badgeSnapshotStore ?? IdentityBadgeSnapshotStore(),
        _identityResolver = identityResolver,
-       _chainReader = CitizenIdentityChainReader(
+       _chainReader = bindingReader ?? CitizenIdentityChainReader(
          chain: chain,
          getFinalizedHead: getFinalizedHead,
          getRuntimeContext: getRuntimeContext,
@@ -236,6 +312,7 @@ class MyIdService {
         );
   }
 
+  final CitizenSdk? _walletSdk;
   final CitizenSdkOperation<CitizenWalletState> Function() _getWalletState;
   final Future<Uint8List> Function(
     String accountId,
@@ -526,10 +603,10 @@ class MyIdService {
       return const MyIdState(tier: MyIdTier.visitor);
     }
     final accounts =
-        walletAccounts ??
         chainIdentity.binding?.accounts
             .map(citizenAccountIdFromBytes)
             .toList(growable: false) ??
+        walletAccounts ??
         const <String>[];
 
     if (chainIdentity.isAnonymous) {
@@ -786,26 +863,45 @@ class MyIdService {
     if (buildContext != null && !buildContext.mounted) {
       throw const AccountSecurityException('当前页面已经关闭');
     }
-    onProgress?.call('等待新钱包签名并提交');
-    final transaction = await _identityTransaction.selfRebindCidAccount(
-      cidNumber: cidNumber,
-      newAccountId: newAccount.accountId,
-      currentAccountId: currentAccountId,
-      context: context,
-      slot: slot,
-      currentAccountSignature: currentAccountSignature,
-      externalSigning: (pending) =>
-          buildContext == null || !buildContext.mounted
-          ? Future<String?>.value()
-          : _identityQr(buildContext, pending, onProgress: onProgress),
+    if (signingWallet.revision != before.revision ||
+        signingWallet.defaultAccount?.accountId != selectedAccountId) {
+      throw const AccountSecurityException('钱包顺序已变化，请重新选择');
+    }
+    final pending = await _stage(
+      target.genesisHash,
+      cidNumber,
+      context.accounts,
+      slot,
+      newAccountId,
+      before,
     );
-    await _rememberBindingReceipt(target.cidNumber, target.genesisHash, (
-      txHash: transaction.txHash,
-      blockHash: transaction.blockHash,
-      signer: newAccount.accountId,
-    ));
-    onProgress?.call('交易已确认，正在更新绑定');
-    // SDK 已用同次换绑证明提交默认目录；展示不能先于该真实提交接管。 / The SDK has submitted the default directory with the same binding certificate; the display cannot be taken over before the real submission.
+    if (pending != null) _submittingChanges.add(pending);
+    try {
+      await _requireOriginalDirectory(before, pending, target.genesisHash, cidNumber);
+      onProgress?.call('等待新钱包签名并提交');
+      final transaction = await _identityTransaction.selfRebindCidAccount(
+        cidNumber: cidNumber,
+        newAccountId: newAccount.accountId,
+        currentAccountId: currentAccountId,
+        context: context,
+        slot: slot,
+        currentAccountSignature: currentAccountSignature,
+        externalSigning: (pending) =>
+            buildContext == null || !buildContext.mounted
+            ? Future<String?>.value()
+            : _identityQr(buildContext, pending, onProgress: onProgress),
+      );
+      await _rememberBindingReceipt(target.cidNumber, target.genesisHash, (
+        txHash: transaction.txHash,
+        blockHash: transaction.blockHash,
+        signer: newAccount.accountId,
+      ));
+      onProgress?.call('交易已确认，正在更新绑定');
+      if (pending != null) return await _applyChange(pending);
+    } finally {
+      if (pending != null) _submittingChanges.remove(pending);
+    }
+    // 只有只读钱包接口的调用方也必须验证实际默认账户。
     final wallet = await _getWalletState().result;
     if (slot == 0 && wallet.defaultAccount?.accountId != newAccount.accountId) {
       throw const AccountSecurityException('链上已换绑，本机默认账户尚未同步，请勿重复换绑');
@@ -1001,19 +1097,38 @@ class MyIdService {
     }
     _requireWalletsAfterRebind(wallet, current.accounts, slot, address);
     if (!context.mounted) return;
-    onProgress?.call('等待第二个钱包签名并提交');
-    final receipt = await _identityTransaction.dualRebind(
-      cidNumber: cid,
-      binding: proof.binding,
-      slot: slot,
-      submitter: proof.submitter,
-      newAccountId: address,
-      otherSignature: proof.signature,
-      externalSigning: (pending) =>
-          _identityQr(context, pending, onProgress: onProgress),
+    final genesis = '0x${_bytesToHex(current.genesisHash)}';
+    final pending = await _stage(
+      genesis,
+      cid,
+      current.accounts,
+      slot,
+      address,
+      wallet,
     );
-    onProgress?.call('交易已确认，正在更新绑定');
-    await _refreshCidBinding(cid, current.genesisHash, receipt);
+    if (pending != null) _submittingChanges.add(pending);
+    try {
+      await _requireOriginalDirectory(wallet, pending, genesis, cid);
+      onProgress?.call('等待第二个钱包签名并提交');
+      final receipt = await _identityTransaction.dualRebind(
+        cidNumber: cid,
+        binding: proof.binding,
+        slot: slot,
+        submitter: proof.submitter,
+        newAccountId: address,
+        otherSignature: proof.signature,
+        externalSigning: (pending) =>
+            _identityQr(context, pending, onProgress: onProgress),
+      );
+      onProgress?.call('交易已确认，正在更新绑定');
+      if (pending != null) {
+        await _rememberBindingReceipt(cid, genesis, receipt);
+        return await _applyChange(pending);
+      }
+      await _refreshCidBinding(cid, current.genesisHash, receipt);
+    } finally {
+      if (pending != null) _submittingChanges.remove(pending);
+    }
   }
 
   Future<String?> _identityQr(
@@ -1042,17 +1157,17 @@ class MyIdService {
     await _rememberBindingReceipt(cid, genesis, receipt);
     final wallet = await _getWalletState().result;
     final defaultId = wallet.defaultAccount?.accountId;
-    if (defaultId == null) return;
+    if (defaultId == null) throw const AccountSecurityException('当前用户已变化');
     final binding = await _chainReader.readBindingByCidNumber(cid);
     if (binding == null ||
         !binding.accounts.map(citizenAccountIdFromBytes).contains(defaultId)) {
-      return;
+      throw const AccountSecurityException('当前用户已变化');
     }
     final identity = await _chainReader.readByAccountId(
       defaultId,
       at: binding.block,
     );
-    if (identity == null) return;
+    if (identity == null) throw const AccountSecurityException('身份尚未同步');
     final latest = IdentityBinding(
       genesisHash: genesis,
       chainId: _chainIdForGenesis(genesis),
@@ -1061,6 +1176,261 @@ class MyIdService {
     );
     await _finishFinalizedBinding(latest, identity: identity);
     await _reportPendingBinding(latest);
+  }
+
+  // 旧版本没有保存发起时的目录版本。只处理当前第一钱包的历史 CID，
+  // 先确认旧账户已解绑，再由本人决定是否更改现有排序。
+  Future<void> _repairPreviousChange(
+    Future<bool?> Function(String, String) select,
+  ) async {
+    final network = _registrationNetwork;
+    if (network == null || _walletSdk == null) return;
+    final state = await _getWalletState().result;
+    final first = state.defaultAccount?.accountId;
+    if (first == null) return;
+    final known = await _accountSecurity.readIdentityBindingForAccountId(first);
+    final saved = await _badgeSnapshotStore.readForAccountId(first);
+    final cid = known?.cidNumber ?? saved?.identity?.cidNumber;
+    if (cid == null) {
+      // SDK 已换首位但本机尚未写入身份时，仅凭该账户的最终绑定恢复。
+      final actual = await _chainReader.readByAccountId(first);
+      if (actual == null || actual.binding?.accountIdText != first) return;
+      final original = await _accountSecurity.readIdentityBindingForCid(
+        actual.cidNumber,
+      );
+      if (original != null &&
+          original.accountId != first &&
+          (await _getWalletState().result).revision == state.revision) {
+        await refreshFinalizedState();
+      }
+      return;
+    }
+    if (known != null && known.genesisHash != network.genesisHash) return;
+    final key = _changeKey(network.genesisHash, cid);
+    if (await _bindingReportStore.read(key) != null) return;
+    final head = await _getFinalizedHead();
+    final binding = await _chainReader.readBindingByCidNumber(cid, at: head);
+    if (binding == null) return;
+    final ids = binding.accounts.map(citizenAccountIdFromBytes).toList();
+    if (ids.contains(first)) {
+      final cached = saved?.identity?.binding?.accounts
+          .map(citizenAccountIdFromBytes)
+          .toList();
+      if (ids.first == first &&
+          (!listEquals(known?.walletAccounts, ids) ||
+              !listEquals(cached, ids))) {
+        await refreshFinalizedState();
+      }
+      return;
+    }
+    final target = _findAccount(state, ids.first);
+    if (target == null ||
+        await _chainReader.readByAccountId(first, at: head) != null)
+      return;
+    final latest = await _getWalletState().result;
+    if (latest.revision != state.revision ||
+        latest.defaultAccount?.accountId != first)
+      return;
+    final agreed = await select(cid, target.cc58Address);
+    if (agreed == null) return;
+    if (await _bindingReportStore.read(key) != null) return;
+    final raw = await _stage(
+      network.genesisHash,
+      cid,
+      [first, ...ids.skip(1)],
+      0,
+      target.accountId,
+      state,
+      allowReorder: agreed,
+    );
+    if (raw != null) await _applyChange(raw);
+  }
+
+  String _changeKey(String genesis, String cid) =>
+      'identity-change:${_chainIdForGenesis(genesis)}:$genesis:$cid';
+
+  // 只记录公开账户及钱包版本。恢复只查最终绑定，不重发交易。
+  Future<String?> _stage(
+    String genesis,
+    String cid,
+    List<String> old,
+    int slot,
+    String target,
+    CitizenWalletState before, {
+    bool allowReorder = true,
+  }) async {
+    if (_walletSdk == null) return null;
+    final raw = jsonEncode({
+      'genesis': genesis,
+      'cid': cid,
+      'old': old,
+      'target': target,
+      'slot': slot,
+      'revision': before.revision.toString(),
+      'first': allowReorder ? before.defaultAccount?.accountId : null,
+      'created': DateTime.now().millisecondsSinceEpoch,
+    });
+    final key = _changeKey(genesis, cid);
+    final existing = await _bindingReportStore.read(key);
+    if (!await _bindingReportStore.compareAndSet(
+      key,
+      expected: existing,
+      next: raw,
+    )) {
+      throw const AccountSecurityException('换绑记录已更新，请核对身份');
+    }
+    _pendingChanges = true;
+    return raw;
+  }
+
+  // 持久化期间也可能发生手动切换。提交前再次比较，防止 SDK 按新用户的版本冻结目录。
+  Future<void> _requireOriginalDirectory(
+    CitizenWalletState before,
+    String? pending,
+    String genesis,
+    String cid,
+  ) async {
+    final now = await _getWalletState().result;
+    if (now.revision == before.revision &&
+        now.defaultAccount?.accountId == before.defaultAccount?.accountId) {
+      return;
+    }
+    if (pending != null) {
+      await _bindingReportStore.compareAndSet(
+        _changeKey(genesis, cid),
+        expected: pending,
+        next: null,
+      );
+    }
+    throw const AccountSecurityException('钱包顺序已变化，请重新选择');
+  }
+
+  final _submittingChanges = <String>{};
+  bool _pendingChanges = true;
+  bool _checkingChanges = false;
+  final _applyingChanges = <String, Future<void>>{};
+
+  Future<void> _applyChange(String raw) => _applyingChanges.putIfAbsent(
+    raw,
+    () => _applyVerifiedChange(raw).whenComplete(() {
+      _applyingChanges.remove(raw);
+    }),
+  );
+
+  Future<void> _applyVerifiedChange(String raw) async {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final cid = data['cid'] as String;
+    final genesis = data['genesis'] as String;
+    final key = _changeKey(genesis, cid);
+    final old = List<String>.from(data['old'] as List);
+    final slot = data['slot'] as int;
+    final previous = old[slot];
+    final expected = [...old]..[slot] = data['target'] as String;
+    final target = expected.first;
+    final block = await _getFinalizedHead();
+    final identity = await _chainReader.readByCidNumber(cid, at: block);
+    if (identity == null ||
+        !listEquals(
+          identity.binding?.accounts.map(citizenAccountIdFromBytes).toList(),
+          expected,
+        )) {
+      if (DateTime.now().millisecondsSinceEpoch - (data['created'] as int) >
+          86400000) {
+        await _bindingReportStore.compareAndSet(key, expected: raw, next: null);
+      }
+      throw const AccountSecurityException('尚未核实最新绑定，请勿重复提交');
+    }
+    final removed = await _chainReader.readByAccountId(previous, at: block);
+    Future<void> check() async {
+      if (await _bindingReportStore.read(key) != raw) {
+        throw const AccountSecurityException('换绑记录已变化');
+      }
+    }
+
+    await check();
+    final state = await _getWalletState().result;
+    final ids = state.accounts.map((a) => a.accountId).toList();
+    if (!ids.contains(target)) throw const AccountSecurityException('钱包目录已变化');
+    final order = reboundWalletOrder(
+      ids,
+      previous,
+      target,
+      slot == 0 && data['first'] == previous
+          ? BigInt.parse(data['revision'] as String)
+          : null,
+      state.revision,
+    );
+    if (order != null) {
+      final result = await _walletSdk!
+          .reorderAccounts(expectedRevision: state.revision, accountIds: order)
+          .result;
+      if (result.defaultAccount?.accountId != target) {
+        throw const AccountSecurityException('钱包顺序尚未同步');
+      }
+    }
+    await check();
+    final revision = _accountSecurity.revision.value;
+    bool current() => _accountSecurity.revision.value == revision;
+    await _badgeSnapshotStore.writeVerified(
+      accountId: previous,
+      identity: removed,
+      isCurrent: current,
+    );
+    _sessionProvider.invalidateAccount(previous);
+    final latest = await _getWalletState().result;
+    final binding = IdentityBinding(
+      genesisHash: genesis,
+      chainId: _chainIdForGenesis(genesis),
+      cidNumber: cid,
+      accountId: target,
+      walletAccounts: expected,
+    );
+    if (latest.defaultAccount?.accountId == target) {
+      Future<void> guard() async {
+        await check();
+        final now = await _getWalletState().result;
+        if (now.revision != latest.revision ||
+            now.defaultAccount?.accountId != target) {
+          throw const AccountSecurityException('当前用户已变化');
+        }
+      }
+
+      await _finishFinalizedBinding(
+        binding,
+        identity: identity,
+        requireCurrent: guard,
+      );
+      if (current()) {
+        _currentUserContext.invalidate();
+        _accountSecurity.notifyIdentityBindingChanged();
+      }
+      await guard();
+      // 本机已核实并落盘。设备上报使用独立回执，不重复切换钱包或重写身份。
+      await _bindingReportStore.compareAndSet(key, expected: raw, next: null);
+      await _reportPendingBinding(binding);
+      return;
+    } else {
+      // 切换用户后只更新原 CID 的公开资料，不激活其聊天或登录会话。
+      await check();
+      await _accountSecurity.activateIdentityBinding(
+        genesisHash: genesis,
+        chainId: binding.chainId,
+        cidNumber: cid,
+        accountId: target,
+        finalizedAccounts: expected,
+        notify: false,
+      );
+      await _badgeSnapshotStore.writeVerified(
+        accountId: target,
+        identity: identity,
+        isCurrent: current,
+      );
+    }
+    if (current()) {
+      _currentUserContext.invalidate();
+      _accountSecurity.notifyIdentityBindingChanged();
+    }
+    await _bindingReportStore.compareAndSet(key, expected: raw, next: null);
   }
 
   String _bindingReceiptKey(String cid, String chain, String genesisHash) =>
@@ -1270,12 +1640,15 @@ class MyIdService {
           previous.genesisHash == current.genesisHash &&
           previous.chainId == current.chainId &&
           previous.cidNumber == current.cidNumber &&
-          previous.accountId == current.accountId) {
+          previous.accountId == current.accountId &&
+          (identity?.binding == null || listEquals(previous.walletAccounts,
+              identity!.binding!.accounts.map(citizenAccountIdFromBytes).toList()))) {
         await publishDisplay();
         return;
       }
       await _accountSecurity.activateIdentityBinding(
         genesisHash: current.genesisHash,
+        chainId: current.chainId,
         cidNumber: current.cidNumber,
         accountId: current.accountId,
         finalizedAccounts:
@@ -1302,6 +1675,7 @@ class MyIdService {
         );
       }
       // 公开同步只通知已经存在的聊天实例，不能为刷新身份创建MLS运行态。 / Public synchronization only notifies the existing chat instance, and cannot create an MLS running state for refreshing the identity.
+      await requireCurrent?.call();
       await _onChatBindingChanged(current, existingOnly: existingRuntimeOnly);
       await requireCurrent?.call();
     } finally {
@@ -4518,7 +4892,37 @@ class _MyIdPageState extends State<MyIdPage> {
   bool _refreshing = false;
   bool _identityChanged = false;
 
-  Future<void> _openIdentity() => _loadState();
+  Future<void> _openIdentity() async {
+    await _loadState();
+    if (!mounted || widget.myIdService != null) return;
+    final service = _myIdService!;
+    await service.resumeBindingChanges(force: true);
+    if (!mounted || _submitting) return;
+    try {
+      await service.repairPreviousBinding((cid, address) async {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return null;
+        return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('主账户已换绑'),
+            content: Text('当前钱包已不再绑定 $cid。是否将已确认的新主账户移到钱包首位？\n$address'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('保留顺序'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('切换至新主账户'),
+              ),
+            ],
+          ),
+        );
+      });
+    } on Object {
+      AppLog.d('identity_previous_binding_check_pending');
+    }
+  }
 
   void _onIdentityChanged() {
     _membershipGeneration++;

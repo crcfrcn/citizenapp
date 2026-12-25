@@ -101,7 +101,6 @@ interface class CurrentUserContext implements MembershipUserContext {
       // 展示库不可读不能触发查链，也不能把缓存缺失认作未注册。 / The display library is unreadable and cannot trigger the check chain, and the missing cache cannot be regarded as unregistered.
     }
     final unregistered =
-        binding?.userIdentity == null &&
         saved?.verified == true &&
         saved?.identity == null;
     if (unregistered) binding = null;
@@ -153,7 +152,7 @@ final class IdentityBinding implements MembershipBinding {
   @override
   final String accountId;
 
-  /// 只供展示的服务端账户名单，按主账户、两个副账户排序。
+  /// 身份绑定名单按主、副账户排列，独立于用户手动选择的钱包顺序。
   final List<String>? walletAccounts;
   /// 服务端确认的实名展示状态。空值表示没有核验结果。
   final bool? realNameIdentity;
@@ -395,8 +394,11 @@ interface class AccountSecurityService {
           chainId ??
           (network?.genesisHash == genesisHash ? network?.chainId : null),
       cidNumber: cidNumber,
-
       accountId: accountId,
+      walletAccounts:
+          finalizedAccounts.isEmpty || (chainId ?? network?.chainId) == null
+          ? null
+          : List.unmodifiable(finalizedAccounts),
     );
     next.validate();
     if (await _account(accountId) == null) {
@@ -409,8 +411,7 @@ interface class AccountSecurityService {
     );
     if (old != null &&
         jsonEncode(old.toJson()) == jsonEncode(next.toJson()) &&
-        (old.walletAccounts == null ||
-            finalizedAccounts.isEmpty ||
+        (finalizedAccounts.isEmpty ||
             listEquals(old.walletAccounts, finalizedAccounts))) {
       return;
     }
@@ -1001,7 +1002,19 @@ final class PublicIdentityStore {
         throw StateError('当前钱包不在最终区块的绑定名单中');
       }
       if (legacy != null) values.remove(_key(legacy));
-      values[key] = next;
+      values[key] =
+          finalizedAccounts.isEmpty || next.chainId == null
+                ? next
+                : IdentityBinding(
+                    genesisHash: next.genesisHash,
+                    chainId: next.chainId,
+                    cidNumber: next.cidNumber,
+                    accountId: next.accountId,
+                    walletAccounts: List.unmodifiable(finalizedAccounts),
+                    realNameIdentity:
+                        next.realNameIdentity ?? values[key]?.realNameIdentity,
+                  )
+            ..validate();
     });
   }
 
