@@ -90,42 +90,40 @@ typedef CreatorPayAccountLoader =
 final class _CreatorRevenueTransaction {
   const _CreatorRevenueTransaction(
     this.id,
+    this.offbank,
     this.amount,
     this.paidAt,
-    this.hash,
     this.settlement,
   );
 
   final String id;
+  final String offbank;
   final BigInt amount;
   final DateTime paidAt;
-  final String? hash;
   final String settlement;
+  (String, String) get key => (offbank, id);
 
   factory _CreatorRevenueTransaction.fromJson(Object? value) {
     if (value
         case {
-          'payment_id': final String id,
+          'receipt_id': final String id,
+          'offbank_cid': final String offbank,
           'amount_fen': final String amount,
           'paid_at': final int paidAt,
           'settlement': final String settlement,
         }
-        when ((fundingId(id) &&
-                    const {'pending', 'settled'}.contains(settlement) &&
-                    value['tx_hash'] == null) ||
-                (isCitizenAccountId(id) &&
-                    settlement == 'settled' &&
-                    value['tx_hash'] is String &&
-                    isCitizenAccountId(value['tx_hash'] as String))) &&
+        when fundingId(id) &&
+            offbank.isNotEmpty &&
+            const {'pending', 'settled'}.contains(settlement) &&
             RegExp(r'^[1-9][0-9]{0,38}$').hasMatch(amount) &&
             BigInt.parse(amount).bitLength <= 128 &&
             paidAt > 0 &&
             paidAt <= 8640000000000000) {
       return _CreatorRevenueTransaction(
         id,
+        offbank,
         BigInt.parse(amount),
         DateTime.fromMillisecondsSinceEpoch(paidAt),
-        value['tx_hash'] as String?,
         settlement,
       );
     }
@@ -278,7 +276,7 @@ class CreatorService {
     final rows = transactions
         .map(_CreatorRevenueTransaction.fromJson)
         .toList(growable: false);
-    if (rows.map((row) => row.id).toSet().length != rows.length) {
+    if (rows.map((row) => row.key).toSet().length != rows.length) {
       throw const FormatException('订阅收款列表存在重复记录');
     }
     return (
@@ -308,24 +306,34 @@ class CreatorService {
       _request(session, 'GET', _creatorPath('plans', creator)),
       _request(session, 'GET', _creatorPath('subscription', creator)),
     ]);
+    final plan = CreatorPlan.fromJson(response.first['plan']);
     final state = response[1];
-    var payment = CitizenPayment.read(state['pending']);
-    if (payment == null) {
-      final last = await _creatorIntent(session, creator);
-      if (last?['accepted'] == true && last?['order_id'] is String) {
-        payment = await readCitizenPayment(
-          (action, body) => paymentRequest(session, creator, action, body),
-          last!['order_id'] as String,
-        );
+    final pendingId = state['pending_order_id'];
+    if (pendingId != null && !fundingId(pendingId)) {
+      throw const FormatException('待办订单无效');
+    }
+    final saved = await _creatorIntent(session, creator);
+    final orderId = pendingId ?? saved?['order_id'];
+    CitizenPayment? payment;
+    if (orderId is String) {
+      // 服务端待办覆盖本机记录，之后始终按原订单号查询。
+      if (pendingId != null && saved?['order_id'] != orderId) {
+        await _saveCreatorIntent(session, creator, {'order_id': orderId});
       }
-    } else {
-      await _saveCreatorIntent(session, creator, {
-        'order_id': payment.id,
-        'accepted': true,
-      });
+      payment = await readCitizenPayment(
+        (action, body) => paymentRequest(session, creator, action, body),
+        orderId,
+      );
+      _checkParties(session, creator, payment);
+      if (payment.terminal) {
+        await _saveCreatorIntent(session, creator, null);
+      }
+    } else if (saved != null && saved['plan_version'] != plan.version) {
+      // 本机仍在等旧版报价，且服务端没有待办。
+      await _saveCreatorIntent(session, creator, null);
     }
     return CreatorView(
-      plan: CreatorPlan.fromJson(response.first['plan']),
+      plan: plan,
       active: state['active'] == true,
       needsConsent: state['needs_consent'] == true,
       subscription: state['subscription'] as Map<String, dynamic>?,
@@ -343,16 +351,18 @@ class CreatorService {
     PaymentSource source,
   ) async {
     final previous = await _creatorIntent(session, creator);
-    final pending = previous?['accepted'] == true ? null : previous;
+    if (previous?['order_id'] != null) {
+      throw const FormatException('请先处理上一次办理');
+    }
     final body = {
-      'intent_id': pending?['intent_id'] ?? _creatorRequestId(),
+      'intent_id': previous?['intent_id'] ?? _creatorRequestId(),
       'tier_id': tier.id,
       'period': period.index,
       'plan_version': plan.version,
       'offbank_cid': source.offbank,
       'payer_account_id': source.wallet,
     };
-    if (pending != null && body.keys.any((k) => pending[k] != body[k]))
+    if (previous != null && body.keys.any((k) => previous[k] != body[k]))
       throw const FormatException('请重试上一次办理');
     await _saveCreatorIntent(session, creator, body);
     try {
@@ -360,6 +370,7 @@ class CreatorService {
         await paymentRequest(session, creator, 'intents', body),
       );
       if (payment == null) throw const FormatException('创作者报价无效');
+      _checkParties(session, creator, payment);
       payment.match(
         source,
         'creator:${tier.id}',
@@ -370,7 +381,7 @@ class CreatorService {
       await _saveCreatorIntent(
         session,
         creator,
-        payment.terminal ? null : {'order_id': payment.id, 'accepted': true},
+        payment.terminal ? null : {'order_id': payment.id},
       );
       return payment;
     } on SquareApiException catch (error) {
@@ -382,6 +393,17 @@ class CreatorService {
         await _saveCreatorIntent(session, creator, null);
       }
       rethrow;
+    }
+  }
+
+  void _checkParties(
+    SquareSession session,
+    ServiceUserIdentity creator,
+    CitizenPayment payment,
+  ) {
+    if (payment.quote['payer_cid'] != session.userIdentity.cidNumber ||
+        payment.quote['recipient_cid'] != creator.cidNumber) {
+      throw const FormatException('创作者订阅主体不符');
     }
   }
 
@@ -402,13 +424,16 @@ class CreatorService {
     ServiceUserIdentity creator,
     String requestId,
   ) async {
-    await paymentRequest(session, creator, 'intents/cancel', {
-      'order_id': requestId,
-    });
-    await _saveCreatorIntent(session, creator, {
-      'order_id': requestId,
-      'accepted': true,
-    });
+    final payment = CitizenPayment.read(
+      await paymentRequest(session, creator, 'intents/cancel', {
+        'order_id': requestId,
+      }),
+    );
+    if (payment == null || payment.id != requestId) {
+      throw const FormatException('原订单不匹配');
+    }
+    _checkParties(session, creator, payment);
+    await _saveCreatorIntent(session, creator, {'order_id': requestId});
   }
 
   Future<void> cancel(

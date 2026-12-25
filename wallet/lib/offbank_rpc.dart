@@ -73,10 +73,12 @@ class OffbankSession {
     String origin,
   ) {
     _validateOrigin(origin);
-    return _sessions.putIfAbsent(
-      (genesis, offbank, wallet, origin),
-      () => OffbankSession._(offbank, wallet, origin, genesis),
-    );
+    return _sessions.putIfAbsent((
+      genesis,
+      offbank,
+      wallet,
+      origin,
+    ), () => OffbankSession._(offbank, wallet, origin, genesis));
   }
 
   static void clear({String? wallet, String? offbank, String? genesis}) {
@@ -168,10 +170,7 @@ class OffbankSession {
     }
   }
 
-  Future<void> login(
-    BuildContext context,
-    OffbankDirectory directory,
-  ) async {
+  Future<void> login(BuildContext context, OffbankDirectory directory) async {
     final sdk = context.read<CitizenSdk>();
     final revision = _generation;
     final latest = await directory.current(wallet, offbank);
@@ -277,11 +276,8 @@ class OffbankSession {
 
 /// 最终块登记的节点提供 host 和端口，银行请求统一使用独立 HTTPS 源站。
 class OffbankRpc {
-  OffbankRpc(
-    this.origin, {
-    this.session,
-    HttpClient Function()? client,
-  }) : _client = client ?? (() => HttpClient()) {
+  OffbankRpc(this.origin, {this.session, HttpClient Function()? client})
+    : _client = client ?? (() => HttpClient()) {
     _validateOrigin(origin);
   }
   final String origin;
@@ -355,7 +351,10 @@ class OffbankRpc {
     }
   }
 
-  Future<Map<String, dynamic>?> receipt(String offbank, String requestId) async {
+  Future<Map<String, dynamic>?> receipt(
+    String offbank,
+    String requestId,
+  ) async {
     if (!fundingId(requestId)) throw const FormatException('付款请求号无效');
     final value = await call('offbank_receipt', [
       offbank,
@@ -421,7 +420,9 @@ class OffbankRpc {
     return (items: items.map(_object).toList(), next: next as String?);
   }
 
-  Future<({int rateBp, BigInt minFeeFen})> queryFeeRate(String offbankCid) async {
+  Future<({int rateBp, BigInt minFeeFen})> queryFeeRate(
+    String offbankCid,
+  ) async {
     final value = _object(await call('offbank_queryFeeRate', [offbankCid]));
     final rate = value['rate_bp'];
     final minimum = fundingFen(value['min_fee_fen']);
@@ -462,7 +463,9 @@ class OffbankRpc {
         approval is! String ||
         // 仅做传输边界检查。SDK 全量解码、核对岗位及验签。
         approval.length > 2 + 2 * 5397 ||
-        !RegExp(r'^0x(?:(?:[0-9a-f]{2}){136,200}|(?:[0-9a-f]{2}){5333,5397})$').hasMatch(approval)) {
+        !RegExp(
+          r'^0x(?:(?:[0-9a-f]{2}){136,200}|(?:[0-9a-f]{2}){5333,5397})$',
+        ).hasMatch(approval)) {
       throw const FormatException('银行确认无效');
     }
     return (nonce: nonce, approval: approval);
@@ -482,7 +485,9 @@ class OffbankRpc {
     final client = _client();
     try {
       final uri = Uri.parse(origin).resolve('/');
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 10));
+      final req = await client
+          .postUrl(uri)
+          .timeout(const Duration(seconds: 10));
       req.followRedirects = false;
       req.headers.contentType = ContentType.json;
       if (token != null) {
@@ -491,21 +496,27 @@ class OffbankRpc {
       if (current != null && (!current.active || current._token != token)) {
         throw StateError('银行会话已失效');
       }
-      final bytes = utf8.encode(jsonEncode({
-        'jsonrpc': '2.0',
-        'id': 1,
-        'method': method,
-        'params': params,
-      }));
+      final bytes = utf8.encode(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': method,
+          'params': params,
+        }),
+      );
       if (bytes.length > 65536) throw const FormatException('银行请求过大');
       req.contentLength = bytes.length;
       req.add(bytes);
       final response = await req.close().timeout(const Duration(seconds: 15));
-      if (response.statusCode == 401 && current != null && current._token == token) {
+      if (response.statusCode == 401 &&
+          current != null &&
+          current._token == token) {
         current._reset();
       }
       if (response.statusCode != 200) throw StateError('银行请求失败');
-      final raw = await response.transform(utf8.decoder).join()
+      final raw = await response
+          .transform(utf8.decoder)
+          .join()
           .timeout(const Duration(seconds: 15));
       if (current != null && (!current.active || current._token != token)) {
         throw StateError('银行会话已失效');
@@ -545,8 +556,7 @@ class OffbankRpc {
 
 /// 零钱包、提现和钱包操作卡共用同一账户与清算行端点的余额状态。 / Coin purse, cash withdrawal and wallet operation card share the balance status of the same account and offbank line endpoint.
 final class OffbankBalances {
-  OffbankBalances({OffbankRpc Function(String)? rpc})
-    : _rpc = rpc;
+  OffbankBalances({OffbankRpc Function(String)? rpc}) : _rpc = rpc;
 
   static final instance = OffbankBalances();
   final OffbankRpc Function(String)? _rpc;
@@ -611,7 +621,9 @@ final class OffbankBalances {
         await prefs.remove(key);
       }
     }
-    await _clearReceipts(_receiptPrefix(accountId, network.genesisHash, offbankCid));
+    await _clearReceipts(
+      _receiptPrefix(accountId, network.genesisHash, offbankCid),
+    );
     await (await SharedPreferences.getInstance()).remove(
       pendingPaymentKey(network.genesisHash, offbankCid, accountId),
     );
@@ -760,8 +772,7 @@ final class OffbankBalanceSubscription extends ChangeNotifier {
   OffbankBalanceSubscription({OffbankBalances? balances})
     : _balances = balances ?? OffbankBalances.instance;
   final OffbankBalances _balances;
-  final rows =
-      <String, ({OffbankBinding offbank, OffbankBalance balance})>{};
+  final rows = <String, ({OffbankBinding offbank, OffbankBalance balance})>{};
   bool loading = false;
   bool loaded = false;
   bool failed = false;
@@ -870,18 +881,27 @@ class OffbankReceipt {
     final raw = prefs.getString(_key);
     if (raw == null) return null;
     final charge = jsonDecode(raw);
-    if (charge is! Map<String, dynamic>) throw const FormatException('付款回执格式无效');
+    if (charge is! Map<String, dynamic>)
+      throw const FormatException('付款回执格式无效');
     _validate(charge);
     return charge;
   }
 
   void _validate(Map<String, dynamic> charge) {
-    checkOffbankCharge(charge, requestId, fundingFen(charge['amount']),
-        fundingFen(charge['fee']), sameOffbank: false);
+    checkOffbankCharge(
+      charge,
+      requestId,
+      fundingFen(charge['amount']),
+      fundingFen(charge['fee']),
+      sameOffbank: false,
+    );
   }
 
   // 首次付款与断网恢复都先保存已核验回执，再解除原请求占用。
-  Future<void> save(SharedPreferences prefs, Map<String, dynamic> charge) async {
+  Future<void> save(
+    SharedPreferences prefs,
+    Map<String, dynamic> charge,
+  ) async {
     _validate(charge);
     final previous = read(prefs);
     if (previous != null) {
@@ -890,7 +910,8 @@ class OffbankReceipt {
           throw const FormatException('原付款回执不一致');
         }
       }
-      if (previous['settlement'] == 'settled' && charge['settlement'] != 'settled') {
+      if (previous['settlement'] == 'settled' &&
+          charge['settlement'] != 'settled') {
         throw const FormatException('结算状态回退');
       }
     }
@@ -901,19 +922,28 @@ class OffbankReceipt {
 
   // 以银行流水核对原请求，即使本机没有缓存也可查单。
   void verify(Map<String, dynamic> charge, Map<String, dynamic> entry) {
-    checkOffbankCharge(charge, requestId, fundingFen(entry['amount']),
-        fundingFen(entry['fee']), sameOffbank: false);
-    if (entry['type'] != 'debit' || entry['requestId'] != requestId ||
+    checkOffbankCharge(
+      charge,
+      requestId,
+      fundingFen(entry['amount']),
+      fundingFen(entry['fee']),
+      sameOffbank: false,
+    );
+    if (entry['type'] != 'debit' ||
+        entry['requestId'] != requestId ||
         entry['counterpartyOffbankCid'] == offbank ||
         entry['counterpartyOffbankCid'] == null ||
-        entry['receiptId'] != charge['receiptId'] || entry['fee'] != charge['fee']) {
+        entry['receiptId'] != charge['receiptId'] ||
+        entry['fee'] != charge['fee']) {
       throw const FormatException('银行回执与流水不符');
     }
   }
 
   Future<String> query(OffbankRpc rpc, Map<String, dynamic> entry) async {
     final session = rpc.session!;
-    if (session.genesis != genesis || session.offbank != offbank || session.wallet != wallet) {
+    if (session.genesis != genesis ||
+        session.offbank != offbank ||
+        session.wallet != wallet) {
       throw StateError('付款行会话不符');
     }
     final prefs = await SharedPreferences.getInstance();
@@ -926,10 +956,7 @@ class OffbankReceipt {
 }
 
 /// 扫码页和流水页共用原单查询。跨行已记账后转由流水跟踪最终结算。
-Future<String?> recoverOffbankPayment(
-  OffbankRpc rpc,
-  String id,
-) async {
+Future<String?> recoverOffbankPayment(OffbankRpc rpc, String id) async {
   final session = rpc.session!;
   final offbank = session.offbank;
   final key = pendingPaymentKey(session.genesis, offbank, session.wallet);
@@ -938,9 +965,11 @@ Future<String?> recoverOffbankPayment(
   if (saved == null) return null;
   final row = jsonDecode(saved) as Map;
   final target = row['recipientOffbank'];
-  if (target is! String || target.isEmpty ||
+  if (target is! String ||
+      target.isEmpty ||
       !isCitizenAccountId(row['recipient'] as String) ||
-      row['requestId'] != id || !fundingId(id)) {
+      row['requestId'] != id ||
+      !fundingId(id)) {
     throw const FormatException('原付款信息无效');
   }
   String message;
@@ -948,12 +977,20 @@ Future<String?> recoverOffbankPayment(
     final result = await rpc.receipt(offbank, id);
     if (result == null) return null;
     checkOffbankCharge(
-      result, id, fundingFen(row['amount']), fundingFen(row['maxFee']),
+      result,
+      id,
+      fundingFen(row['amount']),
+      fundingFen(row['maxFee']),
       sameOffbank: offbank == target,
     );
     if (offbank != target) {
       if (prefs.getString(key) != saved) return null;
-      await OffbankReceipt(session.genesis, offbank, session.wallet, id).save(prefs, result);
+      await OffbankReceipt(
+        session.genesis,
+        offbank,
+        session.wallet,
+        id,
+      ).save(prefs, result);
     }
     message = result['settlement'] == 'pending' ? '原付款已记账，待结算' : '原付款成功';
   } on OffbankRefusal catch (e) {
@@ -1048,8 +1085,10 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
                 Text('收款行 $cid'),
                 TextField(
                   autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [const ThousandSeparatorFormatter()],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [const ThousandSeparatorFormatter()],
                   decoration: const InputDecoration(labelText: '收款金额（元）'),
                   onChanged: (text) => update(() => amount = parseFen(text)),
                 ),
@@ -1079,19 +1118,26 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
       final random = Random.secure();
       final value = formatFen(fen, group: false);
       final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120;
-      final code = await sdk.encodeDocument(CitizenQrContent.userTransfer(
-        requestId: List.generate(16, (_) =>
-            random.nextInt(256).toRadixString(16).padLeft(2, '0')).join(),
-        expiresAt: BigInt.from(expires),
-        accountId: wallet,
-        amount: value,
-        symbol: 'GMB',
-        offbankCidNumber: cid,
-      ));
+      final code = await sdk.encodeDocument(
+        CitizenQrContent.userTransfer(
+          requestId: List.generate(
+            16,
+            (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+          ).join(),
+          expiresAt: BigInt.from(expires),
+          accountId: wallet,
+          amount: value,
+          symbol: 'GMB',
+          offbankCidNumber: cid,
+        ),
+      );
       if (!mounted || widget.accountId != wallet) return;
       final end = DateTime.fromMillisecondsSinceEpoch(expires * 1000);
-      final until = [end.hour, end.minute, end.second]
-          .map((part) => part.toString().padLeft(2, '0')).join(':');
+      final until = [
+        end.hour,
+        end.minute,
+        end.second,
+      ].map((part) => part.toString().padLeft(2, '0')).join(':');
       await showDialog<void>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -1115,9 +1161,9 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('无法生成收款码，请刷新开户行')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('无法生成收款码，请刷新开户行')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1160,26 +1206,35 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
     }
   }
 
-  Future<void> _act(
-    OffbankOperation op, [
-    OffbankBinding? selected,
-  ]) async {
+  Future<void> _act(OffbankOperation op, [OffbankBinding? selected]) async {
     if (_busy) return;
     setState(() => _busy = true);
     final id = widget.accountId;
     try {
       if (op == OffbankOperation.open) {
-        final offbank = await Navigator.push<OffbankCandidate>(
+        final opened = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
             builder: (_) => OffbankSearchPage(
               directory: _directory,
               opened: _offbank.rows.keys.toSet(),
+              buildForm: (bank, onSubmitting) => Padding(
+                padding: const EdgeInsets.all(16),
+                child: _DepositForm(
+                  accountId: id,
+                  directory: _directory,
+                  offbank: (endpoint: bank.endpoint, title: bank.fullName),
+                  opening: true,
+                  onSubmitting: onSubmitting,
+                ),
+              ),
             ),
           ),
         );
-        if (!mounted || widget.accountId != id || offbank == null) return;
-        selected = (endpoint: offbank.endpoint, title: offbank.fullName);
+        if (opened == true && mounted && widget.accountId == id) {
+          await _refresh();
+        }
+        return;
       }
       final offbank = selected!;
       final cid = offbank.endpoint.cidNumber;
@@ -1232,12 +1287,15 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
           context,
           MaterialPageRoute(
             builder: (_) => op == OffbankOperation.withdraw
-                ? WithdrawPage(accountId: id, directory: _directory, offbank: offbank)
+                ? WithdrawPage(
+                    accountId: id,
+                    directory: _directory,
+                    offbank: offbank,
+                  )
                 : DepositPage(
                     accountId: id,
                     directory: _directory,
                     offbank: offbank,
-                    opening: op == OffbankOperation.open,
                   ),
           ),
         );
@@ -1265,155 +1323,197 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
           builder: (context, _) {
             final rows = _offbank.rows.values.toList();
             final gap = AppLayout.scaled(context, AppLayout.spaceMd);
-            return ListView.builder(
+            return CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.all(gap),
-              itemCount: 1 + rows.length,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return Container(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 16, 20),
-                    decoration: AppTheme.cardDecoration(
-                      radius: AppTheme.radiusLg,
-                    ).copyWith(color: AppTheme.primary),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                '总余额',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 14,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(gap, gap, gap, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 16, 20),
+                      decoration: AppTheme.cardDecoration(
+                        radius: AppTheme.radiusLg,
+                      ).copyWith(color: AppTheme.primary),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  '总余额',
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14,
+                                  ),
                                 ),
                               ),
-                            ),
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: AppTheme.primary,
-                              ),
-                              onPressed: _busy
-                                  ? null
-                                  : () => _act(OffbankOperation.open),
-                              child: const Text('开户'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Text(
-                            _offbank.totalText,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: AppLayout.scaled(context, 38),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                final row = rows[index - 1];
-                final offbank = row.offbank;
-                final cid = offbank.endpoint.cidNumber;
-                final address = citizenCc58FromAccountIdBytes(
-                  row.balance.network,
-                  deriveInstitutionClearingAccountId(row.balance.network, cid),
-                );
-                final amount = row.balance.value;
-                return Container(
-                  key: ValueKey(cid),
-                  margin: EdgeInsets.only(top: gap),
-                  padding: const EdgeInsets.all(16),
-                  decoration: AppTheme.cardDecoration(
-                    radius: AppTheme.radiusLg,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        offbank.title,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 6),
-                      SelectableText('CID 号  $cid'),
-                      const SizedBox(height: 6),
-                      SelectableText('清算账户  $address'),
-                      const SizedBox(height: 14),
-                      Text(
-                        row.balance.hasError
-                            ? '余额不可用'
-                            : amount == null
-                            ? '—'
-                            : '${formatFen(amount)} 元',
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      if (row.balance.frozen != null && !row.balance.hasError)
-                        Text('冻结 ${formatFen(row.balance.frozen!)} 元'),
-                      Wrap(
-                        children: [
-                          TextButton(
-                            onPressed: _busy ? null : () => _receive(offbank),
-                            child: const Text('收款码'),
-                          ),
-                          if (row.balance.hasError)
-                            TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _inspect(offbank, null),
-                              child: const Text('登录查询'),
-                            ),
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _inspect(offbank, false),
-                            child: const Text('流水'),
-                          ),
-                          TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _inspect(offbank, true),
-                            child: const Text('授权管理'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          for (final action in const [
-                            (OffbankOperation.deposit, '充值'),
-                            (OffbankOperation.withdraw, '提现'),
-                            (OffbankOperation.close, '销户'),
-                          ])
-                            Expanded(
-                              child: TextButton(
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: AppTheme.primary,
+                                ),
                                 onPressed: _busy
                                     ? null
-                                    : () => _act(action.$1, offbank),
-                                child: Text(
-                                  action.$2,
-                                  style: action.$1 == OffbankOperation.close
-                                      ? TextStyle(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.error,
-                                        )
-                                      : null,
-                                ),
+                                    : () => _act(OffbankOperation.open),
+                                child: const Text('开户'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Text(
+                              _offbank.totalText,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: AppLayout.scaled(context, 38),
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
+                          ),
                         ],
                       ),
-                    ],
+                    ),
                   ),
-                );
-              },
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(gap, gap, gap, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Text(
+                      '开户的银行',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+                if (rows.isEmpty &&
+                    _offbank.loaded &&
+                    !_offbank.loading &&
+                    !_offbank.failed)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Text(
+                        '尚未开户',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (rows.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(gap, 0, gap, gap),
+                    sliver: SliverList.builder(
+                      itemCount: rows.length,
+                      itemBuilder: (context, index) {
+                        final row = rows[index];
+                        final offbank = row.offbank;
+                        final cid = offbank.endpoint.cidNumber;
+                        final address = citizenCc58FromAccountIdBytes(
+                          row.balance.network,
+                          deriveInstitutionClearingAccountId(
+                            row.balance.network,
+                            cid,
+                          ),
+                        );
+                        final amount = row.balance.value;
+                        return Container(
+                          key: ValueKey(cid),
+                          margin: EdgeInsets.only(top: gap),
+                          padding: const EdgeInsets.all(16),
+                          decoration: AppTheme.cardDecoration(
+                            radius: AppTheme.radiusLg,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                offbank.title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 6),
+                              SelectableText('CID 号  $cid'),
+                              const SizedBox(height: 6),
+                              SelectableText('清算账户  $address'),
+                              const SizedBox(height: 14),
+                              Text(
+                                row.balance.hasError
+                                    ? '余额不可用'
+                                    : amount == null
+                                    ? '—'
+                                    : '${formatFen(amount)} 元',
+                                style: Theme.of(context).textTheme.headlineSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              if (row.balance.frozen != null &&
+                                  !row.balance.hasError)
+                                Text('冻结 ${formatFen(row.balance.frozen!)} 元'),
+                              Wrap(
+                                children: [
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _receive(offbank),
+                                    child: const Text('收款码'),
+                                  ),
+                                  if (row.balance.hasError)
+                                    TextButton(
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _inspect(offbank, null),
+                                      child: const Text('登录查询'),
+                                    ),
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _inspect(offbank, false),
+                                    child: const Text('流水'),
+                                  ),
+                                  TextButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _inspect(offbank, true),
+                                    child: const Text('授权管理'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  for (final action in const [
+                                    (OffbankOperation.deposit, '充值'),
+                                    (OffbankOperation.withdraw, '提现'),
+                                    (OffbankOperation.close, '销户'),
+                                  ])
+                                    Expanded(
+                                      child: TextButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _act(action.$1, offbank),
+                                        child: Text(
+                                          action.$2,
+                                          style:
+                                              action.$1 ==
+                                                  OffbankOperation.close
+                                              ? TextStyle(
+                                                  color: Theme.of(
+                                                    context,
+                                                  ).colorScheme.error,
+                                                )
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
             );
           },
         ),
@@ -1457,12 +1557,20 @@ class _OffbankRecordsState extends State<OffbankRecords> {
     });
     try {
       final offbank = widget.offbank.endpoint.cidNumber;
-      final prefs = widget.authorizations ? null : await SharedPreferences.getInstance();
+      final prefs = widget.authorizations
+          ? null
+          : await SharedPreferences.getInstance();
       if (!more && !widget.authorizations) {
-        final key = pendingPaymentKey(widget.rpc.session!.genesis, offbank, widget.wallet);
+        final key = pendingPaymentKey(
+          widget.rpc.session!.genesis,
+          offbank,
+          widget.wallet,
+        );
         final raw = prefs!.getString(key);
         if (!mounted) return;
-        pendingId = raw == null ? null : (jsonDecode(raw) as Map)['requestId'] as String;
+        pendingId = raw == null
+            ? null
+            : (jsonDecode(raw) as Map)['requestId'] as String;
       }
       final page = await widget.rpc.page(
         offbank,
@@ -1508,8 +1616,10 @@ class _OffbankRecordsState extends State<OffbankRecords> {
           final offbankId = item['counterpartyOffbankCid'];
           final request = item['requestId'];
           final original = item['originalReceiptId'];
-          if ((account != null && (account is! String || !isCitizenAccountId(account))) ||
-              (offbankId != null && (offbankId is! String || offbankId.isEmpty)) ||
+          if ((account != null &&
+                  (account is! String || !isCitizenAccountId(account))) ||
+              (offbankId != null &&
+                  (offbankId is! String || offbankId.isEmpty)) ||
               (request != null && !fundingId(request)) ||
               (item['receiptId'] != null && !fundingId(item['receiptId'])) ||
               (original != null && !fundingId(original)) ||
@@ -1518,9 +1628,17 @@ class _OffbankRecordsState extends State<OffbankRecords> {
           }
           OffbankReceipt? receipt;
           String? settlement;
-          if (item['type'] == 'debit' && offbankId != null && offbankId != offbank &&
-              request is String && fundingId(item['receiptId'])) {
-            receipt = OffbankReceipt(widget.rpc.session!.genesis, offbank, widget.wallet, request);
+          if (item['type'] == 'debit' &&
+              offbankId != null &&
+              offbankId != offbank &&
+              request is String &&
+              fundingId(item['receiptId'])) {
+            receipt = OffbankReceipt(
+              widget.rpc.session!.genesis,
+              offbank,
+              widget.wallet,
+              request,
+            );
             try {
               final cached = receipt.read(prefs!);
               if (cached != null) {
@@ -1566,13 +1684,16 @@ class _OffbankRecordsState extends State<OffbankRecords> {
     setState(() => busy = true);
     try {
       final receipt = row['tracking'] as OffbankReceipt;
-      final state = await receipt.query(widget.rpc, row['entry'] as Map<String, dynamic>);
+      final state = await receipt.query(
+        widget.rpc,
+        row['entry'] as Map<String, dynamic>,
+      );
       if (mounted) setState(() => row['settlement'] = state);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('暂时无法核实结算状态')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('暂时无法核实结算状态')));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -1590,9 +1711,9 @@ class _OffbankRecordsState extends State<OffbankRecords> {
     }
     if (!mounted) return;
     setState(() => busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message ?? '原付款尚未核实')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message ?? '原付款尚未核实')));
     if (message != null) await _load();
   }
 
@@ -1684,7 +1805,7 @@ class _OffbankRecordsState extends State<OffbankRecords> {
   );
 }
 
-class DepositPage extends StatefulWidget {
+class DepositPage extends StatelessWidget {
   const DepositPage({
     super.key,
     required this.accountId,
@@ -1700,10 +1821,42 @@ class DepositPage extends StatefulWidget {
   final OffbankBinding offbank;
 
   @override
-  State<DepositPage> createState() => _DepositPageState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(opening ? '开户' : Language.of(context).reviewDepositToOffbank),
+    ),
+    body: SingleChildScrollView(
+      padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
+      child: _DepositForm(
+        accountId: accountId,
+        directory: directory,
+        offbank: offbank,
+        opening: opening,
+      ),
+    ),
+  );
 }
 
-class _DepositPageState extends State<DepositPage> {
+class _DepositForm extends StatefulWidget {
+  const _DepositForm({
+    required this.accountId,
+    required this.directory,
+    required this.offbank,
+    required this.opening,
+    this.onSubmitting,
+  });
+
+  final String accountId;
+  final OffbankDirectory directory;
+  final OffbankBinding offbank;
+  final bool opening;
+  final ValueChanged<bool>? onSubmitting;
+
+  @override
+  State<_DepositForm> createState() => _DepositFormState();
+}
+
+class _DepositFormState extends State<_DepositForm> {
   final TextEditingController _depositAmountCtrl = TextEditingController();
   bool _depositSubmitting = false;
   BigInt? _depositFeeFen;
@@ -1715,80 +1868,64 @@ class _DepositPageState extends State<DepositPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.opening
-              ? "开户"
-              : Language.of(context).reviewDepositToOffbank,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        widget.opening
+            ? widget.offbank.title
+            : Language.of(context).transferFundsInto(widget.offbank.title),
+        style: const TextStyle(color: Colors.grey),
+      ),
+      if (widget.opening) ...[
+        SelectableText('CID 号  ${widget.offbank.endpoint.cidNumber}'),
+        SelectableText(
+          '清算账户  ${citizenCc58FromAccountIdBytes(widget.directory.network, deriveInstitutionClearingAccountId(widget.directory.network, widget.offbank.endpoint.cidNumber))}',
+        ),
+      ],
+      SizedBox(height: AppLayout.scaled(context, 16)),
+      TextField(
+        controller: _depositAmountCtrl,
+        enabled: !_depositSubmitting,
+        onChanged: (_) => setState(() => _depositFeeFen = null),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [const ThousandSeparatorFormatter()],
+        decoration: InputDecoration(
+          labelText: widget.opening
+              ? "首次充值金额（元，可选）"
+              : Language.of(context).walletDepositAmountYuan,
+          hintText: Language.of(context).uiForExample,
         ),
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(AppLayout.scaled(context, 16)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.opening
-                  ? widget.offbank.title
-                  : Language.of(context).transferFundsInto(widget.offbank.title),
-              style: const TextStyle(color: Colors.grey),
-            ),
-            if (widget.opening) ...[
-              SelectableText('CID 号  ${widget.offbank.endpoint.cidNumber}'),
-              SelectableText(
-                '清算账户  ${citizenCc58FromAccountIdBytes(widget.directory.network, deriveInstitutionClearingAccountId(widget.directory.network, widget.offbank.endpoint.cidNumber))}',
+      SizedBox(height: AppLayout.scaled(context, 24)),
+      FilledButton(
+        onPressed: _depositSubmitting ? null : _depositSubmit,
+        child: _depositSubmitting
+            ? SizedBox(
+                width: AppLayout.scaled(context, 20),
+                height: AppLayout.scaled(context, 20),
+                child: const CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Text(
+                widget.opening
+                    ? '确认开户'
+                    : Language.of(context).walletConfirmDeposit,
               ),
-            ],
-            SizedBox(height: AppLayout.scaled(context, 16)),
-            TextField(
-              controller: _depositAmountCtrl,
-              enabled: !_depositSubmitting,
-              onChanged: (_) => setState(() => _depositFeeFen = null),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [const ThousandSeparatorFormatter()],
-              decoration: InputDecoration(
-                labelText: widget.opening
-                    ? "首次充值金额（元，可选）"
-                    : Language.of(context).walletDepositAmountYuan,
-                hintText: Language.of(context).uiForExample,
-              ),
-            ),
-            SizedBox(height: AppLayout.scaled(context, 24)),
-            FilledButton(
-              onPressed: _depositSubmitting ? null : _depositSubmit,
-              child: _depositSubmitting
-                  ? SizedBox(
-                      width: AppLayout.scaled(context, 20),
-                      height: AppLayout.scaled(context, 20),
-                      child: const CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(
-                      widget.opening
-                          ? '确认开户'
-                          : Language.of(context).walletConfirmDeposit,
-                    ),
-            ),
-            SizedBox(height: AppLayout.scaled(context, 12)),
-            Text(
-              _depositFeeFen == null
-                  ? Language.of(context).readTheOnChain
-                  : Language.of(context).estimatedOnChainFee(
-                      (formatFen(_depositFeeFen!)).toString(),
-                    ),
-              style: TextStyle(
-                fontSize: AppLayout.scaled(context, 12),
-                color: Colors.grey,
-              ),
-            ),
-          ],
+      ),
+      SizedBox(height: AppLayout.scaled(context, 12)),
+      Text(
+        _depositFeeFen == null
+            ? Language.of(context).readTheOnChain
+            : Language.of(
+                context,
+              ).estimatedOnChainFee((formatFen(_depositFeeFen!)).toString()),
+        style: TextStyle(
+          fontSize: AppLayout.scaled(context, 12),
+          color: Colors.grey,
         ),
       ),
-    );
-  }
+    ],
+  );
 
   Future<void> _depositSubmit() async {
     if (_depositSubmitting) return;
@@ -1809,6 +1946,7 @@ class _DepositPageState extends State<DepositPage> {
       _depositSubmitting = true;
       _depositFeeFen = null;
     });
+    widget.onSubmitting?.call(true);
     try {
       final cid = widget.offbank.endpoint.cidNumber;
       final latest = await widget.directory.current(widget.accountId, cid);
@@ -1864,7 +2002,10 @@ class _DepositPageState extends State<DepositPage> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _depositSubmitting = false);
+      if (mounted) {
+        setState(() => _depositSubmitting = false);
+        widget.onSubmitting?.call(false);
+      }
     }
   }
 
@@ -2014,9 +2155,9 @@ class _WithdrawPageState extends State<WithdrawPage> {
       );
     }
     return Text(
-      Language.of(context).walletCurrentOffbankDeposit(
-        (formatFen(balance.value!)).toString(),
-      ),
+      Language.of(
+        context,
+      ).walletCurrentOffbankDeposit((formatFen(balance.value!)).toString()),
       style: TextStyle(fontSize: AppLayout.scaledValue(14)),
     );
   }

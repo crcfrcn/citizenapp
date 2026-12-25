@@ -273,7 +273,26 @@ class _SavedUserCode extends RegistrationStore {
   }
 }
 
+class _RefreshIdentity extends Fake implements MyIdService {
+  _RefreshIdentity(this.result);
+  final MyIdState result;
+  int checks = 0;
+  @override
+  Future<MyIdState> refreshFinalizedState() async {
+    checks++;
+    return result;
+  }
+}
+
 class _ForbiddenSessionProvider extends FakeSessionProvider {
+  @override
+  Future<SquareSession?> registerCurrentDevice({
+    String? expectedAccountId, UserRegistrationChain? createUser,
+  }) async {
+    calls++;
+    throw StateError('未登记用户不得发起设备授权');
+  }
+
   _ForbiddenSessionProvider() : super(null, citizenId: _cidNumber);
   int calls = 0;
   @override
@@ -554,6 +573,15 @@ void _registerProfile() {
     expect(session.calls, 0);
   });
 
+  testWidgets('我的下拉对已核实未注册的首位钱包不建会话、不报错', (tester) async {
+    final session = _ForbiddenSessionProvider();
+    await showMyBackground(tester, _FakeWallet(_testWallet), _UnregisteredLocalUser(), session);
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(session.calls, 0);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   testWidgets('未注册时点击背景保留主页结构，等待本机身份', (tester) async {
     final session = _ForbiddenSessionProvider();
     await showMyBackground(tester, _FakeWallet(_testWallet), _UnregisteredLocalUser(), session);
@@ -744,67 +772,104 @@ void _registerProfile() {
     );
   });
 
-  testWidgets('我的主动刷新接受600秒挑战，经登记和会话刷新资料及会员徽章', (tester) async {
-    final currentUser = _CachedIdentityCache(chainId: 'fixture-chain');
-    final binding = (await currentUser.resolve())!.binding!;
-    final user = binding.userIdentity!;
-    final authentication = FakeMlsAuthentication(
-      cidNumber: user.cidNumber,
-      accountId: binding.accountId,
-      chainId: user.chainId,
-      genesisHash: user.genesisHash,
-    );
-    final profile = sampleProfile(displayName: '服务端昵称');
-    final profilePath = '/api/user/profiles/${user.cidNumber}';
-    final requests = <String>[];
-    var registered = false;
-    late final _BadgeDeviceRegistration security;
-    final api = SquareApiClient(
-      baseUrl: 'https://fixture.test/api',
-      httpClient: MockClient((request) async {
-        final path = request.url.path;
-        if (path == '/api/user/sessions') {
-          requests.add(registered ? '新会话' : '未登记会话');
-          if (!registered) {
-            return http.Response('{"error_code":"device_not_registered"}', 401);
+  for (final scenario in [
+    'device_not_registered',
+    'cid_binding_changed',
+    'invalid_mls_proof',
+    'profile_failure',
+    'member_failure',
+    'chain_failure',
+    'other_cid',
+  ]) {
+    testWidgets('我的主动刷新 $scenario 核验身份、登记授权次数及独立刷新结果', (tester) async {
+      final code = scenario.endsWith('_failure')
+          ? 'cid_binding_changed'
+          : scenario;
+      final identity = _RefreshIdentity(
+        MyIdState(
+          tier: MyIdTier.visitor,
+          cidNumber: scenario == 'other_cid' ? 'another' : _cidNumber,
+          status: scenario == 'chain_failure'
+              ? MyIdStatus.queryFailed
+              : MyIdStatus.normal,
+        ),
+      );
+      final currentUser = _CachedIdentityCache(chainId: 'fixture-chain');
+      final binding = (await currentUser.resolve())!.binding!;
+      final user = binding.userIdentity!;
+      final authentication = FakeMlsAuthentication(
+        cidNumber: user.cidNumber,
+        accountId: binding.accountId,
+        chainId: user.chainId,
+        genesisHash: user.genesisHash,
+      );
+      final profile = sampleProfile(displayName: '服务端昵称');
+      final profilePath = '/api/user/profiles/${user.cidNumber}';
+      final requests = <String>[];
+      var registered = false;
+      late final _BadgeDeviceRegistration security;
+      final api = SquareApiClient(
+        baseUrl: 'https://fixture.test/api',
+        httpClient: MockClient((request) async {
+          final path = request.url.path;
+          if (path == '/api/user/sessions') {
+            requests.add(registered ? '新会话' : '未登记会话');
+            if (!registered) {
+              return http.Response('{"error_code":"$code"}', 401);
+            }
+            return http.Response(
+              jsonEncode(
+                fakeMlsSession(
+                  cidNumber: user.cidNumber,
+                  accountId: binding.accountId,
+                  chainId: user.chainId,
+                  genesisHash: user.genesisHash,
+                  token: 'badge-fixture',
+                ),
+              ),
+              200,
+            );
           }
-          return http.Response(jsonEncode(fakeMlsSession(
-            cidNumber: user.cidNumber,
-            accountId: binding.accountId,
-            chainId: user.chainId,
-            genesisHash: user.genesisHash,
-            token: 'badge-fixture',
-          )), 200);
-        }
-        if (path == '/api/user/devices') {
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-          if (body['purpose'] == 'device_challenge') {
-            requests.add('登记挑战');
-            return http.Response(jsonEncode({
-              'nonce_id': '0x${'77' * 32}',
-              'expires_at': DateTime.now().millisecondsSinceEpoch + 600000,
-            }), 200);
+          if (path == '/api/user/devices') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            if (body['purpose'] == 'device_challenge') {
+              requests.add('登记挑战');
+              return http.Response(
+                jsonEncode({
+                  'nonce_id': '0x${'77' * 32}',
+                  'expires_at': DateTime.now().millisecondsSinceEpoch + 600000,
+                }),
+                200,
+              );
+            }
+            requests.add('设备登记');
+            expect(body['binding_signature'], security.signature);
+            registered = true;
+            return http.Response(
+              jsonEncode({
+                'is_ok': true,
+                'user': user.toJson(),
+                'cid_number': user.cidNumber,
+                'device_id': authentication.identity.deviceId,
+              }),
+              200,
+            );
           }
-          requests.add('设备登记');
-          expect(body['binding_signature'], security.signature);
-          registered = true;
-          return http.Response(jsonEncode({
-            'is_ok': true,
-            'user': user.toJson(),
-            'cid_number': user.cidNumber,
-            'device_id': authentication.identity.deviceId,
-          }), 200);
-        }
-        expect(request.headers['authorization'], 'Bearer badge-fixture');
-        requests.add(path);
-        final payload = switch (path) {
-          final path when path == profilePath => {
+          expect(request.headers['authorization'], 'Bearer badge-fixture');
+          requests.add(path);
+          if ((scenario == 'profile_failure' && path == profilePath) ||
+              (scenario == 'member_failure' &&
+                  path == '/api/member/subscription')) {
+            return http.Response('{"error_code":"network_unavailable"}', 503);
+          }
+          final payload = switch (path) {
+            final path when path == profilePath => {
               'is_ok': true,
               'user': user.toJson(),
               'profile': profile.toJson(),
             },
-          '/api/membergate' => resourceAuthorizationFixture(level: 'freedom'),
-          '/api/member/subscription' => {
+            '/api/membergate' => resourceAuthorizationFixture(level: 'freedom'),
+            '/api/member/subscription' => {
               'is_ok': true,
               'subscription': {
                 'level': 'freedom',
@@ -812,86 +877,124 @@ void _registerProfile() {
                 'renew': true,
               },
             },
-          _ => throw StateError('非预期资料或会员请求'),
-        };
-        return http.Response(
-          jsonEncode(payload),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
-    );
-    addTearDown(api.close);
-    security = _BadgeDeviceRegistration(MlsDeviceRegistrar(
-      authentication: authentication,
-      apiClient: api,
-    ));
-    addTearDown(security.revision.dispose);
-    final sessions = SquareSessionProvider(
-      client: api,
-      accountSecurity: security,
-      currentUserContext: currentUser,
-      authentication: authentication,
-    );
-    addTearDown(() => MembershipAccess.invalidateCitizenAccount(binding.accountId));
-    final selectedTab = ValueNotifier<int>(0);
-    addTearDown(selectedTab.dispose);
-    final profileCache = FakeProfileCache();
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          Provider<CitizenNetwork>.value(value: testCitizenNetwork),
-          Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
-        ],
-        child: TestLanguageApp(
-          home: MyTab(
-            walletStateReader: _FakeWallet(_testWallet).getWalletState,
-            currentUserContext: currentUser,
-            badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
-            profileApi: CitizenProfileApi(client: api),
-            profileCache: profileCache,
-            sessionProvider: sessions,
-            subscriptionService: SubscriptionService(api: api),
-            selectedTab: selectedTab,
+            _ => throw StateError('非预期资料或会员请求'),
+          };
+          return http.Response(
+            jsonEncode(payload),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      addTearDown(api.close);
+      security = _BadgeDeviceRegistration(
+        MlsDeviceRegistrar(authentication: authentication, apiClient: api),
+      );
+      addTearDown(security.revision.dispose);
+      final sessions = SquareSessionProvider(
+        client: api,
+        accountSecurity: security,
+        currentUserContext: currentUser,
+        authentication: authentication,
+      );
+      addTearDown(
+        () => MembershipAccess.invalidateCitizenAccount(binding.accountId),
+      );
+      final selectedTab = ValueNotifier<int>(0);
+      addTearDown(selectedTab.dispose);
+      final profileCache = FakeProfileCache();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<MyIdService>.value(value: identity),
+            Provider<CitizenNetwork>.value(value: testCitizenNetwork),
+            Provider<CitizenSdk>.value(value: _sdkHarness.sdk),
+          ],
+          child: TestLanguageApp(
+            home: MyTab(
+              walletStateReader: _FakeWallet(_testWallet).getWalletState,
+              currentUserContext: currentUser,
+              badgeSnapshotStore: _FakeIdentityBadgeSnapshotStore(),
+              profileApi: CitizenProfileApi(client: api),
+              profileCache: profileCache,
+              sessionProvider: sessions,
+              subscriptionService: SubscriptionService(api: api),
+              selectedTab: selectedTab,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(requests, isEmpty);
-    selectedTab.value = MyTab.tabIndex;
-    await tester.pumpAndSettle();
-    IdentityBadgeStyle badge() =>
-        tester.widget<IdentityBadge>(find.byType(IdentityBadge)).style;
-    expect(requests, isEmpty);
-    expect(badge().color, AppTheme.textTertiary);
+      );
+      await tester.pumpAndSettle();
+      expect(requests, isEmpty);
+      selectedTab.value = MyTab.tabIndex;
+      await tester.pumpAndSettle();
+      IdentityBadgeStyle badge() =>
+          tester.widget<IdentityBadge>(find.byType(IdentityBadge)).style;
+      expect(requests, isEmpty);
+      expect(badge().color, AppTheme.textTertiary);
 
-    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
-    await tester.pumpAndSettle();
-    expect(requests.take(4), ['未登记会话', '登记挑战', '设备登记', '新会话']);
-    expect(requests.skip(4), unorderedEquals([
-      profilePath, '/api/membergate', '/api/member/subscription',
-    ]));
-    expect(security.signCalls, 1);
-    expect(profileCache.seed?.displayName, '服务端昵称');
-    expect(find.text('服务端昵称'), findsOneWidget);
-    expect(badge().memberLevel, 'freedom');
-    expect(badge().color, AppTheme.primary);
+      await tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await tester.pumpAndSettle();
+      expect(identity.checks, 1);
+      if (scenario == 'other_cid') {
+        expect(requests, isEmpty);
+        expect(security.signCalls, 0);
+        expect(find.text('身份信息暂不可用，请在身份页核对'), findsOneWidget);
+        return;
+      }
+      if (scenario == 'chain_failure' || scenario == 'invalid_mls_proof') {
+        expect(security.signCalls, 0);
+        expect(requests, scenario == 'chain_failure' ? isEmpty : ['未登记会话']);
+        expect(
+          find.text(
+            scenario == 'chain_failure' ? '链上身份查询失败，已保留本地资料' : '设备身份认证失败，请重新验证',
+          ),
+          findsOneWidget,
+        );
+        return;
+      }
+      expect(requests.take(4), ['未登记会话', '登记挑战', '设备登记', '新会话']);
+      expect(
+        requests.skip(4),
+        unorderedEquals([
+          profilePath,
+          '/api/membergate',
+          '/api/member/subscription',
+        ]),
+      );
+      expect(security.signCalls, 1);
+      if (scenario == 'profile_failure') {
+        expect(badge().memberLevel, 'freedom');
+        expect(find.text('个人资料刷新失败，已保留本地资料'), findsOneWidget);
+        return;
+      }
+      expect(profileCache.seed?.displayName, '服务端昵称');
+      if (scenario == 'member_failure') {
+        expect(find.text('服务端昵称'), findsOneWidget);
+        expect(find.text('会员信息刷新失败，已保留本地资料'), findsOneWidget);
+        return;
+      }
+      expect(find.text('服务端昵称'), findsOneWidget);
+      expect(badge().memberLevel, 'freedom');
+      expect(badge().color, AppTheme.primary);
 
-    MembershipAccess.invalidateCitizenAccount(binding.accountId);
-    selectedTab.value = 0;
-    await tester.pumpAndSettle();
-    selectedTab.value = MyTab.tabIndex;
-    await tester.pumpAndSettle();
-    expect(badge().memberLevel, 'freedom');
+      MembershipAccess.invalidateCitizenAccount(binding.accountId);
+      selectedTab.value = 0;
+      await tester.pumpAndSettle();
+      selectedTab.value = MyTab.tabIndex;
+      await tester.pumpAndSettle();
+      expect(badge().memberLevel, 'freedom');
 
-    await tester.tap(find.byKey(const ValueKey('my-profile-chevron')));
-    await tester.pumpAndSettle();
-    expect(find.byType(UserProfilePage), findsOneWidget);
-    expect(badge().memberLevel, 'freedom');
-    expect(requests, hasLength(7));
-    expect(security.signCalls, 1);
-  });
+      await tester.tap(find.byKey(const ValueKey('my-profile-chevron')));
+      await tester.pumpAndSettle();
+      expect(find.byType(UserProfilePage), findsOneWidget);
+      expect(badge().memberLevel, 'freedom');
+      expect(requests, hasLength(7));
+      expect(security.signCalls, 1);
+    });
+  }
 
   testWidgets('我的页面展示公开昵称且钱包改名广播不重复刷新资料', (tester) async {
     final core = (await tester.runAsync(
@@ -899,7 +1002,7 @@ void _registerProfile() {
     ))!;
     final sdk = core.sdk;
     var wallet = (await tester.runAsync(
-      () => sdk.importColdAccount(testCitizenAccountId, name: '本地钱包').result,
+      () => sdk.importColdAccount(_testWallet.accountId, name: '本地钱包').result,
     ))!;
     final security = _ProfileAccountSecurity();
     addTearDown(security.revision.dispose);

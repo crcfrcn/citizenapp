@@ -194,6 +194,9 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
                       '已付至 ${DateTime.fromMillisecondsSinceEpoch(view.subscription!['paid_until'] as int).toLocal()}',
                     ),
                   ),
+                if (view.needsConsent &&
+                    view.subscription?['authorization_state'] != 'revoked')
+                  const ListTile(title: Text('旧授权可在零钱包授权列表撤销')),
                 if (payment != null)
                   ListTile(
                     title: Text(payment.canPay ? '继续付款' : payment.statusLabel),
@@ -277,9 +280,18 @@ class _CreatorSubscribeButtonState extends State<CreatorSubscribeButton> {
           session: session,
           eligibleWallets: view.wallets,
           order: order!,
-          acceptsQuote: (quote) =>
-              quote['recipient_cid'] == owner.cidNumber &&
-              (quote['project_id'] as String).startsWith('creator:'),
+          acceptsQuote: (quote) {
+            if (quote['recipient_cid'] != owner.cidNumber ||
+                quote['revision'] != view.plan.version.toString()) {
+              return false;
+            }
+            final period = BillingPeriod.values[quote['period'] as int];
+            return view.plan.tiers.any(
+              (tier) =>
+                  quote['project_id'] == 'creator:${tier.id}' &&
+                  tier.prices[period] == order!.amount,
+            );
+          },
           post: (action, body) =>
               _service.paymentRequest(session, owner, action, body),
         );

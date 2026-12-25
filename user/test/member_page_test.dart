@@ -102,6 +102,67 @@ void main() {
     expect(sessions.calls, 1);
   });
 
+  testWidgets('三张会员卡连续往返滑动保留组件、文字和操作区', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sessions = _CountingSessions();
+    await tester.pumpWidget(
+      TestLanguageApp(
+        home: MembershipPage(
+          currentUserContext: _MemberContext(sessions.session),
+          sessionProvider: sessions,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const labels = {'freedom': '自由会员', 'democracy': '民主会员', 'spark': '薪火会员'};
+    final stack = find.byKey(const ValueKey('membership-tier-stack-gesture'));
+    final center = tester.getCenter(stack);
+    Finder card(String level) =>
+        find.byKey(ValueKey('membership-tier-card-$level'));
+    final original = {
+      for (final level in labels.keys) level: tester.element(card(level)),
+    };
+
+    void checkCard(String front) {
+      for (final entry in labels.entries) {
+        final level = entry.key;
+        expect(tester.element(card(level)), same(original[level]));
+        expect(
+          find.descendant(of: card(level), matching: find.text(entry.value)),
+          findsOneWidget,
+        );
+        final slot = find.byKey(ValueKey('membership-stack-slot-$level'));
+        final visual =
+            tester.widget<IgnorePointer>(slot).child as GestureDetector;
+        expect((visual.child as IgnorePointer).ignoring, level != front);
+        final opacity = find.descendant(
+          of: slot,
+          matching: find.byType(Opacity),
+        );
+        expect(
+          tester.widget<Opacity>(opacity.first).opacity,
+          level == front ? 1.0 : lessThan(1.0),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    checkCard('freedom');
+    for (var round = 0; round < 6; round++) {
+      for (final (dx, front) in [
+        (-220.0, 'democracy'),
+        (-220.0, 'spark'),
+        (220.0, 'democracy'),
+        (220.0, 'freedom'),
+      ]) {
+        await tester.dragFrom(center, Offset(dx, 0));
+        await tester.pumpAndSettle();
+        checkCard(front);
+      }
+    }
+    expect(sessions.calls, 0);
+  });
+
   test('已知平台档位沿用档位色，确认无平台会员时显示青色', () {
     const cid = 'CN220-CTZN2-100000001-2026';
     final inactive = identityBadgeStyle(

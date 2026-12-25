@@ -1529,55 +1529,124 @@ void suite93() {
       expect(sessionCalls, 1);
     });
   }
-  for (final success in [true, false]) {
-    test('未登记只登记一次；重试${success ? "成功" : "仍失败"}', () async {
-      var registerCalls = 0;
-      var sessionCalls = 0;
+  for (final code in ['device_not_registered', 'cid_binding_changed']) {
+    for (final success in [true, false]) {
+      test('$code 只登记一次；重试${success ? "成功" : "仍失败"}', () async {
+        var registerCalls = 0;
+        var sessionCalls = 0;
+        final source = FakeMlsAuthentication();
+        final client = SquareApiClient(
+          baseUrl: 'https://worker.test/api',
+          httpClient: MockClient((request) async {
+            sessionCalls++;
+            if (sessionCalls == 1 || !success) {
+              return http.Response(
+                jsonEncode({'error_code': code, 'message': '未登记'}),
+                401,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
+            return http.Response(jsonEncode(fakeMlsSession()), 200);
+          }),
+        );
+        addTearDown(client.close);
+        final pending = client.ensureSession(
+          accountId: testMlsAccountId,
+          authentication: source,
+          expectedUser: (await source.readIdentity()).user,
+          onDeviceNotRegistered: (identity) async {
+            expect(identity.cidNumber, testMlsCidNumber);
+            expect(identity.deviceId, testMlsDeviceId);
+            registerCalls++;
+          },
+        );
+        if (success) {
+          expect((await pending).deviceId, testMlsDeviceId);
+        } else {
+          await expectLater(
+            pending,
+            throwsA(
+              isA<SquareApiException>().having((e) => e.errorCode, '错误码', code),
+            ),
+          );
+        }
+        expect(registerCalls, 1);
+        expect(sessionCalls, 2);
+        expect(source.proofCalls, 2);
+      });
+    }
+  }
+  for (final change in ['授权前切换', '授权后切换', '缺少预期用户']) {
+    test('绑定变化 $change 不给其他账户签发会话', () async {
       final source = FakeMlsAuthentication();
-      final client = SquareApiClient(
+      var requests = 0;
+      var registrations = 0;
+      void switchUser() {
+        source.identity = FakeMlsAuthentication(
+          accountId: '0x${'ef' * 32}',
+        ).identity;
+      }
+
+      final api = SquareApiClient(
         baseUrl: 'https://worker.test/api',
         httpClient: MockClient((request) async {
-          sessionCalls++;
-          if (sessionCalls == 1 || !success) {
-            return http.Response(
-              jsonEncode({
-                'error_code': 'device_not_registered',
-                'message': '未登记',
-              }),
-              401,
-              headers: {'content-type': 'application/json; charset=utf-8'},
-            );
-          }
-          return http.Response(jsonEncode(fakeMlsSession()), 200);
+          requests++;
+          if (change == '授权前切换') switchUser();
+          return http.Response('{"error_code":"cid_binding_changed"}', 401);
         }),
       );
-      addTearDown(client.close);
-      final pending = client.ensureSession(
-        accountId: testMlsAccountId,
-        authentication: source,
-        onDeviceNotRegistered: (identity) async {
-          expect(identity.cidNumber, testMlsCidNumber);
-          expect(identity.deviceId, testMlsDeviceId);
-          registerCalls++;
-        },
+      addTearDown(api.close);
+      await expectLater(
+        api.ensureSession(
+          accountId: testMlsAccountId,
+          authentication: source,
+          expectedUser: change == '缺少预期用户' ? null : source.identity.user,
+          onDeviceNotRegistered: (_) async {
+            registrations++;
+            switchUser();
+          },
+        ),
+        throwsA(
+          change == '缺少预期用户'
+              ? isA<SquareApiException>().having(
+                  (e) => e.errorCode,
+                  '拒绝原因',
+                  'cid_binding_changed',
+                )
+              : isA<MlsAuthenticationException>().having(
+                  (e) => e.code,
+                  '拒绝原因',
+                  'identityChanged',
+                ),
+        ),
       );
-      if (success) {
-        expect((await pending).deviceId, testMlsDeviceId);
-      } else {
-        await expectLater(
-          pending,
-          throwsA(
-            isA<SquareApiException>().having(
-              (e) => e.errorCode,
-              '错误码',
-              'device_not_registered',
-            ),
-          ),
-        );
-      }
-      expect(registerCalls, 1);
-      expect(sessionCalls, 2);
-      expect(source.proofCalls, 2);
+      expect(registrations, change == '授权后切换' ? 1 : 0);
+      expect(requests, 1);
+    });
+  }
+
+  for (final status in [400, 403, 409, 503]) {
+    test('HTTP $status 携带绑定变化码不触发钱包登记', () async {
+      final source = FakeMlsAuthentication();
+      var calls = 0;
+      final api = SquareApiClient(
+        baseUrl: 'https://worker.test/api',
+        httpClient: MockClient((request) async {
+          calls++;
+          return http.Response('{"error_code":"cid_binding_changed"}', status);
+        }),
+      );
+      addTearDown(api.close);
+      await expectLater(
+        api.ensureSession(
+          accountId: testMlsAccountId,
+          authentication: source,
+          expectedUser: (await source.readIdentity()).user,
+          onDeviceNotRegistered: (_) async => fail('错误状态不得触发登记'),
+        ),
+        throwsA(isA<SquareApiException>()),
+      );
+      expect(calls, 1);
     });
   }
 }

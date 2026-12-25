@@ -8134,8 +8134,12 @@ void suite116() {
     });
 
     test('现行域闭集与已撤销域分别登记，不以旧域补足有效覆盖', () {
-      expect(registered, hasLength(16));
-      expect(registered.map((row) => row['op_tag']).toSet(), hasLength(16));
+      // 与 crates/protocol/src/sign.rs 的 SIGN_OP_TAGS 逐项核对，禁止重复或省略。
+      expect(registered.map((row) => row['op_tag']), [
+        '0x10', '0x11', '0x12', '0x13', '0x14', '0x15', '0x16', '0x17',
+        '0x1c', '0x1d', '0x1e', '0x1f', '0x20', '0x23', '0x24',
+        '0x26', '0x27', '0x28', '0x29',
+      ]);
       expect(registered.any((row) => row['op_tag'] == '0x25'), isFalse);
       expect(rejected.map((row) => row['op_tag']), ['0x25']);
     });

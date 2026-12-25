@@ -54,10 +54,7 @@ class OffbankNodeEndpoint {
 }
 
 /// 节点来自已验证区块。名称只供展示，不参与路由或授权。 / The node comes from the verified block. The name is for display only, and does not participate in routing or authorization.
-typedef OffbankBinding = ({
-  OffbankNodeEndpoint endpoint,
-  String title,
-});
+typedef OffbankBinding = ({OffbankNodeEndpoint endpoint, String title});
 
 /// 链上清算行声明与 finalized 机构快照的组合结果。 / The combination result of the on-chain offbank line statement and the finalized institutional snapshot.
 class OffbankCandidate {
@@ -522,9 +519,7 @@ class OffbankPrefs {
   }
 
   /// 读取完整绑定快照。[accountId] 为该账户的链账户主键(0x+64hex)。 / Read the full binding snapshot. [ accountId] is the main key of the chain account (0x+64hex) of the account.
-  static Future<OffbankBindingSnapshot?> loadSnapshot(
-    String accountId,
-  ) async {
+  static Future<OffbankBindingSnapshot?> loadSnapshot(String accountId) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('$_keyPrefix$accountId');
     if (raw == null || raw.trim().isEmpty) return null;
@@ -618,85 +613,138 @@ class OnchainOffbankChain {
   }
 }
 
-/// 搜索结果仅用于选择银行，返回后由开户页确认金额。
+/// 在同一页面搜索、选择银行并办理开户。
 class OffbankSearchPage extends StatefulWidget {
   const OffbankSearchPage({
     super.key,
     required this.directory,
     required this.opened,
+    required this.buildForm,
   });
+
   final OffbankDirectory directory;
   final Set<String> opened;
+  final Widget Function(OffbankCandidate bank, ValueChanged<bool> onSubmitting)
+  buildForm;
 
   @override
   State<OffbankSearchPage> createState() => _OffbankSearchPageState();
 }
 
 class _OffbankSearchPageState extends State<OffbankSearchPage> {
-  late Future<List<OffbankCandidate>> _offbanks = widget.directory.search('');
-  String _query = '';
+  final _input = TextEditingController();
+  Future<List<OffbankCandidate>>? _results;
+  OffbankCandidate? _selected;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _search() {
+    final query = _input.text.trim();
+    if (_submitting || query.isEmpty) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _selected = null;
+      _results = Future.sync(() => widget.directory.search(query));
+    });
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('搜索清算行')),
-    body: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: TextField(
-            decoration: const InputDecoration(
-              hintText: '清算行名称或 CID 号',
-              prefixIcon: Icon(Icons.search),
-            ),
-            onChanged: (value) =>
-                setState(() => _query = value.trim().toLowerCase()),
-          ),
-        ),
-        Expanded(
-          child: FutureBuilder<List<OffbankCandidate>>(
-            future: _offbanks,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return Center(
-                  child: TextButton(
-                    onPressed: () =>
-                        setState(() => _offbanks = widget.directory.search('')),
-                    child: const Text('重新加载'),
+    appBar: AppBar(title: const Text('开户')),
+    body: SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _input,
+                    enabled: !_submitting,
+                    decoration: InputDecoration(
+                      hintText: '请输入银行CID号或名称搜索',
+                      hintStyle: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
-                );
-              }
-              if (!snapshot.hasData)
-                return const Center(child: CircularProgressIndicator());
-              final rows = snapshot.data!
-                  .where(
-                    (offbank) => [
-                      offbank.cidNumber,
-                      offbank.fullName,
-                      offbank.displayTitle,
-                    ].any((v) => v.toLowerCase().contains(_query)),
-                  )
-                  .toList();
-              if (rows.isEmpty) return const Center(child: Text('未找到清算行'));
-              return ListView.builder(
-                itemCount: rows.length,
-                itemBuilder: (context, i) {
-                  final offbank = rows[i];
-                  final opened = widget.opened.contains(offbank.cidNumber);
-                  return ListTile(
-                    title: Text(offbank.fullName),
-                    subtitle: Text(offbank.cidNumber),
-                    enabled: !opened,
-                    trailing: opened
-                        ? const Text('已开户')
-                        : const Icon(Icons.chevron_right),
-                    onTap: opened ? null : () => Navigator.pop(context, offbank),
-                  );
-                },
-              );
-            },
+                ),
+                const SizedBox(width: 12),
+                FilledButton(
+                  onPressed: _submitting ? null : _search,
+                  child: const Text('搜索'),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: FutureBuilder<List<OffbankCandidate>>(
+              future: _results,
+              builder: (context, snapshot) {
+                if (_results == null) return const SizedBox.shrink();
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return const Center(child: Text('搜索失败，请重试'));
+                }
+                final rows = snapshot.data ?? const <OffbankCandidate>[];
+                if (rows.isEmpty) {
+                  return const Center(child: Text('没有找到'));
+                }
+                final selected = _selected;
+                if (selected != null) {
+                  return ListView(
+                    key: const ValueKey('offbank-opening-form'),
+                    children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _submitting
+                              ? null
+                              : () => setState(() => _selected = null),
+                          child: const Text('更换银行'),
+                        ),
+                      ),
+                      KeyedSubtree(
+                        key: ValueKey(selected.cidNumber),
+                        child: widget.buildForm(selected, (submitting) {
+                          if (mounted) setState(() => _submitting = submitting);
+                        }),
+                      ),
+                    ],
+                  );
+                }
+                return ListView.builder(
+                  key: const ValueKey('offbank-search-results'),
+                  itemCount: rows.length,
+                  itemBuilder: (context, index) {
+                    final bank = rows[index];
+                    final opened = widget.opened.contains(bank.cidNumber);
+                    return ListTile(
+                      title: Text(bank.fullName),
+                      subtitle: Text(bank.cidNumber),
+                      enabled: !opened,
+                      trailing: opened
+                          ? const Text('已开户')
+                          : const Icon(Icons.chevron_right),
+                      onTap: opened
+                          ? null
+                          : () => setState(() => _selected = bank),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

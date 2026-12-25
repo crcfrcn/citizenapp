@@ -367,6 +367,8 @@ class SquareSessionResolution implements MembershipSessionResolution {
       switch (errorCode) {
         'identity_local_missing' => '身份信息暂不可用，请在身份页刷新后重试',
         'device_not_registered' => '公民服务准备未完成，请重试',
+        'cid_binding_changed' => '设备绑定账户已变化，请核对当前钱包后重新验证',
+        'invalid_mls_proof' || 'invalid_mls_signature' => '设备身份认证失败，请重新验证',
         'chain_rpc_budget_exceeded' => '公共链查询次数已达服务端限额，请稍后重试',
         'request_rate_exceeded' => '请求过于频繁，请稍后重试',
         'authenticationRequired' => '首次设备登记授权尚未完成',
@@ -1134,7 +1136,8 @@ mixin _SessionApi on _UserTransport {
       );
     }
     final identity = await authentication.readIdentity();
-    if (identity.accountId != accountId) {
+    if (identity.accountId != accountId ||
+        (expectedUser != null && identity.user != expectedUser)) {
       throw const MlsAuthenticationException(
         '当前账户与请求账户不一致',
         code: 'identityChanged',
@@ -1167,12 +1170,16 @@ mixin _SessionApi on _UserTransport {
           expectedUser,
         );
       } on SquareApiException catch (error) {
-        // 服务不可用必须保留原失败，即使响应携带未登记码也不能触发设备登记。 / If the service is not available, the original failure must be retained. Even if the response carries an unregistered code, the device registration cannot be triggered.
-        if (error.statusCode == 503 ||
-            error.errorCode != 'device_not_registered' ||
-            onDeviceNotRegistered == null) {
-          rethrow;
-        }
+        // 只允许本次会话端点明确报告的设备状态进入钱包授权。
+        // 无效证明、签名失败、其他阶段或服务故障绝不自动登记。
+        final recoverable =
+            error.stage == SquareApiStage.session &&
+            ((error.errorCode == 'device_not_registered' &&
+                    (error.statusCode == 401 || error.statusCode == 403)) ||
+                (error.errorCode == 'cid_binding_changed' &&
+                    error.statusCode == 401 &&
+                    expectedUser == identity.user));
+        if (!recoverable || onDeviceNotRegistered == null) rethrow;
         await _requireAuthenticationCurrent(
           identity,
           authentication,

@@ -261,7 +261,7 @@ abstract final class MembershipAccess {
   static String _chatFileSizeLabel(int bytes) =>
       SquareMembershipPlan.formatBytes(bytes);
 
-  /// 会员页的只读展示入口：不建立会话、不联网，也不代替链上订阅事实。 / The read-only display entrance of the membership page: does not establish a conversation, does not connect to the Internet, and does not replace the fact of subscription on the chain.
+  /// 会员页只读展示使用本机缓存。会员权益由服务端确认。
   static SquareResourceAuthorization? cachedResourcesFor({
     required ServiceUserIdentity? user,
     required String accountId,
@@ -559,12 +559,10 @@ class SquareMembershipState {
   final int paidUntil;
   final String? memberLevel;
 
-  /// 订阅生命周期态（链上单源镜像）：`active`=自动续费授权有效 / / Subscription lifecycle state (single-source mirroring on the chain): `active`= automatic renewal authorization is valid /
-  /// `terminated`=到期扣款失败并终止 / `cancelled`=用户已签名取消。 / `terminated`=due deduction failed and terminated / `cancelled`=the user has signed to cancel.
-  /// 按钮双态与横幅文案据此判定。 / Button dual state and banner copy are judged according to this.
+  /// 平台续费及资金授权的展示状态。已付权益独立计算。
   final String? subState;
 
-  /// 最近一次真实扣款时间（毫秒）；与 [paidUntil] 组成会员卡当前已付周期展示。 / The latest real deduction time (milliseconds); and [paidUntil] constitute the current paid cycle display of the membership card.
+  /// 当前已付周期的起点（毫秒），与 [paidUntil] 一起展示。
   final int chargeAt;
 
   final List<SquareMembershipPlan> plans;
@@ -2000,11 +1998,18 @@ class SubscriptionService {
       throw const SubscriptionException('平台会员响应无效');
     }
     final state = record as Map<String, dynamic>?;
-    final renew = state?['renew'] == true && member['needs_consent'] != true;
+    final subState = switch (state) {
+      null => null,
+      {'authorization_state': 'revoked'} => 'revoked',
+      _ when member['needs_consent'] == true => 'needsConsent',
+      {'renew': true} => 'active',
+      {'authorization_state': 'unknown'} => 'revocationPending',
+      _ => 'cancelled',
+    };
     final display = SquareMembershipState(
       active: resources.allowed,
       memberLevel: state?['level'] as String?,
-      subState: state == null ? null : member['needs_consent'] == true ? 'needsConsent' : (renew ? 'active' : 'cancelled'),
+      subState: subState,
       chargeAt: (state?['paid_from'] as int?) ?? 0,
       paidUntil: (state?['paid_until'] as int?) ?? 0,
       plans: resources.plans,
@@ -2016,7 +2021,8 @@ class SubscriptionService {
     if (!recoverPayment) return MemberSubscriptionView(display);
     final wallets = citizenPaymentWallets(member['eligible_wallet_accounts']);
     var order = CitizenPayment.read(pending);
-    if (order == null) {
+    final hasServerOrder = order != null;
+    if (!hasServerOrder) {
       final request = await _readMemberRequest(session);
       if (request?['accepted'] == true && request?['order_id'] is String) {
         order = await readCitizenPayment(
@@ -2024,31 +2030,50 @@ class SubscriptionService {
           request!['order_id'] as String,
         );
       }
-    } else {
-      await _writeMemberRequest(session, {
-        'order_id': order.id,
-        'accepted': true,
-      });
     }
-    return MemberSubscriptionView(display, payment: order, wallets: wallets, subscription: state);
+    if (order != null) {
+      _memberQuoteLevel(order.quote);
+      if (hasServerOrder) {
+        await _writeMemberRequest(session, {'order_id': order.id, 'accepted': true});
+      }
+    }
+    return MemberSubscriptionView(
+      display,
+      payment: order,
+      wallets: wallets,
+      subscription: state,
+    );
   }
 
   Future<CitizenPayment?> begin(
     SquareSession session,
     String level,
-    MemberPrice price, PaymentSource source,
+    MemberPrice price,
+    PaymentSource source,
   ) async {
     final saved = await _readMemberRequest(session);
     final previous = saved?['accepted'] == true ? null : saved;
-    final input={'intent_id':previous?['intent_id']??_memberRequestId(),'tier_id':level,'period':0,
-      'plan_version':price.version,'offbank_cid':source.offbank,'payer_account_id':source.wallet};
-    if(previous!=null && input.keys.any((k)=>previous[k]!=input[k]))throw const SubscriptionException('请重试上一次办理');
-    await _writeMemberRequest(session,input);
+    final input = {
+      'intent_id': previous?['intent_id'] ?? _memberRequestId(),
+      'tier_id': level,
+      'period': 0,
+      'plan_version': price.version,
+      'offbank_cid': source.offbank,
+      'payer_account_id': source.wallet,
+    };
+    if (previous != null && input.keys.any((k) => previous[k] != input[k])) {
+      throw const SubscriptionException('请重试上一次办理');
+    }
+    await _writeMemberRequest(session, input);
     try {
-      final order=CitizenPayment.read(await paymentRequest(session,'intents',input));
-      if(order==null)throw const SubscriptionException('会员报价无效');
-      order.match(source,'member:$level',price.version,0,price.fen);
-      await _writeMemberRequest(session,{'order_id':order.id,'accepted':true});
+      final order = CitizenPayment.read(
+        await paymentRequest(session, 'intents', input),
+      );
+      if (order == null || _memberQuoteLevel(order.quote) != level) {
+        throw const SubscriptionException('会员报价无效');
+      }
+      order.match(source, 'member:$level', price.version, 0, price.fen);
+      await _writeMemberRequest(session, {'order_id': order.id, 'accepted': true});
       return order;
     } on SquareApiException catch (error) {
       if (error.statusCode == 409) {
@@ -2084,6 +2109,15 @@ class SubscriptionService {
     }
     return result;
   }
+}
+
+String _memberQuoteLevel(Map<String, dynamic> quote) {
+  if (quote['period'] == 0 && quote['recipient_kind'] == 'institution') {
+    for (final level in _tierOrder) {
+      if (quote['project_id'] == 'member:$level') return level;
+    }
+  }
+  throw const SubscriptionException('会员报价无效');
 }
 
 class MemberPrice {
@@ -2335,11 +2369,19 @@ class _MembershipPageState extends State<MembershipPage>
       if (_actionFor(data.state.forDisplay(), level) != requested) return false;
       if (requested == _SubscribeAction.cancel) {
         if (!mounted) return false;
-        await stopSubscription(context,session,data.subscription,'平台会员 · $level',
-            (id)=>_subscriptionService.cancel(session,id));
+        await stopSubscription(
+          context,
+          session,
+          data.subscription,
+          '平台会员',
+          (id) => _subscriptionService.cancel(session, id),
+        );
         return true;
       }
       if (_payment case final payment? when !payment.terminal) {
+        if (_memberQuoteLevel(payment.quote) != level) {
+          throw const SubscriptionException('请先处理原会员订单');
+        }
         if (payment.canPay) await _pay(session, payment);
         return payment.canPay;
       }
@@ -2348,10 +2390,9 @@ class _MembershipPageState extends State<MembershipPage>
       if (price == null) {
         throw const SubscriptionException('当前平台价格尚未发布');
       }
-      if(!mounted)return false;
-      final source=await choosePayment(context,data.wallets);
-      if(source==null || !_current(generation))return false;
-      final order = await _subscriptionService.begin(session, level, price,source);
+      final source = await choosePayment(context, data.wallets);
+      if (source == null || !_current(generation)) return false;
+      final order = await _subscriptionService.begin(session, level, price, source);
       if (_current(generation) && order != null && order.canPay) {
         await _pay(session, order);
       }
@@ -2360,20 +2401,29 @@ class _MembershipPageState extends State<MembershipPage>
   }
 
   Future<void> _pay(SquareSession session, CitizenPayment order) async {
+    final generation = _generation;
+    final level = _memberQuoteLevel(order.quote);
+    final price = (await _subscriptionService.loadPrices(session))[level];
+    if (!_current(generation)) return;
+    if (price == null ||
+        order.quote['revision'] != price.version.toString() ||
+        order.amount != price.fen) {
+      throw const SubscriptionException('会员价格已变更，请重新办理');
+    }
     final result = await continueCitizenPayment(
       context: context,
       session: session,
       eligibleWallets: _wallets,
       order: order,
       acceptsQuote: (quote) =>
-          quote['period'] == 0 &&
-          quote['recipient_kind'] == 'institution' &&
-          (quote['project_id'] as String).startsWith('member:'),
+          _memberQuoteLevel(quote) == level &&
+          quote['revision'] == price.version.toString() &&
+          quote['amount'] == price.fen.toString(),
       post: (action, body) => _subscriptionService.paymentRequest(
         session, action, body,
       ),
     );
-    if (result.state == 'paid'||result.state=='authorized') {
+    if (result.state == 'paid' || result.state == 'authorized') {
       MembershipAccess.invalidateBusinessMembership(session.cidNumber);
       MembershipRevision.instance.notifyChanged(session.cidNumber);
     }
@@ -2445,9 +2495,11 @@ class _MembershipPageState extends State<MembershipPage>
 
   void _animateToPage(int target) {
     final clamped = target.clamp(0, (_cardCount - 1).clamp(0, 99)).toDouble();
-    _snapAnim = Tween<double>(begin: _page, end: clamped).animate(
-      CurvedAnimation(parent: _snapController, curve: Curves.easeOutCubic),
-    );
+    // 曲线只变换时间进度，连续吸附不向控制器额外挂载状态监听。
+    _snapAnim = Tween<double>(
+      begin: _page,
+      end: clamped,
+    ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(_snapController);
     _snapController.forward(from: 0);
   }
 
@@ -2671,19 +2723,13 @@ class _MembershipPageState extends State<MembershipPage>
       ),
     );
 
-    if (isFront) {
-      // 当前卡在最上层，内部按钮可点。 / The current card is at the top, and the internal button can be clicked.
-      return KeyedSubtree(
-        key: const ValueKey('membership-front-card'),
-        child: visual,
-      );
-    }
-    // 下层候选卡：点击整卡切到最上层（拦掉内部按钮点击）。 / Lower candidate card: click the whole card to cut to the top layer (block the internal button and click).
+    // 按档位维持 Stack 子项身份。切换前后景只改变事件处理，不换组件树。
     return IgnorePointer(
-      ignoring: opacity < 0.05,
+      key: ValueKey('membership-stack-slot-$level'),
+      ignoring: !isFront && opacity < 0.05,
       child: GestureDetector(
-        onTap: () => _animateToPage(index),
-        child: IgnorePointer(child: visual),
+        onTap: isFront ? null : () => _animateToPage(index),
+        child: IgnorePointer(ignoring: !isFront, child: visual),
       ),
     );
   }
@@ -2717,7 +2763,7 @@ class _MembershipTierCard extends StatelessWidget {
 
   final String unavailableLabel;
 
-  /// 订阅 / 取消上链进行中：禁用按钮并显示进度圈。 / Subscription / Unchaining in progress: Disable the button and display the progress circle.
+  /// 会员操作期间禁用按钮并显示进度。
   final bool busy;
 
   final VoidCallback onTapAction;
@@ -3092,13 +3138,16 @@ class _MembershipTierCard extends StatelessWidget {
 }
 
 /// 会员办理动作由当前订阅状态和目标档位决定。
-enum _SubscribeAction { subscribe, change, cancel }
+enum _SubscribeAction { subscribe, change, reauthorize, cancel }
 
 _SubscribeAction _actionFor(SquareMembershipState state, String level) {
   if (state.subState == 'active') {
     return state.memberLevel == level
         ? _SubscribeAction.cancel
         : _SubscribeAction.change;
+  }
+  if (state.subState == 'needsConsent') {
+    return _SubscribeAction.reauthorize;
   }
   if (state.subState == 'cancelled' && state.memberLevel != level) {
     return _SubscribeAction.change;
@@ -3109,6 +3158,7 @@ _SubscribeAction _actionFor(SquareMembershipState state, String level) {
 String _actionLabel(_SubscribeAction action) => switch (action) {
   _SubscribeAction.subscribe => '订阅',
   _SubscribeAction.change => '更换为此档',
+  _SubscribeAction.reauthorize => '重新授权',
   _SubscribeAction.cancel => '取消订阅',
 };
 
@@ -3146,7 +3196,8 @@ class _SubscribeButton extends StatelessWidget {
               ),
             )
           : Icon(switch (action) {
-              _SubscribeAction.subscribe => Icons.workspace_premium_outlined,
+              _SubscribeAction.subscribe ||
+              _SubscribeAction.reauthorize => Icons.workspace_premium_outlined,
               _SubscribeAction.change => Icons.swap_horiz,
               _SubscribeAction.cancel => Icons.cancel_outlined,
             }, size: AppLayout.scaled(context, 16)),
@@ -3320,7 +3371,7 @@ class _ActiveMembershipBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = state.planForLevel(state.memberLevel);
-    // 已知链上档位直接展示固定名称，不等待资源授权的套餐资料。 / It is known that the gear on the chain directly displays the fixed name without waiting for the package information authorized by resources.
+    // 已知档位可直接使用固定名称。
     final name =
         plan?.displayName ??
         (_tierOrder.contains(state.memberLevel)
@@ -3329,11 +3380,10 @@ class _ActiveMembershipBanner extends StatelessWidget {
     // 服务端按已签条款发单，已付权益独立于续订授权。
     final route = switch (state.subState) {
       'needsConsent' => '价格已变更 · 需重新授权',
-      'cancelled' => '已取消 · 到期终止',
-      'terminated' => '扣款失败 · 订阅已终止',
-      'suspended' => '已挂起 · 待重新签名或充值',
-      'issuerPaused' => '创作者暂停 · 恢复后自动续',
-      _ => '链上到期自动续费',
+      'revocationPending' => '已停续费，撤销待确认',
+      'revoked' => '授权已撤销',
+      'active' => '到期自动续费',
+      _ => '已停续费 · 到期终止',
     };
     final window =
         '订阅 ${_formatYmd(state.chargeAt)} ~ ${_formatYmd(state.paidUntil)}';

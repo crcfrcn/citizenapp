@@ -188,11 +188,16 @@ class _CreatorPageState extends State<CreatorPage> {
         CreatorPlan(version: plan.version, tiers: tiers),
       );
       if (mounted && generation == _generation) _refresh();
-    } on Object {
+    } on Object catch (error) {
       if (mounted && generation == _generation) {
+        final pending =
+            error is SquareApiException &&
+            error.errorCode == 'creator_price_pending';
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('保存创作者档位失败，请刷新后重试')));
+        ).showSnackBar(SnackBar(content: Text(
+          pending ? '续费已暂停，新价格将在核清在途付款后发布' : '保存创作者档位失败，请刷新后重试',
+        )));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

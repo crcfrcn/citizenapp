@@ -102,20 +102,11 @@ void _registerPrefs() {
     });
 
     test('clear removes only the specified account_id', () async {
-      await OffbankPrefs.saveSnapshot(
-        _accountA,
-        _snapshot(cidNumber: 'AAA'),
-      );
-      await OffbankPrefs.saveSnapshot(
-        _accountB,
-        _snapshot(cidNumber: 'BBB'),
-      );
+      await OffbankPrefs.saveSnapshot(_accountA, _snapshot(cidNumber: 'AAA'));
+      await OffbankPrefs.saveSnapshot(_accountB, _snapshot(cidNumber: 'BBB'));
       await OffbankPrefs.clear(_accountA);
       expect(await OffbankPrefs.loadSnapshot(_accountA), isNull);
-      expect(
-        (await OffbankPrefs.loadSnapshot(_accountB))?.cidNumber,
-        'BBB',
-      );
+      expect((await OffbankPrefs.loadSnapshot(_accountB))?.cidNumber, 'BBB');
     });
 
     test('clear 在 remove=false 时抛错，不得伪装已删除', () async {
@@ -156,18 +147,9 @@ void _registerPrefs() {
     });
 
     test('saveSnapshot overwrites previous value (切换清算行)', () async {
-      await OffbankPrefs.saveSnapshot(
-        _accountA,
-        _snapshot(cidNumber: 'OLD'),
-      );
-      await OffbankPrefs.saveSnapshot(
-        _accountA,
-        _snapshot(cidNumber: 'NEW'),
-      );
-      expect(
-        (await OffbankPrefs.loadSnapshot(_accountA))?.cidNumber,
-        'NEW',
-      );
+      await OffbankPrefs.saveSnapshot(_accountA, _snapshot(cidNumber: 'OLD'));
+      await OffbankPrefs.saveSnapshot(_accountA, _snapshot(cidNumber: 'NEW'));
+      expect((await OffbankPrefs.loadSnapshot(_accountA))?.cidNumber, 'NEW');
     });
 
     test('saveSnapshot stores endpoint data', () async {
@@ -262,17 +244,78 @@ void _registerSettings() {
     );
     await tester.pumpAndSettle();
     expect(find.text('0.00 元'), findsOneWidget);
+    expect(find.text('开户的银行'), findsOneWidget);
+    expect(find.text('尚未开户'), findsOneWidget);
     await tester.tap(find.text('开户'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(_offbankB));
+    expect(directory.queries, isEmpty);
+    expect(find.text('请输入银行CID号或名称搜索'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), _offbankB.toLowerCase());
+    await tester.pumpAndSettle();
+    expect(directory.queries, isEmpty);
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(directory.queries, [_offbankB.toLowerCase()]);
+    await tester.tap(find.widgetWithText(ListTile, _offbankB));
     await tester.pumpAndSettle();
     expect(find.text('确认开户'), findsOneWidget);
+    expect(find.byType(OffbankSearchPage), findsOneWidget);
+    expect(find.text('搜索'), findsOneWidget);
     expect(find.textContaining(_offbankB), findsWidgets);
     expect(find.textContaining('清算账户'), findsOneWidget);
   });
 
+  testWidgets('开户目录查询失败时不显示尚未开户', (tester) async {
+    final directory = _SettingsDirectory()..openedFails = true;
+    await tester.pumpWidget(
+      Provider<OffbankDirectory>.value(
+        value: directory,
+        child: const TestLanguageApp(
+          home: PettyWalletPage(accountId: _accountA),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('查询失败'), findsOneWidget);
+    expect(find.text('开户的银行'), findsOneWidget);
+    expect(find.text('尚未开户'), findsNothing);
+  });
+
   group('多行账户列表', () {
     useIsolatedIsar();
+    testWidgets('开户成功回执返回后重新读取银行列表和总余额', (tester) async {
+      final directory = _SettingsDirectory();
+      final balances = OffbankBalances(rpc: (url) => _BalanceRpc(url));
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<OffbankDirectory>.value(value: directory),
+            Provider<CitizenNetwork>.value(value: testCitizenNetwork),
+            Provider<OffbankBalances>.value(value: balances),
+          ],
+          child: const TestLanguageApp(
+            home: PettyWalletPage(accountId: _accountA),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('尚未开户'), findsOneWidget);
+      await tester.tap(find.text('开户'));
+      await tester.pumpAndSettle();
+      directory.allOpen = true;
+      // 模拟子页已确认成功返回，测试首页回读，不签署任何交易。
+      Navigator.of(tester.element(find.byType(OffbankSearchPage))).pop(true);
+      for (var i = 0; i < 40 && find.text('3.75 元').evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('3.75 元'), findsOneWidget);
+      expect(find.text('尚未开户'), findsNothing);
+    });
+
     testWidgets('总金额和各行地址、余额及操作同屏展示', (tester) async {
       final directory = _SettingsDirectory()..allOpen = true;
       final balances = OffbankBalances(rpc: (url) => _BalanceRpc(url));
@@ -297,6 +340,8 @@ void _registerSettings() {
       }
       await tester.pumpAndSettle();
       expect(find.text('3.75 元'), findsOneWidget);
+      expect(find.text('开户的银行'), findsOneWidget);
+      expect(find.text('尚未开户'), findsNothing);
       expect(find.text('1.25 元'), findsOneWidget);
       expect(find.text('2.50 元'), findsOneWidget);
       for (final offbank in directory.offbanks) {
@@ -307,7 +352,10 @@ void _registerSettings() {
         expect(find.text(label), findsNWidgets(2));
       }
       // 锁定第二行卡片并确认按钮已滚入可点击区域，避免误点第一行。
-      final receive = find.descendant(of: find.byKey(const ValueKey(_offbankB)), matching: find.text('收款码'));
+      final receive = find.descendant(
+        of: find.byKey(const ValueKey(_offbankB)),
+        matching: find.text('收款码'),
+      );
       await tester.ensureVisible(receive);
       await tester.pumpAndSettle();
       expect(receive.hitTestable(), findsOneWidget);
@@ -318,7 +366,10 @@ void _registerSettings() {
       for (final value in ['0', '-1', '1.001', '1.25']) {
         await tester.enterText(find.byType(TextField), value);
         await tester.pump();
-        expect(tester.widget<FilledButton>(generate).onPressed != null, value == '1.25');
+        expect(
+          tester.widget<FilledButton>(generate).onPressed != null,
+          value == '1.25',
+        );
       }
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
@@ -332,18 +383,29 @@ void _registerSettings() {
         home: OffbankSearchPage(
           directory: directory,
           opened: const {_offbankA},
+          buildForm: (bank, _) => Text(bank.cidNumber),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('已开户'), findsOneWidget);
-    await tester.tap(find.text(_offbankA));
+    expect(directory.queries, isEmpty);
+    await tester.enterText(find.byType(TextField), '清算行');
+    await tester.tap(find.text('搜索'));
     await tester.pumpAndSettle();
-    expect(find.text('搜索清算行'), findsOneWidget);
+    expect(find.text('已开户'), findsOneWidget);
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, _offbankA)).enabled,
+      isFalse,
+    );
     await tester.enterText(find.byType(TextField), _offbankB.toLowerCase());
+    await tester.tap(find.text('搜索'));
     await tester.pumpAndSettle();
     expect(find.text(_offbankA), findsNothing);
     expect(find.text(_offbankB), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '不存在的银行');
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到'), findsOneWidget);
   });
 }
 
@@ -357,11 +419,17 @@ class _BalanceRpc extends OffbankRpc {
 class _SettingsDirectory extends OffbankDirectory {
   _SettingsDirectory() : super(network: testCitizenNetwork);
   bool allOpen = false;
+  bool openedFails = false;
+  final queries = <String>[];
   @override
-  Future<List<OffbankBinding>> opened(String accountId) async => [
-    if (allOpen)
-      for (final b in offbanks) (endpoint: b.endpoint, title: b.fullName),
-  ];
+  Future<List<OffbankBinding>> opened(String accountId) async {
+    if (openedFails) throw StateError('开户目录不可用');
+    return [
+      if (allOpen)
+        for (final bank in offbanks)
+          (endpoint: bank.endpoint, title: bank.fullName),
+    ];
+  }
 
   final offbanks = [
     for (final cid in [_offbankA, _offbankB])
@@ -383,5 +451,15 @@ class _SettingsDirectory extends OffbankDirectory {
   ];
 
   @override
-  Future<List<OffbankCandidate>> search(String query) async => offbanks;
+  Future<List<OffbankCandidate>> search(String query) async {
+    queries.add(query);
+    final keyword = query.toLowerCase();
+    return offbanks
+        .where(
+          (bank) =>
+              bank.cidNumber.toLowerCase().contains(keyword) ||
+              bank.fullName.toLowerCase().contains(keyword),
+        )
+        .toList();
+  }
 }

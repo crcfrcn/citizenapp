@@ -470,7 +470,7 @@ class MyIdService {
     return state;
   }
 
-  /// 在显式占号或绑换绑操作后核对最新最终区块并保存公开快照。
+  /// 显式占号、换绑及「我的」下拉刷新共用最终块核验。仅读取首位账户，不调整钱包顺序。
   Future<MyIdState> refreshFinalizedState() async {
     try {
       final wallet = await _getWalletState().result;

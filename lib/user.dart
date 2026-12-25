@@ -218,23 +218,15 @@ class _ProfilePageState extends State<MyTab> {
     if (_dependenciesReady && _tabSelected) unawaited(_loadState());
   }
 
-  Future<void> _loadState({
-    bool refreshRemote = false,
-    bool recoverIdentity = true,
-  }) async {
+  Future<void> _loadState({bool readProfileCache = true}) async {
     final generation = ++_loadGeneration;
     final defaultWallet =
         (await (widget.walletStateReader?.call() ?? _wallet.getWalletState())
                 .result)
             .defaultAccount;
     // CID 是快照归属主键；当前绑定账户只负责链读和签名。 / CID is the primary key of snapshot ownership; the current binding account is only responsible for chain reading and signing.
-    CurrentUser? identity;
-    try {
-      identity = await _currentUserContext.resolve();
-    } on FormatException {
-      if (!refreshRemote || !recoverIdentity) rethrow;
-      // 主动刷新可用当前钱包恢复格式无效的本机身份绑定。
-    }
+    final identity = await _currentUserContext.resolve();
+    if (identity != null && identity.accountId != defaultWallet?.accountId) return;
     final identityAccountId =
         identity?.accountId ?? defaultWallet?.accountId ?? '';
     final saved = identityAccountId.isEmpty
@@ -287,78 +279,168 @@ class _ProfilePageState extends State<MyTab> {
       }
     });
     // 昵称、头像和背景继续从本机业务资料缓存读取。 / Nicknames, avatars and backgrounds continue to be read from the local business data cache.
-    if (refreshRemote) {
-      await _refreshRemoteState(generation, recoverIdentity: recoverIdentity);
-    } else {
-      if (identityCidNumber.isNotEmpty) {
-        unawaited(_reloadCachedPublicProfile(identityCidNumber, generation));
+    if (readProfileCache && identityCidNumber.isNotEmpty) {
+      unawaited(_reloadCachedPublicProfile(identityCidNumber, generation));
+    }
+  }
+
+  // 显式下拉才核对最终块。首位钱包变化后旧任务不能登记设备或覆盖新页面。
+  Future<void> _refreshMine() async {
+    final identityService = context.read<MyIdService?>();
+    final readWallet = widget.walletStateReader ?? _wallet.getWalletState;
+    final CitizenWalletState initial;
+    try {
+      initial = await readWallet().result;
+    } on Object {
+      _refreshFailure('my_identity', '无法读取当前钱包，已保留本地资料');
+      return;
+    }
+    final account = initial.defaultAccount?.accountId;
+    Future<bool> current() async {
+      if (!mounted) return false;
+      try {
+        final latest = await readWallet().result;
+        return mounted &&
+            latest.revision == initial.revision &&
+            latest.defaultAccount?.accountId == account;
+      } on Object {
+        _refreshFailure('my_identity', '无法核对当前钱包，已保留本地资料');
+        return false;
       }
     }
-  }
 
-  Future<void> _refreshAvatarMembership(SquareSession session) async {
-    final binding = _memberBinding;
-    final user = binding?.userIdentity;
-    if (binding == null || user == null) return;
-    final display = await _subscriptionService.refreshAvatarMembership(
-      session,
-      user: user,
-      accountId: binding.accountId,
-      forceRefresh: true,
-    );
-    if (mounted && identical(_memberBinding, binding) && display != null) {
-      setState(() => _memberDisplay = display);
-    }
-  }
-
-  Future<void> _refreshRemoteState(
-    int generation, {
-    required bool recoverIdentity,
-  }) async {
-    final SquareSession? session;
+    var stage = 'my_identity';
+    String? verifiedCid;
     try {
-      if (recoverIdentity &&
-          _memberBinding == null &&
-          _identityAccountId.isNotEmpty) {
-        final accountId = _identityAccountId;
-        final recovered = await _sessionProvider.readServiceUser(recover: true);
-        if (!mounted || _identityAccountId != accountId) return;
-        if (recovered?.accountId == accountId) {
-          await _loadState(refreshRemote: true, recoverIdentity: false);
+      if (!mounted) return;
+      if (account == null) {
+        await _loadState();
+        return;
+      }
+      if (identityService != null) {
+        final state = await identityService.refreshFinalizedState();
+        if (!await current()) return;
+        if (state.status == MyIdStatus.unknown ||
+            state.status == MyIdStatus.queryFailed) {
+          _refreshFailure(stage, '链上身份查询失败，已保留本地资料');
+          return;
+        }
+        verifiedCid = state.cidNumber;
+        if (verifiedCid == null || verifiedCid.isEmpty) {
+          await _loadState();
           return;
         }
       }
-      session = await _sessionProvider.ensureSession();
-    } catch (_) {
-      if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(Language.of(context).uiRefreshFailedLocalData),
-          ),
-        );
+      final user = await _currentUserContext.resolve();
+      if (!await current() || user?.accountId != account) return;
+      if (user!.isUnregistered) {
+        await _loadState();
+        return;
       }
-      return;
-    }
-    if (session == null ||
-        session.cidNumber.trim() != _identityCidNumber ||
-        generation != _loadGeneration) {
-      return;
-    }
-
-    try {
-      await Future.wait<void>([
-        _loadPublicProfile(session, generation),
-        _refreshAvatarMembership(session),
+      if (user.binding?.userIdentity == null) {
+        final recovered = await _sessionProvider.readServiceUser(recover: true);
+        if (!await current()) return;
+        if (recovered?.accountId != account ||
+            recovered?.userIdentity == null) {
+          _refreshFailure(stage, '身份信息暂不可用，请在身份页核对');
+          return;
+        }
+      }
+      await _loadState(readProfileCache: false);
+      if (!await current() || _identityAccountId != account) return;
+      final binding = _memberBinding;
+      if (binding?.userIdentity == null ||
+          (verifiedCid != null && binding?.cidNumber != verifiedCid)) {
+        _refreshFailure(stage, '身份信息暂不可用，请在身份页核对');
+        return;
+      }
+      stage = 'my_session';
+      final session = await _sessionProvider.registerCurrentDevice(
+        expectedAccountId: account,
+      );
+      if (!await current() ||
+          _memberBinding?.userIdentity != binding!.userIdentity)
+        return;
+      if (session == null ||
+          session.accountId != account ||
+          session.userIdentity != binding.userIdentity ||
+          session.cidNumber != _identityCidNumber) {
+        _refreshFailure(stage, '登录身份已变化，请重新验证');
+        return;
+      }
+      final generation = _loadGeneration;
+      // 资料和会员互不阻塞。只刷新会员展示，不恢复或发起付款。
+      final failures = await Future.wait([
+        _refreshPart(
+          'my_profile',
+          () => _loadPublicProfile(session, generation),
+        ),
+        _refreshPart('my_membership', () async {
+          // 下拉刷新保留错误分类；头像后台刷新使用的静默入口会吞掉异常。
+          final display = (await _subscriptionService.load(
+            session,
+            forceRefresh: true,
+            recoverPayment: false,
+          )).state;
+          if (mounted &&
+              generation == _loadGeneration &&
+              _memberBinding?.userIdentity == binding.userIdentity) {
+            setState(() => _memberDisplay = display);
+          }
+        }),
       ]);
-    } catch (_) {
-      if (mounted && generation == _loadGeneration) {
+      if (!await current() || generation != _loadGeneration) return;
+      final failed = failures.whereType<String>().toList();
+      if (failed.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(Language.of(context).uiRefreshFailedLocalData),
-          ),
+          SnackBar(content: Text('${failed.join('、')}刷新失败，已保留本地资料')),
         );
       }
-      return;
+    } on Object catch (error) {
+      if (!mounted || !await current()) return;
+      final failure = SquareSessionResolution.fromError(error);
+      if (failure.errorCode == 'identity_unregistered' ||
+          failure.errorCode == 'identityChanged')
+        return;
+      _refreshFailure(
+        stage,
+        stage == 'my_identity' ? '身份刷新失败，已保留本地资料' : failure.message,
+        failure,
+      );
+    }
+  }
+
+  void _refreshFailure(
+    String stage,
+    String message, [
+    SquareSessionResolution? failure,
+  ]) {
+    if (!mounted) return;
+    AppLog.failure(
+      stage: stage,
+      code: failure?.errorCode,
+      statusCode: failure?.statusCode,
+    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<String?> _refreshPart(
+    String stage,
+    Future<void> Function() load,
+  ) async {
+    try {
+      await load();
+      return null;
+    } on Object catch (error) {
+      final failure = SquareSessionResolution.fromError(error);
+      AppLog.failure(
+        stage: stage,
+        code: failure.errorCode,
+        statusCode: failure.statusCode,
+      );
+      return stage == 'my_profile' ? '个人资料' : '会员信息';
     }
   }
 
@@ -830,7 +912,7 @@ class _ProfilePageState extends State<MyTab> {
       ),
       child: Scaffold(
         body: RefreshIndicator(
-          onRefresh: () => _loadState(refreshRemote: true),
+          onRefresh: _refreshMine,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.zero,

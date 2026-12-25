@@ -19,8 +19,8 @@ Map<String, dynamic> draft(String project, int version, int amount) => {
     'payer_account_id': source.wallet,
     'offbank_cid': source.offbank,
     'recipient_account_id': '0x${'3' * 64}',
-    'recipient_cid': 'merchant',
-    'payer_cid': 'viewer',
+    'recipient_cid': target.cidNumber,
+    'payer_cid': viewer.cidNumber,
     'recipient_kind': 'institution',
     'revision': version.toString(),
     'project_id': project,
@@ -46,7 +46,7 @@ const viewer = ServiceUserIdentity(
       '0x0101010101010101010101010101010101010101010101010101010101010101',
 );
 const target = ServiceUserIdentity(
-  cidNumber: 'CN123',
+  cidNumber: 'CN124',
   chainId: 'registry-b',
   genesisHash:
       '0x0202020202020202020202020202020202020202020202020202020202020202',
@@ -59,6 +59,7 @@ const mobilePlatforms = TargetPlatformVariant({
 class Host implements CreatorHost {
   final requests = <(String, Uri, Map<String, Object?>?)>[];
   String intentState = 'pending';
+  String? recipientCid;
   Map<String, dynamic>? payment;
   Object revenueIncome = '9007199254740993';
   Object monthIncome = '123456';
@@ -69,11 +70,9 @@ class Host implements CreatorHost {
   Future<void> Function()? beforeRevenue;
   bool hasPlan = true;
   bool hasSubscribers = true;
-  static final firstPaymentId = '0x${'11' * 32}';
-  static final secondPaymentId = '22' * 32;
-  static final firstTxHash = '0x${'aa' * 32}';
-  static final secondTxHash = '0x${'bb' * 32}';
-  static String get revenueCursor => '1700000000000/$firstPaymentId';
+  static final firstReceiptId = '11' * 32;
+  static final secondReceiptId = '22' * 32;
+  static String get revenueCursor => '1700000000000/${'aa' * 32}';
   static const cursor = 'next/+=';
   final value = SquareSession(
     sessionToken: 'fixture',
@@ -108,6 +107,9 @@ class Host implements CreatorHost {
       expect(body!['period'], 0);
       expect(body['offbank_cid'], source.offbank);
       payment = draft('creator:one', 7, 25);
+      if (recipientCid != null) {
+        payment!['quote']['recipient_cid'] = recipientCid;
+      }
       if (intentState == 'applied') {
         payment!['result']['state'] = 'authorized';
         payment!['result']['authorization_id'] = 'a' * 64;
@@ -168,15 +170,16 @@ class Host implements CreatorHost {
         'transactions': [
           if (uri.queryParameters['cursor'] == null)
             {
-              'payment_id': firstPaymentId,
+              'receipt_id': firstReceiptId,
+              'offbank_cid': source.offbank,
               'amount_fen': '1250',
               'paid_at': 1700000000000,
               'settlement': 'settled',
-              'tx_hash': firstTxHash,
             }
           else
             {
-              'payment_id': secondPaymentId,
+              'receipt_id': secondReceiptId,
+              'offbank_cid': source.offbank,
               'amount_fen': '375',
               'paid_at': 1699999999999,
               'settlement': 'pending',
@@ -191,13 +194,15 @@ class Host implements CreatorHost {
         'active': false,
         'needs_consent': false,
         'subscription': null,
-        'pending': payment?['result']['state'] == 'pending' ? payment : null,
+        'pending_order_id': payment?['result']['state'] == 'pending'
+            ? payment!['quote']['order_id']
+            : null,
       },
       '/creator/subscription/intents' => {'is_ok': true, ...payment!},
       '/creator/subscription/confirmations' => {'is_ok': true, ...payment!},
       '/creator/subscription/intents/cancel' => {
         'is_ok': true,
-        'intent': {'state': 'cancelled'},
+        ...payment!,
       },
       _ => throw StateError(path),
     };
@@ -255,6 +260,36 @@ void main() {
       (await service.view(host.value, target)).payment?.state,
       'cancelled',
     );
+    expect((await service.view(host.value, target)).payment, isNull);
+  });
+
+  test('报价收款主体与创作者不一致时拒绝办理', () async {
+    final host = Host()..recipientCid = viewer.cidNumber;
+    final service = CreatorService(host: host);
+    final ready = await service.view(host.value, target);
+    await expectLater(
+      service.begin(
+        host.value,
+        target,
+        ready.plan,
+        ready.plan.tiers.single,
+        BillingPeriod.monthly,
+        source,
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('本机没有记录时使用服务端待办请求原订单', () async {
+    final host = Host()..payment = draft('creator:one', 7, 25);
+    final view = await CreatorService(host: host).view(host.value, target);
+    expect(view.active, isFalse);
+    expect(view.payment?.id, 'c' * 64);
+    expect(view.hasPending, isTrue);
+    final request = host.requests.singleWhere(
+      (request) => request.$2.path == '/creator/subscription/confirmations',
+    );
+    expect(request.$3, {'order_id': 'c' * 64});
   });
 
   test('服务端已恢复续订时清除本机待办', () async {
@@ -348,7 +383,7 @@ void main() {
     expect(find.text('公民付'), findsOneWidget);
     expect(find.text('固定公民付地址'), findsOneWidget);
     expect(find.text('+12.5 公民币'), findsOneWidget);
-    expect(find.text(Host.firstTxHash), findsOneWidget);
+    expect(find.text(Host.firstReceiptId), findsOneWidget);
     expect(loaded.single, (
       accountId: '0x${'03' * 32}',
       chainId: viewer.chainId,
@@ -363,7 +398,7 @@ void main() {
     await tester.tap(next);
     await tester.pumpAndSettle();
     expect(find.text('+3.75 公民币'), findsOneWidget);
-    expect(find.text(Host.secondPaymentId), findsOneWidget);
+    expect(find.text(Host.secondReceiptId), findsOneWidget);
     expect(find.text('已记账 · 待结算'), findsOneWidget);
     expect(find.text('已到账'), findsOneWidget);
     expect(find.text('+12.5 公民币'), findsOneWidget);

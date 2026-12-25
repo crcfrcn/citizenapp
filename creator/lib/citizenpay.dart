@@ -18,7 +18,7 @@ class _CreatorPayPage extends StatefulWidget {
 }
 
 class _CreatorPayPageState extends State<_CreatorPayPage> {
-  final _rows = <String, _CreatorRevenueTransaction>{};
+  final _rows = <(String, String), _CreatorRevenueTransaction>{};
   ValueListenable<int>? _revision;
   SquareSession? _session;
   CreatorPayAccount? _account;
@@ -100,7 +100,7 @@ class _CreatorPayPageState extends State<_CreatorPayPage> {
         _session = session;
         if (!more) _rows.clear();
         for (final row in page.transactions) {
-          _rows[row.id] = row;
+          _rows[row.key] = row;
         }
         _cursor = page.nextCursor;
         _resolved = true;
@@ -198,8 +198,7 @@ class _CreatorPayPageState extends State<_CreatorPayPage> {
                         '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(row.paidAt))}',
                       ),
                       Text(row.settlement == 'settled' ? '已到账' : '已记账 · 待结算'),
-                      SelectableText(row.hash ?? row.id,
-                        semanticsLabel: row.hash == null ? '回执编号 ${row.id}' : '交易哈希 ${row.hash}'),
+                      SelectableText(row.id, semanticsLabel: '回执编号 ${row.id}'),
                     ],
                   ),
                 ),

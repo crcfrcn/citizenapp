@@ -89,6 +89,8 @@ void main() {
     Map<String, dynamic>? order;
     var loseResponse = true;
     var renew = true;
+    var needsConsent = false;
+    String? authorizationState;
     const paidUntil = 9999999999999;
     final client = SquareApiClient(
       baseUrl: 'https://fixture.test/api',
@@ -156,11 +158,13 @@ void main() {
           '/api/member/subscription' => {
             'is_ok': true,
             'pending': order?['result']['state'] == 'pending' ? order : null,
+            'needs_consent': needsConsent,
             'subscription': {
               'level': 'freedom',
               'paid_from': 1000,
               'paid_until': paidUntil,
               'renew': renew,
+              'authorization_state': authorizationState,
             },
           },
           _ => throw StateError(path),
@@ -191,12 +195,43 @@ void main() {
     expect(during.hasPending, isTrue);
     expect(during.withdrawableRequestId, 'c' * 64);
     expect(during.state.paidUntil, paidUntil);
+
+    final quote = order!['quote'] as Map<String, dynamic>;
+    for (final change in [
+      {'project_id': 'member:unknown'},
+      {'period': 1},
+      {'recipient_kind': 'person'},
+    ]) {
+      final key = change.keys.single;
+      final original = quote[key];
+      quote.addAll(change);
+      await expectLater(
+        reopened.load(session),
+        throwsA(isA<SubscriptionException>()),
+      );
+      quote[key] = original;
+    }
+
     await reopened.withdraw(session, during.withdrawableRequestId!);
     expect((await reopened.load(session)).hasPending, isFalse);
     await reopened.cancel(session, 'a' * 64);
     final after = await reopened.load(session);
     expect(after.state.subState, 'cancelled');
     expect(after.state.paidUntil, paidUntil);
+    needsConsent = true;
+    final repriced = await reopened.load(session, recoverPayment: false);
+    expect(repriced.state.subState, 'needsConsent');
+    expect(repriced.state.paidUntil, paidUntil);
+    needsConsent = false;
+    authorizationState = 'unknown';
+    final pending = await reopened.load(session, recoverPayment: false);
+    expect(pending.state.subState, 'revocationPending');
+    expect(pending.state.paidUntil, paidUntil);
+    authorizationState = 'revoked';
+    expect(
+      (await reopened.load(session, recoverPayment: false)).state.subState,
+      'revoked',
+    );
     expect(posted.map((item) => item.$1), [
       '/api/member/subscription/intents',
       '/api/member/subscription/intents',
