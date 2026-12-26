@@ -1562,7 +1562,7 @@ Map<String, dynamic> _state(
 };
 
 class _ApiFeedNotifications extends SquareContentClient {
-  _ApiFeedNotifications() : super(baseUrl: 'https://notify.test/api');
+  _ApiFeedNotifications() : super(baseUrl: 'https://notify.test/api/citizenserve');
   int reads = 0, writes = 0;
   final readThrough = <int?>[];
   bool offline = false;
@@ -2320,7 +2320,7 @@ Map<String, dynamic> _notice(int revision) => {
 };
 
 class _ApiInteractionComments extends SquareContentClient {
-  _ApiInteractionComments() : super(baseUrl: 'https://comments.test/api');
+  _ApiInteractionComments() : super(baseUrl: 'https://comments.test/api/citizenserve');
   int reads = 0;
   Future<Map<String, dynamic>> Function(int)? onRead;
   bool failSend = false;

@@ -804,15 +804,15 @@ void _registerProfile() {
         genesisHash: user.genesisHash,
       );
       final profile = sampleProfile(displayName: '服务端昵称');
-      final profilePath = '/api/user/profiles/${user.cidNumber}';
+      final profilePath = '/api/citizenserve/user/profiles/${user.cidNumber}';
       final requests = <String>[];
       var registered = false;
       late final _BadgeDeviceRegistration security;
       final api = SquareApiClient(
-        baseUrl: 'https://fixture.test/api',
+        baseUrl: 'https://fixture.test/api/citizenserve',
         httpClient: MockClient((request) async {
           final path = request.url.path;
-          if (path == '/api/user/sessions') {
+          if (path == '/api/citizenserve/user/sessions') {
             requests.add(registered ? '新会话' : '未登记会话');
             if (!registered) {
               return http.Response('{"error_code":"$code"}', 401);
@@ -830,7 +830,7 @@ void _registerProfile() {
               200,
             );
           }
-          if (path == '/api/user/devices') {
+          if (path == '/api/citizenserve/user/devices') {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             if (body['purpose'] == 'device_challenge') {
               requests.add('登记挑战');
@@ -859,7 +859,7 @@ void _registerProfile() {
           requests.add(path);
           if ((scenario == 'profile_failure' && path == profilePath) ||
               (scenario == 'member_failure' &&
-                  path == '/api/member/subscription')) {
+                  path == '/api/citizenserve/member/subscription')) {
             return http.Response('{"error_code":"network_unavailable"}', 503);
           }
           final payload = switch (path) {
@@ -868,8 +868,8 @@ void _registerProfile() {
               'user': user.toJson(),
               'profile': profile.toJson(),
             },
-            '/api/membergate' => resourceAuthorizationFixture(level: 'freedom'),
-            '/api/member/subscription' => {
+            '/api/citizenserve/membergate/status' => resourceAuthorizationFixture(level: 'freedom'),
+            '/api/citizenserve/member/subscription' => {
               'is_ok': true,
               'subscription': {
                 'level': 'freedom',
@@ -960,8 +960,8 @@ void _registerProfile() {
         requests.skip(4),
         unorderedEquals([
           profilePath,
-          '/api/membergate',
-          '/api/member/subscription',
+          '/api/citizenserve/membergate/status',
+          '/api/citizenserve/member/subscription',
         ]),
       );
       expect(security.signCalls, 1);

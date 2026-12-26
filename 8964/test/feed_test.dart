@@ -57,7 +57,7 @@ void _registerSquareTabOrderStore() {
         Setting()
           ..guideSeen = true
           ..councilOrder = ['council']
-          ..offbankOrder = ['offbank'],
+          ..bankOrder = ['offbank'],
       );
     });
     final first = List<SquareFeedKind>.of(SquareFeedKind.values.reversed);
@@ -92,7 +92,7 @@ void _registerSquareTabOrderStore() {
       expect(resolveSquareTabOrder(settings.squareTabOrder), last);
       expect(settings.guideSeen, isTrue);
       expect(settings.councilOrder, ['council']);
-      expect(settings.offbankOrder, ['offbank']);
+      expect(settings.bankOrder, ['offbank']);
     } finally {
       await reopened.close();
     }
@@ -609,7 +609,7 @@ class _PendingFeedSource implements SquareFeedSource {
 }
 
 /// 按分类返回不同夹具的假数据源；模拟 Worker 对每个 feed 端点各自过滤 / Return fake data sources of different fixtures by classification; simulate Worker to filter each feed endpoint separately
-/// （关注流走 `/api/8964/feed/following` 的 JOIN 结果）。 / (Pay attention to the JOIN result of streaming `/api/8964/feed/following`).
+/// （关注流走 `/api/citizenserve/8964/feed/following` 的 JOIN 结果）。 / (Pay attention to the JOIN result of streaming `/api/citizenserve/8964/feed/following`).
 class _KindFeedSource implements SquareFeedSource {
   _KindFeedSource({this.following = const <SquarePost>[]});
 
@@ -880,7 +880,7 @@ void registerFeedPageTests() {
               expect(method, 'GET');
               expect(
                 uri.path,
-                '/api/user/profiles/$testMlsCidNumber/assets/avatar',
+                '/api/citizenserve/user/profiles/$testMlsCidNumber/assets/avatar',
               );
               expect(body, isEmpty);
               expect(sessionToken, 'synthetic-feed-token');
@@ -888,7 +888,7 @@ void registerFeedPageTests() {
             },
       );
       final source = _FakeSquareApiClient(
-        baseUrl: 'https://example.com/api',
+        baseUrl: 'https://example.com/api/citizenserve',
         httpClient: MockClient((request) async {
           requests.add(request);
           return http.Response.bytes(
@@ -933,7 +933,7 @@ void registerFeedPageTests() {
       }
       expect(
         requests.single.url.toString(),
-        'https://example.com/api/user/profiles/$testMlsCidNumber/assets/avatar',
+        'https://example.com/api/citizenserve/user/profiles/$testMlsCidNumber/assets/avatar',
       );
       expect(
         requests.single.headers['authorization'],

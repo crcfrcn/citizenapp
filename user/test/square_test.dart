@@ -42,7 +42,7 @@ void main() {
           },
     );
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         sent.add(request);
         expect(request.method, 'POST');
@@ -63,8 +63,8 @@ void main() {
       replyTo: 'parent',
     );
     expect(sent.map((request) => request.url.path), [
-      '/api/8964/follows',
-      '/api/8964/posts/p/comments',
+      '/api/citizenserve/8964/follows',
+      '/api/citizenserve/8964/posts/p/comments',
     ]);
     expect(jsonDecode(sent[0].body), {
       'peer_cid': 'CN220-CTZN2-100000002-2026',

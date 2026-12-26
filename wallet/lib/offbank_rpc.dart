@@ -85,8 +85,9 @@ class OffbankSession {
     _sessions.removeWhere((key, value) {
       if ((wallet != null && wallet != value.wallet) ||
           (offbank != null && offbank != value.offbank) ||
-          (genesis != null && genesis != value.genesis))
+          (genesis != null && genesis != value.genesis)) {
         return false;
+      }
       value._reset();
       return true;
     });
@@ -115,8 +116,9 @@ class OffbankSession {
         .timeout(const Duration(seconds: 10));
     req.followRedirects = false;
     req.headers.contentType = ContentType.json;
-    if (token != null)
+    if (token != null) {
       req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    }
     if (cookies != null) req.cookies.addAll(cookies);
     final bytes = utf8.encode(jsonEncode(body));
     req.contentLength = bytes.length;
@@ -198,8 +200,9 @@ class OffbankSession {
           ms % 1000 != 0 ||
           ms <= _now ||
           ms > _now + 600000 ||
-          !context.mounted)
+          !context.mounted) {
         throw const FormatException('登录请求无效');
+      }
       final doc = await sdk.parseQr(challenge['requestJson'] as String);
       final message = offbankLoginMessage(
         doc,
@@ -230,8 +233,9 @@ class OffbankSession {
           ],
         ),
       );
-      if (approved != true || !context.mounted || generation != _generation)
+      if (approved != true || !context.mounted || generation != _generation) {
         return;
+      }
       final signature = await signCitizenPayload(
         signing: sdk,
         context: context,
@@ -244,8 +248,9 @@ class OffbankSession {
           generation != _generation ||
           (doc.algorithmHint != null &&
               doc.algorithmHint != 0 &&
-              doc.algorithmHint != (signature.length == 64 ? 1 : 2)))
+              doc.algorithmHint != (signature.length == 64 ? 1 : 2))) {
         throw const FormatException('登录签名已失效');
+      }
       final response = await sdk.encodeDocument(
         CitizenQrContent.signResponse(
           requestId: loginId,
@@ -286,8 +291,9 @@ class OffbankRpc {
   final HttpClient Function() _client;
 
   Future<BigInt> queryBalance(String offbankCid, String accountId) async {
-    if (!isCitizenAccountId(accountId) || offbankCid.isEmpty)
+    if (!isCitizenAccountId(accountId) || offbankCid.isEmpty) {
       throw const FormatException('清算账户无效');
+    }
     final raw = await call('offbank_queryBalance', [offbankCid, accountId]);
     final row = _object(raw);
     if (row.length != 2) throw const FormatException('余额响应无效');
@@ -302,15 +308,18 @@ class OffbankRpc {
   ) async {
     final raw = await call('offbank_queryAccount', [offbank, wallet]);
     if (raw == null) return null;
-    if (raw is! List || raw.length != 2)
+    if (raw is! List || raw.length != 2) {
       throw const FormatException('清算账户响应无效');
+    }
     BigInt sequence(Object? input) {
       if (input is! String ||
-          !RegExp(r'^(0|[1-9][0-9]{0,19})$').hasMatch(input))
+          !RegExp(r'^(0|[1-9][0-9]{0,19})$').hasMatch(input)) {
         throw const FormatException('清算序号无效');
+      }
       final n = BigInt.tryParse(input.toString());
-      if (n == null || n.isNegative || n.bitLength > 64)
+      if (n == null || n.isNegative || n.bitLength > 64) {
         throw const FormatException('清算序号越界');
+      }
       return n;
     }
 
@@ -380,8 +389,9 @@ class OffbankRpc {
     if (row['authorizationId'] != authorizationId ||
         !const {'active', 'revoked'}.contains(row['state']) ||
         !row.containsKey('receipt') ||
-        row.length != 3)
+        row.length != 3) {
       throw const FormatException('授权结果无效');
+    }
     return row;
   }
 
@@ -391,8 +401,9 @@ class OffbankRpc {
     String? cursor,
     int limit = 20,
   }) async {
-    if (limit < 1 || limit > 100 || cursor == '')
+    if (limit < 1 || limit > 100 || cursor == '') {
       throw const FormatException('分页参数无效');
+    }
     final row = _object(
       await call('offbank_receipt', [
         offbank,
@@ -610,8 +621,9 @@ final class OffbankBalances {
     final prefs = SharedPreferencesAsync();
     for (final key in await prefs.getKeys()) {
       if (!key.startsWith('authorized:citizenpay:${network.genesisHash}:') &&
-          !key.startsWith('citizenpay:${network.genesisHash}:'))
+          !key.startsWith('citizenpay:${network.genesisHash}:')) {
         continue;
+      }
       final raw = await prefs.getString(key);
       if (raw == null) continue;
       final saved = jsonDecode(raw);
@@ -705,8 +717,9 @@ final class OffbankBalance extends ChangeNotifier {
   Future<BigInt> _read({required bool forceRefresh}) {
     if (!_valid) return Future.error(StateError('清算余额已失效'));
     final cached = _value;
-    if (!forceRefresh && cached != null && !_hasError)
+    if (!forceRefresh && cached != null && !_hasError) {
       return Future.value(cached);
+    }
     final loading = _loading;
     if (loading != null) {
       // 提现可能加入正在读磁盘的首屏任务。该轮必须继续查询节点。 / Withdrawal may be added to the first screen task of the reading disk. This round must continue to query the node.
@@ -881,8 +894,9 @@ class OffbankReceipt {
     final raw = prefs.getString(_key);
     if (raw == null) return null;
     final charge = jsonDecode(raw);
-    if (charge is! Map<String, dynamic>)
+    if (charge is! Map<String, dynamic>) {
       throw const FormatException('付款回执格式无效');
+    }
     _validate(charge);
     return charge;
   }
@@ -1197,10 +1211,11 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
       }
       if (mounted && widget.accountId == wallet) await _refresh();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('暂时无法查询本行账户')));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1303,10 +1318,11 @@ class _PettyWalletPageState extends State<PettyWalletPage> {
       }
       if (mounted && widget.accountId == id) await _refresh();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e is StateError ? e.message : '操作未完成，请刷新后重试')),
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1588,8 +1604,9 @@ class _OffbankRecordsState extends State<OffbankRecords> {
         }
         if (widget.authorizations) {
           if (!fundingId(id) ||
-              !const {'active', 'revoked'}.contains(item['state']))
+              !const {'active', 'revoked'}.contains(item['state'])) {
             throw const FormatException('授权状态错误');
+          }
           final info = reviewStoredAuthorization(
             item['payload'],
             widget.rpc.session!.genesis,
@@ -1610,8 +1627,9 @@ class _OffbankRecordsState extends State<OffbankRecords> {
           };
           final type = types[item['type']];
           final at = item['postedAtMs'];
-          if (type == null || at is! int || at < 1 || at > 253402300799999)
+          if (type == null || at is! int || at < 1 || at > 253402300799999) {
             throw const FormatException('流水格式错误');
+          }
           final account = item['counterpartyAccountId'];
           final offbankId = item['counterpartyOffbankCid'];
           final request = item['requestId'];
@@ -1666,12 +1684,13 @@ class _OffbankRecordsState extends State<OffbankRecords> {
           };
         }
       }
-      if (mounted)
+      if (mounted) {
         setState(() {
           if (!more) rows.clear();
           rows.addAll(values);
           next = page.next;
         });
+      }
     } catch (_) {
       if (mounted) setState(() => failed = true);
     } finally {
@@ -1732,10 +1751,11 @@ class _OffbankRecordsState extends State<OffbankRecords> {
         label,
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('请刷新核对原授权状态')));
+      }
     } finally {
       if (mounted) {
         setState(() => busy = false);

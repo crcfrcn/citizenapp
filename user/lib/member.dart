@@ -844,7 +844,7 @@ mixin MembershipClient {
     SquareSession session,
   ) async {
     return MembershipApi.decodeResourceAuthorization(
-      await requestAuthenticatedJson('/membergate', session),
+      await requestAuthenticatedJson('/membergate/status', session),
     );
   }
 }
@@ -1318,8 +1318,8 @@ final class MembershipResourceGate implements SquareResourceGate {
     int? sample,
   }) {
     if (path != null &&
-        (RegExp(r'^/api/8964/uploads/[^/]+/(complete|abort)$').hasMatch(path) ||
-            RegExp(r'^/api/8964/posts/[^/]+/delete$').hasMatch(path))) {
+        (RegExp(r'^/api/citizenserve/8964/uploads/[^/]+/(complete|abort)$').hasMatch(path) ||
+            RegExp(r'^/api/citizenserve/8964/posts/[^/]+/delete$').hasMatch(path))) {
       expireMember(session.cidNumber);
       MembershipAccess._authorizations.remove(session.cidNumber);
     }
@@ -1787,7 +1787,7 @@ membershipRequestPolicy(
     actions['chat_connect'] = const {};
     connectionPreview =
         true; // 仅预留后续连接，实际扣量由WS握手回执确认。 / Only the follow-up connection is reserved, and the actual amount of deduction is confirmed by the WS handshake receipt.
-  } else if (path.startsWith('/membergate')) {
+  } else if (path.startsWith('/membergate/status')) {
     operation = 'membergate';
   } else if (path == '/user/contacts' || path.startsWith('/user/contacts/')) {
     operation = 'contacts';
@@ -1805,7 +1805,7 @@ membershipRequestPolicy(
     if (method != 'HEAD') {
       actions['media_body'] = {'bytes': expectedBytes ?? 1};
     }
-  } else if (path == '/notify' &&
+  } else if (path == '/notify/list' &&
       method == 'GET' &&
       uri.queryParameters['group'] == 'post') {
     operation =
@@ -2386,7 +2386,7 @@ class _MembershipPageState extends State<MembershipPage>
         return payment.canPay;
       }
       final price = (await _subscriptionService.loadPrices(session))[level];
-      if (!_current(generation)) return false;
+      if (!mounted || !_current(generation)) return false;
       if (price == null) {
         throw const SubscriptionException('当前平台价格尚未发布');
       }
@@ -2404,7 +2404,7 @@ class _MembershipPageState extends State<MembershipPage>
     final generation = _generation;
     final level = _memberQuoteLevel(order.quote);
     final price = (await _subscriptionService.loadPrices(session))[level];
-    if (!_current(generation)) return;
+    if (!mounted || !_current(generation)) return;
     if (price == null ||
         order.quote['revision'] != price.version.toString() ||
         order.amount != price.fen) {

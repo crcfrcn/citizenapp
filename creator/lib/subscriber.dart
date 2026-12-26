@@ -365,8 +365,9 @@ final class CitizenPayment {
     if (value == null) return null;
     if (value is! Map ||
         value['quote'] is! Map<String, dynamic> ||
-        value['result'] is! Map<String, dynamic>)
+        value['result'] is! Map<String, dynamic>) {
       throw const FormatException('订单无效');
+    }
     final q = value['quote'] as Map<String, dynamic>,
         r = value['result'] as Map<String, dynamic>;
     final state = r['state'],
@@ -419,8 +420,9 @@ final class CitizenPayment {
                 r['authorization_id'] != null) &&
             !fundingId(r['authorization_id'])) ||
         (state == 'authorized' && q['immediate'] != false) ||
-        (state != 'paid' && receipt != null))
+        (state != 'paid' && receipt != null)) {
       throw const FormatException('订阅报价或状态无效');
+    }
     if (state == 'paid' &&
         (q['immediate'] != true ||
             receipt is! Map ||
@@ -435,8 +437,9 @@ final class CitizenPayment {
             !fundingId(receipt['request_id']) ||
             !fundingId(receipt['receipt_id']) ||
             fundingFen(receipt['fee']) > fee ||
-            !const {'pending', 'settled'}.contains(receipt['settlement'])))
+            !const {'pending', 'settled'}.contains(receipt['settlement']))) {
       throw const FormatException('付款回执与原单不符');
+    }
     return CitizenPayment._(
       r,
       q,
@@ -460,8 +463,9 @@ final class CitizenPayment {
         quote['project_id'] != project ||
         quote['revision'] != version.toString() ||
         quote['period'] != period ||
-        amount != price)
+        amount != price) {
       throw const FormatException('订阅报价与选择不一致');
+    }
   }
 }
 
@@ -499,8 +503,9 @@ Future<CitizenPayment> continueCitizenPayment({
       sdk.network?.genesisHash != owner.genesisHash ||
       q['quote_expires_at_ms'] <= DateTime.now().millisecondsSinceEpoch ||
       !eligibleWallets.contains(q['payer_account_id']) ||
-      !acceptsQuote(q))
+      !acceptsQuote(q)) {
     throw const FormatException('报价已失效或身份不符');
+  }
   final checkout = context.read<MandateCheckout>();
   await session.validateCurrent();
   final accounts = (await sdk.getWalletState().result).accounts
@@ -563,8 +568,9 @@ Future<CitizenPayment> continueCitizenPayment({
     });
     if (prepared['order_id'] != id ||
         prepared['digest'] != digest ||
-        !fundingId(digest))
+        !fundingId(digest)) {
       throw const FormatException('签前核对失败');
+    }
     checkTime();
   });
   if (proof == null) {
@@ -575,8 +581,9 @@ Future<CitizenPayment> continueCitizenPayment({
   await session.validateCurrent();
   if (proof.offbank != q['offbank_cid'] ||
       proof.wallet != q['payer_account_id'] ||
-      DateTime.now().millisecondsSinceEpoch >= q['quote_expires_at_ms'])
+      DateTime.now().millisecondsSinceEpoch >= q['quote_expires_at_ms']) {
     throw const FormatException('签约条件已变化');
+  }
   CitizenPayment result;
   try {
     final reply = await post('authorizations', {
@@ -589,8 +596,9 @@ Future<CitizenPayment> continueCitizenPayment({
     result = await readCitizenPayment(post, id);
   }
   if (!mapEquals(result.quote, q) ||
-      result.data['authorization_id'] != proof.authorizationId)
+      result.data['authorization_id'] != proof.authorizationId) {
     throw const FormatException('签约结果与原单不符');
+  }
   return result;
 }
 
@@ -603,8 +611,9 @@ Future<void> stopSubscription(
   Future<void> Function(String) stop,
 ) async {
   final id = subscription?['authorization_id'];
-  if (!fundingId(id) || subscription?['renew'] != true)
+  if (!fundingId(id) || subscription?['renew'] != true) {
     throw const FormatException('缺少有效授权');
+  }
   await session.validateCurrent();
   await stop(id as String);
   if (!context.mounted) return;
@@ -616,8 +625,9 @@ Future<void> stopSubscription(
         offbank.isEmpty ||
         wallet is! String ||
         !isCitizenAccountId(wallet) ||
-        until is! int)
+        until is! int) {
       throw const FormatException();
+    }
     await session.validateCurrent();
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -634,10 +644,11 @@ Future<void> stopSubscription(
   } on Exception {
     // 停派已生效。用户可在零钱包授权列表继续办理。
   }
-  if (context.mounted)
+  if (context.mounted) {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('已停续费，撤销待确认')));
+  }
 }
 
 void checkStopped(Map<String, dynamic> reply, String id) {

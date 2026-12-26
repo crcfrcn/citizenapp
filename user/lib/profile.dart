@@ -6,7 +6,7 @@ part of 'user.dart';
 
 /// 用户主页公开资料模型（对应 Worker `UserProfileResponse`）。 / User homepage public information model (corresponding to Worker `UserProfileResponse`).
 ///
-/// App 侧只读展示，写入走 `PUT /api/user/profile`。 / The app side is read-only display, and write to `PUT /api/user/profile`.
+/// App 侧只读展示，写入走 `PUT /api/citizenserve/user/profile`。 / The app side is read-only display, and write to `PUT /api/citizenserve/user/profile`.
 class CitizenProfile {
   static final _asset = RegExp(
     r'^i/([A-Za-z0-9][A-Za-z0-9-]{0,31})/(avatar|banner)/([a-f0-9]{64})$',
@@ -5729,8 +5729,9 @@ mixin _ProfileApi on _UserTransport {
     } on SquareApiException catch (error) {
       if (known == null ||
           error.statusCode != 400 ||
-          error.errorCode != 'invalid_api_target')
+          error.errorCode != 'invalid_api_target') {
         rethrow;
+      }
       data = await getProtectedJson(
         path,
         session: session,
@@ -5862,7 +5863,7 @@ mixin _ProfileApi on _UserTransport {
     required SquareSession session,
   }) async {
     final uri = Uri.parse(url);
-    final target = RegExp(r'^/api/user/cards/([A-Za-z0-9-]+)/avatar$')
+    final target = RegExp(r'^/api/citizenserve/user/cards/([A-Za-z0-9-]+)/avatar$')
         .firstMatch(uri.path);
     final signedIn = session.userIdentity;
     final scoped = target != null
@@ -6044,7 +6045,7 @@ final class _ProfileMediaClient extends http.BaseClient {
     if (_closed || request.method != 'GET' || request.contentLength != 0) {
       throw http.ClientException('资料媒体读取器只接受无正文GET');
     }
-    if (request.url.path.startsWith('/api/user/cards/')) {
+    if (request.url.path.startsWith('/api/citizenserve/user/cards/')) {
       return api.openCardMedia(request.url.toString(), session: session);
     }
     return api.openProfileMedia(

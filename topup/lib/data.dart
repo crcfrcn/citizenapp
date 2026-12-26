@@ -611,7 +611,7 @@ abstract final class TopupRpcConfig {
 }
 
 String topupOrigin(String origin) =>
-    Uri.parse(CitizenServeApiConfig.normalize('$origin/api')).origin;
+    Uri.parse(CitizenServeApiConfig.normalize('$origin/api/citizenserve')).origin;
 
 /// 付款后的HTTPS受理快照；保存服务身份，不把未经签名验真的结果当到账。 / HTTPS acceptance snapshot after payment; save the service identity, and do not treat the unsigned verification results as credited.
 class TopupReceipt {

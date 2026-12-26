@@ -109,7 +109,7 @@ void main() {
           },
     );
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         sent.add(request);
         expect(request.headers['x-mls-proof'], isNotEmpty);
@@ -156,9 +156,9 @@ void main() {
     await api.deleteUserContacts(session: session, signed: deletion);
     expect(sent.map((r) => r.method), ['GET', 'PUT', 'POST']);
     expect(sent.map((r) => r.url.path), [
-      '/api/user/contacts',
-      '/api/user/contacts/$cid',
-      '/api/user/contacts/delete',
+      '/api/citizenserve/user/contacts',
+      '/api/citizenserve/user/contacts/$cid',
+      '/api/citizenserve/user/contacts/delete',
     ]);
     expect(sent[0].body, '');
     expect(jsonDecode(sent[1].body), {
@@ -1385,7 +1385,14 @@ void contactsPageTests() {
       await tester.pumpWidget(
         ChangeNotifierProvider<AvatarMemberLevels>.value(
           value: cache,
-          child: _page(service: service, sessionProvider: sessions),
+          child: _page(
+            service: service,
+            sessionProvider: sessions,
+            profile: _profile.copyWith(
+              memberLevel: null,
+              membergateActive: false,
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1418,58 +1425,74 @@ void contactsPageTests() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('点击联系人进入原完整主页，加载完整资料和原四个分类', (tester) async {
-    final api = _FullContactProfileApi();
-    final sessions = _FakeSessionProvider();
-    await tester.pumpWidget(
-      _page(
-        profileApi: api,
-        profileContent: _ContactProfileContent(),
-        sessionProvider: sessions,
-      ),
-    );
-    await tester.pumpAndSettle();
+  group('联系人主页', () {
+    useIsolatedIsar();
 
-    expect(tester.widgetList<ProfileAvatar>(find.byType(ProfileAvatar))
-        .any((avatar) => avatar.memberUser == _contact.userIdentity), isTrue);
-    await tester.tap(find.text('Rhett'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(UserProfilePage), findsOneWidget);
-    expect(sessions.contactSessions, 1);
-    expect(find.byKey(const ValueKey('profile-query')), findsNothing);
-    expect(api.fullRefreshes, [_contactCidNumber]);
-    expect(find.text(_profile.profileBio), findsOneWidget);
-    for (final label in ['公文{3}', '竞选{0}', '视频{1}', '文章{1}']) {
-      await tester.tap(find.text(label));
+    // 导航会先读隔离库里的访问缓存，真实 I/O 完成后再断言页面和权限。
+    Future<void> waitForProfile(WidgetTester tester, bool Function() ready) async {
+      for (var attempt = 0; attempt < 200 && !ready(); attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(ready(), isTrue, reason: '联系人主页未完成导航或首次权限检查');
       await tester.pumpAndSettle();
-      final tab = label.split('{').first;
-      expect(find.byKey(ValueKey('existing-content-$tab')), findsOneWidget);
     }
-    final refresh = tester.state<RefreshIndicatorState>(
-      find.descendant(
-        of: find.byType(UserProfilePage),
-        matching: find.byType(RefreshIndicator),
-      ),
-    );
-    unawaited(refresh.show());
-    await tester.pumpAndSettle();
-    expect(sessions.contactRefreshes, 0);
-    expect(api.fullRefreshes, [_contactCidNumber, _contactCidNumber]);
-    expect(api.cardReads, 0);
-  });
 
-  testWidgets('已有联系人名片时仍须通过完整主页隐私检查', (tester) async {
-    final api = _PrivateContactProfileApi();
-    await tester.pumpWidget(_page(profileApi: api));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Rhett'));
-    await tester.pumpAndSettle();
+    testWidgets('点击联系人进入原完整主页，加载完整资料和原四个分类', (tester) async {
+      final api = _FullContactProfileApi();
+      final sessions = _FakeSessionProvider();
+      await tester.pumpWidget(
+        _page(
+          profileApi: api,
+          profileContent: _ContactProfileContent(),
+          sessionProvider: sessions,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(api.accessChecks, 1);
-    expect(find.byType(UserProfilePage), findsOneWidget);
-    expect(find.byKey(const ValueKey('profile-tab-posts')), findsOneWidget);
-    expect(find.text(_profile.profileBio), findsNothing);
+      expect(tester.widgetList<ProfileAvatar>(find.byType(ProfileAvatar))
+          .any((avatar) => avatar.memberUser == _contact.userIdentity), isTrue);
+      await tester.runAsync(() => tester.tap(find.text('Rhett')));
+      await waitForProfile(tester, () => api.fullRefreshes.isNotEmpty);
+
+      expect(find.byType(UserProfilePage), findsOneWidget);
+      expect(sessions.contactSessions, 1);
+      expect(find.byKey(const ValueKey('profile-query')), findsNothing);
+      expect(api.fullRefreshes, [_contactCidNumber]);
+      expect(find.text(_profile.profileBio), findsOneWidget);
+      for (final label in ['公文{3}', '竞选{0}', '视频{1}', '文章{1}']) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        final tab = label.split('{').first;
+        expect(find.byKey(ValueKey('existing-content-$tab')), findsOneWidget);
+      }
+      final refresh = tester.state<RefreshIndicatorState>(
+        find.descendant(
+          of: find.byType(UserProfilePage),
+          matching: find.byType(RefreshIndicator),
+        ),
+      );
+      unawaited(refresh.show());
+      await tester.pumpAndSettle();
+      expect(sessions.contactRefreshes, 0);
+      expect(api.fullRefreshes, [_contactCidNumber, _contactCidNumber]);
+      expect(api.cardReads, 0);
+    });
+
+    testWidgets('已有联系人名片时仍须通过完整主页隐私检查', (tester) async {
+      final api = _PrivateContactProfileApi();
+      await tester.pumpWidget(_page(profileApi: api));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => tester.tap(find.text('Rhett')));
+      await waitForProfile(tester, () => api.accessChecks > 0);
+
+      expect(api.accessChecks, 1);
+      expect(find.byType(UserProfilePage), findsOneWidget);
+      expect(find.byKey(const ValueKey('profile-tab-posts')), findsOneWidget);
+      expect(find.text(_profile.profileBio), findsNothing);
+    });
   });
 
   testWidgets('联系人菜单顺序正确且删除联系人使用红色文字', (tester) async {
@@ -2011,7 +2034,7 @@ class Sessions implements SquareSessionProvider {
 }
 
 class Api extends SquareApiClient {
-  Api() : super(baseUrl: 'https://service.test/api');
+  Api() : super(baseUrl: 'https://service.test/api/citizenserve');
   int reads = 0, puts = 0, deletes = 0, pageSize = 1000;
   final records = <String, Map<String, dynamic>>{};
   final sent = <String>[];

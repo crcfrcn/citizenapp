@@ -3254,7 +3254,7 @@ void suite89() {
     addTearDown(api.close);
     await api.verify(registrationContext(), verification());
     expect(requests, hasLength(1));
-    expect(requests.single.url.path, '/api/user/registration/verify');
+    expect(requests.single.url.path, '/api/citizenserve/user/registration/verify');
     expect(requests.single.url.hasQuery, false);
     expect(jsonDecode(requests.single.body), {
       'check_id': verification().checkId,
@@ -3310,7 +3310,7 @@ void suite89() {
           RegistrationVerification(checkId: verification().checkId, token: ''),
       throwsFormatException,
     );
-    expect(RegistrationApi.pageUri().path, '/api/user/registration/page');
+    expect(RegistrationApi.pageUri().path, '/api/citizenserve/user/registration/page');
     expect(RegistrationApi.pageUri().hasQuery, false);
   });
 }

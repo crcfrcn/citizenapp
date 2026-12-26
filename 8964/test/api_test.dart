@@ -23,10 +23,10 @@ import 'package:http/testing.dart';
 void _registerSquareCircleApi() {
   test('公民圈请求专用接口并使用当前身份会话', () async {
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.method, 'GET');
-        expect(request.url.path, '/api/8964/feed/circle');
+        expect(request.url.path, '/api/citizenserve/8964/feed/circle');
         expect(request.url.queryParameters, {'limit': '20'});
         expect(request.headers['authorization'], 'Bearer circle-session');
         expect(request.headers['x-mls-proof'], isNotEmpty);
@@ -61,7 +61,7 @@ void _registerSquareCircleApi() {
   test('通知分层、讨论串与点赞接口保留当前会话证明及准确请求目标', () async {
     final requests = <http.Request>[];
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request);
         expect(request.headers['authorization'], 'Bearer interaction-session');
@@ -95,6 +95,7 @@ void _registerSquareCircleApi() {
       through: 10,
       cursor: 'opaque.cursor',
     );
+    expect(requests.last.url.path, '/api/citizenserve/notify/list');
     expect(requests.last.url.queryParameters, {
       'limit': '20',
       'cursor': 'opaque.cursor',
@@ -117,20 +118,20 @@ void _registerSquareCircleApi() {
       thread: 'root',
       cursor: 'thread+/=',
     );
-    expect(requests.last.url.path, '/api/8964/posts/p/comments');
+    expect(requests.last.url.path, '/api/citizenserve/8964/posts/p/comments');
     expect(requests.last.url.queryParameters['cursor'], 'thread+/=');
     await api.fetchPostInteractions(session: session, postIds: ['p']);
     expect(jsonDecode(requests.last.body), {
       'post_ids': ['p'],
     });
     await api.fetchLikes(session: session, postId: 'p', cursor: 'likes+/=');
-    expect(requests.last.url.path, '/api/8964/posts/p/likes');
+    expect(requests.last.url.path, '/api/citizenserve/8964/posts/p/likes');
     await api.setLike(session: session, postId: 'p', liked: true);
     expect(requests.last.method, 'PUT');
     expect(jsonDecode(requests.last.body), {});
     await api.setLike(session: session, postId: 'p', liked: false);
     expect(requests.last.method, 'DELETE');
-    expect(requests.last.url.path, '/api/8964/posts/p/like');
+    expect(requests.last.url.path, '/api/citizenserve/8964/posts/p/like');
     expect(requests, hasLength(7));
   });
 }
@@ -158,10 +159,10 @@ SquareSession _session() => const SquareSession(
 void _registerSquareFeedService() {
   test('SquareContentClient 解析 Worker feed 内容和媒体元数据', () async {
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.method, 'GET');
-        expect(request.url.path, '/api/8964/feed/recommended');
+        expect(request.url.path, '/api/citizenserve/8964/feed/recommended');
         expect(request.url.queryParameters['limit'], '20');
         expect(request.headers['authorization'], 'Bearer sqs_test');
         expect(request.headers['x-mls-proof'], isNotEmpty);
@@ -254,9 +255,9 @@ void _registerSquareFeedService() {
       publishedAt: DateTime.fromMillisecondsSinceEpoch(1800000000000),
     );
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
-        expect(request.url.path, '/api/8964/posts/sqp_detail');
+        expect(request.url.path, '/api/citizenserve/8964/posts/sqp_detail');
         return http.Response(
           jsonEncode({
             'is_ok': true,
@@ -316,7 +317,7 @@ void _registerSquareFeedService() {
 
   test('SquareContentClient 拒绝缺少必填首图的文章 Feed', () async {
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient(
         (_) async => http.Response(
           jsonEncode({
@@ -357,24 +358,25 @@ void _registerSquareFeedService() {
     );
   });
 
-  test('SquareApiConfig 只允许HTTPS /api根，包括本机', () {
+  test('SquareApiConfig 只接受 CitizenServe 的 HTTPS 命名空间', () {
     expect(
-      SquareApiConfig.normalizeBaseUrl('https://square.example/api/'),
-      'https://square.example/api',
+      SquareApiConfig.normalizeBaseUrl('https://square.example/api/citizenserve/'),
+      'https://square.example/api/citizenserve',
     );
     expect(
-      SquareApiConfig.normalizeBaseUrl('https://127.0.0.1:8787/api/'),
-      'https://127.0.0.1:8787/api',
+      SquareApiConfig.normalizeBaseUrl('https://127.0.0.1:8787/api/citizenserve/'),
+      'https://127.0.0.1:8787/api/citizenserve',
     );
     for (final root in [
-      'http://square.example/api',
-      'http://localhost:8787/api',
-      'ws://localhost:8787/api',
+      'http://square.example/api/citizenserve',
+      'http://localhost:8787/api/citizenserve',
+      'ws://localhost:8787/api/citizenserve',
       'https://square.example',
       'https://square.example/square',
-      'https://square.example/api?other=1',
-      'https://square.example/api#other',
-      'https://account@square.example/api',
+      'https://square.example/api',
+      'https://square.example/api/citizenserve?other=1',
+      'https://square.example/api/citizenserve#other',
+      'https://account@square.example/api/citizenserve',
     ]) {
       expect(
         () => SquareApiConfig.normalizeBaseUrl(root),
@@ -386,10 +388,10 @@ void _registerSquareFeedService() {
   test('原始清单接口只提交一次正文并解析精确媒体目标', () async {
     final raw = Uint8List.fromList(utf8.encode('{"text":"原件"}'));
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.method, 'PUT');
-        expect(request.url.path, '/api/8964/uploads/sqp_test/manifest');
+        expect(request.url.path, '/api/citizenserve/8964/uploads/sqp_test/manifest');
         expect(request.url.queryParameters, {'post_visibility': 'public'});
         expect(request.bodyBytes, raw);
         return http.Response(
@@ -433,7 +435,7 @@ void _registerSquareFeedService() {
     await file.writeAsBytes(const [1, 2, 3, 4]);
     var attempts = 0;
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         attempts += 1;
         expect(request.method, 'PUT');
@@ -464,10 +466,10 @@ void _registerSquareFeedService() {
 
   test('SquareContentClient deletePost 使用登录态删除指定内容', () async {
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.method, 'DELETE');
-        expect(request.url.path, '/api/8964/posts/sqp_old');
+        expect(request.url.path, '/api/citizenserve/8964/posts/sqp_old');
         expect(request.headers['authorization'], 'Bearer sqs_test');
         return http.Response(
           jsonEncode({'is_ok': true, 'post_id': 'sqp_old'}),
@@ -492,17 +494,17 @@ void _registerSquareFeedService() {
     );
     final contentHash = sha256.convert(manifestBytes).toString();
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.method, 'GET');
-        if (request.url.path == '/api/8964/posts/sqp_self/manifest') {
+        if (request.url.path == '/api/citizenserve/8964/posts/sqp_self/manifest') {
           return http.Response.bytes(
             manifestBytes,
             200,
             headers: {'content-type': 'application/json'},
           );
         }
-        expect(request.url.path, '/api/8964/posts/self');
+        expect(request.url.path, '/api/citizenserve/8964/posts/self');
         expect(request.url.queryParameters['limit'], '5');
         expect(request.headers['authorization'], 'Bearer sqs_test');
         expect(request.headers['x-mls-proof'], isNotEmpty);
@@ -540,7 +542,7 @@ void _registerSquareFeedService() {
 
   test('SquareContentClient 本人副本任一条字段漂移时拒绝整页', () async {
     final client = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient(
         (_) async => http.Response(
           jsonEncode({
@@ -607,7 +609,7 @@ void _registerSquarePublishingApi() {
     response['gate'] = gate;
     final calls = <http.Request>[];
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         calls.add(request);
         return http.Response(jsonEncode(response), 200);
@@ -622,7 +624,7 @@ void _registerSquarePublishingApi() {
     final actual = await api.fetchLocalPublicationAuthorization(local);
     expect(actual.allowed, isTrue);
     expect(calls.single.method, 'GET');
-    expect(calls.single.url.path, '/api/membergate');
+    expect(calls.single.url.path, '/api/citizenserve/membergate/status');
     expect(calls.single.headers['x-mls-proof'], isNotEmpty);
     gate['version'] = 2;
     await expectLater(
@@ -648,7 +650,7 @@ void _registerSquarePublishingApi() {
     };
     SquareContentClient client(Map<String, dynamic> post) =>
         SquareContentClient(
-          baseUrl: 'https://square.test/api',
+          baseUrl: 'https://square.test/api/citizenserve',
           httpClient: MockClient((request) async {
             calls.add('${request.method} ${request.url.path}');
             expect(jsonDecode(request.body), {'post_id': 'post'});
@@ -663,7 +665,7 @@ void _registerSquarePublishingApi() {
     final receipt = await api.publishPost(session: session, postId: 'post');
     expect(receipt.owner, session.userIdentity);
     expect(receipt.contentHash, '11' * 32);
-    expect(calls, ['POST /api/8964/posts']);
+    expect(calls, ['POST /api/citizenserve/8964/posts']);
     for (final bad in [
       {'chain_id': 'wrong-chain'},
       {'genesis_hash': '0x${'ff' * 32}'},
@@ -698,7 +700,7 @@ void _registerSquarePublishingApi() {
       authenticateRequest: fakeMlsRequestHeaders,
     );
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request);
         return http.Response(
@@ -722,11 +724,11 @@ void _registerSquarePublishingApi() {
       ),
       isEmpty,
     );
-    expect(requests.single.url.path, '/api/8964/uploads/post/manifest');
+    expect(requests.single.url.path, '/api/citizenserve/8964/uploads/post/manifest');
     expect(requests.single.url.queryParameters, {'post_visibility': 'public'});
     expect(requests.single.bodyBytes, raw);
     expect(await api.completeUpload(session: session, postId: 'post'), isTrue);
-    expect(requests.last.url.path, '/api/8964/uploads/post/complete');
+    expect(requests.last.url.path, '/api/citizenserve/8964/uploads/post/complete');
     expect(requests.last.bodyBytes, isEmpty);
   });
 }

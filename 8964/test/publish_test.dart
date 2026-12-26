@@ -852,7 +852,7 @@ class _PublicationFixture {
   int rulesReads = 0;
 
   SquareContentClient client() => SquareContentClient(
-    baseUrl: 'https://square.test/api',
+    baseUrl: 'https://square.test/api/citizenserve',
     httpClient: MockClient((request) async {
       final path = request.url.path;
       calls.add('${request.method} $path');
@@ -867,10 +867,13 @@ class _PublicationFixture {
         'Bearer ${session.sessionToken}',
       );
       expect(request.headers['x-mls-proof'], isNotEmpty);
-      if (request.method == 'PUT' && path.endsWith('/manifest')) {
+      final manifestPath = RegExp(
+        r'^/api/citizenserve/8964/uploads/([0-9a-f]{32})/manifest$',
+      ).firstMatch(path);
+      if (request.method == 'PUT' && manifestPath != null) {
         expect(request.url.queryParameters.keys, ['post_visibility']);
         visibility = request.url.queryParameters['post_visibility'];
-        postId = path.split('/')[4];
+        postId = manifestPath.group(1)!;
         original = Uint8List.fromList(request.bodyBytes);
         final manifest =
             jsonDecode(utf8.decode(original!)) as Map<String, dynamic>;
@@ -896,11 +899,11 @@ class _PublicationFixture {
         });
       }
       if (request.method == 'POST' &&
-          path == '/api/8964/uploads/$postId/complete') {
+          path == '/api/citizenserve/8964/uploads/$postId/complete') {
         expect(request.bodyBytes, isEmpty);
         return _json({'is_ok': true, 'state': 'complete'});
       }
-      if (request.method == 'POST' && path == '/api/8964/posts') {
+      if (request.method == 'POST' && path == '/api/citizenserve/8964/posts') {
         expect(jsonDecode(request.body), {'post_id': postId});
         submitCount++;
         if (lostFirstReceipt && submitCount == 1) {
@@ -924,7 +927,7 @@ class _PublicationFixture {
           },
         });
       }
-      if (request.method == 'DELETE' && path == '/api/8964/posts/old-post') {
+      if (request.method == 'DELETE' && path == '/api/citizenserve/8964/posts/old-post') {
         return _json({'is_ok': true, 'state': 'pending'});
       }
       throw StateError('发帖不允许请求 ${request.url}');
@@ -983,9 +986,9 @@ void _registerComposeService() {
           mediaDrafts: const [],
         );
     expect(fixture.calls, [
-      'PUT /api/8964/uploads/${fixture.postId}/manifest',
-      'POST /api/8964/uploads/${fixture.postId}/complete',
-      'POST /api/8964/posts',
+      'PUT /api/citizenserve/8964/uploads/${fixture.postId}/manifest',
+      'POST /api/citizenserve/8964/uploads/${fixture.postId}/complete',
+      'POST /api/citizenserve/8964/posts',
     ]);
     expect(fixture.rulesReads, 1);
     expect(result.post.hasPublishedIdentity, isTrue);
@@ -1053,11 +1056,11 @@ void _registerComposeService() {
     );
     final id = result.post.postId;
     expect(fixture.calls, [
-      'PUT /api/8964/uploads/$id/manifest',
+      'PUT /api/citizenserve/8964/uploads/$id/manifest',
       'PUT /$id/0/source',
       'PUT /$id/0/thumbnail',
-      'POST /api/8964/uploads/$id/complete',
-      'POST /api/8964/posts',
+      'POST /api/citizenserve/8964/uploads/$id/complete',
+      'POST /api/citizenserve/8964/posts',
     ]);
     final raw =
         jsonDecode(utf8.decode(fixture.original!)) as Map<String, dynamic>;

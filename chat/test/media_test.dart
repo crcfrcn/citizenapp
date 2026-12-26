@@ -1763,7 +1763,7 @@ final class _FakeHttpAdapter implements ChatHttpAdapter {
 }
 
 ChatAccess _access() => ChatAccessFixture(
-  realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+  realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
   accessToken: 'signed-token',
   expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
 );
@@ -1772,7 +1772,7 @@ void _runTransportAttachment() {
   test('密文块在宿主预检完成前零网络，按真实密文长度计量', () async {
     final gate = _ChunkGate(), adapter = _FakeHttpAdapter();
     final access = ChatAccessFixture(
-      realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+      realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
       accessToken: 'synthetic',
       expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
       resources: gate,
@@ -1801,7 +1801,7 @@ void _runTransportAttachment() {
       final gate = _ChunkGate()..wait.complete();
       final adapter = _FakeHttpAdapter()..putStatus = status;
       final access = ChatAccessFixture(
-        realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+        realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
         accessToken: 'synthetic',
         expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
         resources: gate,
@@ -1830,13 +1830,13 @@ void _runTransportAttachment() {
 
   test('附件编号拒绝点、路径穿越和越界块号，同端口派生HTTPS', () async {
     final access = ChatAccessFixture(
-      realtimeUrl: Uri.parse('wss://chat.example.test:8443/api/chat/realtime'),
+      realtimeUrl: Uri.parse('wss://chat.example.test:8443/api/citizenserve/chat/realtime'),
       accessToken: 'signed-token',
       expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
     );
     expect(
       access.attachmentChunkUrl('owner-a', 'attachment-a', 0).toString(),
-      'https://chat.example.test:8443/api/chat/attachments/owner-a/attachment-a/chunks/0',
+      'https://chat.example.test:8443/api/citizenserve/chat/attachments/owner-a/attachment-a/chunks/0',
     );
     for (final id in ['..', 'attachment.a', 'a/b', 'a?token']) {
       expect(
@@ -1871,7 +1871,7 @@ void _runTransportAttachment() {
     );
     expect(
       adapter.putUri.toString(),
-      'https://chat.example.test/api/chat/attachments/owner-a/attachment-a/chunks/2',
+      'https://chat.example.test/api/citizenserve/chat/attachments/owner-a/attachment-a/chunks/2',
     );
     expect(adapter.putToken, 'signed-token');
     expect(adapter.putBody, bytes);

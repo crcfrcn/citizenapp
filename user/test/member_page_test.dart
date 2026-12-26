@@ -52,12 +52,12 @@ void main() {
     final sessions = _CountingSessions();
     final calls = <String>[];
     final client = SquareApiClient(
-      baseUrl: 'https://fixture.test/api',
+      baseUrl: 'https://fixture.test/api/citizenserve',
       httpClient: MockClient((request) async {
         calls.add(request.url.path);
         final body = switch (request.url.path) {
-          '/api/membergate' => resourceAuthorizationFixture(level: 'democracy'),
-          '/api/member/subscription' => {
+          '/api/citizenserve/membergate/status' => resourceAuthorizationFixture(level: 'democracy'),
+          '/api/citizenserve/member/subscription' => {
             'is_ok': true,
             'subscription': {
               'level': 'democracy',
@@ -86,7 +86,7 @@ void main() {
     expect(sessions.calls, 0);
     await tester.tap(find.byIcon(Icons.refresh));
     await tester.pumpAndSettle();
-    expect(calls, unorderedEquals(['/api/membergate', '/api/member/subscription']));
+    expect(calls, unorderedEquals(['/api/citizenserve/membergate/status', '/api/citizenserve/member/subscription']));
     expect(sessions.calls, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     MembershipAccess.invalidateCitizenAccount(sessions.session.accountId);

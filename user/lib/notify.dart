@@ -863,7 +863,7 @@ mixin _NotifyApi on _UserTransport {
         'through': '$through',
     };
     return getProtectedJson(
-      '/notify?${Uri(queryParameters: params).query}',
+      '/notify/list?${Uri(queryParameters: params).query}',
       session: session,
     );
   }

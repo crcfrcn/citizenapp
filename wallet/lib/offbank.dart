@@ -352,8 +352,9 @@ class OffbankDirectory {
       final key = keys[index];
       final cidNumber = _decodeBlake2MapStringKey(key);
       final raw = values[index];
-      if (cidNumber == null || raw == null)
+      if (cidNumber == null || raw == null) {
         throw const FormatException('清算行目录不完整');
+      }
       final endpoint = _decodeEndpoint(cidNumber, raw);
       if (endpoint == null) throw const FormatException('清算行节点无效');
       out.add(endpoint);

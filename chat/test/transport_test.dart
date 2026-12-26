@@ -89,7 +89,7 @@ final class _Http implements ChatHttpAdapter {
 }
 
 ChatAccess _lifecycleAccess({int lifetime = 300000}) => ChatAccess(
-  realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+  realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
   accessToken: 'opaque-token',
   expiresAtMillis: DateTime.now().millisecondsSinceEpoch + lifetime,
 );
@@ -509,7 +509,7 @@ final class _FakeSocket implements ChatSocket {
 }
 
 ChatAccess _access() => ChatAccessFixture(
-  realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+  realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
   accessToken: 'signed-token',
   expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
 );
@@ -812,7 +812,7 @@ void _registerChatServerConnection() {
     await transport.connect();
     expect(
       connectedUri.toString(),
-      'wss://chat.example.test/api/chat/realtime',
+      'wss://chat.example.test/api/citizenserve/chat/realtime',
     );
     expect(connectedToken, 'signed-token');
     expect(socket.sent, isEmpty);
@@ -1131,7 +1131,7 @@ void _registerChatTransportContract() {
     final transport = ChatConnection(
       identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
       accessProvider: () async => ChatAccess(
-        realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+        realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
         accessToken: 'token',
         expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
       ),
@@ -1179,17 +1179,17 @@ void _registerSecurity() {
       Uri.parse('https://chat.example.com/chat'),
       Uri.parse('https://chat.example.com?token=value'),
       Uri.parse('https://chat.example.com/#fragment'),
-      Uri.parse('wss://user@chat.example.com/api/chat/realtime'),
-      Uri.parse('wss://chat.example.com/api/chat/realtime?token=value'),
-      Uri.parse('wss://chat.example.com/api/chat/realtime#fragment'),
-      Uri.parse('wss://chat.example.com/api/chat/other'),
+      Uri.parse('wss://user@chat.example.com/api/citizenserve/chat/realtime'),
+      Uri.parse('wss://chat.example.com/api/citizenserve/chat/realtime?token=value'),
+      Uri.parse('wss://chat.example.com/api/citizenserve/chat/realtime#fragment'),
+      Uri.parse('wss://chat.example.com/api/citizenserve/chat/other'),
     ]) {
       expect(() => access(url).validate(1000), throwsStateError);
     }
   });
 
   test('空令牌、带空白令牌和即将过期凭据均拒绝', () {
-    final url = Uri.parse('wss://chat.example.com/api/chat/realtime');
+    final url = Uri.parse('wss://chat.example.com/api/citizenserve/chat/realtime');
     for (final token in [
       '',
       'invalid token',
@@ -1218,7 +1218,7 @@ void _registerSecurity() {
     );
     expect(
       (ChatAccess(
-        realtimeUrl: Uri.parse('wss://example.com/api/chat/realtime'),
+        realtimeUrl: Uri.parse('wss://example.com/api/citizenserve/chat/realtime'),
         accessToken: 'token',
         expiresAtMillis: now + 120000,
       )..validate(now)).realtimeUrl.scheme,
@@ -1226,7 +1226,7 @@ void _registerSecurity() {
     );
     expect(
       (ChatAccess(
-        realtimeUrl: Uri.parse('wss://example.com/api/chat/realtime'),
+        realtimeUrl: Uri.parse('wss://example.com/api/citizenserve/chat/realtime'),
         accessToken: 'token',
         expiresAtMillis: now + 120000,
       )..validate(now)).attachmentChunkUrl('owner-a', 'attachment-a', 0).scheme,
@@ -1237,14 +1237,14 @@ void _registerSecurity() {
   test('完整WSS控制入口与同origin HTTPS分块是唯一公开地址合同', () {
     final now = DateTime.now().millisecondsSinceEpoch;
     final access = ChatAccess(
-      realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+      realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
       accessToken: 'opaque-token',
       expiresAtMillis: now + 120000,
     );
     access.validate(now);
     expect(
       access.attachmentChunkUrl('owner-a', 'attachment-a', 3).toString(),
-      'https://chat.example.test/api/chat/attachments/owner-a/attachment-a/chunks/3',
+      'https://chat.example.test/api/citizenserve/chat/attachments/owner-a/attachment-a/chunks/3',
     );
     expect(
       () => ChatAccess(
@@ -1286,7 +1286,7 @@ void _registerSecurity() {
     final now = DateTime.now().millisecondsSinceEpoch;
     expect(
       (ChatAccess(
-        realtimeUrl: Uri.parse('wss://objects.example.com/api/chat/realtime'),
+        realtimeUrl: Uri.parse('wss://objects.example.com/api/citizenserve/chat/realtime'),
         accessToken: 'token',
         expiresAtMillis: now + 120000,
       )..validate(now)).attachmentChunkUrl('owner-a', 'attachment-a', 0).scheme,
@@ -1323,20 +1323,28 @@ void _runTransportSecurity() {
 }
 
 void main() {
-  test('私聊组阶段保留固定首错和单调耗时，不显示原始引用', () {
+  test('私聊组阶段日志保留固定首错，页面时间行只保留脱敏耗时', () {
     const id = 'synthetic-direct-group-reference';
+    final logs = <String>[];
+    final previous = debugPrint;
+    addTearDown(() => debugPrint = previous);
+    debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
     chatMessageTrace(id, 'direct_key_package_roundtrip', 'key_package_unavailable',
         elapsedMicros: 2700);
     chatMessageTrace(id, 'direct_commit_roundtrip', 'sensitive fixture text',
         elapsedMicros: 950);
     final rows = recentChatTiming().skip(recentChatTiming().length - 2).toList();
-    expect(rows.first, contains('code=key_package_unavailable elapsed_us=2700'));
-    expect(rows.last, contains('code=operation_failed elapsed_us=950'));
+    expect(logs.first, contains('code=key_package_unavailable'));
+    expect(logs.last, contains('code=operation_failed'));
+    expect(rows.first, contains('elapsed_us=2700'));
+    expect(rows.last, contains('elapsed_us=950'));
+    expect(rows.join(), isNot(contains('code=')));
     final refOf = RegExp(r'\bref=([a-f0-9]{12})\b');
     expect(refOf.firstMatch(rows.first)?.group(1), isNotNull);
     expect(refOf.firstMatch(rows.first)?.group(1), refOf.firstMatch(rows.last)?.group(1));
     expect(rows.join(), isNot(contains(id)));
     expect(rows.join(), isNot(contains('sensitive fixture text')));
+    expect(logs.join(), isNot(contains('sensitive fixture text')));
   });
   group('transport connection', _runTransportConnection);
   group('transport security', _runTransportSecurity);

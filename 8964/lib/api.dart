@@ -91,7 +91,7 @@ class SquareContentClient extends SquareApiClient
         errorCode: 'square_local_entitlement_unavailable',
       );
     }
-    final data = await requestAuthenticatedJson('/membergate', session);
+    final data = await requestAuthenticatedJson('/membergate/status', session);
     return MembershipApi.decodeLocalPublicationAuthorization(data, session);
   }
 

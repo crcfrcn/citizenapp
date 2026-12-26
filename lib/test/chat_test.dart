@@ -694,7 +694,7 @@ void main() {
     final sessions = _FakeProfileSessionProvider();
     var requests = 0;
     final client = SquareApiClient(
-      baseUrl: 'https://fixture.test/api',
+      baseUrl: 'https://fixture.test/api/citizenserve',
       httpClient: MockClient((_) async {
         requests++;
         return http.Response('{}', 503);
@@ -1683,7 +1683,7 @@ void main() {
   testWidgets('拉黑隐藏原会话，解除恢复原摘要和未读', (tester) async {
     var blocked = false;
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         if (request.method == 'GET') {
           return http.Response(
@@ -1695,7 +1695,7 @@ void main() {
             200,
           );
         }
-        expect(request.url.path, '/api/8964/blocks/$_peerUserId');
+        expect(request.url.path, '/api/citizenserve/8964/blocks/$_peerUserId');
         blocked = request.method == 'PUT';
         return http.Response(
           jsonEncode({'is_ok': true, 'blocked': blocked}),

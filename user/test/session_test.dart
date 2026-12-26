@@ -49,7 +49,7 @@ void main() {
   test('真实429 RPC限额保留固定错误码且不自动重试', () async {
     var calls = 0;
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((_) async {
         calls++;
         return http.Response(
@@ -318,10 +318,10 @@ void main() {
       'real_name_identity': null,
     };
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.body, '{"purpose":"lookup_user"}');
-        expect(request.url.path, '/api/user/devices');
+        expect(request.url.path, '/api/citizenserve/user/devices');
         return http.Response(jsonEncode(reply), 200);
       }),
     );
@@ -371,9 +371,9 @@ void main() {
       final purposes = <String>[];
       final signature = '0x${'ab' * signatureLength}';
       final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient((request) async {
-          expect(request.url.path, '/api/user/devices');
+          expect(request.url.path, '/api/citizenserve/user/devices');
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final purpose = body['purpose'] as String? ?? 'register';
           purposes.add(purpose);
@@ -1117,7 +1117,7 @@ void suite83() {
     final expiresAt = DateTime.now().millisecondsSinceEpoch + 45000;
     var prompts = 0;
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.headers['x-mls-proof'], isNotEmpty);
         final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -1171,7 +1171,7 @@ void suite83() {
   ]) {
     test('登记挑战非法时保留 $code 且不请求钱包签名', () async {
       final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient((request) async {
           expect(request.body, '{"purpose":"device_challenge"}');
           return http.Response(jsonEncode({
@@ -1220,7 +1220,7 @@ void suite93() {
     final source = FakeMlsAuthentication();
     var requests = 0;
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests++;
         return http.Response(
@@ -1273,7 +1273,7 @@ void suite93() {
     addTearDown(security.dispose);
     var recoveryReads = 0;
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((_) async => fail('本机无绑定时不请求服务')),
     );
     final provider = SquareSessionProvider(
@@ -1370,7 +1370,7 @@ void suite93() {
   for (final status in [200, 404, 429, 503]) {
     test('挑战非JSON响应$status保留阶段，分类为服务失败', () async {
       final client = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((_) async => http.Response('not-json', status)),
       );
       addTearDown(client.close);
@@ -1396,7 +1396,7 @@ void suite93() {
   ]) {
     test('挑战传输${error.runtimeType}保留网络分类与阶段', () async {
       final client = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((_) async => throw error),
       );
       addTearDown(client.close);
@@ -1454,7 +1454,7 @@ void suite93() {
   }.entries) {
     test('真实HTTP错误码${entry.key}保留类别、状态与阶段', () async {
       final client = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({'error_code': entry.key, 'message': '不应进入诊断的合成服务正文'}),
@@ -1502,7 +1502,7 @@ void suite93() {
       var registerCalls = 0;
       var sessionCalls = 0;
       final client = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((request) async {
           sessionCalls++;
           return http.Response(
@@ -1536,7 +1536,7 @@ void suite93() {
         var sessionCalls = 0;
         final source = FakeMlsAuthentication();
         final client = SquareApiClient(
-          baseUrl: 'https://worker.test/api',
+          baseUrl: 'https://worker.test/api/citizenserve',
           httpClient: MockClient((request) async {
             sessionCalls++;
             if (sessionCalls == 1 || !success) {
@@ -1588,7 +1588,7 @@ void suite93() {
       }
 
       final api = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((request) async {
           requests++;
           if (change == '授权前切换') switchUser();
@@ -1630,7 +1630,7 @@ void suite93() {
       final source = FakeMlsAuthentication();
       var calls = 0;
       final api = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((request) async {
           calls++;
           return http.Response('{"error_code":"cid_binding_changed"}', status);
@@ -1707,7 +1707,7 @@ void _chatAccessSessionTests() {
         },
       );
       final api = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((_) async {
           if (change == 'binding') {
             source.identity = const MlsAuthenticationIdentity(
@@ -1727,7 +1727,7 @@ void _chatAccessSessionTests() {
           return http.Response(
             jsonEncode({
               'is_ok': true,
-              'realtime_url': 'wss://worker.test/api/chat/realtime',
+              'realtime_url': 'wss://worker.test/api/citizenserve/chat/realtime',
               'access_token': 'opaque',
               'expires_at': now + 300000,
               'recheck_at': now + 120000,
@@ -1818,9 +1818,9 @@ void _preparationDiagnosticsTests() {
       final source = FakeMlsAuthentication(), lines = <String>[];
       var sessions = 0;
       final client = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((request) async {
-          expect(request.url.path, '/api/user/sessions');
+          expect(request.url.path, '/api/citizenserve/user/sessions');
           sessions++;
           return http.Response(
             jsonEncode({
@@ -1924,7 +1924,7 @@ void _preparationDiagnosticsTests() {
     var sessions = 0;
     final source = FakeMlsAuthentication();
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((request) async {
         sessions++;
         reached.complete();
@@ -2020,7 +2020,7 @@ void _chatAccessTests() {
     final now = DateTime.now().millisecondsSinceEpoch;
     return {
       'is_ok': true,
-      'realtime_url': 'wss://square.test/api/chat/realtime',
+      'realtime_url': 'wss://square.test/api/citizenserve/chat/realtime',
       'access_token': 'opaque-token',
       'expires_at': now + 300000,
       'recheck_at': now + 120000,
@@ -2029,10 +2029,10 @@ void _chatAccessTests() {
 
   test('聊天许可精确签POST空正文，完整WSS同origin且实际请求禁止重定向', () async {
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.method, 'POST');
-        expect(request.url.path, '/api/chat/access');
+        expect(request.url.path, '/api/citizenserve/chat/access');
         expect(request.body, '{}');
         expect(request.followRedirects, isFalse);
         expect(request.headers['authorization'], 'Bearer ordinary');
@@ -2050,21 +2050,21 @@ void _chatAccessTests() {
     );
     expect(
       access.realtimeUrl.toString(),
-      'wss://square.test/api/chat/realtime',
+      'wss://square.test/api/citizenserve/chat/realtime',
     );
     expect(access.accessToken, 'opaque-token');
   });
   // 保留原正向与拒绝断言；补齐默认、显式及自定义安全端口的边界。 / Keep the original positive and reject assertions; complete the boundaries of default, explicit and custom security ports.
   for (final endpoints in const [
-    ('https://square.test/api', 'wss://square.test:443/api/chat/realtime'),
-    ('https://square.test:443/api', 'wss://square.test/api/chat/realtime'),
+    ('https://square.test/api/citizenserve', 'wss://square.test:443/api/citizenserve/chat/realtime'),
+    ('https://square.test:443/api/citizenserve', 'wss://square.test/api/citizenserve/chat/realtime'),
     (
-      'https://square.test:8443/api',
-      'wss://square.test:8443/api/chat/realtime',
+      'https://square.test:8443/api/citizenserve',
+      'wss://square.test:8443/api/citizenserve/chat/realtime',
     ),
     (
-      'https://square.test:8443/api',
-      'WSS://square.test:8443/api/chat/realtime',
+      'https://square.test:8443/api/citizenserve',
+      'WSS://square.test:8443/api/citizenserve/chat/realtime',
     ),
   ]) {
     test('聊天许可有效安全端口一致 ${endpoints.$1} ${endpoints.$2}', () async {
@@ -2087,12 +2087,12 @@ void _chatAccessTests() {
     });
   }
   for (final realtime in [
-    'wss://square.test/api/chat/realtime',
-    'wss://square.test:443/api/chat/realtime',
+    'wss://square.test/api/citizenserve/chat/realtime',
+    'wss://square.test:443/api/citizenserve/chat/realtime',
   ]) {
     test('自定义HTTPS端口拒绝默认WSS端口 $realtime', () async {
       final api = SquareApiClient(
-        baseUrl: 'https://square.test:8443/api',
+        baseUrl: 'https://square.test:8443/api/citizenserve',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({...receipt(), 'realtime_url': realtime}),
@@ -2108,7 +2108,7 @@ void _chatAccessTests() {
     });
   }
   for (final mutation in <String, Object>{
-    'realtime_url': 'wss://other.test/api/chat/realtime',
+    'realtime_url': 'wss://other.test/api/citizenserve/chat/realtime',
     'access_token': 'invalid token',
     'expires_at': 1,
     'recheck_at': 1,
@@ -2116,7 +2116,7 @@ void _chatAccessTests() {
   }.entries) {
     test('聊天许可拒绝损坏字段${mutation.key}', () async {
       final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({...receipt(), mutation.key: mutation.value}),
@@ -2132,17 +2132,17 @@ void _chatAccessTests() {
     });
   }
   for (final url in [
-    'https://square.test/api/chat/realtime',
-    'wss://square.test:8443/api/chat/realtime',
-    'wss://square.test:0/api/chat/realtime',
-    'wss://user@square.test/api/chat/realtime',
-    'wss://square.test/api/chat/realtime?token=secret',
-    'wss://square.test/api/chat/realtime#fragment',
+    'https://square.test/api/citizenserve/chat/realtime',
+    'wss://square.test:8443/api/citizenserve/chat/realtime',
+    'wss://square.test:0/api/citizenserve/chat/realtime',
+    'wss://user@square.test/api/citizenserve/chat/realtime',
+    'wss://square.test/api/citizenserve/chat/realtime?token=secret',
+    'wss://square.test/api/citizenserve/chat/realtime#fragment',
     'wss://square.test/realtime',
   ]) {
     test('聊天许可拒绝不规范地址$url', () async {
       final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({...receipt(), 'realtime_url': url}),
@@ -2159,7 +2159,7 @@ void _chatAccessTests() {
   }
   test('重定向响应拒绝，不能把Location变为第二服务入口', () async {
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((r) async {
         expect(r.followRedirects, isFalse);
         return http.Response(
@@ -2184,7 +2184,7 @@ void _serviceUnavailableTests() {
       final source = FakeMlsAuthentication();
       var registered = 0;
       final api = SquareApiClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient((r) async {
           paths.add(r.url.path);
           return http.Response('{"error_code":"synthetic_unknown"}', status);
@@ -2207,7 +2207,7 @@ void _serviceUnavailableTests() {
           ),
         ),
       );
-      expect(paths, ['/api/user/sessions']);
+      expect(paths, ['/api/citizenserve/user/sessions']);
       expect(source.proofCalls, 1);
       expect(registered, 0);
     });
@@ -2218,7 +2218,7 @@ void _failureDiagnosticsTests() {
   test('会话错误不输出服务端正文', () async {
     final lines = <String>[];
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient(
         (r) async => http.Response(
           '{"error_code":"private-synthetic-canary","message":"private-synthetic-canary"}',
@@ -2249,7 +2249,7 @@ void coldIdentityAuthenticationTests() {
     final paths = <String>[];
     final nonces = <String>{};
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((r) async {
         paths.add(r.url.path);
         final raw = r.headers['x-mls-proof']!;
@@ -2294,7 +2294,7 @@ void coldIdentityAuthenticationTests() {
       accountId: testMlsAccountId,
       authentication: source,
     );
-    expect(paths, ['/api/user/devices', '/api/user/sessions']);
+    expect(paths, ['/api/citizenserve/user/devices', '/api/citizenserve/user/sessions']);
     expect(source.proofCalls, 2);
   });
 }
@@ -2315,7 +2315,7 @@ void _requestProofTests() {
     List<int>? captured;
     final pending = squareRequestHeadersForBytes(
       method: 'DELETE',
-      uri: Uri.parse('https://worker.test/api/8964/search?cursor=a%2Fb'),
+      uri: Uri.parse('https://worker.test/api/citizenserve/8964/search?cursor=a%2Fb'),
       body: input,
       sessionToken: 'tok',
       authenticate:
@@ -2346,7 +2346,7 @@ void _requestProofTests() {
     expect(() => captured![0] = 0, throwsUnsupportedError);
     final proof = _proof(headers);
     expect(proof['http_method'], 'DELETE');
-    expect(proof['request_target'], '/api/8964/search?cursor=a%2Fb');
+    expect(proof['request_target'], '/api/citizenserve/8964/search?cursor=a%2Fb');
     expect(proof['body_hash'], '0x${sha256.convert(snapshot)}');
   });
   test('会话与推送请求绑定实际正文和同一MLS设备，挑战带会话Bearer', () async {
@@ -2354,7 +2354,7 @@ void _requestProofTests() {
     var requests = 0;
     Map<String, dynamic>? pushBody;
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests++;
 
@@ -2363,11 +2363,11 @@ void _requestProofTests() {
         expect(proof['public_key'], source.identity.publicKey);
         expect(proof['request_target'], request.url.path);
         expect(proof['body_hash'], '0x${sha256.convert(request.bodyBytes)}');
-        if (request.url.path == '/api/user/sessions') {
+        if (request.url.path == '/api/citizenserve/user/sessions') {
           expect(jsonDecode(request.body), {'account_id': testMlsAccountId});
           return http.Response(jsonEncode(fakeMlsSession()), 200);
         }
-        expect(request.url.path, '/api/notify/endpoint');
+        expect(request.url.path, '/api/citizenserve/notify/endpoint');
         expect(request.method, 'PUT');
         expect(request.headers['authorization'], 'Bearer tok');
         pushBody = jsonDecode(request.body) as Map<String, dynamic>;
@@ -2414,13 +2414,13 @@ void _requestProofTests() {
   test('推送端点登记保留存储503错误码，不记录令牌或响应消息', () async {
     const canary = 'synthetic-private-push-token';
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((request) async {
         if (request.url.path.endsWith('/sessions')) {
           return http.Response(jsonEncode(fakeMlsSession()), 200);
         }
         expect(request.method, 'PUT');
-        expect(request.url.path, '/api/notify/endpoint');
+        expect(request.url.path, '/api/citizenserve/notify/endpoint');
         return http.Response(jsonEncode({
           'error_code': 'record_storage_unavailable',
           'message': canary,
@@ -2458,7 +2458,7 @@ void _requestProofTests() {
     };
     var submits = 0;
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((request) async {
         submits++;
         return http.Response(jsonEncode(fakeMlsSession()), 200);
@@ -2476,7 +2476,7 @@ void _requestProofTests() {
     var calls = 0;
     final source = FakeMlsAuthentication();
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((request) async {
         calls++;
         if (calls == 1) {
@@ -2517,7 +2517,7 @@ void _requestProofTests() {
   test('业务HTTP晚返回时认证已关闭，拒绝消费结果', () async {
     final source = FakeMlsAuthentication();
     final client = SquareApiClient(
-      baseUrl: 'https://worker.test/api',
+      baseUrl: 'https://worker.test/api/citizenserve',
       httpClient: MockClient((request) async {
         if (request.url.path.endsWith('/sessions')) {
           return http.Response(jsonEncode(fakeMlsSession()), 200);
@@ -2564,9 +2564,9 @@ void _requestProofTests() {
       },
     ]) {
       final client = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((request) async {
-          expect(request.url.path, '/api/user/sessions');
+          expect(request.url.path, '/api/citizenserve/user/sessions');
           return http.Response(
             jsonEncode({
               ...response,
@@ -2594,7 +2594,7 @@ void _requestProofTests() {
       final source = FakeMlsAuthentication();
       var calls = 0;
       final client = SquareApiClient(
-        baseUrl: 'https://worker.test/api',
+        baseUrl: 'https://worker.test/api/citizenserve',
         httpClient: MockClient((request) async {
           calls++;
           final response = fakeMlsSession()

@@ -78,7 +78,7 @@ class _ChatAccessProvider extends SquareSessionProvider {
     expect(expectedAccountId, 'account-a');
     if (held != null) return await held!.future;
     return CitizenServeChatAccess(
-      realtimeUrl: Uri.parse('wss://service.test/api/chat/realtime'),
+      realtimeUrl: Uri.parse('wss://service.test/api/citizenserve/chat/realtime'),
       accessToken: 'opaque',
       expiresAt: DateTime.now().millisecondsSinceEpoch + 300000,
     );
@@ -110,7 +110,7 @@ void _registerMlsBoundary() {
     );
     expect(
       access.realtimeUrl.toString(),
-      'wss://service.test/api/chat/realtime',
+      'wss://service.test/api/citizenserve/chat/realtime',
     );
     expect(access.accessToken, 'opaque');
     await expectLater(
@@ -165,7 +165,7 @@ void _registerMlsBoundary() {
     security.revision.value++;
     sessions.held!.complete(
       CitizenServeChatAccess(
-        realtimeUrl: Uri.parse('wss://service.test/api/chat/realtime'),
+        realtimeUrl: Uri.parse('wss://service.test/api/citizenserve/chat/realtime'),
         accessToken: 'opaque',
         expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       ),
@@ -281,7 +281,7 @@ void _registerMlsBoundary() {
   test('聊天许可设备与会话不一致时在HTTP前拒绝', () async {
     var requests = 0;
     final client = SquareApiClient(
-      baseUrl: 'https://www.example.test/api',
+      baseUrl: 'https://www.example.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests += 1;
         return http.Response('{}', 500);
@@ -424,7 +424,7 @@ void _registerMlsRuntimeAuthentication() {
     final paths = <String>[];
     final devices = <String>{};
     final client = SquareApiClient(
-      baseUrl: 'https://service.test/api',
+      baseUrl: 'https://service.test/api/citizenserve',
       httpClient: MockClient((request) async {
         final proof =
             (jsonDecode(
@@ -445,12 +445,12 @@ void _registerMlsRuntimeAuthentication() {
         paths.add(request.url.path);
         final now = DateTime.now().millisecondsSinceEpoch;
         final response = switch (request.url.path) {
-          '/api/user/sessions' => fakeMlsSession(
+          '/api/citizenserve/user/sessions' => fakeMlsSession(
             deviceId: proof['device_id'] as String,
           ),
-          '/api/chat/access' => <String, Object>{
+          '/api/citizenserve/chat/access' => <String, Object>{
             'is_ok': true,
-            'realtime_url': 'wss://service.test/api/chat/realtime',
+            'realtime_url': 'wss://service.test/api/citizenserve/chat/realtime',
             'access_token': 'synthetic-chat-token',
             'expires_at': now + 300000,
             'recheck_at': now + 120000,
@@ -505,7 +505,7 @@ void _registerMlsRuntimeAuthentication() {
     expect(devices, {identity.deviceId});
     expect(transport.published.single.deviceId, identity.deviceId);
     expect(transport.access!.accessToken, 'synthetic-chat-token');
-    expect(paths, ['/api/user/sessions', '/api/chat/access']);
+    expect(paths, ['/api/citizenserve/user/sessions', '/api/citizenserve/chat/access']);
     expect(
       await chat.MlsStateStore(
         state,
@@ -1124,7 +1124,7 @@ final class _HostRuntimeSync
     }
     return access == null
         ? ChatAccess(
-            realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+            realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
             accessToken: 'synthetic-token',
             expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
           )
@@ -1859,7 +1859,7 @@ void _runRuntimeSync() {
           await releasePublication.future;
         };
         final access = ChatAccess(
-          realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+          realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
           accessToken: 'synthetic-token',
           expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
         );
@@ -3352,7 +3352,7 @@ void _runRuntimeSync() {
     );
     fixture.host.access!.complete(
       ChatAccess(
-        realtimeUrl: Uri.parse('wss://chat.example.test/api/chat/realtime'),
+        realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
         accessToken: 'synthetic-token',
         expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
       ),

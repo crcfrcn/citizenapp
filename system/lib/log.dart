@@ -55,9 +55,9 @@ class AppLog {
       'code': safe, if (elapsedMs != null && elapsedMs >= 0) 'elapsed_ms': elapsedMs,
       if (sdkCode != null && CitizenSdkErrorCode.values.any((value) => value.name == sdkCode)) 'sdk_code': sdkCode,
       if (sdkStage != null && CitizenSdkFailureStage.values.any((value) => value.name == sdkStage)) 'sdk_stage': sdkStage,
-      if (preparedBlock != null) 'prepared_block': preparedBlock,
-      if (specVersion != null) 'spec_version': specVersion,
-      if (transactionVersion != null) 'transaction_version': transactionVersion,
+      'prepared_block': ?preparedBlock,
+      'spec_version': ?specVersion,
+      'transaction_version': ?transactionVersion,
       if (nonce != null && RegExp(r'^\d{1,20}$').hasMatch(nonce)) 'nonce': nonce});
     debugPrintSynchronously('[CitizenTransaction] $event');
     _transactionTail = _transactionTail.then((_) async {

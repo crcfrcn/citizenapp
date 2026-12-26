@@ -362,8 +362,9 @@ class CreatorService {
       'offbank_cid': source.offbank,
       'payer_account_id': source.wallet,
     };
-    if (previous != null && body.keys.any((k) => previous[k] != body[k]))
+    if (previous != null && body.keys.any((k) => previous[k] != body[k])) {
       throw const FormatException('请重试上一次办理');
+    }
     await _saveCreatorIntent(session, creator, body);
     try {
       final payment = CitizenPayment.read(

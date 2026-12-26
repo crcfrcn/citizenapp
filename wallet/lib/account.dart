@@ -172,7 +172,7 @@ class _WalletTabState extends State<WalletTab> {
   }
 
   Future<void> _reloadAndRefresh() async {
-    await _reload();
+    await _refreshDirectory();
     if (mounted) {
       requestWalletRefresh(context, _accounts.map((a) => a.accountId));
     }
@@ -244,6 +244,9 @@ class _WalletTabState extends State<WalletTab> {
   }
 
   bool _reloadRequested = false;
+
+  // 用户重复下拉或点重试时共用当前读取。实际目录变化仍请求补读。
+  Future<void> _refreshDirectory() => _directoryFlight ?? _reload();
 
   // 目录读取期间发生的换绑或调序必须再读一次，不能把旧结果当作新通知的结果。
   Future<void> _reload() {
@@ -1351,7 +1354,7 @@ class _WalletTabState extends State<WalletTab> {
             const SizedBox(height: 20),
             FilledButton.icon(
               key: const ValueKey('wallet-initial-load-retry'),
-              onPressed: _reload,
+              onPressed: _refreshDirectory,
               icon: const Icon(Icons.refresh),
               label: Text(Language.of(context).retry),
             ),
@@ -1383,7 +1386,7 @@ class _WalletTabState extends State<WalletTab> {
               ),
               TextButton(
                 key: const ValueKey('wallet-refresh-retry'),
-                onPressed: _reload,
+                onPressed: _refreshDirectory,
                 child: Text(Language.of(context).retry),
               ),
             ],

@@ -93,7 +93,7 @@ void main() {
     String? authorizationState;
     const paidUntil = 9999999999999;
     final client = SquareApiClient(
-      baseUrl: 'https://fixture.test/api',
+      baseUrl: 'https://fixture.test/api/citizenserve',
       httpClient: MockClient((request) async {
         expect(request.headers['x-mls-proof'], isNotEmpty);
         final path = request.url.path;
@@ -101,7 +101,7 @@ void main() {
           final input = jsonDecode(request.body) as Map<String, dynamic>;
           posted.add((path, input));
           switch (path) {
-            case '/api/member/subscription/intents':
+            case '/api/citizenserve/member/subscription/intents':
               expect(
                 input.keys,
                 unorderedEquals([
@@ -122,13 +122,13 @@ void main() {
                 loseResponse = false;
                 throw http.ClientException('连接中断');
               }
-            case '/api/member/subscription/intents/cancel':
+            case '/api/citizenserve/member/subscription/intents/cancel':
               expect(input, {'order_id': 'c' * 64});
               order!['result']['state'] = 'cancelled';
-            case '/api/member/subscription/confirmations':
+            case '/api/citizenserve/member/subscription/confirmations':
               expect(input, {'order_id': 'c' * 64});
               return http.Response(jsonEncode({'is_ok': true, ...order!}), 200);
-            case '/api/member/subscription/cancel':
+            case '/api/citizenserve/member/subscription/cancel':
               expect(input, {'authorization_id': 'a' * 64});
               renew = false;
               return http.Response(
@@ -148,14 +148,14 @@ void main() {
         }
         expect(request.method, 'GET');
         final response = switch (path) {
-          '/api/membergate' => resourceAuthorizationFixture(),
-          '/api/member/plans' => {
+          '/api/citizenserve/membergate/status' => resourceAuthorizationFixture(),
+          '/api/citizenserve/member/plans' => {
             'is_ok': true,
             'prices': [
               {'level': 'democracy', 'price_fen': 4321, 'version': 5},
             ],
           },
-          '/api/member/subscription' => {
+          '/api/citizenserve/member/subscription' => {
             'is_ok': true,
             'pending': order?['result']['state'] == 'pending' ? order : null,
             'needs_consent': needsConsent,
@@ -233,12 +233,12 @@ void main() {
       'revoked',
     );
     expect(posted.map((item) => item.$1), [
-      '/api/member/subscription/intents',
-      '/api/member/subscription/intents',
-      '/api/member/subscription/intents/cancel',
-      '/api/member/subscription/confirmations',
-      '/api/member/subscription/cancel',
-      '/api/member/subscription/confirmations',
+      '/api/citizenserve/member/subscription/intents',
+      '/api/citizenserve/member/subscription/intents',
+      '/api/citizenserve/member/subscription/intents/cancel',
+      '/api/citizenserve/member/subscription/confirmations',
+      '/api/citizenserve/member/subscription/cancel',
+      '/api/citizenserve/member/subscription/confirmations',
     ]);
   });
 }

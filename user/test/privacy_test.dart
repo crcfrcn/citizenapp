@@ -12,7 +12,7 @@ void main() {
   test('冷启动拉黑和解除只请求目标，打开黑名单才读完整名单', () async {
     final requests = <String>[];
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request.method);
         return http.Response(

@@ -2254,7 +2254,7 @@ void suite23() {
       expect(calls, 4);
       newerRequest.complete(_coldWalletSnapshot(name: '最新钱包'));
       await _settleWallet(tester);
-      expect(find.text('最新钱包'), findsOneWidget);
+      expect(calls, 4);
       expect(find.text('最新钱包'), findsOneWidget);
       expect(find.text('过期钱包'), findsNothing);
       expect(find.byKey(const ValueKey('wallet-refresh-retry')), findsNothing);
@@ -2310,6 +2310,7 @@ void suite23() {
       newerRequest.complete(_coldWalletSnapshot(name: '最新钱包'));
       await _settleWallet(tester);
 
+      expect(calls, 4);
       expect(find.text('最新钱包'), findsOneWidget);
       expect(find.text('钱包加载失败'), findsNothing);
       expect(find.byKey(const ValueKey('wallet-refresh-retry')), findsNothing);
@@ -4160,7 +4161,7 @@ class _OffbankDirectory extends OffbankDirectory {
   Future<List<OffbankBinding>> opened(String accountId) async {
     accounts.add(accountId);
     if (fail) throw StateError('链读取失败');
-    return [if (binding != null) binding!];
+    return [?binding];
   }
 }
 

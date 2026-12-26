@@ -72,7 +72,7 @@ void main() {
       test('真实错误字段$status/$data仅接受error_code字符串且不重试', () async {
         var calls = 0;
         final api = SquareContentClient(
-          baseUrl: 'https://square.test/api',
+          baseUrl: 'https://square.test/api/citizenserve',
           httpClient: MockClient((_) async {
             calls++;
             return http.Response(jsonEncode(data), status);
@@ -131,7 +131,7 @@ void main() {
           },
     );
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((r) async {
         sent.add(r);
         return http.Response(
@@ -174,13 +174,13 @@ void main() {
     await api.fetchNotificationState(session: session);
     await api.markNotifyRead(session: session, scope: 'square', through: 1);
     expect(sent.map((r) => r.url.path), [
-      '/api/user/contacts',
-      '/api/8964/feed/recommended',
-      '/api/8964/posts',
-      '/api/8964/follows',
-      '/api/8964/follows/$testMlsCidNumber/notify',
-      '/api/notify/unread',
-      '/api/notify/read',
+      '/api/citizenserve/user/contacts',
+      '/api/citizenserve/8964/feed/recommended',
+      '/api/citizenserve/8964/posts',
+      '/api/citizenserve/8964/follows',
+      '/api/citizenserve/8964/follows/$testMlsCidNumber/notify',
+      '/api/citizenserve/notify/unread',
+      '/api/citizenserve/notify/read',
     ]);
     for (var i = 0; i < sent.length; i++) {
       expect(signed[i].method, sent[i].method);
@@ -407,11 +407,11 @@ void _readCoalescingTests() {
       return result();
     });
     final a = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: client(),
     );
     final b = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: client(),
     );
     addTearDown(a.close);
@@ -439,7 +439,7 @@ void _readCoalescingTests() {
     var requests = 0;
     final entered = Completer<void>(), release = Completer<void>();
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((_) async {
         if (++requests == 3) {
           entered.complete();
@@ -468,7 +468,7 @@ void _readCoalescingTests() {
         sign: () async => {'x-mls-proof': 'error-${++signed}'},
       );
       final api = SquareContentClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient((_) async {
           requests++;
           if (!entered.isCompleted) {
@@ -518,7 +518,7 @@ void _readCoalescingTests() {
       },
     );
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((_) async {
         requests++;
         entered.complete();
@@ -551,7 +551,7 @@ void _readCoalescingTests() {
       },
     );
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((_) async {
         requests++;
         return result();
@@ -572,7 +572,7 @@ void _readCoalescingTests() {
     var requests = 0;
     final owner = session();
     final a = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((_) async {
         requests++;
         entered.complete();
@@ -581,7 +581,7 @@ void _readCoalescingTests() {
       }),
     );
     final b = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient(
         (_) async => throw StateError('closed client must not send'),
       ),
@@ -607,7 +607,7 @@ void _readCoalescingTests() {
       sign: () async => {'x-mls-proof': 'write-${++signed}'},
     );
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((r) async {
         expect(r.method, 'PUT');
         requests++;

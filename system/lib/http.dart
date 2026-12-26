@@ -8,7 +8,7 @@ import 'log.dart';
 
 /// CitizenServe的唯一API根；能力URL只能在相同origin、准确路径上使用。 / The only API root of CitizenServe; the ability URL can only be used in the same origin and accurate path.
 class CitizenServeApiConfig {
-  static const production = 'https://www.crcfrcn.com/api';
+  static const production = 'https://www.crcfrcn.com/api/citizenserve';
   static const mediaOrigin = 'https://media.crcfrcn.com';
   static const _configured = String.fromEnvironment('SQUARE_API_URL');
   static String get baseUrl =>
@@ -22,8 +22,8 @@ class CitizenServeApiConfig {
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment ||
-        uri.path != '/api') {
-      throw const FormatException('公民服务必须使用HTTPS /api根');
+        uri.path != '/api/citizenserve') {
+      throw const FormatException('公民服务必须使用HTTPS /api/citizenserve 根');
     }
     return text;
   }
@@ -40,7 +40,7 @@ class CitizenServeApiConfig {
         uri.origin != root.origin ||
         uri.userInfo.isNotEmpty ||
         uri.hasFragment ||
-        uri.path != '/api$path' ||
+        uri.path != '/api/citizenserve$path' ||
         (!query && uri.hasQuery)) {
       throw const FormatException('服务能力地址与本次请求不一致');
     }
@@ -157,10 +157,10 @@ String? _httpStage(Uri uri, String method) {
     return 'media';
   }
   if (uri.origin != Uri.parse(CitizenServeApiConfig.production).origin ||
-      !uri.path.startsWith('/api/')) {
+      !uri.path.startsWith('/api/citizenserve/')) {
     return null;
   }
-  final path = uri.path.substring(4);
+  final path = uri.path.substring('/api/citizenserve'.length);
   return switch (path) {
     '/user/sessions' => 'session',
     '/user/devices' => 'registration',
@@ -170,11 +170,11 @@ String? _httpStage(Uri uri, String method) {
     '/topup/status' => 'topup_status',
     _ when path.startsWith('/user/registration') => 'registration',
     _ when path.startsWith('/membergate/creator') => 'creator',
-    _ when path.startsWith('/membergate') => 'membergate',
+    _ when path.startsWith('/membergate/status') => 'membergate',
     _ when path.startsWith('/user/cards/') => 'card',
     _ when path.startsWith('/user/profile') => 'profile',
     '/notify/endpoint' when method == 'PUT' => 'notify_endpoint',
-    _ when path == '/notify' || path.startsWith('/notify/') => 'notify',
+    _ when path == '/notify/list' || path.startsWith('/notify/') => 'notify',
     _ when path.startsWith('/8964/follows') => 'follows',
     _ when path.startsWith('/8964/') && path.endsWith('/comments') =>
       'comments',

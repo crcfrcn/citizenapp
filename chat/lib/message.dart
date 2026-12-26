@@ -978,7 +978,8 @@ void chatMessageTrace(
     if (_chatTimingRows.length >= 500) _chatTimingRows.removeAt(0);
     _chatTimingRows.add((
       ms: ms,
-      text: 'ms=$ms stage=$stage ref=$ref code=$safe$duration$links',
+      // 页面只展示耗时和脱敏引用，错误分类留给日志。
+      text: 'ms=$ms stage=$stage ref=$ref$duration$links',
     ));
   }
   debugPrint(

@@ -91,9 +91,9 @@ http.Response json(Object value, [int status = 200]) => http.Response(
 );
 SquareApiClient client(Future<http.Response> Function(http.Request) business) =>
     SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
-        if (request.url.path == '/api/user/sessions') {
+        if (request.url.path == '/api/citizenserve/user/sessions') {
           return json(
             fakeMlsSession(
               cidNumber: _cidNumber,
@@ -152,7 +152,7 @@ void _registerSquareAccountAction() {
       final payloads = <String>[];
       final api = client((request) async {
         submitted.add(request.url.path);
-        if (request.url.path == '/api/user/deletion/challenges') {
+        if (request.url.path == '/api/citizenserve/user/deletion/challenges') {
           expect(request.headers['authorization'], 'Bearer sqs_test');
           expect(request.headers['x-mls-proof'], isNotNull);
           expect(jsonDecode(request.body), {});
@@ -160,7 +160,7 @@ void _registerSquareAccountAction() {
           payloads.add(c['sign_hex'] as String);
           return json(c);
         }
-        if (request.url.path == '/api/user/deletion') {
+        if (request.url.path == '/api/citizenserve/user/deletion') {
           expect(request.headers['x-mls-proof'], isNotNull);
           expect(jsonDecode(request.body), {
             'nonce_id': _nonce,
@@ -168,7 +168,7 @@ void _registerSquareAccountAction() {
           });
           return json(receipt('pending'), 202);
         }
-        if (request.url.path == '/api/user/deletion/status') {
+        if (request.url.path == '/api/citizenserve/user/deletion/status') {
           expect(request.headers['authorization'], isNull);
           expect(request.headers['x-mls-proof'], isNull);
           expect(jsonDecode(request.body), {
@@ -192,9 +192,9 @@ void _registerSquareAccountAction() {
       );
       await api.deleteAccount(binding: _binding, signAction: signer);
       expect(submitted, [
-        '/api/user/deletion/challenges',
-        '/api/user/deletion',
-        '/api/user/deletion/status',
+        '/api/citizenserve/user/deletion/challenges',
+        '/api/citizenserve/user/deletion',
+        '/api/citizenserve/user/deletion/status',
       ]);
       final expected = await CitizenSdk.encodePayload(
         CitizenSigningPayload.message(
@@ -222,8 +222,8 @@ void _registerSquareAccountAction() {
         throwsA(isA<SquareAccountDeletionPendingException>()),
       );
       expect(paths, [
-        '/api/user/deletion/status/challenges',
-        '/api/user/deletion/status',
+        '/api/citizenserve/user/deletion/status/challenges',
+        '/api/citizenserve/user/deletion/status',
       ]);
     },
   );
@@ -234,10 +234,10 @@ void _registerSquareAccountAction() {
       final paths = <String>[];
       final api = client((request) async {
         paths.add(request.url.path);
-        if (request.url.path == '/api/user/deletion/challenges') {
+        if (request.url.path == '/api/citizenserve/user/deletion/challenges') {
           return json({'error_code': 'invalid_session'}, 401);
         }
-        if (request.url.path == '/api/user/deletion/status/challenges') {
+        if (request.url.path == '/api/citizenserve/user/deletion/status/challenges') {
           return json(challenge('status'));
         }
         return json(receipt('complete'));
@@ -248,9 +248,9 @@ void _registerSquareAccountAction() {
         signAction: (_, _) async => '0xSIG',
       );
       expect(paths, [
-        '/api/user/deletion/challenges',
-        '/api/user/deletion/status/challenges',
-        '/api/user/deletion/status',
+        '/api/citizenserve/user/deletion/challenges',
+        '/api/citizenserve/user/deletion/status/challenges',
+        '/api/citizenserve/user/deletion/status',
       ]);
     },
   );
@@ -352,7 +352,7 @@ void _registerSquareAccountAction() {
       accountId: _accountId,
     );
     final cachedClient = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         return http.Response(
           jsonEncode(
@@ -377,7 +377,7 @@ void _registerSquareAccountAction() {
     final sessionRequested = Completer<void>();
     final sessionResponse = Completer<http.Response>();
     final lateClient = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         sessionRequested.complete();
         return sessionResponse.future;

@@ -1225,12 +1225,14 @@ class MyIdService {
     }
     final target = _findAccount(state, ids.first);
     if (target == null ||
-        await _chainReader.readByAccountId(first, at: head) != null)
+        await _chainReader.readByAccountId(first, at: head) != null) {
       return;
+    }
     final latest = await _getWalletState().result;
     if (latest.revision != state.revision ||
-        latest.defaultAccount?.accountId != first)
+        latest.defaultAccount?.accountId != first) {
       return;
+    }
     final agreed = await select(cid, target.cc58Address);
     if (agreed == null) return;
     if (await _bindingReportStore.read(key) != null) return;

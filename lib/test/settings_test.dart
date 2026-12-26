@@ -670,7 +670,7 @@ void _registerPrivacy() {
     final cursors = <String?>[];
     var invalid = false;
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         cursors.add(request.url.queryParameters['cursor']);
         return http.Response(
@@ -703,7 +703,7 @@ void _registerPrivacy() {
     final session = (await resolver.resolveSession()).session!;
     final calls = <String>[];
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         calls.add(request.method);
         expect(request.body, isEmpty);
@@ -713,7 +713,7 @@ void _registerPrivacy() {
             200,
           );
         }
-        expect(request.url.path, '/api/8964/blocks/$peer');
+        expect(request.url.path, '/api/citizenserve/8964/blocks/$peer');
         return http.Response(
           jsonEncode({'is_ok': true, 'blocked': request.method == 'PUT'}),
           200,
@@ -735,7 +735,7 @@ void _registerPrivacy() {
     final session = (await sessions.resolveSession()).session!;
     final requests = <http.Request>[];
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request);
         return http.Response(
@@ -757,7 +757,7 @@ void _registerPrivacy() {
       DmPolicy.mutual,
     );
     expect(requests.map((r) => r.method), ['GET', 'PUT']);
-    expect(requests.every((r) => r.url.path == '/api/user/privacy'), isTrue);
+    expect(requests.every((r) => r.url.path == '/api/citizenserve/user/privacy'), isTrue);
     expect(jsonDecode(requests.last.body), {'dm_policy': 'mutual'});
     await api.savePrivacy(
       session,
@@ -770,7 +770,7 @@ void _registerPrivacy() {
     final session = (await _Sessions(_Identity()).resolveSession()).session!;
     final requests = <http.Request>[];
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request);
         return http.Response(jsonEncode({'is_ok': true}), 200);
@@ -780,7 +780,7 @@ void _registerPrivacy() {
     await api.requireProfileAccess(session.cidNumber, session);
     expect(
       requests.single.url.path,
-      '/api/user/profiles/${session.cidNumber}/access',
+      '/api/citizenserve/user/profiles/${session.cidNumber}/access',
     );
     await expectLater(
       api.fetchPrivacy(session),

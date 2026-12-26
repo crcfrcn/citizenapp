@@ -545,7 +545,7 @@ void _registerArticleCompose() {
   group('CitizenApp 文章会员用量强校验', () {
     test('手机端解析服务端的档位与当前用量快照', () async {
       final api = SquareContentClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode(resourceAuthorizationFixture(level: 'democracy')),
@@ -1146,7 +1146,7 @@ class _DetailSessions extends FakeSessionProvider {
 class _DetailApi extends SquareContentClient {
   _DetailApi()
     : super(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient(
           (_) async => http.Response(
             '{"is_ok":true,"items":[]}',
@@ -1176,13 +1176,13 @@ void _registerArticlePage() {
     var membershipRequests = 0;
     var detailRequests = 0;
     final api = SquareContentClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
-        if (request.url.path.endsWith('/membergate')) {
+        if (request.url.path.endsWith('/membergate/status')) {
           membershipRequests++;
           fail('详情不应前置会员GET');
         }
-        expect(request.url.path, '/api/8964/posts/p1');
+        expect(request.url.path, '/api/citizenserve/8964/posts/p1');
         detailRequests++;
         return http.Response.bytes(
           utf8.encode(
@@ -1460,7 +1460,7 @@ void _registerArticlePage() {
       await tester.runAsync(() => const SquarePostStore().save(local));
       final post = const SquareLocalPostPresenter().present(local).post;
       final api = SquareContentClient(
-        baseUrl: 'https://square.test/api',
+        baseUrl: 'https://square.test/api/citizenserve',
         httpClient: MockClient((_) async {
           requests++;
           throw StateError('不应请求远端');
@@ -1561,10 +1561,10 @@ void _registerArticlePage() {
             text: '正文内容正文内容正文',
           ),
           api: SquareContentClient(
-            baseUrl: 'https://square.test/api',
+            baseUrl: 'https://square.test/api/citizenserve',
             httpClient: MockClient((request) async {
-              expect(request.url.path.endsWith('/membergate'), isFalse);
-              expect(request.url.path, '/api/8964/posts/p1');
+              expect(request.url.path.endsWith('/membergate/status'), isFalse);
+              expect(request.url.path, '/api/citizenserve/8964/posts/p1');
               detailRequests++;
               return http.Response(
                 '''{"is_ok":true,"post":{"post_id":"p1","account_id":"$kOwner","cid_number":"CN001-CTZN-000000001-2026","post_category":"normal","post_type":"article","post_title":"标题X","content_hash":"${List<String>.filled(64, '1').join()}","receipt_id":"sqr_1","chain_block":1,"published_at":1000,"post_state":"published",
@@ -1597,10 +1597,10 @@ void _registerArticlePage() {
             text: '这是满足十个字的正文内容',
           ),
           api: SquareContentClient(
-            baseUrl: 'https://square.test/api',
+            baseUrl: 'https://square.test/api/citizenserve',
             httpClient: MockClient((request) async {
-              expect(request.url.path.endsWith('/membergate'), isFalse);
-              expect(request.url.path, '/api/8964/posts/p1');
+              expect(request.url.path.endsWith('/membergate/status'), isFalse);
+              expect(request.url.path, '/api/citizenserve/8964/posts/p1');
               detailRequests++;
               return http.Response(
                 '''{"is_ok":true,"post":{"post_id":"p1","account_id":"$kOwner","cid_number":"CN001-CTZN-000000001-2026","post_category":"normal","post_type":"article","post_title":"图集文章","content_hash":"$hash","receipt_id":"sqr_2","chain_block":2,"published_at":1000,"post_state":"published",

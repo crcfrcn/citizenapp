@@ -359,8 +359,9 @@ class _ProfilePageState extends State<MyTab> {
         expectedAccountId: account,
       );
       if (!await current() ||
-          _memberBinding?.userIdentity != binding!.userIdentity)
+          _memberBinding?.userIdentity != binding!.userIdentity) {
         return;
+      }
       if (session == null ||
           session.accountId != account ||
           session.userIdentity != binding.userIdentity ||
@@ -389,7 +390,7 @@ class _ProfilePageState extends State<MyTab> {
           }
         }),
       ]);
-      if (!await current() || generation != _loadGeneration) return;
+      if (!await current() || !mounted || generation != _loadGeneration) return;
       final failed = failures.whereType<String>().toList();
       if (failed.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -400,8 +401,9 @@ class _ProfilePageState extends State<MyTab> {
       if (!mounted || !await current()) return;
       final failure = SquareSessionResolution.fromError(error);
       if (failure.errorCode == 'identity_unregistered' ||
-          failure.errorCode == 'identityChanged')
+          failure.errorCode == 'identityChanged') {
         return;
+      }
       _refreshFailure(
         stage,
         stage == 'my_identity' ? '身份刷新失败，已保留本地资料' : failure.message,

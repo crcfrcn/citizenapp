@@ -30,7 +30,7 @@ void main() {
     final policy = membershipRequestPolicy(
       '/user/profile/assets/upload',
       'PUT',
-      Uri.https('square.test', '/api/user/profile/assets/upload'),
+      Uri.https('square.test', '/api/citizenserve/user/profile/assets/upload'),
       () => throw StateError('二进制请求体不能解码为文本'),
       media: false,
       expectedBytes: null,
@@ -45,7 +45,7 @@ void main() {
     SquareApiClient.resourceGate = gate;
     addTearDown(() => SquareApiClient.resourceGate = previous);
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((_) async {
         fail('预检拒绝后不能访问云端');
       }),

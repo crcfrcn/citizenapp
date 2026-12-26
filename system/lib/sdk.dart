@@ -3535,7 +3535,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
     return _readPrepared(await _call(operation.method, {
       'genesisHash': network!.genesisHash, 'offbankCid': offbankCid, 'wallet': wallet,
       if (amount != null) 'amount': amount.toString(),
-      if (approval != null) 'approval': approval,
+      'approval': ?approval,
     }));
   }
 

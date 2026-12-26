@@ -48,19 +48,19 @@ void _httpTimingTests() {
   const canary = 'synthetic-private-http-detail';
   test('实际业务路径只输出固定功能类别，不输出动态路径或查询', () async {
     const paths = {
-      '/api/user/sessions': 'session',
-      '/api/user/contacts': 'contacts',
-      '/api/membergate/creator/subscribers': 'creator',
-      '/api/membergate': 'membergate',
-      '/api/user/profiles/synthetic': 'profile',
-      '/api/user/cards/synthetic': 'card',
-      '/api/8964/follows': 'follows',
-      '/api/8964/feed': 'feed',
-      '/api/8964/posts/synthetic/comments': 'comments',
-      '/api/notify': 'notify',
-      '/api/topup/confirm': 'topup_confirm',
-      '/api/topup/status': 'topup_status',
-      '/api/chat/access': 'chat_access',
+      '/api/citizenserve/user/sessions': 'session',
+      '/api/citizenserve/user/contacts': 'contacts',
+      '/api/citizenserve/membergate/creator/subscribers': 'creator',
+      '/api/citizenserve/membergate/status': 'membergate',
+      '/api/citizenserve/user/profiles/synthetic': 'profile',
+      '/api/citizenserve/user/cards/synthetic': 'card',
+      '/api/citizenserve/8964/follows': 'follows',
+      '/api/citizenserve/8964/feed': 'feed',
+      '/api/citizenserve/8964/posts/synthetic/comments': 'comments',
+      '/api/citizenserve/notify/list': 'notify',
+      '/api/citizenserve/topup/confirm': 'topup_confirm',
+      '/api/citizenserve/topup/status': 'topup_status',
+      '/api/citizenserve/chat/access': 'chat_access',
     };
     for (final entry in paths.entries) {
       final lines = <String>[];
@@ -93,7 +93,7 @@ void _httpTimingTests() {
       MockClient((_) async => http.Response('{}', 503)),
     );
     addTearDown(client.close);
-    final endpoint = Uri.parse('https://www.crcfrcn.com/api/notify/endpoint');
+    final endpoint = Uri.parse('https://www.crcfrcn.com/api/citizenserve/notify/endpoint');
     await runZoned(
       () async {
         await client.put(endpoint, body: canary);
@@ -109,7 +109,7 @@ void _httpTimingTests() {
     expect(lines.join(), isNot(contains(endpoint.path)));
   });
 
-  final uri = Uri.parse('https://www.crcfrcn.com/api/user/sessions?q=$canary');
+  final uri = Uri.parse('https://www.crcfrcn.com/api/citizenserve/user/sessions?q=$canary');
   Future<List<String>> capture(Future<void> Function() action) async {
     final lines = <String>[];
     await runZoned(
@@ -222,7 +222,7 @@ void _httpTimingTests() {
       final response = await client.send(
         http.Request(
           'GET',
-          Uri.parse('https://other.invalid/api/user/sessions'),
+          Uri.parse('https://other.invalid/api/citizenserve/user/sessions'),
         ),
       );
       expect(response, same(original));

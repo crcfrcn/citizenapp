@@ -1701,8 +1701,8 @@ mixin _SessionApi on _UserTransport {
         realtime.host != baseUri.host ||
         realtimePort != baseUri.port ||
         realtime.userInfo.isNotEmpty ||
-        realtime.path != '/api/chat/realtime' ||
-        realtime.pathSegments.join('/') != 'api/chat/realtime' ||
+        realtime.path != '/api/citizenserve/chat/realtime' ||
+        realtime.pathSegments.join('/') != 'api/citizenserve/chat/realtime' ||
         realtime.hasQuery ||
         realtime.hasFragment ||
         expiry is! int ||

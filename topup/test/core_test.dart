@@ -597,7 +597,7 @@ void main() {
     expect(requests, 1);
     api.close();
     expect(
-      () => TopupApi(baseUrl: 'http://example.test/api'),
+      () => TopupApi(baseUrl: 'http://example.test/api/citizenserve'),
       throwsFormatException,
     );
   });

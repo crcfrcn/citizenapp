@@ -81,13 +81,13 @@ void main() {
   });
 
   test('资料资源按CID和用途寻址，拒绝无效对象键', () {
-    final api = SquareApiClient(baseUrl: 'https://square.test/api');
+    final api = SquareApiClient(baseUrl: 'https://square.test/api/citizenserve');
     addTearDown(api.close);
     final hash = 'a' * 64;
     final asset = api.resolveProfileMedia('i/$testMlsCidNumber/avatar/$hash');
     expect(
       asset.url,
-      'https://square.test/api/user/profiles/$testMlsCidNumber/assets/avatar',
+      'https://square.test/api/citizenserve/user/profiles/$testMlsCidNumber/assets/avatar',
     );
     for (final objectKey in [
       'i/$testMlsCidNumber/../../outside',
@@ -131,7 +131,7 @@ void visitedProfileTests() {
       },
     });
     SquareApiClient client() => SquareApiClient(
-      baseUrl: 'https://fixture.test/api',
+      baseUrl: 'https://fixture.test/api/citizenserve',
       httpClient: MockClient((request) async {
         if (request.url.path.endsWith('/${target.cidNumber}')) {
           requests.add(request.url);
@@ -251,7 +251,7 @@ void visitedProfileTests() {
     await until(() => requests.length == 2);
     expect(requests.last.queryParameters['known_profile_at'], '123');
     expectCachedHeader();
-    pending!.complete(profile('满月', 124));
+    pending.complete(profile('满月', 124));
     await until(() => find.text('满月').evaluate().isNotEmpty);
     expect(find.text('月亮'), findsNothing);
 
@@ -347,7 +347,7 @@ Map<String, dynamic> _profileJson({
 }
 
 SquareContentClient _client(MockClient mock) =>
-    SquareContentClient(baseUrl: 'https://example.com/api', httpClient: mock);
+    SquareContentClient(baseUrl: 'https://example.com/api/citizenserve', httpClient: mock);
 
 /// http.Response(String) 默认按 Latin1 编码，中文会抛异常；显式声明 utf-8。 / http.Response(String) is encoded according to Latin1 by default, and Chinese will throw anomalies; explicitly declare utf-8.
 http.Response _ok(Map<String, dynamic> body) => http.Response(
@@ -473,7 +473,7 @@ void suite97() {
     await const CitizenProfileCache().write(full);
     final client = _client(
       MockClient((request) async {
-        expect(request.url.path, '/api/user/cards/$_profileCid');
+        expect(request.url.path, '/api/citizenserve/user/cards/$_profileCid');
         expect(request.headers['authorization'], 'Bearer tok');
         final card = Map<String, dynamic>.from(_profileJson())
           ..remove('profile_bio')
@@ -500,7 +500,7 @@ void suite97() {
     );
     expect(
       client.cardAvatarUrl(_profileCid),
-      'https://example.com/api/user/cards/$_profileCid/avatar',
+      'https://example.com/api/citizenserve/user/cards/$_profileCid/avatar',
     );
     expect(
       () => CitizenProfileApi(
@@ -526,7 +526,7 @@ void suite97() {
 
   group('完整资料媒体逐请求MLS传输', () {
     final url =
-        'https://example.com/api/user/profiles/$_profileCid/assets/avatar';
+        'https://example.com/api/citizenserve/user/profiles/$_profileCid/assets/avatar';
     SquareSession authorized(
       Future<Map<String, String>> Function({
         required String method,
@@ -687,7 +687,7 @@ void suite97() {
         return {'x-mls-proof': 'unused'};
       });
       for (final bad in [
-        'http://example.com/api/user/profiles/$_profileCid/assets/avatar',
+        'http://example.com/api/citizenserve/user/profiles/$_profileCid/assets/avatar',
         url.replaceFirst('example.com', 'other.test'),
         '$url?token=forbidden',
         '$url#fragment',
@@ -781,7 +781,7 @@ void suite97() {
       var current = true;
       final stream = StreamController<List<int>>();
       final api = SquareApiClient(
-        baseUrl: 'https://example.com/api',
+        baseUrl: 'https://example.com/api/citizenserve',
         httpClient: _ProfileStreamClient(stream.stream),
       );
       final session = authorized(
@@ -1036,7 +1036,7 @@ void suite97() {
       MockClient((request) async {
         paths.add(request.url.path);
         proofs.add(request.headers['x-mls-proof']);
-        if (request.url.path == '/api/user/profiles/$_profileCid') {
+        if (request.url.path == '/api/citizenserve/user/profiles/$_profileCid') {
           return _ok({'profile': json});
         }
         return http.Response.bytes(
@@ -1074,9 +1074,9 @@ void suite97() {
     ).refreshProfile(_profileCid, session: session, userInitiated: true);
     final saved = await CitizenProfileMediaCache().read(profile.profile);
     expect(paths, [
-      '/api/user/profiles/$_profileCid',
-      '/api/user/profiles/$_profileCid/assets/avatar',
-      '/api/user/profiles/$_profileCid/assets/banner',
+      '/api/citizenserve/user/profiles/$_profileCid',
+      '/api/citizenserve/user/profiles/$_profileCid/assets/avatar',
+      '/api/citizenserve/user/profiles/$_profileCid/assets/banner',
     ]);
     expect(proofs, ['refresh-1', 'refresh-2', 'refresh-3']);
     expect(await File(saved.avatarPath!).readAsBytes(), _png);
@@ -1098,7 +1098,7 @@ void suite97() {
     final client = _client(
       MockClient((request) async {
         paths.add(request.url.path);
-        expect(request.url.path, '/api/user/profiles/$_profileCid');
+        expect(request.url.path, '/api/citizenserve/user/profiles/$_profileCid');
         return _ok({'profile': remote});
       }),
     );
@@ -2225,7 +2225,7 @@ void suite97() {
           MockClient((request) async {
             authHeader = request.headers['authorization'];
             expect(request.method, 'GET');
-            expect(request.url.path, '/api/user/profiles/$_profileCid');
+            expect(request.url.path, '/api/citizenserve/user/profiles/$_profileCid');
             expect(request.headers['x-mls-proof'], isNotEmpty);
             return _ok({
               'is_ok': true,
@@ -2296,7 +2296,7 @@ void suite97() {
           session: _session(),
         );
 
-        expect(seen!.path, '/api/8964/posts');
+        expect(seen!.path, '/api/citizenserve/8964/posts');
         expect(seen!.queryParameters['cid_number'], _profileCid);
         expect(seen!.queryParameters['post_category'], 'campaign');
         expect(seen!.queryParameters['limit'], '2');
@@ -2399,7 +2399,7 @@ void suite97() {
       expect(asset.hash, _photoHash);
       expect(
         asset.url,
-        'https://example.com/api/user/profiles/$_profileCid/assets/banner',
+        'https://example.com/api/citizenserve/user/profiles/$_profileCid/assets/banner',
       );
     });
 
@@ -2411,7 +2411,7 @@ void suite97() {
         final client = _client(
           MockClient((request) async {
             method = request.method;
-            expect(request.url.path, '/api/user/profile');
+            expect(request.url.path, '/api/citizenserve/user/profile');
             expect(request.headers['authorization'], 'Bearer tok');
             expect(request.headers['x-mls-proof'], isNotEmpty);
             body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -2485,7 +2485,7 @@ void suite101() {
     });
     var compression = 0, requests = 0;
     final client = SquareApiClient(
-      baseUrl: 'https://example.com/api',
+      baseUrl: 'https://example.com/api/citizenserve',
       httpClient: MockClient((request) async {
         requests++;
         if (request.method == 'POST') {
@@ -2510,7 +2510,7 @@ void suite101() {
               'upload_id': 'spa_test',
               'expires_at': DateTime.now().millisecondsSinceEpoch + 60000,
               'http_method': 'PUT',
-              'upload_url': '/api/user/profile/assets/spa_test',
+              'upload_url': '/api/citizenserve/user/profile/assets/spa_test',
             }),
             200,
           );
@@ -2559,9 +2559,9 @@ void suite101() {
     List<int>? putBody;
 
     final client = SquareApiClient(
-      baseUrl: 'https://example.com/api',
+      baseUrl: 'https://example.com/api/citizenserve',
       httpClient: MockClient((request) async {
-        if (request.url.path == '/api/user/profile/assets') {
+        if (request.url.path == '/api/citizenserve/user/profile/assets') {
           prepareBody = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(
             jsonEncode({
@@ -2570,7 +2570,7 @@ void suite101() {
               'upload_id': 'spa_test',
               'expires_at': DateTime.now().millisecondsSinceEpoch + 60000,
               'http_method': 'PUT',
-              'upload_url': '/api/user/profile/assets/spa_test',
+              'upload_url': '/api/citizenserve/user/profile/assets/spa_test',
             }),
             200,
             headers: {'content-type': 'application/json'},
@@ -2603,9 +2603,9 @@ void suite101() {
 
   test('throws when the upload PUT fails', () async {
     final client = SquareApiClient(
-      baseUrl: 'https://example.com/api',
+      baseUrl: 'https://example.com/api/citizenserve',
       httpClient: MockClient((request) async {
-        if (request.url.path == '/api/user/profile/assets') {
+        if (request.url.path == '/api/citizenserve/user/profile/assets') {
           return http.Response(
             jsonEncode({
               'is_ok': true,
@@ -2614,14 +2614,14 @@ void suite101() {
               'upload_id': 'spa_failure',
               'expires_at': DateTime.now().millisecondsSinceEpoch + 60000,
               'http_method': 'PUT',
-              'upload_url': '/api/user/profile/assets/spa_failure',
+              'upload_url': '/api/citizenserve/user/profile/assets/spa_failure',
             }),
             200,
             headers: {'content-type': 'application/json'},
           );
         }
         expect(request.method, 'PUT');
-        expect(request.url.path, '/api/user/profile/assets/spa_failure');
+        expect(request.url.path, '/api/citizenserve/user/profile/assets/spa_failure');
         return http.Response('nope', 500);
       }),
     );
@@ -3268,18 +3268,18 @@ void suite107() {
     final profileJson = _profileJson()..['avatar_key'] = null;
     final profile = CitizenProfile.fromJson(profileJson);
     final client = SquareApiClient(
-      baseUrl: 'https://profile.test/api',
+      baseUrl: 'https://profile.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request.url);
         expect(request.headers['authorization'], 'Bearer tok');
         expect(request.headers['x-mls-proof'], isNotEmpty);
-        if (request.url.path == '/api/user/profiles/$_profileCid/access') {
+        if (request.url.path == '/api/citizenserve/user/profiles/$_profileCid/access') {
           return _ok({'is_ok': true});
         }
-        if (request.url.path == '/api/user/profiles/$_profileCid') {
+        if (request.url.path == '/api/citizenserve/user/profiles/$_profileCid') {
           return _ok({'is_ok': true, 'profile': profileJson});
         }
-        expect(request.url.path, '/api/8964/posts');
+        expect(request.url.path, '/api/citizenserve/8964/posts');
         expect(request.url.queryParameters['cid_number'], _profileCid);
         expect(request.url.queryParameters['post_type'], 'document');
         return _ok({
@@ -3318,13 +3318,22 @@ void suite107() {
     );
     await tester.pumpAndSettle();
     expect(requests, isEmpty);
-    await _queryProfile(tester);
+    // 刷新会读真实隔离库，先让 I/O 完成，再推进帖子页的帧和断言。
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator));
+    await tester.runAsync(() => refresh.onRefresh().timeout(const Duration(seconds: 5)));
+    for (var attempt = 0; attempt < 200 &&
+        find.text('来自资料客户端的帖子').evaluate().isEmpty; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 10));
+    }
     expect(requests.map((uri) => uri.origin).toSet(), {'https://profile.test'});
     expect(
       requests.map((uri) => uri.path),
       containsAllInOrder([
-        '/api/user/profiles/$_profileCid',
-        '/api/8964/posts',
+        '/api/citizenserve/user/profiles/$_profileCid',
+        '/api/citizenserve/8964/posts',
       ]),
     );
     expect(find.text('来自资料客户端的帖子'), findsOneWidget);
@@ -5713,7 +5722,7 @@ void suite105() {
     );
     final requests = <http.Request>[];
     final client = SquareApiClient(
-      baseUrl: 'https://example.com/api',
+      baseUrl: 'https://example.com/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request);
         return http.Response.bytes(
@@ -5745,7 +5754,7 @@ void suite105() {
     expect(find.byType(Image), findsWidgets);
     expect(
       requests.single.url.path,
-      '/api/user/profiles/$_profileCidNumber/assets/avatar',
+      '/api/citizenserve/user/profiles/$_profileCidNumber/assets/avatar',
     );
     expect(requests.single.headers['authorization'], 'Bearer tok');
     expect(requests.single.headers['x-mls-proof'], isNotEmpty);
@@ -6648,9 +6657,9 @@ void suite102() {
       authenticateRequest: fakeMlsRequestHeaders,
     );
     final api = SquareApiClient(
-      baseUrl: 'https://fixture.test/api',
+      baseUrl: 'https://fixture.test/api/citizenserve',
       httpClient: MockClient((r) async {
-        expect(r.url.path, '/api/membergate');
+        expect(r.url.path, '/api/citizenserve/membergate/status');
         return http.Response(jsonEncode(resourceAuthorizationFixture(allowed: active, level: 'spark')), 200);
       }),
     );
@@ -6686,9 +6695,9 @@ void suite102() {
     final second = ServiceUserIdentity(cidNumber: f.cidB, chainId: 'different', genesisHash: f.hash(1));
     final unknown = ServiceUserIdentity(cidNumber: f.cidB, chainId: 'unknown', genesisHash: f.hash(2));
     final levels = AvatarMemberLevels(client: () => SquareApiClient(
-      baseUrl: 'https://fixture.test/api',
+      baseUrl: 'https://fixture.test/api/citizenserve',
       httpClient: MockClient((r) async {
-        expect(r.url.path, '/api/member/avatar-levels');
+        expect(r.url.path, '/api/citizenserve/member/avatar-levels');
         final body = jsonDecode(r.body) as Map;
         return http.Response(jsonEncode({'is_ok':true, 'levels':[
           for (final target in body['targets'] as List)
@@ -6759,7 +6768,7 @@ void suite102() {
     final paths = <String>[];
     final levels = AvatarMemberLevels(
       client: () => SquareApiClient(
-        baseUrl: 'https://fixture.test/api',
+        baseUrl: 'https://fixture.test/api/citizenserve',
         httpClient: MockClient((request) async {
           paths.add(request.url.path);
           final rows = (jsonDecode(request.body) as Map)['targets'] as List;
@@ -6813,7 +6822,7 @@ void suite102() {
       await tester.pumpAndSettle();
 
       expect(find.text('当前登记链资料'), findsWidgets);
-      expect(paths, ['/api/member/avatar-levels']);
+      expect(paths, ['/api/citizenserve/member/avatar-levels']);
       expect(targets, [target]);
       expect(tester.widget<IdentityBadge>(badge).style.memberLevel, 'spark');
       expect(tester.widget<IdentityBadge>(badge).style.color, membershipTierColor('spark'));

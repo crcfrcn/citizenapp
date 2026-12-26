@@ -65,7 +65,7 @@ void main() {
     final sessions = ResourceSessions();
     final requests = <http.Request>[];
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         requests.add(request);
         return http.Response(jsonEncode(resourceAuthorizationFixture()), 200);
@@ -74,7 +74,7 @@ void main() {
     addTearDown(api.close);
     final result = await api.fetchResourceAuthorization(sessions.session);
     expect(result.allowed, isTrue);
-    expect(requests.single.url.path, '/api/membergate');
+    expect(requests.single.url.path, '/api/citizenserve/membergate/status');
     expect(requests.single.headers['authorization'], 'Bearer resource-token');
     expect(requests.single.headers['x-mls-proof'], isNotEmpty);
   });
@@ -89,10 +89,10 @@ void main() {
     );
     var mismatched = false;
     final client = SquareApiClient(
-      baseUrl: 'https://scope.test/api',
+      baseUrl: 'https://scope.test/api/citizenserve',
       httpClient: MockClient((r) async {
         expect(r.method, 'POST');
-        expect(r.url.path, '/api/member/avatar-levels');
+        expect(r.url.path, '/api/citizenserve/member/avatar-levels');
         expect(r.headers['x-mls-proof'], isNotEmpty);
         expect((jsonDecode(r.body) as Map)['targets'], [
           one.toJson(),
@@ -145,7 +145,7 @@ void main() {
     final targets = <Object?>[];
     final levels = AvatarMemberLevels(
       client: () => SquareApiClient(
-        baseUrl: 'https://scope.test/api',
+        baseUrl: 'https://scope.test/api/citizenserve',
         httpClient: MockClient((request) async {
           targets.add((jsonDecode(request.body) as Map)['targets']);
           if (fail) throw http.ClientException('fixture offline');
@@ -213,7 +213,7 @@ void main() {
     final calls = <String>[];
     final levels = AvatarMemberLevels(
       client: () => SquareApiClient(
-        baseUrl: 'https://scope.test/api',
+        baseUrl: 'https://scope.test/api/citizenserve',
         httpClient: MockClient((r) async {
           final bearer = r.headers['authorization']!;
           calls.add(bearer);

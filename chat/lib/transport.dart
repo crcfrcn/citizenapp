@@ -153,8 +153,8 @@ class ChatAccess {
     if (realtimeUrl.scheme != 'wss' ||
         realtimeUrl.host.isEmpty ||
         realtimeUrl.userInfo.isNotEmpty ||
-        realtimeUrl.path != '/api/chat/realtime' ||
-        realtimeUrl.pathSegments.join('/') != 'api/chat/realtime' ||
+        realtimeUrl.path != '/api/citizenserve/chat/realtime' ||
+        realtimeUrl.pathSegments.join('/') != 'api/citizenserve/chat/realtime' ||
         realtimeUrl.hasQuery ||
         realtimeUrl.hasFragment ||
         accessToken.isEmpty ||
@@ -176,7 +176,7 @@ class ChatAccess {
     }
     return realtimeUrl.replace(
       scheme: 'https',
-      path: '/api/chat/attachments/$ownerCid/$attachmentId/chunks/$chunkIndex',
+      path: '/api/citizenserve/chat/attachments/$ownerCid/$attachmentId/chunks/$chunkIndex',
     );
   }
 }

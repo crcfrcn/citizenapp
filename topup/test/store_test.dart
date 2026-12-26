@@ -373,7 +373,7 @@ void main() {
       },
       api: TopupApi(
         httpClient: MockClient((request) async {
-          expect(request.url.path, '/api/topup/status');
+          expect(request.url.path, '/api/citizenserve/topup/status');
           final body = jsonDecode(request.body) as Map;
           if (body['ack_rev'] != null) {
             return http.Response(
@@ -437,7 +437,7 @@ void main() {
       },
       api: TopupApi(
         httpClient: MockClient((request) async {
-          expect(request.url.path, '/api/topup/status');
+          expect(request.url.path, '/api/citizenserve/topup/status');
           final body = jsonDecode(request.body) as Map;
           if (body['ack_rev'] != null) {
             expect(body['ack_rev'], result.revision);
@@ -706,7 +706,7 @@ void main() {
           },
           httpClient: MockClient((request) async {
             final body = jsonDecode(request.body) as Map;
-            if (request.url.path == '/api/topup/confirm') {
+            if (request.url.path == '/api/citizenserve/topup/confirm') {
               expect(body.keys.toSet(), {
                 ...sent.payment.toJson().keys,
                 'account_signature',
@@ -733,7 +733,7 @@ void main() {
                 200,
               );
             }
-            expect(request.url.path, '/api/topup/status');
+            expect(request.url.path, '/api/citizenserve/topup/status');
             if (body['ack_rev'] != null) acks++;
             return http.Response(
               jsonEncode({
@@ -831,7 +831,7 @@ void main() {
         (_) async => throw StateError('unexpected payment verification'),
         httpClient: MockClient((request) async {
           requests++;
-          expect(request.url.path, '/api/topup/confirm');
+          expect(request.url.path, '/api/citizenserve/topup/confirm');
           return http.Response('{}', 409);
         }),
       ),
@@ -1101,7 +1101,7 @@ void main() {
           },
           httpClient: MockClient((request) async {
             final body = jsonDecode(request.body) as Map;
-            if (request.url.path == '/api/topup/confirm') {
+            if (request.url.path == '/api/citizenserve/topup/confirm') {
               submits++;
               final saved = (await store.all()).single;
               expect(saved.txid, hash);
@@ -1226,7 +1226,7 @@ void main() {
           },
           httpClient: MockClient((request) async {
             final body = jsonDecode(request.body) as Map;
-            if (request.url.path == '/api/topup/confirm') {
+            if (request.url.path == '/api/citizenserve/topup/confirm') {
               submits++;
               final saved = (await store.all()).single;
               expect(saved.txid, hash);
@@ -1327,8 +1327,8 @@ void main() {
             expect(
               request.url.path,
               phase == TopupCheck.acceptance
-                  ? '/api/topup/confirm'
-                  : '/api/topup/status',
+                  ? '/api/citizenserve/topup/confirm'
+                  : '/api/citizenserve/topup/status',
             );
             rounds++;
             now += 7000;

@@ -48,7 +48,7 @@ void main() {
     final response = Completer<http.Response>();
     var gets = 0;
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) {
         gets++;
         return response.future;
@@ -80,7 +80,7 @@ void main() {
     var now = 2000000, gets = 0;
     MembershipAccess.nowForTesting = () => now;
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) async {
         gets++;
         return gets == 1
@@ -117,7 +117,7 @@ void main() {
     final sessions = ResourceSessions();
     final response = Completer<http.Response>();
     final api = SquareApiClient(
-      baseUrl: 'https://square.test/api',
+      baseUrl: 'https://square.test/api/citizenserve',
       httpClient: MockClient((request) => response.future),
     );
     final service = SubscriptionService(

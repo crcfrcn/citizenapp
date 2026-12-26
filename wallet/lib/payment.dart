@@ -390,8 +390,9 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
     try {
       final endpoint = await directory.fetchEndpoint(offbank);
       if (!mounted) return;
-      if (endpoint == null || endpoint.cidNumber != offbank)
+      if (endpoint == null || endpoint.cidNumber != offbank) {
         throw const FormatException();
+      }
       final rpc = await authenticatedOffbank(
         context,
         directory,
@@ -480,7 +481,7 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
               },
             ),
           QrReviewFields.preview(context, {
-            if (_payerOffbankCid != null) 'offbank_cid_number': _payerOffbankCid!,
+            'offbank_cid_number': ?_payerOffbankCid,
             'recipient_offbank_cid': widget.recipientOffbankCidNumber,
             'payer_account_id': widget.wallet.cc58Address,
             'recipient_account_id': widget.toAddress,

@@ -38,8 +38,8 @@ import 'package:flutter_test/flutter_test.dart';
 // 验证清算 RPC 并发、账户清理、nonce 和费率，以及付款 ACK 的格式和交易标识。
 
 class Rpc extends OffbankRpc {
-  Rpc(this.value, {this.onCall, OffbankSession? session})
-    : super('https://offbank.example', session: session);
+  Rpc(this.value, {this.onCall, super.session})
+    : super('https://offbank.example');
   Object? value;
   final void Function(List<dynamic>)? onCall;
   final calls = <String>[];
