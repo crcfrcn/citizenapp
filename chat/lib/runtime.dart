@@ -243,6 +243,7 @@ class _ChatRealtimeHub {
   final Set<_ChatRealtimeListener> listeners = <_ChatRealtimeListener>{};
   Future<bool>? connecting;
   Future<int>? outgoing;
+  bool outgoingRequested = false;
   Future<void> Function()? stopPhysical;
   ChatServiceTransport? transport;
   Timer? reconnectTimer;
@@ -1417,6 +1418,8 @@ class ChatRuntimeAccountContext {
   final Map<String, List<int>> _groupBindings = {};
   final Set<String> _checkedDirectDevices = {};
   int _directDeviceCheckGeneration = 0;
+  final _keyPackageRequests =
+      <(String, String?, int), Future<List<MlsKeyPackage>>>{};
   late final _RetryableAsyncDisposer _disposer = _RetryableAsyncDisposer(
     _dispose,
   );
@@ -1623,13 +1626,12 @@ class ChatRuntime {
     required bool allowRefresh,
     String? expectedDeviceId,
   }) async {
-    if (!allowRefresh) {
-      return MembershipAccess.cachedAttachmentAuthorized(
-        user: account.userIdentity,
-        accountId: account.accountId,
-        expectedDeviceId: expectedDeviceId,
-      );
-    }
+    final cached = await MembershipAccess.cachedAttachmentAuthorized(
+      user: account.userIdentity,
+      accountId: account.accountId,
+      expectedDeviceId: expectedDeviceId,
+    );
+    if (!allowRefresh || cached) return cached;
     final session = await squareSessionProvider!.ensureChatSession();
     if (session == null ||
         session.cidNumber != account.userId ||
@@ -1741,16 +1743,15 @@ class ChatRuntime {
   // 唯一，否则多个实例会同时为同一 attachmentId prepare/abort。 / Unique, otherwise multiple instances will be the same attachmentId prepare/abort at the same time.
   static final Set<String> _mediaBytesInFlight = {};
   static bool _mediaUploadBusy = false;
-  // 冷启动无法证明未发送过 Begin，沿用完成探测。
-  static final _freshDirectUploads = <String>{};
   static final Map<String, int> _mediaUploadFailures = <String, int>{};
   static final Map<String, DateTime> _mediaUploadRetryAt = <String, DateTime>{};
-  final _uploadAuthorizations =
+  final _attachmentAuthorizations =
       <(ServiceUserIdentity, String, String, int), Future<bool>>{};
 
   /// 正在下载的入站 encrypted object storage 密文附件。相同账户、会话和 attachmentId 共用一个 Future， / The inbound encrypted object storage password attachment is being downloaded. The same account, session and attachmentId share a Future,
   /// WSS、邮箱补拉、页面恢复和用户点击不得并发重复下载整块密文。 / WSS delivery, mailbox catch-up, page restoration, and user actions must not concurrently download the same complete ciphertext chunk.
-  final Map<String, Future<void>> _incomingAttachmentDownloads = {};
+  final _incomingAttachmentDownloads =
+      <String, ({Future<void> available, Future<void> settled})>{};
 
   /// WSS 在线帧与连接后补拉可能命中同一密文；进程内先按既有 message_id 去重， / WSS online frame and post-connection pull may hit the same cirictext; in the process, press the existing message_id to reweight first,
   /// 本机处理成功后只重试云端 ACK，不得再次推进同一个 OpenMLS 控制消息。 / After local processing succeeds, retry only the cloud ACK; never advance the same OpenMLS control message again.
@@ -2244,7 +2245,6 @@ class ChatRuntime {
     _readyContexts.clear();
     _readyFlights.clear();
     _accountContextKeys.clear();
-    _freshDirectUploads.clear();
     _mediaBytesInFlight.clear();
     _mediaUploadBusy = false;
     _mediaUploadFailures.clear();
@@ -3046,6 +3046,11 @@ class ChatRuntime {
     if (resetBackoff) {
       _outboundRetryAttempts.remove(key);
     }
+    final activeHub = _realtimeHubs[account.accountId];
+    if (activeHub != null && activeHub.outgoing != null) {
+      activeHub.outgoingRequested = true;
+      return;
+    }
     unawaited(
       retryOutgoing(
             recipientUserId: recipientUserId,
@@ -3055,7 +3060,8 @@ class ChatRuntime {
             _outboundRetryAttempts.remove(key);
           })
           .catchError((Object error) {
-            if (attachmentId != null) {
+            final code = chatDiagnosticCode(error);
+            if (attachmentId != null && code != 'outbound_retry_required') {
               chatAttachmentTrace(
                 attachmentId,
                 'first_dispatch_failure',
@@ -3151,9 +3157,7 @@ class ChatRuntime {
     }
   }
 
-  Future<void> _authorizePendingUpload(
-    ChatRuntimeAccountContext context,
-  ) async {
+  Future<void> _authorizeAttachment(ChatRuntimeAccountContext context) async {
     final account = context.account;
     Future<bool> prepare(bool refresh) => _prepareAttachmentAuthorization(
       account,
@@ -3163,18 +3167,18 @@ class ChatRuntime {
     );
     if (await prepare(false)) return;
 
-    // 仅为用户已入队、仍需上传的附件续期。同一账户绑定共用一次请求。
+    // 已入队的上传与经 MLS 验证的收件续期共用同一账户绑定请求。
     final key = (
       account.userIdentity,
       account.accountId,
       context.deviceId,
       account.hostIndex,
     );
-    final flight = _uploadAuthorizations.putIfAbsent(key, () {
+    final flight = _attachmentAuthorizations.putIfAbsent(key, () {
       late final Future<bool> task;
       void release() {
-        if (identical(_uploadAuthorizations[key], task)) {
-          _uploadAuthorizations.remove(key);
+        if (identical(_attachmentAuthorizations[key], task)) {
+          _attachmentAuthorizations.remove(key);
         }
       }
 
@@ -3242,10 +3246,6 @@ class ChatRuntime {
         peerUserId: peerUserId,
       ),
     );
-    if (_freshDirectUploads.length >= 256) {
-      _freshDirectUploads.remove(_freshDirectUploads.first);
-    }
-    _freshDirectUploads.add(attachmentId);
     try {
       await _attachmentStage(
         attachmentId,
@@ -3270,7 +3270,6 @@ class ChatRuntime {
       );
       return const <ChatDeliveryResult>[];
     } on Object catch (error, stack) {
-      _freshDirectUploads.remove(attachmentId);
       try {
         final staged = await _pendingAttachmentUploadFile(
           bindingToken,
@@ -3449,13 +3448,22 @@ class ChatRuntime {
     );
     final packages = <MlsKeyPackage>[];
     final inactive = <String>[];
-    for (final user in recipients.map((member) => member.userId).toSet()) {
+    final users = recipients.map((member) => member.userId).toSet();
+    // Only the two direct-chat accounts run in parallel. Each exact device
+    // whose package is absent still requires the existing authoritative check.
+    final direct = peer == null
+        ? null
+        : await Future.wait([
+            for (final user in users)
+              _resolveKeyPackages(context, user, allowEmpty: true),
+          ]);
+    var index = 0;
+    for (final user in users) {
       final available = {
-        for (final package in await _resolveKeyPackages(
-          context,
-          user,
-          allowEmpty: true,
-        ))
+        for (final package
+            in direct == null
+                ? await _resolveKeyPackages(context, user, allowEmpty: true)
+                : direct[index++])
           package.deviceId: package,
       };
       for (final member in recipients.where(
@@ -3892,10 +3900,21 @@ class ChatRuntime {
     String? deviceId,
     bool allowEmpty = false,
   }) async {
-    final resolved = await context.transport.resolveKeyPackages(
-      targetUserId,
-      deviceId: deviceId,
+    final key = (targetUserId, deviceId, context._directDeviceCheckGeneration);
+    final requests = context._keyPackageRequests;
+    final request = requests.putIfAbsent(
+      key,
+      () => context.transport.resolveKeyPackages(
+        targetUserId,
+        deviceId: deviceId,
+      ),
     );
+    late final List<MlsKeyPackage> resolved;
+    try {
+      resolved = await request;
+    } finally {
+      if (identical(requests[key], request)) requests.remove(key);
+    }
     return _validateKeyPackages(
       resolved,
       targetUserId,
@@ -4032,7 +4051,7 @@ class ChatRuntime {
         context,
         conversationId,
         content,
-        allowRefresh: true,
+        waitForAck: false,
       );
     }
     final cacheDirectory = await _attachmentDirectoryForToken(bindingToken);
@@ -4210,8 +4229,10 @@ class ChatRuntime {
     String? recipientUserId,
     String? conversationId,
   }) => _runRuntimeOperation(() async {
+    if (_receiveOnly) return 0;
     final account = await _readAccount();
-    if (_receiveOnly ||
+    final activeHub = _realtimeHubs[account.accountId];
+    if (activeHub?.stopPhysical == null &&
         !await _prepareOutgoing(
           account,
           recipientUserId: recipientUserId,
@@ -4221,9 +4242,7 @@ class ChatRuntime {
     }
     final hub = await _realtimeHub(account);
     final existing = hub.outgoing;
-    if (existing != null) {
-      return existing;
-    }
+    if (existing != null) return existing;
     // 无页面监听的一次发送仍复用同一Hub，完成后释放这次订阅租约。 / A transmission without page monitoring still reuses the same Hub, and release this subscription lease after completion.
     final temporary = hub.listeners.isEmpty
         ? _ChatRealtimeListener(
@@ -4258,10 +4277,38 @@ class ChatRuntime {
           }
           chatMessageTrace(dispatchId, 'session_prepare_end', 'ok');
           // 一个账户只有一个真实出站编排，各会话的失败在转换内部隔离。 / An account has only one real outbound arrangement, and the failure of each session is isolated in the conversion.
-          return _flushOutgoing(context, dispatchId);
+          var sent = 0;
+          Object? failure;
+          StackTrace? failureStack;
+          do {
+            hub.outgoingRequested = false;
+            try {
+              sent += await _flushOutgoing(context, dispatchId);
+              failure = null;
+            } on Object catch (error, stack) {
+              failure = error;
+              failureStack = stack;
+            }
+          } while (!hub.closed && hub.outgoingRequested);
+          if (failure != null) {
+            Error.throwWithStackTrace(failure, failureStack!);
+          }
+          return sent;
         })().whenComplete(() async {
           if (identical(hub.outgoing, flight)) {
             hub.outgoing = null;
+            if (hub.outgoingRequested && !hub.closed) {
+              hub.outgoingRequested = false;
+              // 帧回执和唤醒可能先后完成，保留最后一次未消费的唤醒。
+              unawaited(
+                retryOutgoing().then<void>(
+                  (_) {},
+                  onError: (Object error) {
+                    return _scheduleRemainingOutgoing(account);
+                  },
+                ),
+              );
+            }
           }
           if (temporary != null) {
             hub.listeners.remove(temporary);
@@ -4317,32 +4364,52 @@ class ChatRuntime {
     chatMessageTrace(dispatchId, 'gate_requested', 'ok');
     return _outboundDeliveryGate.run(context.account.accountId, () async {
       chatMessageTrace(dispatchId, 'gate_entered', 'ok');
-      var pendingError = await _flushPendingOutgoing(context, dispatchId);
-      var delivery = await _retryQueuedMessages(context);
-      if (delivery.requeued) {
-        final recovered = await _flushPendingOutgoing(context, dispatchId);
+      var sent = 0;
+      String? deliveryError;
+      var requeued = false;
+      final failedGroups = <(String, String)>{};
+      Future<void> deliver(List<ChatQueuedMessage>? queued) async {
+        final result = await _retryQueuedMessages(
+          context,
+          queued: queued,
+          failedGroups: failedGroups,
+        );
+        sent += result.sent;
+        deliveryError ??= result.errorCode;
+        requeued |= result.requeued;
+      }
+
+      // Old ciphertext keeps its order. Newly committed rows are submitted by
+      // the same delivery path without waiting for the remaining preparation.
+      await deliver(null);
+      var pendingError = await _flushPendingOutgoing(
+        context,
+        dispatchId,
+        deliver,
+      );
+      if (requeued) {
+        final recovered = await _flushPendingOutgoing(
+          context,
+          dispatchId,
+          deliver,
+        );
         if (pendingError == null || pendingError == 'outbound_retry_required') {
           pendingError = recovered ?? pendingError;
         }
-        final retry = await _retryQueuedMessages(context);
-        delivery = (
-          sent: delivery.sent + retry.sent,
-          errorCode: delivery.errorCode ?? retry.errorCode,
-          requeued: retry.requeued,
-        );
       }
       final hub = _realtimeHubs[context.account.accountId];
-      if (hub != null) {
+      if (hub != null &&
+          (sent != 0 || pendingError != null || deliveryError != null)) {
         await _notifyRealtimeHub(hub);
       }
-      if (pendingError != null || delivery.errorCode != null) {
+      if (pendingError != null || deliveryError != null) {
         throw ChatConnectionException(
           pendingError == 'outbound_retry_required'
-              ? delivery.errorCode ?? pendingError!
-              : pendingError ?? delivery.errorCode!,
+              ? deliveryError ?? pendingError!
+              : pendingError ?? deliveryError!,
         );
       }
-      return delivery.sent;
+      return sent;
     });
   }
 
@@ -4355,6 +4422,7 @@ class ChatRuntime {
   Future<String?> _flushPendingOutgoing(
     ChatRuntimeAccountContext context,
     String dispatchId,
+    Future<void> Function(List<ChatQueuedMessage>) deliver,
   ) async {
     // FCM 后台 isolate 只补拉、验密、落库和通知；出站队列只属于前台主 / The FCM background isolate only catches up, verifies and decrypts, persists messages, and sends notifications; the outbound queue belongs exclusively to the foreground main
     // isolate。禁止推送唤醒后重复 prepare/abort 同一附件。 / Isolate. It is forbidden to repeat the same prepare/abort attachment after waking up.
@@ -4420,7 +4488,7 @@ class ChatRuntime {
             dispatchId: dispatchId,
           );
         }
-        await _sendPendingOutgoing(context, item);
+        await _sendPendingOutgoing(context, item, deliver);
       } on Object catch (error) {
         if (error is ChatConnectionException && error.code == 'dm_forbidden') {
           await _store.markOutgoingDelivery(
@@ -4616,7 +4684,7 @@ class ChatRuntime {
       await _attachmentStage(
         attachmentId,
         'upload_authorization',
-        () => _authorizePendingUpload(context),
+        () => _authorizeAttachment(context),
       );
       _requireAttachmentSize(content.kind, content.byteSize);
       if (!await staged.exists() || await staged.length() != cipherByteSize) {
@@ -4629,7 +4697,6 @@ class ChatRuntime {
         cipherByteSize: cipherByteSize,
         cipherSha256: cipherSha256,
         createdAtMillis: pending.createdAtMillis,
-        firstAttempt: _freshDirectUploads.remove(attachmentId),
       );
       await _requireAttachmentAudience(
         context,
@@ -5127,6 +5194,7 @@ class ChatRuntime {
   Future<void> _sendPendingOutgoing(
     ChatRuntimeAccountContext context,
     ChatPendingOutgoingMessage pending,
+    Future<void> Function(List<ChatQueuedMessage>) deliver,
   ) async {
     final content = ChatPayloadCodec.decode(pending.payload);
     if (content.kind != pending.messageKind) {
@@ -5171,7 +5239,7 @@ class ChatRuntime {
     }
     final flow = _messageFlow(
       context,
-      scheduleDelivery: false,
+      onQueued: deliver,
       groupIdBytes: context._groupBindings[pending.conversationId]!,
     );
 
@@ -5294,7 +5362,7 @@ class ChatRuntime {
       attachmentId,
     );
     if (!await uploaded.exists()) {
-      await _authorizePendingUpload(context);
+      await _authorizeAttachment(context);
       _requireAttachmentSize(content.kind, content.byteSize);
       if (!await staged.exists() || await staged.length() != cipherByteSize) {
         throw StateError('Chat 群待上传附件密文缺失');
@@ -5355,17 +5423,20 @@ class ChatRuntime {
   }
 
   Future<({int sent, String? errorCode, bool requeued})> _retryQueuedMessages(
-    ChatRuntimeAccountContext context,
-  ) async {
-    final queued = await _store.readQueuedMessages(
-      bindingToken: context.bindingToken,
-      ownerUserId: context.account.userId,
-    );
+    ChatRuntimeAccountContext context, {
+    List<ChatQueuedMessage>? queued,
+    required Set<(String, String)> failedGroups,
+  }) async {
+    final messages =
+        queued ??
+        await _store.readQueuedMessages(
+          bindingToken: context.bindingToken,
+          ownerUserId: context.account.userId,
+        );
     var sent = 0;
     String? errorCode;
     final superseded = <EncryptedMessage>[];
-    final failedGroups = <(String, String)>{};
-    for (final item in queued) {
+    for (final item in messages) {
       EncryptedMessage message;
       try {
         message = EncryptedMessage.fromBuffer(item.messageBytes);
@@ -6669,7 +6740,7 @@ class ChatRuntime {
 
   ChatFlow<ChatBindingFenceToken> _messageFlow(
     ChatRuntimeAccountContext context, {
-    bool scheduleDelivery = true,
+    Future<void> Function(List<ChatQueuedMessage>)? onQueued,
     List<int> groupIdBytes = const [],
   }) {
     return ChatFlow<ChatBindingFenceToken>(
@@ -6680,12 +6751,9 @@ class ChatRuntime {
       ownerUserId: context.account.userId,
       currentAccountId: context.account.accountId,
       mediaLimits: mediaLimits,
-      // 待加密行批量转换时先只完成本地正式队列，再由调用方统一扫描投递， / When the encrypted line is converted in batches, only the local official queue is completed first, and then the caller will scan and deliver it uniformly.
-      // 避免同一 Message 被后台执行器和当前重试循环同时提交。 / Avoid the same Message being submitted by the background executor and the current retry loop at the same time.
-      deliveryScheduler: scheduleDelivery
-          ? (conversationId, delivery) =>
-                _scheduleOutboundDelivery(context, conversationId, delivery)
-          : (conversationId, delivery) {},
+      onQueued: onQueued,
+      deliveryScheduler: (conversationId, delivery) =>
+          _scheduleOutboundDelivery(context, conversationId, delivery),
       deliverer: (message, _, recipientUserId, recipientDeviceId) {
         return ChatFlow.deliverWithTransport(
           transport: context.transport,
@@ -6728,76 +6796,103 @@ class ChatRuntime {
     ChatRuntimeAccountContext context,
     String conversationId,
     ChatContent content, {
-    bool allowRefresh = false,
     String? messageId,
+    bool waitForAck = true,
   }) {
     final attachmentId = content.attachmentId ?? '';
     final key = '${context.account.accountId}|$conversationId|$attachmentId';
     final existing = _incomingAttachmentDownloads[key];
     if (existing != null) {
-      return existing;
+      return waitForAck ? existing.settled : existing.available;
+    }
+
+    final available = Completer<void>();
+    available.future.ignore();
+    void markAvailable() {
+      if (!available.isCompleted) available.complete();
     }
 
     late final Future<void> task;
     task =
         _runRuntimeOperation(() async {
-          Object? firstError;
-          StackTrace? firstStack;
-          for (var attempt = 0; attempt <= 4; attempt += 1) {
-            if (attempt > 0) {
-              await Future<void>.delayed(_outboundRetryDelays[attempt - 1]);
-            }
-            // 自动补取同样只用有效缓存；主动点击才允许刷新，ACK/受众与原重试保持。 / Automatic replenishment also only uses valid cache; active clicks are allowed to refresh, and ACK/audience is maintained with the original retry.
-            if (!await _prepareAttachmentAuthorization(
-              context.account,
-              allowRefresh: allowRefresh,
-              expectedDeviceId: context.deviceId,
-              bindingToken: context.bindingToken,
-            )) {
-              if (allowRefresh) {
-                throw StateError('宿主附件授权不可用');
+              Object? firstError;
+              StackTrace? firstStack;
+              const retryDelays = [
+                Duration(milliseconds: 250),
+                Duration(seconds: 1),
+                Duration(seconds: 3),
+                Duration(seconds: 8),
+              ];
+              for (
+                var attempt = 0;
+                attempt <= retryDelays.length;
+                attempt += 1
+              ) {
+                if (attempt > 0) {
+                  await Future<void>.delayed(retryDelays[attempt - 1]);
+                }
+                try {
+                  await _attachmentStage(
+                    attachmentId,
+                    'receive_authorization',
+                    () async {
+                      await _authorizeAttachment(context);
+                      _requireAttachmentSize(content.kind, content.byteSize);
+                    },
+                  );
+                  await _cacheIncomingCloudAttachment(
+                    context,
+                    conversationId,
+                    content,
+                    messageId: messageId,
+                    onAvailable: markAvailable,
+                  );
+                  markAvailable();
+                  chatAttachmentTrace(attachmentId, 'received_attachment');
+                  return;
+                } catch (error, stack) {
+                  if (firstError == null) {
+                    firstError = error;
+                    firstStack = stack;
+                    chatAttachmentTrace(
+                      attachmentId,
+                      'first_download_failure',
+                      error: error,
+                    );
+                  }
+                  if (error is ChatMediaTooLargeException ||
+                      const {
+                        'attachment_authorization_unavailable',
+                        'attachment_identity_invalid',
+                        'attachment_size_invalid',
+                        'attachment_cache_limit',
+                        'attachment_cache_mismatch',
+                        'attachment_binding_changed',
+                      }.contains(chatDiagnosticCode(error))) {
+                    break;
+                  }
+                }
               }
-              return;
-            }
-            if (true) {
-              _requireAttachmentSize(content.kind, content.byteSize);
-            }
-            try {
-              await _cacheIncomingCloudAttachment(
-                context,
-                conversationId,
-                content,
-                messageId: messageId,
+              Error.throwWithStackTrace(
+                firstError ?? StateError('chat_attachment_download_failed'),
+                firstStack ?? StackTrace.current,
               );
-              chatAttachmentTrace(attachmentId, 'received_attachment');
-              final hub = _realtimeHubs[context.account.accountId];
-              if (hub != null && !hub.closed) {
-                await _notifyRealtimeHub(hub);
+            })
+            .catchError((Object error, StackTrace stack) {
+              if (!available.isCompleted) available.completeError(error, stack);
+              Error.throwWithStackTrace(error, stack);
+            })
+            .whenComplete(() {
+              if (identical(_incomingAttachmentDownloads[key]?.settled, task)) {
+                _incomingAttachmentDownloads.remove(key);
               }
-              return;
-            } catch (error, stack) {
-              if (firstError == null) {
-                firstError = error;
-                firstStack = stack;
-                chatAttachmentTrace(
-                  attachmentId,
-                  'first_download_failure',
-                  error: error,
-                );
-              }
-            }
-          }
-          Error.throwWithStackTrace(
-            firstError ?? StateError('chat_attachment_download_failed'),
-            firstStack ?? StackTrace.current,
-          );
-        }).whenComplete(() {
-          if (identical(_incomingAttachmentDownloads[key], task)) {
-            _incomingAttachmentDownloads.remove(key);
-          }
-        });
-    _incomingAttachmentDownloads[key] = task;
-    return task;
+            });
+    _incomingAttachmentDownloads[key] = (
+      available: available.future,
+      settled: task,
+    );
+    task.ignore();
+    return waitForAck ? task : available.future;
   }
 
   /// 下载的是不透明MLS帧文件；已消费块保留保护前缀，重试只能续用原结果。 / The downloaded file contains opaque MLS frames; retain the protected prefix for consumed chunks, and allow retries to resume only the original result.
@@ -6806,6 +6901,7 @@ class ChatRuntime {
     String conversationId,
     ChatContent content, {
     String? messageId,
+    required void Function() onAvailable,
   }) async {
     if (!content.isMedia) {
       return;
@@ -6845,11 +6941,22 @@ class ChatRuntime {
         'receive_finish',
         () => engine.finish(content.attachmentGroupId!),
       );
+      onAvailable();
       await _attachmentStage(
         attachmentId,
         'receive_ack',
         () => context.transport.acknowledgeAttachment(ownerCid, attachmentId),
       );
+      final temp = Directory('${directory.path}/.tmp');
+      try {
+        await _cleanIncomingFiles(
+          context,
+          File('${temp.path}/${_safePath(attachmentId)}.download'),
+          File('${temp.path}/${_safePath(attachmentId)}.plain'),
+        );
+      } catch (error) {
+        chatAttachmentTrace(attachmentId, 'receive_cleanup', error: error);
+      }
       return;
     }
     final temp = Directory('${directory.path}/.tmp');
@@ -6900,26 +7007,42 @@ class ChatRuntime {
       'receive_finish',
       () => engine.finish(content.attachmentGroupId!),
     );
-    await _attachmentStage(
-      attachmentId,
-      'receive_cleanup',
-      () => _runBindingFileMutation(context.bindingToken, () async {
-        if (await cipher.exists()) {
-          await cipher.delete();
-        }
-        if (await plain.exists()) {
-          await plain.delete();
-        }
-      }),
-    );
     if (cached) {
+      onAvailable();
+      // 已核验正文先可打开，回执独立继续。
+      final hub = _realtimeHubs[context.account.accountId];
+      if (hub != null && !hub.closed) {
+        unawaited(
+          _notifyRealtimeHub(hub).catchError((Object error) {
+            chatAttachmentTrace(attachmentId, 'receive_notify', error: error);
+          }),
+        );
+      }
       await _attachmentStage(
         attachmentId,
         'receive_ack',
         () => context.transport.acknowledgeAttachment(ownerCid, attachmentId),
       );
     }
+    try {
+      await _attachmentStage(
+        attachmentId,
+        'receive_cleanup',
+        () => _cleanIncomingFiles(context, cipher, plain),
+      );
+    } catch (_) {
+      // The receipt and cache are already durable.
+    }
   }
+
+  Future<void> _cleanIncomingFiles(
+    ChatRuntimeAccountContext context,
+    File cipher,
+    File plain,
+  ) => _runBindingFileMutation(context.bindingToken, () async {
+    if (await cipher.exists()) await cipher.delete();
+    if (await plain.exists()) await plain.delete();
+  });
 
   /// 聊天服务模块邮箱的唯一入站 Message 边界；服务端路由身份与密文内身份必须一致。 / The unique inbound Message boundary of the chat service module mailbox; the routing identity of the server must be consistent with the identity in the cidtext.
   Future<({List<String> ids, bool waitingForGroup})> _processMailboxMessage(
@@ -7304,18 +7427,26 @@ Future<T> _attachmentStage<T>(
     }
     return result;
   } on Object catch (error) {
-    chatAttachmentTrace(
+    final code = chatAttachmentTrace(
       id,
       stage,
       error: error,
       elapsedMicros: timer.elapsedMicroseconds,
     );
+    if (id != null && id.isNotEmpty) {
+      chatMessageTrace(
+        id,
+        'attachment_$stage',
+        code,
+        elapsedMicros: timer.elapsedMicroseconds,
+      );
+    }
     rethrow;
   }
 }
 
 /// 仅记录附件随机引用、固定阶段和协议错误码，不输出路径或异常正文。
-void chatAttachmentTrace(
+String chatAttachmentTrace(
   String? id,
   String stage, {
   Object? error,
@@ -7355,6 +7486,7 @@ void chatAttachmentTrace(
     '${status == null ? '' : ' http=$status'}'
     '${elapsedMicros == null ? '' : ' elapsed_us=$elapsedMicros'}',
   );
+  return safe;
 }
 
 String _newNonce() {
@@ -7428,8 +7560,16 @@ final class ChatException implements Exception {
 
 /// 聊天诊断只输出已知固定码；底层动态异常、正文和凭证不进入日志。 / Chat diagnosis only outputs known fixed codes; underlying dynamic anomalies, body and credentials do not enter the log.
 String chatDiagnosticCode(Object error) {
-  if (error is StateError && error.message == '宿主附件授权暂缓') {
-    return 'attachment_authorization_unavailable';
+  if (error is StateError) {
+    final code = switch (error.message) {
+      '宿主附件授权暂缓' || '宿主附件授权不可用' => 'attachment_authorization_unavailable',
+      '附件授权期间账户绑定已变化' => 'attachment_binding_changed',
+      '附件大小无效' => 'attachment_size_invalid',
+      '附件超出缓存限制' => 'attachment_cache_limit',
+      '附件最终缓存损坏，不能重新推进接收链' => 'attachment_cache_mismatch',
+      _ => null,
+    };
+    if (code != null) return code;
   }
   if (error is MlsException) {
     return error.diagnosticCode;

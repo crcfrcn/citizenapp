@@ -55,6 +55,8 @@ final class _Http implements ChatHttpAdapter {
   int puts = 0;
   int successfulPuts = 0;
   int putFailures = 0;
+  int? failChunk;
+  final successfulChunks = <int>[];
   bool pendingPut = false;
   @override
   Future<ChatHttpResponse> putChunk({
@@ -64,12 +66,15 @@ final class _Http implements ChatHttpAdapter {
     required String cipherSha256,
   }) async {
     puts++;
-    if (putFailures > 0) {
+    final index = int.parse(uri.pathSegments.last);
+    if (putFailures > 0 && (failChunk == null || failChunk == index)) {
       putFailures--;
       throw const ChatConnectionException('attachment_network_failed');
     }
     if (pendingPut) return response.future;
+    expect(crypto.sha256.convert(body).toString(), cipherSha256);
     successfulPuts++;
+    successfulChunks.add(index);
     return ChatHttpResponse(statusCode: 204, headers: {}, body: Uint8List(0));
   }
 
@@ -143,8 +148,13 @@ void _registerChatConnectionLifecycle() {
     );
     addTearDown(() => directory.delete(recursive: true));
     final file = File('${directory.path}/cipher');
-    await file.writeAsBytes([1, 2, 3]);
-    final http = _Http()..putFailures = 1, socket = _Socket();
+    final bytes = Uint8List(chatAttachmentChunkBytes + 3);
+    bytes.setAll(chatAttachmentChunkBytes, [1, 2, 3]);
+    await file.writeAsBytes(bytes);
+    final http = _Http()
+      ..putFailures = 1
+      ..failChunk = 1;
+    final socket = _Socket();
     final metadata = <List<int>>[];
     socket.respond = (frame) {
       if (frame.whichBody() == ChatFrame_Body.beginAttachment) {
@@ -153,7 +163,7 @@ void _registerChatConnectionLifecycle() {
           ChatFrame()
             ..success = Success(
               kind: 'attachment.begun',
-              ids: ['attachment-a'],
+              ids: ['attachment-a', if (metadata.length == 1) '0', '1'],
             ),
         );
       } else if (frame.whichBody() == ChatFrame_Body.completeAttachment) {
@@ -173,20 +183,15 @@ void _registerChatConnectionLifecycle() {
       connector: (_, _) => _ready(socket),
       http: http,
     );
-    Future<void> upload({bool firstAttempt = false}) =>
-        transport.uploadEncryptedAttachment(
-          attachmentId: 'attachment-a',
-          recipientUserIds: ['user-b'],
-          cipherFile: file,
-          cipherByteSize: 3,
-          cipherSha256: crypto.sha256.convert([1, 2, 3]).toString(),
-          createdAtMillis: 567,
-          firstAttempt: firstAttempt,
-        );
-    await expectLater(
-      upload(firstAttempt: true),
-      throwsA(isA<ChatConnectionException>()),
+    Future<void> upload() => transport.uploadEncryptedAttachment(
+      attachmentId: 'attachment-a',
+      recipientUserIds: ['user-b'],
+      cipherFile: file,
+      cipherByteSize: bytes.length,
+      cipherSha256: crypto.sha256.convert(bytes).toString(),
+      createdAtMillis: 567,
     );
+    await expectLater(upload(), throwsA(isA<ChatConnectionException>()));
     expect(
       socket.sent.where(
         (frame) => frame.whichBody() == ChatFrame_Body.completeAttachment,
@@ -196,7 +201,8 @@ void _registerChatConnectionLifecycle() {
     await upload();
     expect(metadata, hasLength(2));
     expect(metadata.first, metadata.last);
-    expect(http.puts, 2);
+    expect(http.puts, 3);
+    expect(http.successfulChunks, [0, 1]);
     expect(
       socket.sent.where(
         (frame) => frame.whichBody() == ChatFrame_Body.abortAttachment,
@@ -479,11 +485,16 @@ void _registerChatConnectionLifecycle() {
         case ChatFrame_Body.beginAttachment:
           metadata.add(frame.beginAttachment.attachment.writeToBuffer());
           socket.receive(
-            ChatFrame()
-              ..success = Success(
-                kind: 'attachment.begun',
-                ids: ['attachment-a'],
-              ),
+            completed
+                ? (ChatFrame()
+                    ..attachmentReady = AttachmentReady(
+                      attachmentId: 'attachment-a',
+                    ))
+                : (ChatFrame()
+                    ..success = Success(
+                      kind: 'attachment.begun',
+                      ids: ['attachment-a', '0'],
+                    )),
           );
         case ChatFrame_Body.completeAttachment:
           if (!completed && http.puts == 0) {
@@ -547,7 +558,14 @@ void _registerChatConnectionLifecycle() {
     );
     loseReply = false;
     await upload();
-    expect(metadata, hasLength(1));
+    expect(metadata, hasLength(2));
+    expect(metadata.last, metadata.first);
+    expect(
+      socket.sent.where(
+        (frame) => frame.whichBody() == ChatFrame_Body.completeAttachment,
+      ),
+      hasLength(1),
+    );
     expect(http.puts, 1);
     await transport.dispose();
   });

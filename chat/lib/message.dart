@@ -940,8 +940,9 @@ final _chatTimingRows = <({int ms, String text})>[];
 const _chatTimingLifetime = Duration(minutes: 15);
 
 List<String> recentChatTiming() {
-  final cutoff =
-      DateTime.now().subtract(_chatTimingLifetime).millisecondsSinceEpoch;
+  final cutoff = DateTime.now()
+      .subtract(_chatTimingLifetime)
+      .millisecondsSinceEpoch;
   _chatTimingRows.removeWhere((row) => row.ms < cutoff);
   return _chatTimingRows.map((row) => row.text).toList(growable: false);
 }
@@ -967,12 +968,21 @@ void chatMessageTrace(
       : 'operation_failed';
   final duration = elapsedMicros == null ? '' : ' elapsed_us=$elapsedMicros';
   if (const {
-    'pending_ready', 'session_prepare_start', 'session_prepare_end',
-    'gate_requested', 'gate_entered', 'pending_selected',
-    'group_prepare_start', 'group_prepare_end', 'mls_encrypt_start',
-    'mls_encrypt_end', 'queued',
-    'upload_slot_wait', 'upload_slot_acquired',
-  }.contains(stage) || elapsedMicros != null) {
+        'pending_ready',
+        'session_prepare_start',
+        'session_prepare_end',
+        'gate_requested',
+        'gate_entered',
+        'pending_selected',
+        'group_prepare_start',
+        'group_prepare_end',
+        'mls_encrypt_start',
+        'mls_encrypt_end',
+        'queued',
+        'upload_slot_wait',
+        'upload_slot_acquired',
+      }.contains(stage) ||
+      elapsedMicros != null) {
     _chatTimingRows.removeWhere(
       (row) => row.ms < ms - _chatTimingLifetime.inMilliseconds,
     );
@@ -980,7 +990,9 @@ void chatMessageTrace(
     _chatTimingRows.add((
       ms: ms,
       // 页面只展示耗时和脱敏引用，错误分类留给日志。
-      text: 'ms=$ms stage=$stage ref=$ref$duration$links',
+      text:
+          'ms=$ms stage=$stage ref=$ref$duration$links'
+          '${stage.startsWith('attachment_') && safe != 'ok' ? ' code=$safe' : ''}',
     ));
   }
   debugPrint(
@@ -1062,6 +1074,7 @@ class ChatFlow<TBindingToken> {
     required String currentAccountId,
     this.groupIdBytes = const [],
     this.deliveryScheduler,
+    this.onQueued,
     this.afterIncomingStore,
     this.mediaLimits = const ChatMediaLimits(),
     this.trace = discardChatTrace,
@@ -1079,6 +1092,7 @@ class ChatFlow<TBindingToken> {
   final String _ownerUserId;
   final String _currentAccountId;
   final EncryptedMessageDeliveryScheduler? deliveryScheduler;
+  final Future<void> Function(List<ChatQueuedMessage>)? onQueued;
   final List<int> groupIdBytes;
 
   /// 应用消息已经安全落库后的独立后置任务。附件下载失败不得撤销消息或阻塞邮箱 ACK。 / An independent follow-up task after the application message is safely persisted. Attachment download failures must not undo the message or block mailbox ACKs.
@@ -1160,7 +1174,8 @@ class ChatFlow<TBindingToken> {
         senderDeviceId: senderDeviceId,
         plaintext: utf8.encode(payload),
         messageId: pendingLocalMessageId ?? '$conversationId:$now',
-        traceEncryption: content.kind == ChatMessageKind.text ||
+        traceEncryption:
+            content.kind == ChatMessageKind.text ||
             content.kind == ChatMessageKind.sticker,
       ),
     );
@@ -1297,6 +1312,19 @@ class ChatFlow<TBindingToken> {
       pendingLocalMessageId ?? '$conversationId:$nowMillis',
     );
 
+    final queuedHandler = onQueued;
+    if (queuedHandler != null) {
+      await queuedHandler([
+        for (final item in queued)
+          ChatQueuedMessage(
+            messageId: item.message.messageId,
+            recipientUserId: item.message.recipientUserId,
+            messageBytes: item.messageBytes,
+          ),
+      ]);
+      return const <ChatDeliveryResult>[];
+    }
+
     Future<List<ChatDeliveryResult>> deliverQueued() async {
       final results = <ChatDeliveryResult>[];
       for (final item in queued) {
@@ -1312,7 +1340,9 @@ class ChatFlow<TBindingToken> {
           chatMessageTrace(
             item.message.messageId,
             'delivery_failed',
-            error is ChatConnectionException ? error.code : _safeTraceError(error),
+            error is ChatConnectionException
+                ? error.code
+                : _safeTraceError(error),
           );
           rethrow;
         }
@@ -1546,7 +1576,9 @@ class ChatFlow<TBindingToken> {
         chatMessageTrace(
           messageId,
           'mls_encrypt_end',
-          error is ChatConnectionException ? error.code : _safeTraceError(error),
+          error is ChatConnectionException
+              ? error.code
+              : _safeTraceError(error),
         );
       }
       rethrow;

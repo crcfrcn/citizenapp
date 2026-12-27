@@ -1108,6 +1108,7 @@ final class _HostRuntimeSync
   ChatMediaLimits limits = const TestChatMediaLimits();
   final checks = <({bool refresh, String? device})>[];
   Future<bool> Function()? authorizeAttachment;
+  Future<bool> Function(bool refresh)? attachmentPermit;
   Future<bool> Function()? authorizeSend;
   @override
   Future<bool> prepareAttachment(
@@ -1116,6 +1117,7 @@ final class _HostRuntimeSync
     String? expectedDeviceId,
   }) async {
     checks.add((refresh: allowRefresh, device: expectedDeviceId));
+    if (attachmentPermit case final permit?) return permit(allowRefresh);
     return await authorizeAttachment?.call() ?? true;
   }
 
@@ -1266,9 +1268,11 @@ final class _TransportRuntimeSync
     this.store, {
     this.directGroup = const [],
     this.ownerUserId = 'user-a',
+    this.ownerAccountId = 'account-a',
   });
   List<int> directGroup;
   final String ownerUserId;
+  final String ownerAccountId;
   final ChatAccessProvider provider;
   final ChatStore store;
   final messages = <ChatMailboxMessage>[];
@@ -1409,8 +1413,8 @@ final class _TransportRuntimeSync
   @override
   Future<void> acknowledgeMailbox(List<String> ids) async {
     final stored = await store.readMessages(
-      ownerUserId: 'user-a',
-      currentAccountId: 'account-a',
+      ownerUserId: ownerUserId,
+      currentAccountId: ownerAccountId,
       conversationId: ChatRuntime.directConversationId('user-a', 'user-b'),
     );
     // 真实 Isar 查询证明 ACK 时已经落库，不以字符串合同替代。 / Use real Isar queries to prove persistence has completed at ACK time; string-based contract checks are not a substitute.
@@ -1459,7 +1463,6 @@ final class _TransportRuntimeSync
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
-    bool firstAttempt = false,
   }) async {
     uploads++;
     await onUpload?.call();
@@ -2175,8 +2178,8 @@ void _runRuntimeSync() {
       ),
       throwsA(isA<StateError>()),
     );
-    expect(f.host.checks.single.refresh, isTrue);
-    expect(f.host.checks.single.device, _device);
+    expect(f.host.checks.where((check) => check.refresh), hasLength(1));
+    expect(f.host.checks.every((check) => check.device == _device), isTrue);
     expect(f.transport.downloads, 0);
   });
   test('页面解析附件未命中时不准备会话、不刷新、不下载', () async {
@@ -2192,10 +2195,13 @@ void _runRuntimeSync() {
     expect(f.host.checks, isEmpty);
     expect(f.transportCreates, 0);
   });
-  test('实时收件有本机授权才自动下载，失效后停止原重试且不刷新', () async {
+  test('实时收件授权失效后原附件共用续期，页面读取不触发', () async {
     final f = await _Fixture.create();
-    var allowed = true;
-    f.host.authorizeAttachment = () async => allowed;
+    var allowed = false;
+    f.host.attachmentPermit = (refresh) async {
+      if (refresh) allowed = true;
+      return allowed;
+    };
     await f.runtime.ensureReady(_accountRuntimeSync.accountId);
     final content = _media(incoming: true);
     f.crypto.senderMemberIdentity = content.senderIdentity!;
@@ -2215,7 +2221,6 @@ void _runRuntimeSync() {
         );
     final entered = Completer<void>();
     f.transport.onDownload = () async {
-      allowed = false;
       if (!entered.isCompleted) {
         entered.complete();
       }
@@ -2229,7 +2234,7 @@ void _runRuntimeSync() {
     await stop!();
     await f.runtime.close();
     expect(f.transport.downloads, 1);
-    expect(f.host.checks.every((c) => !c.refresh), isTrue);
+    expect(f.host.checks.where((c) => c.refresh), hasLength(1));
   });
   test('普通文字持久入口不调用附件授权', () async {
     final f = await _Fixture.create();
@@ -2972,6 +2977,7 @@ void _runRuntimeSync() {
       late _TransportRuntimeSync receiverTransport;
       var transportCreates = 0;
       var ackAttempts = 0;
+      final releaseReceipt = Completer<void>();
       final receiverRuntime = TestChatRuntime(
         host: receiverHost,
         store: receiverStore,
@@ -2997,6 +3003,7 @@ void _runRuntimeSync() {
                   if (partialBatch && ackAttempts == 1) {
                     throw const ChatConnectionException('forbidden');
                   }
+                  await releaseReceipt.future;
                 };
         },
       );
@@ -3033,13 +3040,33 @@ void _runRuntimeSync() {
             conversationId: _conversation,
             controlPlaintext: controlPlaintext,
           );
-      final restored = await receive();
-      expect(await File(restored.filePath).readAsBytes(), bytes);
+      Future<void> waitReceipts(int count) async {
+        final timer = Stopwatch()..start();
+        while (logs
+                    .where(
+                      (line) => line.contains('stage=received_attachment '),
+                    )
+                    .length <
+                count &&
+            timer.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+
+      try {
+        final restored = await receive().timeout(const Duration(seconds: 3));
+        expect(await File(restored.filePath).readAsBytes(), bytes);
+        expect(receiverTransport.attachmentAcks, isEmpty);
+      } finally {
+        releaseReceipt.complete();
+      }
       final ack = (owner: senderUser, id: control.attachmentId!);
+      await waitReceipts(1);
       expect(receiverTransport.attachmentAcks, [ack]);
       expect(receiverTransport.downloads, 1);
       final cached = await receive();
       expect(await File(cached.filePath).readAsBytes(), bytes);
+      await waitReceipts(2);
       expect(receiverTransport.attachmentAcks, [ack, ack]);
       expect(receiverTransport.downloads, 1);
       expect(ackAttempts, partialBatch ? 3 : 2);
@@ -3575,7 +3602,240 @@ void _runRuntimeSync() {
   });
 }
 
+void _runLatencyMatrix() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  useIsolatedIsar();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final reverse in [false, true]) {
+    final direction = reverse ? 'iOS->Android' : 'Android->iOS';
+    test('隔离双向逐条时效 $direction 七类各十条', () async {
+      final root = await createMlsTestDirectory();
+      final senderUser = reverse ? 'user-b' : 'user-a';
+      final receiverUser = reverse ? 'user-a' : 'user-b';
+      final sender = await createTestMlsDevice(root, 'sender', cid: senderUser);
+      final receiver = await createTestMlsDevice(
+        root,
+        'receiver',
+        cid: receiverUser,
+      );
+      final receiverPackage = await receiver.crypto.createKeyPackage(
+        receiver.identity,
+      );
+      final group = await sender.crypto.withMessage(
+        'latency-create',
+        () => sender.crypto.createGroup(''),
+      );
+      final added = await sender.crypto.withMessage(
+        'latency-add',
+        () => sender.crypto.addMembers(group.groupId, [receiverPackage]),
+      );
+      await sender.crypto.finishCommit('latency-add', accepted: true);
+      await receiver.crypto.withMessage(
+        'latency-join',
+        () => receiver.crypto.groupProcess(added.welcome!),
+      );
+
+      ChatRuntime open(
+        TestMlsDevice device,
+        String user,
+        ChatStore store,
+        void Function(_TransportRuntimeSync) configure,
+      ) {
+        final host = _HostRuntimeSync()
+          ..account = ChatRuntimeAccount(
+            hostIndex: _accountRuntimeSync.hostIndex,
+            chainId: _accountRuntimeSync.chainId,
+            bindingScope: _accountRuntimeSync.bindingScope,
+            userId: user,
+            accountId: 'account-$user',
+            displayName: user,
+          );
+        return TestChatRuntime(
+          host: host,
+          store: store,
+          documentsDirectoryProvider: () async => device.root,
+          stateStoreFactory: (_) async => device.store,
+          transportFactory: ({required identity, required accessProvider}) {
+            final transport = _TransportRuntimeSync(
+              accessProvider,
+              store,
+              directGroup: mlsGroupIdBytes(group.groupId),
+              ownerUserId: user,
+              ownerAccountId: 'account-$user',
+            );
+            configure(transport);
+            return transport;
+          },
+        );
+      }
+
+      final sendStore = ChatStore(), recvStore = ChatStore();
+      late _TransportRuntimeSync sendTransport, recvTransport;
+      late List<int> ciphertext;
+      late Completer<String> accepted;
+      final outbound = open(sender, senderUser, sendStore, (value) {
+        sendTransport = value
+          ..remotePackages = [receiverPackage]
+          ..acceptUpload = (source) async {
+            ciphertext = await source.readAsBytes();
+          }
+          ..acceptDelivery = (wire) {
+            final envelope = EncryptedMessage.fromBuffer(wire);
+            final reply = accepted;
+            unawaited(
+              recvTransport
+                  .onEvent!(
+                    ChatMessageAvailableEvent(
+                      message: _Message.frame(envelope),
+                    ),
+                  )
+                  .then<void>(
+                    (_) => reply.complete(envelope.messageId),
+                    onError: reply.completeError,
+                  ),
+            );
+          };
+      });
+      final inbound = open(receiver, receiverUser, recvStore, (value) {
+        recvTransport = value
+          ..acceptDownload = (path, size, digest) async {
+            expect(ciphertext, hasLength(size));
+            expect(sha256.convert(ciphertext).toString(), digest);
+            await path.writeAsBytes(ciphertext);
+          };
+      });
+      addTearDown(outbound.close);
+      addTearDown(inbound.close);
+      await outbound.ensureReady('account-$senderUser');
+      await inbound.ensureReady('account-$receiverUser');
+      final stop = await inbound.startRealtimeSync(onNotice: () async {});
+      expect(stop, isNotNull);
+      addTearDown(stop!);
+
+      final types = [
+        ('text', null, ''),
+        ('emoji', null, ''),
+        ('sticker', null, ''),
+        ('audio', ChatMessageKind.audio, 'audio/mp4'),
+        ('file', ChatMessageKind.file, 'application/octet-stream'),
+        ('image', ChatMessageKind.image, 'image/png'),
+        ('video', ChatMessageKind.video, 'video/mp4'),
+      ];
+      final opened = <String>{};
+      for (final (name, kind, mime) in types) {
+        for (var i = 0; i < 10; i++) {
+          final bytes = List<int>.generate(48, (offset) => (offset + i) % 256);
+          final file = await File(
+            '${sender.root.path}/$name-$i',
+          ).writeAsBytes(bytes);
+          final deadline = Duration(seconds: kind == null ? 3 : 60);
+          accepted = Completer<String>();
+          final elapsed = Stopwatch()..start();
+          Future<void> send() async {
+            if (kind != null) {
+              await outbound.sendMedia(
+                peerUserId: receiverUser,
+                conversationId: _conversation,
+                media: ChatMediaDraft(
+                  kind: kind,
+                  fileName: '$name-$i',
+                  contentType: mime,
+                  sourcePath: file.path,
+                  byteSize: bytes.length,
+                  durationMs:
+                      kind == ChatMessageKind.audio ||
+                          kind == ChatMessageKind.video
+                      ? 1000
+                      : null,
+                ),
+              );
+            } else if (name == 'sticker') {
+              await outbound.sendSticker(
+                peerUserId: receiverUser,
+                conversationId: _conversation,
+                packId: 'face',
+                stickerId: '1',
+              );
+            } else {
+              await outbound.sendText(
+                peerUserId: receiverUser,
+                conversationId: _conversation,
+                text: name == 'emoji' ? '😀' : 'test-$i',
+              );
+            }
+          }
+
+          await send().timeout(deadline);
+          final wireId = await accepted.future.timeout(
+            deadline - elapsed.elapsed,
+          );
+          final view = await recvStore.readMessagesForDisplay(
+            ownerUserId: receiverUser,
+            currentAccountId: 'account-$receiverUser',
+            conversationId: _conversation,
+          );
+          expect(view.integrityFailureCount, 0);
+          final received = view.messages.singleWhere(
+            (row) => row.messageId == wireId,
+          );
+          final content = ChatPayloadCodec.decode(received.plaintext!);
+          expect(
+            content.kind,
+            kind ??
+                (name == 'sticker'
+                    ? ChatMessageKind.sticker
+                    : ChatMessageKind.text),
+          );
+          if (kind != null) {
+            final id = content.attachmentId!;
+            expect(opened.add(id), isTrue);
+            while (true) {
+              final paths = await inbound.resolveCachedMediaPaths(
+                conversationId: _conversation,
+                contents: [content],
+              );
+              if (paths[id] case final path?) {
+                expect(await File(path).readAsBytes(), bytes);
+                break;
+              }
+              expect(
+                elapsed.elapsed < deadline,
+                isTrue,
+                reason: '$name $i cache deadline',
+              );
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+            }
+          }
+          expect(
+            elapsed.elapsed <= deadline,
+            isTrue,
+            reason: '$name $i deadline',
+          );
+          final ref = sha256
+              .convert(utf8.encode(wireId))
+              .toString()
+              .substring(0, 12);
+          // Synthetic transport only; the production path is not contacted.
+          debugPrintSynchronously(
+            'latency direction=$direction kind=$name sample=$i elapsed_us=${elapsed.elapsedMicroseconds} ref=$ref code=ok',
+          );
+        }
+      }
+      expect(sendTransport.uploads, 40);
+      expect(recvTransport.downloads, 40);
+      final ackDeadline = Stopwatch()..start();
+      while (recvTransport.attachmentAcks.length < 40 &&
+          ackDeadline.elapsed < const Duration(seconds: 2)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(recvTransport.attachmentAcks.map((ack) => ack.id).toSet(), opened);
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  }
+}
+
 void main() {
+  group('latency matrix', _runLatencyMatrix);
   group('runtime authentication', _runRuntimeAuthentication);
   group('runtime identity', _runRuntimeIdentity);
   group('runtime lifecycle', _runRuntimeLifecycle);

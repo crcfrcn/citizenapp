@@ -233,7 +233,6 @@ abstract interface class AttachmentTransfer {
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
-    bool firstAttempt = false,
   });
 
   Future<void> downloadEncryptedAttachment({
@@ -1273,7 +1272,6 @@ final class ChatConnection
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
-    bool firstAttempt = false,
   }) async {
     var stage = 'upload_prepare';
     try {
@@ -1291,37 +1289,38 @@ final class ChatConnection
           stat.size != cipherByteSize) {
         throw const ChatConnectionException('attachment_size_invalid');
       }
-      final actualWholeHash =
-          (await crypto.sha256.bind(cipherFile.openRead()).first).toString();
-      if (actualWholeHash != cipherSha256.toLowerCase()) {
-        throw const ChatConnectionException('attachment_hash_mismatch');
+      final chunks = <frame_protocol.AttachmentChunk>[];
+      Stream<List<int>> scanChunks() async* {
+        final file = await cipherFile.open();
+        try {
+          var offset = 0;
+          while (offset < cipherByteSize) {
+            final size = math.min(
+              chatAttachmentChunkBytes,
+              cipherByteSize - offset,
+            );
+            final bytes = await file.read(size);
+            if (bytes.length != size) {
+              throw const ChatConnectionException('attachment_size_invalid');
+            }
+            chunks.add(
+              frame_protocol.AttachmentChunk()
+                ..chunkIndex = chunks.length
+                ..cipherByteSize = fixnum.Int64(size)
+                ..cipherSha256 = crypto.sha256.convert(bytes).toString(),
+            );
+            yield bytes;
+            offset += size;
+          }
+        } finally {
+          await file.close();
+        }
       }
 
-      final chunks = <frame_protocol.AttachmentChunk>[];
-      final file = await cipherFile.open();
-      try {
-        var offset = 0;
-        var index = 0;
-        while (offset < cipherByteSize) {
-          final size = math.min(
-            chatAttachmentChunkBytes,
-            cipherByteSize - offset,
-          );
-          final bytes = await file.read(size);
-          if (bytes.length != size) {
-            throw const ChatConnectionException('attachment_size_invalid');
-          }
-          chunks.add(
-            frame_protocol.AttachmentChunk()
-              ..chunkIndex = index
-              ..cipherByteSize = fixnum.Int64(size)
-              ..cipherSha256 = crypto.sha256.convert(bytes).toString(),
-          );
-          offset += size;
-          index += 1;
-        }
-      } finally {
-        await file.close();
+      final actualWholeHash = (await crypto.sha256.bind(scanChunks()).first)
+          .toString();
+      if (actualWholeHash != cipherSha256.toLowerCase()) {
+        throw const ChatConnectionException('attachment_hash_mismatch');
       }
 
       final metadata = frame_protocol.AttachmentMetadata()
@@ -1332,29 +1331,48 @@ final class ChatConnection
         ..cipherByteSize = fixnum.Int64(cipherByteSize)
         ..cipherSha256 = actualWholeHash
         ..createdAtMillis = fixnum.Int64(createdAtMillis);
-      // 只有 Ready 是完成证明。未得到证明时以原元数据继续幂等 begin； / Only Ready proves completion. Until that proof is obtained, continue idempotent begin calls with the original metadata;
-      // storage_unavailable 也可能是缺块断言失败，不能据此 abort 或声称成功。 / storage_unavailable may also be the failure of missing block assertions, which cannot be aborted or claimed to be successful.
-      stage = 'ready_probe';
-      if (!firstAttempt && await _attachmentIsComplete(attachmentId)) {
-        chatAttachmentTrace(attachmentId, 'ready');
-        return;
-      }
+      // Begin returns Ready for a completed original or the missing indices.
       stage = 'begin';
       chatAttachmentTrace(attachmentId, 'begin_request');
-      await _command<void>(
+      final missing = await _command<List<int>?>(
         frame: frame_protocol.ChatFrame()
           ..beginAttachment = (frame_protocol.BeginAttachment()
             ..attachment = metadata),
         accept: (frame) =>
-            _success(frame, 'attachment.begun', id: attachmentId),
-        decode: (_) {},
+            _success(frame, 'attachment.begun', id: attachmentId) ||
+            (frame.whichBody() ==
+                    frame_protocol.ChatFrame_Body.attachmentReady &&
+                frame.attachmentReady.attachmentId == attachmentId),
+        decode: (frame) {
+          if (frame.whichBody() ==
+              frame_protocol.ChatFrame_Body.attachmentReady) {
+            return null;
+          }
+          final ids = frame.success.ids;
+          final indexes = <int>[];
+          if (ids.isEmpty || ids.first != attachmentId) {
+            throw const ChatConnectionException('attachment_metadata_invalid');
+          }
+          for (final id in ids.skip(1)) {
+            final index = int.tryParse(id);
+            if (index == null ||
+                index < 0 ||
+                index >= chunks.length ||
+                (indexes.isNotEmpty && index <= indexes.last)) {
+              throw const ChatConnectionException(
+                'attachment_metadata_invalid',
+              );
+            }
+            indexes.add(index);
+          }
+          return indexes;
+        },
       );
-      chatAttachmentTrace(attachmentId, 'begin');
-      stage = 'ready_probe';
-      if (!firstAttempt && await _attachmentIsComplete(attachmentId)) {
+      if (missing == null) {
         chatAttachmentTrace(attachmentId, 'ready');
         return;
       }
+      chatAttachmentTrace(attachmentId, 'begin');
 
       {
         stage = 'chunk_upload';
@@ -1364,7 +1382,9 @@ final class ChatConnection
         }
         final input = await cipherFile.open();
         try {
-          for (final chunk in chunks) {
+          for (final index in missing) {
+            final chunk = chunks[index];
+            await input.setPosition(index * chatAttachmentChunkBytes);
             final bytes = await input.read(chunk.cipherByteSize.toInt());
             await attachments.putChunk(
               ownerCid: identity.userId,
@@ -1403,22 +1423,6 @@ final class ChatConnection
         frame.attachmentReady.attachmentId == attachmentId,
     decode: (_) {},
   );
-
-  Future<bool> _attachmentIsComplete(String attachmentId) async {
-    try {
-      await _completeAttachment(attachmentId);
-      return true;
-    } on ChatConnectionException catch (error) {
-      if (const {
-        'not_found',
-        'conflict',
-        'storage_unavailable',
-      }.contains(error.code)) {
-        return false;
-      }
-      rethrow;
-    }
-  }
 
   @override
   Future<void> downloadEncryptedAttachment({
