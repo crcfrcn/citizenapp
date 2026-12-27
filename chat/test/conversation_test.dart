@@ -159,6 +159,144 @@ void _runConversationPage() {
     );
   }
 
+  testWidgets(
+    '语音正文不变时一次点击应用本机路径并播放',
+    (tester) async {
+      const path = '/cache/voice.m4a';
+      final control = ChatPayloadCodec.encode(
+        ChatContent.media(
+          kind: ChatMessageKind.audio,
+          attachmentId: 'voice-fixture',
+          fileName: 'voice.m4a',
+          mime: 'audio/mp4',
+          byteSize: 48,
+          attachmentChatEpoch: 1,
+          attachmentGroupId: 'attachment:CID-A:${'11' * 32}:voice-fixture',
+          attachmentWelcome: 'AQID',
+          attachmentMemberIdentities: [
+            'CID-A:${'11' * 32}',
+            'CID-B:${'22' * 32}',
+          ],
+          senderIdentity: 'CID-A:${'11' * 32}',
+          attachmentChunkCount: 1,
+          plainSha256: '00' * 32,
+          cipherByteSize: 1024,
+          cipherSha256: '11' * 32,
+          durationMs: 1000,
+        ),
+      );
+      final row = ChatStoredMessage(
+        messageId: 'voice-message',
+        conversationId: 'conversation',
+        direction: 'incoming',
+        senderUserId: 'peer',
+        recipientUserId: 'owner',
+        messageKind: ChatMessageKind.audio,
+        deliveryState: ChatMessageDeliveryState.receivedByDevice,
+        createdAtMillis: 1,
+        plaintext: control,
+      );
+      var resolves = 0;
+      final runtime = _PageRuntime(messages: [row])
+        ..download = (value) async {
+          expect(value, control);
+          resolves++;
+          return const ChatDownloadedAttachment(
+            attachmentId: 'voice-fixture',
+            fileName: 'voice.m4a',
+            contentType: 'audio/mp4',
+            clearByteSize: 48,
+            filePath: path,
+          );
+        };
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const main = MethodChannel('com.ryanheise.just_audio.methods');
+      var plays = 0;
+      final audioMethods = <String>[];
+      messenger.setMockMethodCallHandler(main, (call) async {
+        audioMethods.add('main.${call.method}');
+        if (call.method == 'init') {
+          final id = (call.arguments as Map<Object?, Object?>)['id'];
+          final channel = MethodChannel('${main.name}.$id');
+          final events = EventChannel('com.ryanheise.just_audio.events.$id');
+          final data = EventChannel('com.ryanheise.just_audio.data.$id');
+          MockStreamHandlerEventSink? playback;
+          messenger.setMockStreamHandler(
+            events,
+            MockStreamHandler.inline(
+              onListen: (_, sink) {
+                playback = sink;
+              },
+            ),
+          );
+          messenger.setMockStreamHandler(
+            data,
+            MockStreamHandler.inline(onListen: (_, __) {}),
+          );
+          messenger.setMockMethodCallHandler(channel, (method) async {
+            audioMethods.add(method.method);
+            if (method.method == 'load') {
+              expect(method.arguments.toString(), contains('file://$path'));
+              playback!.success({
+                'processingState': 3,
+                'updateTime': DateTime.now().millisecondsSinceEpoch,
+                'updatePosition': 0,
+                'bufferedPosition': 1000000,
+                'duration': 1000000,
+                'currentIndex': 0,
+              });
+              return {'duration': 1000000};
+            }
+            if (method.method == 'play') {
+              plays++;
+            }
+            return <String, Object>{};
+          });
+          addTearDown(() {
+            messenger.setMockMethodCallHandler(channel, null);
+            messenger.setMockStreamHandler(events, null);
+            messenger.setMockStreamHandler(data, null);
+          });
+        }
+        return <String, Object>{};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(main, null));
+      await page(tester, runtime);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+      final playerState = tester.state(find.byType(VoiceMessagePlayer));
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.byKey(const ValueKey('chat-audio-voice-message')),
+        );
+      });
+      for (var i = 0; i < 30 && plays == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(
+        tester
+            .widget<VoiceMessagePlayer>(find.byType(VoiceMessagePlayer))
+            .message
+            .source,
+        path,
+      );
+      expect(tester.state(find.byType(VoiceMessagePlayer)), same(playerState));
+      expect(plays, 1, reason: audioMethods.join(', '));
+      expect(resolves, 1);
+      expect(find.byIcon(Icons.download_rounded), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 300));
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
+
   testWidgets('会话缓存未就绪仍始终显示输入框且没有提示', (tester) async {
     await page(tester, _PageRuntime());
     expect(find.byType(ComposerBar), findsOneWidget);

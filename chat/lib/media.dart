@@ -1253,13 +1253,13 @@ class VoiceMessagePlayer extends StatefulWidget {
     super.key,
     required this.message,
     required this.isSentByMe,
-    required this.onRequestDownload,
+    required this.onResolvePath,
     this.onFileAction,
   });
 
   final AudioMessage message;
   final bool isSentByMe;
-  final Future<void> Function() onRequestDownload;
+  final Future<String?> Function() onResolvePath;
   final VoidCallback? onFileAction;
 
   @override
@@ -1270,7 +1270,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
   final AudioPlayer _player = AudioPlayer();
   StreamSubscription<PlayerState>? _playerStateSub;
   StreamSubscription<Duration>? _positionSub;
-  bool _loaded = false;
+  String? _loadedPath;
   bool _loading = false;
   bool _playing = false;
   Duration _position = Duration.zero;
@@ -1296,8 +1296,10 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
   @override
   void didUpdateWidget(covariant VoiceMessagePlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.message.source != widget.message.source) {
-      _loaded = false;
+    if (_loadedPath != null &&
+        oldWidget.message.source != widget.message.source &&
+        _loadedPath != widget.message.source) {
+      _loadedPath = null;
       _position = Duration.zero;
       unawaited(_player.stop());
     }
@@ -1313,31 +1315,37 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
 
   Future<void> _handleTap() async {
     if (_loading) return;
-    if (widget.message.source.isEmpty) {
-      setState(() => _loading = true);
-      try {
-        await widget.onRequestDownload();
-      } finally {
-        if (mounted) setState(() => _loading = false);
-      }
-      return;
-    }
     try {
-      if (!_loaded) {
-        await _player.setFilePath(widget.message.source);
-        _loaded = true;
-      }
       if (_player.playing) {
         await _player.pause();
-      } else {
-        await _player.play();
+        return;
       }
+      final source = widget.message.source;
+      setState(() => _loading = true);
+      final path = widget.isSentByMe && source.isNotEmpty
+          ? source
+          : await widget.onResolvePath();
+      if (!mounted || path == null || path.isEmpty) return;
+      if (_loadedPath != path) {
+        _loadedPath = path;
+        try {
+          await _player.setFilePath(path);
+        } catch (_) {
+          _loadedPath = null;
+          rethrow;
+        }
+      }
+      if (!mounted) return;
+      if (_loading) setState(() => _loading = false);
+      await _player.play();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(Language.of(context).uiTheVoiceCannotBe)),
         );
       }
+    } finally {
+      if (mounted && _loading) setState(() => _loading = false);
     }
   }
 

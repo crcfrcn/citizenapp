@@ -75,6 +75,56 @@ void main() {
     expect(gets, 1);
     MembershipAccess.invalidateCitizenAccount(sessions.session.accountId);
   });
+  test('附件预检区分明确拒绝与文件上限缺失或不可用', () async {
+    final session = ResourceSessions().session;
+    addTearDown(
+      () => MembershipAccess.invalidateCitizenAccount(session.accountId),
+    );
+    for (final (allowed, limit, code) in [
+      (false, null, 'attachment_membergate_required'),
+      (true, null, 'attachment_file_limit_unavailable'),
+      (true, 0, 'attachment_file_limit_unavailable'),
+      (true, 48, null),
+    ]) {
+      MembershipAccess.invalidateCitizenAccount(session.accountId);
+      final response = resourceAuthorizationFixture(allowed: allowed);
+      if (allowed) {
+        final authorization = response['authorization'] as Map<String, dynamic>;
+        final selected = authorization['plan'] as Map<String, dynamic>;
+        final plan = selected['plan'] as Map<String, dynamic>;
+        if (limit == null) {
+          plan.remove('file_limit');
+        } else {
+          plan['file_limit'] = limit;
+        }
+      }
+      var calls = 0;
+      final api = SquareApiClient(
+        baseUrl: 'https://square.test/api/citizenserve',
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/api/citizenserve/membergate/status');
+          calls++;
+          return http.Response(jsonEncode(response), 200);
+        }),
+      );
+      addTearDown(api.close);
+      final preparation = MembershipAccess.prepareAttachment(
+        session,
+        service: SubscriptionService(api: api),
+      );
+      if (code == null) {
+        await preparation;
+      } else {
+        await expectLater(
+          preparation,
+          throwsA(
+            isA<SquareApiException>().having((e) => e.errorCode, 'code', code),
+          ),
+        );
+      }
+      expect(calls, 1);
+    }
+  });
   test('临时故障退避期间复用失败，五秒后允许重试', () async {
     final sessions = ResourceSessions();
     var now = 2000000, gets = 0;

@@ -230,10 +230,16 @@ abstract final class MembershipAccess {
           )
         : await service.authorizeResources(session);
     await _validateSession(session);
-    if (!authorization.allowed || (authorization.plan?.fileLimit ?? 0) <= 0) {
+    if (!authorization.allowed) {
+      throw const SquareApiException(
+        '非会员禁止使用聊天附件',
+        errorCode: 'attachment_membergate_required',
+      );
+    }
+    if ((authorization.plan?.fileLimit ?? 0) <= 0) {
       throw const SquareApiException(
         '附件规则尚未取得',
-        errorCode: 'resource_rules_unknown',
+        errorCode: 'attachment_file_limit_unavailable',
       );
     }
   }
@@ -885,12 +891,21 @@ abstract final class MembershipApi {
         data.containsKey('final_hash')) {
       throw const SquareApiException('资源授权响应不完整');
     }
-    final plans = decodeMembershipPlans(data['plans']);
     final raw = authorization['plan'];
     if (authorization['allowed'] == true && raw is! Map<String, dynamic> ||
         authorization['allowed'] == false && raw != null) {
       throw const SquareApiException('资源授权档位无效');
     }
+    if (raw is Map<String, dynamic>) {
+      final limits = raw['plan'];
+      if (limits is Map && !limits.containsKey('file_limit')) {
+        throw const SquareApiException(
+          '附件规则尚未取得',
+          errorCode: 'attachment_file_limit_unavailable',
+        );
+      }
+    }
+    final plans = decodeMembershipPlans(data['plans']);
     return SquareResourceAuthorization(
       allowed: authorization['allowed'] as bool,
       validUntil: gate['valid_until'] as int,

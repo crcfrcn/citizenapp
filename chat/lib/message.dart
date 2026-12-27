@@ -2076,7 +2076,9 @@ class ChatMessageListView extends StatelessWidget {
       VoiceMessagePlayer(
         message: message,
         isSentByMe: isSentByMe,
-        onRequestDownload: () => _downloadAndReload(control),
+        onResolvePath: () async => control.isEmpty
+            ? null
+            : (await onDownloadAttachment(control))?.filePath,
         onFileAction:
             control.isNotEmpty &&
                 onVoiceFileAction != null &&
@@ -2468,8 +2470,12 @@ Message storedMessageToChatMessage(
           ChatMessageDeliveryState.failed => MessageStatus.error,
           ChatMessageDeliveryState.receivedByDevice => MessageStatus.delivered,
         };
-  // 只有确认上限后才能显示超限；授权未知时仍保留控制消息对应的附件卡片。
+  final localVoicePath = content.kind == ChatMessageKind.audio
+      ? resolveLocalMediaPath?.call(content) ?? ''
+      : '';
+  // 已有语音缓存照常播放；当前额度只限制仍需传输的语音。
   if (content.isMedia &&
+      localVoicePath.isEmpty &&
       mediaLimits.exceedsKnownLimit(content.kind, content.byteSize ?? 0)) {
     return Message.text(
       status: status,
@@ -2550,7 +2556,7 @@ Message storedMessageToChatMessage(
         id: message.messageId,
         authorId: message.senderUserId,
         createdAt: createdAt,
-        source: resolveLocalMediaPath?.call(content) ?? '',
+        source: localVoicePath,
         duration: Duration(milliseconds: content.durationMs ?? 0),
         size: content.byteSize,
         metadata: {

@@ -2162,20 +2162,59 @@ void _runRuntimeSync() {
     await rejected;
     expect(f.transportCreates, 0);
   });
-  test('主动下载等待授权且核对设备，拒绝时无对象读取', () async {
-    final f = await _Fixture.create();
-    f.host.authorizeAttachment = () async => false;
-    await expectLater(
-      f.runtime.downloadAttachment(
-        conversationId: _conversation,
-        controlPlaintext: ChatPayloadCodec.encode(_media()),
-      ),
-      throwsA(isA<StateError>()),
-    );
-    expect(f.host.checks.where((check) => check.refresh), hasLength(1));
-    expect(f.host.checks.every((check) => check.device == _device), isTrue);
-    expect(f.transport.downloads, 0);
-  });
+  for (final denied in [false, true]) {
+    test('主动下载拒绝时无对象读取，明确拒绝=$denied', () async {
+      final f = await _Fixture.create();
+      final content = _media(incoming: true);
+      final control = ChatPayloadCodec.encode(content);
+      final token = await f.store.activateBindingFence(_binding);
+      final incoming =
+          MlsWireMessage(
+            wireBytes: utf8.encode(control),
+            conversationId: _conversation,
+            groupIdBytes: _directGroup,
+            messageKind: MlsMessageKind.application,
+          ).toEncryptedMessage(
+            messageId: 'incoming-denied-attachment',
+            senderUserId: 'user-b',
+            senderDeviceId: 'b' * 64,
+            recipientUserId: _accountRuntimeSync.userId,
+            recipientDeviceId: _device,
+            createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+          );
+      await f.store.saveIncomingMessage(
+        bindingToken: token,
+        ownerUserId: _accountRuntimeSync.userId,
+        currentAccountId: _accountRuntimeSync.accountId,
+        message: incoming,
+        messageBytes: incoming.writeToBuffer(),
+        messageKind: content.kind,
+        plaintext: control,
+      );
+      const rejection = SquareApiException(
+        '非会员禁止使用聊天附件',
+        errorCode: 'attachment_membergate_required',
+      );
+      f.host.attachmentPermit = (refresh) async {
+        if (refresh && denied) throw rejection;
+        return false;
+      };
+      await expectLater(
+        f.runtime.downloadAttachment(
+          conversationId: _conversation,
+          controlPlaintext: control,
+        ),
+        throwsA(denied ? same(rejection) : isA<StateError>()),
+      );
+      expect(f.host.checks, hasLength(2));
+      expect(f.host.checks.where((check) => check.refresh), hasLength(1));
+      expect(f.host.checks.every((check) => check.device == _device), isTrue);
+      expect(f.transport.downloads, 0);
+      if (denied) {
+        expect(chatDiagnosticCode(rejection), 'attachment_membergate_required');
+      }
+    });
+  }
   test('页面解析附件未命中时不准备会话、不刷新、不下载', () async {
     final f = await _Fixture.create();
     await f.store.activateBindingFence(_binding);
@@ -3140,7 +3179,7 @@ void _runRuntimeSync() {
           r'ref=([a-f0-9]{12})',
         ).firstMatch(prefixTrace)!.group(1);
         final timer = Stopwatch()..start();
-        Future<void> restore(File source) =>
+        Future<ChatDownloadedAttachment> restore(File source) =>
             receiverRuntime.restoreVoiceAttachment(
               conversationId: _conversation,
               messageId: wire.messageId,
@@ -3165,38 +3204,66 @@ void _runRuntimeSync() {
           (value) => value.path.endsWith('.download'),
         );
         await localCipher.delete();
-        final recovered = restore(exported);
-        if (partialBatch) {
-          await expectLater(
-            recovered,
-            throwsA(
-              predicate<Object>((e) => chatDiagnosticCode(e) == 'forbidden'),
-            ),
-          );
-        } else {
-          while (ackAttempts == 0 &&
-              timer.elapsed < const Duration(seconds: 3)) {
+        final restored = await restore(exported)
+            .timeout(const Duration(seconds: 3));
+        expect(restored.attachmentId, control.attachmentId);
+        expect(restored.filePath, finalPath);
+        expect(await File(restored.filePath).readAsBytes(), bytes);
+        expect(receiverTransport.attachmentAcks, isEmpty);
+        final cacheReadyMicros = timer.elapsedMicroseconds;
+        final checksBeforePlayback = receiverHost.checks.length;
+        receiverHost.authorizeAttachment = () async =>
+            throw const ChatConnectionException(
+              'attachment_membergate_required',
+            );
+        receiverHost.limits = const _ZeroLimit();
+        Future<void> waitFor(bool Function() condition) async {
+          final deadline = Stopwatch()..start();
+          while (!condition() &&
+              deadline.elapsed < const Duration(seconds: 3)) {
             await Future<void>.delayed(const Duration(milliseconds: 5));
           }
+          expect(condition(), isTrue, reason: logs.join('\n'));
         }
-        expect(await File(finalPath).readAsBytes(), bytes);
+
+        if (partialBatch) {
+          await waitFor(
+            () => logs.any(
+              (line) =>
+                  line.contains('stage=first_download_failure ') &&
+                  line.split(' ').contains('code=forbidden'),
+            ),
+          );
+        }
+        expect((await receive()).filePath, finalPath);
         expect(receiverTransport.attachmentAcks, isEmpty);
         releaseReceipt.complete();
-        if (partialBatch) {
-          await restore(exported);
-        } else {
-          await recovered;
-        }
+        await waitFor(() => receiverTransport.attachmentAcks.isNotEmpty);
+        await waitFor(
+          () => logs.any((line) => line.contains('stage=received_attachment ')),
+        );
         final ack = (owner: senderUser, id: control.attachmentId!);
         expect(receiverTransport.attachmentAcks, [ack]);
-        await restore(exported);
-        expect(receiverTransport.attachmentAcks, [ack, ack]);
+        final tracesBeforeReplay = logs
+            .where((line) => line.contains('stage=received_attachment '))
+            .length;
+        expect((await receive()).filePath, finalPath);
+        await waitFor(
+          () =>
+              logs
+                  .where((line) => line.contains('stage=received_attachment '))
+                  .length >
+              tracesBeforeReplay,
+        );
+        expect(receiverTransport.attachmentAcks, [ack]);
+        expect(ackAttempts, partialBatch ? 2 : 1);
+        expect(receiverHost.checks.length, checksBeforePlayback);
         expect(receiverTransport.downloads, 1);
         expect((await readPageCache()).keys, [control.attachmentId]);
         stdout.writeln(
-          'voice_recovery direction=$direction elapsed_us=${timer.elapsedMicroseconds} '
+          'voice_recovery direction=$direction cache_ready_us=$cacheReadyMicros '
           'ref=$ref downloads=${receiverTransport.downloads} acks=${receiverTransport.attachmentAcks.length} '
-          'first=attachment_prefix_missing wrong_copy=attachment_voice_copy_mismatch '
+          'ack_attempts=$ackAttempts first=attachment_prefix_missing wrong_copy=attachment_voice_copy_mismatch '
           'first_ack=${partialBatch ? 'forbidden' : 'ok'} last=ok',
         );
         return;
@@ -4012,6 +4079,26 @@ void _runLatencyMatrix() {
             expect(sendTransport.combinedResolutions, 1);
             verifiedResolutions = sendTransport.resolutions;
             expect(verifiedResolutions, 1);
+            final rows = recentChatTiming();
+            final selection = rows.lastWhere(
+              (row) => row.contains('stage=pending_selected '),
+            );
+            final refs = RegExp(
+              r'ref=([0-9a-f]{12}) dispatch_ref=([0-9a-f]{12})',
+            ).firstMatch(selection)!;
+            for (final stage in [
+              'direct_local_group_read',
+              'direct_local_group_state',
+              'direct_pending_roster_commit',
+            ]) {
+              expect(
+                rows.where((row) => row.contains('stage=$stage ref=${refs[1]} ')),
+                hasLength(1),
+              );
+            }
+            for (final stage in ['sealed_queue_read', 'pending_queue_read']) {
+              expect(rows, contains(matches('stage=$stage ref=${refs[2]} ')));
+            }
           }
           if (kind == null) {
             expect(sendTransport.combinedResolutions, 1);

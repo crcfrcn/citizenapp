@@ -565,12 +565,19 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         if (picked == null) return;
         selectedCopy = File(picked.path);
         if (!mounted) return;
-        await widget.runtime.restoreVoiceAttachment(
+        final restored = await widget.runtime.restoreVoiceAttachment(
           conversationId: widget.conversationId,
           messageId: messageId,
           controlPlaintext: control,
           source: selectedCopy,
         );
+        if (mounted) {
+          await _conversationController._applyAttachmentPath(
+            restored,
+            control,
+            messageId: messageId,
+          );
+        }
       }
     } catch (error) {
       _recordFailure(error);
@@ -580,7 +587,6 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     } finally {
       if (selectedCopy != null) {
         await AttachmentVault.releasePlain(selectedCopy);
-        if (mounted) await _conversationController.reloadMessages();
       }
     }
     if (mounted) {
@@ -1720,10 +1726,8 @@ class ChatConversationController extends ChangeNotifier
         if (!content.isMedia || attachmentId.isEmpty) {
           continue;
         }
-        if (mediaLimits.exceedsKnownLimit(
-          content.kind,
-          content.byteSize ?? 0,
-        )) {
+        if (content.kind != ChatMessageKind.audio &&
+            mediaLimits.exceedsKnownLimit(content.kind, content.byteSize ?? 0)) {
           continue;
         }
         if (!_resolvedMediaPaths.containsKey(attachmentId)) {
@@ -2063,27 +2067,41 @@ class ChatConversationController extends ChangeNotifier
               filePath: cachedPath,
             )
           : await downloader(controlPlaintext);
-      if (_disposed) return null;
-      for (final message in chatController.messages) {
-        if (message is VideoMessage &&
-            message.metadata?['attachment_id'] == downloaded.attachmentId &&
-            message.metadata?['attachment_control_plaintext'] ==
-                controlPlaintext) {
-          // 正文未变时也将已核验路径直接更新到原视频消息。
-          _resolvedMediaPaths[downloaded.attachmentId] = downloaded.filePath;
-          await chatController.updateMessage(
-            message,
-            message.copyWith(source: downloaded.filePath),
-          );
-          return _disposed ? null : downloaded;
-        }
+      if (!await _applyAttachmentPath(downloaded, controlPlaintext)) {
+        await reloadMessages();
       }
-      await reloadMessages();
       return _disposed ? null : downloaded;
     } catch (error) {
       _recordFailure(error);
       return null;
     }
+  }
+
+  Future<bool> _applyAttachmentPath(
+    ChatDownloadedAttachment attachment,
+    String controlPlaintext, {
+    String? messageId,
+  }) async {
+    if (_disposed) return false;
+    for (final message in chatController.messages) {
+      if ((messageId != null && message.id != messageId) ||
+          message.metadata?['attachment_id'] != attachment.attachmentId ||
+          message.metadata?['attachment_control_plaintext'] !=
+              controlPlaintext) {
+        continue;
+      }
+      final updated = switch (message) {
+        AudioMessage() => message.copyWith(source: attachment.filePath),
+        VideoMessage() => message.copyWith(source: attachment.filePath),
+        _ => null,
+      };
+      if (updated == null) continue;
+      // 正文不变时也把已核验路径直接交给当前会话中的原卡片。
+      _resolvedMediaPaths[attachment.attachmentId] = attachment.filePath;
+      await chatController.updateMessage(message, updated);
+      return true;
+    }
+    return false;
   }
 
   @override

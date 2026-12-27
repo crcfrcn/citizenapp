@@ -759,7 +759,10 @@ void _registerVoiceMessagePlayer() {
           body: VoiceMessagePlayer(
             message: message,
             isSentByMe: false,
-            onRequestDownload: () async => downloads += 1,
+            onResolvePath: () async {
+              downloads++;
+              return null;
+            },
           ),
         ),
       ),

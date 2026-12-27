@@ -1069,18 +1069,24 @@ void _runMessageView() {
         durationMs: 9200,
       ),
     );
-    final message =
-        storedMessageToChatMessage(
-              mediaLimits: const TestChatMediaLimits(),
-              _stored(
-                messageId: 'env-audio',
-                kind: ChatMessageKind.audio,
-                plaintext: payload,
-              ),
-              currentUserId: _aliceUserId,
-              resolveLocalMediaPath: (_) => '/cache/voice.m4a',
-            )
-            as AudioMessage;
+    final row = _stored(
+      messageId: 'env-audio',
+      kind: ChatMessageKind.audio,
+      plaintext: payload,
+    );
+    const limits = TestChatMediaLimits(maximumBytes: 1024);
+    final missing = storedMessageToChatMessage(
+      row,
+      currentUserId: _aliceUserId,
+      mediaLimits: limits,
+    );
+    expect(missing.metadata?['oversized'], isTrue);
+    final message = storedMessageToChatMessage(
+      row,
+      currentUserId: _aliceUserId,
+      mediaLimits: limits,
+      resolveLocalMediaPath: (_) => '/cache/voice.m4a',
+    ) as AudioMessage;
     expect(message.source, '/cache/voice.m4a');
     expect(message.duration, const Duration(milliseconds: 9200));
     expect(message.size, 2048);
