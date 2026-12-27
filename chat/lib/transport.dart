@@ -154,7 +154,8 @@ class ChatAccess {
         realtimeUrl.host.isEmpty ||
         realtimeUrl.userInfo.isNotEmpty ||
         realtimeUrl.path != '/api/citizenserve/chat/realtime' ||
-        realtimeUrl.pathSegments.join('/') != 'api/citizenserve/chat/realtime' ||
+        realtimeUrl.pathSegments.join('/') !=
+            'api/citizenserve/chat/realtime' ||
         realtimeUrl.hasQuery ||
         realtimeUrl.hasFragment ||
         accessToken.isEmpty ||
@@ -176,7 +177,8 @@ class ChatAccess {
     }
     return realtimeUrl.replace(
       scheme: 'https',
-      path: '/api/citizenserve/chat/attachments/$ownerCid/$attachmentId/chunks/$chunkIndex',
+      path:
+          '/api/citizenserve/chat/attachments/$ownerCid/$attachmentId/chunks/$chunkIndex',
     );
   }
 }
@@ -231,6 +233,7 @@ abstract interface class AttachmentTransfer {
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
+    bool firstAttempt = false,
   });
 
   Future<void> downloadEncryptedAttachment({
@@ -267,6 +270,8 @@ abstract interface class ChatServiceTransport
     String? deviceId,
   });
   Future<List<int>> resolveGroup(String conversationId);
+  Future<({List<int> groupId, List<MlsKeyPackage> packages})>
+  resolveGroupWithKeys(String conversationId, String peer);
   Future<void> submitCommit(frame_protocol.SubmitCommit commit);
   Future<({List<ChatMailboxMessage> messages, String? nextCursor})>
   fetchMailbox({String? cursor});
@@ -994,42 +999,61 @@ final class ChatConnection
           ..limit = deviceId == null ? 100 : 1),
       accept: (frame) =>
           frame.whichBody() == frame_protocol.ChatFrame_Body.keyPackageBatch,
-      decode: (frame) {
-        if (frame.keyPackageBatch.keyPackages.length > 100) {
-          throw const ChatConnectionException('key_package_batch_invalid');
-        }
-        final devices = <String>{};
-        return frame.keyPackageBatch.keyPackages
-            .map((value) {
-              if (value.userId != recipientUserId ||
-                  value.deviceId.isEmpty ||
-                  (deviceId != null && value.deviceId != deviceId) ||
-                  !devices.add(value.deviceId) ||
-                  value.keyPackage.isEmpty) {
-                throw const ChatConnectionException(
-                  'key_package_identity_invalid',
-                );
-              }
-              return MlsKeyPackage(
-                userId: value.userId,
-                deviceId: value.deviceId,
-                keyPackageRef: value.keyPackageRef,
-                keyPackageBytes: List<int>.unmodifiable(value.keyPackage),
-                cipherSuite: value.cipherSuite,
-                notBeforeMillis: value.notBefore.toInt(),
-                notAfterMillis: value.notAfter.toInt(),
-                lastResort: value.lastResort,
-              );
-            })
-            .toList(growable: false);
-      },
+      decode: (frame) =>
+          _decodeKeyPackages(frame.keyPackageBatch, recipientUserId, deviceId),
     );
   }
 
+  List<MlsKeyPackage> _decodeKeyPackages(
+    frame_protocol.KeyPackageBatch batch,
+    String recipientUserId,
+    String? deviceId,
+  ) {
+    if (batch.keyPackages.length > 100) {
+      throw const ChatConnectionException('key_package_batch_invalid');
+    }
+    final devices = <String>{};
+    return batch.keyPackages
+        .map((value) {
+          if (value.userId != recipientUserId ||
+              value.deviceId.isEmpty ||
+              (deviceId != null && value.deviceId != deviceId) ||
+              !devices.add(value.deviceId) ||
+              value.keyPackage.isEmpty) {
+            throw const ChatConnectionException('key_package_identity_invalid');
+          }
+          return MlsKeyPackage(
+            userId: value.userId,
+            deviceId: value.deviceId,
+            keyPackageRef: value.keyPackageRef,
+            keyPackageBytes: List<int>.unmodifiable(value.keyPackage),
+            cipherSuite: value.cipherSuite,
+            notBeforeMillis: value.notBefore.toInt(),
+            notAfterMillis: value.notAfter.toInt(),
+            lastResort: value.lastResort,
+          );
+        })
+        .toList(growable: false);
+  }
+
   @override
-  Future<List<int>> resolveGroup(String conversationId) => _command<List<int>>(
+  Future<List<int>> resolveGroup(String conversationId) async =>
+      (await _resolveBinding(conversationId)).groupId;
+
+  @override
+  Future<({List<int> groupId, List<MlsKeyPackage> packages})>
+  resolveGroupWithKeys(String conversationId, String peer) =>
+      _resolveBinding(conversationId, peer: peer);
+
+  Future<({List<int> groupId, List<MlsKeyPackage> packages})> _resolveBinding(
+    String conversationId, {
+    String? peer,
+  }) => _command<({List<int> groupId, List<MlsKeyPackage> packages})>(
     frame: frame_protocol.ChatFrame(
-      resolveGroup: frame_protocol.ResolveGroup(conversationId: conversationId),
+      resolveGroup: frame_protocol.ResolveGroup(
+        conversationId: conversationId,
+        includeKeyPackages: peer == null ? null : true,
+      ),
     ),
     accept: (frame) =>
         frame.whichBody() == frame_protocol.ChatFrame_Body.groupBinding,
@@ -1039,7 +1063,15 @@ final class ChatConnection
           binding.groupId.isNotEmpty && binding.groupId.length != 16) {
         throw const ChatConnectionException('group_binding_invalid');
       }
-      return List<int>.unmodifiable(binding.groupId);
+      if (peer != null && !binding.hasKeyPackages()) {
+        throw const ChatConnectionException('key_package_batch_invalid');
+      }
+      return (
+        groupId: List<int>.unmodifiable(binding.groupId),
+        packages: peer == null
+            ? const <MlsKeyPackage>[]
+            : _decodeKeyPackages(binding.keyPackages, peer, null),
+      );
     },
   );
 
@@ -1241,6 +1273,7 @@ final class ChatConnection
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
+    bool firstAttempt = false,
   }) async {
     var stage = 'upload_prepare';
     try {
@@ -1302,7 +1335,7 @@ final class ChatConnection
       // 只有 Ready 是完成证明。未得到证明时以原元数据继续幂等 begin； / Only Ready proves completion. Until that proof is obtained, continue idempotent begin calls with the original metadata;
       // storage_unavailable 也可能是缺块断言失败，不能据此 abort 或声称成功。 / storage_unavailable may also be the failure of missing block assertions, which cannot be aborted or claimed to be successful.
       stage = 'ready_probe';
-      if (await _attachmentIsComplete(attachmentId)) {
+      if (!firstAttempt && await _attachmentIsComplete(attachmentId)) {
         chatAttachmentTrace(attachmentId, 'ready');
         return;
       }
@@ -1318,7 +1351,7 @@ final class ChatConnection
       );
       chatAttachmentTrace(attachmentId, 'begin');
       stage = 'ready_probe';
-      if (await _attachmentIsComplete(attachmentId)) {
+      if (!firstAttempt && await _attachmentIsComplete(attachmentId)) {
         chatAttachmentTrace(attachmentId, 'ready');
         return;
       }

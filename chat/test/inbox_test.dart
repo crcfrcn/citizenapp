@@ -115,7 +115,7 @@ void _registerChatViews() {
                     onMessageSend: (_) async {},
                     resolveUser: (id) async => User(id: id),
                     composerBuilder: (_) => const SizedBox(),
-                    onDownloadAttachment: (_) async {},
+                    onDownloadAttachment: (_) async => null,
                     onMessagesChanged: () async {},
                     avatarBuilder: (_, id) => SizedBox(
                       key: ValueKey('avatar-$id'),
@@ -177,7 +177,7 @@ void _registerChatViews() {
             onMessageSend: (_) async {},
             resolveUser: (id) async => User(id: id),
             composerBuilder: (_) => const SizedBox.shrink(),
-            onDownloadAttachment: (_) async {},
+            onDownloadAttachment: (_) async => null,
             onMessagesChanged: () async {},
           ),
         ),

@@ -777,10 +777,6 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     }
   }
 
-  Future<void> _downloadMedia(String controlPlaintext) async {
-    await _conversationController.downloadAttachment(controlPlaintext);
-  }
-
   Future<void> _blockPeer() async {
     final api = context.read<SquareApiClient?>();
     final sessions =
@@ -987,7 +983,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
           ),
         ),
         composerBuilder: _buildComposer,
-        onDownloadAttachment: _downloadMedia,
+        onDownloadAttachment: _conversationController.downloadAttachment,
         onMessagesChanged: _conversationController.reloadMessages,
         isGroup: widget.isGroup,
         groupSenderBuilder: widget.isGroup
@@ -1991,9 +1987,39 @@ class ChatConversationController extends ChangeNotifier
       return null;
     }
     try {
-      final downloaded = await downloader(controlPlaintext);
+      final content = ChatPayloadCodec.decode(controlPlaintext);
+      final attachmentId = content.attachmentId;
+      final cachedPaths = content.kind == ChatMessageKind.video
+          ? await onResolveMediaPaths?.call([content])
+          : null;
+      final cachedPath = cachedPaths?[attachmentId];
+      if (_disposed) return null;
+      final downloaded = cachedPath != null && cachedPath.isNotEmpty
+          ? ChatDownloadedAttachment(
+              attachmentId: attachmentId!,
+              fileName: content.fileName!,
+              contentType: content.mime!,
+              clearByteSize: content.byteSize!,
+              filePath: cachedPath,
+            )
+          : await downloader(controlPlaintext);
+      if (_disposed) return null;
+      for (final message in chatController.messages) {
+        if (message is VideoMessage &&
+            message.metadata?['attachment_id'] == downloaded.attachmentId &&
+            message.metadata?['attachment_control_plaintext'] ==
+                controlPlaintext) {
+          // 正文未变时也将已核验路径直接更新到原视频消息。
+          _resolvedMediaPaths[downloaded.attachmentId] = downloaded.filePath;
+          await chatController.updateMessage(
+            message,
+            message.copyWith(source: downloaded.filePath),
+          );
+          return _disposed ? null : downloaded;
+        }
+      }
       await reloadMessages();
-      return downloaded;
+      return _disposed ? null : downloaded;
     } catch (error) {
       _recordFailure(error);
       return null;

@@ -971,6 +971,7 @@ void chatMessageTrace(
     'gate_requested', 'gate_entered', 'pending_selected',
     'group_prepare_start', 'group_prepare_end', 'mls_encrypt_start',
     'mls_encrypt_end', 'queued',
+    'upload_slot_wait', 'upload_slot_acquired',
   }.contains(stage) || elapsedMicros != null) {
     _chatTimingRows.removeWhere(
       (row) => row.ms < ms - _chatTimingLifetime.inMilliseconds,
@@ -1159,7 +1160,8 @@ class ChatFlow<TBindingToken> {
         senderDeviceId: senderDeviceId,
         plaintext: utf8.encode(payload),
         messageId: pendingLocalMessageId ?? '$conversationId:$now',
-        traceEncryption: content.kind == ChatMessageKind.text,
+        traceEncryption: content.kind == ChatMessageKind.text ||
+            content.kind == ChatMessageKind.sticker,
       ),
     );
     return _deliverOutbound(
@@ -1799,7 +1801,8 @@ class ChatMessageListView extends StatelessWidget {
   final Future<void> Function(String text) onMessageSend;
   final Future<User> Function(String userId) resolveUser;
   final Widget Function(BuildContext context) composerBuilder;
-  final Future<void> Function(String controlPlaintext) onDownloadAttachment;
+  final Future<ChatDownloadedAttachment?> Function(String controlPlaintext)
+  onDownloadAttachment;
   final Future<void> Function() onMessagesChanged;
   final bool isGroup;
   final ChatGroupSenderBuilder? groupSenderBuilder;
@@ -2023,10 +2026,32 @@ class ChatMessageListView extends StatelessWidget {
       isSentByMe,
       GestureDetector(
         onTap: hasFile
-            ? () => _openVideoPlayer(context, message)
+            ? () => _openVideoPlayer(Navigator.of(context), message)
             : control.isEmpty
             ? null
-            : () => unawaited(_downloadAndReload(control)),
+            : () async {
+                final navigator = Navigator.of(context);
+                final route = ModalRoute.of(context);
+                final downloaded = await onDownloadAttachment(control);
+                if (downloaded == null ||
+                    downloaded.attachmentId !=
+                        message.metadata?['attachment_id'] ||
+                    downloaded.filePath.isEmpty ||
+                    !navigator.mounted ||
+                    route?.isCurrent != true ||
+                    !chatController.messages.any(
+                      (current) =>
+                          current is VideoMessage &&
+                          current.id == message.id &&
+                          current.source == downloaded.filePath,
+                    )) {
+                  return;
+                }
+                _openVideoPlayer(
+                  navigator,
+                  message.copyWith(source: downloaded.filePath),
+                );
+              },
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppLayout.scaled(context, 14)),
           child: SizedBox(
@@ -2333,10 +2358,10 @@ class ChatMessageListView extends StatelessWidget {
     );
   }
 
-  void _openVideoPlayer(BuildContext context, VideoMessage message) {
+  void _openVideoPlayer(NavigatorState navigator, VideoMessage message) {
     final fileName =
         message.metadata?['file_name']?.toString() ?? message.name ?? '视频';
-    Navigator.of(context).push<void>(
+    navigator.push<void>(
       MaterialPageRoute<void>(
         builder: (_) =>
             VideoPlayerPage(filePath: message.source, fileName: fileName),

@@ -1,10 +1,17 @@
-import 'package:citizen_system/auth.dart' show ChatDevice, MlsAuthenticationProof, MlsAuthenticationRequest, MlsErrorCode, MlsException;
+import 'package:citizen_system/auth.dart'
+    show
+        ChatDevice,
+        MlsAuthenticationProof,
+        MlsAuthenticationRequest,
+        MlsErrorCode,
+        MlsException;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:citizen_chat/chat.dart' show ChatGroup, ChatGroupFlow, newGroupId;
+import 'package:citizen_chat/chat.dart'
+    show ChatGroup, ChatGroupFlow, newGroupId;
 import 'package:citizen_chat/media.dart';
 import 'package:citizen_chat/message.dart';
 import 'package:citizen_chat/mls.dart';
@@ -1409,6 +1416,7 @@ class ChatRuntimeAccountContext {
   final ChatServiceTransport transport;
   final Map<String, List<int>> _groupBindings = {};
   final Set<String> _checkedDirectDevices = {};
+  int _directDeviceCheckGeneration = 0;
   late final _RetryableAsyncDisposer _disposer = _RetryableAsyncDisposer(
     _dispose,
   );
@@ -1733,6 +1741,8 @@ class ChatRuntime {
   // 唯一，否则多个实例会同时为同一 attachmentId prepare/abort。 / Unique, otherwise multiple instances will be the same attachmentId prepare/abort at the same time.
   static final Set<String> _mediaBytesInFlight = {};
   static bool _mediaUploadBusy = false;
+  // 冷启动无法证明未发送过 Begin，沿用完成探测。
+  static final _freshDirectUploads = <String>{};
   static final Map<String, int> _mediaUploadFailures = <String, int>{};
   static final Map<String, DateTime> _mediaUploadRetryAt = <String, DateTime>{};
   final _uploadAuthorizations =
@@ -2234,6 +2244,7 @@ class ChatRuntime {
     _readyContexts.clear();
     _readyFlights.clear();
     _accountContextKeys.clear();
+    _freshDirectUploads.clear();
     _mediaBytesInFlight.clear();
     _mediaUploadBusy = false;
     _mediaUploadFailures.clear();
@@ -2747,8 +2758,11 @@ class ChatRuntime {
       userId: current.userId,
       operation: () async {
         _ensureActive();
-        final observed = await _readAccount(expectedAccountId: current.accountId);
-        if (observed.userId != current.userId || observed.bindingScope != current.bindingScope) {
+        final observed = await _readAccount(
+          expectedAccountId: current.accountId,
+        );
+        if (observed.userId != current.userId ||
+            observed.bindingScope != current.bindingScope) {
           throw StateError('聊天账户已变化，不能采用迟到的绑定结果');
         }
         final token = await _store.convergeFinalizedBinding(current);
@@ -3003,7 +3017,8 @@ class ChatRuntime {
       );
     });
     ChatUsbTiming.record(timingCode, 'queued');
-    if (messageKind == ChatMessageKind.text) {
+    if (messageKind == ChatMessageKind.text ||
+        messageKind == ChatMessageKind.sticker) {
       chatMessageTrace(localMessageId, 'pending_ready', 'ok');
     }
     await onLocalCommitted?.call();
@@ -3023,6 +3038,7 @@ class ChatRuntime {
     required ChatRuntimeAccount account,
     String? recipientUserId,
     required String conversationId,
+    String? attachmentId,
     bool resetBackoff = true,
   }) {
     final key = '${account.accountId}|$conversationId';
@@ -3039,6 +3055,13 @@ class ChatRuntime {
             _outboundRetryAttempts.remove(key);
           })
           .catchError((Object error) {
+            if (attachmentId != null) {
+              chatAttachmentTrace(
+                attachmentId,
+                'first_dispatch_failure',
+                error: error,
+              );
+            }
             debugPrint(
               '[ChatTrace] direction=outbound stage=delivery code=${chatDiagnosticCode(error)}',
             );
@@ -3128,7 +3151,9 @@ class ChatRuntime {
     }
   }
 
-  Future<void> _authorizePendingUpload(ChatRuntimeAccountContext context) async {
+  Future<void> _authorizePendingUpload(
+    ChatRuntimeAccountContext context,
+  ) async {
     final account = context.account;
     Future<bool> prepare(bool refresh) => _prepareAttachmentAuthorization(
       account,
@@ -3152,6 +3177,7 @@ class ChatRuntime {
           _uploadAuthorizations.remove(key);
         }
       }
+
       task = prepare(true).then(
         (allowed) {
           if (allowed) {
@@ -3216,6 +3242,10 @@ class ChatRuntime {
         peerUserId: peerUserId,
       ),
     );
+    if (_freshDirectUploads.length >= 256) {
+      _freshDirectUploads.remove(_freshDirectUploads.first);
+    }
+    _freshDirectUploads.add(attachmentId);
     try {
       await _attachmentStage(
         attachmentId,
@@ -3236,9 +3266,11 @@ class ChatRuntime {
         account: account,
         recipientUserId: peerUserId,
         conversationId: conversationId,
+        attachmentId: attachmentId,
       );
       return const <ChatDeliveryResult>[];
     } on Object catch (error, stack) {
+      _freshDirectUploads.remove(attachmentId);
       try {
         final staged = await _pendingAttachmentUploadFile(
           bindingToken,
@@ -3251,7 +3283,11 @@ class ChatRuntime {
           }
         });
       } on Object catch (cleanupError) {
-        chatAttachmentTrace(attachmentId, 'local_queue_cleanup', error: cleanupError);
+        chatAttachmentTrace(
+          attachmentId,
+          'local_queue_cleanup',
+          error: cleanupError,
+        );
       }
       Error.throwWithStackTrace(error, stack);
     }
@@ -3860,6 +3896,20 @@ class ChatRuntime {
       targetUserId,
       deviceId: deviceId,
     );
+    return _validateKeyPackages(
+      resolved,
+      targetUserId,
+      deviceId: deviceId,
+      allowEmpty: allowEmpty,
+    );
+  }
+
+  List<MlsKeyPackage> _validateKeyPackages(
+    List<MlsKeyPackage> resolved,
+    String targetUserId, {
+    String? deviceId,
+    bool allowEmpty = false,
+  }) {
     final now = DateTime.now().millisecondsSinceEpoch;
     if ((!allowEmpty && resolved.isEmpty) ||
         (deviceId != null && resolved.length > 1) ||
@@ -4199,7 +4249,11 @@ class ChatRuntime {
             }
             context = await _readyContext(account);
           } catch (error) {
-            chatMessageTrace(dispatchId, 'session_prepare_end', chatDiagnosticCode(error));
+            chatMessageTrace(
+              dispatchId,
+              'session_prepare_end',
+              chatDiagnosticCode(error),
+            );
             rethrow;
           }
           chatMessageTrace(dispatchId, 'session_prepare_end', 'ok');
@@ -4256,37 +4310,40 @@ class ChatRuntime {
     }
   }
 
-  Future<int> _flushOutgoing(ChatRuntimeAccountContext context, String dispatchId) {
+  Future<int> _flushOutgoing(
+    ChatRuntimeAccountContext context,
+    String dispatchId,
+  ) {
     chatMessageTrace(dispatchId, 'gate_requested', 'ok');
     return _outboundDeliveryGate.run(context.account.accountId, () async {
-        chatMessageTrace(dispatchId, 'gate_entered', 'ok');
-        var pendingError = await _flushPendingOutgoing(context, dispatchId);
-        var delivery = await _retryQueuedMessages(context);
-        if (delivery.requeued) {
-          final recovered = await _flushPendingOutgoing(context, dispatchId);
-          if (pendingError == null || pendingError == 'outbound_retry_required') {
-            pendingError = recovered ?? pendingError;
-          }
-          final retry = await _retryQueuedMessages(context);
-          delivery = (
-            sent: delivery.sent + retry.sent,
-            errorCode: delivery.errorCode ?? retry.errorCode,
-            requeued: retry.requeued,
-          );
+      chatMessageTrace(dispatchId, 'gate_entered', 'ok');
+      var pendingError = await _flushPendingOutgoing(context, dispatchId);
+      var delivery = await _retryQueuedMessages(context);
+      if (delivery.requeued) {
+        final recovered = await _flushPendingOutgoing(context, dispatchId);
+        if (pendingError == null || pendingError == 'outbound_retry_required') {
+          pendingError = recovered ?? pendingError;
         }
-        final hub = _realtimeHubs[context.account.accountId];
-        if (hub != null) {
-          await _notifyRealtimeHub(hub);
-        }
-        if (pendingError != null || delivery.errorCode != null) {
-          throw ChatConnectionException(
-            pendingError == 'outbound_retry_required'
-                ? delivery.errorCode ?? pendingError!
-                : pendingError ?? delivery.errorCode!,
-          );
-        }
-        return delivery.sent;
-      });
+        final retry = await _retryQueuedMessages(context);
+        delivery = (
+          sent: delivery.sent + retry.sent,
+          errorCode: delivery.errorCode ?? retry.errorCode,
+          requeued: retry.requeued,
+        );
+      }
+      final hub = _realtimeHubs[context.account.accountId];
+      if (hub != null) {
+        await _notifyRealtimeHub(hub);
+      }
+      if (pendingError != null || delivery.errorCode != null) {
+        throw ChatConnectionException(
+          pendingError == 'outbound_retry_required'
+              ? delivery.errorCode ?? pendingError!
+              : pendingError ?? delivery.errorCode!,
+        );
+      }
+      return delivery.sent;
+    });
   }
 
   /// 把本机系统保护存储中的待发送行按会话顺序转换为正式 MLS Message。 / Convert the pending lines in the native system protection storage to the official MLS Message in the order of the session.
@@ -4346,16 +4403,22 @@ class ChatRuntime {
             item.conversationId,
             attachmentId,
           );
-          if (!item.conversationId.startsWith('grp:') && !await uploaded.exists()) {
+          if (!item.conversationId.startsWith('grp:') &&
+              !await uploaded.exists()) {
             retryNeeded = true;
             _schedulePendingMediaUpload(context, item, content);
             // 直聊附件在后台续期和上传，后续消息仍可生成 MLS 密文。
             continue;
           }
         }
-        if (item.messageKind == ChatMessageKind.text) {
-          chatMessageTrace(item.localMessageId, 'pending_selected', 'ok',
-              dispatchId: dispatchId);
+        if (item.messageKind == ChatMessageKind.text ||
+            item.messageKind == ChatMessageKind.sticker) {
+          chatMessageTrace(
+            item.localMessageId,
+            'pending_selected',
+            'ok',
+            dispatchId: dispatchId,
+          );
         }
         await _sendPendingOutgoing(context, item);
       } on Object catch (error) {
@@ -4380,7 +4443,9 @@ class ChatRuntime {
       }
     }
     return firstError ??
-        (retryNeeded || failedConversations.isNotEmpty ? 'outbound_retry_required' : null);
+        (retryNeeded || failedConversations.isNotEmpty
+            ? 'outbound_retry_required'
+            : null);
   }
 
   Future<void> _expirePendingOutgoing(
@@ -4440,12 +4505,15 @@ class ChatRuntime {
     if (retryAt != null && DateTime.now().isBefore(retryAt)) {
       return;
     }
-    if (attachmentId.isEmpty ||
-        _mediaUploadBusy ||
-        !_mediaBytesInFlight.add(attachmentId)) {
+    if (_mediaUploadBusy && attachmentId.isNotEmpty) {
+      chatMessageTrace(attachmentId, 'upload_slot_wait', 'ok');
+      return;
+    }
+    if (attachmentId.isEmpty || !_mediaBytesInFlight.add(attachmentId)) {
       return;
     }
     _mediaUploadBusy = true;
+    chatMessageTrace(attachmentId, 'upload_slot_acquired', 'ok');
     unawaited(
       _runRuntimeOperation(() async {
         try {
@@ -4545,7 +4613,11 @@ class ChatRuntime {
       return;
     }
     try {
-      await _authorizePendingUpload(context);
+      await _attachmentStage(
+        attachmentId,
+        'upload_authorization',
+        () => _authorizePendingUpload(context),
+      );
       _requireAttachmentSize(content.kind, content.byteSize);
       if (!await staged.exists() || await staged.length() != cipherByteSize) {
         throw StateError('Chat 本地待上传附件密文缺失');
@@ -4557,6 +4629,7 @@ class ChatRuntime {
         cipherByteSize: cipherByteSize,
         cipherSha256: cipherSha256,
         createdAtMillis: pending.createdAtMillis,
+        firstAttempt: _freshDirectUploads.remove(attachmentId),
       );
       await _requireAttachmentAudience(
         context,
@@ -4642,18 +4715,72 @@ class ChatRuntime {
     final operation = crypto_hash.sha256
         .convert(utf8.encode('commit:$conversationId:$messageId'))
         .toString();
-    final bound = await _directGroupPhase(
-      timingReference,
-      context._groupBindings.containsKey(conversationId)
-          ? 'direct_binding_cache'
-          : 'direct_binding_query',
-      () => _readDirectGroup(context, conversationId),
-    );
-    var staged = await _directGroupPhase(
+    final hasBinding = context._groupBindings.containsKey(conversationId);
+    final deviceCheckGeneration = context._directDeviceCheckGeneration;
+    final verificationAge = Stopwatch();
+    Future<Map<String, dynamic>?> readPending() => _directGroupPhase(
       timingReference,
       'direct_pending_commit',
       () => _pendingDirectCommit(context, operation),
     );
+    late final List<int> bound;
+    Map<String, dynamic>? staged;
+    List<MlsKeyPackage>? combinedPackages;
+    final combine = refreshDevices && !hasBinding;
+    if (combine) {
+      final binding =
+          _directGroupPhase(
+            timingReference,
+            'direct_binding_keys',
+            () => transport.resolveGroupWithKeys(conversationId, peer),
+          ).then((result) {
+            verificationAge.start();
+            return result;
+          });
+      final pending = readPending();
+      await Future.wait<Object?>([binding, pending]);
+      final result = await binding;
+      staged = await pending;
+      if (context._directDeviceCheckGeneration != deviceCheckGeneration ||
+          context._groupBindings.containsKey(conversationId)) {
+        bound = await _directGroupPhase(
+          timingReference,
+          'direct_binding_recovery_query',
+          () => _readDirectGroup(context, conversationId),
+        );
+      } else {
+        bound = result.groupId;
+        combinedPackages = result.packages;
+        if (bound.isNotEmpty) context._groupBindings[conversationId] = bound;
+      }
+    } else {
+      bound = await _directGroupPhase(
+        timingReference,
+        hasBinding ? 'direct_binding_cache' : 'direct_binding_query',
+        () => _readDirectGroup(context, conversationId),
+      );
+    }
+    // 只在用户已进入发送路径且已有组绑定时提前发起查询。
+    final earlyPackages = refreshDevices && hasBinding && bound.isNotEmpty
+        ? _directGroupPhase(
+            timingReference,
+            'direct_key_package_roundtrip',
+            () => _resolveKeyPackages(context, peer),
+          ).then<
+            ({List<MlsKeyPackage>? packages, Object? error, StackTrace? stack})
+          >(
+            (packages) {
+              // 只限制收到结果后的本机等待，网络往返时间不计入。
+              verificationAge.start();
+              return (packages: packages, error: null, stack: null);
+            },
+            onError: (Object error, StackTrace stack) {
+              verificationAge.start();
+              return (packages: null, error: error, stack: stack);
+            },
+          )
+        : null;
+    if (!combine) staged = await readPending();
     if (staged?['commit_accepted'] == false) {
       staged = null;
     }
@@ -4665,6 +4792,7 @@ class ChatRuntime {
     }
     if (staged == null) {
       GroupState? state;
+      var rosterChanged = false;
       if (local != null) {
         try {
           final localGroup = local;
@@ -4700,6 +4828,7 @@ class ChatRuntime {
           () => _pendingDirectCommit(context, rosterOperation),
         );
         if (rosterCommit != null && rosterCommit['commit_accepted'] != false) {
+          rosterChanged = true;
           state = await _submitDirectCommit(
             context,
             conversationId,
@@ -4712,17 +4841,40 @@ class ChatRuntime {
       local = state?.groupId;
       if (state != null && !refreshDevices) return state;
       final existing = state?.memberIdentities.toSet() ?? const <String>{};
-      final packages =
-          (await _directGroupPhase(
-                timingReference,
-                'direct_key_package_roundtrip',
-                () => _resolveKeyPackages(context, peer),
-              ))
-              .where(
-                (package) =>
-                    !existing.contains('${package.userId}:${package.deviceId}'),
-              )
-              .toList(growable: false);
+      List<MlsKeyPackage>? resolved;
+      if (!rosterChanged &&
+          state?.groupId == (bound.isEmpty ? null : mlsGroupId(bound))) {
+        final result = await earlyPackages;
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (context._directDeviceCheckGeneration == deviceCheckGeneration &&
+            listEquals(
+              bound,
+              context._groupBindings[conversationId] ?? const <int>[],
+            ) &&
+            verificationAge.elapsed < const Duration(seconds: 3)) {
+          if (result?.error case final error?) {
+            Error.throwWithStackTrace(error, result!.stack!);
+          }
+          final candidates = result?.packages ?? combinedPackages;
+          if (candidates != null &&
+              candidates.every((package) => package.notAfterMillis > now)) {
+            resolved = _validateKeyPackages(candidates, peer);
+          }
+        }
+      }
+      final verifiedPackages =
+          resolved ??
+          await _directGroupPhase<List<MlsKeyPackage>>(
+            timingReference,
+            'direct_key_package_roundtrip',
+            () => _resolveKeyPackages(context, peer),
+          );
+      final packages = verifiedPackages
+          .where(
+            (package) =>
+                !existing.contains('${package.userId}:${package.deviceId}'),
+          )
+          .toList(growable: false);
       if (packages.isEmpty && state != null) {
         context._checkedDirectDevices.add(conversationId);
         return state;
@@ -4987,8 +5139,10 @@ class ChatRuntime {
       await _sendPendingGroupAttachment(context, pending, content);
       return;
     }
-    final traceText = content.kind == ChatMessageKind.text;
-    if (traceText) {
+    final traceMessage =
+        content.kind == ChatMessageKind.text ||
+        content.kind == ChatMessageKind.sticker;
+    if (traceMessage) {
       chatMessageTrace(pending.localMessageId, 'group_prepare_start', 'ok');
     }
     try {
@@ -4997,13 +5151,13 @@ class ChatRuntime {
         pending.conversationId,
         pending.recipientUserId,
         pending.localMessageId,
-        timingReference: traceText ? pending.localMessageId : null,
+        timingReference: traceMessage ? pending.localMessageId : null,
         refreshDevices:
             !content.isMedia &&
             !context._checkedDirectDevices.contains(pending.conversationId),
       );
     } catch (error) {
-      if (traceText) {
+      if (traceMessage) {
         chatMessageTrace(
           pending.localMessageId,
           'group_prepare_end',
@@ -5012,7 +5166,7 @@ class ChatRuntime {
       }
       rethrow;
     }
-    if (traceText) {
+    if (traceMessage) {
       chatMessageTrace(pending.localMessageId, 'group_prepare_end', 'ok');
     }
     final flow = _messageFlow(
@@ -5259,8 +5413,10 @@ class ChatRuntime {
         chatMessageTrace(
           item.messageId,
           'reply',
-          result.errorMessage ?? (result.state == ChatMessageDeliveryState.sent
-              ? 'ok' : 'outbound_retry_required'),
+          result.errorMessage ??
+              (result.state == ChatMessageDeliveryState.sent
+                  ? 'ok'
+                  : 'outbound_retry_required'),
         );
         if (result.errorMessage == 'group_superseded') {
           superseded.add(message);
@@ -5488,17 +5644,22 @@ class ChatRuntime {
     hub.stopPhysical = physical.stop;
     hub.reconnectAttempt = 0;
     await _notifyConnection(hub, true);
-    if (hub.outgoing == null) {
-      unawaited(
-        retryOutgoing().catchError((Object error) async {
-          debugPrint(
-            '[ChatTrace] direction=outbound stage=delivery code=${chatDiagnosticCode(error)}',
-          );
-          await _scheduleRemainingOutgoing(hub.account);
-          return 0;
-        }),
-      );
-    }
+    // 就绪可能撞上已经扫描过队列的出站任务。等原任务退出后复读本机待发，沿原 ID 继续。
+    final outgoing = hub.outgoing;
+    unawaited(() async {
+      if (outgoing != null) {
+        await outgoing.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+      }
+      if (hub.closed || !identical(hub.stopPhysical, physical.stop)) return;
+      try {
+        await retryOutgoing();
+      } catch (error) {
+        debugPrint(
+          '[ChatTrace] direction=outbound stage=delivery code=${chatDiagnosticCode(error)}',
+        );
+        await _scheduleRemainingOutgoing(hub.account);
+      }
+    }());
     return true;
   }
 
@@ -5769,6 +5930,7 @@ class ChatRuntime {
       );
       // disposer 必须在任何可能抛错的后验检查前同步接管新 socket。 / The disposer must take over the new socket synchronously before any possible post-inspection.
       final signalTransport = signalContext.transport;
+      ready._directDeviceCheckGeneration++;
       ready._checkedDirectDevices.clear();
       session.attachSocket(stopSocket);
       onTransportChanged(signalTransport);
@@ -6166,8 +6328,7 @@ class ChatRuntime {
       }
       return cached;
     }
-    final flightKey =
-        '${account.userId}|${account.accountId}';
+    final flightKey = '${account.userId}|${account.accountId}';
     final existing = _readyFlights[flightKey];
     if (existing != null) {
       return existing;
@@ -6580,7 +6741,8 @@ class ChatRuntime {
     late final Future<void> task;
     task =
         _runRuntimeOperation(() async {
-          Object? lastError;
+          Object? firstError;
+          StackTrace? firstStack;
           for (var attempt = 0; attempt <= 4; attempt += 1) {
             if (attempt > 0) {
               await Future<void>.delayed(_outboundRetryDelays[attempt - 1]);
@@ -6613,16 +6775,21 @@ class ChatRuntime {
                 await _notifyRealtimeHub(hub);
               }
               return;
-            } catch (error) {
-              if (lastError == null) {
-                chatAttachmentTrace(attachmentId, 'first_download_failure', error: error);
+            } catch (error, stack) {
+              if (firstError == null) {
+                firstError = error;
+                firstStack = stack;
+                chatAttachmentTrace(
+                  attachmentId,
+                  'first_download_failure',
+                  error: error,
+                );
               }
-              lastError = error;
             }
           }
           Error.throwWithStackTrace(
-            lastError ?? StateError('chat_attachment_download_failed'),
-            StackTrace.current,
+            firstError ?? StateError('chat_attachment_download_failed'),
+            firstStack ?? StackTrace.current,
           );
         }).whenComplete(() {
           if (identical(_incomingAttachmentDownloads[key], task)) {
@@ -6673,8 +6840,16 @@ class ChatRuntime {
         throw StateError('附件最终缓存损坏，不能重新推进接收链');
       }
       // 缓存提交后被中断时补终态；此动作幂等，不重新处理Welcome。 / Complete the terminal state after an interruption following the cache commit; this operation is idempotent and does not process Welcome again.
-      await engine.finish(content.attachmentGroupId!);
-      await context.transport.acknowledgeAttachment(ownerCid, attachmentId);
+      await _attachmentStage(
+        attachmentId,
+        'receive_finish',
+        () => engine.finish(content.attachmentGroupId!),
+      );
+      await _attachmentStage(
+        attachmentId,
+        'receive_ack',
+        () => context.transport.acknowledgeAttachment(ownerCid, attachmentId),
+      );
       return;
     }
     final temp = Directory('${directory.path}/.tmp');
@@ -6685,18 +6860,27 @@ class ChatRuntime {
     final cipher = File('${temp.path}/${_safePath(attachmentId)}.download');
     final plain = File('${temp.path}/${_safePath(attachmentId)}.plain');
     if (!await cipher.exists()) {
-      await context.transport.downloadEncryptedAttachment(
-        ownerCid: ownerCid,
-        attachmentId: attachmentId,
-        target: cipher,
-        expectedByteSize: content.cipherByteSize!,
-        expectedSha256: content.cipherSha256!,
+      await _attachmentStage(
+        attachmentId,
+        'receive_verify_cipher',
+        () => context.transport.downloadEncryptedAttachment(
+          ownerCid: ownerCid,
+          attachmentId: attachmentId,
+          target: cipher,
+          expectedByteSize: content.cipherByteSize!,
+          expectedSha256: content.cipherSha256!,
+        ),
       );
     }
-    await engine.open(content: content, cipher: cipher, target: plain);
-    final cached = await _runBindingFileMutation(
-      context.bindingToken,
-      () async {
+    await _attachmentStage(
+      attachmentId,
+      'receive_decrypt',
+      () => engine.open(content: content, cipher: cipher, target: plain),
+    );
+    final cached = await _attachmentStage(
+      attachmentId,
+      'receive_cache',
+      () => _runBindingFileMutation(context.bindingToken, () async {
         if (!await stillStored()) return false;
         await _saveReceivedAttachmentToCacheMutation(
           bindingToken: context.bindingToken,
@@ -6708,20 +6892,32 @@ class ChatRuntime {
           byteSize: content.byteSize!,
         );
         return true;
-      },
+      }),
     );
 
-    await engine.finish(content.attachmentGroupId!);
-    await _runBindingFileMutation(context.bindingToken, () async {
-      if (await cipher.exists()) {
-        await cipher.delete();
-      }
-      if (await plain.exists()) {
-        await plain.delete();
-      }
-    });
+    await _attachmentStage(
+      attachmentId,
+      'receive_finish',
+      () => engine.finish(content.attachmentGroupId!),
+    );
+    await _attachmentStage(
+      attachmentId,
+      'receive_cleanup',
+      () => _runBindingFileMutation(context.bindingToken, () async {
+        if (await cipher.exists()) {
+          await cipher.delete();
+        }
+        if (await plain.exists()) {
+          await plain.delete();
+        }
+      }),
+    );
     if (cached) {
-      await context.transport.acknowledgeAttachment(ownerCid, attachmentId);
+      await _attachmentStage(
+        attachmentId,
+        'receive_ack',
+        () => context.transport.acknowledgeAttachment(ownerCid, attachmentId),
+      );
     }
   }
 
@@ -7094,12 +7290,26 @@ Future<T> _attachmentStage<T>(
   String stage,
   Future<T> Function() action,
 ) async {
+  final timer = Stopwatch()..start();
   try {
     final result = await action();
-    chatAttachmentTrace(id, stage);
+    chatAttachmentTrace(id, stage, elapsedMicros: timer.elapsedMicroseconds);
+    if (id != null && id.isNotEmpty) {
+      chatMessageTrace(
+        id,
+        'attachment_$stage',
+        'ok',
+        elapsedMicros: timer.elapsedMicroseconds,
+      );
+    }
     return result;
   } on Object catch (error) {
-    chatAttachmentTrace(id, stage, error: error);
+    chatAttachmentTrace(
+      id,
+      stage,
+      error: error,
+      elapsedMicros: timer.elapsedMicroseconds,
+    );
     rethrow;
   }
 }
@@ -7111,6 +7321,7 @@ void chatAttachmentTrace(
   Object? error,
   String? code,
   int? status,
+  int? elapsedMicros,
 }) {
   final reference = id == null || id.isEmpty
       ? '-'
@@ -7141,7 +7352,8 @@ void chatAttachmentTrace(
       : 'operation_failed';
   debugPrint(
     '[ChatAttachment] side=app stage=$stage ref=$reference code=$safe'
-    '${status == null ? '' : ' http=$status'}',
+    '${status == null ? '' : ' http=$status'}'
+    '${elapsedMicros == null ? '' : ' elapsed_us=$elapsedMicros'}',
   );
 }
 

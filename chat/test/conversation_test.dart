@@ -79,6 +79,87 @@ void _runConversationPage() {
     expect(text, isNot(contains('fixture_error')));
   });
 
+  for (final cached in [false, true]) {
+    testWidgets(
+      '视频正文不变时首次点击播放，再次点击只读缓存（${cached ? '已有缓存' : '首次下载'}）',
+      (tester) async {
+        final control = ChatPayloadCodec.encode(
+          ChatContent.media(
+            kind: ChatMessageKind.video,
+            attachmentId: 'video-fixture',
+            fileName: 'clip.mp4',
+            mime: 'video/mp4',
+            byteSize: 8192,
+            attachmentChatEpoch: 1,
+            attachmentGroupId: 'attachment:CID-A:${'11' * 32}:video-fixture',
+            attachmentWelcome: 'AQID',
+            attachmentMemberIdentities: [
+              'CID-A:${'11' * 32}',
+              'CID-B:${'22' * 32}',
+            ],
+            senderIdentity: 'CID-A:${'11' * 32}',
+            attachmentChunkCount: 1,
+            plainSha256: '00' * 32,
+            cipherByteSize: 8704,
+            cipherSha256: '11' * 32,
+            width: 640,
+            height: 360,
+            durationMs: 2000,
+          ),
+        );
+        final stored = ChatStoredMessage(
+          messageId: 'video-message',
+          conversationId: 'conversation',
+          direction: 'incoming',
+          senderUserId: 'peer',
+          recipientUserId: 'owner',
+          messageKind: ChatMessageKind.video,
+          deliveryState: ChatMessageDeliveryState.receivedByDevice,
+          createdAtMillis: 1,
+          plaintext: control,
+        );
+        const downloaded = ChatDownloadedAttachment(
+          attachmentId: 'video-fixture',
+          fileName: 'clip.mp4',
+          contentType: 'video/mp4',
+          clearByteSize: 8192,
+          filePath: '/cache/clip.mp4',
+        );
+        var downloads = 0;
+        final runtime = _PageRuntime(messages: [stored])
+          ..download = (value) async {
+            expect(value, control);
+            downloads++;
+            return downloaded;
+          };
+        await page(tester, runtime);
+        await tester.pumpAndSettle();
+        final icon = find.byIcon(Icons.play_circle_fill_rounded);
+        expect(icon, findsOneWidget);
+        expect(find.text('[视频]'), findsOneWidget);
+        if (cached) runtime.cachedVideoPath = downloaded.filePath;
+        await tester.tap(icon);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<VideoPlayerPage>(find.byType(VideoPlayerPage)).filePath,
+          downloaded.filePath,
+        );
+        expect(downloads, cached ? 0 : 1);
+        Navigator.of(tester.element(find.byType(VideoPlayerPage))).pop();
+        await tester.pumpAndSettle();
+        expect(find.text('[视频]'), findsNothing);
+        await tester.tap(icon);
+        await tester.pumpAndSettle();
+        expect(find.byType(VideoPlayerPage), findsOneWidget);
+        expect(downloads, cached ? 0 : 1);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.android,
+      }),
+    );
+  }
+
   testWidgets('会话缓存未就绪仍始终显示输入框且没有提示', (tester) async {
     await page(tester, _PageRuntime());
     expect(find.byType(ComposerBar), findsOneWidget);
@@ -357,13 +438,17 @@ const draft = ChatMediaDraft(
 );
 
 class _PageStore implements ChatStore {
+  _PageStore(this.messages);
+
+  final List<ChatStoredMessage> messages;
+
   @override
   Future<ChatMessageDisplayBatch> readMessagesForDisplay({
     required String ownerUserId,
     required String currentAccountId,
     required String conversationId,
   }) async =>
-      const ChatMessageDisplayBatch(messages: [], integrityFailureCount: 0);
+      ChatMessageDisplayBatch(messages: messages, integrityFailureCount: 0);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -371,6 +456,8 @@ class _PageStore implements ChatStore {
 // UI测试只模拟存储/运行时端口，不替代App原生库、服务端授权或链验真。 / UI testing only simulates storage/runtime ports and does not replace App native library, server authorization or chain authentication.
 class _PageRuntime extends TestChatRuntime {
   Future<void> Function(String)? prepare;
+  Future<ChatDownloadedAttachment> Function(String)? download;
+  String? cachedVideoPath;
   ChatMediaLimits limits = const TestChatMediaLimits();
   @override
   ChatMediaLimits get mediaLimits => limits;
@@ -382,7 +469,8 @@ class _PageRuntime extends TestChatRuntime {
     await prepare?.call(userId);
   }
 
-  _PageRuntime() : super(host: _Host(), store: _PageStore());
+  _PageRuntime({List<ChatStoredMessage> messages = const []})
+    : super(host: _Host(), store: _PageStore(messages));
   int texts = 0, media = 0;
   bool rejectText = false;
   @override
@@ -399,7 +487,12 @@ class _PageRuntime extends TestChatRuntime {
   Future<Map<String, String>> resolveCachedMediaPaths({
     required String conversationId,
     required List<ChatContent> contents,
-  }) async => {};
+  }) async => {if (cachedVideoPath case final path?) 'video-fixture': path};
+  @override
+  Future<ChatDownloadedAttachment> downloadAttachment({
+    required String conversationId,
+    required String controlPlaintext,
+  }) async => download!(controlPlaintext);
   @override
   Future<void> markConversationRead({
     required String conversationId,

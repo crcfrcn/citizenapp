@@ -8,7 +8,16 @@ import 'package:citizen_system/auth.dart'
         MlsException,
         MlsOperation;
 import 'package:citizen_chat/frame.dart'
-    show ChatFrame, ChatFrame_Body, EncryptedDelivery, EncryptedMessage, EncryptedMessageDeliveryView, GroupBinding, Recipient, RecoverCommit, SubmitCommit;
+    show
+        ChatFrame,
+        ChatFrame_Body,
+        EncryptedDelivery,
+        EncryptedMessage,
+        EncryptedMessageDeliveryView,
+        GroupBinding,
+        Recipient,
+        RecoverCommit,
+        SubmitCommit;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -78,7 +87,9 @@ class _ChatAccessProvider extends SquareSessionProvider {
     expect(expectedAccountId, 'account-a');
     if (held != null) return await held!.future;
     return CitizenServeChatAccess(
-      realtimeUrl: Uri.parse('wss://service.test/api/citizenserve/chat/realtime'),
+      realtimeUrl: Uri.parse(
+        'wss://service.test/api/citizenserve/chat/realtime',
+      ),
       accessToken: 'opaque',
       expiresAt: DateTime.now().millisecondsSinceEpoch + 300000,
     );
@@ -165,7 +176,9 @@ void _registerMlsBoundary() {
     security.revision.value++;
     sessions.held!.complete(
       CitizenServeChatAccess(
-        realtimeUrl: Uri.parse('wss://service.test/api/citizenserve/chat/realtime'),
+        realtimeUrl: Uri.parse(
+          'wss://service.test/api/citizenserve/chat/realtime',
+        ),
         accessToken: 'opaque',
         expiresAt: DateTime.now().millisecondsSinceEpoch + 60000,
       ),
@@ -295,10 +308,12 @@ void _registerMlsBoundary() {
           userIdentity: ServiceUserIdentity(
             cidNumber: 'CN220-CTZN2-100000001-2026',
             chainId: 'fixture-chain',
-            genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+            genesisHash:
+                '0x0000000000000000000000000000000000000000000000000000000000000000',
           ),
 
-          accountId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+          accountId:
+              '0x1111111111111111111111111111111111111111111111111111111111111111',
           expiresAt: 4102444800000,
           authenticateRequest: fakeMlsRequestHeaders,
         ),
@@ -505,7 +520,10 @@ void _registerMlsRuntimeAuthentication() {
     expect(devices, {identity.deviceId});
     expect(transport.published.single.deviceId, identity.deviceId);
     expect(transport.access!.accessToken, 'synthetic-chat-token');
-    expect(paths, ['/api/citizenserve/user/sessions', '/api/citizenserve/chat/access']);
+    expect(paths, [
+      '/api/citizenserve/user/sessions',
+      '/api/citizenserve/chat/access',
+    ]);
     expect(
       await chat.MlsStateStore(
         state,
@@ -568,7 +586,8 @@ void _runRuntimeIdentity() {
         store.signAuthentication(
           accountId: _hex(0x11),
           chainId: 'fixture-chain',
-          genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+          genesisHash:
+              '0x0000000000000000000000000000000000000000000000000000000000000000',
           request: request,
         ),
         throwsStateError,
@@ -589,7 +608,8 @@ void _runRuntimeIdentity() {
       missing.signAuthentication(
         accountId: _hex(0x11),
         chainId: 'fixture-chain',
-        genesisHash: '0x0000000000000000000000000000000000000000000000000000000000000000',
+        genesisHash:
+            '0x0000000000000000000000000000000000000000000000000000000000000000',
         request: request,
       ),
       throwsStateError,
@@ -1124,7 +1144,9 @@ final class _HostRuntimeSync
     }
     return access == null
         ? ChatAccess(
-            realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
+            realtimeUrl: Uri.parse(
+              'wss://chat.example.test/api/citizenserve/chat/realtime',
+            ),
             accessToken: 'synthetic-token',
             expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
           )
@@ -1135,10 +1157,26 @@ final class _HostRuntimeSync
   Future<void> invalidateAccount(String accountId) async {}
 }
 
-final class _Crypto implements MlsGroupCrypto {
+final class _Crypto implements MlsGroupCrypto, MlsPersistentCrypto {
   int processed = 0;
   Object? processFailure;
+  Future<void> Function()? beforePendingResults;
   String senderMemberIdentity = 'user-b:device-b';
+  @override
+  Future<T> withMessage<T>(String messageId, Future<T> Function() operation) =>
+      operation();
+
+  @override
+  Future<void> acknowledgeMessage(String messageId) async {}
+
+  @override
+  Future<List<Map<String, dynamic>>> pendingMessageResults(
+    String? messageId,
+  ) async {
+    await beforePendingResults?.call();
+    return [];
+  }
+
   @override
   Future<GroupState> groupState(String groupId) async => GroupState(
     groupId: groupId,
@@ -1268,6 +1306,17 @@ final class _TransportRuntimeSync
   @override
   Future<List<int>> resolveGroup(String conversationId) async =>
       _commits[conversationId]?.groupId ?? directGroup;
+  int combinedResolutions = 0;
+  @override
+  Future<({List<int> groupId, List<MlsKeyPackage> packages})>
+  resolveGroupWithKeys(String conversationId, String peer) async {
+    combinedResolutions++;
+    return (
+      groupId: await resolveGroup(conversationId),
+      packages: await resolveKeyPackages(peer),
+    );
+  }
+
   @override
   Future<void> submitCommit(SubmitCommit commit) async {
     final previous = _commits[commit.conversationId];
@@ -1401,6 +1450,7 @@ final class _TransportRuntimeSync
   Future<void> Function(File target, int bytes, String hash)? acceptDownload;
   void Function(List<int> bytes)? acceptDelivery;
   final attachmentAcks = <({String owner, String id})>[];
+  Future<void> Function()? beforeAttachmentAck;
   @override
   Future<void> uploadEncryptedAttachment({
     required String attachmentId,
@@ -1409,6 +1459,7 @@ final class _TransportRuntimeSync
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
+    bool firstAttempt = false,
   }) async {
     uploads++;
     await onUpload?.call();
@@ -1441,6 +1492,7 @@ final class _TransportRuntimeSync
     String ownerCid,
     String attachmentId,
   ) async {
+    await beforeAttachmentAck?.call();
     attachmentAcks.add((owner: ownerCid, id: attachmentId));
   }
 
@@ -1859,7 +1911,9 @@ void _runRuntimeSync() {
           await releasePublication.future;
         };
         final access = ChatAccess(
-          realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
+          realtimeUrl: Uri.parse(
+            'wss://chat.example.test/api/citizenserve/chat/realtime',
+          ),
           accessToken: 'synthetic-token',
           expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
         );
@@ -2022,10 +2076,7 @@ void _runRuntimeSync() {
       await refreshed.future.timeout(const Duration(seconds: 2));
       expect(f.transport.uploads, 0);
       expect(f.host.checks.where((c) => c.refresh), hasLength(1));
-      expect(
-        f.host.checks.every((c) => c.device == _device),
-        isTrue,
-      );
+      expect(f.host.checks.every((c) => c.device == _device), isTrue);
       final pending = await f.store.readPendingOutgoingMessages(
         bindingToken: token,
         ownerUserId: _accountRuntimeSync.userId,
@@ -2060,10 +2111,15 @@ void _runRuntimeSync() {
       }
       return f.host.checks.last.refresh ? refresh.future : Future.value(false);
     };
-    final rejected = expectLater(f.runtime.retryOutgoing(), throwsA(isA<Exception>()));
+    final rejected = expectLater(
+      f.runtime.retryOutgoing(),
+      throwsA(isA<Exception>()),
+    );
     try {
-      await Future.wait([joined.future, entered.future])
-          .timeout(const Duration(seconds: 2));
+      await Future.wait([
+        joined.future,
+        entered.future,
+      ]).timeout(const Duration(seconds: 2));
       expect(f.host.checks.where((c) => c.refresh), hasLength(1));
     } finally {
       refresh.complete(false);
@@ -2074,8 +2130,10 @@ void _runRuntimeSync() {
       ownerUserId: _accountRuntimeSync.userId,
       currentAccountId: _accountRuntimeSync.accountId,
     );
-    expect(pending.map((item) => ChatPayloadCodec.decode(item.payload).attachmentId),
-        unorderedEquals(['attachment-a', 'attachment-b']));
+    expect(
+      pending.map((item) => ChatPayloadCodec.decode(item.payload).attachmentId),
+      unorderedEquals(['attachment-a', 'attachment-b']),
+    );
     expect(f.transport.uploads, 0);
   });
   test('授权等待期间账户revision变化，旧结果不继续加密', () async {
@@ -2141,19 +2199,20 @@ void _runRuntimeSync() {
     await f.runtime.ensureReady(_accountRuntimeSync.accountId);
     final content = _media(incoming: true);
     f.crypto.senderMemberIdentity = content.senderIdentity!;
-    final incoming = MlsWireMessage(
-      wireBytes: utf8.encode(ChatPayloadCodec.encode(content)),
-      conversationId: _conversation,
-      groupIdBytes: _directGroup,
-      messageKind: MlsMessageKind.application,
-    ).toEncryptedMessage(
-      messageId: 'incoming-attachment',
-      senderUserId: 'user-b',
-      senderDeviceId: 'b' * 64,
-      recipientUserId: _accountRuntimeSync.userId,
-      recipientDeviceId: _device,
-      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
-    );
+    final incoming =
+        MlsWireMessage(
+          wireBytes: utf8.encode(ChatPayloadCodec.encode(content)),
+          conversationId: _conversation,
+          groupIdBytes: _directGroup,
+          messageKind: MlsMessageKind.application,
+        ).toEncryptedMessage(
+          messageId: 'incoming-attachment',
+          senderUserId: 'user-b',
+          senderDeviceId: 'b' * 64,
+          recipientUserId: _accountRuntimeSync.userId,
+          recipientDeviceId: _device,
+          createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+        );
     final entered = Completer<void>();
     f.transport.onDownload = () async {
       allowed = false;
@@ -2181,6 +2240,91 @@ void _runRuntimeSync() {
       text: 'ordinary',
     );
     expect(f.host.checks, isEmpty);
+  });
+  test('已有私聊并行读本机 Commit，设备查询失败保留首错和原待发', () async {
+    final f = await _Fixture.create();
+    await f.runtime.ensureReady(_accountRuntimeSync.accountId);
+    final token = await f.store.captureBindingFenceToken(_binding);
+    const pendingId = 'pending:device-check';
+    await f.store.savePendingOutgoingMessage(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+      localMessageId: pendingId,
+      conversationId: _conversation,
+      recipientUserId: 'user-b',
+      messageKind: ChatMessageKind.text,
+      payload: ChatPayloadCodec.encode(ChatContent.text('device check')),
+      createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+    );
+    final readStarted = Completer<void>();
+    final requestStarted = Completer<void>();
+    f.crypto.beforePendingResults = () async {
+      if (!readStarted.isCompleted) readStarted.complete();
+      await requestStarted.future.timeout(const Duration(seconds: 2));
+    };
+    var requests = 0;
+    const rejection = ChatConnectionException('realtime_command_timeout');
+    f.transport.beforeResolve = () async {
+      requests++;
+      if (!requestStarted.isCompleted) requestStarted.complete();
+      await readStarted.future.timeout(const Duration(seconds: 2));
+      throw rejection;
+    };
+    await expectLater(
+      f.runtime.retryOutgoing(),
+      throwsA(
+        isA<ChatConnectionException>().having(
+          (error) => error.code,
+          'code',
+          rejection.code,
+        ),
+      ),
+    );
+    expect(requests, 1);
+    expect(f.transport.combinedResolutions, 1);
+    expect(f.transport.submittedCommits, isEmpty);
+    final pending = await f.store.readPendingOutgoingMessages(
+      bindingToken: token,
+      ownerUserId: _accountRuntimeSync.userId,
+      currentAccountId: _accountRuntimeSync.accountId,
+    );
+    expect(pending.single.localMessageId, pendingId);
+
+    // 首次查询成功回传绑定后，保留同一条待发，用暖绑定走提前查询。
+    f.transport.beforeResolve = null;
+    await expectLater(
+      f.runtime.retryOutgoing(),
+      throwsA(
+        isA<ChatConnectionException>().having(
+          (error) => error.code,
+          'code',
+          'key_package_unavailable',
+        ),
+      ),
+    );
+    expect(f.transport.combinedResolutions, 2);
+    var slowQueries = 0;
+    f.transport.beforeResolve = () async {
+      slowQueries++;
+      if (slowQueries == 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 3150));
+        throw rejection;
+      }
+      throw const ChatConnectionException('storage_unavailable');
+    };
+    await expectLater(
+      f.runtime.retryOutgoing(),
+      throwsA(
+        isA<ChatConnectionException>().having(
+          (error) => error.code,
+          'code',
+          rejection.code,
+        ),
+      ),
+    );
+    expect(slowQueries, 1);
+    expect(f.transport.combinedResolutions, 2);
   });
   test('绑定缺组时保留待发，按服务端新绑定应用 Welcome 后发送', () async {
     final temporary = await Directory.systemTemp.createTemp('chat-rejoin-');
@@ -2447,7 +2591,14 @@ void _runRuntimeSync() {
               state: ChatMessageDeliveryState.sent,
             );
     };
+    var keyLookups = 0;
+    transport.beforeResolve = () async {
+      if (++keyLookups == 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 3150));
+      }
+    };
     expect(await runtime.retryOutgoing(), 1);
+    expect(keyLookups, 1);
     expect(attempts, [oldFrame.messageId, isNot(oldFrame.messageId)]);
     expect(
       await store.readMessages(
@@ -2496,7 +2647,9 @@ void _runRuntimeSync() {
     });
     await runtime.ensureReady(_accountRuntimeSync.accountId);
     slow.release = Completer<void>();
-    final bytes = utf8.encode('Citizen Chat acceptance Q74 / Android to iPhone\n');
+    final bytes = utf8.encode(
+      'Citizen Chat acceptance Q74 / Android to iPhone\n',
+    );
     expect(bytes, hasLength(48));
     final file = await File('${root.path}/source.bin').writeAsBytes(bytes);
     host.authorizeAttachment = () async => host.checks.length == 1;
@@ -2611,8 +2764,9 @@ void _runRuntimeSync() {
         'Citizen Chat acceptance Q74 / Android to iPhone\n',
       );
       expect(bytes, hasLength(48));
-      final file = await File('${sender.root.path}/CChat-Q74-file.txt')
-          .writeAsBytes(bytes);
+      final file = await File(
+        '${sender.root.path}/CChat-Q74-file.txt',
+      ).writeAsBytes(bytes);
       final binding = await store.captureBindingFenceToken(
         ChatBinding(
           userId: senderUser,
@@ -2671,7 +2825,7 @@ void _runRuntimeSync() {
           logs.any(
             (line) =>
                 line.contains('stage=media_key_packages') &&
-                line.endsWith('code=$code'),
+                line.split(' ').contains('code=$code'),
           ),
           isTrue,
         );
@@ -2696,7 +2850,7 @@ void _runRuntimeSync() {
         logs.any(
           (line) =>
               line.contains('stage=media_roster_commit') &&
-              line.endsWith('code=realtime_command_timeout'),
+              line.split(' ').contains('code=realtime_command_timeout'),
         ),
         isTrue,
       );
@@ -2726,7 +2880,20 @@ void _runRuntimeSync() {
         expect(delivered.isCompleted, isFalse);
         delivered.complete(EncryptedMessage.fromBuffer(bytes));
       };
+      final connecting = Completer<void>();
+      final allowReady = Completer<void>();
+      transport.onRealtimeConnect = () async {
+        if (!connecting.isCompleted) connecting.complete();
+        await allowReady.future;
+      };
       await send();
+      await connecting.future.timeout(const Duration(seconds: 3));
+      final queuedId = ChatPayloadCodec.decode(
+        (await pending()).single.payload,
+      ).attachmentId;
+      expect(queuedId, isNotNull);
+      expect(transport.uploads, 0);
+      allowReady.complete();
       final wire = await delivered.future.timeout(
         const Duration(seconds: 10),
         onTimeout: () => throw StateError(logs.join('\n')),
@@ -2744,7 +2911,10 @@ void _runRuntimeSync() {
       );
       expect(await pending(), isEmpty);
       expect(wire.deliveries.single.recipient.userId, receiverUser);
-      expect(wire.deliveries.single.recipient.deviceId, receiver.identity.deviceId);
+      expect(
+        wire.deliveries.single.recipient.deviceId,
+        receiver.identity.deviceId,
+      );
       expect(transport.submittedCommits, [commit, commit]);
       expect(
         transport.exactResolutions.where(
@@ -2779,9 +2949,12 @@ void _runRuntimeSync() {
       );
       final inbound = await receiver.crypto.withMessage(
         wire.messageId,
-        () => receiver.crypto.groupProcess(mlsWireMessageFromEncryptedMessage(wire)),
+        () => receiver.crypto.groupProcess(
+          mlsWireMessageFromEncryptedMessage(wire),
+        ),
       );
       final control = ChatPayloadCodec.decode(utf8.decode(inbound.plaintext!));
+      expect(control.attachmentId, queuedId);
       expect(control.attachmentChatEpoch, updated.epoch);
       expect(control.attachmentMemberIdentities, roster);
       expect(control.plainSha256, sha256.convert(bytes).toString());
@@ -2798,6 +2971,7 @@ void _runRuntimeSync() {
       final receiverStore = ChatStore();
       late _TransportRuntimeSync receiverTransport;
       var transportCreates = 0;
+      var ackAttempts = 0;
       final receiverRuntime = TestChatRuntime(
         host: receiverHost,
         store: receiverStore,
@@ -2817,6 +2991,12 @@ void _runRuntimeSync() {
                   expect(encrypted, hasLength(expectedSize));
                   expect(sha256.convert(encrypted).toString(), expectedHash);
                   await cipher.copy(target.path);
+                }
+                ..beforeAttachmentAck = () async {
+                  ackAttempts++;
+                  if (partialBatch && ackAttempts == 1) {
+                    throw const ChatConnectionException('forbidden');
+                  }
                 };
         },
       );
@@ -2862,8 +3042,35 @@ void _runRuntimeSync() {
       expect(await File(cached.filePath).readAsBytes(), bytes);
       expect(receiverTransport.attachmentAcks, [ack, ack]);
       expect(receiverTransport.downloads, 1);
+      expect(ackAttempts, partialBatch ? 3 : 2);
+      if (partialBatch) {
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('stage=receive_ack ') &&
+                line.split(' ').contains('code=forbidden'),
+          ),
+          isTrue,
+        );
+      }
       expect((await readPageCache()).keys, [control.attachmentId]);
       expect(transportCreates, 1);
+      for (final stage in [
+        'receive_verify_cipher',
+        'receive_decrypt',
+        'receive_cache',
+        'receive_finish',
+        'receive_ack',
+      ]) {
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('stage=$stage ') &&
+                line.split(' ').contains('code=ok'),
+          ),
+          isTrue,
+        );
+      }
     });
   }
   test('在线原密文直接验密落库，旧 ACK 等待不阻塞新消息', () async {
@@ -3060,10 +3267,12 @@ void _runRuntimeSync() {
       const MethodChannel('test/chat-reconnect-network'),
       (_) async => null,
     );
-    addTearDown(() => messenger.setMockMethodCallHandler(
-      const MethodChannel('test/chat-reconnect-network'),
-      null,
-    ));
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        const MethodChannel('test/chat-reconnect-network'),
+        null,
+      ),
+    );
     final appPush = AppPushService(networkChannel: channel);
     final monitor = appPush.networkAvailability.listen((_) {});
     addTearDown(monitor.cancel);
@@ -3308,7 +3517,8 @@ void _runRuntimeSync() {
         fixture.host.account = const ChatRuntimeAccount(
           hostIndex: 0,
           chainId: 'fixture-chain',
-          bindingScope: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          bindingScope:
+              '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           userId: 'user-a',
 
           accountId: 'account-b',
@@ -3352,7 +3562,9 @@ void _runRuntimeSync() {
     );
     fixture.host.access!.complete(
       ChatAccess(
-        realtimeUrl: Uri.parse('wss://chat.example.test/api/citizenserve/chat/realtime'),
+        realtimeUrl: Uri.parse(
+          'wss://chat.example.test/api/citizenserve/chat/realtime',
+        ),
         accessToken: 'synthetic-token',
         expiresAtMillis: DateTime.now().millisecondsSinceEpoch + 300000,
       ),

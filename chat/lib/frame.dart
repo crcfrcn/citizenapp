@@ -1542,9 +1542,11 @@ class MessageAvailable extends $pb.GeneratedMessage {
 class ResolveGroup extends $pb.GeneratedMessage {
   factory ResolveGroup({
     $core.String? conversationId,
+    $core.bool? includeKeyPackages,
   }) {
     final result = create();
     if (conversationId != null) result.conversationId = conversationId;
+    if (includeKeyPackages != null) result.includeKeyPackages = includeKeyPackages;
     return result;
   }
 
@@ -1562,6 +1564,7 @@ class ResolveGroup extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'chat.protocol'),
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'conversationId')
+    ..aOB(2, _omitFieldNames ? '' : 'includeKeyPackages')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1591,16 +1594,27 @@ class ResolveGroup extends $pb.GeneratedMessage {
   $core.bool hasConversationId() => $_has(0);
   @$pb.TagNumber(1)
   void clearConversationId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get includeKeyPackages => $_getBF(1);
+  @$pb.TagNumber(2)
+  set includeKeyPackages($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasIncludeKeyPackages() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearIncludeKeyPackages() => $_clearField(2);
 }
 
 class GroupBinding extends $pb.GeneratedMessage {
   factory GroupBinding({
     $core.String? conversationId,
     $core.List<$core.int>? groupId,
+    KeyPackageBatch? keyPackages,
   }) {
     final result = create();
     if (conversationId != null) result.conversationId = conversationId;
     if (groupId != null) result.groupId = groupId;
+    if (keyPackages != null) result.keyPackages = keyPackages;
     return result;
   }
 
@@ -1620,6 +1634,8 @@ class GroupBinding extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'conversationId')
     ..a<$core.List<$core.int>>(
         2, _omitFieldNames ? '' : 'groupId', $pb.PbFieldType.OY)
+    ..aOM<KeyPackageBatch>(3, _omitFieldNames ? '' : 'keyPackages',
+        subBuilder: KeyPackageBatch.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1658,6 +1674,17 @@ class GroupBinding extends $pb.GeneratedMessage {
   $core.bool hasGroupId() => $_has(1);
   @$pb.TagNumber(2)
   void clearGroupId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  KeyPackageBatch get keyPackages => $_getN(2);
+  @$pb.TagNumber(3)
+  set keyPackages(KeyPackageBatch value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasKeyPackages() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearKeyPackages() => $_clearField(3);
+  @$pb.TagNumber(3)
+  KeyPackageBatch ensureKeyPackages() => $_ensure(2);
 }
 
 /// 服务端仅决定投递次序。客户端用 OpenMLS 校验及合并 Commit、Welcome。 / The server only decides the delivery order. The client uses OpenMLS to verify and merge Commit and Welcome.
