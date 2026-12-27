@@ -541,8 +541,6 @@ void _runRuntimeAuthentication() {
 
 // 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。 / Verify the MLS certification field, the current account generation and do not generate or deliver the old identity after closing.
 
-// 验证MLS证明字段、当前账户代次及关闭后不生成或交付旧身份。 / Verify the MLS certification field, the current account generation and do not generate or deliver the old identity after closing.
-
 // 合同测试锁定 公民聊天 的中性身份、状态清理边界和脱敏错误码。 / Contract test pinned citizen chat's neutral identity, status cleaning boundary and desensitization error code.
 void _runRuntimeIdentity() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -906,8 +904,6 @@ class _AuthenticationHost implements ChatRuntimeFixture {
 
 // 验证聊天单次启动、失败重试及资源停止和实例隔离。 / Verify the chat single start, failure retry and resource stop and instance isolation.
 
-// 验证聊天单次启动、失败重试及资源停止和实例隔离。 / Verify the chat single start, failure retry and resource stop and instance isolation.
-
 void _runRuntimeLifecycle() {
   test('启动调用运行时且并发只建立一次同步，停止关闭全部登记资源', () async {
     final chat = _Runtime();
@@ -1057,8 +1053,6 @@ class _HostRuntimeLifecycle implements ChatRuntimeFixture {
   dynamic noSuchMethod(Invocation invocation) =>
       throw StateError('unexpected host operation');
 }
-
-// 验证真实同步、身份锁、持久确认、前后台及迟到传输回收。 / Verify real synchronization, identity lock, persistent confirmation, front-end and late transmission recovery.
 
 // 验证真实同步、身份锁、持久确认、前后台及迟到传输回收。 / Verify real synchronization, identity lock, persistent confirmation, front-end and late transmission recovery.
 
@@ -2700,11 +2694,13 @@ void _runRuntimeSync() {
     );
   });
 
-  for (final (senderUser, receiverUser, direction) in [
-    ('user-a', 'user-b', 'Android 到 iOS'),
-    ('user-b', 'user-a', 'iOS 到 Android'),
+  for (final (senderUser, receiverUser, direction, voice) in [
+    ('user-a', 'user-b', 'Android 到 iOS', false),
+    ('user-b', 'user-a', 'iOS 到 Android', false),
+    ('user-a', 'user-b', 'Android 到 iOS', true),
+    ('user-b', 'user-a', 'iOS 到 Android', true),
   ]) {
-    test('$direction 缺包仅复核该设备，移除确认后恢复同一份48字节附件', () async {
+    test('$direction 缺包仅复核该设备，移除确认后恢复同一份48字节${voice ? '原语音' : '附件'}', () async {
       final root = await createMlsTestDirectory();
       final sender = await createTestMlsDevice(root, 'sender', cid: senderUser);
       final receiver = await createTestMlsDevice(
@@ -2769,9 +2765,9 @@ void _runRuntimeSync() {
         'Citizen Chat acceptance Q74 / Android to iPhone\n',
       );
       expect(bytes, hasLength(48));
-      final file = await File(
-        '${sender.root.path}/CChat-Q74-file.txt',
-      ).writeAsBytes(bytes);
+      final kind = voice ? ChatMessageKind.audio : ChatMessageKind.file;
+      final name = voice ? 'CChat-original.m4a' : 'CChat-Q74-file.txt';
+      final file = await File('${sender.root.path}/$name').writeAsBytes(bytes);
       final binding = await store.captureBindingFenceToken(
         ChatBinding(
           userId: senderUser,
@@ -2789,11 +2785,12 @@ void _runRuntimeSync() {
         peerUserId: receiverUser,
         conversationId: _conversation,
         media: ChatMediaDraft(
-          kind: ChatMessageKind.file,
-          fileName: 'CChat-Q74-file.txt',
-          contentType: 'text/plain',
+          kind: kind,
+          fileName: name,
+          contentType: voice ? 'audio/mp4' : 'text/plain',
           sourcePath: file.path,
           byteSize: bytes.length,
+          durationMs: voice ? 5000 : null,
         ),
       );
       final logs = <String>[];
@@ -3022,7 +3019,7 @@ void _runRuntimeSync() {
         currentAccountId: receiverHost.account.accountId,
         message: wire,
         messageBytes: wire.writeToBuffer(),
-        messageKind: ChatMessageKind.file,
+        messageKind: kind,
         plaintext: controlPlaintext,
       );
       Future<Map<String, String>> readPageCache() =>
@@ -3040,6 +3037,171 @@ void _runRuntimeSync() {
             conversationId: _conversation,
             controlPlaintext: controlPlaintext,
           );
+      final consumed = File('${receiver.root.path}/consumed-prefix');
+      if (voice) {
+        Future<void> restoreBeforeConsumption() =>
+            receiverRuntime.restoreVoiceAttachment(
+              conversationId: _conversation,
+              messageId: wire.messageId,
+              controlPlaintext: controlPlaintext,
+              source: file,
+            );
+        await expectLater(
+          restoreBeforeConsumption(),
+          throwsA(
+            predicate<Object>(
+              (e) => chatDiagnosticCode(e) == 'attachment_progress_missing',
+            ),
+          ),
+        );
+        await expectLater(
+          receiver.attachment().open(
+            content: control,
+            cipher: cipher,
+            target: consumed,
+            trace: <T>(stage, run) async {
+              if (stage == 'chunks') throw StateError('fixture_stop');
+              return run();
+            },
+          ),
+          throwsStateError,
+        );
+        await expectLater(
+          restoreBeforeConsumption(),
+          throwsA(
+            predicate<Object>(
+              (e) =>
+                  chatDiagnosticCode(e) == 'attachment_voice_prefix_incomplete',
+            ),
+          ),
+        );
+        expect(receiverTransport.downloads, 0);
+        expect(receiverTransport.attachmentAcks, isEmpty);
+      }
+      await receiver.attachment().open(
+        content: control,
+        cipher: cipher,
+        target: consumed,
+      );
+      await consumed.delete();
+      final ownerPath = utf8
+          .encode(receiverUser)
+          .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+          .join();
+      final finalPath = ChatFlow.attachmentCachePath(
+        cacheDirectory: Directory(
+          '${receiver.root.path}/chat/by_user/$ownerPath/attachments',
+        ),
+        conversationId: _conversation,
+        attachmentId: control.attachmentId!,
+        fileName: control.fileName!,
+      );
+      final partial = File('$finalPath.part');
+      await partial.parent.create(recursive: true);
+      await partial.writeAsBytes(List.filled(bytes.length, 0));
+      await expectLater(
+        receive(),
+        throwsA(
+          predicate<Object>(
+            (error) => chatDiagnosticCode(error) == 'attachment_prefix_missing',
+          ),
+        ),
+      );
+      expect(receiverTransport.attachmentAcks, isEmpty);
+      expect(receiverTransport.downloads, 1);
+      if (voice) {
+        final exported = File('${root.path}/exported.m4a');
+        const channel = MethodChannel('citizenapp/chat/media');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'exportVoice');
+          final arguments = call.arguments as Map<Object?, Object?>;
+          expect(arguments['mime'], 'audio/mp4');
+          await File(arguments['path'] as String).copy(exported.path);
+          return true;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        expect(
+          await runtime.exportVoiceAttachment(
+            conversationId: _conversation,
+            messageId: wire.messageId,
+            controlPlaintext: controlPlaintext,
+          ),
+          isTrue,
+        );
+        expect(await exported.readAsBytes(), bytes);
+        final prefixTrace = logs.lastWhere(
+          (line) =>
+              line.contains('stage=receive_prefix ') &&
+              line.contains('code=attachment_prefix_missing'),
+        );
+        final ref = RegExp(
+          r'ref=([a-f0-9]{12})',
+        ).firstMatch(prefixTrace)!.group(1);
+        final timer = Stopwatch()..start();
+        Future<void> restore(File source) =>
+            receiverRuntime.restoreVoiceAttachment(
+              conversationId: _conversation,
+              messageId: wire.messageId,
+              controlPlaintext: controlPlaintext,
+              source: source,
+            );
+        await expectLater(
+          restore(partial),
+          throwsA(
+            predicate<Object>(
+              (e) => chatDiagnosticCode(e) == 'attachment_voice_copy_mismatch',
+            ),
+          ),
+        );
+        expect(await File(finalPath).exists(), isFalse);
+        expect(receiverTransport.attachmentAcks, isEmpty);
+        // 仅凭已经归档的前缀恢复，连原密文都不必再次下载。
+        final tmp = Directory(
+          '${receiver.root.path}/chat/by_user/$ownerPath/attachments/.tmp',
+        );
+        final localCipher = (await tmp.list().toList()).singleWhere(
+          (value) => value.path.endsWith('.download'),
+        );
+        await localCipher.delete();
+        final recovered = restore(exported);
+        if (partialBatch) {
+          await expectLater(
+            recovered,
+            throwsA(
+              predicate<Object>((e) => chatDiagnosticCode(e) == 'forbidden'),
+            ),
+          );
+        } else {
+          while (ackAttempts == 0 &&
+              timer.elapsed < const Duration(seconds: 3)) {
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
+        }
+        expect(await File(finalPath).readAsBytes(), bytes);
+        expect(receiverTransport.attachmentAcks, isEmpty);
+        releaseReceipt.complete();
+        if (partialBatch) {
+          await restore(exported);
+        } else {
+          await recovered;
+        }
+        final ack = (owner: senderUser, id: control.attachmentId!);
+        expect(receiverTransport.attachmentAcks, [ack]);
+        await restore(exported);
+        expect(receiverTransport.attachmentAcks, [ack, ack]);
+        expect(receiverTransport.downloads, 1);
+        expect((await readPageCache()).keys, [control.attachmentId]);
+        stdout.writeln(
+          'voice_recovery direction=$direction elapsed_us=${timer.elapsedMicroseconds} '
+          'ref=$ref downloads=${receiverTransport.downloads} acks=${receiverTransport.attachmentAcks.length} '
+          'first=attachment_prefix_missing wrong_copy=attachment_voice_copy_mismatch '
+          'first_ack=${partialBatch ? 'forbidden' : 'ok'} last=ok',
+        );
+        return;
+      }
+      await partial.writeAsBytes(bytes, flush: true);
       Future<void> waitReceipts(int count) async {
         final timer = Stopwatch()..start();
         while (logs
@@ -3602,6 +3764,56 @@ void _runRuntimeSync() {
   });
 }
 
+final class _UploadMarkerReads extends IOOverrides {
+  int present = 0;
+  int absent = 0;
+
+  @override
+  File createFile(String path) {
+    final file = super.createFile(path);
+    return path.endsWith('.cipher.uploaded')
+        ? _CountedUploadMarker(file, this)
+        : file;
+  }
+}
+
+class _CountedUploadMarker implements File {
+  _CountedUploadMarker(this.file, this.reads);
+  final File file;
+  final _UploadMarkerReads reads;
+
+  @override
+  Future<bool> exists() async {
+    final found = await file.exists();
+    if (found) {
+      reads.present++;
+    } else {
+      reads.absent++;
+    }
+    return found;
+  }
+
+  @override
+  Future<File> writeAsString(
+    String contents, {
+    FileMode mode = FileMode.write,
+    Encoding encoding = utf8,
+    bool flush = false,
+  }) => file.writeAsString(
+    contents,
+    mode: mode,
+    encoding: encoding,
+    flush: flush,
+  );
+
+  @override
+  Future<FileSystemEntity> delete({bool recursive = false}) =>
+      file.delete(recursive: recursive);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void _runLatencyMatrix() {
   TestWidgetsFlutterBinding.ensureInitialized();
   useIsolatedIsar();
@@ -3609,7 +3821,7 @@ void _runLatencyMatrix() {
 
   for (final reverse in [false, true]) {
     final direction = reverse ? 'iOS->Android' : 'Android->iOS';
-    test('隔离双向逐条时效 $direction 七类各十条', () async {
+    Future<void> runMatrix(_UploadMarkerReads reads) async {
       final root = await createMlsTestDirectory();
       final senderUser = reverse ? 'user-b' : 'user-a';
       final receiverUser = reverse ? 'user-a' : 'user-b';
@@ -3674,6 +3886,8 @@ void _runLatencyMatrix() {
       late _TransportRuntimeSync sendTransport, recvTransport;
       late List<int> ciphertext;
       late Completer<String> accepted;
+      final voiceDownloads = <String>[];
+      var interruptVoice = false;
       final outbound = open(sender, senderUser, sendStore, (value) {
         sendTransport = value
           ..remotePackages = [receiverPackage]
@@ -3702,6 +3916,15 @@ void _runLatencyMatrix() {
           ..acceptDownload = (path, size, digest) async {
             expect(ciphertext, hasLength(size));
             expect(sha256.convert(ciphertext).toString(), digest);
+            if (interruptVoice) {
+              voiceDownloads.add(path.path);
+              if (voiceDownloads.length == 1) {
+                // 模拟应用退出时留下的同 ID 截断密文。
+                await path.writeAsBytes(ciphertext.sublist(0, size - 1));
+                expect(value.attachmentAcks, isEmpty);
+                return;
+              }
+            }
             await path.writeAsBytes(ciphertext);
           };
       });
@@ -3709,8 +3932,11 @@ void _runLatencyMatrix() {
       addTearDown(inbound.close);
       await outbound.ensureReady('account-$senderUser');
       await inbound.ensureReady('account-$receiverUser');
+      final stopSend = await outbound.startRealtimeSync(onNotice: () async {});
       final stop = await inbound.startRealtimeSync(onNotice: () async {});
+      expect(stopSend, isNotNull);
       expect(stop, isNotNull);
+      addTearDown(stopSend!);
       addTearDown(stop!);
 
       final types = [
@@ -3723,8 +3949,10 @@ void _runLatencyMatrix() {
         ('video', ChatMessageKind.video, 'video/mp4'),
       ];
       final opened = <String>{};
+      late int verifiedResolutions;
       for (final (name, kind, mime) in types) {
         for (var i = 0; i < 10; i++) {
+          interruptVoice = name == 'audio' && i == 0;
           final bytes = List<int>.generate(48, (offset) => (offset + i) % 256);
           final file = await File(
             '${sender.root.path}/$name-$i',
@@ -3780,6 +4008,16 @@ void _runLatencyMatrix() {
             (row) => row.messageId == wireId,
           );
           final content = ChatPayloadCodec.decode(received.plaintext!);
+          if (name == 'text' && i == 0) {
+            expect(sendTransport.combinedResolutions, 1);
+            verifiedResolutions = sendTransport.resolutions;
+            expect(verifiedResolutions, 1);
+          }
+          if (kind == null) {
+            expect(sendTransport.combinedResolutions, 1);
+            expect(sendTransport.resolutions, verifiedResolutions);
+            expect(sendTransport.submittedCommits, isEmpty);
+          }
           expect(
             content.kind,
             kind ??
@@ -3806,6 +4044,29 @@ void _runLatencyMatrix() {
               );
               await Future<void>.delayed(const Duration(milliseconds: 10));
             }
+            if (interruptVoice) {
+              expect(voiceDownloads, hasLength(2));
+              expect(voiceDownloads.toSet(), hasLength(1));
+              final attachmentRef = sha256
+                  .convert(utf8.encode(id))
+                  .toString()
+                  .substring(0, 12);
+              expect(
+                recentChatTiming(),
+                contains(
+                  matches(
+                    'stage=attachment_receive_cipher ref=$attachmentRef .*'
+                    'code=attachment_cipher_mismatch',
+                  ),
+                ),
+              );
+              expect(
+                recentChatTiming(),
+                contains(
+                  matches('stage=attachment_receive_cache ref=$attachmentRef '),
+                ),
+              );
+            }
           }
           expect(
             elapsed.elapsed <= deadline,
@@ -3823,13 +4084,27 @@ void _runLatencyMatrix() {
         }
       }
       expect(sendTransport.uploads, 40);
-      expect(recvTransport.downloads, 40);
+      expect(sendTransport.realtimeConnects, 1);
+      expect(recvTransport.downloads, 41);
       final ackDeadline = Stopwatch()..start();
       while (recvTransport.attachmentAcks.length < 40 &&
           ackDeadline.elapsed < const Duration(seconds: 2)) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       expect(recvTransport.attachmentAcks.map((ack) => ack.id).toSet(), opened);
+      expect(recvTransport.attachmentAcks, hasLength(40));
+      expect(reads.absent, 40, reason: '每个原附件只检查一次缺少上传标记');
+      expect(reads.present, 40, reason: '每个原附件只检查一次已有上传标记');
+      debugPrintSynchronously(
+        'upload_marker direction=$direction absent=${reads.absent} '
+        'present=${reads.present} uploads=${sendTransport.uploads} '
+        'acks=${recvTransport.attachmentAcks.length}',
+      );
+    }
+
+    test('隔离双向逐条时效 $direction 七类各十条', () {
+      final reads = _UploadMarkerReads();
+      return IOOverrides.runWithIOOverrides(() => runMatrix(reads), reads);
     }, timeout: const Timeout(Duration(minutes: 4)));
   }
 }

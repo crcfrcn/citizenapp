@@ -470,6 +470,14 @@ final class ChatAttachmentPlatform {
 
   static const MethodChannel _channel = MethodChannel('citizenapp/chat/media');
 
+  Future<bool> exportVoice(File source, String mime) async {
+    return await _channel.invokeMethod<bool>('exportVoice', {
+          'path': source.path,
+          'mime': mime,
+        }) ??
+        false;
+  }
+
   Future<ChatPickedFile?> pickFile({required int maxBytes}) async {
     if (maxBytes <= 0 || maxBytes > 0x7fffffffffffffff) {
       throw const FormatException('文件选择上限无效');
@@ -1246,11 +1254,13 @@ class VoiceMessagePlayer extends StatefulWidget {
     required this.message,
     required this.isSentByMe,
     required this.onRequestDownload,
+    this.onFileAction,
   });
 
   final AudioMessage message;
   final bool isSentByMe;
   final Future<void> Function() onRequestDownload;
+  final VoidCallback? onFileAction;
 
   @override
   State<VoiceMessagePlayer> createState() => _VoiceMessagePlayerState();
@@ -1350,6 +1360,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
         key: ValueKey('chat-audio-${widget.message.id}'),
         borderRadius: BorderRadius.circular(AppLayout.scaled(context, 18)),
         onTap: _handleTap,
+        onLongPress: widget.onFileAction,
         child: Container(
           width: AppLayout.scaled(
             context,
@@ -1613,6 +1624,13 @@ class MlsAttachmentDescriptor {
   final String cipherSha256;
 }
 
+typedef MlsAttachmentTrace =
+    Future<T> Function<T>(String stage, Future<T> Function() action);
+
+class MlsAttachmentCipherMismatch extends FormatException {
+  const MlsAttachmentCipherMismatch() : super('附件原密文摘要错误');
+}
+
 /// 每文件独立MLS组，复用同一设备签名身份；块不推进普通聊天发送链。 / Each file is independent of the MLS group, and the signature identity of the same device is reused; the block does not promote the ordinary chat sending chain.
 /// 状态与原结果先提交，原文件字节flush后才归档当前块，最多一块常驻。 / The status and the original result are submitted first, and the current block will be archived after the original file byte flush, and the maximum is one permanent.
 class MlsAttachment {
@@ -1683,6 +1701,27 @@ class MlsAttachment {
 
   static Future<String> digest(File file) async =>
       (await hash.sha256.bind(file.openRead()).first).toString();
+
+  Future<void> verifyRestoredVoice(
+    ChatContent content,
+    File protectedFile,
+  ) async {
+    final progress = await _action('attachment_progress', {
+      'group_id': content.attachmentGroupId!,
+    });
+    if (progress['direction'] != 'receive' ||
+        progress['sender_member_identity'] != content.senderIdentity ||
+        progress['plain_sha256'] != content.plainSha256 ||
+        progress['cipher_sha256'] != content.cipherSha256 ||
+        progress['byte_size'] != content.byteSize ||
+        progress['chunk_count'] != content.attachmentChunkCount ||
+        progress['next_chunk'] != content.attachmentChunkCount ||
+        progress['durable_bytes'] != content.byteSize) {
+      throw StateError('MLS附件已确认前缀不完整');
+    }
+    await _verifyPrefix(protectedFile, progress, framed: false);
+  }
+
   static String _chain(String previous, List<int> bytes) =>
       hash.sha256.convert([...utf8.encode(previous), ...bytes]).toString();
 
@@ -1930,115 +1969,135 @@ class MlsAttachment {
     required ChatContent content,
     required File cipher,
     required File target,
+    MlsAttachmentTrace? trace,
   }) async {
-    ChatPayloadCodec.encode(content);
-    await requireCurrent();
-    await _path(target);
+    Future<T> phase<T>(String stage, Future<T> Function() action) =>
+        trace == null ? action() : trace<T>(stage, action);
+
+    await phase('input', () async {
+      ChatPayloadCodec.encode(content);
+      await requireCurrent();
+      await _path(target);
+    });
     final group = content.attachmentGroupId!;
     final count = content.attachmentChunkCount!;
     final size = content.byteSize!;
-    if (await cipher.length() != content.cipherByteSize ||
-        await digest(cipher) != content.cipherSha256) {
-      throw const FormatException('附件原密文摘要错误');
-    }
-    final encodedWelcome = content.attachmentWelcome!;
-    final welcomeBytes = base64Url.decode(
-      encodedWelcome.padRight((encodedWelcome.length + 3) ~/ 4 * 4, '='),
-    );
-    var progress = await _action('begin_attachment', {
-      'cipher_byte_size': content.cipherByteSize!,
-      'cipher_sha256': content.cipherSha256!,
-      'welcome_sha256': hash.sha256.convert(welcomeBytes).toString(),
-      'group_id': group,
-      'direction': 'receive',
-      'chunk_count': count,
-      'byte_size': size,
-      'plain_sha256': content.plainSha256!,
-      'sender_member_identity': content.senderIdentity!,
-      'member_identities': content.attachmentMemberIdentities!,
-    });
-    if (progress['terminal'] == true) throw StateError('附件接收链已终结，不能重新入组');
-    final id = '$group:welcome';
-    final saved = await crypto.pendingMessageResults(id);
-    if (saved.isEmpty) {
-      final bytes = welcomeBytes;
-      final joined = await crypto.withMessage(
-        id,
-        () => crypto.groupProcess(
-          MlsWireMessage(
-            conversationId: group,
-            wireBytes: bytes,
-            messageKind: MlsMessageKind.welcome,
-          ),
-        ),
-      );
-      if (!joined.isApplied ||
-          joined.kind != GroupInboundKind.welcome ||
-          joined.senderMemberIdentity != content.senderIdentity ||
-          jsonEncode([...joined.memberIdentities!]..sort()) !=
-              jsonEncode(content.attachmentMemberIdentities)) {
-        throw StateError('附件Welcome合同不一致');
+    await phase('cipher', () async {
+      if (await cipher.length() != content.cipherByteSize ||
+          await digest(cipher) != content.cipherSha256) {
+        throw const MlsAttachmentCipherMismatch();
       }
-    }
-    await crypto.acknowledgeMessage(id);
-    final state = await crypto.groupState(group);
-    if (state.epoch != 1 ||
-        jsonEncode([...state.memberIdentities]..sort()) !=
-            jsonEncode(content.attachmentMemberIdentities)) {
-      throw StateError('附件当前MLS名册不一致');
-    }
-    await _verifyPrefix(target, progress, framed: false);
-    final input = await cipher.open();
-    try {
-      for (var index = 0; index < count; index++) {
-        await Future<void>.delayed(Duration.zero);
-        await requireCurrent();
-        final wire = await _readFrame(input);
-        if (index < (progress['next_chunk'] as int)) continue;
-        final decoded = await crypto.withMessage(
-          chunkMessageId(group, index),
+    });
+    final (initial, welcomeBytes) = await phase('progress', () async {
+      final encodedWelcome = content.attachmentWelcome!;
+      final welcomeBytes = base64Url.decode(
+        encodedWelcome.padRight((encodedWelcome.length + 3) ~/ 4 * 4, '='),
+      );
+      final result = await _action('begin_attachment', {
+        'cipher_byte_size': content.cipherByteSize!,
+        'cipher_sha256': content.cipherSha256!,
+        'welcome_sha256': hash.sha256.convert(welcomeBytes).toString(),
+        'group_id': group,
+        'direction': 'receive',
+        'chunk_count': count,
+        'byte_size': size,
+        'plain_sha256': content.plainSha256!,
+        'sender_member_identity': content.senderIdentity!,
+        'member_identities': content.attachmentMemberIdentities!,
+      });
+      if (result['terminal'] == true) throw StateError('附件接收链已终结，不能重新入组');
+      return (result, welcomeBytes);
+    });
+    var progress = initial;
+    await phase('welcome', () async {
+      final id = '$group:welcome';
+      final saved = await crypto.pendingMessageResults(id);
+      if (saved.isEmpty) {
+        final bytes = welcomeBytes;
+        final joined = await crypto.withMessage(
+          id,
           () => crypto.groupProcess(
             MlsWireMessage(
               conversationId: group,
-              wireBytes: wire,
-              messageKind: MlsMessageKind.application,
+              wireBytes: bytes,
+              messageKind: MlsMessageKind.welcome,
             ),
           ),
         );
-        if (!decoded.isApplied ||
-            decoded.kind != GroupInboundKind.application ||
-            decoded.senderMemberIdentity != content.senderIdentity ||
-            decoded.groupEpoch != 1 ||
-            decoded.plaintext == null) {
-          throw StateError('附件实际MLS块无效');
+        if (!joined.isApplied ||
+            joined.kind != GroupInboundKind.welcome ||
+            joined.senderMemberIdentity != content.senderIdentity ||
+            jsonEncode([...joined.memberIdentities!]..sort()) !=
+                jsonEncode(content.attachmentMemberIdentities)) {
+          throw StateError('附件Welcome合同不一致');
         }
-        final plain = _decodeChunk(
-          decoded.plaintext!,
-          group,
-          content.attachmentId!,
-          content.senderIdentity!,
-          index,
-          count,
-          size,
-        );
-        if (wire.length + 4 > plain.length + frameOverhead) {
-          throw const FormatException('附件块开销越界');
+      }
+      await crypto.acknowledgeMessage(id);
+    });
+    await phase('roster', () async {
+      final state = await crypto.groupState(group);
+      if (state.epoch != 1 ||
+          jsonEncode([...state.memberIdentities]..sort()) !=
+              jsonEncode(content.attachmentMemberIdentities)) {
+        throw StateError('附件当前MLS名册不一致');
+      }
+    });
+    await phase('prefix', () => _verifyPrefix(target, progress, framed: false));
+    await phase('chunks', () async {
+      final input = await cipher.open();
+      try {
+        for (var index = 0; index < count; index++) {
+          await Future<void>.delayed(Duration.zero);
+          await requireCurrent();
+          final wire = await _readFrame(input);
+          if (index < (progress['next_chunk'] as int)) continue;
+          final decoded = await crypto.withMessage(
+            chunkMessageId(group, index),
+            () => crypto.groupProcess(
+              MlsWireMessage(
+                conversationId: group,
+                wireBytes: wire,
+                messageKind: MlsMessageKind.application,
+              ),
+            ),
+          );
+          if (!decoded.isApplied ||
+              decoded.kind != GroupInboundKind.application ||
+              decoded.senderMemberIdentity != content.senderIdentity ||
+              decoded.groupEpoch != 1 ||
+              decoded.plaintext == null) {
+            throw StateError('附件实际MLS块无效');
+          }
+          final plain = _decodeChunk(
+            decoded.plaintext!,
+            group,
+            content.attachmentId!,
+            content.senderIdentity!,
+            index,
+            count,
+            size,
+          );
+          if (wire.length + 4 > plain.length + frameOverhead) {
+            throw const FormatException('附件块开销越界');
+          }
+          progress = await _persistChunk(target, progress, index, plain);
+          plain.fillRange(0, plain.length, 0);
+          decoded.plaintext!.fillRange(0, decoded.plaintext!.length, 0);
         }
-        progress = await _persistChunk(target, progress, index, plain);
-        plain.fillRange(0, plain.length, 0);
-        decoded.plaintext!.fillRange(0, decoded.plaintext!.length, 0);
+        if (await input.position() != await input.length()) {
+          throw const FormatException('附件存在多余帧');
+        }
+      } finally {
+        await input.close();
       }
-      if (await input.position() != await input.length()) {
-        throw const FormatException('附件存在多余帧');
+    });
+    await phase('plain', () async {
+      if (await target.length() != size ||
+          await digest(target) != content.plainSha256) {
+        throw const FormatException('附件明文摘要错误');
       }
-    } finally {
-      await input.close();
-    }
-    if (await target.length() != size ||
-        await digest(target) != content.plainSha256) {
-      throw const FormatException('附件明文摘要错误');
-    }
-    await requireCurrent();
+      await requireCurrent();
+    });
     // 调用方在最终缓存系统保护提交之后才调用finish，不在此处提前删除接收组。 / The caller only calls finish after the final cache system protection submission, and does not delete the receiving group in advance here.
     return target;
   }

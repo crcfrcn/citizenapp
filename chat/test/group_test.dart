@@ -947,8 +947,6 @@ void _runGroupPage() {
 
 // 以模拟群密码学和真实Isar验证名册、投递和群控制权限。 / Use simulated group cryptography and real Isar to verify the roster, delivery and group control permissions.
 
-// 以模拟群密码学和真实Isar验证名册、投递和群控制权限。 / Use simulated group cryptography and real Isar to verify the roster, delivery and group control permissions.
-
 const _ownerUserId = 'CN220-CTZN2-100000001-2026';
 const _accountA =
     '0x3333333333333333333333333333333333333333333333333333333333333333';
@@ -1681,7 +1679,7 @@ void _runRuntimeGroup() {
         groupId: 'grp:$_userA:nm',
         senderUserId: _userA,
         senderDeviceId: 'devA',
-        content: mediaContent(200 * 1024 * 1024),
+        payload: ChatPayload.encode(mediaContent(200 * 1024 * 1024)),
         onApplicationStored: () async => events.add('stored'),
       );
 

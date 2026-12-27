@@ -160,6 +160,20 @@ final class ChatContent {
   }
 }
 
+/// 将已校验的内容与它的编码正文一起传给加密和持久化。
+final class ChatPayload {
+  const ChatPayload._(this.wire, this.content);
+
+  factory ChatPayload.decode(String wire) =>
+      ChatPayload._(wire, ChatPayloadCodec.decode(wire));
+
+  factory ChatPayload.encode(ChatContent content) =>
+      ChatPayload._(ChatPayloadCodec.encode(content), content);
+
+  final String wire;
+  final ChatContent content;
+}
+
 /// 基础内容和媒体Protobuf载荷共用的规范base64url线上表示。 / One canonical base64url wire target for basic and media protobuf payloads.
 final class ChatPayloadCodec {
   const ChatPayloadCodec._();
@@ -218,13 +232,15 @@ final class ChatPayloadCodec {
   static ChatContent decode(String encoded) {
     final bytes = _decodeWire(encoded);
     try {
-      return _fromBasic(BasicContentCodec.decode(bytes));
+      // BasicPayload 和 MediaPayload 的外层字段号互斥。
+      final field = CodedBufferReader(bytes).readTag() >>> 3;
+      return switch (field) {
+        >= 1 && <= 4 => _fromBasic(BasicContentCodec.decode(bytes)),
+        >= 16 && <= 19 => _fromMedia(MediaContentCodec.decode(bytes)),
+        _ => throw const FormatException('invalid chat payload'),
+      };
     } on Object {
-      try {
-        return _fromMedia(MediaContentCodec.decode(bytes));
-      } on Object {
-        throw const FormatException('invalid chat payload');
-      }
+      throw const FormatException('invalid chat payload');
     }
   }
 
@@ -932,10 +948,6 @@ typedef ChatMediaLocalCommitNotifier = Future<void> Function();
 typedef ChatIncomingContentHandler =
     Future<void> Function(EncryptedMessage message, ChatContent content);
 
-typedef ChatTraceSink = void Function(String message);
-
-void discardChatTrace(String message) {}
-
 final _chatTimingRows = <({int ms, String text})>[];
 const _chatTimingLifetime = Duration(minutes: 15);
 
@@ -968,6 +980,7 @@ void chatMessageTrace(
       : 'operation_failed';
   final duration = elapsedMicros == null ? '' : ' elapsed_us=$elapsedMicros';
   if (const {
+        'pending_start',
         'pending_ready',
         'session_prepare_start',
         'session_prepare_end',
@@ -992,43 +1005,13 @@ void chatMessageTrace(
       // 页面只展示耗时和脱敏引用，错误分类留给日志。
       text:
           'ms=$ms stage=$stage ref=$ref$duration$links'
-          '${stage.startsWith('attachment_') && safe != 'ok' ? ' code=$safe' : ''}',
+          '${(stage.startsWith('attachment_') || stage.startsWith('pending_')) && safe != 'ok' ? ' code=$safe' : ''}',
     ));
   }
   debugPrint(
     '[ChatMessage] side=app stage=$stage ref=$ref code=$safe '
     'ms=$ms$duration$links',
   );
-}
-
-/// 本轮 USB 验收只记录预定测试编号和阶段时间，不输出消息正文或身份。
-final class ChatUsbTiming {
-  static final _probe = RegExp(r'^775925([12])(0[1-9]|[12][0-9]|30)$');
-  static final _expires = DateTime.utc(2026, 12, 7, 12);
-  static final _outgoing = <String, String>{};
-
-  static String? code(String? text) {
-    if (text == null || !DateTime.now().isBefore(_expires)) return null;
-    return _probe.firstMatch(text)?.group(0)?.substring(6);
-  }
-
-  static void record(String? code, String stage, {String? result}) {
-    if (code == null || !DateTime.now().isBefore(_expires)) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    debugPrint(
-      'ChatUsb batch=775925 code=$code stage=$stage ms=$now'
-      '${result == null ? '' : ' result=$result'}',
-    );
-  }
-
-  static void queued(String? code, String messageId) {
-    if (code == null) return;
-    if (_outgoing.length >= 256) _outgoing.remove(_outgoing.keys.first);
-    _outgoing[messageId] = code;
-    record(code, 'encrypted');
-  }
-
-  static String? wireCode(String messageId) => _outgoing[messageId];
 }
 
 final class _DirectWireTarget {
@@ -1076,8 +1059,6 @@ class ChatFlow<TBindingToken> {
     this.deliveryScheduler,
     this.onQueued,
     this.afterIncomingStore,
-    this.mediaLimits = const ChatMediaLimits(),
-    this.trace = discardChatTrace,
   }) : _crypto = crypto,
        _store = store,
        _deliverer = deliverer,
@@ -1097,83 +1078,27 @@ class ChatFlow<TBindingToken> {
 
   /// 应用消息已经安全落库后的独立后置任务。附件下载失败不得撤销消息或阻塞邮箱 ACK。 / An independent follow-up task after the application message is safely persisted. Attachment download failures must not undo the message or block mailbox ACKs.
   final ChatIncomingContentHandler? afterIncomingStore;
-  final ChatMediaLimits mediaLimits;
-  final ChatTraceSink trace;
 
-  Future<List<ChatDeliveryResult>> sendText({
+  /// 用同一份载荷加密和落盘。媒体控制由 Runtime 确认原附件已上传。
+  Future<List<ChatDeliveryResult>> sendPayload({
     required String conversationId,
     required String senderUserId,
-    required String recipientUserId,
     required String senderDeviceId,
-    required String text,
-    String? pendingLocalMessageId,
-    int? createdAtMillis,
-  }) => _sendBasic(
-    conversationId: conversationId,
-    senderUserId: senderUserId,
-    recipientUserId: recipientUserId,
-    senderDeviceId: senderDeviceId,
-    content: ChatContent.text(text),
-    pendingLocalMessageId: pendingLocalMessageId,
-    createdAtMillis: createdAtMillis,
-  );
-
-  /// 发送内置贴纸：只走控制消息(几十字节)，不经 WebRTC、不落缓存。 / Send built-in stickers: only control messages (tens of bytes), without going through WebRTC, without cache.
-  Future<List<ChatDeliveryResult>> sendSticker({
-    required String conversationId,
-    required String senderUserId,
-    required String recipientUserId,
-    required String senderDeviceId,
-    required String packId,
-    required String stickerId,
-    String? pendingLocalMessageId,
-    int? createdAtMillis,
-  }) => _sendBasic(
-    conversationId: conversationId,
-    senderUserId: senderUserId,
-    recipientUserId: recipientUserId,
-    senderDeviceId: senderDeviceId,
-    content: ChatContent.sticker(packId: packId, stickerId: stickerId),
-    pendingLocalMessageId: pendingLocalMessageId,
-    createdAtMillis: createdAtMillis,
-  );
-
-  Future<List<ChatDeliveryResult>> sendTransfer({
-    required String conversationId,
-    required String senderUserId,
-    required String recipientUserId,
-    required String senderDeviceId,
-    required WalletTransferReference transfer,
-    required String pendingLocalMessageId,
-    required int createdAtMillis,
-  }) => _sendBasic(
-    conversationId: conversationId,
-    senderUserId: senderUserId,
-    recipientUserId: recipientUserId,
-    senderDeviceId: senderDeviceId,
-    content: ChatContent.transfer(transfer),
-    pendingLocalMessageId: pendingLocalMessageId,
-    createdAtMillis: createdAtMillis,
-  );
-
-  Future<List<ChatDeliveryResult>> _sendBasic({
-    required String conversationId,
-    required String senderUserId,
-    required String recipientUserId,
-    required String senderDeviceId,
-    required ChatContent content,
+    required ChatPayload payload,
     String? pendingLocalMessageId,
     int? createdAtMillis,
   }) async {
+    final content = payload.content;
     final now = createdAtMillis ?? DateTime.now().millisecondsSinceEpoch;
-    final payload = ChatPayloadCodec.encode(content);
+    final nativeId = pendingLocalMessageId ?? '$conversationId:$now';
     final outbound = await _crypto.withMessage(
-      pendingLocalMessageId ?? '$conversationId:$now',
+      nativeId,
       () => _createApplicationOutbound(
         conversationId: conversationId,
         senderDeviceId: senderDeviceId,
-        plaintext: utf8.encode(payload),
-        messageId: pendingLocalMessageId ?? '$conversationId:$now',
+        plaintext: utf8.encode(payload.wire),
+        messageId: nativeId,
+        media: content.isMedia ? content : null,
         traceEncryption:
             content.kind == ChatMessageKind.text ||
             content.kind == ChatMessageKind.sticker,
@@ -1183,50 +1108,8 @@ class ChatFlow<TBindingToken> {
       outbound: outbound,
       conversationId: conversationId,
       senderUserId: senderUserId,
-      recipientUserId: recipientUserId,
       senderDeviceId: senderDeviceId,
       nowMillis: now,
-      messageKind: content.kind,
-      payload: payload,
-      pendingLocalMessageId: pendingLocalMessageId,
-    );
-  }
-
-  /// R2完成后发送唯一MLS附件描述；不携带应用密钥。 / After R2 is completed, send a unique MLS attachment description; do not bring the application key.
-  Future<List<ChatDeliveryResult>> sendMediaControl({
-    required String conversationId,
-    required String senderUserId,
-    required String recipientUserId,
-    required String senderDeviceId,
-    required ChatContent media,
-    String? pendingLocalMessageId,
-    int? createdAtMillis,
-  }) async {
-    // 已上传附件只校验控制消息本身，上传前的额度由 Runtime 核验。
-    final byteSize = media.byteSize;
-    if (!media.isMedia || byteSize == null || byteSize <= 0) {
-      throw ArgumentError.value(media.kind, 'media', '附件控制消息无效');
-    }
-    final now = createdAtMillis ?? DateTime.now().millisecondsSinceEpoch;
-    final payload = ChatPayloadCodec.encode(media);
-    final outbound = await _crypto.withMessage(
-      pendingLocalMessageId ?? '$conversationId:$now',
-      () => _createApplicationOutbound(
-        conversationId: conversationId,
-        media: media,
-        senderDeviceId: senderDeviceId,
-        plaintext: utf8.encode(payload),
-        messageId: pendingLocalMessageId ?? '$conversationId:$now',
-      ),
-    );
-    return _deliverOutbound(
-      outbound: outbound,
-      conversationId: conversationId,
-      senderUserId: senderUserId,
-      recipientUserId: recipientUserId,
-      senderDeviceId: senderDeviceId,
-      nowMillis: now,
-      messageKind: media.kind,
       payload: payload,
       pendingLocalMessageId: pendingLocalMessageId,
     );
@@ -1237,18 +1120,13 @@ class ChatFlow<TBindingToken> {
     required List<_DirectWireTarget> outbound,
     required String conversationId,
     required String senderUserId,
-    required String recipientUserId,
     required String senderDeviceId,
     required int nowMillis,
-    required ChatMessageKind messageKind,
-    required String payload,
-    ChatMediaLocalCommitNotifier? onApplicationStored,
+    required ChatPayload payload,
     String? pendingLocalMessageId,
   }) async {
+    final messageKind = payload.content.kind;
     final queued = <({EncryptedMessage message, List<int> messageBytes})>[];
-    final timingCode = messageKind == ChatMessageKind.text
-        ? ChatUsbTiming.code(ChatPayloadCodec.decode(payload).text)
-        : null;
     var applicationStored = false;
     var index = 0;
     for (final target in outbound) {
@@ -1279,7 +1157,8 @@ class ChatFlow<TBindingToken> {
           recipientUserId: target.recipient.userId,
           messageKind: messageKind,
           deliveryState: ChatMessageDeliveryState.queued,
-          plaintext: payload,
+          plaintext: payload.wire,
+          parsed: payload,
           pendingLocalMessageId: pendingLocalMessageId,
         );
         applicationStored = true;
@@ -1293,7 +1172,6 @@ class ChatFlow<TBindingToken> {
         );
       }
       queued.add((message: message, messageBytes: messageBytes));
-      ChatUsbTiming.queued(timingCode, message.messageId);
       if (messageKind == ChatMessageKind.text) {
         chatMessageTrace(
           message.messageId,
@@ -1304,10 +1182,6 @@ class ChatFlow<TBindingToken> {
       }
       index += 1;
     }
-    if (applicationStored) {
-      await onApplicationStored?.call();
-    }
-
     await _crypto.acknowledgeMessage(
       pendingLocalMessageId ?? '$conversationId:$nowMillis',
     );
@@ -1353,11 +1227,6 @@ class ChatFlow<TBindingToken> {
           state: result.state,
           errorMessage: result.errorMessage,
         );
-        trace(
-          '[ChatTrace] message.delivery id=${item.message.messageId} '
-          'state=${result.state.name} '
-          'code=${result.errorMessage ?? '-'}',
-        );
         results.add(result);
       }
       return results;
@@ -1380,10 +1249,6 @@ class ChatFlow<TBindingToken> {
     bool replayPending = true,
   }) async {
     final message = EncryptedMessage.fromBuffer(messageBytes);
-    trace(
-      '[ChatTrace] message.incoming id=${message.messageId} '
-      'sender=${message.senderUserId}',
-    );
     final wireMessage = mlsWireMessageFromEncryptedMessage(message);
     try {
       final inbound = await _crypto.withMessage(
@@ -1445,10 +1310,6 @@ class ChatFlow<TBindingToken> {
       }
       final plaintext = utf8.decode(inbound.plaintext ?? const []);
       final content = ChatPayloadCodec.decode(plaintext);
-      final timingCode = content.kind == ChatMessageKind.text
-          ? ChatUsbTiming.code(content.text)
-          : null;
-      ChatUsbTiming.record(timingCode, 'decrypted');
       if (content.kind == ChatMessageKind.transfer &&
           inbound.senderMemberIdentity !=
               '${message.senderUserId}:${message.senderDeviceId}') {
@@ -1469,7 +1330,6 @@ class ChatFlow<TBindingToken> {
         messageKind: content.kind,
         plaintext: plaintext,
       );
-      ChatUsbTiming.record(timingCode, 'received');
       if (content.kind == ChatMessageKind.text) {
         chatMessageTrace(message.messageId, 'stored', 'ok');
       }
@@ -1480,9 +1340,10 @@ class ChatFlow<TBindingToken> {
         unawaited(
           postStore.catchError((Object error) {
             // 附件是消息落库后的独立资源；失败只保留附件待重试，不能反向毒化邮箱。 / Attachments are independent resources processed after message persistence. On failure, leave only the attachment pending for retry; never poison mailbox processing.
-            trace(
-              '[ChatTrace] attachment.receive_deferred_failed '
-              'id=${message.messageId} code=${_safeTraceError(error)}',
+            chatMessageTrace(
+              message.messageId,
+              'attachment_receive_deferred_failed',
+              _safeTraceError(error),
             );
           }),
         );
@@ -1681,8 +1542,7 @@ class ChatFlow<TBindingToken> {
 
   /// 门③:接收端把落盘的临时文件收入缓存前的**落盘二次门控**。 / Door 3: The receiving end caches the temporary documents of the disk into the **second gate control** of the disk.
   ///
-  /// 大小超出该 mime 上限 → 删临时、返回 null(不入缓存,纵深防御,即便传输层门② / The size exceeds the upper limit of the mime → delete temporarily, return null (not into the cache, deep defense, even if the transmission layer gate 2
-  /// 被绕过);否则把临时文件移入缓存并返回句柄。cacheDirectory 注入以便单测。 / Bypassed); otherwise, move the temporary file into the cache and return the handle. cacheDirectory is injected for single testing.
+  /// 保留 MLS 已确认的暂存前缀。调用方核验最终缓存后负责清理。
   static Future<ChatDownloadedAttachment?> acceptReceivedMediaToCache({
     required String conversationId,
     required String attachmentId,
@@ -1694,13 +1554,7 @@ class ChatFlow<TBindingToken> {
     required Directory cacheDirectory,
     required Directory plainDirectory,
   }) async {
-    if (byteSize > maxByteSize) {
-      final temp = File(tempFilePath);
-      if (await temp.exists()) {
-        await temp.delete();
-      }
-      return null;
-    }
+    if (byteSize > maxByteSize) return null;
     return importAttachmentFileToCache(
       conversationId: conversationId,
       attachmentId: attachmentId,
@@ -1708,7 +1562,7 @@ class ChatFlow<TBindingToken> {
       contentType: contentType,
       sourcePath: tempFilePath,
       byteSize: byteSize,
-      moveSource: true,
+      moveSource: false,
       plainDirectory: plainDirectory,
       cacheDirectory: cacheDirectory,
     );
@@ -1821,6 +1675,7 @@ class ChatMessageListView extends StatelessWidget {
     this.isGroup = false,
     this.groupSenderBuilder,
     this.avatarBuilder,
+    this.onVoiceFileAction,
   });
 
   static const double avatarSize = 32;
@@ -1839,6 +1694,8 @@ class ChatMessageListView extends StatelessWidget {
   final bool isGroup;
   final ChatGroupSenderBuilder? groupSenderBuilder;
   final ChatAvatarBuilder? avatarBuilder;
+  final void Function(String messageId, String control, bool outgoing)?
+  onVoiceFileAction;
 
   @override
   Widget build(BuildContext context) {
@@ -2220,6 +2077,12 @@ class ChatMessageListView extends StatelessWidget {
         message: message,
         isSentByMe: isSentByMe,
         onRequestDownload: () => _downloadAndReload(control),
+        onFileAction:
+            control.isNotEmpty &&
+                onVoiceFileAction != null &&
+                (isSentByMe == message.source.isNotEmpty)
+            ? () => onVoiceFileAction!(message.id, control, isSentByMe)
+            : null,
       ),
       senderId: message.authorId,
       groupStatus: groupStatus,

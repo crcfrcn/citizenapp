@@ -283,6 +283,7 @@ void _registerPayload() {
   });
 
   test('all four media kinds use the 公民聊天 protobuf descriptor', () {
+    final basic = _decodeWireBytes(ChatPayloadCodec.encode(ChatContent.text('你好')));
     final cases =
         <ChatMessageKind, ({String name, String mime, int? duration})>{
           ChatMessageKind.image: (
@@ -347,6 +348,11 @@ void _registerPayload() {
       expect(decoded.byteSize, 2048);
       expect(decoded.durationMs, entry.value.duration);
       expect(decoded.cipherByteSize, 2084);
+      final media = _decodeWireBytes(encoded);
+      for (final mixed in [[...basic, ...media], [...media, ...basic]]) {
+        final malformed = base64UrlEncode(mixed).replaceAll('=', '');
+        expect(() => ChatPayloadCodec.decode(malformed), throwsFormatException);
+      }
     }
   });
 
@@ -499,8 +505,6 @@ void _runMessageContent() {
   );
   group("message/payload_test", _registerPayload);
 }
-
-// 验证各类消息的真实状态、媒体路径及占位模型转换。 / Verify the real state, media path and place-occupying model conversion of various messages.
 
 // 验证各类消息的真实状态、媒体路径及占位模型转换。 / Verify the real state, media path and place-occupying model conversion of various messages.
 
@@ -1240,8 +1244,6 @@ class _TestMediaLimitPolicy implements ChatMediaLimits {
 
 // 验证私聊群信封隔离、私信拒绝及持久化前后的确认顺序。 / Verify the confirmation order before and after the envelope isolation of the private chat group, the rejection of the private message and the persistence.
 
-// 验证私聊群信封隔离、私信拒绝及持久化前后的确认顺序。 / Verify the confirmation order before and after the envelope isolation of the private chat group, the rejection of the private message and the persistence.
-
 // 直接执行收件流程并记录持久化边界，源码文字位置不能证明异步顺序。 / Directly execute the receiving process and record the persistence boundary. The source code text position cannot prove the asynchronous order.
 void _runRuntimeDelivery() {
   test('私聊MLS组不得放进群聊信封，空私聊组同样拒绝', () {
@@ -1280,7 +1282,6 @@ void _runRuntimeDelivery() {
       final crypto = _Crypto(events);
       final store = _Store(events, fails);
       final flow = ChatFlow<Object>(
-        mediaLimits: const TestChatMediaLimits(),
         crypto: crypto,
         store: store,
         bindingToken: Object(),

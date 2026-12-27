@@ -352,7 +352,6 @@ void _runCallCoordinator() {
 
 // 验证语音通话页面显示真实状态并完成挂断清理。 / Verify that the voice call page shows the real status and completes the hang-up cleanup.
 
-// 验证语音通话页面显示真实状态并完成挂断清理。 / Verify that the voice call page shows the real status and completes the hang-up cleanup.
 
 void _runCallPage() {
   testWidgets('私聊语音通话页显示真实状态和挂断操作', (tester) async {

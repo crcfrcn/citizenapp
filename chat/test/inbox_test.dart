@@ -856,7 +856,6 @@ void _runConversationList() {
 
 // 验证三类本地搜索、空查询及CID切换的迟到结果隔离。 / Verify the late result isolation of three types of local search, empty query and CID switching.
 
-// 验证三类本地搜索、空查询及CID切换的迟到结果隔离。 / Verify the late result isolation of three types of local search, empty query and CID switching.
 
 /// 聊天搜索页验证：一个输入框、三段结果（会话 / 联系人 / 聊天记录）。 / Chat search page verification: one input box, three results (session / contact / chat record).
 ///

@@ -1479,8 +1479,7 @@ class ChatGroupFlow<TBindingToken> {
       groupId: groupId,
       senderUserId: senderUserId,
       senderDeviceId: senderDeviceId,
-      messageKind: ChatMessageKind.text,
-      payload: ChatPayloadCodec.encode(ChatContent.text(text)),
+      payload: ChatPayload.encode(ChatContent.text(text)),
     );
   }
 
@@ -1496,8 +1495,7 @@ class ChatGroupFlow<TBindingToken> {
       groupId: groupId,
       senderUserId: senderUserId,
       senderDeviceId: senderDeviceId,
-      messageKind: ChatMessageKind.sticker,
-      payload: ChatPayloadCodec.encode(
+      payload: ChatPayload.encode(
         ChatContent.sticker(packId: packId, stickerId: stickerId),
       ),
     );
@@ -1522,20 +1520,19 @@ class ChatGroupFlow<TBindingToken> {
     required String groupId,
     required String senderUserId,
     required String senderDeviceId,
-    required ChatContent content,
+    required ChatPayload payload,
     ChatMediaLocalCommitNotifier? onApplicationStored,
     String? pendingLocalMessageId,
     int? createdAtMillis,
   }) {
-    if (!content.isMedia) {
-      throw ArgumentError.value(content.kind, 'content', '必须是媒体消息');
+    if (!payload.content.isMedia) {
+      throw ArgumentError.value(payload.content.kind, 'payload', '必须是媒体消息');
     }
     return _sendGroupUserMessage(
       groupId: groupId,
       senderUserId: senderUserId,
       senderDeviceId: senderDeviceId,
-      messageKind: content.kind,
-      payload: ChatPayloadCodec.encode(content),
+      payload: payload,
       onApplicationStored: onApplicationStored,
       pendingLocalMessageId: pendingLocalMessageId,
       createdAtMillis: createdAtMillis,
@@ -1547,8 +1544,7 @@ class ChatGroupFlow<TBindingToken> {
     required String groupId,
     required String senderUserId,
     required String senderDeviceId,
-    required ChatMessageKind messageKind,
-    required String payload,
+    required ChatPayload payload,
     ChatMediaLocalCommitNotifier? onApplicationStored,
     String? pendingLocalMessageId,
     int? createdAtMillis,
@@ -1561,7 +1557,7 @@ class ChatGroupFlow<TBindingToken> {
     final nativeMessageId = pendingLocalMessageId ?? '$groupId:$nowMillis';
     final wire = await _crypto.withMessage(
       nativeMessageId,
-      () => _crypto.groupCreateMessage(groupId, utf8.encode(payload)),
+      () => _crypto.groupCreateMessage(groupId, utf8.encode(payload.wire)),
     );
     final recipients =
         membersFromMemberIdentities(
@@ -1599,8 +1595,9 @@ class ChatGroupFlow<TBindingToken> {
       groupId: groupId,
       senderUserId: senderUserId,
       logicalMessageId: logicalMessageId,
-      messageKind: messageKind,
-      payload: payload,
+      messageKind: payload.content.kind,
+      payload: payload.wire,
+      parsed: payload,
       createdAtMillis: nowMillis,
       messages: messages,
       pendingLocalMessageId: pendingLocalMessageId,

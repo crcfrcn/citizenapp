@@ -531,6 +531,65 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     }
   }
 
+  Future<void> _voiceFileAction(
+    String messageId,
+    String control,
+    bool outgoing,
+  ) async {
+    final label = outgoing ? '导出原语音' : '从本机文件恢复';
+    final selected = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: ListTile(
+          title: Text(label),
+          onTap: () => Navigator.pop(sheet, true),
+        ),
+      ),
+    );
+    if (selected != true || !mounted) return;
+    var feedback = outgoing ? '原语音已导出' : '原语音已恢复';
+    File? selectedCopy;
+    try {
+      if (outgoing) {
+        final saved = await widget.runtime.exportVoiceAttachment(
+          conversationId: widget.conversationId,
+          messageId: messageId,
+          controlPlaintext: control,
+        );
+        if (!saved) return;
+      } else {
+        final voice = ChatPayloadCodec.decode(control);
+        final picked = await const ChatAttachmentPlatform().pickFile(
+          maxBytes: voice.byteSize!,
+        );
+        if (picked == null) return;
+        selectedCopy = File(picked.path);
+        if (!mounted) return;
+        await widget.runtime.restoreVoiceAttachment(
+          conversationId: widget.conversationId,
+          messageId: messageId,
+          controlPlaintext: control,
+          source: selectedCopy,
+        );
+      }
+    } catch (error) {
+      _recordFailure(error);
+      feedback = chatDiagnosticCode(error) == 'attachment_voice_copy_mismatch'
+          ? '所选文件与原语音不一致'
+          : '$label失败';
+    } finally {
+      if (selectedCopy != null) {
+        await AttachmentVault.releasePlain(selectedCopy);
+        if (mounted) await _conversationController.reloadMessages();
+      }
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(feedback)));
+    }
+  }
+
   Future<void> _pickFile() async {
     final file = await const ChatAttachmentPlatform().pickFile(
       maxBytes: widget.runtime.mediaLimits.limitForKind(ChatMessageKind.file),
@@ -985,6 +1044,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         composerBuilder: _buildComposer,
         onDownloadAttachment: _conversationController.downloadAttachment,
         onMessagesChanged: _conversationController.reloadMessages,
+        onVoiceFileAction: _voiceFileAction,
         isGroup: widget.isGroup,
         groupSenderBuilder: widget.isGroup
             ? (context, userId) => Username(

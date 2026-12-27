@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 // 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。 / Verify the runtime boundaries of complete session input, sending and attachment pre-checking and media interaction.
 
-// 验证完整会话输入、发送及附件预检和媒体交互的运行时边界。 / Verify the runtime boundaries of complete session input, sending and attachment pre-checking and media interaction.
 
 void _runConversationPage() {
   test('完整会话页直接持有唯一聊天运行时', () {

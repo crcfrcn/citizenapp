@@ -501,8 +501,14 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
   }
 
   /// 同步解码一次正文，摘要与去重 bigram 共用同一结果；绑定仍由写入边界核验。 / Synchronously decode the text once, and the summary and the de-weighted bigram share the same result; the binding is still verified by the write boundary.
-  _StoredMessageContent _prepareMessage(String? plaintext) {
-    final summary = _messageSummary(plaintext);
+  _StoredMessageContent _prepareMessage(
+    String? plaintext, {
+    ChatPayload? parsed,
+  }) {
+    if (parsed != null && parsed.wire != plaintext) {
+      throw const FormatException('Chat 已校验内容与正文不一致');
+    }
+    final summary = parsed?.content.summary ?? _messageSummary(plaintext);
     return _StoredMessageContent(
       payload: plaintext,
       summary: summary,
@@ -728,6 +734,28 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         }
       }
       return false;
+    });
+  }
+
+  /// 手动导出和恢复必须匹配本机原消息及完整的 MLS 控制描述。
+  Future<bool> hasStoredVoice({
+    required ChatBindingFenceToken bindingToken,
+    required String conversationId,
+    required String messageId,
+    required String controlPlaintext,
+    required bool outgoing,
+  }) {
+    return _chatIsar.read((isar) async {
+      final row = await isar.chatMessageEntitys.getByOwnerUserIdMessageId(
+        bindingToken.ownerUserId,
+        messageId,
+      );
+      return row != null &&
+          row.accountId == bindingToken.accountId &&
+          row.conversationId == conversationId &&
+          row.direction == (outgoing ? 'outgoing' : 'incoming') &&
+          row.messageKind == ChatMessageKind.audio.name &&
+          row.payloadJson == controlPlaintext;
     });
   }
 
@@ -1132,7 +1160,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     if (!localMessageId.startsWith('pending:')) {
       throw const FormatException('Chat 本地待发送消息 ID 不合法');
     }
-    final content = ChatPayloadCodec.decode(payload);
+    final parsed = ChatPayload.decode(payload);
     await _serializeBindingMutation(ownerUserId, () async {
       final binding = await _resolveBinding(
         ownerUserId: ownerUserId,
@@ -1140,11 +1168,11 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         expectedBindingScope: bindingToken.bindingScope,
       );
       _requireResolvedBinding(bindingToken: bindingToken, binding: binding);
-      final prepared = _prepareMessage(payload);
+      final prepared = _prepareMessage(payload, parsed: parsed);
       final summary = prepared.summary;
       await _chatIsar.writeTxn((isar) async {
         await _requireBindingTokenInTxn(isar, bindingToken);
-        final transfer = content.transfer;
+        final transfer = parsed.content.transfer;
         if (transfer != null) {
           // 同时覆盖待加密行和已转换行。只在同一会话以真实链和交易哈希去重。 / Cover pending and converted rows. Deduplicate by chain and transaction hash inside the same conversation.
           final existing = await isar.chatMessageEntitys
@@ -1249,7 +1277,6 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       if (payload == null || payload.isEmpty) {
         throw StateError('Chat 本地待发送消息正文缺失');
       }
-      ChatPayloadCodec.decode(payload);
       pending.add(
         ChatPendingOutgoingMessage(
           localMessageId: row.messageId,
@@ -1276,6 +1303,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     required ChatMessageKind messageKind,
     required ChatMessageDeliveryState deliveryState,
     String? plaintext,
+    ChatPayload? parsed,
     String? pendingLocalMessageId,
     ChatPendingMedia? pendingMedia,
   }) async {
@@ -1292,7 +1320,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       );
       _requireResolvedBinding(bindingToken: bindingToken, binding: binding);
       // 载荷校验在事务外完成，最终写入仍须复核持久绑定代次。 / The load verification is completed outside the transaction, and the final writing still needs to review the persistent binding generation.
-      final prepared = _prepareMessage(plaintext);
+      final prepared = _prepareMessage(plaintext, parsed: parsed);
       final summary = prepared.summary;
       await _chatIsar.writeTxn((isar) async {
         await _requireBindingTokenInTxn(isar, bindingToken);
@@ -2081,6 +2109,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     required String logicalMessageId,
     required ChatMessageKind messageKind,
     required String payload,
+    ChatPayload? parsed,
     required int createdAtMillis,
     required List<EncryptedMessage> messages,
     String? pendingLocalMessageId,
@@ -2097,7 +2126,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
         expectedBindingScope: bindingToken.bindingScope,
       );
       _requireResolvedBinding(bindingToken: bindingToken, binding: binding);
-      final prepared = _prepareMessage(payload);
+      final prepared = _prepareMessage(payload, parsed: parsed);
       final summary = prepared.summary;
       await _chatIsar.writeTxn((isar) async {
         await _requireBindingTokenInTxn(isar, bindingToken);
@@ -2559,6 +2588,7 @@ abstract interface class ChatFlowStore<TBindingToken> {
     required ChatMessageKind messageKind,
     required ChatMessageDeliveryState deliveryState,
     String? plaintext,
+    ChatPayload? parsed,
     String? pendingLocalMessageId,
     ChatPendingMedia? pendingMedia,
   });
@@ -2668,6 +2698,7 @@ abstract interface class ChatFlowStore<TBindingToken> {
     required String logicalMessageId,
     required ChatMessageKind messageKind,
     required String payload,
+    ChatPayload? parsed,
     required int createdAtMillis,
     required List<EncryptedMessage> messages,
     String? pendingLocalMessageId,
@@ -2797,7 +2828,7 @@ class ChatQueuedMessage {
 
 /// 等待生成对应加密消息的本地出站消息。 / A local outgoing message waiting for its encrypted message.
 class ChatPendingOutgoingMessage {
-  const ChatPendingOutgoingMessage({
+  ChatPendingOutgoingMessage({
     required this.localMessageId,
     required this.conversationId,
     required this.recipientUserId,
@@ -2812,6 +2843,7 @@ class ChatPendingOutgoingMessage {
   final ChatMessageKind messageKind;
   final int createdAtMillis;
   final String payload;
+  late final ChatPayload decoded = ChatPayload.decode(payload);
 }
 
 /// 按收件人保留的附件投递元数据。 / Attachment delivery metadata retained per recipient.

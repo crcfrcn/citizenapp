@@ -42,6 +42,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
     private var applicationContext: Context? = null
     private var activity: Activity? = null
     private var pendingPicker: MethodChannel.Result? = null
+    private var pendingExport: Pair<MethodChannel.Result, File>? = null
     private var pendingMaxBytes: Long = 0L
 
     constructor(owner: Activity?, messenger: BinaryMessenger?) {
@@ -55,6 +56,8 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
 
     fun dispose() {
         failPendingPicker("picker_detached", "文件选择生命周期已结束")
+        pendingExport?.first?.error("export_detached", "文件保存生命周期已结束", null)
+        pendingExport = null
         channel!!.setMethodCallHandler(null)
         worker!!.shutdownNow()
         activity = null
@@ -64,6 +67,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
         val method: String? = call.method
         when (java.util.Objects.requireNonNull(method)) {
             "pickFile" -> pickFile(call, result)
+            "exportVoice" -> exportVoice(call, result)
             "probeVideo" -> probeVideo(call, result)
             else -> result.notImplemented()
         }
@@ -93,7 +97,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
             result.error("picker_invalid", "文件选择上限无效", null)
             return
         }
-        if (pendingPicker != null) {
+        if (pendingPicker != null || pendingExport != null) {
             result.error("picker_busy", "已有文件选择正在进行", null)
             return
         }
@@ -116,7 +120,76 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
         }
     }
 
+    private fun exportVoice(call: MethodCall, result: MethodChannel.Result) {
+        val current = activity
+        val context = applicationContext
+        if (current == null || context == null || pendingPicker != null || pendingExport != null) {
+            result.error("export_unavailable", "文件保存页面不可用", null)
+            return
+        }
+        val path = call.argument<String>("path")
+        val mime = call.argument<String>("mime")
+        val source = try {
+            require(path != null && path.startsWith("/") && path.length <= 4096)
+            require(mime != null && mime.startsWith("audio/") && MIME.matcher(mime).matches())
+            val root = File(context.noBackupFilesDir.canonicalFile, "chat_data")
+            File(path).canonicalFile.also {
+                require(it.path.startsWith(root.path + File.separator) && it.isFile)
+            }
+        } catch (error: Exception) {
+            result.error("export_invalid", "原语音文件不可读", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime)
+            .putExtra(Intent.EXTRA_TITLE, source.name)
+        pendingExport = Pair(result, source)
+        try {
+            current.startActivityForResult(intent, EXPORT_VOICE_REQUEST)
+        } catch (error: RuntimeException) {
+            pendingExport = null
+            result.error("export_unavailable", "无法打开系统文件保存", null)
+        }
+    }
+
+    private fun completeExport(resultCode: Int, uri: Uri?) {
+        val request = pendingExport ?: return
+        if (resultCode != Activity.RESULT_OK) {
+            pendingExport = null
+            request.first.success(false)
+            return
+        }
+        val context = applicationContext
+        val current = worker
+        if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT || context == null || current == null) {
+            pendingExport = null
+            request.first.error("export_invalid", "系统没有返回可写入位置", null)
+            return
+        }
+        current.execute {
+            val saved = try {
+                val output = context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("missing output")
+                output.use { request.second.inputStream().use { input -> input.copyTo(it) } }
+                true
+            } catch (error: Exception) {
+                false
+            }
+            mainHandler.post {
+                if (pendingExport !== request) return@post
+                pendingExport = null
+                if (saved) request.first.success(true)
+                else request.first.error("export_copy_failed", "无法写入原语音", null)
+            }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == EXPORT_VOICE_REQUEST) {
+            completeExport(resultCode, data?.data)
+            return true
+        }
         if (requestCode != PICK_FILE_REQUEST) return false
         val pending = pendingPicker ?: return true
         if (resultCode != Activity.RESULT_OK) {
@@ -171,6 +244,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
     companion object {
         private const val CHANNEL = "citizenapp/chat/media"
         private const val PICK_FILE_REQUEST = 41702
+        private const val EXPORT_VOICE_REQUEST = 41703
         private const val THUMBNAIL_EDGE = 64
         private const val MAX_THUMBNAIL_BYTES = 256 * 1024
         private val MIME = Pattern.compile("^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$")

@@ -708,7 +708,6 @@ void _runMlsNative() {
 
 // 以真实MLS验证同CID通讯录同步、丢失回执恢复和精确设备移除。 / Synchronization with CID contacts with real MLS verification, lost receipt recovery and precise device removal.
 
-// 以真实MLS验证同CID通讯录同步、丢失回执恢复和精确设备移除。 / Synchronization with CID contacts with real MLS verification, lost receipt recovery and precise device removal.
 
 void _runMlsContact() {
   requireMlsTestLibrary();
@@ -866,7 +865,6 @@ void _runMlsContact() {
 
 // 验证公开通讯录复用已有MLS身份，拒绝错误属主且不补建钥。 / Verify that the public address book reuses the existing MLS identity, rejects the error of the master and does not make up the key.
 
-// 验证公开通讯录复用已有MLS身份，拒绝错误属主且不补建钥。 / Verify that the public address book reuses the existing MLS identity, rejects the error of the master and does not make up the key.
 
 class _ContactHost implements ChatRuntimeFixture {
   ChatRuntimeAccount account = const ChatRuntimeAccount(

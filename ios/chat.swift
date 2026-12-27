@@ -14,6 +14,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   private static let maximumThumbnailBytes = 256 * 1024
   private weak var viewController: UIViewController?
   private var pendingPicker: (id: UUID, result: FlutterResult, maxBytes: Int64)?
+  private var pendingExport: (controller: UIDocumentPickerViewController, result: FlutterResult)?
   private var pickerCopying = false
 
   private let methodChannel: FlutterMethodChannel
@@ -30,6 +31,8 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
     switch call.method {
     case "pickFile":
       DispatchQueue.main.async { self.pickFile(call, result) }
+    case "exportVoice":
+      DispatchQueue.main.async { self.exportVoice(call, result) }
     case "probeVideo":
       probeVideo(call, result: result)
     default:
@@ -67,7 +70,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
       result(FlutterError(code: "picker_invalid", message: "文件选择上限无效", details: nil))
       return
     }
-    guard pendingPicker == nil else {
+    guard pendingPicker == nil, pendingExport == nil else {
       result(FlutterError(code: "picker_busy", message: "已有文件选择正在进行", details: nil))
       return
     }
@@ -86,17 +89,54 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
     picker.presentationController?.delegate = self
   }
 
+  private func exportVoice(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    guard pendingPicker == nil, pendingExport == nil,
+          let presenter = topViewController(), presenter.viewIfLoaded?.window != nil else {
+      result(FlutterError(code: "export_unavailable", message: "文件保存页面不可用", details: nil))
+      return
+    }
+    let manager = FileManager.default
+    guard let args = call.arguments as? [String: Any], let path = args["path"] as? String,
+          path.hasPrefix("/"), path.utf8.count <= Self.maximumPathLength, !path.utf8.contains(0),
+          let support = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+      result(FlutterError(code: "export_invalid", message: "原语音路径无效", details: nil))
+      return
+    }
+    let root = support.resolvingSymlinksInPath().appendingPathComponent("chat_data")
+    let source = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    guard source.path.hasPrefix(root.path + "/"),
+          (try? source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+      result(FlutterError(code: "export_invalid", message: "原语音文件不可读", details: nil))
+      return
+    }
+    let picker = UIDocumentPickerViewController(forExporting: [source], asCopy: true)
+    pendingExport = (picker, result)
+    picker.delegate = self
+    presenter.present(picker, animated: true)
+    picker.presentationController?.delegate = self
+  }
+
+  private func finishExport(_ controller: UIViewController, saved: Bool) -> Bool {
+    guard let request = pendingExport, request.controller === controller else { return false }
+    pendingExport = nil
+    request.result(saved)
+    return true
+  }
+
   public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    if finishExport(controller, saved: false) { return }
     finishPicker(value: nil)
   }
 
   public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    if finishExport(presentationController.presentedViewController, saved: false) { return }
     if !pickerCopying { finishPicker(value: nil) }
   }
 
   public func documentPicker(
     _ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]
   ) {
+    if finishExport(controller, saved: urls.count == 1) { return }
     guard urls.count == 1, let request = pendingPicker else {
       finishPicker(errorCode: "picker_invalid", message: "系统没有返回唯一可读取文件")
       return

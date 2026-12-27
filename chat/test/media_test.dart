@@ -417,8 +417,6 @@ void _runMediaProcessor() {
 
 // 验证附件缓存完整复制、路径与链接拒绝及失败原子性。 / Verify complete attachment-cache copies, rejection of invalid paths and links, and atomicity on failure.
 
-// 验证附件缓存完整复制、路径与链接拒绝及失败原子性。 / Verify complete attachment-cache copies, rejection of invalid paths and links, and atomicity on failure.
-
 void _runMediaVault() {
   late Directory root;
   setUp(() async {
@@ -784,8 +782,6 @@ void _runMediaViewer() {
 
 // 以真实MLS验证群控制及按冻结设备路由持久化附件投递。 / With real MLS verification group control and persistent attachment delivery by frozen device routing.
 
-// 以真实MLS验证群控制及按冻结设备路由持久化附件投递。 / With real MLS verification group control and persistent attachment delivery by frozen device routing.
-
 Future<GroupState> _joinedDirectGroup(
   TestMlsDevice sender,
   List<TestMlsDevice> receivers,
@@ -934,7 +930,6 @@ void _runRuntimeAttachment() {
       final audience = await _joinedDirectGroup(a, receivers, packages);
       final flow = ChatFlow(
         groupIdBytes: mlsGroupIdBytes(audience.groupId),
-        mediaLimits: const TestChatMediaLimits(),
         crypto: a.crypto,
         store: store,
         bindingToken: token,
@@ -943,38 +938,14 @@ void _runRuntimeAttachment() {
         deliveryScheduler: (_, _) {},
         deliverer: (_, _, _, _) async => throw StateError('队列持久化阶段不得联网'),
       );
-      if (kind == ChatMessageKind.transfer) {
-        await flow.sendTransfer(
-          conversationId: 'direct-devices',
-          senderUserId: 'CID-A',
-          recipientUserId: 'CID-B',
-          senderDeviceId: a.identity.deviceId,
-          transfer: payload.transfer!,
-          pendingLocalMessageId: 'pending:devices',
-          createdAtMillis: 1234,
-        );
-      } else if (kind == ChatMessageKind.sticker) {
-        await flow.sendSticker(
-          conversationId: 'direct-devices',
-          senderUserId: 'CID-A',
-          recipientUserId: 'CID-B',
-          senderDeviceId: a.identity.deviceId,
-          packId: 'fluent3d',
-          stickerId: 'grinning_face',
-          pendingLocalMessageId: 'pending:devices',
-          createdAtMillis: 1234,
-        );
-      } else {
-        await flow.sendText(
-          conversationId: 'direct-devices',
-          senderUserId: 'CID-A',
-          recipientUserId: 'CID-B',
-          senderDeviceId: a.identity.deviceId,
-          text: 'hello',
-          pendingLocalMessageId: 'pending:devices',
-          createdAtMillis: 1234,
-        );
-      }
+      await flow.sendPayload(
+        conversationId: 'direct-devices',
+        senderUserId: 'CID-A',
+        senderDeviceId: a.identity.deviceId,
+        payload: ChatPayload.encode(payload),
+        pendingLocalMessageId: 'pending:devices',
+        createdAtMillis: 1234,
+      );
       final queued = await store.readQueuedMessages(
         bindingToken: token,
         ownerUserId: 'CID-A',
@@ -1064,7 +1035,6 @@ void _runRuntimeAttachment() {
     final audience = await _joinedDirectGroup(a, receivers, packages);
     final flow = ChatFlow<ChatBindingFenceToken>(
       groupIdBytes: mlsGroupIdBytes(audience.groupId),
-      mediaLimits: const TestChatMediaLimits(),
       crypto: a.crypto,
       store: database,
       bindingToken: token,
@@ -1110,12 +1080,11 @@ void _runRuntimeAttachment() {
       keyPackages: packages,
       contentBuilder: (d) => createTestMediaContent(d, 3),
     );
-    await flow.sendMediaControl(
+    await flow.sendPayload(
       conversationId: conversation,
       senderUserId: a.identity.userId,
-      recipientUserId: 'CID-B',
       senderDeviceId: a.identity.deviceId,
-      media: content,
+      payload: ChatPayload.encode(content),
       createdAtMillis: 1234,
     );
     final media = await queued();
@@ -1141,8 +1110,6 @@ void _runRuntimeAttachment() {
     );
   });
 }
-
-// 以真实MLS验证多设备分块附件、持久确认及篡改和错序拒绝。 / Use real MLS to verify multi-device block attachments, persistent confirmation and tampering and wrong order rejection.
 
 // 以真实MLS验证多设备分块附件、持久确认及篡改和错序拒绝。 / Use real MLS to verify multi-device block attachments, persistent confirmation and tampering and wrong order rejection.
 
@@ -1722,8 +1689,6 @@ void _runMlsAttachment() {
 
 // 验证密文块授权、HTTPS请求、长度及摘要和失败计量边界。 / Verify the secret block authorization, HTTPS request, length and summary and failure measurement boundary.
 
-// 验证密文块授权、HTTPS请求、长度及摘要和失败计量边界。 / Verify the secret block authorization, HTTPS request, length and summary and failure measurement boundary.
-
 final class _FakeHttpAdapter implements ChatHttpAdapter {
   Uri? putUri;
   String? putToken;
@@ -1963,8 +1928,6 @@ final class _ChunkGate implements ChatResourceFixture, SquareResourceLease {
   @override
   void cancel() {}
 }
-
-// 验证附件会员许可、到期及精确大小边界不影响基础聊天。 / Verify that the attached membership license, expiration and exact size boundary do not affect the basic chat.
 
 // 验证附件会员许可、到期及精确大小边界不影响基础聊天。 / Verify that the attached membership license, expiration and exact size boundary do not affect the basic chat.
 
