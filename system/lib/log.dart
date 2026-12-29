@@ -21,9 +21,86 @@ import 'package:path_provider/path_provider.dart';
 class AppLog {
   const AppLog._();
 
+  static const _chatTimingLifetime = Duration(minutes: 15);
+  static final _chatTiming = <({int ms, String text})>[];
+  static final _chatToken = RegExp(r'^[a-z][a-z0-9_]{0,63}$');
+  static final _chatReference = RegExp(r'^[a-f0-9]{12}$');
+  static final _authOperation = RegExp(r'^[a-z][a-zA-Z0-9]{0,63}$');
+
+  /// 只接收固定字段和短引用。调用方交付的业务正文和路径没有序列化入口。
+  static void recordChatTiming(
+    int ms, {
+    required String stage,
+    String? reference,
+    String? dispatchReference,
+    String? pendingReference,
+    int? elapsedMicros,
+    String? code,
+    ({String route, String operation, int? status, String? code, bool parse})?
+        authentication,
+  }) {
+    if (!diagnosticsEnabled || !_chatToken.hasMatch(stage) ||
+        [reference, dispatchReference, pendingReference].nonNulls.any(
+          (value) => !_chatReference.hasMatch(value),
+        )) return;
+    final fields = StringBuffer('ms=$ms stage=$stage');
+    if (reference != null) fields.write(' ref=$reference');
+    if (elapsedMicros != null) fields.write(' elapsed_us=$elapsedMicros');
+    if (dispatchReference != null) fields.write(' dispatch_ref=$dispatchReference');
+    if (pendingReference != null) fields.write(' pending_ref=$pendingReference');
+    if (authentication case final auth?) {
+      if (const {
+            '/api/citizenserve/user/sessions',
+            '/api/citizenserve/user/devices',
+          }.contains(auth.route) &&
+          _authOperation.hasMatch(auth.operation)) {
+        final status = auth.status;
+        final hasStatus = status != null && status >= 100 && status <= 599;
+        final key = auth.parse ? 'parse_code' : (hasStatus ? 'error_code' : 'transport_code');
+        final error = auth.code;
+        final value = error != null && _chatToken.hasMatch(error) ? error : 'none';
+        fields.write(' method=POST route=${auth.route} operation=${auth.operation}'
+            ' http=${hasStatus ? status : 'none'} $key=$value');
+      }
+    }
+    if (code != null && code != 'ok') {
+      fields.write(' code=${_chatToken.hasMatch(code) ? code : 'operation_failed'}');
+    }
+    _pruneChatTiming(ms);
+    if (_chatTiming.length >= 500) _chatTiming.removeAt(0);
+    _chatTiming.add((ms: ms, text: fields.toString()));
+  }
+
+  static List<String> recentChatTiming() {
+    _pruneChatTiming(DateTime.now().millisecondsSinceEpoch);
+    return _chatTiming.map((row) => row.text).toList(growable: false);
+  }
+
+  /// 只交付聊天结构化记录，通用日志、数据库和路径均不交给系统保存面板。
+  static Future<bool> exportChatTiming() async {
+    if (!diagnostics) return false;
+    final rows = recentChatTiming();
+    if (rows.isEmpty) return false;
+    try {
+      return await const MethodChannel('citizenapp/chat/media').invokeMethod<bool>(
+        'exportChatTiming',
+        utf8.encode('${rows.join('\n')}\n'),
+      ) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static void _pruneChatTiming(int now) {
+    final cutoff = now - _chatTimingLifetime.inMilliseconds;
+    _chatTiming.removeWhere((row) => row.ms < cutoff);
+  }
+
   // 生产包默认关闭自由文本日志；仅显式传入 dart-define 时临时启用。 / The production package turns off the free text log by default; it is only temporarily enabled when dart-define is explicitly passed.
   // 该开关是编译期常量，不允许运行时远程开启，也不改变正式发布默认值。 / This switch is a compilation-time constant. It is not allowed to be turned on remotely at runtime, nor does it change the default value of the official release.
-  static const bool _explicitDiagnostics = bool.fromEnvironment(
+  static const bool diagnostics = bool.fromEnvironment(
     'CITIZENAPP_DIAGNOSTICS',
     defaultValue: false,
   );
@@ -84,7 +161,7 @@ class AppLog {
   static Future<void> _tail = Future<void>.value();
 
   /// 供网络层决定是否执行只读诊断预检；正式 Release 默认恒为 false。 / For the network layer to decide whether to perform read-only diagnostic pre-test; the formal Release defaults to false.
-  static bool get diagnosticsEnabled => !kReleaseMode || _explicitDiagnostics;
+  static bool get diagnosticsEnabled => !kReleaseMode || diagnostics;
 
   /// 钱包门禁失败只记录SDK枚举和精确命中的固定原因；未知文本绝不回显。 / The failure of wallet access control only records the fixed reasons for SDK enumeration and precise hit; unknown text will never be echoed.
   /// 同一安全行供设备日志及门禁诊断页使用，不读取或保存钱包记录。 / The same security line is used for the device log and access control diagnosis page, and the wallet records are not read or saved.

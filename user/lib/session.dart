@@ -1281,7 +1281,7 @@ mixin _SessionApi on _UserTransport {
     }
   }
 
-  Future<Map<String, dynamic>> _postAuthentication(
+  Future<({Map<String, dynamic> response, int statusCode})> _postAuthentication(
     SquareAuthenticationRequest request,
     String body, {
     String? sessionToken,
@@ -1300,7 +1300,17 @@ mixin _SessionApi on _UserTransport {
             body: body,
           )
           .timeout(const Duration(seconds: 20));
-      return decodeServiceResponse(response, stage: stage);
+      final statusCode = response.statusCode;
+      return (
+        response: decodeServiceResponse(
+          response,
+          stage: stage,
+          onParseFailure: statusCode >= 200 && statusCode < 300
+              ? (code) => request._recordParseFailure(statusCode, code)
+              : null,
+        ),
+        statusCode: statusCode,
+      );
     } on SquareApiException catch (error, stack) {
       Error.throwWithStackTrace(
         SquareAuthenticationException(request, error),
@@ -1346,7 +1356,7 @@ mixin _SessionApi on _UserTransport {
       uri: serviceUri(request.path),
       body: utf8.encode(body),
     );
-    final response = await _postAuthentication(
+    final (:response, :statusCode) = await _postAuthentication(
       request,
       body,
       proofHeaders: headers,
@@ -1379,6 +1389,7 @@ mixin _SessionApi on _UserTransport {
         user == null ||
         user != identity.user ||
         (expectedUser != null && expectedUser != user)) {
+      request._recordParseFailure(statusCode, 'invalid_session_receipt');
       AppLog.failure(stage: 'session', code: 'response_invalid');
       throw const MlsAuthenticationException('MLS会话响应与当前身份不一致');
     }
@@ -1430,8 +1441,19 @@ mixin _SessionApi on _UserTransport {
         code: 'identityChanged',
       );
     }
-    SquareApiClient.resourceGate?.observe(baseUri.origin, next, response);
+    // 基础会话已通过核验，会员快照单独解析。
     _sessions[identity.accountId] = next;
+    try {
+      SquareApiClient.resourceGate?.observe(baseUri.origin, next, response);
+    } on SquareApiException catch (error) {
+      request._recordParseFailure(
+        statusCode,
+        error.errorCode == _groupMemberLimitInvalid
+            ? _groupMemberLimitInvalid
+            : 'membership_plan_invalid',
+      );
+      return next;
+    }
     if (SquareApiClient.resourceGate is MembershipResourceGate) {
       unawaited(_refreshMemberBadge(next));
     }
@@ -1477,7 +1499,7 @@ mixin _SessionApi on _UserTransport {
       uri: serviceUri(request.path),
       body: utf8.encode(body),
     );
-    final response = await _postAuthentication(
+    final (:response, :statusCode) = await _postAuthentication(
       request,
       body,
       proofHeaders: headers,
@@ -1494,12 +1516,14 @@ mixin _SessionApi on _UserTransport {
         expiry <= 0 ||
         expiry > mls.MlsAuthenticationRequest.maxJsonInteger ||
         expiry - now > maxQrRequestLifetimeSeconds * 1000) {
+      request._recordParseFailure(statusCode, 'invalid_device_challenge');
       throw const MlsAuthenticationException(
         'MLS登记挑战无效',
         code: 'invalid_device_challenge',
       );
     }
     if (expiry <= now) {
+      request._recordParseFailure(statusCode, 'stale_device_binding');
       throw const MlsAuthenticationException(
         'MLS登记授权已过期',
         code: 'stale_device_binding',
@@ -1548,7 +1572,7 @@ mixin _SessionApi on _UserTransport {
       uri: serviceUri(request.path),
       body: utf8.encode(body),
     );
-    final response = await _postAuthentication(
+    final (:response, :statusCode) = await _postAuthentication(
       request,
       body,
       proofHeaders: headers,
@@ -1561,6 +1585,7 @@ mixin _SessionApi on _UserTransport {
         response['cid_number'] != identity.cidNumber ||
         response['device_id'] != identity.deviceId ||
         ServiceUserIdentity.fromJson(response['user']) != identity.user) {
+      request._recordParseFailure(statusCode, 'invalid_device_receipt');
       AppLog.failure(stage: 'registration', code: 'response_invalid');
       throw const MlsAuthenticationException(
         'MLS登记回执与当前身份不一致',
@@ -1617,11 +1642,12 @@ mixin _SessionApi on _UserTransport {
     ).replaceAll('=', '');
     final Map<String, dynamic> response;
     try {
-      response = await _postAuthentication(
+      final result = await _postAuthentication(
         SquareAuthenticationRequest.walletLookup,
         '{"purpose":"lookup_user"}',
         proofHeaders: {'x-mls-proof': proof},
       );
+      response = result.response;
     } on SquareApiException catch (error) {
       AppLog.failure(
         stage: 'wallet_lookup',

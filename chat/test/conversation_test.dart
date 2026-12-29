@@ -126,18 +126,16 @@ void _runConversationPage() {
     await tester.pump();
   }
 
-  testWidgets('聊天菜单只显示本机脱敏时间点', (tester) async {
+  testWidgets('聊天菜单不显示开发诊断入口', (tester) async {
     chatMessageTrace('private-message-fixture', 'gate_entered', 'fixture_error');
     await page(tester, _PageRuntime());
     await tester.tap(find.byIcon(Icons.more_vert_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('本机聊天耗时'));
-    await tester.pumpAndSettle();
-    final text = tester.widget<SelectableText>(find.byType(SelectableText)).data!;
-    expect(text, matches(r'ms=\d+ stage=gate_entered ref=[a-f0-9]{12}'));
-    expect(text, isNot(contains('private-message-fixture')));
-    expect(text, isNot(contains('fixture_error')));
-  });
+    expect(find.text('本机聊天耗时'), findsNothing);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+  }, variant: const TargetPlatformVariant({
+    TargetPlatform.iOS, TargetPlatform.android,
+  }));
 
   for (final cached in [false, true]) {
     testWidgets(

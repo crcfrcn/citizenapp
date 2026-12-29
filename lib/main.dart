@@ -1582,9 +1582,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   chat.ChatRuntime get _chatRuntimeForTab => _chatRuntime ??=
       (widget.chatRuntimeFactory ?? () => context.read<chat.ChatRuntime>())();
 
+  bool _exportChatTiming(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyD ||
+        !keyboard.isControlPressed || !keyboard.isShiftPressed ||
+        keyboard.isAltPressed || keyboard.isMetaPressed ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return false;
+    }
+    unawaited(AppLog.exportChatTiming());
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
+    if (AppLog.diagnostics) HardwareKeyboard.instance.addHandler(_exportChatTiming);
     _currentIndex = widget.initialTabIndex;
     _selectedTab = ValueNotifier<int>(_currentIndex);
     Notify.instance.addListener(_onSquareNotificationState);
@@ -1728,6 +1741,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (AppLog.diagnostics) HardwareKeyboard.instance.removeHandler(_exportChatTiming);
     WidgetsBinding.instance.removeObserver(this);
     _preparationSecurity?.revision.removeListener(
       _onPreparationIdentityChanged,

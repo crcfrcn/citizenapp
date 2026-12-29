@@ -326,7 +326,10 @@ void main() {
       contains('FileProtectionType.completeUntilFirstUserAuthentication'),
     );
     expect(storage, contains('isExcludedFromBackup == true'));
-    expect(storage, contains('try protectOwnedData(root)'));
+    expect(
+      storage,
+      contains('try protectOwnedData(root, recursive: scope == .tree, expectedDirectory: true)'),
+    );
     expect(
       app,
       contains(

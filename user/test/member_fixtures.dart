@@ -162,6 +162,12 @@ Map<String, dynamic> membergatePlanFixture(String level, {int? price}) {
     'plan': {
       'member_level': level,
       'file_limit': v.$13,
+      'group_member_limit': switch (level) {
+        'freedom' => 540,
+        'democracy' => 1919,
+        'spark' => 1954,
+        _ => throw ArgumentError.value(level),
+      },
       'video_max_seconds': v.$9,
       'video_max_bytes': v.$10,
       'article_max_images': v.$18,

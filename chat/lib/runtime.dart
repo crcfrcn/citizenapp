@@ -28,6 +28,7 @@ import 'package:citizen_wallet/history.dart' show WalletTransferReference;
 import 'package:crypto/crypto.dart' as crypto_hash;
 import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // 协调聊天账户、实时连接、收发与独占资源生命周期。 / Coordinate chat accounts, connect in real time, send and receive and monopolize resources lifecycle.
@@ -1235,8 +1236,12 @@ class _ChatBindingFencedMlsCrypto
   final MlsGroupCrypto _delegate;
   static final Object _messageGuardZoneKey = Object();
 
-  Future<T> _run<T>(Future<T> Function() operation) =>
-      _runtime._runBindingFileMutation(_bindingToken, operation);
+  Future<T> _run<T>(Future<T> Function() operation, {bool verifyTree = true}) =>
+      _runtime._runBindingFileMutation(
+        _bindingToken,
+        operation,
+        verifyTree: verifyTree,
+      );
 
   @override
   Future<T> withMessage<T>(String messageId, Future<T> Function() operation) =>
@@ -1249,7 +1254,7 @@ class _ChatBindingFencedMlsCrypto
       _run(() => _delegate.acknowledgeMessage(messageId));
   @override
   Future<List<Map<String, dynamic>>> pendingMessageResults(String? messageId) =>
-      _run(() => _delegate.pendingMessageResults(messageId));
+      _run(() => _delegate.pendingMessageResults(messageId), verifyTree: false);
 
   @override
   Future<void> finishCommit(String operationId, {required bool accepted}) =>
@@ -1331,7 +1336,7 @@ class _ChatBindingFencedMlsCrypto
 
   @override
   Future<GroupState> groupState(String groupId) =>
-      _run(() => _delegate.groupState(groupId));
+      _run(() => _delegate.groupState(groupId), verifyTree: false);
 }
 
 class _ChatCrossIsolateLease {
@@ -1506,7 +1511,7 @@ class ChatRuntime {
            : _sharedUserMutationGate,
        _documentsDirectoryProvider =
            documentsDirectoryProvider ??
-           SystemProtectedStorage.prepareChatDataDirectory {
+           SystemProtectedStorage.chatDataDirectory {
     if ((stateStoreFactory != null || cryptoFactory != null) &&
         !Platform.environment.containsKey('FLUTTER_TEST')) {
       throw UnsupportedError('MLS存储与密码替身仅允许合成测试');
@@ -2384,12 +2389,16 @@ class ChatRuntime {
 
   Future<T> _runBindingFileMutation<T>(
     ChatBindingFenceToken bindingToken,
-    Future<T> Function() operation,
-  ) {
+    Future<T> Function() operation, {
+    bool verifyTree = true,
+    String? timingReference,
+  }) {
     return _runFileMutation(
       () => _runUserMutation(
         userId: bindingToken.ownerUserId,
         bindingToken: bindingToken,
+        verifyTree: verifyTree,
+        timingReference: timingReference,
         operation: operation,
       ),
     );
@@ -2400,12 +2409,14 @@ class ChatRuntime {
     required Future<T> Function() operation,
     ChatBindingFenceToken? bindingToken,
     bool validateTokenAfter = true,
+    bool verifyTree = true,
   }) {
     return _runFileMutation(
       () => _runUserMutation(
         userId: userId,
         bindingToken: bindingToken,
         validateTokenAfter: validateTokenAfter,
+        verifyTree: verifyTree,
         operation: operation,
       ),
     );
@@ -2416,6 +2427,8 @@ class ChatRuntime {
     required Future<T> Function() operation,
     ChatBindingFenceToken? bindingToken,
     bool validateTokenAfter = true,
+    bool verifyTree = true,
+    String? timingReference,
   }) {
     final existing = Zone.current[_userMutationZoneKey];
     if (existing is _ChatUserLeaseScope &&
@@ -2436,24 +2449,46 @@ class ChatRuntime {
         return Future<T>.error(error, stackTrace);
       }
     }
+    final wait = timingReference == null ? null : (Stopwatch()..start());
+    Future<R> phase<R>(String stage, Future<R> Function() action) =>
+        _traceMessagePhase(timingReference, stage, action);
     return _userMutationGate.run(userId, () async {
-      final documentsRoot =
-          await _ChatCrossIsolateCoordinator.resolveDocumentsRoot(
-            _documentsDirectoryProvider,
-          );
-      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-        await SystemProtectedStorage.verifyChatDirectory(documentsRoot);
+      if (timingReference != null) {
+        chatMessageTrace(
+          timingReference,
+          'user_gate_wait',
+          'ok',
+          elapsedMicros: wait!.elapsedMicroseconds,
+        );
       }
-      final lease = await _ChatCrossIsolateCoordinator.acquireUserMutationLease(
-        documentsRoot,
-        // 文件目录本身按 CID 的 UTF-8 十六进制分区；跨 isolate lease 必须使用同一物理分区键， / The file directory itself is partitioned according to the UTF-8 hexadecimal of CID; the same physical partition key must be used across isolate lease,
-        // 否则启动静态清扫无法从目录名恢复原 user ID，也无法与运行态互斥。 / Otherwise, the static cleaning cannot be restored from the directory name to the original user ID, nor can it be mutually exclusive to the running state.
-        _ownerPath(userId),
+      final documentsRoot = await phase(
+        'chat_storage_root',
+        () => _ChatCrossIsolateCoordinator.resolveDocumentsRoot(
+          _documentsDirectoryProvider,
+        ),
+      );
+      if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+        await phase(
+          'chat_protect_before',
+          () => SystemProtectedStorage.verifyChatDirectory(
+            documentsRoot, verifyTree: verifyTree,
+          ),
+        );
+      }
+      // 跨隔离区租约和启动清扫共用相同的 CID 物理分区键。
+      final lease = await phase(
+        'chat_lease_acquire',
+        () => _ChatCrossIsolateCoordinator.acquireUserMutationLease(
+          documentsRoot, _ownerPath(userId),
+        ),
       );
       final scope = _ChatUserLeaseScope(userId, bindingToken);
       try {
         if (bindingToken != null) {
-          await _store.validateBindingFenceToken(bindingToken);
+          await phase(
+            'chat_fence_before',
+            () => _store.validateBindingFenceToken(bindingToken),
+          );
         }
         final result = await runZoned<Future<T>>(
           operation,
@@ -2465,10 +2500,20 @@ class ChatRuntime {
         await scope.drain();
         scope.stopAccepting();
         if (bindingToken != null && validateTokenAfter) {
-          await _store.validateBindingFenceToken(bindingToken);
+          await phase(
+            'chat_fence_after',
+            () => _store.validateBindingFenceToken(bindingToken),
+          );
         }
         if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-          await SystemProtectedStorage.verifyChatDirectory(documentsRoot);
+          await phase(
+            'chat_protect_after',
+            () => SystemProtectedStorage.verifyChatDirectory(
+              documentsRoot,
+              verifyTree: verifyTree,
+              leaseName: verifyTree ? null : lease._file.uri.pathSegments.last,
+            ),
+          );
         }
         await lease.validateHealthy();
         return result;
@@ -2477,7 +2522,7 @@ class ChatRuntime {
         // 回调继续命中嵌套 fast path 而永久绕过下一次跨 isolate 协调。 / The callback continues to hit the nested fast path and permanently bypasses the next cross-isolate coordination.
         scope.stopAccepting();
         // 释放失败必须上抛；遗留 lease 由下一进程启动 preflight 恢复。 / If the release fails, it must be thrown up; the legacy lease is restored by the next process to start preflight.
-        await lease.release();
+        await phase('chat_lease_release', lease.release);
       }
     });
   }
@@ -2497,6 +2542,7 @@ class ChatRuntime {
     final generation = _accountGenerations[account.accountId] ?? 0;
     return _runUserFileMutation(
       userId: account.userId,
+      verifyTree: false,
       operation: () async {
         await _requireCurrentAccount(account, generation);
         final token = await _store.convergeFinalizedBinding(
@@ -3039,7 +3085,7 @@ class ChatRuntime {
           createdAtMillis: createdAtMillis,
         ),
       );
-    });
+    }, verifyTree: media != null, timingReference: reference);
     if (messageKind == ChatMessageKind.text ||
         messageKind == ChatMessageKind.sticker) {
       chatMessageTrace(localMessageId, 'pending_ready', 'ok');
@@ -5115,7 +5161,12 @@ class ChatRuntime {
     Future<Map<String, dynamic>?> readPending() => _traceMessagePhase(
       timingReference,
       'direct_pending_commit',
-      () => _pendingDirectCommit(context, operation),
+      () => _runBindingFileMutation(
+        context.bindingToken,
+        () => _pendingDirectCommit(context, operation),
+        verifyTree: false,
+        timingReference: timingReference,
+      ),
     );
     late final List<int> bound;
     Map<String, dynamic>? staged;
@@ -5154,26 +5205,6 @@ class ChatRuntime {
         () => _readDirectGroup(context, conversationId),
       );
     }
-    // 只在用户已进入发送路径且已有组绑定时提前发起查询。
-    final earlyPackages = refreshDevices && hasBinding && bound.isNotEmpty
-        ? _traceMessagePhase(
-            timingReference,
-            'direct_key_package_roundtrip',
-            () => _resolveKeyPackages(context, peer),
-          ).then<
-            ({List<MlsKeyPackage>? packages, Object? error, StackTrace? stack})
-          >(
-            (packages) {
-              // 只限制收到结果后的本机等待，网络往返时间不计入。
-              verificationAge.start();
-              return (packages: packages, error: null, stack: null);
-            },
-            onError: (Object error, StackTrace stack) {
-              verificationAge.start();
-              return (packages: null, error: error, stack: stack);
-            },
-          )
-        : null;
     if (!combine) staged = await readPending();
     if (staged?['commit_accepted'] == false) {
       staged = null;
@@ -5236,9 +5267,10 @@ class ChatRuntime {
       if (state != null && !refreshDevices) return state;
       final existing = state?.memberIdentities.toSet() ?? const <String>{};
       List<MlsKeyPackage>? resolved;
-      if (!rosterChanged &&
+      // 首次绑定可复用服务端附带的包。已知绑定先完成组和名册读取，再查包。
+      if (combinedPackages != null &&
+          !rosterChanged &&
           state?.groupId == (bound.isEmpty ? null : mlsGroupId(bound))) {
-        final result = await earlyPackages;
         final now = DateTime.now().millisecondsSinceEpoch;
         if (context._directDeviceCheckGeneration == deviceCheckGeneration &&
             listEquals(
@@ -5246,13 +5278,8 @@ class ChatRuntime {
               context._groupBindings[conversationId] ?? const <int>[],
             ) &&
             verificationAge.elapsed < const Duration(seconds: 3)) {
-          if (result?.error case final error?) {
-            Error.throwWithStackTrace(error, result!.stack!);
-          }
-          final candidates = result?.packages ?? combinedPackages;
-          if (candidates != null &&
-              candidates.every((package) => package.notAfterMillis > now)) {
-            resolved = _validateKeyPackages(candidates, peer);
+          if (combinedPackages.every((package) => package.notAfterMillis > now)) {
+            resolved = _validateKeyPackages(combinedPackages, peer);
           }
         }
       }
@@ -5505,7 +5532,7 @@ class ChatRuntime {
             ),
           );
           return (state: state, rosterCommit: rosterCommit);
-        }),
+        }, verifyTree: false, timingReference: timingReference),
       );
     }
     try {
@@ -7986,6 +8013,8 @@ String chatDiagnosticCode(Object error) {
   }
   if (error is StateError) {
     final code = switch (error.message) {
+      '同一 user ID 的 Chat 文件操作持续占用，请重试' => 'chat_lease_timeout',
+      '拒绝聊天保护域以外或链接目录' => 'chat_storage_path_invalid',
       '宿主附件授权暂缓' || '宿主附件授权不可用' => 'attachment_authorization_unavailable',
       '当前会话尚未通过宿主发送授权' => 'send_authorization_unavailable',
       '附件授权期间账户绑定已变化' => 'attachment_binding_changed',
@@ -8023,6 +8052,10 @@ String chatDiagnosticCode(Object error) {
     return error.diagnosticCode;
   }
   if (error is ChatConnectionException) {
+    return error.code;
+  }
+  if (error is PlatformException &&
+      const {'data_storage_unavailable', 'mls_storage_unavailable'}.contains(error.code)) {
     return error.code;
   }
   if (error is CitizenSdkException) {

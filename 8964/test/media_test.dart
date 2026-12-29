@@ -394,6 +394,7 @@ SquareMembershipPlan _plan(String level) {
     memberLevel: level,
     displayName: p.displayName,
     fileLimit: p.fileLimit,
+    groupMemberLimit: p.groupMemberLimit,
     chat: p.chat,
     document: p.document,
     video: p.video,

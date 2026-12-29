@@ -984,26 +984,9 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                   unawaited(_blockPeer());
                 case _ChatMenuAction.deleteConversation:
                   unawaited(_deleteConversation());
-                case _ChatMenuAction.timing:
-                  final rows = recentChatTiming();
-                  unawaited(showDialog<void>(
-                    context: context,
-                    builder: (_) => AlertDialog(
-                      title: const Text('本机聊天耗时'),
-                      content: SingleChildScrollView(
-                        child: SelectableText(
-                          rows.isEmpty ? '最近 15 分钟暂无记录' : rows.join('\n'),
-                        ),
-                      ),
-                    ),
-                  ));
               }
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: _ChatMenuAction.timing,
-                child: Text('本机聊天耗时'),
-              ),
               if (!widget.isGroup && context.read<SquareApiClient?>() != null)
                 PopupMenuItem(
                   value: _ChatMenuAction.blockUser,
@@ -1065,7 +1048,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   }
 }
 
-enum _ChatMenuAction { blockUser, deleteConversation, timing }
+enum _ChatMenuAction { blockUser, deleteConversation }
 
 // 读取并展示聊天对象产品资料，连接统一主页入口。 / Read and display the product information of the chat object, and connect to the unified homepage entrance.
 

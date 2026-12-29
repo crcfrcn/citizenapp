@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:citizen_system/auth.dart';
+import 'package:citizen_system/log.dart';
 import 'package:citizen_system/push.dart' show AppPushToken;
 import 'package:citizen_system/sdk.dart';
 import 'package:citizen_system/security.dart';
@@ -28,6 +29,7 @@ import 'package:citizen_user/user.dart'
         MlsAuthenticationIdentity,
         MlsAuthenticationSource,
         MlsDeviceRegistrar,
+        MembershipApi,
         PublicIdentityRecordStore,
         SquareApiClient,
         SquareAuthenticationException,
@@ -41,6 +43,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'member_fixtures.dart';
 
 void main() {
   group('真实请求证明和会话绑定', _requestProofTests);
@@ -48,6 +51,98 @@ void main() {
   _serviceUnavailableTests();
   _chatAccessTests();
   coldIdentityAuthenticationTests();
+  test('三档群成员上限必填并沿会员规格往返', () {
+    final rows = [
+      for (final level in ['freedom', 'democracy', 'spark'])
+        membergatePlanFixture(level),
+    ];
+    final plans = MembershipApi.decodeMembershipPlans(rows);
+    expect(plans.map((plan) => plan.groupMemberLimit), [540, 1919, 1954]);
+    expect(
+      MembershipApi.decodeMembershipPlans(
+        plans.map((plan) => plan.toJson()).toList(),
+      ).map((plan) => plan.groupMemberLimit),
+      [540, 1919, 1954],
+    );
+    final first = rows.first['plan'] as Map;
+    for (final invalid in [null, '540', 0, -1, 0x100000000]) {
+      if (invalid == null) {
+        first.remove('group_member_limit');
+      } else {
+        first['group_member_limit'] = invalid;
+      }
+      expect(
+        () => MembershipApi.decodeMembershipPlans(rows),
+        throwsA(isA<SquareApiException>().having(
+          (error) => error.errorCode,
+          '错误码',
+          'group_member_limit_invalid',
+        )),
+      );
+    }
+  });
+
+  test('HTTP 200 的无效基础会话拒绝并保留解析诊断', () async {
+    final source = FakeMlsAuthentication();
+    var calls = 0;
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api/citizenserve',
+      httpClient: MockClient((_) async {
+        final response = fakeMlsSession();
+        if (++calls == 1) response['device_id'] = 'synthetic-private';
+        return http.Response(jsonEncode(response), 200);
+      }),
+    );
+    addTearDown(api.close);
+    Future<SquareSession> session() => api.ensureSession(
+      accountId: testMlsAccountId,
+      authentication: source,
+    );
+    await expectLater(session(), throwsA(isA<MlsAuthenticationException>()));
+    final timing = AppLog.recentChatTiming().last;
+    expect(
+      timing,
+      contains('route=/api/citizenserve/user/sessions operation=session '
+          'http=200 parse_code=invalid_session_receipt'),
+    );
+    expect(timing, isNot(contains('synthetic-private')));
+    expect((await session()).isUsable, isTrue);
+    expect(calls, 2);
+  });
+
+  test('HTTP 200 的设备挑战和登记解析失败区分用途', () async {
+    final source = FakeMlsAuthentication();
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api/citizenserve',
+      httpClient: MockClient((_) async => http.Response('{}', 200)),
+    );
+    addTearDown(api.close);
+    await expectLater(
+      api.challengeMlsDevice(identity: source.identity, authentication: source),
+      throwsA(isA<MlsAuthenticationException>()),
+    );
+    expect(AppLog.recentChatTiming().last, contains(
+      'route=/api/citizenserve/user/devices operation=deviceChallenge '
+      'http=200 parse_code=invalid_device_challenge',
+    ));
+    await expectLater(
+      api.registerMlsDevice(
+        identity: source.identity,
+        authentication: source,
+        bindingSignatureHex: '0x${'11' * 64}',
+        challenge: (
+          nonceId: '0x${'88' * 32}',
+          expiresAt: DateTime.now().millisecondsSinceEpoch + 50000,
+        ),
+      ),
+      throwsA(isA<MlsAuthenticationException>()),
+    );
+    expect(AppLog.recentChatTiming().last, contains(
+      'route=/api/citizenserve/user/devices operation=deviceRegistration '
+      'http=200 parse_code=invalid_device_receipt',
+    ));
+  });
+
   test('会话、设备挑战和登记保留原HTTP失败，断网不生成HTTP状态', () async {
     final source = FakeMlsAuthentication();
     final requests = <String>[];

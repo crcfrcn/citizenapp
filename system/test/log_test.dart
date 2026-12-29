@@ -20,6 +20,36 @@ void main() {
   });
 
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('仅诊断包导出经过筛选的聊天阶段和首错', () async {
+    const channel = MethodChannel('citizenapp/chat/media');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? report;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'exportChatTiming');
+      report = utf8.decode(call.arguments as Uint8List);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    AppLog.recordChatTiming(now, stage: 'receive_failed', reference: '0123456789ab', code: 'realtime_command_timeout');
+    AppLog.recordChatTiming(now + 1, stage: 'stored', reference: '0123456789ab', elapsedMicros: 100);
+    AppLog.recordChatTiming(now, stage: 'discarded', reference: 'synthetic-raw-id');
+    AppLog.recordChatTiming(now, stage: 'auth_response_parse', authentication: (
+      route: '/private/raw-path', operation: 'unknown', status: 401,
+      code: 'synthetic-body', parse: true,
+    ));
+    AppLog.d('synthetic-general-log');
+
+    expect(await AppLog.exportChatTiming(), AppLog.diagnostics);
+    if (!AppLog.diagnostics) {
+      expect(report, isNull);
+      return;
+    }
+    expect(report, matches(r'stage=receive_failed ref=0123456789ab code=realtime_command_timeout\nms=\d+ stage=stored ref=0123456789ab elapsed_us=100'));
+    expect(report, isNot(contains(RegExp(r'synthetic|/private/|stage=discarded'))));
+  });
+
   test('交易首错持久化并保留脱敏引用，日志失败不替换业务错误', () async {
     final directory = await Directory.systemTemp.createTemp('transaction-log-test-');
     const channel = MethodChannel('plugins.flutter.io/path_provider');

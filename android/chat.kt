@@ -16,6 +16,8 @@ import android.os.Looper
 import android.os.UserManager
 import android.provider.OpenableColumns
 import android.system.Os
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
@@ -27,6 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.util.HashMap
 import java.util.Locale
@@ -43,7 +46,13 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
     private var applicationContext: Context? = null
     private var activity: Activity? = null
     private var pendingPicker: MethodChannel.Result? = null
-    private var pendingExport: Pair<MethodChannel.Result, File>? = null
+    private class DocumentExport(
+        val result: MethodChannel.Result,
+        val write: (OutputStream) -> Unit,
+        val failure: String,
+    )
+
+    private var pendingExport: DocumentExport? = null
     private var pendingMaxBytes: Long = 0L
 
     constructor(owner: Activity?, messenger: BinaryMessenger?) {
@@ -57,7 +66,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
 
     fun dispose() {
         failPendingPicker("picker_detached", "文件选择生命周期已结束")
-        pendingExport?.first?.error("export_detached", "文件保存生命周期已结束", null)
+        pendingExport?.result?.error("export_detached", "文件保存生命周期已结束", null)
         pendingExport = null
         channel!!.setMethodCallHandler(null)
         worker!!.shutdownNow()
@@ -69,6 +78,7 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
         when (java.util.Objects.requireNonNull(method)) {
             "pickFile" -> pickFile(call, result)
             "exportVoice" -> exportVoice(call, result)
+            "exportChatTiming" -> exportChatTiming(call, result)
             "openFile" -> openFile(call, result)
             "probeVideo" -> probeVideo(call, result)
             else -> result.notImplemented()
@@ -149,9 +159,8 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
     }
 
     private fun exportVoice(call: MethodCall, result: MethodChannel.Result) {
-        val current = activity
         val context = applicationContext
-        if (current == null || context == null || pendingPicker != null || pendingExport != null) {
+        if (activity == null || context == null || pendingPicker != null || pendingExport != null) {
             result.error("export_unavailable", "文件保存页面不可用", null)
             return
         }
@@ -168,11 +177,41 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
             result.error("export_invalid", "原语音文件不可读", null)
             return
         }
+        exportDocument(result, mime!!, source.name, failure = "无法写入原语音") { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+        }
+    }
+
+    private fun exportChatTiming(call: MethodCall, result: MethodChannel.Result) {
+        val bytes = call.arguments as? ByteArray
+        if (bytes == null || bytes.isEmpty() || bytes.size > 512 * 1024) {
+            result.error("export_invalid", "诊断报告无效", null)
+            return
+        }
+        // 诊断导出只接受报告字节，不读取磁盘路径。
+        exportDocument(result, "text/plain", "citizenapp-chat-diagnostics.txt", localOnly = true,
+            failure = "无法写入诊断报告") { it.write(bytes) }
+    }
+
+    private fun exportDocument(
+        result: MethodChannel.Result,
+        mime: String,
+        name: String,
+        localOnly: Boolean = false,
+        failure: String,
+        write: (OutputStream) -> Unit,
+    ) {
+        val current = activity
+        if (current == null || pendingPicker != null || pendingExport != null) {
+            result.error("export_unavailable", "文件保存页面不可用", null)
+            return
+        }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(mime)
-            .putExtra(Intent.EXTRA_TITLE, source.name)
-        pendingExport = Pair(result, source)
+            .putExtra(Intent.EXTRA_TITLE, name)
+        if (localOnly) intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        pendingExport = DocumentExport(result, write, failure)
         try {
             current.startActivityForResult(intent, EXPORT_VOICE_REQUEST)
         } catch (error: RuntimeException) {
@@ -185,21 +224,21 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
         val request = pendingExport ?: return
         if (resultCode != Activity.RESULT_OK) {
             pendingExport = null
-            request.first.success(false)
+            request.result.success(false)
             return
         }
         val context = applicationContext
         val current = worker
         if (uri == null || uri.scheme != ContentResolver.SCHEME_CONTENT || context == null || current == null) {
             pendingExport = null
-            request.first.error("export_invalid", "系统没有返回可写入位置", null)
+            request.result.error("export_invalid", "系统没有返回可写入位置", null)
             return
         }
         current.execute {
             val saved = try {
                 val output = context.contentResolver.openOutputStream(uri, "wt")
                     ?: throw IOException("missing output")
-                output.use { request.second.inputStream().use { input -> input.copyTo(it) } }
+                output.use(request.write)
                 true
             } catch (error: Exception) {
                 false
@@ -207,8 +246,8 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
             mainHandler.post {
                 if (pendingExport !== request) return@post
                 pendingExport = null
-                if (saved) request.first.success(true)
-                else request.first.error("export_copy_failed", "无法写入原语音", null)
+                if (saved) request.result.success(true)
+                else request.result.error("export_copy_failed", request.failure, null)
             }
         }
     }
@@ -496,7 +535,7 @@ class ChatStorageChannel {
                     catch (error: Exception) { result.error("mls_storage_unavailable", "MLS安全存储清理失败", null) }
                 }
                 "prepareDataStorage" -> {
-                    try { result.success(prepareDataStorage()) }
+                    try { result.success(prepareDataStorage(call.argument<String>("scope"), call.argument<String>("lease"))) }
                     catch (error: Exception) { result.error("data_storage_unavailable", "聊天系统保护存储不可用", null) }
                 }
                 "prepareMlsStorage" -> {
@@ -512,7 +551,8 @@ class ChatStorageChannel {
 
     /** 聊天所属CE非备份目录；权限、路径和每个现有侧文件均回读。 / The CE non-backup directory to which the chat belongs; permissions, paths and each existing side file are read back. */
     @Throws(Exception::class)
-    private fun prepareDataStorage(): String {
+    private fun prepareDataStorage(scope: String?, lease: String?): String {
+        if (scope != "tree" && scope != "root" && scope != "database") throw IOException("invalid storage scope")
         val context = applicationContext
         if (context == null || context.isDeviceProtectedStorage) throw IOException("storage unavailable")
         val users = context.getSystemService(Context.USER_SERVICE) as UserManager?
@@ -520,7 +560,22 @@ class ChatStorageChannel {
         val root = File(context.noBackupFilesDir.canonicalFile, "chat_data")
         if (!root.exists() && !root.mkdir() && !root.isDirectory) throw IOException("mkdir failed")
         if (!root.isDirectory) throw IOException("not directory")
-        protectOwnedTree(root)
+        protectOwnedData(root, recursive = scope == "tree", expectedDirectory = true)
+        if (scope == "database") {
+            // Isar 3.3.2 在同目录使用数据文件和锁文件。
+            protectOwnedData(File(root, "chat.isar"), recursive = false, expectedDirectory = false)
+            val lock = File(root, "chat.isar.lock")
+            try {
+                Os.lstat(lock.absolutePath)
+                protectOwnedData(lock, recursive = false, expectedDirectory = false)
+            } catch (error: ErrnoException) {
+                if (error.errno != OsConstants.ENOENT) throw error
+            }
+        }
+        if (lease != null) {
+            if (scope != "root" || !lease.matches(Regex("""\.chat_user_[0-9a-f]{64}\.mutation_lease"""))) throw IOException("invalid lease")
+            protectOwnedData(File(root, lease), recursive = false, expectedDirectory = false)
+        }
         return root.canonicalPath
     }
 
@@ -585,14 +640,22 @@ class ChatStorageChannel {
         @JvmName("protectOwnedTree")
         @Throws(Exception::class)
         internal fun protectOwnedTree(file: File) {
-            if (!file.canonicalPath.equals(file.absolutePath)) throw IOException("symlink")
-            val permissions = if (file.isDirectory) 0b111000000 else 0b110000000
-            if (!file.isDirectory && !file.isFile) throw IOException("invalid file")
+            protectOwnedData(file, recursive = true)
+        }
+
+        @Throws(Exception::class)
+        private fun protectOwnedData(file: File, recursive: Boolean, expectedDirectory: Boolean? = null) {
+            val mode = Os.lstat(file.absolutePath).st_mode
+            if (OsConstants.S_ISLNK(mode) || !file.canonicalPath.equals(file.absolutePath)) throw IOException("symlink")
+            val directory = OsConstants.S_ISDIR(mode)
+            if ((!directory && !OsConstants.S_ISREG(mode)) ||
+                (expectedDirectory != null && directory != expectedDirectory)) throw IOException("invalid file")
+            val permissions = if (directory) 0b111000000 else 0b110000000
             Os.chmod(file.absolutePath, permissions)
             if ((Os.stat(file.absolutePath).st_mode and 0b111111111) != permissions) {
                 throw IOException("permissions failed")
             }
-            if (file.isDirectory) {
+            if (recursive && directory) {
                 val entries = file.listFiles() ?: throw IOException("list failed")
                 for (entry in entries) protectOwnedTree(entry)
             }

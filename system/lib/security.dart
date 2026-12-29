@@ -153,8 +153,19 @@ class ScreenshotGuard {
 /// 仅处理App自有私有路径；平台校验失败不得继续开库或记录写入。 / Only handle the App's own private path; if the platform verification fails, do not continue to open the library or write records.
 abstract final class SystemProtectedStorage {
   static const chatChannel = MethodChannel('citizenapp/chat/storage');
-  static Future<Directory> prepareChatDataDirectory() async {
-    final path = await chatChannel.invokeMethod<String>('prepareDataStorage');
+  static Future<Directory> prepareChatDataDirectory() => _chatDirectory('tree');
+
+  static Future<Directory> chatDataDirectory() => _chatDirectory('root');
+
+  static Future<void> verifyChatDatabase() async {
+    await _chatDirectory('database');
+  }
+
+  static Future<Directory> _chatDirectory(String scope, {String? leaseName}) async {
+    final path = await chatChannel.invokeMethod<String>(
+      'prepareDataStorage',
+      {'scope': scope, 'lease': ?leaseName},
+    );
     if (path == null ||
         !path.startsWith(Platform.pathSeparator) ||
         await FileSystemEntity.type(path, followLinks: false) !=
@@ -164,8 +175,14 @@ abstract final class SystemProtectedStorage {
     return Directory(await Directory(path).resolveSymbolicLinks());
   }
 
-  static Future<void> verifyChatDirectory(Directory directory) async {
-    final root = await prepareChatDataDirectory();
+  static Future<void> verifyChatDirectory(
+    Directory directory, {
+    bool verifyTree = true,
+    String? leaseName,
+  }) async {
+    final root = await (verifyTree
+        ? prepareChatDataDirectory()
+        : _chatDirectory('root', leaseName: leaseName));
     if ((directory.path != root.path &&
             !directory.path.startsWith(root.path + Platform.pathSeparator)) ||
         await directory.resolveSymbolicLinks() != directory.path) {

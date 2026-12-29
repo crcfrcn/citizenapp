@@ -487,12 +487,29 @@ class ChatIsar {
   /// Chat 写操作入口。 / Chat write operation entrance.
   ///
   /// 所有加解密、网络和跨域计算必须在进入事务前完成，事务回调只落盘已准备的数据。 / All decryption, network and cross-domain calculations must be completed before entering the transaction, and the transaction callback only drops the prepared data.
-  Future<T> writeTxn<T>(Future<T> Function(Isar isar) action) {
+  Future<T> writeTxn<T>(
+    Future<T> Function(Isar isar) action, {
+    void Function(String stage, int elapsedMicros, Object? error)? trace,
+  }) {
+    Future<R> phase<R>(String stage, Future<R> Function() run) async {
+      if (trace == null) return run();
+      final timer = Stopwatch()..start();
+      Object? failure;
+      try {
+        return await run();
+      } catch (error) {
+        failure = error;
+        rethrow;
+      } finally {
+        trace(stage, timer.elapsedMicroseconds, failure);
+      }
+    }
+
     return _enqueue(() async {
       final isar = await db();
-      await _verifySystemProtection();
-      final result = await isar.writeTxn<T>(() => action(isar));
-      await _verifySystemProtection();
+      await phase('protect_before', _verifySystemProtection);
+      final result = await phase('transaction', () => isar.writeTxn<T>(() => action(isar)));
+      await phase('protect_after', _verifySystemProtection);
       return result;
     });
   }
@@ -659,7 +676,7 @@ class ChatIsar {
     if (IsarCoreBootstrap.isFlutterTest) {
       return;
     }
-    await SystemProtectedStorage.prepareChatDataDirectory();
+    await SystemProtectedStorage.verifyChatDatabase();
   }
 
   Future<void> resetForTest() async {

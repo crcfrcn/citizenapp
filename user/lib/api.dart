@@ -17,6 +17,17 @@ enum SquareAuthenticationRequest {
 
   // 诊断只使用产品固定路由，避免记录域名配置、查询参数和认证头。
   String get route => '${Uri.parse(SquareApiConfig.prodBaseUrl).path}$path';
+
+  void _recordParseFailure(int statusCode, String code) {
+    if (!AppLog.diagnosticsEnabled) return;
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    final fields = 'stage=auth_response_parse method=POST route=$route '
+        'operation=$name http=$statusCode parse_code=$code';
+    AppLog.recordChatTiming(ms, stage: 'auth_response_parse', authentication: (
+      route: route, operation: name, status: statusCode, code: code, parse: true,
+    ));
+    AppLog.d('[ChatMessage] side=app ms=$ms $fields');
+  }
 }
 
 class SquareAuthenticationException extends SquareApiException {
@@ -350,12 +361,14 @@ abstract class _UserTransport with MembershipClient {
     http.Response response, {
     SquareApiStage stage = SquareApiStage.request,
     String? diagnosticStage,
+    void Function(String code)? onParseFailure,
   }) {
     final logStage = diagnosticStage ?? stage.name;
     final dynamic decoded;
     try {
       decoded = jsonDecode(response.body);
     } catch (_) {
+      onParseFailure?.call('json');
       AppLog.failure(
         stage: logStage,
         statusCode: response.statusCode,
@@ -368,6 +381,7 @@ abstract class _UserTransport with MembershipClient {
       );
     }
     if (decoded is! Map<String, dynamic>) {
+      onParseFailure?.call('shape');
       AppLog.failure(
         stage: logStage,
         statusCode: response.statusCode,

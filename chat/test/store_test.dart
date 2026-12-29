@@ -174,6 +174,21 @@ void _registerSystemProtectedStorage() {
       throwsStateError,
     );
   });
+  test('聊天根和数据库校验各走原生限定范围', () async {
+    final root = Directory.systemTemp.resolveSymbolicLinksSync();
+    final scopes = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'prepareDataStorage');
+      scopes.add(call.arguments['scope'] as String);
+      return root;
+    });
+    expect((await SystemProtectedStorage.chatDataDirectory()).path, root);
+    await SystemProtectedStorage.verifyChatDirectory(
+      Directory(root), verifyTree: false,
+    );
+    await SystemProtectedStorage.verifyChatDatabase();
+    expect(scopes, ['root', 'root', 'database']);
+  });
 }
 
 void _runStorageProtection() {

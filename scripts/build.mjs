@@ -22,7 +22,30 @@ export function verifyTopupArtifact(project,artifact,platform){
  if(!expected.length||!expected.equals(actual))throw Error('最终包内付款脚本与本轮已验收脚本不一致');
 }
 
-async function compile(platform){
+export function compileOptions(args, environment = process.env) {
+ const [command, platform, flag] = args;
+ if (command !== 'compile' || !['android', 'ios'].includes(platform) ||
+     args.length > 3 || (flag !== undefined && flag !== '--diagnostics')) {
+  throw Error('用法：node scripts/build.mjs compile android|ios [--diagnostics]');
+ }
+ const diagnostics = flag === '--diagnostics';
+ if (diagnostics && environment.GITHUB_ACTIONS === 'true') throw Error('塔塔自动化不接受本机诊断参数');
+ return {platform, diagnostics};
+}
+
+export function flutterBuildArguments({platform, diagnostics}, environment) {
+ const args = platform === 'android'
+  ? ['build', 'apk', '--release', '--target-platform', 'android-arm64']
+  : ['build', 'ios', '--no-pub', '--release', '--no-codesign'];
+ if (environment.GITHUB_ACTIONS === 'true') {
+  args.push('--build-name', environment.CITIZENAPP_VERSION, '--build-number', environment.GITHUB_RUN_NUMBER);
+ }
+ if (diagnostics) args.push('--dart-define=CITIZENAPP_DIAGNOSTICS=true');
+ return args;
+}
+
+async function compile(options){
+const {platform} = options;
 const root=resolve(import.meta.dirname,'..'),tool='/Users/rhett/tataku';
 const project=join(root,'build',platform),env={...process.env,FLUTTER_ROOT:join(tool,'flutter'),ESBUILD_BIN:process.env.ESBUILD_BIN||join(tool,'node/bin/esbuild'),GEM_HOME:join(tool,'cocoapods'),CARGO_HOME:join(tool,'rust/cargo'),RUSTUP_HOME:join(tool,'rust/rustup'),RUSTUP_TOOLCHAIN:'1.97.1',CARGO_PROFILE_RELEASE_STRIP:'none',JAVA_HOME:join(tool,'java'),ANDROID_HOME:join(tool,'android'),DEVELOPER_DIR:join(tool,'Xcode.app/Contents/Developer'),PATH:join(tool,'bin')+':'+process.env.PATH},flutter=join(tool,'flutter/bin/flutter');
 const put=(p,s)=>{mkdirSync(dirname(p),{recursive:true});writeFileSync(p,s);},copy=(a,b)=>{mkdirSync(dirname(b),{recursive:true});cpSync(a,b,{recursive:true});},run=(cmd,args,cwd=project,extra={},capture=false)=>{const r=spawnSync(cmd,args,{cwd,env:{...env,...extra},encoding:'utf8',maxBuffer:64*1024*1024,stdio:capture?['ignore','pipe','inherit']:['ignore',1,2]});if(r.error)throw r.error;if(r.status!==0){if(r.stderr)writeFileSync(join(project,'build-error.log'),r.stderr);throw Error(cmd+'退出码：'+r.status+(r.stderr?'\n'+r.stderr.slice(-10000):''));}return r.stdout?.trim();};
@@ -57,7 +80,7 @@ try{
   prepareNativeLaunchScreen(native,platform,logo);
  }
  if(platform==='ios'){const frame=join(project,'native/MLS.framework');copy(join(project,'chat/mls/mls.h'),join(frame,'Headers/mls.h'));put(join(frame,'Modules/module.modulemap'),'framework module MLS { umbrella header "mls.h" export * module * { export * } }\n');copy(join(rust,triple,'release/libmls.dylib'),join(frame,'MLS'));put(join(frame,'Info.plist'),JSON.stringify({CFBundleExecutable:'MLS',CFBundleIdentifier:'org.citizen.mls',CFBundlePackageType:'FMWK',CFBundleVersion:'1.0.0',MinimumOSVersion:'16.0'}));run('/usr/bin/plutil',['-convert','xml1',join(frame,'Info.plist')]);run('/usr/bin/install_name_tool',['-id','@rpath/MLS.framework/MLS',join(frame,'MLS')]);run('/usr/bin/xcrun',['xcodebuild','-create-xcframework','-framework',frame,'-output',join(native,'Frameworks/MLS.xcframework')]);}
- const versions=env.GITHUB_ACTIONS==='true'?['--build-name',env.CITIZENAPP_VERSION,'--build-number',env.GITHUB_RUN_NUMBER]:[];run(flutter,platform==='android'?['build','apk','--release','--target-platform','android-arm64',...versions]:['build','ios','--no-pub','--release','--no-codesign',...versions]);
+ run(flutter, flutterBuildArguments(options, env));
  const artifact=join(project,'build',platform==='android'?'app/outputs/flutter-apk/app-release.apk':'ios/iphoneos/Runner.app');if(!existsSync(artifact))throw Error('缺少编译产物：'+artifact);
  verifyTopupArtifact(project,artifact,platform);
  const signing=[],visit=dir=>{for(const name of readdirSync(dir)){const file=join(dir,name),info=lstatSync(file);if(info.isSymbolicLink())continue;if(info.isDirectory())visit(file);if(/\.(framework|dylib|appex)$/.test(name))signing.push({path:relative(artifact,file),entitlements:null});}};if(platform==='ios'){visit(artifact);signing.push({path:'.',entitlements:join(native,'Runner/Runner.entitlements')});}
@@ -70,7 +93,5 @@ try{
 
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const [command,platform]=process.argv.slice(2);
- if(command!=='compile'||!['android','ios'].includes(platform))throw Error('用法：node scripts/build.mjs compile android|ios');
- await compile(platform);
+ await compile(compileOptions(process.argv.slice(2)));
 }

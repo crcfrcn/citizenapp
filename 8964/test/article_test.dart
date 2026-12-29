@@ -1079,6 +1079,7 @@ const _democracyPlan = SquareMembershipPlan(
   memberLevel: 'democracy',
   displayName: '民主会员',
   fileLimit: 1,
+  groupMemberLimit: 1919,
   chat: SquareChatQuota(
     textEnabled: true,
     emojiEnabled: true,

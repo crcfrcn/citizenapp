@@ -6,12 +6,23 @@ import 'package:citizen_chat/message.dart';
 import 'package:citizen_chat/runtime.dart';
 import 'package:citizen_chat/frame.dart';
 import 'package:citizen_storage/chat.dart';
+import 'package:citizen_system/log.dart';
 import 'package:citizen_user/user.dart' show IdentityBinding;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:isar_community/isar.dart';
 
 // 读写聊天自有数据库，保留身份隔离、队列及保护围栏。 / Read and write chat own database, retain identity isolation, queue and protection fence.
+
+void Function(String, int, Object?)? _cipherWriteTrace(String reference) {
+  if (!AppLog.diagnosticsEnabled) return null;
+  return (stage, elapsed, error) => chatMessageTrace(
+    reference,
+    'cipher_store_$stage',
+    error == null ? 'ok' : chatDiagnosticCode(error),
+    elapsedMicros: elapsed,
+  );
+}
 
 /// iOS 实机诊断只输出受控阶段、错误类别和设备本地行号。
 void logChatPreviewFailure(
@@ -1238,32 +1249,33 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
     );
     final rows = await _chatIsar.read((isar) async {
       await _requireBindingTokenInTxn(isar, bindingToken);
-      final candidates = await isar.chatMessageEntitys
+      return isar.chatMessageEntitys
+          .where()
+          .ownerUserIdEqualToAnyMessageId(ownerUserId)
           .filter()
-          .ownerUserIdEqualTo(ownerUserId)
-          .findAll();
-      return candidates
-          .where(
-            (row) =>
-                row.accountId == bindingToken.accountId &&
-                row.direction == 'outgoing' &&
-                row.messageId.startsWith('pending:') &&
-                row.deliveryState != ChatMessageDeliveryState.failed.name &&
-                row.messageBytesHex.isEmpty &&
-                (recipientUserId == null ||
-                    row.recipientUserId == recipientUserId) &&
-                (conversationId == null ||
-                    row.conversationId == conversationId),
+          .accountIdEqualTo(bindingToken.accountId)
+          .directionEqualTo('outgoing')
+          .messageIdStartsWith('pending:')
+          .not()
+          .deliveryStateEqualTo(ChatMessageDeliveryState.failed.name)
+          .messageBytesHexIsEmpty()
+          .optional(
+            recipientUserId != null,
+            (q) => q.recipientUserIdEqualTo(recipientUserId!),
           )
-          .toList(growable: false)
-        ..sort(
-          (left, right) =>
-              left.createdAtMillis.compareTo(right.createdAtMillis),
-        );
+          .optional(
+            conversationId != null,
+            (q) => q.conversationIdEqualTo(conversationId!),
+          )
+          .findAll();
     });
     if (rows.isEmpty) {
       return const <ChatPendingOutgoingMessage>[];
     }
+    rows.sort((left, right) {
+      final order = left.createdAtMillis.compareTo(right.createdAtMillis);
+      return order == 0 ? left.id.compareTo(right.id) : order;
+    });
     final binding = await _resolveBinding(
       ownerUserId: ownerUserId,
       currentAccountId: currentAccountId,
@@ -1417,7 +1429,9 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
             pendingLocalMessageId,
           );
         }
-      });
+      }, trace: messageKind == ChatMessageKind.text || messageKind == ChatMessageKind.sticker
+          ? _cipherWriteTrace(pendingLocalMessageId ?? message.messageId)
+          : null);
     });
   }
 
@@ -1441,7 +1455,7 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
           ..messageBytesHex = _bytesToHex(messageBytes)
           ..updatedAtMillis = DateTime.now().millisecondsSinceEpoch,
       );
-    });
+    }, trace: _cipherWriteTrace(message.messageId));
   }
 
   /// 本机事务成功返回后，调用方才可确认原生MLS处理结果及服务端接收。 / After the native transaction is successfully returned, the caller can confirm the native MLS processing results and server reception.
@@ -1718,23 +1732,14 @@ class ChatStore implements ChatFlowStore<ChatBindingFenceToken> {
       await _requireBindingTokenInTxn(isar, bindingToken);
       // 页面重试只读取当前 conversationId 索引范围；账户级后台任务没有会话 / Page-level retries read only the indexed range for the current conversationId; account-level background work has no conversation
       // 过滤时才遍历本账户队列，避免打开一个窗口就驱动无关会话的网络副作用。 / Only when filtering can you go through the queue of this account to avoid the network side effects of driving irrelevant sessions by opening a window.
-      final rows = conversationId == null
-          ? await isar.chatOutboundQueueEntitys
-                .filter()
-                .idGreaterThan(0, include: true)
-                .findAll()
-          : await isar.chatOutboundQueueEntitys
-                .where()
-                .conversationIdEqualTo(conversationId)
-                .findAll();
-      final owned = rows
-          .where((row) => row.ownerUserId == ownerUserId)
-          .toList();
-      final matched = recipientUserId == null
-          ? owned
-          : owned
-                .where((row) => row.recipientUserId == recipientUserId)
-                .toList(growable: false);
+      final range = isar.chatOutboundQueueEntitys.where();
+      final matched = await (conversationId == null
+              ? range.ownerUserIdEqualToAnyMessageId(ownerUserId)
+              : range.conversationIdEqualTo(conversationId))
+          .filter()
+          .ownerUserIdEqualTo(ownerUserId)
+          .optional(recipientUserId != null, (q) => q.recipientUserIdEqualTo(recipientUserId!))
+          .findAll();
       matched.sort((a, b) {
         final byCreatedAt = _queuedMessageCreatedAt(
           a,

@@ -618,12 +618,14 @@ class SquareMembershipState {
   }
 }
 
+const _groupMemberLimitInvalid = 'group_member_limit_invalid';
+
 class SquareMembershipPlan {
   const SquareMembershipPlan({
     required this.memberLevel,
     required this.displayName,
     required this.fileLimit,
-    this.groupMemberLimit,
+    required this.groupMemberLimit,
     required this.chat,
     required this.document,
     required this.video,
@@ -642,7 +644,7 @@ class SquareMembershipPlan {
 
   /// 聊天文件大小上限（字节，会员权益之一，会员独立边界）：自由 10MiB / 民主 100MiB / 薪火 5GiB。 / The upper limit of the chat file size (byte, one of the member's rights and interests, member's independent boundary): free 10MiB / democracy 100MiB / salary fire 5GiB.
   final int fileLimit;
-  final int? groupMemberLimit;
+  final int groupMemberLimit;
   final SquareChatQuota chat;
   final SquareDocumentQuota document;
   final SquareVideoQuota video;
@@ -662,7 +664,7 @@ class SquareMembershipPlan {
     'plan': {
       'member_level': memberLevel,
       'file_limit': fileLimit,
-      if (groupMemberLimit case final limit?) 'group_member_limit': limit,
+      'group_member_limit': groupMemberLimit,
       'video_max_seconds': video.videoMaxSeconds,
       'video_max_bytes': video.videoMaxBytes,
       'article_max_images': article.maxImages,
@@ -982,25 +984,33 @@ abstract final class MembershipApi {
     final name =
         membershipTierName(level) ?? (throw const SquareApiException('会员档位未知'));
     final plan = data['plan'], limits = data['limits'];
-    const planKeys = {
-      'member_level',
-      'file_limit',
-      'video_max_seconds',
-      'video_max_bytes',
-      'article_max_images',
-      'article_max_videos',
-    };
-    if (plan is Map &&
-        (plan.length != planKeys.length ||
-            !plan.keys.every(planKeys.contains))) {
-      throw const SquareApiException('会员规格版本不一致');
-    }
-
     if (plan is! Map<String, dynamic> ||
         limits is! Map<String, dynamic> ||
         plan['member_level'] != level) {
       throw const SquareApiException('会员额度响应不完整');
     }
+    const planKeys = {
+      'member_level',
+      'file_limit',
+      'group_member_limit',
+      'video_max_seconds',
+      'video_max_bytes',
+      'article_max_images',
+      'article_max_videos',
+    };
+    final groupMemberLimit = plan['group_member_limit'];
+    if (groupMemberLimit is! int ||
+        groupMemberLimit <= 0 ||
+        groupMemberLimit > 0xffffffff) {
+      throw const SquareApiException(
+        '会员群成员上限无效',
+        errorCode: _groupMemberLimitInvalid,
+      );
+    }
+    if (plan.length != planKeys.length || !plan.keys.every(planKeys.contains)) {
+      throw const SquareApiException('会员规格版本不一致');
+    }
+
     int quota(Map<String, dynamic> source, String key) {
       final value = source[key];
       if (value is! int || value < 0 || value > 9007199254740991) {
@@ -1045,9 +1055,7 @@ abstract final class MembershipApi {
       memberLevel: level,
       displayName: name,
       fileLimit: quota(plan, 'file_limit'),
-      groupMemberLimit: plan.containsKey('group_member_limit')
-          ? quota(plan, 'group_member_limit')
-          : null,
+      groupMemberLimit: groupMemberLimit,
       imageBytes: quota(limits, 'image_bytes'),
       imageDimension: quota(limits, 'image_dimension'),
       media: media,
@@ -1381,7 +1389,7 @@ final class MembershipResourceGate implements SquareResourceGate {
       return;
     }
     MembershipAccess.rememberCitizenSession(session);
-    if (raw['plans'] is List) {
+    if (raw.containsKey('plans')) {
       final plans = MembershipApi.decodeMembershipPlans(raw['plans']);
       MembershipAccess._plans[session.cidNumber] = {
         for (final p in plans) p.memberLevel: p,

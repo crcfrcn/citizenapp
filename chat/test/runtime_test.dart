@@ -29,14 +29,18 @@ import 'package:citizen_system/push.dart' show AppPushService, AppPushToken;
 import 'package:citizen_system/session.dart'
     show SquareApiException, SquareSession;
 import 'package:citizen_system/sdk.dart';
+import 'package:citizen_system/log.dart';
 import './authentication.dart';
 import './native.dart';
 import './runtime.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/sdk.dart';
+import '../../user/test/member_fixtures.dart';
 import 'package:citizen_user/user.dart'
     show
         CitizenServeChatAccess,
+        MembershipAccess,
+        MembershipResourceGate,
         SquareApiClient,
         SquareAuthenticationException,
         SquareAuthenticationRequest;
@@ -1345,6 +1349,7 @@ final class _TransportRuntimeSync
   ChatDeliveryResult Function(String messageId)? deliveryResult;
   Completer<List<ChatMailboxMessage>>? fetch;
   Completer<void>? emptyMailbox;
+  Completer<void>? drainedMailbox;
   Completer<void>? enteredFetch;
   Future<void> Function()? beforeMailboxAck;
   Future<void> Function(ChatServiceEvent)? onEvent;
@@ -1432,6 +1437,10 @@ final class _TransportRuntimeSync
     await beforeMailboxAck?.call();
     acknowledged.add(List.of(ids));
     messages.removeWhere((message) => ids.contains(message.messageId));
+    final drained = drainedMailbox;
+    if (messages.isEmpty && drained != null && !drained.isCompleted) {
+      drained.complete();
+    }
   }
 
   @override
@@ -2042,6 +2051,58 @@ void _runRuntimeSync() {
       expect(f.transportCreates, 0);
     }
   });
+  test('HTTP 200 的会员规格无效时普通消息仍入队并记录首错', () async {
+    final f = await _Fixture.create();
+    final user = f.host.account.userId;
+    final source = FakeMlsAuthentication(cidNumber: user);
+    final expected = fakeSquareSession(testMlsAccountId, cidNumber: user);
+    final plan = membergatePlanFixture('freedom');
+    (plan['plan'] as Map)['group_member_limit'] = 'synthetic-private';
+    final previousGate = SquareApiClient.resourceGate;
+    SquareApiClient.resourceGate = MembershipResourceGate();
+    addTearDown(() => SquareApiClient.resourceGate = previousGate);
+    final requests = <String>[];
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api/citizenserve',
+      httpClient: MockClient((request) async {
+        requests.add(request.url.path);
+        return http.Response(jsonEncode({
+          ...fakeMlsSession(cidNumber: user),
+          'gate': {...preflightGateFixture(expected), 'plans': [plan]},
+        }), 200);
+      }),
+    );
+    addTearDown(api.close);
+    Future<SquareSession> session() => api.ensureSession(
+      accountId: testMlsAccountId,
+      authentication: source,
+    );
+    f.host.authorizeSend = () async {
+      final current = await session();
+      return current.isUsable && current.cidNumber == user;
+    };
+    await f.runtime.sendText(
+      peerUserId: 'user-b',
+      conversationId: _conversation,
+      text: 'fixture message',
+    );
+    final rows = recentChatTiming();
+    final started = rows.lastWhere((row) => row.contains('stage=pending_start '));
+    final reference = started.split(' ref=').last;
+    expect(rows, contains(matches('stage=pending_ready ref=$reference')));
+    final diagnostics = rows.where(
+      (row) => row.contains('http=200 parse_code=group_member_limit_invalid'),
+    );
+    expect(diagnostics.single, contains('route=/api/citizenserve/user/sessions'));
+    expect(diagnostics.single, isNot(contains('synthetic-private')));
+    expect((await session()).isUsable, isTrue);
+    expect(requests, ['/api/citizenserve/user/sessions']);
+    expect(MembershipAccess.cachedGroupMemberLimit(user), isNull);
+    expect(await MembershipAccess.cachedAttachmentAuthorized(
+      user: expected.userIdentity,
+      accountId: expected.accountId,
+    ), isFalse);
+  });
   test('已签转账先显示待发卡片，实际投递仍等发送授权', () async {
     final f = await _Fixture.create();
     final authorization = Completer<bool>();
@@ -2312,7 +2373,7 @@ void _runRuntimeSync() {
     );
     expect(f.host.checks, isEmpty);
   });
-  test('已有私聊并行读本机 Commit，设备查询失败保留首错和原待发', () async {
+  test('已有私聊先读组和名册才查包，拒绝保留首错和原待发', () async {
     final f = await _Fixture.create();
     await f.runtime.ensureReady(_accountRuntimeSync.accountId);
     final token = await f.store.captureBindingFenceToken(_binding);
@@ -2362,7 +2423,7 @@ void _runRuntimeSync() {
     );
     expect(pending.single.localMessageId, pendingId);
 
-    // 首次查询成功回传绑定后，保留同一条待发，用暖绑定走提前查询。
+    // 首次查询回传绑定后，沿原待发验证下一次只在读完名册后查包。
     f.transport.beforeResolve = null;
     await expectLater(
       f.runtime.retryOutgoing(),
@@ -2375,16 +2436,25 @@ void _runRuntimeSync() {
       ),
     );
     expect(f.transport.combinedResolutions, 2);
+    final rosterRead = Completer<void>();
+    final continueRead = Completer<void>();
+    addTearDown(() {
+      if (!continueRead.isCompleted) continueRead.complete();
+    });
+    var reads = 0;
+    f.crypto.beforePendingResults = () async {
+      if (++reads == 2) {
+        rosterRead.complete();
+        await continueRead.future;
+      }
+    };
     var slowQueries = 0;
     f.transport.beforeResolve = () async {
       slowQueries++;
-      if (slowQueries == 1) {
-        await Future<void>.delayed(const Duration(milliseconds: 3150));
-        throw rejection;
-      }
-      throw const ChatConnectionException('storage_unavailable');
+      expect(continueRead.isCompleted, isTrue);
+      throw rejection;
     };
-    await expectLater(
+    final failed = expectLater(
       f.runtime.retryOutgoing(),
       throwsA(
         isA<ChatConnectionException>().having(
@@ -2394,8 +2464,17 @@ void _runRuntimeSync() {
         ),
       ),
     );
+    await rosterRead.future.timeout(const Duration(seconds: 2));
+    expect(slowQueries, 0);
+    continueRead.complete();
+    await failed;
     expect(slowQueries, 1);
     expect(f.transport.combinedResolutions, 2);
+    final reference = sha256.convert(utf8.encode(pendingId)).toString().substring(0, 12);
+    final lookup = recentChatTiming().singleWhere(
+      (row) => row.contains('stage=direct_key_package_roundtrip ref=$reference '),
+    );
+    expect(lookup, matches(r'elapsed_us=\d+ code=realtime_command_timeout'));
   });
   test('绑定缺组时保留待发，按服务端新绑定应用 Welcome 后发送', () async {
     final temporary = await Directory.systemTemp.createTemp('chat-rejoin-');
@@ -3724,17 +3803,17 @@ void _runRuntimeSync() {
     fixture.transport.messages.addAll(List.generate(205, (i) => _Message(i)));
     fixture.transport.pageSize =
         37; // 模拟控制帧预算裁剪，不得按少于100提前退出。 / The simulation control frame budget is cut, and it is not allowed to exit in advance for less than 100.
-    fixture.transport.emptyMailbox = Completer<void>();
+    fixture.transport.drainedMailbox = Completer<void>();
     await fixture.runtime.handleWake();
-    // 真实落库在并发测试中可能达到15秒批次预算；等待自动续拉实际读到空批。 / Real persistence in concurrent tests may consume the 15-second batch budget; wait until automatic catch-up actually reads an empty batch.
-    await fixture.transport.emptyMailbox!.future.timeout(
+    // 读到末页时该页还没落库，等最后一页真实 ACK 后再核对队列。
+    await fixture.transport.drainedMailbox!.future.timeout(
       const Duration(seconds: 30),
     );
     expect(fixture.transport.messages, isEmpty);
     expect(fixture.transport.acknowledged.expand((ids) => ids), hasLength(205));
     expect(fixture.transport.fetches, 6);
     expect(fixture.crypto.processed, 205);
-  });
+  }, timeout: const Timeout(Duration(minutes: 1)));
 
   for (final native in [false, true]) {
     test('收件失败保留固定原因并按同一原因去重 native=$native', () async {
@@ -4167,6 +4246,37 @@ void _runLatencyMatrix() {
             }
             for (final stage in ['sealed_queue_read', 'pending_queue_read']) {
               expect(rows, contains(matches('stage=$stage ref=${refs[2]} ')));
+            }
+            for (final stage in ['user_gate_wait', 'chat_lease_acquire',
+              'chat_fence_before', 'direct_recipients', 'cipher_store_transaction']) {
+              expect(rows, contains(matches('stage=$stage ref=${refs[1]} .*elapsed_us=\\d+')));
+            }
+            if (AppLog.diagnostics) {
+              const channel = MethodChannel('citizenapp/chat/media');
+              final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+              String? report;
+              messenger.setMockMethodCallHandler(channel, (call) async {
+                expect(call.method, 'exportChatTiming');
+                report = utf8.decode(call.arguments as Uint8List);
+                return true;
+              });
+              addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+              expect(await AppLog.exportChatTiming(), isTrue);
+              final pending = refs[1]!;
+              final wire = sha256.convert(utf8.encode(wireId)).toString().substring(0, 12);
+              final lines = report!.split('\n');
+              String phase(String name, String ref) => lines.singleWhere(
+                (line) => line.contains('stage=$name ref=$ref'),
+              );
+              int time(String line) => int.parse(RegExp(r'^ms=(\d+)').firstMatch(line)![1]!);
+              final queued = phase('queued', wire);
+              expect(queued, contains('pending_ref=$pending'));
+              expect(time(queued) - time(phase('pending_start', pending)), inInclusiveRange(0, 3000));
+              expect(phase('direct_local_group_read', pending), matches(r'elapsed_us=\d+'));
+              expect(phase('direct_binding_keys', pending), matches(r'elapsed_us=\d+'));
+              expect(phase('stored', wire), matches(r'elapsed_us=\d+'));
+              expect(report, isNot(contains(wireId)));
+              expect(report, isNot(contains('test-0')));
             }
           }
           if (kind == null) {

@@ -7,12 +7,13 @@ import 'dart:typed_data';
 
 import 'package:citizen_chat/media.dart';
 import 'package:citizen_chat/mls.dart';
-import 'package:citizen_chat/runtime.dart' show chatAttachmentTrace;
+import 'package:citizen_chat/runtime.dart' show chatAttachmentTrace, chatDiagnosticCode;
 import 'package:citizen_chat/store.dart';
 import 'package:citizen_chat/transport.dart';
 import 'package:citizen_chat/content.dart' as protocol;
 import 'package:citizen_chat/frame.dart';
 import 'package:citizen_system/format.dart';
+import 'package:citizen_system/log.dart';
 import 'package:citizen_system/sdk.dart' show formatFen;
 import 'package:citizen_system/theme.dart';
 import 'package:citizen_user/user.dart' show SquareAuthenticationException;
@@ -985,16 +986,7 @@ typedef ChatMediaLocalCommitNotifier = Future<void> Function();
 typedef ChatIncomingContentHandler =
     Future<void> Function(EncryptedMessage message, ChatContent content);
 
-final _chatTimingRows = <({int ms, String text})>[];
-const _chatTimingLifetime = Duration(minutes: 15);
-
-List<String> recentChatTiming() {
-  final cutoff = DateTime.now()
-      .subtract(_chatTimingLifetime)
-      .millisecondsSinceEpoch;
-  _chatTimingRows.removeWhere((row) => row.ms < cutoff);
-  return _chatTimingRows.map((row) => row.text).toList(growable: false);
-}
+List<String> recentChatTiming() => AppLog.recentChatTiming();
 
 /// 记录脱敏引用、耗时和固定接口的失败信息，禁止记录请求或响应正文。
 void chatMessageTrace(
@@ -1006,13 +998,16 @@ void chatMessageTrace(
   int? elapsedMicros,
   SquareAuthenticationException? authenticationFailure,
 }) {
+  if (!AppLog.diagnosticsEnabled) return;
   String reference(String value) =>
       crypto.sha256.convert(utf8.encode(value)).toString().substring(0, 12);
   final ref = reference(id);
   final ms = DateTime.now().millisecondsSinceEpoch;
+  final dispatch = dispatchId == null ? null : reference(dispatchId);
+  final pending = pendingId == null ? null : reference(pendingId);
   final links =
-      '${dispatchId == null ? '' : ' dispatch_ref=${reference(dispatchId)}'}'
-      '${pendingId == null ? '' : ' pending_ref=${reference(pendingId)}'}';
+      '${dispatch == null ? '' : ' dispatch_ref=$dispatch'}'
+      '${pending == null ? '' : ' pending_ref=$pending'}';
   final safe = RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(code)
       ? code
       : 'operation_failed';
@@ -1030,36 +1025,27 @@ void chatMessageTrace(
         'mls_encrypt_start',
         'mls_encrypt_end',
         'queued',
+        'stored',
         'upload_slot_wait',
         'upload_slot_acquired',
       }.contains(stage) ||
-      elapsedMicros != null) {
-    _chatTimingRows.removeWhere(
-      (row) => row.ms < ms - _chatTimingLifetime.inMilliseconds,
+      elapsedMicros != null || safe != 'ok') {
+    AppLog.recordChatTiming(
+      ms,
+      stage: stage,
+      reference: ref,
+      elapsedMicros: elapsedMicros,
+      dispatchReference: dispatch,
+      pendingReference: pending,
+      code: safe,
+      authentication: authenticationFailure == null ? null : (
+        route: authenticationFailure.request.route,
+        operation: authenticationFailure.request.name,
+        status: authenticationFailure.statusCode,
+        code: authenticationFailure.errorCode,
+        parse: false,
+      ),
     );
-    if (_chatTimingRows.length >= 500) _chatTimingRows.removeAt(0);
-    var authentication = '';
-    if (authenticationFailure != null) {
-      final request = authenticationFailure.request;
-      final status = authenticationFailure.statusCode;
-      final errorCode = authenticationFailure.errorCode;
-      // 只接受产品响应的机器错误码，拒绝自由文本和异常正文。
-      final safeError = errorCode != null &&
-              RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(errorCode)
-          ? errorCode
-          : 'none';
-      final hasStatus = status != null && status >= 100 && status <= 599;
-      authentication =
-          ' method=POST route=${request.route} operation=${request.name}'
-          ' http=${hasStatus ? status : 'none'}'
-          ' ${hasStatus ? 'error_code' : 'transport_code'}=$safeError';
-    }
-    _chatTimingRows.add((
-      ms: ms,
-      text:
-          'ms=$ms stage=$stage ref=$ref$duration$links$authentication'
-          '${(stage.startsWith('attachment_') || stage.startsWith('pending_')) && safe != 'ok' ? ' code=$safe' : ''}',
-    ));
   }
   debugPrint(
     '[ChatMessage] side=app stage=$stage ref=$ref code=$safe '
@@ -1374,6 +1360,9 @@ class ChatFlow<TBindingToken> {
               content.senderIdentity != inbound.senderMemberIdentity)) {
         throw StateError('附件控制实际MLS发送者不一致');
       }
+      final storageTimer = content.kind == ChatMessageKind.text && AppLog.diagnosticsEnabled
+          ? (Stopwatch()..start())
+          : null;
       await _store.saveIncomingMessage(
         bindingToken: _bindingToken,
         ownerUserId: _ownerUserId,
@@ -1384,7 +1373,12 @@ class ChatFlow<TBindingToken> {
         plaintext: plaintext,
       );
       if (content.kind == ChatMessageKind.text) {
-        chatMessageTrace(message.messageId, 'stored', 'ok');
+        chatMessageTrace(
+          message.messageId,
+          'stored',
+          'ok',
+          elapsedMicros: storageTimer?.elapsedMicroseconds,
+        );
       }
       await _crypto.acknowledgeMessage(message.messageId);
       await _ackPendingInbound(message.messageId);
@@ -1427,7 +1421,7 @@ class ChatFlow<TBindingToken> {
       chatMessageTrace(
         message.messageId,
         'receive_failed',
-        error is ChatConnectionException ? error.code : _safeTraceError(error),
+        chatDiagnosticCode(error),
       );
       rethrow;
     }
@@ -1510,24 +1504,36 @@ class ChatFlow<TBindingToken> {
               .split(',')
               .toSet()
         : null;
-    final recipients =
-        membersFromMemberIdentities(
-              await _crypto.messageMemberIdentities(group, messageId),
-            )
-            .where(
-              (member) =>
-                  member.wireValue != '$_ownerUserId:$senderDeviceId' &&
-                  (recovery == null || recovery.contains(member.wireValue)),
-            )
-            .map(
-              (member) => _DirectWireTarget(wire: envelope, recipient: member),
-            )
-            .toList();
-    if (recipients.isEmpty ||
-        recovery != null && recipients.length != recovery.length) {
-      throw StateError('MLS 私聊缺少待投递的接收设备');
+    final timer = traceEncryption ? (Stopwatch()..start()) : null;
+    Object? failure;
+    try {
+      final recipients = membersFromMemberIdentities(
+        await _crypto.messageMemberIdentities(group, messageId),
+      ).where(
+        (member) =>
+            member.wireValue != '$_ownerUserId:$senderDeviceId' &&
+            (recovery == null || recovery.contains(member.wireValue)),
+      ).map(
+        (member) => _DirectWireTarget(wire: envelope, recipient: member),
+      ).toList();
+      if (recipients.isEmpty ||
+          recovery != null && recipients.length != recovery.length) {
+        throw StateError('MLS 私聊缺少待投递的接收设备');
+      }
+      return recipients;
+    } catch (error) {
+      failure = error;
+      rethrow;
+    } finally {
+      if (timer != null) {
+        chatMessageTrace(
+          messageId,
+          'direct_recipients',
+          failure == null ? 'ok' : chatDiagnosticCode(failure),
+          elapsedMicros: timer.elapsedMicroseconds,
+        );
+      }
     }
-    return recipients;
   }
 
   static Future<ChatDownloadedAttachment> downloadAttachment({

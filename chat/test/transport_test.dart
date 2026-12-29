@@ -1475,7 +1475,7 @@ void _runTransportSecurity() {
 }
 
 void main() {
-  test('私聊组阶段日志保留固定首错，页面时间行只保留脱敏耗时', () {
+  test('私聊组阶段与开发诊断报告都保留固定首错和脱敏耗时', () {
     const id = 'synthetic-direct-group-reference';
     final logs = <String>[];
     final previous = debugPrint;
@@ -1500,7 +1500,8 @@ void main() {
     expect(logs.last, contains('code=operation_failed'));
     expect(rows.first, contains('elapsed_us=2700'));
     expect(rows.last, contains('elapsed_us=950'));
-    expect(rows.join(), isNot(contains('code=')));
+    expect(rows.first, contains('code=key_package_unavailable'));
+    expect(rows.last, contains('code=operation_failed'));
     final refOf = RegExp(r'\bref=([a-f0-9]{12})\b');
     expect(refOf.firstMatch(rows.first)?.group(1), isNotNull);
     expect(

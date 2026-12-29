@@ -16,7 +16,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   private static let maximumThumbnailBytes = 256 * 1024
   private weak var viewController: UIViewController?
   private var pendingPicker: (id: UUID, result: FlutterResult, maxBytes: Int64)?
-  private var pendingExport: (controller: UIDocumentPickerViewController, result: FlutterResult)?
+  private var pendingExport: (controller: UIDocumentPickerViewController, result: FlutterResult, temporary: URL?)?
   private var pickerCopying = false
   private var previewFile: NSURL?
 
@@ -29,13 +29,18 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
       self?.handle(call, result: result)
     }
   }
-  deinit { methodChannel.setMethodCallHandler(nil) }
+  deinit {
+    if let file = pendingExport?.temporary { try? FileManager.default.removeItem(at: file) }
+    methodChannel.setMethodCallHandler(nil)
+  }
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "pickFile":
       DispatchQueue.main.async { self.pickFile(call, result) }
     case "exportVoice":
       DispatchQueue.main.async { self.exportVoice(call, result) }
+    case "exportChatTiming":
+      DispatchQueue.main.async { self.exportChatTiming(call, result) }
     case "openFile":
       DispatchQueue.main.async { self.openFile(call, result) }
     case "probeVideo":
@@ -127,11 +132,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   }
 
   private func exportVoice(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
-    guard pendingPicker == nil, pendingExport == nil,
-          let presenter = topViewController(), presenter.viewIfLoaded?.window != nil else {
-      result(FlutterError(code: "export_unavailable", message: "文件保存页面不可用", details: nil))
-      return
-    }
+    guard let presenter = exportPresenter(result) else { return }
     let manager = FileManager.default
     guard let args = call.arguments as? [String: Any], let path = args["path"] as? String,
           path.hasPrefix("/"), path.utf8.count <= Self.maximumPathLength, !path.utf8.contains(0),
@@ -146,8 +147,41 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
       result(FlutterError(code: "export_invalid", message: "原语音文件不可读", details: nil))
       return
     }
+    exportDocument(source, presenter: presenter, result: result)
+  }
+
+  private func exportChatTiming(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    guard let bytes = (call.arguments as? FlutterStandardTypedData)?.data,
+          !bytes.isEmpty, bytes.count <= 512 * 1024 else {
+      result(FlutterError(code: "export_invalid", message: "诊断报告无效", details: nil))
+      return
+    }
+    guard let presenter = exportPresenter(result) else { return }
+    // 系统保存面板只获得本次报告的临时副本。
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("citizenapp-chat-diagnostics.txt")
+    do {
+      try bytes.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    } catch {
+      result(FlutterError(code: "export_copy_failed", message: "无法准备诊断报告", details: nil))
+      return
+    }
+    exportDocument(file, presenter: presenter, temporary: file, result: result)
+  }
+
+  private func exportPresenter(_ result: FlutterResult) -> UIViewController? {
+    guard pendingPicker == nil, pendingExport == nil,
+          let presenter = topViewController(), presenter.viewIfLoaded?.window != nil else {
+      result(FlutterError(code: "export_unavailable", message: "文件保存页面不可用", details: nil))
+      return nil
+    }
+    return presenter
+  }
+
+  private func exportDocument(
+    _ source: URL, presenter: UIViewController, temporary: URL? = nil, result: @escaping FlutterResult
+  ) {
     let picker = UIDocumentPickerViewController(forExporting: [source], asCopy: true)
-    pendingExport = (picker, result)
+    pendingExport = (picker, result, temporary)
     picker.delegate = self
     presenter.present(picker, animated: true)
     picker.presentationController?.delegate = self
@@ -156,6 +190,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   private func finishExport(_ controller: UIViewController, saved: Bool) -> Bool {
     guard let request = pendingExport, request.controller === controller else { return false }
     pendingExport = nil
+    if let file = request.temporary { try? FileManager.default.removeItem(at: file) }
     request.result(saved)
     return true
   }
@@ -405,7 +440,14 @@ final class ChatStorageChannel {
       }
       guard call.method == "prepareDataStorage" else { result(FlutterMethodNotImplemented); return }
       var stage = "support_directory"
-      do { result(try Self.prepareDataStorage(stage: &stage)) }
+      do {
+        guard let args = call.arguments as? [String: Any],
+              let value = args["scope"] as? String,
+              let scope = DataScope(rawValue: value) else {
+          throw CocoaError(.fileReadInvalidFileName)
+        }
+        result(try Self.prepareDataStorage(scope: scope, lease: args["lease"] as? String, stage: &stage))
+      }
       catch {
         // 正式包仅记录固定阶段和系统错误码，不输出路径、userInfo或错误正文。 / The official package only records the fixed stage and system error code, and does not output the path, userInfo or error body.
         let failure = error as NSError
@@ -488,7 +530,9 @@ final class ChatStorageChannel {
   }
 
   /// 聊天唯一数据目录；首次解锁后可后台使用，不引入应用包装密钥。 / Chat unique data directory; after unlocking for the first time, it can be used in the background without introducing the application packaging key.
-  private static func prepareDataStorage(stage: inout String) throws -> String {
+  private enum DataScope: String { case tree, root, database }
+
+  private static func prepareDataStorage(scope: DataScope, lease: String?, stage: inout String) throws -> String {
     let manager = FileManager.default
     guard let support = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
       throw CocoaError(.fileNoSuchFile)
@@ -502,18 +546,36 @@ final class ChatStorageChannel {
     }
     guard try root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { throw CocoaError(.fileReadInvalidFileName) }
     stage = "data_directory_protect"
-    try protectOwnedData(root)
+    try protectOwnedData(root, recursive: scope == .tree, expectedDirectory: true)
+    if scope == .database {
+      // Isar 3.3.2 使用数据文件及同目录锁文件。其它聊天文件不在数据库事务范围内。
+      for name in ["chat.isar", "chat.isar.lock"] {
+        try protectDataChild(root.appendingPathComponent(name)) {
+          try protectOwnedData($0, recursive: false, expectedDirectory: false)
+        }
+      }
+    }
+    if let lease {
+      guard scope == .root,
+            lease.range(of: #"^\.chat_user_[0-9a-f]{64}\.mutation_lease$"#, options: .regularExpression) != nil else {
+        throw CocoaError(.fileReadInvalidFileName)
+      }
+      try protectOwnedData(root.appendingPathComponent(lease), recursive: false, expectedDirectory: false)
+    }
     return root.path
   }
 
 
 
-  static func protectOwnedData(_ url: URL) throws {
+  static func protectOwnedData(
+    _ url: URL, recursive: Bool = true, expectedDirectory: Bool? = nil
+  ) throws {
     let manager = FileManager.default
     let resource = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey])
     // 系统枚举可能返回/private/var别名；用真实类型拒绝链接，不比较路径拼写。 / The system enumeration may return /private/var alias; reject the link with the real type and do not compare the path spelling.
     guard resource.isSymbolicLink != true,
-          resource.isDirectory == true || resource.isRegularFile == true else {
+          resource.isDirectory == true || resource.isRegularFile == true,
+          expectedDirectory == nil || resource.isDirectory == expectedDirectory else {
       throw CocoaError(.fileReadInvalidFileName)
     }
     let permissions = resource.isDirectory == true ? 0o700 : 0o600
@@ -528,9 +590,9 @@ final class ChatStorageChannel {
           try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true else {
       throw CocoaError(.fileWriteUnknown)
     }
-    if resource.isDirectory == true {
+    if recursive && resource.isDirectory == true {
       for child in try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
-        try protectDataChild(child, protect: protectOwnedData)
+        try protectDataChild(child) { try protectOwnedData($0) }
       }
     }
   }
