@@ -5,20 +5,20 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:citizen_chat/media.dart';
+import 'package:citizen_chat/message.dart' show ChatAttachmentSidecar;
 import 'package:citizen_chat/mls.dart';
 import 'package:citizen_chat/runtime.dart';
 import 'package:citizen_chat/store.dart';
 import 'package:citizen_user/user.dart';
-import 'package:citizen_chat/frame.dart' show ChatFrame;
 import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'package:citizen_chat/frame.dart' as frame_protocol;
-import 'package:citizen_system/session.dart'
-    show ServiceUserIdentity, SquareSession;
+import 'package:citizen_system/session.dart' show ServiceUserIdentity;
 import 'package:citizen_system/log.dart';
 import 'package:citizen_system/push.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:fixnum/fixnum.dart' as fixnum;
+import 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // 管理聊天WSS连接、协议及生命周期。 / Manage chat WSS connection, protocol and lifecycle.
@@ -33,6 +33,7 @@ class ChatAccess {
     required this.expiresAtMillis,
     this.sessions,
     this.owner,
+    this.groupWireCache,
   });
 
   final Uri realtimeUrl;
@@ -40,12 +41,11 @@ class ChatAccess {
   final int expiresAtMillis;
   final SquareSessionProvider? sessions;
   final ({ServiceUserIdentity user, String accountId, String deviceId})? owner;
+  final Directory? groupWireCache;
   final _knownAttachments = <String, bool>{};
-  final _operations = Expando<({ChatFrame? frame, SquareSession session})>();
-  Future<SquareResourceLease?> reserveResources(
-    String action, {
-    List<int> frame = const [],
-    int bytes = 0,
+  Future<SquareResourceLease?> reserveAttachmentSend({
+    frame_protocol.AttachmentMetadata? attachment,
+    int uploadBytes = 0,
   }) async {
     final provider = sessions;
     final account = owner;
@@ -55,49 +55,37 @@ class ChatAccess {
       }
       return null;
     }
-    final device = account.deviceId;
-    final url = realtimeUrl;
     final session = await provider.ensureChatSession();
     if (session == null ||
         session.accountId != account.accountId ||
         session.userIdentity != account.user ||
-        session.deviceId != device) {
+        session.deviceId != account.deviceId) {
       throw const SquarePreflightException('聊天用户已变化', 'identity_changed');
     }
     await session.validateCurrent();
-    final input = <String, int>{
-      'bytes': bytes,
-      'frame_bytes': frame.length,
-      'begin_attachment': 0,
-    };
-    final costs = <String, int>{};
-    final control = frame.isEmpty ? null : ChatFrame.fromBuffer(frame);
-    if (control != null) {
-      final value = control;
-      // 明文单文件限制已由聊天模块注入的mediaLimits在加密前检查，不能用明文上限再拒绝合法MLS密文。 / The mediaLimits that has been injected by the chat module is checked before encryption, and the legal MLS ciphertext cannot be rejected with the plaintext upper limit.
-      input['begin_attachment'] = value.hasBeginAttachment() ? 1 : 0;
-      costs.addAll({'device_frames': 1, 'device_frame_bytes': frame.length});
-      if (value.hasBeginAttachment() &&
-          _knownAttachments[value.beginAttachment.attachment.attachmentId] ==
-              false) {
-        final meta = value.beginAttachment.attachment;
-        costs.addAll({'attachment_bytes': meta.cipherByteSize.toInt()});
-      }
-    }
-    final lease = await MembershipAccess.resourceGate.reserve(
-      origin: url.replace(scheme: 'https').origin,
+    return MembershipAccess.resourceGate.reserve(
+      origin: realtimeUrl.replace(scheme: 'https').origin,
       session: session,
       operation: 'chat',
-      operationId: control?.hasBeginAttachment() == true
-          ? crypto.sha256
-                .convert(control!.beginAttachment.attachment.writeToBuffer())
-                .toString()
+      operationId: attachment != null
+          ? crypto.sha256.convert(attachment.writeToBuffer()).toString()
           : null,
-      costs: costs,
-      actions: {action: input},
+      costs: {
+        if (attachment != null &&
+            _knownAttachments[attachment.attachmentId] == false)
+          'attachment_bytes': attachment.cipherByteSize.toInt(),
+      },
+      actions: attachment != null
+          ? {'attachment_begin': const {}}
+          : {'attachment_upload': {'bytes': uploadBytes}},
     );
-    _operations[lease] = (frame: control, session: session);
-    return lease;
+  }
+
+  void _attachmentStockChanged() {
+    final account = owner;
+    if (account != null) {
+      MembershipAccess.invalidateBusinessMembership(account.user.cidNumber);
+    }
   }
 
   void finishResources(
@@ -107,36 +95,7 @@ class ChatAccess {
     bool accepted = true,
     String? errorCode,
   }) {
-    if (lease == null) {
-      return;
-    }
-    final operation = _operations[lease];
-    _operations[lease] = null;
-    if (operation != null) {
-      final control = operation.frame;
-      final session = operation.session;
-      final stockChanged =
-          control != null &&
-          (control.hasCompleteAttachment() ||
-              control.hasAcknowledgeAttachment() ||
-              control.hasAbortAttachment());
-
-      if (control?.hasCompleteAttachment() == true) {
-        if (accepted) {
-          _knownAttachments[control!.completeAttachment.attachmentId] = true;
-        } else if (errorCode == 'not_found') {
-          _knownAttachments[control!.completeAttachment.attachmentId] = false;
-        } // 未完成或未知不抹掉已确认存在的附件；只有not_found证明不存在。 / Unfinished or unknown does not erase the confirmed attachment; only not_found proves that it does not exist.
-      }
-      if (control?.hasBeginAttachment() == true && accepted) {
-        _knownAttachments[control!.beginAttachment.attachment.attachmentId] =
-            true;
-      }
-      if (accepted && stockChanged) {
-        MembershipAccess.invalidateBusinessMembership(session.cidNumber);
-      }
-    }
-    lease.finish(
+    lease?.finish(
       headers: headers,
       receipt: receipt,
       accepted: accepted,
@@ -179,6 +138,19 @@ class ChatAccess {
       scheme: 'https',
       path:
           '/api/citizenserve/chat/attachments/$ownerCid/$attachmentId/chunks/$chunkIndex',
+    );
+  }
+
+  Uri groupWireChunkUrl(String ownerCid, String id, String kind, int index) {
+    if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{0,31}$').hasMatch(ownerCid) ||
+        !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(id) ||
+        !const {'upload', 'commit', 'welcome'}.contains(kind) ||
+        index < 0 || index >= 64) {
+      throw const ChatConnectionException('group_wire_path_invalid');
+    }
+    return realtimeUrl.replace(
+      scheme: 'https',
+      path: '/api/citizenserve/chat/group-wire/$ownerCid/$id/$kind/$index',
     );
   }
 }
@@ -225,6 +197,10 @@ final class ChatPushWake {
   const ChatPushWake();
 }
 
+typedef ChatGroupAttachmentUpload = ({
+  String conversationId, int epoch, ChatAttachmentSidecar sidecar, File file,
+});
+
 abstract interface class AttachmentTransfer {
   Future<void> uploadEncryptedAttachment({
     required String attachmentId,
@@ -233,6 +209,7 @@ abstract interface class AttachmentTransfer {
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
+    ChatGroupAttachmentUpload? group,
   });
 
   Future<void> downloadEncryptedAttachment({
@@ -241,6 +218,7 @@ abstract interface class AttachmentTransfer {
     required File target,
     required int expectedByteSize,
     required String expectedSha256,
+    int firstChunk = 0,
   });
 
   Future<void> acknowledgeAttachment(String ownerCid, String attachmentId);
@@ -268,6 +246,9 @@ abstract interface class ChatServiceTransport
     String recipientUserId, {
     String? deviceId,
   });
+  Future<({List<MlsKeyPackage> packages, String cursor})> resolveGroupKeyPage(
+    frame_protocol.GroupKeyPage query,
+  );
   Future<List<int>> resolveGroup(String conversationId);
   Future<({List<int> groupId, List<MlsKeyPackage> packages})>
   resolveGroupWithKeys(String conversationId, String peer);
@@ -433,6 +414,8 @@ const _serverFailureCodes = <String>{
   'not_found',
   'conflict',
   'commit_conflict',
+  'group_membership_required',
+  'group_member_limit',
   'commit_required',
   'resource_limit',
   'storage_unavailable',
@@ -496,12 +479,14 @@ final class _MailboxMessage implements ChatMailboxMessage {
 final class _PendingCommand<T> {
   _PendingCommand({
     required this.bytes,
+    required this.attachment,
     required this.accept,
     required this.decode,
     required this.background,
   });
 
   final Uint8List bytes;
+  final frame_protocol.AttachmentMetadata? attachment;
   final bool Function(frame_protocol.ChatFrame frame) accept;
   final T Function(frame_protocol.ChatFrame frame) decode;
   final bool background;
@@ -533,10 +518,11 @@ final class ChatConnection
   HttpClient? _handshakeClient;
   StreamSubscription<Object?>? _subscription;
   ChatAttachmentTransport? _attachments;
+  final _receivedWireFiles = <String, File>{};
+  final _hydrating = <String, Future<_MailboxMessage>>{};
   ChatAccess? _access;
   Completer<void>? _connecting;
   Completer<void>? _ready;
-  SquareResourceLease? _connectResource;
   Timer? _expiryTimer;
   Future<void> Function(ChatServiceEvent event)? _onEvent;
   Future<void> Function()? _onDisconnected;
@@ -594,7 +580,6 @@ final class ChatConnection
   }
 
   Future<void> _connectOnce(int generation, Completer<void> completer) async {
-    SquareResourceLease? localResource;
     try {
       final access = await _accessProvider().timeout(
         _responseDeadline,
@@ -604,10 +589,6 @@ final class ChatConnection
       _ensureCurrent(generation);
       final now = DateTime.now().millisecondsSinceEpoch;
       access.validate(now);
-      localResource = await access.reserveResources('chat_connect');
-      _ensureCurrent(generation);
-      _connectResource = localResource;
-      localResource?.sent();
       var abandoned = false;
       final connector = _socketConnector;
       Future<ChatSocket> socketFuture;
@@ -690,10 +671,6 @@ final class ChatConnection
         completer.complete();
       }
     } catch (error, stackTrace) {
-      localResource?.cancel();
-      if (identical(_connectResource, localResource)) {
-        _connectResource = null;
-      }
       if (!completer.isCompleted) {
         completer.completeError(error, stackTrace);
       }
@@ -743,11 +720,6 @@ final class ChatConnection
         _disconnectSafely('realtime_ready_invalid');
         return;
       }
-      _access?.finishResources(
-        _connectResource,
-        receipt: frame.hasResourceUsage() ? frame.resourceUsage : null,
-      );
-      _connectResource = null;
       ready.complete();
       _readySuccess = true;
       return;
@@ -770,11 +742,12 @@ final class ChatConnection
             return;
           }
           try {
-            final message = _mailboxMessage(value.message);
             unawaited(
-              callback(
-                ChatMessageAvailableEvent(message: message),
-              ).catchError((Object _) {}),
+              _hydrateMailboxMessage(value.message)
+                  .then((message) => callback(ChatMessageAvailableEvent(message: message)))
+                  .catchError((Object error) {
+                    chatAttachmentTrace(value.message.messageId, 'group_wire_receive', error: error);
+                  }),
             );
           } on ChatConnectionException catch (error) {
             _disconnectSafely(error.code);
@@ -870,6 +843,9 @@ final class ChatConnection
         frame.hasSyncMessages() || frame.hasAcknowledgeMessages();
     final pending = _PendingCommand<T>(
       bytes: bytes,
+      attachment: frame.hasBeginAttachment()
+          ? frame.beginAttachment.attachment.deepCopy()
+          : null,
       accept: accept,
       decode: decode,
       background: background,
@@ -907,12 +883,13 @@ final class ChatConnection
     final generation = _generation;
     var sending = false;
     try {
-      // 同一份已校验字节用于预检和发送，不重复编码或接受队列期间的帧变更。 / The same verified byte is used for pre-checking and sending, and does not repeat the encoding or accept the frame changes during the queue.
       final bytes = command.bytes;
-      command.resource = await _access?.reserveResources(
-        'chat_command',
-        frame: bytes.asUnmodifiableView(),
-      );
+      final attachment = command.attachment;
+      if (attachment != null) {
+        command.resource = await _access?.reserveAttachmentSend(
+          attachment: attachment,
+        );
+      }
       _ensureCurrent(generation);
       if (_commands.isEmpty ||
           !identical(_commands.first, command) ||
@@ -1003,6 +980,45 @@ final class ChatConnection
     );
   }
 
+  @override
+  Future<({List<MlsKeyPackage> packages, String cursor})> resolveGroupKeyPage(
+    frame_protocol.GroupKeyPage query,
+  ) => _command(
+    frame: frame_protocol.ChatFrame(
+      resolveKeyPackages: frame_protocol.ResolveKeyPackages(group: query),
+    ),
+    accept: (frame) => frame.hasKeyPackageBatch(),
+    decode: (frame) {
+      final batch = frame.keyPackageBatch;
+      if (batch.operationId != query.operationId || batch.keyPackages.length > 256 ||
+          (batch.nextCursor.isNotEmpty && batch.keyPackages.isEmpty)) {
+        throw const ChatConnectionException('key_package_batch_invalid');
+      }
+      final packages = batch.keyPackages.map(_keyPackage).toList(growable: false);
+      if (batch.nextCursor.isNotEmpty &&
+          batch.nextCursor != '${packages.last.userId}:${packages.last.deviceId}') {
+        throw const ChatConnectionException('key_package_batch_invalid');
+      }
+      return (packages: packages, cursor: batch.nextCursor);
+    },
+  );
+
+  MlsKeyPackage _keyPackage(frame_protocol.KeyPackage value) {
+    if (value.userId.isEmpty || value.deviceId.isEmpty || value.keyPackage.isEmpty) {
+      throw const ChatConnectionException('key_package_identity_invalid');
+    }
+    return MlsKeyPackage(
+      userId: value.userId,
+      deviceId: value.deviceId,
+      keyPackageRef: value.keyPackageRef,
+      keyPackageBytes: List<int>.unmodifiable(value.keyPackage),
+      cipherSuite: value.cipherSuite,
+      notBeforeMillis: value.notBefore.toInt(),
+      notAfterMillis: value.notAfter.toInt(),
+      lastResort: value.lastResort,
+    );
+  }
+
   List<MlsKeyPackage> _decodeKeyPackages(
     frame_protocol.KeyPackageBatch batch,
     String recipientUserId,
@@ -1021,16 +1037,7 @@ final class ChatConnection
               value.keyPackage.isEmpty) {
             throw const ChatConnectionException('key_package_identity_invalid');
           }
-          return MlsKeyPackage(
-            userId: value.userId,
-            deviceId: value.deviceId,
-            keyPackageRef: value.keyPackageRef,
-            keyPackageBytes: List<int>.unmodifiable(value.keyPackage),
-            cipherSuite: value.cipherSuite,
-            notBeforeMillis: value.notBefore.toInt(),
-            notAfterMillis: value.notAfter.toInt(),
-            lastResort: value.lastResort,
-          );
+          return _keyPackage(value);
         })
         .toList(growable: false);
   }
@@ -1075,13 +1082,76 @@ final class ChatConnection
   );
 
   @override
-  Future<void> submitCommit(frame_protocol.SubmitCommit commit) =>
-      _command<void>(
+  Future<void> submitCommit(frame_protocol.SubmitCommit commit) async {
+    if (!commit.conversationId.startsWith('grp:')) {
+      return _command<void>(
         frame: frame_protocol.ChatFrame(submitCommit: commit),
         accept: (frame) =>
             _success(frame, 'commit.accepted', id: commit.operationId),
         decode: (_) {},
       );
+    }
+    final original = commit.writeToBuffer();
+    if (original.isEmpty || original.length > chatGroupWireMaxBytes) {
+      throw const ChatConnectionException('group_wire_size_invalid');
+    }
+    final outer = frame_protocol.SubmitCommit(
+      conversationId: commit.conversationId,
+      groupId: commit.groupId,
+      epoch: commit.epoch,
+      operationId: commit.operationId,
+      transferSize: original.length,
+      transferSha256: crypto.sha256.convert(original).toString(),
+      prepareTransfer: true,
+    );
+    final parts = await _command<List<int>>(
+      frame: frame_protocol.ChatFrame(submitCommit: outer),
+      accept: (frame) => _success(frame, 'commit.parts', id: commit.operationId),
+      decode: (frame) {
+        final result = <int>[];
+        final count = (original.length + chatGroupWireChunkBytes - 1) ~/ chatGroupWireChunkBytes;
+        for (final item in frame.success.ids.skip(1)) {
+          final part = int.tryParse(item);
+          if (part == null || part < 0 || part >= count ||
+              (result.isNotEmpty && part <= result.last)) {
+            throw const ChatConnectionException('group_wire_manifest_invalid');
+          }
+          result.add(part);
+        }
+        return result;
+      },
+    );
+    final transport = _attachments;
+    if (transport == null) {
+      throw const ChatConnectionException('realtime_send_cancelled');
+    }
+    for (final part in parts) {
+      final offset = part * chatGroupWireChunkBytes;
+      await transport.putGroupWireChunk(
+        owner: identity.userId, id: commit.operationId, index: part,
+        bytes: Uint8List.sublistView(original, offset, math.min(original.length, offset + chatGroupWireChunkBytes)),
+      );
+    }
+    outer.prepareTransfer = false;
+    var published = false;
+    var lastPage = -1;
+    while (!published) {
+      published = await _command<bool>(
+        frame: frame_protocol.ChatFrame(submitCommit: outer),
+        accept: (frame) => _success(frame, 'commit.accepted', id: commit.operationId) ||
+            _success(frame, 'commit.pending', id: commit.operationId),
+        decode: (frame) {
+          if (frame.success.kind == 'commit.accepted') return true;
+          final page = int.tryParse(frame.success.ids.last);
+          if (frame.success.ids.length != 2 || page == null || page <= lastPage) {
+            throw const ChatConnectionException('group_wire_manifest_invalid');
+          }
+          lastPage = page;
+          return false;
+        },
+      );
+    }
+  }
 
   @override
   Future<bool> reportMissing(
@@ -1167,8 +1237,8 @@ final class ChatConnection
 
   @override
   Future<({List<ChatMailboxMessage> messages, String? nextCursor})>
-  fetchMailbox({String? cursor}) {
-    return _command<({List<ChatMailboxMessage> messages, String? nextCursor})>(
+  fetchMailbox({String? cursor}) async {
+    final page = await _command<frame_protocol.MessageBatch>(
       frame: frame_protocol.ChatFrame()
         ..syncMessages = (frame_protocol.SyncMessages()
           ..limit = 100
@@ -1183,35 +1253,62 @@ final class ChatConnection
         if (frame.messageBatch.nextCursor.length > 1024) {
           throw const ChatConnectionException('mailbox_cursor_invalid');
         }
-        final messages = frame.messageBatch.messages
-            .map((message) {
-              final value = _mailboxMessage(message);
-              if (!ids.add(value.messageId)) {
-                throw const ChatConnectionException('mailbox_identity_invalid');
-              }
-              return value;
-            })
-            .toList(growable: false);
-        return (
-          messages: messages,
-          nextCursor: frame.messageBatch.nextCursor.isEmpty
-              ? null
-              : frame.messageBatch.nextCursor,
-        );
+        for (final message in frame.messageBatch.messages) {
+          if (!ids.add(message.messageId)) {
+            throw const ChatConnectionException('mailbox_identity_invalid');
+          }
+        }
+        return frame.messageBatch;
       },
     );
+    final messages = <ChatMailboxMessage>[];
+    for (final message in page.messages) {
+      try {
+        messages.add(await _hydrateMailboxMessage(message));
+      } on ChatConnectionException {
+        if (message.deliveries.length != 1 || !message.deliveries.single.hasGroupWire()) rethrow;
+        // 未补齐的握手仍在服务端邮箱，不能把游标推进到它后面。
+        return (messages: messages, nextCursor: null);
+      }
+    }
+    return (messages: messages, nextCursor: page.nextCursor.isEmpty ? null : page.nextCursor);
   }
 
-  _MailboxMessage _mailboxMessage(frame_protocol.EncryptedMessage message) {
+  Future<_MailboxMessage> _hydrateMailboxMessage(frame_protocol.EncryptedMessage message) async {
     if (message.deliveries.length != 1 ||
         !message.deliveries.single.hasRecipient() ||
-        message.deliveries.single.openmlsCiphertext.isEmpty ||
         message.messageId.isEmpty ||
         message.recipientUserId != identity.userId ||
         message.recipientDeviceId != identity.deviceId) {
       throw const ChatConnectionException('mailbox_identity_invalid');
     }
-    return _MailboxMessage(message);
+    final delivery = message.deliveries.single;
+    if (!delivery.hasGroupWire()) {
+      if (delivery.openmlsCiphertext.isEmpty) {
+        throw const ChatConnectionException('mailbox_identity_invalid');
+      }
+      return _MailboxMessage(message);
+    }
+    if (delivery.openmlsCiphertext.isNotEmpty ||
+        !message.conversationId.startsWith('grp:${message.senderUserId}:')) {
+      throw const ChatConnectionException('mailbox_identity_invalid');
+    }
+    final transport = _attachments;
+    if (transport == null) throw const ChatConnectionException('realtime_send_cancelled');
+    final key = '${message.senderUserId}:${message.messageId}';
+    final job = _hydrating.putIfAbsent(key, () async {
+      final transfer = await transport.getGroupWire(message.senderUserId, delivery.groupWire);
+      delivery
+        ..openmlsCiphertext = transfer.bytes
+        ..clearGroupWire();
+      if (transfer.cache case final cache?) _receivedWireFiles[message.messageId] = cache;
+      return _MailboxMessage(message);
+    });
+    try {
+      return await job;
+    } finally {
+      if (identical(_hydrating[key], job)) _hydrating.remove(key);
+    }
   }
 
   @override
@@ -1232,6 +1329,10 @@ final class ChatConnection
             frame.success.ids.toSet().containsAll(batch),
         decode: (_) {},
       );
+      for (final id in batch) {
+        final file = _receivedWireFiles.remove(id);
+        if (file != null) unawaited(file.delete().catchError((Object _) => file));
+      }
     }
   }
 
@@ -1272,6 +1373,7 @@ final class ChatConnection
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
+    ChatGroupAttachmentUpload? group,
   }) async {
     var stage = 'upload_prepare';
     try {
@@ -1279,8 +1381,8 @@ final class ChatConnection
           cipherByteSize > chatAttachmentChunkBytes * 10000 ||
           createdAtMillis <= 0 ||
           !RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(attachmentId) ||
-          recipientUserIds.isEmpty ||
-          recipientUserIds.length > 256 ||
+          (group == null && (recipientUserIds.isEmpty || recipientUserIds.length > 256)) ||
+          (group != null && recipientUserIds.isNotEmpty) ||
           recipientUserIds.any((value) => value.isEmpty)) {
         throw const ChatConnectionException('attachment_metadata_invalid');
       }
@@ -1290,15 +1392,12 @@ final class ChatConnection
         throw const ChatConnectionException('attachment_size_invalid');
       }
       final chunks = <frame_protocol.AttachmentChunk>[];
-      Stream<List<int>> scanChunks() async* {
-        final file = await cipherFile.open();
+      Stream<List<int>> scanChunks(File source, int total, int blockSize) async* {
+        final file = await source.open();
         try {
           var offset = 0;
-          while (offset < cipherByteSize) {
-            final size = math.min(
-              chatAttachmentChunkBytes,
-              cipherByteSize - offset,
-            );
+          while (offset < total) {
+            final size = math.min(blockSize, total - offset);
             final bytes = await file.read(size);
             if (bytes.length != size) {
               throw const ChatConnectionException('attachment_size_invalid');
@@ -1317,12 +1416,24 @@ final class ChatConnection
         }
       }
 
-      final actualWholeHash = (await crypto.sha256.bind(scanChunks()).first)
-          .toString();
+      final actualWholeHash = (await crypto.sha256.bind(
+        scanChunks(cipherFile, cipherByteSize, chatAttachmentChunkBytes),
+      ).first).toString();
       if (actualWholeHash != cipherSha256.toLowerCase()) {
         throw const ChatConnectionException('attachment_hash_mismatch');
       }
 
+      final contentChunks = chunks.length;
+      if (group != null) {
+        final size = group.sidecar.size;
+        if (group.epoch < 1 || size < 1 || size > chatGroupWireMaxBytes || await group.file.length() != size) {
+          throw const ChatConnectionException('attachment_group_sidecar_invalid');
+        }
+        final sidecarHash = (await crypto.sha256.bind(scanChunks(group.file, size, chatGroupWireChunkBytes)).first).toString();
+        if (sidecarHash != group.sidecar.sha256 || chunks.length > 10000) {
+          throw const ChatConnectionException('attachment_group_sidecar_invalid');
+        }
+      }
       final metadata = frame_protocol.AttachmentMetadata()
         ..attachmentId = attachmentId
         ..senderUserId = identity.userId
@@ -1331,6 +1442,14 @@ final class ChatConnection
         ..cipherByteSize = fixnum.Int64(cipherByteSize)
         ..cipherSha256 = actualWholeHash
         ..createdAtMillis = fixnum.Int64(createdAtMillis);
+      if (group != null) {
+        metadata.group = frame_protocol.GroupAttachment.create()
+          ..conversationId = group.conversationId
+          ..epoch = fixnum.Int64(group.epoch)
+          ..rosterSha256 = group.sidecar.rosterSha256
+          ..sidecarSize = group.sidecar.size
+          ..sidecarSha256 = group.sidecar.sha256;
+      }
       // Begin returns Ready for a completed original or the missing indices.
       stage = 'begin';
       chatAttachmentTrace(attachmentId, 'begin_request');
@@ -1368,6 +1487,7 @@ final class ChatConnection
           return indexes;
         },
       );
+      _access?._knownAttachments[attachmentId] = true;
       if (missing == null) {
         chatAttachmentTrace(attachmentId, 'ready');
         return;
@@ -1381,11 +1501,17 @@ final class ChatConnection
           throw const ChatConnectionException('attachment_not_connected');
         }
         final input = await cipherFile.open();
+        RandomAccessFile? sidecar;
         try {
           for (final index in missing) {
             final chunk = chunks[index];
-            await input.setPosition(index * chatAttachmentChunkBytes);
-            final bytes = await input.read(chunk.cipherByteSize.toInt());
+            final isSidecar = index >= contentChunks;
+            final source = isSidecar ? (sidecar ??= await group!.file.open()) : input;
+            final offset = isSidecar
+                ? (index - contentChunks) * chatGroupWireChunkBytes
+                : index * chatAttachmentChunkBytes;
+            await source.setPosition(offset);
+            final bytes = await source.read(chunk.cipherByteSize.toInt());
             await attachments.putChunk(
               ownerCid: identity.userId,
               attachmentId: attachmentId,
@@ -1402,6 +1528,7 @@ final class ChatConnection
             }
           }
         } finally {
+          await sidecar?.close();
           await input.close();
         }
         stage = 'ready';
@@ -1414,15 +1541,26 @@ final class ChatConnection
     }
   }
 
-  Future<void> _completeAttachment(String attachmentId) => _command<void>(
-    frame: frame_protocol.ChatFrame()
-      ..completeAttachment = (frame_protocol.CompleteAttachment()
-        ..attachmentId = attachmentId),
-    accept: (frame) =>
-        frame.whichBody() == frame_protocol.ChatFrame_Body.attachmentReady &&
-        frame.attachmentReady.attachmentId == attachmentId,
-    decode: (_) {},
-  );
+  Future<void> _completeAttachment(String attachmentId) async {
+    try {
+      await _command<void>(
+        frame: frame_protocol.ChatFrame()
+          ..completeAttachment = (frame_protocol.CompleteAttachment()
+            ..attachmentId = attachmentId),
+        accept: (frame) =>
+            frame.whichBody() == frame_protocol.ChatFrame_Body.attachmentReady &&
+            frame.attachmentReady.attachmentId == attachmentId,
+        decode: (_) {},
+      );
+      _access?._knownAttachments[attachmentId] = true;
+      _access?._attachmentStockChanged();
+    } on ChatConnectionException catch (error) {
+      if (error.code == 'not_found') {
+        _access?._knownAttachments[attachmentId] = false;
+      }
+      rethrow;
+    }
+  }
 
   @override
   Future<void> downloadEncryptedAttachment({
@@ -1431,8 +1569,10 @@ final class ChatConnection
     required File target,
     required int expectedByteSize,
     required String expectedSha256,
+    int firstChunk = 0,
   }) async {
-    if (expectedByteSize <= 0) {
+    if (firstChunk < 0 || expectedByteSize <= 0 ||
+        expectedByteSize > chatAttachmentChunkBytes * 10000) {
       throw const ChatConnectionException('attachment_size_invalid');
     }
     final normalizedHash = expectedSha256.toLowerCase();
@@ -1447,14 +1587,21 @@ final class ChatConnection
     await target.parent.create(recursive: true);
     IOSink? output;
     try {
-      output = target.openWrite(mode: FileMode.writeOnly);
+      final blockSize = firstChunk == 0 ? chatAttachmentChunkBytes : chatGroupWireChunkBytes;
       var offset = 0;
-      var index = 0;
+      if (firstChunk > 0 && await target.exists()) {
+        final length = await target.length();
+        offset = length == expectedByteSize ? length :
+            length < expectedByteSize ? length - length % blockSize : 0;
+        if (offset != length) {
+          final file = await target.open(mode: FileMode.append);
+          try { await file.truncate(offset); } finally { await file.close(); }
+        }
+      }
+      output = target.openWrite(mode: offset == 0 ? FileMode.writeOnly : FileMode.append);
+      var index = firstChunk + offset ~/ blockSize;
       while (offset < expectedByteSize) {
-        final size = math.min(
-          chatAttachmentChunkBytes,
-          expectedByteSize - offset,
-        );
+        final size = math.min(blockSize, expectedByteSize - offset);
         final bytes = await attachments.getChunk(
           ownerCid: ownerCid,
           attachmentId: attachmentId,
@@ -1474,11 +1621,11 @@ final class ChatConnection
       if (stat.size != expectedByteSize || actualHash != normalizedHash) {
         throw const ChatConnectionException('attachment_hash_mismatch');
       }
-    } catch (_) {
+    } catch (error) {
       if (output != null) {
         await output.close();
       }
-      if (await target.exists()) {
+      if ((firstChunk == 0 || error is ChatConnectionException && error.code == 'attachment_hash_mismatch') && await target.exists()) {
         await target.delete();
       }
       rethrow;
@@ -1498,13 +1645,16 @@ final class ChatConnection
       );
 
   @override
-  Future<void> abortAttachment(String attachmentId) => _command<void>(
-    frame: frame_protocol.ChatFrame()
-      ..abortAttachment = (frame_protocol.AbortAttachment()
-        ..attachmentId = attachmentId),
-    accept: (frame) => _success(frame, 'attachment.aborted', id: attachmentId),
-    decode: (_) {},
-  );
+  Future<void> abortAttachment(String attachmentId) async {
+    await _command<void>(
+      frame: frame_protocol.ChatFrame()
+        ..abortAttachment = (frame_protocol.AbortAttachment()
+          ..attachmentId = attachmentId),
+      accept: (frame) => _success(frame, 'attachment.aborted', id: attachmentId),
+      decode: (_) {},
+    );
+    _access?._attachmentStockChanged();
+  }
 
   @override
   Future<Future<void> Function()> connectRealtime({
@@ -1565,8 +1715,6 @@ final class ChatConnection
     }
     // 代际先失效，再等待资源关闭。迟到 provider/socket 和旧 stream 不能重新交付。 / The generation fails first, and then waits for the resource to be closed. Late provider/socket and old stream cannot be redelivered.
     ++_generation;
-    _connectResource?.cancel();
-    _connectResource = null;
     _readySuccess = false;
     _access = null;
     lastRealtimeDiagnosticCode = code;

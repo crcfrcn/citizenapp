@@ -180,13 +180,6 @@ abstract final class MembershipAccess {
     _authorizations.remove(cidNumber.trim());
   }
 
-  static bool chatAuthorizationResolvedFor(String cidNumber) =>
-      _citizenSessions.containsKey(cidNumber.trim());
-  static bool chatAuthorizedFor(String cidNumber) {
-    final session = _citizenSessions[cidNumber.trim()];
-    return session != null && session.expiresAt > _now();
-  }
-
   static bool _activeBusinessMembership(SquareResourceAuthorization state) =>
       state.allowed && state.validUntil > _now();
 
@@ -232,7 +225,7 @@ abstract final class MembershipAccess {
     await _validateSession(session);
     if (!authorization.allowed) {
       throw const SquareApiException(
-        '非会员禁止使用聊天附件',
+        '发送附件需要会员',
         errorCode: 'attachment_membergate_required',
       );
     }
@@ -242,6 +235,23 @@ abstract final class MembershipAccess {
         errorCode: 'attachment_file_limit_unavailable',
       );
     }
+  }
+
+  static Future<int?> groupMemberLimit(
+    SquareSession session, {
+    SubscriptionService? service,
+  }) async {
+    final authorization = service == null
+        ? await _authorizeSession(
+            session, client: MembershipHost.current.client(), forceRefresh: true)
+        : await service.authorizeResources(session, forceRefresh: true);
+    if (!authorization.allowed) return 0;
+    return authorization.plan?.groupMemberLimit;
+  }
+
+  static int? cachedGroupMemberLimit(String cidNumber) {
+    final session = _citizenSessions[cidNumber];
+    return session == null ? null : _authorizedPlan(session)?.groupMemberLimit;
   }
 
   /// 自动补发只派生唯一缓存；不建立会话、不查询会员、不把展示快照当授权。 / Automatic reissue only derives a unique cache; does not establish a session, does not query members, and does not authorize the display of snapshots.
@@ -613,6 +623,7 @@ class SquareMembershipPlan {
     required this.memberLevel,
     required this.displayName,
     required this.fileLimit,
+    this.groupMemberLimit,
     required this.chat,
     required this.document,
     required this.video,
@@ -631,6 +642,7 @@ class SquareMembershipPlan {
 
   /// 聊天文件大小上限（字节，会员权益之一，会员独立边界）：自由 10MiB / 民主 100MiB / 薪火 5GiB。 / The upper limit of the chat file size (byte, one of the member's rights and interests, member's independent boundary): free 10MiB / democracy 100MiB / salary fire 5GiB.
   final int fileLimit;
+  final int? groupMemberLimit;
   final SquareChatQuota chat;
   final SquareDocumentQuota document;
   final SquareVideoQuota video;
@@ -650,6 +662,7 @@ class SquareMembershipPlan {
     'plan': {
       'member_level': memberLevel,
       'file_limit': fileLimit,
+      if (groupMemberLimit case final limit?) 'group_member_limit': limit,
       'video_max_seconds': video.videoMaxSeconds,
       'video_max_bytes': video.videoMaxBytes,
       'article_max_images': article.maxImages,
@@ -1032,6 +1045,9 @@ abstract final class MembershipApi {
       memberLevel: level,
       displayName: name,
       fileLimit: quota(plan, 'file_limit'),
+      groupMemberLimit: plan.containsKey('group_member_limit')
+          ? quota(plan, 'group_member_limit')
+          : null,
       imageBytes: quota(limits, 'image_bytes'),
       imageDimension: quota(limits, 'image_dimension'),
       media: media,
@@ -1425,7 +1441,7 @@ final class MembershipResourceGate implements SquareResourceGate {
   }
 
   /// 规则未知时不伪造会员或零用量；普通操作仍到原服务端校验。 / When the rules are unknown, the membership or zero usage is not faked; ordinary operations still go to the original server for verification.
-  /// 聊天使用会员门禁许可；其它业务按现有轻节点快照和静态规则预检。 / Chat uses member access control license; other services are pre-checked according to existing light node snapshots and static rules.
+  /// 聊天只在发送附件时预留会员用量。
   @override
   Future<SquareResourceLease> reserve({
     required String origin,
@@ -1457,19 +1473,6 @@ final class MembershipResourceGate implements SquareResourceGate {
       limits,
     );
     if (plan != null) limits.addAll(plan.dailyLimits);
-    final device = current.gate['device_limits'] as Map;
-    final minute = device['window_millis'];
-    if (_number(minute) && minute > 0) {
-      for (final e in const {
-        'frames': 'device_frames',
-        'frame_bytes': 'device_frame_bytes',
-        'pings': 'device_pings',
-      }.entries) {
-        if (_number(device[e.key])) {
-          limits[e.value] = device[e.key] as int;
-        }
-      }
-    }
     if (plan != null) {
       limits.addAll({'storage_bytes': plan.usage.storageBytes});
       limits.addAll(plan.resources);
@@ -1485,10 +1488,6 @@ final class MembershipResourceGate implements SquareResourceGate {
         if (raw is! Map ||
             raw['metric'] is! String ||
             raw['amount'] is! String) {
-          continue;
-        }
-        if (raw['when'] == 'begin_attachment' &&
-            action.value['begin_attachment'] != 1) {
           continue;
         }
         final amount = raw['amount'] == 'one' ? 1 : action.value[raw['amount']];
@@ -1531,15 +1530,7 @@ final class MembershipResourceGate implements SquareResourceGate {
         continue;
       }
       final gauge = _stockMetrics.contains(metric);
-      final window = gauge
-          ? -1
-          : chargeAt ~/
-                (metric.startsWith('device_') && _number(minute) && minute > 0
-                    ? minute as int
-                    : day) *
-                (metric.startsWith('device_') && _number(minute) && minute > 0
-                    ? minute as int
-                    : day);
+      final window = gauge ? -1 : chargeAt ~/ day * day;
       final id = (metric, window);
       final used = gauge
           ? current.gauges[metric] ?? 0
@@ -1782,7 +1773,6 @@ final class _LocalResourceLease implements SquareResourceLease {
   String? target,
   Map<String, int> costs,
   Map<String, Map<String, int>> actions,
-  bool connectionPreview,
 })
 membershipRequestPolicy(
   String path,
@@ -1792,17 +1782,11 @@ membershipRequestPolicy(
   required bool media,
   required int? expectedBytes,
 }) {
-  var connectionPreview = false;
   var operation = 'account';
   String? target;
   final actions = <String, Map<String, int>>{};
   final costs = <String, int>{};
-  if (path == '/chat/access') {
-    operation = 'chat';
-    actions['chat_connect'] = const {};
-    connectionPreview =
-        true; // 仅预留后续连接，实际扣量由WS握手回执确认。 / Only the follow-up connection is reserved, and the actual amount of deduction is confirmed by the WS handshake receipt.
-  } else if (path.startsWith('/membergate/status')) {
+  if (path.startsWith('/membergate/status')) {
     operation = 'membergate';
   } else if (path == '/user/contacts' || path.startsWith('/user/contacts/')) {
     operation = 'contacts';
@@ -1848,7 +1832,6 @@ membershipRequestPolicy(
     target: target,
     costs: costs,
     actions: actions,
-    connectionPreview: connectionPreview,
   );
 }
 

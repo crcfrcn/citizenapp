@@ -31,7 +31,7 @@ void _registerFrames() {
 
   test('宿主资源回执只扩展原帧，指标与窗口完整往返', () {
     final frame = ChatFrame()
-      ..success = Success(kind: 'fixture')
+      ..success = Success(kind: 'attachment.begun', ids: ['fixture-file'])
       ..resourceUsage = ResourceUsage(
         userId: 'user',
         deviceId: 'phone',
@@ -39,14 +39,14 @@ void _registerFrames() {
         serverTimeMillis: Int64(1000),
         counters: [
           ResourceCounter(
-            metric: 'device_frames',
+            metric: 'attachment_begins',
             windowStartMillis: Int64.ZERO,
             charged: Int64.ONE,
             used: Int64(3),
             limit: Int64(20000),
           ),
           ResourceCounter(
-            metric: 'delivery_bytes',
+            metric: 'upload_bytes',
             windowStartMillis: Int64(100),
             charged: Int64.ONE,
             used: Int64(4),

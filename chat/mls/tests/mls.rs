@@ -1252,6 +1252,62 @@ fn generate_key_package(
 }
 
 #[test]
+fn spark_group_measures_real_mls_handshake_at_1954_members() {
+    let started = std::time::Instant::now();
+    let owner = OpenMlsRustCrypto::default();
+    let scheme = GMB_MLS_CIPHERSUITE.signature_algorithm();
+    let (credential, signer) = generate_credential(b"group-owner:device".to_vec(), scheme, &owner).unwrap();
+    let config = mls_group_config();
+    let mut group = MlsGroup::new_with_group_id(
+        &owner, &signer, &config,
+        GroupId::from_slice(b"grp:group-owner:capacity-fixture"), credential,
+    ).unwrap();
+    let candidates: Vec<_> = (0..1_953).map(|i| {
+        let provider = OpenMlsRustCrypto::default();
+        let (credential, signer) = generate_credential(format!("member-{i}:device").into_bytes(), scheme, &provider).unwrap();
+        let key = generate_key_package(&provider, &signer, credential).unwrap().key_package().clone();
+        (provider, signer, key)
+    }).collect();
+    let packages: Vec<_> = candidates.iter().map(|(_, _, key)| key.clone()).collect();
+    let (commit, welcome, _) = group.add_members(&owner, &signer, &packages).unwrap();
+    group.merge_pending_commit(&owner).unwrap();
+    assert_eq!(group.members().count(), 1_954);
+    let commit_bytes = commit.tls_serialize_detached().unwrap();
+    let welcome_bytes = welcome.tls_serialize_detached().unwrap();
+    let built = started.elapsed();
+    let join = |provider: &OpenMlsRustCrypto| {
+        let MlsMessageBodyIn::Welcome(wire) = MlsMessageIn::tls_deserialize_exact(&welcome_bytes).unwrap().extract() else {
+            panic!("预期 Welcome")
+        };
+        StagedWelcome::new_from_welcome(provider, config.join_config(), wire, None).unwrap()
+            .into_group(provider).unwrap()
+    };
+    let read = |group: &mut MlsGroup, provider: &OpenMlsRustCrypto, wire: &[u8], expected: &[u8]| {
+        let message = MlsMessageIn::tls_deserialize_exact(wire).unwrap().try_into_protocol_message().unwrap();
+        let ProcessedMessageContent::ApplicationMessage(value) = group.process_message(provider, message).unwrap().into_content() else {
+            panic!("预期应用消息")
+        };
+        assert_eq!(value.into_bytes(), expected);
+    };
+    let (peer, peer_signer, _) = &candidates[0];
+    let mut peer_group = join(peer);
+    let outbound = group.create_message(&owner, &signer, b"owner probe").unwrap().tls_serialize_detached().unwrap();
+    let inbound = peer_group.create_message(peer, peer_signer, b"peer probe").unwrap().tls_serialize_detached().unwrap();
+    read(&mut group, &owner, &inbound, b"peer probe");
+    read(&mut peer_group, peer, &outbound, b"owner probe");
+    let joined = candidates.len();
+    for (provider, _, _) in candidates.into_iter().skip(1) {
+        let mut member = join(&provider);
+        assert_eq!(member.epoch(), group.epoch());
+        read(&mut member, &provider, &outbound, b"owner probe");
+        read(&mut member, &provider, &inbound, b"peer probe");
+    }
+    println!("[ChatIsolated] mls_members={} commit_bytes={} welcome_bytes={} joined={} decoded={} build_ms={} elapsed_ms={}",
+        group.members().count(), commit_bytes.len(), welcome_bytes.len(), joined, joined * 2,
+        built.as_millis(), started.elapsed().as_millis());
+}
+
+#[test]
 fn ordinary_group_rejects_member_membership_commit_before_persistence() {
     let group = "grp:user-a:permission";
     let (a, b) = group_pair(group);

@@ -15,6 +15,7 @@ import 'package:citizen_chat/frame.dart'
         EncryptedMessage,
         EncryptedMessageDeliveryView,
         GroupBinding,
+        GroupKeyPage,
         Recipient,
         RecoverCommit,
         SubmitCommit;
@@ -100,8 +101,10 @@ void _registerMlsBoundary() {
   TestCitizenSdkHarness();
   useIsolatedIsar();
   test('宿主直接映射完整WSS许可，跨用户设备在请求前拒绝', () async {
+    final documents = await createMlsTestDirectory();
     final sessions = _ChatAccessProvider();
     final host = ChatRuntime(
+      documentsDirectoryProvider: () async => documents,
       accountSecurity: _UnusedSecurity(),
       currentUserContext: _UnusedCurrentUserContext(),
       squareSessionProvider: sessions,
@@ -150,10 +153,12 @@ void _registerMlsBoundary() {
     await expectLater(reading, throwsStateError);
   });
   test('聊天许可在途切换身份，迟到授权回执不能交给聊天运行时', () async {
+    final documents = await createMlsTestDirectory();
     final security = _UnusedSecurity(),
         sessions = _ChatAccessProvider()
           ..held = Completer<CitizenServeChatAccess>();
     final host = ChatRuntime(
+      documentsDirectoryProvider: () async => documents,
       accountSecurity: security,
       currentUserContext: _UnusedCurrentUserContext(),
       squareSessionProvider: sessions,
@@ -287,7 +292,7 @@ void _registerMlsBoundary() {
         errorCode: 'attachment_membergate_required',
       );
 
-      expect(chatUserErrorMessage(error), '非会员禁止使用聊天附件');
+      expect(chatUserErrorMessage(error), '发送附件需要会员');
     });
   });
 
@@ -1457,6 +1462,7 @@ final class _TransportRuntimeSync
     required int cipherByteSize,
     required String cipherSha256,
     required int createdAtMillis,
+    ChatGroupAttachmentUpload? group,
   }) async {
     uploads++;
     await onUpload?.call();
@@ -1474,6 +1480,7 @@ final class _TransportRuntimeSync
     required File target,
     required int expectedByteSize,
     required String expectedSha256,
+    int firstChunk = 0,
   }) async {
     downloads++;
     await onDownload?.call();
@@ -1491,6 +1498,17 @@ final class _TransportRuntimeSync
   ) async {
     await beforeAttachmentAck?.call();
     attachmentAcks.add((owner: ownerCid, id: attachmentId));
+  }
+
+  @override
+  Future<({List<MlsKeyPackage> packages, String cursor})> resolveGroupKeyPage(GroupKeyPage query) async {
+    final targets = query.invitees.toSet();
+    final packages = remotePackages.where((key) => !query.invitation || targets.contains(key.userId)).toList()
+      ..sort((a, b) {
+        final cid = a.userId.compareTo(b.userId);
+        return cid == 0 ? a.deviceId.compareTo(b.deviceId) : cid;
+      });
+    return (packages: packages, cursor: '');
   }
 
   @override
@@ -1672,8 +1690,6 @@ class _ZeroLimit implements ChatMediaLimits {
   const _ZeroLimit();
   @override
   int limitForKind(ChatMessageKind kind) => 0;
-  @override
-  int limitForMime(String type) => 0;
   @override
   bool exceedsForKind(ChatMessageKind kind, int bytes) => bytes > 0;
 }
@@ -2162,59 +2178,19 @@ void _runRuntimeSync() {
     await rejected;
     expect(f.transportCreates, 0);
   });
-  for (final denied in [false, true]) {
-    test('主动下载拒绝时无对象读取，明确拒绝=$denied', () async {
-      final f = await _Fixture.create();
-      final content = _media(incoming: true);
-      final control = ChatPayloadCodec.encode(content);
-      final token = await f.store.activateBindingFence(_binding);
-      final incoming =
-          MlsWireMessage(
-            wireBytes: utf8.encode(control),
-            conversationId: _conversation,
-            groupIdBytes: _directGroup,
-            messageKind: MlsMessageKind.application,
-          ).toEncryptedMessage(
-            messageId: 'incoming-denied-attachment',
-            senderUserId: 'user-b',
-            senderDeviceId: 'b' * 64,
-            recipientUserId: _accountRuntimeSync.userId,
-            recipientDeviceId: _device,
-            createdAtMillis: DateTime.now().millisecondsSinceEpoch,
-          );
-      await f.store.saveIncomingMessage(
-        bindingToken: token,
-        ownerUserId: _accountRuntimeSync.userId,
-        currentAccountId: _accountRuntimeSync.accountId,
-        message: incoming,
-        messageBytes: incoming.writeToBuffer(),
-        messageKind: content.kind,
-        plaintext: control,
-      );
-      const rejection = SquareApiException(
-        '非会员禁止使用聊天附件',
-        errorCode: 'attachment_membergate_required',
-      );
-      f.host.attachmentPermit = (refresh) async {
-        if (refresh && denied) throw rejection;
-        return false;
-      };
-      await expectLater(
-        f.runtime.downloadAttachment(
-          conversationId: _conversation,
-          controlPlaintext: control,
-        ),
-        throwsA(denied ? same(rejection) : isA<StateError>()),
-      );
-      expect(f.host.checks, hasLength(2));
-      expect(f.host.checks.where((check) => check.refresh), hasLength(1));
-      expect(f.host.checks.every((check) => check.device == _device), isTrue);
-      expect(f.transport.downloads, 0);
-      if (denied) {
-        expect(chatDiagnosticCode(rejection), 'attachment_membergate_required');
-      }
-    });
-  }
+  test('未持久化的附件控制消息不能进入下载', () async {
+    final f = await _Fixture.create();
+    f.host.attachmentPermit = (_) async => throw StateError('must not ask');
+    await expectLater(
+      f.runtime.downloadAttachment(
+        conversationId: _conversation,
+        controlPlaintext: ChatPayloadCodec.encode(_media(incoming: true)),
+      ),
+      throwsStateError,
+    );
+    expect(f.host.checks, isEmpty);
+    expect(f.transport.downloads, 0);
+  });
   test('页面解析附件未命中时不准备会话、不刷新、不下载', () async {
     final f = await _Fixture.create();
     await f.store.activateBindingFence(_binding);
@@ -2228,13 +2204,9 @@ void _runRuntimeSync() {
     expect(f.host.checks, isEmpty);
     expect(f.transportCreates, 0);
   });
-  test('实时收件授权失效后原附件共用续期，页面读取不触发', () async {
+  test('实时收件通过基础会话，不查询附件发送资格', () async {
     final f = await _Fixture.create();
-    var allowed = false;
-    f.host.attachmentPermit = (refresh) async {
-      if (refresh) allowed = true;
-      return allowed;
-    };
+    f.host.attachmentPermit = (_) async => throw StateError('must not ask');
     await f.runtime.ensureReady(_accountRuntimeSync.accountId);
     final content = _media(incoming: true);
     f.crypto.senderMemberIdentity = content.senderIdentity!;
@@ -2267,7 +2239,7 @@ void _runRuntimeSync() {
     await stop!();
     await f.runtime.close();
     expect(f.transport.downloads, 1);
-    expect(f.host.checks.where((c) => c.refresh), hasLength(1));
+    expect(f.host.checks, isEmpty);
   });
   test('普通文字持久入口不调用附件授权', () async {
     final f = await _Fixture.create();
@@ -3919,8 +3891,10 @@ void _runLatencyMatrix() {
         TestMlsDevice device,
         String user,
         ChatStore store,
-        void Function(_TransportRuntimeSync) configure,
-      ) {
+        void Function(_TransportRuntimeSync) configure, {
+        required Future<bool> Function() authorizeAttachment,
+        ChatMediaLimits limits = const TestChatMediaLimits(),
+      }) {
         final host = _HostRuntimeSync()
           ..account = ChatRuntimeAccount(
             hostIndex: _accountRuntimeSync.hostIndex,
@@ -3929,7 +3903,9 @@ void _runLatencyMatrix() {
             userId: user,
             accountId: 'account-$user',
             displayName: user,
-          );
+          )
+          ..authorizeAttachment = authorizeAttachment
+          ..limits = limits;
         return TestChatRuntime(
           host: host,
           store: store,
@@ -3955,6 +3931,9 @@ void _runLatencyMatrix() {
       late Completer<String> accepted;
       final voiceDownloads = <String>[];
       var interruptVoice = false;
+      var senderMayUpload = false;
+      var sendMembershipChecks = 0;
+      var receiveMembershipChecks = 0;
       final outbound = open(sender, senderUser, sendStore, (value) {
         sendTransport = value
           ..remotePackages = [receiverPackage]
@@ -3977,6 +3956,12 @@ void _runLatencyMatrix() {
                   ),
             );
           };
+      }, authorizeAttachment: () async {
+        sendMembershipChecks++;
+        if (!senderMayUpload) {
+          throw const ChatConnectionException('attachment_membergate_required');
+        }
+        return true;
       });
       final inbound = open(receiver, receiverUser, recvStore, (value) {
         recvTransport = value
@@ -3994,6 +3979,9 @@ void _runLatencyMatrix() {
             }
             await path.writeAsBytes(ciphertext);
           };
+      }, limits: const _ZeroLimit(), authorizeAttachment: () async {
+        receiveMembershipChecks++;
+        throw const ChatConnectionException('attachment_membergate_required');
       });
       addTearDown(outbound.close);
       addTearDown(inbound.close);
@@ -4006,6 +3994,24 @@ void _runLatencyMatrix() {
       addTearDown(stopSend!);
       addTearDown(stop!);
 
+      await expectLater(
+        outbound.sendMedia(
+          peerUserId: receiverUser,
+          conversationId: _conversation,
+          media: const ChatMediaDraft(
+            kind: ChatMessageKind.file,
+            fileName: 'not-read.txt',
+            contentType: 'text/plain',
+            sourcePath: '/not-read',
+            byteSize: 48,
+          ),
+        ),
+        throwsA(isA<ChatConnectionException>().having(
+          (error) => error.code, '非会员发附件', 'attachment_membergate_required',
+        )),
+      );
+      expect(sendTransport.uploads, 0);
+      final deniedChecks = sendMembershipChecks;
       final types = [
         ('text', null, ''),
         ('emoji', null, ''),
@@ -4018,6 +4024,8 @@ void _runLatencyMatrix() {
       final opened = <String>{};
       late int verifiedResolutions;
       for (final (name, kind, mime) in types) {
+        senderMayUpload = kind != null;
+        if (!senderMayUpload) expect(sendMembershipChecks, deniedChecks);
         for (var i = 0; i < 10; i++) {
           interruptVoice = name == 'audio' && i == 0;
           final bytes = List<int>.generate(48, (offset) => (offset + i) % 256);
@@ -4181,6 +4189,7 @@ void _runLatencyMatrix() {
       expect(recvTransport.attachmentAcks.map((ack) => ack.id).toSet(), opened);
       expect(recvTransport.attachmentAcks, hasLength(40));
       expect(reads.absent, 40, reason: '每个原附件只检查一次缺少上传标记');
+      expect(receiveMembershipChecks, 0);
       expect(reads.present, 40, reason: '每个原附件只检查一次已有上传标记');
       debugPrintSynchronously(
         'upload_marker direction=$direction absent=${reads.absent} '
@@ -4197,6 +4206,10 @@ void _runLatencyMatrix() {
 }
 
 void main() {
+  if (Platform.environment.containsKey('CITIZEN_CHAT_BATCH_DIR')) {
+    registerFullGroupAcceptance();
+    return;
+  }
   group('latency matrix', _runLatencyMatrix);
   group('runtime authentication', _runRuntimeAuthentication);
   group('runtime identity', _runRuntimeIdentity);

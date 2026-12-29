@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random;
+import 'dart:typed_data';
 
 import 'package:citizen_system/qr.dart' show AppQrImage;
 
@@ -26,7 +27,7 @@ final class OffbankRefusal implements Exception {
   final int code;
   // 仅用于首次 pay 的直接响应。查单失败不能据此判定原付款未受理。
   bool get paymentRejected => switch (code) {
-    -32036 => true, // 跨行目标不可用，未受理。
+    -32036 || -32037 => true, // 跨行未受理或已核实拒收并解冻。
     -32035 => false, // 已预留或结果未知，保留原请求查单。
     -32602 || -32020 || -32021 || -32022 || -32033 => true,
     _ => false,
@@ -39,6 +40,7 @@ final class OffbankRefusal implements Exception {
     -32033 => '手续费超过上限',
     -32035 => '付款结果待确认',
     -32036 => '跨行服务暂不可用',
+    -32037 => '跨行未入账，款项已解冻',
     _ => '清算行暂时无法办理',
   };
   @override
@@ -354,9 +356,18 @@ class OffbankRpc {
     return (id: id as String, deadline: deadline);
   }
 
-  Future<void> cancelMandate(String offbank, Map<String, String> signed) async {
-    if (await call('offbank_cancel', [offbank, signed]) != true) {
-      throw const FormatException('银行尚未确认取消');
+  Future<void> authorize(String offbank, String id, String payload, String signature,
+      {required bool immediate}) async {
+    if (!fundingId(id)) throw const FormatException('授权号无效');
+    final row = _object(await call('offbank_authorize', [
+      offbank, {'payload': payload, 'signature': signature}, id,
+    ]));
+    if (row['authorizationId'] != id || row['state'] != 'active' ||
+        (immediate ? row['receipt'] is! Map : row['receipt'] != null)) {
+      throw const FormatException('银行尚未确认授权');
+    }
+    if (immediate && _paymentReceipt(row['receipt'])['requestId'] != id) {
+      throw const FormatException('付款回执不匹配');
     }
   }
 
@@ -370,7 +381,7 @@ class OffbankRpc {
       {'kind': 'payment', 'requestId': requestId},
     ]);
     if (value == null) return null;
-    final row = _object(value);
+    final row = _paymentReceipt(value);
     if (row['requestId'] != requestId) throw const FormatException('付款回执不匹配');
     return row;
   }
@@ -387,7 +398,7 @@ class OffbankRpc {
     if (value == null) return null;
     final row = _object(value);
     if (row['authorizationId'] != authorizationId ||
-        !const {'active', 'revoked'}.contains(row['state']) ||
+        !const {'active', 'revoked', 'expired'}.contains(row['state']) ||
         !row.containsKey('receipt') ||
         row.length != 3) {
       throw const FormatException('授权结果无效');
@@ -450,7 +461,27 @@ class OffbankRpc {
     ].every((v) => RegExp(r'^0x(?:[0-9a-f]{2})+$').hasMatch(v))) {
       throw const FormatException('付款原文或签名无效');
     }
-    return _object(await call('offbank_pay', [payload, signature]));
+    return _paymentReceipt(await call('offbank_pay', [payload, signature]));
+  }
+
+  Future<void> reauthorize(String offbank, Uint8List payload, Uint8List signature) async {
+    if (await call('offbank_reauthorize', [
+          offbank, {'payload': _hexBytes(payload), 'signature': _hexBytes(signature)},
+        ]) != true) {
+      throw const FormatException('银行尚未确认结算补签');
+    }
+  }
+
+  static String _hexBytes(List<int> bytes) =>
+      '0x${bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join()}';
+
+  static Map<String, dynamic> _paymentReceipt(Object? value) {
+    final row = Map<String, dynamic>.of(_object(value));
+    final credited = row.remove('recipientCredited');
+    if (row['settlement'] == 'pending' && credited != true) {
+      throw const FormatException('收款行尚未确认到账');
+    }
+    return row;
   }
 
   Future<({int nonce, String approval})> prepare(
@@ -1006,10 +1037,10 @@ Future<String?> recoverOffbankPayment(OffbankRpc rpc, String id) async {
         id,
       ).save(prefs, result);
     }
-    message = result['settlement'] == 'pending' ? '原付款已记账，待结算' : '原付款成功';
+    message = '原付款成功';
   } on OffbankRefusal catch (e) {
     // 鉴权失败、请求冲突、未找到和处理中均不能证明未付款。
-    if (!const {-32021, -32033}.contains(e.code)) rethrow;
+    if (!const {-32021, -32033, -32037}.contains(e.code)) rethrow;
     message = e.message;
   }
   if (prefs.getString(key) != saved || !await prefs.remove(key)) return null;
@@ -1604,7 +1635,7 @@ class _OffbankRecordsState extends State<OffbankRecords> {
         }
         if (widget.authorizations) {
           if (!fundingId(id) ||
-              !const {'active', 'revoked'}.contains(item['state'])) {
+              !const {'active', 'revoked', 'expired'}.contains(item['state'])) {
             throw const FormatException('授权状态错误');
           }
           final info = reviewStoredAuthorization(
@@ -1674,6 +1705,7 @@ class _OffbankRecordsState extends State<OffbankRecords> {
               'entry': item,
               'settlement': settlement,
             },
+            if (receipt == null && item['settlementBlocked'] == true) 'entry': item,
             'label':
                 '${formatFen(fundingFen(item['amount']))} 元 · 手续费 ${formatFen(fundingFen(item['fee']))} 元\n${DateTime.fromMillisecondsSinceEpoch(at).toLocal()}'
                 '${offbankId == null ? "" : "\n对手行 $offbankId"}'
@@ -1716,6 +1748,46 @@ class _OffbankRecordsState extends State<OffbankRecords> {
       }
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _reauthorize(Map<String, dynamic> row) async {
+    if (busy) return;
+    setState(() => busy = true);
+    final sdk = context.read<CitizenSdk>();
+    final entry = row['entry'] as Map<String, dynamic>;
+    final bank = widget.offbank.endpoint.cidNumber;
+    try {
+      final material = await sdk.reviewOffbankPay(
+        wallet: widget.wallet,
+        offbankCid: bank,
+        recipientOffbankCid: entry['counterpartyOffbankCid'] as String? ?? bank,
+        recipientAccountId: entry['counterpartyAccountId'] as String,
+        amount: fundingFen(entry['amount']),
+        maxFee: fundingFen(entry['fee']),
+        requestId: entry['requestId'] as String,
+        validUntilMs: DateTime.now().millisecondsSinceEpoch + 300000,
+      );
+      if (!mounted) return;
+      final proof = await signCitizenPayload(
+        signing: sdk,
+        context: context,
+        accountId: widget.wallet,
+        payload: material.payload,
+        action: material.action,
+        expiresAtSeconds: material.deadline,
+        transform: CitizenSigningTransform.blake2Domain(material.domain),
+      );
+      await widget.rpc.reauthorize(bank, material.payload, proof);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('结算补签未完成')));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        await _load();
+      }
     }
   }
 
@@ -1786,7 +1858,11 @@ class _OffbankRecordsState extends State<OffbankRecords> {
             ListTile(
               title: Text(
                 widget.authorizations
-                    ? (row.value['state'] == 'active' ? '持续授权' : '已撤销')
+                    ? switch (row.value['state']) {
+                        'active' => '持续授权',
+                        'expired' => '已到期',
+                        _ => '已撤销',
+                      }
                     : switch (row.value['settlement']) {
                         'pending' => '付款 · 已记账，待结算',
                         'settled' => '付款 · 已最终结算',
@@ -1802,6 +1878,12 @@ class _OffbankRecordsState extends State<OffbankRecords> {
                           ? null
                           : () => _revoke(row.key, row.value['label']),
                       child: const Text('撤销'),
+                    )
+                  : row.value['entry'] is Map &&
+                        (row.value['entry'] as Map)['settlementBlocked'] == true
+                  ? TextButton(
+                      onPressed: () => _reauthorize(row.value),
+                      child: const Text('补签结算'),
                     )
                   : row.value['tracking'] != null
                   ? TextButton(

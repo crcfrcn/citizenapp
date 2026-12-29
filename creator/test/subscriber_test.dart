@@ -212,6 +212,17 @@ class Host implements CreatorHost {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('订阅报价只接受个人收款钱包的异行收款行', () {
+    final order = draft('member', 1, 100);
+    final quote = order['quote'] as Map<String, dynamic>;
+    quote['recipient_offbank_cid'] = 'OTHER';
+    expect(() => CitizenPayment.read(order), throwsFormatException);
+    quote['recipient_kind'] = 'person';
+    expect(CitizenPayment.read(order), isNotNull);
+    quote['recipient_offbank_cid'] = source.offbank;
+    expect(() => CitizenPayment.read(order), throwsFormatException);
+  });
+
   test('收款概览区分累计和本月收益并保留整数精度', () async {
     final host = Host();
     host.monthIncome = '9007199254740992';

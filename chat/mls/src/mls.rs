@@ -1124,7 +1124,7 @@ fn attachment_store(
             let member_set: HashSet<_> = r.member_identities.iter().collect();
             let member_bytes =
                 serde_json::to_vec(&r.member_identities).map_err(|_| "附件名册序列化失败")?;
-            if member_bytes.len() > 64 * 1024 {
+            if member_bytes.len() > 32 * 1024 * 1024 {
                 return Err("附件名册体积越界".into());
             }
             let prefix = format!("attachment:{}:", r.sender_member_identity);
@@ -1166,7 +1166,7 @@ fn attachment_store(
                     .group_id
                     .starts_with(&format!("attachment:{}:", r.sender_member_identity))
                 || r.member_identities.len() < 2
-                || r.member_identities.len() > MAX_GROUP_MEMBERS
+                || r.member_identities.len() > MAX_ATTACHMENT_LEAVES
                 || member_set.len() != r.member_identities.len()
                 || r.member_identities.windows(2).any(|m| m[0] >= m[1])
                 || !r.member_identities.contains(&owner)
@@ -1690,8 +1690,9 @@ fn require_non_empty(field_name: &str, value: &str) -> Result<(), String> {
 // 协议行为由本模块测试与 Dart FFI 边界共同固定。 / The protocol behavior is jointly fixed by this module test and the Dart FFI boundary.
 // ============================================================================
 
-/// 单群成员硬上限。发送端(Dart)与本层(MLS 实际成员数)双拦,任一超限即拒。 / Hard upper limit for single group members. The sending end (Dart) and this layer (the actual number of members of MLS) are double blocked, and any one exceeding the limit will be rejected.
-const MAX_GROUP_MEMBERS: usize = 1989;
+// 会员容量按 CID 由服务端授权；本地另有限制 MLS 状态的设备叶子规模。
+const MAX_GROUP_LEAVES: usize = 65_536;
+const MAX_ATTACHMENT_LEAVES: usize = MAX_GROUP_LEAVES;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1944,20 +1945,19 @@ fn group_add_members_json(request_json: *const c_char) -> Result<String, String>
         .map_err(|error| format!("加载 MLS 群失败: {error:?}"))?
         .ok_or_else(|| "MLS 群不存在，无法加人".to_string())?;
 
-    // 1989 硬拦(以 MLS 实际成员数为准,Dart 侧另有一道)。 / 1989 Hard blocking (based on the actual number of members of MLS, there is another one on the Dart side).
-    let current = group.members().count();
     let adding = request.key_packages_hex.len();
-    if current + adding > MAX_GROUP_MEMBERS {
-        return Err(format!(
-            "群成员将达 {}，超过上限 {MAX_GROUP_MEMBERS}",
-            current + adding
-        ));
-    }
-
     let prior_members: Vec<String> = group
         .members()
         .map(|m| identity_of(&m.credential))
         .collect();
+    if adding > MAX_GROUP_LEAVES.saturating_sub(prior_members.len()) {
+        return Err("MLS 群设备叶子数超出上限".into());
+    }
+    let prior: HashSet<_> = prior_members.iter().map(String::as_str).collect();
+    let incoming: HashSet<_> = request.expected_member_identities.iter().map(String::as_str).collect();
+    if incoming.len() != adding {
+        return Err("KeyPackage 与登记 MLS 身份不一致".into());
+    }
     let mut key_packages = Vec::with_capacity(adding);
     for (index, kp_hex) in request.key_packages_hex.iter().enumerate() {
         let bytes = decode_hex_field(&format!("key_packages_hex[{index}]"), kp_hex)?;
@@ -1970,13 +1970,7 @@ fn group_add_members_json(request_json: *const c_char) -> Result<String, String>
         let device = expected.rsplit_once(':').ok_or("成员身份格式非法")?.1;
         if identity_of(leaf.credential()) != *expected
             || hex::encode(leaf.signature_key().as_slice()) != device
-            || prior_members.contains(expected)
-            || request
-                .expected_member_identities
-                .iter()
-                .filter(|id| *id == expected)
-                .count()
-                != 1
+            || prior.contains(expected.as_str())
         {
             return Err("KeyPackage 与登记 MLS 身份不一致".into());
         }

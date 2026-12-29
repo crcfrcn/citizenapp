@@ -8138,10 +8138,10 @@ void suite116() {
       expect(registered.map((row) => row['op_tag']), [
         '0x10', '0x11', '0x12', '0x13', '0x14', '0x15', '0x16', '0x17',
         '0x1c', '0x1d', '0x1e', '0x1f', '0x20', '0x23', '0x24',
-        '0x26', '0x27', '0x28', '0x29',
+        '0x26', '0x27', '0x29',
       ]);
       expect(registered.any((row) => row['op_tag'] == '0x25'), isFalse);
-      expect(rejected.map((row) => row['op_tag']), ['0x25']);
+      expect(rejected.map((row) => row['op_tag']), ['0x25', '0x28']);
     });
 
     for (final v in vectors) {

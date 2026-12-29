@@ -249,8 +249,8 @@ Map<String, dynamic> preflightGateFixture(
       'ping_bytes': 64,
     },
     'resource_actions': {
-      'chat_command': [
-        {'metric': 'media_requests', 'amount': 'one'},
+      'attachment_begin': [
+        {'metric': 'attachment_begins', 'amount': 'one'},
       ],
       'media_request': [
         {'metric': 'media_requests', 'amount': 'one'},

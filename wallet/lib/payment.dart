@@ -304,7 +304,7 @@ class _OffbankPayPageState extends State<OffbankPayPage> {
         throw StateError('付款记录已变化');
       }
       if (!mounted) return;
-      _showSnack(result['settlement'] == 'pending' ? '已记账，待结算' : '付款成功');
+      _showSnack('付款成功');
       Navigator.pop(context, offbank);
     } on OffbankRefusal catch (e) {
       if (_submissionAttempted && mounted) {
@@ -675,7 +675,7 @@ Future<PaymentSource?> selectPaymentSource(
 Future<MandateProof?> checkoutMandate(
   BuildContext context,
   FundingTerms terms,
-  FundingCheck beforeSign,
+  FundingCheck? beforeSign,
 ) async {
   terms.validate();
   final sdk = context.read<CitizenSdk>();
@@ -705,6 +705,12 @@ Future<MandateProof?> checkoutMandate(
     }
     if (!context.mounted) return null;
     final needsFunds = terms.immediate && balance != null && balance < terms.amount + fee;
+    final minimum = terms.amount + terms.maxFee;
+    var capText = minimum.toString();
+    final firstChargeAt = terms.firstChargeAt ?? 0;
+    final remaining = firstChargeAt - DateTime.now().millisecondsSinceEpoch;
+    var hoursText = (24 + (remaining > 0 ? remaining ~/ Duration.millisecondsPerHour + 1 : 0)).toString();
+    var recipientBank = terms.recipientOffbank ?? '';
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -725,9 +731,26 @@ Future<MandateProof?> checkoutMandate(
               'amount_yuan': '${formatFen(terms.amount)} 元',
               'max_fee_yuan': '${formatFen(terms.maxFee)} 元',
               'immediate': terms.immediate ? '是' : '否',
+              if (recipientBank.isNotEmpty) 'recipient_offbank_cid': recipientBank,
             }),
             if (balance != null) Text('余额 ${formatFen(balance)} 元'),
-            const Text('每次固定金额，可撤销。银行不限制扣款次数、周期或累计金额。'),
+            TextFormField(
+              initialValue: capText,
+              decoration: const InputDecoration(labelText: '累计上限（含手续费，分）'),
+              keyboardType: TextInputType.number,
+              onChanged: (value) => capText = value.trim(),
+            ),
+            TextFormField(
+              initialValue: hoursText,
+              decoration: const InputDecoration(labelText: '有效小时数'),
+              keyboardType: TextInputType.number,
+              onChanged: (value) => hoursText = value.trim(),
+            ),
+            if (beforeSign == null && terms.recipientOffbank == null && terms.recipientKind == 'person')
+              TextFormField(
+                decoration: const InputDecoration(labelText: '收款清算行 CID（选填）'),
+                onChanged: (value) => recipientBank = value.trim(),
+              ),
           ],
         ),
         actions: [
@@ -753,6 +776,18 @@ Future<MandateProof?> checkoutMandate(
       );
       if (ok != true) return null;
       continue;
+    }
+    final cap = BigInt.tryParse(capText);
+    final hours = int.tryParse(hoursText);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final maximumHours = (253402300799999 - now) ~/ Duration.millisecondsPerHour;
+    if (cap == null || cap < minimum || cap.bitLength > 128 ||
+        hours == null || hours < 1 || hours > maximumHours ||
+        now + hours * Duration.millisecondsPerHour <= firstChargeAt) {
+      throw const FormatException('累计上限或有效期无效');
+    }
+    if (beforeSign == null && recipientBank.isEmpty) {
+      throw const FormatException('缺少收款清算行');
     }
     final current = await directory.current(wallet, cid);
     if (current == null ||
@@ -780,10 +815,15 @@ Future<MandateProof?> checkoutMandate(
         'amount': terms.amount.toString(),
         'maxFee': terms.maxFee.toString(),
         'immediate': terms.immediate,
+        'recipientOffbankCid': recipientBank,
+        'totalLimit': cap.toString(),
+        'expiresAtMs': now + hours * Duration.millisecondsPerHour,
       },
     );
     if (!context.mounted) return null;
-    await beforeSign(challenge.id, bytesToHex(material.payload), material.digest);
+    if (beforeSign != null) {
+      await beforeSign(challenge.id, bytesToHex(material.payload), material.digest);
+    }
     if (!context.mounted) return null;
     final sig = await signCitizenPayload(
       signing: sdk,
@@ -794,6 +834,12 @@ Future<MandateProof?> checkoutMandate(
       expiresAtSeconds: material.deadline,
       transform: CitizenSigningTransform.blake2Domain(material.domain),
     );
+    if (beforeSign == null) {
+      if (!context.mounted) return null;
+      final authenticated = await authenticatedOffbank(context, directory, current.endpoint, wallet);
+      await authenticated.authorize(cid, challenge.id, bytesToHex(material.payload),
+        bytesToHex(sig), immediate: terms.immediate);
+    }
     return (
       wallet: wallet,
       offbank: cid,
@@ -845,33 +891,32 @@ Future<Map<String, String>?> cancelMandate(
     ),
   );
   if (accepted != true || !context.mounted) return null;
-  final material = await sdk.reviewMandate(
+  final call = await sdk.reviewMandateRevocation(
     wallet: wallet,
     offbankCid: offbank,
     authorizationId: id,
-    validUntilMs: DateTime.now().millisecondsSinceEpoch + 300000,
-    terms: null,
   );
   if (!context.mounted) return null;
-  final signature = await signCitizenPayload(
-    signing: sdk,
-    context: context,
-    accountId: wallet,
-    payload: material.payload,
-    action: material.action,
-    expiresAtSeconds: material.deadline,
-    transform: CitizenSigningTransform.blake2Domain(material.domain),
+  final prepared = await sdk.prepareTransaction(
+    citizenAccountIdBytes(wallet), call,
   );
-  final latest = await directory.current(wallet, offbank);
-  if (latest == null || !latest.endpoint.sameTarget(current.endpoint)) {
-    throw StateError('开户行已变化，请核对原授权');
+  if (!context.mounted) {
+    await sdk.cancelPreparedTransaction(prepared.preparationId);
+    return null;
   }
-  await OffbankRpc(latest.endpoint.origin).cancelMandate(offbank, {
-    'payload': bytesToHex(material.payload),
-    'signature': bytesToHex(signature),
-  });
-  return {
-    'payload': bytesToHex(material.payload),
-    'signature': bytesToHex(signature),
-  };
+  final result = await completeCitizenTransaction(
+    await sdk.executePreparedTransaction(prepared.preparationId),
+    requestResponse: (pending) async {
+      if (!context.mounted) return null;
+      return showCitizenSdkQrResponse(context, request: pending.qrRequest,
+        expiresAt: BigInt.from(pending.expiresAt.millisecondsSinceEpoch ~/ 1000));
+    },
+    consumeResponse: sdk.consumePreparedTransactionQrResponse,
+    cancelExecution: sdk.cancelPreparedTransactionExecution,
+  );
+  if (result == null) return null;
+  if (result.resolution != CitizenTransactionResolution.finalizedSuccess) {
+    throw StateError(result.poolRejectionReason ?? '撤销未成功');
+  }
+  return {'transactionHash': bytesToHex(result.transactionHash)};
 }

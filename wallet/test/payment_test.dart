@@ -65,6 +65,7 @@ class Rpc extends OffbankRpc {
           'fee': '1',
           'paidAtMs': 1700000000000,
           'settlement': mode == 'match' ? 'pending' : 'internal',
+          if (mode == 'match') 'recipientCredited': true,
         };
       default:
         throw StateError('未配置清算方法');

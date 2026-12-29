@@ -187,8 +187,8 @@ void main() {
     );
     await rejected;
     expect(
-      MembershipAccess.chatAuthorizedFor(sessions.session.cidNumber),
-      isFalse,
+      MembershipAccess.chatFileMaxBytesFor(sessions.session.cidNumber),
+      0,
     );
   });
 }

@@ -18,6 +18,7 @@ import 'package:citizen_user/user.dart'
     show
         IdentityBadgeSnapshot,
         IdentityBadgeSnapshotStore,
+        MembershipAccess,
         MembershipRevision,
         SquareMembershipState,
         SubscriptionService;

@@ -1106,16 +1106,75 @@ class PublishKeyPackage extends $pb.GeneratedMessage {
   KeyPackage ensureKeyPackage() => $_ensure(0);
 }
 
+class GroupKeyPage extends $pb.GeneratedMessage {
+  GroupKeyPage._();
+
+  static GroupKeyPage create() => GroupKeyPage._();
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+    _omitMessageNames ? '' : 'GroupKeyPage',
+    package: const $pb.PackageName(_omitMessageNames ? '' : 'chat.protocol'),
+    createEmptyInstance: create,
+  )
+    ..aOS(1, _omitFieldNames ? '' : 'conversationId')
+    ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'epoch', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOS(3, _omitFieldNames ? '' : 'operationId')
+    ..aOS(4, _omitFieldNames ? '' : 'rosterSha256')
+    ..pPS(5, _omitFieldNames ? '' : 'invitees')
+    ..aOS(6, _omitFieldNames ? '' : 'cursor')
+    ..aOB(7, _omitFieldNames ? '' : 'invitation')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupKeyPage clone() => deepCopy();
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.override
+  GroupKeyPage createEmptyInstance() => create();
+
+  @$pb.TagNumber(1)
+  $core.String get conversationId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set conversationId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get epoch => $_getI64(1);
+  @$pb.TagNumber(2)
+  set epoch($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(3)
+  $core.String get operationId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set operationId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(4)
+  $core.String get rosterSha256 => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set rosterSha256($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(5)
+  $pb.PbList<$core.String> get invitees => $_getList(4);
+  @$pb.TagNumber(6)
+  $core.String get cursor => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set cursor($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(7)
+  $core.bool get invitation => $_getBF(6);
+  @$pb.TagNumber(7)
+  set invitation($core.bool value) => $_setBool(6, value);
+}
+
 class ResolveKeyPackages extends $pb.GeneratedMessage {
   factory ResolveKeyPackages({
     $core.String? userId,
     $core.String? deviceId,
     $core.int? limit,
+    GroupKeyPage? group,
   }) {
     final result = create();
     if (userId != null) result.userId = userId;
     if (deviceId != null) result.deviceId = deviceId;
     if (limit != null) result.limit = limit;
+    if (group != null) result.group = group;
     return result;
   }
 
@@ -1135,6 +1194,7 @@ class ResolveKeyPackages extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'userId')
     ..aOS(2, _omitFieldNames ? '' : 'deviceId')
     ..aI(3, _omitFieldNames ? '' : 'limit', fieldType: $pb.PbFieldType.OU3)
+    ..aOM<GroupKeyPage>(4, _omitFieldNames ? '' : 'group', subBuilder: GroupKeyPage.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1182,14 +1242,24 @@ class ResolveKeyPackages extends $pb.GeneratedMessage {
   $core.bool hasLimit() => $_has(2);
   @$pb.TagNumber(3)
   void clearLimit() => $_clearField(3);
+  @$pb.TagNumber(4)
+  GroupKeyPage get group => $_getN(3);
+  @$pb.TagNumber(4)
+  set group(GroupKeyPage value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasGroup() => $_has(3);
 }
 
 class KeyPackageBatch extends $pb.GeneratedMessage {
   factory KeyPackageBatch({
     $core.Iterable<KeyPackage>? keyPackages,
+    $core.String? nextCursor,
+    $core.String? operationId,
   }) {
     final result = create();
     if (keyPackages != null) result.keyPackages.addAll(keyPackages);
+    if (nextCursor != null) result.nextCursor = nextCursor;
+    if (operationId != null) result.operationId = operationId;
     return result;
   }
 
@@ -1208,6 +1278,8 @@ class KeyPackageBatch extends $pb.GeneratedMessage {
       createEmptyInstance: create)
     ..pPM<KeyPackage>(1, _omitFieldNames ? '' : 'keyPackages',
         subBuilder: KeyPackage.create)
+    ..aOS(2, _omitFieldNames ? '' : 'nextCursor')
+    ..aOS(3, _omitFieldNames ? '' : 'operationId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1231,6 +1303,15 @@ class KeyPackageBatch extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(1)
   $pb.PbList<KeyPackage> get keyPackages => $_getList(0);
+  @$pb.TagNumber(2)
+  $core.String get nextCursor => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set nextCursor($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(3)
+  $core.String get operationId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set operationId($core.String value) => $_setString(2, value);
+
 }
 
 class SendMessage extends $pb.GeneratedMessage {
@@ -1697,6 +1778,11 @@ class SubmitCommit extends $pb.GeneratedMessage {
     $core.String? operationId,
     $core.List<$core.int>? commit,
     $core.Iterable<EncryptedMessage>? messages,
+    $core.Iterable<$core.String>? removedUserIds,
+    $core.List<$core.int>? groupWelcome,
+    $core.int? transferSize,
+    $core.String? transferSha256,
+    $core.bool? prepareTransfer,
   }) {
     final result = create();
     if (conversationId != null) result.conversationId = conversationId;
@@ -1705,6 +1791,11 @@ class SubmitCommit extends $pb.GeneratedMessage {
     if (operationId != null) result.operationId = operationId;
     if (commit != null) result.commit = commit;
     if (messages != null) result.messages.addAll(messages);
+    if (removedUserIds != null) result.removedUserIds.addAll(removedUserIds);
+    if (groupWelcome != null) result.groupWelcome = groupWelcome;
+    if (transferSize != null) result.transferSize = transferSize;
+    if (transferSha256 != null) result.transferSha256 = transferSha256;
+    if (prepareTransfer != null) result.prepareTransfer = prepareTransfer;
     return result;
   }
 
@@ -1731,6 +1822,12 @@ class SubmitCommit extends $pb.GeneratedMessage {
         5, _omitFieldNames ? '' : 'commit', $pb.PbFieldType.OY)
     ..pPM<EncryptedMessage>(6, _omitFieldNames ? '' : 'messages',
         subBuilder: EncryptedMessage.create)
+    ..pPS(7, _omitFieldNames ? '' : 'removedUserIds')
+    ..a<$core.List<$core.int>>(
+        8, _omitFieldNames ? '' : 'groupWelcome', $pb.PbFieldType.OY)
+    ..a<$core.int>(9, _omitFieldNames ? '' : 'transferSize', $pb.PbFieldType.OU3)
+    ..aOS(10, _omitFieldNames ? '' : 'transferSha256')
+    ..aOB(11, _omitFieldNames ? '' : 'prepareTransfer')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1799,6 +1896,41 @@ class SubmitCommit extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(6)
   $pb.PbList<EncryptedMessage> get messages => $_getList(5);
+
+  @$pb.TagNumber(7)
+  $pb.PbList<$core.String> get removedUserIds => $_getList(6);
+
+  @$pb.TagNumber(8)
+  $core.List<$core.int> get groupWelcome => $_getN(7);
+  @$pb.TagNumber(8)
+  set groupWelcome($core.List<$core.int> value) => $_setBytes(7, value);
+  @$pb.TagNumber(9)
+  $core.int get transferSize => $_getIZ(8);
+  @$pb.TagNumber(9)
+  set transferSize($core.int value) => $_setUnsignedInt32(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasTransferSize() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearTransferSize() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.String get transferSha256 => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set transferSha256($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasTransferSha256() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearTransferSha256() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.bool get prepareTransfer => $_getBF(10);
+  @$pb.TagNumber(11)
+  set prepareTransfer($core.bool value) => $_setBool(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasPrepareTransfer() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearPrepareTransfer() => $_clearField(11);
+
 }
 
 class RecoverCommit extends $pb.GeneratedMessage {
@@ -2352,14 +2484,99 @@ class Recipient extends $pb.GeneratedMessage {
 }
 
 /// OpenMLS 为一个接收设备产生的独立密文。 / OpenMLS is an independent cipatertext generated by a receiving device.
+class GroupWireReference extends $pb.GeneratedMessage {
+  factory GroupWireReference({
+    $core.String? operationId,
+    $core.String? kind,
+    $core.int? size,
+    $core.String? sha256,
+  }) {
+    final result = create();
+    if (operationId != null) result.operationId = operationId;
+    if (kind != null) result.kind = kind;
+    if (size != null) result.size = size;
+    if (sha256 != null) result.sha256 = sha256;
+    return result;
+  }
+
+  GroupWireReference._();
+
+  factory GroupWireReference.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory GroupWireReference.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GroupWireReference',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'chat.protocol'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'operationId')
+    ..aOS(2, _omitFieldNames ? '' : 'kind')
+    ..a<$core.int>(3, _omitFieldNames ? '' : 'size', $pb.PbFieldType.OU3)
+    ..aOS(4, _omitFieldNames ? '' : 'sha256')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupWireReference clone() => deepCopy();
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static GroupWireReference create() => GroupWireReference._();
+  @$core.override
+  GroupWireReference createEmptyInstance() => create();
+
+  @$pb.TagNumber(1)
+  $core.String get operationId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set operationId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOperationId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOperationId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get kind => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set kind($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKind() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKind() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get size => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set size($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSize() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSize() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get sha256 => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set sha256($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSha256() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSha256() => $_clearField(4);
+
+}
+
 class EncryptedDelivery extends $pb.GeneratedMessage {
   factory EncryptedDelivery({
     Recipient? recipient,
     $core.List<$core.int>? openmlsCiphertext,
+    GroupWireReference? groupWire,
   }) {
     final result = create();
     if (recipient != null) result.recipient = recipient;
     if (openmlsCiphertext != null) result.openmlsCiphertext = openmlsCiphertext;
+    if (groupWire != null) result.groupWire = groupWire;
     return result;
   }
 
@@ -2380,6 +2597,8 @@ class EncryptedDelivery extends $pb.GeneratedMessage {
         subBuilder: Recipient.create)
     ..a<$core.List<$core.int>>(
         2, _omitFieldNames ? '' : 'openmlsCiphertext', $pb.PbFieldType.OY)
+    ..aOM<GroupWireReference>(3, _omitFieldNames ? '' : 'groupWire',
+        subBuilder: GroupWireReference.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2420,6 +2639,17 @@ class EncryptedDelivery extends $pb.GeneratedMessage {
   $core.bool hasOpenmlsCiphertext() => $_has(1);
   @$pb.TagNumber(2)
   void clearOpenmlsCiphertext() => $_clearField(2);
+  @$pb.TagNumber(3)
+  GroupWireReference get groupWire => $_getN(2);
+  @$pb.TagNumber(3)
+  set groupWire(GroupWireReference value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasGroupWire() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearGroupWire() => $_clearField(3);
+  @$pb.TagNumber(3)
+  GroupWireReference ensureGroupWire() => $_ensure(2);
+
 }
 
 /// 一条逻辑消息。message_id 是消息全链路唯一编号。 / A logical message. message_id is the unique number of the message full link.
@@ -2432,6 +2662,7 @@ class EncryptedMessage extends $pb.GeneratedMessage {
     $core.Iterable<EncryptedDelivery>? deliveries,
     $fixnum.Int64? createdAtMillis,
     $core.List<$core.int>? groupId,
+    $fixnum.Int64? groupEpoch,
   }) {
     final result = create();
     if (messageId != null) result.messageId = messageId;
@@ -2441,6 +2672,7 @@ class EncryptedMessage extends $pb.GeneratedMessage {
     if (deliveries != null) result.deliveries.addAll(deliveries);
     if (createdAtMillis != null) result.createdAtMillis = createdAtMillis;
     if (groupId != null) result.groupId = groupId;
+    if (groupEpoch != null) result.groupEpoch = groupEpoch;
     return result;
   }
 
@@ -2468,6 +2700,8 @@ class EncryptedMessage extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..a<$core.List<$core.int>>(
         7, _omitFieldNames ? '' : 'groupId', $pb.PbFieldType.OY)
+    ..a<$fixnum.Int64>(8, _omitFieldNames ? '' : 'groupEpoch', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2545,6 +2779,15 @@ class EncryptedMessage extends $pb.GeneratedMessage {
   $core.bool hasGroupId() => $_has(6);
   @$pb.TagNumber(7)
   void clearGroupId() => $_clearField(7);
+  @$pb.TagNumber(8)
+  $fixnum.Int64 get groupEpoch => $_getI64(7);
+  @$pb.TagNumber(8)
+  set groupEpoch($fixnum.Int64 value) => $_setInt64(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasGroupEpoch() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearGroupEpoch() => $_clearField(8);
+
 }
 
 /// chat 内部使用的设备路由快照。 / The snapshot of the device routing used inside chat.
@@ -2723,6 +2966,56 @@ class AttachmentChunk extends $pb.GeneratedMessage {
 }
 
 /// 附件控制面元数据。服务端永远拿不到内容密钥和明文字节。 / Attachment control surface metadata. The server can never get the content key and plaintext.
+
+class GroupAttachment extends $pb.GeneratedMessage {
+  GroupAttachment._();
+
+  static GroupAttachment create() => GroupAttachment._();
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+    _omitMessageNames ? '' : 'GroupAttachment',
+    package: const $pb.PackageName(_omitMessageNames ? '' : 'chat.protocol'),
+    createEmptyInstance: create,
+  )
+    ..aOS(1, _omitFieldNames ? '' : 'conversationId')
+    ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'epoch', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOS(3, _omitFieldNames ? '' : 'rosterSha256')
+    ..aI(4, _omitFieldNames ? '' : 'sidecarSize', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(5, _omitFieldNames ? '' : 'sidecarSha256')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupAttachment clone() => deepCopy();
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.override
+  GroupAttachment createEmptyInstance() => create();
+
+  @$pb.TagNumber(1)
+  $core.String get conversationId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set conversationId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get epoch => $_getI64(1);
+  @$pb.TagNumber(2)
+  set epoch($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(3)
+  $core.String get rosterSha256 => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set rosterSha256($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(4)
+  $core.int get sidecarSize => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set sidecarSize($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(5)
+  $core.String get sidecarSha256 => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set sidecarSha256($core.String value) => $_setString(4, value);
+}
+
 class AttachmentMetadata extends $pb.GeneratedMessage {
   factory AttachmentMetadata({
     $core.String? attachmentId,
@@ -2732,6 +3025,7 @@ class AttachmentMetadata extends $pb.GeneratedMessage {
     $fixnum.Int64? cipherByteSize,
     $core.String? cipherSha256,
     $fixnum.Int64? createdAtMillis,
+    GroupAttachment? group,
   }) {
     final result = create();
     if (attachmentId != null) result.attachmentId = attachmentId;
@@ -2742,6 +3036,7 @@ class AttachmentMetadata extends $pb.GeneratedMessage {
     if (cipherByteSize != null) result.cipherByteSize = cipherByteSize;
     if (cipherSha256 != null) result.cipherSha256 = cipherSha256;
     if (createdAtMillis != null) result.createdAtMillis = createdAtMillis;
+    if (group != null) result.group = group;
     return result;
   }
 
@@ -2770,6 +3065,7 @@ class AttachmentMetadata extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         7, _omitFieldNames ? '' : 'createdAtMillis', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOM<GroupAttachment>(8, _omitFieldNames ? '' : 'group', subBuilder: GroupAttachment.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2841,6 +3137,13 @@ class AttachmentMetadata extends $pb.GeneratedMessage {
   $core.bool hasCreatedAtMillis() => $_has(6);
   @$pb.TagNumber(7)
   void clearCreatedAtMillis() => $_clearField(7);
+  @$pb.TagNumber(8)
+  GroupAttachment get group => $_getN(7);
+  @$pb.TagNumber(8)
+  set group(GroupAttachment value) => $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasGroup() => $_has(7);
+
 }
 
 // 封装每设备密文路由及投递记录，复用唯一Protobuf消息。 / Encapsulate the cidtext routing and delivery records of each device, and reuse the unique Protobuf message.

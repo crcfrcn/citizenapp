@@ -4,11 +4,13 @@
 
 import AVFoundation
 import Flutter
+import QuickLook
 import UIKit
 import UniformTypeIdentifiers
 
 
-final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate,
+  QLPreviewControllerDataSource {
   private static let channel = "citizenapp/chat/media"
   private static let maximumPathLength = 4096
   private static let maximumThumbnailBytes = 256 * 1024
@@ -16,6 +18,7 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
   private var pendingPicker: (id: UUID, result: FlutterResult, maxBytes: Int64)?
   private var pendingExport: (controller: UIDocumentPickerViewController, result: FlutterResult)?
   private var pickerCopying = false
+  private var previewFile: NSURL?
 
   private let methodChannel: FlutterMethodChannel
   init(binaryMessenger: FlutterBinaryMessenger) {
@@ -33,11 +36,45 @@ final class ChatMediaChannel: NSObject, UIDocumentPickerDelegate, UIAdaptivePres
       DispatchQueue.main.async { self.pickFile(call, result) }
     case "exportVoice":
       DispatchQueue.main.async { self.exportVoice(call, result) }
+    case "openFile":
+      DispatchQueue.main.async { self.openFile(call, result) }
     case "probeVideo":
       probeVideo(call, result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private func openFile(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    let failure = FlutterError(code: "attachment_open_failed", message: "无法打开文件", details: nil)
+    guard let presenter = topViewController(), presenter.viewIfLoaded?.window != nil,
+          !(presenter is QLPreviewController),
+          let args = call.arguments as? [String: Any], let path = args["path"] as? String,
+          path.hasPrefix("/"), path.utf8.count <= Self.maximumPathLength, !path.utf8.contains(0),
+          let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+      result(failure)
+      return
+    }
+    let root = support.resolvingSymlinksInPath().appendingPathComponent("chat_data")
+    let source = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    guard source.path.hasPrefix(root.path + "/"),
+          source.path.dropFirst(root.path.count).split(separator: "/").contains("attachments"),
+          (try? source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+          QLPreviewController.canPreview(source as NSURL) else {
+      result(failure)
+      return
+    }
+    previewFile = source as NSURL
+    let preview = QLPreviewController()
+    preview.dataSource = self
+    presenter.present(preview, animated: true)
+    result(nil)
+  }
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { previewFile == nil ? 0 : 1 }
+
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+    previewFile!
   }
 
   private func probeVideo(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

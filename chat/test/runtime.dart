@@ -5,6 +5,7 @@ import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'package:citizen_user/user.dart';
 
 import 'package:citizen_chat/chat.dart';
+import 'package:citizen_chat/frame.dart' show AttachmentMetadata;
 
 // 提供传输回归使用的合成聊天资源许可。 / Provide a license for synthetic chat resources used by transmission regression testing.
 
@@ -12,7 +13,7 @@ import 'package:citizen_chat/chat.dart';
 abstract interface class ChatResourceFixture {
   Future<SquareResourceLease> reserve(
     String action, {
-    List<int> frame = const [],
+    AttachmentMetadata? attachment,
     int bytes = 0,
   });
 }
@@ -27,11 +28,14 @@ class ChatAccessFixture extends ChatAccess {
   final ChatResourceFixture? resources;
 
   @override
-  Future<SquareResourceLease?> reserveResources(
-    String action, {
-    List<int> frame = const [],
-    int bytes = 0,
-  }) async => resources?.reserve(action, frame: frame, bytes: bytes);
+  Future<SquareResourceLease?> reserveAttachmentSend({
+    AttachmentMetadata? attachment,
+    int uploadBytes = 0,
+  }) async => resources?.reserve(
+    attachment == null ? 'attachment_upload' : 'attachment_begin',
+    attachment: attachment,
+    bytes: uploadBytes,
+  );
 
   @override
   void finishResources(
@@ -58,8 +62,6 @@ class TestChatMediaLimits extends ChatMediaLimits {
   final int maximumBytes;
   @override
   int limitForKind(ChatMessageKind kind) => maximumBytes;
-  @override
-  int limitForMime(String contentType) => maximumBytes;
   @override
   bool exceedsForKind(ChatMessageKind kind, int byteSize) =>
       byteSize > maximumBytes;

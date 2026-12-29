@@ -17,6 +17,7 @@ import android.os.UserManager
 import android.provider.OpenableColumns
 import android.system.Os
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -68,8 +69,35 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
         when (java.util.Objects.requireNonNull(method)) {
             "pickFile" -> pickFile(call, result)
             "exportVoice" -> exportVoice(call, result)
+            "openFile" -> openFile(call, result)
             "probeVideo" -> probeVideo(call, result)
             else -> result.notImplemented()
+        }
+    }
+
+    private fun openFile(call: MethodCall, result: MethodChannel.Result) {
+        val current = activity
+        val context = applicationContext
+        val path = call.argument<String>("path")
+        val mime = call.argument<String>("mime")
+        if (current == null || context == null || path == null ||
+            !path.startsWith("/") || path.length > 4096 || mime == null ||
+            !MIME.matcher(mime).matches()
+        ) {
+            result.error("attachment_open_failed", "无法打开文件", null)
+            return
+        }
+        try {
+            val source = File(path).canonicalFile
+            val root = File(context.noBackupFilesDir.canonicalFile, "chat_data")
+            require(source.path.startsWith(root.path + File.separator) && source.isFile &&
+                source.relativeTo(root).path.split(File.separatorChar).contains("attachments"))
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.chat.files", source)
+            current.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("attachment_open_failed", "无法打开文件", null)
         }
     }
 
@@ -445,6 +473,8 @@ class ChatMediaChannel : MethodChannel.MethodCallHandler, PluginRegistry.Activit
         }
     }
 }
+
+class ChatFileProvider : FileProvider()
 
 /** 聊天数据库与MLS的独立系统保护目录。 / Chat database and independent system protection directory of MLS. */
 class ChatStorageChannel {

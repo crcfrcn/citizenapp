@@ -122,6 +122,49 @@ Future<ChatSocket> _ready(_Socket socket) async {
 }
 
 void _registerChatConnectionLifecycle() {
+  test('群握手沿原 operation_id 补缺块和分页进度', () async {
+    final socket = _Socket();
+    final http = _Http()..putFailures = 1..failChunk = 1;
+    final original = SubmitCommit(
+      conversationId: 'grp:user-a:resume',
+      groupId: [1],
+      operationId: 'original-op',
+      commit: Uint8List(chatGroupWireChunkBytes + 16),
+    );
+    final encoded = original.writeToBuffer();
+    final digest = crypto.sha256.convert(encoded).toString();
+    var prepared = 0;
+    var completed = 0;
+    socket.respond = (frame) {
+      expect(frame.whichBody(), ChatFrame_Body.submitCommit);
+      final command = frame.submitCommit;
+      expect(command.operationId, original.operationId);
+      expect(command.transferSize, encoded.length);
+      expect(command.transferSha256, digest);
+      expect(command.commit, isEmpty);
+      final Success reply;
+      if (command.prepareTransfer) {
+        prepared++;
+        reply = Success(kind: 'commit.parts', ids: [original.operationId, if (prepared == 1) '0', '1']);
+      } else {
+        completed++;
+        reply = completed == 1
+            ? Success(kind: 'commit.pending', ids: [original.operationId, '2'])
+            : Success(kind: 'commit.accepted', ids: [original.operationId]);
+      }
+      socket.receive(ChatFrame(success: reply));
+    };
+    final transport = _connection(connector: (_, _) => _ready(socket), http: http);
+    addTearDown(transport.dispose);
+    await expectLater(transport.submitCommit(original), throwsA(isA<ChatConnectionException>()));
+    expect(http.successfulChunks, [0]);
+    expect(completed, 0);
+    await transport.submitCommit(original);
+    expect(http.successfulChunks, [0, 1]);
+    expect(prepared, 2);
+    expect(completed, 2);
+  });
+
   test('超出2MiB的入站帧在解析前关闭，方向错误的Ping也不能回Pong', () async {
     for (final oversized in [true, false]) {
       final socket = _Socket(), http = _Http();
@@ -317,6 +360,36 @@ void _registerChatConnectionLifecycle() {
     expect(socket.closes, 1);
     expect(http.closes, 1);
     await transport.dispose();
+  });
+
+  test('群查包沿原操作和游标取下一页，错误回执不进入下一页', () async {
+    final socket = _Socket();
+    final transport = _connection(connector: (_, _) => _ready(socket));
+    addTearDown(transport.dispose);
+    var sent = 0;
+    socket.respond = (frame) {
+      ++sent;
+      final query = frame.resolveKeyPackages.group;
+      expect(query.operationId, 'same-op');
+      expect(query.cursor, sent == 1 ? '' : 'user-b:device-b');
+      expect(frame.resolveKeyPackages.userId, isEmpty);
+      socket.receive(ChatFrame(keyPackageBatch: KeyPackageBatch(
+        operationId: sent == 2 ? 'other-op' : query.operationId,
+        nextCursor: sent == 1 ? 'user-b:device-b' : '',
+        keyPackages: [KeyPackage(userId: 'user-b', deviceId: 'device-b', keyPackage: [1])],
+      )));
+    };
+    final query = GroupKeyPage.create()
+      ..conversationId = 'grp:user-a:fixture'
+      ..epoch = Int64.ONE
+      ..operationId = 'same-op'
+      ..rosterSha256 = 'a' * 64;
+    final first = await transport.resolveGroupKeyPage(query);
+    expect(first.packages.single.deviceId, 'device-b');
+    expect(first.cursor, 'user-b:device-b');
+    await expectLater(transport.resolveGroupKeyPage(query..cursor = first.cursor), throwsA(
+      isA<ChatConnectionException>().having((value) => value.code, 'code', 'key_package_batch_invalid'),
+    ));
   });
 
   test('精确 KeyPackage 请求保留设备字段并区分空批次与未登记', () async {
@@ -639,7 +712,7 @@ void _registerChatServerConnection() {
     });
   }
 
-  test('不匹配的响应不能结清当前命令预留，关闭连接保留不确定消耗', () async {
+  test('基础命令收到不匹配响应时关闭连接且无会员用量', () async {
     final socket = _FakeSocket(), gate = _ResourceGate();
     final transport = ChatConnection(
       identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
@@ -670,11 +743,9 @@ void _registerChatServerConnection() {
     socket.receive(ChatFrame()..success = (Success()..kind = 'unmatched'));
     await assertion;
     await transport.dispose();
-    expect(
-      gate.finished,
-      1,
-    ); // 只结清Ready，不能以旧/错误响应退款当前命令。 / Only clear Ready, and cannot refund the current order with the old/error response.
-    expect(gate.cancelled, greaterThan(0));
+    expect(gate.actions, isEmpty);
+    expect(gate.finished, 0);
+    expect(gate.cancelled, 0);
   });
 
   test('真实发送失败仍关闭连接并返回固定错误码，不泄漏原异常', () async {
@@ -702,39 +773,8 @@ void _registerChatServerConnection() {
     expect(socket.sent, isEmpty);
   });
 
-  test('连接预检等待期间关闭，迟到预留释放且不打开socket', () async {
-    final gate = _ResourceGate()..connectWait = Completer<void>();
-    var openings = 0;
-    final transport = ChatConnection(
-      identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
-      accessProvider: () async => ChatAccessFixture(
-        realtimeUrl: _access().realtimeUrl,
-        accessToken: 'signed-token',
-        expiresAtMillis: _access().expiresAtMillis,
-        resources: gate,
-      ),
-      socketConnector: (_, _) async {
-        openings++;
-        return _FakeSocket();
-      },
-    );
-    final opening = transport.connect();
-    final assertion = expectLater(
-      opening,
-      throwsA(isA<ChatConnectionException>()),
-    );
-    await Future<void>.delayed(Duration.zero);
-    await transport.dispose();
-    gate.connectWait!.complete();
-    await assertion;
-    await Future<void>.delayed(Duration.zero);
-    expect(openings, 0);
-    expect(gate.cancelled, 1);
-  });
-
-  test('宿主拒绝连接时零socket；异步命令预检取消后零发送', () async {
-    final gate = _ResourceGate();
-    var connections = 0;
+  test('会员预留拒绝时仍能连接和收普通消息，发送附件被拒绝', () async {
+    final gate = _ResourceGate()..reject = true;
     final socket = _FakeSocket();
     final transport = ChatConnection(
       identity: const ChatDevice(userId: 'user-a', deviceId: 'device-a'),
@@ -745,31 +785,37 @@ void _registerChatServerConnection() {
         resources: gate,
       ),
       socketConnector: (_, _) async {
-        connections++;
         scheduleMicrotask(() => socket.receive(ChatFrame()..ready = Ready()));
         return socket;
       },
     );
-    gate.reject = true;
-    await expectLater(transport.connect(), throwsA(isA<StateError>()));
-    expect(connections, 0);
-    gate.reject = false;
+    addTearDown(transport.dispose);
     await transport.connect();
-    expect(gate.actions, ['chat_connect', 'chat_connect']);
-    gate.wait = Completer<void>();
-    final command = transport.fetchMailbox();
-    final assertion = expectLater(
-      command,
-      throwsA(isA<ChatConnectionException>()),
+    final mailbox = transport.fetchMailbox();
+    await Future<void>.delayed(Duration.zero);
+    expect(socket.sent.single.hasSyncMessages(), isTrue);
+    socket.receive(ChatFrame()..messageBatch = MessageBatch());
+    expect((await mailbox).messages, isEmpty);
+    expect(gate.actions, isEmpty);
+
+    final directory = await Directory.systemTemp.createTemp('chat-rejected-');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = await File('${directory.path}/attachment').writeAsBytes([1, 2, 3]);
+    await expectLater(
+      transport.uploadEncryptedAttachment(
+        attachmentId: 'rejected-attachment',
+        recipientUserIds: ['user-b'],
+        cipherFile: file,
+        cipherByteSize: 3,
+        cipherSha256: crypto.sha256.convert([1, 2, 3]).toString(),
+        createdAtMillis: DateTime.now().millisecondsSinceEpoch,
+      ),
+      throwsA(isA<ChatConnectionException>().having(
+        (error) => error.code, '发送会员许可', 'attachment_membergate_required',
+      )),
     );
-    await Future<void>.delayed(Duration.zero);
-    expect(socket.sent, isEmpty);
-    await transport.dispose();
-    gate.wait!.complete();
-    await assertion;
-    await Future<void>.delayed(Duration.zero);
-    expect(socket.sent, isEmpty);
-    expect(gate.cancelled, greaterThan(0));
+    expect(gate.actions, ['attachment_begin']);
+    expect(socket.sent, hasLength(1));
   });
 
   test('空闲26秒不发送业务Ping，连接仍可执行原邮箱命令', () async {
@@ -1128,27 +1174,19 @@ final class _RejectedSocket implements Socket {
 
 final class _ResourceGate implements ChatResourceFixture {
   bool reject = false;
-  Completer<void>? wait;
-  Completer<void>? connectWait;
   final actions = <String>[];
   int cancelled = 0;
   int finished = 0;
   @override
   Future<SquareResourceLease> reserve(
     String action, {
-    List<int> frame = const [],
+    AttachmentMetadata? attachment,
     int bytes = 0,
   }) async {
     actions.add(action);
-    if (action == 'chat_connect') {
-      await connectWait?.future;
-    }
+    if (action == 'attachment_begin') expect(attachment, isNotNull);
     if (reject) {
-      throw StateError('synthetic-local-limit');
-    }
-    if (action == 'chat_command') {
-      expect(frame, isNotEmpty);
-      await wait?.future;
+      throw const ChatConnectionException('attachment_membergate_required');
     }
     return _ResourceLease(() => cancelled++, () => finished++);
   }

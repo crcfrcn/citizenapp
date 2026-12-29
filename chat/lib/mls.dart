@@ -200,6 +200,7 @@ List<EncryptedMessage> mlsCommitMessages({
   required Iterable<String> priorMembers,
   List<int>? welcome,
   Iterable<String> invitees = const [],
+  bool routesOnly = false,
 }) {
   EncryptedMessage? envelope(
     String kind,
@@ -214,7 +215,7 @@ List<EncryptedMessage> mlsCommitMessages({
               userId: member.userId,
               deviceId: member.deviceId,
             ),
-            openmlsCiphertext: wire,
+            openmlsCiphertext: routesOnly ? null : wire,
           ),
     ];
     if (deliveries.isEmpty) return null;
@@ -424,6 +425,7 @@ class MlsWireMessage {
     this.groupIdBytes = const [],
     this.senderMemberIdentity,
     this.messageKind = MlsMessageKind.unknown,
+    this.epoch,
   });
 
   final List<int> wireBytes;
@@ -434,6 +436,7 @@ class MlsWireMessage {
   String get groupId =>
       groupIdBytes.isEmpty ? conversationId : mlsGroupId(groupIdBytes);
   final MlsMessageKind messageKind;
+  final int? epoch;
 
   String get wireHex =>
       wireBytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
@@ -746,6 +749,7 @@ class MlsCrypto
       groupId,
       (response['application_wire_hex'] ?? '').toString(),
       MlsMessageKind.application,
+      epoch: (response['epoch'] as num).toInt(),
     );
   }
 
@@ -820,12 +824,14 @@ class MlsCrypto
   MlsWireMessage _groupWire(
     String groupId,
     String wireHex,
-    MlsMessageKind kind,
-  ) {
+    MlsMessageKind kind, {
+    int? epoch,
+  }) {
     return MlsWireMessage(
       wireBytes: _hexToBytes(wireHex),
       conversationId: groupId,
       messageKind: kind,
+      epoch: epoch,
     );
   }
 

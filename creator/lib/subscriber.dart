@@ -403,6 +403,9 @@ final class CitizenPayment {
         end > 253402300799999 ||
         q['quote_expires_at_ms'] is! int ||
         q['immediate'] is! bool ||
+        (q['recipient_offbank_cid'] != null && q['recipient_offbank_cid'] is! String) ||
+        ((q['recipient_offbank_cid'] as String?)?.isNotEmpty == true &&
+            (q['recipient_kind'] != 'person' || q['recipient_offbank_cid'] == q['offbank_cid'])) ||
         !const {'person', 'institution'}.contains(q['recipient_kind']) ||
         ![
           'recipient_account_id',
@@ -537,7 +540,7 @@ Future<CitizenPayment> continueCitizenPayment({
         "${q['project_name']} · ${formatFen(fundingFen(q['amount']))} 元 / $cycle\n"
         "收费版本 ${q['revision']} · ${q['project_id']}\n"
         "${q['immediate'] ? '立即支付首笔' : '首笔到期扣款'} · $date UTC+08:00\n"
-        "自动续订，可随时取消 · 失败不重试",
+        "自动续订按授权期限和累计上限执行，可随时取消",
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
@@ -557,6 +560,8 @@ Future<CitizenPayment> continueCitizenPayment({
     amount: fundingFen(q['amount']),
     maxFee: fundingFen(q['max_fee']),
     immediate: q['immediate'],
+    recipientOffbank: q['recipient_offbank_cid'],
+    firstChargeAt: q['period_start'],
   );
   final proof = await checkout(context, terms, (auth, payload, digest) async {
     checkTime();

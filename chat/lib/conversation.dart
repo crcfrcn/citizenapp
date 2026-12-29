@@ -411,7 +411,6 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       ),
       isVisible: () => mounted && (ModalRoute.of(context)?.isCurrent ?? false),
       onPause: _cancelVoiceRecording,
-      mediaLimits: widget.runtime.mediaLimits,
     );
     _conversationController.addListener(_refresh);
     _conversationController.start();
@@ -1530,7 +1529,6 @@ class ChatConversationController extends ChangeNotifier
     required this.onMarkRead,
     required this.isVisible,
     this.onPause,
-    this.mediaLimits = const ChatMediaLimits(),
   });
 
   final String conversationId;
@@ -1546,7 +1544,6 @@ class ChatConversationController extends ChangeNotifier
   final ChatMarkReadCallback? onMarkRead;
   final bool Function() isVisible;
   final ChatControllerPauseCallback? onPause;
-  final ChatMediaLimits mediaLimits;
 
   final InMemoryChatController chatController = InMemoryChatController();
   final Map<String, String> _resolvedMediaPaths = <String, String>{};
@@ -1641,21 +1638,15 @@ class ChatConversationController extends ChangeNotifier
         return;
       }
       final messages = batch.messages;
-      final fingerprint = Object.hash(
-        mediaLimits.limitForKind(ChatMessageKind.file),
-        mediaLimits.limitForKind(ChatMessageKind.image),
-        mediaLimits.limitForKind(ChatMessageKind.video),
-        mediaLimits.limitForKind(ChatMessageKind.audio),
-        Object.hashAll(
-          messages.map(
-            (message) => Object.hash(
-              message.messageId,
-              message.direction,
-              message.messageKind,
-              message.deliveryState,
-              message.createdAtMillis,
-              message.plaintext,
-            ),
+      final fingerprint = Object.hashAll(
+        messages.map(
+          (message) => Object.hash(
+            message.messageId,
+            message.direction,
+            message.messageKind,
+            message.deliveryState,
+            message.createdAtMillis,
+            message.plaintext,
           ),
         ),
       );
@@ -1724,10 +1715,6 @@ class ChatConversationController extends ChangeNotifier
         final content = ChatPayloadCodec.decode(message.plaintext ?? '');
         final attachmentId = content.attachmentId ?? '';
         if (!content.isMedia || attachmentId.isEmpty) {
-          continue;
-        }
-        if (content.kind != ChatMessageKind.audio &&
-            mediaLimits.exceedsKnownLimit(content.kind, content.byteSize ?? 0)) {
           continue;
         }
         if (!_resolvedMediaPaths.containsKey(attachmentId)) {
@@ -1837,7 +1824,6 @@ class ChatConversationController extends ChangeNotifier
       ...storedMessagesToChatMessages(
         storedMessages,
         currentUserId: currentUserId,
-        mediaLimits: mediaLimits,
         resolveLocalMediaPath: (content) =>
             _resolvedMediaPaths[content.attachmentId],
       ),
@@ -2067,7 +2053,8 @@ class ChatConversationController extends ChangeNotifier
               filePath: cachedPath,
             )
           : await downloader(controlPlaintext);
-      if (!await _applyAttachmentPath(downloaded, controlPlaintext)) {
+      if (content.kind != ChatMessageKind.file &&
+          !await _applyAttachmentPath(downloaded, controlPlaintext)) {
         await reloadMessages();
       }
       return _disposed ? null : downloaded;

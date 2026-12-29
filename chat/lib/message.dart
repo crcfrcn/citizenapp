@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:citizen_chat/media.dart';
 import 'package:citizen_chat/mls.dart';
+import 'package:citizen_chat/runtime.dart' show chatAttachmentTrace;
 import 'package:citizen_chat/store.dart';
 import 'package:citizen_chat/transport.dart';
 import 'package:citizen_chat/content.dart' as protocol;
@@ -37,6 +38,11 @@ import 'package:provider/provider.dart';
 // 定义展示无关聊天内容，并统一分派基础和媒体载荷编解码。 / Define and display irrelevant chat content, and unify the distribution base and media load coding and decoding.
 
 /// 聊天展示无关内容；唯一媒体合同由严格MLS描述编解码验证。 / Chat shows irrelevant content; the only media contract is verified by strict MLS description coding and decoding.
+typedef ChatAttachmentSidecar = ({int size, String sha256, String rosterSha256});
+
+String chatAttachmentRosterDigest(Iterable<String> roster) => crypto.sha256
+    .convert(utf8.encode((roster.toList()..sort()).join('\n'))).toString();
+
 final class ChatContent {
   const ChatContent({
     required this.kind,
@@ -61,6 +67,7 @@ final class ChatContent {
     this.plainSha256,
     this.cipherByteSize,
     this.cipherSha256,
+    this.groupSidecar,
   });
 
   factory ChatContent.text(String text) =>
@@ -93,6 +100,7 @@ final class ChatContent {
     required String plainSha256,
     required int cipherByteSize,
     required String cipherSha256,
+    ChatAttachmentSidecar? groupSidecar,
     int? width,
     int? height,
     int? durationMs,
@@ -116,6 +124,7 @@ final class ChatContent {
     plainSha256: plainSha256,
     cipherByteSize: cipherByteSize,
     cipherSha256: cipherSha256,
+    groupSidecar: groupSidecar,
   );
 
   final ChatMessageKind kind;
@@ -140,6 +149,7 @@ final class ChatContent {
   final String? plainSha256;
   final int? cipherByteSize;
   final String? cipherSha256;
+  final ChatAttachmentSidecar? groupSidecar;
 
   bool get isMedia =>
       kind == ChatMessageKind.image ||
@@ -182,6 +192,7 @@ final class ChatPayloadCodec {
     if (content.isMedia) {
       final media = MediaContent(
         kind: _wireMediaKind(content.kind),
+        groupSidecar: content.groupSidecar,
         attachmentId: content.attachmentId ?? '',
         fileName: content.fileName ?? '',
         mime: content.mime ?? '',
@@ -192,7 +203,10 @@ final class ChatPayloadCodec {
         blurhash: content.blurhash,
         attachmentChatEpoch: content.attachmentChatEpoch ?? -1,
         attachmentGroupId: content.attachmentGroupId ?? '',
-        attachmentWelcome: _decodeWire(content.attachmentWelcome ?? ''),
+        attachmentWelcome:
+            content.groupSidecar != null && (content.attachmentWelcome?.isEmpty ?? true)
+            ? const []
+            : _decodeWire(content.attachmentWelcome ?? ''),
         attachmentMemberIdentities:
             content.attachmentMemberIdentities ?? const [],
         senderIdentity: content.senderIdentity ?? '',
@@ -259,6 +273,7 @@ final class ChatPayloadCodec {
 
   static ChatContent _fromMedia(MediaContent content) => ChatContent.media(
     kind: _messageMediaKind(content.kind),
+    groupSidecar: content.groupSidecar,
     attachmentId: content.attachmentId,
     fileName: content.fileName,
     mime: content.mime,
@@ -636,12 +651,14 @@ final class MediaContent {
     required List<int> plainSha256,
     required int cipherByteSize,
     required List<int> cipherSha256,
+    ChatAttachmentSidecar? groupSidecar,
     int? width,
     int? height,
     int? durationMs,
     String? blurhash,
   }) => MediaContent._(
     kind: kind,
+    groupSidecar: groupSidecar,
     attachmentId: attachmentId,
     fileName: fileName,
     mime: mime,
@@ -665,6 +682,7 @@ final class MediaContent {
 
   const MediaContent._({
     required this.kind,
+    required this.groupSidecar,
     required this.attachmentId,
     required this.fileName,
     required this.mime,
@@ -685,6 +703,7 @@ final class MediaContent {
   });
 
   final MediaContentKind kind;
+  final ChatAttachmentSidecar? groupSidecar;
   final String attachmentId;
   final String fileName;
   final String mime;
@@ -730,6 +749,12 @@ final class MediaContentCodec {
       ..plainSha256 = content.plainSha256
       ..cipherByteSize = Int64(content.cipherByteSize)
       ..cipherSha256 = content.cipherSha256;
+    if (content.groupSidecar case final sidecar?) {
+      descriptor
+        ..groupSidecarSize = sidecar.size
+        ..groupSidecarSha256 = _decodeHex(sidecar.sha256, field: 'group_sidecar_sha256', expectedBytes: 32)
+        ..groupRosterSha256 = _decodeHex(sidecar.rosterSha256, field: 'group_roster_sha256', expectedBytes: 32);
+    }
     if (content.width case final value?) descriptor.width = value;
     if (content.height case final value?) descriptor.height = value;
     if (content.durationMs case final value?) descriptor.durationMs = value;
@@ -789,8 +814,15 @@ final class MediaContentCodec {
     if (descriptor.unknownFields.isNotEmpty) {
       throw const FormatException('media descriptor has unknown fields');
     }
+    final hasSidecar = descriptor.groupSidecarSize != 0 ||
+        descriptor.groupSidecarSha256.isNotEmpty || descriptor.groupRosterSha256.isNotEmpty;
     final content = MediaContent(
       kind: kind,
+      groupSidecar: hasSidecar ? (
+        size: descriptor.groupSidecarSize,
+        sha256: _encodeHex(descriptor.groupSidecarSha256),
+        rosterSha256: _encodeHex(descriptor.groupRosterSha256),
+      ) : null,
       attachmentId: descriptor.attachmentId,
       fileName: descriptor.fileName,
       mime: descriptor.mime,
@@ -811,6 +843,19 @@ final class MediaContentCodec {
     );
     _validate(content);
     return content;
+  }
+
+  static bool _validAudience(MediaContent content, List<String> members, List<String> sorted) {
+    if (content.groupSidecar case final sidecar?) {
+      final validHash = RegExp(r'^[0-9a-f]{64}$');
+      return content.attachmentWelcome.isEmpty && members.isEmpty &&
+          sidecar.size > 0 && sidecar.size <= chatGroupWireMaxBytes &&
+          validHash.hasMatch(sidecar.sha256) && validHash.hasMatch(sidecar.rosterSha256);
+    }
+    return content.attachmentWelcome.isNotEmpty && content.attachmentWelcome.length <= 48 * 1024 &&
+        members.length >= 2 && members.length <= 1989 && members.toSet().length == members.length &&
+        members.contains(content.senderIdentity) && _sameStrings(members, sorted) &&
+        members.every((m) => RegExp(r'^[^:\x00-\x20]{1,256}:[0-9a-f]{64}$').hasMatch(m));
   }
 
   static void _validate(MediaContent content) {
@@ -851,16 +896,7 @@ final class MediaContentCodec {
         content.cipherSha256.length != 32 ||
         content.attachmentGroupId !=
             'attachment:${content.senderIdentity}:${content.attachmentId}' ||
-        content.attachmentWelcome.isEmpty ||
-        content.attachmentWelcome.length > 48 * 1024 ||
-        members.length < 2 ||
-        members.length > 1989 ||
-        members.toSet().length != members.length ||
-        !members.contains(content.senderIdentity) ||
-        !_sameStrings(members, sorted) ||
-        members.any(
-          (m) => !RegExp(r'^[^:\x00-\x20]{1,256}:[0-9a-f]{64}$').hasMatch(m),
-        )) {
+        !_validAudience(content, members, sorted)) {
       throw const FormatException('附件MLS合同无效');
     }
     if ((content.width == null) != (content.height == null) ||
@@ -2005,7 +2041,8 @@ class ChatMessageListView extends StatelessWidget {
       GestureDetector(
         onTap: control.isEmpty
             ? null
-            : () => unawaited(_downloadAndReload(control)),
+            : () => unawaited(_openFile(
+                context, control, message.metadata?['attachment_id']?.toString())),
         child: Container(
           constraints: BoxConstraints(
             maxWidth: MediaQuery.sizeOf(context).width * 0.7,
@@ -2245,6 +2282,47 @@ class ChatMessageListView extends StatelessWidget {
     await onMessagesChanged();
   }
 
+  Future<void> _openFile(
+    BuildContext context,
+    String control,
+    String? attachmentId,
+  ) async {
+    try {
+      final file = await onDownloadAttachment(control);
+      if (!context.mounted) return;
+      if (file == null) {
+        throw const ChatConnectionException('attachment_open_unavailable');
+      }
+      if (file.contentType == 'text/plain' && file.clearByteSize <= 256 * 1024) {
+        final text = utf8.decode(
+          await File(file.filePath).readAsBytes(),
+          allowMalformed: true,
+        );
+        if (!context.mounted) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: Text(file.fileName)),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: SelectableText(text),
+              ),
+            ),
+          ),
+        );
+      } else {
+        await const ChatAttachmentPlatform().openFile(file);
+      }
+    } on Object catch (error) {
+      chatAttachmentTrace(attachmentId, 'file_open', error: error);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('无法打开文件')),
+        );
+      }
+    }
+  }
+
   void _openImageViewer(BuildContext context, ImageMessage message) {
     final fileName = message.metadata?['file_name']?.toString() ?? '图片';
     Navigator.of(context).push<void>(
@@ -2447,7 +2525,6 @@ typedef ChatMediaPathResolver = String? Function(ChatContent content);
 Message storedMessageToChatMessage(
   ChatStoredMessage message, {
   required String currentUserId,
-  ChatMediaLimits mediaLimits = const ChatMediaLimits(),
   ChatMediaPathResolver? resolveLocalMediaPath,
 }) {
   final createdAt = DateTime.fromMillisecondsSinceEpoch(
@@ -2473,19 +2550,6 @@ Message storedMessageToChatMessage(
   final localVoicePath = content.kind == ChatMessageKind.audio
       ? resolveLocalMediaPath?.call(content) ?? ''
       : '';
-  // 已有语音缓存照常播放；当前额度只限制仍需传输的语音。
-  if (content.isMedia &&
-      localVoicePath.isEmpty &&
-      mediaLimits.exceedsKnownLimit(content.kind, content.byteSize ?? 0)) {
-    return Message.text(
-      status: status,
-      id: message.messageId,
-      authorId: message.senderUserId,
-      createdAt: createdAt,
-      text: '⚠️ 对方发送的媒体超出大小上限，已拒收',
-      metadata: {...metadata, 'oversized': true},
-    );
-  }
 
   switch (content.kind) {
     case ChatMessageKind.text:
@@ -2595,7 +2659,6 @@ Message storedMessageToChatMessage(
 List<Message> storedMessagesToChatMessages(
   List<ChatStoredMessage> messages, {
   required String currentUserId,
-  ChatMediaLimits mediaLimits = const ChatMediaLimits(),
   ChatMediaPathResolver? resolveLocalMediaPath,
 }) {
   return messages
@@ -2603,7 +2666,6 @@ List<Message> storedMessagesToChatMessages(
         (message) => storedMessageToChatMessage(
           message,
           currentUserId: currentUserId,
-          mediaLimits: mediaLimits,
           resolveLocalMediaPath: resolveLocalMediaPath,
         ),
       )

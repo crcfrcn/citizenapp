@@ -376,6 +376,9 @@ class _GroupManagePageState extends State<GroupManagePage> {
       loading: _loading,
       busy: _busy,
       groupAvailable: group != null,
+      memberLimit: group == null
+          ? null
+          : MembershipAccess.cachedGroupMemberLimit(group.creatorUserId),
       error: _error,
     );
   }
@@ -512,7 +515,7 @@ class ChatGroupManageView extends StatelessWidget {
     this.busy = false,
     this.groupAvailable = true,
     this.error,
-    this.memberLimit = 1989,
+    this.memberLimit,
   });
 
   final String title;
@@ -525,7 +528,7 @@ class ChatGroupManageView extends StatelessWidget {
   final bool busy;
   final bool groupAvailable;
   final String? error;
-  final int memberLimit;
+  final int? memberLimit;
 
   @override
   Widget build(BuildContext context) {
@@ -560,7 +563,7 @@ class ChatGroupManageView extends StatelessWidget {
                 Text(
                   Language.of(context).uiMembers(
                     (groupAvailable ? members.length : '--').toString(),
-                    (memberLimit).toString(),
+                    memberLimit?.toString() ?? '--',
                   ),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
@@ -583,10 +586,11 @@ class ChatGroupManageView extends StatelessWidget {
                           : Language.of(context).theGroupNoLonger,
                     ),
                   )
-                : ListView(
-                    children: [
-                      for (final member in members)
-                        ListTile(
+                : ListView.builder(
+                    itemCount: members.length,
+                    itemBuilder: (context, index) {
+                      final member = members[index];
+                      return ListTile(
                           leading: CircleAvatar(
                             child: Text(
                               member.userId.isEmpty
@@ -605,8 +609,8 @@ class ChatGroupManageView extends StatelessWidget {
                                   onPressed: busy ? null : member.onRemove,
                                 )
                               : null,
-                        ),
-                    ],
+                      );
+                    },
                   ),
           ),
           SafeArea(
@@ -800,16 +804,6 @@ class ChatGroup {
       roster.map((member) => member.userId).toList(growable: false);
 }
 
-// 声明Dart与原生MLS共同约束的单群成员上限。 / Declare the upper limit of single group members constrained by Dart and native MLS.
-
-const int kMaxGroupMembers = 1989;
-
-// 校验群成员容量及仅管理员可执行的增删操作。 / Check the capacity of group members and add and delete operations that only administrators can perform.
-
-// 名册守卫:≤1989 上限 + 权限(仅 admin 加/删),纯函数可测。 / Register guard: ≤1989 upper limit + permission (only admin add/delete), pure function can be measured.
-//
-// 上限双拦的 Dart 一侧;另一侧在 Rust `group_add_members`(以 MLS 实际成员数为准)。 / One side of Dart with upper double blocking; the other side is in Rust `group_add_members` (subject to the actual number of MLS members).
-
 /// 群成员操作被拒。 / The operation of the group member was rejected.
 class GroupMembershipException implements Exception {
   const GroupMembershipException(this.message);
@@ -824,13 +818,13 @@ class GroupMembership {
   const GroupMembership._();
 
   /// 建群:创建者 + 邀请数不得超上限。 / Build a group: The number of creators + invitations should not exceed the upper limit.
-  static void ensureCanCreate({required int inviteeCount}) {
+  static void ensureCanCreate({required int inviteeCount, required int limit}) {
     if (inviteeCount < 0) {
       throw const GroupMembershipException('邀请人数不能为负');
     }
-    if (1 + inviteeCount > kMaxGroupMembers) {
+    if (1 + inviteeCount > limit) {
       throw GroupMembershipException(
-        '群成员将达 ${1 + inviteeCount}，超过上限 $kMaxGroupMembers',
+        '群成员将达 ${1 + inviteeCount}，超过上限 $limit',
       );
     }
   }
@@ -839,13 +833,14 @@ class GroupMembership {
   static void ensureCanAdd({
     required int currentCount,
     required int addingCount,
+    required int limit,
   }) {
     if (addingCount <= 0) {
       throw const GroupMembershipException('至少添加一名成员');
     }
-    if (currentCount + addingCount > kMaxGroupMembers) {
+    if (currentCount + addingCount > limit) {
       throw GroupMembershipException(
-        '群成员将达 ${currentCount + addingCount}，超过上限 $kMaxGroupMembers',
+        '群成员将达 ${currentCount + addingCount}，超过上限 $limit',
       );
     }
   }
@@ -1098,54 +1093,6 @@ class GroupEpochOrdering {
   }
 }
 
-// 将同一群OpenMLS密文分配为每成员独立投递路由。 / Assign the same group of OpenMLS texts to each member's independent delivery route.
-
-/// 一份群 OpenMLS 密文按成员生成独立路由消息，密文绝不重复加密。 / A group OpenMLS ciphertext generates independent routing messages by members, and the ciphertext is never encrypted repeatedly.
-final class GroupMessageFanout {
-  GroupMessageFanout._();
-
-  static List<EncryptedMessage> fanOut({
-    required MlsWireMessage wire,
-    required Iterable<MlsMemberIdentity> recipients,
-    required String senderUserId,
-    required String senderDeviceId,
-    required int createdAtMillis,
-  }) {
-    if (senderUserId.isEmpty || senderDeviceId.isEmpty) {
-      throw ArgumentError('群消息发送身份不完整');
-    }
-    final unique = <String, MlsMemberIdentity>{};
-    for (final recipient in recipients) {
-      if (recipient.userId.isEmpty ||
-          recipient.deviceId.isEmpty ||
-          (recipient.userId == senderUserId &&
-              recipient.deviceId == senderDeviceId)) {
-        continue;
-      }
-      unique[recipient.wireValue] = recipient;
-    }
-    return unique.values
-        .map((recipient) {
-          final messageId = MessageId.derive(
-            conversationId: wire.conversationId,
-            senderUserId: senderUserId,
-            recipientUserId: '${recipient.userId}:${recipient.deviceId}',
-            createdAtMillis: createdAtMillis,
-            encryptedMessage: wire.wireBytes,
-          );
-          return wire.toEncryptedMessage(
-            messageId: messageId,
-            senderUserId: senderUserId,
-            recipientUserId: recipient.userId,
-            senderDeviceId: senderDeviceId,
-            recipientDeviceId: recipient.deviceId,
-            createdAtMillis: createdAtMillis,
-          );
-        })
-        .toList(growable: false);
-  }
-}
-
 // 协调群聊天收发、提交与原成员围栏。 / Coordinate the sending and receiving of group chats, submissions and fences with the original members.
 
 // 协调群加解密、成员扇出、epoch顺序及本地提交和可靠投递。 / Coordinate group addition decryption, member fan out, epoch order and local submission and reliable delivery.
@@ -1215,7 +1162,6 @@ class ChatGroupFlow<TBindingToken> {
     required String localDeviceId,
     List<MlsKeyPackage> invitees = const [],
   }) async {
-    GroupMembership.ensureCanCreate(inviteeCount: invitees.length);
     final createMessageId = '$groupId:create';
     final created = await _crypto.withMessage(
       createMessageId,
@@ -1262,10 +1208,6 @@ class ChatGroupFlow<TBindingToken> {
     GroupMembership.ensureAdmin(
       adminSet: group.adminSet,
       actorUserId: actorUserId,
-    );
-    GroupMembership.ensureCanAdd(
-      currentCount: group.roster.length,
-      addingCount: invitees.length,
     );
     await _addMembersInternal(
       groupId: groupId,
@@ -1347,6 +1289,11 @@ class ChatGroupFlow<TBindingToken> {
     final groupId = bundle.groupId;
     final operationId = sha256.convert(utf8.encode(nativeId)).toString();
     final commit = bundle.commit.wireBytes;
+    final retainedMembers = userIdsFromMemberIdentities(
+      bundle.priorMemberIdentities.toSet().difference(bundle.removedMemberIdentities.toSet()),
+    );
+    final removedUsers = userIdsFromMemberIdentities(bundle.removedMemberIdentities)
+        .where((cid) => !retainedMembers.contains(cid)).toList()..sort();
     try {
       await _submitCommit(
         SubmitCommit(
@@ -1355,6 +1302,8 @@ class ChatGroupFlow<TBindingToken> {
           epoch: Int64(bundle.epoch),
           operationId: operationId,
           commit: commit,
+          removedUserIds: removedUsers,
+          groupWelcome: bundle.welcome?.wireBytes,
           messages: mlsCommitMessages(
             operationId: operationId,
             conversationId: groupId,
@@ -1366,11 +1315,13 @@ class ChatGroupFlow<TBindingToken> {
             priorMembers: bundle.priorMemberIdentities,
             welcome: bundle.welcome?.wireBytes,
             invitees: bundle.welcomeMemberIdentities,
+            routesOnly: true,
           ),
         ),
       );
     } on ChatConnectionException catch (error) {
-      if (error.code == 'commit_conflict') {
+      if (const {'commit_conflict', 'group_member_limit', 'group_membership_required'}
+          .contains(error.code)) {
         await _crypto.settlePendingCommit(nativeId, accepted: false);
       }
       rethrow;
@@ -1420,18 +1371,6 @@ class ChatGroupFlow<TBindingToken> {
         actorUserId: _userId,
       );
     }
-    final recipients =
-        membersFromMemberIdentities(
-              (await _crypto.groupState(groupId)).memberIdentities,
-            )
-            .where(
-              (member) =>
-                  member.userId != _userId || member.deviceId != _localDeviceId,
-            )
-            .toList(growable: false);
-    if (recipients.isEmpty) {
-      return;
-    }
     final nativeMessageId = '$groupId:control:${_nonce()}';
     final wire = await _crypto.withMessage(
       nativeMessageId,
@@ -1440,15 +1379,6 @@ class ChatGroupFlow<TBindingToken> {
         utf8.encode(GroupControlCodec.encode(control)),
       ),
     );
-    final committedRecipients =
-        membersFromMemberIdentities(
-              await _crypto.messageMemberIdentities(groupId, nativeMessageId),
-            )
-            .where(
-              (member) =>
-                  member.userId != _userId || member.deviceId != _localDeviceId,
-            )
-            .toList(growable: false);
     final persisted = await _crypto.pendingMessageResults(nativeMessageId);
     final created = persisted
         .where(
@@ -1457,7 +1387,6 @@ class ChatGroupFlow<TBindingToken> {
         .firstOrNull;
     await _fanoutControl(
       wire: wire,
-      recipients: committedRecipients,
       senderUserId: _userId,
       senderDeviceId: _localDeviceId,
       groupId: groupId,
@@ -1559,28 +1488,10 @@ class ChatGroupFlow<TBindingToken> {
       nativeMessageId,
       () => _crypto.groupCreateMessage(groupId, utf8.encode(payload.wire)),
     );
-    final recipients =
-        membersFromMemberIdentities(
-              await _crypto.messageMemberIdentities(groupId, nativeMessageId),
-            )
-            .where(
-              (member) =>
-                  member.userId != senderUserId ||
-                  member.deviceId != senderDeviceId,
-            )
-            .toList(growable: false);
     if (pendingLocalMessageId != null &&
         !pendingLocalMessageId.startsWith('pending:')) {
       throw StateError('Chat 群待发送消息编号不合法');
     }
-    final messages = GroupMessageFanout.fanOut(
-      wire: wire,
-      recipients: recipients,
-      senderUserId: senderUserId,
-      senderDeviceId: senderDeviceId,
-      createdAtMillis: nowMillis,
-    );
-    // 群逻辑行直接由本次 OpenMLS 密文的既有字段确定，不再生成另一套消息编号。 / The group logic line is directly determined by the existing fields of the OpenMLS ciric text, and no other set of message numbers is generated.
     final logicalMessageId = MessageId.derive(
       conversationId: groupId,
       senderUserId: senderUserId,
@@ -1588,6 +1499,10 @@ class ChatGroupFlow<TBindingToken> {
       createdAtMillis: nowMillis,
       encryptedMessage: wire.wireBytes,
     );
+    final message = _groupSubmission(
+      wire, logicalMessageId, senderUserId, senderDeviceId, nowMillis,
+    );
+    final messages = [if (message != null) message];
     await _store.saveOutgoingGroupMessage(
       bindingToken: _bindingToken,
       ownerUserId: _ownerUserId,
@@ -1622,18 +1537,14 @@ class ChatGroupFlow<TBindingToken> {
         );
         results.add(result);
       }
-      // 逻辑消息态:任一投出即 sent,否则维持 queued。 / Logical message state: any throw is sent, otherwise it is maintained queued.
-      final anySent = results.any(
-        (result) => result.state == ChatMessageDeliveryState.sent,
-      );
-      await _store.markOutgoingDelivery(
-        bindingToken: _bindingToken,
-        ownerUserId: _ownerUserId,
-        messageId: logicalMessageId,
-        state: anySent
-            ? ChatMessageDeliveryState.sent
-            : ChatMessageDeliveryState.queued,
-      );
+      if (messages.isEmpty) {
+        await _store.markOutgoingDelivery(
+          bindingToken: _bindingToken,
+          ownerUserId: _ownerUserId,
+          messageId: logicalMessageId,
+          state: ChatMessageDeliveryState.sent,
+        );
+      }
       return results;
     }
 
@@ -1895,49 +1806,61 @@ class ChatGroupFlow<TBindingToken> {
     };
   }
 
+  EncryptedMessage? _groupSubmission(
+    MlsWireMessage wire,
+    String id,
+    String senderUserId,
+    String senderDeviceId,
+    int createdAtMillis,
+  ) {
+    final epoch = wire.epoch;
+    if (epoch == null || epoch < 0) {
+      throw StateError('group_application_epoch_missing');
+    }
+    if (epoch == 0) return null;
+    return wire.toEncryptedMessage(
+      messageId: id,
+      senderUserId: senderUserId,
+      recipientUserId: senderUserId,
+      senderDeviceId: senderDeviceId,
+      recipientDeviceId: senderDeviceId,
+      createdAtMillis: createdAtMillis,
+    )..groupEpoch = Int64(epoch);
+  }
+
   Future<void> _fanoutControl({
     required MlsWireMessage wire,
-    required List<MlsMemberIdentity> recipients,
     required String senderUserId,
     required String senderDeviceId,
     required String groupId,
     required int nowMillis,
   }) async {
-    final messages = GroupMessageFanout.fanOut(
-      wire: wire,
-      recipients: recipients,
+    final id = MessageId.derive(
+      conversationId: groupId,
       senderUserId: senderUserId,
-      senderDeviceId: senderDeviceId,
+      recipientUserId: senderUserId,
       createdAtMillis: nowMillis,
+      encryptedMessage: wire.wireBytes,
     );
-    for (final message in messages) {
-      final bytes = message.writeToBuffer();
-      final recipientUserId = message.recipientUserId;
-      await _store.queueOutgoingMessage(
+    final message = _groupSubmission(wire, id, senderUserId, senderDeviceId, nowMillis);
+    if (message == null) return;
+    final bytes = message.writeToBuffer();
+    await _store.queueOutgoingMessage(
+      bindingToken: _bindingToken,
+      ownerUserId: _ownerUserId,
+      message: message,
+      messageBytes: bytes,
+      recipientUserId: senderUserId,
+    );
+    Future<void> deliver() async {
+      final result = await _deliverer(message, bytes, senderUserId, senderDeviceId);
+      await _store.markOutgoingDelivery(
         bindingToken: _bindingToken,
         ownerUserId: _ownerUserId,
-        message: message,
-        messageBytes: bytes,
-        recipientUserId: recipientUserId,
+        messageId: id,
+        state: result.state,
+        errorMessage: result.errorMessage,
       );
-    }
-    // 先持久化全部收件人；网络失败不能丢掉尚未轮到的设备。 / Persistent all recipients first; if the network fails, you can't lose the device that hasn't been turned yet.
-    Future<void> deliver() async {
-      for (final message in messages) {
-        final result = await _deliverer(
-          message,
-          message.writeToBuffer(),
-          message.recipientUserId,
-          message.recipientDeviceId,
-        );
-        await _store.markOutgoingDelivery(
-          bindingToken: _bindingToken,
-          ownerUserId: _ownerUserId,
-          messageId: message.messageId,
-          state: result.state,
-          errorMessage: result.errorMessage,
-        );
-      }
     }
 
     final scheduler = deliveryScheduler;

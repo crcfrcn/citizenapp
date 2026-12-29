@@ -71,160 +71,27 @@ void _registerControl() {
 // 验证群密文扇出、成员上限、管理员权限和epoch顺序。 / Verify the group ciphertext fanout, member limit, administrator permissions and epoch order.
 
 void _registerPrimitives() {
-  group('GroupMessageFanout', () {
-    test('one ciphertext fans out to stable recipient messages', () {
-      const wire = MlsWireMessage(
-        wireBytes: [1, 2, 3, 4],
-        conversationId: 'group:owner:n1',
-        messageKind: MlsMessageKind.application,
-      );
-      final messages = GroupMessageFanout.fanOut(
-        wire: wire,
-        recipients: const [
-          MlsMemberIdentity(userId: 'user-d', deviceId: 'device-d'),
-          MlsMemberIdentity(userId: 'user-c', deviceId: 'device-c'),
-          MlsMemberIdentity(userId: 'user-e', deviceId: 'device-e'),
-        ],
-        senderUserId: 'user-a',
-        senderDeviceId: 'device-a',
-        createdAtMillis: 1000,
-      );
-
-      expect(messages.length, 3);
-      expect(messages.map((message) => message.recipientUserId).toList(), [
-        'user-d',
-        'user-c',
-        'user-e',
-      ]);
-      for (final message in messages) {
-        expect(message.openmlsCiphertext, const [1, 2, 3, 4]);
-        expect(message.senderUserId, 'user-a');
-        expect(message.conversationId, 'group:owner:n1');
-      }
-      expect(messages.map((message) => message.messageId).toSet().length, 3);
-
-      final retried = GroupMessageFanout.fanOut(
-        wire: wire,
-        recipients: const [
-          MlsMemberIdentity(userId: 'user-d', deviceId: 'device-d'),
-          MlsMemberIdentity(userId: 'user-c', deviceId: 'device-c'),
-          MlsMemberIdentity(userId: 'user-e', deviceId: 'device-e'),
-        ],
-        senderUserId: 'user-a',
-        senderDeviceId: 'device-a',
-        createdAtMillis: 1000,
-      );
-      expect(
-        retried.map((message) => message.messageId),
-        messages.map((message) => message.messageId),
-      );
-    });
-
-    test('an empty recipient set produces no messages', () {
-      const wire = MlsWireMessage(
-        wireBytes: [9],
-        conversationId: 'group:owner:n1',
-        messageKind: MlsMessageKind.application,
-      );
-      expect(
-        GroupMessageFanout.fanOut(
-          wire: wire,
-          recipients: const <MlsMemberIdentity>[],
-          senderUserId: 'user-a',
-          senderDeviceId: 'device-a',
-          createdAtMillis: 1,
-        ),
-        isEmpty,
-      );
-    });
-  });
-
-  test('群附件入口保留相同用户其他设备、去重及失败边界', () {
-    const wire = MlsWireMessage(
-      wireBytes: [1, 2, 3],
-      conversationId: 'grp:owner:fanout',
-      messageKind: MlsMessageKind.application,
-    );
-    const recipients = [
-      MlsMemberIdentity(userId: 'owner', deviceId: 'phone'),
-      MlsMemberIdentity(userId: 'owner', deviceId: 'tablet'),
-      MlsMemberIdentity(userId: 'peer', deviceId: 'phone'),
-      MlsMemberIdentity(userId: 'peer', deviceId: 'phone'),
-      MlsMemberIdentity(userId: '', deviceId: 'phone'),
-      MlsMemberIdentity(userId: 'peer', deviceId: ''),
-    ];
-    final messages = GroupMessageFanout.fanOut(
-      wire: wire,
-      recipients: recipients,
-      senderUserId: 'owner',
-      senderDeviceId: 'phone',
-      createdAtMillis: 10,
-    );
-    expect(messages.map((m) => (m.recipientUserId, m.recipientDeviceId)), [
-      ('owner', 'tablet'),
-      ('peer', 'phone'),
-    ]);
-    expect(messages.map((m) => m.openmlsCiphertext), everyElement([1, 2, 3]));
-    expect(messages.map((m) => m.messageId).toSet(), hasLength(2));
-    final ordinary = GroupMessageFanout.fanOut(
-      wire: wire,
-      recipients: recipients,
-      senderUserId: 'owner',
-      senderDeviceId: 'phone',
-      createdAtMillis: 10,
-    );
-    expect(
-      messages.map((m) => m.writeToBuffer()),
-      ordinary.map((m) => m.writeToBuffer()),
-    );
-    expect(
-      GroupMessageFanout.fanOut(
-        wire: wire,
-        recipients: const [],
-        senderUserId: 'owner',
-        senderDeviceId: 'phone',
-        createdAtMillis: 10,
-      ),
-      isEmpty,
-    );
-    expect(
-      () => GroupMessageFanout.fanOut(
-        wire: wire,
-        recipients: recipients,
-        senderUserId: '',
-        senderDeviceId: 'phone',
-        createdAtMillis: 10,
-      ),
-      throwsArgumentError,
-    );
-  });
-
   group('GroupMembership', () {
-    test('enforces the group member limit', () {
-      expect(
-        () =>
-            GroupMembership.ensureCanCreate(inviteeCount: kMaxGroupMembers - 1),
-        returnsNormally,
-      );
-      expect(
-        () => GroupMembership.ensureCanCreate(inviteeCount: kMaxGroupMembers),
-        throwsA(isA<GroupMembershipException>()),
-      );
-      expect(
-        () => GroupMembership.ensureCanAdd(
-          currentCount: kMaxGroupMembers - 1,
-          addingCount: 1,
-        ),
-        returnsNormally,
-      );
-      expect(
-        () => GroupMembership.ensureCanAdd(
-          currentCount: kMaxGroupMembers,
-          addingCount: 1,
-        ),
-        throwsA(isA<GroupMembershipException>()),
-      );
-    });
+    for (final limit in [540, 1919, 1954]) {
+      test('群主档位 $limit 按 CID 计数，含群主', () {
+        expect(
+          () => GroupMembership.ensureCanCreate(inviteeCount: limit - 1, limit: limit),
+          returnsNormally,
+        );
+        expect(
+          () => GroupMembership.ensureCanCreate(inviteeCount: limit, limit: limit),
+          throwsA(isA<GroupMembershipException>()),
+        );
+        expect(
+          () => GroupMembership.ensureCanAdd(currentCount: limit - 1, addingCount: 1, limit: limit),
+          returnsNormally,
+        );
+        expect(
+          () => GroupMembership.ensureCanAdd(currentCount: limit, addingCount: 1, limit: limit),
+          throwsA(isA<GroupMembershipException>()),
+        );
+      });
+    }
 
     test('allows only an administrator to change membership', () {
       expect(
@@ -340,36 +207,7 @@ void _registerPrimitives() {
     expect(buffer.values.every((items) => items.isEmpty), isTrue);
   });
 
-  test('群消息单密文扇出且同一重试产生同一消息 ID', () {
-    const wire = MlsWireMessage(
-      wireBytes: <int>[1, 2, 3],
-      conversationId: 'group-a',
-      messageKind: MlsMessageKind.application,
-    );
-    List<EncryptedMessage> run() => GroupMessageFanout.fanOut(
-      wire: wire,
-      recipients: const <MlsMemberIdentity>[
-        MlsMemberIdentity(userId: 'user-b', deviceId: 'device-b'),
-        MlsMemberIdentity(userId: 'user-c', deviceId: 'device-c'),
-        MlsMemberIdentity(userId: 'user-b', deviceId: 'device-b'),
-      ],
-      senderUserId: 'user-a',
-      senderDeviceId: 'device-a',
-      createdAtMillis: 100,
-    );
-    final first = run();
-    final retried = run();
-    expect(first.length, 2);
-    expect(
-      first.map((item) => item.openmlsCiphertext),
-      everyElement(<int>[1, 2, 3]),
-    );
-    expect(
-      retried.map((item) => item.messageId),
-      first.map((item) => item.messageId),
-    );
-    expect(first[0].messageId, isNot(first[1].messageId));
-  });
+
 }
 
 void _runGroupMembers() {
@@ -897,7 +735,7 @@ void _registerGroupManagePage() {
     await tester.pump();
 
     expect(find.text('群聊'), findsOneWidget);
-    expect(find.text('成员 -- / 1989'), findsOneWidget);
+    expect(find.text('成员 -- / --'), findsOneWidget);
     expect(find.text('正在读取群聊信息'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('group-manage-load-progress')),
@@ -912,7 +750,7 @@ void _registerGroupManagePage() {
     store.completer.complete(_manageGroup());
     await tester.pumpAndSettle();
     expect(find.text('测试群'), findsOneWidget);
-    expect(find.text('成员 2 / 1989'), findsOneWidget);
+    expect(find.text('成员 2 / --'), findsOneWidget);
   });
   testWidgets('admin 可见 添加 / 移除 / 改群名', (tester) async {
     await _pump(tester, 'CN220-CTZN2-100000003-2026');
@@ -1057,6 +895,7 @@ class _FakeGroupCrypto implements MlsGroupCrypto, MlsCommitControl {
     return MlsWireMessage(
       wireBytes: plaintext,
       conversationId: groupId,
+      epoch: _epoch[groupId] ?? 0,
       messageKind: MlsMessageKind.application,
     );
   }
@@ -1116,9 +955,13 @@ Future<void> Function(SubmitCommit) _submit(
 ) => (frame) async {
   for (final envelope in frame.messages) {
     for (final delivery in envelope.deliveries) {
+      expect(delivery.openmlsCiphertext, isEmpty);
+      final wire = envelope.messageId.endsWith('-welcome')
+          ? frame.groupWelcome
+          : frame.commit;
       final message = envelope.deepCopy()
         ..deliveries.clear()
-        ..deliveries.add(delivery);
+        ..deliveries.add(delivery.deepCopy()..openmlsCiphertext = wire);
       await deliverer(
         message,
         message.writeToBuffer(),
@@ -1342,11 +1185,11 @@ void _runRuntimeGroup() {
       senderDeviceId: 'devA',
       text: '大家好',
     );
-    expect(results.length, 2);
-    expect(delivered.map((e) => e.recipientUserId).toSet(), {_userB, _userC});
-    // 同一份密文扇 2 封。 / 2 envelopes of the same citertext.
-    expect(delivered[0].openmlsCiphertext, delivered[1].openmlsCiphertext);
-    expect(deliveredUserIds.toSet(), {_userB, _userC});
+    expect(results, hasLength(1));
+    expect(delivered.single.recipientUserId, _userA);
+    expect(delivered.single.recipientDeviceId, 'devA');
+    expect(delivered.single.groupEpoch.toInt(), 1);
+    expect(deliveredUserIds, [_userA]);
     final afterSend = await store.readMessages(
       ownerUserId: _ownerUserId,
       currentAccountId: _accountA,
@@ -1587,7 +1430,8 @@ void _runRuntimeGroup() {
       packId: 'fluent3d',
       stickerId: 'grinning_face',
     );
-    expect(delivered.map((e) => e.recipientUserId).toSet(), {_userB});
+    expect(delivered.single.recipientUserId, _userA);
+    expect(delivered.single.groupEpoch.toInt(), 1);
     final messages = await store.readMessages(
       ownerUserId: _ownerUserId,
       currentAccountId: _accountA,
@@ -1684,7 +1528,8 @@ void _runRuntimeGroup() {
       );
 
       expect(events.first, 'stored');
-      expect(delivered.map((e) => e.recipientUserId).toSet(), {_userB, _userC});
+      expect(delivered.single.recipientUserId, _userA);
+      expect(delivered.single.groupEpoch.toInt(), 1);
       expect(delivered.every((e) => e.deliveries.length == 1), isTrue);
       final messages = await store.readMessages(
         ownerUserId: _ownerUserId,

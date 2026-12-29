@@ -1,7 +1,7 @@
 import 'package:citizen_system/auth.dart' show MlsException;
 import 'package:citizen_system/resource.dart' show ResourceUsage;
 import 'package:citizen_chat/frame.dart'
-    show EncryptedMessage, EncryptedMessageDeliveryView;
+    show AttachmentMetadata, EncryptedMessage, EncryptedMessageDeliveryView, Recipient;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -25,6 +25,7 @@ import '../../system/test/language.dart';
 import '../../user/test/member_fixtures.dart';
 import 'package:citizen_wallet/history.dart' show WalletTransferReference;
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/foundation.dart' show debugPrintSynchronously;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
@@ -850,12 +851,23 @@ void _runRuntimeAttachment() {
       localDeviceId: a.identity.deviceId,
       submitCommit: (frame) async {
         for (final message in frame.messages) {
+          final delivery = message.deliveries.single;
+          delivery.openmlsCiphertext = message.messageId.endsWith('-welcome')
+              ? frame.groupWelcome
+              : frame.commit;
           await receiver.processIncomingGroupMessage(message.writeToBuffer());
         }
       },
       deliverer: (message, bytes, _, _) async {
         ids.add(message.messageId);
-        await receiver.processIncomingGroupMessage(bytes);
+        expect(message.groupEpoch.toInt(), 1);
+        expect(message.recipientDeviceId, a.identity.deviceId);
+        final delivered = EncryptedMessage.fromBuffer(bytes)
+          ..clearGroupEpoch();
+        delivered.deliveries.single.recipient = Recipient(
+          userId: b.identity.userId, deviceId: b.identity.deviceId,
+        );
+        await receiver.processIncomingGroupMessage(delivered.writeToBuffer());
         return ChatDeliveryResult(
           messageId: message.messageId,
           state: ChatMessageDeliveryState.sent,
@@ -1165,6 +1177,62 @@ void _runMlsAttachment() {
       await receiver.attachment().finish(control.attachmentGroupId!);
     }
   });
+
+  test('原48字节附件沿同一描述跨257个收件叶子，双向验证Welcome旁件', () async {
+    final dir = await createMlsTestDirectory();
+    final a = await createTestMlsDevice(dir, 'side-a', cid: 'CID-A');
+    final b = await createTestMlsDevice(dir, 'side-b', cid: 'CID-B');
+    final additional = <MlsKeyPackage>[];
+    for (var i = 0; i < 256; i++) {
+      final device = await createTestMlsDevice(dir, 'leaf-$i', cid: 'CID-TEST-$i');
+      additional.add(await device.crypto.createKeyPackage(device.identity));
+    }
+    final bytes = utf8.encode('Citizen Chat acceptance Q74 / Android to iPhone\n');
+    final roster = [
+      '${a.identity.userId}:${a.identity.deviceId}',
+      '${b.identity.userId}:${b.identity.deviceId}',
+      for (final package in additional) '${package.userId}:${package.deviceId}',
+    ]..sort();
+    final watch = Stopwatch()..start();
+    for (final (sender, receiver, id) in [(a, b, 'group-file-a'), (b, a, 'group-file-b')]) {
+      final started = watch.elapsedMicroseconds;
+      final source = await File('${sender.root.path}/$id.txt').writeAsBytes(bytes);
+      final cipher = File('${sender.root.path}/$id.cipher');
+      final package = await receiver.crypto.createKeyPackage(receiver.identity);
+      List<int>? sidecar;
+      final control = await sender.attachment().seal(
+        attachmentId: id, byteSize: bytes.length, source: source, target: cipher,
+        members: roster, keyPackages: [package, ...additional],
+        contentBuilder: (d) {
+          final blob = sidecar ??= utf8.encode(jsonEncode([
+            base64UrlEncode(d.welcome).replaceAll('=', ''), d.members,
+          ]));
+          return ChatContent.media(
+            kind: ChatMessageKind.file, attachmentId: id, fileName: '$id.txt', mime: 'text/plain',
+            byteSize: bytes.length, attachmentChatEpoch: 1, attachmentGroupId: d.groupId,
+            attachmentWelcome: '', attachmentMemberIdentities: const [], senderIdentity: d.sender,
+            attachmentChunkCount: d.chunkCount, plainSha256: d.plainSha256,
+            cipherByteSize: d.cipherByteSize, cipherSha256: d.cipherSha256,
+            groupSidecar: (size: blob.length, sha256: crypto.sha256.convert(blob).toString(),
+                rosterSha256: chatAttachmentRosterDigest(d.members)),
+          );
+        },
+      );
+      final parsed = ChatPayloadCodec.decode(ChatPayloadCodec.encode(control));
+      expect(parsed.attachmentId, id);
+      expect(parsed.attachmentWelcome, isEmpty);
+      expect(parsed.attachmentMemberIdentities, isEmpty);
+      final descriptor = await File('${receiver.root.path}/$id.roster').writeAsBytes(sidecar!);
+      final recovered = await receiver.attachment().open(
+        content: parsed, cipher: cipher, groupSidecar: descriptor,
+        target: File('${receiver.root.path}/$id.restored'),
+      );
+      expect(await recovered.readAsBytes(), bytes);
+      await receiver.attachment().finish(parsed.attachmentGroupId!);
+      debugPrintSynchronously('group_sidecar scoped_leaves=257 decoded_devices=1 bytes=48 '
+          'elapsed_us=${watch.elapsedMicroseconds - started} code=ok');
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('真实MLS三设备附件组，分块精确复原且不推进普通聊天链', () async {
     final dir = await createMlsTestDirectory();
@@ -1905,7 +1973,7 @@ final class _ChunkGate implements ChatResourceFixture, SquareResourceLease {
   @override
   Future<SquareResourceLease> reserve(
     String action, {
-    List<int> frame = const [],
+    AttachmentMetadata? attachment,
     int bytes = 0,
   }) async {
     expect(action, 'attachment_upload');
@@ -1987,31 +2055,25 @@ void _runModels() {
   });
 
   test('会员模块唯一保存 CID 绑定的聊天附件权益', () {
-    expect(MembershipAccess.chatAuthorizationResolvedFor(_cidNumber), isTrue);
-    expect(MembershipAccess.chatAuthorizedFor(_cidNumber), isTrue);
     expect(MembershipAccess.chatFileMaxBytesFor(_cidNumber), 100 * mib);
-    expect(MembershipAccess.chatAuthorizedFor(_otherCidNumber), isFalse);
+    expect(MembershipAccess.chatFileMaxBytesFor(_otherCidNumber), 0);
   });
 
-  test('附件授权失败不关闭基础聊天，也不抹掉已确认会员展示事实', () {
+  test('撤下附件授权后，本机附件发送上限为零', () {
     MembershipAccess.markAttachmentAuthorizationUnavailable(_cidNumber);
 
-    expect(MembershipAccess.chatAuthorizationResolvedFor(_cidNumber), isTrue);
-    expect(MembershipAccess.chatAuthorizedFor(_cidNumber), isTrue);
     expect(MembershipAccess.chatFileMaxBytesFor(_cidNumber), 0);
   });
 
-  test('非会员保留有效公民基础聊天，附件额度为0仍禁止附件', () async {
+  test('非会员附件额度为零，文字没有媒体大小限制', () async {
     gate.allowed = false;
     await service.authorizeResources(session, forceRefresh: true);
-    expect(MembershipAccess.chatAuthorizedFor(_cidNumber), isTrue);
     expect(MembershipAccess.chatFileMaxBytesFor(_cidNumber), 0);
     expect(policy.exceedsForKind(ChatMessageKind.file, 1), isTrue);
     expect(policy.exceedsForKind(ChatMessageKind.text, 1 << 40), isFalse);
   });
   test('会员门禁许可到期立即收回附件提示', () {
     now += 60000;
-    expect(MembershipAccess.chatAuthorizedFor(_cidNumber), isTrue);
     expect(MembershipAccess.chatFileMaxBytesFor(_cidNumber), 0);
     expect(policy.exceedsForKind(ChatMessageKind.file, 1), isTrue);
   });
@@ -2023,7 +2085,6 @@ void _runModels() {
     expect(policy.limitForKind(ChatMessageKind.audio), 100 * mib);
     expect(policy.limitForKind(ChatMessageKind.text), 0);
     expect(policy.limitForKind(ChatMessageKind.sticker), 0);
-    expect(policy.limitForMime('image/png'), 100 * mib);
   });
 
   test('媒体精确边界由无状态策略执行，文字和贴纸不携带媒体字节', () {

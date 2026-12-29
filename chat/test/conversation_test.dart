@@ -58,6 +58,67 @@ void _runConversationPage() {
     await tester.pump();
   }
 
+  testWidgets('文件卡片一次点击把已核验路径交给文件查看器', (tester) async {
+    const channel = MethodChannel('citizenapp/chat/media');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const downloaded = ChatDownloadedAttachment(
+      attachmentId: 'cached-file',
+      fileName: 'sample.pdf',
+      contentType: 'application/pdf',
+      clearByteSize: 48,
+      filePath: '/cache/sample.pdf',
+    );
+    final control = ChatPayloadCodec.encode(ChatContent.media(
+      kind: ChatMessageKind.file,
+      attachmentId: downloaded.attachmentId,
+      fileName: downloaded.fileName,
+      mime: downloaded.contentType,
+      byteSize: downloaded.clearByteSize,
+      attachmentChatEpoch: 1,
+      attachmentGroupId: 'attachment:CID-A:${'11' * 32}:cached-file',
+      attachmentWelcome: 'AQID',
+      attachmentMemberIdentities: ['CID-A:${'11' * 32}', 'CID-B:${'22' * 32}'],
+      senderIdentity: 'CID-A:${'11' * 32}',
+      attachmentChunkCount: 1,
+      plainSha256: '00' * 32,
+      cipherByteSize: 560,
+      cipherSha256: '11' * 32,
+    ));
+    final stored = ChatStoredMessage(
+      messageId: 'file-message', conversationId: 'conversation',
+      direction: 'incoming', senderUserId: 'peer', recipientUserId: 'owner',
+      messageKind: ChatMessageKind.file,
+      deliveryState: ChatMessageDeliveryState.receivedByDevice,
+      createdAtMillis: 1, plaintext: control,
+    );
+    var verified = 0;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(verified, 1);
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final runtime = _PageRuntime(messages: [stored])
+      ..download = (value) async {
+        expect(value, control);
+        verified++;
+        return downloaded;
+      };
+    await page(tester, runtime);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('sample.pdf'));
+    await tester.pumpAndSettle();
+    expect(calls.single.method, 'openFile');
+    expect(calls.single.arguments, {
+      'path': downloaded.filePath, 'mime': downloaded.contentType,
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+  }, variant: const TargetPlatformVariant({
+    TargetPlatform.iOS, TargetPlatform.android,
+  }));
+
   Future<void> gallery(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('chat-actions-toggle')));
     await tester.pump();
@@ -663,8 +724,6 @@ class _SmallLimit implements ChatMediaLimits {
   const _SmallLimit();
   @override
   int limitForKind(ChatMessageKind kind) => 10;
-  @override
-  int limitForMime(String mime) => 10;
   @override
   bool exceedsForKind(ChatMessageKind kind, int byteSize) => byteSize > 10;
 }

@@ -11,7 +11,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:citizen_chat/chat.dart'
-    show ChatGroup, ChatGroupFlow, newGroupId;
+    show ChatGroup, ChatGroupFlow, GroupMembership, GroupMembershipException, newGroupId;
 import 'package:citizen_chat/media.dart';
 import 'package:citizen_chat/message.dart';
 import 'package:citizen_chat/mls.dart';
@@ -1317,8 +1317,7 @@ class _ChatBindingFencedMlsCrypto
         }
         final state = await _delegate.groupState(groupId);
         if (state.epoch != content!.attachmentChatEpoch ||
-            jsonEncode([...state.memberIdentities]..sort()) !=
-                jsonEncode(content.attachmentMemberIdentities)) {
+            !_attachmentRosterMatches(content, state.memberIdentities)) {
           throw const _AttachmentAudienceChanged();
         }
       }
@@ -1606,7 +1605,7 @@ class ChatRuntime {
       }
       if (!await _prepareAttachmentAuthorization(account, allowRefresh: true)) {
         throw const SquareApiException(
-          '当前会员附件资格不可用',
+          '发送附件的会员资格不可用',
           errorCode: 'attachment_authorization_unavailable',
         );
       }
@@ -1615,11 +1614,7 @@ class ChatRuntime {
 
   Future<bool> canSend(String userId) async {
     final session = await squareSessionProvider!.ensureChatSession();
-    if (session == null || session.cidNumber != userId) {
-      return false;
-    }
-    MembershipAccess.rememberCitizenSession(session);
-    return MembershipAccess.chatAuthorizedFor(userId);
+    return session != null && session.cidNumber == userId && session.isUsable;
   }
 
   Future<bool> prepareAttachment(
@@ -1703,6 +1698,7 @@ class ChatRuntime {
       expectedUser: account.userIdentity,
       expectedAccountId: account.accountId,
     );
+    final wireRoot = await _bindingDirectory(userId: account.userId, accountId: account.accountId);
     if (generation != accountSecurity!.revision.value) {
       throw StateError('聊天身份已变化，请重新进入聊天');
     }
@@ -1711,6 +1707,7 @@ class ChatRuntime {
       accessToken: response.accessToken,
       expiresAtMillis: response.expiresAt,
       sessions: squareSessionProvider!,
+      groupWireCache: Directory('${wireRoot.path}/group_wire'),
       owner: (
         user: account.userIdentity,
         accountId: account.accountId,
@@ -3392,6 +3389,9 @@ class ChatRuntime {
         final root = await _attachmentDirectoryForToken(bindingToken);
         await root.create(recursive: true);
       });
+      final isGroup = conversationId.startsWith('grp:');
+      Uint8List? sidecarBytes;
+      ChatAttachmentSidecar? reference;
       final content = await _attachmentStage(
         attachmentId,
         'media_seal',
@@ -3402,7 +3402,14 @@ class ChatRuntime {
           target: target,
           members: roster,
           keyPackages: packages,
-          contentBuilder: (d) => ChatContent.media(
+          contentBuilder: (d) {
+            final welcome = base64UrlEncode(d.welcome).replaceAll('=', '');
+            if (isGroup && sidecarBytes == null) {
+              final bytes = Uint8List.fromList(utf8.encode(jsonEncode([welcome, d.members])));
+              sidecarBytes = bytes;
+              reference = (size: bytes.length, sha256: crypto_hash.sha256.convert(bytes).toString(), rosterSha256: chatAttachmentRosterDigest(d.members));
+            }
+            return ChatContent.media(
             kind: media.kind,
             attachmentId: attachmentId,
             fileName: media.fileName,
@@ -3414,16 +3421,21 @@ class ChatRuntime {
             blurhash: media.blurhash,
             attachmentChatEpoch: audience.epoch,
             attachmentGroupId: d.groupId,
-            attachmentWelcome: base64UrlEncode(d.welcome).replaceAll('=', ''),
-            attachmentMemberIdentities: d.members,
+            attachmentWelcome: isGroup ? '' : welcome,
+            attachmentMemberIdentities: isGroup ? const [] : d.members,
+            groupSidecar: reference,
             senderIdentity: d.sender,
             attachmentChunkCount: d.chunkCount,
             plainSha256: d.plainSha256,
             cipherByteSize: d.cipherByteSize,
             cipherSha256: d.cipherSha256,
-          ),
+            );
+          },
         ),
       );
+      if (sidecarBytes case final bytes?) {
+        await _runBindingFileMutation(bindingToken, () => File('${target.path}.roster').writeAsBytes(bytes, flush: true));
+      }
       // 长处理结束后再核验；拒绝仍进入原MLS abort及临时文件清理分支。 / After the long processing, it will be verified; if you refuse, you will still enter the original MLS abort and temporary document cleaning branch.
       if (!await _prepareAttachmentAuthorization(
         account,
@@ -3472,24 +3484,26 @@ class ChatRuntime {
     final recipients = membersFromMemberIdentities(
       state.memberIdentities.where((member) => member != self),
     );
+    if (peer == null) {
+      final packages = await _loadGroupKeyPackages(
+        context,
+        conversationId: conversationId,
+        epoch: state.epoch,
+        operationId: attachmentId,
+        roster: state.memberIdentities,
+      );
+      return (state, packages);
+    }
     final packages = <MlsKeyPackage>[];
     final inactive = <String>[];
     final users = recipients.map((member) => member.userId).toSet();
-    // Only the two direct-chat accounts run in parallel. Each exact device
-    // whose package is absent still requires the existing authoritative check.
-    final direct = peer == null
-        ? null
-        : await Future.wait([
-            for (final user in users)
-              _resolveKeyPackages(context, user, allowEmpty: true),
-          ]);
+    final direct = await Future.wait([
+      for (final user in users) _resolveKeyPackages(context, user, allowEmpty: true),
+    ]);
     var index = 0;
     for (final user in users) {
       final available = {
-        for (final package
-            in direct == null
-                ? await _resolveKeyPackages(context, user, allowEmpty: true)
-                : direct[index++])
+        for (final package in direct[index++])
           package.deviceId: package,
       };
       for (final member in recipients.where(
@@ -3499,9 +3513,6 @@ class ChatRuntime {
         if (package != null) {
           packages.add(package);
           continue;
-        }
-        if (peer == null) {
-          throw const ChatConnectionException('key_package_unavailable');
         }
         // 批量缺包可能是过期或字节预算，只有指定设备的明确回执才允许移除。
         try {
@@ -3519,7 +3530,7 @@ class ChatRuntime {
         }
       }
     }
-    if (peer != null && !packages.any((package) => package.userId == peer)) {
+    if (!packages.any((package) => package.userId == peer)) {
       throw const ChatConnectionException('key_package_unavailable');
     }
     if (inactive.isEmpty) return (state, packages);
@@ -3617,11 +3628,12 @@ class ChatRuntime {
     );
     final members = [...state.memberIdentities]..sort();
     if (state.epoch != content.attachmentChatEpoch ||
-        jsonEncode(members) != jsonEncode(content.attachmentMemberIdentities) ||
+        !_attachmentRosterMatches(content, members) ||
         content.senderIdentity !=
             '${context.account.userId}:${context.deviceId}') {
       throw const _AttachmentAudienceChanged();
     }
+    if (content.groupSidecar != null) return;
     final self = '${context.account.userId}:${context.deviceId}';
     final direct = conversationId.startsWith('dm:');
     for (final user in userIdsFromMemberIdentities(members)) {
@@ -3751,8 +3763,14 @@ class ChatRuntime {
     List<String> inviteeUserIds = const [],
   }) {
     return _runWithReadyContext((context) async {
-      final invitees = await _fetchInviteeKeyPackages(context, inviteeUserIds);
+      final users = inviteeUserIds.toSet()..remove(context.account.userId);
+      final limit = await _groupGrowthLimit(context);
+      GroupMembership.ensureCanCreate(inviteeCount: users.length, limit: limit);
       final groupId = newGroupId(context.account.userId);
+      final invitees = users.isEmpty ? const <MlsKeyPackage>[] : await _loadGroupKeyPackages(
+        context, conversationId: groupId, epoch: 0, operationId: _newNonce(),
+        roster: users, invitation: true,
+      );
       return _groupFlow(context).createGroup(
         groupId: groupId,
         name: name,
@@ -3769,7 +3787,23 @@ class ChatRuntime {
     required List<String> inviteeUserIds,
   }) {
     return _runWithReadyContext((context) async {
-      final invitees = await _fetchInviteeKeyPackages(context, inviteeUserIds);
+      final group = await _store.readGroup(context.account.userId, groupId);
+      if (group == null || group.leftLocally ||
+          group.creatorUserId != context.account.userId) {
+        throw const GroupMembershipException('只有群主可以扩大群成员范围');
+      }
+      final roster = group.memberUserIds.toSet();
+      final users = inviteeUserIds.toSet().difference(roster);
+      if (users.isEmpty) return;
+      final limit = await _groupGrowthLimit(context);
+      GroupMembership.ensureCanAdd(
+        currentCount: roster.length, addingCount: users.length, limit: limit,
+      );
+      final state = await context.crypto.groupState(groupId);
+      final invitees = await _loadGroupKeyPackages(
+        context, conversationId: groupId, epoch: state.epoch, operationId: _newNonce(),
+        roster: users, invitation: true,
+      );
       await _groupFlow(context).addMembers(
         groupId: groupId,
         actorUserId: context.account.userId,
@@ -3777,6 +3811,23 @@ class ChatRuntime {
         invitees: invitees,
       );
     });
+  }
+
+  Future<int> _groupGrowthLimit(ChatRuntimeAccountContext context) async {
+    final session = await squareSessionProvider?.ensureChatSession();
+    final account = context.account;
+    if (session == null || session.userIdentity != account.userIdentity ||
+        session.accountId != account.accountId || session.deviceId != context.deviceId) {
+      throw const ChatConnectionException('invalid_session');
+    }
+    final limit = await MembershipAccess.groupMemberLimit(session, service: subscriptionService);
+    if (limit == null) {
+      throw const GroupMembershipException('尚未取得群成员上限');
+    }
+    if (limit == 0) {
+      throw const ChatConnectionException('group_membership_required');
+    }
+    return limit;
   }
 
   /// 删人（仅 admin，按 user ID）。 / Delete people (only admin, by user ID).
@@ -3902,8 +3953,88 @@ class ChatRuntime {
     }();
   }
 
-  /// 逐个读取被邀请 user ID 的 OpenMLS 群聊公开包；私聊绝不进入这里。 / Read the OpenMLS group chat public package of the invited user ID one by one; private chat will never enter here.
-  Future<List<MlsKeyPackage>> _fetchInviteeKeyPackages(
+  Future<List<MlsKeyPackage>> _loadGroupKeyPackages(
+    ChatRuntimeAccountContext context, {
+    required String conversationId,
+    required int epoch,
+    required String operationId,
+    required Iterable<String> roster,
+    bool invitation = false,
+  }) async {
+    final selected = roster.toSet().toList()..sort();
+    final expected = selected.toSet();
+    if (!invitation) expected.remove('${context.account.userId}:${context.deviceId}');
+    if (expected.isEmpty) throw const ChatConnectionException('key_package_unavailable');
+    final complete = <String>{};
+    final received = <String>{};
+    final packages = <MlsKeyPackage>[];
+    final digest = chatAttachmentRosterDigest(selected);
+    String cursor = '';
+    MlsKeyPackage? last;
+    do {
+      final query = GroupKeyPage.create()
+        ..conversationId = conversationId
+        ..epoch = Int64(epoch)
+        ..operationId = operationId
+        ..rosterSha256 = digest
+        ..invitation = invitation
+        ..cursor = cursor;
+      if (invitation && cursor.isEmpty) query.invitees.addAll(selected);
+      Future<({List<MlsKeyPackage> packages, String cursor})> read() async {
+        await _store.validateBindingFenceToken(context.bindingToken);
+        return context.transport.resolveGroupKeyPage(query);
+      }
+      late final ({List<MlsKeyPackage> packages, String cursor}) page;
+      try {
+        page = await read();
+      } on ChatConnectionException catch (error) {
+        switch (error.code) {
+          case 'resource_limit':
+            await Future<void>.delayed(const Duration(minutes: 1));
+          case 'realtime_closed':
+          case 'realtime_socket_failed':
+          case 'realtime_command_timeout':
+          case 'realtime_send_failed':
+          case 'realtime_access_expired':
+            break;
+          default:
+            rethrow;
+        }
+        page = await read();
+      }
+      await _store.validateBindingFenceToken(context.bindingToken);
+      for (final key in page.packages) {
+        final leaf = '${key.userId}:${key.deviceId}';
+        final member = invitation ? key.userId : leaf;
+        final earlier = last;
+        if (!expected.contains(member) || !received.add(leaf) ||
+            earlier != null && (key.userId.compareTo(earlier.userId) < 0 ||
+                key.userId == earlier.userId && key.deviceId.compareTo(earlier.deviceId) <= 0)) {
+          throw const ChatConnectionException('key_package_identity_invalid');
+        }
+        _validateKeyPackages([key], key.userId, deviceId: key.deviceId);
+        complete.add(member);
+        packages.add(key);
+        last = key;
+      }
+      if (page.cursor.isNotEmpty && (page.cursor == cursor || page.packages.isEmpty)) {
+        throw const ChatConnectionException('key_package_batch_invalid');
+      }
+      cursor = page.cursor;
+    } while (cursor.isNotEmpty);
+    if (!setEquals(complete, expected)) throw const ChatConnectionException('key_package_unavailable');
+    if (epoch != 0) {
+      final current = await context.crypto.groupState(conversationId);
+      if (current.epoch != epoch ||
+          !invitation && chatAttachmentRosterDigest(current.memberIdentities) != digest) {
+        throw const ChatConnectionException('conflict');
+      }
+    }
+    return packages;
+  }
+
+  /// 私聊恢复为双方登记设备读取原公开包。
+  Future<List<MlsKeyPackage>> _fetchRecoveryKeyPackages(
     ChatRuntimeAccountContext context,
     List<String> inviteeUserIds,
   ) async {
@@ -4069,6 +4200,9 @@ class ChatRuntime {
       final cached = await _readAttachmentCache(token, conversationId, content);
       if (cached != null && content.kind == ChatMessageKind.audio) {
         await _verifyVoiceCopy(content, File(cached.filePath));
+      } else if (cached != null && content.kind == ChatMessageKind.file &&
+          await MlsAttachment.digest(File(cached.filePath)) != content.plainSha256) {
+        throw const ChatConnectionException('attachment_cache_mismatch');
       }
       return cached;
     });
@@ -5294,7 +5428,7 @@ class ChatRuntime {
       if (result['commit_wire_hex'] is String) pending = result;
     }
     if (pending == null) {
-      final packages = await _fetchInviteeKeyPackages(context, [
+      final packages = await _fetchRecoveryKeyPackages(context, [
         peer,
         context.account.userId,
       ]);
@@ -5506,12 +5640,13 @@ class ChatRuntime {
     if (attachmentId.isEmpty || cipherByteSize < 1 || cipherSha256.isEmpty) {
       throw StateError('Chat 群待发送附件密文元数据无效');
     }
-    final recipients = _attachmentRecipientUserIds(content);
+    final reference = content.groupSidecar;
     final staged = await _pendingAttachmentUploadFile(
       context.bindingToken,
       pending.conversationId,
       attachmentId,
     );
+    final sidecar = File('${staged.path}.roster');
     final uploaded = await _pendingAttachmentUploadedMarker(
       context.bindingToken,
       pending.conversationId,
@@ -5526,7 +5661,11 @@ class ChatRuntime {
       try {
         await context.transport.uploadEncryptedAttachment(
           attachmentId: attachmentId,
-          recipientUserIds: recipients,
+          recipientUserIds: reference == null ? _attachmentRecipientUserIds(content) : const [],
+          group: reference == null ? null : (
+            conversationId: pending.conversationId, epoch: content.attachmentChatEpoch!,
+            sidecar: reference, file: sidecar,
+          ),
           cipherFile: staged,
           cipherByteSize: cipherByteSize,
           cipherSha256: cipherSha256,
@@ -5548,7 +5687,10 @@ class ChatRuntime {
       try {
         await _runBindingFileMutation(
           context.bindingToken,
-          () => staged.delete(),
+          () async {
+            await staged.delete();
+            if (await sidecar.exists()) await sidecar.delete();
+          },
         );
       } catch (_) {
         // 上传标记是远端成功真值，缓存清理留给会话删除统一收口。 / The upload mark is the true value of remote success, and the cache cleaning is left to the session to delete the unified closing.
@@ -7016,8 +7158,6 @@ class ChatRuntime {
                       localVoice != null ||
                       error is ChatMediaTooLargeException ||
                       const {
-                        'attachment_membergate_required',
-                        'attachment_authorization_unavailable',
                         'attachment_identity_invalid',
                         'attachment_size_invalid',
                         'attachment_cache_limit',
@@ -7120,23 +7260,13 @@ class ChatRuntime {
       }
       return;
     }
-    final maxByteSize = localVoice != null
-        ? content.byteSize!
-        : await _attachmentStage(
-            attachmentId,
-            'receive_authorization',
-            () async {
-              await _authorizeAttachment(context);
-              _requireAttachmentSize(content.kind, content.byteSize);
-              return mediaLimits.limitForMime(content.mime!);
-            },
-          );
     final temp = Directory('${directory.path}/.tmp');
     await _runBindingFileMutation(
       context.bindingToken,
       () => temp.create(recursive: true),
     );
     final cipher = File('${temp.path}/${_safePath(attachmentId)}.download');
+    final groupSidecar = File('${cipher.path}.roster');
     final plain = File('${temp.path}/${_safePath(attachmentId)}.plain');
     final recovered = localVoice == null
         ? null
@@ -7184,6 +7314,13 @@ class ChatRuntime {
           ),
         );
       }
+      if (content.groupSidecar case final reference?) {
+        final offset = (content.cipherByteSize! + chatAttachmentChunkBytes - 1) ~/ chatAttachmentChunkBytes;
+        await _attachmentStage(attachmentId, 'receive_group_sidecar', () => context.transport.downloadEncryptedAttachment(
+          ownerCid: ownerCid, attachmentId: attachmentId, target: groupSidecar,
+          expectedByteSize: reference.size, expectedSha256: reference.sha256, firstChunk: offset,
+        ));
+      }
       try {
         await _attachmentStage(
           attachmentId,
@@ -7192,6 +7329,7 @@ class ChatRuntime {
             content: content,
             cipher: cipher,
             target: plain,
+            groupSidecar: content.groupSidecar == null ? null : groupSidecar,
             trace: <T>(stage, action) =>
                 _attachmentStage<T>(attachmentId, 'receive_$stage', action),
           ),
@@ -7228,7 +7366,7 @@ class ChatRuntime {
             contentType: content.mime!,
             filePath: recovered?.path ?? plain.path,
             byteSize: content.byteSize!,
-            maxByteSize: maxByteSize,
+            maxByteSize: content.byteSize!,
           );
           final finalFile = File(cachePath);
           if (await finalFile.length() != content.byteSize ||
@@ -7935,6 +8073,15 @@ String chatUserErrorMessage(
   Object error, {
   String fallback = '聊天暂时无法使用，请稍后重试',
 }) {
+  if (error is GroupMembershipException) return error.message;
+  if (error is ChatConnectionException) {
+    final reason = switch (error.code) {
+      'group_membership_required' => '创建或扩大多人群需要有效会员',
+      'group_member_limit' => '新增后将超过群主档位的成员上限',
+      _ => null,
+    };
+    if (reason != null) return reason;
+  }
   if (error is ChatConnectionException && error.code == 'dm_forbidden') {
     return dmForbiddenMessage;
   }
@@ -7953,7 +8100,7 @@ String chatUserErrorMessage(
       'missing_session' ||
       'invalid_session' ||
       'session_expired' => '聊天会话已失效，请重试',
-      'attachment_membergate_required' => '非会员禁止使用聊天附件',
+      'attachment_membergate_required' => '发送附件需要会员',
       'chat_server_not_configured' => '聊天服务尚未配置',
       _ =>
         error.statusCode == null || error.statusCode! >= 500
@@ -7962,4 +8109,11 @@ String chatUserErrorMessage(
     };
   }
   return chatErrorMessage(error, fallback: fallback);
+}
+
+
+bool _attachmentRosterMatches(ChatContent content, Iterable<String> members) {
+  final reference = content.groupSidecar;
+  return reference != null ? chatAttachmentRosterDigest(members) == reference.rosterSha256 :
+      jsonEncode(members.toList()..sort()) == jsonEncode(content.attachmentMemberIdentities);
 }

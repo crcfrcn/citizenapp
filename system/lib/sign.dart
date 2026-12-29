@@ -187,16 +187,22 @@ final class FundingTerms {
     required this.amount,
     required this.maxFee,
     required this.immediate,
+    this.recipientOffbank,
+    this.firstChargeAt,
   });
   final CitizenWalletStateAccount wallet;
   final String offbank, payerCid, recipientCid, recipientKind, recipient;
   final BigInt amount, maxFee;
   final bool immediate;
+  final String? recipientOffbank;
+  final int? firstChargeAt;
 
   void validate() {
     if (offbank.isEmpty || !isCitizenAccountId(recipient) ||
         payerCid.isEmpty || recipientCid.isEmpty ||
         !const {'person', 'institution'}.contains(recipientKind) ||
+        (recipientOffbank?.isNotEmpty == true &&
+            (recipientKind != 'person' || recipientOffbank == offbank)) ||
         amount <= BigInt.zero || maxFee.isNegative ||
         (amount + maxFee).bitLength > 128) {
       throw const FormatException('资金授权参数无效');

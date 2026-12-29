@@ -143,7 +143,6 @@ abstract class _UserTransport with MembershipClient {
     int? expectedBytes,
   }) async {
     SquareResourceLease? lease;
-    var connectionPreview = false;
     try {
       if (session != null) {
         final uri = request.url;
@@ -161,23 +160,24 @@ abstract class _UserTransport with MembershipClient {
           throw const SquareApiException('媒体来源或会话无效');
         }
         final path = media ? uri.path : uri.path.substring(baseUri.path.length);
-        final policy = membershipRequestPolicy(
-          path,
-          request.method,
-          uri,
-          () => request.body,
-          media: media,
-          expectedBytes: expectedBytes,
-        );
-        connectionPreview = policy.connectionPreview;
-        lease = await SquareApiClient.resourceGate?.reserve(
-          origin: baseUri.origin,
-          session: session,
-          operation: policy.operation,
-          target: policy.target,
-          costs: policy.costs,
-          actions: policy.actions,
-        );
+        if (path != '/chat/access') {
+          final policy = membershipRequestPolicy(
+            path,
+            request.method,
+            uri,
+            () => request.body,
+            media: media,
+            expectedBytes: expectedBytes,
+          );
+          lease = await SquareApiClient.resourceGate?.reserve(
+            origin: baseUri.origin,
+            session: session,
+            operation: policy.operation,
+            target: policy.target,
+            costs: policy.costs,
+            actions: policy.actions,
+          );
+        }
         final signer = session.authenticateRequest;
         if (!media && signer == null) {
           throw const SquareApiException('MLS请求认证未接入，请重新登录');
@@ -207,7 +207,7 @@ abstract class _UserTransport with MembershipClient {
         'content-type',
         () => 'application/json; charset=utf-8',
       );
-      if (!connectionPreview) lease?.sent();
+      lease?.sent();
       final abort = Completer<void>();
       final actual =
           http.AbortableRequest(

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:blurhash_dart/blurhash_dart.dart';
 import 'package:camera/camera.dart';
+import 'package:citizen_chat/frame.dart' show GroupWireReference;
 import 'package:citizen_chat/message.dart';
 import 'package:citizen_chat/mls.dart';
 import 'package:citizen_chat/store.dart';
@@ -469,6 +470,17 @@ final class ChatAttachmentPlatform {
   const ChatAttachmentPlatform();
 
   static const MethodChannel _channel = MethodChannel('citizenapp/chat/media');
+
+  Future<void> openFile(ChatDownloadedAttachment file) async {
+    try {
+      await _channel.invokeMethod<void>('openFile', {
+        'path': file.filePath,
+        'mime': file.contentType,
+      });
+    } on PlatformException {
+      throw const ChatConnectionException('attachment_open_failed');
+    }
+  }
 
   Future<bool> exportVoice(File source, String mime) async {
     return await _channel.invokeMethod<bool>('exportVoice', {
@@ -1977,6 +1989,7 @@ class MlsAttachment {
     required ChatContent content,
     required File cipher,
     required File target,
+    File? groupSidecar,
     MlsAttachmentTrace? trace,
   }) async {
     Future<T> phase<T>(String stage, Future<T> Function() action) =>
@@ -1996,10 +2009,35 @@ class MlsAttachment {
         throw const MlsAttachmentCipherMismatch();
       }
     });
+    var welcome = content.attachmentWelcome!;
+    var members = content.attachmentMemberIdentities!;
+    if (content.groupSidecar case final reference?) {
+      if (groupSidecar == null) throw const FormatException('attachment_group_sidecar_missing');
+      final descriptor = await phase('group_sidecar', () async {
+        await _path(groupSidecar);
+        if (await groupSidecar.length() != reference.size) {
+          throw const FormatException('attachment_group_sidecar_invalid');
+        }
+        final bytes = await groupSidecar.readAsBytes();
+        if (hash.sha256.convert(bytes).toString() != reference.sha256) {
+          throw const FormatException('attachment_group_sidecar_invalid');
+        }
+        final parts = jsonDecode(utf8.decode(bytes));
+        if (parts is! List || parts.length != 2 || parts[0] is! String || parts[1] is! List) {
+          throw const FormatException('attachment_group_sidecar_invalid');
+        }
+        final roster = (parts[1] as List).cast<String>();
+        if (!roster.contains(_self) || !roster.contains(content.senderIdentity) ||
+            roster.length != roster.toSet().length || chatAttachmentRosterDigest(roster) != reference.rosterSha256) {
+          throw const FormatException('attachment_group_sidecar_invalid');
+        }
+        return (parts[0] as String, roster);
+      });
+      (welcome, members) = descriptor;
+    }
     final (initial, welcomeBytes) = await phase('progress', () async {
-      final encodedWelcome = content.attachmentWelcome!;
       final welcomeBytes = base64Url.decode(
-        encodedWelcome.padRight((encodedWelcome.length + 3) ~/ 4 * 4, '='),
+        welcome.padRight((welcome.length + 3) ~/ 4 * 4, '='),
       );
       final result = await _action('begin_attachment', {
         'cipher_byte_size': content.cipherByteSize!,
@@ -2011,7 +2049,7 @@ class MlsAttachment {
         'byte_size': size,
         'plain_sha256': content.plainSha256!,
         'sender_member_identity': content.senderIdentity!,
-        'member_identities': content.attachmentMemberIdentities!,
+        'member_identities': members,
       });
       if (result['terminal'] == true) throw StateError('附件接收链已终结，不能重新入组');
       return (result, welcomeBytes);
@@ -2036,7 +2074,7 @@ class MlsAttachment {
             joined.kind != GroupInboundKind.welcome ||
             joined.senderMemberIdentity != content.senderIdentity ||
             jsonEncode([...joined.memberIdentities!]..sort()) !=
-                jsonEncode(content.attachmentMemberIdentities)) {
+                jsonEncode(members)) {
           throw StateError('附件Welcome合同不一致');
         }
       }
@@ -2046,7 +2084,7 @@ class MlsAttachment {
       final state = await crypto.groupState(group);
       if (state.epoch != 1 ||
           jsonEncode([...state.memberIdentities]..sort()) !=
-              jsonEncode(content.attachmentMemberIdentities)) {
+              jsonEncode(members)) {
         throw StateError('附件当前MLS名册不一致');
       }
     });
@@ -2181,6 +2219,8 @@ class MlsAttachment {
 // 通过系统TLS分块传输密文附件，限制正文并拒绝重定向和明文。 / Transmit micidtext attachments in blocks through the system TLS, restrict the text and reject redirection and plaintext.
 
 const int chatAttachmentChunkBytes = 4 * 1024 * 1024;
+const int chatGroupWireChunkBytes = 512 * 1024;
+const int chatGroupWireMaxBytes = 32 * 1024 * 1024;
 
 /// 一次 HTTPS 附件响应。生产实现会在返回前限制并收齐一个固定大小的密文块。 / A HTTPS attachment response. The production implementation will limit and collect a fixed-size cidtext block before returning.
 final class ChatHttpResponse {
@@ -2428,6 +2468,88 @@ final class ChatAttachmentTransport {
     return _access.attachmentChunkUrl(ownerCid, attachmentId, chunkIndex);
   }
 
+  Future<void> putGroupWireChunk({
+    required String owner, required String id, required int index,
+    required Uint8List bytes,
+  }) async {
+    _ensureCurrent();
+    if (bytes.isEmpty || bytes.length > chatGroupWireChunkBytes) {
+      throw const ChatConnectionException('group_wire_size_invalid');
+    }
+    final result = await _bounded(_adapter.putChunk(
+      uri: _access.groupWireChunkUrl(owner, id, 'upload', index),
+      bearerToken: _access.accessToken,
+      body: bytes,
+      cipherSha256: crypto.sha256.convert(bytes).toString(),
+    ));
+    _ensureCurrent();
+    if (result.statusCode != HttpStatus.noContent || result.body.isNotEmpty) {
+      throw ChatConnectionException('group_wire_upload_${result.statusCode}');
+    }
+  }
+
+  Future<({Uint8List bytes, File? cache})> getGroupWire(
+    String owner, GroupWireReference wire,
+  ) async {
+    if (wire.size <= 0 || wire.size > chatGroupWireMaxBytes ||
+        !const {'commit', 'welcome'}.contains(wire.kind) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(wire.sha256)) {
+      throw const ChatConnectionException('group_wire_manifest_invalid');
+    }
+    final directory = _access.groupWireCache;
+    final key = crypto.sha256.convert(utf8.encode(
+      '$owner/${wire.operationId}/${wire.kind}/${wire.sha256}',
+    )).toString();
+    File? cache;
+    var offset = 0;
+    if (directory != null) {
+      await directory.create(recursive: true);
+      cache = File('${directory.path}/$key');
+      final type = await FileSystemEntity.type(cache.path, followLinks: false);
+      if (type == FileSystemEntityType.file) {
+        final length = await cache.length();
+        offset = length == wire.size ? length
+            : length < wire.size ? length - length % chatGroupWireChunkBytes : 0;
+        if (offset != length) {
+          final output = await cache.open(mode: FileMode.append);
+          try { await output.truncate(offset); } finally { await output.close(); }
+        }
+      } else if (type != FileSystemEntityType.notFound) {
+        throw const ChatConnectionException('group_wire_cache_invalid');
+      }
+    }
+    final memory = BytesBuilder(copy: false);
+    while (offset < wire.size) {
+      _ensureCurrent();
+      final size = min(chatGroupWireChunkBytes, wire.size - offset);
+      final uri = _access.groupWireChunkUrl(owner, wire.operationId, wire.kind,
+        offset ~/ chatGroupWireChunkBytes);
+      final result = await _bounded(_adapter.getChunk(
+        uri: uri, bearerToken: _access.accessToken, maximumBytes: size,
+      ));
+      _ensureCurrent();
+      if (result.statusCode != HttpStatus.ok) {
+        throw ChatConnectionException('group_wire_download_${result.statusCode}');
+      }
+      if (result.body.length != size ||
+          result.headers['x-chat-cipher-sha256'] != crypto.sha256.convert(result.body).toString()) {
+        throw const ChatConnectionException('group_wire_chunk_mismatch');
+      }
+      if (cache == null) {
+        memory.add(result.body);
+      } else {
+        await cache.writeAsBytes(result.body, mode: FileMode.append, flush: true);
+      }
+      offset += size;
+    }
+    final bytes = cache == null ? memory.takeBytes() : await cache.readAsBytes();
+    if (bytes.length != wire.size || crypto.sha256.convert(bytes).toString() != wire.sha256) {
+      if (cache != null) await cache.delete();
+      throw const ChatConnectionException('group_wire_digest_mismatch');
+    }
+    return (bytes: bytes, cache: cache);
+  }
+
   Future<void> putChunk({
     required String ownerCid,
     required String attachmentId,
@@ -2443,9 +2565,8 @@ final class ChatAttachmentTransport {
     if (actual != cipherSha256.toLowerCase()) {
       throw const ChatConnectionException('attachment_hash_mismatch');
     }
-    final resource = await _access.reserveResources(
-      'attachment_upload',
-      bytes: bytes.length,
+    final resource = await _access.reserveAttachmentSend(
+      uploadBytes: bytes.length,
     );
     late final ChatHttpResponse response;
     try {
@@ -2487,31 +2608,14 @@ final class ChatAttachmentTransport {
     if (expectedBytes <= 0 || expectedBytes > chatAttachmentChunkBytes) {
       throw const ChatConnectionException('attachment_size_invalid');
     }
-    final resource = await _access.reserveResources(
-      'attachment_download',
-      bytes: expectedBytes,
+    _ensureCurrent();
+    final response = await _bounded(
+      _adapter.getChunk(
+        uri: _chunkUri(ownerCid, attachmentId, chunkIndex),
+        bearerToken: _access.accessToken,
+        maximumBytes: expectedBytes,
+      ),
     );
-    late final ChatHttpResponse response;
-    try {
-      _ensureCurrent();
-      resource?.sent();
-      response = await _bounded(
-        _adapter.getChunk(
-          uri: _chunkUri(ownerCid, attachmentId, chunkIndex),
-          bearerToken: _access.accessToken,
-          maximumBytes: expectedBytes,
-        ),
-      );
-      _access.finishResources(
-        resource,
-        headers: response.headers,
-        accepted: response.statusCode >= 200 && response.statusCode < 300,
-        errorCode: response.statusCode >= 500 ? 'storage_unavailable' : null,
-      );
-    } on Object {
-      resource?.cancel();
-      rethrow;
-    }
     _ensureCurrent();
     if (response.statusCode != HttpStatus.ok) {
       throw ChatConnectionException(
@@ -2639,21 +2743,12 @@ class ChatMediaLimits {
     ChatMessageKind.transfer => 0,
   };
 
-  int limitForMime(String contentType) => _limit;
 
   bool exceedsForKind(ChatMessageKind kind, int byteSize) {
     if (kind == ChatMessageKind.text || kind == ChatMessageKind.sticker) {
       return false;
     }
     return byteSize > _limit;
-  }
-}
-
-extension ChatMediaDisplayLimit on ChatMediaLimits {
-  /// 额度不可用时保留附件卡片；实际传输仍在 Runtime 核验授权与字节数。
-  bool exceedsKnownLimit(ChatMessageKind kind, int byteSize) {
-    final limit = limitForKind(kind);
-    return limit > 0 && byteSize > limit;
   }
 }
 

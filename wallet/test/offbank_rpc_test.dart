@@ -142,6 +142,7 @@ void main() {
       'paidAtMs': 1700000000000,
       'settlement': 'pending',
     };
+    final creditedCharge = {...charge, 'recipientCredited': true};
     final entry = <String, dynamic>{
       'entryId': '1',
       'type': 'debit',
@@ -172,8 +173,8 @@ void main() {
         'amount': '100',
         'maxFee': '2',
       }));
-      final rpc = Rpc(charge, session: session);
-      expect(await recoverOffbankPayment(rpc, id), '原付款已记账，待结算');
+      final rpc = Rpc(creditedCharge, session: session);
+      expect(await recoverOffbankPayment(rpc, id), '原付款成功');
       expect(prefs.containsKey(key), isFalse);
       expect(receipt.read(prefs), charge);
       Future<void> open() async {
@@ -208,7 +209,7 @@ void main() {
     });
 
     test('无缓存按流水恢复，断网、空结果、错回执和状态回退均不覆盖原单', () async {
-      final rpc = Rpc(charge, session: session, onCall: (args) {
+      final rpc = Rpc(creditedCharge, session: session, onCall: (args) {
         expect(args, ['A', {'kind': 'payment', 'requestId': id}]);
       });
       expect(await receipt.query(rpc, entry), 'pending');
@@ -224,13 +225,13 @@ void main() {
         {'fee': '0'}, {'amount': '101'}, {'paidAtMs': 1700000000001},
         {'settlement': 'internal'},
       ]) {
-        rpc.value = {...charge, ...changes};
+        rpc.value = {...creditedCharge, ...changes};
         await expectLater(receipt.query(rpc, entry), throwsFormatException);
         expect(receipt.read(prefs), charge);
       }
       rpc.value = {...charge, 'settlement': 'settled'};
       expect(await receipt.query(rpc, entry), 'settled');
-      rpc.value = charge;
+      rpc.value = creditedCharge;
       await expectLater(receipt.query(rpc, entry), throwsFormatException);
       expect(receipt.read(prefs)?['settlement'], 'settled');
       expect(rpc.calls, everyElement('offbank_receipt'));
@@ -624,11 +625,11 @@ void main() {
       }).challenge('OFFBANK', testCitizenAccountId, 33),
       throwsFormatException,
     );
-    final cancel = Rpc(true);
-    await cancel.cancelMandate('OFFBANK', {'payload': '00', 'signature': '01'});
-    expect(cancel.calls, ['offbank_cancel']);
+    final deferred = Rpc({'authorizationId': id, 'state': 'active', 'receipt': null});
+    await deferred.authorize('OFFBANK', id, '0x00', '0x01', immediate: false);
+    expect(deferred.calls, ['offbank_authorize']);
     await expectLater(
-      Rpc(false).cancelMandate('OFFBANK', {}),
+      deferred.authorize('OFFBANK', id, '0x00', '0x01', immediate: true),
       throwsFormatException,
     );
     final reader = Rpc(

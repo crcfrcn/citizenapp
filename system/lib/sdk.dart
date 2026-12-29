@@ -3542,28 +3542,50 @@ class CitizenSdk implements CitizenOnchainTransfers {
   /// 由正式 SDK 校验最终块并构造原文；共享 Dart 审阅包独立复核签名字节。
   Future<FundingReview> reviewMandate({
     required String wallet, required String offbankCid, required String authorizationId,
-    required int validUntilMs, required Map<String, Object>? terms,
+    required int validUntilMs, required Map<String, Object> terms,
   }) async {
-    final action = terms == null ? protocol.QrActions.citizenPayCancel : protocol.QrActions.citizenPayAuthorize;
-    final subject = terms?['recipientSubject'] as Map?;
+    final action = protocol.QrActions.citizenPayAuthorize;
+    final subject = terms['recipientSubject'] as Map?;
     final expected = <String, Object?>{
       'genesis_hash': network!.genesisHash, 'offbank_cid_number': offbankCid,
       'payer_account_id': wallet, 'authorization_id': '0x$authorizationId',
-      if (terms != null) ...{
         'payer_cid': terms['payerCid'], 'recipient_account_id': terms['recipient'],
         'recipient_cid_number': subject?['cid'],
         'recipient_kind': const {'person': '个人', 'institution': '机构'}[subject?['kind']],
         'immediate': const {true: '是', false: '否'}[terms['immediate']],
-      },
+        'recipient_offbank_cid': terms['recipientOffbankCid'],
+        'total_limit': terms['totalLimit'],
+        'expires_at_ms': terms['expiresAtMs'].toString(),
     };
-    final amount = terms?['amount'] as String?;
-    final fee = terms?['maxFee'] as String?;
+    final amount = terms['amount'] as String;
+    final fee = terms['maxFee'] as String;
     final response = jsonDecode(await _call('reviewMandate', {
       'genesisHash': network!.genesisHash, 'action': action, 'wallet': wallet,
       'offbankCid': offbankCid, 'authorizationId': authorizationId, 'validUntilMs': validUntilMs,
-      if (terms != null) 'terms': jsonEncode(terms),
+      'terms': jsonEncode(terms),
     }) as String) as Map;
     return _fundingReview(response, action, wallet, validUntilMs, expected, amount, fee);
+  }
+
+  Future<Uint8List> reviewMandateRevocation({
+    required String wallet, required String offbankCid, required String authorizationId,
+  }) async {
+    const action = 0x130a;
+    final response = jsonDecode(await _call('reviewMandate', {
+      'genesisHash': network!.genesisHash, 'action': action, 'wallet': wallet,
+      'offbankCid': offbankCid, 'authorizationId': authorizationId,
+      'validUntilMs': DateTime.now().millisecondsSinceEpoch + 300000,
+    }) as String) as Map;
+    final raw = response['revokeCall'];
+    final fields = raw is String ? protocol.PayloadDecoder.decode(raw,
+      expectedAction: 'revoke_offbank',
+      context: protocol.ReviewContext(networkByGenesis: (_) => null,
+        encodeAddress: (_, _) => throw const FormatException()))?.fields : null;
+    if (fields == null || fields['offbank_cid_number'] != offbankCid ||
+        fields['authorization_id'] != '0x$authorizationId') {
+      throw const FormatException('撤销交易与授权不符');
+    }
+    return _bytes(raw as String);
   }
 
   Future<FundingReview> reviewOffbankPay({
@@ -3575,6 +3597,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
       'genesis_hash': network!.genesisHash, 'offbank_cid_number': offbankCid,
       'payer_account_id': wallet, 'request_id': '0x$requestId',
       'recipient_offbank_cid': recipientOffbankCid, 'recipient_account_id': recipientAccountId,
+      'expires_at_ms': (validUntilMs + const Duration(days: 1).inMilliseconds).toString(),
     };
     final response = jsonDecode(await _call('reviewOffbankPay', {
       'genesisHash': network!.genesisHash,'wallet': wallet, 'offbankCid': offbankCid,
@@ -3587,7 +3610,7 @@ class CitizenSdk implements CitizenOnchainTransfers {
   }
 
   FundingReview _fundingReview(Map response, int action, String wallet, int validUntilMs,
-      Map<String, Object?> expected, String? amount, String? fee) {
+      Map<String, Object?> expected, String amount, String fee) {
     if (response['payload'] is! String || !RegExp(r'^0x(?:[0-9a-f]{2}){1,512}$').hasMatch(response['payload'])) {
       throw const FormatException('资金原文无效');
     }
@@ -3601,14 +3624,8 @@ class CitizenSdk implements CitizenOnchainTransfers {
         expected.entries.any((e) => e.value == null || fields[e.key] != e.value)) {
       throw const FormatException('资金原文与请求不符');
     }
-    // 共享审阅输出金额为展示文本，按原文固定尾段核对整数分，避免舍入。
-    if (action != protocol.QrActions.citizenPayCancel) {
-      final offset = payload.length - 8 - 32 - 32 -
-          (action == protocol.QrActions.citizenPayAuthorize ? 1 : 0);
-      if (CitizenScale.readUnsigned(payload, offset, 16).toString() != amount ||
-          CitizenScale.readUnsigned(payload, offset + 16, 16).toString() != fee) {
-        throw const FormatException('资金原文与本金或费用上限不符');
-      }
+    if (fields['amount_fen'] != amount || fields['max_fee_fen'] != fee) {
+      throw const FormatException('资金原文与本金或费用上限不符');
     }
     final domain = _bytes(response['domain']);
     final deadline = validUntilMs ~/ 1000;
@@ -3620,7 +3637,8 @@ class CitizenSdk implements CitizenOnchainTransfers {
         _payloadHex(CitizenScale.blake2b256([...domain,...payload])) != _payloadHex(digest)) {
       throw const FormatException('签名材料校验失败');
     }
-    return (action: action, payload: payload, domain: domain, deadline: deadline, digest: response['digest'] as String);
+    return (action: action, payload: payload, domain: domain, deadline: deadline,
+      digest: response['digest'] as String);
   }
 
   Future<CitizenPreparedTransaction> prepareCitizenPayOnce({
@@ -6056,9 +6074,8 @@ final class CitizenQrSigningSession {
         _input(document),
         accountId: accountId,
       );
-      // 33/34/35 由 SDK 复核完整 SCALE 与当前链，再在原生侧加域一次。
+      // 链下付款与授权由 SDK 复核完整 SCALE 与当前链，再在原生侧加域一次。
       final mandate = document.action == protocol.QrActions.citizenPayAuthorize ||
-          document.action == protocol.QrActions.citizenPayCancel ||
           document.action == protocol.QrActions.offbankPay;
       final signature = await _signBytes(accountId,
           mandate ? document.reviewPayload! : bytes, document.action!);

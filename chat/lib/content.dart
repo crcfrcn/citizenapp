@@ -502,6 +502,9 @@ class MediaDescriptor extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         18, _omitFieldNames ? '' : 'attachmentChatEpoch', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(19, _omitFieldNames ? '' : 'groupSidecarSize', fieldType: $pb.PbFieldType.OU3)
+    ..a<$core.List<$core.int>>(20, _omitFieldNames ? '' : 'groupSidecarSha256', $pb.PbFieldType.OY)
+    ..a<$core.List<$core.int>>(21, _omitFieldNames ? '' : 'groupRosterSha256', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -669,6 +672,19 @@ class MediaDescriptor extends $pb.GeneratedMessage {
   $core.bool hasAttachmentChatEpoch() => $_has(16);
   @$pb.TagNumber(18)
   void clearAttachmentChatEpoch() => $_clearField(18);
+  @$pb.TagNumber(19)
+  $core.int get groupSidecarSize => $_getIZ(17);
+  @$pb.TagNumber(19)
+  set groupSidecarSize($core.int value) => $_setUnsignedInt32(17, value);
+  @$pb.TagNumber(20)
+  $core.List<$core.int> get groupSidecarSha256 => $_getN(18);
+  @$pb.TagNumber(20)
+  set groupSidecarSha256($core.List<$core.int> value) => $_setBytes(18, value);
+  @$pb.TagNumber(21)
+  $core.List<$core.int> get groupRosterSha256 => $_getN(19);
+  @$pb.TagNumber(21)
+  set groupRosterSha256($core.List<$core.int> value) => $_setBytes(19, value);
+
 }
 
 enum MediaPayload_Content { image, video, file, audio, notSet }

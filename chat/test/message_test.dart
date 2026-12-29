@@ -10,7 +10,6 @@ import 'package:citizen_storage/user.dart' as wallet_store show Entry;
 import 'package:citizen_system/sdk.dart'
     show CitizenNetwork, citizenCc58FromAccountId;
 import 'package:citizen_system/theme.dart' show AppLayout, AppTheme;
-import './runtime.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/language.dart';
 import '../../system/test/sdk.dart' show testCitizenNetwork;
@@ -816,7 +815,6 @@ void _runMessageView() {
     () {
       final outgoing =
           storedMessageToChatMessage(
-                mediaLimits: const TestChatMediaLimits(),
                 _stored(
                   messageId: 'env-out',
                   kind: ChatMessageKind.text,
@@ -834,7 +832,6 @@ void _runMessageView() {
 
       final incoming =
           storedMessageToChatMessage(
-                mediaLimits: const TestChatMediaLimits(),
                 _stored(
                   messageId: 'env-in',
                   kind: ChatMessageKind.text,
@@ -884,7 +881,6 @@ void _runMessageView() {
       );
       final msg =
           storedMessageToChatMessage(
-                mediaLimits: const TestChatMediaLimits(),
                 _stored(
                   messageId: 'env-img',
                   kind: ChatMessageKind.image,
@@ -935,7 +931,6 @@ void _runMessageView() {
       );
       final msg =
           storedMessageToChatMessage(
-                mediaLimits: const TestChatMediaLimits(),
                 _stored(
                   messageId: 'env-img2',
                   kind: ChatMessageKind.image,
@@ -980,7 +975,6 @@ void _runMessageView() {
       );
       final msg =
           storedMessageToChatMessage(
-                mediaLimits: const TestChatMediaLimits(),
                 _stored(
                   messageId: 'env-vid',
                   kind: ChatMessageKind.video,
@@ -1029,7 +1023,6 @@ void _runMessageView() {
     );
     final msg =
         storedMessageToChatMessage(
-              mediaLimits: const TestChatMediaLimits(),
               _stored(
                 messageId: 'env-file',
                 kind: ChatMessageKind.file,
@@ -1074,17 +1067,14 @@ void _runMessageView() {
       kind: ChatMessageKind.audio,
       plaintext: payload,
     );
-    const limits = TestChatMediaLimits(maximumBytes: 1024);
     final missing = storedMessageToChatMessage(
       row,
       currentUserId: _aliceUserId,
-      mediaLimits: limits,
     );
-    expect(missing.metadata?['oversized'], isTrue);
+    expect((missing as AudioMessage).source, isEmpty);
     final message = storedMessageToChatMessage(
       row,
       currentUserId: _aliceUserId,
-      mediaLimits: limits,
       resolveLocalMediaPath: (_) => '/cache/voice.m4a',
     ) as AudioMessage;
     expect(message.source, '/cache/voice.m4a');
@@ -1100,7 +1090,6 @@ void _runMessageView() {
     );
     final msg =
         storedMessageToChatMessage(
-              mediaLimits: const TestChatMediaLimits(),
               _stored(
                 messageId: 'env-st',
                 kind: ChatMessageKind.sticker,
@@ -1115,7 +1104,7 @@ void _runMessageView() {
     expect(msg.metadata?['sticker_id'], 'grinning_face');
   });
 
-  test('额度未知时显示原48字节文件，超过已确认额度才显示拒收', () {
+  test('收件人按原始元数据展示48字节文件', () {
     final bytes = utf8.encode(
       'Citizen Chat acceptance Q74 / Android to iPhone\n',
     );
@@ -1145,79 +1134,15 @@ void _runMessageView() {
         ),
       ),
     );
-    for (final limit in [0, 48, 47]) {
-      var resolved = false;
-      final view = storedMessageToChatMessage(
-        message,
-        currentUserId: _aliceUserId,
-        mediaLimits: _TestMediaLimitPolicy(bytes: limit),
-        resolveLocalMediaPath: (_) {
-          resolved = true;
-          return '/cache/CChat-Q74-file.txt';
-        },
-      );
-      if (limit == 47) {
-        expect(view, isA<TextMessage>());
-        expect(view.metadata?['oversized'], isTrue);
-        expect(resolved, isFalse);
-      } else {
-        final file = view as FileMessage;
-        expect(file.name, 'CChat-Q74-file.txt');
-        expect(file.size, 48);
-        expect(file.source, '/cache/CChat-Q74-file.txt');
-        expect(
-          file.metadata?['attachment_control_plaintext'],
-          message.plaintext,
-        );
-      }
-    }
-  });
-
-  test('门④:声明超限的媒体渲染为拒收占位,且不解析本机路径', () {
-    final payload = ChatPayloadCodec.encode(
-      ChatContent.media(
-        kind: ChatMessageKind.image,
-        attachmentId: 'att-big',
-        fileName: 'big.jpg',
-        mime: 'image/jpeg',
-        byteSize: _TestMediaLimitPolicy.maxBytes + 1,
-
-        attachmentChatEpoch: 1,
-        attachmentGroupId: 'attachment:CID-A:${'11' * 32}:att-big',
-        attachmentWelcome: 'AQID',
-        attachmentMemberIdentities: [
-          'CID-A:${'11' * 32}',
-          'CID-B:${'22' * 32}',
-        ],
-        senderIdentity: 'CID-A:${'11' * 32}',
-        attachmentChunkCount:
-            ((_TestMediaLimitPolicy.maxBytes + 1) + 1024 * 1024 - 1) ~/
-            (1024 * 1024),
-        plainSha256: '00' * 32,
-        cipherByteSize: _TestMediaLimitPolicy.maxBytes + 1024,
-        cipherSha256: _cipherSha256,
-      ),
-    );
-    var resolverCalled = false;
-    final msg =
-        storedMessageToChatMessage(
-              _stored(
-                messageId: 'env-big',
-                kind: ChatMessageKind.image,
-                plaintext: payload,
-              ),
-              currentUserId: _aliceUserId,
-              mediaLimits: const _TestMediaLimitPolicy(),
-              resolveLocalMediaPath: (_) {
-                resolverCalled = true;
-                return '/cache/big.jpg';
-              },
-            )
-            as TextMessage;
-    expect(msg.metadata?['oversized'], isTrue);
-    expect(msg.text, contains('已拒收'));
-    // 拒收媒体不解析路径,不诱导用户去拉取。 / Refusing to receive the media does not parse the path and does not induce users to pull it.
-    expect(resolverCalled, isFalse);
+    final file = storedMessageToChatMessage(
+      message,
+      currentUserId: _aliceUserId,
+      resolveLocalMediaPath: (_) => '/cache/CChat-Q74-file.txt',
+    ) as FileMessage;
+    expect(file.name, 'CChat-Q74-file.txt');
+    expect(file.size, 48);
+    expect(file.source, '/cache/CChat-Q74-file.txt');
+    expect(file.metadata?['attachment_control_plaintext'], message.plaintext);
   });
 
   test('generated protobuf exposes device-scoped MLS message', () {
@@ -1230,22 +1155,6 @@ void _runMessageView() {
     );
     expect(message.recipientDeviceId, 'device-b');
   });
-}
-
-class _TestMediaLimitPolicy implements ChatMediaLimits {
-  const _TestMediaLimitPolicy({this.bytes = maxBytes});
-
-  static const int maxBytes = 10 * 1024 * 1024;
-  final int bytes;
-
-  @override
-  int limitForKind(ChatMessageKind kind) => bytes;
-
-  @override
-  int limitForMime(String contentType) => bytes;
-
-  @override
-  bool exceedsForKind(ChatMessageKind kind, int byteSize) => byteSize > bytes;
 }
 
 // 验证私聊群信封隔离、私信拒绝及持久化前后的确认顺序。 / Verify the confirmation order before and after the envelope isolation of the private chat group, the rejection of the private message and the persistence.
