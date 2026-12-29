@@ -15,6 +15,7 @@ import 'package:citizen_chat/frame.dart';
 import 'package:citizen_system/format.dart';
 import 'package:citizen_system/sdk.dart' show formatFen;
 import 'package:citizen_system/theme.dart';
+import 'package:citizen_user/user.dart' show SquareAuthenticationException;
 import 'package:citizen_wallet/history.dart'
     show
         LocalTxRecordDetailPage,
@@ -995,7 +996,7 @@ List<String> recentChatTiming() {
   return _chatTimingRows.map((row) => row.text).toList(growable: false);
 }
 
-/// 引用与服务端一致，仅记录阶段、固定错误码和时间。
+/// 记录脱敏引用、耗时和固定接口的失败信息，禁止记录请求或响应正文。
 void chatMessageTrace(
   String id,
   String stage,
@@ -1003,6 +1004,7 @@ void chatMessageTrace(
   String? dispatchId,
   String? pendingId,
   int? elapsedMicros,
+  SquareAuthenticationException? authenticationFailure,
 }) {
   String reference(String value) =>
       crypto.sha256.convert(utf8.encode(value)).toString().substring(0, 12);
@@ -1036,11 +1038,26 @@ void chatMessageTrace(
       (row) => row.ms < ms - _chatTimingLifetime.inMilliseconds,
     );
     if (_chatTimingRows.length >= 500) _chatTimingRows.removeAt(0);
+    var authentication = '';
+    if (authenticationFailure != null) {
+      final request = authenticationFailure.request;
+      final status = authenticationFailure.statusCode;
+      final errorCode = authenticationFailure.errorCode;
+      // 只接受产品响应的机器错误码，拒绝自由文本和异常正文。
+      final safeError = errorCode != null &&
+              RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(errorCode)
+          ? errorCode
+          : 'none';
+      final hasStatus = status != null && status >= 100 && status <= 599;
+      authentication =
+          ' method=POST route=${request.route} operation=${request.name}'
+          ' http=${hasStatus ? status : 'none'}'
+          ' ${hasStatus ? 'error_code' : 'transport_code'}=$safeError';
+    }
     _chatTimingRows.add((
       ms: ms,
-      // 页面只展示耗时和脱敏引用，错误分类留给日志。
       text:
-          'ms=$ms stage=$stage ref=$ref$duration$links'
+          'ms=$ms stage=$stage ref=$ref$duration$links$authentication'
           '${(stage.startsWith('attachment_') || stage.startsWith('pending_')) && safe != 'ok' ? ' code=$safe' : ''}',
     ));
   }

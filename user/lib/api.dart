@@ -4,6 +4,34 @@ part of 'user.dart';
 
 // 以当前会话和请求证明访问公民服务API，严格解析业务响应和错误。 / Access the citizen service API with the current session and request proof, and strictly analyze business responses and errors.
 
+enum SquareAuthenticationRequest {
+  session('/user/sessions', SquareApiStage.session),
+  deviceChallenge('/user/devices', SquareApiStage.registration),
+  deviceRegistration('/user/devices', SquareApiStage.registration),
+  walletLookup('/user/devices', SquareApiStage.registration);
+
+  const SquareAuthenticationRequest(this.path, this.stage);
+
+  final String path;
+  final SquareApiStage stage;
+
+  // 诊断只使用产品固定路由，避免记录域名配置、查询参数和认证头。
+  String get route => '${Uri.parse(SquareApiConfig.prodBaseUrl).path}$path';
+}
+
+class SquareAuthenticationException extends SquareApiException {
+  SquareAuthenticationException(this.request, SquareApiException error)
+    : super(
+        error.message,
+        statusCode: error.statusCode,
+        errorCode: error.errorCode,
+        stage: error.stage,
+        retryAfter: error.retryAfter,
+      );
+
+  final SquareAuthenticationRequest request;
+}
+
 abstract class _UserTransport with MembershipClient {
   _UserTransport({String? baseUrl, http.Client? httpClient})
     : baseUrl = SquareApiConfig.normalizeBaseUrl(

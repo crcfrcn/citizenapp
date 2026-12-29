@@ -5070,10 +5070,15 @@ class ChatRuntime {
     if (reference == null) return action();
     final timer = Stopwatch()..start();
     var code = 'ok';
+    SquareAuthenticationException? authenticationFailure;
     try {
       return await action();
     } catch (error) {
       code = chatDiagnosticCode(error);
+      if (stage == 'pending_authorization' &&
+          error is SquareAuthenticationException) {
+        authenticationFailure = error;
+      }
       rethrow;
     } finally {
       chatMessageTrace(
@@ -5081,6 +5086,7 @@ class ChatRuntime {
         stage,
         code,
         elapsedMicros: timer.elapsedMicroseconds,
+        authenticationFailure: authenticationFailure,
       );
     }
   }

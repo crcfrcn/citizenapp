@@ -30,6 +30,8 @@ import 'package:citizen_user/user.dart'
         MlsDeviceRegistrar,
         PublicIdentityRecordStore,
         SquareApiClient,
+        SquareAuthenticationException,
+        SquareAuthenticationRequest,
         SquareSessionProvider,
         SquareSessionResolution,
         UserRegistrationChain,
@@ -46,6 +48,79 @@ void main() {
   _serviceUnavailableTests();
   _chatAccessTests();
   coldIdentityAuthenticationTests();
+  test('会话、设备挑战和登记保留原HTTP失败，断网不生成HTTP状态', () async {
+    final source = FakeMlsAuthentication();
+    final requests = <String>[];
+    final api = SquareApiClient(
+      baseUrl: 'https://square.test/api/citizenserve',
+      httpClient: MockClient((request) async {
+        expect(request.method, 'POST');
+        requests.add(request.url.path);
+        if (requests.length == 4) throw http.ClientException('test offline');
+        return http.Response('{"error_code":"session_unavailable"}', 503);
+      }),
+    );
+    addTearDown(api.close);
+    Future<SquareSession> session() => api.ensureSession(
+      accountId: testMlsAccountId,
+      authentication: source,
+    );
+    final tests = <(SquareAuthenticationRequest, Future<Object?> Function())>[
+      (SquareAuthenticationRequest.session, session),
+      (
+        SquareAuthenticationRequest.deviceChallenge,
+        () => api.challengeMlsDevice(
+          identity: source.identity,
+          authentication: source,
+        ),
+      ),
+      (
+        SquareAuthenticationRequest.deviceRegistration,
+        () async {
+          await api.registerMlsDevice(
+            identity: source.identity,
+            authentication: source,
+            bindingSignatureHex: '0x${'11' * 64}',
+            challenge: (
+              nonceId: '0x${'88' * 32}',
+              expiresAt: DateTime.now().millisecondsSinceEpoch + 50000,
+            ),
+          );
+          return null;
+        },
+      ),
+    ];
+    for (final (request, action) in tests) {
+      await expectLater(
+        action(),
+        throwsA(
+          isA<SquareAuthenticationException>()
+              .having((e) => e.request, '请求用途', request)
+              .having((e) => e.statusCode, 'HTTP状态', 503)
+              .having((e) => e.errorCode, '错误码', 'session_unavailable'),
+        ),
+      );
+    }
+    await expectLater(
+      session(),
+      throwsA(
+        isA<SquareAuthenticationException>()
+            .having(
+              (e) => e.request,
+              '请求用途',
+              SquareAuthenticationRequest.session,
+            )
+            .having((e) => e.statusCode, 'HTTP状态', isNull)
+            .having((e) => e.errorCode, '传输错误', 'network_unavailable'),
+      ),
+    );
+    expect(requests, [
+      '/api/citizenserve/user/sessions',
+      '/api/citizenserve/user/devices',
+      '/api/citizenserve/user/devices',
+      '/api/citizenserve/user/sessions',
+    ]);
+  });
   test('真实429 RPC限额保留固定错误码且不自动重试', () async {
     var calls = 0;
     final api = SquareApiClient(

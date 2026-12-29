@@ -1282,20 +1282,16 @@ mixin _SessionApi on _UserTransport {
   }
 
   Future<Map<String, dynamic>> _postAuthentication(
-    String path,
+    SquareAuthenticationRequest request,
     String body, {
     String? sessionToken,
     Map<String, String> proofHeaders = const {},
   }) async {
-    final stage = switch (path) {
-      '/user/sessions' => SquareApiStage.session,
-      '/user/devices' => SquareApiStage.registration,
-      _ => SquareApiStage.request,
-    };
+    final stage = request.stage;
     try {
       final response = await _http
           .post(
-            serviceUri(path),
+            serviceUri(request.path),
             headers: {
               'content-type': 'application/json; charset=utf-8',
               if (sessionToken != null) 'authorization': 'Bearer $sessionToken',
@@ -1305,27 +1301,30 @@ mixin _SessionApi on _UserTransport {
           )
           .timeout(const Duration(seconds: 20));
       return decodeServiceResponse(response, stage: stage);
-    } on SocketException {
-      AppLog.failure(stage: stage.name, code: 'network_unavailable');
-      throw SquareApiException(
-        '网络连接失败',
-        errorCode: 'network_unavailable',
-        stage: stage,
+    } on SquareApiException catch (error, stack) {
+      Error.throwWithStackTrace(
+        SquareAuthenticationException(request, error),
+        stack,
       );
-    } on TimeoutException {
+    } on Object catch (error, stack) {
+      final message = switch (error) {
+        SocketException() => '网络连接失败',
+        TimeoutException() => '网络请求超时',
+        http.ClientException() => '网络传输失败',
+        _ => null,
+      };
+      if (message == null) rethrow;
       AppLog.failure(stage: stage.name, code: 'network_unavailable');
-      throw SquareApiException(
-        '网络请求超时',
-        errorCode: 'network_unavailable',
-        stage: stage,
-      );
-    } on http.ClientException {
-      AppLog.failure(stage: stage.name, code: 'network_unavailable');
-      // 传输失败保留固定阶段；不保存客户端异常中的URL或服务响应正文。 / Keep the fixed stage of transmission failure; do not save the URL or service response body in the client anomaly.
-      throw SquareApiException(
-        '网络传输失败',
-        errorCode: 'network_unavailable',
-        stage: stage,
+      Error.throwWithStackTrace(
+        SquareAuthenticationException(
+          request,
+          SquareApiException(
+            message,
+            errorCode: 'network_unavailable',
+            stage: stage,
+          ),
+        ),
+        stack,
       );
     }
   }
@@ -1336,6 +1335,7 @@ mixin _SessionApi on _UserTransport {
     int generation,
     ServiceUserIdentity? expectedUser,
   ) async {
+    const request = SquareAuthenticationRequest.session;
     final body = jsonEncode({'account_id': identity.accountId});
     final headers = await _authenticationHeaders(
       identity: identity,
@@ -1343,11 +1343,11 @@ mixin _SessionApi on _UserTransport {
       generation: generation,
       purpose: 'session',
       method: 'POST',
-      uri: serviceUri('/user/sessions'),
+      uri: serviceUri(request.path),
       body: utf8.encode(body),
     );
     final response = await _postAuthentication(
-      '/user/sessions',
+      request,
       body,
       proofHeaders: headers,
     );
@@ -1462,6 +1462,7 @@ mixin _SessionApi on _UserTransport {
     required MlsAuthenticationIdentity identity,
     required MlsAuthenticationSource authentication,
   }) async {
+    const request = SquareAuthenticationRequest.deviceChallenge;
     final generation = _sessionGenerations.putIfAbsent(
       identity.accountId,
       () => 0,
@@ -1473,11 +1474,11 @@ mixin _SessionApi on _UserTransport {
       generation: generation,
       purpose: 'device',
       method: 'POST',
-      uri: serviceUri('/user/devices'),
+      uri: serviceUri(request.path),
       body: utf8.encode(body),
     );
     final response = await _postAuthentication(
-      '/user/devices',
+      request,
       body,
       proofHeaders: headers,
     );
@@ -1514,6 +1515,7 @@ mixin _SessionApi on _UserTransport {
     required String bindingSignatureHex,
     UserRegistrationChain? createUser,
   }) async {
+    const request = SquareAuthenticationRequest.deviceRegistration;
     final generation = _sessionGenerations.putIfAbsent(
       identity.accountId,
       () => 0,
@@ -1543,11 +1545,11 @@ mixin _SessionApi on _UserTransport {
       generation: generation,
       purpose: 'device',
       method: 'POST',
-      uri: serviceUri('/user/devices'),
+      uri: serviceUri(request.path),
       body: utf8.encode(body),
     );
     final response = await _postAuthentication(
-      '/user/devices',
+      request,
       body,
       proofHeaders: headers,
     );
@@ -1616,7 +1618,7 @@ mixin _SessionApi on _UserTransport {
     final Map<String, dynamic> response;
     try {
       response = await _postAuthentication(
-        '/user/devices',
+        SquareAuthenticationRequest.walletLookup,
         '{"purpose":"lookup_user"}',
         proofHeaders: {'x-mls-proof': proof},
       );

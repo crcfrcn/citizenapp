@@ -35,7 +35,11 @@ import './runtime.dart';
 import '../../storage/test/database.dart';
 import '../../system/test/sdk.dart';
 import 'package:citizen_user/user.dart'
-    show CitizenServeChatAccess, SquareApiClient;
+    show
+        CitizenServeChatAccess,
+        SquareApiClient,
+        SquareAuthenticationException,
+        SquareAuthenticationRequest;
 import 'package:citizen_user/user.dart'
     show CurrentUser, CurrentUserContext, IdentityBinding;
 import 'package:citizen_user/user.dart' show SquareSessionProvider;
@@ -1981,6 +1985,63 @@ void _runRuntimeSync() {
     }
   }
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('普通消息未入队时，本机诊断保留失败接口和安全错误码', () async {
+    final f = await _Fixture.create();
+    for (final (request, status, errorCode, diagnostic) in [
+      (
+        SquareAuthenticationRequest.session,
+        503,
+        'session_unavailable',
+        'http=503 error_code=session_unavailable',
+      ),
+      (
+        SquareAuthenticationRequest.deviceChallenge,
+        422,
+        'invalid_device_challenge',
+        'http=422 error_code=invalid_device_challenge',
+      ),
+      (
+        SquareAuthenticationRequest.deviceRegistration,
+        503,
+        'synthetic-private-detail',
+        'http=503 error_code=none',
+      ),
+      (
+        SquareAuthenticationRequest.session,
+        null,
+        'network_unavailable',
+        'http=none transport_code=network_unavailable',
+      ),
+    ]) {
+      final error = SquareAuthenticationException(
+        request,
+        SquareApiException(
+          'synthetic-private-body',
+          statusCode: status,
+          errorCode: errorCode,
+        ),
+      );
+      f.host.authorizeSend = () async => throw error;
+      await expectLater(
+        f.runtime.sendText(
+          peerUserId: 'user-b',
+          conversationId: _conversation,
+          text: 'synthetic-private-message',
+        ),
+        throwsA(same(error)),
+      );
+      final row = recentChatTiming().last;
+      expect(row, contains('stage=pending_authorization '));
+      expect(
+        row,
+        contains(
+          'method=POST route=${request.route} operation=${request.name} $diagnostic',
+        ),
+      );
+      expect(row, isNot(contains('synthetic-private')));
+      expect(f.transportCreates, 0);
+    }
+  });
   test('已签转账先显示待发卡片，实际投递仍等发送授权', () async {
     final f = await _Fixture.create();
     final authorization = Completer<bool>();
